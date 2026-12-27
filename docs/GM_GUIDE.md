@@ -24,7 +24,7 @@ This guide focuses on DM-specific features. For general platform features (chara
 11. [Combat and Initiative](#combat-and-initiative)
 12. [Fog of War](#fog-of-war)
 13. [Walls & Dynamic Lighting](#walls--dynamic-lighting)
-14. [The Spirit Layer](#the-spirit-layer)
+14. [The spirit layer](#the-spirit-layer)
 15. [Atmosphere Controls](#atmosphere-controls)
 16. [Session State and Continuity](#session-state-and-continuity)
 17. [Tips and Best Practices](#tips-and-best-practices)
@@ -414,7 +414,7 @@ While you prepare a map:
 | Looking through a player (**View**) | Its choices are dimmed, and a line says they are off while you prepare. Your players have never seen this map, so there is nothing to preview. After **Back to the table** it is offered again, and starts off |
 | Rolls from its tokens | A roll from a token's **Roll**, from its sheet, or from its row in the initiative tracker goes to you alone, as a secret roll, so the creature's name never reaches the log |
 | The initiative tracker | Shows the table's fight. **Add Combatant** lists the tokens of the map you are preparing; your players are not sent a combatant you add there until the table comes to that map |
-| The campaign's own controls | Still change every player's screen, as **What reaches the table?** on the banner says: the **Spirit Layer** (opening it, its style, who is in the realm), **Atmosphere**, the time of day and the session controls. Anything you do to the map itself (its walls, lights, fog, tokens, drawings and settings) is for the map you are preparing |
+| The campaign's own controls | Still change every player's screen, as **What reaches the table?** on the banner says: the **Spirit layer** (opening it, its style, who is on the layer), **Atmosphere**, the time of day and the session controls. Anything you do to the map itself (its walls, lights, fog, tokens, drawings and settings) is for the map you are preparing |
 | Reloading the page | Brings you back to the map you were preparing, in that tab only. Another tab of yours stays on the table's map, unless you made it by duplicating this one, which copies what it was showing |
 | Two of your tabs on one prepared map | Each shows the other's walls, lights, fog and drawings as you make them, but not an **Edit scene** save, a token's switches or a placement; open the map again in the other tab to see those |
 | Your phone's **Back** | Takes you back to the table, as **Back to the table** does, asking first about paint not saved (see [Drawing a map](#drawing-a-map)) |
@@ -651,7 +651,7 @@ Your players are told this plainly now. The secret-roll checkbox used to read "o
 
 ### Managing Token Visibility
 
-Some tokens shouldn't be visible to players until the right moment. A token on the spirit layer is seen only by players in the spirit realm (see [The Spirit Layer](#the-spirit-layer)).
+Some tokens shouldn't be visible to players until the right moment. A token on the spirit layer is seen only by players on the spirit layer (see [The spirit layer](#the-spirit-layer)).
 
 To hide a token from players entirely, right-click it on the map and choose **Players see → Hide from Players**, open **Edit Token** and switch off **Visible to players**, or choose **Hide from players** in its **⋯** menu in the Token roster. All three work for any token, whether it is a character, a creature or an object. A creature or an object can also be placed already hidden: switch on **Hidden from players on placement** in the **Add token** window, which is how you stage a monster in a room before the table knows it is there. A hidden token is never sent to players at all, so it cannot be found by pointing at its square or by reading the page, and it stops lending its sight to any player view or preview. **Show to players** (on the right-click menu, **Hide from Players** again, which takes its check mark off) puts it back. On your own map a hidden token stays, slightly faded, with a small crossed-out eye at its upper left. A roll you make for it (its **Roll**, stat block card, sheet or initiative row) is a secret roll by itself, so the table is not told that something hidden acts; in your dice log it carries the token's own name, marked *(hidden)*.
 
@@ -1467,7 +1467,7 @@ On a tablet held upright the table keeps the wide layout's top bar and rail, and
 | **⋯**: **Mapmaker** (where offered), **Tour**, **Display on this device**, **Campaign info**; **Owner Settings** for the owner once someone else is the DM | **⋯**, the same rows under the tiles |
 | **AI writing help** (a wand, where offered) and **View** (an eye) in the top bar | The same, with the eye in a frame |
 | The tabs | The dock along the bottom, or the top bar on a phone on its side |
-| The map's rail: zoom, **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Select tokens**, **Spirit Layer**, **Active effects**, **DM tools** | The same rail with ten cells: the zoom is a chip that fits the map (pinch to zoom) |
+| The map's rail: zoom, **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Select tokens**, **Spirit layer**, **Active effects**, **DM tools** | The same rail with ten cells: the zoom is a chip that fits the map (pinch to zoom) |
 | **Draw** and **Mapmaker** open a card beside the rail | The same card lies across the foot of the map, above the dock, with the map above it to draw or paint on |
 | The banner over a map you are preparing | The same, with **Back to the table** and **Bring everyone here** in a row of their own; on its side they read **Back** and **Bring everyone**. The phone's **Back** goes back to the table |
 
@@ -1479,7 +1479,7 @@ A token's menu, a door's and a character's open as a list from the bottom of the
 
 ### Starting the Initiative Tracker
 
-The **Initiative** tab is always there, for you and your players. Add the combatants (below), roll or set their initiative, then click **Start combat**: round one begins with the first combatant in the order. Players see each combatant in their own tracker as you add it, apart from creatures you have hidden, ones on a map you have not switched to, and ones on the other plane from the player (see [The Spirit Layer](#the-spirit-layer)).
+The **Initiative** tab is always there, for you and your players. Add the combatants (below), roll or set their initiative, then click **Start combat**: round one begins with the first combatant in the order. Players see each combatant in their own tracker as you add it, apart from creatures you have hidden, ones on a map you have not switched to, and ones on the other plane from the player (see [The spirit layer](#the-spirit-layer)).
 
 *Screenshot pending — Initiative tracker with active combat.*
 
@@ -2071,7 +2071,7 @@ As DM you see every token and the full map, whatever your players see. To see wh
 - Your canvas switches to that view: the chosen tokens' darkvision, the lights they can see, the doors they can actually see (in their line of sight and lit, within their darkvision, or under Global light), the fog exactly as it is revealed, and the ground that player remembers, kept up to date as their token moves. Tokens that view would not have been sent are not drawn
 - The character sheet and the token card read as for somebody who is not the DM: no hidden notes on items, no effect or condition kept from the players, none of your own controls on the sheet. **Give back**, **End** and **Dash** are off, with the reason; return to your own view to press them
 - Your DM tools stay, so you can place lights and walls while watching the result. The light markers are hidden, as they are for players, so to select or move a light, return to your own view first. In the same way only a token the preview shows can be moved, so to move a hidden creature, return to your own view
-- The preview is on the plane that viewer is on: a player whose token you have sent to the spirit layer is previewed in the spirit realm, with the spirit layer image, the spirit tint and only spirit-plane tokens, seeing through their spirit token, exactly as their own screen shows it. So is a single token on the spirit layer (the picker marks those *(spirit)*), and every view while the spirit layer is open to everyone. **All player tokens** stays on the material plane unless the spirit layer is open to everyone
+- The preview is on the plane that viewer is on: a player whose token you have sent to the spirit layer is previewed on the spirit layer, with the spirit layer image, the spirit tint and only spirit-plane tokens, seeing through their spirit token, exactly as their own screen shows it. So is a single token on the spirit layer (the picker marks those *(spirit)*), and every view while the spirit layer is open to everyone. **All player tokens** stays on the material plane unless the spirit layer is open to everyone
 - The preview shows exactly what that viewer is sent, the hover card and a token being moved included: a creature's hit points only once its HP bar is on, and an obscured token as the grey shape. **All player tokens** masks every obscured token, since nobody at a shared screen is its sole controller
 
 **Follow my selection.** Pick it under **Look through** and the preview looks through whichever token you have selected, so clicking a token, or stepping with **,** and **.**, shows the table what that token sees. While you follow, **,** and **.** step through the party's tokens on the plane you are previewing, wherever each one stands, and through whatever else the preview shows, even before you have selected anything, so a split party is always in reach. A creature hidden from the players, or one the preview does not show, is never among them, and the view pans only to what the steps reach. Clearing the selection with **Esc** or a click on empty ground keeps the last token you followed on this map; until you select one, the preview shows what a player with no token would see. It never drops back to your own view, which would show the table every hidden token and the whole fog. Switching maps starts again with nothing followed.
@@ -2087,34 +2087,34 @@ Pick **Nobody (DM view)** in the **View** menu to return to your own view.
 
 ---
 
-## The Spirit Layer
+## The spirit layer
 
-The Spirit Layer is a second plane for your map, useful for games where some characters can perceive things others can't: an astral plane, an ethereal plane, or a spirit world.
+The spirit layer is a second plane for your map, useful for games where some characters can perceive things others can't: an astral plane, an ethereal plane, or a spirit world.
 
-It is a **separate plane, not a see-through overlay.** Someone viewing the spirit realm sees the tokens on that plane *instead of* the ordinary ones, not as well as them. You, as DM, always see both.
+It is a **separate plane, not a see-through overlay.** Someone viewing the spirit layer sees the tokens on that plane *instead of* the ordinary ones, not as well as them. You, as DM, always see both.
 
-### Sending players to the spirit realm
+### Sending players to the spirit layer
 
-Its controls are on the **Spirit** tab of the **DM tools** card. The tab is there once **Spirit Layer** is switched on in the campaign's settings, under **Rules** (off by default), and also while players see the layer or the map has a token on it.
+Its controls are on the **Spirit** tab of the **DM tools** card. The tab is there once **Spirit layer** is switched on in the campaign's settings, under **Rules** (off by default), and also while players see the layer or the map has a spirit layer picture or a token on it.
 
 There are two ways a player ends up there:
 
-- **The whole table at once.** Open the **Spirit** tab of the **DM tools** card, and switch **Spirit realm** on. The card also holds, for your screen alone, **Planes: Active | Both** and a **Spirit tokens** switch, the realm's **Atmosphere**, and a switch for each token in the spirit realm on this scene. Every player is in the spirit realm until you close it again.
+- **The whole table at once.** Open the **Spirit** tab of the **DM tools** card, and switch **Spirit layer** on. The card also holds, for your screen alone, **Planes: Active | Both** and a **Spirit tokens** switch, the layer's **Atmosphere**, and a switch for each token on the spirit layer on this scene. Every player is on the spirit layer until you close it again.
 - **One player at a time.** Give a player control of a token that lives on the spirit layer. Any player controlling a *visible* spirit-layer token on the current map sees the spirit realm; everyone else stays on the material plane. **Hiding that token takes the player back to the material plane:** a hidden token does not count, so hide it only when you mean them to leave. A spectator is never moved by a token, only by the whole-table switch above.
 
 *Screenshot pending — Spirit Layer control panel.*
 
-Players in the spirit realm see a pulsing **Spirit Realm** badge in the corner of the map, so they know why the view changed.
+Players on the spirit layer see a pulsing **Spirit layer** badge in the corner of the map, so they know why the view changed.
 
-> **A player in the spirit realm cannot see ordinary tokens — including their own.** That is the point: they have left the material plane. It has one surprising consequence, below.
+> **A player on the spirit layer cannot see ordinary tokens — including their own.** That is the point: they have left the material plane. It has one surprising consequence, below.
 
-### The Spirit Layer and dynamic lighting
+### The spirit layer and dynamic lighting
 
-On a map with **dynamic lighting** switched on, a player sees by their own token's line of sight. A player who is in the spirit realm but has no spirit-layer token has nothing to see with, so the map is **completely black** for them. A line at the foot of their map says they have no token in the spirit realm to see through, and to ask you for one.
+On a map with **dynamic lighting** switched on, a player sees by their own token's line of sight. A player who is on the spirit layer but has no spirit-layer token has nothing to see with, so the map is **completely black** for them. A line at the foot of their map says they have no token on the spirit layer to see through, and to ask you for one.
 
-If a player reports a black map, check whether **Spirit realm** is on in the **Spirit** tab. Either switch it off, or give that player a spirit-layer token to look through.
+If a player reports a black map, check whether **Spirit layer** is on in the **Spirit** tab. Either switch it off, or give that player a spirit-layer token to look through.
 
-### Spirit Layer Styles
+### Spirit layer styles
 
 **Atmosphere** on the **Spirit** tab offers five looks for the spirit realm:
 
@@ -2128,15 +2128,15 @@ If a player reports a black map, check whether **Spirit realm** is on in the **S
 
 *Screenshot pending — Map with custom color spirit layer overlay.*
 
-### Token Visibility in the Spirit Layer
+### Token visibility on the spirit layer
 
-Every token sits on exactly one plane: the material one, or the spirit layer. Moving a token to the spirit layer is what makes it visible to players in the spirit realm — and hides it from everyone still on the material plane. This is how you show astral or spiritual entities only to the characters with the perception to see them.
+Every token sits on exactly one plane: the material one, or the spirit layer. Moving a token to the spirit layer is what makes it visible to players on the spirit layer — and hides it from everyone still on the material plane. This is how you show astral or spiritual entities only to the characters with the perception to see them.
 
-Choose the plane when you place a player or creature token (**Place on layer** in the **Add token** window; objects always go on the material plane), or move one afterwards with **Send to Spirit Realm** and **Return to Material Plane** in the Token Manager's list, or with **More → Spirit Realm** on the token's right-click menu, checked while the token is there. Without the **Spirit** tab, only the way back is offered.
+Choose the plane when you place a player or creature token (**Place on layer** in the **Add token** window; objects always go on the material plane), or move one afterwards with **Send to the spirit layer** and **Back from the spirit layer** in the Token Manager's list, or with **More → Spirit Realm** on the token's right-click menu, checked while the token is there. Without the **Spirit** tab, only the way back is offered.
 
 To clear spirit-layer tokens off your own screen, switch **Spirit tokens** off on the **Spirit** tab. Switching it on brings them back, and neither changes anything for players.
 
-*GIF pending — Sending a token to the spirit realm.*
+*GIF pending — Sending a token to the spirit layer.*
 
 ---
 

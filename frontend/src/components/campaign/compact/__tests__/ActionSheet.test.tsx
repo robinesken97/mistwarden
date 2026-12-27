@@ -236,7 +236,7 @@ describe('the same items as the desktop popover', () => {
 
   it('runs the same action with the same token and closes alike, the turns keeping it open', () => {
     const labels = ['Rotate Left', 'Rotate Right', 'Roll', 'Edit', 'Add to Initiative', 'Duplicate', 'Save as Template',
-      'Hide from Players', 'Obscure Identity', 'Spirit Realm', 'Remove from Map'];
+      'Hide from Players', 'Obscure Identity', 'Spirit layer', 'Remove from Map'];
     const results = (container: 'popover' | 'sheet') => labels.map((label) => {
       const actions = tokenActions();
       const onClose = vi.fn();

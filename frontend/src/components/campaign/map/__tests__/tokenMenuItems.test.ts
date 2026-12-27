@@ -73,7 +73,7 @@ const TURNS = 'Rotate [Rotate Left, Rotate Right]';
 const SIZES = 'Size [0.5 × 0.5, 1 × 1, 2 × 2, 3 × 3, 4 × 4]';
 const MOVE = 'Move to Map [Map B, Map C]';
 const SEEN = 'Players see [Hide from Players, Obscure Identity, Hide Name]';
-const MORE = 'More [Sense traps, Spirit Realm, Duplicate, Save as Template]';
+const MORE = 'More [Sense traps, Spirit layer, Duplicate, Save as Template]';
 /** A creature's menu for the DM, after its play group's first row. */
 const GM_REST = ['---', 'Add to Initiative', '---', TURNS, SIZES, MOVE, '---', SEEN, '---', 'Edit', MORE, '---', 'Remove from Map'];
 
@@ -171,8 +171,8 @@ describe("the DM's items", () => {
     const items = tokenMenuItems(token({ visible: false, obscured: true, layer: TokenLayer.SPIRIT }), context());
     expect(rowsOf(items, 'players-see').map((i) => i.kind === 'command' && [i.label, i.checked]))
       .toEqual([['Hide from Players', true], ['Obscure Identity', true], ['Hide Name', false]]);
-    expect(findCommand(items, 'plane')).toMatchObject({ label: 'Spirit Realm', checked: true });
-    expect(findCommand(tokenMenuItems(token(), context()), 'plane')).toMatchObject({ label: 'Spirit Realm', checked: false });
+    expect(findCommand(items, 'plane')).toMatchObject({ label: 'Spirit layer', checked: true });
+    expect(findCommand(tokenMenuItems(token(), context()), 'plane')).toMatchObject({ label: 'Spirit layer', checked: false });
   });
 
   it('draws one rule above Remove from Map', () => {
@@ -287,10 +287,10 @@ describe('how the items look', () => {
 describe('the waits', () => {
   const plane = (items: MenuItem[]) => rowsOf(items, 'more').find((i) => i.id === 'plane');
 
-  it('offers no way to the spirit realm while its tools are off, but the way back', () => {
+  it('offers no way to the spirit layer while its tools are off, but the way back', () => {
     const ids = (t: Parameters<typeof tokenMenuItems>[0]) => JSON.stringify(tokenMenuItems(t, context({ spiritOffered: false })));
-    expect(ids(token())).not.toContain('Spirit Realm');
-    expect(ids(token({ layer: TokenLayer.SPIRIT }))).toContain('Spirit Realm');
+    expect(ids(token())).not.toContain('Spirit layer');
+    expect(ids(token({ layer: TokenLayer.SPIRIT }))).toContain('Spirit layer');
   });
 
   it('says Moving on the crossing while one is on its way, and only then', () => {
@@ -472,7 +472,7 @@ describe('the rare actions on a creature', () => {
       'Roll', 'Apply effect', 'Weakness [Sunlight, Running water, Stake to the heart]', '---', 'Add to Initiative', 'Roll initiative as group',
     ]);
     expect(commandOf(items, 'more').children?.map((c) => [c.label, !!c.rule])).toEqual([
-      ['Affliction', true], ['Out of breath', false], ['Sense traps', false], ['Mark as in Lair', true], ['Spirit Realm', true], ['Duplicate', true], ['Save as Template', false],
+      ['Affliction', true], ['Out of breath', false], ['Sense traps', false], ['Mark as in Lair', true], ['Spirit layer', true], ['Duplicate', true], ['Save as Template', false],
     ]);
     for (const id of ['roll-group', 'lair', 'breath', 'affliction']) press(items, id);
     expect(ctx.actions.rollGroup).toHaveBeenCalledWith(['tok-1', 'tok-2']);

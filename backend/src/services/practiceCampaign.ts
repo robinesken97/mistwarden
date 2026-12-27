@@ -161,7 +161,7 @@ const NOTE_TEXT = [
   '- A Masked Courier, obscured like the Shape in the Reeds, but revealed to the first player: they see it as it is, everyone else does not.',
   '- A Lurking Bandit hidden from the players, a Shape in the Reeds they see without its name or picture, and a Hooded Stranger whose name they do not see.',
   '- A Supply Chest, which is an object token. A Wounded Guard who is Poisoned and Prone, with temporary hit points. A Torchbearer carrying a light.',
-  '- A Restless Spirit on the spirit plane, which players see once the spirit layer is on for them (the Spirit tab in the DM tools).',
+  '- A Restless Spirit on the spirit layer, which players see once the spirit layer is on for them (the Spirit tab in the DM tools).',
   '- Drawings of every kind (one only you see) and spell areas of the other shapes.',
   '- Try View to look through a player\'s eyes and see the scene as they do.',
   '',

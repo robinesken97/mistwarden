@@ -22,6 +22,7 @@ const h = vi.hoisted(() => {
   let version = 0;
   const state = {
     userRole: 'GM' as string,
+    spiritTool: true,
     currentMap: null as unknown,
     playerSpiritVisible: false as boolean,
   };
@@ -65,7 +66,7 @@ vi.mock('@/contexts/CampaignContext', async () => {
   const mapActions = (await import('@/test/viewedMapContext')).mapActionsFor(() => h.state.currentMap, () => undefined);
   const noop = () => undefined;
   const campaign = {
-    id: 'campaign-1', name: 'Test', spiritLayerEnabled: false, spiritLayerTool: true, status: 'ACTIVE', memberships: [], characters: [],
+    id: 'campaign-1', name: 'Test', spiritLayerEnabled: false, get spiritLayerTool() { return h.state.spiritTool; }, status: 'ACTIVE', memberships: [], characters: [],
     maps: [{ id: 'map-a', name: 'Map A' }, { id: 'map-b', name: 'Map B' }],
   };
   return {
@@ -192,7 +193,7 @@ beforeEach(() => {
   h.sent.length = 0;
   h.handlers.clear();
   useGameStore.getState().setTokens([]);
-  h.set({ userRole: 'GM', currentMap: mapWith(), playerSpiritVisible: false });
+  h.set({ userRole: 'GM', spiritTool: true, currentMap: mapWith(), playerSpiritVisible: false });
 });
 
 /** The wide layout's rail on the map's right edge (map/MapRail.tsx). */
@@ -211,6 +212,16 @@ const openSpirit = () => {
   fireEvent.click(within(screen.getByRole('region', { name: 'DM tools' })).getByRole('tab', { name: 'Spirit' }));
   return screen.getByRole('region', { name: 'DM tools' });
 };
+
+describe('the spirit layer switch', () => {
+  it.each([true, false])('on: %s, the DM tools have the Spirit tab', (tool) => {
+    h.set({ spiritTool: tool });
+    render(<MapCanvas />);
+    fireEvent.click(screen.getByRole('button', { name: 'DM tools' }));
+    const tab = within(screen.getByRole('region', { name: 'DM tools' })).queryByRole('tab', { name: 'Spirit' });
+    expect(tab !== null).toBe(tool);
+  });
+});
 
 describe('the zoom readout', () => {
   it('takes a typed zoom on Enter, and leaves the zoom on Escape', () => {
@@ -584,7 +595,7 @@ describe('the rail', () => {
   });
 });
 
-describe('the spirit realm label', () => {
+describe('the spirit layer label', () => {
   // The band spans the map's width at its top; the strip of it beside the
   // label is the map's: a click, a tap, a long-press or the wheel there
   // reaches the map.
@@ -592,7 +603,7 @@ describe('the spirit realm label', () => {
     h.set({ userRole: 'PLAYER', playerSpiritVisible: true });
     render(<MapCanvas />);
 
-    const label = screen.getByText('Spirit Realm').closest('.animate-pulse-soft')!;
+    const label = screen.getByText('Spirit layer').closest('.animate-pulse-soft')!;
     expect(classesOf(label.parentElement!)).toContain('pointer-events-none');
     expect(classesOf(label)).toContain('pointer-events-auto');
   });
@@ -603,7 +614,7 @@ describe('the spirit realm label', () => {
     h.set({ userRole: 'PLAYER', playerSpiritVisible: true });
     render(<MapCanvas />);
 
-    const label = screen.getByText('Spirit Realm').closest('.animate-pulse-soft')!;
+    const label = screen.getByText('Spirit layer').closest('.animate-pulse-soft')!;
     expect(classesOf(label.parentElement!)).toEqual(expect.arrayContaining(['top-2', 'left-2']));
     expect(classesOf(label)).not.toContain('ml-auto');
     expect(label.parentElement).not.toContainElement(rail());

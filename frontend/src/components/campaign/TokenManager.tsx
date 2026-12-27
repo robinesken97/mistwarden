@@ -83,6 +83,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
   const { campaign, viewedMap } = useCampaign();
   // Manager lists tokens by name/flags — no need to re-render on moves.
   const tokens = useTokenListIgnoringMovement();
+  const spiritOffered = spiritToolsOffered(campaign, tokens, viewedMap);
 
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
 
@@ -205,7 +206,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
         tokenPayload = {
           ...basePayload,
           characterId: pickedCharacter?.id ?? null,
-          layer: tokenLayer,
+          layer: spiritOffered ? tokenLayer : TokenLayer.TOKEN,
           visible: true,
           controlledBy: assignTo !== 'none' ? assignTo : null,
           disposition: null,
@@ -219,7 +220,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
         const hpValue = hpMax > 0 ? { current: hpMax, max: hpMax, temp: 0 } : null;
         tokenPayload = {
           ...basePayload,
-          layer: tokenLayer,
+          layer: spiritOffered ? tokenLayer : TokenLayer.TOKEN,
           visible: !placeHidden,
           controlledBy: assignTo !== 'none' ? assignTo : null,
           disposition,
@@ -269,7 +270,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
     } finally {
       setIsAdding(false);
     }
-  }, [campaign, viewedMap, selectedAsset, pickedCharacter, tokenName, tokenSize, tokenLayer, assignTo, tokenType, displayMode, disposition, hpMax, tokenNotes, showHpBar, initiative, sightRadius, light, placeHidden, closeAdd]);
+  }, [campaign, viewedMap, selectedAsset, pickedCharacter, tokenName, tokenSize, tokenLayer, spiritOffered, assignTo, tokenType, displayMode, disposition, hpMax, tokenNotes, showHpBar, initiative, sightRadius, light, placeHidden, closeAdd]);
 
   // ============================================
   // Token List Actions
@@ -523,12 +524,12 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
           </div>
 
           {/* Layer (not shown for Object — always placed on material plane) */}
-          {tokenType !== TokenType.OBJECT && (
+          {tokenType !== TokenType.OBJECT && spiritOffered && (
             <div className="mb-u24">
               <ChoiceSegments
                 label="Place on layer"
                 value={tokenLayer}
-                options={[[TokenLayer.TOKEN, 'Material Plane'], [TokenLayer.SPIRIT, 'Spirit Realm']]}
+                options={[[TokenLayer.TOKEN, 'Material Plane'], [TokenLayer.SPIRIT, 'Spirit layer']]}
                 onChange={setTokenLayer}
                 chosenClass={{ [TokenLayer.SPIRIT]: 'bg-spirit/20 font-semibold text-spirit-ink ring-1 ring-inset ring-spirit/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]' }}
               />
@@ -642,7 +643,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
                 const isShowingMapPicker = movingTokenId === token.id;
                 const obscureTitle = token.obscured ? 'Reveal identity' : 'Obscure identity';
                 const visibleTitle = token.visible ? 'Hide from players' : 'Show to players';
-                const layerTitle = isSpirit ? 'Return to Material Plane' : 'Send to Spirit Realm';
+                const layerTitle = isSpirit ? 'Back from the spirit layer' : 'Send to the spirit layer';
                 const open = openTokenId === token.id;
 
                 return (
@@ -691,7 +692,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
                           {/* Spirit layer toggle. An object keeps to the material
                              plane, as on the map's right-click menu; one already
                              on the spirit layer is offered only the way back. */}
-                          {((gmTokenControls(token.type).crossPlanes && spiritToolsOffered(campaign, tokens)) || isSpirit) && (
+                          {((gmTokenControls(token.type).crossPlanes && spiritOffered) || isSpirit) && (
                             <IconButton
                               icon={isTogglingLyr ? Loader2 : Ghost}
                               active={isSpirit}

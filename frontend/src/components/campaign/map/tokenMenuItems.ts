@@ -300,7 +300,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
     const inSpirit = token.layer !== TokenLayer.TOKEN;
     if (controls.crossPlanes && (ctx.spiritOffered || inSpirit)) {
       rare.place.push({
-        id: 'plane', label: 'Spirit Realm', icon: Ghost, checked: inSpirit, busy: { active: ctx.busy.crossing, label: 'Moving' },
+        id: 'plane', label: 'Spirit layer', icon: Ghost, checked: inSpirit, busy: { active: ctx.busy.crossing, label: 'Moving' },
         run: () => act.setLayer(token, inSpirit ? TokenLayer.TOKEN : TokenLayer.SPIRIT),
       });
     }

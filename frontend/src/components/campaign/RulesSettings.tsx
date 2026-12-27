@@ -313,8 +313,8 @@ export default function RulesSettings() {
             <OnOff label="Creature size from stat block" checked={useCreatureSize} onChange={(v) => void save({ useCreatureSize: v }, 'Could not change how creatures are sized.',
               v ? 'Creatures are placed at their stat block size now.' : 'Creatures are placed at one square now.')} />
           </SettingsRow>
-          <SettingsRow label="Spirit Layer" hint="Adds a Spirit tab to the DM tools, for ghosts and other planes.">
-            <OnOff label="Spirit Layer" checked={spiritLayerTool} onChange={(v) => void save({ spiritLayerTool: v }, 'Could not change the Spirit Layer tool.',
+          <SettingsRow label="Spirit layer" hint="Adds a Spirit tab to the DM tools, for ghosts and other planes.">
+            <OnOff label="Spirit layer" checked={spiritLayerTool} onChange={(v) => void save({ spiritLayerTool: v }, 'Could not change the spirit layer setting.',
               v ? 'The DM tools have a Spirit tab now.' : 'The DM tools have no Spirit tab now.')} />
           </SettingsRow>
           {/* 5E has the Carrying group below; another system keeps the plain switch. */}

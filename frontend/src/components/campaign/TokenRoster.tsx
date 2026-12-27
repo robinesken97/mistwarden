@@ -21,6 +21,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
+import { spiritToolsOffered } from '@/components/campaign/map/previewSelection';
 import { useToast } from '@/contexts/ToastContext';
 import { useCharacterDead, useGameStore, useTokenListIgnoringMovement } from '@/stores/gameStore';
 import api from '@/services/api';
@@ -88,6 +89,7 @@ const marked = (symbol: React.ReactNode, word: string) => (
 // ============================================
 
 interface TokenRowProps {
+  spiritOffered: boolean;
   token: Token;
   campaignId: string;
   mapId: string;
@@ -97,7 +99,7 @@ interface TokenRowProps {
   onMenuClose: () => void;
 }
 
-function TokenRow({ token, campaignId, mapId, onEditToken, menu, onMenu, onMenuClose }: TokenRowProps) {
+function TokenRow({ token, spiritOffered, campaignId, mapId, onEditToken, menu, onMenu, onMenuClose }: TokenRowProps) {
   const { campaign, viewedMap } = useCampaign();
   const memberships = campaign?.memberships;
   const { showToast } = useToast();
@@ -198,9 +200,9 @@ function TokenRow({ token, campaignId, mapId, onEditToken, menu, onMenu, onMenuC
     ...(onEditToken ? [{ kind: 'command' as const, id: 'edit', label: 'Edit token', icon: Edit2, strong: true, run: () => onEditToken(token) }] : []),
     { kind: 'command', id: 'visible', label: token.visible ? 'Hide from players' : 'Show to players', icon: token.visible ? EyeOff : Eye, run: () => void handleToggleVisible() },
     { kind: 'command', id: 'obscured', label: token.obscured ? 'Reveal identity' : 'Obscure identity', icon: HelpCircle, run: () => void handleToggleObscured() },
-    // An object keeps to the material plane, as on the map; one already in the Spirit Realm is offered the way back.
-    ...(gmTokenControls(token.type).crossPlanes || spirit
-      ? [{ kind: 'command' as const, id: 'layer', label: spirit ? 'Return to Material Plane' : 'Send to Spirit Realm', icon: Ghost, run: () => void handleToggleLayer(), busy: { active: busy === 'layer', label: 'Moving.' } }]
+    // An object keeps to the material plane, as on the map; one already on the spirit layer is offered the way back.
+    ...((gmTokenControls(token.type).crossPlanes && spiritOffered) || spirit
+      ? [{ kind: 'command' as const, id: 'layer', label: spirit ? 'Back from the spirit layer' : 'Send to the spirit layer', icon: Ghost, run: () => void handleToggleLayer(), busy: { active: busy === 'layer', label: 'Moving.' } }]
       : []),
     { kind: 'command', id: 'duplicate', label: 'Duplicate', icon: Copy, run: () => void handleDuplicate(), busy: { active: busy === 'duplicate', label: 'Duplicating.' } },
     ...(otherMaps.length > 0
@@ -223,7 +225,7 @@ function TokenRow({ token, campaignId, mapId, onEditToken, menu, onMenu, onMenuC
     ) : null,
     !token.visible && marked(<EyeOff className="-my-1 size-4.5 shrink-0" aria-hidden="true" />, 'Hidden'),
     token.obscured && marked(<HelpCircle className="-my-1 size-4.5 shrink-0" aria-hidden="true" />, 'Obscured'),
-    spirit && marked(<Ghost className="-my-1 size-4.5 shrink-0" aria-hidden="true" />, 'Spirit Realm'),
+    spirit && marked(<Ghost className="-my-1 size-4.5 shrink-0" aria-hidden="true" />, 'Spirit layer'),
     getEffectiveType(token) !== TokenType.PLAYER && controller.kind === 'player' && <span>Player: {controller.name}</span>,
   ].filter(Boolean) as React.ReactNode[];
   const dim = !token.visible || down;
@@ -300,6 +302,7 @@ export default function TokenRoster({ onEditToken, bare, query = '' }: TokenRost
   // Movement-ignoring subscription: the roster renders names/flags/HP, not
   // coordinates, so it stays static while tokens are dragged around the map.
   const tokens = useTokenListIgnoringMovement();
+  const spiritOffered = spiritToolsOffered(campaign, tokens, viewedMap);
   const [isCollapsed, setIsCollapsed] = useState(false);
   // The groups whose fold the GM has turned over.
   const [turned, setTurned] = useState<ReadonlySet<TokenKind>>(new Set());
@@ -337,7 +340,7 @@ export default function TokenRoster({ onEditToken, bare, query = '' }: TokenRost
             <Unfold open={open}>
               <div className="row-list">
                 {list.map((t) => (
-                  <TokenRow key={t.id} token={t} campaignId={campaign.id} mapId={viewedMap.id} onEditToken={onEditToken} menu={menu} onMenu={toggleMenu} onMenuClose={() => setMenu(null)} />
+                  <TokenRow key={t.id} token={t} spiritOffered={spiritOffered} campaignId={campaign.id} mapId={viewedMap.id} onEditToken={onEditToken} menu={menu} onMenu={toggleMenu} onMenuClose={() => setMenu(null)} />
                 ))}
               </div>
             </Unfold>

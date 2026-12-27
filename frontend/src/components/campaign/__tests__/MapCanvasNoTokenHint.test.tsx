@@ -2,12 +2,12 @@
  * The line that tells a player why a lit map is black for them. Dynamic
  * lighting draws a player's view from the tokens they control, so a player
  * with none on the plane they are looking at sees nothing at all, on the
- * material plane or in the spirit realm, with Global Illumination or
+ * material plane or in the spirit layer, with Global Illumination or
  * without. The line says so from the player's side, and is shown wherever
  * that holds: to the player, and to the GM previewing them.
  *
  * The stand-ins are MapCanvasCompactChrome.test.tsx's, with the members and
- * the spirit realm in the store too. Canvas drawing is switched off.
+ * the spirit layer in the store too. Canvas drawing is switched off.
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
@@ -109,7 +109,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 
 const ON_THIS_MAP = 'You have no token on this map to see through. Ask your DM for one.';
-const IN_THE_SPIRIT_REALM = 'You have no token in the spirit realm to see through. Ask your DM for one.';
+const IN_THE_SPIRIT_REALM = 'You have no token on the spirit layer to see through. Ask your DM for one.';
 const RULER_NOTE = 'Place your character token on the map to use the ruler.';
 
 function mapWith(extra: Partial<CampaignMap> = {}): CampaignMap {
@@ -255,7 +255,7 @@ describe('the line is not shown', () => {
   });
 });
 
-describe('a player in the spirit realm', () => {
+describe('a player in the spirit layer', () => {
   it('with no token there is told so, whether the whole table is there or only they are', () => {
     h.set({ spiritLayerEnabled: true });
     const { unmount } = render(<MapCanvas />);
@@ -296,7 +296,7 @@ describe("the DM's Player Preview", () => {
 
   // The GM holds every token; the previewed player is sent only those on
   // their own plane, and sees through those alone.
-  it('of a player in the spirit realm whose only token is on the material plane shows the spirit realm line', () => {
+  it('of a player in the spirit layer whose only token is on the material plane shows the spirit layer line', () => {
     h.set({ spiritLayerEnabled: true });
     render(<MapCanvas />);
     show(token('hero', { controlledBy: 'me' }));

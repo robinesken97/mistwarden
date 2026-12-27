@@ -72,7 +72,7 @@ it('says why Create was refused', async () => {
 it.each([
   ['hiding a token', 'Hide from players'],
   ['obscuring a token', 'Obscure identity'],
-  ['sending a token to the spirit realm', 'Send to Spirit Realm'],
+  ['sending a token to the spirit layer', 'Send to the spirit layer'],
 ])('says why %s was refused', async (_action, title) => {
   api.updateToken.mockRejectedValue(refusal('Too many requests, please slow down'));
   render(<TokenManager isOpen onClose={() => {}} />);

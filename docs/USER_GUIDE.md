@@ -211,7 +211,7 @@ On a phone, on a tablet held upright and in a browser window narrower than 1,024
 
 **On a tablet** the top bar is the wide layout's: for the DM the **Atmosphere** button and **Campaign settings**, then **AI writing help** where the server offers it, **View** and **⋯**, for a player **Music** and **⋯**. **Keyboard shortcuts** is in **⋯**. The dock's tab row has every tab, the rail has every cell, and a token's menu opens beside it.
 
-**On a phone** the top bar is slimmer: the session's state is a dot, and **⋯** rises as a sheet. For the DM it has the **Scenes** and **Library** tabs at its top as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**, **Options**, with templates under **Tokens › Templates**), then **Mapmaker** where it is offered, **Atmosphere** and **Campaign settings** (a player: **Music**), **Keyboard shortcuts**, **Tour**, **Display on this device**, **Campaign info** and, for a player or spectator who does not own the campaign, **Leave campaign**. The rail has the zoom (tap it to fit the map, pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw** and **Select tokens**, and for the DM **Spirit Layer**, **Active effects** and **DM tools**. Where the map is too short for one column it splits into two. **Draw** and **Mapmaker** open their tools in a card across the foot of the map, above the dock. Menus rise from the bottom of the screen: press and hold a token, a door, a character in the roster or a combatant. The browser's **Back** closes a window opened over the map, and a character editor with changes not yet saved asks **Discard changes?** first.
+**On a phone** the top bar is slimmer: the session's state is a dot, and **⋯** rises as a sheet. For the DM it has the **Scenes** and **Library** tabs at its top as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**, **Options**, with templates under **Tokens › Templates**), then **Mapmaker** where it is offered, **Atmosphere** and **Campaign settings** (a player: **Music**), **Keyboard shortcuts**, **Tour**, **Display on this device**, **Campaign info** and, for a player or spectator who does not own the campaign, **Leave campaign**. The rail has the zoom (tap it to fit the map, pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw** and **Select tokens**, and for the DM **Spirit layer**, **Active effects** and **DM tools**. Where the map is too short for one column it splits into two. **Draw** and **Mapmaker** open their tools in a card across the foot of the map, above the dock. Menus rise from the bottom of the screen: press and hold a token, a door, a character in the roster or a combatant. The browser's **Back** closes a window opened over the map, and a character editor with changes not yet saved asks **Discard changes?** first.
 
 **A DM preparing a map** the table is not on sees a banner across the top of the map naming the map on their screen and the one the table is on, with **What reaches the table?**, **Back to the table** and **Bring everyone here** (on a phone upright the two buttons share a row of their own; on its side they read **Back** and **Bring everyone**). The phone's **Back** goes back to the table. Players see nothing of it (see [Preparing a map while the table plays](GM_GUIDE.md#preparing-a-map-while-the-table-plays) in the DM Guide).
 
@@ -316,7 +316,7 @@ Each token has:
 - **Display Mode** — **Pog** (circular), **Top-Down** (overhead art), or **Full Art** (full rectangular image)
 - **Disposition** — Hostile (red), Friendly (green), or Indifferent (amber) — sets the color of a creature's ring
 - **Conditions** — Symbols on the token's edge for status effects, red for harmful, green for helpful and grey for neither, with a number from two of a kind up. Hover any token to read its conditions in full
-- **Layer** — The material plane or the spirit layer; a spirit-layer token is seen only by players in the spirit realm
+- **Layer** — The material plane or the spirit layer; a spirit-layer token is seen only by players on the spirit layer
 - **Darkvision** — How far it sees without light, in grid squares
 - **Hidden** or **Obscured** — Hidden tokens are not sent to players at all; an obscured one shows only as a question mark in a grey ring
 - **Stat Block** — NPC tokens can carry a stat block with AC, HP, speed, attacks, and abilities
@@ -790,7 +790,7 @@ still appears, marked as having no notes.
 
 ### Moving Around the Map
 
-The rail on the map's right edge holds the controls for your own view. Point at a cell to see its name, or on a touch screen press and hold it. On a phone the zoom is one cell (see [The campaign page on a phone or tablet](#the-campaign-page-on-a-phone-or-tablet)). On a map too short for one column, the cells stand in two. The DM's rail also has **Spirit Layer**, **Active effects** and **DM tools**. Nothing you do there changes anyone else's view, except a **Ping**, what you draw, and what the DM sets for everyone.
+The rail on the map's right edge holds the controls for your own view. Point at a cell to see its name, or on a touch screen press and hold it. On a phone the zoom is one cell (see [The campaign page on a phone or tablet](#the-campaign-page-on-a-phone-or-tablet)). On a map too short for one column, the cells stand in two. The DM's rail also has **Spirit layer**, **Active effects** and **DM tools**. Nothing you do there changes anyone else's view, except a **Ping**, what you draw, and what the DM sets for everyone.
 
 | Control | What it does |
 |---|---|
@@ -856,11 +856,11 @@ A campaign can have several scenes, each with its own map. The DM can set anothe
 
 *GIF pending — DM switching scenes mid-session.*
 
-### The Spirit Layer
+### The spirit layer
 
-The Spirit Layer is a second plane for the map, used for games where some characters can perceive things others can't — astral space, the ethereal plane, the spirit world. It is a separate plane rather than a see-through overlay: a player viewing the spirit realm sees the tokens on that plane instead of the ordinary ones, including instead of their own. The DM chooses which tokens live on it, who can see it, and the visual style.
+The spirit layer is a second plane for the map, used for games where some characters can perceive things others can't — astral space, the ethereal plane, the spirit world. It is a separate plane rather than a see-through overlay: a player viewing the spirit layer sees the tokens on that plane instead of the ordinary ones, including instead of their own. The DM chooses which tokens live on it, who can see it, and the visual style.
 
-If you are a player and the map has gone dark or your token has vanished, ask your DM whether the Spirit Layer is switched on — see [The Spirit Layer](GM_GUIDE.md#the-spirit-layer) in the DM guide.
+If you are a player and the map has gone dark or your token has vanished, ask your DM whether the spirit layer is switched on — see [The spirit layer](GM_GUIDE.md#the-spirit-layer) in the DM guide.
 
 *Screenshot pending — Map with spirit layer overlay.*
 

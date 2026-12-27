@@ -1314,14 +1314,14 @@ describe('Preview Player View', () => {
   });
 });
 
-describe("the token menu's Hide, Obscure and Spirit Realm actions", () => {
+describe("the token menu's Hide, Obscure and Spirit layer actions", () => {
   const refused = (message?: string) => Object.assign(new Error('refused'), { response: { status: 409, data: message ? { message } : {} } });
 
   it.each([
     ['Hide from Players', {}],
     ['Obscure Identity', {}],
-    ['Spirit Realm', {}],
-    ['Spirit Realm', { layer: 'spirit' }],
+    ['Spirit layer', {}],
+    ['Spirit layer', { layer: 'spirit' }],
   ] as const)('say why when %s is refused', async (item, extra) => {
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 0, 19, extra as Partial<Token>));
@@ -1775,12 +1775,12 @@ describe('the Global Illumination switch', () => {
 
 // The badge was a 20% tint over the map, so its words were lost over a
 // light or busy picture.
-describe('the Spirit Realm badge', () => {
+describe('the Spirit layer badge', () => {
   it('sits on an opaque backing, in its own colours', () => {
     h.set({ userRole: 'PLAYER', playerSpiritVisible: true });
     render(<MapCanvas />);
 
-    const words = screen.getByText('Spirit Realm');
+    const words = screen.getByText('Spirit layer');
     const tint = words.parentElement as HTMLElement;
     const backing = tint.parentElement as HTMLElement;
     expect(backing.className.split(/\s+/)).toContain('bg-parchment');

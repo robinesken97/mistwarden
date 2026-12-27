@@ -481,10 +481,11 @@ describe('spiritToolsOffered', () => {
   const off = { spiritLayerTool: false, spiritLayerEnabled: false };
   const on = (layer: TokenLayer) => [{ layer }];
   it('follows the campaign switch, and stays while players see the layer or the map has a token on it', () => {
-    expect(spiritToolsOffered(off, on(TokenLayer.TOKEN))).toBe(false);
-    expect(spiritToolsOffered(null, [])).toBe(false);
-    expect(spiritToolsOffered({ ...off, spiritLayerTool: true }, [])).toBe(true);
-    expect(spiritToolsOffered({ ...off, spiritLayerEnabled: true }, [])).toBe(true);
-    expect(spiritToolsOffered(off, on(TokenLayer.SPIRIT))).toBe(true);
+    expect(spiritToolsOffered(off, on(TokenLayer.TOKEN), { spiritLayerUrl: null })).toBe(false);
+    expect(spiritToolsOffered(null, [], null)).toBe(false);
+    expect(spiritToolsOffered({ ...off, spiritLayerTool: true }, [], null)).toBe(true);
+    expect(spiritToolsOffered({ ...off, spiritLayerEnabled: true }, [], null)).toBe(true);
+    expect(spiritToolsOffered(off, on(TokenLayer.SPIRIT), null)).toBe(true);
+    expect(spiritToolsOffered(off, [], { spiritLayerUrl: '/api/assets/maps/crypt-spirit' })).toBe(true);
   });
 });

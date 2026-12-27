@@ -308,7 +308,7 @@ const GRID_OR_OFF = [{ value: true, label: 'Grid' }, { value: false, label: 'Off
  */
 const NO_TOKEN_TO_SEE_THROUGH = {
   material: 'You have no token on this map to see through. Ask your DM for one.',
-  spirit: 'You have no token in the spirit realm to see through. Ask your DM for one.',
+  spirit: 'You have no token on the spirit layer to see through. Ask your DM for one.',
 } as const satisfies Record<PreviewPlane, string>;
 
 /** How a note at the foot of the map looks: the ruler's, and the one saying there is no token to see through. */
@@ -4778,7 +4778,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     mayPush: token.type !== 'object' && (isGM || (tableRulesOf(campaign?.rules).playersPushFreely && campaign?.status !== 'PAUSED' && campaign?.status !== 'INACTIVE'
       && tokens.some((t) => t.id !== token.id && t.type !== 'object' && isOwnToken(t)))),
     creature: creatureActions.view(token),
-    spiritOffered: spiritToolsOffered(campaign, tokens),
+    spiritOffered: spiritToolsOffered(campaign, tokens, currentMap),
     mayRaise: isOwnToken(token) && canMoveToken(token),
     takesAlong: canMoveToken(token) && grapplesOf(token, tokens, tableEffects, currentMap).length > 0 ? takenAlong(token).length > 0 : undefined,
   });
@@ -5275,7 +5275,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         useGameStore.getState().patchToken(token.id, { layer }, currentMap.id);
       } catch (err) {
         showToast(apiErrorMessage(err) || (layer === TokenLayer.SPIRIT
-          ? 'Could not send the token to the spirit realm.'
+          ? 'Could not send the token to the spirit layer.'
           : 'Could not return the token to the material plane.'), 'error');
       } finally {
         setIsMovingTokenLayer(false);
@@ -6149,7 +6149,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   }) : null;
   // Terrain only where it is offered (a square grid): a hex map shows Fog in its place.
   // The Spirit tab: where the campaign asks for it, or so nothing is lost while the layer is shown or holds a token.
-  const spiritOffered = spiritToolsOffered(campaign, tokens);
+  const spiritOffered = spiritToolsOffered(campaign, tokens, currentMap);
   const gmTabShown = gmTool ? ({ fog: 'fog', wall: 'walls', light: 'lights' } as const)[gmTool.kind]
     : (gmTab === 'terrain' && !difficultTool.offered) || (gmTab === 'spirit' && !spiritOffered) ? 'fog' : gmTab;
   const measureBody = (
@@ -6560,7 +6560,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
               {/* GM-only indicator: red dashed border shows spirit realm is hidden from players */}
               {/* Only shown in dual-plane mode where the ghost overlay is visible */}
               {isGM && !spiritActive && gmViewBothPlanes && (
-                <div className="spirit-layer-hidden-indicator" title="Spirit realm hidden from players" />
+                <div className="spirit-layer-hidden-indicator" title="Spirit layer hidden from players" />
               )}
             </>
           );
@@ -6588,7 +6588,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           <div className="z-10 rounded-ui bg-parchment animate-pulse-soft pointer-events-auto">
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-ui bg-spirit-purple/20 border border-spirit-purple/40">
               <Ghost className="w-3.5 h-3.5 text-spirit-ink" />
-              <span className="text-xs font-semibold text-spirit-ink">Spirit Realm</span>
+              <span className="text-xs font-semibold text-spirit-ink">Spirit layer</span>
             </div>
           </div>
         )}

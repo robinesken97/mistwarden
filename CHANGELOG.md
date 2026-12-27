@@ -7,7 +7,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added
 
 - **Laser pointer** has its own button on the map's rail, under **Draw**: one press and it is on, without a card. It is no longer among the tools of **Draw**.
-- **Spirit Layer** switch in the campaign's **Rules** settings, off by default. The Spirit Layer has no button on the rail any more: its controls are a **Spirit** tab of the DM tools, there while the switch is on, while players see the layer or while the map has a token on it.
+- **Spirit layer** switch in the campaign's **Rules** settings, off by default. The spirit layer has no button on the rail any more: its controls are a **Spirit** tab of the DM tools, there while the switch is on, while players see the layer or while the map has a spirit layer picture or a token on it. The menus and texts call it the spirit layer everywhere.
 - On a square map with **Movement** on **Automatic**, a move in a fight takes the cheapest way square by square, and the ruler shows it: round difficult terrain, round foes, through friends at double cost. A foe's space is closed unless it is two sizes larger or smaller than the mover; Halfling Nimbleness passes through any larger creature. Where creatures leave no way, the move is refused and the ruler says so.
 - Opportunity attacks and spell areas follow that way: a creature that passes through a reach in one move provokes an attack from the square it leaves, and an area on its way, such as Spike Growth or Moonbeam, is counted at once instead of asking the DM.
 - A feature can say that its holder may make an opportunity attack on a creature that moves within its reach.
