@@ -74,6 +74,10 @@ export const SRD_SPECIES_FEATURES: Record<string, FeatureMapping> = {
   },
   // Brave (Halfling): advantage on saves against being frightened.
   'species:halfling:brave': advantageOnSaves('Brave', 'vsFrightened'),
+  // Halfling Nimbleness: it moves through the space of any creature of a larger size (moveSpaces.ts creatureSpaces).
+  'species:halfling:halfling nimbleness': {
+    effects: [{ name: 'Halfling Nimbleness', source: { kind: 'feature', name: 'Halfling Nimbleness' }, modifiers: [{ kind: 'knack', does: 'nimble' }] }],
+  },
   // Savage Attacks (Half-Orc): one of the weapon's damage dice more on a critical hit with a melee weapon attack (attacks.ts critDiceOf).
   'species:half-orc:savage attacks': {
     effects: [{ name: 'Savage Attacks', source: { kind: 'feature', name: 'Savage Attacks' }, modifiers: [{ kind: 'critDice', count: 1, on: 'melee' }] }],

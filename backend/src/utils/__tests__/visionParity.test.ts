@@ -16,7 +16,7 @@ import path from 'path';
  * exploredParts.ts numbers the parts of a player's explored memory: the
  * client reports by those numbers, the server stores by them.
  */
-describe.each(['raycasting.ts', 'spatialIndex.ts', 'visibilityRule.ts', 'tokenMask.ts', 'tokenIcons.ts', 'doorFog.ts', 'drawingRules.ts', 'dice-parser.ts', 'lightsDecide.ts', 'exploredParts.ts', 'movementCost.ts', '__fixtures__/vision-scenarios.json'])('%s', (file) => {
+describe.each(['raycasting.ts', 'spatialIndex.ts', 'visibilityRule.ts', 'tokenMask.ts', 'tokenIcons.ts', 'doorFog.ts', 'drawingRules.ts', 'dice-parser.ts', 'lightsDecide.ts', 'exploredParts.ts', 'movementCost.ts', 'moveSpaces.ts', '__fixtures__/vision-scenarios.json'])('%s', (file) => {
   it('is byte-for-byte identical in backend/src/utils and frontend/src/utils', () => {
     const backendCopy = readFileSync(path.resolve(__dirname, '..', file), 'utf8');
     const frontendCopy = readFileSync(path.resolve(__dirname, '../../../../frontend/src/utils', file), 'utf8');

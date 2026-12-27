@@ -73,7 +73,7 @@ import { resendSheetHp, sheetHpReaders, sheetControlChanged, tokenSheetIdsSentTo
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { closerToFear, fearOnMove, tellFear, type FearTold } from '../services/bindingSources';
-import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type ReservedMove } from '../services/movement';
+import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type WalkedWay, type ReservedMove } from '../services/movement';
 import { aurasAfterShown, endOrphanedConditions, syncZones, withAreaWalls, zonesAfterWalls } from '../services/areaZones';
 import { fogCoverOf, FOG_SELECT, type FoggedMap } from '../services/fogCover';
 import { afterFogChange, afterFogEdited, fogChange, fogHasChanged, sendFogChange, tokensAcross, type FogChange } from '../services/fogChange';
@@ -2698,6 +2698,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // to its speed (services/movement.ts). The GM's puts the token there and counts nothing.
     let reserved: ReservedMove | null = null;
     let told: MoveNotice | undefined;
+    let way: WalkedWay | undefined;
     const movesToken = requested !== undefined || !!shapes.value.mountedOn || shapes.value.elevation !== undefined;
     const sight = !isGM && movesToken ? await moveSight(campaignId, mapId, { userId, role: membership.role }, [tokenId]) : null;
     const fear = !isGM && movesToken ? await fearOnMove({ campaignId, userId, role: membership.role }, mapId, [tokenId]) : null;
@@ -2850,7 +2851,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         const speed = await reserveMove(tx, campaignId, mapId, before, next, sight);
         // Thrown, so the conditions written to a sheet above go back with it.
         if ('refused' in speed) throw new PastSpeed(speed.refused);
-        ({ reserved, told } = { told: undefined, ...speed });
+        ({ reserved, told, way } = { told: undefined, way: undefined, ...speed });
       }
 
       if (summon !== undefined) {
@@ -2935,7 +2936,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     const group = moves.map((m) => m.token.id);
     const groupFrom = new Map(moves.map((m) => [m.token.id, m.from]));
     for (const { token: t, from, fromElevation } of moves) {
-      await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, ...(fromElevation !== undefined && { fromElevation }), byUserId: userId, kind: isGM ? 'put' : 'move', group, groupFrom, fogFollowed: true });
+      await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, ...(fromElevation !== undefined && { fromElevation }), ...(way?.tokenId === t.id && { path: way.path }), byUserId: userId, kind: isGM ? 'put' : 'move', group, groupFrom, fogFollowed: true });
     }
     await tellMove(campaignId, told);
     await tellFear(frightened);

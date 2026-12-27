@@ -214,8 +214,8 @@ export function movedInto(
     const start = centreAt(from);
     let inside = pointReached(outline, frame, start);
     if (teleport) return !inside && pointReached(outline, frame, centreAt(to));
-    // shortcut: the straight line between the two centres stands in for the path walked where the move names none (a drag,
-    // token.move.end, sends none; only a push does); read the drag's path once it sends one.
+    // shortcut: the straight line between the two centres stands in for the path walked where the move names none (a hex map,
+    // a move out of turn or with the movement rule off).
     const corners = [start, ...(path ?? []).map(centreAt), centreAt(to)];
     for (let c = 1; c < corners.length; c++) {
       const [a, b] = [corners[c - 1], corners[c]];

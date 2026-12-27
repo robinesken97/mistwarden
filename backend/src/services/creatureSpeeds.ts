@@ -106,8 +106,8 @@ export async function speedsOfTokens(db: Db, campaignId: string, tokens: readonl
   return new Map([...await readMovers(db, campaignId, tokens, rules)].map(([id, m]) => [id, m.speeds]));
 }
 
-/** `speeds`, what keeps the creature in the air, and whether nonmagical difficult terrain costs it nothing more (`strides`: Land's Stride, in a Wild Shape too), or any on a turn it dashes (`runs`); `rises`: standing up costs it 5 feet. */
-interface MoverFacts { speeds: CreatureSpeeds; flight: Flight; strides: boolean; runs: boolean; rises: boolean; conditions: readonly string[] }
+/** `speeds`, what keeps the creature in the air, and whether nonmagical difficult terrain costs it nothing more (`strides`: Land's Stride, in a Wild Shape too), or any on a turn it dashes (`runs`); `rises`: standing up costs it 5 feet; `nimble`: it moves through the space of any larger creature. */
+interface MoverFacts { speeds: CreatureSpeeds; flight: Flight; strides: boolean; runs: boolean; rises: boolean; nimble: boolean; conditions: readonly string[] }
 /** `told`: the same without what only the DM knows, the hidden effects on it and the conditions marked as theirs: one everybody sees counts, though a hidden effect gives it too. What a player is sent or told of it. */
 export type Mover = MoverFacts & { told: MoverFacts };
 
@@ -153,6 +153,7 @@ export async function readMovers(db: Db, campaignId: string, tokens: readonly Sp
         strides: terrain.includes('nonmagical'),
         runs: terrain.includes('dashing'),
         rises: hasKnack(mods, 'quickStand'),
+        nimble: hasKnack(mods, 'nimble'),
         flight: {
           flyFt: speedsWith([]).fly,
           hovers: typeof line === 'string' && /\bhover/i.test(line),

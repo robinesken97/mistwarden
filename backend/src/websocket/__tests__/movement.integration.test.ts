@@ -120,7 +120,7 @@ afterAll(async () => {
 
 describe('the feet moved on a turn', () => {
   it('count on the combatant\'s own turn, double in difficult terrain, and start again at its next turn', async () => {
-    await prisma.map.update({ where: { id: mapId }, data: { difficultCells: toJson([{ x: 5, y: 1 }]) } });
+    await prisma.map.update({ where: { id: mapId }, data: { difficultCells: toJson([0, 1, 2].map((y) => ({ x: 5, y }))) } }); // no shorter round it
     await start();
     await move('brann', { x: 4, y: 1 });
     expect(moved('brann')).toBe(15);
@@ -142,8 +142,14 @@ describe('the feet moved on a turn', () => {
     const web = await prisma.mapArea.create({ data: { mapId, shape: 'cube', anchorX: 175, anchorY: 425, sizeFt: 5, label: 'Web', difficultTerrain: true } });
     try {
       await start();
-      await move('brann', { x: 6, y: 1 });
-      expect(moved('brann')).toBe(35); // 5, 10 into the web, 5, 10 into the painted square, 5
+      await move('brann', { x: 3, y: 1 });
+      expect(moved('brann')).toBe(15); // 5, 10 into the web
+      await move('brann', { x: 5, y: 1 });
+      expect(moved('brann')).toBe(30); // 5, 10 into the painted square
+      // Past both it goes round them.
+      await prisma.map.update({ where: { id: mapId }, data: { difficultCells: toJson([{ x: 3, y: 1 }]) } });
+      await move('brann', { x: 1, y: 1 });
+      expect(moved('brann')).toBe(50);
     } finally {
       await prisma.mapArea.delete({ where: { id: web.id } });
     }

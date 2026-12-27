@@ -70,6 +70,7 @@ describe('the modifiers a feat brings', () => {
     { kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsGrappled'] },
     { kind: 'knack', does: 'quickStand' }, { kind: 'resist', damage: ['fire', 'piercing'], level: 'resistance', fromTraps: true }, { kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsTrap'] },
     { kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsNotActed'] }, { kind: 'knack', does: 'critSurprised' }, { kind: 'knack', does: 'sneakAlone' },
+    { kind: 'knack', does: 'nimble' }, { kind: 'opportunity', rule: { do: 'onMove' } },
   ])('takes $kind', (modifier) => {
     expect(modifierSchema.safeParse(modifier).success).toBe(true);
   });

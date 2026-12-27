@@ -133,7 +133,7 @@ export interface TargetContext {
 /** What a public roll says for an attacker's trait (Pack Tactics, the only one of an attack). */
 const TRAIT_REASON = 'Ally within 5 ft of the target';
 
-const SIZES: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
+export const SIZES: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
 /** Conditions under which a creature cannot act (SRD 5.1: each includes Incapacitated). */
 const INCAPACITATING = new Set(['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious']);
 const EPS = 1e-6;
