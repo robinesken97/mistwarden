@@ -239,6 +239,15 @@ describe('reactions of one feature, for others, and of a type of damage', () => 
     ]);
   });
 
+  it('keeps the key of each whatever of the feature is to be had now: another moment, no use left, a state that is off', () => {
+    const cut = { on: 'hit', do: 'reduce', amount: 3 };
+    expect(names(held([{ on: 'damaged', do: 'damage', amount: 1, type: 'fire' }, cut]), 'hit')).toEqual([['feature:test ward:2', 'Test Ward', undefined]]);
+    expect(names(held([{ on: 'hit', do: 'halve', costs: 'Test Light' }, cut]), 'hit')).toEqual([['feature:test ward:2', 'Test Ward', undefined]]);
+    const sheet = held([]) as { featuresAndTraits: Array<{ effects: Array<{ modifiers: object[] }> }> };
+    sheet.featuresAndTraits[0].effects[0].modifiers.push({ kind: 'reaction', reaction: { on: 'hit', do: 'halve' }, when: ['state:test-light'] }, { kind: 'reaction', reaction: cut });
+    expect(names(sheet, 'hit')).toEqual([['feature:test ward:2', 'Test Ward', undefined]]);
+  });
+
   it('for an ally answers the holder\'s own hit with `self` alone, a failed save with `saves` alone', () => {
     const cut = { on: 'allyHit', do: 'halve', feet: 30 };
     const at = (more: object) => (['hit', 'saved', 'allyHit'] as const).filter((on) => reactionOptions(held([{ ...cut, ...more }]), on).length > 0);

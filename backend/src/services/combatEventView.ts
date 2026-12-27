@@ -8,7 +8,8 @@
  * - A GM gets the event whole, but for what an attack or a cast that waits before its roll was asked with (`announced`): it
  *   reads `rolled`, without a roll. Nobody else is sent one that waits so, the actor's controller included: nothing says that
  *   somebody may answer it. A player's cast that is only told goes to them at once as one that stands (`toldAtOnce`). An area that holds nobody is told to no GM either: it is gone once nobody counters it.
- * - A reaction (`reactions`): how many points it took off, or takes in another's place, is the GMs', its roll goes where the reactor's rolls are the viewer's
+ * - Damage that is as much as a creature took (`damageFor`) goes to who may read that creature's numbers alone.
+ * - A reaction (`reactions`): how many points it took off, or takes in another's place or deals back, is the GMs', its roll goes where the reactor's rolls are the viewer's
  *   to read, and a stat block's own (`hidden`) to GMs only; one by a creature the viewer is told no name of only where it stopped the
  *   event, without its name; while its card is open no player is told so (`dmWindow`).
  * - A secret event goes to the GMs and the actor's controller only.
@@ -91,6 +92,8 @@ import type {
 /** Who looks, and what the campaign lets them know. */
 export interface CombatViewer {
   isGm: boolean;
+  /** Who they are; absent for a GM. */
+  userId?: string;
   /** What the map sends them and draws (seenBy); null for a GM, or a member sent nothing. */
   seen: Seen | null;
   /** They control the actor's token: their own roll. */
@@ -136,7 +139,7 @@ const creatureFor = (viewer: CombatViewer, creature: CombatCreature): CombatCrea
   sees(viewer, creature.tokenId) ? stripReal(viewer, creature) : maskedFor(viewer, creature);
 
 function reactionFor(viewer: CombatViewer, reaction: CombatReaction): CombatReaction | Omit<CombatReaction, 'by'> & { by: CombatCreature | CombatMaskedCreature } {
-  const { ac, rollId, reduced: _reduced, instead: _instead, hidden: _hidden, ...rest } = reaction;
+  const { ac, rollId, reduced: _reduced, instead: _instead, back: _back, hidden: _hidden, ...rest } = reaction;
   const { tokenId } = reaction.by;
   const readsRoll = viewer.readByAll(tokenId) || viewer.seen?.controlled.has(tokenId) === true;
   return { ...rest, by: creatureFor(viewer, reaction.by), ...(viewer.seeTargetNumbers && ac !== undefined && { ac }), ...(rollId && readsRoll && { rollId }) };
@@ -236,7 +239,7 @@ export const PLAYER_EVENT_FIELDS: Readonly<Record<keyof CombatEvent, 'plain' | '
   kind: 'shaped', groupId: 'shaped', actor: 'shaped', targets: 'shaped', against: 'shaped', roll: 'shaped', damage: 'shaped', awaitsDamage: 'shaped', awaitsForm: 'shaped',
   heal: 'shaped', spell: 'shaped', weapon: 'shaped', feature: 'shaped', options: 'shaped', onSuccess: 'shaped', reactions: 'shaped', turn: 'shaped', breakdown: 'shaped', action: 'shaped', area: 'shaped',
   missed: 'kept', missedDown: 'kept', hit: 'kept', additions: 'kept', redirect: 'kept', redirected: 'kept', flask: 'kept', melee: 'kept', attackKind: 'kept',
-  opportunity: 'kept', bonusAttack: 'kept', announced: 'kept', dmWindow: 'kept', offered: 'kept', actorTurnsBegun: 'kept', byPlayer: 'kept', open: 'kept',
+  opportunity: 'kept', bonusAttack: 'kept', announced: 'kept', dmWindow: 'kept', offered: 'kept', actorTurnsBegun: 'kept', damageFor: 'kept', byPlayer: 'kept', open: 'kept',
 };
 const PLAIN_EVENT_FIELDS: ReadonlySet<string> = new Set(Object.entries(PLAYER_EVENT_FIELDS).flatMap(([key, how]) => (how === 'plain' ? [key] : [])));
 
@@ -337,7 +340,7 @@ export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): C
       ...(options && { options }),
       ...(shape && { area: shape }),
     }),
-    ...(damage && { damage: { rollId: damage.rollId, parts: damage.parts, total: damage.total, ...(damage.traits && !actorMasked && { traits: withoutSource(damage.traits) }) } }),
+    ...(damage && (!event.damageFor || event.damageFor.includes(viewer.userId ?? '')) && { damage: { rollId: damage.rollId, parts: damage.parts, total: damage.total, ...(damage.traits && !actorMasked && { traits: withoutSource(damage.traits) }) } }),
     ...(heal && { heal: { rollId: heal.rollId, total: heal.total } }),
     turn: event.turn && creatureFor(viewer, event.turn),
     ...(reacted && { reactions: reacted }),

@@ -138,7 +138,7 @@ type OfferHolder = Pick<Token, 'controlledBy' | 'characterId' | 'summon'>;
 interface HeldOffer { offer: ReactionOffer; forGm?: OfferWords; campaignId: string; holder: OfferHolder | null; timer: NodeJS.Timeout | null; close?: EventCardClose; turnId?: string; turnsBegun?: number; free?: true; attack?: true; from?: Stood }
 
 /** The moment an event card answers, read with the request (services/combatEvents.ts), not when the card goes out: the turn, and how many turns of its own the reactor had begun. */
-export interface CardMoment { turnId?: string; turnsBegun: number; /** The card costs no reaction. */ free?: true; /** One of its options is an attack in answer: it stays worth taking whatever another card decided. */ attack?: true }
+export interface CardMoment { turnId?: string; turnsBegun: number; /** The same of every creature in the fight, by token id: a creature that acts for another counts its own. */ begun?: Record<string, number>; /** The card costs no reaction. */ free?: true; /** One of its options is an attack in answer: it stays worth taking whatever another card decided. */ attack?: true }
 
 const offers = new Map<string, HeldOffer>();
 

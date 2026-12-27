@@ -102,10 +102,10 @@ export function reactionOptions(sheet: unknown, on: ReactionMoment, rows: readon
     if (own.some((o) => JSON.stringify(o.hook) === JSON.stringify(option.hook))) return;
     if (own.length === 0) return add(option);
     if (own.length === 1) Object.assign(own[0], { feature: option.name, name: `${option.name}: ${apart(own[0].hook)}` });
-    add({ ...option, key: `${option.key}:${own.length + 1}`, feature: option.name, name: `${option.name}: ${apart(option.hook)}` });
+    add({ ...option, feature: option.name, name: `${option.name}: ${apart(option.hook)}` });
   };
   // A spell's effect kept on the sheet (put on by hand) is no feature: its reaction is the spell's, below.
-  for (const { source, modifier } of mods) {
+  for (const { source, modifier, nth } of mods) {
     if (modifier.kind !== 'reaction' || !answers(modifier.reaction, on) || source.kind === 'spell') continue;
     const hook = modifier.reaction;
     if ((hook.shield && !fifthEditionWornArmor(sheet).shield) || (hook.wields && wieldedWith(sheet, hook.wields).length === 0)) continue;
@@ -114,7 +114,7 @@ export function reactionOptions(sheet: unknown, on: ReactionMoment, rows: readon
     if (payer && (namedLeft(collectSheetFeatures(sheet), [payer], sheet) ?? 0) < 1) continue;
     const slotLevels = hook.do === 'reduce' && hook.perSlotLevel ? slotLevelsLeft(sheet, 1) : undefined;
     if (slotLevels?.length === 0) continue;
-    const option = { key: `feature:${source.name.toLowerCase()}`, name: source.name, source: 'feature' as const, hook, ...(payer && { payer }), ...(slotLevels && { slotLevels }) };
+    const option = { key: `feature:${source.name.toLowerCase()}${nth ? `:${nth}` : ''}`, name: source.name, source: 'feature' as const, hook, ...(payer && { payer }), ...(slotLevels && { slotLevels }) };
     if (hook.do !== 'd20') addFeature(option);
     else for (const pick of D20_PICKS) add({ ...option, key: `${option.key}:${pick}`, name: `${source.name}: the ${pick} d20`, pick, feature: source.name });
   }

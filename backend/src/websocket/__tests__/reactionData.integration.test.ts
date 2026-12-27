@@ -14,11 +14,13 @@ import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import * as dice from '../../services/dice';
+import * as sheets from '../handlers/characters';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { createTestUser } from '../../__tests__/helpers/db';
 import { toJson } from '../../utils/prisma-json';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
 import { changeEconomy } from '../../services/turnEconomy';
+import { combatRollsKeptFrom } from '../../services/combatEvents';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import type { CombatEventSent } from '../../utils/rules/effects/combatEvent';
 
@@ -1232,6 +1234,106 @@ describe('a reaction to a hit on another creature', () => {
     expect(await tokenHp('dog')).toBe(188);
   });
 
+  it('gives nothing back while the hit waits for the DM, nor once another card turned it into a miss', async () => {
+    const echo = (() => { const s = shield({ do: 'reduce', amount: 8, back: { type: 'force', with: 'Test Echo' } }) as { featuresAndTraits: object[] }; return { ...s, featuresAndTraits: [...s.featuresAndTraits, { name: 'Test Echo' }] }; })();
+    await setSheet(aliceId, echo);
+    await setSheet(bobId, shield({ do: 'ac', amount: 10 }));
+    const missed = (await orcAttack('dog', {}, '1d1+15')).eventId!;
+    await until(() => offersTo('alice').length === 1 && offersTo('bob').length === 1, 'both cards');
+    expect(await use('alice')).toEqual({ ok: true });
+    expect(await use('bob')).toEqual({ ok: true });
+    await settled(missed);
+    expect(last('gm', missed)!.targets[0].outcome).toBe('miss');
+    expect(await tokenHp('orc')).toBe(200);
+    clear();
+    mark('pc', { reaction: false });
+    await setSheet(bobId, plain());
+    await automation({ effects: 'suggest' });
+    const waiting = (await orcAttack('dog')).eventId!;
+    await react('alice', waiting);
+    expect(last('gm', waiting)!.stage).toBe('resolved');
+    const told = () => heard.gm.filter(([e, p]) => e === 'effect.hook' && JSON.stringify(p).includes('Test Echo'));
+    expect(told()).toEqual([]);
+    expect(last('alice', waiting)!.targets[0].reactions![0]).not.toHaveProperty('back');
+    // Applied, it is said: with "Suggest" the DM puts it on by hand.
+    expect(await ask('gm', 'combat.apply', { eventId: waiting })).toMatchObject({ ok: true });
+    await quiet();
+    expect(told()).toEqual([['effect.hook', expect.objectContaining({ text: 'Test Echo: the attacker takes 8 force damage (apply it by hand)' })]]);
+  });
+
+  it('leaves the damage in its place to the DM where the sheet took none, and says no number of it', async () => {
+    await setSheet(aliceId, shield({ do: 'instead' }));
+    const change = jest.spyOn(sheets, 'changeCharacterHitPoints').mockResolvedValueOnce(false);
+    await react('alice', (await orcAttack('dog')).eventId!);
+    change.mockRestore();
+    expect(await hpOf(aliceId)).toBe(300);
+    expect(JSON.stringify(heard.gm)).toContain('takes 20 damage in another creature\'s place. Apply it by hand.');
+    expect(JSON.stringify([heard.gm, heard.alice])).not.toContain('damage taken in another creature');
+  });
+
+  it('tells the owner of the damage in its place what their hit points show of it, and of all of it (`whole`) no number', async () => {
+    // Ten hit points above the maximum its owner knows.
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: aliceId, hidden: true, effect: { name: 'Hidden Boon', source: { kind: 'manual', name: 'Hidden Boon' }, modifiers: [{ kind: 'bonus', target: 'hpMax', amount: 10 }] } } });
+    const lines = () => heard.alice.flatMap(([e, p]) => (e === 'effect.hook' ? [(p as { text: string }).text] : []));
+    for (const [hook, text] of [[{}, `${NAME}: 10 damage taken in another creature's place`], [{ whole: true }, `${NAME}: damage taken in another creature's place`]] as const) {
+      clear();
+      mark('pc', { reaction: false });
+      const sheet = shield({ do: 'instead', ...hook });
+      await setSheet(aliceId, { ...sheet, hp: { ...base5e.hp, current: 310 } });
+      await react('alice', (await orcAttack('dog')).eventId!);
+      expect(await hpOf(aliceId)).toBe(290);
+      expect(lines()).toEqual([text]);
+    }
+  });
+
+  it('closes the open cards of one the damage in its place felled', async () => {
+    await setSheet(aliceId, shield({ do: 'instead' }, { ...plain(), hp: { ...base5e.hp, current: 15 } }));
+    await automation({ effects: 'suggest' });
+    const first = (await orcAttack('dog')).eventId!;
+    await react('alice', first);
+    // It waits for the DM meanwhile, and she has a new reaction.
+    clear();
+    mark('pc', { reaction: false });
+    const second = (await orcAttack('dog')).eventId!;
+    await until(() => offersTo('alice').length === 1, 'the second card');
+    expect(await ask('gm', 'combat.apply', { eventId: first })).toMatchObject({ ok: true });
+    await settled(second);
+    expect(await hpOf(aliceId)).toBe(0);
+    expect(await use('alice')).toMatchObject({ ok: false });
+  });
+
+  it('counts by the turns the protector has begun, not those of the creature hit: one reaction a round', async () => {
+    await setSheet(aliceId, shield({ do: 'reduce', amount: 8 }));
+    for (const turnsBegun of [{ pc: 1 }, { dog: 1 }, { pc: 2, dog: 1 }] as Array<Record<string, number>>) {
+      clear();
+      mark('pc', { reaction: false });
+      setState(campaignId, { ...getState(campaignId), turnsBegun });
+      await react('alice', (await orcAttack('dog')).eventId!);
+      expect(economy('pc')).toMatchObject({ reaction: true });
+      clear();
+      await noCard((await orcAttack('dog')).eventId!);
+    }
+    // Its next turn began while the card was open: the reaction of that turn stays.
+    clear();
+    mark('pc', { reaction: false });
+    const { eventId } = await orcAttack('dog');
+    await until(() => offersTo('alice').length === 1, 'the card');
+    setState(campaignId, { ...getState(campaignId), turnsBegun: { pc: 3, dog: 1 } });
+    expect(await use('alice')).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(economy('pc')?.reaction).toBe(false);
+  });
+
+  it('counts so too where the card comes after the hit\'s damage was asked for', async () => {
+    await setSheet(aliceId, shield({ do: 'reduce', amount: 8 }));
+    setState(campaignId, { ...getState(campaignId), turnsBegun: { pc: 1 } });
+    const { eventId } = await orcAttack('dog', { stopAfterHit: true });
+    await until(() => last('gm', eventId!)?.awaitsDamage === true, 'the hit');
+    expect(await ask('gm', 'combat.damage', { eventId, additions: [] })).toMatchObject({ ok: true });
+    await react('alice', eventId!);
+    expect(economy('pc')).toMatchObject({ reaction: true });
+  });
+
   it('gives no card for a creature its player is not sent, an enemy, a friend\'s own target, a secret attack or damage by hand', async () => {
     await setSheet(aliceId, shield({ do: 'reduce', amount: 8, feet: 60 }));
     const nobody = async (target: string, change: (t: Tok) => Tok, extra: Record<string, unknown> = {}) => {
@@ -1293,6 +1395,41 @@ describe('a save asked of who damaged another creature', () => {
     expect(await use('alice')).toEqual({ ok: true });
     await until(() => copies('gm').some((c) => c.id !== eventId && c.damage), 'the save');
     expect(copies('gm').filter((c) => c.id !== eventId).at(-1)).toMatchObject({ against: { dc: 14, ability: 'wis' }, damage: { total: 20, parts: [{ amount: 20, type: 'radiant' }] } });
+  });
+
+  it('tells its amount to those alone who may read that creature\'s hit points, live and from the past', async () => {
+    for (const shown of [false, true]) {
+      clear();
+      mark('pc', { reaction: false });
+      await setSheet(aliceId, rebuke());
+      await setTokens(at('dog', 2, 1, { showHpBar: shown }));
+      const { eventId } = await orcAttack('dog');
+      await until(() => offersTo('alice').length === 1, 'the card');
+      const since = Object.fromEntries(WHO.map((who) => [who, heard[who].length])) as Record<Who, number>;
+      expect(await use('alice')).toEqual({ ok: true });
+      await until(() => copies('gm').some((c) => c.id !== eventId && c.damage), 'the save');
+      const saveId = copies('gm').find((c) => c.id !== eventId && c.damage)!.id;
+      await settled(saveId);
+      const rolled = (who: Who) => heard[who].slice(since[who]).filter(([e, p]) => e.startsWith('dice.rolled') && (p as { result: number }).result === 20);
+      expect(rolled('gm')).toHaveLength(1);
+      expect(last('gm', saveId)!.damage).toMatchObject({ total: 20 });
+      for (const who of ['alice', 'bob'] as const) {
+        expect(rolled(who)).toHaveLength(shown ? 1 : 0);
+        expect(last(who, saveId)).toBeDefined();
+        expect(last(who, saveId)!.damage?.total).toBe(shown ? 20 : undefined);
+        const rollId = last('gm', saveId)!.damage!.rollId!;
+        expect((await combatRollsKeptFrom(campaignId, ids[who], 'PLAYER', [saveId])).kept.has(rollId)).toBe(!shown);
+      }
+      expect(JSON.stringify(heard.alice)).not.toContain('damageFor');
+    }
+  });
+
+  it('dealt with no save, says that amount to the DM alone where its owner may not read it', async () => {
+    await setSheet(aliceId, ward([reaction({ on: 'allyDamaged', do: 'damage', amount: 'same', type: 'radiant', feet: 30 })]));
+    await react('alice', (await orcAttack('dog')).eventId!);
+    expect(await tokenHp('orc')).toBe(180);
+    const said = (who: Who) => heard[who].some(([e, p]) => e === 'effect.hook' && /20 radiant damage/.test(JSON.stringify(p)));
+    expect([said('gm'), said('alice')]).toEqual([true, false]);
   });
 
   it('is not asked for a creature hurt by a save, nor by an attacker it does not see', async () => {
