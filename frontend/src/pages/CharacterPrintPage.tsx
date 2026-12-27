@@ -286,7 +286,7 @@ function PrintView({ character }: { character: Character }) {
           <div
             className="print-root"
             data-art={art || undefined}
-            style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm`, '--pp-lift': lift, '--pp-zoom': paperZoom(room, measures.sheet, large ? parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1 : 1) } as React.CSSProperties}
+            style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-page': `${measures.page}mm`, '--pp-top': measures.margin.split(' ')[0], '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm`, '--pp-lift': lift, '--pp-zoom': paperZoom(room, measures.sheet, large ? parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1 : 1) } as React.CSSProperties}
           >
             {/* With both, the spells flow on in the sheet's pages. */}
             {ready && part === 'blank' && <BlankSheet notes={notes} art={art} paper={size} grappleSave={campaign?.rules?.grapple === '2024-save'} />}

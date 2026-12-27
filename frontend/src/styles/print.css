@@ -11,11 +11,6 @@
  * (utils/printSpells PAPERS). The spellbook fits both A4 and Letter.
  */
 
-/* The white round the pages is their own padding. */
-@page {
-  margin: 0;
-}
-
 /* Read by printSpells typeLift: the smallest type Safari draws. */
 .pp-type-probe {
   position: absolute;
@@ -119,9 +114,22 @@
     max-width: none;
     margin: 0;
     box-shadow: none;
-    /* A block longer than a page keeps the white at every break. */
+    /* A block longer than a page keeps the white at every break.
+       shortcut: not in Safari, which has neither this nor pages of their own margin; the long texts are cut before (PrintFlow chunks). */
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
+  }
+  /* The white reaches the last sheet's foot: with no page margin it covers the browser's own head and foot lines. */
+  .print-root {
+    padding-bottom: 1.8mm;
+  }
+  /* The frame is moved to its place: under a padding Safari counts an unbreakable box too long and opens an empty sheet. */
+  .print-paper:has(> .pp-framed) {
+    height: var(--pp-page, 295mm);
+    padding-block: 0;
+  }
+  .print-paper > .pp-framed {
+    top: var(--pp-top, 8mm);
   }
 }
 
