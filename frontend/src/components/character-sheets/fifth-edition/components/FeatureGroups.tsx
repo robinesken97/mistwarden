@@ -30,7 +30,7 @@ import Button from '@/components/ui/Button';
 import type { SheetChoices } from '@/hooks/useCharacterChoices';
 import { mappingName, type ChoiceLearnView, type ChoiceView } from '@/utils/rules/effects';
 import { cn } from '@/utils/cn';
-import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
+import { usesNotBegun, type FeatureEntry, type FeatureUses } from '@/utils/featureEntries';
 import type { FeatureGroup, OriginKind } from '@/utils/featureGroups';
 import { CREATED_SLOT_COST, type GrantOption, type PoolView } from '@/utils/featureBlocks';
 import { remainingSlots, type SlotPool } from '@/utils/sheetMechanics';
@@ -289,7 +289,7 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
   ) : <span aria-hidden="true" className="-my-2 h-11 w-8" />;
   // A row without a pill gives its slot to the text; the chevron slot stays, empty (but as tall, so every row is) for a row with nothing to open.
   // Given from the chooser's slot; no uses left stops it.
-  const give = feature.grant ? poolActions?.give : undefined;
+  const give = feature.grant && !usesNotBegun(feature) ? poolActions?.give : undefined;
   const spent = !!give && !!feature.uses && feature.uses.used >= feature.uses.max;
   // Wild Shape takes a form from the same slot: off without a use, in a form, or while one starts.
   const shape = mappingName(feature.name) === 'wild shape' ? poolActions?.shape : undefined;

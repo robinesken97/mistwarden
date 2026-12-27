@@ -51,7 +51,8 @@ export interface FeatureNote { text: string; amount?: Formula }
 /** The blocks of a feature entry that a mapping can fill, each computed (from the mapping) or manual (edited by hand). */
 export const FEATURE_BLOCK_KEYS = ['uses', 'pool', 'grant', 'reroll', 'rider', 'die', 'cost', 'effects', 'listSpells', 'note'] as const;
 export type FeatureBlockKey = (typeof FEATURE_BLOCK_KEYS)[number];
-export type BlocksMode = Partial<Record<FeatureBlockKey, StatMode>>;
+/** 'later' is for `uses` alone (readBlocksMode drops it elsewhere): the instance's mapping counts them from a level not reached yet. */
+export type BlocksMode = Partial<Record<FeatureBlockKey, StatMode | 'later'>>;
 
 /**
  * The uses a feature starts with. `column` reads the count from the class
@@ -271,6 +272,6 @@ export function readFeatureOrigin(raw: unknown): FeatureOrigin | undefined {
 /** A feature's block modes as stored, or undefined for none: only known blocks with a known mode. */
 export function readBlocksMode(raw: unknown): BlocksMode | undefined {
   if (!isRecord(raw)) return undefined;
-  const modes = Object.fromEntries(FEATURE_BLOCK_KEYS.flatMap((key) => (raw[key] === 'computed' || raw[key] === 'manual' ? [[key, raw[key]]] : [])));
+  const modes = Object.fromEntries(FEATURE_BLOCK_KEYS.flatMap((key) => (raw[key] === 'computed' || raw[key] === 'manual' || (key === 'uses' && raw[key] === 'later') ? [[key, raw[key]]] : [])));
   return Object.keys(modes).length ? (modes as BlocksMode) : undefined;
 }

@@ -21,6 +21,9 @@ const REASON: Record<FeatureSync['unmapped'][number]['reason'], string> = {
 
 /** "Uses 1 to 2" where both are counts, else what is new, removed or changed. */
 function changeWords({ key, before, after }: Change): string {
+  // Uses the mapping counts from a level not reached (rules/effects/resync.ts), or no longer counts at all.
+  if (after === 'later') return 'Uses begin at a later level';
+  if (before === 'later') return 'Uses unlimited';
   const max = (value: unknown) => (value as { max?: unknown } | null | undefined)?.max;
   const [from, to] = [max(before), max(after)];
   if (typeof from === 'number' && typeof to === 'number' && from !== to) return `${PART[key]} ${from} to ${to}`;

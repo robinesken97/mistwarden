@@ -171,6 +171,9 @@ export function settleKi<T>(entry: T): T {
   return { ...entry, uses: { ...spent, used: 0 }, pool: { ...held, used: held.used || spent.used } };
 }
 
+/** The mapping counts uses this feature has not reached yet (rules/effects/resync.ts marks it): nothing that spends them is offered or accepted. */
+export const usesNotBegun = (entry: { uses?: unknown; blocksMode?: unknown }): boolean => !entry.uses && (entry.blocksMode as BlocksMode | undefined)?.uses === 'later';
+
 /**
  * `{ uses, foretold, pool, grant, reroll, rider, die, cost, effects, listSpells, note, replaces, origin, blocksMode }` for whichever the record
  * has in usable form, else nothing, so an entry without them is written as it
