@@ -104,6 +104,15 @@ describe('the site config', () => {
     expect(missing).toEqual([]);
   });
 
+  it('gives the print page, and it alone, a process of its own in Safari', () => {
+    const rule = siteConfig.match(/map \$request_uri \$opener_policy \{\s*~(\S+)\s+"same-origin";\s*default\s+"";/);
+    const print = new RegExp(rule![1]);
+    for (const path of ['/characters/ab-1/print', '/characters/ab-1/print?show=both&notes=2']) expect(path).toMatch(print);
+    for (const path of ['/', '/characters/ab-1', '/characters/ab-1/printer', '/campaigns/x/characters/ab-1/print', '/print']) expect(path).not.toMatch(print);
+    // The page itself is always sent from here (try_files).
+    expect(siteConfig).toMatch(/location = \/index\.html \{[^}]*add_header Cross-Origin-Opener-Policy \$opener_policy;/);
+  });
+
   it('still serves the SPA fallback', () => {
     // Pages are walked in spaFallback.test.ts; this is that the fallback is there.
     expect(siteConfig).toMatch(/try_files \$uri \/index\.html;/);
