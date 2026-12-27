@@ -353,6 +353,74 @@ describe('a spell cast with Ready', () => {
     expect((await ready({ name: 'Fire Bolt' })).economy?.readied?.spell).toEqual({ name: 'Fire Bolt', slotLevel: null });
   });
 
+  it('takes a slot for a feature\'s spell that may be cast with slots too, and its free use where none is named', async () => {
+    await start();
+    await prisma.spellTemplate.create({ data: { campaignId, name: 'Test Thorn', level: 1, castingTime: '1 action', source: 'custom', gameSystem: 'FIFTH_EDITION' } });
+    await setSheet({ featuresAndTraits: [{ name: 'Test Gift', effects: [{ name: 'Test Gift', source: { kind: 'feature', name: 'Test Gift' }, modifiers: [{ kind: 'spell', spell: 'Test Thorn', level: 1, noSlot: true, slotsToo: true, uses: { max: 1, recharge: 'long' } }] }] }] });
+    const first = await ready({ name: 'Test Thorn', slotLevel: 1 });
+    expect(first.error).toBeUndefined();
+    expect(first.economy?.readied?.spell).toMatchObject({ name: 'Test Thorn', slotLevel: 1 });
+    await call(gm, 'economy.set', { tokenId: 'mira', patch: { action: false, readied: null } });
+    expect((await ready({ name: 'Test Thorn' })).economy?.readied?.spell).toMatchObject({ name: 'Test Thorn', slotLevel: null });
+    // Its use spent: the slot, at the level the feature gives where no library row says one.
+    await prisma.spellTemplate.deleteMany({ where: { campaignId, name: 'Test Thorn' } });
+    await setSheet({ concentration: null, spellcasting: { ...SHEET.spellcasting, innate: [{ key: 'test gift|test thorn', used: 1 }] } });
+    await call(gm, 'economy.set', { tokenId: 'mira', patch: { action: false, readied: null } });
+    expect((await ready({ name: 'Test Thorn' })).economy?.readied?.spell).toMatchObject({ name: 'Test Thorn', slotLevel: 1 });
+  });
+
+  it.each(['ready', 'castLong'] as const)('takes a spell the sheet lists and a feature gives the way that is named: a slot, else the free use (%s)', async (action) => {
+    const name = `Test Twin ${action}`;
+    const time = action === 'ready' ? '1 action' : '1 minute';
+    const gift = (used: number) => ({
+      featuresAndTraits: [{ name: 'Test Gift', effects: [{ name: 'Test Gift', source: { kind: 'feature', name: 'Test Gift' }, modifiers: [{ kind: 'spell', spell: name, level: 1, noSlot: true, uses: { max: 1, recharge: 'long' } }] }] }],
+      spellcasting: { ...SHEET.spellcasting, spells: [spellOf(name, 1, time)], innate: [{ key: `test gift|${name.toLowerCase()}`, used }] },
+    });
+    const take = async (data: Record<string, unknown>, spell: Record<string, unknown> = {}, who = player) => {
+      await setSheet({ featuresAndTraits: [], concentration: null, ...data });
+      await call(gm, 'economy.set', { tokenId: 'mira', patch: { action: false, reaction: false, readied: null, casting: null } });
+      const before = await slotsUsed(1);
+      const { error, warning, economy: e } = await call(who, 'economy.use', { tokenId: 'mira', action, ...(action === 'ready' && { trigger: 'The door opens' }), spell: { name, ...spell }, endsConcentration: true });
+      return error ?? { slotLevel: (action === 'ready' ? e?.readied : e?.casting)?.spell?.slotLevel, spent: (await slotsUsed(1)) - before, mark: /Mark the use/.test(warning ?? ''), ...(/free use/.test(warning ?? '') && { warned: true }) };
+    };
+    await start();
+    // A long casting takes its slot, and says what is marked, when it is done.
+    const now = action === 'ready';
+    const free = { slotLevel: null, spent: 0, mark: now }, slot = { slotLevel: 1, spent: now ? 1 : 0, mark: false };
+    expect(await take(gift(0))).toEqual(free);
+    expect(await take(gift(0), { slotLevel: 1 })).toEqual(slot);
+    expect(await take(gift(1), { slotLevel: 1 })).toEqual(slot);
+    // On the list alone it is the slot, named or not; from the feature alone its use, though a level is named.
+    expect(await take({ ...gift(0), featuresAndTraits: [] })).toEqual(slot);
+    expect(await take({ ...gift(0), featuresAndTraits: [] }, { slotLevel: 1 })).toEqual(slot);
+    // The use spent: the slot goes though none is named.
+    expect(await take(gift(1))).toEqual(slot);
+    await prisma.spellTemplate.create({ data: { campaignId, name, level: 1, castingTime: time, source: 'custom', gameSystem: 'FIFTH_EDITION' } });
+    const alone = { ...gift(0), spellcasting: { ...gift(0).spellcasting, spells: [] } };
+    expect(await take(alone)).toEqual(free);
+    expect(await take(alone, { slotLevel: 1 })).toEqual(free);
+    // From the feature alone and spent: refused, a warning where slots are not automatic.
+    const gone = { ...gift(1), spellcasting: { ...gift(1).spellcasting, spells: [] } };
+    expect(await take(gone)).toBe(`The free use of ${name} is spent.`);
+    expect(await take(gone, { slotLevel: 1 })).toBe(`The free use of ${name} is spent.`);
+    await settings({}, { slotsOnCast: 'suggest' });
+    expect(await take(gone)).toEqual({ ...free, mark: false, warned: true });
+    await settings({});
+    expect(await take(gone, {}, gm)).toEqual({ ...free, mark: false, warned: true });
+    if (!now) return;
+    // Listed but not prepared: the free use while it is left, and no slot once it is spent.
+    const listed = (used: number) => ({ ...gift(used), spellcasting: { ...gift(used).spellcasting, spells: [{ ...spellOf(name, 1, time), prepared: false }] } });
+    expect(await take(listed(0))).toEqual(free);
+    await settings({}, { standardActions: 'auto' });
+    expect(await take(listed(1))).toBe(`${name} is not prepared`);
+    await settings({});
+    // No slot left: the free use still goes, the slot is refused.
+    const empty = { ...gift(0), spellcasting: { ...gift(0).spellcasting, slots: { 1: { total: 1, expended: 1 } } } };
+    expect(await take(empty)).toEqual(free);
+    expect(await take(empty, { slotLevel: 1 })).toBe('No level 1 slot left');
+    expect(await take({ ...empty, spellcasting: { ...empty.spellcasting, innate: gift(1).spellcasting.innate } })).toBe('No level 1 slot left');
+  });
+
   it('is spoken as it is readied: not by a caster that is gagged, and not again when it is let go', async () => {
     const spells = SHEET.spellcasting.spells.map((s) => ({ ...s, components: 'V, S' }));
     await setSheet({ spellcasting: { ...SHEET.spellcasting, spells } });

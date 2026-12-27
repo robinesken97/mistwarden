@@ -451,6 +451,26 @@ describe('a feature of another make', () => {
     expect(JSON.stringify([heard.player, heard.other])).not.toContain('leftOut');
   });
 
+  it('with a save that only moves the creature, lets the user\'s player move the one that failed, either way and once', async () => {
+    await setSheet(homebrew({ area: { shape: 'one', feet: 30 }, ability: 'dex', dc: 13, move: 5, action: 'bonus', atWill: true }));
+    await place(tok('wolf', 8), tok('bear', 8, 7, saves(PASSES)));
+    fight('vex', 'wolf', 'bear');
+    const at = (target: string) => shout({ place: undefined, targetTokenIds: [target] });
+    const answer = await at('wolf');
+    const { id: eventId } = await eventOf(answer);
+    await barrier();
+    expect(shown('player', answer).at(-1)!.feature).toEqual({ name: 'Test Shout', move: 5 });
+    const move = (extra: Extra = {}, who: Who = 'player') => ask('token.push', { mapId, tokenId: 'wolf', fromTokenId: 'vex', feet: 5, direction: 'toward', source: 'Test Shout', eventId, ...extra }, who);
+    expect((await move({}, 'other')).ok).toBe(false);
+    expect((await move({ feet: 10 })).ok).toBe(false);
+    expect((await move({ direction: 'away', preview: true })).ok).toBe(true);
+    expect(await move()).toMatchObject({ ok: true, moved: true, result: { movedFt: 5 } });
+    expect((await move()).ok).toBe(false);
+    fight('vex', 'bear');
+    const kept = await eventOf(await at('bear'));
+    expect((await move({ tokenId: 'bear', eventId: kept.id })).ok).toBe(false);
+  });
+
   it('a sphere about its user takes no place and leaves the user out; a repeat save ends the condition', async () => {
     await setSheet(homebrew({ area: { shape: 'sphere', feet: 10 }, ability: 'wis', dc: 13, condition: { gives: 'poisoned', rounds: 10, repeat: true }, atWill: true }));
     await place(tok('wolf', 7), tok('far', 9));

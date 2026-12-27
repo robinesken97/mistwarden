@@ -39,15 +39,45 @@ describe('the optional rules a campaign saves', () => {
   });
 });
 
+it('a hit reduction and a bonus attack may wait for what is worn, held or a state', () => {
+  const reduce = { kind: 'weaponHitReduce', amount: 3, damage: ['slashing'] };
+  const bonus = { kind: 'bonusAttack', hook: { on: 'attackAction', unlock: { do: 'shove' } } };
+  for (const m of [reduce, bonus]) {
+    for (const when of [['wearingHeavyArmor'], ['holdingShield'], ['state:rage']]) expect(modifierSchema.safeParse({ ...m, when }).success).toBe(true);
+    expect(modifierSchema.safeParse({ ...m, when: ['toHide'] }).success).toBe(false);
+  }
+  expect(modifierSchema.safeParse({ ...reduce, amount: 0 }).success).toBe(false);
+});
+
 describe('an attackIgnore modifier', () => {
 
   it('takes long range and cover on the weapon attacks a modifier names', () => {
     expect(modifierSchema.safeParse(({ kind: 'attackIgnore', on: 'ranged', ignore: 'longRange' })).success).toBe(true);
     expect(modifierSchema.safeParse(({ kind: 'attackIgnore', on: 'ranged', ignore: 'cover' })).success).toBe(true);
+    expect(modifierSchema.safeParse(({ kind: 'attackIgnore', on: 'spell', ignore: 'hostileNear' })).success).toBe(true);
   });
 
   it('refuses anything else to ignore', () => {
     expect(modifierSchema.safeParse(({ kind: 'attackIgnore', on: 'ranged', ignore: 'totalCover' })).success).toBe(false);
     expect(modifierSchema.safeParse(({ kind: 'attackIgnore', on: 'ranged' })).success).toBe(false);
+  });
+});
+
+describe('the modifiers a feat brings', () => {
+  it.each([
+    { kind: 'concentrationHinder' }, { kind: 'shieldSave' }, { kind: 'weaponDiceTwice' }, { kind: 'offhandAnyMelee' },
+    { kind: 'mediumArmor', dexCap: 3, quiet: true }, { kind: 'terrain', ignores: 'dashing' }, { kind: 'spellMod', mod: { do: 'doubleRange' } },
+    { kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsGrappled'] },
+    { kind: 'knack', does: 'quickStand' }, { kind: 'resist', damage: ['fire', 'piercing'], level: 'resistance', fromTraps: true }, { kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsTrap'] },
+  ])('takes $kind', (modifier) => {
+    expect(modifierSchema.safeParse(modifier).success).toBe(true);
+  });
+
+  it('refuses a knack it does not know', () => {
+    expect(modifierSchema.safeParse({ kind: 'knack', does: 'juggles' }).success).toBe(false);
+  });
+
+  it('refuses a medium armor rule that says nothing', () => {
+    expect(modifierSchema.safeParse({ kind: 'mediumArmor' }).success).toBe(false);
   });
 });

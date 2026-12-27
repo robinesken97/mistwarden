@@ -13,7 +13,7 @@ import type { TokenDamageRequest, TokenDefense } from '@/types/effects';
 import type { CharacterHpUpdateEvent, CombatState, Token } from '@/types';
 
 export type HpMode = 'damage' | 'heal' | 'temp';
-export const TRAITS = ['magical', 'silvered', 'adamantine'] as const;
+export const TRAITS = ['spell', 'magical', 'silvered', 'adamantine'] as const;
 export type Trait = (typeof TRAITS)[number];
 
 /** The weapon picked from the Item Library: its id, name, and what itemHit reads from it. */
@@ -22,11 +22,13 @@ export interface HandWeapon { id: string; name: string; type: DamageType | null;
 /**
  * What the hit is made with, as the server works it out (websocket/handlers/damage.ts
  * withTraits): the weapon's traits, and any switch turned on by hand on top. A switch
- * the weapon turns on cannot be turned off while the weapon is sent.
+ * the weapon turns on cannot be turned off while the weapon is sent. A spell's damage is
+ * magical, and only as a spell's does its caster's own feature ignore a resistance.
  */
-export function hitTraits(weapon: HandWeapon | null, byHand: Record<Trait, boolean>): Record<Trait, boolean> {
+export function hitTraits(weapon: HandWeapon | null, byHand: Record<Trait, boolean>): Record<Exclude<Trait, 'spell'>, boolean> & { spell?: true } {
   return {
-    magical: weapon?.traits.magical === true || byHand.magical,
+    ...(byHand.spell && { spell: true }),
+    magical: weapon?.traits.magical === true || byHand.magical || byHand.spell,
     silvered: weapon?.traits.silvered === true || byHand.silvered,
     adamantine: weapon?.traits.adamantine === true || byHand.adamantine,
   };

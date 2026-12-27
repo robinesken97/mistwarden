@@ -8,7 +8,7 @@
  *   taken with the action.
  * - `with`: the weapon that opens it, any one of these; without it any weapon.
  * - `unlock`: what it opens. An attack `with` one of these weapons, or without it any melee weapon attack (SRD 5.1: an
- *   unarmed strike makes one too), with `dice` in place of the weapon's own damage dice; a shove; a grapple.
+ *   unarmed strike makes one too), with `dice` in place of the weapon's own damage dice and `type` of its damage type; a shove; a grapple.
  * - `straight`, after `dash` only: what at least STRAIGHT_FT walked in one straight line just before it adds: a number to
  *   the attack's damage, or a shove that pushes 10 feet instead of 5.
  *
@@ -18,6 +18,7 @@
 
 import { sameWeaponKind } from './attacks';
 import type { SourcedModifier } from './evaluate';
+import type { DamageType } from './model';
 
 export const BONUS_EVENTS = ['meleeCritOrZero', 'attackAction', 'hit', 'dash'] as const;
 export type BonusEvent = (typeof BONUS_EVENTS)[number];
@@ -37,7 +38,7 @@ export const STRAIGHT_FT = 10;
  */
 export interface WeaponMatch { kind?: 'unarmed' | 'improvised'; names?: string[]; properties?: Array<(typeof WEAPON_PROPERTIES)[number]>; hands?: 1; melee?: true }
 export type BonusUnlock =
-  | { do: 'attack'; with?: WeaponMatch[]; dice?: { count: number; sides: number }; straight?: { damage: number } }
+  | { do: 'attack'; with?: WeaponMatch[]; dice?: { count: number; sides: number }; type?: DamageType; straight?: { damage: number } }
   | { do: 'shove'; straight?: { push: 10 } }
   | { do: 'grapple' };
 export interface BonusAttackHook { on: BonusEvent; with?: WeaponMatch[]; unlock: BonusUnlock }
@@ -71,17 +72,20 @@ export const bonusActionMoves = (mods: readonly SourcedModifier[]): Array<{ feat
   mods.flatMap(({ source, modifier }) => (modifier.kind === 'bonusAction' ? [{ feature: source.name, does: modifier.does }] : []));
 
 /**
- * An attack's damage with the dice its hook names in place of the weapon's own, and what the straight walk adds. Both are
+ * An attack's damage with the dice and the type its hook names in place of the weapon's own, and what the straight walk adds. Both are
  * the weapon's part (the first of `parts`, whose expressions follow one another in the whole).
  */
-export function unlockedDamage<T extends { expression: string; parts?: Array<{ expression: string }> }>(roll: T, { dice, damage }: { dice?: { count: number; sides: number }; damage?: number }): T {
+export function unlockedDamage<T extends { expression: string; parts?: Array<{ expression: string; type: DamageType | null }> }>(roll: T, { dice, type, damage }: { dice?: { count: number; sides: number }; type?: DamageType; damage?: number }): T {
   const change = (expression: string) => {
     const rolled = dice ? expression.replace(/^\s*(?:\d*d\d+|\d+)/i, `${dice.count}d${dice.sides}`) : expression;
     return damage ? `${rolled}+${damage}` : rolled;
   };
   const [own, ...rest] = roll.parts ?? [];
-  if (!own) return { ...roll, expression: change(roll.expression) };
-  const parts = [{ ...own, expression: change(own.expression) }, ...rest];
+  if (!own) {
+    const expression = change(roll.expression);
+    return { ...roll, expression, ...(type && { parts: [{ expression, type }] }) };
+  }
+  const parts = [{ ...own, expression: change(own.expression), ...(type && { type }) }, ...rest];
   const after = roll.expression.startsWith(own.expression) ? roll.expression.slice(own.expression.length) : rest.map((p) => `+${p.expression}`).join('');
   return { ...roll, expression: parts[0].expression + after, parts };
 }

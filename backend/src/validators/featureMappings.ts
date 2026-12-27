@@ -16,7 +16,7 @@ import { mappingName } from '../utils/rules/effects/resync';
 import { spellKey } from '../utils/rules/effects/srdSpells';
 import { ITEM_KINDS } from './items';
 import type { FeatureMapping } from '../utils/rules/effects/srdFeatures';
-import { featureEffectFields, formulaSchema, listSpellsSchema } from './effects';
+import { featureEffectFields, featureNoteSchema, formulaSchema, listSpellsSchema } from './effects';
 import { damageRiderSchema, dieActionSchema, featureCostSchema, featureGrantSchema, featurePoolSchema, rerollRuleSchema } from './game-systems/featureEntry.schema';
 
 const choiceName = z.string().trim().min(1).max(CHOICE_TEXT_MAX);
@@ -75,7 +75,7 @@ export const featureMappingSchema = z.object({
   effects: featureEffectFields.effects,
   learn: z.object({
     pick: z.object({
-      count: z.number().int().min(1).max(5), level: z.number().int().min(0).max(9), castable: z.literal(true).optional(), withinKnown: z.literal(true).optional(), list: z.string().trim().min(1).max(60).optional(),
+      count: z.number().int().min(1).max(5), level: z.number().int().min(0).max(9), castable: z.literal(true).optional(), withinKnown: z.literal(true).optional(), ritual: z.literal(true).optional(), list: z.string().trim().min(1).max(60).optional(),
       lists: z.array(z.string().trim().min(1).max(60)).min(1).max(12).optional(),
     }).strict().optional(),
     cantrips: z.array(z.string().trim().min(1).max(100)).min(1).max(5).optional(),
@@ -100,7 +100,7 @@ export const featureMappingSchema = z.object({
     effects: featureEffectFields.effects,
   }).strict().refine((i) => !!i.bonus || !!i.effects?.length, { message: 'What goes into an item gives it a bonus or an effect' }).optional(),
   // A line for the sheet with its number worked out, `{n}` in its place (srdFeatures.ts).
-  note: z.object({ text: z.string().trim().min(1).max(300), amount: formulaSchema.optional() }).strict().optional(),
+  note: featureNoteSchema.optional(),
   // Mistwarden (2026-12-18): a transforming feature's limits by class level (srdFeatures.ts TransformLimits), so an instance's feature can widen them.
   transform: z.object({
     class: z.string().trim().min(1).max(60),
@@ -123,7 +123,9 @@ export function riderWarnings(mapping: Pick<FeatureMapping, 'rider' | 'effects'>
   return untyped.map((where) => `${where}: no damage type given, so its damage has the weapon's type`);
 }
 
-const keyPart = z.string().trim().min(1).max(100).refine((s) => !s.includes(':'), { message: 'No colon in a key part' });
+const keyName = z.string().trim().min(1).max(100);
+/** A name may hold a colon ("Channel Divinity: Turn Undead"): the key's last part, read to its end (srdFeatures.ts mappingKeyParts). An owner may not. */
+const keyPart = keyName.refine((s) => !s.includes(':'), { message: 'No colon in a key part' });
 
 /** The only block a spell's mapping holds: the effect the spell puts on its targets (srdSpells.ts spellEffectFor), or several its caster picks one of (spellVariantsFor). */
 const SPELL_MAPPING_KEYS = ['effects'];
@@ -137,7 +139,7 @@ export const SPELL_EFFECTS_MAX = 6;
 export const FeatureMappingWriteSchema = z.object({
   kind: z.enum(FEATURE_KINDS),
   owner: keyPart.transform((s) => s.toLowerCase()).optional(),
-  name: keyPart.transform(mappingName).refine((s) => s.length > 0, { message: 'A name is required' }),
+  name: keyName.transform(mappingName).refine((s) => s.length > 0, { message: 'A name is required' }),
   source: z.string().trim().min(1).max(100).optional(),
   mapping: featureMappingSchema.nullable(),
 }).strict().superRefine((w, ctx) => {

@@ -67,7 +67,7 @@ export default function MovementSlot(props: TokenCardSlotProps) {
   return moved ? <MovementBlock {...props} {...moved} /> : null;
 }
 
-function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedFt, budgetFt, walkFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed }: TokenCardSlotProps & TurnMovement) {
+function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedFt, budgetFt, walkFt, rises, dashed, dashes, moving, surprised, actionUsed, bonusUsed }: TokenCardSlotProps & TurnMovement) {
   const counted = movementRule(useOptionalCampaign()?.campaign?.automation) === 'auto';
   // In the player preview the rows stand as the player would have them, off: a press would act as the DM.
   const previewing = useTableChrome((s) => s.playerPreview);
@@ -80,7 +80,7 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
   const proneHidden = isHiddenCondition(token, 'prone');
   const prone = (token.conditions ?? []).some((c) => conditionKey(c) === 'prone') && !(previewing && proneHidden);
   // Said on the row before asking.
-  const stand = standUpOf({ movedFt, budgetFt, walkFt, dashed, dashes }, counted && !proneHidden);
+  const stand = standUpOf({ movedFt, budgetFt, walkFt, dashed, dashes, rises }, counted && !proneHidden);
   const send = async (ask: () => ReturnType<typeof socket.setEconomy>) => {
     setBusy(true);
     setRefused(null);

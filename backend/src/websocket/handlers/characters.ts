@@ -45,7 +45,7 @@ import { actingTurn, getState, markDeathSaveRolled, unmarkDeathSaveRolled } from
 import { rollForMember } from '../../services/dice';
 import { dropProposal, holdRoll, keepRoll, propose, sendProposals, openProposals, takeProposal, type DeathSaveStep } from '../../services/deathSaveProposals';
 import { saveTaken, type PendingConcentrationSave } from '../../utils/concentrationSaves';
-import { ABILITY_LABELS, abilityTermOf, fifthEditionSaveBreakdown, formatModifier, isInspirationDie, wearsAdamantine } from '../../utils/rules/fifthEdition';
+import { ABILITY_LABELS, abilityTermOf, conditionsOnRollsMode, fifthEditionSaveBreakdown, formatModifier, isInspirationDie, rollModeFor, ruledTerms, wearsAdamantine, type RollModeReason } from '../../utils/rules/fifthEdition';
 import { keptD20 } from '../../utils/rules/combatResolve';
 import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend';
 import { ackFrom, refuseRequest, type SocketAck } from '../ack';
@@ -64,6 +64,7 @@ import { hitPointsFell, stirred } from '../../services/idleTurn';
 import { slotClaim, takeClaim } from '../../services/combatCosts';
 import { featureUser } from '../../services/featureHeal';
 import { droppedToZero, mayNameAttacker, onReducedToZero, type KilledCreature } from '../../services/featureKill';
+import { characterModifiers, hindersConcentration } from '../../services/hitFollowUps';
 import { say } from '../../services/featureTurn';
 import { tableRulesOf } from '../../utils/rules/tableRules';
 import { enduresFall, killsOutright, RELENTLESS_ENDURANCE, zeroHpSaveCounted, zeroHpSaveOf, type ZeroHpSave } from '../../utils/rules/effects/relentless';
@@ -227,9 +228,9 @@ function withDeathSaves(
  * `withConcentrationSaveAsShown` for a change as applied. The save counts the damage taken: a character that stands at 1 by
  * Relentless Endurance lost fewer hit points than it took, so the sheet is read as if it had stood that much higher.
  */
-function withSaveOwed(read: unknown, applied: HpApplied, stoodAt: number | null, shown: number | null, byTable: boolean): CharacterHpData {
+function withSaveOwed(read: unknown, applied: HpApplied, stoodAt: number | null, shown: number | null, byTable: boolean, hindered: boolean): CharacterHpData {
   const more = applied.endured?.as === 'used' && stoodAt !== null ? applied.endured.damage + 1 - stoodAt : 0;
-  return withConcentrationSaveAsShown(more ? withCurrentHp(read, stoodAt! + more) : read, applied.data, shown === null ? null : shown + more, byTable);
+  return withConcentrationSaveAsShown(more ? withCurrentHp(read, stoodAt! + more) : read, applied.data, shown === null ? null : shown + more, byTable, hindered);
 }
 
 /** What the GMs are told of an instant death the campaign leaves to them. */
@@ -511,7 +512,7 @@ async function applyDeathSave(
 }
 
 /** A hit of one damage type, as the sender names it: `magical` says it is not a nonmagical attack (Stoneskin does not hold against it); `silvered` and `adamantine` get through a stat block's "nonmagical attacks that aren't silvered/adamantine". */
-interface TypedHit { type: DamageType; magical: boolean; silvered?: boolean; adamantine?: boolean; /** False: no attack deals it (a fall, a save). */ attack?: boolean; /** A spell deals it. */ spell?: boolean }
+interface TypedHit { type: DamageType; magical: boolean; silvered?: boolean; adamantine?: boolean; /** False: no attack deals it (a fall, a save). */ attack?: boolean; /** A spell deals it. */ spell?: boolean; /** A trap deals it. */ trap?: boolean }
 
 /** A hit of several typed parts: each meets the defenses on its own, and the hit points change once, by their sum. */
 interface PartedHit { parts: HitPart[]; traits: HitTraits }
@@ -543,6 +544,7 @@ export interface HitDefense {
  * setting is manual) the damage stays as sent and `defense` only says what the
  * rules would give. Null `defense` where nothing applies to the type; `secret`
  * where a hidden effect is among its sources, so `defense` is not for the room.
+ * `attacker`: the modifiers of who deals it, one may ignore a resistance.
  * A hit of several parts is counted as the automatic mode counts it (services/transform.ts sheetHitAfterDefenses).
  */
 async function defendHit(
@@ -553,6 +555,7 @@ async function defendHit(
   amount: number,
   hit: TypedHit | PartedHit,
   acts: boolean,
+  attacker: readonly SourcedModifier[],
 ): Promise<{ amount: number; defense: HitDefense | null; secret: boolean }> {
   const rows = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), targetCharacterId: characterId }, select: { effect: true, hidden: true } });
   const types = 'parts' in hit ? hit.parts.map((p) => p.type) : [hit.type];
@@ -563,7 +566,7 @@ async function defendHit(
     return sources.some((name) => hidden.has(name));
   };
   if ('parts' in hit) {
-    const whole = await sheetHitAfterDefenses(sheet, live, hit.parts, hit.traits, [], tx);
+    const whole = await sheetHitAfterDefenses(sheet, live, hit.parts, hit.traits, attacker, tx);
     const met = whole.parts.filter((p) => p.level && p.type);
     if (met.length === 0) return { amount, defense: null, secret: false };
     const sources = [...new Set(met.flatMap((p) => p.sources))];
@@ -573,7 +576,7 @@ async function defendHit(
     };
     return { amount: acts ? whole.amount : amount, defense, secret: secretAmong(sources) };
   }
-  const result = defendedDamage(sheet, live, amount, hit.type, hit);
+  const result = defendedDamage(sheet, live, amount, hit.type, hit, attacker);
   if (!result.level) return { amount, defense: null, secret: false };
   const secret = secretAmong(result.sources);
   const defense: HitDefense = {
@@ -655,12 +658,14 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
   if (!character) return false;
   const { mode, instantDeath } = await zeroRules(campaignId, character.gameSystem);
   const buffers = delta < 0 && (await campaignBuffersMode(campaignId, character.gameSystem));
+  const attacker = delta < 0 ? await characterModifiers(campaignId, attackerCharacterId) : [];
+  const hindered = hindersConcentration(attacker);
   const outcome = await withZeroHpSave(io, campaignId, characterId, (rolled) => prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
     if (!fresh) return { gone: true as const };
     const { read, bonus } = await sheetWithinMaximum(tx, campaignId, characterId, character.gameSystem, fresh.data);
-    const hitBy = hit && delta < 0 && character.gameSystem === 'FIFTH_EDITION' ? await defendHit(tx, campaignId, characterId, read, -delta, hit, buffers) : null;
+    const hitBy = hit && delta < 0 && character.gameSystem === 'FIFTH_EDITION' ? await defendHit(tx, campaignId, characterId, read, -delta, hit, buffers, attacker) : null;
     // Healing gives a dead character nothing (sheetIsDead); reviving it is the GM's, by the hit points themselves.
     const dead = delta > 0 && character.gameSystem === 'FIFTH_EDITION' && sheetIsDead(read);
     const change = hitBy ? 0 - hitBy.amount : dead ? 0 : delta;
@@ -668,7 +673,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     if ('error' in applied) return { gone: true as const };
     if (applied.owedZeroSave) return { owedZeroSave: applied.owedZeroSave };
     const before = hpCurrentOf(read);
-    const data = character.gameSystem === 'FIFTH_EDITION' ? withSaveOwed(read, applied, before, before === null ? null : toldHp(read, before, bonus), true) : applied.data;
+    const data = character.gameSystem === 'FIFTH_EDITION' ? withSaveOwed(read, applied, before, before === null ? null : toldHp(read, before, bonus), true, hindered) : applied.data;
     const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
     const form = character.gameSystem === 'FIFTH_EDITION' ? formOf(read) : null;
     const stood = before ?? applied.hp.max;
@@ -829,7 +834,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
   // the GM may name any of the campaign's, a player their own. A 5E character brought to 0 is its kill (services/featureKill.ts).
   // A callback, where one is sent, is told whether the change was stored, and for a `delta` of healing what was `regained` of it
   // (told a player up to the maximum they are shown, services/sheetHp.ts hitPointsSent); the reason of a refusal is the `error` event's.
-  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; parts?: unknown; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown; attack?: unknown; spell?: unknown; shareId?: unknown; itemId?: unknown; attackerCharacterId?: unknown }, ack?: (answer: { ok: true; regained?: number } | { ok: false; error: string }) => void) => {
+  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; parts?: unknown; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown; attack?: unknown; spell?: unknown; trap?: unknown; shareId?: unknown; itemId?: unknown; attackerCharacterId?: unknown }, ack?: (answer: { ok: true; regained?: number } | { ok: false; error: string }) => void) => {
     let taken = false;
     let regained: number | undefined;
     let release: (() => void) | null = null;
@@ -882,7 +887,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         socket.emit('error', { message: `damageType must be one of ${DAMAGE_TYPES.join(', ')}` });
         return;
       }
-      for (const key of ['magical', 'silvered', 'adamantine', 'attack', 'spell'] as const) {
+      for (const key of ['magical', 'silvered', 'adamantine', 'attack', 'spell', 'trap'] as const) {
         if (data[key] !== undefined && typeof data[key] !== 'boolean') {
           socket.emit('error', { message: `${key} must be true or false` });
           return;
@@ -909,7 +914,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         return;
       }
       const type = typeof data.damageType === 'string' ? data.damageType as DamageType : item?.type ?? null;
-      const traits = withTraits(item?.traits, { magical: data.magical === true, silvered: data.silvered === true, adamantine: data.adamantine === true, attack: data.attack !== false, spell: data.spell === true });
+      const traits = withTraits(item?.traits, { magical: data.magical === true, silvered: data.silvered === true, adamantine: data.adamantine === true, attack: data.attack !== false, spell: data.spell === true, trap: data.trap === true });
       const hit: TypedHit | PartedHit | null = sent
         ? { parts: sent.map((p) => ({ amount: p.amount, type: p.type ?? type })), traits }
         : !setting && delta < 0 && type ? { type, ...traits } as TypedHit : null;
@@ -927,6 +932,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
       const { mode, instantDeath } = await zeroRules(socket.campaignId, character.gameSystem);
       const buffers = !setting && delta < 0 && (await campaignBuffersMode(socket.campaignId, character.gameSystem));
+      const attacker = await characterModifiers(socket.campaignId, attackerCharacterId);
+      const hindered = hindersConcentration(attacker);
 
       // Read and written under the row's lock, afresh. Reading before the
       // lock and writing the whole sheet back undid any save that landed in
@@ -938,7 +945,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         // A Horror d100 sheet still in the shape before 1.7.0 is converted,
         // and stored converted with its hit points changed.
         const { read, bonus } = await sheetWithinMaximum(tx, socket.campaignId!, characterId, character.gameSystem, fresh.data);
-        const hitBy = hit && character.gameSystem === 'FIFTH_EDITION' ? await defendHit(tx, socket.campaignId!, characterId, read, -delta, hit, buffers) : null;
+        const hitBy = hit && character.gameSystem === 'FIFTH_EDITION' ? await defendHit(tx, socket.campaignId!, characterId, read, -delta, hit, buffers, attacker) : null;
         const change = hitBy ? 0 - hitBy.amount : delta;
         // Adamantine armor turns a critical hit into a normal one: at 0 hit points one death save failure, not two.
         // shortcut: the attacker's roll has doubled the dice already (it does not know the target's armor); the doubled amount stands. Read the target's armor in the roll popup's target context to undo it.
@@ -955,7 +962,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         // Damage while concentrating owes a Constitution save, noted on the sheet for its prompt.
         // A player's typed number, and an amount that takes all there is, count from the current hit points they were sent; any other amount of theirs is their own.
         const shown = stoodAt !== null && (isGm || setting || applied.hp.current <= 0) ? toldHp(read, stoodAt, bonus) : null;
-        const data = character.gameSystem === 'FIFTH_EDITION' ? withSaveOwed(read, applied, stoodAt, shown, isGm) : applied.data;
+        const data = character.gameSystem === 'FIFTH_EDITION' ? withSaveOwed(read, applied, stoodAt, shown, isGm, hindered) : applied.data;
         const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
         // The current hit points as who healed is told them: the GM the stored ones, a player no more than they know of.
         const known = (current: number) => (isGm ? current : toldHp(read, current, bonus));
@@ -1682,16 +1689,23 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       if (!character || character.gameSystem !== 'FIFTH_EDITION') return;
       const taken = await takeConcentrationSave(characterId);
       if (!taken) return;
-      const d20 = mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20';
       const shared = await sheetReadByAll(socket.campaignId, character);
       const secret = shared ? data.secret : true;
+      const given: RollModeReason[] = [
+        ...(mode === 'advantage' || mode === 'disadvantage' ? [{ label: 'Chosen', effect: mode === 'advantage' ? 'adv' as const : 'dis' as const }] : []),
+        ...(taken.save.disadvantage ? [{ label: 'The damage', effect: 'dis' as const }] : []),
+      ];
       // The table's effects count (Bless, Aura of Protection), a form's save too; the sheet alone for a form gone from the library.
-      const save = await saveRoller(socket.campaignId, { targetCharacterId: characterId, targetTokenId: null }, 'con', [], secret === true && socket.role === 'GM');
+      const save = await saveRoller(socket.campaignId, { targetCharacterId: characterId, targetTokenId: null }, 'con', given, secret === true && socket.role === 'GM', { toConcentrate: true });
+      // The picked mode and what the damage gave count always; conditions and features where the campaign counts them on rolls.
+      const table = await prisma.campaign.findUnique({ where: { id: socket.campaignId }, select: { automation: true } });
+      const ruled = save && conditionsOnRollsMode(table?.automation) === 'auto' ? save.mode : rollModeFor({ kind: 'save', extra: given });
+      const d20 = ruled.mode === 'advantage' ? '2d20kh1' : ruled.mode === 'disadvantage' ? '2d20kl1' : '1d20';
       const rolled = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, {
-        expression: `${d20}${save?.dice ?? ''}${formatModifier(save?.bonus ?? fifthEditionSaveBreakdown(taken.sheet, 'constitution').total)}`,
+        expression: `${d20}${save?.dice ?? ''}${formatModifier((save?.bonus ?? fifthEditionSaveBreakdown(taken.sheet, 'constitution').total) + ruled.modifier)}`,
         characterId, characterName: character.name,
-        terms: await termsReadBy(socket.campaignId, { userId: socket.userId!, role: socket.role }, { targetCharacterId: characterId, targetTokenId: null }, save?.terms ?? fifthEditionSaveBreakdown(taken.sheet, 'constitution').terms),
-        purpose: `Constitution Save (Concentration)${mode === 'advantage' ? ' (Advantage)' : mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
+        terms: await termsReadBy(socket.campaignId, { userId: socket.userId!, role: socket.role }, { targetCharacterId: characterId, targetTokenId: null }, [...(save?.terms ?? fifthEditionSaveBreakdown(taken.sheet, 'constitution').terms), ...ruledTerms(ruled)]),
+        purpose: `Constitution Save (Concentration)${ruled.mode === 'advantage' ? ' (Advantage)' : ruled.mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
         kind: 'save',
         // One roll for every reader: a hidden save's DC is said to the GM in the result alone.
         label: taken.save.hidden ? 'Concentration' : `Concentration · DC ${taken.save.dc}`,

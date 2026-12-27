@@ -1,0 +1,130 @@
+// Added for Mistwarden on 2026-12-26.
+/** Blocks that wait on what a creature wears and holds: the sheet tags for them, and a bonus attack settled by them. */
+import { deriveAttacks } from '../effects/attacks';
+import { targetContext, type ContextEffect, type ContextToken } from '../targetContext';
+import { bonusHooks } from '../effects/bonusAttacks';
+import { collectModifiers, sheetRollReasons, sheetTags } from '../effects/evaluate';
+import type { Modifier } from '../effects/model';
+import { attackSpellRange } from '../effects/spellMods';
+import { fifthEditionArmorClassBreakdown, fifthEditionShieldBonus } from '../fifthEdition';
+import { defensesAgainst, hitAfterDefenses, leastDamageDie } from '../effects/res';
+import { rollDice } from '../../dice-parser';
+
+const shield = { name: 'Shield', quantity: 1, equipped: true, armor: { kind: 'shield', base: 2 } };
+const plate = { name: 'Plate', quantity: 1, equipped: true, armor: { kind: 'heavy', base: 18 } };
+const weapon = (name: string, more = {}) => ({ name, quantity: 1, equipped: true, ...more });
+const sheet = (inventory: unknown[], ...modifiers: Modifier[]) => ({
+  stats: { strength: { score: 16 }, dexterity: { score: 16 } }, inventory,
+  featuresAndTraits: [{ name: 'Test Drill', description: '', effects: [{ name: 'Test Drill', source: { kind: 'feature', name: 'Test Drill' }, modifiers }] }],
+});
+
+describe('sheet tags', () => {
+  it('know a shield, heavy armor and a melee weapon in each hand', () => {
+    expect(sheetTags(sheet([shield, plate]))).toMatchObject({ holdingShield: true, wearingHeavyArmor: true, meleeWeaponEachHand: false });
+    expect(sheetTags(sheet([]))).toMatchObject({ holdingShield: false, wearingHeavyArmor: false });
+    const each = (...rows: unknown[]) => sheetTags(sheet(rows)).meleeWeaponEachHand;
+    expect(each(weapon('Longsword'), weapon('Battleaxe'))).toBe(true);
+    expect(each(weapon('Longsword', { quantity: 2, hand: 'each' }))).toBe(true);
+    expect(each(weapon('Longsword'))).toBe(false);
+    expect(each(weapon('Longsword'), weapon('Hand crossbow'))).toBe(false);
+    expect(each(weapon('Longsword', { hands: 2 }), weapon('Dagger'))).toBe(false);
+  });
+
+  it('give the shield with its magic', () => {
+    expect(fifthEditionShieldBonus(sheet([]))).toBe(0);
+    expect(fifthEditionShieldBonus(sheet([plate, { ...shield, name: 'Shield +1' }]))).toBe(3);
+    expect(fifthEditionShieldBonus(sheet([{ ...shield, equipped: false }]))).toBe(0);
+  });
+});
+
+it('a bonus shove that waits for a shield is there with one alone', () => {
+  const shove: Modifier = { kind: 'bonusAttack', hook: { on: 'attackAction', unlock: { do: 'shove' } }, when: ['holdingShield'] };
+  const hooks = (inventory: unknown[]) => bonusHooks(collectModifiers({ sheet: sheet(inventory, shove) })).length;
+  expect(hooks([shield])).toBe(1);
+  expect(hooks([plate])).toBe(0);
+});
+
+describe('a way past a resistance, by the type picked', () => {
+  const past = { name: 'Test Focus', source: { kind: 'feature' as const, name: 'Test Focus' }, modifiers: [{ kind: 'defensePierce' as const, damage: [], pierce: 'ignoreResistance' as const, ofPick: true as const, spell: true as const, leastDie: 2 }] };
+  const caster = (...names: string[]) => collectModifiers({ sheet: { featuresAndTraits: names.map((name) => ({ name, description: '', effects: [past] })) } });
+  const resists = collectModifiers({ applied: [{ name: 'Ward', source: { kind: 'manual', name: 'Ward' }, modifiers: [{ kind: 'resist', damage: ['fire', 'cold', 'acid'], level: 'resistance' }] }] });
+  const taken = (by: ReturnType<typeof caster>, type: 'fire' | 'cold' | 'acid', spell = true) => hitAfterDefenses([{ amount: 10, type }], { magical: true, spell }, defensesAgainst(by, resists, { spell })).amount;
+
+  it('counts each time it was taken, for spells alone', () => {
+    const both = caster('Test Focus (Fire)', 'Test Focus (Cold)');
+    expect([taken(both, 'fire'), taken(both, 'cold'), taken(both, 'acid'), taken(both, 'fire', false)]).toEqual([10, 10, 5, 5]);
+    expect(taken(caster('Test Focus'), 'fire')).toBe(5);
+    expect(leastDamageDie(both, 'cold')).toEqual({ value: 2, reason: 'Test Focus' });
+    expect(leastDamageDie(both, 'acid')).toBeNull();
+  });
+
+  it('raises a die to its least, after a reroll, and lists it', () => {
+    const roll = rollDice('2d6+1d4+1', () => 0, undefined, ({ term }) => (term === 0 ? { value: 2, reason: 'Test Focus' } : null));
+    expect(roll.total).toBe(6);
+    expect(roll.rolls[0].rerolls).toEqual([0, 1].map((index) => ({ index, from: 1, to: 2, reason: 'Test Focus' })));
+  });
+});
+
+it('armor takes its number once off a nonmagical weapon hit, before the resistances', () => {
+  const less: Modifier = { kind: 'weaponHitReduce', amount: 3, damage: ['bludgeoning', 'piercing', 'slashing'], when: ['wearingHeavyArmor'] };
+  const taken = (inventory: unknown[], hit: object, ...more: Modifier[]) => hitAfterDefenses([{ amount: 9, type: 'slashing' }, { amount: 2, type: 'piercing' }, { amount: 5, type: 'fire' }], hit, collectModifiers({ sheet: sheet(inventory, less, ...more) }));
+  expect(taken([plate], { attack: true }).amount).toBe(13);
+  expect(taken([plate], { attack: true }, { kind: 'resist', damage: ['slashing'], level: 'resistance' }).amount).toBe(9);
+  expect(taken([plate], { attack: true }).parts[1]).toMatchObject({ type: 'piercing', from: 2, amount: 0, level: null, sources: ['Test Drill'] });
+  for (const hit of [{}, { attack: true, magical: true }, { attack: false }]) expect(taken([plate], hit).amount).toBe(16);
+  expect(taken([shield], { attack: true }).amount).toBe(16);
+});
+
+it('medium armor counts more Dexterity and is quiet, other armor is as it was', () => {
+  const eased: Modifier = { kind: 'mediumArmor', dexCap: 3, quiet: true };
+  const half = { name: 'Half Plate', quantity: 1, equipped: true, armor: { kind: 'medium', base: 15, stealthDisadvantage: true } };
+  const loud = { ...plate, armor: { ...plate.armor, stealthDisadvantage: true } };
+  const read = (row: unknown, ...mods: Modifier[]) => {
+    const data = sheet([row], ...mods);
+    return [fifthEditionArmorClassBreakdown(data).total, collectModifiers({ sheet: data }).filter((m) => m.source.kind === 'item' && m.modifier.kind === 'roll').length];
+  };
+  expect(read(half)).toEqual([17, 1]);
+  expect(read(half, eased)).toEqual([18, 0]);
+  expect(read(loud, eased)).toEqual([18, 1]);
+});
+
+it('the first dice rolled twice keep the higher total', () => {
+  const faces = (...values: number[]) => () => (values.shift()! - 1) / 6;
+  const higher = rollDice('2d6+1d6', faces(2, 3, 2, 6, 1), undefined, undefined, 'Test Drill');
+  expect([higher.total, higher.rolls[0].results, higher.rolls[0].rerolls]).toEqual([9, [2, 6], [{ index: 1, from: 3, to: 6, reason: 'Test Drill' }]]);
+  const kept = rollDice('2d6', faces(5, 5, 6, 1), undefined, undefined, 'Test Drill');
+  expect([kept.total, kept.rolls[0].rerolls]).toEqual([10, undefined]);
+});
+
+it('a second weapon that need not be light gets its off-hand row, no two-handed or ranged one does', () => {
+  const rows = (inventory: unknown[], ...mods: Modifier[]) => {
+    const data = sheet(inventory, ...mods);
+    return deriveAttacks(data, collectModifiers({ sheet: data })).filter((a) => /Off-hand/.test(a.name)).length;
+  };
+  const any: Modifier = { kind: 'offhandAnyMelee' };
+  const both = [weapon('Longsword'), weapon('Battleaxe', { hand: 'off' })];
+  expect([rows(both), rows(both, any), rows([...both, shield], any)]).toEqual([0, 1, 0]);
+  expect(rows([weapon('Longsword', { hands: 2 }), weapon('Battleaxe', { hand: 'off' })], any)).toBe(0);
+  expect(rows([weapon('Greataxe'), weapon('Dagger', { hand: 'off' })], any)).toBe(0);
+  expect(rows([weapon('Longsword'), weapon('Hand crossbow', { hand: 'off' })], any)).toBe(0);
+});
+
+it('an attack spell reaches twice as far, a touch or a sight spell no farther', () => {
+  const mods = collectModifiers({ sheet: sheet([], { kind: 'spellMod', mod: { do: 'doubleRange' } }) });
+  expect(['120 feet', '1 mile', 'Touch', 'Sight', null].map((r) => attackSpellRange(r, mods))).toEqual(['240 feet', '2 miles', 'Touch', 'Sight', null]);
+  expect(attackSpellRange('120 feet', [])).toBe('120 feet');
+});
+
+it('Grappler: advantage on attacks against the creature it grapples, no other and no other grappler', () => {
+  const token = (id: string, x: number, characterId?: string) => ({ id, position: { x, y: 0 }, size: { width: 1, height: 1 }, conditions: [], visible: true, layer: 'token', characterId }) as unknown as ContextToken;
+  const [pc, orc, ogre] = [token('pc', 0, 'c1'), token('orc', 1), token('ogre', 2)];
+  const held = (source: Partial<ContextEffect>, more: Partial<ContextEffect> = {}): ContextEffect =>
+    ({ effect: { name: 'Grappled', source: { kind: 'condition', name: 'Grapple' }, modifiers: [{ kind: 'condition', condition: 'grappled' }] }, targetTokenId: 'orc', ...source, ...more });
+  const grappled = (target: ContextToken, effect: ContextEffect) => targetContext(pc, target, { feetPerSquare: 5, tokens: [pc, orc, ogre] }, [effect]).tags.includes('vsGrappled');
+  expect([grappled(orc, held({ sourceCharacterId: 'c1' })), grappled(orc, held({ sourceTokenId: 'pc' }))]).toEqual([true, true]);
+  expect([grappled(ogre, held({ sourceTokenId: 'pc' })), grappled(orc, held({ sourceTokenId: 'ogre' })), grappled(orc, held({})), grappled(orc, held({ sourceTokenId: 'pc' }, { hidden: true }))]).toEqual([false, false, false, false]);
+
+  const data = { featuresAndTraits: [{ name: 'Grappler', description: '', origin: { kind: 'feat', owner: 'Grappler' } }] };
+  const reasons = (vsGrappled: boolean) => sheetRollReasons(data, { kind: 'attack' }, collectModifiers({ sheet: data }), { vsGrappled });
+  expect([reasons(true), reasons(false)]).toEqual([[{ label: 'Grappler', effect: 'adv' }], []]);
+});

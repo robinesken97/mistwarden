@@ -103,3 +103,15 @@ describe('innate spells: Spell Mastery and Signature Spell (Wizard)', () => {
     expect(() => spendInnate(tiefling(1), 'infernal legacy|hellish rebuke')).toThrow(/no longer given/);
   });
 });
+
+describe('a feature\'s spell and the option that says its ability', () => {
+  const effect = (name: string, spell: object) => ({ name, effects: [{ name, source: { kind: 'feature', name }, modifiers: [{ kind: 'spell', spell: 'Misty Step', noSlot: true, level: 2, uses: { max: 1, recharge: 'long' }, slotsToo: true, ...spell }] }] });
+  it('is there before the pick, and the option takes its place with the uses already spent', () => {
+    const before = wizard(5, [{ key: 'test gift|misty step', used: 1 }]);
+    const with_ = (...rows: unknown[]) => innateSpells({ ...before, featuresAndTraits: rows } as unknown as FifthEditionCharacterData);
+    expect(with_(effect('Test Gift', {}))).toMatchObject([{ key: 'test gift|misty step', spell: 'Misty Step', uses: { used: 1 }, slotsToo: true }]);
+    const picked = with_(effect('Test Gift', {}), effect('Test Gift Charisma', { ability: 'cha', inPlaceOf: 'Test Gift' }));
+    expect(picked).toHaveLength(1);
+    expect(picked[0]).toMatchObject({ key: 'test gift|misty step', source: 'Test Gift', ability: 'cha', uses: { used: 1 } });
+  });
+});

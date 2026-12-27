@@ -296,6 +296,11 @@ describe('Stillness of Mind, Slow Fall and Blindsense', () => {
     expect(featureHealOf(sheet('Monk', 6, { featuresAndTraits: listed('Stillness of Mind') }), entry)).toBeUndefined();
   });
 
+  it('says the note of a listed entry', () => {
+    const entry = { name: 'Test Gift', note: { text: 'The treats are given by hand' } };
+    expect(featureNotes(sheet('Monk', 3, { featuresAndTraits: [entry] }))).toEqual([{ name: 'Test Gift', text: 'The treats are given by hand' }]);
+  });
+
   it('the notes say their numbers, from the level each comes at', () => {
     expect(featureNotes(sheet('Monk', 7))).toEqual([{ name: 'Slow Fall', text: 'Reaction when you fall: 35 less falling damage' }]);
     expect(featureNotes(sheet('Rogue', 14))).toEqual([{ name: 'Blindsense', text: 'While you can hear, you know where any hidden or invisible creature within 10 feet is' }]);

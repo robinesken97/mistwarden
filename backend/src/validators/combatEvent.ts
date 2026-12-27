@@ -60,7 +60,7 @@ const spell = z.object({ id: id.optional(), name, slotLevel: whole(1, 9).optiona
 /** The weapon an attack is made with, by name (the log's "attacks with Longsword"). */
 // Trimmed, and refused where nothing is left: the name labels the rolls (the sheet trims it too, combatRequests.ts).
 const weapon = z.object({ name: z.string().trim().min(1).max(MAX_ROLL_CHARACTER_NAME_LENGTH) }).strict();
-const traits = z.object({ magical: z.boolean().optional(), silvered: z.boolean().optional(), adamantine: z.boolean().optional(), attack: z.boolean().optional(), spell: z.boolean().optional() }).strict();
+const traits = z.object({ magical: z.boolean().optional(), silvered: z.boolean().optional(), adamantine: z.boolean().optional(), attack: z.boolean().optional(), spell: z.boolean().optional(), trap: z.boolean().optional() }).strict();
 const tokenIds = z.array(id).max(EFFECT_TARGETS_MAX).refine((ids) => new Set(ids).size === ids.length, { error: 'Each target once' });
 /** A cast's options (CombatCasting); whether the sheet has them and how many it may name is the server's check. */
 const casting = z.object({
@@ -320,6 +320,7 @@ const combatHit = z.object({
   empowered: whole(0, 100).optional(),
   overchannel: z.literal(true).optional(),
   critDice: whole(0, 100).optional(),
+  goesOn: z.literal(true).optional(),
   turnId: id.optional(),
   turnsBegun: whole(0, 1_000_000),
 }).strict();
@@ -369,7 +370,7 @@ export const CombatEventSchema = z.object({
   spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable(), from: name.optional(), ritual: z.literal(true).optional() }).strict().optional(),
   weapon: weapon.optional(),
   action: weapon.optional(),
-  feature: z.object({ name, effect: storedEffect, immunity: storedEffect, toZero: z.literal(true).optional() }).strict().optional(),
+  feature: z.object({ name, effect: storedEffect, immunity: storedEffect, toZero: z.literal(true).optional(), move: whole(5, 100).optional() }).strict().optional(),
   redirect: z.object({ request: z.unknown(), by: z.object({ userId: id, role: z.enum(['GM', 'PLAYER']) }).strict() }).strict().optional(),
   redirected: z.literal(true).optional(),
   flask: z.enum(THROWN_FLASKS).optional(),

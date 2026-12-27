@@ -74,3 +74,14 @@ describe('validator', () => {
     expect(modifierSchema.safeParse({ kind: 'critDice', count: 1 }).success).toBe(false);
   });
 });
+
+describe('an extra crit die for any attack that deals its type of damage', () => {
+  const data = barbarian(1);
+  const any = mods(barbarian(1, { featuresAndTraits: [{ name: 'Test Pierce', effects: [{ name: 'Test Pierce', source: { kind: 'feature', name: 'Test Pierce' }, modifiers: [{ kind: 'critDice', count: 1, on: 'any', damageType: 'piercing' }] }] }] }));
+  it.each([[5, 'piercing', 1], [150, 'piercing', 1], [150, 'slashing', 0]])('range %i, %s: %i', (range, damageType, count) => {
+    expect(critDiceOf({ range, damageType }, any, data).count).toBe(count);
+  });
+  it('is a valid modifier', () => {
+    expect(modifierSchema.safeParse({ kind: 'critDice', count: 1, on: 'any', damageType: 'piercing' }).success).toBe(true);
+  });
+});

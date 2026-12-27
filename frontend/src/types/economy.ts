@@ -9,6 +9,7 @@ import type { TypedRoll } from '.';
 import type { D20Ruling } from './tableCards';
 import type { MoveMode } from '@/utils/movementCost';
 import type { WeaponMatch } from '@/utils/rules/effects/bonusAttacks';
+import type { DamageType } from '@/utils/rules/effects/model';
 
 /**
  * What a combatant has spent since its turn began: `initiative.state`
@@ -31,8 +32,10 @@ export interface TurnEconomy {
   budgetFt?: number | null;
   /** The walking speed, sent beside `budgetFt` to the same readers: half of it is what standing up costs (utils/movementCost.ts standUpSpeedFt). */
   walkFt?: number | null;
-  /** Sent as `budgetFt` is: nonmagical difficult terrain costs it no extra movement (Land's Stride). */
-  strides?: true;
+  /** Sent as `budgetFt` is: nonmagical difficult terrain costs it no extra movement (Land's Stride); `all`: no difficult terrain does, this turn. */
+  strides?: true | 'all';
+  /** Sent as `budgetFt` is: standing up costs it 5 feet. */
+  rises?: true;
   /** Dash taken: the movement budget is doubled for the rest of the turn. */
   dashed?: boolean;
   /** How many Dashes this turn (a second with Cunning Action or Action Surge); one where absent and `dashed`. */
@@ -82,6 +85,7 @@ export interface OpenBonus {
   do: 'attack' | 'shove' | 'grapple';
   with?: WeaponMatch[];
   dice?: { count: number; sides: number };
+  type?: DamageType;
   damage?: number;
   push?: 10;
   hidden?: true;
@@ -258,7 +262,7 @@ export interface ReactionOffer {
   expiresAt: number | null;
   /** An event card's: the combat event it answers, and the reactions the creature can take (`reaction.resolve` names one as `option`, a spell's slot as `slotLevel`). */
   eventId?: string;
-  options?: Array<{ key: string; name: string; slotLevels?: number[] }>;
+  options?: Array<{ key: string; name: string; slotLevels?: number[]; weapons?: string[] }>;
 }
 
 /** `reaction.resolved`: the card closed. */

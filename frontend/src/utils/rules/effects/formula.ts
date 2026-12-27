@@ -44,6 +44,7 @@ export function formulaValue(formula: unknown, data: unknown, depth = 0): number
     const mod = abilityKeyModifier(data, f.ability);
     return clamp(typeof f.min === 'number' && Number.isFinite(f.min) ? Math.max(f.min, mod) : mod);
   }
+  if (Array.isArray(f.best)) return Math.max(...f.best.filter(isAbilityKey).map((key) => abilityKeyModifier(data, key)), ...(f.best.some(isAbilityKey) ? [] : [0]));
   if (f.proficiency === true) return clamp(sheetProficiencyBonus(data) * whole(f.times, 1));
   if (f.totalLevel === true) {
     const level = totalLevel(data);
@@ -57,7 +58,7 @@ export function formulaValue(formula: unknown, data: unknown, depth = 0): number
 /** Whether a formula reads an ability modifier anywhere. */
 export function formulaReadsAbility(formula: unknown, depth = 0): boolean {
   const f = rec(formula);
-  if (isAbilityKey(f.ability)) return true;
+  if (isAbilityKey(f.ability) || Array.isArray(f.best)) return true;
   return Array.isArray(f.sum) && depth < FORMULA_DEPTH_MAX && f.sum.some((part) => formulaReadsAbility(part, depth + 1));
 }
 

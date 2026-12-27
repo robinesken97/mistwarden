@@ -78,10 +78,10 @@ function labelOf(bare: string): { kind: RollKind | null; label: string } {
 // A JSON column: an old or imported row may come without `rolls`.
 const diceOf = (breakdown: DiceRollBreakdown | undefined) => (Array.isArray(breakdown?.rolls) ? breakdown.rolls.filter((r) => r.type === 'dice') : []);
 
-/** Advantage or disadvantage: the roll's d20 term is 2d20 keeping one (2d20dl1 is the same as kh1, dh1 as kl1); the other terms (Bless's 1d4) do not matter. As the server's d20Mode reads it. */
+/** Advantage or disadvantage: the roll's d20 term is 2d20 (3d20 with a feature's third die) keeping one (2d20dl1 is the same as kh1, dh1 as kl1); the other terms (Bless's 1d4) do not matter. As the server's d20Mode reads it. */
 export function rollMode(breakdown: DiceRollBreakdown | undefined): 'advantage' | 'disadvantage' | null {
   const d20 = diceOf(breakdown).find((r) => r.sides === 20);
-  const m = (d20?.notation ?? '').match(/^2d20(kh|kl|dl|dh)1$/i);
+  const m = (d20?.notation ?? '').match(/^[23]d20(kh|kl|dl|dh)1$/i);
   if (!m) return null;
   return /^(kh|dl)$/i.test(m[1]) ? 'advantage' : 'disadvantage';
 }
@@ -97,7 +97,7 @@ const DICE_TERM = /^\d*d\d+(?:k[hl]\d+|d[lh]\d+)?$/i;
  * a plain sum of dice and numbers (a product, a bracket, anything the parser takes that is not these) is shown as written.
  */
 export function displayExpression(expression: string, breakdown?: DiceRollBreakdown): string {
-  const written = rollMode(breakdown) ? expression.replace(/^2d20(?:k[hl]|d[lh])1/i, '1d20') : expression;
+  const written = rollMode(breakdown) ? expression.replace(/^[23]d20(?:k[hl]|d[lh])1/i, '1d20') : expression;
   const tokens = written.replace(/\s+/g, '').match(SIGNED_TERM);
   if (!tokens || tokens.join('') !== written.replace(/\s+/g, '')) return written;
   const dice: Array<{ negative: boolean; term: string }> = [];

@@ -43,8 +43,8 @@ import {
   ABILITY_LABELS, abilityModifier, breakdown, FIFTH_EDITION_SKILLS, conditionsOnRollsMode, exhaustionRuleOf, fifthEditionSkillBreakdown,
   findSkill, formatModifier, skillLabel, passiveScore, rollModeFor, type Breakdown, type FifthEditionAbilityName, type RollModeReason, type SkillDefinition,
 } from '../utils/rules/fifthEdition';
-import { collectModifiers, formSenses, liveSenses, printedSenses, sensingSheet, rollReasons, sheetRollReasons, statTerms, type SourcedModifier } from '../utils/rules/effects/evaluate';
-import { readEffects, type AbilityKey, type Effect, type StatTarget } from '../utils/rules/effects/model';
+import { collectModifiers, formSenses, hasKnack, liveSenses, printedSenses, sensingSheet, rollReasons, sheetRollReasons, statTerms, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { readEffects, type AbilityKey, type Effect, type Knack, type StatTarget } from '../utils/rules/effects/model';
 import type { CheckRoll } from '../validators/checks';
 import { type SceneEffect } from '../validators/maps';
 import type { PerceptionAsk, StealthClear, StealthRoll } from '../validators/stealth';
@@ -80,7 +80,7 @@ export const notices = ({ score, unaware }: Pick<Passive, 'score' | 'unaware'>, 
 
 type Noticing = Pick<PassiveAgainst, 'score' | 'unaware' | 'byHearingOnly'>;
 /** One creature as the surprise rule reads it: its side, its Stealth total (null: it is not hiding) and its passive Perception; `against` one hiding opponent, by its token id, where the light on that one changes it. */
-export interface Watcher { tokenId: string; mapId: string; side: Side; stealth: number | null; passive: Noticing; against?: (hidingId: string) => Noticing }
+export interface Watcher { /** Never surprised while it is aware, by a feature. */ alert?: boolean; tokenId: string; mapId: string; side: Side; stealth: number | null; passive: Noticing; against?: (hidingId: string) => Noticing }
 
 /**
  * Who is surprised: a creature with opponents that notices none of them. One that is not hiding is noticed by all but the unaware. A
@@ -92,7 +92,7 @@ export function surprisedOf(creatures: readonly Watcher[]): { surprised: string[
   const byHearingOnly: string[] = [];
   for (const c of creatures) {
     const opponents = creatures.filter((o) => o.mapId === c.mapId && opposed(o.side, c.side));
-    if (!opponents.length) continue;
+    if (!opponents.length || (c.alert && !c.passive.unaware)) continue;
     const met = opponents.map((o) => {
       const passive = o.stealth === null ? null : c.against?.(o.tokenId) ?? c.passive;
       return { noticed: passive ? notices(passive, o.stealth!) : !c.passive.unaware, heard: passive?.byHearingOnly === true };
@@ -168,6 +168,11 @@ const PERCEPTION_TARGETS: StatTarget[] = ['skill.perception', 'check.wis', 'chec
 
 /** What the numbers are read from: the token, its character's sheet where it has one, and the table's effects on it. */
 interface Creature { token: Token; character: { gameSystem: string | null; data: unknown } | null; applied: Effect[] }
+
+/** Its features' and the table's effects' modifiers, as its passive Perception reads them. */
+const modsOf = ({ character, applied }: Creature) => collectModifiers({ sheet: character?.data, applied, mind: character ? formOf(character.data)?.mind : undefined });
+/** Dim light's disadvantage on its Perception by sight, or none for one who sees well in it. */
+const dimFor = (creature: Creature): RollModeReason[] => (hasKnack(modsOf(creature), 'dimSight') ? [] : [DIM_LIGHT]);
 
 /** The creatures of these tokens. `hiddenToo` false leaves out the effects only the GM knows of. */
 async function creaturesOf(campaignId: string, tokens: readonly Token[], hiddenToo: boolean): Promise<Creature[]> {
@@ -532,7 +537,7 @@ async function sightReasons(actor: EconomyActor, mapId: string, viewer: Token, t
   // The DM's creature in a public roll: whether it sees out of the darkness it stands in would tell of its senses, so that is not judged there.
   const read: LitMap = isGm && !secret && !viewer.controlledBy ? { ...map, ownDarkness: false } : map;
   const seen = isGm ? sightForDm(read, creature, new Set([targetId]))(targetId) : await sightForPlayer(actor, map, creature, targetId);
-  return seen === 'dim' ? [DIM_LIGHT, ...scene] : seen === 'dark' ? [DARKNESS] : scene;
+  return seen === 'dim' ? [...dimFor(creature), ...scene] : seen === 'dark' ? [DARKNESS] : scene;
 }
 
 // ── The events ──
@@ -675,7 +680,7 @@ export async function compareStealth(actor: EconomyActor, data: PerceptionAsk): 
 /** The passive Perception of each of these tokens: `plain`, and `against` one of the creatures hiding on the map shown, the light on that one's square and the scene's conditions counted (not within the watcher's blindsight), those only the DM knows of too: the DM alone reads it. `counted`: the labels of the conditions any answer of `against` counted. */
 async function passivesOf(
   campaignId: string, tokens: readonly Token[], table: CampaignSettings, modes: PerceptionAsk['modes'], shown: { mapId: string; hiding: readonly string[] } | null,
-): Promise<{ plain: (watcherId: string) => Passive; against: (watcherId: string, hidingId: string) => PassiveAgainst; counted: () => string[] }> {
+): Promise<{ plain: (watcherId: string) => Passive; against: (watcherId: string, hidingId: string) => PassiveAgainst; counted: () => string[]; knack: (watcherId: string, does: Knack) => boolean }> {
   const chosen = new Map(Object.entries(modes ?? {}));
   const looks = tokens.length > 0 && !!shown?.hiding.length && conditionsOnRollsMode(table.automation) === 'auto';
   const lit = looks ? await litMap(campaignId, shown!.mapId, { evenUnlit: true }) : null;
@@ -691,7 +696,7 @@ async function passivesOf(
     scores.set(c.token.id, {
       creature: c, plain,
       bright: scene.length ? { ...(await passivePerception(c, table, mode, inScene)), ...named } : plain,
-      dim: lit ? { ...(await passivePerception(c, table, mode, [DIM_LIGHT, ...inScene])), ...named } : plain,
+      dim: lit ? { ...(await passivePerception(c, table, mode, [...dimFor(c), ...inScene])), ...named } : plain,
     });
   }
   // One line of sight a watcher, however many hide from it.
@@ -702,6 +707,7 @@ async function passivesOf(
   return {
     plain,
     counted: () => (counted ? scene : []),
+    knack: (watcherId, does) => hasKnack(modsOf(scores.get(watcherId)!.creature), does),
     against: (watcherId, hidingId) => {
       const own = plain(watcherId);
       if (own.unaware) return own;
@@ -726,22 +732,28 @@ export type PassiveAtPlace = PassiveAgainst & { light: 'clear' | 'dim' | 'dark' 
  * way; a wall between says nothing of the light, so it reads `clear`. A place is judged on its square, one that lies on a line between two
  * squares (a door) on the watcher's side. Everything is read once, however many places. Answers by watcher and place.
  */
-export async function passivesAgainstPlaces(campaignId: string, mapId: string, watchers: readonly Token[], places: ReadonlyArray<{ id: string; x: number; y: number }>): Promise<(watcherId: string, placeId: string) => PassiveAtPlace> {
+export async function passivesAgainstPlaces(campaignId: string, mapId: string, watchers: readonly Token[], places: ReadonlyArray<{ id: string; x: number; y: number; /** A secret door, not a trap. */ door?: boolean }>): Promise<(watcherId: string, placeId: string) => PassiveAtPlace> {
   const map = watchers.length && places.length ? await litMap(campaignId, mapId, { evenUnlit: true }) : null;
   const table = await campaignSettings(campaignId);
   const scene = map && conditionsOnRollsMode(table.automation) === 'auto' ? (await sceneOf(campaignId, mapId, 'sightPerceptionDisadvantage')).map((c) => c.label) : [];
   const inScene = scene.map((label): RollModeReason => ({ label, effect: 'dis' }));
   const out = new Map<string, PassiveAtPlace>();
   for (const c of map ? await creaturesOf(campaignId, watchers, true) : []) {
-    const plain = await passivePerception(c, table);
-    const named = scene.length > 0 && !plain.unaware && { reasons: scene };
-    const bright: PassiveAgainst = { ...(await passivePerception(c, table, undefined, inScene)), ...named };
-    const dim: PassiveAgainst = { ...(await passivePerception(c, table, undefined, [DIM_LIGHT, ...inScene])), ...named };
+    const scoresWith = async (keen: readonly RollModeReason[]) => {
+      const plain = await passivePerception(c, table, undefined, keen);
+      const named = scene.length > 0 && !plain.unaware && { reasons: scene };
+      const bright: PassiveAgainst = { ...(await passivePerception(c, table, undefined, [...keen, ...inScene])), ...named };
+      const dim: PassiveAgainst = { ...(await passivePerception(c, table, undefined, [...keen, ...dimFor(c), ...inScene])), ...named };
+      return { plain, bright, dim };
+    };
+    const usual = await scoresWith([]);
+    const atDoors = places.some((p) => p.door) && hasKnack(modsOf(c), 'doorSense') ? await scoresWith([{ label: 'Secret doors', effect: 'adv' }]) : usual;
     const [sees, felt] = [noticingOf(map!, c, new Set()), feltBy(map!, c)];
     const eye = tokenCentre(c.token, map!);
     for (const place of places) {
       const at = cellCentre(cellAt(shortOf(eye, place), map!), map!);
       const seen = sees(at);
+      const { plain, bright, dim } = place.door ? atDoors : usual;
       out.set(`${c.token.id}|${place.id}`, { ...(seen === 'dark' || felt(at) ? plain : seen === 'dim' ? dim : bright), light: seen === 'blocked' ? 'clear' : seen });
     }
   }
@@ -769,7 +781,7 @@ export async function suggestSurprise(actor: EconomyActor, data: PerceptionAsk):
   const all = fighting.map((f) => f.token);
   const [passives, sides] = await Promise.all([passivesOf(actor.campaignId, all, table, data.modes, map && { mapId: map.mapId, hiding: [...stands.keys()] }), sidesOf(actor.campaignId, all)]);
   const found = surprisedOf(fighting.map(({ token, mapId }) => ({
-    tokenId: token.id, mapId, side: sides.get(token.id)!, stealth: stands.get(token.id) ?? null, passive: passives.plain(token.id),
+    tokenId: token.id, mapId, side: sides.get(token.id)!, stealth: stands.get(token.id) ?? null, passive: passives.plain(token.id), alert: passives.knack(token.id, 'neverSurprised'),
     ...(mapId === map?.mapId && { against: (hidingId: string) => passives.against(token.id, hidingId) }),
   })));
   const reasons = passives.counted();

@@ -366,6 +366,16 @@ describe('surprise.suggest', () => {
     expect(await call(gm, 'surprise.suggest')).toEqual({ ok: true, surprised: [], unknown: [] });
   });
 
+  it('leaves one out whose feature keeps it on its guard', async () => {
+    const npc = await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Watch', gameSystem: 'FIFTH_EDITION', npc: true, data: toJson({ ...data(0), activeEffects: [{ name: 'Test Guard', source: { kind: 'feature', name: 'Test Guard' }, modifiers: [{ kind: 'knack', does: 'neverSurprised' }] }] }) } });
+    await place([...tokens(), tok('watch', { characterId: npc.id })]);
+    order('brann', 'goblin', 'watch');
+    await hideWell();
+    await call(player, 'stealth.roll', { tokenId: 'brann' });
+    expect(await call(gm, 'surprise.suggest')).toEqual({ ok: true, surprised: ['goblin'], unknown: [] });
+    await prisma.character.delete({ where: { id: npc.id } });
+  });
+
   it('refuses an empty order, and names nobody under the 2024 rule', async () => {
     expect((await call(gm, 'surprise.suggest')).ok).toBe(false);
     order('brann', 'goblin');

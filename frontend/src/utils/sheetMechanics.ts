@@ -23,7 +23,7 @@ import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX, SHEET_LIST_MAX } from '@/constants/sh
 import { listChangeAllowed, listFullMessage } from '@/components/character-sheets/ListLimitNote';
 import { applyHitPointChange, DEAD_NOT_HEALED, effectiveMaxHitPoints, sheetIsDead } from '@/utils/rules/hitPoints';
 import { damageThroughBuffers } from '@/utils/rules/effects/buffers';
-import { collectModifiers, defendedDamage, hpMaxBonus, metamagicTotal, namedCostAfter, SORCERY_POINTS, type DamageType, type DefenseResult, type Effect, type HitTraits, type Metamagic } from '@/utils/rules/effects';
+import { collectModifiers, defendedDamage, hpMaxBonus, metamagicTotal, namedCostAfter, sorceryPayer, type DamageType, type DefenseResult, type Effect, type HitTraits, type Metamagic } from '@/utils/rules/effects';
 import { spendInnate } from '@/utils/innateSpells';
 import type { CastRequest } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
@@ -425,7 +425,7 @@ export function castText(name: string, how: { level: number } | { source: string
 /** The sheet after a cast's Metamagic is spent from its sorcery points (Font of Magic's pool); throws where too few are left. */
 export function sheetAfterMetamagic(sheet: Sheet, options: readonly Metamagic[], spellLevel: number): Sheet {
   if (options.length === 0) return sheet;
-  const spent = namedCostAfter(collectSheetFeatures(sheet), SORCERY_POINTS, metamagicTotal(options, spellLevel), sheet);
+  const spent = namedCostAfter(collectSheetFeatures(sheet), sorceryPayer(sheet, metamagicTotal(options, spellLevel)), metamagicTotal(options, spellLevel), sheet);
   if ('problem' in spent) throw new Error(`${spent.problem}.`);
   const out = { ...sheet, featuresAndTraits: spent.features };
   delete (out as Record<string, unknown>).features;

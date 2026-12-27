@@ -100,11 +100,12 @@ export function SavePromptCard({ prompt, event, token, bonusOf, diceOf, atTable,
   const typed = atTable && !realDice ? entered : '';
   const [picked, setPicked] = useState<AbilityKey | null>(null);
   // A choice of ability starts on the best bonus; while one is unknown none is named and the server takes the best.
-  const known = abilities?.map((a) => [a, bonusOf(a)] as const) ?? [];
+  const known = abilities?.map((a) => { const b = bonusOf(a); return [a, b === null ? null : b + (prompt.d20?.[a]?.plus?.amount ?? 0)] as const; }) ?? [];
   const best = known.length > 0 && known.every(([, b]) => b !== null) ? known.reduce((top, one) => (one[1]! > top[1]! ? one : top))[0] : null;
   const choice = picked ?? best;
   const ability = abilities ? choice : prompt.ability;
   const bonus = ability ? bonusOf(ability) : null;
+  const plus = ability ? prompt.d20?.[ability]?.plus : undefined;
   const face = Number(typed);
   const valid = /^\d{1,2}$/.test(typed) && face >= 1 && face <= 20;
   const withAbility = abilities && choice ? { ability: choice } : {};
@@ -133,6 +134,7 @@ export function SavePromptCard({ prompt, event, token, bonusOf, diceOf, atTable,
           name={prompt.name}
           parts={[
             ...(ability ? [<><AbilityWord ability={abilityOf(ability)} />{bonus !== null && ` ${formatModifier(bonus)}`}</>] : []),
+            ...(plus ? [`${plus.label} ${formatModifier(plus.amount)}`] : []),
             ...(prompt.disadvantage ? [`Disadvantage: ${prompt.disadvantage}`] : []),
           ]}
           slots={[{ width: STATUS_SLOT, node: <span className="flex w-full justify-center"><span data-outcome="yours" className={cn('text-base leading-5 font-bold whitespace-nowrap text-warning-ink', CAP)}>Your save</span></span> }]}

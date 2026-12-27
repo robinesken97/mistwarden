@@ -231,10 +231,10 @@ export function standUpSpeedFt(walkFt: number | null | undefined, bestFt: number
 
 /**
  * What standing up from prone costs: half the creature's speed (SRD 5.1, Being Prone), rounded down to whole feet.
- * The speed is standUpSpeedFt's, before Dash.
+ * The speed is standUpSpeedFt's, before Dash. `quick`: 5 feet, by a feature (`knack` quickStand).
  */
-export function standUpCostFt(speedFt: number): number {
-  return Math.max(0, Math.floor(speedFt / 2));
+export function standUpCostFt(speedFt: number, quick = false): number {
+  return quick ? 5 : Math.max(0, Math.floor(speedFt / 2));
 }
 
 /**
@@ -242,9 +242,9 @@ export function standUpCostFt(speedFt: number): number {
  * your speed is 0" (SRD 5.1, Being Prone). A speed of 0 (grappled, restrained, exhaustion 5) leaves no movement.
  * `bestFt`: the largest speed the creature has, which its movement is measured by (a flyer stands and flies on).
  */
-export function standUpRefusal(speedFt: number, economy: Dashed & { movementFt: number }, bestFt = speedFt): string | null {
+export function standUpRefusal(speedFt: number, economy: Dashed & { movementFt: number }, bestFt = speedFt, quick = false): string | null {
   if (!(speedFt > 0)) return 'Speed 0: the creature cannot stand up.';
-  const cost = standUpCostFt(speedFt);
+  const cost = standUpCostFt(speedFt, quick);
   if (movementLeftFt(bestFt, economy) < cost) return `Standing up takes ${cost} ft of movement: not enough left this turn.`;
   return null;
 }

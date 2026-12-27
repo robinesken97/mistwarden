@@ -116,6 +116,7 @@ export function SpellStep({ choice, option, name, subtitle, learn, saved, draft,
       subtitle={subtitle}
       action="Choose"
       maxLevel={learn.level}
+      ritual={learn.ritual}
       classLists={learn.list ? [learn.list] : learn.lists}
       // Any class's list (no list asked): the cantrips stand under their classes; one list: by level as ever.
       byClass={!learn.list}

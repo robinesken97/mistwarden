@@ -37,7 +37,7 @@
  *   of the campaign is sent it. The GM's chat line says what stopped it
  *   (sendSystemMessage's `gmContent`).
  * - **Granted** (`eventId`, services/pushGrants.ts): a resolved Thunderwave,
- *   Gust of Wind or Repelling Blast event. The push must go away from the
+ *   Gust of Wind or Repelling Blast event, or a feature's save. The push must go away from the
  *   event's caster, at most the feet the spell grants, once per target, until
  *   the caster's next turn begins (services/pushGrants.ts); a player sends it for the
  *   caster they control, as above. One that moves no square keeps its grant.
@@ -263,7 +263,7 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
     const read = await readGrant(actor.campaignId, data.eventId, token.id, map.id);
     if (typeof read === 'string') return refuse(read);
     if (data.fromTokenId !== read.fromTokenId) return refuse(`${read.source} pushes away from its caster.`);
-    if (data.direction !== read.direction) return refuse(`${read.source} pushes ${read.direction === 'away' ? 'away, it does not pull' : 'toward, it does not push away'}.`);
+    if (read.direction !== 'either' && data.direction !== read.direction) return refuse(`${read.source} pushes ${read.direction === 'away' ? 'away, it does not pull' : 'toward, it does not push away'}.`);
     if (data.feet > read.feet) return refuse(`${read.source} pushes at most ${read.feet} ft.`);
     if (pushMade(read)) return refuse('That push is already made.');
     grant = read;

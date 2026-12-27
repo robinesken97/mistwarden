@@ -7,6 +7,7 @@
 import type { FeatureEntry } from '../../featureEntries';
 import { modifierSchema } from '../../../validators/effects';
 import { rechargesOn } from '../fifthEdition';
+import { formulaValue } from '../effects/formula';
 import type { FeatureSaveAttack } from '../effects/model';
 import { dragonbornResistance } from '../effects/res';
 import { saveAttackEffect, saveAttackFacts, saveAttackImmunity, saveAttackOf, saveAttackSpent } from '../effects/saveAttack';
@@ -60,6 +61,13 @@ describe('Breath Weapon', () => {
   });
 });
 
+it('a DC by the better of two abilities', () => {
+  const dc = { sum: [8, { best: ['str', 'dex'] as const }] };
+  expect(formulaValue(dc, { stats: { strength: ability(8), dexterity: ability(16) } })).toBe(11);
+  expect(formulaValue(dc, { stats: { strength: ability(8), dexterity: ability(6) } })).toBe(7);
+  expect(formulaValue({ best: [] }, {})).toBe(0);
+});
+
 describe('whose feature it is', () => {
   it('is not another\'s of the same name', () => {
     expect(saveAttackOf(dragonborn(1, 'Red', { race: 'Elf', featuresAndTraits: [BREATH] }), BREATH)).toBeUndefined();
@@ -82,6 +90,16 @@ describe('Intimidating Presence', () => {
     });
     expect(saveAttackImmunity('Intimidating Presence', facts.attack)).toMatchObject({ duration: { rounds: 14400 }, modifiers: [] });
     expect(saveAttackSpent([], 0, facts.attack, sheet)).toEqual({ features: null });
+  });
+});
+
+describe('an amount added to the dice', () => {
+  const burst = { kind: 'saveAttack', area: { shape: 'sphere', feet: 30 }, ability: 'con', dc: 15, damage: { dice: { count: 2, sides: 10 }, amount: { class: 'Cleric' }, type: 'radiant' }, half: true, action: 'action' };
+  it('stands in the one expression that is rolled and halved', () => {
+    expect(modifierSchema.safeParse(burst).success).toBe(true);
+    const dice = (level: number) => (saveAttackFacts({ level, classes: [{ name: 'Cleric', level }], stats: {} }, burst as unknown as FeatureSaveAttack) as { dice: string }).dice;
+    expect([dice(6), dice(12)]).toEqual(['2d10+6', '2d10+12']);
+    expect((saveAttackFacts({ level: 3, classes: [{ name: 'Fighter', level: 3 }], stats: {} }, burst as unknown as FeatureSaveAttack) as { dice: string }).dice).toBe('2d10');
   });
 });
 

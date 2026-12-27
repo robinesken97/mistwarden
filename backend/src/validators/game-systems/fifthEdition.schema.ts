@@ -564,6 +564,7 @@ const concentrationSchema = z.object({
     dc: z.number().int().min(10),
     damage: z.number().int().min(1),
     hidden: z.literal(true).optional(),
+    disadvantage: z.literal(true).optional(),
     total: z.number().int().nullable().optional(),
   })).max(10).optional()),
 });

@@ -123,7 +123,7 @@ function unlockedNow(e: TurnEconomy, all: boolean, at?: UnlockedWish['at']): Ope
       if (on === 'dash' && !e.taken?.some((t) => t.action === 'dash' && !t.bonus)) continue;
       const straight = 'straight' in unlock && walkedStraight(e.straight, e, at) ? unlock.straight : undefined;
       const open: OpenBonus = {
-        feature, do: unlock.do, ...(unlock.do === 'attack' && { ...(unlock.with && { with: unlock.with }), ...(unlock.dice && { dice: unlock.dice }) }), ...straight, ...(hidden && { hidden: true as const }),
+        feature, do: unlock.do, ...(unlock.do === 'attack' && { ...(unlock.with && { with: unlock.with }), ...(unlock.dice && { dice: unlock.dice }), ...(unlock.type && { type: unlock.type }) }), ...straight, ...(hidden && { hidden: true as const }),
       };
       const same = out.findIndex((o) => JSON.stringify({ ...o, hidden: undefined }) === JSON.stringify({ ...open, hidden: undefined }));
       if (same < 0) out.push(open);

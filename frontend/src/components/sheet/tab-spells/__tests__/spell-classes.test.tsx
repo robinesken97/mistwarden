@@ -152,6 +152,19 @@ describe('every class at once', () => {
     expect(screen.getByRole('button', { name: 'Magic Missile' })).toBeInTheDocument();
   });
 
+  it('offers the open picks of a feature with one class\'s spells kept too', async () => {
+    const { character } = part.cases!.find((c) => c.id === 'sp-everyone')!;
+    const data = character!.data as FifthEditionCharacterData;
+    const gift = { name: 'Test Gift', effects: [{ name: 'Test Gift', source: { kind: 'feature', name: 'Test Gift' }, modifiers: [{ kind: 'spell', pick: { id: 'cantrip', level: 0 }, noSlot: true, level: 0 }] }] };
+    const with_ = { ...character!, data: { ...data, featuresAndTraits: [...(data.featuresAndTraits ?? []), gift] } } as Character;
+    render(<QueryClientProvider client={queryClient}><Sheet character={with_} live={{ ...live(), changeSpells: vi.fn() } as unknown as SheetLive} /></QueryClientProvider>);
+    await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+    expect(screen.getByText('Choose a cantrip')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('combobox', { name: 'More spell filters' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Cleric' }));
+    expect(screen.getByText('Choose a cantrip')).toBeInTheDocument();
+  });
+
   it('closes the "..." after Concentration, as with one class', async () => {
     await open('sp-everyone');
     await userEvent.click(screen.getByRole('combobox', { name: 'More spell filters' }));

@@ -166,6 +166,8 @@ export interface TokenDamageRequest {
   spell?: boolean;
   /** False: no attack deals it (a fall, a trap's save). */
   attack?: boolean;
+  /** A trap deals it. */
+  trap?: boolean;
   /** The character whose hit this is: a kill is told as `creature.reducedToZero` and its kill hooks act (backend services/featureKill.ts). */
   attackerCharacterId?: string;
   /** The `shareId` of the `area.damage` this applies. */

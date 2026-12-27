@@ -164,7 +164,7 @@ function unlinked(sheet: FifthEditionCharacterData): string[] {
     // A count stands on the first entry of its name.
     if (!mapping || seen.has(base)) return [];
     seen.add(base);
-    return FEATURE_BLOCK_KEYS.filter((k) => k !== 'effects' && k !== 'listSpells' && mapping[k] !== undefined && (f as unknown as Record<string, unknown>)[k] === undefined)
+    return FEATURE_BLOCK_KEYS.filter((k) => k !== 'effects' && k !== 'listSpells' && k !== 'note' && mapping[k] !== undefined && (f as unknown as Record<string, unknown>)[k] === undefined)
       // A block that starts later (a pool from 2nd level, a die by class level) waits for it.
       .filter((k) => !(mapping.level && (sheet.level ?? 1) < mapping.level) && k !== 'cost' && !(k === 'pool' && f.uses))
       // No use at all (Divine Sense with a Charisma of 8, a Rage without limit at 20th) is no count.

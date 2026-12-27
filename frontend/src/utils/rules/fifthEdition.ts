@@ -1407,7 +1407,7 @@ interface WornArmor {
 }
 
 /** What an inventory row gives as armor, or null for a row without usable `armor` data. */
-function armorOfRow(row: Record<string, unknown>): WornArmor | null {
+export function armorOfRow(row: Record<string, unknown>): WornArmor | null {
   // No armor data: the SRD armor its name gives, a "+N" aside ("+1 Chain Mail"), as characterBuilder and equipProficiency read it.
   const byName = typeof row.name === 'string' ? srdArmorByName(row.name.trim().replace(/^\+[1-3]\s+/, '').replace(/,?\s+\+[1-3]$/, '')) : undefined;
   const armor = recOf(row.armor ?? byName);
@@ -1445,6 +1445,17 @@ export function fifthEditionWornArmor(data: unknown): { body: ArmorKind | null; 
   const worn = wornArmor(data);
   return { body: bestWorn(worn, 'body')?.kind ?? null, shield: bestWorn(worn, 'shield') !== null };
 }
+
+/** What the worn shield adds to the Armor Class, its magic with it; 0 without one. */
+export const fifthEditionShieldBonus = (data: unknown): number => {
+  const inventory = recOf(data).inventory;
+  const shields = (Array.isArray(inventory) ? inventory : []).flatMap((raw) => {
+    const [worn] = wornArmor({ inventory: [raw] });
+    const own = recOf(raw).acBonus;
+    return worn?.kind === 'shield' ? [worn.value + worn.magic + (typeof own === 'number' ? own : 0)] : [];
+  });
+  return Math.max(0, ...shields);
+};
 
 /** "Light Armour", "daggers" → "light armor", "dagger": a proficiency word in lower case, the American spelling, singular. */
 export const proficiencyWord = (text: string): string => text.trim().toLowerCase().replace(/armour/g, 'armor').replace(/\s+/g, ' ').replace(/([a-z])s$/, '$1');
@@ -1599,6 +1610,8 @@ function inEachHand(raw: unknown, use: EquipSlotUse): boolean {
   const row = recOf(raw);
   return row.hand === 'each' && use.hands === 1 && typeof row.quantity === 'number' && row.quantity >= 2;
 }
+
+export const isInEachHand = (raw: unknown): boolean => inEachHand(raw, equipSlotUse(raw));
 
 /** The hands an equipped row fills: its item's, or both where one is in each (equipSlotUse's 2 also means two-handed, so that is not said there). */
 export const handsFilled = (raw: unknown, use = equipSlotUse(raw)): number => (inEachHand(raw, use) ? 2 : use.hands);
@@ -1898,7 +1911,10 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
     terms.push({ label: body.magic ? withoutBonus(body.name) : itemDisplayName(body.name), amount: body.value, kind: 'item', key: 'armor' });
     if (body.magic) terms.push({ label: 'Magic armor', amount: body.magic, kind: 'item', key: 'armor' });
     if (body.kind === 'light') terms.push(abilityTermOf('dexterity', dex));
-    else if (body.kind === 'medium') terms.push({ ...abilityTermOf('dexterity', Math.min(2, dex)), ...(dex > 2 && { label: 'Dexterity (max 2)' }) });
+    else if (body.kind === 'medium') {
+      const cap = mods.reduce((most, { modifier: m }) => (m.kind === 'mediumArmor' ? Math.max(most, m.dexCap ?? 0) : most), 2);
+      terms.push({ ...abilityTermOf('dexterity', Math.min(cap, dex)), ...(dex > cap && { label: `Dexterity (max ${cap})` }) });
+    }
   } else {
     // The highest base wins, the usual one on a tie; a base without `ifHigher` is used whatever the usual one gives.
     const candidates = baseCandidates('ac', mods, data);
@@ -2800,7 +2816,7 @@ export function readRollKinds(raw: unknown): RerollRollKind[] | undefined {
  * roll stands even if it is as low (once: a rerolled die is not rerolled).
  * On an attack, check or save it is the d20 that is rerolled; on damage every
  * die of the roll, with `weaponOnly` only on a weapon's damage roll, and with
- * `damageType` only the dice of that type.
+ * `damageType` only the dice of that type, with `spellOnly` only on the damage of a spell its holder casts.
  *   The halfling's Lucky trait: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 }
  *   Great Weapon Fighting:      { type: 'reroll', on: ['damage'], atMost: 2, weaponOnly: true }
  *
@@ -2812,6 +2828,7 @@ export interface RerollRule {
   on: RerollRollKind[];
   atMost?: number;
   weaponOnly?: boolean;
+  spellOnly?: true;
   damageType?: DamageType;
 }
 
@@ -2823,7 +2840,7 @@ export function readRerollRule(raw: unknown): RerollRule | undefined {
   if (!on.length || (r.atMost !== undefined && !wholeIn(r.atMost, 1, 19))) return undefined;
   if (r.damageType !== undefined && !(DAMAGE_TYPES as readonly unknown[]).includes(r.damageType)) return undefined;
   // What the rule does not use is kept as stored, so a save writes back what it read.
-  const kept = { ...(r.atMost !== undefined && { atMost: r.atMost as number }), ...(typeof r.weaponOnly === 'boolean' && { weaponOnly: r.weaponOnly }), ...(r.damageType !== undefined && { damageType: r.damageType as DamageType }) };
+  const kept = { ...(r.atMost !== undefined && { atMost: r.atMost as number }), ...(typeof r.weaponOnly === 'boolean' && { weaponOnly: r.weaponOnly }), ...(r.spellOnly === true && { spellOnly: true as const }), ...(r.damageType !== undefined && { damageType: r.damageType as DamageType }) };
   if (r.type === 'extraD20') return on.includes('damage') ? undefined : { type: 'extraD20', on, ...kept };
   return r.atMost === undefined ? undefined : { type: 'reroll', on, ...kept };
 }
@@ -2838,14 +2855,14 @@ export interface ApplicableReroll {
 
 /**
  * The `reroll` rules of `features` (name and rule) that apply to a roll of
- * `kind`; `weapon` says a damage roll is a weapon's. `extraD20` rules are
+ * `kind`; `weapon` says a damage roll is a weapon's, `spell` a cast spell's. `extraD20` rules are
  * spent, not applied, and are left out.
  */
-export function rerollsFor(features: ReadonlyArray<{ name: string; reroll?: RerollRule }>, kind: string | null | undefined, weapon = false): ApplicableReroll[] {
+export function rerollsFor(features: ReadonlyArray<{ name: string; reroll?: RerollRule }>, kind: string | null | undefined, weapon = false, spell = false): ApplicableReroll[] {
   return features.flatMap(({ name, reroll }): ApplicableReroll[] => {
     // An initiative roll is a Dexterity check (SRD 5.1).
     if (!reroll || reroll.type !== 'reroll' || !reroll.atMost || !reroll.on.includes((kind === 'initiative' ? 'check' : kind) as RerollRollKind)) return [];
-    if (kind === 'damage') return reroll.weaponOnly && !weapon ? [] : [{ sides: 'any', atMost: reroll.atMost, reason: name, ...(reroll.damageType && { damageType: reroll.damageType }) }];
+    if (kind === 'damage') return (reroll.weaponOnly && !weapon) || (reroll.spellOnly && !spell) ? [] : [{ sides: 'any', atMost: reroll.atMost, reason: name, ...(reroll.damageType && { damageType: reroll.damageType }) }];
     return [{ sides: 20, atMost: reroll.atMost, reason: name }];
   });
 }

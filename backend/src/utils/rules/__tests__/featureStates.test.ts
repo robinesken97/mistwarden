@@ -12,11 +12,12 @@ import {
 import { effectGivesAura, effectTouchesAura } from '../effects/aura';
 import { featureAuras, sheetSenses, sheetStates } from '../effects/evaluate';
 import { featureTempHpGrants } from '../effects/featureTempHp';
-import { settleStates, whileInState } from '../effects/states';
+import { namesFoe, settleStates, whileInState } from '../effects/states';
 import { ridersOf } from '../effects/attacks';
 import { withSpellDamageMods } from '../effects/spellMods';
 import { isRaging, rageEndHint } from '../effects/turn';
 import { fifthEditionArmorClassBreakdown, fifthEditionSaveBreakdown } from '../fifthEdition';
+import { targetContext, type ContextToken } from '../targetContext';
 import { immuneConditions } from '../../sheetConditions';
 import { effectSchema, modifierSchema } from '../../../validators/effects';
 
@@ -36,6 +37,30 @@ const STANCE: Effect = {
 const withStance = (extra: Record<string, unknown> = {}) => sheet({ featuresAndTraits: [{ name: 'Test Stance', description: '', effects: [STANCE] }], ...extra });
 const ON = stateEffect(STANCE)!;
 const ac = (data: unknown, ...applied: Effect[]) => fifthEditionArmorClassBreakdown(data, collectModifiers({ sheet: data, applied })).total;
+
+describe('a state that names one creature', () => {
+  const FOE: Effect = { name: 'Test Oath', source: { kind: 'feature', name: 'Test Oath' }, state: { key: 'test-oath', duration: { rounds: 10 }, foeWithin: 10 }, modifiers: [] };
+  const on = stateEffect(FOE)!;
+  const data = sheet({ featuresAndTraits: [{ name: 'Test Oath', description: '', effects: [FOE] }] });
+  const reasons = (tags: Record<string, boolean>) => sheetRollReasons(data, { kind: 'attack' }, collectModifiers({ sheet: data, applied: [on] }), tags);
+
+  it('gives advantage on attacks against that one alone', () => {
+    expect([namesFoe(on), namesFoe(ON)]).toEqual([true, false]);
+    expect(effectSchema.safeParse(FOE).success).toBe(true);
+    expect(switchableStates(data)).toEqual([expect.objectContaining({ key: 'test-oath', foeWithin: 10 })]);
+    expect(reasons({ vsMarked: true })).toEqual([{ label: 'Test Oath', effect: 'adv' }]);
+    expect(reasons({ vsMarked: false })).toEqual([]);
+    expect(reasons({})).toEqual([{ label: 'Test Oath', effect: 'adv', conditional: 'against the creature you named' }]);
+  });
+
+  it('the target\'s context says so of the creature named, by its token or its character', () => {
+    const tok = (id: string, x: number, characterId?: string) => ({ id, position: { x, y: 0 }, size: { width: 1, height: 1 }, conditions: [], visible: true, layer: 'token', ...(characterId && { characterId }) }) as unknown as ContextToken;
+    const [pc, orc, rival] = [tok('pc', 0, 'c1'), tok('orc', 1), tok('t9', 2, 'c9')];
+    const tagged = (target: ContextToken, markTargetId?: string) =>
+      targetContext(pc, target, { feetPerSquare: 5, tokens: [pc, orc, rival] }, [{ effect: { ...on, ...(markTargetId && { markTargetId }) }, targetCharacterId: 'c1' }]).tags.includes('vsMarked');
+    expect([tagged(orc, 'orc'), tagged(rival, 'orc'), tagged(rival, 'c9'), tagged(orc)]).toEqual([true, false, true, false]);
+  });
+});
 
 describe('a feature with a state of its own', () => {
   it('gives nothing while the state is off', () => {

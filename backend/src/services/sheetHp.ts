@@ -401,13 +401,13 @@ export function withCurrentHp<T>(data: T, current: number | null): T {
  * (`byTable`: the GM's or the app's) counts what was lost, and its save is hidden from the players where that is not what
  * they see. `next` itself where no save is owed.
  */
-export function withConcentrationSaveAsShown<T>(stored: unknown, next: T, shown: number | null, byTable: boolean): T {
+export function withConcentrationSaveAsShown<T>(stored: unknown, next: T, shown: number | null, byTable: boolean, hindered = false): T {
   const current = (sheet: unknown) => (sheet as { hp?: { current?: unknown } } | null)?.hp?.current;
   const [was, now] = [current(stored), current(next)];
-  if (shown === null || typeof was !== 'number' || typeof now !== 'number' || shown >= was) return withConcentrationSave(stored, next);
-  if (byTable && now > 0) return withConcentrationSave(stored, next, now !== was);
+  if (shown === null || typeof was !== 'number' || typeof now !== 'number' || shown >= was) return withConcentrationSave(stored, next, false, hindered);
+  if (byTable && now > 0) return withConcentrationSave(stored, next, now !== was, hindered);
   const seen = withCurrentHp(next, Math.min(now, shown));
-  const owing = withConcentrationSave(withCurrentHp(stored, shown), seen);
+  const owing = withConcentrationSave(withCurrentHp(stored, shown), seen, false, hindered);
   return owing === seen ? next : withCurrentHp(owing, now);
 }
 

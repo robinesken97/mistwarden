@@ -47,7 +47,7 @@ import {
   type RerollRule,
 } from './rules/fifthEdition';
 import { readEffects, type Effect } from './rules/effects/model';
-import { baseFeatureName, readBlocksMode, readFeatureOrigin, type BlocksMode, type FeatureOrigin } from './rules/effects/srdFeatures';
+import { baseFeatureName, readBlocksMode, readFeatureOrigin, type BlocksMode, type FeatureNote, type FeatureOrigin } from './rules/effects/srdFeatures';
 
 /**
  * When a feature's uses come back (Mistwarden, 2026-12-06): a short rest, a
@@ -102,6 +102,8 @@ export interface FeatureEntry {
   effects?: Effect[];
   /** Spells it adds to its class's spell list, by name or in groups by level (rules/spellAbility.ts joinedSpells); a copy that beats the SRD mapping. */
   listSpells?: ListSpell[];
+  /** What is left to the player's hand, said on its row (evaluate.ts featureNotes). */
+  note?: FeatureNote;
   /** The class feature an optional one took the place of, which later levels of the class do not give again. */
   replaces?: string;
   /** Where the feature came from (class, subclass, species, ...), for finding its mapping. */
@@ -170,11 +172,11 @@ export function settleKi<T>(entry: T): T {
 }
 
 /**
- * `{ uses, foretold, pool, grant, reroll, rider, die, cost, effects, listSpells, replaces, origin, blocksMode }` for whichever the record
+ * `{ uses, foretold, pool, grant, reroll, rider, die, cost, effects, listSpells, note, replaces, origin, blocksMode }` for whichever the record
  * has in usable form, else nothing, so an entry without them is written as it
  * always was. One that does not read (a hand-edited file) is left out.
  */
-function usesOf(record: Record<string, unknown>): Pick<FeatureEntry, 'uses' | 'foretold' | 'pool' | 'grant' | 'reroll' | 'rider' | 'die' | 'cost' | 'effects' | 'listSpells' | 'replaces' | 'origin' | 'blocksMode'> {
+function usesOf(record: Record<string, unknown>): Pick<FeatureEntry, 'uses' | 'foretold' | 'pool' | 'grant' | 'reroll' | 'rider' | 'die' | 'cost' | 'effects' | 'listSpells' | 'note' | 'replaces' | 'origin' | 'blocksMode'> {
   const settled = settleKi(record);
   const uses = readFeatureUses(settled.uses);
   const foretold = readForetold(record.foretold);
@@ -186,12 +188,13 @@ function usesOf(record: Record<string, unknown>): Pick<FeatureEntry, 'uses' | 'f
   const cost = record.cost === undefined ? undefined : readFeatureCost(record.cost);
   const effects = readEffects(record.effects);
   const listSpells = readListSpells(record.listSpells);
+  const note = record.note as FeatureNote | undefined;
   const replaces = typeof record.replaces === 'string' ? record.replaces.trim() : '';
   const origin = readFeatureOrigin(record.origin);
   const blocksMode = readBlocksMode(record.blocksMode);
   return {
     ...(uses && { uses }), ...(foretold && { foretold }), ...(pool && { pool }), ...(grant && { grant }), ...(reroll && { reroll }), ...(rider && { rider }), ...(die && { die }), ...(cost && { cost }),
-    ...(effects && { effects }), ...(listSpells && { listSpells }), ...(replaces && { replaces }), ...(origin && { origin }), ...(blocksMode && { blocksMode }),
+    ...(effects && { effects }), ...(listSpells && { listSpells }), ...(typeof note?.text === 'string' && { note }), ...(replaces && { replaces }), ...(origin && { origin }), ...(blocksMode && { blocksMode }),
   };
 }
 

@@ -425,3 +425,38 @@ describe('healing oneself by a roll or a number', () => {
     expect((await read(healerId)).hp.current).toBe(23);
   });
 });
+
+describe('a feature of the book of feats: a kit, Hit Dice, and several creatures at once', () => {
+  const own = (name: string, heal: Extra) => ({ name, description: '', effects: [{ name, source: { kind: 'feature', name }, modifiers: [{ kind: 'heal', ...heal }] }] });
+  const mend = own('Test Mend', { amount: 4, hitDice: true, kit: true, to: 'one', feet: 5, action: 'action', oncePerTarget: 'short' });
+  const rally = own('Test Rally', { amount: 8, temp: true, to: 'several', atMost: 2, feet: 30, action: 'action', oncePerTarget: 'short' });
+  const using = (name: string, targets: Extra[], socket = player) => use(targets, { featureName: name }, socket);
+  const kit = (used: number) => ({ name: "Healer's Kit", quantity: 1, charges: { max: 10, used, recharge: 'none' } });
+  const kitUsed = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: healerId } })).data as unknown as { inventory: Array<{ charges: { used: number } }> }).inventory[0].charges.used;
+
+  it('adds the healed creature\'s own Hit Dice, takes one of the kit, and works on each once', async () => {
+    await setSheet(healerId, paladin({ featuresAndTraits: [mend], inventory: [kit(3)] }));
+    await place({ wolf: { statBlock: { creatureType: 'Medium beast', hitDice: '2d8 + 2' } } });
+    expect(await using('Test Mend', [{ tokenId: 'finn' }])).toMatchObject({ ok: true, total: 4, healed: [{ gained: 10 }] });
+    expect((await read(friendId)).hp.current).toBe(15);
+    expect(await using('Test Mend', [{ tokenId: 'wolf' }])).toMatchObject({ ok: true });
+    expect(await tokenHp('wolf')).toBe(16);
+    expect(await kitUsed()).toBe(5);
+    expect(await using('Test Mend', [{ tokenId: 'finn' }])).toMatchObject({ ok: false });
+    expect(await kitUsed()).toBe(5);
+  });
+
+  it('is refused without a kit, the DM warned', async () => {
+    await setSheet(healerId, paladin({ featuresAndTraits: [mend], inventory: [{ ...kit(10) }] }));
+    expect(await using('Test Mend', [{ tokenId: 'finn' }])).toEqual({ ok: false, error: "No use of a healer's kit left" });
+    expect(await using('Test Mend', [{ tokenId: 'finn' }], gm)).toMatchObject({ ok: true, warning: expect.stringContaining("healer's kit") });
+  });
+
+  it('gives several creatures the whole amount as temporary hit points, no more of them than it says', async () => {
+    await setSheet(healerId, paladin({ featuresAndTraits: [rally] }));
+    expect(await using('Test Rally', [{ tokenId: 'oda' }, { tokenId: 'finn' }, { tokenId: 'wolf' }])).toEqual({ ok: false, error: 'That reaches at most 2 creatures' });
+    expect(await using('Test Rally', [{ tokenId: 'oda' }, { tokenId: 'finn' }])).toMatchObject({ ok: true });
+    expect([(await read(healerId)).hp.temporary, (await read(friendId)).hp.temporary]).toEqual([8, 8]);
+    expect(await using('Test Rally', [{ tokenId: 'finn' }])).toMatchObject({ ok: false });
+  });
+});

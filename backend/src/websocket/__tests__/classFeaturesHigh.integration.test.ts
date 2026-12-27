@@ -23,7 +23,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { cleanupUsers, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
-import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
 import { toJson } from '../../utils/prisma-json';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
@@ -35,7 +35,7 @@ import { settleIncapacitated } from '../../services/bindingConditions';
 import * as wards from '../../services/wards';
 import { syncStandIns } from '../../services/standIn';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
-import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
+import type { CombatEvent, CombatSavePrompt } from '../../utils/rules/effects/combatEvent';
 import { clearState, getState, setState } from '../initiativeState';
 import type { Token } from '../shared';
 
@@ -848,6 +848,56 @@ describe('Holy Nimbus: saves against the spells of fiends and undead', () => {
     expect(await cast('lich')).toBe('2d20kh1');
     expect(await cast('orc')).toBe('1d20');
     expect(seenByPlayer.join()).not.toMatch(/undead|its type/i);
+  });
+
+  it('and with advantage against a caster within 5 feet where a feature says so', async () => {
+    await store(sheet('Fighter', 5));
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, effect: toJson({ name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsSpellWithin5ft'] }] }) } });
+    await place(hero(), foe('orc', 2), foe('lich', 3), foe('shade', 0, { visible: false }));
+    expect(await cast('orc')).toBe('2d20kh1');
+    expect(await cast('lich')).toBe('1d20');
+    // A hidden caster's event is the DM's alone, so is its roll.
+    expect(await cast('shade')).toBe('2d20kh1');
+    expect(seenByPlayer.join()).not.toMatch(/shade/);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  });
+
+  it('with the shield on a Dexterity save against what targets its holder alone, where a feature says so', async () => {
+    const shield = { name: 'Shield +1', quantity: 1, equipped: true, armor: { kind: 'shield', base: 2 } };
+    await place(hero(), foe('orc', 9));
+    const save = async (data: Record<string, unknown>, more: Record<string, unknown> = {}) => {
+      await store(sheet('Fighter', 5, { inventory: [shield], featuresAndTraits: [{ name: 'Test Cover', description: '', effects: [{ name: 'Test Cover', source: { kind: 'feature', name: 'Test Cover' }, modifiers: [{ kind: 'shieldSave' }] }] }], ...data }));
+      const { eventId } = await call(gm, 'combat.request', { kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds: ['hero'], ability: 'dex', dc: 15, ...more });
+      await call(gm, 'combat.save', { eventId, tokenId: 'hero', choice: 'roll' });
+      const { targets } = (await eventually(() => events.filter((e) => e.id === eventId).at(-1), (e) => !!e?.targets.find((t) => t.creature.tokenId === 'hero')?.roll))!;
+      const hit = targets.find((t) => t.creature.tokenId === 'hero')!;
+      const roll = await prisma.diceRoll.findUniqueOrThrow({ where: { id: hit.roll!.rollId! } });
+      return Number(/([+-]\d+)$/.exec(roll.expression.replace(/\s/g, ''))?.[1] ?? 0);
+    };
+    const plain = await save({ inventory: [] });
+    expect(await save({}) - plain).toBe(3);
+    expect(await save({ conditions: ['incapacitated'] }) - plain).toBe(0);
+    expect(await save({}, { targetTokenIds: ['hero', 'orc'] }) - plain).toBe(0);
+    const [bolt, burst] = await Promise.all([null, { shape: 'circle', sizeFt: 20 }].map((area) => prisma.spellTemplate.create({
+      data: { campaignId, name: area ? 'Test Burst' : 'Test Bolt', level: 1, school: 'evocation', castingTime: '1 action', range: '60 feet', components: 'V', duration: 'Instantaneous', description: '', ...(area && { area }) },
+    })));
+    expect(await save({}, { spell: { name: bolt.name } }) - plain).toBe(3);
+    expect(await save({}, { spell: { name: burst.name } }) - plain).toBe(0);
+    expect(await save({}, { ability: 'con' })).toBe(await save({ inventory: [] }, { ability: 'con' }));
+
+    // Real dice: the player adds it to what they type, so the prompt says it, and where it does not count it says nothing.
+    const asked = async (targetTokenIds: string[]) => {
+      const told = waitForEvent<CombatSavePrompt>(player, 'combat.save.prompt', 5000);
+      const { eventId } = await call(gm, 'combat.request', { kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds, ability: 'dex', dc: 15 });
+      return { eventId, prompt: await told };
+    };
+    await store(sheet('Fighter', 5, { inventory: [shield], viewOptions: { realDice: true }, featuresAndTraits: [{ name: 'Test Cover', description: '', effects: [{ name: 'Test Cover', source: { kind: 'feature', name: 'Test Cover' }, modifiers: [{ kind: 'shieldSave' }] }] }] }));
+    expect((await asked(['hero', 'orc'])).prompt.d20?.dex?.plus).toBeUndefined();
+    const { eventId, prompt } = await asked(['hero']);
+    expect(prompt.d20).toEqual({ dex: { plus: { label: 'Test Cover', amount: 3 } } });
+    await call(player, 'combat.save', { eventId, tokenId: 'hero', choice: 'typed', total: 15 });
+    const { targets } = (await eventually(() => events.filter((e) => e.id === eventId).at(-1), (e) => !!e?.targets[0]?.roll))!;
+    expect(targets[0]).toMatchObject({ outcome: 'success', roll: { total: 15 } });
   });
 
   it('where the type is not known the DM alone is told', async () => {

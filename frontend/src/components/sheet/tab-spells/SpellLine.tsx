@@ -36,7 +36,7 @@ import { rangeInBrief, spellSource, spellSymbol } from '@/utils/libraryRowConten
 import { libraryChanged } from '@/utils/libraryRows';
 import { formatFormula } from '@/utils/rollFormula';
 import { attackPurpose } from '@/utils/rollPurposes';
-import { readDamageType, spellTermText, type SourcedModifier } from '@/utils/rules/effects';
+import { attackSpellRange, readDamageType, spellTermText, type SourcedModifier } from '@/utils/rules/effects';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { levelName } from '@/utils/sheetMechanics';
 import { removeSpell } from '@/utils/sheetSpells';
@@ -94,13 +94,15 @@ export interface SpellLineProps {
   castWith?: { cls?: string; ability?: AbilityKey };
   open: boolean;
   onToggle: () => void;
+  /** Opens the window of a feature's pick, to put another spell in its place. */
+  onRepick: (key: string) => void;
   onRollAttack?: SheetRollHandler;
   onRollDamage?: SheetRollHandler;
   /** Prepare mode: the switch in place of Cast; `locked` is a spell always prepared. */
   prepare?: { on: boolean; locked: boolean; full: boolean; set: (on: boolean) => void };
 }
 
-export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlock, campaignId, unprepared, castWith, open, onToggle, onRollAttack, onRollDamage, prepare }: SpellLineProps) {
+export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlock, campaignId, unprepared, castWith, open, onToggle, onRepick, onRollAttack, onRollDamage, prepare }: SpellLineProps) {
   const { spell, linked, innate } = row;
   const held = sheet.concentration ?? null;
   // A long casting that is done is cast by its button, not ended.
@@ -123,7 +125,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   const full = useQuery({ ...spellTextQuery(campaignId, linked?.id ?? ''), enabled: open && !!linked });
 
   const time = castingTimeOf(row);
-  const range = linked?.range ?? spell.range;
+  const range = linked?.attackType ? attackSpellRange(linked.range, mods) : linked?.range ?? spell.range;
   const cast = preview(innate?.level ?? null);
   const fixed = /^(\d+) ([a-z]+)$/i.exec(linked?.damage ?? '');
   const dice = cast.heal ? [{ expression: rollHeadline(cast.heal.expression) }]
@@ -134,7 +136,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   const reach = range ? rangeInBrief(range) : null;
 
   const parts: React.ReactNode[] = [];
-  if (innate) parts.push(innate.source);
+  if (innate || row.slotsBy) parts.push(innate?.source ?? row.slotsBy!);
   // The lock and one word: with "Always prepared" spelled out, the line wraps beside Concentration.
   else if (!prepare && spell.alwaysPrepared && spell.level > 0) parts.push(<><Lock className={PART} aria-hidden="true" />Always</>);
   // Opened, the facts below say casting time, range and duration.
@@ -169,7 +171,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   if (lasts && touch && more()) parts.push(lasts);
   if (reach && !numbered && !(reach === 'Self' && parts.length) && more()) parts.push(<><Reach className={PART} aria-hidden="true" />{reach}</>);
   if (lasts && !touch && more()) parts.push(lasts);
-  if (innate) parts.push(innate.uses ? `${innate.uses.max - innate.uses.used} of ${innate.uses.max} left` : 'At will');
+  if (innate) parts.push(innate.uses ? `${innate.uses.max - innate.uses.used} of ${innate.uses.max} left` : innate.ritualOnly ? 'Ritual' : 'At will');
   // Preparing, the switch says it.
   if (unprepared && !prepare) parts.push('Not prepared');
   // Added last: they change nothing about which of the facts above find room.
@@ -225,7 +227,8 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
 
   // In the opened row, with what else is pressed there: beside Cast it squeezes the second line.
   const placed = !prepare && area ? <PlaceAreaButton area={area} /> : null;
-  const removable = !!live?.changeSpells && !innate;
+  const removable = !!live?.changeSpells && !innate && !row.slotsBy;
+  const repick = live?.changeSpells && innate?.pick ? () => onRepick(innate.key) : undefined;
 
   const concentrate = live && spell.concentration && !running ? () => live.concentrate({ spell: spell.name, librarySpellId: spell.librarySpellId, duration: duration ?? undefined }) : undefined;
 
@@ -262,10 +265,11 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
       {innate?.uses && <UsePips name={spell.name} uses={innate.uses} onSet={live?.setInnateUsed ? (used) => live.setInnateUsed!(innate.key, used) : undefined} />}
       {linked && !innate && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
       {/* One row, filling the width. */}
-      {((end && !prepare) || concentrate || removable || placed) && (
+      {((end && !prepare) || concentrate || removable || repick || placed) && (
         <div className="mt-1 flex items-center gap-2">
           {end && !prepare && cloneElement(button!, { ref: null, 'aria-label': `Cast ${spell.name} again`, className: cn(button!.props.className, 'min-w-0 flex-1 px-2 text-sm'), children: <span className={TRIM}>Cast again</span> })}
           {concentrate && <SheetRowButton className="min-w-0 flex-1 px-2!" onClick={concentrate}>Concentrate</SheetRowButton>}
+          {repick && <SheetRowButton className="min-w-0 flex-1 px-2!" aria-label={`Change ${spell.name}`} onClick={repick}>Change</SheetRowButton>}
           {removable && (
             <SheetRowButton className="min-w-0 flex-1 px-2! text-danger-ink!" onBlur={remove.reset}
               onClick={remove.press} aria-label={remove.asking ? `Confirm removing ${spell.name}` : `Remove ${spell.name}`}>

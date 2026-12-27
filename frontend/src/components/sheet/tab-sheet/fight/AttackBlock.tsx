@@ -183,7 +183,7 @@ export default function AttackBlock(p: AttackBlockProps) {
   const offers = derived?.spellAttack ? [] : attackOptions(asOption, mods).filter((o) => (!o.reckless || reckless) && !(p.variant && o.sweep));
   const isOptionOn = (o: AttackOptionOffer) => (o.reckless ? reckless!.on : !!optionOn[o.name]);
   const onOffers = offers.filter(isOptionOn);
-  const { prose: notes, afterCrit: critNotes } = attackNotes(asOption, mods, crit || kill);
+  const { prose: notes, afterCrit: critNotes } = attackNotes(asOption, mods, crit || kill, !!p.realDice);
   const critDice = critDiceOf(asOption, mods, sheet).count;
   const toHit = attack.attackBonus + onOffers.reduce((sum, o) => sum + o.toHit, 0);
   const optionRiders = onOffers.filter((o) => o.damage > 0).map(optionRider);

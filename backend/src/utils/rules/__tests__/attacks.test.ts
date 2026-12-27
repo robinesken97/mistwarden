@@ -25,6 +25,17 @@ const deriveAll = (data: Record<string, unknown>, applied?: Effect[], library?: 
 /** Without the unarmed strike every sheet has, unless a feature (Martial Arts) gives it. */
 const derive = (...args: Parameters<typeof deriveAll>) => deriveAll(...args).filter((r) => r.name !== 'Unarmed Strike' || r.derivedFrom.feature !== 'Unarmed Strike');
 
+describe('an attack that takes the whole action', () => {
+  it('is no attack of the Attack action, whatever Extra Attack allows', () => {
+    const attack = { name: 'Test Touch', abilities: ['str'], die: { count: 1, sides: 1 }, damageType: 'bludgeoning' };
+    const of = (more: object) => {
+      const data = { level: 5, proficiencyBonus: 3, classes: [{ name: 'Fighter', level: 5 }], stats: { strength: { score: 16 } }, featuresAndTraits: [{ name: 'Test Gift', effects: [{ name: 'Test Gift', source: { kind: 'feature', name: 'Test Gift' }, modifiers: [{ kind: 'attack', attack: { ...attack, ...more } }] }] }] };
+      return deriveAttacks(data, collectModifiers({ sheet: data })).find((row) => row.name === 'Test Touch')?.attacksPerAction?.count;
+    };
+    expect([of({}), of({ wholeAction: true })]).toEqual([2, undefined]);
+  });
+});
+
 describe('deriveAttacks', () => {
   it('melee: Strength and proficiency to hit, Strength to damage', () => {
     const [row] = derive(sheet([equipped('Longsword', { quantity: 1 })]));
@@ -231,6 +242,10 @@ describe('deriveAttacks', () => {
       expect(deriveAll(fighter(5), fangs)[0].damageRoll).toBe('1d8+2');
       expect(manualAttackRow(deriveAll(fighter(5), fangs)[0])).toMatchObject({ name: 'Bite', properties: ['reach'], derivedFrom: { feature: 'Fangs' }, mode: 'manual' });
     });
+    it('a die of one side is a flat number, by level too', () => {
+      const touch: Effect[] = [{ name: 'Touch', source: { kind: 'feature', name: 'Touch' }, modifiers: [{ kind: 'attack', attack: { name: 'Touch', abilities: ['str'], die: { count: 1, sides: 1 }, damageType: 'necrotic' } }] }];
+      expect(deriveAll(sheet([], { stats: scores(16, 10) }), touch)[0]).toMatchObject({ name: 'Touch', attackBonus: 6, damageRoll: '4' });
+    });
     it('a feature the sheet stores with its own effects gives the same row, properties and condition kept', () => {
       const stored = (inventory: unknown[] = []) => ({ ...fighter(4), inventory, featuresAndTraits: [{ name: 'Fangs', effects: fangs.map((e) => ({ ...e, modifiers: e.modifiers.map((m) => (m.kind === 'attack' ? { ...m, attack: { ...m.attack, when: ['noShield'] } } : m)) })) }] });
       expect(deriveAll(stored())[0]).toMatchObject({ name: 'Bite', properties: ['reach'], range: 10, derivedFrom: { feature: 'Fangs' } });
@@ -345,6 +360,8 @@ describe('a carried flask', () => {
 
   it('takes a bonus to every attack roll, none of ranged weapons, no damage bonus and no rider', () => {
     const bonus = (target: string): SourcedModifier => ({ source: { kind: 'feature', name: target }, effectName: target, modifier: { kind: 'bonus', target: target as 'attack.all', amount: 2 } });
+    const skilled: SourcedModifier = { effectName: 'Test Brawl', source: { kind: 'feature', name: 'Test Brawl' }, modifier: { kind: 'proficiency', what: 'weapon', key: 'improvised', level: 'proficient' } };
+    expect(flasks(sheet(), [skilled]).slice(0, 2).map((a) => [a.attackBonus, a.proficient])).toEqual([[6, true], [6, true]]);
     const [acid] = flasks(sheet(), [bonus('attack.all'), bonus('attack.ranged'), bonus('damage.all')]);
     expect([acid.attackBonus, acid.damageRoll, acid.riders, acid.attacksPerAction]).toEqual([5, '2d6', [], undefined]);
   });

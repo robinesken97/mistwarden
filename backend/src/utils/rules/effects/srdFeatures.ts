@@ -45,8 +45,11 @@ export type FeatureKind = (typeof FEATURE_KINDS)[number];
 /** Where a sheet's feature came from: "Cleric" level 2, "Life Domain", "Hill Dwarf". */
 export interface FeatureOrigin { kind: FeatureKind; owner: string; level?: number }
 
+/** A line for the sheet, `{n}` in it for `amount`. */
+export interface FeatureNote { text: string; amount?: Formula }
+
 /** The blocks of a feature entry that a mapping can fill, each computed (from the mapping) or manual (edited by hand). */
-export const FEATURE_BLOCK_KEYS = ['uses', 'pool', 'grant', 'reroll', 'rider', 'die', 'cost', 'effects', 'listSpells'] as const;
+export const FEATURE_BLOCK_KEYS = ['uses', 'pool', 'grant', 'reroll', 'rider', 'die', 'cost', 'effects', 'listSpells', 'note'] as const;
 export type FeatureBlockKey = (typeof FEATURE_BLOCK_KEYS)[number];
 export type BlocksMode = Partial<Record<FeatureBlockKey, StatMode>>;
 
@@ -65,11 +68,11 @@ export interface MappingUses { max: Formula; recharge: FeatureRecharge; column?:
  * where it names one; `lists`: the player first chooses one of these classes,
  * then from its list. `castable`: of a level the class can cast at its level, `level` at most (Magical Secrets; frontend
  * utils/levelUp.ts learnOffers works it out). `withinKnown`: the class table's Spells Known counts them already; without
- * it they come on top. `cantrips` are given outright, by name. `ability`: what
+ * it they come on top. `ritual`, for an option of a choice: only spells with the ritual tag. `cantrips` are given outright, by name. `ability`: what
  * the spells are cast with, whatever the character's class (a species' cantrip).
  */
 export interface LearnSpells {
-  pick?: { count: number; level: number; castable?: true; withinKnown?: true; list?: string; lists?: string[] };
+  pick?: { count: number; level: number; castable?: true; withinKnown?: true; ritual?: true; list?: string; lists?: string[] };
   cantrips?: string[];
   ability?: AbilityKey;
 }
@@ -120,7 +123,7 @@ export interface FeatureMapping extends FeatureBlocks {
   /** For an option of a choice with `imbue`: what an item gains that the option is put into (imbue.ts). */
   imbue?: ImbueSpec;
   /** A line for the sheet about what no roll reads, its number worked out (evaluate.ts featureNotes): Slow Fall. `{n}` stands for `amount`. */
-  note?: { text: string; amount?: Formula };
+  note?: FeatureNote;
   /** The feature turns its holder into a creature from the library (Wild Shape): its limits, read by class level (rules/transform.ts). */
   transform?: TransformLimits;
 }
@@ -197,6 +200,10 @@ const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
         hooks: [{ at: 'turnStart', of: 'target', action: { prompt: `Held by a net: an action and a DC ${NET.free.dc} Strength check frees it, its own or that of a creature within reach. So does ${NET.cut.damage} ${NET.cut.type} damage to the net (AC ${NET.cut.ac}), which destroys the net` } }],
       },
     }],
+  },
+  // Grappler: advantage on attacks against a creature it grapples. Its pin is the table's to settle: no block restrains both.
+  'feat:grappler:grappler': {
+    effects: [{ name: 'Grappler', source: { kind: 'feature', name: 'Grappler' }, modifiers: [{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsGrappled'] }] }],
   },
   'species:half-orc:relentless endurance': { uses: { max: 1, recharge: 'long' } },
   'species:halfling:lucky': { reroll: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 } },

@@ -542,6 +542,13 @@ describe('spells held until they go off', () => {
     expect(casts(l)).toEqual([expect.objectContaining({ name: 'Cure Wounds', slotLevel: 2, spend: false })]);
   });
 
+  it('casts a spell readied from a free use as no ritual, from the listed row too', async () => {
+    const l = live({ letGo: { name: 'Cure Wounds', slotLevel: null } });
+    await open(caster('sp-paladin'), { live: l });
+    await userEvent.click(button('Cast Cure Wounds'));
+    expect(casts(l)).toEqual([expect.objectContaining({ name: 'Cure Wounds', slotLevel: null, ritual: false, spend: false, cost: 'action' })]);
+  });
+
   it('asks in Suggest whether a released spell starts its effect, also where the window is the only way', async () => {
     const l = live({ letGo: { name: 'Cure Wounds', slotLevel: 2 }, effectAsks: () => true });
     await open(caster('sp-paladin'), { live: l });

@@ -473,6 +473,25 @@ describe('a pit', () => {
     expect(dealt()[1]).not.toHaveProperty('attack');
   });
 
+  it('meets a feature against traps: advantage on the save and half the damage, a hit of anything else is whole', async () => {
+    const wary = { characterName: 'Hero', level: 5, armorClass: 15, stats: { dexterity: { score: 10 } }, hp: { current: 60, maximum: 60, temporary: 0 },
+      activeEffects: [{ name: 'Test Delver', source: { kind: 'feature', name: 'Test Delver' }, modifiers: [{ kind: 'resist', level: 'resistance', damage: ['bludgeoning', 'fire'], fromTraps: true }, { kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsTrap'] }] }] };
+    await prisma.character.update({ where: { id: heroId }, data: { data: toJson(wary) } });
+    await setTokens([tok('hero', 10, 10, { type: 'player', controlledBy: playerId, characterId: heroId, statBlock: undefined, hp: null })]);
+    const left = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data as { hp: { current: number } }).hp.current;
+    const card = await fire(await trap({ damage: '2d10', damageType: 'bludgeoning', saveAbility: 'dex', saveDc: 15, damageOnSave: 'half', magical: false }), 'hero');
+    // 12, the save's second d20 makes it: 6, halved again to 3.
+    dice(d(10, 6, 6), d(20, 2, 18));
+    await resolve(card);
+    await until(() => dealt().length === 1, 'the roof');
+    expect(await left()).toBe(57);
+    const hit = (extra: object) => call(gm, 'character.hp.update', { characterId: heroId, delta: -10, damageType: 'fire', ...extra });
+    expect(await hit({})).toMatchObject({ ok: true });
+    expect(await left()).toBe(47);
+    expect(await hit({ trap: true })).toMatchObject({ ok: true });
+    expect(await left()).toBe(42);
+  });
+
   it('applied by hand, is told as no attack', async () => {
     await setTokens([immune({ damageImmunities: FROM_ATTACKS })]);
     const hit = (extra: object) => call(gm, 'token.damage', { mapId, tokenId: 'goblin', parts: [{ amount: 6, type: 'bludgeoning' }], magical: false, ...extra });

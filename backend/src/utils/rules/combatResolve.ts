@@ -74,6 +74,16 @@ export function withExtraD20(roll: AttackRoll, extra: number, pick: D20Pick): At
   return { total: roll.total - roll.face + face, face };
 }
 
+/** An attack roll with its d20 rolled again: `extra` stands in its place, beside the die that did not count where it had two (`breakdown`, its first roll's). */
+export function withRerolledD20(roll: AttackRoll, extra: number, breakdown: (Parameters<typeof d20Mode>[0] & Parameters<typeof keptD20>[0])): AttackRoll {
+  const mode = d20Mode(breakdown);
+  const dice: readonly number[] = (breakdown as Parameters<typeof keptD20>[0])?.rolls?.find((r) => r.type === 'dice' && r.sides === 20)?.results ?? [];
+  // A face changed since (an extra d20) says nothing of the two first dice.
+  const others = mode && keptD20(breakdown) === roll.face ? dice.filter((_, i) => i !== dice.indexOf(roll.face!)) : [];
+  const face = mode === 'disadvantage' ? Math.min(extra, ...others) : Math.max(extra, ...others);
+  return roll.face === null ? { total: roll.total, face: null } : { total: roll.total - roll.face + face, face };
+}
+
 /**
  * An attack's d20 with the advantage and the disadvantage the server found besides, counted once each with what stands in it:
  * both cancel, and the d20 is `settled`, as nothing more changes it (SRD 5.1). One already settled, or with no d20, stands.
@@ -137,10 +147,10 @@ export function zeroConsequence(before: HitPoints | null, amount: number, rule: 
   return rule === 'character' || knockOut ? 'down' : 'killed';
 }
 
-/** Advantage or disadvantage: a roll whose d20 term is 2d20 keeping the highest (or dropping the lowest) or the other way round (the log's mode arrow); null for every other roll. */
+/** Advantage or disadvantage: a roll whose d20 term is 2d20 (3d20 with a feature's third die) keeping the highest (or dropping the lowest) or the other way round (the log's mode arrow); null for every other roll. */
 export function d20Mode(breakdown: { rolls?: ReadonlyArray<{ type?: string; sides?: number; count?: number; modifier?: string; modifierCount?: number }> } | null | undefined): 'advantage' | 'disadvantage' | null {
   const d20 = breakdown?.rolls?.find((r) => r.type === 'dice' && r.sides === 20);
-  if (d20?.count !== 2 || d20.modifierCount !== 1) return null;
+  if ((d20?.count !== 2 && d20?.count !== 3) || d20.modifierCount !== 1) return null;
   return d20.modifier === 'kh' || d20.modifier === 'dl' ? 'advantage' : d20.modifier === 'kl' || d20.modifier === 'dh' ? 'disadvantage' : null;
 }
 

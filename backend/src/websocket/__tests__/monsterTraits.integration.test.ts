@@ -77,6 +77,11 @@ const turn = async (next: string) => {
   await barrier();
 };
 const hit = async (tokenId: string, amount = 5) => { expect((await call('token.damage', { mapId, tokenId, parts: [{ amount }] })).ok).toBe(true); await barrier(); await new Promise((r) => setTimeout(r, 300)); await barrier(); };
+/** What a hit sets off goes on after its answer, one creature after the other: wait for it to have come this far. */
+const until = async (come: () => Promise<boolean>) => {
+  for (let i = 0; i < 400 && !(await come()); i++) await new Promise((r) => setTimeout(r, 25));
+};
+const hurt = async (...names: string[]) => { for (const id of names) await until(async () => (await token(id)).hp!.current < 60); };
 
 beforeAll(async () => {
   for (const who of ['gm', 'player', 'other'] as const) ids[who] = (await prisma.user.create({ data: { email: `traits-${who}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: who } })).id;
@@ -217,6 +222,7 @@ describe('a source that is not hidden, but that a player who is sent the target 
     await place(monster('mephit', 'magma', 5), tok('wolf', 4), tok('bear', 6), hero(8), scout(9));
     await wall(300, 0, 300, 600);
     await hit('mephit');
+    await hurt('wolf');
     // Nobody is sent the wolf, on the mephit's side of the wall: its save is the DM's roll, and acts. The bear is seen without the mephit.
     expect((await token('wolf')).hp!.current).toBeLessThan(60);
     expect((await token('bear')).hp!.current).toBe(60);
@@ -244,6 +250,7 @@ describe('Death Burst', () => {
   it('burns those within 5 feet, half on a success, once', async () => {
     await place(monster('mephit', 'magma', 5), tok('wolf', 6), tok('bear', 4, PASSES), tok('far', 7));
     await hit('mephit');
+    await hurt('wolf', 'bear');
     const damage = (await rolls()).filter((r) => r.kind === 'damage').map((r) => r.result);
     expect(damage).toHaveLength(2);
     const taken = [60 - (await token('wolf')).hp!.current, 60 - (await token('bear')).hp!.current];
@@ -260,12 +267,14 @@ describe('Death Burst', () => {
     expect((await token('wolf')).hp!.current).toBe(60);
     await place(monster('mephit', 'dust', 5), tok('wolf', 6));
     await hit('mephit');
+    await until(async () => (await rows()).length > 0);
     expect(await rows()).toEqual([{ name: 'Blinded', on: 'wolf', hidden: false, pending: false, rounds: 10 }]);
   });
 
   it('sets off the next one it kills', async () => {
     await place(monster('one', 'magma', 5), { ...monster('two', 'magma', 6), hp: { current: 1, max: 5, temp: 0 } }, tok('wolf', 7));
     await hit('one');
+    await hurt('wolf');
     expect((await token('two')).hp!.current).toBe(0);
     expect((await token('wolf')).hp!.current).toBeLessThan(60);
   });

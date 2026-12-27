@@ -498,6 +498,7 @@
         ],
         "atMost": 1,
         "weaponOnly": true,
+        "spellOnly": true,
         "damageType": "fire"
       },
       "rider": {
@@ -640,6 +641,9 @@
           ]
         }
       ],
+      "note": {
+        "text": "note text 3313"
+      },
       "replaces": "replaces 3311",
       "origin": {
         "kind": "class",
@@ -860,6 +864,7 @@
         "dc": 12,
         "damage": 25,
         "hidden": true,
+        "disadvantage": true,
         "total": 7
       }
     ]
