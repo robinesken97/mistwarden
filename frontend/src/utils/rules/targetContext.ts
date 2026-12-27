@@ -196,7 +196,7 @@ function effectsAgainst(token: ContextToken, effects: readonly ContextEffect[], 
 }
 
 /**
- * What a mark on the attacker takes from its attacks on others than who marked it (Unwavering Mark: `notVsMarker`, with `markerWithin5ft` only
+ * What a mark on the attacker takes from its attacks on others than who marked it (`notVsMarker`, with `markerWithin5ft` only
  * while that creature can act within 5 feet of it). None where who marked it is not on the map openly for whoever reads this, or is
  * down: a public roll's reason would tell of it. Read here alone, as only an effect of the table says where it comes from.
  */

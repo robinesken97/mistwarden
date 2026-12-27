@@ -295,7 +295,7 @@ describe('a mark on the attacker that hinders it against others', () => {
   it('says nothing where who marked it is unseen, gone, down or not known, or the mark is hidden or waits', () => {
     const m = mark(['notVsMarker']);
     for (const who of [{ ...knight, visible: false }, { ...knight, obscured: true }, { ...knight, conditions: ['Unconscious'] }, { ...knight, id: 'other', characterId: 'x' }]) expect(against(squire, who as ContextToken, m)).toEqual([]);
-    for (const over of [{ hidden: true as const }, { pending: true }, { sourceTokenId: null, sourceCharacterId: null }]) expect(against(squire, knight, mark(['notVsMarker'], over))).toEqual([]);
+    for (const over of [{ hidden: true as const }, { pending: true }, { sourceTokenId: undefined, sourceCharacterId: undefined }]) expect(against(squire, knight, mark(['notVsMarker'], over))).toEqual([]);
   });
 
   it('is counted once in a roll from the sheet the mark is on', () => {
