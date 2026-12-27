@@ -1010,13 +1010,13 @@ export default function DesktopTable({
           <SceneLine conditions={viewedMap?.sceneConditions} narrowHidden={isGM} />
           {/* The DM's card is the narrowest: below 15.5rem the button would wrap the name, and the DM has the time in Session. */}
           {isGM ? (
-            <TimeOfDayMenu campaign={campaign} className="-mr-[11px] @max-[17.5rem]:-mr-3.5 @max-[17.5rem]:-ml-2.5 @max-[15.5rem]:hidden [span:first-child]:-ml-1" />
+            <TimeOfDayMenu campaign={campaign} className="-mr-[11px] @max-[20rem]:-mr-3.5 @max-[16rem]:-ml-2.5 @max-[15.5rem]:hidden [span:first-child]:-ml-1" />
           ) : campaign.currentVibe && (
             <Tooltip content={`Time of day: ${campaign.currentVibe}.`} side="bottom" tap>
               <span className="ml-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-secondary">
                 {createElement(periodIcon(campaign.currentVibe), { className: 'size-4 shrink-0', strokeWidth: 1.75, 'aria-hidden': true })}
                 <span className="sr-only">Time of day: </span>
-                <span className="capitalize [text-box:trim-both_cap_alphabetic] @max-[17.5rem]:sr-only">{campaign.currentVibe}</span>
+                <span className="capitalize [text-box:trim-both_cap_alphabetic] @max-[19rem]:sr-only">{campaign.currentVibe}</span>
               </span>
             </Tooltip>
           )}

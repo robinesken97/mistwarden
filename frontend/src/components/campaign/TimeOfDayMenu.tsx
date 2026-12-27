@@ -31,16 +31,16 @@ export default function TimeOfDayMenu({ campaign, className }: { campaign: Campa
       <Tooltip content={current ? `Time of day: ${current}.` : 'Set the time of day.'} side="bottom" className={className}>
         <Select
           aria-label={current ? `Time of day: ${name}` : name}
-          className="min-h-11 w-max gap-1.5! pr-2! pl-2! text-sm font-semibold text-ink-secondary [&>svg:last-child]:ml-0 @max-[17.5rem]:w-11 @max-[17.5rem]:px-0! @max-[17.5rem]:[&>svg:last-child]:hidden"
+          className="min-h-11 w-max gap-1.5! pr-2! pl-2! text-sm font-semibold text-ink-secondary [&>svg:last-child]:ml-0 @max-[20rem]:w-11 @max-[20rem]:px-0! @max-[20rem]:[&>svg:last-child]:hidden"
           value={current ?? ''}
           // Not `disabled`, which would drop the focus: the hook ignores a pick while one is under way.
           aria-disabled={isSwitching || undefined}
           onPick={(value) => { if (value === EDIT) setEditing(true); else change(value); }}
           optionIcon={(value, closed) => (closed ? null : createElement(value === EDIT ? Pencil : periodIcon(value), { className: 'size-4 shrink-0', 'aria-hidden': true }))}
           display={(
-            <span className="flex items-center gap-1.5 @max-[17.5rem]:justify-center @max-[17.5rem]:gap-0">
+            <span className="flex items-center gap-1.5 @max-[20rem]:justify-center @max-[20rem]:gap-0">
               {createElement(current ? periodIcon(current) : Sun, { className: 'size-4 shrink-0', strokeWidth: 1.75, 'aria-hidden': true })}
-              <span className="[text-box:trim-both_cap_alphabetic] @max-[17.5rem]:sr-only">{name}</span>
+              <span className="[text-box:trim-both_cap_alphabetic] @max-[20rem]:sr-only">{name}</span>
             </span>
           )}
         >
