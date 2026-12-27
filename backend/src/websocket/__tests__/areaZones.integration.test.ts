@@ -663,6 +663,24 @@ describe('cover on a Dexterity save', () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { optionalRules: {} } });
   });
 
+  it('rolls the save with disadvantage where its caster\'s own aura says so, for a zone without a spell too', async () => {
+    await dexGoblin();
+    const effect = { name: 'Test Hex Ring', source: { kind: 'feature', name: 'Test Hex Ring' }, modifiers: [{ kind: 'aura', feet: 600, reach: 'enemies', grants: { saveDisadvantage: { ofHolder: true } } }] };
+    expect(await call(gm, 'effect.apply', { targets: [{ characterId: paladinChar }], effect })).toMatchObject({ ok: true });
+    await rowsSoon({ tokenId: goblin }, 1);
+    for (const [followTokenId, dice] of [[paladin, '2d20kl1'], [ally, '1d20']]) {
+      await move(followTokenId, 10, 10);
+      await place(gm, { ...zone(), followTokenId });
+      const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
+      await move(goblin, 11, 10);
+      await told;
+      expect([followTokenId, (await lastSave())?.expression.split(/[+-]/)[0]]).toEqual([followTokenId, dice]);
+      await prisma.mapArea.deleteMany({ where: { mapId, label: 'Flame Ring' } });
+      await move(goblin, 18, 18);
+      await move(followTokenId, 2, 2);
+    }
+  });
+
   it('adds the cover the walls give to the save, and names it', async () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { optionalRules: { cover: true } } });
     await dexGoblin();

@@ -135,10 +135,10 @@ export type OfferWords = Pick<ReactionOffer, 'triggerTokenId' | 'triggerName' | 
 /** `turnId`: an event card's, the turn its window opened in (initiativeState.ts `turnId`): that turn does not pass while it is open (cardsOfTurn). */
 /** The creature the card is for, as far as who plays it goes; null: the DM's alone. */
 type OfferHolder = Pick<Token, 'controlledBy' | 'characterId' | 'summon'>;
-interface HeldOffer { offer: ReactionOffer; forGm?: OfferWords; campaignId: string; holder: OfferHolder | null; timer: NodeJS.Timeout | null; close?: EventCardClose; turnId?: string; turnsBegun?: number; free?: true; attack?: true; from?: Stood }
+interface HeldOffer { offer: ReactionOffer; forGm?: OfferWords; campaignId: string; holder: OfferHolder | null; timer: NodeJS.Timeout | null; close?: EventCardClose; turnId?: string; turnsBegun?: number; free?: true; attack?: true; on?: string; from?: Stood }
 
 /** The moment an event card answers, read with the request (services/combatEvents.ts), not when the card goes out: the turn, and how many turns of its own the reactor had begun. */
-export interface CardMoment { turnId?: string; turnsBegun: number; /** The same of every creature in the fight, by token id: a creature that acts for another counts its own. */ begun?: Record<string, number>; /** The card costs no reaction. */ free?: true; /** One of its options is an attack in answer: it stays worth taking whatever another card decided. */ attack?: true }
+export interface CardMoment { turnId?: string; turnsBegun: number; /** The same of every creature in the fight, by token id: a creature that acts for another counts its own. */ begun?: Record<string, number>; /** The card costs no reaction. */ free?: true; /** One of its options is an attack in answer: it stays worth taking whatever another card decided. */ attack?: true; /** What it answers, where one event has cards for more than one thing. */ on?: string }
 
 const offers = new Map<string, HeldOffer>();
 
@@ -172,7 +172,9 @@ const cardFor = ({ offer, forGm }: HeldOffer, role: string | undefined): Reactio
 
 /** Offer a reaction card, unless the same one is open already (a drag that crosses back and forth). */
 export async function offerReaction(io: Server, campaignId: string, holder: OfferHolder | null, offer: Omit<ReactionOffer, 'id' | 'expiresAt'>, timeoutMs: number | null, close?: EventCardClose, at?: CardMoment | { from: Stood }, forGm?: OfferWords): Promise<ReactionOffer | null> {
-  const same = campaignOffers(campaignId).some((h) => h.offer.kind === offer.kind && h.offer.reactorTokenId === offer.reactorTokenId && h.offer.triggerTokenId === offer.triggerTokenId && h.offer.eventId === offer.eventId);
+  const on = at && 'on' in at ? at.on : undefined;
+  // Another moment of one event is another card; only the card for its damage stands alone.
+  const same = campaignOffers(campaignId).some((h) => h.offer.kind === offer.kind && h.offer.reactorTokenId === offer.reactorTokenId && h.offer.triggerTokenId === offer.triggerTokenId && h.offer.eventId === offer.eventId && (h.on === on || h.on === 'damaged'));
   if (same) return null;
   const full: ReactionOffer = { ...offer, id: randomUUID(), expiresAt: timeoutMs === null ? null : Date.now() + timeoutMs };
   const held: HeldOffer = { offer: full, campaignId, holder, timer: null, ...(close && { close }), ...at, ...(forGm && { forGm }) };

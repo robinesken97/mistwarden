@@ -116,6 +116,7 @@ import { suffocated, suffocatingTurns } from './suffocating';
 import { sheetNamedTo, sheetReadByAll } from './sheetHp';
 import { castingSheet } from './spellAbility';
 import { playersSeeNumbers } from './mapAreas';
+import { everyPlayerSees } from './forcedMove';
 import { formCreatureOf, formOf, formViewOf } from './transform';
 
 /** The turn that just changed: who acted, who acts now, and whether a new round began. */
@@ -395,7 +396,7 @@ async function auraSaveHook(io: Server, campaignId: string, row: HookRow, effect
   const owed = `make a ${ABILITY_LABELS[save.ability]} saving throw, DC ${save.dc}, or be ${save.gives} until the aura ends`;
   const mode = await campaignEffectsMode(campaignId);
   if (mode === 'manual') return say(owed);
-  const saved = await rollRowSave(io, campaignId, { ...row, hidden }, save.ability, name, save.dc, undefined, { tags: saveTags({ effect: { modifiers: [{ kind: 'condition', condition: save.gives }] } }) });
+  const saved = await rollRowSave(io, campaignId, { ...row, hidden }, save.ability, name, save.dc, undefined, { tags: { ...(await auraHolderTag(campaignId, row, [holder.id])), ...saveTags({ effect: { modifiers: [{ kind: 'condition', condition: save.gives }] } }) } });
   if (!saved || saved.passed === null) return say(`${owed} (roll it by hand)`);
   if (saved.passed) {
     if (mark) await markSafe(io, campaignId, target, source, mark);
@@ -561,12 +562,13 @@ export async function auraHolderTag(campaignId: string, row: Pick<ActiveEffect, 
   return holder && target && (await sentToItsPlayers(campaignId, target, holder.id)) ? { vsAuraHolder: true } : {};
 }
 
-/** Whether an effect on the row's creature gives it half cover (`cover`), for a roll its players read: not one the DM alone knows of, nor an aura whose holder they are not sent. */
-export async function coverGiven(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, token: Token): Promise<boolean> {
+/** Whether an effect on the row's creature gives it half cover (`cover`), for a roll its players read: not one the DM alone knows of, nor an aura whose holder they are not sent. `inAc`: it goes into an Armor Class, which every player reads where the campaign shows target numbers: then none of them may miss the holder. */
+export async function coverGiven(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, token: Token, inAc = false): Promise<boolean> {
+  const toAll = inAc && await playersSeeNumbers(prisma, campaignId);
   for (const effect of await effectsOn(campaignId, row, false)) {
     if (!effect.modifiers.some((m) => m.kind === 'cover')) continue;
     const holder = auraHolderOf(effect);
-    if (!holder || holder === token.id || (await sentToItsPlayers(campaignId, token, holder))) return true;
+    if (!holder || holder === token.id || (await (toAll ? everyPlayerSees(campaignId, holder) : sentToItsPlayers(campaignId, token, holder)))) return true;
   }
   return false;
 }

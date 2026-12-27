@@ -813,7 +813,7 @@ async function landZone(back: Array<() => Promise<void>>, io: Server, campaignId
     ?? ((await coverGiven(campaignId, row, token)) ? { label: coverLabel('half', 'Dex save'), amount: COVER_BONUS.half } : null);
   const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc, cover ?? undefined, {
     // Never `vsSpellWithin5ft`: that is asked of the cast alone (services/combatEvents.ts), and what a zone does later is no spell being cast.
-    tags: { ...(area.spellId && (await auraHolderTag(campaignId, row, [follow?.id, caster]))), ...saveTags({ spell: !!area.spellId, trap: when === 'trigger', named: name, damage: [...new Set(parts.flatMap((p) => (p.fall ? [] : [p.type])))], effect: condition ? { modifiers: [{ kind: 'condition', condition }] } : readEffects([row.effect])?.[0] }) },
+    tags: { ...(await auraHolderTag(campaignId, row, [follow?.id, caster])), ...saveTags({ spell: !!area.spellId, trap: when === 'trigger', named: name, damage: [...new Set(parts.flatMap((p) => (p.fall ? [] : [p.type])))], effect: condition ? { modifiers: [{ kind: 'condition', condition }] } : readEffects([row.effect])?.[0] }) },
     ...(kept ? { keptTo: keeper, ...(audience && { audience }) } : { namedTo: sightNamed(sight) }),
   }) : null;
   if (saved) judged?.(saved.passed);
@@ -1159,7 +1159,7 @@ async function enterAuras(io: Server, event: TokenMovedEvent, { auras, tokens, f
   for (const area of auras) {
     const { outline } = areaPath(area, frame);
     const hit = areaHitFor(area, frame);
-    if (event.group?.includes(area.followTokenId!) || !zoneTouches(area, token, tokens.find((t) => t.id === area.followTokenId), sides)) continue;
+    if (area.followTokenId === token.id || event.group?.includes(area.followTokenId!) || !zoneTouches(area, token, tokens.find((t) => t.id === area.followTokenId), sides)) continue;
     const row = rowOf(area, token);
     if (!row || !movedInto(outline, frame, token, event.from, event.to, landing, event.path, hit)) continue;
     const guessed = !landing && !event.path?.length && !areaHitsToken(outline, frame, { ...token, position: event.to }, hit);

@@ -1555,6 +1555,39 @@ describe('an attack in answer to an attack that is over', () => {
     expect(cardsOf('alice')).toHaveLength(1);
   });
 
+  it('is asked once, also where a number added later makes the miss a hit', async () => {
+    // The orc, by a sheet of the GM's, answers Brannoc's attack.
+    const orcSheet = await prisma.character.create({ data: { userId: ids.gm, campaignId, name: 'Orc', gameSystem: 'FIFTH_EDITION', npc: true, data: toJson(answer({ sees: undefined })) } });
+    await setTokens(at('orc', 3, 2, { characterId: orcSheet.id }));
+    await setSheet(bobId, { ...plain(), featuresAndTraits: [{ name: 'Late Aim', description: '', die: { do: 'add', on: ['attack'], flat: 1, whose: 'own' } }] });
+    const { eventId } = await ask('bob', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'bob', targetTokenId: 'orc', roll: { expression: '1d1+12' }, damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'slashing' }] } });
+    await settled(eventId!);
+    expect(last('gm', eventId!)!.targets[0].outcome).toBe('miss');
+    expect(cardsOf('gm')).toEqual([['orc', 'Brannoc attacked you.']]);
+    expect(await use('gm', undefined, 'skip')).toEqual({ ok: true });
+    clear();
+    expect(await ask('bob', 'dice.roll', { expression: '1d20', kind: 'attack', dieAction: { characterId: bobId, featureIndex: 0, featureName: 'Late Aim' } })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.targets[0].outcome === 'hit', 'the hit');
+    await settled(eventId!);
+    expect(offersTo('gm')).toEqual([]);
+    for (const who of ['alice', 'bob'] as const) expect(last(who, eventId!)).not.toHaveProperty('targetAsked');
+  });
+
+  it('leaves the card for damage put on later its place, and gives way to one open already', async () => {
+    const back = reaction({ on: 'damaged', do: 'damage', amount: 3, type: 'fire' });
+    await setSheet(aliceId, ward([reaction({ on: 'attackOver', do: 'attack', feet: 5 }), back]));
+    await automation({ effects: 'suggest' });
+    const eventId = await attacked();
+    expect(cardsOf('alice')).toEqual([['pc', 'Orc attacked you.']]);
+    expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+    await until(() => offersTo('alice').length === 2, 'the card for the damage');
+    expect(cardsOf('alice')[1]).toEqual(['pc', 'Orc damages you.']);
+    clear();
+    await automation({ effects: 'auto' });
+    await attacked();
+    expect(cardsOf('alice')).toEqual([['pc', 'Orc damages you.']]);
+  });
+
   it('spends nothing once the attacker is gone', async () => {
     await attacked();
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().filter((t) => t.id !== 'orc')) } });
@@ -1701,6 +1734,52 @@ describe('a save asked of the caster, or the spell fails', () => {
     expect(await use('alice')).toEqual({ ok: true });
     await until(() => !!last('gm', eventId!)?.reactions?.length, 'the save');
     expect(last('gm', eventId!)!.reactions).toMatchObject([{ failed: true }]);
+  });
+
+  it('is refused before anything is spent where the server rolls no such save', async () => {
+    await setSheet(aliceId, words());
+    const { eventId } = await fireball(atAldra);
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await use('alice')).toEqual({ ok: false, error: 'That reaction cannot be taken now' });
+    expect(economy('pc')?.reaction ?? false).toBe(false);
+    expect(last('gm', eventId!)!.reactions ?? []).toEqual([]);
+    expect(await use('alice', undefined, 'skip')).toEqual({ ok: true });
+  });
+
+  it('keeps the save of a character some player is not sent from that player', async () => {
+    const caster = await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Vessa', gameSystem: 'FIFTH_EDITION', npc: false, data: toJson(plain()) } });
+    await setSheet(aliceId, words({ sees: undefined }));
+    // A character with a sheet everyone reads, behind a wall from Brannoc.
+    await setTokens((t) => at('orc', 5, 1, { name: 'Vessa', characterId: caster.id })(at('bob', 15)(t)));
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: true, globalIllumination: true, wallSegments: toJson([{ id: 'w', x1: 500, y1: 0, x2: 500, y2: 1000, type: 'wall' }]) } });
+    await fireball(atAldra);
+    await until(() => offersTo('alice').length === 1, 'the card');
+    for (const who of WHO) heard[who] = heard[who].filter(([e]) => e === 'reaction.offer');
+    expect(await use('alice')).toEqual({ ok: true });
+    await quiet();
+    const saves = (who: Who) => heard[who].filter(([e, p]) => e.startsWith('dice.rolled') && (p as { kind?: string }).kind === 'save');
+    expect(saves('gm')).toHaveLength(1);
+    expect(saves('alice')).toHaveLength(1);
+    expect(saves('bob')).toEqual([]);
+    expect(JSON.stringify(heard.bob.filter(([e]) => e !== 'initiative.state'))).not.toMatch(/Vessa/);
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]) } });
+  });
+
+  it('with `alone` counts neither a spell with an area at one target, nor one ray of several', async () => {
+    await setSheet(aliceId, words());
+    await orcSaves(0);
+    const spell = (name: string, more: object = {}) => ({ campaignId, name, level: 1, school: 'evocation', castingTime: '1 action', range: '60 feet', components: 'V', duration: 'Instantaneous', description: '', ...more });
+    await prisma.spellTemplate.createMany({ data: [spell('Test Burst', { area: { shape: 'circle', sizeFt: 20 } }), spell('Test Rays', { projectiles: 3 }), spell('Test Bolt')] });
+    try {
+      await fireball(atAldra, 1, 'Test Burst');
+      for (const name of ['Test Rays', 'Test Unknown Rays']) await orcAttack('pc', { spell: { name, slotLevel: 1 } });
+      await quiet();
+      expect(offersTo('gm')).toEqual([]);
+      await orcAttack('pc', { spell: { name: 'Test Bolt', slotLevel: 1 } });
+      await until(() => offersTo('alice').length === 1, 'the card');
+    } finally {
+      await prisma.spellTemplate.deleteMany({ where: { campaignId } });
+    }
   });
 
   it('with `alone` asks for a spell at the holder and nobody else; never of a caster not seen', async () => {
