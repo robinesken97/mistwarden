@@ -68,11 +68,11 @@ function withUseSpent(features: readonly FeatureEntry[], name: string): FeatureE
   return features.map((f, i) => (i === index ? { ...f, uses: { ...uses, used: uses.used + 1 } } : f));
 }
 
-/** What keeps a creature at 1 hit point without a save: the feature, the sheet's list once it is paid, and what another feature pays for it. */
+/** What keeps a creature at 1 hit point without a save: the feature, the sheet's list once that is spent, and what another feature pays for it. */
 export interface Endures { name: string; features: FeatureEntry[]; cost?: { from: string; amount: number } }
 
 /**
- * The feature that stops this fall, paid for, or null: Relentless Endurance by its name, or one whose effects say so (`mods`: the
+ * The feature that stops this fall, its cost taken off, or null: Relentless Endurance by its name, or one whose effects say so (`mods`: the
  * creature's collected modifiers), with a use left or the points another feature pays. Those that cost nothing come first.
  */
 export function enduresFall(sheet: unknown, fall: HitPointFall, mods: readonly SourcedModifier[] = []): Endures | null {
@@ -85,8 +85,8 @@ export function enduresFall(sheet: unknown, fall: HitPointFall, mods: readonly S
     if (features) return { name, features };
   }
   for (const { name, cost } of all) {
-    const paid = cost && namedCostAfter(list, costPayerNames(cost), costAmount(cost, sheet), sheet);
-    if (paid && 'features' in paid) return { name, features: paid.features, cost: paid.spent };
+    const after = cost && namedCostAfter(list, costPayerNames(cost), costAmount(cost, sheet), sheet);
+    if (after && 'features' in after) return { name, features: after.features, cost: after.spent };
   }
   return null;
 }

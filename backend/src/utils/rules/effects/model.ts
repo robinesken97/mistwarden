@@ -297,7 +297,7 @@ export type Modifier =
    * critical hit. `spends`: a success takes a use of the feature, and without one no save is asked. `outright`: also where it would be killed outright.
    */
   | { kind: 'zeroHpSave'; ability: AbilityKey; dc: number; dcStep?: number; dcDamage?: true; notFrom?: DamageType[]; notCritical?: true; spends?: true; outright?: true; when?: StateTag[] }
-  /** The same without a save, by itself: for a use of the feature, or for `cost` as often as that can be paid (relentless.ts enduresFall). */
+  /** The same without a save, by itself: for a use of the feature, or for `cost` as often as that can be spent (relentless.ts enduresFall). */
   | { kind: 'zeroHpStay'; cost?: FeatureCost; outright?: true; when?: StateTag[] }
   /**
    * Damage back by itself, without a reaction, to the creature whose attack hits the holder (`hit`) or that damages it (`damage`), once a
