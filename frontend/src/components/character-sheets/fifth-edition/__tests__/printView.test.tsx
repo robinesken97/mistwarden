@@ -889,7 +889,7 @@ describe('the printed equipment', () => {
   /** The name alone, without the second line a row has under it. */
   const nameIn = (thing: Element) => {
     const name = thing.querySelector('.pp-inv-name, .pp-card-name')!.cloneNode(true) as Element;
-    name.querySelector('.pp-inv-n')?.remove();
+    name.querySelectorAll('.pp-inv-n, .pp-inv-about').forEach((under) => under.remove());
     return name.textContent!.trim();
   };
   const thing = (container: HTMLElement, name: string) => things(container).find((found) => nameIn(found) === name)!;
@@ -917,7 +917,7 @@ describe('the printed equipment', () => {
     expect(thing(container, 'Potion of Healing').querySelector('.pp-inv-tick [aria-label="4 left"]')).not.toBeNull();
     expect(thing(container, 'Oil x 6').querySelector('.pp-inv-tick .pp-write')).not.toBeNull();
     expect([...container.querySelectorAll('.pp-inv-head > span')].map((cell) => cell.textContent!.trim())).toEqual([
-      'Equipped', 'Item', 'One-handed', 'Two-handed', 'Properties', 'AC', 'Weight', 'Used', 'Item', 'Effect', 'Weight',
+      'Equipped', 'Item', 'One-handed', 'Two-handed', 'Properties', 'AC', 'Value', 'Weight', 'Used', 'Item', 'Effect', 'Value', 'Weight',
       'Item', 'Weight', 'Item', 'Weight', 'Item', 'Weight',
     ]);
     expect(container).toHaveTextContent('Up to 3 attuned');
@@ -944,7 +944,8 @@ describe('the printed equipment', () => {
     expect(slot('Dagger', 'two')).toBeEmptyDOMElement();
     expect(slot('Hooked chain', 'one').querySelector('.pp-inv-typed')).toHaveTextContent('1d4 sonic');
     expect(types('Hooked chain', 'one')).toEqual([]);
-    expect(slot('Antitoxin', 'effect')).toHaveTextContent('50 gp');
+    expect(slot('Antitoxin', 'value')).toHaveTextContent('50 gp');
+    expect(slot('Antitoxin', 'effect')).toBeEmptyDOMElement();
     // The columns say the hands: their two words are no symbols in the table.
     expect(container.querySelector('.pp-inv-props [aria-label*="Versatile"], .pp-inv-props [aria-label*="Two-handed"]')).toBeNull();
   });
@@ -962,7 +963,7 @@ describe('the printed equipment', () => {
   it('gives a blank sheet the column heads and no legend', () => {
     const { container } = render(<BlankEquipment />);
     expect([...container.querySelectorAll('.pp-inv-head[data-table="weapons"] > span')].map((cell) => cell.textContent!.trim()))
-      .toEqual(['Equipped', 'Item', 'One-handed', 'Two-handed', 'Properties', 'AC', 'Weight']);
+      .toEqual(['Equipped', 'Item', 'One-handed', 'Two-handed', 'Properties', 'AC', 'Value', 'Weight']);
     expect(container.querySelector('.pp-inv-legend')).toBeNull();
   });
 
@@ -999,7 +1000,7 @@ describe('the printed equipment', () => {
     expect(pieces.map((piece) => piece.textContent!.match(/Part \d/)![0])).toEqual(['Part 1', 'Part 2', 'Part 3']);
   });
 
-  it('says what the Inventory tab says of a thing, and a price only where there is nothing else', () => {
+  it('says what the Inventory tab says of a thing, and its price', () => {
     const container = pagesOf(carrying([
       { name: 'Longsword', equipped: true, value: 15 },
       { name: 'Chain Mail', equipped: true },
@@ -1013,7 +1014,8 @@ describe('the printed equipment', () => {
     const of = (name: string) => details(container, name);
     // The type and the property are their symbols alone, named under the group.
     expect(of('Longsword')).toHaveTextContent('+ 4');
-    expect(of('Longsword')).not.toHaveTextContent(/slashing|Versatile|gp/i);
+    expect(of('Longsword')).not.toHaveTextContent(/slashing|Versatile/i);
+    expect(of('Longsword').querySelector('.pp-inv-value')).toHaveTextContent('15 gp');
     expect(of('Chain Mail').querySelector('.pp-inv-ac')).toHaveTextContent('16');
     expect(of('Plate')).toHaveTextContent('Heavy');
     expect(of('Plate').querySelector('.pp-inv-ac')).toHaveTextContent('18');
@@ -1046,12 +1048,28 @@ describe('the printed equipment', () => {
     expect(container).not.toHaveTextContent('You regain');
   });
 
-  it('gives a price to a card without values, and to a potion beside its text', () => {
+  it('keeps a text in the item\'s own cell, and says a used-up weapon\'s hands where no column does', () => {
+    const linked = [{ id: 'p', name: 'Odd Brew', kind: 'potion', rarity: 'uncommon', requiresAttunement: false }, null, null];
+    const container = pagesOf(carrying([
+      { name: 'Odd Brew', kind: 'potion', libraryItemId: 'p' },
+      { name: 'Fire lance', kind: 'weapon', damage: '1d10 fire', properties: ['two-handed'], consumable: true },
+      { name: 'Healing charm', equipped: true, useRoll: '1d4', heals: true },
+    ]), false, linked, ['It tastes of iron.']);
+    expect(thing(container, 'Odd Brew').querySelector('.pp-inv-name')).toHaveTextContent('It tastes of iron.');
+    expect(thing(container, 'Fire lance').querySelector('[aria-label*="Two-handed"]')).not.toBeNull();
+    // Dice of a thing that is no weapon stand under its name, in no hand's column.
+    expect(thing(container, 'Healing charm').querySelector('.pp-inv-one')).toBeEmptyDOMElement();
+    expect(thing(container, 'Healing charm').querySelector('.pp-inv-n')).toHaveTextContent('1d4');
+  });
+
+  it('gives every thing its price, the library\'s where the sheet has none', () => {
     const linked = [{ id: 'p', name: 'Odd Brew', kind: 'potion', rarity: 'uncommon', requiresAttunement: false }, null];
     const container = pagesOf(carrying([
       { name: 'Odd Brew', kind: 'potion', libraryItemId: 'p', value: 50 },
       { name: 'Lucky Charm', kind: 'wondrous', value: 25 },
-    ]), false, linked, ['It tastes of iron.']);
+      { name: 'Lantern', libraryItemId: 'l', weight: 2 },
+    ]), false, [...linked, { id: 'l', name: 'Lantern', kind: 'gear', rarity: null, requiresAttunement: false, costCp: 500 }], ['It tastes of iron.']);
+    expect(thing(container, 'Lantern')).toHaveTextContent('5 gp');
     expect(thing(container, 'Odd Brew')).toHaveTextContent('50 gp');
     expect(thing(container, 'Odd Brew')).toHaveTextContent('It tastes of iron.');
     expect(thing(container, 'Lucky Charm')).toHaveTextContent('25 gp');

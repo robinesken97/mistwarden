@@ -49,7 +49,8 @@ async function readText(campaignId: string | null, library: 'class library' | 'c
   if (feat) return { text: feat.description, withheld: feat.description === null, short: feature === undefined ? null : shortOf(feat.shorts, feature) };
   // Several books add subspecies to one species, a row each: the one that holds the feature answers.
   const rows = bookFirst([...options.species, ...options.backgrounds].filter((r) => same(r.name)));
-  const row = (feature === undefined ? rows.find((r) => r.description) : rows.find((r) => featureText(r.featureTexts, feature))) ?? rows[0];
+  // A book's text held back from this reader stays held back, also where the SRD row of the name has one.
+  const row = rows[0]?.description === null ? rows[0] : (feature === undefined ? rows.find((r) => r.description) : rows.find((r) => featureText(r.featureTexts, feature))) ?? rows[0];
   if (feature === undefined) return row ? { text: row.description, withheld: row.description === null } : null;
   return row ? { text: featureText(row.featureTexts, feature) ?? null, withheld: !row.featureTexts, short: shortOf(row.shorts, feature) } : null;
 }

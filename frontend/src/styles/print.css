@@ -909,18 +909,17 @@ p.pp-coins {
    touch a hairline. A cell that wraps makes its row grow; the others stay on the row's middle. */
 .pp-inv {
   display: grid;
-  grid-template-columns: 62px minmax(0, 1fr) 104px 104px 74px 48px;
+  grid-template-columns: 58px minmax(0, 1fr) 97px 97px 74px 46px 62px;
   box-sizing: border-box;
   min-height: 27px;
-  align-items: center;
   font-size: 9pt;
   line-height: 1.25;
 }
-.pp-inv[data-weighs] { grid-template-columns: 62px minmax(0, 1fr) 104px 104px 74px 48px 72px; }
-.pp-inv[data-table='used'] { grid-template-columns: 62px minmax(0, 1fr) 170px; }
-.pp-inv[data-table='used'][data-weighs] { grid-template-columns: 62px minmax(0, 1fr) 170px 72px; }
+.pp-inv[data-weighs] { grid-template-columns: 58px minmax(0, 1fr) 97px 97px 74px 46px 62px 66px; }
+.pp-inv[data-table='used'] { grid-template-columns: 58px minmax(0, 1fr) 110px 62px; }
+.pp-inv[data-table='used'][data-weighs] { grid-template-columns: 58px minmax(0, 1fr) 110px 62px 66px; }
 .pp-inv[data-table='gear'] { grid-template-columns: minmax(0, 1fr); }
-.pp-inv[data-table='gear'][data-weighs] { grid-template-columns: minmax(0, 1fr) 72px; }
+.pp-inv[data-table='gear'][data-weighs] { grid-template-columns: minmax(0, 1fr) 66px; }
 .pp-inv > * {
   position: relative;
   display: flex;
@@ -939,16 +938,15 @@ p.pp-coins {
   content: '';
   position: absolute;
   left: 0;
-  top: 50%;
-  height: 14px;
-  margin-top: -7px;
+  /* 14 px in a row of one line, growing with the row, never up to its hairlines. */
+  inset-block: 6px;
   border-left: 0.6pt solid var(--pp-rule);
 }
 .pp-inv > .pp-inv-name {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
-  column-gap: 5px;
-  padding: 5px 8px 5px 12px;
+  column-gap: 9px;
+  padding: 5px 8px;
   text-align: left;
 }
 .pp-inv-name .pp-ico {
@@ -989,16 +987,12 @@ p.pp-coins {
   text-align: center;
 }
 .pp-inv > .pp-inv-props { column-gap: 3px; padding: 3px 4px; }
-.pp-inv-slot {
-  display: grid;
-  place-items: center;
-  width: 18px;
-}
 .pp-inv-props .pp-facts,
 .pp-inv-props .pp-facts > .pp-ico { display: inline-flex; margin: 0; }
 /* Many symbols break into a second line of their own cell. */
 .pp-inv-props .pp-facts { gap: 3px; flex-wrap: wrap; justify-content: center; max-width: 100%; }
 .pp-inv-props .pp-ico { width: 16px; height: 16px; }
+.pp-inv-value,
 .pp-inv-weight {
   color: var(--pp-muted);
   font-variant-numeric: tabular-nums;
@@ -1027,8 +1021,9 @@ p.pp-coins {
   border-bottom: 0.75pt solid var(--pp-rule);
 }
 .pp-inv.pp-inv-head > .pp-inv-name {
-  display: block;
-  padding: 0 8px 0 12px;
+  display: flex;
+  justify-content: flex-start;
+  padding: 0 8px;
 }
 .pp-inv-head .pp-ico { display: block; width: 16px; height: 16px; }
 /* 27 px from hairline to hairline, whatever width the line under the row comes out at. */
@@ -1043,9 +1038,9 @@ p.pp-coins {
   flex: 1 0 auto;
   min-height: 0;
 }
-/* A long text or a curse runs under the row, from the names' left edge. */
+/* A long text or a curse stands in the item's cell, under its name: the row grows, its other cells keep to its middle. */
 .pp-inv-about {
-  padding: 0 0 5px 95px;
+  margin-top: 0.8mm;
   font-size: 8pt;
 }
 /* The weapons' legend: one centred line, wrapping where it has to. */
@@ -1080,6 +1075,16 @@ p.pp-coins {
 .pp-charges .pp-circles {
   margin-left: 1mm;
 }
+/* Under a name the circles may wrap below their word: the air is a gap, so they start on its left edge. */
+.pp-inv-n .pp-charges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 1.9mm;
+}
+.pp-inv-n .pp-charges .pp-circles {
+  margin-left: 0;
+}
 .pp-inv-text {
   font-size: 8pt;
 }
@@ -1105,9 +1110,8 @@ p.pp-coins {
   content: '';
   position: absolute;
   left: 0;
-  top: 50%;
-  height: 14px;
-  margin-top: -7px;
+  /* 14 px in a row of one line, growing with the row, never up to its hairlines. */
+  inset-block: 6px;
   border-left: 0.6pt solid var(--pp-rule);
 }
 /* A thing with a very long note: the whole width, the hairline under its last piece alone. */
@@ -1115,7 +1119,7 @@ p.pp-coins {
   font-size: 9pt;
   padding: 0.8mm 0;
 }
-/* From the names' left edge: the padding, a symbol (16 px) and 5. */
+/* From the names' left edge: the padding (8 px), a symbol (16) and 9. */
 .pp-gear-about {
   padding-left: 33px;
   font-size: 8pt;
@@ -1166,8 +1170,6 @@ p.pp-coins {
   margin: 0;
   padding-block: 1mm 0.8mm;
 }
-/* Under an item's row, from its name's left edge (column, gap, symbol, gap): its kind, what has no column, its text, the
-   curse and the player's note. */
 .pp-inv-about > * + * {
   margin-top: 0.8mm;
 }
@@ -1292,6 +1294,11 @@ p.pp-coins {
   -webkit-hyphenate-limit-lines: 2;
   hyphenate-limit-chars: 6 3 3;
   /* No `text-wrap: pretty`: Safari then hyphenates nothing. */
+}
+/* A note under a name, and everything in the narrow cell of a weapon, is too short a line to justify. */
+.pp-inv-n .pp-md,
+.pp-inv[data-table='weapons'] .pp-inv-about :is(.pp-md, .pp-text) {
+  text-align: left;
 }
 /* A paragraph the second column goes on with: its last line here is none of its own. */
 .pp-flow-cols > [data-goes-on] > :last-child {

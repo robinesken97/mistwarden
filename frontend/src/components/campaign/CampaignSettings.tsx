@@ -153,6 +153,8 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
 
   // ── General: what is typed, saved when the box is left ──
   const [name, setName] = useState('');
+  // The campaign the form holds. Until then its boxes are empty, and closing must save nothing: it emptied the description.
+  const [seededFor, setSeededFor] = useState<string | null>(null);
   const [description, setDescription] = useState('');
   // The last patch General sent, so leaving the box and then the page does not send it twice.
   const lastSent = useRef('');
@@ -206,6 +208,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
     if (campaign) {
       setName(campaign.name);
       setDescription(campaign.description ?? '');
+      setSeededFor(campaign.id);
       setSecondsText(String(campaign.chatCooldownSeconds));
       setDraftsText(String(campaign.aiDraftsPerDay ?? 10));
       setDeleteConfirmName('');
@@ -283,7 +286,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
 
   /** Saves the name and the description when they differ from the campaign's; an emptied name is refused and put back. */
   const commitGeneral = () => {
-    if (!isGmViewer) return;
+    if (!isGmViewer || seededFor !== campaign.id) return;
     const patch: UpdateCampaignRequest = {};
     const trimmedName = name.trim();
     if (!trimmedName) {

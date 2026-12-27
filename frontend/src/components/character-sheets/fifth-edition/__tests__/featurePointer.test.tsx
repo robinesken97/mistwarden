@@ -87,6 +87,14 @@ describe('PointerText', () => {
     show({ owner: 'Elf', library: 'character options', feature: undefined });
     expect(await screen.findByText('Graceful and long-lived.')).toBeInTheDocument();
   });
+  it('keeps a book\'s text held back where the SRD row of the name has one', async () => {
+    vi.mocked(api.listCampaignCharacterOptions).mockResolvedValue({ species: [
+      { name: 'Elf', source: 'srd', description: 'Open.', featureTexts: { Darkvision: 'You see in the dark.' } },
+      { name: 'Elf', source: 'custom:phb', description: null, featureTexts: null },
+    ], backgrounds: [], feats: [] } as never);
+    show({ library: 'character options', owner: 'Elf', feature: 'Darkvision', sentence: 'See Elf in the character options.' });
+    expect(await screen.findByText('The DM has not shared this text.')).toBeInTheDocument();
+  });
   it('says so where the library holds the text back, and keeps the sentence in no campaign', async () => {
     vi.mocked(api.getCampaignClass).mockResolvedValue({ featureTexts: null, subclasses: [{ name: 'School of Evocation', featureTexts: null }] } as never);
     const { unmount } = show();

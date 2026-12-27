@@ -9,8 +9,9 @@
  */
 
 import { createElement, Fragment, type ReactNode } from 'react';
-import { FlameKindling, Heart, ShieldHalf, Weight } from 'lucide-react';
+import { Coins, FlameKindling, Heart, ShieldHalf, Weight } from 'lucide-react';
 import Price, { UnitCoin } from '@/components/ui/Price';
+import { priceInBrief } from '@/utils/itemCost';
 import { armorClassOf, attackNamed, placeFact, pounds, rowWeight, weaponFacts } from '@/components/sheet/tab-inventory/model';
 import { carriedGlyph, itemDisplayName, itemKindWord, KIND_WORDS } from '@/utils/libraryRowContent';
 import Markdown from '@/components/common/Markdown';
@@ -143,9 +144,8 @@ function detailsOf(entry: Entry, attacks: Attacks): ReactNode[] {
   ].filter(Boolean);
 }
 
-/** A price stands where a thing has no other value. */
-const price = (entry: Entry, details: readonly ReactNode[]) =>
-  details.length === 0 && entry.item.value ? <Price costCp={Math.round(entry.item.value * 100)} exact /> : null;
+/** What one piece costs, in copper: the sheet's own value, else the library's. */
+const costOf = ({ item, linked }: Entry) => (item.value ? Math.round(item.value * 100) : linked?.costCp || null);
 
 /** What is used up has a circle for each piece to tick, up to `most`. */
 const ticksUsed = (entry: Entry, most = 10) => usedUp(entry) && (entry.item.quantity ?? 1) >= 1 && (entry.item.quantity ?? 1) <= most;
@@ -155,12 +155,9 @@ const IN_COLUMN = 4;
 /** The pieces to tick as they are used, named as a wand's charges are. */
 const usedCircles = (entry: Entry) => ticksUsed(entry) && <span className="pp-charges">Used <Circles count={entry.item.quantity ?? 1} label="left" /></span>;
 
-/** A thing's values as printed on a card or in Gear; its price stands where there is no other. */
-const valuesOf = (entry: Entry, attacks: Attacks): ReactNode[] => {
-  const details = detailsOf(entry, attacks);
-  const worth = price(entry, details);
-  return [...(worth ? [worth] : details), usedCircles(entry)].filter(Boolean);
-};
+/** A thing's values as printed in Gear, its price last. */
+const valuesOf = (entry: Entry, attacks: Attacks): ReactNode[] =>
+  [...detailsOf(entry, attacks), costOf(entry) && <Price costCp={costOf(entry)} exact />, usedCircles(entry)].filter(Boolean);
 
 const weightOf = (item: FifthEditionInventoryItem) => (item.weight ? pounds(rowWeight(item)) : '');
 
@@ -172,10 +169,10 @@ function Count({ entry, column = false }: { entry: Entry; column?: boolean }) {
 }
 
 const nameOf = (entry: Entry, column = false, under?: ReactNode) => (
-  <span className="pp-inv-name">
+  <div className="pp-inv-name">
     <span><PrintPicture src={carriedGlyph(entry.item, entry.linked)} /></span>
-    <span>{itemDisplayName(entry.item.name)}<Count entry={entry} column={column} />{under}</span>
-  </span>
+    <div>{itemDisplayName(entry.item.name)}<Count entry={entry} column={column} />{under}</div>
+  </div>
 );
 
 const capital = (word: string) => word.replace(/^./, (letter) => letter.toUpperCase());
@@ -203,13 +200,13 @@ function tableMarks(weapon: Weapon, marks: readonly string[]) {
 function legendOf(entries: readonly Entry[], attacks: Attacks) {
   const weapons = entries.flatMap((entry) => {
     const weapon = weaponFacts(entry.item, entry.linked, attacks);
-    return weapon ? [{ weapon, card: groupOf(entry) === 2 }] : [];
+    return weapon ? [{ weapon, hands: groupOf(entry) === 0 }] : [];
   });
   return {
     types: [...new Set(weapons.map(({ weapon }) => symbolType(weapon.damage, weapon.damageType)).filter((type) => type !== undefined))],
-    words: [...new Set(weapons.flatMap(({ weapon, card }) => {
+    words: [...new Set(weapons.flatMap(({ weapon, hands }) => {
       const words = [...(weapon.versatile ? ['versatile'] : []), ...weapon.properties.filter(bare)];
-      return card ? words : tableMarks(weapon, words);
+      return hands ? tableMarks(weapon, words) : words;
     }).map(capital))],
   };
 }
@@ -249,18 +246,7 @@ function dice(roll: string | undefined, type?: string, heals = false) {
   );
 }
 
-/** A property's symbol stands in a slot of its own, so that the same ones stand under each other. */
-const SLOTS = [['heavy', 'finesse'], ['light', 'loading', 'reach'], ['thrown', 'ammunition', 'special']];
-
-function slotted(marks: readonly string[]) {
-  if (marks.length === 0) return null;
-  const slots = SLOTS.map((slot) => marks.filter((word) => slot.includes(word.toLowerCase())));
-  // Two for one slot, or a word no slot takes: side by side as they come.
-  if (slots.some((slot) => slot.length > 1) || slots.flat().length < marks.length) return facts(marks);
-  return slots.map((slot, i) => <span className="pp-inv-slot" key={i}>{slot.length > 0 && facts(slot)}</span>);
-}
-
-/** A note of one short line stands under the name; a longer one, and a curse, run under the row. */
+/** A note of one short line stands under the name; a longer one, and a curse, follow it at the size of a text. */
 const shortNote = ({ item, linked }: Entry) => {
   const notes = item.notes ? (linked ? item.notes : noSemicolons(item.notes)) : '';
   return !item.curse && notes.length <= 80 && !notes.includes('\n') ? notes : '';
@@ -271,51 +257,55 @@ function itemBlock(entry: Entry, weighs: boolean, attacks: Attacks, uses: boolea
   const { item } = entry;
   const read = readOf(entry, attacks);
   const weapon = weaponFacts(item, entry.linked, attacks);
-  const hands = weapon ? handsOf(weapon) : { one: read.damage?.roll ?? read.useRoll, two: undefined };
+  const hands = weapon ? handsOf(weapon) : { one: undefined, two: undefined };
   const type = read.damage?.type;
   const heals = !!read.useRoll && !!item.heals;
-  const worth = price(entry, detailsOf(entry, attacks));
   const roll = read.damage?.roll ?? read.useRoll;
-  const marks = weapon ? tableMarks(weapon, read.marks) : read.marks;
+  const marks = weapon && !uses ? tableMarks(weapon, read.marks) : read.marks;
   const note = shortNote(entry);
   // What the columns have no place for is said in words.
   const more = [
-    kindLine(entry), read.lead, !uses && worth,
+    kindLine(entry), read.lead, !uses && read.useRoll && <span className="pp-one"><Damage roll={read.useRoll} />{healing(entry)}</span>,
     ...(uses ? [read.ac && `AC ${read.ac}`, read.versatile && <span className="pp-one">{facts(['Versatile'])} <Damage roll={read.versatile} /></span>, marks.length > 0 && facts(marks)] : []),
     ...read.words, !uses && usedCircles(entry), read.charges, read.recharge,
     uses && wearable(entry) && tick('equipped', 'Equipped'), attunes(entry) && tick('attuned', 'Attuned'),
   ].filter(Boolean);
-  const under = (more.length > 0 || note) && (
-    <span className="pp-inv-n">
-      {more.length > 0 && <Parts parts={more} />}
-      {note && <span className="pp-md"><Markdown>{note}</Markdown></span>}
-    </span>
-  );
   const text = textOf(entry);
   const own = about(note ? { ...entry, item: { ...item, notes: '' } } : entry);
-  return (
-    <div className="pp-inv-item print-keep">
-      <div className="pp-inv" data-table={uses ? 'used' : 'weapons'} data-weighs={weighs || undefined}>
-        <span className="pp-inv-tick">{rowTicks(entry, uses)}</span>
-        {nameOf(entry, uses, under)}
-        {uses ? (
-          <span className="pp-inv-effect">{dice(roll, type, heals) ?? worth}</span>
-        ) : (
-          <>
-            <span className="pp-inv-one">{dice(hands.one, type, heals)}</span>
-            <span className="pp-inv-two">{dice(hands.two, type)}</span>
-            <span className="pp-inv-props">{slotted(marks)}</span>
-            <span className="pp-inv-ac">{read.ac}</span>
-          </>
-        )}
-        {weighs && <span className="pp-inv-weight">{weightOf(item)}</span>}
-      </div>
+  const under = (
+    <>
+      {(more.length > 0 || note) && (
+        <span className="pp-inv-n">
+          {more.length > 0 && <Parts parts={more} />}
+          {note && <span className="pp-md"><Markdown>{note}</Markdown></span>}
+        </span>
+      )}
       {(text || own) && (
         <div className="pp-inv-about">
           {text && <div className="pp-inv-text pp-md"><Markdown terms>{text}</Markdown></div>}
           {own}
         </div>
       )}
+    </>
+  );
+  return (
+    <div className="pp-inv-item print-keep">
+      <div className="pp-inv" data-table={uses ? 'used' : 'weapons'} data-weighs={weighs || undefined}>
+        <span className="pp-inv-tick">{rowTicks(entry, uses)}</span>
+        {nameOf(entry, uses, under)}
+        {uses ? (
+          <span className="pp-inv-effect">{dice(roll, type, heals)}</span>
+        ) : (
+          <>
+            <span className="pp-inv-one">{dice(hands.one, type)}</span>
+            <span className="pp-inv-two">{dice(hands.two, type)}</span>
+            <span className="pp-inv-props">{marks.length > 0 && facts(marks)}</span>
+            <span className="pp-inv-ac">{read.ac}</span>
+          </>
+        )}
+        <span className="pp-inv-value">{priceInBrief(costOf(entry))}</span>
+        {weighs && <span className="pp-inv-weight">{weightOf(item)}</span>}
+      </div>
     </div>
   );
 }
@@ -325,7 +315,7 @@ const blankRow = (weighs: boolean, uses: boolean) => (
   <div className="pp-inv-item pp-blank print-keep">
     <div className="pp-inv" data-table={uses ? 'used' : 'weapons'} data-weighs={weighs || undefined}>
       <span className="pp-inv-tick"><Circles count={1} label={uses ? 'left' : 'equipped'} /></span>
-      {Array.from({ length: (uses ? 2 : 5) + (weighs ? 1 : 0) }, (_, i) => <span key={i} />)}
+      {Array.from({ length: (uses ? 3 : 6) + (weighs ? 1 : 0) }, (_, i) => <span key={i} />)}
     </div>
   </div>
 );
@@ -346,6 +336,7 @@ const tableHead = (weighs: boolean, uses: boolean) => (
         <span><Ico><ShieldHalf /></Ico>AC</span>
       </>
     )}
+    <span><Ico><Coins /></Ico>Value</span>
     {weighs && weightHead}
   </div>
 );
@@ -422,13 +413,13 @@ const tick = (label: string, word: string) => <span className="pp-one"><Circles 
 const itemCard = (entry: Entry, weighs: boolean, attacks: Attacks) => (span: CardWidth) => {
   const text = textOf(entry);
   const ticks = [wearable(entry) && tick('equipped', 'Equipped'), attunes(entry) && tick('attuned', 'Attuned')].filter(Boolean);
-  const values = valuesOf(entry, attacks);
+  const values = [...detailsOf(entry, attacks), usedCircles(entry)].filter(Boolean);
   return (
     <PrintCard
       data-item-card
       span={span}
       name={<><PrintPicture src={carriedGlyph(entry.item, entry.linked)} />{itemDisplayName(entry.item.name)}<Count entry={entry} /></>}
-      line={<Parts parts={[kindLine(entry), weighs && weightOf(entry.item)]} />}
+      line={<Parts parts={[kindLine(entry), priceInBrief(costOf(entry)), weighs && weightOf(entry.item)]} />}
     >
       {ticks.length + values.length > 0 && (
         <div className="pp-card-facts">

@@ -316,7 +316,9 @@ function CastingTiles({ name, ability, sheet, prepared }: { name?: string; abili
   return (
     <div className="pp-abilities pp-cast-tiles">
       {name && tile(<PrintPicture src={classPicture({ name })} />, 'Class', <span className="pp-cast-name">{name}</span>)}
-      {key && tile(<AbilityIcon ability={key as ComponentProps<typeof AbilityIcon>['ability']} />, ability.slice(0, 3).toUpperCase(), formatModifier(sheetAbilityModifier(sheet, key)))}
+      {key
+        ? tile(<AbilityIcon ability={key as ComponentProps<typeof AbilityIcon>['ability']} />, ability.slice(0, 3).toUpperCase(), formatModifier(sheetAbilityModifier(sheet, key)))
+        : ability.trim() && tile(null, 'Ability', <span className="pp-cast-name">{ability}</span>)}
       {tile(<ShieldCheck />, 'Spell Save DC', fifthEditionSpellSaveDC(sheet))}
       {tile(<WandSparkles />, 'Spell Attack', formatModifier(fifthEditionSpellAttackBonus(sheet)))}
       {prepared !== undefined && tile(<BookOpenCheck />, 'Prepare', prepared)}
