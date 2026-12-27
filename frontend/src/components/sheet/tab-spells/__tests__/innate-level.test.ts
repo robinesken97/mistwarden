@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { SpellSummary } from '@/types/spells';
+import { removeSpell } from '@/utils/sheetSpells';
 import { levelGroups, levelOf, linkRows, spellsRows } from '../model';
 
 const sheet = (spell: string, extra: object = {}) => ({
@@ -63,4 +64,19 @@ describe('a feature\'s spell that may be cast with slots too', () => {
     const data = gift({ pick: { id: 'cantrip', level: 0 }, level: 0, uses: undefined, slotsToo: undefined }, { spellcasting: { spells, innate: [{ key: 'test gift|cantrip', spell: 'Mage Hand', used: 0 }] } });
     expect(kinds(data)).toEqual(['own', 'free']);
   });
+});
+
+it('links a cantrip kept as a bare name to the library by its name', () => {
+  const sheet = { spellcasting: { cantrips: ['Fire Bolt', 'Homemade'], spells: [{ name: 'Shield', level: 1, prepared: true, ritual: false, concentration: false }] } } as unknown as FifthEditionCharacterData;
+  const asked = linkRows(sheet);
+  const library = asked.map((row) => ('byName' in row && row.byName === 'Fire Bolt' ? { id: 'bolt', name: 'Fire Bolt', level: 0 } as SpellSummary : null));
+  const rows = spellsRows(sheet, library);
+  expect(rows.find((row) => row.spell.name === 'Fire Bolt')).toMatchObject({ linked: { id: 'bolt' }, spell: { level: 0, librarySpellId: 'bolt' } });
+  expect(rows.find((row) => row.spell.name === 'Homemade')!.linked).toBeNull();
+});
+
+it('removes a cantrip kept as a bare name though the library knows it', () => {
+  const sheet = { spellcasting: { cantrips: ['Fire Bolt', 'Light'], spells: [] } } as unknown as FifthEditionCharacterData;
+  expect(removeSpell(sheet, -1, 'Fire Bolt', 'bolt').spellcasting!.cantrips).toEqual(['Light']);
+  expect(() => removeSpell(sheet, -1, 'Shield', 'x')).toThrow();
 });

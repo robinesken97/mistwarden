@@ -38,9 +38,9 @@ import { apiErrorMessage, errorMessage } from '@/utils/errors';
 import { paperText, useOriginTexts, usePointerTexts, type Found } from '@/components/character-sheets/fifth-edition/components/FeaturePointer';
 import { collectSheetFeatures } from '@/utils/featureEntries';
 import { toldBySpellcasting } from '@/utils/printFeatures';
-import { useServerConfigQuery } from '@/hooks/queries';
+import { useCampaignItemsQuery, useServerConfigQuery } from '@/hooks/queries';
 import { api } from '@/services/api';
-import type { FifthEditionCharacterData } from '@/types/game-systems';
+import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems';
 import '@/styles/print.css';
 
 /** Parts set apart by short hairlines; one that does not fit wraps whole and no hairline starts a line (index.css). */
@@ -94,6 +94,21 @@ function Notice({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** The character with the library's kind, price and weight on what was typed or built by its plain name ("Quarterstaff"): links nothing, for the paper alone. */
+function usePricedByName(character: Character): { character: Character; loading: boolean } {
+  const data = character.data as FifthEditionCharacterData;
+  const bare = (row: FifthEditionInventoryItem) => !!row.name && !row.libraryItemId && !row.libraryAppliedId && !(row.value && row.weight);
+  const { data: items, isLoading } = useCampaignItemsQuery(character.campaignId ?? null, !!data.inventory?.some(bare));
+  if (!items || !data.inventory) return { character, loading: isLoading };
+  // A magic item is never told by its name alone.
+  const plain = new Map(items.filter((item) => !item.rarity && !item.requiresAttunement).map((item) => [item.name.toLowerCase(), item]));
+  const inventory = data.inventory.map((row) => {
+    const item = bare(row) ? plain.get(row.name.trim().toLowerCase()) : undefined;
+    return item ? { ...row, kind: row.kind ?? item.kind, value: row.value || (item.costCp ?? 0) / 100, weight: row.weight || (item.weightLb ?? undefined) } : row;
+  });
+  return { character: { ...character, data: { ...data, inventory } } as Character, loading: false };
+}
+
 function PrintView({ character }: { character: Character }) {
   const [params, setParams] = useSearchParams();
   const art = params.get('art') !== 'off';
@@ -106,6 +121,7 @@ function PrintView({ character }: { character: Character }) {
   // The worked-out attacks, with the weapons' library items as the sheet reads them: printed and filled into the form as the Actions list shows them.
   const data = character.data as FifthEditionCharacterData;
   const { linked, loading: itemsLoading } = useLinkedItems(character.campaignId ?? null, data.inventory ?? []);
+  const { character: priced, loading: pricesLoading } = usePricedByName(character);
   const { texts: itemTexts, loading: itemTextsLoading } = useItemTexts(character.campaignId ?? null, linked);
   const derived = sheetDerivedAttacks(data, linked);
   // A feature an imported book gave stands on the sheet as a pointer: paper takes its text from the library, as the sheet does.
@@ -117,7 +133,7 @@ function PrintView({ character }: { character: Character }) {
   // The table's own grapple rule; a campaign that cannot be read prints the 2014 one.
   const { data: campaign, isLoading: campaignLoading } = useQuery({ queryKey: ['print-campaign', character.campaignId], queryFn: () => campaignService.getCampaign(character.campaignId!), enabled: !!character.campaignId, retry: false });
   // The blank sheet prints nothing of the character: only the table's grapple rule.
-  const ready = part === 'blank' ? !campaignLoading : spellsReady && !itemsLoading && !itemTextsLoading && !textsLoading && !rulesLoading && !campaignLoading;
+  const ready = part === 'blank' ? !campaignLoading : spellsReady && !itemsLoading && !pricesLoading && !itemTextsLoading && !textsLoading && !rulesLoading && !campaignLoading;
   const set = (key: string, value: string) => setParams((p) => { p.set(key, value); return p; }, { replace: true });
   const formAvailable = useServerConfigQuery().data?.sheetForm?.available === true;
 
@@ -252,7 +268,7 @@ function PrintView({ character }: { character: Character }) {
           tabIndex={0}
           onScroll={track}
           // Beside the column the gaps of the frame are the paper's: none of its own.
-          className={cn('min-h-0 flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand print:contents', !wide && 'px-4 max-md:pt-2')}
+          className={cn('relative min-h-0 flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand print:contents', !wide && 'px-4 max-md:pt-2')}
         >
           {/* The paper's size and the white round it: a @page rule takes no class or variable. */}
           <style>{`@page { size: ${size === 'a4' ? 'A4' : 'letter'}; margin: ${measures.margin}; }`}</style>
@@ -262,9 +278,11 @@ function PrintView({ character }: { character: Character }) {
             style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm`, '--pp-zoom': paperZoom(room, measures.sheet, large ? parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1 : 1) } as React.CSSProperties}
           >
             {/* With both, the spells flow on in the sheet's pages. */}
-            {part === 'blank' && <BlankSheet art={art} paper={size} grappleSave={campaign?.rules?.grapple === '2024-save'} />}
-            {sheetShown && <PrintSheet character={character} grappleSave={campaign?.rules?.grapple === '2024-save'} derived={derived} linked={linked} texts={texts} rulesTexts={rulesTexts} itemTexts={itemTexts} art={art} paper={size} spells={part === 'both' ? spells : undefined} write={write} />}
-            {part === 'spells' && <PrintSpellbook character={character} spells={spells} art={art} paper={size} />}
+            {ready && part === 'blank' && <BlankSheet art={art} paper={size} grappleSave={campaign?.rules?.grapple === '2024-save'} />}
+            {/* Drawn once everything is read: drawn anew for every text that arrives, a full caster's pages could stop the browser. */}
+            {!ready && <p role="status" className="print-paper">Loading the pages.</p>}
+            {ready && sheetShown && <PrintSheet character={priced} grappleSave={campaign?.rules?.grapple === '2024-save'} derived={derived} linked={linked} texts={texts} rulesTexts={rulesTexts} itemTexts={itemTexts} art={art} paper={size} spells={part === 'both' ? spells : undefined} write={write} />}
+            {ready && part === 'spells' && <PrintSpellbook character={character} spells={spells} art={art} paper={size} />}
           </div>
         </div>
       </div>

@@ -16,7 +16,7 @@ import { conditionState } from '@/utils/tokenStates';
 import { FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
 import type { PaperSize } from '@/utils/printSpells';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
-import { PrintArt } from './PrintArt';
+import { PageNumber, PrintArt } from './PrintArt';
 import { half } from './PrintPages';
 import { actionLists } from './PrintActions';
 import { BlankEquipment, treasureHead, treasureRow } from './PrintEquipment';
@@ -184,7 +184,8 @@ export function BlankSheet({ art = true, paper = 'a4', grappleSave = false }: { 
       {pages.map((page, i) => (
         <section key={i} className="print-page print-paper" data-print-part="sheet">
           <div className="pp-framed">
-            {art && <PrintArt first={i === 0} paper={paper} free={0} />}
+            {art && <PrintArt page={i + 1} paper={paper} free={0} />}
+            <PageNumber page={i + 1} art={art} />
             {page}
           </div>
         </section>
