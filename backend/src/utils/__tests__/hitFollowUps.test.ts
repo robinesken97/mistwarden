@@ -109,6 +109,16 @@ describe('a feature\'s trigger on a hit', () => {
     })]);
   });
 
+  it('rolls the die its class\'s level has reached, its own below the first step', () => {
+    const card = trigger({ action: { damage: { count: 1, sides: 6 } }, cost: { from: 'Test Strike' }, die: { class: 'Fighter', steps: [{ level: 3, value: 8 }, { level: 10, value: 10 }, { level: 18, value: 12 }] } });
+    expect(effectSchema.parse(card)).toEqual(card);
+    expect(effectSchema.safeParse(trigger({ die: card.trigger!.die })).success).toBe(false);
+    expect(effectSchema.safeParse({ ...card, trigger: { ...card.trigger, die: { class: 'Fighter', steps: [{ level: 3, value: 7 }] } } }).success).toBe(false);
+    const die = (level: number, other = 0) => plan([card], undefined, { level: level + other, classes: [{ name: 'Fighter', level }, ...(other ? [{ name: 'Rogue', level: other }] : [])] })[0].damage;
+    expect([2, 9, 10, 18].map((level) => die(level))).toEqual(['1d6', '1d8', '1d10', '1d12'].map((expression) => [{ expression, type: null }]));
+    expect(die(9, 9)).toEqual(die(9));
+  });
+
   it('is one of a hit alone, and is left out of the modifiers', () => {
     expect(plan([trigger({ on: 'damaged' })])).toEqual([]);
     expect(plan([trigger({}, { off: true })])).toEqual([]);

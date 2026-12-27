@@ -45,6 +45,9 @@ export function effectTempHp(effect: Effect, data: unknown, rollDie: (sides: num
 /** Whether an effect gives temporary hit points when it is put on a creature. */
 export const givesTempHp = (effect: Effect): boolean => effect.modifiers.some((m) => m.kind === 'tempHp' && !m.on);
 
+/** Whether what it gives outlasts it: no mark, so nothing takes it when the effect ends. */
+export const tempHpStays = (effect: Effect): boolean => effect.modifiers.some((m) => m.kind === 'tempHp' && !m.on && m.stays === true);
+
 /**
  * Which effect's grant a sheet's temporary hit points are, as `hp.temporaryFrom` keeps it: the row
  * that granted them and how many it gave. Written where an effect's grant is taken (a larger one

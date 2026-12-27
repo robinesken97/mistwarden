@@ -109,7 +109,7 @@ import { hasFeature } from '../utils/rules/effects/castingOptions';
 import { sheetClassLevel } from '../utils/rules/fifthEdition';
 import { clearedByHand, giveBack, NOT_OPEN, takeTurn, surge } from './turnCosts';
 // A cycle (combatCosts.ts reads this file's settings), used at call time only.
-import { attackActionCount, dashEvent, effectsKnownOn, FRENZY, lacksBonusAction } from './combatCosts';
+import { actionEvent, attackActionCount, effectsKnownOn, FRENZY, lacksBonusAction } from './combatCosts';
 // A cycle (heldSpells.ts reads this file), used at call time only.
 import { castLong, readySpell, settleHeldSpell } from './heldSpells';
 import { equipCost, equipRulesOf, type EquipCost } from '../utils/rules/equipCosts';
@@ -320,7 +320,7 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   const barred = data.action === 'sleightOfHand' || data.action === 'thievesTools' ? await lacksBonusAction(actor.campaignId, found.token, data.action) : null;
   if (barred && actor.role !== 'GM') return refuse(barred);
   const spend = spendsSlot(mode, data.spend);
-  const dashed = data.action === 'dash' && slot === 'action' ? await dashEvent(actor.campaignId, found.token, await tokenSheet(actor.campaignId, found.token)) : null;
+  const dashed = data.action === 'dash' && slot === 'action' ? await actionEvent(actor.campaignId, found.token, await tokenSheet(actor.campaignId, found.token), 'dash') : null;
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
     if (spend && e[slot]) return slot === 'bonus' ? 'The bonus action is used this turn.' : ACTION_USED;
     if (data.action === 'ready' && e.reaction) return 'The reaction is used this round: nothing to ready it with';

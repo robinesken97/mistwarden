@@ -72,6 +72,7 @@ import { flaskPlans } from './thrownFlasks';
 import { forceMove, playersSeeing, sightAudience, sightNamed } from './forcedMove';
 import { formCreatureOf, formOf } from './transform';
 import { campaignSettings, emitToTokenPeople } from './turnEconomy';
+import { noteSpent } from './turnEvents';
 // A cycle (combatEvents.ts imports this file), used at call time only.
 import { eventTokens, goOnAfterOffer, hitPointsOf, landed, redamage, sheetOf, step, zeroRuleOf } from './combatEvents';
 
@@ -356,6 +357,7 @@ const closeOffer: EventCardClose = (io, card: ReactionOffer, choice, by, answer)
     if (!taken.ok) return taken;
     event.offered = offered;
     if (taken.character) await emitCharacterUpdated(campaignId, taken.character, { characterId: pay.characterId, tokensChanged: false });
+    if (pay.cost && !event.bonusAttack) await noteSpent(io, campaignId, actor, costPayerNames(pay.cost));
   }
   await endOffer(io, card.id, choice, by);
   return { ok: true };
