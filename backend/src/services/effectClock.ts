@@ -86,7 +86,7 @@ import { applyEffect, campaignEffectsMode, endRows, inForce, seenBy, sendEffects
 import { heldSpellTurn } from './heldSpells';
 import { immersedNow } from './immersion';
 import { auraHolderOf } from '../utils/rules/effects/aura';
-import { asHiddenOn } from './fogCover';
+import { asHiddenOn, placedTokens } from './fogCover';
 import { reflectsOf, strikeBackAtSource, type BlowTaken, type Reflecting } from './combatEvents';
 import { saveAttackImmunity } from '../utils/rules/effects/saveAttack';
 import { immuneConditions, sheetWithoutHiddenConditions } from '../utils/sheetConditions';
@@ -294,15 +294,14 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   await strike();
 }
 
-/** What the row's creature deals back to who put the effect on it, or holds its aura, both on one map; null for nothing. */
+/** What the row's creature deals back to who put the effect on it, or holds its aura, both on one map, the one shown first; null for nothing. */
 async function sourceReflects(campaignId: string, row: HookRow, effect: Effect): Promise<Reflecting | null> {
   const source = row.sourceTokenId ?? auraHolderOf(effect);
   if (!source && !row.sourceCharacterId) return null;
-  for (const { id: mapId, tokens: stored } of await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } })) {
-    const tokens = readTokens(stored);
-    const holder = tokens.find((t) => (row.targetCharacterId ? t.characterId === row.targetCharacterId : t.id === row.targetTokenId));
-    const attacker = tokens.find((t) => (source ? t.id === source : t.characterId === row.sourceCharacterId));
-    if (holder && attacker) return reflectsOf(campaignId, { holder, attacker, mapId });
+  const placed = await placedTokens(campaignId);
+  for (const { token: holder, mapId } of placed.filter(({ token: t }) => (row.targetCharacterId ? t.characterId === row.targetCharacterId : t.id === row.targetTokenId))) {
+    const attacker = placed.find((p) => p.mapId === mapId && (source ? p.token.id === source : p.token.characterId === row.sourceCharacterId))?.token;
+    if (attacker) return reflectsOf(campaignId, { holder, attacker, mapId });
   }
   return null;
 }
