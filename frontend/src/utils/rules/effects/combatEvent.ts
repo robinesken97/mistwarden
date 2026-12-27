@@ -179,7 +179,8 @@ export const COMBAT_CONSEQUENCE_KINDS = ['condition', 'effect', 'moved', 'transf
  * window (services/reactions.ts). `ac`: the target's Armor Class after it
  * (a +5 to AC spell turns a hit into a miss; withheld as `CombatTarget.ac` is).
  * `damage`: what it does to this target's damage (a feature that halves an
- * attack's damage, or takes a number of points off it: `less`, `reduced` of them).
+ * attack's damage, or takes a number of points off it: `less`, `reduced` of them;
+ * `types`: only what it has of these).
  * `disadvantage`: the attack against this target was rolled with it. `cancels`:
  * on the event, the reaction stops the whole event (a spell that counters a
  * cast); `failed`, it was tried and did not. The event is re-sent with the same id.
@@ -191,6 +192,9 @@ export interface CombatReaction {
   damage?: 'half' | 'less' | 'none';
   /** GMs only: the points `less` took off, before the target's defenses. */
   reduced?: number;
+  types?: DamageType[];
+  /** GMs only: `by` takes this in the target's place once the target's own damage lands; `whole`, as it is, else by its own defenses. */
+  instead?: { parts: Array<{ amount: number; type: DamageType | null }>; whole?: true };
   disadvantage?: true;
   /** One more d20 was rolled for the attack: which of the two counts. */
   d20?: 'higher' | 'lower';

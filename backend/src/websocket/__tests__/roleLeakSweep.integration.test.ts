@@ -10642,3 +10642,71 @@ describe('a player\'s area put on at once, over a creature nobody is sent', () =
 
   it('is still the DM\'s after the fight', () => expect(resent.after.gm.some((e) => e.id === id)).toBe(true));
 });
+
+/**
+ * A reaction to a hit on another creature (model.ts ReactionHook `allyHit`): Bob's fighter guards the warden, a creature the
+ * players are not sent guards the orc, and one hit falls on a creature Bob is not sent.
+ */
+describe('a reaction to a hit on another creature, by a player and by a creature nobody is sent', () => {
+  const REACTION_NAME = 'Test Oathwall';
+  const made: Record<'guarded' | 'taken' | 'unseen', string> = { guarded: '', taken: '', unseen: '' };
+  const cardOf = (who: Who, eventId: string) => (of(who, 'reaction.offer') as ReactionOffer[]).find((o) => o.eventId === eventId);
+  const guard = (name: string, reaction: object) => sheet(name, { classes: [{ name: 'Fighter', level: 5 }], class: 'Fighter', featuresAndTraits: [{ name: REACTION_NAME, effects: [{ name: REACTION_NAME, source: { kind: 'feature', name: REACTION_NAME }, modifiers: [{ kind: 'reaction', reaction: { on: 'allyHit', feet: 60, ...reaction } }] }] }] });
+
+  beforeAll(async () => {
+    const [hiddenSheet, bobSheet] = await Promise.all([hiddenSheetId, bobPcId].map(async (id) => (await prisma.character.findUniqueOrThrow({ where: { id } })).data));
+    const place = (warden: object) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, position: { x: 5, y: 2 }, statBlock: block } : t.id === 'warden' ? { ...t, position: { x: 3, y: 2 }, disposition: 'friendly', ...warden } : t))), lightingEnabled: false, wallSegments: toJson([]) } });
+    await place({});
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson(guard(HIDDEN_SHEET_NAME, { do: 'instead' })) } });
+    await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson(guard('Brannoc', { do: 'reduce', amount: 3 })) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'auto' } } });
+    const before = getState(campaignId);
+    const entry = (tokenId: string, type: 'player' | 'npc') => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 5, hp: null, type, disposition: type === 'npc' ? 'hostile' as const : null, characterId: null });
+    clearState(campaignId);
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'orc', combatants: [entry('orc', 'npc'), entry('pc', 'player'), entry('bob', 'player'), entry(HIDDEN_TOKEN, 'npc')] });
+    clearOffers();
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const hit = () => ask('gm', 'combat.request', attack('orc', 'warden', 40, { secret: false }));
+    made.guarded = (await hit()).eventId!;
+    await until(() => !!cardOf('bob', made.guarded), 'the guard\'s card');
+    expect(await ask('bob', 'reaction.resolve', { id: cardOf('bob', made.guarded)!.id, choice: 'use' })).toMatchObject({ ok: true });
+    await until(() => last('gm', made.guarded)?.stage === 'applied', 'the guarded hit');
+    made.taken = (await ask('alice', 'combat.request', attack('pc', 'orc', 100, { weapon: { name: 'Dagger' }, weaponAttack: { range: 5 } }))).eventId!;
+    await until(() => !!cardOf('gm', made.taken), 'the hidden creature\'s card');
+    expect(await ask('gm', 'reaction.resolve', { id: cardOf('gm', made.taken)!.id, choice: 'use' })).toMatchObject({ ok: true });
+    await until(() => last('gm', made.taken)?.stage === 'resolved', 'the hit it answered');
+    expect(await ask('gm', 'combat.apply', { eventId: made.taken })).toMatchObject({ ok: true });
+    await until(() => last('gm', made.taken)?.stage === 'applied', 'the hit it took');
+    await barrier();
+    getState(campaignId).combatants.find((c) => c.tokenId === 'bob')!.economy = undefined;
+    await place({ visible: false });
+    made.unseen = (await hit()).eventId!;
+    await until(() => last('gm', made.unseen)?.stage === 'applied', 'the hit nobody sees');
+    await barrier();
+    clearOffers();
+    clearState(campaignId);
+    setState(campaignId, before);
+    for (const [id, data] of [[hiddenSheetId, hiddenSheet], [bobPcId, bobSheet]] as const) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+  });
+
+  it('tells the GM all of it, so the checks below are meaningful', () => {
+    expect(last('gm', made.guarded)!.targets[0].reactions).toMatchObject([{ name: REACTION_NAME, by: { tokenId: 'bob' }, damage: 'less', reduced: 3 }]);
+    expect(last('gm', made.taken)!.targets[0].reactions).toMatchObject([{ by: { tokenId: HIDDEN_TOKEN }, damage: 'none', instead: { parts: [{ amount: 5 }] } }]);
+    expect(last('gm', made.unseen)!.targets[0]).not.toHaveProperty('reactions');
+  });
+
+  it('sends the card to its reactor\'s player and the GM alone, and none for a creature that player is not sent', () => {
+    for (const who of MEMBERS) expect((of(who, 'reaction.offer') as ReactionOffer[]).map((o) => o.eventId)).toEqual(who === 'bob' ? [made.guarded] : []);
+    expect(cardOf('gm', made.unseen)).toBeUndefined();
+  });
+
+  it.each(MEMBERS)('%s reads who guarded the warden and that the orc took nothing, not the points, nor who took it', async (who) => {
+    expect(last(who, made.guarded)!.targets[0].reactions).toMatchObject([{ name: REACTION_NAME, by: { tokenId: 'bob' }, damage: 'less' }]);
+    expect(last(who, made.taken)!.targets[0].reactions).toEqual([{ name: 'Reaction', by: { masked: true, name: 'Unknown creature' }, damage: 'none' }]);
+    for (const text of [JSON.stringify(heard[who]), JSON.stringify(await openCombatEvents(campaignId, ROLE[who], ids[who]))]) {
+      expect(found(text, HIDDEN_FORMS)).toEqual([]);
+      expect(text).not.toMatch(/"instead"|"reduced"|dmWindow/);
+    }
+  });
+});

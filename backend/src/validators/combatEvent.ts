@@ -244,6 +244,8 @@ const reactions = z.array(z.object({
   ac: whole(0, 100).optional(),
   damage: z.enum(['half', 'less', 'none']).optional(),
   reduced: amount.optional(),
+  types: z.array(z.enum(DAMAGE_TYPES)).max(DAMAGE_TYPES.length).optional(),
+  instead: z.object({ parts: z.array(z.object({ amount, type: z.enum(DAMAGE_TYPES).nullable() })).max(20), whole: z.literal(true).optional() }).optional(),
   d20: z.enum(D20_PICKS).optional(),
   disadvantage: z.literal(true).optional(),
   cancels: z.literal(true).optional(),

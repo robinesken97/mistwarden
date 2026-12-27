@@ -229,9 +229,43 @@ export function modifierTitle(m: Modifier): string | null {
     case 'zeroHpSave': return `${SHORT(m.ability)} save, DC ${m.dc}${m.dcDamage ? ' plus the damage' : ''}, to stay at 1 hit point`;
     case 'reflect': return m.amount === 'half' ? `Half the damage taken goes back as ${m.type}` : m.amount === 'same' ? `The damage taken goes back as ${m.type}` : whole(m.amount) ? `${m.amount} ${m.type} damage back` : null;
     case 'zeroHpStay': return 'Stay at 1 hit point instead of 0';
+    case 'reaction': { const does = reactionTitle(m.reaction); return does && `Reaction: ${does}`; }
     default: return null;
   }
 }
+
+type Reaction = Extract<Modifier, { kind: 'reaction' }>['reaction'];
+/** What a reaction to a hit or to damage does; null for one the app has no words for. */
+function reactionTitle(r: Reaction): string | null {
+  const dice = 'dice' in r && r.dice && count(r.dice.count) ? `${r.dice.count}d${r.dice.sides}` : null;
+  const fixed = 'amount' in r && whole(r.amount) ? r.amount : null;
+  const much = [dice, fixed].filter(Boolean).join(' + ');
+  const typed = 'type' in r && ('amount' in r && r.amount === 'same' ? `the damage taken as ${r.type}` : `${much && `${much} `}${r.type} damage`);
+  switch (r.do) {
+    case 'ac': return dice || fixed !== null ? `+${dice ?? fixed} to Armor Class` : 'more Armor Class';
+    case 'halve': return 'half the damage';
+    case 'reduce': return much && !r.die ? `${much} less damage` : 'less damage';
+    case 'miss': return r.die ? `the attack misses on ${r.die.min} or more on a d${r.die.sides}` : 'the attack misses';
+    case 'instead': return r.half ? 'take half of the damage in its place' : 'take the damage in its place';
+    case 'damage': return `${typed} back`;
+    case 'save': return `${SHORT(r.ability)} save against ${typed}`;
+    default: return null;
+  }
+}
+
+/** What a reaction answers, and what it asks for: the parts of its second line. */
+const reactionLine = (r: Reaction): Array<string | false | undefined> => [
+  { hit: 'when hit', allyHit: `when ${r.self ? 'you or another creature' : 'another creature'} is hit`, damaged: 'when damaged', allyDamaged: 'when another creature is damaged' }[r.on as string],
+  r.saves && 'or a save lets damage through',
+  'types' in r && !!r.types && `${r.types.join(', ')} damage only`,
+  r.attack && `${r.attack} attacks only`,
+  r.feet !== undefined && `within ${r.feet} ft`,
+  r.marked && 'from the creature the state names',
+  'orHalve' in r && r.orHalve && 'half the damage if it still hits',
+  'perSlotLevel' in r && !!r.perSlotLevel && `${r.perSlotLevel} for each level of a spell slot`,
+  'back' in r && !!r.back && `as much back as ${r.back.type} with ${r.back.with}`,
+  !!r.costs && `for ${r.costs}`,
+];
 
 /** When it counts: the row's second line. */
 export function modifierLine(m: Modifier): string {
@@ -250,6 +284,7 @@ export function modifierLine(m: Modifier): string {
     m.kind === 'zeroHpSave' && m.notFrom && `not from ${m.notFrom.join(', ')} damage`,
     m.kind === 'zeroHpSave' && m.notCritical && 'not from a critical hit',
     m.kind === 'zeroHpStay' && m.cost && `for ${typeof m.cost.amount === 'object' ? '' : `${m.cost.amount ?? 1} `}${[m.cost.from].flat()[0]}`,
+    ...(m.kind === 'reaction' ? reactionLine(m.reaction) : []),
   ].filter(Boolean).join(', ');
 }
 

@@ -221,3 +221,71 @@ describe('one that spends another feature\'s use', () => {
     expect(modifierSchema.safeParse({ kind: 'opportunity', rule: { do: 'onEnter', wields: [] } }).success).toBe(false);
   });
 });
+
+describe('reactions of one feature, for others, and of a type of damage', () => {
+  const held = (reactions: object[], more: object = {}) => ({
+    classes: [{ name: 'Fighter', level: 5 }], stats: { charisma: { score: 16, modifier: 3 } },
+    featuresAndTraits: [{ name: 'Test Ward', effects: [{ name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: reactions.map((reaction) => ({ kind: 'reaction', reaction })) }] }], ...more,
+  });
+  const names = (sheet: object, on: Parameters<typeof reactionOptions>[1]) => reactionOptions(sheet, on).map((o) => [o.key, o.name, o.feature]);
+
+  it('keeps two of one feature, told apart by the type or the outcome, and drops a copy', () => {
+    const bolt = (type: string) => ({ on: 'damaged', do: 'save', ability: 'dex', dice: { count: 2, sides: 8 }, type });
+    expect(names(held([bolt('lightning'), bolt('thunder'), bolt('thunder')]), 'damaged')).toEqual([
+      ['feature:test ward', 'Test Ward: lightning', 'Test Ward'], ['feature:test ward:2', 'Test Ward: thunder', 'Test Ward'],
+    ]);
+    expect(names(held([{ on: 'hit', do: 'ac', amount: 2 }, { on: 'hit', do: 'halve' }]), 'hit')).toEqual([
+      ['feature:test ward', 'Test Ward: Armor Class', 'Test Ward'], ['feature:test ward:2', 'Test Ward: half the damage', 'Test Ward'],
+    ]);
+  });
+
+  it('for an ally answers the holder\'s own hit with `self` alone, a failed save with `saves` alone', () => {
+    const cut = { on: 'allyHit', do: 'halve', feet: 30 };
+    const at = (more: object) => (['hit', 'saved', 'allyHit'] as const).filter((on) => reactionOptions(held([{ ...cut, ...more }]), on).length > 0);
+    expect(at({})).toEqual(['allyHit']);
+    expect(at({ self: true })).toEqual(['hit', 'allyHit']);
+    expect(at({ self: true, saves: true })).toEqual(['hit', 'saved', 'allyHit']);
+    expect((['hit', 'saved'] as const).filter((on) => reactionOptions(held([{ on: 'hit', do: 'halve', saves: true }]), on).length > 0)).toEqual(['hit', 'saved']);
+  });
+
+  it('takes a die by level and points by the slot, offered only with a slot left', () => {
+    const [steps] = reactionOptions(held([{ on: 'hit', do: 'reduce', dice: { count: 1, sides: 6 }, die: { class: 'fighter', steps: [{ level: 1, value: 6 }, { level: 5, value: 8 }] }, amount: { ability: 'cha' } }]), 'hit');
+    expect(steps.hook.do === 'reduce' && reactionDice(steps.hook, held([]))).toBe('1d8+3');
+    const slot = { on: 'hit', do: 'reduce', perSlotLevel: 5 };
+    expect(reactionOptions(held([slot]), 'hit')).toEqual([]);
+    const caster = held([slot], { spellcasting: { slots: slots({ 2: [1, 0] }) } });
+    const [option] = reactionOptions(caster, 'hit');
+    expect(option.slotLevels).toEqual([2]);
+    expect(option.hook.do === 'reduce' && reactionDice(option.hook, caster, 0, 2)).toBe('10');
+  });
+
+  it('deals back what was taken, or a flat amount', () => {
+    const sheet = held([{ on: 'allyDamaged', do: 'save', ability: 'wis', amount: 'same', type: 'radiant' }]);
+    expect(reboundDice(reactionOptions(sheet, 'allyDamaged')[0], sheet, undefined, 14)).toBe('14');
+    const flat = held([{ on: 'damaged', do: 'save', ability: 'wis', amount: { ability: 'cha' }, type: 'radiant' }]);
+    expect(reboundDice(reactionOptions(flat, 'damaged')[0], flat, undefined, 14)).toBe('3');
+  });
+
+  it('is accepted as data, every field kept, and refused where it says nothing or the wrong thing', () => {
+    const hook = (reaction: unknown, more: object = {}) => modifierSchema.safeParse({ kind: 'reaction', reaction, ...more });
+    const good = [
+      { on: 'hit', do: 'halve', types: ['fire', 'cold'], saves: true }, { on: 'allyHit', do: 'halve', feet: 30, self: true, saves: true, sees: true },
+      { on: 'hit', do: 'reduce', perSlotLevel: 5 }, { on: 'allyHit', do: 'reduce', dice: { count: 2, sides: 6 }, back: { type: 'force', with: 'Test Echo' } },
+      { on: 'hit', do: 'miss' }, { on: 'hit', do: 'miss', die: { sides: 6, min: 4 }, marked: true },
+      { on: 'allyHit', do: 'ac', dice: { count: 1, sides: 8 }, orHalve: true }, { on: 'allyHit', do: 'instead', whole: true }, { on: 'allyHit', do: 'instead', half: true },
+      { on: 'allyDamaged', do: 'save', ability: 'wis', amount: 'same', type: 'radiant', half: true, dc: 'cha' },
+      { on: 'damaged', do: 'damage', amount: { sum: [5, { ability: 'wis' }] }, type: 'radiant', attack: 'melee' },
+    ];
+    for (const reaction of good) {
+      const read = hook(reaction, { when: ['state:rage'] });
+      expect(read.success && read.data).toEqual({ kind: 'reaction', reaction, when: ['state:rage'] });
+    }
+    for (const bad of [
+      { on: 'hit', do: 'instead' }, { on: 'allyHit', do: 'instead', whole: true, half: true }, { on: 'hit', do: 'miss', die: { sides: 6, min: 7 } }, { on: 'allyHit', do: 'miss' },
+      { on: 'allyHit', do: 'ac' }, { on: 'allyHit', do: 'ac', amount: 2, dice: { count: 1, sides: 8 } }, { on: 'allyHit', do: 'ac', amount: 2, rounds: 1 },
+      { on: 'hit', do: 'halve', self: true }, { on: 'hit', do: 'reduce', perSlotLevel: 5, costs: 'Test Pool' }, { on: 'damaged', do: 'save', ability: 'wis', type: 'radiant' },
+      { on: 'allyDamaged', do: 'damage', amount: 5, type: 'fire' }, { on: 'hit', do: 'halve', types: ['sharp'] },
+    ]) expect([bad, hook(bad).success]).toEqual([bad, false]);
+    expect(hook(good[0], { when: ['noHeavyArmor'] }).success).toBe(false);
+  });
+});

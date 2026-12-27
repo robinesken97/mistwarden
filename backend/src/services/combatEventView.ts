@@ -8,7 +8,7 @@
  * - A GM gets the event whole, but for what an attack or a cast that waits before its roll was asked with (`announced`): it
  *   reads `rolled`, without a roll. Nobody else is sent one that waits so, the actor's controller included: nothing says that
  *   somebody may answer it. A player's cast that is only told goes to them at once as one that stands (`toldAtOnce`). An area that holds nobody is told to no GM either: it is gone once nobody counters it.
- * - A reaction (`reactions`): how many points it took off is the GMs', its roll goes where the reactor's rolls are the viewer's
+ * - A reaction (`reactions`): how many points it took off, or takes in another's place, is the GMs', its roll goes where the reactor's rolls are the viewer's
  *   to read, and a stat block's own (`hidden`) to GMs only; one by a creature the viewer is told no name of only where it stopped the
  *   event, without its name; while its card is open no player is told so (`dmWindow`).
  * - A secret event goes to the GMs and the actor's controller only.
@@ -136,7 +136,7 @@ const creatureFor = (viewer: CombatViewer, creature: CombatCreature): CombatCrea
   sees(viewer, creature.tokenId) ? stripReal(viewer, creature) : maskedFor(viewer, creature);
 
 function reactionFor(viewer: CombatViewer, reaction: CombatReaction): CombatReaction | Omit<CombatReaction, 'by'> & { by: CombatCreature | CombatMaskedCreature } {
-  const { ac, rollId, reduced: _reduced, hidden: _hidden, ...rest } = reaction;
+  const { ac, rollId, reduced: _reduced, instead: _instead, hidden: _hidden, ...rest } = reaction;
   const { tokenId } = reaction.by;
   const readsRoll = viewer.readByAll(tokenId) || viewer.seen?.controlled.has(tokenId) === true;
   return { ...rest, by: creatureFor(viewer, reaction.by), ...(viewer.seeTargetNumbers && ac !== undefined && { ac }), ...(rollId && readsRoll && { rollId }) };
