@@ -38,6 +38,9 @@ describe('in words', () => {
     [{ kind: 'conditionImmunity', conditions: ['charmed', 'frightened'] }, 'Cannot be charmed, frightened', 'While in use'],
     [{ kind: 'sense', sense: 'darkvision', feet: 60 }, 'Darkvision 60 ft', 'While in use'],
     [{ kind: 'zeroHpSave', ability: 'cha', dc: 5, dcDamage: true, notFrom: ['radiant'], notCritical: true, spends: true }, 'CHA save, DC 5 plus the damage, to stay at 1 hit point', 'While in use, not from radiant damage, not from a critical hit'],
+    [{ kind: 'reflect', on: 'hit', melee: true, feet: 5, able: true, amount: 3, type: 'piercing' }, '3 piercing damage back', 'While in use, when a melee attack hits, from within 5 ft, not while incapacitated'],
+    [{ kind: 'reflect', on: 'damage', types: ['psychic'], amount: 'same', type: 'psychic' }, 'The damage taken goes back as psychic', 'While in use, when psychic damage is taken'],
+    [{ kind: 'reflect', on: 'hit', amount: 'half', type: 'radiant' }, 'Half the damage taken goes back as radiant', 'While in use, when an attack hits'],
     [{ kind: 'zeroHpStay', cost: { from: 'Ki' }, outright: true }, 'Stay at 1 hit point instead of 0', 'While in use, for 1 Ki'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 

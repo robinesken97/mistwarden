@@ -59,6 +59,16 @@ describe('effect schemas', () => {
   });
 
   it.each([
+    ['of a number', { kind: 'reflect', on: 'hit', melee: true, feet: 5, able: true, amount: 3, type: 'piercing', when: ['state:rage'] }],
+    ['of an ability modifier', { kind: 'reflect', on: 'hit', amount: { ability: 'cha' }, min: 1, type: 'psychic' }],
+    ['of what was taken', { kind: 'reflect', on: 'damage', types: ['psychic'], amount: 'same', type: 'psychic' }],
+  ])('takes damage back %s', (_name, modifier) => {
+    expect(modifierSchema.parse(modifier)).toEqual(modifier);
+  });
+
+  it.each([
+    ['damage back without a type', { kind: 'reflect', on: 'hit', amount: 3 }],
+    ['damage back of a share it does not know', { kind: 'reflect', on: 'hit', amount: 'double', type: 'fire' }],
     ['a cost of nothing', { kind: 'zeroHpStay', cost: {} }],
     ['a save not from no type', { kind: 'zeroHpSave', ability: 'cha', dc: 5, notFrom: [] }],
     ['a stat no effect can change', { kind: 'bonus', target: 'luck', amount: 1 }],

@@ -833,6 +833,149 @@ describe('a player\'s results applied at once', () => {
   });
 });
 
+/** Damage a creature deals back by itself (model.ts `reflect`), once the blow has landed: Brannoc, with 300 hit points, is hit by the orc beside it, with 15. */
+describe('damage dealt back', () => {
+  const SCORN = { kind: 'reflect', on: 'hit', able: true, amount: { ability: 'cha' }, min: 1, type: 'psychic' };
+  const SPIKES = { kind: 'reflect', on: 'hit', melee: true, feet: 5, able: true, amount: 3, type: 'piercing' };
+  const MIRROR = { kind: 'reflect', on: 'damage', types: ['psychic'], amount: 'same', type: 'psychic' };
+  const HALF = { kind: 'reflect', on: 'hit', amount: 'half', type: 'radiant' };
+  const keeps = (modifiers: object[], over: object = {}) => sheet(rogueId, { ...rogue(), classes: [{ name: 'Fighter', level: 5 }], featuresAndTraits: [{ name: 'Bitter Ward', effects: [{ name: 'Bitter Ward', source: { kind: 'feature', name: 'Bitter Ward' }, modifiers }] }], ...over });
+  const parts = (...of: Array<[number, string]>) => ({ expression: of.map(([n]) => `1d1+${n - 1}`).join('+'), parts: of.map(([n, type]) => ({ expression: `1d1+${n - 1}`, type })) });
+  const blow = (over: Record<string, unknown> = {}, who: Who = 'gm') => ask(who, 'combat.request', {
+    kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'bob', roll: { expression: '1d1+29' }, damage: parts([9, 'slashing']), weapon: { name: 'Greataxe' }, weaponAttack: { range: 5 }, ...over,
+  });
+  const orcHp = async () => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'orc')!.hp!.current;
+  const bobHp = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: rogueId } })).data as { hp: { current: number } }).hp.current;
+  const said = (who: Who) => heard[who].filter(([e]) => e === 'effect.hook').map(([, p]) => (p as { text: string }).text);
+  const orcIs = (over: object) => put(tokens().map((t) => (t.id === 'orc' ? { ...t, ...over } : t)));
+
+  it('hits the attacker once for each hit, at least its least, and tells the holder without a name', async () => {
+    await keeps([SCORN]);
+    const { eventId } = await blow();
+    expect(last('gm', eventId!)).toMatchObject({ stage: 'applied', targets: [{ damage: { amount: 9, applied: true } }] });
+    expect([await orcHp(), await bobHp()]).toEqual([14, 291]);
+    await blow({ roll: { expression: '1d1+1' } });
+    expect(await orcHp()).toBe(14);
+    await until(() => said('bob').length > 0, 'the line');
+    expect(said('bob')).toEqual(['Bitter Ward: the attacker takes 1 psychic damage']);
+    expect(said('alice')).toEqual([]);
+  });
+
+  it('lands with the DM\'s Apply, once, and is said alone where effects wait for the DM', async () => {
+    await automation({ effects: 'suggest' });
+    await keeps([SPIKES]);
+    const { eventId } = await blow();
+    expect(said('gm')).toEqual([]);
+    await automation({ effects: 'auto' });
+    expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+    expect(await orcHp()).toBe(12);
+    expect((await ask('gm', 'combat.apply', { eventId })).ok).toBe(false);
+    expect(await orcHp()).toBe(12);
+    for (const effects of ['suggest', 'manual']) {
+      await automation({ effects });
+      heard.bob = [];
+      expect(await ask('gm', 'combat.apply', { eventId: (await blow()).eventId })).toMatchObject({ ok: true });
+      expect(await orcHp()).toBe(12);
+      await until(() => said('bob').length > 0, 'the line');
+      expect(said('bob')).toEqual(['Bitter Ward: the attacker takes 3 piercing damage (apply it by hand)']);
+    }
+  });
+
+  it.each(['wait', 'apply'])('answers a player\'s hit with "Player results" on %s, and never the damage back', async (playerResults) => {
+    await automation({ effects: 'auto', playerResults });
+    await keeps([MIRROR, SCORN]);
+    // Aldra mirrors psychic damage too: what comes back to her sets off nothing.
+    await sheet(wizardId, { ...wizard(), featuresAndTraits: [{ name: 'Bitter Ward', effects: [{ name: 'Bitter Ward', source: { kind: 'feature', name: 'Bitter Ward' }, modifiers: [MIRROR] }] }] });
+    const { eventId } = await blow({ actorTokenId: 'pc', damage: parts([6, 'psychic'], [3, 'slashing']) }, 'alice');
+    if (playerResults === 'wait') {
+      expect(await bobHp()).toBe(300);
+      expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+    }
+    expect(last('gm', eventId!)?.stage).toBe('applied');
+    expect(await bobHp()).toBe(291);
+    // 6 mirrored and 1 for the hit.
+    expect(((await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data as { hp: { current: number } }).hp.current).toBe(293);
+  });
+
+  it('counts the damage as it was taken: its type, its half, a resistance on either side', async () => {
+    await keeps([MIRROR, { kind: 'resist', damage: ['psychic'], level: 'resistance' }]);
+    await blow({ damage: parts([8, 'psychic'], [5, 'slashing']) });
+    expect([await orcHp(), await bobHp()]).toEqual([11, 291]);
+    await blow();
+    expect(await orcHp()).toBe(11);
+    await keeps([HALF]);
+    await blow();
+    expect(await orcHp()).toBe(7);
+    await orcIs({ statBlock: { ...block, damageResistances: 'radiant' } });
+    await blow();
+    expect(await orcHp()).toBe(13);
+  });
+
+  it.each([['rolled by the app', {}, { choice: 'roll' }], ['typed from real dice', { dice: 'table' }, { choice: 'typed', total: 3 }]])('answers the damage of a failed save, %s, with what mirrors damage, and nothing that asks for a hit', async (_, more, answer) => {
+    await automation({ effects: 'auto', ...more });
+    await keeps([MIRROR, SCORN]);
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds: ['bob'], ability: 'wis', dc: 35, damage: parts([4, 'psychic']) });
+    expect(await ask('bob', 'combat.save', { eventId, tokenId: 'bob', ...answer })).toEqual({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    expect([await orcHp(), await bobHp()]).toEqual([11, 296]);
+  });
+
+  it('waits for the answer to the hit: half of what a halved blow leaves', async () => {
+    await keeps([HALF], { classes: [{ name: 'Rogue', level: 5 }] });
+    const { eventId } = await blow();
+    expect([last('gm', eventId!)?.stage, await orcHp()]).toEqual(['awaitingReaction', 15]);
+    await until(() => heard.bob.some(([e]) => e === 'reaction.offer'), 'the card');
+    expect(await ask('bob', 'reaction.resolve', { id: (heard.bob.find(([e]) => e === 'reaction.offer')![1] as { id: string }).id, choice: 'use' })).toMatchObject({ ok: true });
+    expect([await orcHp(), await bobHp()]).toEqual([13, 296]);
+  });
+
+  it('asks for a melee attack, for the distance, and for a holder that can act; one the blow fells was struck first', async () => {
+    await keeps([SPIKES]);
+    await blow({ weaponAttack: { range: 80 }, weapon: { name: 'Longbow' } });
+    expect(await orcHp()).toBe(15);
+    await orcIs({ position: { x: 5, y: 1 } });
+    await blow({ weaponAttack: { range: 10 }, weapon: { name: 'Glaive' } });
+    expect(await orcHp()).toBe(15);
+    await put(tokens());
+    await keeps([SPIKES], { conditions: ['Stunned'] });
+    await blow();
+    expect(await orcHp()).toBe(15);
+    await keeps([SPIKES], { hp: { maximum: 300, current: 5, temporary: 0 } });
+    await blow();
+    expect([await orcHp(), await bobHp()]).toEqual([12, 0]);
+  });
+
+  it('comes from an effect on a creature without a sheet, told to the DM alone', async () => {
+    expect(await ask('gm', 'effect.apply', { targets: [{ tokenId: 'orc' }], effect: { name: 'Thorn Coat', source: { kind: 'item', name: 'Thorn Coat' }, modifiers: [SPIKES] } })).toMatchObject({ ok: true });
+    const { eventId } = await hit({ actorTokenId: 'bob', damage: parts([4, 'slashing']), weapon: { name: 'Dagger' }, weaponAttack: { range: 5 } });
+    expect(last('gm', eventId!)?.stage).toBe('applied');
+    expect([await orcHp(), await bobHp()]).toEqual([11, 297]);
+    await until(() => said('gm').length > 0, 'the line');
+    expect(said('gm')).toEqual(['Thorn Coat: Brannoc takes 3 piercing damage back from Orc.']);
+    expect(said('bob')).toEqual([]);
+  });
+
+  it('of an effect the DM keeps hidden lands, and only the DM is told', async () => {
+    expect(await ask('gm', 'effect.apply', { targets: [{ characterId: rogueId }], effect: { name: 'Thorn Coat', source: { kind: 'item', name: 'Thorn Coat' }, modifiers: [SPIKES] }, hidden: true })).toMatchObject({ ok: true });
+    await keeps([]);
+    await blow();
+    expect(await orcHp()).toBe(12);
+    await until(() => said('gm').length > 0, 'the line');
+    await quiet();
+    expect(said('gm')).toEqual(['Thorn Coat: Orc takes 3 piercing damage back from Brannoc.']);
+    expect(JSON.stringify(heard.bob)).not.toContain('Thorn Coat');
+  });
+
+  it('of a secret attack is the DM\'s to know and to apply', async () => {
+    await keeps([SCORN]);
+    await blow({ secret: true });
+    expect([await orcHp(), await bobHp()]).toEqual([15, 291]);
+    await until(() => said('gm').length > 0, 'the line');
+    await quiet();
+    expect(said('bob')).toEqual([]);
+  });
+});
+
 /** A cast with neither an attack nor a save: `heal`, `effect` and `cast`, each asked by Aldra's token. */
 describe('healing, an effect and a cast only told', () => {
   const plain = (who: Who, kind: 'heal' | 'effect' | 'cast', over: Record<string, unknown> = {}) => ask(who, 'combat.request', { kind, mapId, actorTokenId: 'pc', ...over });

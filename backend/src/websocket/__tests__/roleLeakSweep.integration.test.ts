@@ -9144,7 +9144,7 @@ describe('an attack out of hiding, a silence kept from the players, and an area 
  * Warden 1 hit point, then another that a feature's own effects stop, after a save of theirs that fails.
  */
 describe('a creature magic cannot put to sleep, a Small one with a heavy weapon, and one that endures a blow', () => {
-  const RULE_FORMS: Forms = { sleep: /magical sleep|immune/i, fey: /fey ancestry/i, heavy: /heavy weapon|small/i, relentless: /relentless|instead of 0/i, own: /barrow will|grave ward/i };
+  const RULE_FORMS: Forms = { sleep: /magical sleep|immune/i, fey: /fey ancestry/i, heavy: /heavy weapon|small/i, relentless: /relentless|instead of 0/i, own: /barrow will|grave ward|thorn husk/i };
   const acted = {} as Record<Who, Array<[string, unknown]>>;
   const made6 = { sleep: '', swing: '', blow: '', again: '' };
   const keeps = (name: string, modifier: object) => ({ name, uses: { max: 1, used: 0, recharge: 'long' }, effects: [{ name, source: { kind: 'feature', name }, modifiers: [modifier] }] });
@@ -9155,7 +9155,8 @@ describe('a creature magic cannot put to sleep, a Small one with a heavy weapon,
     npcBefore = (await prisma.character.findUniqueOrThrow({ where: { id: npcId } })).data as object;
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
     await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...npcBefore, race: 'Elf', hp: { maximum: 40, current: 10, temporary: 0 }, featuresAndTraits: ['Fey Ancestry', { name: 'Relentless Endurance', uses: { max: 1, used: 0, recharge: 'long' } },
-      keeps('Barrow Will', { kind: 'zeroHpSave', ability: 'cha', dc: 30, dcDamage: true, spends: true }), keeps('Grave Ward', { kind: 'zeroHpStay' })] }) } });
+      keeps('Barrow Will', { kind: 'zeroHpSave', ability: 'cha', dc: 30, dcDamage: true, spends: true }), keeps('Grave Ward', { kind: 'zeroHpStay' }),
+      keeps('Thorn Husk', { kind: 'reflect', on: 'hit', amount: 3, type: 'necrotic' })] }) } });
     const orc = { controlledBy: ids.alice, statBlock: { ...block, creatureType: 'Small humanoid', traits: [{ name: 'Fey Ancestry', description: PROSE }] } };
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, ...orc } : t))), lightingEnabled: false, wallSegments: toJson([]) } });
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest' } } });
@@ -9170,7 +9171,7 @@ describe('a creature magic cannot put to sleep, a Small one with a heavy weapon,
     await until(() => last('gm', made6.blow)?.stage === 'applied', 'the applied blow');
     made6.again = await event({ kind: 'attack', actorTokenId: 'orc', targetTokenId: 'warden', roll: { expression: '1d1+200' }, damage: { expression: '1d1+19' } });
     await until(() => last('gm', made6.again)?.stage === 'applied', 'the second blow');
-    await until(() => of('gm', 'effect.hook').length >= 5, 'the notices');
+    await until(() => of('gm', 'effect.hook').length >= 7, 'the notices');
     await barrier();
     for (const who of WHO) acted[who] = [...heard[who]];
   });
@@ -9185,6 +9186,7 @@ describe('a creature magic cannot put to sleep, a Small one with a heavy weapon,
       'Sleep: Orc: Immune to magical sleep (Fey Ancestry): the condition was not set',
       'Relentless Endurance: 1 hit point instead of 0, used until a long rest',
       'Grave Ward: 1 hit point instead of 0, used until a long rest',
+      'Thorn Husk: the attacker takes 3 necrotic damage',
     ]));
     expect(last('gm', made6.sleep)!.targets[0].consequences).toBeUndefined();
     expect(last('gm', made6.swing)).toMatchObject({ roll: { mode: 'disadvantage' }, targets: [{ byTraits: ['Heavy weapon for a Small creature'] }] });
