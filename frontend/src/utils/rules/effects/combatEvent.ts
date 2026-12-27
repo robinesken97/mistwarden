@@ -456,6 +456,8 @@ export interface CombatEvent {
   missed?: CombatHit;
   /** Server only: a reaction made a hit with rolled damage a miss, and that damage would have knocked the target out rather than killed it. */
   missedDown?: true;
+  /** Server only: a reaction made the hit a miss whatever the Armor Class, so no number added later lifts it. */
+  denied?: true;
   /** Server only, there exactly while the damage is not rolled yet: during `awaitsDamage`, and in the reaction window before it. */
   hit?: CombatHit;
   /** GM only: what was added to the damage after the hit. */

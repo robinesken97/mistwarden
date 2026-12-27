@@ -3770,6 +3770,7 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
     add(target, { ...(!missed && { failed: true as const }), ...(roll && { rollId: roll.id }) });
     if (missed) {
       delete target.critical;
+      event.denied = true;
       hitToMiss(event, target);
     }
   } else if (hook.do === 'ac' && target) {
@@ -4052,6 +4053,7 @@ export async function turnToHit(io: Server, member: CombatMember, event: CombatE
   target.outcome = 'hit';
   delete event.missed;
   delete event.missedDown;
+  delete event.denied;
   if (member.role !== 'GM') event.byPlayer = true;
   if (missed) {
     event.hit = missed;
@@ -4089,7 +4091,7 @@ export function ofThisTurn(campaignId: string, event: CombatEvent): boolean {
   return !now.active || (event.missed ? event.missed.turnId === now.turnId : event.round === now.round && (!event.turn || event.turn.tokenId === now.currentTokenId));
 }
 
-/** What is added to an attack after its roll, under oneAtATime(event.id): on its card, and a miss it lifts to the Armor Class hits, but never a natural 1. */
+/** What is added to an attack after its roll, under oneAtATime(event.id): on its card, and a miss it lifts to the Armor Class hits, but never a natural 1 or one a reaction made a miss whatever the Armor Class. */
 export async function countOnAttack(io: Server, member: CombatMember, event: CombatEvent, die: CombatRollDice): Promise<void> {
   if (!event.roll) return;
   const { campaignId } = member;
@@ -4097,7 +4099,7 @@ export async function countOnAttack(io: Server, member: CombatMember, event: Com
   event.roll.total += die.total;
   // Past the validator's limit the event would no longer read: the die counts, unlisted.
   event.roll.dice = [...(event.roll.dice ?? []), die].slice(0, EFFECT_DICE_MAX);
-  if (target?.outcome === 'miss' && event.roll.face !== 1 && typeof target.ac === 'number' && event.roll.total >= target.ac) return turnToHit(io, member, event);
+  if (target?.outcome === 'miss' && !event.denied && event.roll.face !== 1 && typeof target.ac === 'number' && event.roll.total >= target.ac) return turnToHit(io, member, event);
   await storeEvent(campaignId, event);
   await sendCombatEvent(io, campaignId, event);
 }
