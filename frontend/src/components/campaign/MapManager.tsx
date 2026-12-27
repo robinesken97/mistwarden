@@ -742,7 +742,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
             </div>
           )}
 
-          <LibraryScroll className={LIST_SCROLL} head={(
+          <LibraryScroll className={LIST_SCROLL} of={tab} head={(
             <ListSearch
               label={`Search ${tab}`}
               value={search}
