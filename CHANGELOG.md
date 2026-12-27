@@ -6,6 +6,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- The map's rail folds away: its top cell hides the tools and shows them again, for the DM and players, and the choice is kept on the device. A tool that is on and an open card keep their cell. Folding is animated, and the rail’s cards and popovers slide in and out (at once with reduced motion).
+- The zoom in percent is gone from the map's rail; on a phone and a tablet **Fit map** has its own symbol.
+- On a screen 1,024 pixels wide or more the square under the pointer stands under the tabs on the left, also while a panel is open.
+- The **Grid** popover is wider, and its heading **For everyone on this scene** stands on one line.
 - **Laser pointer** has its own button on the map's rail, under **Draw**: one press and it is on, without a card. It is no longer among the tools of **Draw**.
 - The map's rail is ordered by use: the tools on top, the DM's below them, **Grid** and the zoom last; in two columns the tools stand inside. The laser pointer's symbol is a comet.
 - **Spirit layer** switch in the campaign's **Rules** settings, off by default. The spirit layer has no button on the rail any more: its controls are a **Spirit** tab of the DM tools, there while the switch is on, while players see the layer or while the map has a spirit layer picture or a token on it. The menus and texts call it the spirit layer everywhere.

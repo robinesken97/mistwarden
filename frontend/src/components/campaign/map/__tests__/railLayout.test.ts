@@ -5,7 +5,7 @@
 import { it, expect } from 'vitest';
 import { railColumnHeight, railFits, railRoom, railTwoColumns, railWidth } from '../railLayout';
 
-// The GM's rail: view 5 (zoom out, zoom %, zoom in, fit, grid), tools 5, GM tools 1.
+// Group sizes, as the sums take them.
 const DM = [5, 5, 1];
 const PLAYER = [5, 4, 0];
 
@@ -40,7 +40,10 @@ it("leaves a phone's rail off where its taller column does not fit", () => {
 
 it('keeps the tools of a phone on its side, scrolling where they do not fit', () => {
   const columns = [6, 4];
-  const height = railColumnHeight([6], 44);
+  // A phone's cells touch.
+  const height = railColumnHeight([6], 44, 0);
+  expect(height).toBe(6 * 44 + 8);
+  expect(railColumnHeight([1, 10], 44, 0)).toBe(11 * 44 + 8);
   const sideways = { top: 60, bottom: 0 };
   expect(railRoom(sideways, true, columns, 44, height)).toBe('whole');
   // Draw's strip takes the map's foot: no sheet covers it, so the rail stays.

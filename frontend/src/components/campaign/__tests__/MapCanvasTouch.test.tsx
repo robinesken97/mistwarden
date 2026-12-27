@@ -212,7 +212,7 @@ function wallTool(mode: string) {
 }
 
 const readout = () => screen.queryByText(/^\(-?\d+, -?\d+\)$/)?.textContent ?? null;
-const zoom = () => screen.getByText(/^\d+%$/).textContent;
+const zoom = () => `${document.querySelector('[data-tour="map"]')!.getAttribute('data-zoom')}%`;
 
 /** A finger's tap: down and up at one place, then the leave a lift brings. */
 function tap(id: number, at: { clientX: number; clientY: number }) {

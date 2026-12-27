@@ -194,24 +194,24 @@ beforeEach(() => {
 });
 
 describe('the phone rail', () => {
-  it('holds the tools, Active effects, the DM tools, Grid and the zoom chip for the GM: ten cells, no zoom buttons', () => {
+  it('holds the tools, Active effects, the DM tools, Grid and Fit map for the GM: eleven cells with the fold cell, no zoom buttons', () => {
     render(<MapCanvas />);
-    expect(cells()).toEqual(['Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', 'Active effects', 'DM tools', 'Grid', 'Fit map']);
-    // The chip shows the zoom; pinching zooms.
-    expect(within(rail()).getByRole('button', { name: 'Fit map' })).toHaveTextContent('%');
+    expect(cells()).toEqual(['Hide tools', 'Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', 'Active effects', 'DM tools', 'Grid', 'Fit map']);
+    // No percent: pinching zooms.
+    expect(rail()).not.toHaveTextContent('%');
     expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();
   });
 
-  it('holds eight cells for a player who may draw', () => {
+  it('holds nine cells for a player who may draw', () => {
     h.set({ userRole: 'PLAYER' });
     render(<MapCanvas />);
-    expect(cells()).toEqual(['Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', 'Grid', 'Fit map']);
+    expect(cells()).toEqual(['Hide tools', 'Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', 'Grid', 'Fit map']);
   });
 
   it('is centred on the map shown above the dock, and gives way when the dock covers the map', () => {
     render(<MapCanvas />);
     expect(rail().parentElement).toHaveStyle({ bottom: '0px' });
-    expect(classesOf(rail().parentElement!)).toEqual(expect.arrayContaining(['absolute', 'top-0', 'items-center']));
+    expect(classesOf(rail().parentElement!)).toEqual(expect.arrayContaining(['absolute', 'top-0', 'items-end']));
     // jsdom lays nothing out, so any dock covers the whole of its map.
     act(() => { useTableChrome.setState({ mapCover: { ...NO_COVER, bottom: 338 }, sheetUp: true }); });
     expect(screen.queryByRole('navigation', { name: 'Map tools' })).toBeNull();
@@ -317,7 +317,7 @@ describe('the Draw strip', () => {
   it('opens across the map’s foot, last in the dock, and not in the DM’s tool stack', () => {
     render(<MapCanvas />);
     fireEvent.click(within(rail()).getByRole('button', { name: 'Draw' }));
-    expect(dock().firstElementChild!.lastElementChild!.lastElementChild).toBe(drawingTools());
+    expect(dock().firstElementChild!.lastElementChild!.lastElementChild).toContainElement(drawingTools());
     expect(screen.queryByRole('region', { name: 'DM tools' })).toBeNull();
   });
 });

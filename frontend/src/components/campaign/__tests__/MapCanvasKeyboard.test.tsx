@@ -1066,7 +1066,7 @@ describe('with part of the map covered', () => {
     const menu = menuRow('Rotate').closest<HTMLElement>('.fixed')!;
     return [parseFloat(menu.style.left), parseFloat(menu.style.top)];
   };
-  const zoomShown = () => screen.getByRole('button', { name: /^Zoom \d+%/ }).textContent;
+  const zoomShown = () => `${document.querySelector('[data-tour="map"]')!.getAttribute('data-zoom')}%`;
   const railColumns = () => screen.getByRole('navigation', { name: 'Map tools' }).getAttribute('data-rail-columns');
 
   it.each([

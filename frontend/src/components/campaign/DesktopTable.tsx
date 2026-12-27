@@ -525,6 +525,9 @@ export default function DesktopTable({
       // A phone on its side has its tabs in the top bar, so only its panel lies on the left.
       const rail = layout === 'wide' ? tabList.current : null;
       const edge = docked ? lying ?? tabList.current : (sideShown ? sideCard.current : rail);
+      const corner = rail ? { left: rail.offsetLeft, width: rail.offsetWidth, room: room.clientHeight - rail.offsetTop - rail.offsetHeight } : null;
+      const corner0 = useTableChrome.getState().tabCorner;
+      if (corner0?.left !== corner?.left || corner0?.width !== corner?.width || corner0?.room !== corner?.room) useTableChrome.setState({ tabCorner: corner });
       if (edge && docked) next.bottom = room.clientHeight - edge.offsetTop;
       else if (edge) next.left = edge.offsetLeft + edge.offsetWidth;
       // The same object while the cover stays as it is, so a resize that changes nothing draws nothing.
@@ -547,7 +550,7 @@ export default function DesktopTable({
     for (const el of [room, titleBar.current, tabList.current, sideCard.current, dockPanel.current, targetCard.current, ...(titleBar.current?.children ?? [])]) if (el) observer?.observe(el);
     return () => observer?.disconnect();
   }, [layout, docked, dock.open, dock.size, dragHeight, keyboard, sideShown, banner, peek, notices, mapRail, targetsOnMap]);
-  useLayoutEffect(() => () => { useTableChrome.setState({ mapCover: NO_COVER, headerRoom: null, sheetHead: null }); }, []);
+  useLayoutEffect(() => () => { useTableChrome.setState({ mapCover: NO_COVER, headerRoom: null, sheetHead: null, tabCorner: null }); }, []);
   const coverLeft = useTableChrome((st) => st.mapCover.left);
   const dockStyle = (dragged = dockDrag, size = dock.size): React.CSSProperties => {
     if (dragged !== null) return { bottom: dockFoot, height: dragged };
