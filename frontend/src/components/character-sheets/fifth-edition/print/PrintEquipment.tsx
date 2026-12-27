@@ -314,7 +314,8 @@ const LONG_TEXT = 600;
 
 /** One item's rows: a single one, or with a long text its first paragraphs beside the values and the others under them, no hairline between. */
 function itemRows(entry: Entry, weighs: boolean, attacks: Attacks, uses: boolean): ReactNode[] {
-  const pieces = (entry.text?.length ?? 0) > LONG_TEXT ? chunks(entry.text!, LONG_TEXT) : [];
+  const text = textOf(entry) ?? '';
+  const pieces = text.length > LONG_TEXT ? chunks(text, LONG_TEXT) : [];
   if (pieces.length < 2) return [itemBlock(entry, weighs, attacks, uses)];
   // A note stands with the values: the rows that go on hold the text alone.
   return [
@@ -597,7 +598,7 @@ export function equipmentSection(
       // Weapons and Armor has five rows at least, two of them empty.
       const empty = at === 0 ? Math.max(2, 5 - own.length) : 2;
       const uses = title === 'Potions and Scrolls';
-      group(title, own.flatMap((entry) => itemRows(entry, weighs, attacks, uses)), blanks(empty, blankRow(weighs, uses)), { cols: tableHead(weighs, uses), foot: uses ? null : legend, long: (own[0]?.text?.length ?? 0) > LONG_TEXT });
+      group(title, own.flatMap((entry) => itemRows(entry, weighs, attacks, uses)), blanks(empty, blankRow(weighs, uses)), { cols: tableHead(weighs, uses), foot: uses ? null : legend, long: !!own[0] && (textOf(own[0])?.length ?? 0) > LONG_TEXT });
     }
   });
   if (write) {

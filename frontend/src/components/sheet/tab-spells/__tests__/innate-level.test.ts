@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { SpellSummary } from '@/types/spells';
+import { removeSpell } from '@/utils/sheetSpells';
 import { levelGroups, levelOf, linkRows, spellsRows } from '../model';
 
 const sheet = (spell: string, extra: object = {}) => ({
@@ -72,4 +73,10 @@ it('links a cantrip kept as a bare name to the library by its name', () => {
   const rows = spellsRows(sheet, library);
   expect(rows.find((row) => row.spell.name === 'Fire Bolt')).toMatchObject({ linked: { id: 'bolt' }, spell: { level: 0, librarySpellId: 'bolt' } });
   expect(rows.find((row) => row.spell.name === 'Homemade')!.linked).toBeNull();
+});
+
+it('removes a cantrip kept as a bare name though the library knows it', () => {
+  const sheet = { spellcasting: { cantrips: ['Fire Bolt', 'Light'], spells: [] } } as unknown as FifthEditionCharacterData;
+  expect(removeSpell(sheet, -1, 'Fire Bolt', 'bolt').spellcasting!.cantrips).toEqual(['Light']);
+  expect(() => removeSpell(sheet, -1, 'Shield', 'x')).toThrow();
 });

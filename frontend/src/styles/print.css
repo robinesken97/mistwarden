@@ -230,6 +230,23 @@
   color: var(--pp-head);
   fill: currentColor;
 }
+/* The page's number (PageNumber): the die has its middle on the other symbols' and between the frame's two lines, the bare figure in the page's foot. */
+.pp-folio {
+  position: absolute;
+  inset: auto 0 2mm;
+  text-align: center;
+  font-size: 8.5pt;
+  color: var(--pp-muted);
+}
+.pp-folio[data-die] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 15 px up: the middle of the foot's lines (PrintArt). */
+  height: 30px;
+  bottom: 0;
+}
+.pp-folio[data-die] > span { color: var(--pp-head); }
 .pp-art .pp-moon { fill: #f8f1e2; }
 .pp-art .pp-moon-core { fill: #f7e7c6; }
 .pp-art .pp-far { fill: #f3f0fb; }

@@ -2,20 +2,22 @@
 /**
  * The printed sheet's artwork as inline SVG behind the page (a browser prints
  * no CSS backgrounds): a double-lined frame, the lantern on its top line, five
- * symbols on its foot line, and the night scene (first page) or pale hills
+ * symbols on its foot line, the middle one the page's number, and the night scene (first page) or pale hills
  * (later pages) inside it. Colours: styles/print.css (.pp-art).
  */
 
 import { useId } from 'react';
 import { LANTERN_BODY, LANTERN_FLAME } from '@/components/common/MistwardenArt';
 import { PAPERS, type PaperSize } from '@/utils/printSpells';
+import RolledDie from '@/components/ui/RolledDie';
 import { placedDrawing } from './PrintSymbol';
 
 /** The outer frame line: from the sides, from the top (the lantern stands over it) and from the foot (the symbols stand on it). */
 const X1 = 4, Y1 = 18;
 /** Half the gap the lantern and the foot's symbols leave in the line. */
 const TOP_GAP = 34, FOOT_GAP = 94;
-const FOOT = ['class-swords', 'choice-spell-book', 'd20-20', 'item-scroll', 'item-potion'];
+/** The middle one is the page's number (PageNumber). */
+const FOOT = ['class-swords', 'choice-spell-book', null, 'item-scroll', 'item-potion'];
 
 // The hills and the watchtower of styles/night-scene.css, in percent of their box.
 const FAR = '0 62,9 48,17 55,27 30,34 44,44 36,55 58,66 40,74 52,86 28,100 50,100 100,0 100';
@@ -28,7 +30,8 @@ const points = (shape: string, x: number, y: number, w: number, h: number) =>
 function box(paper: PaperSize) {
   const px = (mm: number) => Math.round((mm * 96) / 25.4);
   const W = px(PAPERS[paper].width), H = px(PAPERS[paper].height);
-  return { W, H, X2: W - 4, Y2: H - 8, MID: W / 2 };
+  // The foot's lines leave room under them for half the die (PageNumber), which has its middle between them.
+  return { W, H, X2: W - 4, Y2: H - 12, MID: W / 2 };
 }
 
 /** The scenery gives way to text: with less than 25 mm (95 px) free under the last block there is no tower and no mist, and the hills lie low. */
@@ -37,8 +40,8 @@ function Scene({ first, W, Y2, free = Infinity }: { first: boolean; W: number; Y
   const k = first ? 0.82 : 0.4;
   const full = first && free < 95;
   const hills = full ? 0.4 : k;
-  // The tower's top is 250 k above the foot line; the blocks end 20 px above that line.
-  const tall = full ? 0 : Math.min(k, (free + 12) / 250);
+  // The tower's top is 250 k above the foot line; the blocks end 16 px above that line.
+  const tall = full ? 0 : Math.min(k, (free + 8) / 250);
   return (
     <>
       {first && (
@@ -66,8 +69,9 @@ function Scene({ first, W, Y2, free = Infinity }: { first: boolean; W: number; Y
   );
 }
 
-/** `first`: the whole night scene; else only the pale hills, so that long texts stay easy to read. */
-export function PrintArt({ first, paper, free }: { first: boolean; paper: PaperSize; free?: number }) {
+/** Page 1 has the whole night scene, the others only the pale hills, so that long texts stay easy to read. */
+export function PrintArt({ page, paper, free }: { page: number; paper: PaperSize; free?: number }) {
+  const first = page === 1;
   const clip = useId();
   const { W, H, X2, Y2, MID } = box(paper);
   // The corners' inner line, inside which the scene and the hills are cut.
@@ -88,7 +92,12 @@ export function PrintArt({ first, paper, free }: { first: boolean; paper: PaperS
         <path d={LANTERN_BODY} />
         <path className="pp-flame" d={LANTERN_FLAME} />
       </g>
-      <g className="pp-symbols" dangerouslySetInnerHTML={{ __html: FOOT.map((name, i) => placedDrawing(name, MID - 78 + i * 34, Y2 - 13, 20)).join('') }} />
+      <g className="pp-symbols" dangerouslySetInnerHTML={{ __html: FOOT.map((name, i) => (name ? placedDrawing(name, MID - 78 + i * 34, Y2 - 13, 20) : '')).join('') }} />
     </svg>
   );
 }
+
+/** A page's number in its foot: among the artwork's symbols the log's d20 that fell on it, else the figure alone. */
+export const PageNumber = ({ page, art }: { page: number; art: boolean }) => (
+  <span className="pp-folio" data-die={art || undefined} aria-hidden="true">{art ? <RolledDie faces={20} value={page} size={30} /> : page}</span>
+);
