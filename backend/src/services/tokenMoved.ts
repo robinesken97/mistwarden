@@ -9,6 +9,7 @@ export type TokenMovedEvent = {
   to: { x: number; y: number };
   /** The feet above the ground it started from, where the move changed its height; `from` and `to` are the same square where it only rose or sank. */
   fromElevation?: number;
+  /** The squares it went over, without the start: a push's or a drag's, and an acting creature's own move whose feet are counted on a square map (services/movement.ts reserveMove). */
   path?: Array<{ x: number; y: number }>;
   byUserId?: string;
   /** The mover judged this move's crossing of the fog itself, on the map as it was before the write (services/fogChange.ts afterFogEdited). */

@@ -38,6 +38,8 @@ export interface MoveRules {
    * terrain costs (moveMultiplier). The caller decides it (moveIsSlowed).
    */
   slowed?: boolean;
+  /** Squares the move may not pass, by cellKey: the spaces of foes near the mover's own size (moveSpaces.ts). */
+  blocked?: ReadonlySet<string>;
 }
 
 /** The kind of a move, by the speed it uses (TurnEconomy.moving; SRD 5.1, Using Different Speeds). No value: not chosen, which is not the same as walking. */
@@ -93,20 +95,22 @@ export function straightPath(from: Cell, to: Cell): Cell[] {
   return path;
 }
 
-/** Whether any square of a token's footprint at `cell` is difficult terrain, and the dearest foot of ground under it (1 where none costs more). */
-function groundUnder(cell: Cell, rules: MoveRules): { difficult: boolean; ground: number } {
+/** Whether any square of a token's footprint at `cell` is difficult terrain or blocked, and the dearest foot of ground under it (1 where none costs more). */
+function groundUnder(cell: Cell, rules: MoveRules): { difficult: boolean; blocked: boolean; ground: number } {
   const width = Math.max(1, Math.ceil(rules.size?.width ?? 1));
   const height = Math.max(1, Math.ceil(rules.size?.height ?? 1));
   let difficult = false;
+  let blocked = false;
   let ground = 1;
   for (let dx = 0; dx < width; dx++) {
     for (let dy = 0; dy < height; dy++) {
       const key = cellKey({ x: cell.x + dx, y: cell.y + dy });
       if (rules.difficult.has(key)) difficult = true;
+      if (rules.blocked?.has(key)) blocked = true;
       ground = Math.max(ground, rules.costly?.get(key) ?? 1);
     }
   }
-  return { difficult, ground };
+  return { difficult, blocked, ground };
 }
 
 /**
@@ -136,58 +140,100 @@ export function pathCostFt(from: Cell, path: readonly Cell[], rules: MoveRules):
   return stepCosts(from, path, rules).reduce((sum, ft) => sum + ft, 0);
 }
 
-/** The most squares cheapestCostFt looks at: a stretch of some 70 by 70. */
+/** The most squares cheapestWay looks at: a stretch of some 70 by 70. */
 const WAY_CELLS_MAX = 5000;
 
+/** The way of a move: its squares as straightPath gives them, and what they cost (stepCosts). */
+export interface Way { path: Cell[]; costFt: number }
+
 /**
- * The feet the cheapest way from `from` to `to` costs, square by square with the costs of stepCosts, going round what is
- * dear, or `atMostFt` where none is cheaper. It looks at the squares a way of the straight line's length can touch, on a
- * map of `width` by `height` squares, not at walls: the caller knows none here. A stretch of more than WAY_CELLS_MAX
- * squares is not searched.
+ * The cheapest way from `from` to `to`, square by square with the costs of stepCosts, round what is dear and what is
+ * `blocked`; of equal ones that with the fewest squares off the straight line, so an open field gives straightPath. Null
+ * where every way within `atMostFt` is blocked. Where the straight line is open its cost is the limit instead, so the way
+ * is never null and may cost more than `atMostFt`: the caller compares. On a map of `width` by `height` squares, not
+ * looking at walls: the caller knows none here.
+ * shortcut: beyond WAY_CELLS_MAX squares the search is cut to a narrower stretch, and past that the straight line stands in unless it is blocked; search from both ends once moves get that long.
  */
-export function cheapestCostFt(from: Cell, to: Cell, rules: MoveRules, map: { width: number; height: number }, atMostFt: number): number {
+export function cheapestWay(from: Cell, to: Cell, rules: MoveRules, map: { width: number; height: number }, atMostFt: number): Way | null {
   const a = { x: Math.round(from.x), y: Math.round(from.y) };
   const b = { x: Math.round(to.x), y: Math.round(to.y) };
-  const aside = Math.ceil(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) / 2);
-  const left = Math.max(Math.min(a.x, b.x) - aside, 0);
-  const right = Math.min(Math.max(a.x, b.x) + aside, map.width - Math.max(1, Math.ceil(rules.size?.width ?? 1)));
-  const low = Math.max(Math.min(a.y, b.y) - aside, 0);
-  const high = Math.min(Math.max(a.y, b.y) + aside, map.height - Math.max(1, Math.ceil(rules.size?.height ?? 1)));
-  if ((right - left + 1) * (high - low + 1) > WAY_CELLS_MAX) return atMostFt;
+  const line = straightPath(a, b);
+  const straight = { path: line, costFt: pathCostFt(a, line, rules) };
+  const open = !rules.blocked?.size || !line.some((cell) => groundUnder(cell, rules).blocked);
+  if (open && straight.costFt <= pathCostFt(a, line, { ...rules, difficult: new Set(), costly: undefined })) return straight;
+  const otherwise = open ? straight : null;
+  const most = open ? Math.ceil(straight.costFt / rules.feetPerSquare) : Math.floor(atMostFt / rules.feetPerSquare);
+
+  // The stretch such a way can touch: what it goes aside it has to come back.
+  const [w, h] = [Math.abs(b.x - a.x), Math.abs(b.y - a.y)];
+  const edge = { x: map.width - Math.max(1, Math.ceil(rules.size?.width ?? 1)), y: map.height - Math.max(1, Math.ceil(rules.size?.height ?? 1)) };
+  let steps = Math.min(Math.floor(most / (rules.slowed ? 2 : 1)), line.length + 2 * Math.ceil(map.width + map.height));
+  let left = 0, low = 0, wide = 0, high: number;
+  for (; ; steps = Math.max(line.length, Math.floor(steps * 0.8))) {
+    if (steps < line.length) return otherwise;
+    const [asideX, asideY] = [Math.floor((steps - w) / 2), Math.floor((steps - h) / 2)];
+    left = Math.min(a.x, b.x, Math.max(Math.min(a.x, b.x) - asideX, 0));
+    low = Math.min(a.y, b.y, Math.max(Math.min(a.y, b.y) - asideY, 0));
+    wide = Math.max(a.x, b.x, Math.min(Math.max(a.x, b.x) + asideX, edge.x)) - left + 1;
+    high = Math.max(a.y, b.y, Math.min(Math.max(a.y, b.y) + asideY, edge.y)) - low + 1;
+    if (wide * high <= WAY_CELLS_MAX) break;
+    if (steps === line.length) return otherwise;
+  }
+
   // Dijkstra, a list of squares for each cost: every step costs a whole number of squares. On the alternating rule a square
-  // is two, reached with an even or an odd number of diagonals.
-  const most = Math.ceil(atMostFt / rules.feetPerSquare);
-  const reached: Array<Array<Cell & { odd: boolean }>> = [[{ ...a, odd: false }]];
-  const done = new Set<string>();
-  const dear = new Map<string, number>();
-  const multiplier = (cell: Cell): number => {
-    const key = cellKey(cell);
-    let found = dear.get(key);
-    if (found === undefined) {
-      const under = groundUnder(cell, rules);
-      found = moveMultiplier(under.difficult, rules.slowed === true, under.ground);
-      dear.set(key, found);
+  // is two, reached with an even or an odd number of diagonals: `at * 2 + odd`.
+  const alternating = rules.diagonalRule === 'alternating';
+  const indexOf = (cell: Cell) => (cell.y - low) * wide + cell.x - left;
+  const size = wide * high;
+  const cost = new Int32Array(size * 2).fill(0x7fffffff);
+  const off = new Int32Array(size * 2);
+  const parent = new Int32Array(size * 2).fill(-1);
+  const foot = new Float64Array(size);
+  const onLine = new Uint8Array(size);
+  for (const cell of line) onLine[indexOf(cell)] = 1;
+  const footAt = (x: number, y: number, index: number): number => {
+    if (foot[index] === 0) {
+      const under = groundUnder({ x: left + x, y: low + y }, rules);
+      foot[index] = under.blocked ? Infinity : moveMultiplier(under.difficult, rules.slowed === true, under.ground);
     }
-    return found;
+    return foot[index];
   };
-  for (let spent = 0; spent < most; spent++) {
-    for (const at of reached[spent] ?? []) {
-      if (at.x === b.x && at.y === b.y) return spent * rules.feetPerSquare;
-      const key = `${cellKey(at)},${at.odd}`;
-      if (done.has(key)) continue;
-      done.add(key);
+  const start = indexOf(a) * 2;
+  const end = indexOf(b) * 2;
+  cost[start] = 0;
+  const reached: number[][] = [[start]];
+  for (let spent = 0; spent < reached.length; spent++) {
+    const there = [end, end + 1].filter((node) => cost[node] === spent).sort((p, q) => off[p] - off[q])[0];
+    if (there !== undefined) {
+      const path: Cell[] = [];
+      for (let node = there; node !== start; node = parent[node]) path.push({ x: left + ((node >> 1) % wide), y: low + Math.floor((node >> 1) / wide) });
+      path.reverse();
+      return { path, costFt: pathCostFt(a, path, rules) };
+    }
+    for (const node of reached[spent] ?? []) {
+      // Reached cheaper since it was put here.
+      if (cost[node] !== spent) continue;
+      const odd = node & 1;
+      const x = (node >> 1) % wide;
+      const y = Math.floor((node >> 1) / wide);
       for (let dx = -1; dx <= 1; dx++) {
         for (let dy = -1; dy <= 1; dy++) {
-          const next = { x: at.x + dx, y: at.y + dy };
-          if ((dx === 0 && dy === 0) || next.x < left || next.x > right || next.y < low || next.y > high) continue;
-          const diagonal = rules.diagonalRule === 'alternating' && dx !== 0 && dy !== 0;
-          const cost = Math.ceil(spent + (diagonal && at.odd ? 2 : 1) * multiplier(next));
-          if (cost < most) (reached[cost] ??= []).push({ ...next, odd: diagonal ? !at.odd : at.odd });
+          if ((dx === 0 && dy === 0) || x + dx < 0 || x + dx >= wide || y + dy < 0 || y + dy >= high) continue;
+          const at = (y + dy) * wide + x + dx;
+          const diagonal = alternating && dx !== 0 && dy !== 0;
+          const total = Math.ceil(spent + (diagonal && odd ? 2 : 1) * footAt(x + dx, y + dy, at));
+          const next = at * 2 + (diagonal ? 1 - odd : odd);
+          const aside = off[node] + 1 - onLine[at];
+          if (total > most || total > cost[next] || (total === cost[next] && aside >= off[next])) continue;
+          if (total < cost[next]) (reached[total] ??= []).push(next);
+          cost[next] = total;
+          off[next] = aside;
+          parent[next] = node;
         }
       }
     }
   }
-  return atMostFt;
+  return otherwise;
 }
 
 /** The feet of a straight line from `from` to `to`, terrain left out: how far a spell's range reaches. */

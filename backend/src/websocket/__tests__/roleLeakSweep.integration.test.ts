@@ -8654,7 +8654,7 @@ describe('a feature picked from after a hit, one of a hidden creature, its perce
     const at: Record<string, object> = { bob: { x: 5, y: 4 }, [HIDDEN_TOKEN]: { x: 4, y: 4 } };
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, ...(at[t.id] && { position: at[t.id] }) }))), lightingEnabled: false, wallSegments: toJson([]) } });
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest' } } });
-    for (const [id, data] of [[hiddenSheetId, monk(HIDDEN_SHEET_NAME)], [wizardId, monk('Aldra')], [bobPcId, { ...sheet('Brannoc'), classes: [{ name: 'Ranger', level: 8 }], level: 8, activeEffects: [{ name: 'Test Rise', source: { kind: 'feature', name: 'Test Rise' }, modifiers: [{ kind: 'knack', does: 'quickStand' }] }] }]] as const) {
+    for (const [id, data] of [[hiddenSheetId, monk(HIDDEN_SHEET_NAME)], [wizardId, monk('Aldra')], [bobPcId, { ...sheet('Brannoc'), classes: [{ name: 'Ranger', level: 8 }], level: 8, activeEffects: [{ name: 'Test Rise', source: { kind: 'feature', name: 'Test Rise' }, modifiers: [{ kind: 'knack', does: 'quickStand' }, { kind: 'knack', does: 'nimble' }] }] }]] as const) {
       kept.push([id, (await prisma.character.findUniqueOrThrow({ where: { id } })).data as object]);
       await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
     }
@@ -8709,7 +8709,7 @@ describe('a feature picked from after a hit, one of a hidden creature, its perce
     expect(text).not.toMatch(/Open Hand|Divine Intervention|"offered"|followUp|"bonusAttack"/);
     expect(combatEvents(acted[who], events7.unseen)).toEqual([]);
     expect(of(who, 'reaction.offer').length > 0).toBe(who === 'alice');
-    for (const key of ['strides', 'rises']) {
+    for (const key of ['strides', 'rises', 'nimble']) {
       const told = acted[who].flatMap(([e, p]) => (e === 'initiative.state' ? (p as Order).combatants.filter((c) => key in c.economy).map((c) => c.tokenId) : []));
       expect([...new Set(told)]).toEqual(who === 'bob' ? ['bob'] : []);
     }
@@ -9891,6 +9891,49 @@ describe('a hidden Prone on a creature that moves in a fight', () => {
   it.each(MEMBERS)('%s reads neither the condition nor what it costs, in the move or the standing up', (who) => {
     expect(seen[who]).toContain('"movementFt":5');
     expect(found(seen[who], FORMS)).toEqual([]);
+  });
+});
+
+/** Aldra moves on her turn through a hidden creature and round a foe: what stands in her way is the DM's to know (services/movement.ts reserveMove). */
+describe('the way of a move where a hidden creature stands', () => {
+  let before: { automation: Prisma.InputJsonValue; tokens: Prisma.InputJsonValue };
+  let fight: ReturnType<typeof getState>;
+  const seen = {} as Record<Who, string>;
+
+  beforeAll(async () => {
+    before = {
+      automation: (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).automation as Prisma.InputJsonValue,
+      tokens: (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Prisma.InputJsonValue,
+    };
+    fight = getState(campaignId);
+    clearState(campaignId);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { movement: 'auto' } } });
+    const orc = tokens().find((t) => t.id === 'orc')!;
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]), tokens: toJson([
+      ...tokens().filter((t) => t.id === 'pc'), { ...orc, position: { x: 3, y: 2 } }, { ...orc, id: HIDDEN_TOKEN, name: HIDDEN_NAME, visible: false, position: { x: 3, y: 1 } },
+    ]) } });
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'pc', combatants: [{ tokenId: 'pc', mapId, name: 'Aldra', imageUrl: '', initiative: 10, hp: null, type: 'player', disposition: null, characterId: wizardId }] });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    sockets.alice.emit('token.move.end', { tokenId: 'pc', mapId, x: 5, y: 1 });
+    await until(() => of('gm', 'effect.hook').length > 0, 'the DM told of the creature crossed');
+    await barrier();
+    for (const who of WHO) seen[who] = JSON.stringify(heard[who]);
+  });
+  afterAll(async () => {
+    setState(campaignId, fight);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: before.automation } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: before.tokens } });
+  });
+
+  it('tells the DM whose space it crossed', () => {
+    expect(seen.gm).toMatch(new RegExp(`crosses the space of ${HIDDEN_NAME}`));
+  });
+
+  it.each(MEMBERS)('%s reads the four squares moved, and nothing of what stood there', (who) => {
+    expect(seen[who]).toContain('"movementFt":20');
+    expect(seen[who]).not.toMatch(/crosses the space/);
+    expect(found(seen[who], HIDDEN_FORMS)).toEqual([]);
   });
 });
 

@@ -6,6 +6,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- On a square map with **Movement** on **Automatic**, a move in a fight takes the cheapest way square by square, and the ruler shows it: round difficult terrain, round foes, through friends at double cost. A foe's space is closed unless it is two sizes larger or smaller than the mover; Halfling Nimbleness passes through any larger creature. Where creatures leave no way, the move is refused and the ruler says so.
+- Opportunity attacks and spell areas follow that way: a creature that passes through a reach in one move provokes an attack from the square it leaves, and an area on its way, such as Spike Growth or Moonbeam, is counted at once instead of asking the DM.
+- A feature can say that its holder may make an opportunity attack on a creature that moves within its reach.
 - A feature's own mapping can give creatures an effect when it is used (advantage, a die, armor for a while): chosen on the map, taken with its use and action in one step, and put on by the campaign's setting for effects. Using it again takes the place of the earlier one. A feature that can also turn creatures has a **Turn** button beside **Use**.
 - A feature's own mapping can add a number to an attack once it is seen to miss, as often as its points allow, or take the disadvantage off a roll. It counts on the attack's card, where a miss that reaches the Armor Class becomes a hit with its damage. One that helps others has a **Use** button on the sheet, for the last attack of an ally in reach. Nothing is spent on an attack that hit already.
 - A feature of your own books can keep a character at 1 hit point instead of 0: for a use of its own, for another feature's points, or on a save whose DC grows with the damage and which some damage types or a critical hit rule out. It acts by itself where **Death saves** are automatic, and is only said otherwise.

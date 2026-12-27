@@ -426,8 +426,9 @@ export function noticesMover(reactor: Token, mover: Token, map: ReachMap, senses
  * Who of `reactors` sees `seen` where it stands now, by token id: noticed as an opportunity attack asks it (noticesMover,
  * light, walls and fog with it), the conditions of both sheets counted, a DM-only one too. A creature hidden from the table
  * is seen by none, and a player's creature sees only what its player is sent by name and drawn (effects.ts seenBy).
+ * `at`: the map's tokens as they stood, for a square on the way of a move.
  */
-export async function whoNotices(campaignId: string, mapId: string, reactors: readonly Token[], seen: Token): Promise<Set<string>> {
+export async function whoNotices(campaignId: string, mapId: string, reactors: readonly Token[], seen: Token, at?: Token[]): Promise<Set<string>> {
   const map = seen.visible === false || reactors.length === 0 ? null : await mapTokens(campaignId, mapId);
   if (!map) return new Set();
   const inState = async (t: Token): Promise<Token> => {
@@ -436,7 +437,7 @@ export async function whoNotices(campaignId: string, mapId: string, reactors: re
   };
   const controllers = reactors.flatMap(tokenPlayers);
   const [target, inSight, players] = await Promise.all([
-    inState(seen), whoSees(campaignId, mapId, map.tokens, reactors, seen),
+    inState(seen), whoSees(campaignId, mapId, at ?? map.tokens, reactors, seen),
     prisma.campaignMembership.findMany({ where: { campaignId, role: 'PLAYER', userId: { in: controllers } }, select: { userId: true } }),
   ]);
   const drawn = await seenBy(campaignId, players.map(({ userId }) => ({ userId, role: 'PLAYER' })));
@@ -480,18 +481,24 @@ export function canReact(token: Pick<Token, 'conditions' | 'hp'>): boolean {
   return !(token.hp && token.hp.max > 0 && token.hp.current <= 0);
 }
 
+type Spot = { x: number; y: number; elevation?: number };
+const standing = (mover: Token, at: Spot): Token => ({ ...mover, position: { x: at.x, y: at.y }, elevation: at.elevation ?? mover.elevation });
+
+/** Whether this creature could take an opportunity attack on the mover at all: a foe on the same plane, able to react, neither on the other's back. */
+const mayStrike = (r: Token, mover: Token, sides?: ReadonlyMap<string, Side>): boolean =>
+  r.id !== mover.id && opposed(sideKnown(r, sides), sideKnown(mover, sides)) && canReact(r)
+  && r.mountedOn !== mover.id && mover.mountedOn !== r.id && (r.layer ?? 'token') === (mover.layer ?? 'token');
+
 /**
- * The foes whose reach the mover left in this move: on the other side and the same plane, able
- * to react, within reach where it started (`from`) and out of it where it stopped, noticing it there. `bodies`: each
- * reactor's reach and senses (reactorBody); one not in it goes by its token's stat block. `seeing`: who has the mover in sight
- * where it started; null where the map does not say. `sides`: services/sides.ts; one left out goes by its token.
- * shortcut: only where the move starts and ends counts; a drag that passes through a reach and out again in one go offers nothing.
+ * The foes whose reach the mover left in this step of its move: able to strike it (mayStrike), within reach where the step
+ * started (`from`) and out of it where it ended, noticing it there. `bodies`: each reactor's reach and senses (reactorBody);
+ * one not in it goes by its token's stat block. `seeing`: who has the mover in sight where the step started; null where the
+ * map does not say. `sides`: services/sides.ts; one left out goes by its token.
  */
-export function reachesLeft(mover: Token, from: { x: number; y: number; elevation?: number }, reactors: readonly Token[], map: ReachMap, bodies: ReadonlyMap<string, ReactorBody> = new Map(), seeing: ReadonlySet<string> | null = null, sides?: ReadonlyMap<string, Side>): Token[] {
-  const before = { ...mover, position: { x: from.x, y: from.y }, elevation: from.elevation ?? mover.elevation };
+export function reachesLeft(mover: Token, from: Spot, reactors: readonly Token[], map: ReachMap, bodies: ReadonlyMap<string, ReactorBody> = new Map(), seeing: ReadonlySet<string> | null = null, sides?: ReadonlyMap<string, Side>): Token[] {
+  const before = standing(mover, from);
   return reactors.filter((r) => {
-    if (r.id === mover.id || !opposed(sideKnown(r, sides), sideKnown(mover, sides)) || !canReact(r)) return false;
-    if (r.mountedOn === mover.id || mover.mountedOn === r.id || (r.layer ?? 'token') !== (mover.layer ?? 'token')) return false;
+    if (!mayStrike(r, mover, sides)) return false;
     const body = bodies.get(r.id) ?? { reachFt: reachFt(r), senses: (r.statBlock as { senses?: unknown } | null | undefined)?.senses };
     return withinReach(r, before, body.reachFt, map) && !withinReach(r, mover, body.reachFt, map) && noticesMover(r, before, map, body.senses, !seeing || seeing.has(r.id));
   });
@@ -503,18 +510,18 @@ export function reachesLeft(mover: Token, from: { x: number; y: number; elevatio
 export const opportunityRules = async (campaignId: string, token: Token): Promise<OpportunityRule[]> =>
   (await attackerModifiers(campaignId, token)).flatMap(({ modifier: m }) => (m.kind === 'opportunity' ? [m.rule] : []));
 
-/** The foes that this move brought the mover into the reach of, with a melee weapon their `onEnter` asks for in use, and those weapons; each notices it where it stopped. None for one in a form, whose weapons are not in hand. */
-async function reachesEntered(event: TokenMovedEvent, mover: Token, before: Token, foes: readonly Token[], map: ReachMap, rulesOf: ReadonlyMap<string, OpportunityRule[]>, sides: ReadonlyMap<string, Side>): Promise<Array<{ foe: Token; weapons: string[] }>> {
+/** The foes that this step of the move brought the mover into the reach of, with a melee weapon their `onEnter` asks for in use, and those weapons; each notices it on the square it came to (`at`: the map's tokens then). None for one in a form, whose weapons are not in hand. */
+async function reachesEntered(event: TokenMovedEvent, mover: Token, before: Token, foes: readonly Token[], map: ReachMap, at: Token[], rulesOf: ReadonlyMap<string, OpportunityRule[]>, sides: ReadonlyMap<string, Side>): Promise<Array<{ foe: Token; weapons: string[] }>> {
   const met: Array<{ foe: Token; weapons: string[] }> = [];
   for (const foe of foes) {
     const wanted = (rulesOf.get(foe.id) ?? []).flatMap((r) => (r.do === 'onEnter' ? [r.wields] : []));
-    if (wanted.length === 0 || !opposed(sides.get(foe.id), sides.get(mover.id)) || !canReact(foe) || foe.mountedOn === mover.id || mover.mountedOn === foe.id) continue;
+    if (wanted.length === 0 || !mayStrike(foe, mover, sides)) continue;
     const sheet = await tokenSheet(event.campaignId, foe);
     if (!sheet || formOf(sheet)) continue;
     const weapons = wanted.flatMap((wields) => wieldedWith(sheet, wields)).filter((w) => w.reachFt !== null && !withinReach(foe, before, w.reachFt, map) && withinReach(foe, mover, w.reachFt, map));
     if (weapons.length > 0) met.push({ foe, weapons: [...new Set(weapons.map((w) => w.name))] });
   }
-  const noticing = met.length > 0 ? await whoNotices(event.campaignId, event.mapId, met.map((m) => m.foe), mover) : new Set<string>();
+  const noticing = met.length > 0 ? await whoNotices(event.campaignId, event.mapId, met.map((m) => m.foe), mover, at) : new Set<string>();
   return met.filter((m) => noticing.has(m.foe.id));
 }
 
@@ -556,7 +563,10 @@ export async function dropMootOpportunities(campaignId: string): Promise<void> {
 
 // ── The move hook ──
 
-/** Offer the opportunity attacks a move sets off. */
+/**
+ * Offer the opportunity attacks a move sets off, one a foe at most: at the first square on its way that gives that foe cause.
+ * A move without a known way (event `path`), or one that changes its height too, goes in one step from its start to its end.
+ */
 export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedEvent): Promise<number> {
   const state = getState(event.campaignId);
   // SRD 5.1, Opportunity Attacks: none "when you teleport or when someone or something moves you without using your movement, action, or reaction" (a push).
@@ -582,34 +592,53 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   const reactors = map.tokens.filter((t) => ids.has(t.id) && t.type !== 'object');
   const bodies = new Map(await Promise.all(reactors.map(async (t) => [t.id, await reactorBody(event.campaignId, t)] as const)));
   const sides = await sidesOf(event.campaignId, [mover, ...reactors]);
-  const from = { ...event.from, elevation: event.fromElevation };
-  const near = reachesLeft(mover, from, reactors, map, bodies, null, sides);
-  // Sight is worked out only where a reach was left, on the map as it stood before the move.
-  const stood = { ...mover, position: { x: from.x, y: from.y } };
-  // What moved with it too: a rider's torch, the fog on its mount.
-  const before = map.tokens.map((t) => { const was = event.groupFrom?.get(t.id); return t.id === mover.id ? stood : was ? { ...t, position: { x: was.x, y: was.y } } : t; });
-  const seeing = near.length ? await whoSees(event.campaignId, event.mapId, before, near, stood) : null;
+  const level = (event.fromElevation ?? mover.elevation ?? 0) === (mover.elevation ?? 0);
+  const stops: Spot[] = [{ ...event.from, elevation: event.fromElevation }, ...(event.path?.length && level ? event.path : [event.to]).map(({ x, y }) => ({ x, y }))];
+  const last = stops.length - 1;
+  // The map as it was with the mover on a stop, and what moved with it as far along: a rider's torch, a foe it drags.
+  const tokensAt = (stop: number): Token[] => (stop === last ? map.tokens : map.tokens.map((t) => {
+    const was = event.groupFrom?.get(t.id);
+    if (t.id === mover.id) return standing(mover, stops[stop]);
+    return was ? { ...t, position: { x: was.x + stops[stop].x - event.from.x, y: was.y + stops[stop].y - event.from.y } } : t;
+  }));
   const rulesOf = new Map(await Promise.all(reactors.map(async (t) => [t.id, await opportunityRules(event.campaignId, t)] as const)));
   const does = (id: string, what: OpportunityRule['do']) => rulesOf.get(id)?.some((r) => r.do === what) === true;
-  // It leaves a player's creature's reach only where that player was sent it as the move began, and nobody's where no player was.
   const cover = await fogCoverOf(event.campaignId, fog);
-  const [was, is] = (await Promise.all([asHidden(event.campaignId, fog, [stood]), asHidden(event.campaignId, fog, [mover])])).map(([t]) => t.visible !== false);
   const players = new Set((await prisma.campaignMembership.findMany({ where: { campaignId: event.campaignId, role: 'PLAYER' }, select: { userId: true } })).map((m) => m.userId));
-  const shown = near.filter((r) => was && !tokenPlayers(r).some((userId) => players.has(userId) && cover.covers(stood, userId, userId)));
-  const left = reachesLeft(mover, from, shown, map, bodies, seeing, sides).map((foe) => ({ foe, weapons: null as string[] | null }));
-  const entered = !is ? [] : await reachesEntered(event, mover, { ...stood, elevation: from.elevation ?? mover.elevation }, reactors.filter((r) => !left.some((l) => l.foe.id === r.id)), map, rulesOf, sides);
-  let foes = [...left, ...entered].filter(({ foe }) => !disengaged || does(foe.id, 'ignoreDisengage'));
+  // Those who have the mover in sight on a stop: a player's creature only where that player was sent it there, and nobody's where no player was.
+  const seeingAt = async (foes: Token[], stop: number): Promise<Token[]> => {
+    if (foes.length === 0) return [];
+    const there = standing(mover, stops[stop]);
+    if ((await asHidden(event.campaignId, fog, [there]))[0].visible === false) return [];
+    const sent = foes.filter((r) => !tokenPlayers(r).some((userId) => players.has(userId) && cover.covers(there, userId, userId)));
+    const seeing = sent.length ? await whoSees(event.campaignId, event.mapId, tokensAt(stop), sent, there) : null;
+    return sent.filter((r) => noticesMover(r, there, map, bodies.get(r.id)?.senses, !seeing || seeing.has(r.id)));
+  };
+  let foes: Array<{ foe: Token; weapons: string[] | null; verb: string; at: Spot }> = [];
+  for (let stop = 1; stop <= last; stop++) {
+    const [here, there, at] = [standing(mover, stops[stop - 1]), standing(mover, stops[stop]), tokensAt(stop)];
+    const waiting = () => at.filter((t) => ids.has(t.id) && t.type !== 'object' && !foes.some((f) => f.foe.id === t.id));
+    const left = await seeingAt(reachesLeft(there, stops[stop - 1], waiting(), map, bodies, null, sides), stop - 1);
+    foes.push(...left.map((foe) => ({ foe, weapons: null, verb: 'leaves', at: stops[stop - 1] })));
+    const reaches = (t: Token, body: Token) => withinReach(t, body, bodies.get(t.id)!.reachFt, map);
+    const inside = await seeingAt(waiting().filter((t) => does(t.id, 'onMove') && mayStrike(t, there, sides) && reaches(t, here) && reaches(t, there)), stop);
+    foes.push(...inside.map((foe) => ({ foe, weapons: null, verb: 'moves within', at: stops[stop] })));
+    const entered = await reachesEntered(event, there, here, waiting(), map, at, rulesOf, sides);
+    const seen = new Set((await seeingAt(entered.map((e) => e.foe), stop)).map((t) => t.id));
+    foes.push(...entered.filter((e) => seen.has(e.foe.id)).map((e) => ({ ...e, verb: 'enters', at: stops[stop] })));
+  }
+  foes = foes.filter(({ foe }) => !disengaged || does(foe.id, 'ignoreDisengage'));
   const struck = foes.length > 0 && moverEntry ? economyOf(moverEntry).struck ?? [] : [];
   if (struck.length > 0 && (await opportunityRules(event.campaignId, mover)).some((r) => r.do === 'notFromAttacked')) foes = foes.filter(({ foe }) => !struck.includes(foe.id));
   const barred = await reactionsBarred(event.campaignId, foes.map((f) => f.foe));
   let offered = 0;
-  for (const { foe, weapons } of foes.filter((f) => !barred.has(f.foe.id))) {
+  for (const { foe, weapons, verb, at } of foes.filter((f) => !barred.has(f.foe.id))) {
     const attack = weapons ? { key: ATTACK_OPTION, name: `Attack with ${weapons.join(' or ')}`, weapons } : { key: ATTACK_OPTION, name: 'Attack' };
     const options = does(foe.id, 'spell') ? [attack, { key: SPELL_OPTION, name: 'Cast a spell of 1 action at it alone' }] : weapons && [attack];
     const offer = await offerReaction(io, event.campaignId, foe, {
       kind: 'opportunityAttack', reactorTokenId: foe.id, mapId: event.mapId, reactorName: tokenPublicName(foe),
-      triggerTokenId: mover.id, triggerName: tokenPublicName(mover), text: `${tokenPublicName(mover)} ${weapons ? 'enters' : 'leaves'} your reach.`, mode, ...(options && { options }),
-    }, reactionTimeoutMs(automation), undefined, weapons ? undefined : { from: { x: from.x, y: from.y, ...(from.elevation !== undefined && { elevation: from.elevation }) } });
+      triggerTokenId: mover.id, triggerName: tokenPublicName(mover), text: `${tokenPublicName(mover)} ${verb} your reach.`, mode, ...(options && { options }),
+    }, reactionTimeoutMs(automation), undefined, { from: { x: at.x, y: at.y, ...(at.elevation !== undefined && { elevation: at.elevation }) } });
     if (offer) offered += 1;
   }
   return offered;
