@@ -7,7 +7,7 @@
 // ============================================
 
 import type { FogState } from '@/types/walls';
-import { viewportFrame, type Viewport } from './types';
+import { mapSizePx, viewportFrame, type Viewport } from './types';
 import { fogCellBox, fogOrigin, type FogOrigin } from '../coords';
 
 export interface FogDrawState {
@@ -108,6 +108,47 @@ function fillMist(ctx: CanvasRenderingContext2D, time: number, opacity: number, 
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+  return true;
+}
+
+const FOG_SHADOW = 'rgba(15, 12, 25, 0.95)';
+/** The narrowest blur the shadow is drawn with, in pixels of the small canvas. */
+const SMALL_BLUR = 8;
+let smallShadow: HTMLCanvasElement | null = null;
+
+/**
+ * The shadow of what `outline` traces, without the shape itself, drawn on a small canvas and scaled up: a blur this wide
+ * looks the same, and drawn at the screen's own pixels it took an iPhone most of the time the map's top layer needs.
+ * False where the blur is too narrow for it.
+ */
+function drawSmallShadow(ctx: CanvasRenderingContext2D, outline: (target: CanvasRenderingContext2D) => void, blur: number, mapWidthPx: number): boolean {
+  const by = 2 ** Math.min(3, Math.floor(Math.log2(blur / SMALL_BLUR)));
+  if (by < 2) return false;
+  const { canvas } = ctx;
+  smallShadow ??= document.createElement('canvas');
+  const small = smallShadow.getContext('2d');
+  if (!small) return false;
+  const [w, h] = [Math.ceil(canvas.width / by), Math.ceil(canvas.height / by)];
+  if (smallShadow.width !== w || smallShadow.height !== h) {
+    smallShadow.width = w;
+    smallShadow.height = h;
+  }
+  const { a, d, e, f } = ctx.getTransform();
+  // The shape is drawn left of the canvas, and its shadow cast back into it.
+  const aside = Math.max(0, (e + mapWidthPx * a) / by) + 2 * blur;
+  small.setTransform(1, 0, 0, 1, 0, 0);
+  small.clearRect(0, 0, w, h);
+  small.setTransform(a / by, 0, 0, d / by, e / by - aside, f / by);
+  small.shadowColor = FOG_SHADOW;
+  small.shadowBlur = blur / by;
+  small.shadowOffsetX = aside;
+  small.fillStyle = '#000';
+  outline(small);
+  small.fill();
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(smallShadow, 0, 0, w * by, h * by);
+  ctx.restore();
   return true;
 }
 
@@ -289,12 +330,18 @@ export function drawFog(
     if (state.mistTime !== undefined && hidden.length > 0 && mistTileCanvas()) {
       // Mistwarden: opaque fill whose shadow softens the edge outward, then the mist on top.
       const hiddenSet = new Set(hidden);
-      cellsPath(ctx, hidden, cells);
-      addFogFillets(ctx, (c, r) => c >= 0 && r >= 0 && c < fogCols && r < fogRows && hiddenSet.has(r * fogCols + c), fogCols, fogRows, cellPx, state.exemptCells, origin);
-      ctx.shadowColor = 'rgba(15, 12, 25, 0.95)';
+      const outline = (target: CanvasRenderingContext2D) => {
+        cellsPath(target, hidden, cells);
+        addFogFillets(target, (c, r) => c >= 0 && r >= 0 && c < fogCols && r < fogRows && hiddenSet.has(r * fogCols + c), fogCols, fogRows, cellPx, state.exemptCells, origin);
+      };
       // shadowBlur counts canvas pixels and ignores the transform: scale by it (zoom and the screen's density).
       const scale = typeof ctx.getTransform === 'function' ? Math.abs(ctx.getTransform().a) : viewport.zoom;
-      ctx.shadowBlur = cellPx * 0.6 * scale;
+      const blur = cellPx * 0.6 * scale;
+      if (!drawSmallShadow(ctx, outline, blur, mapSizePx(viewport).w)) {
+        ctx.shadowColor = FOG_SHADOW;
+        ctx.shadowBlur = blur;
+      }
+      outline(ctx);
       ctx.fillStyle = 'rgba(15, 12, 25, 1)';
       ctx.fill();
       ctx.shadowBlur = 0;
