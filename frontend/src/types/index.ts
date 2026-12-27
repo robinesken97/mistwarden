@@ -1883,8 +1883,8 @@ export interface DiceRollEvent {
   grantedDie?: { characterId: string; index: number; die: number; from: string; featureName: string; /** Roll the die alone, as a roll of its own, in place of adding it to this roll. */ alone?: true };
   /** One use of feature `featureIndex` (`featureName`) spent to roll an extra d20 with the same modifiers; the roll is that d20. */
   extraD20?: { characterId: string; featureIndex: number; featureName: string };
-  /** A feature's dice action (a die added or taken off, or a d20 counted as 20): the server reads the die off the feature, pays for it and rolls it. `kind` is the roll it is for. */
-  dieAction?: { characterId: string; featureIndex: number; featureName: string };
+  /** A feature's dice action (a die added or taken off, or a d20 counted as 20): the server reads the die off the feature, pays for it and rolls it. `kind` is the roll it is for, `picks` how many times it takes its number, `other` that the roll is another creature's. */
+  dieAction?: { characterId: string; featureIndex: number; featureName: string; picks?: number; other?: true };
   /** A damage roll's typed parts, in the order of the expression: joined with "+" they are the expression, or the server drops them. */
   damageParts?: DamageRollPart[];
   /** A damage roll's: the attack roll it belongs to (hooks/useTableRoll.ts). The server drops one that is no such roll of the sender's. */

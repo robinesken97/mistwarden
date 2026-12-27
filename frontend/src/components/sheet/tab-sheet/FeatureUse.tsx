@@ -35,7 +35,7 @@ import type { FeatureHealTarget } from '@/types/featureHeal';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { collectSheetFeatures, type FeatureEntry } from '@/utils/featureEntries';
 import { baseFeatureName } from '@/utils/rules/effects';
-import { namedCostAfter, namedLeft } from '@/utils/rules/effects/dice';
+import { dieChoices, namedCostAfter, namedLeft, type DieChoice } from '@/utils/rules/effects/dice';
 import { replacedFeatures, sheetStates, switchableStates } from '@/utils/rules/effects/evaluate';
 import { effectLeft } from '@/utils/effectView';
 import type { CreatureRef, EffectView } from '@/types/effects';
@@ -54,7 +54,7 @@ import type { useAimPlace } from '../target/useWeaponAim';
 import { useOwnToken } from './ownToken';
 
 type Turning = 'Turn Undead' | 'Turn the Unholy';
-type TableUse = { kind: 'heal'; heal: FeatureHeal } | { kind: 'turn'; name: string; turning?: FeatureTurning } | { kind: 'surge' } | { kind: 'chance' } | { kind: 'state'; states: StateOffer[] } | { kind: 'teleport'; teleports: FeatureTeleport[] };
+type TableUse = { kind: 'heal'; heal: FeatureHeal } | { kind: 'turn'; name: string; turning?: FeatureTurning } | { kind: 'surge' } | { kind: 'chance' } | { kind: 'state'; states: StateOffer[] } | { kind: 'teleport'; teleports: FeatureTeleport[] } | { kind: 'help'; choice: DieChoice };
 type StateOffer = ReturnType<typeof switchableStates>[number];
 
 const CHANNEL = 'Channel Divinity';
@@ -63,7 +63,7 @@ const TURNINGS: readonly Turning[] = ['Turn Undead', 'Turn the Unholy'];
 const bare = (name: string) => baseFeatureName(name).replace(/^channel divinity:\s*/, '');
 
 /** What the server does with a use of this feature; undefined for one it knows nothing of. */
-function tableUseOf(sheet: FifthEditionCharacterData, feature: FeatureEntry): TableUse | undefined {
+function tableUseOf(sheet: FifthEditionCharacterData, feature: FeatureEntry, index: number): TableUse | undefined {
   const heal = featureHealOf(sheet, feature);
   if (heal) return { kind: 'heal', heal };
   if (featureChanceOf(sheet, feature)) return { kind: 'chance' };
@@ -75,7 +75,11 @@ function tableUseOf(sheet: FifthEditionCharacterData, feature: FeatureEntry): Ta
   if (turning) return { kind: 'turn', name: feature.name, turning };
   if (bare(feature.name) === 'action surge') return { kind: 'surge' };
   const states = switchableStates(sheet).filter((s) => !s.notBegun && baseFeatureName(s.name) === bare(feature.name));
-  return states.length > 0 ? { kind: 'state', states } : undefined;
+  if (states.length > 0) return { kind: 'state', states };
+  // Added to another creature's roll, or its disadvantage taken off it. A die taken off one is rolled by hand, as before.
+  const rolls = feature.die && feature.die.do !== 'reduce' ? feature.die.on : [];
+  const choice = dieChoices(sheet, rolls.includes('attack') ? 'attack' : rolls[0], 'other').find((c) => c.index === index);
+  return choice && { kind: 'help', choice };
 }
 
 /** The turnings a character's classes give it (backend services/turnUndead.ts TURNINGS) that no row of its own stands for: they go with Channel Divinity's. */
@@ -131,7 +135,7 @@ interface UseProps {
 /** The row's control and, with it, a line on why it is off; undefined where the server has no part in this feature here. */
 export function featureUse(props: UseProps): { node: ReactElement; part?: string } | undefined {
   const { table, sheet, feature } = props;
-  const use = tableUseOf(sheet, feature);
+  const use = tableUseOf(sheet, feature, props.index);
   if (!use || ((use.kind === 'turn' || use.kind === 'teleport') && !table.own) || (use.kind === 'surge' && !table.counts) || (use.kind === 'state' && table.effectsByHand)) return undefined;
   const spent = !!feature.uses && feature.uses.used >= feature.uses.max;
   if (use.kind === 'heal') {
@@ -142,6 +146,10 @@ export function featureUse(props: UseProps): { node: ReactElement; part?: string
     const off = left === 0 || (left === undefined && (!healsNothing(heal) || heal.cure === 'spell') && spent);
     const noKit = !!heal.kit && !(sheet.inventory ?? []).some((row) => usedGearOf(row) === 'healersKit' && gearLeft(row) > 0);
     return { node: <HealUse {...props} heal={heal} off={off || noKit} />, part: noKit ? 'No healer\'s kit' : off && heal.cost ? 'No uses left' : heal.points === 'pool' && !feature.pool ? 'No points on the sheet' : undefined };
+  }
+  if (use.kind === 'help') {
+    // The server rolls the die and takes no typed one.
+    return use.choice.sides !== undefined && table.realDice ? undefined : { node: <HelpUse {...props} choice={use.choice} /> };
   }
   if (use.kind === 'chance') return { node: <ChanceUse {...props} off={spent} /> };
   if (use.kind === 'teleport') {
@@ -324,6 +332,18 @@ function StateUse({ table, sheet, views, icon, place, state, choice, spent, insi
 }
 /** "Draconic Presence (Awe)" is Draconic Presence. */
 const baseName = (name: string) => name.replace(/\s*\([^)]*\)\s*$/, '');
+
+/** A feature that helps another creature's roll (services/lateHelp.ts): the last attack in sight, on its card, else a line in the log for the DM. */
+function HelpUse({ table, index, feature, choice }: UseProps & { choice: DieChoice }) {
+  const { busy, once, refused, told } = useAsked();
+  const press = () => once(async () => {
+    const kind = choice.action.on.includes('attack') ? 'attack' : choice.action.on[0];
+    const answer = await table.socket.rollDice({ expression: '1d20', kind, purpose: `Another creature's ${kind}`, characterId: table.characterId, dieAction: { characterId: table.characterId, featureIndex: index, featureName: feature.name, other: true } });
+    if (!answer.ok) return refused(answer.error);
+    if (answer.warning) told(answer.warning);
+  });
+  return <SheetRowButton disabled={busy || !!choice.problem} aria-label={`Use ${feature.name}`} onClick={() => void press()}>Use</SheetRowButton>;
+}
 
 function ChanceUse({ table, index, feature, off }: UseProps & { off: boolean }) {
   const { busy, once, refused, told } = useAsked();

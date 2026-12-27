@@ -618,7 +618,7 @@ export async function step(campaignId: string, event: CombatEvent, what: string,
 type Member = { userId?: string; role?: string };
 
 /** Who looks, for each member socket of the campaign: what the map sends them and whose hit points they may read. */
-async function viewersFor(campaignId: string, event: CombatEvent, members: ReadonlyArray<Member>): Promise<(m: Member) => CombatViewer> {
+export async function viewersFor(campaignId: string, event: CombatEvent, members: ReadonlyArray<Member>): Promise<(m: Member) => CombatViewer> {
   return (await viewersForEvents(campaignId, [event], members))(event);
 }
 
@@ -1711,7 +1711,7 @@ async function resolveAttack(
  * A critical hit's own extra dice (Brutal Critical, Savage Attacks). One for a weapon counts only where the request marks the damage
  * as a melee weapon's and names its range (up to 10 ft is melee: attacks.ts attackFits); one for `any` attack, a spell's or a ranged one's too.
  */
-function setCritDice(hit: CombatHit, mods: readonly SourcedModifier[], sheet: unknown): void {
+export function setCritDice(hit: CombatHit, mods: readonly SourcedModifier[], sheet: unknown): void {
   const weapon = hit.weaponAttack && typeof hit.weaponAttack.range === 'number' && hit.damage.weapon && !hit.traits.spell ? hit.weaponAttack : null;
   const counted = weapon ? mods : mods.filter(({ modifier: m }) => m.kind === 'critDice' && m.on === 'any');
   const { count } = critDiceOf({ ...weapon, damageType: hit.damage.parts?.[0]?.type }, counted, sheet);
@@ -4042,7 +4042,7 @@ export async function missToHit<T extends { ok: boolean }>(io: Server, member: C
 }
 
 /** A missed attack made a hit, under oneAtATime(event.id): what waited on it goes on as after any hit. */
-async function turnToHit(io: Server, member: CombatMember, event: CombatEvent): Promise<void> {
+export async function turnToHit(io: Server, member: CombatMember, event: CombatEvent): Promise<void> {
   const { campaignId } = member;
   const { missed, missedDown } = event;
   const [target] = event.targets;
@@ -4072,21 +4072,31 @@ export async function dieOnAttack(io: Server, member: CombatMember, eventId: str
   await oneAtATime(eventId, async () => {
     const event = await readEvent(campaignId, eventId);
     const actor = event ? (await eventTokens(campaignId, event)).find((t) => t.id === event.actor?.tokenId) : undefined;
-    if (!event?.roll || actor?.characterId !== characterId || event.kind !== 'attack' || (secret && !event.secret)) return;
-    const now = getCombatState(campaignId);
-    // A miss kept its turn's id; else the round and whose turn it was tell (no turn creature: it was on another map).
-    if (now.active && !(event.missed ? event.missed.turnId === now.turnId : event.round === now.round && (!event.turn || event.turn.tokenId === now.currentTokenId))) return;
-    const [target] = event.targets;
-    const missed = target?.outcome === 'miss';
+    if (!event?.roll || actor?.characterId !== characterId || event.kind !== 'attack' || (secret && !event.secret) || !ofThisTurn(campaignId, event)) return;
     // shortcut: a miss that still waits on a reaction keeps its total; hold the die on the event once that happens at a table.
-    if (missed && event.stage !== 'resolved' && event.stage !== 'applied') return;
-    event.roll.total += die.total;
-    // Past the validator's limit the event would no longer read: the die counts, unlisted.
-    event.roll.dice = [...(event.roll.dice ?? []), { ...die, from: 'sheet' as const }].slice(0, EFFECT_DICE_MAX);
-    if (missed && event.roll.face !== 1 && typeof target.ac === 'number' && event.roll.total >= target.ac) return turnToHit(io, member, event);
-    await storeEvent(campaignId, event);
-    await sendCombatEvent(io, campaignId, event);
+    if (event.targets[0]?.outcome === 'miss' && event.stage !== 'resolved' && event.stage !== 'applied') return;
+    await countOnAttack(io, member, event, { ...die, from: 'sheet' });
   });
+}
+
+/** Whether an attack belongs to the fight's current turn; any does outside a fight. */
+export function ofThisTurn(campaignId: string, event: CombatEvent): boolean {
+  const now = getCombatState(campaignId);
+  // A miss kept its turn's id; else the round and whose turn it was tell (no turn creature: it was on another map).
+  return !now.active || (event.missed ? event.missed.turnId === now.turnId : event.round === now.round && (!event.turn || event.turn.tokenId === now.currentTokenId));
+}
+
+/** What is added to an attack after its roll, under oneAtATime(event.id): on its card, and a miss it lifts to the Armor Class hits, but never a natural 1. */
+export async function countOnAttack(io: Server, member: CombatMember, event: CombatEvent, die: CombatRollDice): Promise<void> {
+  if (!event.roll) return;
+  const { campaignId } = member;
+  const [target] = event.targets;
+  event.roll.total += die.total;
+  // Past the validator's limit the event would no longer read: the die counts, unlisted.
+  event.roll.dice = [...(event.roll.dice ?? []), die].slice(0, EFFECT_DICE_MAX);
+  if (target?.outcome === 'miss' && event.roll.face !== 1 && typeof target.ac === 'number' && event.roll.total >= target.ac) return turnToHit(io, member, event);
+  await storeEvent(campaignId, event);
+  await sendCombatEvent(io, campaignId, event);
 }
 export const NOT_MISSED = 'That attack did not miss';
 

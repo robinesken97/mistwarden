@@ -13,6 +13,7 @@ import { collectSheetFeatures, readFeatureUses, type FeatureEntry, usesNotBegun 
 import {
   costAmount,
   costPayerNames,
+  dieActionFlat,
   dieActionFor,
   dieActionSides,
   poolRemaining,
@@ -33,6 +34,10 @@ export interface DieChoice {
   action: DieAction;
   /** The die it rolls now; undefined for `set20`, `reroll` and `hit`. */
   sides: number | undefined;
+  /** The number it adds or takes off in place of a die, for one pick. */
+  flat?: number;
+  /** How many times one use may take that number now: what it allows, and what it can pay for. Absent for one that is taken once. */
+  picks?: number;
   /** What the feature has left to pay with (points, or uses); undefined where it counts none. */
   left: number | undefined;
   /** Why it cannot be used now, in words. */
@@ -141,8 +146,9 @@ function leftOf(entry: FeatureEntry, sheet: unknown): number | undefined {
  * one of its uses; nothing for a feature that counts neither, unless another
  * feature pays (`from`), which must count something. A problem in words when
  * the action is not there, the payer is not, or it has too little left.
+ * `picks`: how many times the use takes the action's number. Each is paid for, but by a use of the feature's own, which is one.
  */
-export function dieCostAfter(features: readonly FeatureEntry[], index: number, sheet: unknown): { features: FeatureEntry[] } | { problem: string } {
+export function dieCostAfter(features: readonly FeatureEntry[], index: number, sheet: unknown, picks = 1): { features: FeatureEntry[] } | { problem: string } {
   const payer = payerOf(features, index);
   if (typeof payer === 'string') return { problem: payer };
   const action = features[index].die!;
@@ -151,7 +157,8 @@ export function dieCostAfter(features: readonly FeatureEntry[], index: number, s
   // A pool pays the points; uses pay one, unless the feature's cost says how many.
   const usesAmount = cost ? costAmount(cost, sheet) : 1;
   const amount = action.amount ?? (cost ? costAmount(cost, sheet) : 1);
-  const charged = charge(features, payer, readFeaturePool(entry.pool) ? amount : usesAmount, sheet);
+  const pool = !!readFeaturePool(entry.pool);
+  const charged = charge(features, payer, (pool ? amount : usesAmount) * (pool || payer.at !== index ? picks : 1), sheet);
   if (charged === null) return payer.at !== index ? { problem: `${payer.name} counts no uses` } : { features: [...features] };
   if ('problem' in charged) return charged;
   return { features: features.map((f, i) => (i === payer.at ? charged : f)) };
@@ -162,17 +169,19 @@ export function dieCostAfter(features: readonly FeatureEntry[], index: number, s
  * kind, which fits none) and whose it is, each with what it rolls and what is
  * left, or why it cannot be used now.
  */
-export function dieChoices(sheet: unknown, kind: string | null | undefined, whose: 'own' | 'other' = 'own'): DieChoice[] {
+export function dieChoices(sheet: unknown, kind: string | null | undefined, whose: DieAction['whose'] = 'own'): DieChoice[] {
   const features = collectSheetFeatures(sheet);
   return features.flatMap((f, index): DieChoice[] => {
     const action = dieActionFor(f, kind);
-    if (!action || action.whose !== whose) return [];
+    if (!action || (action.whose !== whose && action.whose !== 'any')) return [];
     const sides = dieActionSides(action, sheet);
+    const flat = dieActionFlat(action, sheet);
     const payer = payerOf(features, index);
     const left = typeof payer === 'string' ? undefined : leftOf(features[payer.at], sheet);
     const charged = dieCostAfter(features, index, sheet);
-    const problem = !dieRollsNone(action.do) && sides === undefined ? `${f.name} gives no die at this level` : 'problem' in charged ? charged.problem : undefined;
-    return [{ index, name: f.name, action, sides, left, ...(problem && { problem }) }];
+    const picks = Array.from({ length: action.picks ?? 0 }, (_, i) => i + 1).filter((n) => !('problem' in dieCostAfter(features, index, sheet, n))).length;
+    const problem = flat === 0 ? `${f.name} adds nothing now` : !dieRollsNone(action.do) && sides === undefined && flat === undefined ? `${f.name} gives no die at this level` : 'problem' in charged ? charged.problem : undefined;
+    return [{ index, name: f.name, action, sides, ...(flat !== undefined && { flat }), ...(picks > 0 && { picks }), left, ...(problem && { problem }) }];
   });
 }
 
@@ -182,13 +191,20 @@ export const rerollText = (action: Pick<DieAction, 'on'>): string => (action.on.
 /** What `hit` does, in the roll menu and the log. */
 export const MISS_HITS = 'The missed attack hits';
 
-/** What a choice does, as a line for the roll menu or a hint: "Add d10 to the roll", "The d20 counts as 20", "Subtract d6 from the roll". */
-export function dieChoiceText(choice: Pick<DieChoice, 'action' | 'sides'>): string {
-  const { action, sides } = choice;
+/** What `straight` does, in the roll menu and the log. */
+export const NO_DISADVANTAGE = 'No disadvantage, the first d20 counts';
+
+/** What a choice adds or takes off with `picks` of it, as the menu and the log write it: "d10", "4". */
+export const dieAmount = ({ sides, flat }: { sides?: number; flat?: number }, picks = 1): string => (flat === undefined ? `d${sides ?? '?'}` : String(flat * picks));
+
+/** What a choice does, as a line for the roll menu or a hint: "Add d10 to the roll", "Add 2 to the roll, up to 3 times", "The d20 counts as 20", "Subtract d6 from the roll". */
+export function dieChoiceText(choice: Pick<DieChoice, 'action' | 'sides' | 'flat' | 'picks'>): string {
+  const { action } = choice;
   if (action.do === 'set20') return 'The d20 counts as 20';
   if (action.do === 'hit') return MISS_HITS;
+  if (action.do === 'straight') return NO_DISADVANTAGE;
   if (action.do === 'reroll') return `${rerollText(action)}, the new roll counts`;
-  return `${action.do === 'add' ? 'Add' : 'Subtract'} d${sides ?? '?'} ${action.do === 'add' ? 'to' : 'from'} the roll`;
+  return `${action.do === 'add' ? 'Add' : 'Subtract'} ${dieAmount(choice)} ${action.do === 'add' ? 'to' : 'from'} the roll${(choice.picks ?? 1) > 1 ? `, up to ${choice.picks} times` : ''}`;
 }
 
 // --- Cantrips that give a die ----------------------------------------------
