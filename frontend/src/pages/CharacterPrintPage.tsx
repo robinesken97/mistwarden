@@ -96,12 +96,13 @@ function Notice({ children }: { children: React.ReactNode }) {
 
 function PrintView({ character }: { character: Character }) {
   const [params, setParams] = useSearchParams();
-  const part = pick<Part>(params.get('show'), PARTS, 'sheet');
   const art = params.get('art') !== 'off';
   const write = params.get('room') !== 'off';
   const size = pick<PaperSize>(params.get('paper'), SIZES, defaultPaper());
   const measures = PAPERS[size];
   const { spells, ready: spellsReady } = usePrintSpells(character);
+  // Everything the table needs is on the paper unless one asks for less: a caster's spells come with the sheet.
+  const part = pick<Part>(params.get('show'), PARTS, spells.length > 0 ? 'both' : 'sheet');
   // The worked-out attacks, with the weapons' library items as the sheet reads them: printed and filled into the form as the Actions list shows them.
   const data = character.data as FifthEditionCharacterData;
   const { linked, loading: itemsLoading } = useLinkedItems(character.campaignId ?? null, data.inventory ?? []);

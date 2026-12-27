@@ -15,9 +15,9 @@
  * Styles: styles/print.css.
  */
 
-import { Fragment, useMemo, type ReactNode } from 'react';
+import { Fragment, useMemo, type ComponentProps, type ReactNode } from 'react';
 import { useQueries } from '@tanstack/react-query';
-import { ArrowRightFromLine, CircleStar, Clock, Crosshair, Hand, Hourglass, Ruler, ShieldCheck } from 'lucide-react';
+import { ArrowRightFromLine, BookOpenCheck, CircleStar, Clock, Crosshair, Hand, Hourglass, Ruler, ShieldCheck, WandSparkles } from 'lucide-react';
 import { api } from '@/services/api';
 import { useLinkedSpells } from '../components/LibraryLink';
 import { innateEntries } from '@/utils/sheetSpells';
@@ -28,6 +28,7 @@ import { FeatureSymbol } from './PrintFeatures';
 import { Flow } from './PrintFlow';
 import { Ability, Circles, Ico, Parts, PrintPicture } from './PrintSymbol';
 import Markdown from '@/components/common/Markdown';
+import AbilityIcon from '@/components/ui/AbilityIcon';
 import StateIcon from '@/components/ui/StateIcon';
 import { ORDINAL } from '@/utils/featureUses';
 import {
@@ -260,8 +261,8 @@ function SpellCard({ spell, span }: { spell: PrintSpell; span: CardWidth }) {
 }
 
 /**
- * Per casting class its ability, save DC, attack and how many spells it may
- * prepare, two classes beside each other. The slots stand in the level heads;
+ * Per casting class its ability, save DC, attack and how many spells it may prepare:
+ * tiles over the whole width as the abilities have, from three classes on a table. The slots stand in the level heads;
  * only where no spells are printed do they stand here (`slots`).
  */
 function Casting({ data, spells }: { data: FifthEditionCharacterData; spells: PrintSpell[] }) {
@@ -293,19 +294,7 @@ function Casting({ data, spells }: { data: FifthEditionCharacterData; spells: Pr
             return <>{level} <Circles count={Math.min(chip.total, 9)} label={`${level} level slots`} /></>;
           })} /></p>
         )}
-        {classes.length >= 3 ? <CastingTable classes={classes} prepare={prepare} /> : <div className={classes.length > 1 ? 'pp-casters' : undefined}>
-          {classes.map(({ name, ability, sheet }, at) => (
-            <p key={name ?? ''}>
-              {name && <span className="pp-castline"><strong><PrintPicture src={classPicture({ name })} />{name}</strong></span>}{' '}
-              <Parts parts={[
-                <>{classes.length === 1 && 'Ability '}<CastAbility sheet={sheet} ability={ability} /></>,
-                <><Ico><ShieldCheck /></Ico>Save DC {fifthEditionSpellSaveDC(sheet)}</>,
-                <><Ico><Crosshair /></Ico>Attack {formatModifier(fifthEditionSpellAttackBonus(sheet))}</>,
-                prepare(name, at) !== undefined && `Prepare ${prepare(name, at)}`,
-              ]} />
-            </p>
-          ))}
-        </div>}
+        {classes.length < 3 ? classes.map((one, at) => <CastingTiles key={one.name ?? ''} {...one} prepared={prepare(one.name, at)} />) : <CastingTable classes={classes} prepare={prepare} />}
       </div>
       {marks.length > 0 && <p className="pp-marks">{marks.map((mark, i) => <span key={i}>{mark}</span>)}</p>}
     </div>
@@ -318,17 +307,35 @@ function CastAbility({ sheet, ability }: { sheet: FifthEditionCharacterData; abi
   return <><Ability name={ability} />{key && ` ${formatModifier(sheetAbilityModifier(sheet, key))}`}</>;
 }
 
+/** A casting class in tiles, built as the abilities' are: symbol and label, the figure under it. */
+function CastingTiles({ name, ability, sheet, prepared }: { name?: string; ability: string; sheet: FifthEditionCharacterData; prepared?: number }) {
+  const key = spellcastingAbilityKey(ability);
+  const tile = (icon: ReactNode, label: string, figure: ReactNode) => (
+    <div className="pp-ability"><div className="pp-label">{icon}{label}</div><div className="pp-ability-score">{figure}</div></div>
+  );
+  return (
+    <div className="pp-abilities pp-cast-tiles">
+      {name && tile(<PrintPicture src={classPicture({ name })} />, 'Class', <span className="pp-cast-name">{name}</span>)}
+      {key && tile(<AbilityIcon ability={key as ComponentProps<typeof AbilityIcon>['ability']} />, ability.slice(0, 3).toUpperCase(), formatModifier(sheetAbilityModifier(sheet, key)))}
+      {tile(<ShieldCheck />, 'Spell Save DC', fifthEditionSpellSaveDC(sheet))}
+      {tile(<WandSparkles />, 'Spell Attack', formatModifier(fifthEditionSpellAttackBonus(sheet)))}
+      {prepared !== undefined && tile(<BookOpenCheck />, 'Prepare', prepared)}
+    </div>
+  );
+}
+
 /** Three casting classes and more: one row each, the figures in columns. */
 function CastingTable({ classes, prepare }: { classes: ReadonlyArray<{ name?: string; ability: string; sheet: FifthEditionCharacterData }>; prepare: (name: string | undefined, at: number) => number | undefined }) {
   const prepared = classes.map(({ name }, at) => prepare(name, at));
   const some = prepared.some((n) => n !== undefined);
+  const named = classes.some(({ name }) => name);
   return (
     <table className="pp-table pp-values pp-casting">
-      <thead><tr><th>Class</th><th>Ability</th><th><Ico><ShieldCheck /></Ico>Save DC</th><th><Ico><Crosshair /></Ico>Attack</th>{some && <th>Prepare</th>}</tr></thead>
+      <thead><tr>{named && <th>Class</th>}<th>Ability</th><th><Ico><ShieldCheck /></Ico>Spell Save DC</th><th><Ico><WandSparkles /></Ico>Spell Attack</th>{some && <th>Prepare</th>}</tr></thead>
       <tbody>
         {classes.map(({ name, ability, sheet }, at) => (
           <tr key={name ?? ''}>
-            <td className="pp-weapon">{name && <PrintPicture src={classPicture({ name })} />}<strong>{name}</strong></td>
+            {named && <td className="pp-weapon">{name && <PrintPicture src={classPicture({ name })} />}<strong>{name}</strong></td>}
             <td><CastAbility sheet={sheet} ability={ability} /></td>
             <td>{fifthEditionSpellSaveDC(sheet)}</td>
             <td>{formatModifier(fifthEditionSpellAttackBonus(sheet))}</td>

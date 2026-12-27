@@ -47,7 +47,9 @@ async function readText(campaignId: string | null, library: 'class library' | 'c
   const options = await api.listCampaignCharacterOptions(campaignId, true);
   const feat = bookFirst(options.feats.filter((f) => same(f.name)))[0];
   if (feat) return { text: feat.description, withheld: feat.description === null, short: feature === undefined ? null : shortOf(feat.shorts, feature) };
-  const row = bookFirst([...options.species, ...options.backgrounds].filter((r) => same(r.name)))[0];
+  // Several books add subspecies to one species, a row each: the one that holds the feature answers.
+  const rows = bookFirst([...options.species, ...options.backgrounds].filter((r) => same(r.name)));
+  const row = (feature === undefined ? rows.find((r) => r.description) : rows.find((r) => featureText(r.featureTexts, feature))) ?? rows[0];
   if (feature === undefined) return row ? { text: row.description, withheld: row.description === null } : null;
   return row ? { text: featureText(row.featureTexts, feature) ?? null, withheld: !row.featureTexts, short: shortOf(row.shorts, feature) } : null;
 }

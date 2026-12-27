@@ -395,24 +395,12 @@
   align-items: center;
   gap: 1.5mm;
 }
-/* The class and its slots on one line. */
-.pp-castline {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 0 5mm;
-}
 .pp-slots {
   display: inline-flex;
   align-items: center;
 }
 .pp-slots .pp-parts {
   display: inline-flex;
-}
-
-.pp-castline strong + .pp-ico {
-  margin-left: 1mm;
 }
 
 /* What is ticked or written in by hand: circles, boxes, the two fields of the hit points. */
@@ -521,6 +509,22 @@ p.pp-marks.pp-marks-left {
 /* A boxed story has nothing before its words: every paragraph a block, so that a column's first one keeps its gap too. */
 .pp-box.pp-md p:first-of-type {
   display: block;
+}
+/* A table in a text over the free width; a card's narrow one follows below (.pp-card-text). */
+.pp-md table {
+  margin: 1mm 0 1.5mm;
+  border-collapse: collapse;
+  text-align: left;
+}
+.pp-md :is(th, td) {
+  padding: 0.6mm 4mm 0.6mm 0;
+  border-bottom: 0.5pt solid #ddd;
+  vertical-align: top;
+}
+.pp-md th {
+  font-weight: 600;
+  color: #555;
+  border-bottom: 0.75pt solid var(--pp-rule);
 }
 .pp-md :is(ul, ol) {
   margin: 0 0 1mm;
@@ -779,10 +783,30 @@ p.pp-marks-grid {
 .pp-table tr {
   break-inside: avoid;
 }
-/* Spellcasting of three classes and more. */
+/* Spellcasting of one or two classes: the abilities' tiles, as many as there are figures over the whole width. */
+.pp-cast-tiles {
+  grid-template-columns: none;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  margin-top: 1.5mm;
+}
+.pp-cast-name {
+  font-size: 12pt;
+}
+/* Spellcasting of three classes and more: a row for each class, short lines between the columns that touch no other line, as in the Inventory. */
 .pp-casting :is(th, td) {
+  position: relative;
   text-align: center;
   white-space: nowrap;
+}
+.pp-casting :is(th, td) + :is(th, td)::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 14px;
+  translate: 0 -50%;
+  border-left: 0.6pt solid var(--pp-rule);
 }
 .pp-table.pp-casting .pp-weapon {
   width: 30%;
@@ -1327,25 +1351,6 @@ p.pp-marks-grid {
 }
 .pp-pact {
   margin-left: 1.1mm;
-}
-/* Two casting classes, each in its half. */
-.pp-casters {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-.pp-casters > p {
-  padding-inline: 2mm;
-}
-.pp-casters > p:nth-child(even) {
-  border-left: 0.75pt solid var(--pp-rule);
-}
-/* A half holds its line: centred, a wrapped line would start with a hairline. */
-.pp-casters .pp-parts {
-  flex-wrap: nowrap;
-  white-space: nowrap;
-}
-.pp-casters .pp-parts > span {
-  padding-inline: 4px;
 }
 
 /*

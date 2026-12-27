@@ -68,6 +68,17 @@ describe('PointerText', () => {
     expect(await screen.findByText('The book text.')).toBeInTheDocument();
     expect(api.listCampaignClasses).toHaveBeenCalledWith('c1', true);
   });
+  it('finds the trait in whichever of several books\' rows of one species holds it', async () => {
+    vi.mocked(api.listCampaignCharacterOptions).mockResolvedValue({
+      species: [
+        { name: 'Halfling', source: 'custom:erlw', featureTexts: { 'Medical Intuition': 'A die on Medicine.' } },
+        { name: 'Halfling', source: 'custom:phb', featureTexts: { Brave: 'Advantage against fear.' } },
+      ], backgrounds: [], feats: [],
+    } as never);
+    show({ library: 'character options', owner: 'Halfling', feature: 'Brave', sentence: 'See Halfling in the character options.' });
+    expect(await screen.findByText('Advantage against fear.')).toBeInTheDocument();
+  });
+
   it('reads the origin\'s own description without a feature', async () => {
     vi.mocked(api.getCampaignClass).mockResolvedValue({ description: 'A scholar of magic.', featureTexts: {}, subclasses: [] } as never);
     show({ owner: 'Wizard', feature: undefined });
