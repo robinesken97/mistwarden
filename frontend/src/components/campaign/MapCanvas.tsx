@@ -5883,9 +5883,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     && (heldPath && currentMap && carrierSquare && dragOffset
       ? pastBudget(planMovePath(heldPath.from, heldDrawnAt({ position: heldPath.from, size: draggedToken!.size }, { square: carrierSquare, offset: dragOffset, free: freeCarry }, currentMap), heldPath.rules, heldPath.movedFt, heldPath.budgetFt, heldPath.map))
       : heldTurn.movedFt + heldDistance.feet > heldTurn.budgetFt);
-  const heldDistanceText = heldDistance && (
-    <span className={`text-xs font-semibold tabular-nums ${heldOver ? 'text-danger-ink' : 'text-stone-gray'}`}>Carried {gridDistanceLabel(heldDistance).replace(/ (?=ft|sq|hex)/g, '\u00a0')}</span>
+  const heldDistanceIn = (word: ReactNode) => heldDistance && (
+    <span className={`text-xs font-semibold tabular-nums ${heldOver ? 'text-danger-ink' : 'text-stone-gray'}`}>{word}{gridDistanceLabel(heldDistance).replace(/ (?=ft|sq|hex)/g, '\u00a0')}</span>
   );
+  const heldDistanceText = heldDistance && heldDistanceIn('Carried ');
   // In the compact layout's dock a card of its own; on the wide layout a
   // pill in the token card's line, once the token has moved.
   const heldDistanceCard = heldDistanceText && (compact
@@ -5906,7 +5907,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const cornerPanelText = (
     <>
       {hoverCoordsShown && hoverCoordsText}
-      {!detailsCardShown && heldDistanceText}
+      {!detailsCardShown && heldDistanceIn(<span className="sr-only">Carried </span>)}
     </>
   );
   // ── The wide layout's rail (map/MapRail.tsx), and what it opens ──
@@ -5940,7 +5941,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const railCover = toolbarFoot !== null && dockStays <= 16 * rootScale ? toolbarFoot : mapCover.bottom;
   const railBottom = railCover + underNotices + (compact ? dockStays : 0);
   const shownMapHeight = canvasSize.height - mapCover.top - railBottom;
-  const railHow = railRoom({ top: mapCover.top, bottom: railCover }, compact, railFold.folded ? [2] : [railToolCount, 1 + railViewCount + railGmCount], railCellPx, shownMapHeight, sheetUp || underNotices > 0);
+  const railHow = railRoom({ top: mapCover.top, bottom: railCover }, compact, railFold.folded ? [2] : [1 + railToolCount, 1 + railViewCount + railGmCount], railCellPx, shownMapHeight, sheetUp || underNotices > 0);
   const railTwoCol = railTwoColumns(railGroups, railCellPx, shownMapHeight, compact ? 0 : undefined);
   const railPx = railWidth(railTwoCol && !railFold.folded ? 2 : 1, railCell) * rootScale;
   // The notices' column stands beside the rail (TableNoticeHost).
@@ -6267,7 +6268,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {(railPopover === 'grid' || slide.leaving === 'grid') && (
         <BesideRail align="bottom">
           <RailSlide from="rail" fresh={slide.fresh} leaving={slide.leaving === 'grid'}>
-            <RailPopover label="Grid" onClose={closeRailPopover} className="static w-[20rem] max-w-full max-h-full overflow-y-auto overscroll-contain py-0">
+            <RailPopover label="Grid" onClose={closeRailPopover} className="static w-[20rem] max-w-full max-h-full overflow-y-auto overscroll-contain py-0 [&_.group-line]:min-w-3!">
               {gridPopover}
             </RailPopover>
           </RailSlide>
@@ -6627,7 +6628,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           gm={railGm}
           twoColumns={railTwoCol}
           slim={compact}
-          openHeight={(railTwoCol ? Math.max(railColumnHeight([railToolCount], railCellPx, 0), railColumnHeight([1 + railViewCount + railGmCount], railCellPx, 0)) : railColumnHeight(railGroups, railCellPx, 0)) + 2}
+          openHeight={(railTwoCol ? Math.max(railColumnHeight([1 + railToolCount], railCellPx, 0), railColumnHeight([1 + railViewCount + railGmCount], railCellPx, 0)) : railColumnHeight(railGroups, railCellPx, 0)) + 2}
           // A phone's is centred on the shown map, above an open dock; elsewhere it stands at the top right.
           centred={compact}
           top={mapCover.top}

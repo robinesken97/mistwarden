@@ -5,6 +5,7 @@ import { MapRail, RailCell, RailSlide, useRailSlide } from '../MapRail';
 
 // jsdom has no Web Animations: each call is held here and ended by hand.
 const runs: { onfinish: (() => void) | null }[] = [];
+const reverse = vi.fn();
 const reduced = (on: boolean) => vi.stubGlobal('matchMedia', (query: string) => ({ matches: on && query.includes('reduce') }));
 const noop = () => {};
 const rail = (folded: boolean) => (
@@ -15,8 +16,9 @@ const cell = (name: string) => screen.queryByRole('button', { name, hidden: true
 
 beforeEach(() => {
   runs.length = 0;
+  reverse.mockClear();
   reduced(false);
-  Object.assign(HTMLElement.prototype, { animate: () => { const run = { onfinish: null, cancel: noop, playState: 'running' }; runs.push(run); return run; } });
+  Object.assign(HTMLElement.prototype, { animate: () => { const run = { onfinish: null, cancel: noop, reverse }; runs.push(run); return run; } });
 });
 afterEach(() => {
   delete (HTMLElement.prototype as { animate?: unknown }).animate;
@@ -38,8 +40,29 @@ describe('the rail folding', () => {
   it('turns round when pressed again half way', () => {
     const view = render(rail(false));
     view.rerender(rail(true));
+    expect(cell('Measure')!.closest('[inert]')).toBeTruthy();
+    const running = runs.length;
     view.rerender(rail(false));
     expect(cell('Measure')!.closest('[inert]')).toBeNull();
+    expect(reverse).toHaveBeenCalledTimes(running);
+    expect(runs).toHaveLength(running);
+  });
+
+  it('keeps the line under the fold cell while a cell stays, and not without one', () => {
+    reduced(true);
+    const view = render(rail(true));
+    const lines = () => Array.from(document.querySelectorAll('[data-rail-item="line"]:not([data-out])'));
+    expect(lines()).toHaveLength(1);
+    view.rerender(<MapRail folded onFold={noop} twoColumns={false} gm={[]} view={[]} tools={[<RailCell key="a" label="Measure" icon={Circle} onClick={noop} />]} />);
+    expect(lines()).toHaveLength(0);
+  });
+
+  it('hands the keys to the fold cell when the focused cell goes', () => {
+    reduced(true);
+    const view = render(rail(true));
+    act(() => { (cell('Ping') as HTMLButtonElement).focus(); });
+    view.rerender(<MapRail folded onFold={noop} twoColumns={false} gm={[]} view={[]} tools={[<RailCell key="b" label="Ping" icon={Circle} pressed={false} onClick={noop} />]} />);
+    expect(document.activeElement).toBe(cell('Show tools'));
   });
 
   it('folds at once with reduced motion', () => {

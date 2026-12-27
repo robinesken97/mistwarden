@@ -131,6 +131,9 @@ vi.mock('@/services/api', () => {
   return { api: client, default: client };
 });
 
+import { useTableChrome } from '@/stores/tableChromeStore';
+import { PLACE_SPELL_AREA_EVENT } from '@/utils/spells';
+import { GM_TOUR, pageDom, revealStep } from '../tour/tourSteps';
 import MapCanvas from '../MapCanvas';
 import mapService from '@/services/map.service';
 import { choose, radio, switchOf, turn } from '@/test/railCards';
@@ -513,10 +516,8 @@ describe('the rail', () => {
 
     expect(rail()).toHaveAttribute('data-rail-columns', '1');
     expect(railNames()).toEqual(['Hide tools', 'Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', 'Active effects', 'DM tools', 'Grid', 'Zoom out', 'Zoom in', 'Fit map']);
-    const column = rail().lastElementChild!;
     // A line under the fold cell, before the GM's layers and before the view; no percent.
-    // Each cell but the fold one sits in its own Unfold.
-    const cells = Array.from(column.children).map((b) => b.matches('[data-unfold]') ? b.firstElementChild!.firstElementChild! : b).map((c) => c.getAttribute('aria-hidden') === 'true' ? '---' : c.getAttribute('aria-label') ?? c.querySelector('button')?.getAttribute('aria-label') ?? c.textContent);
+    const cells = Array.from(rail().querySelectorAll('[data-rail-item]')).map((item) => item.querySelector('button')?.getAttribute('aria-label') ?? '---');
     expect(cells).toEqual(['Hide tools', '---', 'Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', '---', 'Active effects', 'DM tools', '---', 'Grid', 'Zoom out', 'Zoom in', 'Fit map']);
     expect(rail().textContent).not.toContain('%');
   });
@@ -528,9 +529,10 @@ describe('the rail', () => {
     mapIsTall(656);
 
     expect(rail()).toHaveAttribute('data-rail-columns', '2');
-    const [left, right] = Array.from(rail().children) as HTMLElement[];
+    const [left, right] = Array.from(rail().querySelectorAll<HTMLElement>('[data-rail-col]'));
     expect(railNames(left)).toEqual(['Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens']);
-    expect(railNames(right)).toEqual(['Hide tools', 'Active effects', 'DM tools', 'Grid', 'Zoom out', 'Zoom in', 'Fit map']);
+    // The fold cell stands alone over both.
+    expect(railNames(right)).toEqual(['Active effects', 'DM tools', 'Grid', 'Zoom out', 'Zoom in', 'Fit map']);
 
     mapIsTall(660);
     expect(rail()).toHaveAttribute('data-rail-columns', '1');
@@ -581,6 +583,41 @@ describe('the rail', () => {
     fireEvent.click(hide);
     expect(railNames()).toEqual(['Show tools', 'Grid']);
     expect(screen.getByRole('group', { name: 'Grid' })).toBeInTheDocument();
+  });
+
+  // In two columns a folded rail is one, and the map's notices and cards keep clear of one.
+  it('reserves one column while folded, a tool that is on under the fold cell', () => {
+    render(<MapCanvas />);
+    mapIsTall(656);
+    const open = useTableChrome.getState().rail;
+    fireEvent.click(within(rail()).getByRole('button', { name: 'Laser pointer' }));
+    fireEvent.click(within(rail()).getByRole('button', { name: 'Hide tools' }));
+    expect(rail()).toHaveAttribute('data-rail-columns', '1');
+    expect(rail()).toHaveAttribute('data-shut');
+    expect(railNames()).toEqual(['Show tools', 'Laser pointer']);
+    expect(useTableChrome.getState().rail).toBeLessThan(open);
+    // One 44 px cell, 4 of padding and the border each side.
+    expect(useTableChrome.getState().rail).toBe(54);
+  });
+
+  it('shows the card a sheet opens on a folded rail, within reach', () => {
+    localStorage.setItem('mistwarden.railFolded', '1');
+    render(<MapCanvas />);
+    act(() => { window.dispatchEvent(new CustomEvent(PLACE_SPELL_AREA_EVENT, { detail: { config: { shape: 'circle', radius: 20 }, element: 'fire', label: 'Burning Hands', spellId: null } })); });
+    const card = screen.getByRole('region', { name: 'Spell area' });
+    expect(card.closest('[inert]')).toBeNull();
+    expect(rail()).toContainElement(card);
+    expect(railNames()).toContain('Spell area');
+  });
+
+  it('is opened by the tour for a step that points at one of its cells', async () => {
+    localStorage.setItem('mistwarden.railFolded', '1');
+    render(<MapCanvas />);
+    await act(() => revealStep(GM_TOUR.find((step) => step.id === 'grid')!, {
+      ...pageDom, shown: (el) => !el.closest('[inert]'), press: (el) => { fireEvent.click(el); },
+    }, () => false));
+    expect(within(rail()).getByRole('button', { name: 'Grid' })).toBeInTheDocument();
+    expect(within(rail()).getByRole('button', { name: 'Hide tools' })).toBeInTheDocument();
   });
 
   it('shows no hint while folded', () => {
