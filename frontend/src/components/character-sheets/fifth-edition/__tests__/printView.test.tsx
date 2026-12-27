@@ -142,8 +142,8 @@ describe('Actions in combat', () => {
     cleanup();
     api.getCampaign.mockRejectedValue(new Error('refused'));
     renderPage('?show=sheet');
-    await waitFor(() => expect(api.getCampaign).toHaveBeenCalledTimes(2));
-    expect(shove()).toContain('If you win');
+    await waitFor(() => expect(shove()).toContain('If you win'));
+    expect(api.getCampaign).toHaveBeenCalledTimes(2);
   });
 
   it('stands on the printed sheet with its speed', () => {
@@ -164,6 +164,27 @@ describe('a cut into two columns', () => {
     // The bracket stands before it on the line above: nothing of it goes along.
     const wis = p.firstChild!.lastChild!;
     expect(wordStart(wis, 0, p)).toEqual([wis, 0]);
+  });
+});
+
+describe('the number of a page', () => {
+  it('is the d20 of the log among the artwork\'s symbols, else the figure alone', () => {
+    const numbers = (art: boolean) => [...render(<PrintPages groups={[[<p key="a">One</p>], [<p key="b">Two</p>]]} art={art} paper="a4" />).container.querySelectorAll('.pp-folio')];
+    expect(numbers(true).map((n) => n.querySelector('[data-die-drawing]')?.getAttribute('data-die-drawing'))).toEqual(['d20-1', 'd20-2']);
+    expect(numbers(false).map((n) => n.textContent)).toEqual(['1', '2']);
+  });
+});
+
+describe('a level that would leave a page half empty', () => {
+  it('moves a card up into the room, every card once; else the order stays', () => {
+    const high = (h: number) => ({ 2: h, 3: h, 4: h, 6: h });
+    const place = { used: 0, room: 1000, head: 0, again: 0, gap: 0 };
+    const order = (heights: number[]) => deckRows(heights.map(high), place).flatMap((row) => row.cards);
+    expect(order([300, 300, 300, 200, 200, 200])).toEqual([0, 1, 2, 3, 4, 5]);
+    // Two rows of 700 leave 300 free on the first page: one of the low cards fills it.
+    const moved = order([700, 700, 700, 700, 700, 700, 300, 300, 300]);
+    expect(moved.slice(0, 4).sort((a, b) => a - b)).toEqual([0, 1, 2, 6]);
+    expect([...moved].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
   });
 });
 
@@ -256,7 +277,7 @@ describe('the artwork of the printed sheet', () => {
     // With nothing measured a page is one flow, and the spellbook alone is no sheet page: two groups come from a tall block.
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('pp-room') ? 100 : this.dataset.measure?.startsWith('block-') ? 60 : 0; });
     renderPage('?show=sheet');
-    await screen.findByRole('switch', { name: 'Artwork' });
+    await waitFor(() => expect(document.querySelectorAll('section.print-page').length).toBeGreaterThan(1));
     const pages = [...document.querySelectorAll('section.print-page')];
     const art = pages.map((page) => page.querySelector('svg.pp-art'));
     expect(pages.length).toBeGreaterThan(1);
@@ -566,6 +587,14 @@ describe('the print view', () => {
     await waitFor(() => expect(screen.getAllByRole('heading', { name: '1st level' }).length).toBeGreaterThan(0));
     expect(screen.getAllByRole('heading', { name: 'Other spells' }).length).toBeGreaterThan(0);
     expect(screen.queryByRole('heading', { name: 'Cantrips' })).toBeNull();
+  });
+
+  it('prints the library\'s price and weight for a thing kept by its plain name, never a magic item\'s', async () => {
+    const item = (over: object) => ({ id: 'staff', name: 'Quarterstaff', source: 'srd', gameSystem: null, campaignId: null, baseItemId: null, kind: 'weapon', rarity: null, requiresAttunement: false, costCp: 20, weightLb: 4, properties: [], updatedAt: '2026-12-26', ...over });
+    api.listCampaignItems.mockResolvedValue([item({}), item({ id: 'ring', name: 'Odd Ring', kind: 'ring', rarity: 'rare', costCp: 900000 })]);
+    renderPage('?show=sheet', { ...wizard(), campaignId: 'c1', data: { ...wizard().data, inventory: [{ name: 'Quarterstaff', equipped: true }, { name: 'Odd Ring' }] } } as never);
+    await waitFor(() => expect(document.querySelector('.print-page .pp-inv-value')).toHaveTextContent('2 sp'));
+    expect(document.querySelector('.print-root')).not.toHaveTextContent('9000 gp');
   });
 
   it('finds the text of a cantrip kept as a bare name by its name', async () => {
@@ -925,7 +954,7 @@ describe('the printed equipment', () => {
     expect(thing(container, 'Oil x 6').querySelector('.pp-inv-tick .pp-write')).not.toBeNull();
     expect([...container.querySelectorAll('.pp-inv-head > span')].map((cell) => cell.textContent!.trim())).toEqual([
       'Equipped', 'Item', 'One-handed', 'Two-handed', 'Properties', 'AC', 'Value', 'Weight', 'Used', 'Item', 'Effect', 'Value', 'Weight',
-      'Item', 'Weight', 'Item', 'Weight', 'Item', 'Weight',
+      'Item', 'Value', 'Weight', 'Item', 'Value', 'Weight',
     ]);
     expect(container).toHaveTextContent('Up to 3 attuned');
     expect(container).toHaveTextContent('2 lb');
@@ -974,9 +1003,27 @@ describe('the printed equipment', () => {
     expect(container.querySelector('.pp-inv-legend')).toBeNull();
   });
 
+  const scroll = { id: 'scroll', name: 'Spell Scroll', kind: 'scroll', rarity: 'common', requiresAttunement: false };
+  it('never prints a mundane thing\'s long text, not its later paragraphs either', () => {
+    const flask = { id: 'flask', name: 'Flask', kind: 'gear', rarity: null, requiresAttunement: false };
+    const text = `First. ${'Long. '.repeat(100)}\n\nSecond paragraph.`;
+    const container = pagesOf(carrying([{ name: 'Flask', consumable: true, libraryItemId: 'flask' }]), false, [flask], [text]);
+    expect(things(container)).toHaveLength(1);
+    expect(container.textContent).not.toContain('Second paragraph.');
+  });
+
+  it('goes on with a long text in rows of its own, the name and the values once', () => {
+    const text = `${'Long. '.repeat(90)}\n\n${'More. '.repeat(90)}`;
+    const container = pagesOf(carrying([{ name: 'Spell Scroll', kind: 'scroll', value: 75 }]), false, [scroll], [text]);
+    expect(container.querySelectorAll('[data-went-on]')).toHaveLength(1);
+    expect(container.querySelectorAll('.pp-inv-tick .pp-circles')).toHaveLength(1);
+    expect(container.textContent!.match(/75 gp/g)).toHaveLength(1);
+    expect(container.textContent!.match(/More\./g)).toHaveLength(90);
+  });
+
   it('leaves what follows a long first scroll to the next page instead of taking it all there', () => {
     const things = carrying([{ name: 'Rope' }, { name: 'Spell Scroll', kind: 'scroll' }, { name: 'Potion A', kind: 'potion' }]);
-    const parts = (text: string) => equipmentSection(things, undefined, [null, text, null], true).blocks.filter((block) => isValidElement(block) && /Spell Scroll|Potion A/.test(renderToStaticMarkup(<>{block as ReactNode}</>)));
+    const parts = (text: string) => equipmentSection(things, [null, scroll as never, null], [null, text, null], true).blocks.filter((block) => isValidElement(block) && /Spell Scroll|Potion A/.test(renderToStaticMarkup(<>{block as ReactNode}</>)));
     expect(parts('Short.')).toHaveLength(1);
     expect(parts('Long. '.repeat(120))).toHaveLength(2);
   });
@@ -994,16 +1041,16 @@ describe('the printed equipment', () => {
     expect(details(container, 'Arrows').querySelector('[aria-label="8 left"]')).not.toBeNull();
   });
 
-  it('sets Gear three to a row under its own column heads', () => {
+  it('sets Gear two to a row under its own column heads', () => {
     const gear = ['Rope', 'Torch', 'Bedroll', 'Mess kit', 'Tinderbox', 'Rations', 'Waterskin'].map((name) => ({ name, weight: 1 }));
     const container = pagesOf(carrying([...gear, { name: 'Lantern', notes: 'Dented.' }]));
-    const rows = [...container.querySelectorAll('.pp-gear:not(.pp-gear-head)')].map((row) => [...row.querySelectorAll('.pp-gear-item .pp-inv-name')].map((name) => name.textContent!.trim()));
-    expect(rows).toEqual([['Rope', 'Torch', 'Bedroll'], ['Mess kit', 'Tinderbox', 'Rations'], ['Waterskin', 'Lantern']]);
+    const rows = [...container.querySelectorAll('.pp-gear:not(.pp-gear-head)')].map((row) => [...row.querySelectorAll('.pp-gear-item')].map(nameIn));
+    expect(rows).toEqual([['Rope', 'Torch'], ['Bedroll', 'Mess kit'], ['Tinderbox', 'Rations'], ['Waterskin', 'Lantern']]);
     expect(details(container, 'Lantern')).toHaveTextContent('Dented.');
-    expect(container.querySelectorAll('.pp-gear-head .pp-inv-head')).toHaveLength(3);
+    expect(container.querySelectorAll('.pp-gear-head .pp-inv-head')).toHaveLength(2);
   });
 
-  it('takes a thing with a very long note out of the three columns, in pieces a page can part', () => {
+  it('takes a thing with a very long note out of the two columns, in pieces a page can part', () => {
     const notes = [1, 2, 3].map((n) => `Part ${n}. ${'A line of the notes. '.repeat(30)}`).join('\n\n');
     const container = pagesOf(carrying([{ name: 'Rope' }, { name: 'Field notes', notes, weight: 1 }, { name: 'Torch' }]));
     expect([...container.querySelectorAll('.pp-gear-item .pp-inv-name')].map((name) => name.textContent!.trim())).toEqual(['Rope', 'Torch']);
@@ -1167,7 +1214,7 @@ describe('the printed equipment', () => {
     const { blocks } = equipmentSection(carrying([{ name: 'Longsword', equipped: true }, { name: 'Rope' }]), undefined, undefined, true);
     const heads = blocks.filter(isValidElement).map((block) => render(<>{block}</>).container).filter((block) => block.querySelector('h3.pp-sub'));
     expect(heads.length).toBeGreaterThan(2);
-    for (const block of heads) expect(block.querySelectorAll('.pp-inv-item, .pp-gear, .pp-card-row').length).toBeGreaterThanOrEqual(2);
+    for (const block of heads) expect(block.querySelectorAll('.pp-inv-item, .pp-gear, [data-item-card]').length).toBeGreaterThanOrEqual(2);
   });
 
   it('lists forty things each once', () => {
@@ -1179,7 +1226,7 @@ describe('the printed equipment', () => {
   it('prints a magic item\'s text only as the server gives it to this reader, and a mundane one\'s never', async () => {
     const summaryOf = (id: string, name: string, rarity: string | null, kind = 'wondrous') => ({ id, name, source: 'srd', campaignId: null, baseItemId: null, kind, rarity, requiresAttunement: false, updatedAt: '2026-12-26T00:00:00.000Z' });
     const library = [summaryOf('cloak', 'Cloak of Protection', 'uncommon'), summaryOf('lamp', 'Glimmer Lamp', 'rare'), summaryOf('rope', 'Rope', null, 'gear')];
-    const texts: Record<string, string | null> = { cloak: 'You gain a bonus to saving throws.', lamp: null, rope: 'A rope has two hit points.' };
+    const texts: Record<string, string | null> = { cloak: 'You gain a bonus to saving throws.', lamp: null, rope: `A rope has two hit points. ${'Long. '.repeat(100)}\n\nIt holds two hit points more.` };
     api.listCampaignItems.mockResolvedValue(library);
     api.getCampaignItem.mockImplementation(async (_c: string, id: string) => ({ ...library.find((item) => item.id === id)!, description: texts[id] }));
     renderPage('', { ...carrying([

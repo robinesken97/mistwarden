@@ -82,11 +82,20 @@
   overflow-x: auto;
 }
 
-/* On screen the paper keeps its real width, so it breaks as printed, and shrinks to the room it has. */
+/*
+ * On screen the paper is laid out at its real size, so it breaks as printed, and is then drawn smaller to the room it has.
+ * Never `zoom`: under it a small text runs wider and its lines break elsewhere. Out of the flow, as a scaled box keeps its old height there.
+ */
 @media screen {
+  .print-root {
+    position: absolute;
+    left: max(0px, calc((100% - var(--pp-sheet, 210mm) * var(--pp-zoom, 1)) / 2));
+    width: var(--pp-sheet, 210mm);
+    transform: scale(var(--pp-zoom, 1));
+    transform-origin: 0 0;
+  }
   .print-paper {
     width: var(--pp-sheet, 210mm);
-    zoom: var(--pp-zoom, 1);
     /* 24 px of ground between two pages, whatever the zoom. */
     margin-bottom: calc(24px / var(--pp-zoom, 1));
   }
@@ -221,6 +230,23 @@
   color: var(--pp-head);
   fill: currentColor;
 }
+/* The page's number (PageNumber): the die has its middle on the other symbols' and between the frame's two lines, the bare figure in the page's foot. */
+.pp-folio {
+  position: absolute;
+  inset: auto 0 2mm;
+  text-align: center;
+  font-size: 8.5pt;
+  color: var(--pp-muted);
+}
+.pp-folio[data-die] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 15 px up: the middle of the foot's lines (PrintArt). */
+  height: 30px;
+  bottom: 0;
+}
+.pp-folio[data-die] > span { color: var(--pp-head); }
 .pp-art .pp-moon { fill: #f8f1e2; }
 .pp-art .pp-moon-core { fill: #f7e7c6; }
 .pp-art .pp-far { fill: #f3f0fb; }
@@ -918,8 +944,8 @@ p.pp-coins {
 .pp-inv[data-weighs] { grid-template-columns: 58px minmax(0, 1fr) 97px 97px 74px 46px 62px 66px; }
 .pp-inv[data-table='used'] { grid-template-columns: 58px minmax(0, 1fr) 110px 62px; }
 .pp-inv[data-table='used'][data-weighs] { grid-template-columns: 58px minmax(0, 1fr) 110px 62px 66px; }
-.pp-inv[data-table='gear'] { grid-template-columns: minmax(0, 1fr); }
-.pp-inv[data-table='gear'][data-weighs] { grid-template-columns: minmax(0, 1fr) 66px; }
+.pp-inv[data-table='gear'] { grid-template-columns: minmax(0, 1fr) 62px; }
+.pp-inv[data-table='gear'][data-weighs] { grid-template-columns: minmax(0, 1fr) 62px 66px; }
 .pp-inv > * {
   position: relative;
   display: flex;
@@ -1094,16 +1120,12 @@ p.pp-coins {
 /* Gear in three equal columns. */
 .pp-gear {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows: auto auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   font-size: 9pt;
 }
-/* The thirds share their rows: names and weights on one middle, what runs under them below. */
+/* Both halves as high as the higher one, so that their lines are too. */
 .pp-gear-item {
   display: grid;
-  grid-row: span 2;
-  grid-template-rows: subgrid;
-  align-content: start;
   border-bottom: 0.5pt solid #ddd;
 }
 .pp-gear-head > .pp-inv + .pp-inv > :first-child::before {
@@ -1114,6 +1136,12 @@ p.pp-coins {
   inset-block: 6px;
   border-left: 0.6pt solid var(--pp-rule);
 }
+/* A long text in rows that a page may part: no hairline between them, the columns' lines run through. */
+[data-goes-on] > .pp-inv-item { border-bottom: 0; }
+[data-goes-on] > .pp-inv-item > .pp-inv > * + *::before { bottom: 0; }
+[data-went-on] > .pp-inv-item > .pp-inv > * + *::before { top: 0; }
+[data-goes-on] > .pp-inv-item > .pp-inv > .pp-inv-name { padding-bottom: 0; }
+[data-went-on] > .pp-inv-item > .pp-inv > .pp-inv-name { padding-top: 0; }
 /* A thing with a very long note: the whole width, the hairline under its last piece alone. */
 .pp-gear-long {
   font-size: 9pt;
@@ -1262,6 +1290,13 @@ p.pp-coins {
   border-bottom: 0.75pt solid var(--pp-rule);
   padding-bottom: 1mm;
 }
+/* A label stays on one line, on a third of the page a little tighter. */
+.pp-card-stats .pp-label {
+  white-space: nowrap;
+}
+.pp-card[data-span='2'] .pp-card-stats .pp-label {
+  letter-spacing: 0.02em;
+}
 /* From two thirds on the facts in one line (a half does not hold the four labels). */
 .pp-card:is([data-span='4'], [data-span='6']) .pp-card-stats {
   grid-template-columns: repeat(4, 1fr);
@@ -1312,6 +1347,19 @@ p.pp-coins {
   display: inline-block;
   vertical-align: calc(0.5cap - 0.45em) !important;
 }
+/* The symbol hangs in its word's own padding: beside the word it would be a place to break, and a word held to it is never hyphenated. */
+.print-root [data-rule-term]:has(> *) {
+  position: relative;
+  padding-left: 1.65em;
+  white-space: normal;
+}
+.print-root [data-rule-term] :is(svg, .bg-current) {
+  position: absolute;
+  left: 0;
+  /* Its middle on the capitals', which stand 0.6 em under the line's top. */
+  top: -0.05em;
+  margin: 0 !important;
+}
 /* The gem's holder: its drawing alone stands in the line. */
 .print-root [data-rule-term='spellSlot'] > span {
   display: contents;
@@ -1339,6 +1387,15 @@ p.pp-coins {
   padding: 0.25mm 0.5mm;
   text-align: left;
   vertical-align: top;
+}
+/* A table in an item's text: short values, centred in their columns (Robin 27.12.). */
+:is(.pp-inv-text, [data-item-card]) table {
+  width: 100%;
+}
+:is(.pp-inv-text, [data-item-card]) :is(th, td) {
+  padding-inline: 1mm;
+  text-align: center;
+  vertical-align: middle;
 }
 /* Levels with slots and no spell: their heads side by side. */
 /* Two a row, so that the lines beside a word never shrink to stubs; an odd last one takes the row. */
