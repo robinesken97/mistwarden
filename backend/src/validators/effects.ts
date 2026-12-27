@@ -91,6 +91,7 @@ const whole = (min: number, max: number) => z.number().int().min(min).max(max);
 
 /** A level formula's fields (rules/fifthEdition.ts LevelFormula); its reader ignores any other, this refuses them. */
 const LEVEL_FORMULA_KEYS = ['class', 'times', 'divideUp', 'plus', 'fromLevel', 'steps'];
+const levelFormula = fromReader((raw) => (!!raw && typeof raw === 'object' && Object.keys(raw).every((k) => LEVEL_FORMULA_KEYS.includes(k)) ? readLevelFormula(raw) : undefined), 'level formula');
 
 /** A formula whose sums nest at most FORMULA_DEPTH_MAX deep, as formulaValue reads them: built level by level, so a deeper one is refused before it is walked. */
 function formulaAt(depth: number): z.ZodType<Formula> {
@@ -101,7 +102,7 @@ function formulaAt(depth: number): z.ZodType<Formula> {
     z.object({ proficiency: z.literal(true), times: whole(1, 4).optional() }).strict(),
     z.object({ totalLevel: z.literal(true), times: whole(1, 10).optional(), divideUp: whole(1, 20).optional() }).strict(),
     ...(depth < FORMULA_DEPTH_MAX ? [z.object({ sum: z.array(formulaAt(depth + 1)).min(2).max(4) }).strict()] : []),
-    fromReader((raw) => (!!raw && typeof raw === 'object' && Object.keys(raw).every((k) => LEVEL_FORMULA_KEYS.includes(k)) ? readLevelFormula(raw) : undefined), 'level formula'),
+    levelFormula,
   ]) as unknown as z.ZodType<Formula>;
 }
 export const formulaSchema = formulaAt(0);
@@ -121,6 +122,8 @@ const weaponMatches = z.array(z.object({
 const bonusAttackHook = z.object({
   on: z.enum(BONUS_EVENTS),
   with: weaponMatches.optional(),
+  list: shortText.min(1).max(40).optional(),
+  from: shortText.min(1).max(100).optional(),
   unlock: z.discriminatedUnion('do', [
     z.object({
       do: z.literal('attack'), with: weaponMatches.optional(),
@@ -133,7 +136,9 @@ const bonusAttackHook = z.object({
   ]),
 }).strict()
   .refine((h) => h.on === 'dash' || !('straight' in h.unlock && h.unlock.straight), { message: 'Only what the Dash action opens counts a straight walk' })
-  .refine((h) => h.on !== 'dash' || !h.with, { message: 'The Dash action is taken with no weapon' });
+  .refine((h) => !h.with || ['meleeCritOrZero', 'attackAction', 'hit'].includes(h.on), { message: 'Only an attack is made with a weapon' })
+  .refine((h) => !h.list || h.on === 'cast' || h.on === 'cantrip', { message: 'Only a spell is of a class\'s list' })
+  .refine((h) => (h.on === 'spend') === !!h.from, { message: 'What is spent names what it is spent from, and nothing else does' });
 
 const ABILITY = ABILITY_KEYS.join('|');
 const STAT_TARGET = new RegExp(
@@ -244,12 +249,14 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('spell'), spell: shortText.min(1).optional(), pick: z.object({ id: shortText.min(1).max(40), level: whole(0, 9), list: shortText.min(1).max(60).optional(), lists: z.array(shortText.min(1).max(60)).min(2).max(6).optional(), schools: z.array(z.enum(SPELL_SCHOOLS)).min(1).max(SPELL_SCHOOLS.length).optional(), names: z.array(shortText.min(1).max(120)).min(2).max(20).optional() }).strict().optional(),
     noSlot: z.literal(true), slotsToo: z.literal(true).optional(), ritualOnly: z.literal(true).optional(), inPlaceOf: shortText.min(1).max(80).optional(), level: whole(0, 9).optional(), minLevel: whole(1, 20).optional(), concentration: z.literal(true).optional(),
-    uses: z.object({ max: formulaSchema, recharge }).optional(), ability: abilityKey.optional(), class: shortText.min(1).max(60).optional(),
-  }).refine((m) => (m.spell === undefined) !== (m.pick === undefined), { message: 'An innate spell is named or picked, not both' }),
+    uses: z.object({ max: formulaSchema, recharge }).optional(), cost: fromReader(readFeatureCost, 'cost').optional(), pactSlot: z.literal(true).optional(), ability: abilityKey.optional(), class: shortText.min(1).max(60).optional(),
+  }).refine((m) => (m.spell === undefined) !== (m.pick === undefined), { message: 'An innate spell is named or picked, not both' })
+    .refine((m) => !m.cost || !m.uses, { message: 'A cast takes a cost or uses, not both' }),
   z.object({ kind: z.literal('rider'), rider: fromReader(readDamageRider, 'damage rider'), when: stateWhen }),
   z.object({ kind: z.literal('reroll'), rule: fromReader(readRerollRule, 'reroll rule') }),
-  // `on`: a feature's own, given on a rest, a rage's start or a turn's start (effects/featureTempHp.ts).
-  z.object({ kind: z.literal('tempHp'), amount: formulaSchema.optional(), dice: diceFormula.optional(), on: z.enum(FEATURE_TEMP_HP_ON).optional(), when: stateWhen })
+  // `on`: a feature's own, given on a rest, a rage's start, a turn's start or a Reckless Attack (effects/featureTempHp.ts).
+  z.object({ kind: z.literal('tempHp'), amount: formulaSchema.optional(), dice: diceFormula.optional(), on: z.enum(FEATURE_TEMP_HP_ON).optional(), when: stateWhen, stays: z.literal(true).optional() })
+    .refine((m) => !m.stays || m.on === undefined, { path: ['stays'], message: 'Only temporary hit points an effect gives can outlast it' })
     .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'Temporary hit points are an amount, dice, or both' })
     // Given as an effect is put on, they are given once: no state is asked then.
     .refine((m) => !m.when || m.on !== undefined, { path: ['when'], message: 'Only temporary hit points given on a rest, a rage or a turn (on) can wait for a state' }),
@@ -349,7 +356,12 @@ const modifierUnion = z.discriminatedUnion('kind', [
   // Extra weapon damage dice on a critical hit (Brutal Critical, Savage Attacks): effects/attacks.ts critDiceOf.
   z.object({ kind: z.literal('critDice'), count: formulaSchema, on: z.enum(ATTACK_ONS), damageType: damageType.optional(), when: stateWhen }).strict(),
   z.object({ kind: z.literal('attackCount'), count: formulaSchema, onWeapon: z.enum(WEAPON_MARKS).optional(), when: stateWhen }).strict(),
-  z.object({ kind: z.literal('magicStrikes'), onWeapon: z.enum(WEAPON_MARKS).optional(), when: stateWhen }).strict(),
+  z.object({ kind: z.literal('magicStrikes'), onWeapon: z.enum(WEAPON_MARKS).optional(), names: z.array(shortText.min(1).max(60)).min(1).max(12).optional(), of: z.enum(['monkWeapon', 'beastForm']).optional(), when: stateWhen }).strict()
+    .refine((m) => [m.onWeapon, m.names, m.of].filter((v) => v !== undefined).length <= 1, { message: 'Magical strikes are those of a marked weapon, named ones, or a kind (of): one of them' }),
+  z.object({
+    kind: z.literal('weaponAs'), names: z.array(shortText.min(1).max(60)).min(1).max(20).optional(), magic: z.literal(true).optional(), onWeapon: z.enum(WEAPON_MARKS).optional(),
+    not: z.array(z.enum(WEAPON_PROPERTIES)).min(1).max(5).optional(), ability: abilityKey.optional(), monk: z.literal(true).optional(), finesse: z.literal(true).optional(), when: stateWhen,
+  }).strict().refine((m) => (m.names || m.magic || m.onWeapon) && (m.ability || m.monk || m.finesse), { message: 'Say which weapons, and what they count as' }),
   // A switch offered on a weapon attack (Reckless Attack) and a line said with one: effects/attacks.ts attackOptions, attackNotes.
   z.object({
     kind: z.literal('attackOption'), on: z.enum(ATTACK_ONS), toHit: whole(-10, 10).optional(), damage: whole(1, 20).optional(),
@@ -393,10 +405,13 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('spellMod'),
     mod: z.discriminatedUnion('do', [
-      z.object({ do: z.literal('damage'), amount: formulaSchema.optional(), dice: diceFormula.optional(), once: z.literal(true).optional(), school: shortText.min(1).max(40).optional(), list: shortText.min(1).max(40).optional(), type: z.union([damageType, z.literal('ancestry')]).optional(), cantrip: z.literal(true).optional(), spell: shortText.min(1).max(100).optional() }).strict()
+      z.object({ do: z.literal('damage'), amount: formulaSchema.optional(), dice: diceFormula.optional(), once: z.literal(true).optional(), school: shortText.min(1).max(40).optional(), list: shortText.min(1).max(40).optional(), type: z.union([damageType, z.literal('ancestry')]).optional(), as: damageType.optional(), cantrip: z.literal(true).optional(), spell: shortText.min(1).max(100).optional() }).strict()
         .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'Extra spell damage is an amount, dice, or both' }),
       z.object({ do: z.literal('heal'), flat: whole(0, 20), amount: formulaSchema.optional(), plusSpellLevel: z.literal(true).optional(), to: z.enum(['target', 'caster']) }).strict(),
-      z.object({ do: z.literal('maximize'), on: z.literal('healing'), atZeroHp: z.literal(true).optional() }).strict(),
+      z.discriminatedUnion('on', [
+        z.object({ do: z.literal('maximize'), on: z.literal('healing'), atZeroHp: z.literal(true).optional() }).strict(),
+        z.object({ do: z.literal('maximize'), on: z.literal('damage'), types: z.array(damageType).min(1).max(DAMAGE_TYPES.length) }).strict(),
+      ]),
       z.object({ do: z.literal('saveHalf'), cantrip: z.literal(true) }).strict(),
       z.object({ do: z.literal('doubleRange') }).strict(),
     ]),
@@ -405,7 +420,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
 ]);
 
 /** The kinds of modifier whose `when` can name a state: every reader of theirs reads collected modifiers (rules/effects/evaluate.ts collectModifiers). */
-const WAITS_FOR_STATE: readonly unknown[] = ['bonus', 'set', 'roll', 'minRoll', 'minusDice', 'acFloor', 'speedScale', 'resist', 'conditionImmunity', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'defensePierce', 'weaponHitReduce', 'weaponDiceTwice', 'bonusAttack', 'rider', 'attack', 'sense', 'spellMod', 'tempHp', 'aura', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward'] satisfies Array<Modifier['kind']>;
+const WAITS_FOR_STATE: readonly unknown[] = ['bonus', 'set', 'roll', 'minRoll', 'minusDice', 'acFloor', 'speedScale', 'resist', 'conditionImmunity', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'defensePierce', 'weaponHitReduce', 'weaponDiceTwice', 'bonusAttack', 'rider', 'attack', 'sense', 'spellMod', 'tempHp', 'aura', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward'] satisfies Array<Modifier['kind']>;
 
 /** A kind that cannot wait for a state is refused where it is told to: some kinds drop a field they do not know, and the modifier would then always hold. */
 export const modifierSchema = z.preprocess((raw, ctx) => {
@@ -446,6 +461,7 @@ const trigger = z.object({
   bonus: z.enum(BONUS_ATTACKS).optional(),
   option: shortText.min(1).max(60).optional(),
   cost: fromReader(readFeatureCost, 'feature cost').optional(),
+  die: levelFormula.refine((f) => !!f.steps?.length && f.steps.every((s) => (DICE_SIDES as readonly number[]).includes(s.value)), { message: `die needs steps whose values are ${DICE_SIDES.join(', ')}` }).optional(),
   maxSize: z.enum(['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan', 'oneLarger']).optional(),
   critical: z.literal(true).optional(),
   dealing: damageType.optional(),
@@ -454,6 +470,7 @@ const trigger = z.object({
   escape: z.object({ dc: whole(1, 40), ability: abilityKey.optional() }).strict().optional(),
   mark: z.object({ days: formulaSchema }).strict().optional(),
 }).refine((t) => !(t.critical || t.dealing || t.oncePerTurn) || !('damage' in t.action) || !!t.save || !!t.cost, { error: 'critical, dealing and oncePerTurn do not go with damage of the attack\'s own' })
+  .refine((t) => !t.die || ('damage' in t.action && typeof t.action.damage === 'object' && 'sides' in t.action.damage), { path: ['die'], error: 'die goes with damage dice' })
   .refine((t) => !('damage' in t.action) || 'type' in t.action || (t.on === 'hit' && (!!t.save || !!t.cost)), { error: 'Damage without a type follows a hit, behind a save or a cost' });
 
 /** The most characters one effect may take as JSON, so a sheet cannot grow without bound through its effects. */

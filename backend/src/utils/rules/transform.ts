@@ -463,7 +463,7 @@ export function formAttacks(statBlock: unknown): FormAttack[] {
 export interface FormView {
   name: string;
   abilities: Record<Ability, { score: number; modifier: number; from: 'form' | 'own' }>;
-  /** The form's Armor Class with the effects on the character (`acModifiers` of formView); null where its stat block has none. */
+  /** The form's Armor Class with the effects on the character (`mods` of formView); null where its stat block has none. */
   ac: number | null;
   /** What `ac` is made of: the stat block's, then each effect's term; empty where there is no Armor Class. */
   acTerms: BreakdownTerm[];
@@ -484,13 +484,13 @@ export interface FormView {
 const ownScore = (sheet: unknown, a: Ability): number | null => num(rec(rec(rec(sheet).stats)[SHEET_ABILITY[a]]).score);
 
 /**
- * A form's values over a 5E sheet, by the rule that started it. `acModifiers`: what counts on the form's Armor Class
+ * A form's values over a 5E sheet, by the rule that started it. `mods`: what counts on the form's Armor Class, and makes a beast's attacks magical
  * (the caller's: services/transform.ts formSheetModifiers and the table's effects), added as on a creature's stat
  * block (effects/npcStat.ts npcStatValue); none, the printed Armor Class.
  */
 export function formView(
   sheet: unknown, creature: FormCreature, rule: Pick<TransformRule, 'mind' | 'keepsProficiencies' | 'ownScores'>, proficiencyBonus: number,
-  acModifiers: readonly SourcedModifier[] = [],
+  mods: readonly SourcedModifier[] = [],
 ): FormView {
   const block = rec(creature.statBlock);
   const printed = rec(block.abilities);
@@ -523,7 +523,8 @@ export function formView(
   const speed = block.speed;
   const lists = [['actions', 'action'], ['bonusActions', 'bonus'], ['reactions', 'reaction']] as const;
   const actions = lists.flatMap(([key, kind]) => entries(block[key]).map((e) => ({ kind, ...e })));
-  const ac = num(block.ac) === null ? null : npcStatValue({ ac: block.ac }, 'ac', acModifiers);
+  const ac = num(block.ac) === null ? null : npcStatValue({ ac: block.ac }, 'ac', mods);
+  const magical = /\bbeast\b/i.test(creature.creatureType ?? '') ? mods.find(({ modifier: m }) => m.kind === 'magicStrikes' && m.of === 'beastForm') : undefined;
   return {
     name: creature.name,
     abilities,
@@ -535,7 +536,7 @@ export function formView(
     skills,
     senses: typeof block.senses === 'string' ? block.senses : null,
     printed: formPrinted(creature),
-    attacks: formAttacks(block),
+    attacks: formAttacks(block).map((a) => (magical ? { ...a, properties: [...(a.properties ?? []), `magical (${magical.source.name})`] } : a)),
     keepsProficiencies: rule.keepsProficiencies,
   };
 }

@@ -112,7 +112,7 @@ export function usePrintSpells(character: Character): { spells: PrintSpell[]; re
   const innate = innateEntries(data);
   const named: Array<Omit<PrintSpellRow, 'level'> & { level?: number; byName?: string; from?: string; uses?: number; per?: string }> = [...own, ...innate.map((i) => ({
     name: i.spell!, level: i.level, prepared: true, alwaysPrepared: false, ritual: false, concentration: i.concentration, byName: i.spell!,
-    ability: i.ability, class: i.class, from: i.class ?? i.source, uses: i.uses?.max, per: i.uses?.recharge,
+    ability: i.ability, class: i.class, from: `${i.class ?? i.source}${i.cost ? `, ${i.cost.amount} ${i.cost.names[0]}` : ''}`, ...(!i.cost && { uses: i.uses?.max, per: i.uses?.recharge }),
   }))];
   const { linked: resolved, loading } = useLinkedSpells(campaignId, named);
   const rows = named.map((row, i) => ({ ...row, level: row.level ?? resolved[i]?.level ?? NO_LEVEL }));

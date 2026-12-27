@@ -79,6 +79,7 @@ describe('effect schemas', () => {
     ['an unknown damage type', { kind: 'resist', damage: ['sonic'], level: 'resistance' }],
     ['an attack without a die', { kind: 'attack', attack: { name: 'Bite', abilities: ['str'], damageType: 'piercing' } }],
     ['temporary hit points of nothing', { kind: 'tempHp' }],
+    ['temporary hit points of a trigger that outlast an effect', { kind: 'tempHp', amount: 3, on: 'reckless', stays: true }],
     ['temporary hit points with a fraction', { kind: 'tempHp', amount: 2.5 }],
     ['an absorb that names something', { kind: 'absorb', damage: ['fire'] }],
     ['a floor with both a die value and a score', { kind: 'minRoll', on: { kind: 'check' }, value: 10, ofScore: 'str' }],
@@ -129,6 +130,8 @@ describe('effect schemas', () => {
   });
 
   it.each([
+    ['temporary hit points that outlast their effect', { kind: 'tempHp', amount: 5, stays: true }],
+    ['temporary hit points on a Reckless Attack', { kind: 'tempHp', amount: { ability: 'con', min: 1 }, on: 'reckless', when: ['state:rage'] }],
     ['temporary hit points as dice and an amount', { kind: 'tempHp', amount: 4, dice: { count: 1, sides: 4 } }],
     ['temporary hit points from a formula', { kind: 'tempHp', amount: { sum: [{ totalLevel: true }, { ability: 'cha' }] } }],
     ['a buffer pool marker', { kind: 'absorb' }],
@@ -144,6 +147,10 @@ describe('effect schemas', () => {
     expect(modifierSchema.safeParse({ ...named, pick: picked.pick }).success).toBe(false);
     expect(modifierSchema.safeParse({ kind: 'spell', noSlot: true }).success).toBe(false);
     expect(modifierSchema.safeParse({ ...named, minLevel: 21 }).success).toBe(false);
+    const costly = { kind: 'spell', spell: 'Burning Hands', noSlot: true, level: 1, cost: { from: 'Ki', amount: 2 } };
+    expect(modifierSchema.parse(costly)).toEqual(costly);
+    expect(modifierSchema.parse({ ...named, pactSlot: true })).toEqual({ ...named, pactSlot: true });
+    expect(modifierSchema.safeParse({ ...costly, uses: { max: 1, recharge: 'long' } }).success).toBe(false);
   });
 
   it('keeps the uses and picks of innate spells on a sheet, and refuses a bad count', () => {
@@ -191,6 +198,9 @@ describe('effect schemas', () => {
       expect(hook({ on: 'hit', with: [{ kind: 'improvised' }], unlock: { do: 'grapple' } })).toBe(true);
       expect(hook({ on: 'dash', unlock: { do: 'attack', straight: { damage: 5 } } })).toBe(true);
       expect(hook({ on: 'dash', unlock: { do: 'shove', straight: { push: 10 } } })).toBe(true);
+      expect(hook({ on: 'cantrip', unlock: { do: 'attack' } })).toBe(true);
+      expect(hook({ on: 'cast', list: 'Bard', unlock: { do: 'attack' } })).toBe(true);
+      expect(hook({ on: 'spend', from: 'Ki', unlock: { do: 'attack', with: [{ kind: 'unarmed' }] } })).toBe(true);
       expect(ok({ kind: 'bonusAction', does: ['dash', 'disengage', 'hide'] })).toBe(true);
     });
     it.each<[string, unknown]>([
@@ -204,6 +214,10 @@ describe('effect schemas', () => {
       ['21 damage for the straight walk', { on: 'dash', unlock: { do: 'attack', straight: { damage: 21 } } }],
       ['another push', { on: 'dash', unlock: { do: 'shove', straight: { push: 30 } } }],
       ['a straight walk without Dash', { on: 'hit', unlock: { do: 'attack', straight: { damage: 5 } } }],
+      ['a weapon for a cast', { on: 'cast', with: [{ melee: true }], unlock: { do: 'attack' } }],
+      ['a list for an attack', { on: 'hit', list: 'Bard', unlock: { do: 'attack' } }],
+      ['points of nothing', { on: 'spend', unlock: { do: 'attack' } }],
+      ['points for a cast', { on: 'cast', from: 'Ki', unlock: { do: 'attack' } }],
       ['a weapon for Dash', { on: 'dash', with: [{ melee: true }], unlock: { do: 'attack' } }],
       ['a field it does not know', { on: 'hit', unlock: { do: 'attack' }, twice: true }],
     ])('refuses %s', (_name, value) => { expect(hook(value)).toBe(false); });

@@ -21,7 +21,9 @@ const effect = (name: string, ...modifiers: Modifier[]): Effect[] => [{ name, so
 /** "You can cast <spell> ... at will, without expending a spell slot." Declared (model.ts `spell`); not evaluated yet. */
 const atWill = (name: string, spell: string): FeatureMapping => ({ effects: effect(name, { kind: 'spell', spell, noSlot: true, class: 'Warlock' }) });
 /** "You can cast <spell> once using a warlock spell slot. You can't do so again until you finish a long rest." */
-const oncePerLongRest: FeatureMapping = { uses: { max: 1, recharge: 'long' } };
+const oncePerLongRest = (name: string, spell: string): FeatureMapping => ({
+  uses: { max: 1, recharge: 'long' }, effects: effect(name, { kind: 'spell', spell, noSlot: true, class: 'Warlock', cost: { from: name, amount: 1 }, pactSlot: true }),
+});
 
 // Fighting Style (Fighter 1st, Paladin 2nd, Ranger 2nd; Champion 10th: "a second option from the Fighting Style class feature").
 // "You can't take a Fighting Style option more than once, even if you later get to choose again": one group.
@@ -156,25 +158,25 @@ export const SRD_CHOICE_FEATURES: Record<string, FeatureMapping> = {
   'class:*:beguiling influence': {
     effects: effect('Beguiling Influence', { kind: 'proficiency', what: 'skill', key: 'deception', level: 'proficient' }, { kind: 'proficiency', what: 'skill', key: 'persuasion', level: 'proficient' }),
   },
-  'class:*:bewitching whispers': oncePerLongRest,
+  'class:*:bewitching whispers': oncePerLongRest('Bewitching Whispers', 'Compulsion'),
   'class:*:chains of carceri': atWill('Chains of Carceri', 'Hold Monster'),
   // Devil's Sight: "You can see normally in darkness, both magical and nonmagical, to a distance of 120 feet."
   // shortcut: as darkvision 120 feet for the map's sight; darkness counts as no worse than dim light there. A check reads `normalInDark`.
   "class:*:devil's sight": { effects: effect("Devil's Sight", { kind: 'sense', sense: 'darkvision', feet: 120, normalInDark: true }) },
-  'class:*:dreadful word': oncePerLongRest,
+  'class:*:dreadful word': oncePerLongRest('Dreadful Word', 'Confusion'),
   'class:*:eldritch sight': atWill('Eldritch Sight', 'Detect Magic'),
   'class:*:fiendish vigor': atWill('Fiendish Vigor', 'False Life'),
   // Lifedrinker: "extra necrotic damage equal to your Charisma modifier (minimum 1)" with the pact weapon: offered on its damage roll, on every weapon's while none is marked.
   'class:*:lifedrinker': { rider: { bonus: { ability: 'cha', min: 1 }, type: 'necrotic', onWeapon: 'pactWeapon' } },
   'class:*:mask of many faces': atWill('Mask of Many Faces', 'Disguise Self'),
   'class:*:master of myriad forms': atWill('Master of Myriad Forms', 'Alter Self'),
-  'class:*:minions of chaos': oncePerLongRest,
-  'class:*:mire the mind': oncePerLongRest,
+  'class:*:minions of chaos': oncePerLongRest('Minions of Chaos', 'Conjure Elemental'),
+  'class:*:mire the mind': oncePerLongRest('Mire the Mind', 'Slow'),
   'class:*:misty visions': atWill('Misty Visions', 'Silent Image'),
   'class:*:otherworldly leap': atWill('Otherworldly Leap', 'Jump'),
-  'class:*:sculptor of flesh': oncePerLongRest,
-  'class:*:sign of ill omen': oncePerLongRest,
-  'class:*:thief of five fates': oncePerLongRest,
+  'class:*:sculptor of flesh': oncePerLongRest('Sculptor of Flesh', 'Polymorph'),
+  'class:*:sign of ill omen': oncePerLongRest('Sign of Ill Omen', 'Bestow Curse'),
+  'class:*:thief of five fates': oncePerLongRest('Thief of Five Fates', 'Bane'),
   // Thirsting Blade: "You can attack with your pact weapon twice, instead of once, whenever you take the Attack action on your turn."
   // With any weapon while none is marked as the pact weapon.
   'class:*:thirsting blade': { effects: effect('Thirsting Blade', { kind: 'attackCount', count: 2, onWeapon: 'pactWeapon' }) },

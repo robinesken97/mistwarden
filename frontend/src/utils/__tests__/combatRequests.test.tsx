@@ -618,6 +618,14 @@ describe('spellRequests', () => {
     expect(spellRequests(ctx, { ...input, area: undefined })).toEqual({ ok: false, reason: 'Pick a target first' });
   });
 
+  it('sends damage a feature adds as a typed part of its own, and dice it counts at their highest as that number', () => {
+    const own = (mod: object) => ({ source: { kind: 'feature', name: 'Test Surge' }, modifier: { kind: 'spellMod', mod } }) as never;
+    const mods = [own({ do: 'damage', amount: 3, as: 'force' }), own({ do: 'maximize', on: 'damage', types: ['fire'] })];
+    expect(spellRequests(ctx, { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 3, characterLevel: 10, mods, attackBonus: 0, targets: ['a'] })).toMatchObject({ ok: true, requests: [{ damage: {
+      expression: '48+3', parts: [{ expression: '48', type: 'fire' }, { expression: '3', type: 'force' }], terms: [{ label: 'Test Surge', amount: 48 }, { label: 'Test Surge', amount: 3 }],
+    } }] });
+  });
+
   it('a player\'s save carries no DC; the GM\'s may', () => {
     const input: SpellCastInput = { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 3, characterLevel: 10, mods: [], attackBonus: 0, targets: ['a'], dc: 15 };
     expect(spellRequests(ctx, input)).toMatchObject({ requests: [expect.not.objectContaining({ dc: 15 })] });
@@ -643,6 +651,14 @@ describe('spellRequests', () => {
     const dice = (once?: true) => { const built = spellRequests(ctx, ray({ mods: [own(once)] })); return built.ok && built.requests.map((r) => r.kind === 'attack' && r.damage?.expression); };
     expect(dice(true)).toEqual(['2d6+1d8', '2d6', '2d6']);
     expect(dice()).toEqual(['2d6+1d8', '2d6+1d8', '2d6+1d8']);
+  });
+
+  it('a feature that counts dice at their highest leaves an attack its dice, which a critical hit doubles on the server', () => {
+    const most = { source: { kind: 'feature' as const, name: 'Test Fury' }, effectName: 'Test Fury', modifier: { kind: 'spellMod' as const, mod: { do: 'maximize' as const, on: 'damage' as const, types: ['fire' as const] } } };
+    const attack = spellRequests(ctx, ray({ mods: [most] }));
+    expect(attack.ok && attack.requests[0]).toMatchObject({ damage: { expression: '2d6' } });
+    const save = spellRequests(ctx, { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 3, characterLevel: 10, mods: [most], attackBonus: 0, targets: ['a'] });
+    expect(save.ok && save.requests[0]).toMatchObject({ damage: { expression: '48' } });
   });
 
   it('a cantrip sends no slot level, and its dice grow with the character', () => {

@@ -23,7 +23,7 @@
  * Only the kinds `bonus`, `set`, `roll`, `minRoll`, `proficiency`, `minusDice`, `acFloor`, `speedScale`, `aura` and `hpMaxKept` are evaluated so far (evaluate.ts),
  * `spellMod` (spellMods.ts), `condition` (services/effectConditions.ts), `noReactions` (services/reactions.ts),
  * `bonusAttack` and `bonusAction` (bonusAttacks.ts),
- * and `critRange`, `critDice`, `attackCount`, `magicStrikes`, `attackOption`, `attackNote` and `attackIgnore` (attacks.ts), `kill` (kill.ts);
+ * and `critRange`, `critDice`, `attackCount`, `magicStrikes`, `weaponAs`, `attackOption`, `attackNote` and `attackIgnore` (attacks.ts), `kill` (kill.ts);
  * the others are declared so stored data needs no migration when they are.
  */
 
@@ -126,16 +126,17 @@ export const SENSES = ['darkvision', 'blindsight', 'truesight', 'tremorsense'] a
 export type TempHitPointModifier =
   /**
    * Temporary hit points given when the effect is put on a creature (False Life: 1d4 + 4); rolled once, on the source's sheet.
-   * With `on`, a feature's own: given to its holder as a rest ends (`rest`: short or long, `longRest`), as a rage starts, or as its
-   * turn starts, and never when an effect is put on (featureTempHp.ts). Never added to what the creature has: the higher counts.
+   * With `on`, a feature's own: given to its holder as a rest ends (`rest`: short or long, `longRest`), as a rage starts, as its
+   * turn starts, or as it attacks recklessly (`reckless`), and never when an effect is put on (featureTempHp.ts). Never added to what the creature has: the higher counts.
    * `when`: only with `on`, for one given when an effect is put on is given once, and no state could take it back.
+   * `stays`: only without `on`: the points outlast the effect that gave them.
    */
-  | { kind: 'tempHp'; amount?: Formula; dice?: DiceFormula; on?: FeatureTempHpOn; when?: StateTag[] }
+  | { kind: 'tempHp'; amount?: Formula; dice?: DiceFormula; on?: FeatureTempHpOn; when?: StateTag[]; stays?: true }
   /** The feature's own `pool` takes damage first, before temporary hit points and hit points (Arcane Ward); the pool's maximum, spending and recharge are the feature's. */
   | { kind: 'absorb' };
 export const TEMP_HP_KINDS: ReadonlyArray<TempHitPointModifier['kind']> = ['tempHp', 'absorb'];
 /** When a feature's own temporary hit points come (featureTempHp.ts). */
-export const FEATURE_TEMP_HP_ON = ['rest', 'longRest', 'rageStart', 'turnStart'] as const;
+export const FEATURE_TEMP_HP_ON = ['rest', 'longRest', 'rageStart', 'turnStart', 'reckless'] as const;
 export type FeatureTempHpOn = (typeof FEATURE_TEMP_HP_ON)[number];
 
 /**
@@ -212,13 +213,14 @@ export type Modifier =
   | { kind: 'sense'; sense: (typeof SENSES)[number]; feet: number; normalInDark?: true; when?: StateTag[] }
   /**
    * A spell the feature lets its holder cast without a slot (innate.ts): `spell` by name, or a `pick` the player makes
-   * (Signature Spell), from a class's `list` (or one of `lists`), of these `schools` and one of these `names` where it has them; `level` is the level it is cast at (its own where absent), `minLevel` the character level from
-   * which it counts; `uses` its own count and recharge (none: at will); `ability` the casting ability for its DC and
+   * (Signature Spell), from a class's `list` (or one of `lists`), of these `schools` and one of these `names` where it has them; `level` is the level it is cast at (its own where absent), `minLevel` the level from which it counts,
+   * of its class for a class or subclass feature and else the character's; `uses` its own count and recharge (none: at will); `ability` the casting ability for its DC and
    * attack, `class` the class it is a spell of, whose ability it has (spellAbility.ts; the sheet's own where both are absent);
    * `slotsToo`: its holder may also cast it with a spell slot they have, prepared or not; `ritualOnly`: only as a ritual;
+   * `cost`: each cast takes from another feature in place of uses (2 Ki); `pactSlot`: each takes a pact slot besides, and is cast at its level;
    * `inPlaceOf`: it is the same spell of the feature so named, with its uses: an option of that feature's choice says the ability.
    */
-  | { kind: 'spell'; spell?: string; slotsToo?: true; ritualOnly?: true; inPlaceOf?: string; pick?: { id: string; level: number; list?: string; lists?: string[]; schools?: string[]; names?: string[] }; noSlot: true; level?: number; minLevel?: number; concentration?: true; uses?: { max: Formula; recharge: FeatureRecharge }; ability?: AbilityKey; class?: string }
+  | { kind: 'spell'; spell?: string; slotsToo?: true; ritualOnly?: true; inPlaceOf?: string; pick?: { id: string; level: number; list?: string; lists?: string[]; schools?: string[]; names?: string[] }; noSlot: true; level?: number; minLevel?: number; concentration?: true; uses?: { max: Formula; recharge: FeatureRecharge }; cost?: FeatureCost; pactSlot?: true; ability?: AbilityKey; class?: string }
   | { kind: 'rider'; rider: DamageRider; when?: StateTag[] }
   | { kind: 'reroll'; rule: RerollRule }
   /** An attack the feature gives, worked out with the weapons (attacks.ts deriveAttacks). */
@@ -255,8 +257,14 @@ export type Modifier =
   | { kind: 'critDice'; count: Formula; on: AttackOn; damageType?: DamageType; when?: StateTag[] }
   /** Attacks made with one Attack action (Extra Attack: 2; the Fighter's: 3 at 11th, 4 at 20th). The highest counts: they do not add up (attacks.ts). */
   | { kind: 'attackCount'; count: Formula; onWeapon?: WeaponMark; when?: StateTag[] }
-  /** The holder's unarmed strikes count as magical against resistance and immunity to nonmagical damage (Ki-Empowered Strikes; attacks.ts, res.ts); with `onWeapon` the weapon marked so in their place, and none without a mark. */
-  | { kind: 'magicStrikes'; onWeapon?: WeaponMark; when?: StateTag[] }
+  /** The holder's unarmed strikes count as magical against resistance and immunity to nonmagical damage (Ki-Empowered Strikes; attacks.ts, res.ts); with `onWeapon` the weapon marked so in their place, and none without a mark; with `names` the attacks so named (weapons, or a feature's own); `of`: the weapons a `weaponAs` makes monk weapons, or a beast form's attacks (rules/transform.ts formView). */
+  | { kind: 'magicStrikes'; onWeapon?: WeaponMark; names?: string[]; of?: 'monkWeapon' | 'beastForm'; when?: StateTag[] }
+  /**
+   * What the holder's weapons of one of these `names`, its `magic` ones, or the one marked `onWeapon` (none without a mark) count as, all but
+   * those with a property of `not`: `ability` may stand in for their own on attack and damage rolls (the highest counts), `monk` weapons, with
+   * the `finesse` property (attacks.ts weaponAsOf).
+   */
+  | { kind: 'weaponAs'; names?: string[]; magic?: true; onWeapon?: WeaponMark; not?: WeaponProperty[]; ability?: AbilityKey; monk?: true; finesse?: true; when?: StateTag[] }
   /**
    * A switch the holder is offered on each weapon attack `on` fits, off by default (attacks.ts attackOptions): while on, `toHit` is
    * added to the attack roll and `damage` to its damage, and `reckless` puts the Reckless effect on the holder until its next turn
@@ -336,9 +344,9 @@ export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dim
 export type Knack = (typeof KNACKS)[number];
 /**
  * The weapon a feature names, marked on its inventory row by the field of the same name: a warlock's pact weapon, a paladin's
- * Sacred Weapon. A modifier or rider with `onWeapon` is that weapon's alone, and any weapon's while none is marked (attacks.ts modsForWeapon).
+ * Sacred Weapon, the one weapon its wielder chose for a feature (`chosenWeapon`). A modifier or rider with `onWeapon` is that weapon's alone, and any weapon's while none is marked (attacks.ts modsForWeapon).
  */
-export const WEAPON_MARKS = ['pactWeapon', 'sacredWeapon'] as const;
+export const WEAPON_MARKS = ['pactWeapon', 'sacredWeapon', 'chosenWeapon'] as const;
 export type WeaponMark = (typeof WEAPON_MARKS)[number];
 /** Which creatures a sweep reaches: those within that many feet of its holder, or within that many of a point it chooses. */
 export type SweepReach = { ofSelf: number } | { ofPoint: number };
@@ -404,7 +412,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'offhandAnyMelee', 'knack'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'offhandAnyMelee', 'knack'];
 
 /**
  * A spell modifier, by what it does:
@@ -412,17 +420,20 @@ export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusD
  *   match where given, and whose damage type is `type` where given (`'ancestry'`: the type the sheet's draconic ancestry names);
  *   `cantrip`: only a cantrip's (Potent Spellcasting-style);
  *   `spell`: only the spell of that name, lower case (Agonizing Blast: eldritch blast);
+ *   `as`: of this damage type in place of the roll's own, as a part of its own beside it;
  *   `once`: only on the first of the rolls one cast makes (one ray of several), where any other counts on each;
  * - `heal`: hit points of `flat` (plus the spell's level, plus `amount`) more for a healing spell of 1st level or higher, to the creature
  *   healed (`target`: Disciple of Life) or to the caster when it heals another creature (`caster`: Blessed Healer);
  * - `maximize`: the dice of a healing spell count at their highest (Supreme Healing), with `atZeroHp` only on a creature at 0 hit points;
+ *   on `damage` those of a spell's damage of these `types`, for a feature that is switched on (its `when`). A critical hit doubles no die then;
  * - `doubleRange`: a spell with an attack roll reaches twice as far, a touch spell no farther (spellMods.ts attackSpellRange);
  * - `saveHalf`: a creature that makes its save against a cantrip still takes half its damage, and nothing else (Potent Cantrip).
  */
 export type SpellMod =
-  | { do: 'damage'; amount?: Formula; dice?: DiceFormula; once?: true; school?: string; list?: string; type?: DamageType | 'ancestry'; cantrip?: true; spell?: string }
+  | { do: 'damage'; amount?: Formula; dice?: DiceFormula; once?: true; school?: string; list?: string; type?: DamageType | 'ancestry'; as?: DamageType; cantrip?: true; spell?: string }
   | { do: 'heal'; flat: number; amount?: Formula; plusSpellLevel?: true; to: 'target' | 'caster' }
   | { do: 'maximize'; on: 'healing'; atZeroHp?: true }
+  | { do: 'maximize'; on: 'damage'; types: DamageType[] }
   | { do: 'saveHalf'; cantrip: true }
   | { do: 'doubleRange' };
 
@@ -689,6 +700,7 @@ export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'
  * time; a `saveAttack` of the same feature that is `marked` needs it and ends it (Quivering Palm).
  * `critical`: only a critical hit's; `dealing`: only that of a hit that dealt this damage type; `oncePerTurn`: once a turn in a fight,
  * by the first hit it follows (services/hitFollowUps.ts). None of the three with damage of the attack's own, which is rolled before they are known.
+ * `die`: the sides of the damage's dice, by the holder's level in a class (1d8, from 10th level 1d10), in place of the damage's own from the first step on.
  * Damage behind a save or a cost may leave out its `type`: it is of the hit's own, the first it dealt.
  * `maxSize`: nothing for a larger creature, `'oneLarger'` for one more than one size larger than the holder; `needsForm`: nor for an object or a formless creature; `escape`: the check that frees
  * the creature from what `modifiers` put on it (Effect `escape`). The net has all three.
@@ -709,6 +721,7 @@ export interface Trigger {
   bonus?: BonusAttackBy;
   option?: string;
   cost?: FeatureCost;
+  die?: LevelFormula;
   critical?: true;
   dealing?: DamageType;
   oncePerTurn?: true;

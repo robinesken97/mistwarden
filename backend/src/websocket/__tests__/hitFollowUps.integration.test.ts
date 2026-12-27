@@ -14,7 +14,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { createTestUser } from '../../__tests__/helpers/db';
 import { refuseEventWrites } from '../../__tests__/helpers/refuseEventWrites';
 import { readTokens, toJson } from '../../utils/prisma-json';
-import { clearState, setState, type CombatantEntry } from '../initiativeState';
+import { getState, clearState, setState, type CombatantEntry } from '../initiativeState';
 import { clearOffers, grapplesAfterMove } from '../../services/reactions';
 import { onTurnChange } from '../../services/effectClock';
 import { getSocketInstance } from '../utils';
@@ -787,6 +787,19 @@ describe('a follow-up that costs a use of another feature (Stunning Strike)', ()
     await eventAt(next, 'resolved');
     expect(cards('alice', next)).toEqual([]);
     expect(JSON.stringify(heard.bob)).not.toMatch(/Stunning|offered|followUp/);
+  });
+
+  it('opens a bonus action attack for a feature that waits for its points to be spent, on a yes alone', async () => {
+    const plain = monk(0);
+    await sheet({ ...plain, featuresAndTraits: [...plain.featuresAndTraits, { name: 'Test Flow', effects: [{ name: 'Test Flow', source: { kind: 'feature', name: 'Test Flow' }, modifiers: [{ kind: 'bonusAttack', hook: { on: 'spend', from: 'Ki', unlock: { do: 'attack', with: [{ kind: 'unarmed' }] } } }] }] }] });
+    const opened = () => getState(campaignId).combatants.find((c) => c.tokenId === 'hero')?.economy?.events?.map((e) => e.on);
+    const no = await fist();
+    await answer(await card(no), 'skip');
+    expect(opened()).toBeUndefined();
+    const yes = await fist();
+    expect(await answer(await card(yes), 'use')).toMatchObject({ ok: true });
+    await until(() => opened(), 'what the points opened');
+    expect(opened()).toEqual([['spend']]);
   });
 
   it('costs and does nothing on a no, or where the DM resolves the event at once', async () => {

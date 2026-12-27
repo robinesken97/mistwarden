@@ -5,7 +5,9 @@
  *
  * - `on`: what opens it. `meleeCritOrZero`: a critical hit with a melee weapon, or a creature reduced to 0 hit points with
  *   one; `attackAction`: an attack made with the Attack action; `hit`: such an attack that hit; `dash`: the Dash action,
- *   taken with the action.
+ *   taken with the action; `cast`: a spell cast with the action, `cantrip`: such a cantrip, never one from an item; `spend`:
+ *   points of `from` (Ki) spent as part of the action.
+ * - `list`, after `cast` and `cantrip` only: a spell of that class's list.
  * - `with`: the weapon that opens it, any one of these; without it any weapon.
  * - `unlock`: what it opens. An attack `with` one of these weapons, or without it any melee weapon attack (SRD 5.1: an
  *   unarmed strike makes one too), with `dice` in place of the weapon's own damage dice and `type` of its damage type; a shove; a grapple.
@@ -20,7 +22,7 @@ import { sameWeaponKind } from './attacks';
 import type { SourcedModifier } from './evaluate';
 import type { DamageType } from './model';
 
-export const BONUS_EVENTS = ['meleeCritOrZero', 'attackAction', 'hit', 'dash'] as const;
+export const BONUS_EVENTS = ['meleeCritOrZero', 'attackAction', 'hit', 'dash', 'cast', 'cantrip', 'spend'] as const;
 export type BonusEvent = (typeof BONUS_EVENTS)[number];
 /** What gives a bonus attack: two-weapon fighting, or a feature; `unlocked`: one that something done this turn opened. */
 export const BONUS_ATTACKS = ['offHand', 'martialArts', 'flurry', 'frenzy', 'feature', 'unlocked'] as const;
@@ -41,7 +43,7 @@ export type BonusUnlock =
   | { do: 'attack'; with?: WeaponMatch[]; dice?: { count: number; sides: number }; type?: DamageType; straight?: { damage: number } }
   | { do: 'shove'; straight?: { push: 10 } }
   | { do: 'grapple' };
-export interface BonusAttackHook { on: BonusEvent; with?: WeaponMatch[]; unlock: BonusUnlock }
+export interface BonusAttackHook { on: BonusEvent; with?: WeaponMatch[]; list?: string; from?: string; unlock: BonusUnlock }
 
 /** What an attack is made with, as the server reads its request. */
 export interface AttackFacts { name: string; properties: readonly string[]; melee: boolean; unarmed: boolean; improvised: boolean; twoHanded: boolean }
@@ -55,9 +57,13 @@ const fits = (attack: AttackFacts, match: WeaponMatch): boolean =>
 
 /** Whether `attack` can open the hook, by its weapon alone. */
 export const opensBonus = (hook: BonusAttackHook, attack: AttackFacts): boolean =>
-  hook.on !== 'dash'
+  ['meleeCritOrZero', 'attackAction', 'hit'].includes(hook.on)
   && (hook.on !== 'meleeCritOrZero' || (attack.melee && !attack.unarmed))
   && (!hook.with || hook.with.some((match) => fits(attack, match)));
+
+/** With what the opened attack is made: any weapon after a cast or points spent ("one weapon attack") where the hook names none; undefined: a melee attack. */
+export const unlockedWith = (on: BonusEvent, unlock: BonusUnlock): WeaponMatch[] | undefined =>
+  unlock.do !== 'attack' ? undefined : unlock.with ?? (['cast', 'cantrip', 'spend'].includes(on) ? [{}, { kind: 'unarmed' }] : undefined);
 
 /** Whether `attack` is the one the hook opened. */
 export const isUnlockedAttack = (unlock: BonusUnlock, attack: AttackFacts): boolean =>

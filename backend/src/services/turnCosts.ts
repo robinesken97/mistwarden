@@ -16,7 +16,7 @@
  */
 
 import type { CountedAct, OpenBonus, StraightWalk, TurnEconomy } from '../websocket/initiativeState';
-import { BONUS_ATTACKS, isUnlockedAttack, STRAIGHT_FT, type AttackFacts, type BonusAttackBy, type BonusUnlock } from '../utils/rules/effects/bonusAttacks';
+import { BONUS_ATTACKS, isUnlockedAttack, unlockedWith, STRAIGHT_FT, type AttackFacts, type BonusAttackBy, type BonusUnlock } from '../utils/rules/effects/bonusAttacks';
 
 export { BONUS_ATTACKS };
 export type BonusAttack = BonusAttackBy;
@@ -122,8 +122,9 @@ function unlockedNow(e: TurnEconomy, all: boolean, at?: UnlockedWish['at']): Ope
       // The Dash itself, taken with the action and not taken back.
       if (on === 'dash' && !e.taken?.some((t) => t.action === 'dash' && !t.bonus)) continue;
       const straight = 'straight' in unlock && walkedStraight(e.straight, e, at) ? unlock.straight : undefined;
+      const made = unlockedWith(on, unlock);
       const open: OpenBonus = {
-        feature, do: unlock.do, ...(unlock.do === 'attack' && { ...(unlock.with && { with: unlock.with }), ...(unlock.dice && { dice: unlock.dice }), ...(unlock.type && { type: unlock.type }) }), ...straight, ...(hidden && { hidden: true as const }),
+        feature, do: unlock.do, ...(unlock.do === 'attack' && { ...(made && { with: made }), ...(unlock.dice && { dice: unlock.dice }), ...(unlock.type && { type: unlock.type }) }), ...straight, ...(hidden && { hidden: true as const }),
       };
       const same = out.findIndex((o) => JSON.stringify({ ...o, hidden: undefined }) === JSON.stringify({ ...open, hidden: undefined }));
       if (same < 0) out.push(open);

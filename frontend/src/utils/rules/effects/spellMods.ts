@@ -28,7 +28,7 @@ import { ancestryDamageType } from './res';
 import { baseFeatureName } from './srdFeatures';
 
 /** What the cast says of the spell: its level (the slot's, when cast higher), its school, the class lists it is on, the class it belongs to (spellAbility.ts spellClass: for a character with several casting classes) and its name. */
-export interface SpellCastFacts { level: number; school?: string | null; classes?: readonly string[] | null; class?: string; name?: string | null }
+export interface SpellCastFacts { level: number; school?: string | null; classes?: readonly string[] | null; class?: string; name?: string | null; /** An attack the server rolls: maximised dice stay dice, for a critical hit to double, and the server counts them at their highest (res.ts leastDamageDie). */ attack?: boolean }
 
 const spellModsOf = (mods: readonly SourcedModifier[]) => mods.flatMap(({ source, modifier }) => (modifier.kind === 'spellMod' ? [{ source, mod: modifier.mod }] : []));
 
@@ -73,12 +73,13 @@ export type SpellTerm = BreakdownTerm & { dice?: string; once?: true };
  * goes on the first roll that fits (its damage type where it names one, else
  * the first), and the roll says so with a term named after its feature
  * ("Empowered Evocation +3"). A modifier worth 0, or with no roll to fit, adds nothing. `later`: a further roll of the same
- * cast (the second ray), which a modifier that counts `once` leaves alone.
+ * cast (the second ray), which a modifier that counts `once` leaves alone. Damage a modifier gives another type (`as`) is a part of its
+ * own, `added`. Dice a feature counts at their highest come last, as a term worth what they give.
  */
 export function withSpellDamageMods<P extends { expression: string; type: string }>(
   parts: readonly P[], data: unknown, mods: readonly SourcedModifier[], cast: SpellCastFacts, later = false,
-): Array<P & { terms: SpellTerm[] }> {
-  const out = parts.map((p) => ({ ...p, terms: [] as SpellTerm[] }));
+): Array<P & { terms: SpellTerm[]; added?: true }> {
+  const out: Array<P & { terms: SpellTerm[]; added?: true }> = parts.map((p) => ({ ...p, terms: [] }));
   for (const { source, mod } of spellModsOf(mods)) {
     if (mod.do !== 'damage' || (later && mod.once) || !fits(mod, cast)) continue;
     const type = mod.type === 'ancestry' ? draconicAncestryType(data) : mod.type;
@@ -88,9 +89,22 @@ export function withSpellDamageMods<P extends { expression: string; type: string
     const count = mod.dice ? Math.min(20, formulaValue(mod.dice.count, data)) : 0;
     const dice = count > 0 ? `${count}d${mod.dice!.sides}` : '';
     if (at < 0 || (!amount && !dice)) continue;
+    const term = { ...sourceTerm(source, amount), ...(dice && { dice }), ...(mod.once && { once: true as const }) };
+    if (mod.as) {
+      out.push({ ...out[at], expression: dice ? (amount ? addFlat(dice, amount) : dice) : String(amount), type: mod.as, terms: [term], added: true });
+      continue;
+    }
     if (dice) out[at].expression = addDice(out[at].expression, dice);
     if (amount) out[at].expression = addFlat(out[at].expression, amount);
-    out[at].terms.push({ ...sourceTerm(source, amount), ...(dice && { dice }), ...(mod.once && { once: true as const }) });
+    out[at].terms.push(term);
+  }
+  for (const { source, mod } of spellModsOf(mods)) {
+    if (mod.do !== 'maximize' || mod.on !== 'damage' || cast.attack) continue;
+    for (const part of out.filter((p) => mod.types.some((type) => same(type, p.type)) && /\d+d\d+/i.test(p.expression))) {
+      const worth = [...part.expression.matchAll(/(\d+)d(\d+)/gi)].reduce((sum, [, count, sides]) => sum + Number(count) * Number(sides), 0);
+      part.expression = maximizeDice(part.expression);
+      part.terms.push(sourceTerm(source, worth));
+    }
   }
   return out;
 }
@@ -118,7 +132,7 @@ export function spellHealTerms(mods: readonly SourcedModifier[], cast: SpellCast
  * caster is shown the creature healed as down; a modifier for a creature at 0 hit points counts then alone, since the roll tells it.
  */
 export const maximizesHealing = (mods: readonly SourcedModifier[], targetDown = false): string | undefined =>
-  spellModsOf(mods).find(({ mod }) => mod.do === 'maximize' && (!mod.atZeroHp || targetDown))?.source.name;
+  spellModsOf(mods).find(({ mod }) => mod.do === 'maximize' && mod.on === 'healing' && (!mod.atZeroHp || targetDown))?.source.name;
 
 /** The name of the feature that makes a cantrip deal half its damage on a made save (Potent Cantrip), or undefined for none or a spell of `level` 1 or higher. */
 export const cantripSaveHalf = (mods: readonly SourcedModifier[], level: number): string | undefined =>
