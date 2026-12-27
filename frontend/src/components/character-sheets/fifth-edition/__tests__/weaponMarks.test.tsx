@@ -32,6 +32,8 @@ describe('marking a weapon', () => {
   it('is offered only with the feature', () => {
     const paladin = (level: number) => sheet('Paladin', level, { classes: [{ name: 'Paladin', level, subclass: 'Oath of Devotion' }] });
     expect([weaponMarksOf(warlock), weaponMarksOf(paladin(3)), weaponMarksOf(paladin(2)), weaponMarksOf(sheet('Fighter', 5))]).toEqual([['pactWeapon'], ['sacredWeapon'], [], []]);
+    const chosen = sheet('Fighter', 5, { featuresAndTraits: [{ name: 'Clockwork Hands', description: '', effects: [{ name: 'Clockwork Hands', source: { kind: 'feature', name: 'Clockwork Hands' }, modifiers: [{ kind: 'weaponAs', onWeapon: 'chosenWeapon', ability: 'int' }] }] }] });
+    expect(weaponMarksOf(chosen)).toEqual(['chosenWeapon']);
   });
 });
 

@@ -470,6 +470,12 @@ describe('bonus attacks', () => {
     expect((await swing({ weapon: { name: 'Quarterstaff' } })).ok).toBe(true);
     expect((await swing({ ...fist, bonus: 'martialArts' })).ok).toBe(true);
     expect((await swing({ ...fist, bonus: 'martialArts' })).ok).toBe(false);
+    // A weapon a feature makes a monk weapon says so among its properties.
+    for (const [properties, ok] of [[['versatile'], false], [['versatile', 'monk (Test Way)'], true]] as const) {
+      fight();
+      await swing({ weapon: { name: 'Longsword' }, weaponAttack: { range: 5, properties: [...properties] } });
+      expect((await swing({ ...fist, bonus: 'martialArts' })).ok).toBe(ok);
+    }
     fight();
     await swing(fist);
     for (let i = 0; i < 2; i++) expect((await swing({ ...fist, bonus: 'flurry' })).ok).toBe(true);

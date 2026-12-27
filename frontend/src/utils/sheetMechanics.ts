@@ -23,7 +23,7 @@ import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX, SHEET_LIST_MAX } from '@/constants/sh
 import { listChangeAllowed, listFullMessage } from '@/components/character-sheets/ListLimitNote';
 import { applyHitPointChange, DEAD_NOT_HEALED, effectiveMaxHitPoints, sheetIsDead } from '@/utils/rules/hitPoints';
 import { damageThroughBuffers } from '@/utils/rules/effects/buffers';
-import { collectModifiers, defendedDamage, hpMaxBonus, metamagicTotal, namedCostAfter, sorceryPayer, type DamageType, type DefenseResult, type Effect, type HitTraits, type Metamagic } from '@/utils/rules/effects';
+import { collectModifiers, defendedDamage, hpMaxBonus, metamagicTotal, namedCostAfter, sheetModifiers, sorceryPayer, type DamageType, type DefenseResult, type Effect, type HitTraits, type Metamagic } from '@/utils/rules/effects';
 import { spendInnate } from '@/utils/innateSpells';
 import type { CastRequest } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
@@ -729,11 +729,12 @@ export function consumeNamedItem(sheet: Sheet, index: number, name: string, opti
   return consumeItem(sheet, index, options);
 }
 
-/** The weapons this sheet's features name, which the inventory marks: the pact weapon (Pact of the Blade), the paladin's Sacred Weapon. */
+/** The weapons this sheet's features name, which the inventory marks: the pact weapon (Pact of the Blade), the paladin's Sacred Weapon, the one a feature lets its wielder choose. */
 export function weaponMarksOf(sheet: Sheet): WeaponMark[] {
   return [
     ...(collectSheetFeatures(sheet).some((f) => baseFeatureName(f.name) === 'pact of the blade') ? ['pactWeapon' as const] : []),
     ...(switchableStates(sheet).some((s) => s.key === 'sacred-weapon') ? ['sacredWeapon' as const] : []),
+    ...(sheetModifiers(sheet).some(({ modifier: m }) => 'onWeapon' in m && m.onWeapon === 'chosenWeapon') ? ['chosenWeapon' as const] : []),
   ];
 }
 

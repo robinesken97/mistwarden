@@ -535,12 +535,12 @@ export function countsForWeapon(onWeapon: WeaponMark | undefined, index: number 
   return onWeapon === undefined || marks[onWeapon] === undefined || marks[onWeapon] === index;
 }
 
-/** The modifiers as an attack with the weapon in inventory row `index` counts them (countsForWeapon); a marked weapon alone is made magical by its mark. */
+/** The modifiers as an attack with the weapon in inventory row `index` counts them (countsForWeapon); a marked weapon alone is made magical, or counts as something else, by its mark. */
 export function modsForWeapon(mods: readonly SourcedModifier[], data: unknown, index: number | undefined): SourcedModifier[] {
   const marks = markedWeapons(data);
   return mods.filter(({ modifier: m }) => {
     const on = 'onWeapon' in m ? m.onWeapon : undefined;
-    return countsForWeapon(on, index, marks) && !(m.kind === 'magicStrikes' && on !== undefined && marks[on] === undefined);
+    return countsForWeapon(on, index, marks) && !((m.kind === 'magicStrikes' || m.kind === 'weaponAs') && on !== undefined && marks[on] === undefined);
   });
 }
 
@@ -703,12 +703,26 @@ function magicStrikeProperty(name: string, mods: readonly SourcedModifier[]): st
   return from ? [`magical (${from.source.name})`] : [];
 }
 
+/** What features let the weapon in inventory row `index` count as (model.ts `weaponAs`), each with the feature that says so. */
+function weaponAsOf(mods: readonly SourcedModifier[], data: unknown, index: number, weapon: { name: string; properties: readonly string[]; magic: boolean }) {
+  const own = modsForWeapon(mods, data, index).flatMap(({ source, modifier: m }) => (
+    m.kind === 'weaponAs' && (!m.names || m.names.some((n) => sameWeaponKind(n, weapon.name))) && (!m.magic || weapon.magic) && !m.not?.some((p) => weapon.properties.includes(p))
+      ? [{ from: source.name, as: m }] : []));
+  return {
+    abilities: own.flatMap(({ from, as }) => (as.ability ? [{ key: as.ability, from }] : [])),
+    monk: own.find(({ as }) => as.monk)?.from,
+    finesse: own.some(({ as }) => as.finesse),
+  };
+}
+
 interface Build {
   name: string;
   origin: AttackOrigin;
   source: DerivedAttack['source'];
   ranged: boolean;
   ability: AbilityKey;
+  /** The feature that lets its holder use that ability. */
+  abilityFrom?: string;
   proficient: boolean;
   magic: number;
   dice: string;
@@ -731,13 +745,15 @@ function build(b: Build, all: readonly SourcedModifier[], data: unknown, riders:
   const kind = b.ranged ? 'ranged' : 'melee';
   // Named for what it is, not for the weapon ("Longsword +1 +1" read like a slip): the attack's own name stands beside it.
   const magicTerm: BreakdownTerm[] = b.magic ? [{ label: 'Magic weapon', amount: b.magic, kind: 'item', key: 'weapon' }] : [];
+  const own = abilityTerm(data, b.ability);
+  const ability = b.abilityFrom ? { ...own, label: `${own.label} (${b.abilityFrom})` } : own;
   const toHit = breakdown([
-    abilityTerm(data, b.ability),
+    ability,
     ...(b.proficient ? [{ label: 'Proficiency', amount: sheetProficiencyBonus(data), kind: 'proficiency' as const }] : []),
     ...magicTerm,
     ...statTerms([`attack.${kind}`, 'attack.all'], mods, data),
   ]);
-  const abilityDamage = !b.offHand || b.offHand.ability || abilityKeyModifier(data, b.ability) < 0 ? [abilityTerm(data, b.ability)] : [];
+  const abilityDamage = !b.offHand || b.offHand.ability || abilityKeyModifier(data, b.ability) < 0 ? [ability] : [];
   // A weapon with no dice (an unarmed strike, a blowgun) deals its number as a flat term, so the breakdown adds up.
   const flatBase = /d/i.test(b.dice) ? [] : [{ label: b.name, amount: Number(b.dice), kind: 'item' as const, key: 'weapon' }];
   // Dueling is "+2 to damage rolls with that weapon" (SRD 5.1): an unarmed strike, the base one or a feature's, is none, and neither is a spell's attack.
@@ -881,11 +897,15 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
     const libraryItemId = typeof row.libraryItemId === 'string' && row.libraryItemId ? row.libraryItemId : undefined;
     const origin: AttackOrigin = { inventoryIndex: index, ...(libraryItemId && { libraryItemId }) };
     const bothHands = row.hands === 2 && !!stats.versatile;
+    const magic = weaponBonus(name, item ?? { bonus: typeof row.bonus === 'number' ? row.bonus : null });
+    const as = weaponAsOf(mods, sheet, index, { name, properties: stats.properties, magic: weaponHitTraits(name, stats.properties, magic).magical || row.requiresAttunement === true });
+    if (as.finesse && !stats.properties.includes('finesse')) stats.properties.push('finesse');
     const finesse = stats.properties.includes('finesse');
-    const isMonkWeapon = !!monk && !stats.ranged && (tableName(name) === 'shortsword' || (stats.category === 'simple' && !stats.properties.some((p) => p === 'two-handed' || p === 'heavy')));
-    const monkAbilities = isMonkWeapon ? monk.abilities.filter(isAbilityKey) : [];
+    const isMonkWeapon = !!monk && (!!as.monk || !stats.ranged && (tableName(name) === 'shortsword' || (stats.category === 'simple' && !stats.properties.some((p) => p === 'two-handed' || p === 'heavy'))));
+    const monkAbilities = isMonkWeapon && !stats.ranged ? monk.abilities.filter(isAbilityKey) : [];
     const abilities: AbilityKey[] = monkAbilities.length ? monkAbilities : finesse ? ['str', 'dex'] : [stats.ranged ? 'dex' : 'str'];
-    const ability = bestAbility(sheet, abilities);
+    const ability = bestAbility(sheet, [...abilities, ...as.abilities.map((a) => a.key)]);
+    const abilityFrom = abilities.includes(ability) ? undefined : as.abilities.find((a) => a.key === ability)?.from;
     // The monk die replaces the weapon's own die (and its versatile one) where it is higher.
     const monkDie = isMonkWeapon ? featureDie(monk, sheet) : undefined;
     const higher = (own: string | undefined): string | undefined => (own && monkDie && /^1d\d+$/.test(own) && monkDie.count === 1 && monkDie.sides > Number(own.slice(2)) ? `1d${monkDie.sides}` : own);
@@ -897,15 +917,20 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
       source: fromLibrary ? 'library' : 'srd',
       ranged: stats.ranged,
       ability,
+      ...(abilityFrom && { abilityFrom }),
       // "You are proficient with it while you wield it" (SRD 5.1, Pact of the Blade).
       proficient: options.proficient?.(row, index) !== false || (marks.pactWeapon === index && mods.some(({ modifier: m }) => m.kind === 'magicStrikes' && m.onWeapon === 'pactWeapon')),
-      magic: weaponBonus(name, item ?? { bonus: typeof row.bonus === 'number' ? row.bonus : null }),
+      magic,
       // A versatile weapon held in both hands (the row's Two-handed switch, `hands`) rolls its two-handed dice.
       dice: higher(ownDice)!,
       ...(monkDie && higher(ownDice) !== ownDice && { dieFrom: `${monkMod!.source.name} (d${monkDie.sides})` }),
       damageType: stats.damageType,
       range: stats.ranged ? stats.range?.normal ?? reach : reach,
-      properties: stats.range && !stats.ranged ? [...stats.properties.map((p) => (p === 'thrown' ? `thrown (${stats.range!.normal}/${stats.range!.long})` : p))] : stats.ranged && stats.range ? [...stats.properties, `range ${stats.range.normal}/${stats.range.long}`] : [...stats.properties],
+      properties: [
+        ...stats.properties.map((p) => (p === 'thrown' && stats.range ? `thrown (${stats.range.normal}/${stats.range.long})` : p)),
+        ...(stats.ranged && stats.range ? [`range ${stats.range.normal}/${stats.range.long}`] : []),
+        ...(as.monk && isMonkWeapon ? [`monk (${as.monk})`] : []),
+      ],
       versatile: bothHands ? undefined : higher(stats.versatile),
       ...(bothHands && { oneHanded: higher(stats.damage) }),
       ...more,

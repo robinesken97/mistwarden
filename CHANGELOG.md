@@ -2,6 +2,12 @@
 
 All notable changes to Mistwarden are documented in this file. Mistwarden is based on [CozyVTT](https://github.com/CheekyChinchilla/CozyVTT) 1.7.0 by CheekyChinchilla (AGPL-3.0).
 
+## [Unreleased]
+
+### Added
+
+- Rules a server's own feature mappings can say: what weapons count as (another ability for their attacks, a monk weapon, a finesse one), for named kinds, magic weapons or one weapon marked in the inventory as **Chosen weapon**.
+
 ## [2.0.0] - 2026-12-27
 
 ### Upgrading from 1.2.0
