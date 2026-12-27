@@ -669,6 +669,29 @@ describe('a hit whose d20 is rolled again', () => {
     expect(offersTo('alice')).toEqual([]);
   });
 
+  it('is critical by the new die alone: the attacker\'s extra die for a critical hit is rolled with it', async () => {
+    const pierce = { kind: 'critDice', count: 1, on: 'any', damageType: 'piercing' };
+    // A first die that crits by itself, or a new one that is a 1, is made anew.
+    for (;;) {
+      clear();
+      changeEconomy(campaignId, 'bob', (e) => ({ ...e, reaction: false }));
+      await setSheet(bobId, again());
+      await setSheet(aliceId, ward([pierce]));
+      const id = (await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'bob', roll: { expression: '1d20+13' }, damage: { expression: '1d6', parts: [{ expression: '1d6', type: 'piercing' }] }, weapon: { name: 'Shortbow' }, weaponAttack: { range: 80 } })).eventId!;
+      await until(() => offersTo('bob').length === 1 || last('gm', id)?.targets[0].outcome === 'miss', 'the card or a miss');
+      if (offersTo('bob').length === 0 || last('gm', id)!.targets[0].critical) continue;
+      // From here every die but a 1 is a critical hit.
+      await setSheet(aliceId, ward([pierce, { kind: 'critRange', min: 2 }]));
+      expect(await use('bob')).toEqual({ ok: true });
+      await settled(id);
+      if (last('gm', id)!.roll!.face === 1) continue;
+      expect(last('gm', id)!.targets[0].critical).toBe(true);
+      const { breakdown } = await prisma.diceRoll.findFirstOrThrow({ where: { combatEventId: id, kind: 'damage' } });
+      expect((breakdown as unknown as { rolls: Array<{ results?: number[] }> }).rolls.flatMap((t) => t.results ?? [])).toHaveLength(3);
+      return;
+    }
+  });
+
   it('is left as it is on a no: the damage follows, unless the attacker stops after the hit', async () => {
     for (const stopAfterHit of [undefined, true] as const) {
       await setSheet(aliceId, again());

@@ -479,20 +479,31 @@ describe('Actions', () => {
     expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'ready', trigger: 'the door opens', spell: { name: 'Spark Volley', slotLevel: 2 }, endsConcentration: true });
   });
 
-  it.each([[0, { name: 'Test Thorn' }], [1, { name: 'Test Thorn', slotLevel: 1 }]])('readies a feature\'s spell by its free use, then by a slot (%i used)', async (used, spell) => {
+  const FREE = 'Test Thorn (free use)', SLOT = 'Test Thorn (spell slot)';
+  it.each([
+    ['from a feature, castable with slots too', { slotsToo: true }, 0, [FREE, SLOT], FREE, {}],
+    ['from a feature, castable with slots too', { slotsToo: true }, 0, [FREE, SLOT], SLOT, { slotLevel: 1 }],
+    ['from a feature, its use spent', { slotsToo: true }, 1, ['Test Thorn'], 'Test Thorn', { slotLevel: 1 }],
+    ['from a feature only', {}, 0, ['Test Thorn'], 'Test Thorn', {}],
+    ['listed and from a feature', {}, 0, [SLOT, FREE], FREE, {}, true],
+    ['listed and from a feature', {}, 0, [SLOT, FREE], SLOT, { slotLevel: 1 }, true],
+    ['listed and from a feature, its use spent', {}, 1, ['Test Thorn'], 'Test Thorn', { slotLevel: 1 }, true],
+    ['listed only', null, 0, ['Test Thorn'], 'Test Thorn', { slotLevel: 1 }, true],
+  ] as const)('readies a spell %s (%o, %i used): offers %o, and %s sends %o', async (_, feature, used, offered, choice, sent, listed?: true) => {
     fight();
-    const thorn = { kind: 'spell', spell: 'Test Thorn', level: 1, noSlot: true, slotsToo: true, uses: { max: 1, recharge: 'long' } };
+    const thorn = { kind: 'spell', spell: 'Test Thorn', level: 1, noSlot: true, uses: { max: 1, recharge: 'long' }, ...feature };
     draw({ part: Actions, start: sheetOf({
-      classes: [{ name: 'Wizard', level: 5 }], featuresAndTraits: [{ name: 'Test Gift', effects: [{ name: 'Test Gift', source: { kind: 'feature', name: 'Test Gift' }, modifiers: [thorn] }] }],
-      spellcasting: { ability: 'intelligence', cantrips: [], slots: { '1': { total: 2, expended: 0 } }, spells: [], innate: [{ key: 'test gift|test thorn', used }] },
+      classes: [{ name: 'Wizard', level: 5 }], featuresAndTraits: feature ? [{ name: 'Test Gift', effects: [{ name: 'Test Gift', source: { kind: 'feature', name: 'Test Gift' }, modifiers: [thorn] }] }] : [],
+      spellcasting: { ability: 'intelligence', cantrips: [], slots: { '1': { total: 2, expended: 0 } }, spells: listed ? [{ name: 'Test Thorn', level: 1, prepared: true, castingTime: '1 action' }] : [], innate: [{ key: 'test gift|test thorn', used }] },
     }) });
     await userEvent.click(button('More'));
     await userEvent.click(button('Use Ready'));
     await userEvent.click(screen.getByRole('combobox', { name: 'Spell to ready' }));
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['No spell', 'Test Thorn']);
-    await userEvent.click(screen.getByRole('option', { name: 'Test Thorn' }));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['No spell', ...offered]);
+    await userEvent.click(screen.getByRole('option', { name: choice }));
+    expect(screen.getByRole('combobox', { name: 'Spell to ready' }).textContent).toContain(choice);
     await userEvent.type(screen.getByRole('textbox', { name: 'Trigger' }), 'the door opens{Enter}');
-    expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'ready', trigger: 'the door opens', spell, endsConcentration: true });
+    expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'ready', trigger: 'the door opens', spell: { name: 'Test Thorn', ...sent }, endsConcentration: true });
   });
 
   it('goes on with a long casting turn by turn, stops it, and says when it is done', async () => {

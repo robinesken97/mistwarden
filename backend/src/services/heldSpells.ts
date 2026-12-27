@@ -95,26 +95,30 @@ const tellHolder = (io: Server, campaignId: string, token: Pick<Token, 'id' | 'c
 // ── Beginning ──
 
 /** What of the spell the server knows: its row, its level, and why this creature cannot hold it. */
-interface Known { sheet: { id: string; data: unknown } | null; /** A feature gives it: no slot, its use is the sheet's to count. */ innate?: true; /** Not on the sheet: the DM's word. */ unlisted?: true; ritual: boolean; row: Awaited<ReturnType<typeof spellRowOf>>; level: number; castingTime: string | null }
+interface Known { sheet: { id: string; data: unknown } | null; /** Cast by what a feature gives: no slot, its use is the sheet's to count. */ innate?: true; /** Not on the sheet: the DM's word. */ unlisted?: true; ritual: boolean; row: Awaited<ReturnType<typeof spellRowOf>>; level: number; castingTime: string | null }
 
 async function knownSpell(campaignId: string, token: Token, spell: AskedSpell, dm: boolean): Promise<Outcome<Known>> {
   const row = await spellRowOf(campaignId, spell);
   const character = token.characterId ? await prisma.character.findFirst({ where: { id: token.characterId, campaignId, gameSystem: 'FIFTH_EDITION' } }) : null;
   if (!character) return { ok: true, sheet: null, row, level: row?.level ?? spell.slotLevel ?? 0, castingTime: row?.castingTime ?? null, ritual: row?.ritual !== false };
   const data = sheetAsRead(character.gameSystem, character.data);
-  const own = sheetSpellsNamed(data, spell)[0] as { slotsToo?: unknown; level?: unknown; castingTime?: unknown; ritual?: unknown; ability?: unknown };
+  const named = sheetSpellsNamed(data, spell) as Array<{ name: string; byName?: string; slotsToo?: true; ritualOnly?: true; level?: unknown; castingTime?: unknown; ritual?: unknown; ability?: unknown }>;
+  // The sheet's own row comes first, what its features give after it; a feature's has the key `ability`, a name nobody knows has not.
+  const own = named[0];
+  const given = named.filter((s) => s.byName !== undefined && 'ability' in s);
   const cantrips = (data as { spellcasting?: { cantrips?: unknown } } | null)?.spellcasting?.cantrips;
   const cantrip = Array.isArray(cantrips) && cantrips.some((name) => lower(name) === lower(spell.name));
-  // A name the sheet does not know comes back as nothing but itself (spellAbility.ts sheetSpellsNamed); a feature's spell has the key, undefined where it is cast with the sheet's own ability.
-  const innate = !cantrip && own.level === undefined && 'ability' in own;
-  const unlisted = own.level === undefined && !innate && !cantrip;
+  // Which way is meant where both cast it: with a slot level the slot, without one the feature's free use.
+  const slotted = spell.slotLevel != null && (given.length < named.length || given.some((s) => s.slotsToo));
+  const innate = !cantrip && given.length > 0 && !slotted;
+  const unlisted = own.level === undefined && given.length === 0 && !cantrip;
   if (unlisted && !dm) return refuse(`${spell.name} is not among this character's spells`);
   const form = formOf(data);
   const inForm = form ? await castInFormRefusal(campaignId, spell, data, form.mind, false) : null;
   if (inForm) return refuse(inForm);
   const level = row?.level ?? (typeof own.level === 'number' ? own.level : unlisted ? spell.slotLevel ?? 0 : 0);
-  return { ok: true, sheet: { id: character.id, data }, row, level, castingTime: row?.castingTime ?? (typeof own.castingTime === 'string' ? own.castingTime : null), ...(innate && !(own.slotsToo && spell.slotLevel != null) && { innate }), ...(unlisted && { unlisted }),
-    ritual: ritualCastable(data, { ...(own as { name: string }), ritual: own.ritual === true || row?.ritual === true }) };
+  return { ok: true, sheet: { id: character.id, data }, row, level, castingTime: row?.castingTime ?? (typeof own.castingTime === 'string' ? own.castingTime : null), ...(innate && { innate }), ...(unlisted && { unlisted }),
+    ritual: named.some((s) => ritualCastable(data, { ...s, ritual: s.ritual === true || row?.ritual === true })) };
 }
 
 /**
