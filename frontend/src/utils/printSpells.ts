@@ -229,7 +229,7 @@ export interface CardRow { cards: number[]; widths: CardWidth[]; height: number 
  * its first row and over a next page's. A level of two shares one row; a row
  * higher than a page is only ever one card over the whole width.
  */
-export function deckRows(heights: ReadonlyArray<Partial<Record<CardWidth, number>>>, { used, room, head, again, gap }: { used: number; room: number; head: number; again: number; gap: number }): CardRow[] {
+function rowsInOrder(heights: ReadonlyArray<Partial<Record<CardWidth, number>>>, { used, room, head, again, gap }: { used: number; room: number; head: number; again: number; gap: number }): { cost: number; rows: CardRow[] } {
   const n = heights.length;
   type Plan = { cost: number; rows: CardRow[] };
   const seen = new Map<string, Plan | null>();
@@ -262,7 +262,31 @@ export function deckRows(heights: ReadonlyArray<Partial<Record<CardWidth, number
     seen.set(key, best);
     return best;
   };
-  return from(0, used)?.rows ?? [];
+  return from(0, used) ?? { cost: Infinity, rows: [] };
+}
+
+/** Past this many cards of a level the order stays: each move is tried on the whole level. */
+const MOVES_UP_TO = 16;
+
+/**
+ * A level's cards into rows (rowsInOrder), in the sheet's order. Where that leaves more than 40 mm of a page empty, one
+ * card at a time goes to where the pages fill best, as long as that helps.
+ */
+export function deckRows(heights: Parameters<typeof rowsInOrder>[0], place: Parameters<typeof rowsInOrder>[1]): CardRow[] {
+  let order = heights.map((_, i) => i);
+  let best = rowsInOrder(heights, place);
+  for (let moved = heights.length <= MOVES_UP_TO; moved && best.cost > 100_000;) {
+    moved = false;
+    const now = order;
+    now.forEach((card, from) => now.forEach((_, to) => {
+      if (from === to) return;
+      const next = now.filter((c) => c !== card);
+      next.splice(to, 0, card);
+      const plan = rowsInOrder(next.map((c) => heights[c]!), place);
+      if (plan.cost < best.cost - 1) [best, order, moved] = [plan, next, true];
+    }));
+  }
+  return best.rows.map((row) => ({ ...row, cards: row.cards.map((at) => order[at]!) }));
 }
 
 /**

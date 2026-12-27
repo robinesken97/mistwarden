@@ -29,16 +29,17 @@ export interface LevelGroup { level: number; title: string; rows: SpellsRow[]; p
 const ownSpells = (s: Spellcasting | undefined): Spell[] => (Array.isArray(s?.spells) ? s.spells : []);
 const typedCantrips = (s: Spellcasting | undefined): string[] => (Array.isArray(s?.cantrips) ? s.cantrips : []);
 
-/** What the library is asked to link: the sheet's spells, then the innate ones by name (spellsRows reads them in this order). */
+/** What the library is asked to link: the sheet's spells, then the innate ones and the typed cantrips by name (spellsRows reads them in this order). */
 export function linkRows(sheet: FifthEditionCharacterData) {
-  return [...ownSpells(sheet.spellcasting), ...innateEntries(sheet).map((innate) => ({ byName: innate.spell! }))];
+  return [...ownSpells(sheet.spellcasting), ...[...innateEntries(sheet).map((innate) => innate.spell!), ...typedCantrips(sheet.spellcasting)].map((byName) => ({ byName }))];
 }
 
 /** The sheet's spells, the cantrips typed by name, and what a feature gives without a slot. */
 export function spellsRows(sheet: FifthEditionCharacterData, linked: ReadonlyArray<SpellSummary | null | undefined>): SpellsRow[] {
   const spells = ownSpells(sheet.spellcasting);
   const slots = slotChips(sheet).some((chip) => chip.total > 0);
-  const innate = innateEntries(sheet).flatMap((entry, k): SpellsRow[] => {
+  const given = innateEntries(sheet);
+  const innate = given.flatMap((entry, k): SpellsRow[] => {
     const at = spells.findIndex((own) => own.name.toLowerCase() === entry.spell!.toLowerCase());
     const own = at >= 0 ? spells[at] : undefined;
     const lib = (at >= 0 ? linked[at] : null) ?? linked[spells.length + k] ?? null;
@@ -55,7 +56,10 @@ export function spellsRows(sheet: FifthEditionCharacterData, linked: ReadonlyArr
   });
   return [
     ...spells.map((spell, index) => ({ spell, linked: linked[index] ?? null, index })),
-    ...typedCantrips(sheet.spellcasting).map((name) => ({ spell: { name, level: 0, prepared: true, ritual: false, concentration: false }, linked: null, index: -1 })),
+    ...typedCantrips(sheet.spellcasting).map((name, i) => {
+      const lib = linked[spells.length + given.length + i] ?? null;
+      return { spell: { name, level: 0, prepared: true, ritual: false, concentration: !!lib?.concentration, ...(lib && { librarySpellId: lib.id }) }, linked: lib, index: -1 };
+    }),
     ...innate,
   ];
 }

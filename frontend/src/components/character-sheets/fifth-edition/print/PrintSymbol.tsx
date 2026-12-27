@@ -109,7 +109,7 @@ export function levelSymbols(root: ParentNode): void {
     const down = (el: HTMLElement | SVGElement, by: number) => {
       if (Math.abs(by) < 0.02) return;
       if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
-      el.style.top = `${(parseFloat(el.style.top) || 0) + by}px`;
+      el.style.top = `${(parseFloat(el.style.top || getComputedStyle(el).top) || 0) + by}px`;
     };
     for (const mark of page.querySelectorAll<HTMLElement | SVGSVGElement>('.pp-ico > svg, .pp-stat svg, svg.lucide, .pp-circles, .pp-coins .rounded-full')) {
       // In the Inventory's tables every mark stays on its row's middle, as the row put it.

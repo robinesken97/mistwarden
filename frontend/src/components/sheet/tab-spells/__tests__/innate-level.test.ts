@@ -64,3 +64,12 @@ describe('a feature\'s spell that may be cast with slots too', () => {
     expect(kinds(data)).toEqual(['own', 'free']);
   });
 });
+
+it('links a cantrip kept as a bare name to the library by its name', () => {
+  const sheet = { spellcasting: { cantrips: ['Fire Bolt', 'Homemade'], spells: [{ name: 'Shield', level: 1, prepared: true, ritual: false, concentration: false }] } } as unknown as FifthEditionCharacterData;
+  const asked = linkRows(sheet);
+  const library = asked.map((row) => ('byName' in row && row.byName === 'Fire Bolt' ? { id: 'bolt', name: 'Fire Bolt', level: 0 } as SpellSummary : null));
+  const rows = spellsRows(sheet, library);
+  expect(rows.find((row) => row.spell.name === 'Fire Bolt')).toMatchObject({ linked: { id: 'bolt' }, spell: { level: 0, librarySpellId: 'bolt' } });
+  expect(rows.find((row) => row.spell.name === 'Homemade')!.linked).toBeNull();
+});

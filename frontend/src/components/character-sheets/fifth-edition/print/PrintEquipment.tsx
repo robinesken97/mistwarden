@@ -10,7 +10,7 @@
 
 import { createElement, Fragment, type ReactNode } from 'react';
 import { Coins, FlameKindling, Heart, ShieldHalf, Weight } from 'lucide-react';
-import Price, { UnitCoin } from '@/components/ui/Price';
+import { UnitCoin } from '@/components/ui/Price';
 import { priceInBrief } from '@/utils/itemCost';
 import { armorClassOf, attackNamed, placeFact, pounds, rowWeight, weaponFacts } from '@/components/sheet/tab-inventory/model';
 import { carriedGlyph, itemDisplayName, itemKindWord, KIND_WORDS } from '@/utils/libraryRowContent';
@@ -155,9 +155,8 @@ const IN_COLUMN = 4;
 /** The pieces to tick as they are used, named as a wand's charges are. */
 const usedCircles = (entry: Entry) => ticksUsed(entry) && <span className="pp-charges">Used <Circles count={entry.item.quantity ?? 1} label="left" /></span>;
 
-/** A thing's values as printed in Gear, its price last. */
-const valuesOf = (entry: Entry, attacks: Attacks): ReactNode[] =>
-  [...detailsOf(entry, attacks), costOf(entry) && <Price costCp={costOf(entry)} exact />, usedCircles(entry)].filter(Boolean);
+/** A thing's values as printed in Gear under its name. */
+const valuesOf = (entry: Entry, attacks: Attacks): ReactNode[] => [...detailsOf(entry, attacks), usedCircles(entry)].filter(Boolean);
 
 const weightOf = (item: FifthEditionInventoryItem) => (item.weight ? pounds(rowWeight(item)) : '');
 
@@ -310,6 +309,30 @@ function itemBlock(entry: Entry, weighs: boolean, attacks: Attacks, uses: boolea
   );
 }
 
+/** A text this long goes on over a page's end; what follows its first paragraphs stands in rows of its own. */
+const LONG_TEXT = 600;
+
+/** One item's rows: a single one, or with a long text its first paragraphs beside the values and the others under them, no hairline between. */
+function itemRows(entry: Entry, weighs: boolean, attacks: Attacks, uses: boolean): ReactNode[] {
+  const pieces = (entry.text?.length ?? 0) > LONG_TEXT ? chunks(entry.text!, LONG_TEXT) : [];
+  if (pieces.length < 2) return [itemBlock(entry, weighs, attacks, uses)];
+  // A note stands with the values: the rows that go on hold the text alone.
+  return [
+    <div data-goes-on="">{itemBlock({ ...entry, text: pieces[0]! }, weighs, attacks, uses)}</div>,
+    ...pieces.slice(1).map((piece, i) => (
+      <div data-goes-on={i < pieces.length - 2 ? '' : undefined} data-went-on="">
+        <div className="pp-inv-item print-keep">
+          <div className="pp-inv" data-table={uses ? 'used' : 'weapons'} data-weighs={weighs || undefined}>
+            <span />
+            <div className="pp-inv-name"><span /><div className="pp-inv-about"><div className="pp-inv-text pp-md"><Markdown terms>{piece}</Markdown></div></div></div>
+            {Array.from({ length: (uses ? 2 : 5) + (weighs ? 1 : 0) }, (_, at) => <span key={at} />)}
+          </div>
+        </div>
+      </div>
+    )),
+  ];
+}
+
 /** An empty row of a table to write in, with its lines and the circle its column names. */
 const blankRow = (weighs: boolean, uses: boolean) => (
   <div className="pp-inv-item pp-blank print-keep">
@@ -320,6 +343,7 @@ const blankRow = (weighs: boolean, uses: boolean) => (
   </div>
 );
 
+const valueHead = <span><Ico><Coins /></Ico>Value</span>;
 const weightHead = <span><Ico><Weight /></Ico>Weight</span>;
 const handHead = (drawing: string, word: string) => <span><span className="pp-hand" aria-hidden="true" dangerouslySetInnerHTML={{ __html: drawing.replace(/#fff\b/g, 'currentColor') }} />{word}</span>;
 
@@ -336,50 +360,51 @@ const tableHead = (weighs: boolean, uses: boolean) => (
         <span><Ico><ShieldHalf /></Ico>AC</span>
       </>
     )}
-    <span><Ico><Coins /></Ico>Value</span>
+    {valueHead}
     {weighs && weightHead}
   </div>
 );
 
-/** Gear's head, the same three times. */
+/** Gear's head, the same twice. */
 const gearHead = (weighs: boolean) => (
   <div className="pp-gear pp-gear-head">
-    {[0, 1, 2].map((at) => (
+    {[0, 1].map((at) => (
       <div className="pp-inv pp-inv-head" data-table="gear" data-weighs={weighs || undefined} key={at}>
         <span className="pp-inv-name">Item</span>
+        {valueHead}
         {weighs && weightHead}
       </div>
     ))}
   </div>
 );
 
-/** Three things of Gear side by side: name, weight, under them what else there is to say; none: a row to write in. */
-const gearBlock = (three: Entry[], weighs: boolean, attacks: Attacks) => (
-  <div className={three.length ? 'pp-gear print-keep' : 'pp-gear pp-blank print-keep'}>
-    {[0, 1, 2].map((at) => {
-      const entry = three[at];
+/** Two things of Gear side by side: name and under it what else there is to say, value, weight; none: a row to write in. */
+const gearBlock = (pair: Entry[], weighs: boolean, attacks: Attacks) => (
+  <div className={pair.length ? 'pp-gear print-keep' : 'pp-gear pp-blank print-keep'}>
+    {[0, 1].map((at) => {
+      const entry = pair[at];
       const details = entry ? valuesOf(entry, attacks) : [];
       const text = entry ? textOf(entry) : null;
       return (
         <div className="pp-gear-item" key={at}>
           <div className="pp-inv" data-table="gear" data-weighs={weighs || undefined}>
-            {entry ? nameOf(entry) : <span />}
+            {entry ? nameOf(entry, false, (
+              <div className="pp-inv-about">
+                {details.length > 0 && <span className="pp-inv-n"><Parts parts={details} /></span>}
+                {text && <div className="pp-inv-text pp-md"><Markdown terms>{text}</Markdown></div>}
+                {about(entry)}
+              </div>
+            )) : <span />}
+            <span className="pp-inv-value">{entry && priceInBrief(costOf(entry))}</span>
             {weighs && <span className="pp-inv-weight">{entry && weightOf(entry.item)}</span>}
           </div>
-          {entry && (
-            <div className="pp-gear-about">
-              {details.length > 0 && <Parts parts={details} />}
-              {text && <div className="pp-inv-text pp-md"><Markdown terms>{text}</Markdown></div>}
-              {about(entry)}
-            </div>
-          )}
         </div>
       );
     })}
   </div>
 );
 
-/** A note this long takes its thing out of Gear's three columns: a row there is never cut, so it moved on as a whole page. */
+/** A note this long takes its thing out of Gear's two columns: a row there is never cut, so it moved on as a whole page. */
 const isLong = ({ item }: Entry) => (item.notes?.length ?? 0) > 600;
 
 /**
@@ -392,7 +417,7 @@ function longGear(entry: Entry, weighs: boolean, attacks: Attacks): ReactNode[] 
   const { notes = '' } = entry.item;
   return chunks(entry.linked ? notes : noSemicolons(notes), 900).map((chunk, i, all) => (
     <div className={i < all.length - 1 ? 'pp-gear-long print-keep' : 'pp-gear-long pp-inv-item print-keep'}>
-      {i === 0 && <div className="pp-inv" data-table="gear" data-weighs={weighs || undefined}>{nameOf(entry)}{weighs && <span className="pp-inv-weight">{weightOf(entry.item)}</span>}</div>}
+      {i === 0 && <div className="pp-inv" data-table="gear" data-weighs={weighs || undefined}>{nameOf(entry)}<span className="pp-inv-value">{priceInBrief(costOf(entry))}</span>{weighs && <span className="pp-inv-weight">{weightOf(entry.item)}</span>}</div>}
       <div className="pp-gear-about">
         {i === 0 && (
           <>
@@ -544,12 +569,12 @@ export function equipmentSection(
     const units = items.length > 0 && room.length > 0 ? [...items.slice(0, -1), keyed([items[items.length - 1], ...room])] : [...items, ...room];
     // What names its symbols never stands alone either.
     if (foot && units.length > 0) units[units.length - 1] = keyed([units[units.length - 1], foot]);
-    // Its head is never left at a page's foot with less than two rows, or one with a long text.
+    // Its head is never left at a page's foot with less than two rows, or one that is high.
     const beside = long ? 1 : 2;
     rows.push({ over: after, node: kept(<>{head(title)}{cols}{keyed(units.slice(0, beside))}</>) });
     units.slice(beside).forEach((unit) => rows.push({ over, node: kept(unit) }));
   };
-  const threes = (own: Entry[]) => Array.from({ length: Math.ceil(own.length / 3) }, (_, i) => gearBlock(own.slice(3 * i, 3 * i + 3), weighs, attacks));
+  const pairs = (own: Entry[]) => Array.from({ length: Math.ceil(own.length / 2) }, (_, i) => gearBlock(own.slice(2 * i, 2 * i + 2), weighs, attacks));
   const blanks = (count: number, node: ReactNode) => (write ? Array.from({ length: count }, () => node) : []);
   const { types, words } = legendOf(entries, attacks);
   const legend = types.length + words.length > 0 ? marksUnder(types, words) : null;
@@ -565,14 +590,14 @@ export function equipmentSection(
       if (write) rows.push({ over: <>{after}{head(title)}</>, node: kept(own.length < 2 ? keyed([blankCards, blankCards]) : blankCards) });
     } else if (title === 'Gear') {
       const long = own.filter(isLong).flatMap((entry) => longGear(entry, weighs, attacks));
-      group(title, [...threes(own.filter((entry) => !isLong(entry))), ...long], blanks(3, gearBlock([], weighs, attacks)), { cols: gearHead(weighs) });
+      group(title, [...pairs(own.filter((entry) => !isLong(entry))), ...long], blanks(3, gearBlock([], weighs, attacks)), { cols: gearHead(weighs) });
     } else if (title === 'Magic Items') {
-      group(title, [], blanks(2, blankCards));
+      group(title, [], blanks(2, blankCards), { long: true });
     } else {
       // Weapons and Armor has five rows at least, two of them empty.
       const empty = at === 0 ? Math.max(2, 5 - own.length) : 2;
       const uses = title === 'Potions and Scrolls';
-      group(title, own.map((entry) => itemBlock(entry, weighs, attacks, uses)), blanks(empty, blankRow(weighs, uses)), { cols: tableHead(weighs, uses), foot: uses ? null : legend, long: (own[0]?.text ?? '').length > 600 });
+      group(title, own.flatMap((entry) => itemRows(entry, weighs, attacks, uses)), blanks(empty, blankRow(weighs, uses)), { cols: tableHead(weighs, uses), foot: uses ? null : legend, long: (own[0]?.text?.length ?? 0) > LONG_TEXT });
     }
   });
   if (write) {
