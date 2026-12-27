@@ -34,13 +34,13 @@ import { heldEffectsOn, immuneConditions } from '../utils/sheetConditions';
 import { tokenDisplayName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { takeNamedCost } from '../utils/featureSpend';
 import { collectSheetFeatures } from '../utils/featureEntries';
-import { sheetIsDead } from '../utils/rules/hitPoints';
+import { DEAD_HEALS_NOTHING, sheetIsDead } from '../utils/rules/hitPoints';
 import { ABILITY_LABELS, costAmount, costPayerNames, sheetAbilityScore } from '../utils/rules/fifthEdition';
-import { toJson } from '../utils/prisma-json';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
-import { changeCharacterHitPoints } from '../websocket/handlers/characters';
+import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocket/handlers/characters';
+import { healToken } from '../websocket/handlers/damage';
 import { getState as getCombatState } from '../websocket/initiativeState';
-import { FOLLOW_UPS_MAX, actionFollowUps, costText, missingPlainDamage, triggerFollowUps, type HitFacts, type PlannedFollowUp } from '../utils/hitFollowUps';
+import { FOLLOW_UPS_MAX, actionFollowUps, costText, gainsText, missingPlainDamage, triggerFollowUps, type HitFacts, type PlannedFollowUp } from '../utils/hitFollowUps';
 import { collectModifiers, collectTriggers, type SourcedModifier, type SourcedTrigger } from '../utils/rules/effects/evaluate';
 import { SRD_FEATURES } from '../utils/rules/effects/srdFeatures';
 import { isNet } from '../utils/rules/worldRules';
@@ -74,7 +74,7 @@ import { formCreatureOf, formOf } from './transform';
 import { campaignSettings, emitToTokenPeople } from './turnEconomy';
 import { noteSpent } from './turnEvents';
 // A cycle (combatEvents.ts imports this file), used at call time only.
-import { eventTokens, goOnAfterOffer, hitPointsOf, landed, redamage, sheetOf, step, zeroRuleOf } from './combatEvents';
+import { eventTokens, goOnAfterOffer, hitPointsOf, landed, redamage, sheetOf, step, storeEvent, zeroRuleOf } from './combatEvents';
 
 type Mode = 'auto' | 'suggest' | 'manual';
 
@@ -290,6 +290,13 @@ async function run(io: Server, campaignId: string, event: CombatEvent, actor: To
     const readByAll = await sheetReadByAll(campaignId, (await sheetOf(campaignId, token))!);
     return { said: { ...said, result: 'takes', lasting: given }, proposed: [{ kind: 'effect', name: lastingLabel(given), status: 'proposed', ...(!readByAll && { hidden: true as const }) }], dealt };
   }
+  if (plan.gains) {
+    const { expression, temp } = plan.gains;
+    const rolled = !/d/.test(expression) ? null : rollsDamage ? await rollDamageOf(io, campaignId, event, actor, [{ expression, type: null }], temp ? 'Temporary hit points' : 'Healing') : undefined;
+    if (rolled === undefined || (rolled === null && /d/.test(expression))) return { said: { ...said, notes: ['Roll its hit points by hand', ...plan.notes].slice(0, 12) }, proposed: [], dealt };
+    const amount = rolled ? rolled.parts.reduce((sum, p) => sum + p.amount, 0) : Number(expression);
+    return amount > 0 ? { said: { ...said, result: 'takes', gains: { amount, ...(temp && { temp }) } }, proposed: [], dealt } : nothing('notFor');
+  }
   const proposed: CombatConsequence[] = !effect ? []
     : conditions.length > 0 ? left.map((condition) => ({ kind: 'condition', condition, status: 'proposed' })) : [{ kind: 'effect', name: effect.name, status: 'proposed', ...(plan.mark && !(await playerController(campaignId, actor.controlledBy ?? null)) && { hidden: true as const }) }];
   if (effect) Object.assign(said, { effect, clock: plan.clock, ...(plan.mark && { mark: true }) });
@@ -303,13 +310,20 @@ async function run(io: Server, campaignId: string, event: CombatEvent, actor: To
  */
 export async function offerFollowUps(io: Server, campaignId: string, event: CombatEvent, waits: () => Promise<void>): Promise<boolean> {
   const [target] = event.targets;
-  if (event.against?.kind !== 'ac' || target.outcome !== 'hit' || !event.actor || !getCombatState(campaignId).active) return false;
+  if (event.against?.kind !== 'ac' || target.outcome !== 'hit' || !event.actor) return false;
   const mode = await campaignEffectsMode(campaignId);
   const tokens = await eventTokens(campaignId, event);
   const actor = tokens.find((t) => t.id === event.actor!.tokenId);
   if (mode === 'manual' || !actor || !tokens.some((t) => t.id === target.creature.tokenId)) return false;
   const next = await payable(campaignId, event, actor, event.offered?.map((o) => o.name));
   if (!next) return false;
+  if (next.own) {
+    // The attack is the feature itself: making it was the yes.
+    const taken = await payFor(io, campaignId, event, actor, next, [...(event.offered ?? []), { name: next.name, spent: true }]);
+    if (!taken.ok) event.offered = [...(event.offered ?? []), { name: next.name, spent: false }];
+    return offerFollowUps(io, campaignId, event, waits);
+  }
+  if (!getCombatState(campaignId).active) return false;
   event.offered = [...(event.offered ?? []), { name: next.name, spent: false }];
   event.stage = 'awaitingReaction';
   await waits();
@@ -334,8 +348,24 @@ async function payable(campaignId: string, event: CombatEvent, actor: Token, ask
   const features = collectSheetFeatures(sheet.data);
   const found = plans.find(({ name, cost, option }) => (cost || option) && !asked.includes(name) && (only === undefined || name === only)
     && (!cost || (namedLeft(features, costPayerNames(cost), sheet.data) ?? 0) >= costAmount(cost, sheet.data)));
+  // The feature gives this very attack as a bonus action (effects/attacks.ts FeatureAttack `bonusAction`).
+  const own = !!found?.cost && collectModifiers({ sheet: sheet.data }).some(({ source, modifier: m }) => m.kind === 'attack' && m.attack.bonusAction && source.name === found.name && m.attack.name.trim().toLowerCase() === event.weapon?.name.trim().toLowerCase());
   const options = plans.flatMap((p) => (p.name === found?.name && p.option ? [p.option] : []));
-  return found ? { name: found.name, characterId: sheet.id, ...(found.cost && { cost: found.cost, price: costText(found.cost, sheet.data, found.name) }), ...(options.length > 0 && { options }) } : null;
+  return found ? { name: found.name, characterId: sheet.id, ...(found.gains && { gains: true as const }), ...(own && { own }), ...(found.cost && { cost: found.cost, price: costText(found.cost, sheet.data, found.name) }), ...(options.length > 0 && { options }) } : null;
+}
+
+/** Take the price of a follow-up, once, together with the event that says so (`offered`), as it is stored. */
+async function payFor(io: Server, campaignId: string, event: CombatEvent, actor: Token, pay: NonNullable<Awaited<ReturnType<typeof payable>>>, offered: NonNullable<CombatEvent['offered']>): Promise<{ ok: true } | { ok: false; error: string }> {
+  const taken = await prisma.$transaction(async (tx) => {
+    const spent = pay.cost ? await takeNamedCost(tx, pay.characterId, pay.cost) : { ok: true as const, character: null };
+    if (spent.ok) await storeEvent(campaignId, { ...event, offered }, tx);
+    return spent;
+  });
+  if (!taken.ok) return taken;
+  event.offered = offered;
+  if (taken.character) await emitCharacterUpdated(campaignId, taken.character, { characterId: pay.characterId, tokensChanged: false });
+  if (pay.cost && !event.bonusAttack) await noteSpent(io, campaignId, actor, costPayerNames(pay.cost));
+  return { ok: true };
 }
 
 /** The attacker's answer: a yes pays, once, together with the event that says so; then the event goes on. A refusal (the last use went meanwhile) leaves the card open to skip. */
@@ -344,26 +374,21 @@ const closeOffer: EventCardClose = (io, card: ReactionOffer, choice, by, answer)
   const { name } = event.offered![event.offered!.length - 1];
   const picked = answer.option ?? (card.options!.length === 1 ? card.options![0].key : undefined);
   if (choice === 'use' && !card.options!.some((o) => o.key === picked)) return { ok: false, error: 'Pick one of the reactions offered' };
-  if (choice === 'use' && !event.targets[0].consequences?.some((c) => c.kind === 'killed')) {
-    const actor = (await eventTokens(campaignId, event)).find((t) => t.id === card.reactorTokenId);
-    const pay = actor && await payable(campaignId, event, actor, [], name);
+  const actor = choice === 'use' ? (await eventTokens(campaignId, event)).find((t) => t.id === card.reactorTokenId) : undefined;
+  const pay = actor && await payable(campaignId, event, actor, [], name);
+  // On a target the hit killed nothing is left to do but what the attacker gets.
+  if (choice === 'use' && (pay?.gains || !event.targets[0].consequences?.some(killed))) {
     if (!pay) return { ok: false, error: `${name} cannot be used now` };
     const offered = event.offered!.map((o) => (o.name === name ? { ...o, spent: true, ...(pay.options && { option: picked! }) } : o));
-    const taken = await prisma.$transaction(async (tx) => {
-      const spent = pay.cost ? await takeNamedCost(tx, pay.characterId, pay.cost) : { ok: true as const, character: null };
-      if (spent.ok) await tx.combatEvent.update({ where: { id: event.id }, data: { data: toJson({ ...event, offered }) } });
-      return spent;
-    });
+    const taken = await payFor(io, campaignId, event, actor!, pay, offered);
     if (!taken.ok) return taken;
-    event.offered = offered;
-    if (taken.character) await emitCharacterUpdated(campaignId, taken.character, { characterId: pay.characterId, tokensChanged: false });
-    if (pay.cost && !event.bonusAttack) await noteSpent(io, campaignId, actor, costPayerNames(pay.cost));
   }
   await endOffer(io, card.id, choice, by);
   return { ok: true };
 }, () => offerOpen(card.id));
 
 const CONSEQUENCES_MAX = 32;
+const killed = (c: CombatConsequence): boolean => c.kind === 'killed';
 
 /**
  * Work out what follows for each target that was hit or failed, as the head of this file says, and write it into the event:
@@ -372,7 +397,10 @@ const CONSEQUENCES_MAX = 32;
 export async function proposeFollowUps(io: Server, campaignId: string, event: CombatEvent, mode: Mode): Promise<void> {
   if (!event.actor || !event.against) return;
   const hit = event.against.kind === 'ac';
-  const caught = event.targets.filter((t) => t.outcome === (hit ? 'hit' : 'fail') && !t.consequences?.some((c) => c.kind === 'killed'));
+  const caught = event.targets.filter((t) => t.outcome === (hit ? 'hit' : 'fail'));
+  // Of a target the hit killed, only what the attacker gets goes on.
+  const alive = (t: CombatTarget) => !t.consequences?.some(killed);
+  const stays = (p: PlannedFollowUp) => !!p.gains && !p.save;
   if (caught.length === 0 || (!hit && !event.action)) return;
   const tokens = await eventTokens(campaignId, event);
   const actor = tokens.find((t) => t.id === event.actor!.tokenId);
@@ -383,7 +411,8 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
     hit, melee: event.melee, opportunity: event.opportunity, bonus: event.bonusAttack, entry: hit ? event.weapon?.name : event.action?.name, spell: !!event.spell, facts: factsOf(event),
     ...(event.against.kind === 'dc' && { save: { ability: event.against.ability, dc: event.against.dc } }),
   // Its plain damage is in the attack's roll already: nothing more to say.
-  })).map((p) => (unasked && p.name === unasked.name ? { ...p, notes: [`Not offered: no fight is running. Ask the attacker${unasked.price ? `, and spend ${unasked.price} by hand` : ' which one'}.`, ...p.notes] } : p)).filter((p) => p.effect || p.push || p.lasting || p.damage.length > 0 || p.notes.length > 0 || p.from === 'feature')
+  })).map((p) => (unasked && p.name === unasked.name ? { ...p, notes: [`Not offered: no fight is running. Ask the attacker${unasked.price ? `, and spend ${unasked.price} by hand` : ' which one'}.`, ...p.notes] } : p)).filter((p) => p.effect || p.push || p.lasting || p.gains || p.damage.length > 0 || p.notes.length > 0 || p.from === 'feature')
+    .filter((p) => stays(p) || caught.some(alive))
     // What costs something follows only once that is spent, one of several only once picked; by hand, it is said.
     .filter((p) => (!p.cost && !p.option) || mode === 'manual' || p.name === unasked?.name || event.offered?.some((o) => o.spent && o.name === p.name && o.option === p.option))];
   if (plans.length === 0) return;
@@ -393,15 +422,17 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
   for (const target of caught) {
     const token = tokens.find((t) => t.id === target.creature.tokenId);
     if (!token || (await isDead(campaignId, token))) continue;
+    const ours = alive(target) ? plans : plans.filter(stays);
+    if (ours.length === 0) continue;
     const done = [];
-    for (const plan of plans) done.push(await run(io, campaignId, event, actor, token, plan, plan.name === unasked?.name ? 'manual' : mode, rollsDamage, target.critical === true));
+    for (const plan of ours) done.push(await run(io, campaignId, event, actor, token, plan, plan.name === unasked?.name ? 'manual' : mode, rollsDamage, target.critical === true));
     target.followUps = done.map((d) => d.said);
     // One that was not for this creature (its size, its type) has not been used this turn.
-    if (caught.length === 1) done.forEach((d, i) => { if (plans[i].oncePerTurn && d.said.result === 'notFor') usedInTurn.delete(turnKey(campaignId, actor, plans[i])); });
+    if (caught.length === 1) done.forEach((d, i) => { if (ours[i].oncePerTurn && d.said.result === 'notFor') usedInTurn.delete(turnKey(campaignId, actor, ours[i])); });
     await addDamage(campaignId, event, target, token, done.flatMap((d) => d.dealt));
-    if (target.consequences?.some((c) => c.kind === 'killed')) {
+    if (!alive(target)) {
       // The damage behind the save killed it: nothing else goes on it.
-      target.consequences = target.consequences.filter((c) => c.kind !== 'condition' && c.kind !== 'effect');
+      target.consequences = target.consequences!.filter((c) => c.kind !== 'condition' && c.kind !== 'effect');
       continue;
     }
     const added = done.flatMap((d, followUp) => d.proposed.map((c) => ({ ...c, followUp })));
@@ -504,16 +535,57 @@ async function putLasting(io: Server, campaignId: string, event: CombatEvent, to
 }
 
 /**
+ * Give the attacker the hit points its follow-ups bring, each once: written into the event first, so that an event applied again
+ * gives nothing twice. Said to the DMs and the attacker's owner, one of the table's effects (not of the sheet) by its name to the
+ * DMs alone. Temporary ones of a creature without a sheet, and all of a secret attack, whose sheet would tell its player of
+ * it, are the DM's to apply. True where writing failed.
+ */
+async function giveGains(io: Server, campaignId: string, event: CombatEvent, actor: Token, failed: ReadonlySet<string>): Promise<boolean> {
+  let missed = false;
+  for (let i = 0; i < event.targets.length; i++) {
+    if (failed.has(event.targets[i].creature.tokenId)) continue;
+    for (let at = 0; at < (event.targets[i].followUps?.length ?? 0); at++) {
+      const { name, gains, gained } = event.targets[i].followUps![at];
+      if (!gains || gained) continue;
+      if (await step(campaignId, event, 'hit points', () => prisma.$transaction((tx) => landed(tx, event.id, (stored) => {
+        const mine = stored.targets[i].followUps![at];
+        if (mine.gained) throw new Error('those hit points are given already');
+        mine.gained = true;
+      })))) {
+        missed ||= !event.targets[i].followUps![at].gained;
+        continue;
+      }
+      await bestEffort('combat.gains', async () => {
+        const { amount, temp } = gains;
+        const words = gainsText(amount, temp);
+        const character = actor.characterId ? await prisma.character.findFirst({ where: { id: actor.characterId, campaignId } }) : null;
+        if (!character) {
+          const healed = !temp && !actor.characterId && await healToken(io, campaignId, actor.id, amount);
+          return tellGms(campaignId, name, `${name}: ${tokenDisplayName(actor)} ${words}${healed ? '' : ' (apply it by hand)'}`, actor.id);
+        }
+        if (event.secret) return say(io, campaignId, character, name, `${words} (apply it by hand)`, true);
+        const own = collectTriggers({ sheet: character.data }, 'hit');
+        const got = temp ? await grantCharacterTemporaryHp(io, campaignId, character.id, amount) : null;
+        const healed = temp ? null : await changeCharacterHitPoints(io, campaignId, character.id, amount);
+        await say(io, campaignId, character, name, got?.kept ? `would give ${amount} temporary hit points, ${got.temp} kept` : healed && healed.dead ? DEAD_HEALS_NOTHING : got || healed ? words : `${words} (apply it by hand)`, !own.some((t) => t.source.name === name));
+      });
+    }
+  }
+  return missed;
+}
+
+/**
  * Put every proposed follow-up on its target, each once, as the DM and never pending: written into the event with the row it
  * made (`landed`). The same effect from the same creature again takes the older one's place. True where one failed, for the
  * event to be applied again; a refusal, a dead target or an attacker that is gone leaves it `proposed` on an applied event.
  */
 export async function putFollowUpsOn(io: Server, campaignId: string, event: CombatEvent, failed: ReadonlySet<string>): Promise<boolean> {
-  if (!event.targets.some((t) => t.followUps?.some((_, at) => waits(t, at)))) return false;
+  if (!event.targets.some((t) => t.followUps?.some((f, at) => waits(t, at) || (f.gains && !f.gained)))) return false;
   const gm = await gmRoller(campaignId);
   const tokens = await eventTokens(campaignId, event);
-  if (!gm || !event.actor || !tokens.some((t) => t.id === event.actor!.tokenId)) return false;
-  let missed = false;
+  const actor = tokens.find((t) => t.id === event.actor?.tokenId);
+  if (!gm || !event.actor || !actor) return false;
+  let missed = await giveGains(io, campaignId, event, actor, failed);
   for (let i = 0; i < event.targets.length; i++) {
     const { creature, followUps = [] } = event.targets[i];
     const token = tokens.find((t) => t.id === creature.tokenId);
@@ -577,8 +649,8 @@ export async function onNaturalOne(io: Server, campaignId: string, event: Combat
     const mode = event.secret ? 'manual' : await campaignEffectsMode(campaignId);
     for (const plan of plans) {
       const tell = (text: string) => say(io, campaignId, character, plan.name, `Natural 1: ${text}`, event.secret);
-      // Nothing here asks the holder: a cost, a reaction or one of several things is for the table, and so is a push, as nobody stands there to be pushed away from.
-      const forTable = !!plan.cost || !!plan.option || !!plan.push;
+      // Nothing here asks the holder: a cost, a reaction or one of several things is for the table, and so are a push, as nobody stands there to be pushed away from, and hit points.
+      const forTable = !!plan.cost || !!plan.option || !!plan.push || !!plan.gains;
       const all = { ...plan, damage: [...plan.plain, ...plan.damage], plain: [] };
       const { said, dealt } = await run(io, campaignId, event, actor, actor, all, forTable ? 'manual' : mode, true, false);
       const saved = said.result === 'saved';
@@ -586,7 +658,7 @@ export async function onNaturalOne(io: Server, campaignId: string, event: Combat
       const rolled = dealt.filter((p) => p.amount > 0);
       const amounts = rolled.length > 0 ? ` (${rolled.map((p) => `${p.amount}${p.type ? ` ${p.type}` : ''}`).join(' and ')})` : '';
       const byHand = said.result === 'byHand';
-      const open = byHand ? !!plan.effect || !!plan.push || all.damage.length > 0 : rolled.length > 0 || !!said.effect;
+      const open = byHand ? !!plan.effect || !!plan.push || !!plan.gains || all.damage.length > 0 : rolled.length > 0 || !!said.effect;
       if (byHand || mode !== 'auto' || !open) {
         await tell(`${words}${amounts}${open ? ' (apply it by hand)' : ''}`);
         continue;

@@ -577,7 +577,7 @@ export async function readEvent(campaignId: string, id: string): Promise<CombatE
   return parsed?.success ? parsed.data : null;
 }
 
-async function storeEvent(campaignId: string, event: CombatEvent, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<void> {
+export async function storeEvent(campaignId: string, event: CombatEvent, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<void> {
   const data = toJson(event);
   await db.combatEvent.upsert({
     where: { id: event.id },

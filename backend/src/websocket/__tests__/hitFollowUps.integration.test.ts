@@ -674,6 +674,115 @@ describe('a feature with a trigger on a hit', () => {
   });
 });
 
+describe('a feature that heals its attacker on a hit', () => {
+  const gives = (name: string, trigger: Partial<Trigger>): object => ({ name, effects: [{ name, source: { kind: 'feature', name }, modifiers: [], trigger: { on: 'hit', ...trigger } }] });
+  const drain = (action: object, more: object = {}) => sheet({ hp: { maximum: 60, current: 20, temporary: 3 }, featuresAndTraits: [gives('Test Drain', { action: action as Trigger['action'], ...more })] });
+  const hpNow = async () => (await heroNow()).hp as unknown as { current: number; temporary: number };
+  const said = (who: Who) => heard[who].flatMap(([e, p]) => (e === 'effect.hook' ? [(p as { text: string }).text] : []));
+
+  it('gives hit points with the event, once, also where the hit killed the target', async () => {
+    await drain({ heal: 7 });
+    await place({ guard: { hp: hp(1, 20) } });
+    const event = await eventAt(await strike('hero', 'Club'), 'applied');
+    expect(followUps(event)).toEqual([{ name: 'Test Drain', from: 'feature', result: 'takes', does: 'the attacker regains 7 hit points', gains: { amount: 7 }, gained: true }]);
+    expect((await hpNow()).current).toBe(27);
+    expect(said('alice')).toEqual(['Test Drain: regains 7 hit points']);
+    expect(said('bob')).toEqual([]);
+  });
+
+  it('gives temporary hit points, the higher of the two, and rolls dice', async () => {
+    await drain({ tempHp: 8 });
+    await eventAt(await strike('hero', 'Club'), 'applied');
+    expect(await hpNow()).toMatchObject({ current: 20, temporary: 8 });
+    await drain({ tempHp: 2 });
+    await eventAt(await strike('hero', 'Club'), 'applied');
+    expect(await hpNow()).toMatchObject({ current: 20, temporary: 3 });
+    expect(said('alice').at(-1)).toBe('Test Drain: would give 2 temporary hit points, 3 kept');
+    await drain({ heal: { count: 2, sides: 4 } });
+    const [f] = followUps(await eventAt(await strike('hero', 'Club'), 'applied'));
+    expect(f.gains!.amount).toBeGreaterThanOrEqual(2);
+    expect((await hpNow()).current).toBe(20 + f.gains!.amount);
+  });
+
+  it('waits for the DM in a player\'s attack, gives it once however often it is applied, and at once where results are', async () => {
+    await drain({ heal: 7 });
+    const id = await strike('hero', 'Club', {}, 'alice');
+    expect(followUps(await eventAt(id, 'resolved'))[0]).toMatchObject({ gains: { amount: 7 } });
+    expect((await hpNow()).current).toBe(20);
+    await Promise.all([1, 2].map(() => ask('combat.apply', { eventId: id })));
+    expect((await hpNow()).current).toBe(27);
+    await automation({ playerResults: 'apply' });
+    await eventAt(await strike('hero', 'Club', {}, 'alice'), 'applied');
+    expect((await hpNow()).current).toBe(34);
+  });
+
+  it('is only said where effects are kept by hand, and to the DM alone for a secret attack', async () => {
+    await drain({ heal: 7 });
+    const secret = await eventAt(await strike('hero', 'Club', { secret: true }), 'applied');
+    expect(followUps(secret)[0]).toMatchObject({ gained: true });
+    expect([(await hpNow()).current, said('alice'), said('gm')]).toEqual([20, [], ['Test Drain: regains 7 hit points (apply it by hand)']]);
+    await automation({ effects: 'manual' });
+    expect(followUps(await eventAt(await strike('hero', 'Club'), 'resolved'))).toMatchObject([{ result: 'byHand', does: 'the attacker regains 7 hit points' }]);
+    expect((await hpNow()).current).toBe(20);
+  });
+
+  it('gives nothing on a miss, and nothing twice a turn where it is once', async () => {
+    await drain({ heal: 7 }, { oncePerTurn: true });
+    setState(campaignId, { active: true, round: 1, turnId: 'h1', currentTokenId: 'hero', combatants: [combatant('hero', heroId), combatant('guard')] });
+    await eventAt(await strike('hero', 'Club', { roll: { expression: '1d1+1', settled: true } }), 'applied');
+    expect((await hpNow()).current).toBe(20);
+    for (let i = 0; i < 2; i++) await eventAt(await strike('hero', 'Club'), 'applied');
+    expect((await hpNow()).current).toBe(27);
+  });
+
+  it('of an effect on a creature without a sheet heals that creature', async () => {
+    await place({ wolf: { hp: hp(10, 50) } });
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'wolf', appliedById: ids.gm, effect: toJson({ name: 'Test Drain', source: { kind: 'manual', name: 'Test Drain' }, modifiers: [], trigger: { on: 'hit', action: { heal: 7 } } }) } });
+    await eventAt(await strike('wolf', 'Slam'), 'applied');
+    expect((await tokenNow('wolf')).hp).toMatchObject({ current: 17 });
+    // The effect is not of a sheet: its name is the DM's.
+    expect([said('gm'), said('alice')]).toEqual([['Test Drain: wolf regains 7 hit points'], []]);
+  });
+
+  describe('that is an attack of its own, made as a bonus action', () => {
+    const jaws = (used: number) => ({ hp: { maximum: 60, current: 20, temporary: 0 }, featuresAndTraits: [{ name: 'Test Jaws', uses: { max: 1, used, recharge: 'short' }, effects: [{ name: 'Test Jaws', source: { kind: 'feature', name: 'Test Jaws' },
+      modifiers: [{ kind: 'attack', attack: { name: 'Test Jaws', abilities: ['str'], die: { count: 1, sides: 6 }, damageType: 'piercing', bonusAction: true } }],
+      trigger: { on: 'hit', weapon: 'Test Jaws', action: { tempHp: 4 }, cost: { from: 'Test Jaws' } } }] }] });
+    const used = async () => ((await heroNow()) as unknown as { featuresAndTraits: Array<{ uses: { used: number } }> }).featuresAndTraits[0].uses.used;
+    const bite = (over: object = {}, who: Who = 'alice') => strike('hero', 'Test Jaws', { weaponAttack: { range: 5 }, ...over }, who);
+    const fight = () => setState(campaignId, { active: true, round: 1, turnId: 'j1', currentTokenId: 'hero', combatants: [combatant('hero', heroId), combatant('guard')] });
+    const offers = () => heard.alice.filter(([e]) => e === 'reaction.offer');
+    const economy = () => getState(campaignId).combatants.find((c) => c.tokenId === 'hero')?.economy;
+
+    it.each([true, false])('takes the use and gives on a hit, without asking again (in a fight: %s)', async (inFight) => {
+      await automation({ playerResults: 'apply' });
+      if (inFight) fight();
+      await sheet(jaws(0));
+      await place({ guard: { hp: hp(1, 20) } });
+      const miss = await bite({ roll: { expression: '1d1+1', settled: true } });
+      await eventAt(miss, 'applied');
+      expect([await used(), (await hpNow()).temporary]).toEqual([0, 0]);
+      if (inFight) {
+        expect(economy()).toMatchObject({ bonus: true, action: false });
+        fight();
+      }
+      await eventAt(await bite(), 'applied');
+      expect([await used(), (await hpNow()).temporary, offers()]).toEqual([1, 4, []]);
+    });
+
+    it('is refused with no use left, and as a second bonus action', async () => {
+      await automation({ standardActions: 'auto' });
+      fight();
+      await sheet(jaws(1));
+      const ask1 = () => ask('combat.request', { kind: 'attack', mapId, actorTokenId: 'hero', targetTokenId: 'guard', roll: { expression: '1d1+1', settled: true }, weapon: { name: 'Test Jaws' }, weaponAttack: { range: 5 }, damage: { expression: '1' } }, 'alice');
+      expect(await ask1()).toEqual({ ok: false, error: 'Test Jaws has no use left' });
+      await sheet(jaws(0));
+      expect(await ask1()).toMatchObject({ ok: true });
+      expect((await ask1()).ok).toBe(false);
+    });
+  });
+});
+
 describe('a trigger that asks what the hit was', () => {
   const effect = (name: string, trigger: Partial<Trigger>, over: object = {}) => ({ name, effects: [{ name, source: { kind: 'feature', name }, modifiers: [], trigger: { on: 'hit', duration: { rounds: 1 }, ...trigger }, ...over }] });
   const slow = effect('Test Hobble', { dealing: 'slashing', oncePerTurn: true, action: { modifiers: [{ kind: 'bonus', target: 'speed.walk', amount: -10 }] } });

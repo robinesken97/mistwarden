@@ -257,6 +257,8 @@ export interface FeatureAttack {
   monkWeapons?: true;
   /** It takes the whole action: no attack of the Attack action, whatever Extra Attack allows. */
   wholeAction?: true;
+  /** It is made as the bonus action. Where its feature counts uses, it needs one left (services/combatCosts.ts). */
+  bonusAction?: true;
   /** Sheet tags that must hold, else the attack is not given (Martial Arts: no body armor, no shield). */
   when?: When;
 }
@@ -982,11 +984,11 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
       dice: die.sides === 1 ? String(die.count) : `${die.count}d${die.sides}`,
       damageType: attack.damageType,
       range: typeof attack.range === 'number' ? attack.range : 5,
-      properties: [...(attack.properties ?? [])],
+      properties: [...(attack.properties ?? []), ...(attack.bonusAction ? ['bonus action'] : [])],
       // shortcut: every attack a spell gives counts as a spell attack, as the SRD's only one does; give the modifier a flag once a mapped spell grants a weapon.
       spellAttack: source.kind === 'spell',
     }, mods, sheet, riders);
-    if (attack.wholeAction) delete row.attacksPerAction;
+    if (attack.wholeAction || attack.bonusAction) delete row.attacksPerAction;
     out.push(row);
   }
 

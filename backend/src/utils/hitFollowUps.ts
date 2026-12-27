@@ -59,6 +59,8 @@ export interface PlannedFollowUp {
   mark?: true;
   /** What it leaves on a character until a rest or a spell ends it. */
   lasting?: PlannedLasting;
+  /** Hit points it gives the attacker, `temp`orary ones or healing: a number or dice. */
+  gains?: { expression: string; temp?: true };
   /** What it does, in words. */
   does: string;
   /** What is left to the DM. */
@@ -100,14 +102,18 @@ function lastingText(change: PlannedLasting): string {
   return `its ${what}${ENDS_WORDS[change.ends]}${change.diesAtZero ? ', at 0 it dies' : ''}`;
 }
 
+/** "regains 7 hit points", "gains 4 temporary hit points". */
+export const gainsText = (amount: number | string, temp?: boolean): string => (temp ? `gains ${amount} temporary hit points` : `regains ${amount} hit points`);
+
 /** "Constitution saving throw, DC 11: 2d8 poison damage, half on a success". */
-function wordsOf(plan: Pick<PlannedFollowUp, 'save' | 'effect' | 'clock' | 'damage' | 'plain' | 'push' | 'lasting'>): string {
+function wordsOf(plan: Pick<PlannedFollowUp, 'save' | 'effect' | 'clock' | 'damage' | 'plain' | 'push' | 'lasting' | 'gains'>): string {
   const gives = [
     ...(plan.plain.length ? [`${partsText(plan.plain)} with the hit`] : []),
     ...(plan.damage.length ? [`${partsText(plan.damage)}${plan.save?.half ? ', half on a success' : ''}`] : []),
     ...(plan.effect ? [effectText(plan.effect, plan.clock)] : []),
     ...(plan.push ? [`pushed ${plan.push} feet away`] : []),
     ...(plan.lasting ? [lastingText(plan.lasting)] : []),
+    ...(plan.gains ? [`the attacker ${gainsText(plan.gains.expression, plan.gains.temp)}`] : []),
   ].join('; ');
   const save = plan.save ? `${ABILITY_LABELS[plan.save.ability]} saving throw, DC ${plan.save.dc}` : '';
   return cut([save, gives].filter(Boolean).join(': '));
@@ -258,7 +264,11 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
       return { ...plan, does: wordsOf(plan), notes: [...said, ...(lost > 0 ? ['A saving throw it makes again has no known DC: roll it by hand.'] : [])] };
     }
     if ('prompt' in a) return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: [cut(a.prompt)] };
-    return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: ['heal' in a ? 'It heals: apply it by hand.' : 'tempHp' in a ? 'It gives temporary hit points: apply it by hand.' : 'Run it by hand.'] };
+    if ('heal' in a || 'tempHp' in a) {
+      const plan = { ...base, ...save, gains: 'heal' in a ? { expression: diceText(a.heal, sheet) } : { expression: diceText(a.tempHp, sheet), temp: true as const } };
+      return { ...plan, does: wordsOf(plan), notes: [] };
+    }
+    return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: ['Run it by hand.'] };
   }).map((plan) => (plan.cost ? { ...plan, notes: [cut(`Costs ${costText(plan.cost, sheet, plan.name)}`), ...plan.notes] } : plan)).slice(0, FOLLOW_UPS_MAX);
 }
 

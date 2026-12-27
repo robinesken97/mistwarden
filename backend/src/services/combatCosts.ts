@@ -24,6 +24,7 @@
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { baseEntryName, entriesOf, multiattackOf } from '../utils/creatureActions';
+import { collectSheetFeatures } from '../utils/featureEntries';
 import { heldEffectsOn } from '../utils/sheetConditions';
 import { isNet } from '../utils/rules/worldRules';
 import { baseFeatureName } from '../utils/rules/effects/srdFeatures';
@@ -34,6 +35,7 @@ import { hasFeature, ritualCastable } from '../utils/rules/effects/castingOption
 import type { CombatAttackRequest, CombatEvent, CombatRequest } from '../utils/rules/effects/combatEvent';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { RAGE_STATE, statesOn } from '../utils/rules/effects/states';
+import { namedLeft } from '../utils/rules/effects/dice';
 import { fifthEditionPreparedMax, isPrepared, sheetClassLevel, spellCostKind, spellIsToPrepare } from '../utils/rules/fifthEdition';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { sheetTotalLevel } from '../utils/rules/effects/formula';
@@ -427,6 +429,13 @@ export async function turnClaim(
     return claim;
   }
   const mods = modifiersOf(sheet, held);
+  const own = mods.find(({ modifier: m }) => m.kind === 'attack' && m.attack.bonusAction && lower(m.attack.name) === lower(facts.name));
+  if (own) {
+    if (manual) return claim;
+    if (namedLeft(collectSheetFeatures(sheet), [own.source.name], sheet) === 0) problem(`${own.source.name} has no use left`);
+    claim.cost = { kind: 'bonusAttack', by: 'feature' };
+    return claim;
+  }
   if (mods.some(({ modifier: m }) => m.kind === 'attack' && m.attack.wholeAction && lower(m.attack.name) === lower(facts.name))) {
     if (!manual) claim.cost = { kind: 'slot', slot: 'action' };
     return claim;

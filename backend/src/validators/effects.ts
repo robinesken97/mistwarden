@@ -275,6 +275,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
       properties: z.array(shortText.min(1).max(60)).max(8).optional(),
       monkWeapons: z.literal(true).optional(),
       wholeAction: z.literal(true).optional(),
+      bonusAction: z.literal(true).optional(),
       when: z.array(z.enum(SHEET_TAGS)).min(1).max(SHEET_TAGS.length).optional(),
     }),
     when: stateWhen,
