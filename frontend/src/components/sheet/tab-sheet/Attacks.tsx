@@ -25,7 +25,8 @@ import SheetRow from '../SheetRow';
 import type { TabProps } from '../types';
 import { castableExtras } from '@/components/character-sheets/fifth-edition/components/attackParts';
 import { ArmorNoCasting, castBlockOf } from '@/components/character-sheets/fifth-edition/components/useSpellCast';
-import { hasSpellcasting, sheetClassLevel } from '@/utils/rules/fifthEdition';
+import { hasSpellcasting, sheetClassLevel, type RiderNeed } from '@/utils/rules/fifthEdition';
+import { riderNeedHolds } from '@/utils/featureBlocks';
 import AttackBlock, { type Pick_, type RiderContext } from './fight/AttackBlock';
 import { attackGlyph, attackOrder, isUnarmed } from './fight/model';
 import { useSheetAttacks } from './fight/useSheetAttacks';
@@ -71,6 +72,7 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
     const fresh = sheetRiders(data, { applied, target: there });
     return {
       targetType: there?.masked ? undefined : there?.creatureType,
+      holds: (need: RiderNeed) => riderNeedHolds(need, targetId ? useGameStore.getState().tokens[targetId] : null, useGameStore.getState().combat, characterId),
       riders: ringed.map((r) => ({ ...r, on: fresh.find((f) => f.effectId === r.effectId && f.name === r.name)?.on ?? r.on })),
     };
   };

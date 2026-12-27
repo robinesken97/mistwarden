@@ -25,6 +25,7 @@ import {
   RIDER_BONUS_MIN_MAX,
   RIDER_DICE_MAX,
   RIDER_DIE_SIDES,
+  RIDER_NEEDS,
   dieRollsNone,
   isStateWhen,
   type RerollRollKind,
@@ -162,7 +163,10 @@ export const damageRiderSchema = z
     // Only on the weapon marked so (Lifedrinker).
     onWeapon: z.enum(WEAPON_MARKS).optional(),
     always: z.union([z.literal(true), stateWhen]).optional(),
+    // What must hold at the hit (Colossus Slayer: a hurt target).
+    needs: z.array(z.enum(RIDER_NEEDS)).min(1).max(RIDER_NEEDS.length).optional(),
   })
+  .refine((r) => !r.needs || (r.slot === undefined && r.always === undefined), { message: 'A rider that needs something of the hit spends no slot and is not always on' })
   .refine((r) => !r.always || (r.slot === undefined && r.oncePer === undefined), { message: 'A rider that is always on spends no slot and is not once a turn' })
   .refine((r) => r.dice !== undefined || r.bonus !== undefined, { message: 'A rider adds dice, a bonus, or both' })
   .refine((r) => r.dice !== undefined || (r.slot === undefined && r.versus === undefined), { message: 'A rider with a slot or a creature type adds dice' });

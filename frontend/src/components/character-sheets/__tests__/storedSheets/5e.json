@@ -690,6 +690,19 @@
         "onWeapon": "pactWeapon",
         "always": true
       }
+    },
+    {
+      "name": "name 9912",
+      "description": "description 9913",
+      "rider": {
+        "dice": {
+          "count": 1,
+          "sides": 8
+        },
+        "needs": [
+          "hurt"
+        ]
+      }
     }
   ],
   "spellcasting": {

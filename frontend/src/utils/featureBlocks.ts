@@ -13,7 +13,7 @@
  */
 
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import type { DiceRollEvent } from '@/types';
+import type { CombatState, DiceRollEvent, Token } from '@/types';
 import { collectSheetFeatures, readFeatureUses, type FeatureEntry, type FeatureRecharge } from '@/utils/featureEntries';
 import {
   extraD20Expression,
@@ -35,6 +35,7 @@ import {
   type PoolChange,
   type RerollRollKind,
   type RiderDamage,
+  type RiderNeed,
 } from '@/utils/rules/fifthEdition';
 import { castLevels, sheetAfterCast, spendSlot, type SlotPool } from '@/utils/sheetMechanics';
 import { MISS_HITS, dieChoices, dieChoiceText, rerollText } from '@/utils/rules/effects/dice';
@@ -261,6 +262,19 @@ export function damageRiderOptions(sheet: Sheet, options: { usedThisTurn?: reado
 export function alwaysPicks<P extends { name: string; id: string }>(picks: P[], options: ReadonlyArray<Pick<RiderOption, 'name' | 'rider'>>): P[] {
   const added = options.filter((o) => o.rider.always && !picks.some((p) => p.name === o.name)).map((o) => ({ name: o.name, id: `always:${o.name}` }) as P);
   return added.length ? [...picks, ...added] : picks;
+}
+
+/** Whether what a rider asks of the hit (fifthEdition.ts RIDER_NEEDS) holds on this target, as far as the viewer is sent it; null where that does not say. */
+export function riderNeedHolds(need: RiderNeed, target: Pick<Token, 'id' | 'hp' | 'down'> | null | undefined, combat: CombatState, characterId: string): boolean | null {
+  switch (need) {
+    case 'hurt': {
+      if (target?.down) return true;
+      const hp = target?.hp;
+      return typeof hp?.current === 'number' && typeof hp.max === 'number' ? hp.current < hp.max : null;
+    }
+    case 'surprised': return target && combat.active ? combat.combatants.some((c) => c.tokenId === target.id && !!c.surprised) : null;
+    default: return combat.active ? combat.round === 1 && combat.combatants.some((c) => c.tokenId === combat.currentTokenId && c.characterId === characterId) : null;
+  }
 }
 
 /** The class features the sheet lists whose dice the damage roll's menu adds (Sneak Attack): never in a row's number. A smite without a slot left stays, to say so. */

@@ -23,7 +23,7 @@ import SlotAdd from '@/components/character-sheets/fifth-edition/components/Slot
 import CastPopover from '@/components/character-sheets/fifth-edition/components/CastPopover';
 import Button from '@/components/ui/Button';
 import { WINDOW_ACTIONS } from '@/components/ui/Modal';
-import { creatureTypeWord } from '@/utils/rules/fifthEdition';
+import { creatureTypeWord, type RiderNeed } from '@/utils/rules/fifthEdition';
 import { holdEarlyPress, justShown } from '@/components/character-sheets/fifth-edition/components/justShown';
 import { MENU_ROLL, notARoll, rollTarget, sheetRoll } from '@/components/character-sheets/useSheetRolls';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -108,7 +108,7 @@ export interface AttackBlockProps {
   /** "First the attack, then the target": the name and the first die start it. Null where the row rolls at once. */
   aim?: Aim | null;
   /** What the target is, and the running spells' riders against it, for the target pressed rather than the one selected. */
-  against?: (targetId: string | null) => { targetType?: string; riders: readonly AttackRider[] };
+  against?: (targetId: string | null) => { targetType?: string; riders: readonly AttackRider[]; /** What a rider needs of the hit (riderNeedHolds). */ holds?: (need: RiderNeed) => boolean | null };
   /** The library's row of the weapon (material, magic). */
   item?: Partial<HitItem>;
 }
@@ -213,8 +213,11 @@ export default function AttackBlock(p: AttackBlockProps) {
   // A rider for the own turns, in another's: not offered until Reset, which holds for that turn.
   const [allowed, setAllowed] = useState<Record<string, string | null>>({});
   const notNow = (name: string) => othersTurn && ownTurnRider(name) && allowed[name] !== turnKey;
-  const addedFor = (type: string | undefined, kind?: boolean) => menu.flatMap((option) => {
-    const pick = pickOf(option.name);
+  /** One whose needs all hold on the target comes by itself, unless its switch was touched. With real dice the switch spends its use, so it stays a press. */
+  const byItself = ({ name, rider }: (typeof menu)[number], holds?: (need: RiderNeed) => boolean | null): Pick_ | undefined =>
+    (!byHand && holds && rider.needs?.every((n) => holds(n)) && !added.some((a) => a.name === name) ? { name, id: randomId() } : undefined);
+  const addedFor = (type: string | undefined, kind?: boolean, holds?: (need: RiderNeed) => boolean | null) => menu.flatMap((option) => {
+    const pick = pickOf(option.name) ?? byItself(option, holds);
     if (!pick || usedUp(option.name, option.rider.oncePer) || notNow(option.name)) return [];
     const damage = riderAdds(option, sheet, pick.level, type, pick.versus ?? kind);
     return 'expression' in damage ? [{ name: option.name, damage, option, pick }] : [];
@@ -315,11 +318,11 @@ export default function AttackBlock(p: AttackBlockProps) {
   const named = p.variant?.title ?? attack.name;
   /** The row as it goes to a target, read when the request is sent. */
   const aimed = (targetId: string | null): AimedRow => {
-    const there = targetId === null || !p.against ? { targetType, riders } : p.against(targetId);
+    const there: ReturnType<NonNullable<typeof p.against>> = targetId === null || !p.against ? { targetType, riders } : p.against(targetId);
     const effective = there.riders.filter((r) => r.effectId);
     // What takes a slot is asked at the hit, picked in the row or not: a miss costs none.
     const asksKind = targetId !== null && !creatureTypeWord(there.targetType) ? noSlot : undefined;
-    const extra = addedFor(there.targetType).filter((a) => a.name !== atHit?.name && a.name !== asksKind?.name && (!a.pick.spend || settled(a.name)));
+    const extra = addedFor(there.targetType, undefined, there.holds).filter((a) => a.name !== atHit?.name && a.name !== asksKind?.name && (!a.pick.spend || settled(a.name)));
     return {
       attack: weaponInput(attack, derived, effective),
       options: {

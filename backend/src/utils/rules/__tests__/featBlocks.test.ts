@@ -1,14 +1,15 @@
 // Added for Mistwarden on 2026-12-26.
 /** Blocks that wait on what a creature wears and holds: the sheet tags for them, and a bonus attack settled by them. */
 import { deriveAttacks } from '../effects/attacks';
-import { targetContext, type ContextEffect, type ContextToken } from '../targetContext';
+import { appliesOnTarget, targetContext, type ContextEffect, type ContextToken } from '../targetContext';
 import { bonusHooks } from '../effects/bonusAttacks';
 import { collectModifiers, sheetRollReasons, sheetTags } from '../effects/evaluate';
 import type { Modifier } from '../effects/model';
 import { attackSpellRange } from '../effects/spellMods';
-import { fifthEditionArmorClassBreakdown, fifthEditionShieldBonus } from '../fifthEdition';
+import { fifthEditionArmorClassBreakdown, fifthEditionShieldBonus, readDamageRider, srdRider } from '../fifthEdition';
 import { defensesAgainst, hitAfterDefenses, leastDamageDie } from '../effects/res';
 import { rollDice } from '../../dice-parser';
+import { damageRiderSchema } from '../../../validators/game-systems/featureEntry.schema';
 
 const shield = { name: 'Shield', quantity: 1, equipped: true, armor: { kind: 'shield', base: 2 } };
 const plate = { name: 'Plate', quantity: 1, equipped: true, armor: { kind: 'heavy', base: 18 } };
@@ -127,4 +128,43 @@ it('Grappler: advantage on attacks against the creature it grapples, no other an
   const data = { featuresAndTraits: [{ name: 'Grappler', description: '', origin: { kind: 'feat', owner: 'Grappler' } }] };
   const reasons = (vsGrappled: boolean) => sheetRollReasons(data, { kind: 'attack' }, collectModifiers({ sheet: data }), { vsGrappled });
   expect([reasons(true), reasons(false)]).toEqual([[{ label: 'Grappler', effect: 'adv' }], []]);
+});
+
+describe('what the target and the fight say of an attack', () => {
+  const token = (id: string, x: number, more: object = {}) => ({ id, position: { x, y: 0 }, size: { width: 1, height: 1 }, conditions: [], visible: true, layer: 'token', type: 'npc', disposition: 'hostile', ...more }) as unknown as ContextToken;
+  const pc = token('pc', 0, { characterId: 'c1', type: 'player', disposition: 'friendly' });
+  const tags = (target: ContextToken, others: ContextToken[] = [], fight?: object) => targetContext(pc, target, { feetPerSquare: 5, tokens: [pc, target, ...others], fight: fight as never }).tags;
+
+  it('a creature has not acted in the first round while its turn is still to come', () => {
+    const fight = (more: object = {}) => ({ active: true, round: 1, currentTokenId: 'pc', combatants: ['wolf', 'pc', 'orc'].map((tokenId) => ({ tokenId })), ...more });
+    const has = (id: string, more?: object) => tags(token(id, 3), [], fight(more)).includes('vsNotActed');
+    expect([has('orc'), has('wolf'), has('stranger')]).toEqual([true, false, false]);
+    // No later round, no fight, and nothing said where the acting creature is hidden from the viewer.
+    expect([has('orc', { round: 2 }), has('orc', { active: false }), has('orc', { currentTokenId: null }), tags(token('orc', 3)).includes('vsNotActed')]).toEqual([false, false, false, false]);
+  });
+
+  it('the target alone within 5 feet of the attacker: Sneak Attack by the knack, never with disadvantage', () => {
+    const alone = (x: number, ...others: ContextToken[]) => tags(token('orc', x), others).includes('aloneWithTarget');
+    const beside = (more: object = {}) => ({ ...token('other', 0), position: { x: 0, y: 1 }, ...more }) as unknown as ContextToken;
+    expect([alone(1), alone(2), alone(1, beside()), alone(1, token('far', 4))]).toEqual([true, false, false, true]);
+    // An object and a dead creature count for none, a dying character does.
+    expect([alone(1, beside({ type: 'object' })), alone(1, beside({ hp: { current: 0, max: 7 } })), alone(1, beside({ characterId: 'c2', hp: { current: 0, max: 7 } }))]).toEqual([true, true, false]);
+
+    const rogue = (knack: boolean) => ({ classes: [{ name: 'Rogue', level: 3 }], ...(knack && { featuresAndTraits: [{ name: 'Test Bravado', description: '', effects: [{ name: 'Test Bravado', source: { kind: 'feature', name: 'Test Bravado' }, modifiers: [{ kind: 'knack', does: 'sneakAlone' }] }] }] }) });
+    const ctx = targetContext(pc, token('orc', 1), { feetPerSquare: 5, tokens: [pc, token('orc', 1)] });
+    const applies = (knack: boolean, mode?: 'disadvantage') => appliesOnTarget(rogue(knack), ctx, mode).map((f) => f.applies);
+    expect([applies(true), applies(false), applies(true, 'disadvantage')]).toEqual([[true], [false], [false]]);
+  });
+
+  it('a rider keeps what it needs of the hit, and refuses a need it does not know or one with a slot', () => {
+    const rider = { dice: { count: 2, sides: 6 }, oncePer: 'turn', needs: ['surprised', 'firstTurn'] };
+    expect(readDamageRider(rider)).toEqual(rider);
+    for (const wrong of [{ ...rider, needs: ['tall'] }, { ...rider, needs: [] }, { dice: rider.dice, always: true, needs: ['hurt'] }]) {
+      expect(readDamageRider(wrong)).toBeUndefined();
+      expect(damageRiderSchema.safeParse(wrong).success).toBe(false);
+    }
+    expect(damageRiderSchema.parse(rider)).toEqual(rider);
+    // A sheet's stored copy from before reads it from the SRD table.
+    expect(srdRider('Colossus Slayer', { dice: { count: 1, sides: 8 }, oncePer: 'turn' })).toMatchObject({ needs: ['hurt'] });
+  });
 });

@@ -304,7 +304,7 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
     effects: [{ name: 'Volley', source: { kind: 'feature', name: 'Volley' }, modifiers: [{ kind: 'attackOption', on: 'ranged', sweep: { ofPoint: 10 } }] }],
   },
   // Colossus Slayer (Hunter's Prey, Hunter, 3rd level): 1d8 once a turn against a creature below its hit point maximum, which the player judges. Listed as "Hunter's Prey: Colossus Slayer", the way a Fighting Style is.
-  'subclass:hunter:colossus slayer': { rider: { dice: { count: 1, sides: 8 }, oncePer: 'turn' } },
+  'subclass:hunter:colossus slayer': { rider: { dice: { count: 1, sides: 8 }, oncePer: 'turn', needs: ['hurt'] } },
   // Open Hand Technique (Way of the Open Hand, 3rd level): "Whenever you hit a creature with one of the attacks granted by your Flurry of
   // Blows, you can impose one of the following effects on that target": prone, a push of up to 15 feet, or no reactions until the end of the monk's next turn.
   'subclass:way of the open hand:open hand technique': {

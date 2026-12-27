@@ -604,6 +604,8 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   vsMarked: 'against the creature you named',
   vsGrappled: 'against a creature you grapple',
   vsTrap: 'against traps',
+  vsNotActed: 'against a creature that has not taken a turn yet',
+  aloneWithTarget: 'when only the target is within 5 feet',
 };
 
 /** Whether a modifier's selector names this roll: the same kind, and its ability and skill where it names them. */

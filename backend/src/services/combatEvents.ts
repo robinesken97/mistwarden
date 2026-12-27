@@ -1640,7 +1640,9 @@ async function resolveAttack(
   const mods = actorSheet ? collectModifiers({ sheet: actorSheet.data, applied: (await heldOn(campaignId, asked.actor!)).map((h) => h.effect) }) : [];
   // A feature's lower critical range is for weapon attacks only (SRD 5.1): a spell attack crits on a 20.
   const critMin = (request.spell ? undefined : critRangeOf(mods)?.min) ?? 20;
-  const byState = request.autoCrit ? await autoCritOf(asked, token) : [];
+  const surprised = hasKnack(mods, 'critSurprised') && (asked.member.role === 'GM' || asked.seen?.tokenIds.has(token.id) === true)
+    && getCombatState(campaignId).combatants.some((c) => c.tokenId === token.id && c.surprised);
+  const byState: CombatAutomatic[] = [...(request.autoCrit ? await autoCritOf(asked, token) : []), ...(surprised ? [{ result: 'critical' as const, reason: 'Surprised' }] : [])];
   const result = attackResult(event.roll, ac, critMin, byState.length > 0);
   target.outcome = result.outcome;
   if (result.critical) target.critical = true;

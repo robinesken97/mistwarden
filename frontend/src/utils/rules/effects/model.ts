@@ -108,6 +108,10 @@ export const CONTEXT_TAGS = [
   'vsGrappled',
   // A save against a trap (services/areaZones.ts zoneDamage).
   'vsTrap',
+  // A creature that has not taken a turn in this fight yet: the first round, and its turn is still to come (targetContext.ts).
+  'vsNotActed',
+  // The target is within 5 feet and no creature but the target is within 5 feet of the attacker (targetContext.ts).
+  'aloneWithTarget',
 ] as const;
 export type ContextTag = (typeof CONTEXT_TAGS)[number];
 /**
@@ -342,9 +346,11 @@ export type Modifier =
  * - `dimSight`: dim light gives no disadvantage on its Perception checks by sight (services/stealth.ts);
  * - `missKeepsHidden`: a ranged weapon attack that misses does not end its hiding (services/stealth.ts endHiding);
  * - `bestOfThree`: an attack roll with advantage, not one with Strength, rolls the lower d20 once more: the highest of three (services/combatEvents.ts resolveAttack);
- * - `doorSense`: advantage on its Perception to find secret doors (services/trapDetection.ts).
+ * - `doorSense`: advantage on its Perception to find secret doors (services/trapDetection.ts);
+ * - `critSurprised`: its hit on a surprised creature is a critical hit (services/combatEvents.ts resolveAttack);
+ * - `sneakAlone`: Sneak Attack needs no advantage where no creature but the target is within 5 feet of it (targetContext.ts appliesOnTarget).
  */
-export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree'] as const;
+export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree', 'critSurprised', 'sneakAlone'] as const;
 export type Knack = (typeof KNACKS)[number];
 /**
  * The weapon a feature names, marked on its inventory row by the field of the same name: a warlock's pact weapon, a paladin's

@@ -42,6 +42,9 @@ describe('in words', () => {
     [{ kind: 'reflect', on: 'damage', types: ['psychic'], amount: 'same', type: 'psychic' }, 'The damage taken goes back as psychic', 'While in use, when psychic damage is taken'],
     [{ kind: 'reflect', on: 'hit', amount: 'half', type: 'radiant' }, 'Half the damage taken goes back as radiant', 'While in use, when an attack hits'],
     [{ kind: 'zeroHpStay', cost: { from: 'Ki' }, outright: true }, 'Stay at 1 hit point instead of 0', 'While in use, for 1 Ki'],
+    [{ kind: 'knack', does: 'critSurprised' }, 'Hits on a surprised creature are critical', 'While in use'],
+    [{ kind: 'knack', does: 'sneakAlone' }, 'Sneak Attack while only the target is within 5 ft', 'While in use'],
+    [{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsNotActed'] }, 'Advantage on attack rolls', 'While in use, against a creature that has not taken a turn yet'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 
   it('has words for the SRD items that only change numbers, and goes by the name where it has none', () => {

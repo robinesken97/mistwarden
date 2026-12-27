@@ -15,7 +15,7 @@ import { useState } from 'react';
 import { Ruler } from 'lucide-react';
 import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
-import { useCurrentTurnTokenId, useGameStore, useSelectedTokenId, useTokenList } from '@/stores/gameStore';
+import { useCombatState, useCurrentTurnTokenId, useGameStore, useSelectedTokenId, useTokenList } from '@/stores/gameStore';
 import type { Token } from '@/types';
 import { Select } from '@/components/ui/Select';
 import { PartsLine } from '@/components/ui/TermParts';
@@ -48,11 +48,12 @@ export function useRollTable(characterId: string | undefined, tokenId?: string):
   const viewedMap = campaignContext?.viewedMap ?? null;
   const tokens = useTokenList();
   const effects = useGameStore((s) => s.effects);
+  const fight = useCombatState();
   if (!(characterId || tokenId) || !viewedMap) return null;
   const attacker = tokens.find((t) => (tokenId ? t.id === tokenId : t.characterId === characterId && (t.layer ?? 'token') === 'token'));
   if (!attacker) return null;
   // shortcut: the walls are the map's as it was loaded; a wall drawn since counts once the map is read again.
-  return { attacker, map: { ...viewedMap, tokens, sides: pageSides(tokens, campaignContext?.campaign, campaignContext?.userRole === 'GM') }, effects, optionalRules: optionalRulesOf(campaignContext?.campaign?.optionalRules) };
+  return { attacker, map: { ...viewedMap, tokens, fight, sides: pageSides(tokens, campaignContext?.campaign, campaignContext?.userRole === 'GM') }, effects, optionalRules: optionalRulesOf(campaignContext?.campaign?.optionalRules) };
 }
 
 /** A token the attack can be aimed at, with its distance from the attacker. */

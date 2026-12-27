@@ -174,7 +174,7 @@ export function judgeTarget(table: RollTable, targetId: string, { reach, automat
     passed && around ? { ...around, areas: hidingAttacker(around, attacker, map) } : around);
   const cover = passed ? null : placed.cover;
   // Whom an effect names or the attacker grapples is known here, so another target gets no "if against the creature you named".
-  const told = { vsMarked: false, vsGrappled: false, ...Object.fromEntries(ctx.tags.map((tag) => [tag, true])) };
+  const told = { vsMarked: false, vsGrappled: false, vsNotActed: false, aloneWithTarget: false, ...Object.fromEntries(ctx.tags.map((tag) => [tag, true])) };
   const sheet = own && rollModeFor({
     kind: 'attack', conditions: own.conditions, exhaustion: own.exhaustion, exhaustionRule: exhaustionRuleOf(own.rules), heavyLoad: own.heavyLoad && !own.spellAttack,
     extra: sheetRollReasons(own.sheet, { kind: 'attack' }, own.mods, told),

@@ -158,6 +158,23 @@ describe('the bar at the sheet\'s foot', () => {
     expect(spent).toEqual([]); // the server takes the slot with the damage
   });
 
+  // A rider that needs a hurt target (Colossus Slayer): by itself where its hit points are sent, the player's switch where not.
+  it.each([
+    ['a hurt target', { hp: { current: 4, max: 15, temp: 0 } }, false, true], ['an unhurt one', { hp: { current: 15, max: 15, temp: 0 } }, false, false],
+    ['one whose hit points are kept', { hp: null }, false, false], ['the same, with the switch on', { hp: null }, true, true],
+  ])('adds a rider that needs something of the target: %s', async (_what, more, press, adds) => {
+    sheet.now = { ...paladin, spellcasting: undefined, featuresAndTraits: [{ name: 'Test Slayer', description: '', rider: { dice: { count: 1, sides: 8 }, oncePer: 'turn', needs: ['hurt'] } }] } as unknown as FifthEditionCharacterData;
+    useGameStore.setState({ tokens: { pc: token('pc', 2, { characterId: 'c1' }), orc: token('orc', 3, { disposition: 'hostile', ...more }) } });
+    draw();
+    if (press) {
+      act(() => screen.getByRole('button', { name: 'Longsword' }).focus());
+      await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+      await userEvent.click(screen.getByRole('switch', { name: 'Test Slayer on Longsword' }));
+    }
+    await attackOrc();
+    expect((asked().damage as { expression: string }).expression).toBe(adds ? '1d8+3+1d8' : '1d8+3');
+  });
+
   it('says a refusal in the server\'s words and casts anyway only when pressed again', async () => {
     socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'No action left', anyway: true } as never);
     draw();

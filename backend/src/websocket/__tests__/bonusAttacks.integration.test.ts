@@ -461,3 +461,27 @@ describe('after the Dash action', () => {
     expect(economy()).toMatchObject({ action: true, bonus: false, attacks: { left: 1, of: 2 } });
   });
 });
+
+describe('a hit on a surprised creature', () => {
+  const knack = () => setSheet({ featuresAndTraits: [{ name: 'Test Ambush', description: '', effects: [{ name: 'Test Ambush', source: { kind: 'feature', name: 'Test Ambush' }, modifiers: [{ kind: 'knack', does: 'critSurprised' }] }] }] });
+  const surprise = () => { const entry = getState(campaignId).combatants.find((c) => c.tokenId === 'troll')!; entry.surprised = true; };
+  const targetOf = async (extra: Extra = HIT) => {
+    const { eventId } = await swing(extra);
+    return ((await prisma.combatEvent.findUniqueOrThrow({ where: { id: eventId! } })).data as { targets: Array<{ outcome: string; critical?: true; automatic?: unknown }> }).targets[0];
+  };
+
+  it('is a critical one with the knack, on a hit alone, and only while the target is surprised', async () => {
+    await knack();
+    expect(await targetOf()).not.toHaveProperty('critical');
+    fight();
+    surprise();
+    expect(await targetOf()).toMatchObject({ outcome: 'hit', critical: true, automatic: [{ result: 'critical', reason: 'Surprised' }] });
+    fight();
+    surprise();
+    expect(await targetOf({ roll: { expression: '1d1+1' } })).toMatchObject({ outcome: 'miss' });
+    fight();
+    surprise();
+    await setSheet({});
+    expect(await targetOf()).not.toHaveProperty('critical');
+  });
+});

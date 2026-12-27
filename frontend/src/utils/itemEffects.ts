@@ -7,7 +7,7 @@
  */
 
 import type { DiceGroup } from '@/components/ui/DiceTerm';
-import { DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, type DamageType, type Effect, type EffectCondition, type Modifier, type RollSelector, type SENSES, type StatTarget, type Trigger, type When } from './rules/effects/model';
+import { DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, type DamageType, type Effect, type EffectCondition, type Knack, type Modifier, type RollSelector, type SENSES, type StatTarget, type Trigger, type When } from './rules/effects/model';
 import { CONTEXT_WORDS } from './rules/effects/evaluate';
 import { ABILITY_KEYS, FIFTH_EDITION_SKILLS } from './rules/fifthEdition';
 import { INITIATIVE_ROLL } from './rules/initiative';
@@ -210,6 +210,10 @@ const signed = (n: number) => `${n < 0 ? '−' : '+'}${Math.abs(n)}`;
 const low = (label: string) => (/^(Armor Class|[A-Z]{2})/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1));
 const LEVEL = { resistance: 'Resistance', immunity: 'Immunity', vulnerability: 'Vulnerability' } as const;
 const MODE: Partial<Record<string, string>> = { adv: 'Advantage on', dis: 'Disadvantage on', noAdv: 'No advantage on', fail: 'Automatic failure on', success: 'Automatic success on' };
+/** What a knack does, for the ones the effect rows name. */
+const KNACK_WORDS: Partial<Record<Knack, string>> = {
+  critSurprised: 'Hits on a surprised creature are critical', sneakAlone: 'Sneak Attack while only the target is within 5 ft',
+};
 const count = (n: unknown): string | null => (whole(n) ? String(n) : null);
 
 /** What a modifier does, as a row's title ("+1 to Armor Class"); null for one the app has no words for. */
@@ -230,6 +234,7 @@ export function modifierTitle(m: Modifier): string | null {
     case 'reflect': return m.amount === 'half' ? `Half the damage taken goes back as ${m.type}` : m.amount === 'same' ? `The damage taken goes back as ${m.type}` : whole(m.amount) ? `${m.amount} ${m.type} damage back` : null;
     case 'zeroHpStay': return 'Stay at 1 hit point instead of 0';
     case 'turning': return `Turns ${m.one ? 'one of ' : ''}${m.types.join(', ')}`;
+    case 'knack': return KNACK_WORDS[m.does] ?? null;
     case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;
   }
