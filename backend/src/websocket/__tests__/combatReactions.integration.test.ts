@@ -29,6 +29,7 @@ import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { TURN_ATTACK_OPEN, TURN_CARDS_OPEN } from '../../services/combatEvents';
+import * as shared from '../shared';
 
 jest.setTimeout(40000);
 
@@ -93,6 +94,8 @@ const orcAttack = (targetTokenId: string, total: number, extra: { damage?: numbe
 });
 
 beforeAll(async () => {
+  // The DM's attacks of all these tests pass the ceiling on a quick run, and the refused one never brought its card.
+  jest.spyOn(shared, 'withinCeiling').mockReturnValue(true);
   for (const who of WHO) ids[who] = (await createTestUser({ email: `reactions-${who}-${runId}@test.mistwarden.local`, displayName: `Reactions ${who}` })).id;
   campaignId = (await prisma.campaign.create({ data: { name: `Reactions ${runId}`, ownerId: ids.gm, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
   wizardId = (await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Aldra', gameSystem: 'FIFTH_EDITION', data: toJson(wizard()) } })).id;
