@@ -54,6 +54,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 - A trait of a species that several books add to (a halfling's **Brave**, with three halfling entries) finds its text in the book that has it, where the sheet and its print said "The library has no text for this."
 - **Delete campaign** in the campaign settings stands as far under the last row as every other group does.
+- A character in no campaign gets spells and items from the library in the editor, too, and saving or cancelling the editor's own page leads to the sheet instead of a card to look at.
+- The print page: a cantrip kept as a bare name prints with its text, "Room to write" answers in Safari within a second or two instead of six on a full caster's sheet, and the Inventory follows on the page before with a long scroll or potion no longer taking its whole group to a page of its own.
 - Opening or closing the campaign settings no longer loads the whole table again, which blanked the map, and no longer empties the campaign's description or says that its name cannot be empty.
 - The printed **Spellcasting** stands in tiles over the whole width, built as the abilities are, with **Spell Save DC** and **Spell Attack** written out; three casting classes and more have a table.
 - The print page starts with **Both** for a character with spells, tables in a printed text have lines and air between their columns, and the sheet menu's button no longer lights up into the class line under it.

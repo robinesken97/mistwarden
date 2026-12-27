@@ -1153,9 +1153,9 @@ select:not([multiple], [size]) {
 [data-modal-head-box] [data-title-tile] > svg { width: 1.375rem; height: 1.375rem; }
 [data-card-body] > .group-head:first-child, [data-card-body] > :first-child > .group-head:first-child { --sub-above: 1.5rem; }
 :has(> [role=tablist]) + [data-card-body] > .group-head:first-child, :has(> [role=tablist]) + [data-card-body] > :first-child > .group-head:first-child { --sub-above: var(--card-pad-top); }
-/* After a row, whose own 12 px of air is under its ink (a .row-list has given it back). */
-:not(.row-list):has(> :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows):last-child, > :not(.row-list):last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child) + * > .group-head:first-child,
-:not(.row-list):has(> :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows):last-child, > :not(.row-list):last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child) + .group-head,
+/* After a row, whose own 12 px of air is under its ink (a .row-list has given it back). Not on paper, which has none: Safari would check this rule anew for every element put there (4 s for a wizard's spells). */
+:not(.row-list, .print-root, .print-root *):has(> :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows):last-child, > :not(.row-list):last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child) + * > .group-head:first-child,
+:not(.row-list, .print-root, .print-root *):has(> :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows):last-child, > :not(.row-list):last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child) + .group-head,
 :is(.row:not(.row-flush), [data-row], [data-row-item]) + .group-head,
 :is(.row:not(.row-flush), [data-row], [data-row-item]) + * > .group-head:first-child { --sub-air: var(--row-air); }
 /* The same through the two boxes of what a row or a head opens (ui/Unfold). */

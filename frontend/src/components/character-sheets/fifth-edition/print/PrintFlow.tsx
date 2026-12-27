@@ -64,32 +64,55 @@ function part(from: [Node, number], to: [Node, number]): HTMLElement {
   return column;
 }
 
-function lay(root: HTMLElement) {
-  // Read off the node: the pass after the fonts load keeps the first render's closure.
-  const always = root.dataset.always !== undefined;
-  const [held, columns] = [root.firstElementChild!, root.lastElementChild!];
-  const src = held.firstElementChild as HTMLElement;
-  delete root.dataset.split;
-  columns.replaceChildren();
-  if (!always && linesOf(src).length <= ONE_COLUMN_LINES) return;
-  src.style.width = 'calc(50% - 2mm)';
-  const lines = linesOf(src);
-  const pitch = Math.min(...lines.slice(1).map((line, i) => line.top - lines[i]!.top).filter((step) => step > 0));
-  const cuts = lines.flatMap((line, at) => (at > 0 && cuttable(lines, at)
-    ? [{ at, left: lines[at - 1]!.bottom - lines[0]!.top, right: lines[lines.length - 1]!.bottom - line.top }]
-    : []));
-  const best = cuts[levelCut(cuts, pitch)];
-  // Where a list or a table keeps them from ending level, the text stays whole.
-  // Counted in lines: the air between two paragraphs makes no column a line longer.
-  if (best && Math.abs(lines.length - 2 * best.at) <= 1) {
-    const start = lines[best.at]!.start!;
-    const first = part([src, 0], start);
-    // Not where the paragraph has line breaks of its own: each of its short lines would be stretched.
-    if (lines[best.at - 1]!.para === lines[best.at]!.para && !first.lastElementChild?.querySelector('br')) first.dataset.goesOn = '';
-    columns.append(first, part(start, [src, src.childNodes.length]));
-    root.dataset.split = '';
+/** The columns of every text at once: each step reads all of them, then writes. Text by text, each one laid the whole document out anew. */
+function lay(roots: HTMLElement[]) {
+  const parts = roots.map((root) => ({ root, src: root.firstElementChild!.firstElementChild as HTMLElement, columns: root.lastElementChild! }));
+  for (const { root, columns } of parts) {
+    delete root.dataset.split;
+    columns.replaceChildren();
   }
-  src.style.width = '';
+  // Read off the node: the pass after the fonts load keeps the first render's closure.
+  const split = parts.filter(({ root, src }) => root.dataset.always !== undefined || linesOf(src).length > ONE_COLUMN_LINES);
+  for (const { src } of split) src.style.width = 'calc(50% - 2mm)';
+  const cut = split.map(({ root, src, columns }) => ({ root, src, columns, lines: linesOf(src) }));
+  for (const { root, src, columns, lines } of cut) {
+    const pitch = Math.min(...lines.slice(1).map((line, i) => line.top - lines[i]!.top).filter((step) => step > 0));
+    const cuts = lines.flatMap((line, at) => (at > 0 && cuttable(lines, at)
+      ? [{ at, left: lines[at - 1]!.bottom - lines[0]!.top, right: lines[lines.length - 1]!.bottom - line.top }]
+      : []));
+    const best = cuts[levelCut(cuts, pitch)];
+    // Where a list or a table keeps them from ending level, the text stays whole.
+    // Counted in lines: the air between two paragraphs makes no column a line longer.
+    if (best && Math.abs(lines.length - 2 * best.at) <= 1) {
+      const start = lines[best.at]!.start!;
+      const first = part([src, 0], start);
+      // Not where the paragraph has line breaks of its own: each of its short lines would be stretched.
+      if (lines[best.at - 1]!.para === lines[best.at]!.para && !first.lastElementChild?.querySelector('br')) first.dataset.goesOn = '';
+      columns.append(first, part(start, [src, src.childNodes.length]));
+      root.dataset.split = '';
+    }
+    src.style.width = '';
+  }
+}
+
+/** The texts drawn since the last pass, each with what it was laid out from. */
+const waiting = new Map<HTMLElement, { current: string }>();
+
+/** Lays out the texts that wait: called by whoever measures a page, else once everything drawn in one go is there. */
+export function layFlows(): void {
+  const texts = [...waiting].filter(([root]) => root.isConnected);
+  waiting.clear();
+  if (texts.length === 0) return;
+  atFullSize(texts[0]![0], () => {
+    // Only where the text or its place changed: a page is drawn many times while it is measured.
+    const now = texts.map(([root]) => {
+      const src = root.firstElementChild!.firstElementChild as HTMLElement;
+      return `${src.offsetWidth} ${src.offsetHeight} ${root.dataset.always} ${src.innerHTML}`;
+    });
+    const changed = texts.filter(([, laid], i) => laid.current !== now[i]);
+    texts.forEach(([, laid], i) => { laid.current = now[i]!; });
+    lay(changed.map(([root]) => root));
+  });
 }
 
 /** Whole paragraphs gathered up to `most` characters each; 2500 is about a third of a page. */
@@ -106,16 +129,10 @@ export function chunks(text: string, most = 2500): string[] {
 export function Flow({ text, lead, always = false, terms, figures }: { text: string; lead?: ReactNode; always?: boolean; terms?: boolean; figures?: RuleFigures }) {
   const root = useRef<HTMLDivElement>(null);
   const laid = useRef('');
-  // Only where the text or its place changed: a page is drawn many times while it is measured.
   const again = () => {
-    const src = root.current?.firstElementChild?.firstElementChild as HTMLElement | undefined;
-    if (!src) return;
-    atFullSize(src, () => {
-      const now = `${src.offsetWidth} ${src.offsetHeight} ${root.current!.dataset.always} ${src.innerHTML}`;
-      if (now === laid.current) return;
-      laid.current = now;
-      lay(root.current!);
-    });
+    if (!root.current) return;
+    if (waiting.size === 0) queueMicrotask(layFlows);
+    waiting.set(root.current, laid);
   };
   useLayoutEffect(again);
   useEffect(() => {

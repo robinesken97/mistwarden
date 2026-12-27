@@ -56,6 +56,7 @@ function renderPage(client: QueryClient) {
         <Routes>
           <Route path="/characters/:id/edit" element={<CharacterEditorPage />} />
           <Route path="/characters" element={<p>Character list</p>} />
+          <Route path="/characters/:id/play" element={<p>The sheet</p>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>
@@ -101,8 +102,14 @@ describe('a stale save on the full-page editor', () => {
     // Saved: back to the sheet, nothing left to ask about on the way out.
     await waitFor(() => expect(screen.queryByPlaceholderText('Character Name')).toBeNull());
     expect(client.getQueryData<CharacterSummary[]>(queryKeys.characters)?.[0]).toEqual(toCharacterSummary(saved));
-    fireEvent.click(screen.getByRole('button', { name: 'Characters' }));
-    expect(await screen.findByText('Character list')).toBeInTheDocument();
+    expect(await screen.findByText('The sheet')).toBeInTheDocument();
+  });
+
+  it('leads to the sheet when the edit is cancelled', async () => {
+    renderPage(new QueryClient());
+    await screen.findByPlaceholderText('Character Name');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByText('The sheet')).toBeInTheDocument();
   });
 
   it('saves nothing and keeps the edits when told to keep editing, and asks again on the next save', async () => {

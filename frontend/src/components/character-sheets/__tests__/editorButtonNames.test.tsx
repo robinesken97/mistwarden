@@ -31,7 +31,8 @@ function unnamedButtons(): string[] {
   const tabs = screen.queryAllByRole('tab');
   for (const tab of tabs.length ? tabs : within(screen.getAllByRole('radiogroup')[0]!).getAllByRole('radio')) {
     fireEvent.click(tab);
-    for (const add of screen.queryAllByRole('button', { name: /^\+? ?Add\b/ })) fireEvent.click(add);
+    // "Add from library" adds no row but opens the picker (libraryPickers.test).
+    for (const add of screen.queryAllByRole('button', { name: /^\+? ?Add\b(?! from library)/ })) fireEvent.click(add);
     for (const button of screen.queryAllByRole('button', { name: unnamed })) {
       found.push(`${tab.textContent}: ${button.outerHTML.slice(0, 140)}`);
     }

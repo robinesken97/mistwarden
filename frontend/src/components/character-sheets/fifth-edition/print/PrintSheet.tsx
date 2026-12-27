@@ -409,11 +409,10 @@ export function PrintSheet({ character, derived, linked, texts = [], rulesTexts 
 
   const heads = joinSections([later, carried, after]).heads;
   // One flow: every block right under the one before, a new page only where the old one is full. With room to write,
-  // the Equipment has pages of its own, filled to their frame, and a page of ruled lines ends the print.
-  const groups = !write ? [[...first, ...later.blocks, ...carried.blocks, ...after.blocks]] : [
-    [...first, ...later.blocks],
-    carried.blocks,
-    after.blocks,
+  // the Inventory fills its last page, and a page of ruled lines ends the print.
+  const flow = [...first, ...later.blocks, ...carried.blocks, ...after.blocks];
+  const groups = !write ? [flow] : [
+    flow,
     [<h2 key="notes" className="pp-h print-heading">Notes</h2>, { fill: <div className="pp-note-line" /> }],
   ];
   return <PrintPages art={art} paper={paper} groups={groups} heads={heads} probe={probe} offFirst={casting.blocks[0]} />;
