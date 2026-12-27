@@ -36,7 +36,7 @@ const INK_SHARE = 0.9;
  * drawing stands no further from its word than a wide one.
  */
 export function evenSymbols(root: ParentNode): void {
-  for (const svg of root.querySelectorAll<SVGSVGElement>('.pp-ico svg:not([data-even]), svg.lucide:not([data-even])')) {
+  for (const svg of root.querySelectorAll<SVGSVGElement>('.pp-ico svg:not([data-even]), svg.lucide:not([data-even]), .pp-inv-legend svg:not([data-even])')) {
     const ink = typeof svg.getBBox === 'function' ? svg.getBBox() : undefined;
     const width = svg.viewBox?.baseVal?.width;
     if (!ink || !width || !(ink.width || ink.height)) continue;
@@ -88,13 +88,6 @@ function wordBeside(mark: DOMRect, from: Element, page: Element): { node: Text; 
   return null;
 }
 
-/** A name over two lines or more (its own padding left aside). */
-function wraps(words: Element | null | undefined): boolean {
-  if (!words) return false;
-  const { fontSize, paddingTop, paddingBottom } = getComputedStyle(words);
-  return words.getBoundingClientRect().height - parseFloat(paddingTop) - parseFloat(paddingBottom) > 1.5 * parseFloat(fontSize);
-}
-
 /**
  * Every symbol and circle on the middle of its word's capitals. A browser prints
  * each line of text and each drawing on whole pixels, every one rounded by itself,
@@ -119,8 +112,8 @@ export function levelSymbols(root: ParentNode): void {
       el.style.top = `${(parseFloat(el.style.top) || 0) + by}px`;
     };
     for (const mark of page.querySelectorAll<HTMLElement | SVGSVGElement>('.pp-ico > svg, .pp-stat svg, svg.lucide, .pp-circles, .pp-coins .rounded-full')) {
-      // Beside a wrapped item's name the circle and the symbol stay on the middle of the whole name, as its row put them.
-      if (mark.closest('.pp-inv-name, .pp-inv-tick') && wraps(mark.closest('.pp-inv')?.querySelector('.pp-inv-name > :last-child'))) continue;
+      // In the Inventory's tables every mark stays on its row's middle, as the row put it.
+      if (mark.closest('.pp-inv')) continue;
       const box = mark.getBoundingClientRect();
       const word = box.height && box.height < 25 ? wordBeside(box, mark, page) : null;
       const type = word && letters(word.node.parentElement!);

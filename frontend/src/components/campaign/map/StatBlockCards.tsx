@@ -300,8 +300,8 @@ function StatCard({ id, name, square, pinned, onPin, onClose, own, children }: {
       {own ? own({
         grip,
         buttons: <>
-          {pinned !== null && <IconButton ghost size="hit" icon={Pin} label={pinned ? 'Unpin' : 'Pin'} title={pinned ? 'Pinned: stays open' : 'Pin: keep this card open.'} className={cn('-mr-[1.125rem]! w-8', pinned && 'text-brand-ink! hover:text-brand-ink!')} aria-pressed={pinned} onClick={onPin} />}
-          <IconButton ghost size="hit" icon={X} label="Close" onClick={onClose} className="-mr-1.5 w-8" />
+          {pinned !== null && <IconButton ghost size="hit" icon={Pin} label={pinned ? 'Unpin' : 'Pin'} title={pinned ? 'Pinned: stays open' : 'Pin: keep this card open.'} className={cn('-mr-3 w-8', pinned && 'text-brand-ink! hover:text-brand-ink!')} aria-pressed={pinned} onClick={onPin} />}
+          <IconButton ghost size="hit" icon={X} label="Close" onClick={onClose} className="w-8" />
         </>,
       }) : (
         <>

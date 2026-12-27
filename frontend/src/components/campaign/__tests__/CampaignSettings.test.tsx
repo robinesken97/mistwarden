@@ -9,6 +9,7 @@
  * to its first tab.
  */
 
+import { useEffect, useState } from 'react';
 import { describe, it, expect, expectTypeOf, vi, beforeEach } from 'vitest';
 import { render as renderPlain, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -705,6 +706,27 @@ describe('the Campaign tab saves at once', () => {
     expect(updateCampaign).not.toHaveBeenCalled();
     fireEvent.blur(box);
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { name: 'The Vault' }));
+  });
+
+  it('saves nothing when it closes before the form holds the campaign: it emptied the description', () => {
+    current = { ...campaign(), description: 'A long tale.' } as Campaign;
+    const Gone = () => {
+      const [shown, setShown] = useState(true);
+      useEffect(() => setShown(false), []);
+      return shown ? <CampaignSettings onClose={onClose} onDeleted={() => undefined} /> : null;
+    };
+    render(<Gone />);
+    expect(updateCampaign).not.toHaveBeenCalled();
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('writes no old text over a description changed elsewhere while the settings are open', () => {
+    current = { ...campaign(), description: 'Old.' } as Campaign;
+    const { rerender, unmount } = render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
+    current = { ...current, description: 'New, from another device.' };
+    rerender(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
+    unmount();
+    expect(updateCampaign).not.toHaveBeenCalled();
   });
 
   it('refuses an emptied name and puts the old one back', () => {
