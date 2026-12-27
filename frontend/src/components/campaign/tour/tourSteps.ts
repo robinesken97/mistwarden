@@ -56,8 +56,10 @@ export interface TourContext {
 // The openers of each place a step can point into, outermost first. The map
 // is on screen in every layout.
 const MAP: string[] = [];
+// A folded rail is opened first, for a step that points at one of its cells.
+const RAIL_CELL = ['rail-fold'];
 // The GM tools cell of the map's rail shows the stack.
-const MAP_TOOLS = ['gm-tools'];
+const MAP_TOOLS = ['rail-fold', 'gm-tools'];
 // The panel tabs: a column, the dock's row or the top bar's row.
 const RAIL = (tab: string) => [`tab-${tab}`];
 const PARTY = ['tab-party'];
@@ -86,7 +88,7 @@ export const GM_TOUR: readonly TourStep[] = [
     id: 'map',
     title: 'The map',
     folds: true,
-    body: 'Everyone at the table sees this map. Drag an empty spot or scroll to move it. Zoom with a pinch, Ctrl and the mouse wheel, or the zoom buttons. On a phone or tablet the rail has one button with the zoom in percent: press it to fit the map.',
+    body: 'Everyone at the table sees this map. Drag an empty spot or scroll to move it. Zoom with a pinch, Ctrl and the mouse wheel, or the zoom buttons. On a phone or tablet the rail has Fit map in place of the zoom buttons.',
     task: 'Move the map a little and zoom in on the courtyard.',
     targets: ['map'],
     openers: MAP,
@@ -98,7 +100,7 @@ export const GM_TOUR: readonly TourStep[] = [
     body: 'The Grid button on the map’s right edge opens the grid’s popover: show or hide the squares on your screen, and as DM set their colour, opacity, width and snapping for everyone on the scene. On a phone the Grid button is near the top of the rail too. Grid settings there opens the scene’s square size.',
     task: 'Hide the grid, then show it again.',
     targets: ['grid'],
-    openers: MAP,
+    openers: RAIL_CELL,
   },
   {
     id: 'fog',
@@ -166,7 +168,7 @@ export const GM_TOUR: readonly TourStep[] = [
     body: 'Spell area (the target on the map’s right edge) lays a circle, cone, line or square over the map for everyone to see, on a phone as on a computer. A spell on a character sheet places its own area.',
     task: 'Turn on Spell area and put a circle on the courtyard.',
     targets: ['aoe'],
-    openers: MAP,
+    openers: RAIL_CELL,
   },
   {
     id: 'press',

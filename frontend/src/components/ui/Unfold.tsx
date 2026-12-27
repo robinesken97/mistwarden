@@ -14,6 +14,7 @@ export const UNFOLD_MS = 180;
 /** The row's own surface, margins and edge go with what it opens (index.css sets every duration to 0 under reduced motion). */
 export const UNFOLD_SURFACE = 'transition-[margin,padding,background-color,box-shadow] duration-180 ease-out';
 
+/** Reduced motion is on: what moves does it at once. */
 export const still = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
 /** The ones on their way shut, for the one that opens under them. */

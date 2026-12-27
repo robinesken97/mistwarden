@@ -518,7 +518,7 @@ function surface(): HTMLCanvasElement {
   return input;
 }
 
-const readout = () => screen.queryByText(/^\(-?\d+, -?\d+\)$/)?.textContent ?? null;
+const readout = () => document.querySelector('[data-pointed]')?.getAttribute('data-pointed') ?? null;
 const added = () => sentOf('drawing:add') as DrawingAddEvent[];
 const frames = () => (sentOf('drawing:preview') as DrawingPreviewEvent[]);
 const ends = () => frames().filter((f) => f.preview.end);
@@ -555,7 +555,7 @@ describe('the Draw button', () => {
     const button = drawButton()!;
     expect(button).toHaveAttribute('aria-pressed', 'false');
     expect(within(screen.getByRole('navigation', { name: 'Map tools' })).getByRole('button', { name: 'Draw' })).toBe(button);
-    expect(button.parentElement!.previousElementSibling).toBe(screen.getByRole('button', { name: 'Ping' }).parentElement);
+    expect(button.closest('[data-rail-item]')!.previousElementSibling).toBe(screen.getByRole('button', { name: 'Ping' }).closest('[data-rail-item]'));
     expect(button.className.split(/\s+/)).toContain('pointer-coarse:size-11');
   });
 
@@ -1161,7 +1161,7 @@ describe('the laser cell on the rail', () => {
 
   it('stands right under Draw, switches the laser on without a card, and off again', () => {
     render(<MapCanvas />);
-    expect(laser().parentElement!.previousElementSibling).toBe(drawButton()!.parentElement);
+    expect(laser().closest('[data-rail-item]')!.previousElementSibling).toBe(drawButton()!.closest('[data-rail-item]'));
 
     fireEvent.click(laser());
     expect(laser()).toHaveAttribute('aria-pressed', 'true');

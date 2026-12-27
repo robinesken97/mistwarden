@@ -211,8 +211,8 @@ function wallTool(mode: string) {
   gmMode('Walls', mode);
 }
 
-const readout = () => screen.queryByText(/^\(-?\d+, -?\d+\)$/)?.textContent ?? null;
-const zoom = () => screen.getByText(/^\d+%$/).textContent;
+const readout = () => document.querySelector('[data-pointed]')?.getAttribute('data-pointed') ?? null;
+const zoom = () => `${document.querySelector('[data-tour="map"]')!.getAttribute('data-zoom')}%`;
 
 /** A finger's tap: down and up at one place, then the leave a lift brings. */
 function tap(id: number, at: { clientX: number; clientY: number }) {

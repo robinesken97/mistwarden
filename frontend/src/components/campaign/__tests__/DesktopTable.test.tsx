@@ -763,7 +763,7 @@ describe('the top bar buttons', () => {
     .map((el) => el.getAttribute('aria-label') ?? '|').join(' ');
 
   it.each([
-    ['GM', 'wide', 'Atmosphere | Campaign settings Keyboard shortcuts | More'],
+    ['GM', 'wide', 'Atmosphere | Keyboard shortcuts Campaign settings | More'],
     ['GM', 'tablet', 'Atmosphere | Campaign settings | More'],
     ['PLAYER', 'wide', 'Music | Keyboard shortcuts | More'],
     ['PLAYER', 'tablet', 'Music | More'],
@@ -773,6 +773,29 @@ describe('the top bar buttons', () => {
     state.role = role;
     renderTable({ layout });
     expect(card()).toBe(expected);
+  });
+
+  // The map draws the view button into its slot, and jsdom draws no ::before: the line is the slot's.
+  it.each([['wide', true], ['tablet', true], ['phone', false]] as const)('brings the view button its line, only when it is there (%s)', (layout, line) => {
+    renderTable({ layout });
+    const slot = useTableChrome.getState().asPlayerSlot!;
+    expect(slot.matches(':empty')).toBe(true);
+    expect(slot.className.includes('[&:not(:empty)]:before:w-px')).toBe(line);
+    const note = screen.queryByRole('button', { name: 'Atmosphere' });
+    if (note) expect(note.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const after = screen.queryByRole('button', { name: 'Campaign settings' });
+    if (after) expect(slot.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  // A player reads the time of day; the line beside the name is the group's ::before, so one at most.
+  it('gives a player the time of day as text, and no line of its own beside the group', () => {
+    state.role = 'PLAYER';
+    render(<DesktopTable layout="wide" campaign={{ ...campaign, currentVibe: 'dusk' } as Campaign} isOwner={false} onOpenTool={vi.fn()} onOpenShortcuts={vi.fn()} onLeft={vi.fn()} />);
+    const group = document.querySelector('[data-table-state]')!;
+    expect(group).toHaveTextContent('dusk');
+    expect(group.querySelector('button')).toBeNull();
+    expect(group.className).toContain('[&:not(:empty)]:before:w-px');
+    expect(group.previousElementSibling?.tagName).toBe('H1');
   });
 
   it('gives a player Shortcuts alone', () => {
@@ -877,7 +900,8 @@ describe('the top bar', () => {
         <DesktopTable layout="phone" campaign={{ ...campaign, currentVibe: 'dusk' } as Campaign} isOwner={false} onOpenTool={vi.fn()} onOpenShortcuts={vi.fn()} onLeft={vi.fn()} />
       </TableHosts>,
     );
-    const time = screen.getByText('Time of day:').parentElement!;
+    // The DM's is the button, in its tooltip's wrapper.
+    const time = hidden ? screen.getByRole('combobox', { name: 'Time of day: Dusk' }).parentElement! : screen.getByText('Time of day:').parentElement!;
     expect(time.className.includes('@max-[15.5rem]:hidden')).toBe(hidden);
   });
 

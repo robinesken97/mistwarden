@@ -1137,6 +1137,8 @@ select:not([multiple], [size]) {
 .group-word { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: center; gap: .75rem .5rem; min-width: 0; text-align: center; }
 /* In a column with a gap (a Block, a rail card's body), and first in a part of one. */
 :is(.block-col, [data-card-body]) > .group-head:not(:first-child), :is(.block-col, [data-card-body]) > :not(:first-child) > .group-head:first-child { --sub-above: var(--row-in); }
+/* A card body's row takes back the column's gap (below, [data-card-body] > .row): a head after it subtracts its air only, not the gap too. */
+[data-card-body] > .row + .group-head { --sub-above: 0rem; }
 .block-stack > :not(:first-child) > .group-head:first-child { --sub-above: 1.5rem; }
 /* Under a head that already keeps its own air: a card's title, a modal's, a rail card's (8 under its tab line). */
 .card-body > .group-head:first-child, .card-body > :first-child > .group-head:first-child { --sub-above: 0rem; }

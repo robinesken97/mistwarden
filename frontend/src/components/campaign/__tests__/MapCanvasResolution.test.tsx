@@ -280,7 +280,7 @@ const sentOf = (event: string) => h.sent.filter(([e]) => e === event).map(([, p]
 function fire(event: string, payload: unknown) {
   act(() => { h.handlers.get(event)?.forEach((fn) => (fn as (data: unknown) => void)(payload)); });
 }
-const readout = () => screen.queryByText(/^\(-?\d+, -?\d+\)$/)?.textContent ?? null;
+const readout = () => document.querySelector('[data-pointed]')?.getAttribute('data-pointed') ?? null;
 
 /** Page position of map pixel (x, y) at 100% with no pan. */
 const onPage = (x: number, y: number) => ({ clientX: x + 100, clientY: y + 50 });
@@ -421,7 +421,7 @@ describe('each layer at ratio 2', () => {
     await nextFrame();
 
     // Fitted to 800 by 600 with a 5% margin: 54%, centred.
-    expect(screen.getByText(/^\d+%$/).textContent).toBe('54%');
+    expect(`${document.querySelector('[data-tour="map"]')!.getAttribute('data-zoom')}%`).toBe('54%');
     const zoom = (600 * 0.9) / 1000;
     // 200 by 150 of margin beside the container.
     const pan = { x: 200 + (800 - 1000 * zoom) / 2, y: 150 + (600 - 1000 * zoom) / 2 };
@@ -542,7 +542,7 @@ describe('fitting a new map to the view', () => {
     vi.unstubAllGlobals();
   });
 
-  const zoom = () => screen.getByText(/^\d+%$/).textContent;
+  const zoom = () => `${document.querySelector('[data-tour="map"]')!.getAttribute('data-zoom')}%`;
   const loadMap = () => pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
 
   // A map opened while its panel is collapsed or still being laid out
@@ -587,7 +587,7 @@ describe('a new picture for the map on screen', () => {
   const picturesIn = (calls: Array<{ method: string; args: unknown[] }>) =>
     calls.filter((c) => c.method === 'drawImage' && c.args[0] instanceof FakeImage).map((c) => c.args[0]);
   const tokenCircles = (calls: Array<{ method: string; args: unknown[] }>) => calls.filter((c) => c.method === 'arc').length;
-  const zoom = () => screen.getByText(/^\d+%$/).textContent;
+  const zoom = () => `${document.querySelector('[data-tour="map"]')!.getAttribute('data-zoom')}%`;
   /** Page position of map pixel (x, y) in the fitted view: 54%, centred. */
   const fitted = (x: number, y: number) => {
     const z = (600 * 0.9) / 1000;
@@ -806,7 +806,7 @@ describe("a large map's picture, by level", () => {
   const zoomIn = (times: number) => {
     for (let i = 0; i < times; i++) fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
   };
-  const zoomPercent = () => parseInt(screen.getByText(/^\d+%$/).textContent ?? '', 10);
+  const zoomPercent = () => parseInt(`${document.querySelector('[data-tour="map"]')!.getAttribute('data-zoom')}%`, 10);
   const realAgent = navigator.userAgent;
   const asIpad = () => {
     // An iPad asking for desktop sites: a Mac's agent, with touch points.
