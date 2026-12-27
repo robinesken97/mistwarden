@@ -787,6 +787,17 @@ describe('the top bar buttons', () => {
     if (after) expect(slot.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  // A player reads the time of day; the line beside the name is the group's ::before, so one at most.
+  it('gives a player the time of day as text, and no line of its own beside the group', () => {
+    state.role = 'PLAYER';
+    render(<DesktopTable layout="wide" campaign={{ ...campaign, currentVibe: 'dusk' } as Campaign} isOwner={false} onOpenTool={vi.fn()} onOpenShortcuts={vi.fn()} onLeft={vi.fn()} />);
+    const group = document.querySelector('[data-table-state]')!;
+    expect(group).toHaveTextContent('dusk');
+    expect(group.querySelector('button')).toBeNull();
+    expect(group.className).toContain('[&:not(:empty)]:before:w-px');
+    expect(group.previousElementSibling?.tagName).toBe('H1');
+  });
+
   it('gives a player Shortcuts alone', () => {
     state.role = 'PLAYER';
     renderTable();
@@ -889,7 +900,8 @@ describe('the top bar', () => {
         <DesktopTable layout="phone" campaign={{ ...campaign, currentVibe: 'dusk' } as Campaign} isOwner={false} onOpenTool={vi.fn()} onOpenShortcuts={vi.fn()} onLeft={vi.fn()} />
       </TableHosts>,
     );
-    const time = screen.getByText('Time of day:').parentElement!;
+    // The DM's is the button, in its tooltip's wrapper.
+    const time = hidden ? screen.getByRole('combobox', { name: 'Time of day: Dusk' }).parentElement! : screen.getByText('Time of day:').parentElement!;
     expect(time.className.includes('@max-[15.5rem]:hidden')).toBe(hidden);
   });
 

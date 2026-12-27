@@ -10,7 +10,7 @@
 import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
-import { useWebSocket } from '@/contexts/WebSocketContext';
+import { useVibeSwitch } from '@/hooks/useVibeSwitch';
 import ConfigureVibeModal from '@/components/campaign/ConfigureVibeModal';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { RowGroup } from '@/components/ui/Row';
@@ -24,9 +24,8 @@ const MAX_SEGMENTS = 5;
 
 export default function VibeTracker() {
   const { campaign, userRole, currentVibe } = useCampaign();
-  const { socket } = useWebSocket();
   const [isConfigureOpen, setIsConfigureOpen] = useState(false);
-  const [isSwitching, setIsSwitching] = useState(false);
+  const { change, isSwitching } = useVibeSwitch(currentVibe);
 
   if (userRole !== 'GM') return null;
 
@@ -34,19 +33,6 @@ export default function VibeTracker() {
   // The server refuses a period change while the tracker is off, and treats a
   // missing flag as on; offering the buttons anyway only produced that refusal.
   const vibeEnabled = campaign?.vibeSettings?.enabled !== false;
-
-  const change = (periodName: string) => {
-    if (isSwitching || periodName === currentVibe || !socket) return;
-    setIsSwitching(true);
-    try {
-      // Emit via WebSocket — backend validates, broadcasts vibe.updated to all clients
-      // MapCanvas listens for vibe.updated and calls updateVibe() in CampaignContext
-      socket.emitVibeUpdate({ period: periodName });
-    } finally {
-      // Allow another switch after a brief debounce
-      setTimeout(() => setIsSwitching(false), 500);
-    }
-  };
 
   const symbol = (name: string, closed?: boolean) => {
     const Icon = periodIcon(name);

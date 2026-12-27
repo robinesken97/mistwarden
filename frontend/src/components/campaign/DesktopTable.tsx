@@ -93,6 +93,7 @@ import type { AccessRevoked, Campaign } from '@/types';
 import { cn } from '@/utils/cn';
 import { PLACE_SPELL_AREA_EVENT, PLACE_TELEPORT_EVENT } from '@/utils/spells';
 import { PLACE_CREATURES_EVENT } from '@/utils/summoning';
+import TimeOfDayMenu from '@/components/campaign/TimeOfDayMenu';
 import { periodIcon } from '@/utils/periodPicture';
 
 interface DesktopTableProps {
@@ -115,6 +116,8 @@ const BAR_LINE = <span className="h-5 w-px shrink-0 bg-ink/20" aria-hidden="true
  * The same line, drawn before the view button: the map draws that one into its
  * slot (and not always), so the slot brings the line with it.
  */
+/** The line between the campaign's name and what stands beside it: none on an empty group or a phone's narrow card. */
+const STATE_LINE = "ml-1 [&>span:first-child>.ml-1]:ml-0 [&:not(:empty)]:before:mr-1 [&:not(:empty)]:before:h-5 [&:not(:empty)]:before:w-px [&:not(:empty)]:before:shrink-0 [&:not(:empty)]:before:bg-ink/20 [&:not(:empty)]:before:content-[''] @max-[17.5rem]:before:!hidden";
 const SLOT_LINE = "[&:not(:empty)]:before:h-5 [&:not(:empty)]:before:w-px [&:not(:empty)]:before:shrink-0 [&:not(:empty)]:before:bg-ink/20 [&:not(:empty)]:before:content-['']";
 const asPlayerSlot = (el: HTMLElement | null) => { useTableChrome.setState({ asPlayerSlot: el }); };
 const mapmakerSlot = (el: HTMLElement | null) => { useTableChrome.setState({ mapmakerSlot: el }); };
@@ -999,15 +1002,17 @@ export default function DesktopTable({
         {layout === 'wide' && BAR_LINE}
         {title('ml-1', 'py-1.5 font-body text-base text-ink [text-box:trim-both_cap_alphabetic]')}
         {connection}
-        {/* At the card's right end where the card is wider than its content. */}
-        <span className="ml-auto flex shrink-0 items-center gap-2 pl-1">
+        {/* Right after the name, behind a line where anything stands here. */}
+        <span data-table-state className={cn('flex shrink-0 items-center gap-2', STATE_LINE)}>
           {/* A phone's card has room for the dot only. None while the connection is lost: a green dot would contradict it. */}
           {!connection && <StatusChip status={campaign.status} plain dot={layout === 'phone'} />}
           <SceneLine conditions={viewedMap?.sceneConditions} narrowHidden={isGM} />
-          {campaign.currentVibe && (
+          {/* The DM's card is the narrowest: below 15.5rem the button would wrap the name, and the DM has the time in Session. */}
+          {isGM ? (
+            <TimeOfDayMenu campaign={campaign} className="-mr-2 -ml-1 @max-[15.5rem]:hidden [span:first-child]:-ml-2" />
+          ) : campaign.currentVibe && (
             <Tooltip content={`Time of day: ${campaign.currentVibe}.`} side="bottom" tap>
-              {/* The DM's card is the narrowest: below 15.5rem the symbol would wrap the name, and the DM has the time in Session. */}
-              <span className={cn('ml-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-secondary', isGM && '@max-[15.5rem]:hidden')}>
+              <span className="ml-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-secondary">
                 {createElement(periodIcon(campaign.currentVibe), { className: 'size-4 shrink-0', strokeWidth: 1.75, 'aria-hidden': true })}
                 <span className="sr-only">Time of day: </span>
                 <span className="capitalize [text-box:trim-both_cap_alphabetic] @max-[17.5rem]:sr-only">{campaign.currentVibe}</span>

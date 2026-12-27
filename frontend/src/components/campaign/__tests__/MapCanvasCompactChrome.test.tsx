@@ -12,7 +12,7 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import type { CampaignMap, Token } from '@/types';
-import { contact, mouse } from '@/test/pointer';
+import { contact } from '@/test/pointer';
 
 const h = vi.hoisted(() => {
   const listeners = new Set<() => void>();
