@@ -153,8 +153,9 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
 
   // ── General: what is typed, saved when the box is left ──
   const [name, setName] = useState('');
-  // The campaign the form holds. Until then its boxes are empty, and closing must save nothing: it emptied the description.
-  const [seededFor, setSeededFor] = useState<string | null>(null);
+  // What the form was filled with, or last saved. Until then its boxes are empty and closing saves nothing (it emptied the
+  // description); after it only what was typed is saved, never an old text over one changed elsewhere meanwhile.
+  const [seeded, setSeeded] = useState<{ id: string; name: string; description: string | null } | null>(null);
   const [description, setDescription] = useState('');
   // The last patch General sent, so leaving the box and then the page does not send it twice.
   const lastSent = useRef('');
@@ -208,7 +209,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
     if (campaign) {
       setName(campaign.name);
       setDescription(campaign.description ?? '');
-      setSeededFor(campaign.id);
+      setSeeded({ id: campaign.id, name: campaign.name, description: campaign.description ?? null });
       setSecondsText(String(campaign.chatCooldownSeconds));
       setDraftsText(String(campaign.aiDraftsPerDay ?? 10));
       setDeleteConfirmName('');
@@ -286,23 +287,26 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
 
   /** Saves the name and the description when they differ from the campaign's; an emptied name is refused and put back. */
   const commitGeneral = () => {
-    if (!isGmViewer || seededFor !== campaign.id) return;
+    if (!isGmViewer || seeded?.id !== campaign.id) return;
     const patch: UpdateCampaignRequest = {};
     const trimmedName = name.trim();
     if (!trimmedName) {
       showToast('Campaign name cannot be empty.', 'error');
       setName(campaign.name);
-    } else if (trimmedName !== campaign.name) {
+    } else if (trimmedName !== seeded.name) {
       patch.name = trimmedName;
     }
     // An emptied box clears the description; leaving it out kept the old one.
     const nextDescription = description.trim() || null;
-    if (nextDescription !== (campaign.description ?? null)) patch.description = nextDescription;
+    if (nextDescription !== seeded.description) patch.description = nextDescription;
     const key = JSON.stringify(patch);
     if (key === '{}' || key === lastSent.current) return;
     lastSent.current = key;
     void save(patch, 'Failed to save settings.', 'Campaign settings saved').then((saved) => {
-      if (saved) return;
+      if (saved) {
+        setSeeded({ ...seeded, ...(patch.name && { name: patch.name }), ...('description' in patch && { description: nextDescription }) });
+        return;
+      }
       lastSent.current = '';
       if (patch.name) setName(campaign.name);
       if ('description' in patch) setDescription(campaign.description ?? '');

@@ -720,6 +720,15 @@ describe('the Campaign tab saves at once', () => {
     expect(showToast).not.toHaveBeenCalled();
   });
 
+  it('writes no old text over a description changed elsewhere while the settings are open', () => {
+    current = { ...campaign(), description: 'Old.' } as Campaign;
+    const { rerender, unmount } = render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
+    current = { ...current, description: 'New, from another device.' };
+    rerender(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
+    unmount();
+    expect(updateCampaign).not.toHaveBeenCalled();
+  });
+
   it('refuses an emptied name and puts the old one back', () => {
     current = campaign();
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
