@@ -686,6 +686,7 @@ export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'
  * time; a `saveAttack` of the same feature that is `marked` needs it and ends it (Quivering Palm).
  * `critical`: only a critical hit's; `dealing`: only that of a hit that dealt this damage type; `oncePerTurn`: once a turn in a fight,
  * by the first hit it follows (services/hitFollowUps.ts). None of the three with damage of the attack's own, which is rolled before they are known.
+ * `die`: the sides of the damage's dice, by the holder's level in a class (1d8, from 10th level 1d10), in place of the damage's own from the first step on.
  * Damage behind a save or a cost may leave out its `type`: it is of the hit's own, the first it dealt.
  * `maxSize`: nothing for a larger creature, `'oneLarger'` for one more than one size larger than the holder; `needsForm`: nor for an object or a formless creature; `escape`: the check that frees
  * the creature from what `modifiers` put on it (Effect `escape`). The net has all three.
@@ -706,6 +707,7 @@ export interface Trigger {
   bonus?: BonusAttackBy;
   option?: string;
   cost?: FeatureCost;
+  die?: LevelFormula;
   critical?: true;
   dealing?: DamageType;
   oncePerTurn?: true;

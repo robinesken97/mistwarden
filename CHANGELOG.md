@@ -6,7 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
-- Rules a server's own feature mappings can say: what weapons count as (another ability for their attacks, a monk weapon, a finesse one), for named kinds, magic weapons or one weapon marked in the inventory as **Chosen weapon**. A spell a feature gives can cost points of another feature (2 Ki) or take a pact slot beside its daily use. Attacks can count as magical by name, as a monk weapon or in a beast's form.
+- Rules a server's own feature mappings can say: what weapons count as (another ability for their attacks, a monk weapon, a finesse one), for named kinds, magic weapons or one weapon marked in the inventory as **Chosen weapon**. A spell a feature gives can cost points of another feature (2 Ki) or take a pact slot beside its daily use. Attacks can count as magical by name, as a monk weapon or in a beast's form. The die of a card after a hit can step up with a class level (d8, from 10th level d10).
 
 ## [2.0.0] - 2026-12-27
 

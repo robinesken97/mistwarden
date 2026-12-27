@@ -91,6 +91,7 @@ const whole = (min: number, max: number) => z.number().int().min(min).max(max);
 
 /** A level formula's fields (rules/fifthEdition.ts LevelFormula); its reader ignores any other, this refuses them. */
 const LEVEL_FORMULA_KEYS = ['class', 'times', 'divideUp', 'plus', 'fromLevel', 'steps'];
+const levelFormula = fromReader((raw) => (!!raw && typeof raw === 'object' && Object.keys(raw).every((k) => LEVEL_FORMULA_KEYS.includes(k)) ? readLevelFormula(raw) : undefined), 'level formula');
 
 /** A formula whose sums nest at most FORMULA_DEPTH_MAX deep, as formulaValue reads them: built level by level, so a deeper one is refused before it is walked. */
 function formulaAt(depth: number): z.ZodType<Formula> {
@@ -101,7 +102,7 @@ function formulaAt(depth: number): z.ZodType<Formula> {
     z.object({ proficiency: z.literal(true), times: whole(1, 4).optional() }).strict(),
     z.object({ totalLevel: z.literal(true), times: whole(1, 10).optional(), divideUp: whole(1, 20).optional() }).strict(),
     ...(depth < FORMULA_DEPTH_MAX ? [z.object({ sum: z.array(formulaAt(depth + 1)).min(2).max(4) }).strict()] : []),
-    fromReader((raw) => (!!raw && typeof raw === 'object' && Object.keys(raw).every((k) => LEVEL_FORMULA_KEYS.includes(k)) ? readLevelFormula(raw) : undefined), 'level formula'),
+    levelFormula,
   ]) as unknown as z.ZodType<Formula>;
 }
 export const formulaSchema = formulaAt(0);
@@ -443,6 +444,7 @@ const trigger = z.object({
   bonus: z.enum(BONUS_ATTACKS).optional(),
   option: shortText.min(1).max(60).optional(),
   cost: fromReader(readFeatureCost, 'feature cost').optional(),
+  die: levelFormula.refine((f) => !!f.steps?.length && f.steps.every((s) => (DICE_SIDES as readonly number[]).includes(s.value)), { message: `die needs steps whose values are ${DICE_SIDES.join(', ')}` }).optional(),
   maxSize: z.enum(['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan', 'oneLarger']).optional(),
   critical: z.literal(true).optional(),
   dealing: damageType.optional(),
@@ -451,6 +453,7 @@ const trigger = z.object({
   escape: z.object({ dc: whole(1, 40), ability: abilityKey.optional() }).strict().optional(),
   mark: z.object({ days: formulaSchema }).strict().optional(),
 }).refine((t) => !(t.critical || t.dealing || t.oncePerTurn) || !('damage' in t.action) || !!t.save || !!t.cost, { error: 'critical, dealing and oncePerTurn do not go with damage of the attack\'s own' })
+  .refine((t) => !t.die || ('damage' in t.action && typeof t.action.damage === 'object' && 'sides' in t.action.damage), { path: ['die'], error: 'die goes with damage dice' })
   .refine((t) => !('damage' in t.action) || 'type' in t.action || (t.on === 'hit' && (!!t.save || !!t.cost)), { error: 'Damage without a type follows a hit, behind a save or a cost' });
 
 /** The most characters one effect may take as JSON, so a sheet cannot grow without bound through its effects. */
