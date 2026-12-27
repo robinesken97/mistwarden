@@ -38,7 +38,7 @@ import { tokenDisplayName, tokenPublicName } from '../utils/tokenDisplayName';
 import { featureHealOf, healExpression, healPointsLeft, healsNothing, healSpent } from '../utils/rules/effects/heal';
 import { readEffects, type Effect, type FeatureHeal } from '../utils/rules/effects/model';
 import { sheetTotalLevel } from '../utils/rules/effects/formula';
-import { readFeaturePool } from '../utils/rules/fifthEdition';
+import { costPayerNames, readFeaturePool } from '../utils/rules/fifthEdition';
 import { gearLeft, spendGear, usedGearOf, type UseRow } from '../utils/rules/itemUse';
 import { ammoChargesMode, spends } from './itemUse';
 import { DEAD_HEALS_NOTHING } from '../utils/rules/hitPoints';
@@ -52,6 +52,7 @@ import type { Token } from '../websocket/shared';
 import { emitCharacterUpdated } from '../websocket/utils';
 import { creatureTypeOf } from './areaTriggers';
 import { slotClaim, takeClaim } from './combatCosts';
+import { noteSpent } from './turnEvents';
 import { harmsItsTarget, hitPointsOf } from './combatEvents';
 import { rollForMember } from './dice';
 import { clearEffectConditions, effectConditions, secretConditions, takeOffCondition, type EndedRow } from './effectConditions';
@@ -250,6 +251,7 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   const now = (await prisma.character.findUnique({ where: { id: healerId } })) ?? written;
   await emitCharacterUpdated(campaignId, now, { characterId: healerId, userId: member.userId, tokensChanged: false });
   if (turn.undo) await resendInitiativeState(io, campaignId);
+  if (own && feature.cost && feature.action === 'action') await noteSpent(io, campaignId, own.token, costPayerNames(feature.cost));
   if (healsNothing(feature)) await say(io, campaignId, now, entry.name, 'is used', own?.token.visible === false);
   else if (feature.points === undefined || patients.some((p) => p.points > 0)) {
     const replay = [...thrown];

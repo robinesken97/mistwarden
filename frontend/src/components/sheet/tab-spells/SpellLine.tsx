@@ -171,7 +171,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   if (lasts && touch && more()) parts.push(lasts);
   if (reach && !numbered && !(reach === 'Self' && parts.length) && more()) parts.push(<><Reach className={PART} aria-hidden="true" />{reach}</>);
   if (lasts && !touch && more()) parts.push(lasts);
-  if (innate) parts.push(innate.uses ? `${innate.uses.max - innate.uses.used} of ${innate.uses.max} left` : innate.ritualOnly ? 'Ritual' : 'At will');
+  if (innate) parts.push(innate.cost ? `${innate.cost.amount} ${innate.cost.names[0]} (${innate.cost.left} left)` : innate.uses ? `${innate.uses.max - innate.uses.used} of ${innate.uses.max} left` : innate.ritualOnly ? 'Ritual' : 'At will');
   // Preparing, the switch says it.
   if (unprepared && !prepare) parts.push('Not prepared');
   // Added last: they change nothing about which of the facts above find room.
@@ -262,7 +262,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
           {part.terms.map((term) => <span key={term.label} className="block text-ink-muted">{spellTermText(term)}</span>)}
         </RollEntry>
       ))}
-      {innate?.uses && <UsePips name={spell.name} uses={innate.uses} onSet={live?.setInnateUsed ? (used) => live.setInnateUsed!(innate.key, used) : undefined} />}
+      {innate?.uses && !innate.cost && <UsePips name={spell.name} uses={innate.uses} onSet={live?.setInnateUsed ? (used) => live.setInnateUsed!(innate.key, used) : undefined} />}
       {linked && !innate && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
       {/* One row, filling the width. */}
       {((end && !prepare) || concentrate || removable || repick || placed) && (

@@ -24,6 +24,7 @@ import { type FeatureCost,
   exhaustionHitPointMaximum,
   exhaustionLevel,
   fifthEditionWornArmor,
+  levelFormulaValue,
   readLevelFormula,
   sheetClassLevel,
   sheetClassLevels,
@@ -41,7 +42,7 @@ import { featureSourceOf, itemKindOf } from '../../termElement';
 import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey, sheetTotalLevel } from './formula';
 import { imbuedEffects } from './imbue';
-import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Knack, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
+import { DICE_SIDES, SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Knack, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
 import { damageAfterDefenses, defensesAgainst, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, petrifiedDefenses, readDamageType, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { isNet } from '../worldRules';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, optionNameParts, readBlocksMode, readFeatureOrigin, srdMappingByName, type FeatureNote } from './srdFeatures';
@@ -213,6 +214,18 @@ function listedMapping(name: string, entry: Record<string, unknown>) {
   return key && SRD_FEATURES[key] ? { key, mapping: SRD_FEATURES[key] } : srdMappingByName(name);
 }
 
+/** A class or subclass feature's effects without the spells of a later level of that class; those of any other feature wait for the character level (innate.ts). */
+function atClassLevel(effects: Effect[], entry: Record<string, unknown>, data: unknown): Effect[] {
+  if (!effects.some((e) => e.modifiers.some((m) => m.kind === 'spell' && m.minLevel !== undefined))) return effects;
+  const origin = readFeatureOrigin(entry.origin);
+  const same = (name: unknown) => named(name, '').toLowerCase() === origin?.owner.trim().toLowerCase();
+  const classes = origin?.kind === 'class' ? sheetClassLevels(data).filter((c) => same(c.name))
+    : origin?.kind === 'subclass' ? list(rec(data).classes).map(rec).filter((c) => same(c.subclass)) : [];
+  if (classes.length === 0) return effects;
+  const level = Math.max(...classes.map((c) => (typeof c.level === 'number' ? c.level : 0)));
+  return effects.map((e) => ({ ...e, modifiers: e.modifiers.filter((m) => m.kind !== 'spell' || (m.minLevel ?? 1) <= level) }));
+}
+
 /** The effects the sheet's features carry: the class features by its classes (and a subclass's of SRD_UNLISTED_FEATURES), then each listed feature's own or its SRD mapping's. */
 function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<string, unknown>>): Effect[] {
   const out: Effect[] = [];
@@ -237,7 +250,7 @@ function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<strin
   for (const [name, entry] of entries) {
     // A name a class and a subclass share (Land's Stride, Uncanny Dodge): the subclass's, or the pick's, where no class gave it.
     const mapped = given.has(name) ? null : listedMapping(name, entry) ?? srdMappingByName(name, ['subclass']);
-    out.push(...(ownEffects(entry) ?? (mapped && !byClass(mapped.key) && mappingKeyParts(mapped.key).kind !== 'item' ? mapped.mapping.effects : undefined) ?? []));
+    out.push(...atClassLevel(ownEffects(entry) ?? (mapped && !byClass(mapped.key) && mappingKeyParts(mapped.key).kind !== 'item' ? mapped.mapping.effects : undefined) ?? [], entry, data));
   }
   return out;
 }
@@ -338,6 +351,14 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
 /** A trigger with the effect and source it comes from. `weapon`: the weapon it asks for, its own or the one in use that carries it, by name. `applied`: from an effect of the table. */
 export interface SourcedTrigger { source: EffectSource; effectName: string; trigger: Trigger; weapon?: string; applied?: true }
 
+/** The trigger with its damage's dice at the sides its `die` has reached on this sheet. */
+function withSteppedDie(trigger: Trigger, sheet: unknown): Trigger {
+  const { die, action } = trigger;
+  if (!die || !('damage' in action) || typeof action.damage !== 'object' || !('sides' in action.damage)) return trigger;
+  const sides = DICE_SIDES.find((n) => n === levelFormulaValue(die, sheet));
+  return sides ? { ...trigger, action: { ...action, damage: { ...action.damage, sides } } } : trigger;
+}
+
 /**
  * What the creature's features, items in use and the table's effects on it do when `on` happens (model.ts Trigger): the
  * triggers `collectModifiers` leaves out, from the same sources, with its `mind`. One that waits for a state is in the list
@@ -349,7 +370,7 @@ export function collectTriggers(input: { sheet?: unknown; applied?: readonly Eff
   const applied = stillOn(sheet, counting(input.applied));
   const states = statesOn({ sheet, applied, defined: features });
   const of = (effects: readonly Effect[] | undefined, more?: Pick<SourcedTrigger, 'weapon' | 'applied'>): SourcedTrigger[] =>
-    (effects ?? []).flatMap((e) => (!e.off && e.trigger?.on === on && statesHold(e.trigger.when, states) ? [{ source: e.source, effectName: e.name, trigger: e.trigger, ...more, ...(e.trigger.weapon !== undefined && { weapon: e.trigger.weapon }) }] : []));
+    (effects ?? []).flatMap((e) => (!e.off && e.trigger?.on === on && statesHold(e.trigger.when, states) ? [{ source: e.source, effectName: e.name, trigger: withSteppedDie(e.trigger, sheet), ...more, ...(e.trigger.weapon !== undefined && { weapon: e.trigger.weapon }) }] : []));
   const items = mind ? [] : rowsInUse(sheet).filter((row) => row.effectsOff !== true).flatMap((row) => {
     const name = named(row.name, 'Item');
     return of([...(itemEffects(row, name) ?? []), ...imbuedEffects(row)], (rowWeaponStats(row) ?? srdWeaponByName(name)) || isNet(name) ? { weapon: name } : {});

@@ -28,7 +28,7 @@ import { heldEffectsOn } from '../utils/sheetConditions';
 import { isNet } from '../utils/rules/worldRules';
 import { baseFeatureName } from '../utils/rules/effects/srdFeatures';
 import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
-import { bonusActionMoves, bonusHooks, opensBonus, type AttackFacts, type BonusActionMove } from '../utils/rules/effects/bonusAttacks';
+import { bonusActionMoves, bonusHooks, opensBonus, type AttackFacts, type BonusActionMove, type BonusAttackHook } from '../utils/rules/effects/bonusAttacks';
 import { attackIgnores, attackOptions, attacksPerActionOf, markedWeapons, modsForWeapon, OFF_HAND, srdWeaponByName, UNARMED_STRIKE, type AttackOptionOffer } from '../utils/rules/effects/attacks';
 import { hasFeature, ritualCastable } from '../utils/rules/effects/castingOptions';
 import type { CombatAttackRequest, CombatRequest } from '../utils/rules/effects/combatEvent';
@@ -116,7 +116,8 @@ function weaponFacts(request: CombatAttackRequest): AttackFacts & { light: boole
     name, properties, unarmed, light: has('light') && !ranged,
     improvised: !srd && !unarmed && (has('improvised') || /\bimprovised\b/i.test(name)), twoHanded: has('two-handed') || request.weaponAttack?.twoHanded === true,
     // SRD 5.1, Monk: "shortswords and any simple melee weapons that don't have the two-handed or heavy property".
-    monk: unarmed || (!!srd && !ranged && (/\bshortsword\b/i.test(name) || (srd.category === 'simple' && !has('two-handed') && !has('heavy')))),
+    // What a feature adds to them says so among its properties (rules/effects/attacks.ts deriveAttacks).
+    monk: unarmed || has('monk') || (!!srd && !ranged && (/\bshortsword\b/i.test(name) || (srd.category === 'simple' && !has('two-handed') && !has('heavy')))),
     melee: !ranged && !request.weaponAttack?.thrown && (unarmed || typeof request.weaponAttack?.range !== 'number' || request.weaponAttack.range <= 10),
   };
 }
@@ -131,10 +132,14 @@ const modifiersOf = (sheet: unknown, held: readonly Effect[]): SourcedModifier[]
   return form ? formSheetModifiers(sheet, form.mind, held) : collectModifiers({ sheet, applied: held });
 };
 
-/** What a Dash taken with the action opens for this creature, as the event of its turn; null for nothing. */
-export async function dashEvent(campaignId: string, token: Token, sheet: unknown): Promise<TurnEvent | null> {
-  const hooks = bonusHooks(modifiersOf(sheet, await effectsKnownOn(campaignId, token))).flatMap(({ feature, hook }) => (hook.on === 'dash' ? [{ feature, on: hook.on, unlock: hook.unlock }] : []));
-  return hooks.length > 0 ? { id: 'dash', on: ['dash'], hooks } : null;
+/** What something other than a weapon attack opens for this creature: the hooks `opens` names. */
+const hooksOf = async (campaignId: string, token: Token, sheet: unknown, opens: (hook: BonusAttackHook) => boolean): Promise<TurnEvent['hooks']> =>
+  bonusHooks(modifiersOf(sheet, await effectsKnownOn(campaignId, token))).flatMap(({ feature, hook }) => (opens(hook) ? [{ feature, on: hook.on, unlock: hook.unlock }] : []));
+
+/** What a Dash taken with the action opens for this creature, or points of a feature of these names spent with it, as the event of its turn; null for nothing. */
+export async function actionEvent(campaignId: string, token: Token, sheet: unknown, on: 'dash' | 'spend', payers: readonly string[] = []): Promise<TurnEvent | null> {
+  const hooks = await hooksOf(campaignId, token, sheet, (hook) => hook.on === on && (on === 'dash' || payers.some((name) => lower(name) === lower(hook.from))));
+  return hooks.length > 0 ? { id: on, on: [on], hooks } : null;
 }
 
 const berserker = (sheet: unknown): boolean =>
@@ -259,6 +264,8 @@ export interface TurnClaim {
   anyway?: boolean;
   /** What this attack can open (rules/effects/bonusAttacks.ts): recorded with it, in every mode. */
   hooks: TurnEvent['hooks'];
+  /** What it is to them: an attack of the Attack action where nothing else is said. */
+  opens?: TurnEvent['on'];
   /** By hand: an attack or a cast that nothing counts, which ends the straight walk before it all the same. */
   endsWalk?: boolean;
   /** The cast is of a spell its caster held (services/heldSpells.ts heldCast): it takes nothing of the turn, and is held no more. */
@@ -329,7 +336,14 @@ export async function turnClaim(
     if (sheet) problem(preparedProblem(sheet, request.spell, row, request.castFrom));
     // What an item casts has the item's own time.
     if (inFight(getState(campaignId), actor.id) && request.castFrom !== 'item' && request.castFrom !== 'feature') problem(longCastProblem(campaignId, settings.rules, request.spell.name, castingTimeOf(row, sheet, request.spell), request.castFrom === 'ritual'));
-    if (inFight(getState(campaignId), actor.id) && !(request.kind === 'attack' && request.reaction)) claim.cost = castCost(request, request.spell, sheet, row, groupId);
+    if (inFight(getState(campaignId), actor.id) && !(request.kind === 'attack' && request.reaction)) {
+      const cost = castCost(request, request.spell, sheet, row, groupId);
+      claim.cost = cost;
+      if (cost.kind === 'cast' && cost.slot === 'action' && request.castFrom !== 'item') {
+        claim.opens = cost.cantrip ? ['cast', 'cantrip'] : ['cast'];
+        claim.hooks = await hooksOf(campaignId, actor, sheet, (hook) => claim.opens!.includes(hook.on) && (!hook.list || !!row?.classes.some((c) => lower(c) === lower(hook.list))));
+      }
+    }
     return claim;
   }
   if (!inFight(getState(campaignId), actor.id)) return claim;
@@ -456,7 +470,7 @@ export function takeClaim(campaignId: string, tokenId: string, eventId: string, 
   let open: OpenBonus | undefined;
   let ki: boolean | undefined;
   const counted = changeEconomy(campaignId, tokenId, (before) => {
-    const e: TurnEconomy = claim.hooks.length > 0 ? { ...before, events: [...(before.events ?? []), { id: eventId, on: ['attackAction'], hooks: claim.hooks }] } : before;
+    const e: TurnEconomy = claim.hooks.length > 0 ? { ...before, events: [...(before.events ?? []), { id: eventId, on: claim.opens ?? ['attackAction'], hooks: claim.hooks }] } : before;
     if (walk) delete e.straight;
     const struck = flurry ? { ...e, flurry: [...(e.flurry ?? []), eventId] } : e;
     if (flurry) ki = (e.flurry?.length ?? 0) % 2 === 0;

@@ -83,7 +83,7 @@ export function restRows(before: Sheet, after: Sheet, kind: RestKind, form?: Res
   const innate = innateSpells(after);
   for (const spell of innateSpells(before)) {
     const now = innate.find((s) => s.key === spell.key);
-    if (spell.uses && now?.uses) up({ id: `innate-${spell.key}`, kind: 'innate', title: spell.spell ?? spell.source, ...(spell.spell && { sub: spell.source }), from: spell.uses.max - spell.uses.used, to: now.uses.max - now.uses.used, tone: spellKind({ name: spell.spell ?? spell.source }), symbol: spell.spell ?? spell.source });
+    if (spell.uses && !spell.cost && now?.uses) up({ id: `innate-${spell.key}`, kind: 'innate', title: spell.spell ?? spell.source, ...(spell.spell && { sub: spell.source }), from: spell.uses.max - spell.uses.used, to: now.uses.max - now.uses.used, tone: spellKind({ name: spell.spell ?? spell.source }), symbol: spell.spell ?? spell.source });
   }
   if (before.overchannelUsed && !after.overchannelUsed) back.push({ id: 'overchannel', kind: 'overchannel', title: 'Overchannel', sub: 'First use free again', tone: 'plain' });
 

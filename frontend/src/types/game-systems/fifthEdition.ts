@@ -282,9 +282,10 @@ export interface FifthEditionInventoryItem {
   itemSpells?: ItemSpellList;
   /** The option of a feature that is in the item (rules/effects/imbue.ts); the server puts it in and takes it out. */
   imbued?: Imbued;
-  /** The warlock's pact weapon, the paladin's Sacred Weapon: one row each (utils/sheetMechanics.ts markWeapon). */
+  /** The warlock's pact weapon, the paladin's Sacred Weapon, the one weapon chosen for a feature: one row each (utils/sheetMechanics.ts markWeapon). */
   pactWeapon?: true;
   sacredWeapon?: true;
+  chosenWeapon?: true;
   /** The curse the item has, once it has shown itself (utils/rules/itemUse.ts RowCurse); the server keeps it whatever a player's save says. */
   curse?: RowCurse;
   /** A Spell Scroll's spell and level, where its name does not give them. */

@@ -65,7 +65,7 @@ import { spendRefusal } from '../utils/featureSpend';
 import { keptD20 } from '../utils/rules/combatResolve';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
 import { formulaValue } from '../utils/rules/effects/formula';
-import { tempHpValue } from '../utils/rules/effects/tempHp';
+import { tempHpStays, tempHpValue } from '../utils/rules/effects/tempHp';
 import { AURA_SAVE_CONDITIONS, readEffects, type AbilityKey, type Apart, type AuraGrants, type ContextTag, type DamageType, type DiceFormula, type Effect, type FeatureSaveAttack, type Formula, type HookAction, type StatTarget, type TurnHook } from '../utils/rules/effects/model';
 import { defendedNpcHit } from '../utils/rules/effects/evaluate';
 import { defenseLines, type HitTraits } from '../utils/rules/effects/res';
@@ -202,14 +202,14 @@ async function sayTimeOver(io: Server, campaignId: string, rows: ReadonlyArray<H
  * character's sheet (the higher of what it has and these, as the rules let it
  * choose), unless the campaign's `effects` setting is `manual` or the target
  * is a token with no sheet, which is only said, for the GM to apply by hand.
- * Said to the GM and the owner either way.
+ * Said to the GM and the owner either way. `from`: the row whose end takes them, the effect's own unless it says they stay.
  */
-export async function giveTempHp(io: Server, campaignId: string, row: HookRow, effect: Effect, amount: number): Promise<void> {
+export async function giveTempHp(io: Server, campaignId: string, row: HookRow, effect: Effect, amount: number, from: string | null = tempHpStays(effect) ? null : row.id): Promise<void> {
   const character = row.targetCharacterId
     ? await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { userId: true } })
     : null;
   const got = row.targetCharacterId && (await campaignEffectsMode(campaignId)) !== 'manual'
-    ? await grantCharacterTemporaryHp(io, campaignId, row.targetCharacterId, amount, row.id)
+    ? await grantCharacterTemporaryHp(io, campaignId, row.targetCharacterId, amount, from ?? undefined)
     : null;
   const text = got
     ? `gains ${amount} temporary hit points${got.kept ? `, and keeps the ${got.temp} it has, which is more` : ''}`

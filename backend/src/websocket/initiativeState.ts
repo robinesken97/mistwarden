@@ -129,9 +129,9 @@ export interface TurnEconomy {
 /** A spell its caster holds: the library's id where it has one, and the slot it goes with (null for a cantrip or a ritual). */
 export interface HeldSpell { id?: string; name: string; slotLevel: number | null; /** A long casting begun as the ritual. */ ritual?: true }
 
-/** An attack or a Dash of this turn. */
+/** An attack, a cast, a Dash or points spent this turn. */
 export interface TurnEvent {
-  /** The attack's combat event, or 'dash'. */
+  /** The attack's or the cast's combat event, 'dash' or 'spend'. */
   id: string;
   on: BonusEvent[];
   /** Those of `on` its player is not to know of: they came of a creature they are not sent. */
