@@ -17,7 +17,7 @@ const magical = (data: unknown) => deriveAttacks(data, collectModifiers({ sheet:
 describe('magicStrikes', () => {
   it('makes the attacks it names magical, a weapon or a feature\'s own', () => {
     expect(magical(sheet([{ kind: 'magicStrikes', names: ['Shortbow'] }], ['Shortbow', 'Dagger']))).toEqual(['Shortbow']);
-    const gore: Modifier = { kind: 'attack', attack: { name: 'Gore', abilities: ['str'], dice: { count: 1, sides: 6 }, damageType: 'piercing' } } as Modifier;
+    const gore: Modifier = { kind: 'attack', attack: { name: 'Gore', abilities: ['str'], die: { count: 1, sides: 6 }, damageType: 'piercing' } };
     expect(magical(sheet([gore, { kind: 'magicStrikes', names: ['Gore'] }], ['Dagger']))).toEqual(['Gore']);
   });
 
