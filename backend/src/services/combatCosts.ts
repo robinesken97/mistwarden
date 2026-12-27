@@ -170,12 +170,13 @@ export function entryList(statBlock: unknown, name: string | undefined): 'action
 
 // ── A cast ──
 
-/** Why this spell may not be cast because it is not prepared, or null. */
-export function preparedProblem(sheet: unknown, spell: { id?: string; name: string }, row: Pick<CostRow, 'level' | 'classes' | 'ritual'> | null, castFrom: CastFrom | undefined, edition?: string): string | null {
+/** Why this spell may not be cast because it is not prepared, or null. `bySlot`: what a feature gives for free alone does not answer for the slot. */
+export function preparedProblem(sheet: unknown, spell: { id?: string; name: string }, row: Pick<CostRow, 'level' | 'classes' | 'ritual'> | null, castFrom: CastFrom | undefined, edition?: string, bySlot = false): string | null {
   if (castFrom && castFrom !== 'ritual') return null;
   if (row?.level === 0 || !fifthEditionPreparedMax(sheet, edition).prepares) return null;
   // A cantrip kept by name, a spell a feature gives and one the sheet does not list have no level here: none of them is prepared.
-  const rows = sheetSpellsNamed(sheet, spell).map((s) => s as typeof s & { level?: unknown; prepared?: boolean; alwaysPrepared?: boolean; ritual?: boolean });
+  const rows = sheetSpellsNamed(sheet, spell).map((s) => s as typeof s & { level?: unknown; prepared?: boolean; alwaysPrepared?: boolean; ritual?: boolean })
+    .filter((r) => !bySlot || !('ability' in r) || r.byName === undefined || r.slotsToo);
   if (rows.some((r) => typeof r.level !== 'number' || r.level < 1 || isPrepared(r) || !spellIsToPrepare(sheet, spellClass(sheet, r, row?.classes) ?? r.class, row?.classes, edition))) return null;
   if (castFrom === 'ritual' && rows.some((r) => ritualCastable(sheet, { ...r, ritual: r.ritual === true || row?.ritual === true }))) return null;
   return `${spell.name} is not prepared`;

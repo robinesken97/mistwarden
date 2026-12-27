@@ -431,15 +431,17 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     // Healing rolls with the cast where Spell slots on cast is auto (heal-chip Q3 a); otherwise the player taps its die in the cast window.
     // At a target the server rolls it, whatever the rule.
     const healed = (aimed || live?.slotsOnCast === 'auto') && !(linked && noDamageOnCast(linked.name, linked.noCastDamage)) ? healAt(at) : null;
+    // Let go without a slot, a levelled spell was readied from a feature's free use: a ritual cannot be readied.
+    const asRite = innate ? !!innate.ritualOnly : slotLevel === null && spell.level > 0 && !letGo;
     return {
       name: spell.name, ...(self.id && { id: self.id }), ...(live?.materials && !letGo ? { material: { spell, row: linked } } : {}), spellLevel: spell.level, slotLevel: innate ? null : slotLevel,
       // Quickened Spell makes it a bonus action; a ritual takes 10 minutes more, no action of the turn.
-      ...(metamagic.includes('Quickened Spell') ? { cost: 'bonus' as const } : !innate && slotLevel === null && spell.level > 0 ? {} : spellCost(castingTime)?.cost ? { cost: spellCost(castingTime)!.cost } : {}),
+      ...(metamagic.includes('Quickened Spell') ? { cost: 'bonus' as const } : !innate && asRite ? {} : spellCost(castingTime)?.cost ? { cost: spellCost(castingTime)!.cost } : {}),
       ...(metamagic.length ? { metamagic } : {}), ...(overchannel ? { overchannel: true } : {}),
       ...(healed ? { heal: {
         expression: healed.expression, terms: healed.terms, selfTerms: healed.selfTerms, ...(healed.maximizedBy ? { maximizedBy: healed.maximizedBy } : {}),
         purpose: healed.purpose, ...((aimed?.healsOther ?? healsOther) && healed.selfTerms.length ? { healsOther: true } : {}),
-      } } : {}), ritual: innate ? !!innate.ritualOnly : slotLevel === null && spell.level > 0, spend: innate ? spend && !!innate.uses : spend,
+      } } : {}), ritual: asRite, spend: innate ? spend && !!innate.uses : spend,
       ...(innate ? { innate: { key: innate.key, source: innate.source, level: innate.level } } : {}),
       ...(grown ? { damage: { expression: grown.map((p) => p.expression).join('+'), purpose: damagePurpose(spell.name, [levelName(at!), ...grown.flatMap((p) => p.terms).map(spellTermText)].join(', ')), damageParts: grown.flatMap(typedPart) } } : {}),
       ...(spell.concentration ? { concentration: { spell: spell.name, ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}), ...(lasts ? { duration: lasts } : {}) }, keepConcentration } : {}),

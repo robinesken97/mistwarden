@@ -489,17 +489,23 @@ describe('Actions', () => {
     ['listed and from a feature', {}, 0, [SLOT, FREE], SLOT, { slotLevel: 1 }, true],
     ['listed and from a feature, its use spent', {}, 1, ['Test Thorn'], 'Test Thorn', { slotLevel: 1 }, true],
     ['listed only', null, 0, ['Test Thorn'], 'Test Thorn', { slotLevel: 1 }, true],
-  ] as const)('readies a spell %s (%o, %i used): offers %o, and %s sends %o', async (_, feature, used, offered, choice, sent, listed?: true) => {
+    ['listed unprepared and from a feature', {}, 0, ['Test Thorn'], 'Test Thorn', {}, true, 'Wizard', false],
+    ['listed by a class that prepares none, its use spent', {}, 1, ['Test Thorn'], 'Test Thorn', { slotLevel: 1 }, true, 'Sorcerer', false],
+    // No way is left: shown, not choosable.
+    ['listed unprepared and from a feature, its use spent', {}, 1, ['Test Thorn (use spent)'], 'Test Thorn (use spent)', null, true, 'Wizard', false],
+    ['from a feature only, its use spent', {}, 1, ['Test Thorn (use spent)'], 'Test Thorn (use spent)', null],
+  ] as const)('readies a spell %s (%o, %i used): offers %o, and %s sends %o', async (_, feature, used, offered, choice, sent, listed?: true, cls: string = 'Wizard', prepared: boolean = true) => {
     fight();
     const thorn = { kind: 'spell', spell: 'Test Thorn', level: 1, noSlot: true, uses: { max: 1, recharge: 'long' }, ...feature };
     draw({ part: Actions, start: sheetOf({
-      classes: [{ name: 'Wizard', level: 5 }], featuresAndTraits: feature ? [{ name: 'Test Gift', effects: [{ name: 'Test Gift', source: { kind: 'feature', name: 'Test Gift' }, modifiers: [thorn] }] }] : [],
-      spellcasting: { ability: 'intelligence', cantrips: [], slots: { '1': { total: 2, expended: 0 } }, spells: listed ? [{ name: 'Test Thorn', level: 1, prepared: true, castingTime: '1 action' }] : [], innate: [{ key: 'test gift|test thorn', used }] },
+      classes: [{ name: cls, level: 5 }], featuresAndTraits: feature ? [{ name: 'Test Gift', effects: [{ name: 'Test Gift', source: { kind: 'feature', name: 'Test Gift' }, modifiers: [thorn] }] }] : [],
+      spellcasting: { ability: 'intelligence', cantrips: [], slots: { '1': { total: 2, expended: 0 } }, spells: listed ? [{ name: 'Test Thorn', level: 1, prepared, castingTime: '1 action' }] : [], innate: [{ key: 'test gift|test thorn', used }] },
     }) });
     await userEvent.click(button('More'));
     await userEvent.click(button('Use Ready'));
     await userEvent.click(screen.getByRole('combobox', { name: 'Spell to ready' }));
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['No spell', ...offered]);
+    if (!sent) return expect(screen.getByRole('option', { name: choice })).toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(screen.getByRole('option', { name: choice }));
     expect(screen.getByRole('combobox', { name: 'Spell to ready' }).textContent).toContain(choice);
     await userEvent.type(screen.getByRole('textbox', { name: 'Trigger' }), 'the door opens{Enter}');
