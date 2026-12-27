@@ -366,6 +366,9 @@ export function deriveReadableTokens(colors: ThemeColors): Record<string, string
   };
 }
 
+/** Sent on the window once a theme's colours stand on the page. */
+export const THEME_EVENT = 'mistwarden:theme';
+
 export function applyThemeColors(colors: ThemeColors): void {
   const root = document.documentElement;
   root.style.setProperty('--rgb-brand', colors.brand);
@@ -398,6 +401,8 @@ export function applyThemeColors(colors: ThemeColors): void {
   const scheme = relativeLuminance(parseRgb(colors.paper)) < 0.18 ? 'dark' : 'light';
   root.style.colorScheme = scheme;
   root.dataset.scheme = scheme;
+  // A canvas reads its colours as it draws: the map draws again (MapCanvas).
+  window.dispatchEvent(new Event(THEME_EVENT));
   paintSymbolInk(colors.ink);
 }
 

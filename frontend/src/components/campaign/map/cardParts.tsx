@@ -283,9 +283,11 @@ export function CardMore({ actions }: { actions: MoreAction[] }) {
 export const GHOST_IN_ROW = 'ghost-in-row -my-2.5 -mr-[calc(.5rem+var(--chevron-ink-in))] min-h-11! w-auto shrink-0 text-base';
 
 /** A setting that is one of many: a row with its name and the closed select at its end. Stands in a BlockRows. */
-export function CardSelect({ label, title, value, onChange, children }: { label: string; title?: string; value: string; onChange: (value: string) => void; children: ReactNode }) {
+export function CardSelect({ label, hint, title, value, onChange, children }: { label: string; hint?: ReactNode; title?: string; value: string; onChange: (value: string) => void; children: ReactNode }) {
+  // One line without a hint: the lower key and value row (index.css).
+  const keyValue = hint ? undefined : 'row-kv';
   return (
-    <BlockRow label={label} className="row-kv">
+    <BlockRow label={label} hint={hint} className={keyValue}>
       <Select aria-label={label} title={title} value={value} onChange={(e) => onChange(e.target.value)} className={cn(GHOST_IN_ROW, 'text-sm font-semibold pointer-coarse:text-base')}>
         {children}
       </Select>
