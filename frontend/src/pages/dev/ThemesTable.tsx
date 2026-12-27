@@ -4,6 +4,7 @@
 // data, for the theme check (draft-themes, dev only, never in a production build). The server is answered by panelHarness's adapter
 // (plus the appearance, so the theme in the query is what ThemeProvider paints) and a small socket that plays the sample rolls,
 // fog and spell areas. The grounds are self-drawn (pages/dev/themes/*.svg).
+//   ?many=200        that many spells in the Library, for measuring
 //   ?theme=<id>      a preset theme, set with applyThemeColors (all of it)
 //   ?ground=dungeon|meadow
 //   ?tab=<rail word>  which tab is open on the left (default party); handouts has the sketch's own content
@@ -40,6 +41,8 @@ import { itemSymbol, spellSymbol } from '@/utils/libraryRowContent';
 import { chooseTargets, pressTarget, type TargetNeed } from '@/stores/targetStore';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import { SpellAreaCampaign } from '@/utils/spells';
+import { queryKeys } from '@/hooks/queries';
+import { queryClient } from '@/lib/queryClient';
 import type { ReactionOffer } from '@/types/economy';
 import { getThemeById, applyThemeColors, applyFont, getFontById, deriveReadableTokens, FONT_OPTIONS } from '@/themes';
 import DesktopTable from '@/components/campaign/DesktopTable';
@@ -78,6 +81,13 @@ import meadowUrl from './themes/meadow.svg?url';
 import { castSheet, INN_DOOR, readmeScene, SCENE_SPELLS } from './themes/readmeScenes';
 
 const Q = new URLSearchParams(window.location.search);
+/** ?many=200: that many spells in the Library, for measuring how the panel opens and closes. */
+const MANY = Array.from({ length: Number(Q.get('many') ?? 0) }, (_, i) => ({
+  id: `many-${i}`, name: `Sample Ward ${String(i + 1).padStart(3, '0')}`, source: 'srd', gameSystem: null, campaignId: null, level: i % 10, school: 'abjuration',
+  castingTime: '1 action', range: '60 feet', components: 'V, S', duration: 'Instantaneous', concentration: false, ritual: false, area: null, element: 'none',
+}));
+// The sheet's sample answers the campaign's spells from this cache (sheet/effects.ts).
+if (MANY.length) queryClient.setQueryData(queryKeys.campaignSpells(CAMPAIGN_ID), MANY);
 const THEME = Q.get('theme') ?? 'mistwarden';
 const GROUND = Q.get('ground') === 'meadow' ? 'meadow' : 'dungeon';
 const TAB = Q.get('tab') ?? 'party';
@@ -235,7 +245,7 @@ client.defaults.adapter = (config) => {
 
 /** The rail's Scenes and Library entries, as CampaignPage mounts them (without the panels no entry opens first). */
 function SampleLibrary() {
-  const library = useTableChrome((s) => s.library);
+  const library = useTableChrome((s) => s.library ?? s.libraryLeaving);
   const close = useTableChrome((s) => s.libraryClose);
   return (
     <InPanelContext.Provider value>

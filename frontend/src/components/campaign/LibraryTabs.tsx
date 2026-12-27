@@ -42,7 +42,7 @@ function show(panel: LibraryTabPanel) {
 }
 
 export default function LibraryTabs({ isGM }: { isGM: boolean }) {
-  const library = useTableChrome((s) => s.library);
+  const library = useTableChrome((s) => s.library ?? s.libraryLeaving);
   // The strip is drawn in the Library tab alone, never over Scenes or Documents.
   const main = (library === 'templates' ? 'tokens' : library) as LibraryTabPanel;
   const tabs = isGM ? MAIN : MAIN.filter((t) => PLAYER_PANELS.includes(t.id));
