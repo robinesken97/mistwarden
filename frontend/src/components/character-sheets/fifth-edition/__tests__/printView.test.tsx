@@ -20,6 +20,7 @@ import { BlankEquipment, equipmentSection } from '../print/PrintEquipment';
 import { balanced, collectPrintSpells, columnLists, deckRows, levelCut, defaultPaper, packPages, shareRoom, wordStart } from '@/utils/printSpells';
 import { PrintPages, section } from '../print/PrintPages';
 import { PageNumber } from '../print/PrintArt';
+import { chunks } from '../print/PrintFlow';
 import { evenSymbols } from '../print/PrintSymbol';
 import { contrastRatio } from '@/utils/color';
 import printCss from '@/styles/print.css?raw';
@@ -246,7 +247,7 @@ describe('the print view’s column', () => {
     renderPage('?show=sheet&paper=a4');
     const settings = await screen.findByRole('button', { name: /^Settings/ });
     expect(settings).toHaveAttribute('aria-expanded', 'false');
-    expect(settings).toHaveTextContent('Sheet, A4, Artwork, Room to write');
+    expect(settings).toHaveTextContent('Sheet, A4, Artwork, Room to write, 1 notes page');
     fireEvent.click(settings);
     expect(settings).toHaveAttribute('aria-expanded', 'true');
     expect(document.getElementById('print-settings')).not.toHaveClass('hidden');
@@ -371,6 +372,47 @@ describe('Room to write', () => {
     await screen.findByRole('radio', { name: 'Spellbook' });
     expect(screen.queryByRole('switch', { name: 'Room to write' })).toBeNull();
   });
+});
+
+describe('the pages for notes', () => {
+  const heads = () => [...document.querySelectorAll('.print-page h2')].filter((head) => head.textContent === 'Notes').length;
+  it('are as many as chosen, one with the room to write and none without it', async () => {
+    renderPage('?show=sheet');
+    await waitFor(() => expect(heads()).toBe(1));
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Notes pages' })).getByRole('radio', { name: '3' }));
+    await waitFor(() => expect(heads()).toBe(3));
+    cleanup();
+    renderPage('?show=sheet&room=off');
+    await screen.findByText('Ilsa');
+    await waitFor(() => expect(document.querySelector('.print-page')).toBeInTheDocument());
+    expect(heads()).toBe(0);
+    cleanup();
+    renderPage('?show=blank&notes=2');
+    await waitFor(() => expect(heads()).toBe(2));
+  });
+
+  it('are not offered with the spellbook alone', async () => {
+    renderPage('?show=spells');
+    await screen.findByRole('radio', { name: 'Spellbook' });
+    expect(screen.queryByRole('radiogroup', { name: 'Notes pages' })).toBeNull();
+  });
+});
+
+it('cuts a paragraph that would fill a page at its sentence ends, losing nothing', () => {
+  const story = 'She walked on. "Who is there?" she asked! '.repeat(200).trim();
+  const pieces = chunks(story);
+  expect(pieces.length).toBeGreaterThan(3);
+  for (const piece of pieces) expect(piece.length).toBeLessThanOrEqual(2500);
+  expect(pieces.join(' ')).toBe(story);
+  // A short last piece stays its own: joined, it would read as a new paragraph.
+  for (let more = 0; more < 60; more += 1) expect(chunks(story + ' She slept.'.repeat(more)).join(' ')).not.toContain('\n');
+  expect(chunks(`The list:\n| a |\n${'| x. y |\n'.repeat(900)}`)).toHaveLength(1);
+});
+
+it('leaves the white round the pages to the paper: Safari moves a page margin by the window\'s page zoom', async () => {
+  renderPage('?show=sheet&paper=a4');
+  await screen.findByText('Ilsa');
+  expect([...document.querySelectorAll('style')].map((style) => style.textContent).join()).toContain('@page { size: A4; margin: 0; }');
 });
 
 describe('the blank sheet', () => {

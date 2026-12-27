@@ -165,7 +165,7 @@ const fifth = () => (
   </>
 );
 
-export function BlankSheet({ art = true, paper = 'a4', grappleSave = false }: { art?: boolean; paper?: PaperSize; grappleSave?: boolean }) {
+export function BlankSheet({ art = true, paper = 'a4', grappleSave = false, notes = 1 }: { notes?: number; art?: boolean; paper?: PaperSize; grappleSave?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const level = useCallback(() => {
     const pages = root.current;
@@ -178,7 +178,7 @@ export function BlankSheet({ art = true, paper = 'a4', grappleSave = false }: { 
   }, []);
   useLayoutEffect(level);
   useEffect(() => { void document.fonts?.ready.then(level); }, [level]);
-  const pages = [first(), second(grappleSave), <BlankEquipment key="e" />, fourth(), fifth(), <><Head>Notes</Head><Lines /></>];
+  const pages = [first(), second(grappleSave), <BlankEquipment key="e" />, fourth(), fifth(), ...Array.from({ length: notes }, () => <><Head>Notes</Head><Lines /></>)];
   return (
     <div ref={root} className="pp-pages pp-blank-sheet">
       {pages.map((page, i) => (
