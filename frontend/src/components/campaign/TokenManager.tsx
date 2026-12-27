@@ -607,7 +607,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
       <SlideOverHeader icon={LIBRARY_ICONS.tokens} title="Token Manager" />
 
       {/* Body; its scroll padding keeps a focused field's ring in view at the edges. */}
-      <LibraryScroll className="scroll-py-u8 p-u16 space-y-u24">
+      <LibraryScroll className="scroll-py-u8 p-u16 [--list-top:var(--spacing-u16)] space-y-u24">
         {/* Error */}
         {error && !showAdd && (
           <div className="px-u16 py-u12 bg-danger/10 border border-danger/20 text-danger-ink text-sm rounded-ui">

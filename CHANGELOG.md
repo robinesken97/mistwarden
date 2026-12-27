@@ -21,6 +21,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- On a phone or tablet, a Library list no longer jumps by the height of the panel's header whenever scrolling changes direction: the header slides over rows that stand still.
 - A sheet whose form names no creature of the library no longer takes the numbers or the picture of an unrelated one.
 - A saving throw that nothing decides no longer changes hit points on its own. Where neither the spell nor the area says what a passed save leaves of the damage, the half stays a proposal and waits for the DM's **Apply**, also with **Effects on others** on Auto. The other targets still take theirs at once. The same holds for the damage of a zone whose save has no DC. The DM's card says which half is a guess.
 - A player can no longer ask for the bare effect of a spell that needs a saving throw or an attack (Hold Person): the server refuses it.

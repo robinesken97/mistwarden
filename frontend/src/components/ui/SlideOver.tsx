@@ -13,7 +13,7 @@
 // one must dim and block it.
 // ============================================
 
-import { createContext, useContext, useEffect, useId, useMemo, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useIsPresent } from 'framer-motion';
 import { ArrowLeft, PanelLeftClose, X, type LucideIcon } from 'lucide-react';
@@ -62,10 +62,12 @@ export const PanelTabsContext = createContext<{ title: string; subtitle: string;
 /**
  * A Library panel's header (title line and tab tiles) may slide up out of
  * sight: its list (LibraryScroll) sets `collapsed` while it is scrolled down on
- * a compact layout, and clears it on the first scroll up. Null outside an
- * in-panel SlideOver, where the header never moves.
+ * a compact layout, and clears it on the first scroll up. `height` is the
+ * header's own: the list runs under it (LibraryScroll), so its rows stand
+ * still while the header comes and goes. Null outside an in-panel SlideOver,
+ * where the header never moves.
  */
-export const PanelCollapseContext = createContext<{ collapsed: boolean; setCollapsed: (collapsed: boolean) => void } | null>(null);
+export const PanelCollapseContext = createContext<{ collapsed: boolean; setCollapsed: (collapsed: boolean) => void; height: number; setHeight: (px: number) => void } | null>(null);
 
 /**
  * On the campaign page's wide layout, what a Library panel's close does: back
@@ -118,7 +120,8 @@ export default function SlideOver({
   const compact = useCompactLayout();
   const inPanel = useContext(InPanelContext);
   const [collapsed, setCollapsed] = useState(false);
-  const collapse = useMemo(() => ({ collapsed, setCollapsed }), [collapsed]);
+  const [height, setHeight] = useState(0);
+  const collapse = useMemo(() => ({ collapsed, setCollapsed, height, setHeight }), [collapsed, height]);
   // A closed panel keeps no folded header for its next opening (its list's own cleanup does this too).
   useEffect(() => { if (!open) setCollapsed(false); }, [open]);
 
@@ -252,25 +255,39 @@ export function SlideOverClose({ className, title }: SlideOverCloseProps) {
 }
 
 /**
- * The Library header's title line and tab tiles, which fold up (rows 1fr to 0fr,
- * a height transition) and fade while the list is scrolled down on a compact
- * layout (PanelCollapseContext). Folded, it is inert, and focus reaching it
- * (a screen reader, a hardware keyboard) opens it again. Reduced motion: no
- * transition, it is shown or hidden at once.
+ * The Library header's title line and tab tiles, which slide up and fade while
+ * the list is scrolled down on a compact layout (PanelCollapseContext). Its
+ * box keeps its height over the list, which runs under it: a header that gave
+ * its height back moved every row under the finger. Away, it is inert (a touch
+ * goes through to the rows), and focus reaching it (a screen reader, a hardware
+ * keyboard) brings it back. Reduced motion: shown or hidden at once.
  */
 function CollapsibleHeader({ children }: { children: ReactNode }) {
   const panel = useContext(PanelCollapseContext);
   const reduced = useReducedMotion();
   const away = panel?.collapsed === true;
+  const setHeight = panel?.setHeight;
+  const box = useRef<HTMLDivElement>(null);
+  // Ahead of the first paint; then as its text wraps or a tab row comes.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || !setHeight) return undefined;
+    const read = () => setHeight(el.offsetHeight);
+    read();
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(read);
+    watch?.observe(el);
+    return () => watch?.disconnect();
+  }, [setHeight]);
   return (
     <div
+      ref={box}
       data-panel-header=""
       data-collapsed={away || undefined}
       inert={away}
       onFocusCapture={() => { if (away) panel.setCollapsed(false); }}
-      className={cn('grid shrink-0', !reduced && 'transition-[grid-template-rows,opacity] duration-200 ease-out', away ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr]')}
+      className="relative z-10 shrink-0 overflow-hidden"
     >
-      <div className="min-h-0 overflow-hidden">{children}</div>
+      <div className={cn(!reduced && 'transition-[translate,opacity] duration-200 ease-out', away && '-translate-y-full opacity-0')}>{children}</div>
     </div>
   );
 }

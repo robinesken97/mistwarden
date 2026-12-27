@@ -20,7 +20,7 @@ export const PLUS_BUTTON = 'grid size-11 shrink-0 place-items-center rounded-[10
 export const NONE = 'mx-6 mt-6 text-center text-sm leading-5 text-ink-muted';
 export const SEGMENTS = 'mt-3 [&_[role=radio]]:px-0 [&_[role=radio]]:text-sm [&_[role=radio]]:font-semibold pointer-fine:[&_[role=radio]]:h-10 pointer-fine:[&_[role=radio]]:min-h-10';
 /** The sketch's scroll fade: over the 24 px under the head and the last 32 px; a row reached by Tab stands clear of it. */
-export const LIST_SCROLL = 'px-4 scroll-py-8 [mask-image:linear-gradient(transparent,#000_24px,#000_calc(100%_-_32px),transparent)]';
+export const LIST_SCROLL = 'px-4 scroll-py-8 [mask-image:linear-gradient(transparent_var(--under-head,0px),#000_calc(var(--under-head,0px)_+_24px),#000_calc(100%_-_32px),transparent)]';
 
 /** The filled search field with its magnifier, and an X once something is typed. */
 export function SearchBox({ value, onChange, well = false, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & { value: string; onChange: (value: string) => void; /** On a page: the black well of every field. */ well?: boolean }) {

@@ -136,7 +136,7 @@ function fadeUnderHead(e: UIEvent<HTMLDivElement>) {
   const list = e.target as HTMLElement;
   if (list.closest('[data-sheet]')) return;
   if (list.getBoundingClientRect().top - e.currentTarget.getBoundingClientRect().top > 1 || list.className.includes('mask-image')) return;
-  list.style.maskImage = list.scrollTop > 0 ? 'linear-gradient(transparent, black 1.5rem)' : '';
+  list.style.maskImage = list.scrollTop > 0 ? 'linear-gradient(transparent var(--under-head, 0px), black calc(var(--under-head, 0px) + 1.5rem))' : '';
 }
 
 /**
