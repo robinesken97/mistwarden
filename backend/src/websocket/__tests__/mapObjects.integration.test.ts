@@ -62,7 +62,7 @@ const applied = async (asked: Reply) => {
   return last()!;
 };
 const save = async (ability: string, targetTokenIds = ['chest']) => applied(await call('combat.request', {
-  kind: 'save', actorTokenId: null, targetTokenIds, ability, dc: 10, spell: { name: 'Fireball', slotLevel: 3 }, damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'fire' }] },
+  kind: 'save', actorTokenId: null, targetTokenIds, ability, dc: 10, onSuccess: 'half', spell: { name: 'Fireball', slotLevel: 3 }, damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'fire' }] },
 }));
 const put = (agent: typeof gmAgent, id: string, body: object) => agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${id}`).send(body);
 

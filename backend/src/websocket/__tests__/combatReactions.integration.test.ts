@@ -29,6 +29,7 @@ import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { TURN_ATTACK_OPEN, TURN_CARDS_OPEN } from '../../services/combatEvents';
+import * as shared from '../shared';
 
 jest.setTimeout(40000);
 
@@ -93,6 +94,8 @@ const orcAttack = (targetTokenId: string, total: number, extra: { damage?: numbe
 });
 
 beforeAll(async () => {
+  // The DM's attacks of all these tests pass the ceiling on a quick run, and the refused one never brought its card.
+  jest.spyOn(shared, 'withinCeiling').mockReturnValue(true);
   for (const who of WHO) ids[who] = (await createTestUser({ email: `reactions-${who}-${runId}@test.mistwarden.local`, displayName: `Reactions ${who}` })).id;
   campaignId = (await prisma.campaign.create({ data: { name: `Reactions ${runId}`, ownerId: ids.gm, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
   wizardId = (await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Aldra', gameSystem: 'FIFTH_EDITION', data: toJson(wizard()) } })).id;
@@ -244,6 +247,19 @@ describe('Uncanny Dodge', () => {
     expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit', damage: { amount: 10, applied: true }, reactions: [{ name: 'Uncanny Dodge', damage: 'half' }] });
     expect((await sheetOf(rogueId)).hp.current).toBe(290);
     expect(economy('bob')).toMatchObject({ reaction: true });
+  });
+
+  it('is asked before a player\'s hit goes on by itself (Player results)', async () => {
+    await automation({ effects: 'auto', playerResults: 'apply' });
+    const { eventId } = await ask('alice', 'combat.request', {
+      kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'bob', roll: { expression: '1d1+49' }, damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'slashing' }] },
+    });
+    await until(() => offersTo('bob').length === 1, "Brannoc's card");
+    await quiet();
+    expect((await sheetOf(rogueId)).hp.current).toBe(300);
+    expect(await ask('bob', 'reaction.resolve', { id: offersTo('bob')[0].id, choice: 'use' })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    expect((await sheetOf(rogueId)).hp.current).toBe(290);
   });
 
   it('rounds odd damage down', async () => {

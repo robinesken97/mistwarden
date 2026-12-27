@@ -359,7 +359,7 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   },
   // --- Conditions on a failed save (the save on the cast is the spell row's `saveAbility`; who failed is the caster's to pick). ---
   // Paralyzed; "at the end of each of its turns, the target can make another Wisdom saving throw". Up to 1 minute, concentration.
-  // Hold Person: humanoids only; Hold Monster: not undead. More targets for a higher slot are the caster's to pick.
+  // Whom it works on: SPELL_TAKES. More targets for a higher slot are the caster's to pick.
   'hold person': {
     name: 'Hold Person', source: { kind: 'spell', name: 'Hold Person' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
     modifiers: [{ kind: 'condition', condition: 'paralyzed' }],
@@ -559,6 +559,31 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
 
 /** A spell's name as the table's keys are written: an iPad types "Hunter\u2019s Mark" with a curly apostrophe. */
 export const spellKey = (name: string): string => name.trim().toLowerCase().replace(/[\u2018\u2019\u02BC]/g, "'");
+
+/**
+ * The creature types a spell of the SRD that harms works on: `types` alone, or any but `notTypes` (transform.ts names them so).
+ * No type at all where what limits it is no type: a language (Command), an Intelligence of 4 or less (Hideous Laughter), a body made
+ * of flesh (Flesh to Stone).
+ */
+const SPELL_TAKES: Readonly<Record<string, { types: readonly string[] } | { notTypes: readonly string[] }>> = {
+  'animal friendship': { types: ['beast'] },
+  blight: { notTypes: ['construct', 'undead'] },
+  'calm emotions': { types: ['humanoid'] },
+  'charm person': { types: ['humanoid'] },
+  command: { types: [] },
+  'dominate beast': { types: ['beast'] },
+  'dominate person': { types: ['humanoid'] },
+  'flesh to stone': { types: [] },
+  'hideous laughter': { types: [] },
+  'hold monster': { notTypes: ['undead'] },
+  'hold person': { types: ['humanoid'] },
+};
+
+/** Whether a spell works on a creature of this type (null: not known), as far as SPELL_TAKES says; true for a spell it does not name. */
+export function spellTakes(name: string, type: string | null): boolean {
+  const takes = SPELL_TAKES[spellKey(name)];
+  return !takes || (type !== null && ('types' in takes ? takes.types.includes(type) : !takes.notTypes.includes(type)));
+}
 
 /** The names the table holds. */
 export const SRD_SPELL_EFFECT_NAMES: readonly string[] = Object.keys(SRD_SPELL_EFFECTS);
