@@ -6,12 +6,14 @@
 // of the lines around it.
 // ============================================
 
-import { useId } from 'react';
+import { useId, type SVGAttributes } from 'react';
 import { cn } from '@/utils/cn';
 import DieBox from './DieBox';
 
 const DRAWINGS = import.meta.glob('../../assets/dice/d*-[0-9]*.svg', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
-const drawing = (faces: number, shown: number): string | undefined => DRAWINGS[`../../assets/dice/d${faces}-${shown}.svg`];
+/** A page number over 20 (PageNumber in the printed sheet) stands on the d20 as well: the 20's drawing, its number then set as text. */
+const overTwenty = (faces: number, shown: number) => faces === 20 && shown > 20;
+const drawing = (faces: number, shown: number): string | undefined => DRAWINGS[`../../assets/dice/d${faces}-${overTwenty(faces, shown) ? 20 : shown}.svg`];
 
 /** A drawing's box, the die's lines, and the number on it (its last path). */
 export function drawingParts(raw: string) {
@@ -33,16 +35,20 @@ function Drawing({ faces, shown, side }: { faces: number; shown: number; side: s
   if (!found) return null;
   const d6 = faces === 6;
   const number = { transformBox: 'fill-box', transformOrigin: 'center', transform: `scale(${d6 ? NUMBER_SCALE / D6_SCALE : NUMBER_SCALE})` } as const;
+  // As high and wide as the drawn 20, in its middle.
+  const figure = (look: SVGAttributes<SVGElement>) => (overTwenty(faces, shown)
+    ? <text x={18} y={23.9} textAnchor="middle" fontSize={14.4} textLength={14.4} lengthAdjust="spacingAndGlyphs" className="font-sans font-bold" {...look}>{shown}</text>
+    : <path d={found.number} style={number} {...look} />);
   return (
     <svg viewBox={found.viewBox} fill="currentColor" aria-hidden="true" data-die-drawing={`d${faces}-${shown}`} className="block shrink-0 overflow-visible" style={{ width: side, height: side }}>
       <mask id={id} maskUnits="userSpaceOnUse" x="-1" y="-5" width="40" height="44">
         <rect x="-1" y="-5" width="40" height="44" fill="#fff" />
-        <path d={found.number} style={number} fill="#000" stroke="#000" strokeWidth={1.8} strokeLinejoin="round" />
+        {figure({ fill: '#000', stroke: '#000', strokeWidth: 1.8, strokeLinejoin: 'round' })}
       </mask>
       <g fillRule="evenodd" style={d6 ? { transformBox: 'view-box', transformOrigin: 'center', transform: `scale(${D6_SCALE})` } : undefined}>
         {/* The drawing is a file of this app, not anything a user sends. */}
         <g mask={`url(#${id})`} dangerouslySetInnerHTML={{ __html: found.outline }} />
-        <path d={found.number} style={number} />
+        {figure({})}
       </g>
     </svg>
   );

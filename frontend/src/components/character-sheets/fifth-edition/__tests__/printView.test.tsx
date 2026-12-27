@@ -19,6 +19,7 @@ import { PrintSheet } from '../print/PrintSheet';
 import { BlankEquipment, equipmentSection } from '../print/PrintEquipment';
 import { balanced, collectPrintSpells, columnLists, deckRows, levelCut, defaultPaper, packPages, shareRoom, wordStart } from '@/utils/printSpells';
 import { PrintPages, section } from '../print/PrintPages';
+import { PageNumber } from '../print/PrintArt';
 import { evenSymbols } from '../print/PrintSymbol';
 import { contrastRatio } from '@/utils/color';
 import printCss from '@/styles/print.css?raw';
@@ -172,6 +173,10 @@ describe('the number of a page', () => {
     const numbers = (art: boolean) => [...render(<PrintPages groups={[[<p key="a">One</p>], [<p key="b">Two</p>]]} art={art} paper="a4" />).container.querySelectorAll('.pp-folio')];
     expect(numbers(true).map((n) => n.querySelector('[data-die-drawing]')?.getAttribute('data-die-drawing'))).toEqual(['d20-1', 'd20-2']);
     expect(numbers(false).map((n) => n.textContent)).toEqual(['1', '2']);
+    // A page past the die's own numbers stands on the same die.
+    const past = render(<PageNumber page={23} art />).container;
+    expect(past.querySelector('[data-die-drawing]')).toBeInTheDocument();
+    expect(past.querySelector('svg > g text')).toHaveTextContent('23');
   });
 });
 
