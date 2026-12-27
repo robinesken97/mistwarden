@@ -457,7 +457,8 @@ describe('each layer at ratio 2', () => {
     expect(copies()).toHaveLength(0);
     // The copy has the grid on it.
     for (let i = 0; i < 2; i++) fireEvent.click(screen.getByLabelText('Zoom in'));
-    await nextFrame();
+    // Each layer has its own frame.
+    for (let i = 0; i < 4; i++) await nextFrame();
     expect(copies()).toHaveLength(4);
   });
 });

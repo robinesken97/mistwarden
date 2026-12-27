@@ -26,7 +26,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 - For a player with remembered ground the map is drawn faster: the grey copy of the ground is kept instead of being made at every drawing.
 - On a phone the map tools stay in one column while the map moves. A finger that pans no longer shows the square under it.
-- Panning and zooming the map run at the screen's own rate (120 Hz and more) and follow the finger, mouse and trackpad in every frame. The drawn map is moved as it is and drawn again when it rests or runs out. Moving the pointer over empty squares no longer draws the tokens again.
+- Panning and zooming the map are smoother and follow the finger, mouse and trackpad. The drawn map is moved as it is and drawn again when it rests or runs out. Moving the pointer over empty squares no longer draws the tokens again.
 - The Asset Library and the token picker no longer list the pictures of the creature library to a user who runs no campaign. A figure on the map still shows its picture.
 - A Prone that only the DM sees no longer shows in the feet moved or in standing up. The DM is told that no extra feet were counted.
 - A stand-in sees the save DC of an area their character's spell placed without concentration, and what it does on a creature's turn. A stand-in can no longer change the subclass or the levels of the character they play.

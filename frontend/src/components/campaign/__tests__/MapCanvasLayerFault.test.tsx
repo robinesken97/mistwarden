@@ -135,6 +135,20 @@ vi.mock('../map/layers/drawOverlays', async (original) => {
   const real = await original<typeof import('../map/layers/drawOverlays')>();
   return { ...real, drawAoEOverlay: vi.fn(real.drawAoEOverlay) };
 });
+/** The canvases the browser has emptied without a word. */
+const emptied = vi.hoisted(() => new Set<HTMLCanvasElement>());
+vi.mock('../map/canvasMark', async (original) => {
+  const real = await original<typeof import('../map/canvasMark')>();
+  return { ...real, holdsMark: (canvas: HTMLCanvasElement) => !emptied.has(canvas) };
+});
+vi.mock('../map/layers/drawLights', async (original) => {
+  const real = await original<typeof import('../map/layers/drawLights')>();
+  return { ...real, drawDynamicLighting: vi.fn(real.drawDynamicLighting) };
+});
+vi.mock('../map/exploration', async (original) => {
+  const real = await original<typeof import('../map/exploration')>();
+  return { ...real, exploredPartsFromCoverage: vi.fn(real.exploredPartsFromCoverage) };
+});
 vi.mock('../map/AreaSpellList', () => ({ default: () => null }));
 vi.mock('../map/layers/drawAreas', async (original) => {
   const real = await original<typeof import('../map/layers/drawAreas')>();
@@ -144,6 +158,8 @@ vi.mock('../map/layers/drawAreas', async (original) => {
 import MapCanvas from '../MapCanvas';
 import { drawTokens } from '../map/layers/drawTokens';
 import { drawWalls } from '../map/layers/drawWalls';
+import { drawDynamicLighting } from '../map/layers/drawLights';
+import { exploredPartsFromCoverage } from '../map/exploration';
 import { drawFog } from '../map/layers/drawFog';
 import { drawAreas } from '../map/layers/drawAreas';
 import { drawAoEOverlay } from '../map/layers/drawOverlays';
@@ -232,6 +248,9 @@ afterEach(() => {
   vi.mocked(drawTokens).mockReset();
   vi.mocked(drawWalls).mockReset();
   vi.mocked(drawFog).mockClear();
+  vi.mocked(drawDynamicLighting).mockReset();
+  vi.mocked(exploredPartsFromCoverage).mockReset();
+  emptied.clear();
 });
 
 /** The three layers, bottom to top. */
@@ -377,4 +396,59 @@ it('clips a player\'s aim by the fog and draws it after the placed areas', async
   expect(aim).toBeGreaterThan(Math.max(...vi.mocked(drawAreas).mock.invocationCallOrder));
   const calls = drawing.take(overlay);
   expect(calls.some((c) => c.method === 'clip' && c.args[0] === 'evenodd')).toBe(true);
+});
+
+/** A player's own token on a lit map with no painted fog, part of it remembered. */
+async function litMap() {
+  h.set({ userRole: 'PLAYER', currentMap: mapWith({ lightingEnabled: true, globalIllumination: false, explorationEnabled: true }) });
+  render(<MapCanvas />);
+  act(() => { useGameStore.getState().setTokens([{ ...token('tok-me', 'Me', 5, 13), controlledBy: 'me' } as Token], 'map-a'); });
+  act(() => { h.handlers.get('exploration:state')?.forEach((fn) => (fn as (d: unknown) => void)({ mapId: 'map-a', userId: 'me', cols: 160, rows: 160, whole: true, runs: [0, 24] })); });
+  pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
+  await nextFrame();
+  await nextFrame();
+}
+const moveOwn = (x: number) => act(() => { useGameStore.getState().setTokens([{ ...token('tok-me', 'Me', x, 13), controlledBy: 'me' } as Token], 'map-a'); });
+
+it.each([['the lighting', () => drawDynamicLighting], ['a step after it', () => drawWalls]] as const)('leaves a lit map without painted fog all dark to a player when %s throws, and draws it again soon', async (_what, step) => {
+  await litMap();
+  vi.mocked(step() as typeof drawWalls).mockImplementation(() => { throw new TypeError('no room'); });
+  for (const layer of layers()) drawing.take(layer);
+  moveOwn(6);
+  await nextFrame();
+  const calls = drawing.take(layers()[2]);
+  const fresh = calls.findIndex((c) => c.method === 'reset');
+  expect(fresh).toBeGreaterThan(-1);
+  expect(calls.slice(fresh).filter((c) => c.method === 'fillRect').map((c) => c.args)).toContainEqual([0, 0, 1000, 1000]);
+
+  vi.mocked(drawDynamicLighting).mockClear();
+  await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 600); }); });
+  await nextFrame();
+  expect(drawDynamicLighting).toHaveBeenCalled();
+});
+
+it('keeps the darkness it has drawn when what is seen cannot be read back', async () => {
+  await litMap();
+  vi.mocked(exploredPartsFromCoverage).mockClear();
+  vi.mocked(exploredPartsFromCoverage).mockImplementation(() => { throw new DOMException('no', 'SecurityError'); });
+  for (const layer of layers()) drawing.take(layer);
+  // A report is made every 300 ms at most.
+  await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 320); }); });
+  moveOwn(6);
+  await nextFrame();
+  expect(exploredPartsFromCoverage).toHaveBeenCalled();
+  const calls = drawing.take(layers()[2]);
+  expect(count(calls, 'drawImage')).toBeGreaterThan(0);
+  expect(count(calls, 'reset')).toBe(0);
+});
+
+it("paints the remembered ground's picture again when the page comes back and the browser has emptied it", async () => {
+  await litMap();
+  const pictureOf = () => vi.mocked(drawDynamicLighting).mock.lastCall![1].explored!.corners;
+  const before = pictureOf();
+  emptied.add(before);
+  act(() => { window.dispatchEvent(new Event('focus')); });
+  await nextFrame();
+  await nextFrame();
+  expect(pictureOf()).not.toBe(before);
 });
