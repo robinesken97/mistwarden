@@ -504,7 +504,7 @@ export function drawDynamicLighting(
     memCtx.fillRect(0, 0, sw, sh);
     applyViewport(memCtx, viewport, state.dpr);
     memCtx.globalCompositeOperation = 'destination-in';
-    for (let i = 0; i < OUT_OF_SIGHT_PASSES; i++) memCtx.drawImage(lightLayer, 0, 0, mapWidthPx, mapHeightPx);
+    memCtx.drawImage(lightLayer, 0, 0, mapWidthPx, mapHeightPx);
     memCtx.globalCompositeOperation = 'source-over';
 
     ctx.save();
@@ -783,9 +783,9 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: { w
 
 /**
  * What is in sight now is not memory: the darkness, taken this many times.
- * Dim ground is half dark, so three leave 12.5% of it, visually nothing.
+ * Dim ground is half dark, so four leave 6% of it, visually nothing.
  */
-const OUT_OF_SIGHT_PASSES = 3;
+const OUT_OF_SIGHT_PASSES = 4;
 
 /** Fill four-cornered shapes, eight numbers each. */
 function fillQuads(ctx: CanvasRenderingContext2D, walls: MemoryPicture['upToWalls']): void {
@@ -938,6 +938,12 @@ function drawComposite(given: LightingDrawState, viewport: Viewport, size: { wid
   }
   offCtx.drawImage(lightLayer, 0, 0);
   offCtx.globalCompositeOperation = 'source-over';
+  if (!state.explored) return;
+  // The memory pass masks with those same four on every frame, and each is a draw of the whole map: taken here,
+  // once by itself and what that gives once more, they cost it one.
+  lightCtx.globalCompositeOperation = 'destination-in';
+  for (let i = 1; i < OUT_OF_SIGHT_PASSES; i *= 2) lightCtx.drawImage(lightLayer, 0, 0);
+  lightCtx.globalCompositeOperation = 'source-over';
 }
 
 export interface LightIconsDrawState {

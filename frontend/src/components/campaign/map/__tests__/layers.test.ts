@@ -1398,7 +1398,7 @@ describe('drawDynamicLighting', () => {
     const draws = lighting.ops.slice(at + 1).filter((c) => c.method === 'drawImage').map((c) => [c.src, c.op]);
     expect(draws).toEqual([
       // Kept where it is dark now, and then taken out of that darkness.
-      [lightCanvas, 'destination-in'], [lightCanvas, 'destination-in'], [lightCanvas, 'destination-in'],
+      [lightCanvas, 'destination-in'], [lightCanvas, 'destination-in'], [lightCanvas, 'destination-in'], [lightCanvas, 'destination-in'],
       [lightCanvas, 'source-out'],
     ]);
   });
@@ -1488,12 +1488,16 @@ describe('drawDynamicLighting', () => {
   });
 
   it('draws remembered ground as a grey, darker copy of the terrain, masked to what is out of sight', () => {
-    const { memory, main, lightCanvas } = run({ withLight: false, withMemory: true });
+    const { memory, main, lightOnly, lightCanvas } = run({ withLight: false, withMemory: true });
     // terrain copy, desaturated, darkened, then kept only where it is dark now
     expect(memory.ops.some((c) => c.method === 'drawImage' && c.op === 'source-over')).toBe(true);
     expect(memory.ops.some((c) => c.method === 'fillRect' && c.op === 'saturation')).toBe(true);
     expect(memory.ops.some((c) => c.method === 'fillRect' && c.op === 'source-over' && c.fillStyle === 'rgba(15, 12, 25, 0.65)')).toBe(true);
-    expect(memory.ops.filter((c) => c.method === 'drawImage' && c.op === 'destination-in').map((c) => c.src)).toEqual([lightCanvas, lightCanvas, lightCanvas]);
+    expect(memory.ops.filter((c) => c.method === 'drawImage' && c.op === 'destination-in').map((c) => c.src)).toEqual([lightCanvas]);
+    // One draw does for four: the mask is taken by itself twice when it is made, after the darkness was made from it.
+    expect(lightOnly.ops.slice(-2).map((c) => [c.method, c.op, c.src])).toEqual([
+      ['drawImage', 'destination-in', lightCanvas], ['drawImage', 'destination-in', lightCanvas],
+    ]);
     expect(main.ops.filter((c) => c.method === 'drawImage')).toHaveLength(2); // memory, the darkness
   });
 
@@ -1506,7 +1510,7 @@ describe('drawDynamicLighting', () => {
     const { memory } = run({ withLight: false, withMemory: true, dpr, view: { zoom: 1.5, panOffset: { x: 10, y: -4 } } });
     const set = memory.ops.findIndex((c) => c.method === 'setTransform' && c.args[0] === transform[0]);
     expect(memory.ops[set].args).toEqual(transform);
-    expect(memory.ops.slice(set).filter((c) => c.method === 'drawImage')).toHaveLength(3);
+    expect(memory.ops.slice(set).filter((c) => c.method === 'drawImage')).toHaveLength(1);
   });
 
   // WebKit's canvas has no filter, so a blur by one left every edge hard on
@@ -1715,9 +1719,9 @@ describe('drawDynamicLighting', () => {
       const composites = [main, ...made.values()]
         .flatMap((r) => inMapPixels(r.ops))
         .filter((c) => c.method === 'drawImage' && lighting.has(c.src));
-      // light into coverage, coverage into light, the darkness three times
+      // light into coverage, coverage into light, the darkness once
       // into the memory and once onto the map
-      expect(composites).toHaveLength(6);
+      expect(composites).toHaveLength(4);
       for (const c of composites) expect(destination(c)).toEqual([5000, 3400]);
     });
 
