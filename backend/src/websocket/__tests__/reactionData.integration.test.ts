@@ -1055,6 +1055,18 @@ describe('an attack a reaction makes miss', () => {
     expect(await hpOf(aliceId)).toBe(300);
   });
 
+  it('stays a miss with a number added to it later, whatever its total, and the attacker is not told why', async () => {
+    await setSheet(aliceId, ward([reaction({ on: 'hit', do: 'miss' })]));
+    await setSheet(bobId, { ...plain(), featuresAndTraits: [{ name: 'Late Aim', description: '', die: { do: 'add', on: ['attack'], flat: 1, whose: 'own' } }] });
+    const { eventId } = await ask('bob', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'bob', targetTokenId: 'pc', roll: { expression: '1d1+29' }, damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'slashing' }] } });
+    await react('alice', eventId!);
+    expect(await ask('bob', 'dice.roll', { expression: '1d20', kind: 'attack', dieAction: { characterId: bobId, featureIndex: 0, featureName: 'Late Aim' } })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.roll?.total === 31, 'the number on the card');
+    expect(last('gm', eventId!)).toMatchObject({ targets: [{ outcome: 'miss' }] });
+    expect(await hpOf(aliceId)).toBe(300);
+    expect(last('bob', eventId!)).not.toHaveProperty('denied');
+  });
+
   it('misses on a die high enough, and hits all the same below that', async () => {
     await setSheet(aliceId, ward([reaction({ on: 'hit', do: 'miss', die: { sides: 6, min: 4 } })]));
     for (const [face, hp] of [[3, 280], [4, 280]] as const) {

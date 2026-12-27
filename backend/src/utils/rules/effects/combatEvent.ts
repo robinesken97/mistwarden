@@ -77,6 +77,7 @@ export type CombatOutcome = (typeof COMBAT_OUTCOMES)[number];
 export interface CombatRollDice {
   /** The effect's name. Absent for a viewer who may not know of it: the die itself stands in the roll they are sent. */
   name?: string;
+  /** Its dice (`1d4`, `-1d4`), or a number that is none (`10`). */
   dice: string;
   total: number;
   /** GMs only: whose the name is to know. `table`: who is sent the attacker; `sheet`: who reads its sheet whole; `dm`: the GMs. */
@@ -453,6 +454,8 @@ export interface CombatEvent {
   missed?: CombatHit;
   /** Server only: a reaction made a hit with rolled damage a miss, and that damage would have knocked the target out rather than killed it. */
   missedDown?: true;
+  /** Server only: a reaction made the hit a miss whatever the Armor Class, so no number added later lifts it. */
+  denied?: true;
   /** Server only, there exactly while the damage is not rolled yet: during `awaitsDamage`, and in the reaction window before it. */
   hit?: CombatHit;
   /** GM only: what was added to the damage after the hit. */

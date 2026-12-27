@@ -292,9 +292,17 @@ const modifierUnion = z.discriminatedUnion('kind', [
     to: z.enum(HEAL_TARGETS), feet: whole(5, 1000).optional(), atMostHalf: z.literal(true).optional(),
     notOn: z.array(z.enum(HEAL_NOT_ON)).min(1).max(HEAL_NOT_ON.length).optional(), temp: z.literal(true).optional(), action: z.enum(['action', 'bonus']),
     cost: fromReader(readFeatureCost, 'cost').optional(), cure: z.union([whole(1, 100), z.literal('spell'), z.array(z.enum(CURE_CONDITIONS)).min(1).max(CURE_CONDITIONS.length)]).optional(),
-    oncePerTarget: z.enum(ONCE_PER).optional(), atMost: whole(2, 20).optional(), hitDice: z.literal(true).optional(), kit: z.literal(true).optional(),
+    oncePerTarget: z.enum(ONCE_PER).optional(), atMost: z.union([whole(2, 20), formulaSchema]).optional(), hitDice: z.literal(true).optional(), kit: z.literal(true).optional(),
+    gives: z.object({
+      name: shortText.min(1).max(100).optional(), modifiers: z.array(z.lazy(() => modifierSchema)).min(1).max(8), duration: z.lazy(() => duration),
+      state: stateKey.optional(), single: z.literal(true).optional(),
+    }).strict().optional(),
+    free: z.literal(true).optional(), others: z.literal(true).optional(),
   }).strict()
-    .refine((m) => (m.points === undefined) !== (m.dice === undefined && m.amount === undefined) || ((Array.isArray(m.cure) || m.cure === 'spell') && m.points === undefined), { message: 'A healing is an amount, dice, or points to choose from' })
+    .refine((m) => !m.gives || [m.points, m.dice, m.amount, m.cure, m.temp, m.notOn, m.atMostHalf, m.hitDice].every((v) => v === undefined), { path: ['gives'], message: 'What gives an effect heals nothing beside it' })
+    .refine((m) => !m.free || (!m.cost && m.points !== 'pool'), { path: ['free'], message: 'A use that costs something is not free' })
+    .refine((m) => !m.others || m.to !== 'self', { path: ['others'], message: 'Its user alone is no other creature' })
+    .refine((m) => (m.points === undefined) !== (m.dice === undefined && m.amount === undefined) || ((!!m.gives || Array.isArray(m.cure) || m.cure === 'spell') && m.points === undefined), { message: 'A healing is an amount, dice, or points to choose from' })
     .refine((m) => m.points !== undefined || typeof m.cure !== 'number', { message: 'Only chosen points end a disease' })
     .refine((m) => (m.to === 'several' && m.points === undefined) === (m.atMost !== undefined), { path: ['atMost'], message: 'An amount for several creatures says for how many, and nothing else does' })
     .refine((m) => !m.hitDice || m.points === undefined, { path: ['hitDice'], message: 'Hit Dice go on top of an amount, not of chosen points' })

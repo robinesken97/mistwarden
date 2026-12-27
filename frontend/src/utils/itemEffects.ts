@@ -97,7 +97,7 @@ export const NEW_EFFECT: EffectDraft = {
   what: 'bonus', stat: 'ac', setStat: 'score.str', amount: 1, dice: '', die: '', value: 19, ifHigher: true, roll: rollKey({ kind: 'save' }), mode: 'adv', level: 'resistance', type: 'fire',
   conditions: [], sense: 'darkvision', feet: 60, when: IN_USE, does: 'damage', text: '',
 };
-export const DICE: readonly string[] = DICE_SIDES.filter((s) => s !== 20).map((s) => `d${s}`);
+export const DICE: readonly string[] = DICE_SIDES.filter((s) => s > 3 && s !== 20).map((s) => `d${s}`);
 
 /** Whether dice given to the stat are rolled: with a d20, never on a number (evaluate.ts rollDiceTerms). */
 export const takesDice = (stat: string): boolean => /^(save|check|attack|skill)\./.test(stat);

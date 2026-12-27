@@ -18,6 +18,7 @@ import type { AdminFeatureMapping, FeatureMappingInput, LibraryTablesReport, Sto
 import type { EventPrompt, EventPromptInput } from '@/types/eventPrompts';
 import type { EncounterRating, XpAwardRequest, XpAwarded, XpPreview } from '@/types/initiativeTools';
 import type { SpellImportReport, SpellInput, SpellSeedStatus, SpellSummary, SpellTemplate } from '@/types/spells';
+import type { DieDo } from '@/utils/rules/fifthEdition';
 import type { ChoiceView, ResyncResult, LearnSpells, MappingRow, OriginLibrary } from '@/utils/rules/effects';
 import type { OriginNames } from '@/utils/featureGroups';
 import type { ItemInput, ItemSummary, ItemTemplate } from '@/types/items';
@@ -1257,8 +1258,8 @@ class ApiClient {
    * Pays for a feature's dice action ('die') or for an extra d20 ('extraD20') of a 5E character, for a roll of `kind`; the server reads
    * the action off the sheet. `die` says what a dice action rolls (add and reduce roll `sides`, set20 and reroll none).
    */
-  async spendFeatureDie(id: string, use: 'die' | 'extraD20', featureIndex: number, featureName: string, kind: string): Promise<{ character: Character; die?: { do: 'add' | 'reduce' | 'set20' | 'reroll' | 'hit'; sides?: number } }> {
-    const response = await this.client.post(`/api/characters/${id}/feature-dice/spend`, { use, featureIndex, featureName, kind });
+  async spendFeatureDie(id: string, use: 'die' | 'extraD20', featureIndex: number, featureName: string, kind: string, picks?: number): Promise<{ character: Character; die?: { do: DieDo; sides?: number; flat?: number } }> {
+    const response = await this.client.post(`/api/characters/${id}/feature-dice/spend`, { use, featureIndex, featureName, kind, ...(picks && { picks }) });
     return response.data;
   }
 
