@@ -245,7 +245,7 @@
   display: none;
 }
 
-/* On a wide screen a page with a board has its tower in the free room under the board (PageFrame's .page-foot):
+/* On a tablet a page with a board has its tower in the free room under the board (PageFrame's .page-foot):
    whole, at the window's foot, and only where that room holds it. A tile's scene has its own. */
 .page-foot {
   position: relative;
@@ -281,9 +281,36 @@
   height: 0.95rem;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 768px) and (max-width: 1279px) {
   .night-scene:has(~ [data-page-frame], ~ * [data-page-frame]) :is(.scene-tower, .scene-window) {
     display: none;
+  }
+}
+
+/* From here the room at the board's left holds it: always there, in that room's middle, whatever the board's height
+   (65rem wide, PageFrame). */
+@media (min-width: 1280px) {
+  .page-foot > * {
+    visibility: hidden;
+  }
+
+  /* Whole, in front of the near ridge. */
+  .night-scene:has(~ [data-page-frame], ~ * [data-page-frame]) :is(.scene-tower, .scene-window) {
+    z-index: 1;
+  }
+
+  .night-scene:has(~ [data-page-frame], ~ * [data-page-frame]) .scene-tower {
+    bottom: 0;
+    left: calc((100% - 65rem) / 4 - 1.75rem);
+    width: 3.5rem;
+    height: 11rem;
+  }
+
+  .night-scene:has(~ [data-page-frame], ~ * [data-page-frame]) .scene-window {
+    bottom: 6.6rem;
+    left: calc((100% - 65rem) / 4 - 0.25rem);
+    width: 0.6rem;
+    height: 0.95rem;
   }
 }
 
