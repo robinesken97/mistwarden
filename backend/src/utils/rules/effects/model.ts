@@ -293,12 +293,26 @@ export type Modifier =
   /**
    * Reduced to 0 hit points and not killed outright, the holder makes this save and stands at 1 hit point on a success; `dcStep` more
    * on the DC for each such save since its last rest (Relentless Rage: 10 and 5, while raging; relentless.ts, the server rolls it).
+   * `dcDamage`: the damage taken on the DC too. `notFrom`, `notCritical`: not where a part of the damage is of these types, or by a
+   * critical hit. `spends`: a success takes a use of the feature, and without one no save is asked. `outright`: also where it would be killed outright.
    */
-  | { kind: 'zeroHpSave'; ability: AbilityKey; dc: number; dcStep?: number; when?: StateTag[] }
+  | { kind: 'zeroHpSave'; ability: AbilityKey; dc: number; dcStep?: number; dcDamage?: true; notFrom?: DamageType[]; notCritical?: true; spends?: true; outright?: true; when?: StateTag[] }
+  /** The same without a save, by itself: for a use of the feature, or for `cost` as often as that can be spent (relentless.ts enduresFall). */
+  | { kind: 'zeroHpStay'; cost?: FeatureCost; outright?: true; when?: StateTag[] }
+  /**
+   * Damage back by itself, without a reaction, to the creature whose attack hits the holder (`hit`) or that damages it (`damage`: by an attack, a save, an area or a running effect), once a
+   * blow (reflect.ts). `types`: only the damage of these types counts. `melee`: a melee attack alone; `feet`: from this near alone; `able`:
+   * not while the holder is incapacitated. `amount`: a number, or what the holder took of the blow, whole or `half`; at least `min`.
+   */
+  | { kind: 'reflect'; on: 'hit' | 'damage'; types?: DamageType[]; melee?: true; feet?: number; able?: true; amount: Formula | 'same' | 'half'; min?: number; type: DamageType; when?: StateTag[] }
   /** Difficult terrain that costs the holder no extra movement (Land's Stride: the nonmagical; `dashing`: any, on a turn it takes Dash; services/movement.ts). */
   | { kind: 'terrain'; ignores: 'nonmagical' | 'dashing' }
   /** A percentile roll the feature's use makes (chance.ts; the server rolls it, services/featureChance.ts). */
   | ({ kind: 'chance' } & FeatureChance)
+  /** A teleport the feature's use makes (teleport.ts; the server moves and takes what it costs, services/featureTeleport.ts). */
+  | ({ kind: 'teleport' } & FeatureTeleport)
+  /** A turning the feature's use is (turning.ts; the server rolls and takes what it costs, services/turnUndead.ts). */
+  | ({ kind: 'turning' } & FeatureTurning)
   /**
    * On the attacker's side, what its damage of these types does to the target's defenses (res.ts defensesAgainst): `resistance`
    * is ignored, or an `immunity` counts as a resistance. `ofPick`: besides, the types the feature's entries on the sheet name in
@@ -402,7 +416,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'offhandAnyMelee', 'knack'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'offhandAnyMelee', 'knack', 'teleport', 'turning'];
 
 /**
  * A spell modifier, by what it does:
@@ -474,6 +488,28 @@ export interface FeatureHeal {
  * it takes of the turn.
  */
 export interface FeatureChance { atMost: Formula; restDays?: number; action: 'action' | 'bonus' }
+
+/**
+ * A turning by a feature: the creatures of `types` within 30 feet that see or hear its user (`hear`: hear) make a Wisdom saving
+ * throw against the spell save DC as a `class`, or are turned for 1 minute or until they take damage. `one`: only a creature its user
+ * chooses. `keepsReactions`: a turned one still has its reactions. `cost` is taken by the server.
+ */
+export interface FeatureTurning { types: string[]; class: string; cost: FeatureCost; one?: true; hear?: true; keepsReactions?: true }
+
+/**
+ * A teleport by a feature's use: at most `feet`, on `action` (none where absent), for `cost`, else one of the feature's own uses
+ * where it counts them. `who`: the user where absent; `swap`: the user, changing places with a willing Small or Medium creature
+ * at the destination; `other`: a willing creature within 5 feet in place of the user. `surge`: only with Action Surge, once for
+ * each. `after`: what the user has until the start of its next turn, from character level `level`.
+ */
+export interface FeatureTeleport {
+  feet: number;
+  action?: 'action' | 'bonus' | 'reaction';
+  cost?: FeatureCost;
+  who?: 'swap' | 'other';
+  surge?: true;
+  after?: { modifiers: Modifier[]; level?: number };
+}
 
 /** The shapes a feature's save reaches over; `one`: a single creature within `feet`. */
 export const SAVE_ATTACK_SHAPES = ['cone', 'line', 'sphere', 'one'] as const;

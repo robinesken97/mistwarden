@@ -414,6 +414,49 @@ describe('dice on entering', () => {
   });
 });
 
+describe('damage dealt back for a zone\'s', () => {
+  const WARD = { name: 'Bitter Ward', source: { kind: 'feature', name: 'Bitter Ward' }, modifiers: [{ kind: 'reflect', on: 'damage', types: ['psychic'], amount: 'same', type: 'psychic' }] };
+  const at = centre(10, 10);
+  const zone = async (concentrationOf: string | null) => {
+    expect(await place(gm, { effect: 'damage', label: 'Mind Fog', damage: '1d4+5', damageType: 'psychic', anchorX: at.x, anchorY: at.y })).toMatchObject({ ok: true });
+    await prisma.mapArea.updateMany({ where: { mapId }, data: { concentrationOf } });
+  };
+  const brannHp = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: paladinChar } })).data as { hp: { current: number } }).hp.current;
+  const sheetWith = (features: object[]) => prisma.character.update({ where: { id: paladinChar }, data: { data: toJson({ characterName: 'Brann', level: 6, hp: { current: 50, maximum: 50, temporary: 0 }, stats: { charisma: { score: 16 } }, featuresAndTraits: features }) } });
+  const enter = async (tokenId: string) => {
+    const told = waitForEvent(gm, 'area.damage', DAMAGE_WAIT_MS);
+    // The d4 shows a 1: 6 damage.
+    const random = jest.spyOn(Math, 'random').mockReturnValue(0.1);
+    await move(tokenId, 10, 10);
+    await told;
+    await sleep(QUIET_MS);
+    random.mockRestore();
+  };
+  beforeEach(async () => { await setMode('auto'); await sheetWith([{ name: 'Bitter Ward', effects: [WARD] }]); });
+  afterAll(() => sheetWith([]));
+
+  it('comes once to the creature that keeps the zone up, and is not dealt back again', async () => {
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: goblin, effect: toJson(WARD) } });
+    await zone(goblin);
+    await enter(paladin);
+    expect([await brannHp(), await goblinHp()]).toEqual([44, 54]);
+  });
+
+  it('comes to the character that keeps it up, from a creature without a sheet', async () => {
+    await sheetWith([]);
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: goblin, effect: toJson(WARD) } });
+    await zone(paladinChar);
+    await enter(goblin);
+    expect([await brannHp(), await goblinHp()]).toEqual([44, 54]);
+  });
+
+  it.each([['a zone nobody keeps up', () => null], ['one of its own', () => paladinChar]])('is nothing for %s', async (_what, by) => {
+    await zone(by());
+    await enter(paladin);
+    expect([await brannHp(), await goblinHp()]).toEqual([44, 60]);
+  });
+});
+
 describe('an instant spell\'s area (Fireball, 8d6)', () => {
   // What the map's Spell area card sends for it: no clock (Instantaneous has no rounds), effect, dice, save and type of the
   // spell. Its damage was dealt by the cast, so the template keeps none of them (utils/spells.ts spellAoE).

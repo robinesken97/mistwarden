@@ -66,7 +66,7 @@ import {
 import { LASTING_DICE, LASTING_ENDS, LASTING_SPELLS } from '../utils/rules/effects/lasting';
 import { BONUS_ACTION_MOVES, BONUS_ATTACKS, BONUS_EVENTS, WEAPON_PROPERTIES } from '../utils/rules/effects/bonusAttacks';
 import { FORMULA_DEPTH_MAX } from '../utils/rules/effects/formula';
-import { PASSIVE_SKILLS } from '../utils/rules/fifthEdition';
+import { CREATURE_TYPES, PASSIVE_SKILLS } from '../utils/rules/fifthEdition';
 import { LIST_SPELLS_MAX } from '../utils/featureEntries';
 import { FEATURE_BLOCK_KEYS, FEATURE_KINDS } from '../utils/rules/effects/srdFeatures';
 import { byHandFields } from './typedRoll';
@@ -375,10 +375,33 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('bonusAttack'), hook: bonusAttackHook, when: sheetOrStateWhen }).strict(),
   z.object({ kind: z.literal('bonusAction'), does: z.array(z.enum(BONUS_ACTION_MOVES)).min(1).max(BONUS_ACTION_MOVES.length) }).strict(),
   // A save that keeps its holder at 1 hit point instead of 0 (Relentless Rage): effects/relentless.ts.
-  z.object({ kind: z.literal('zeroHpSave'), ability: abilityKey, dc: whole(1, 30), dcStep: whole(1, 10).optional(), when: stateWhen }).strict(),
+  z.object({
+    kind: z.literal('zeroHpSave'), ability: abilityKey, dc: whole(1, 30), dcStep: whole(1, 10).optional(), dcDamage: z.literal(true).optional(),
+    notFrom: z.array(damageType).min(1).max(DAMAGE_TYPES.length).optional(), notCritical: z.literal(true).optional(), spends: z.literal(true).optional(), outright: z.literal(true).optional(), when: stateWhen,
+  }).strict(),
+  z.object({ kind: z.literal('zeroHpStay'), cost: fromReader(readFeatureCost, 'cost').optional(), outright: z.literal(true).optional(), when: stateWhen }).strict(),
+  // Damage back to who hit or damaged its holder: effects/reflect.ts.
+  z.object({
+    kind: z.literal('reflect'), on: z.enum(['hit', 'damage']), types: z.array(damageType).min(1).max(DAMAGE_TYPES.length).optional(), melee: z.literal(true).optional(), feet: whole(5, 1000).optional(),
+    able: z.literal(true).optional(), amount: z.union([z.enum(['same', 'half']), formulaSchema]), min: whole(1, 100).optional(), type: damageType, when: stateWhen,
+  }).strict(),
   // Difficult terrain that costs nothing more (Land's Stride): services/movement.ts. A percentile roll (Divine Intervention): effects/chance.ts.
   z.object({ kind: z.literal('terrain'), ignores: z.enum(['nonmagical', 'dashing']) }).strict(),
   z.object({ kind: z.literal('chance'), atMost: formulaSchema, restDays: whole(1, 30).optional(), action: z.enum(['action', 'bonus']) }).strict(),
+  // A teleport by a feature's use (services/featureTeleport.ts). What it leaves on the user is a resistance or a roll's mode.
+  z.object({
+    kind: z.literal('teleport'), feet: whole(1, 1000), action: z.enum(['action', 'bonus', 'reaction']).optional(), cost: fromReader(readFeatureCost, 'cost').optional(),
+    who: z.enum(['swap', 'other']).optional(), surge: z.literal(true).optional(),
+    after: z.object({
+      modifiers: z.array(z.lazy(() => modifierSchema).refine((m) => ['resist', 'roll'].includes((m as { kind: string }).kind), { message: 'A resistance or a roll' })).min(1).max(4),
+      level: whole(1, 20).optional(),
+    }).strict().optional(),
+  }).strict(),
+  z.object({
+    kind: z.literal('turning'), types: z.array(z.string().refine((t) => CREATURE_TYPES.includes(t), { message: 'A creature type' })).min(1).max(CREATURE_TYPES.length),
+    class: z.string().min(1).max(40), cost: fromReader(readFeatureCost, 'cost'),
+    one: z.literal(true).optional(), hear: z.literal(true).optional(), keepsReactions: z.literal(true).optional(),
+  }).strict(),
   // On the attacker's side: the target's resistance ignored, or its immunity counted as a resistance (effects/res.ts defensesAgainst).
   z.object({ kind: z.literal('concentrationHinder') }).strict(),
   z.object({ kind: z.literal('shieldSave') }).strict(),
@@ -411,7 +434,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
 ]);
 
 /** The kinds of modifier whose `when` can name a state: every reader of theirs reads collected modifiers (rules/effects/evaluate.ts collectModifiers). */
-const WAITS_FOR_STATE: readonly unknown[] = ['bonus', 'set', 'roll', 'minRoll', 'minusDice', 'acFloor', 'speedScale', 'resist', 'conditionImmunity', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'defensePierce', 'weaponHitReduce', 'weaponDiceTwice', 'bonusAttack', 'rider', 'attack', 'sense', 'spellMod', 'tempHp', 'aura', 'zeroHpSave', 'ward'] satisfies Array<Modifier['kind']>;
+const WAITS_FOR_STATE: readonly unknown[] = ['bonus', 'set', 'roll', 'minRoll', 'minusDice', 'acFloor', 'speedScale', 'resist', 'conditionImmunity', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'defensePierce', 'weaponHitReduce', 'weaponDiceTwice', 'bonusAttack', 'rider', 'attack', 'sense', 'spellMod', 'tempHp', 'aura', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward'] satisfies Array<Modifier['kind']>;
 
 /** A kind that cannot wait for a state is refused where it is told to: some kinds drop a field they do not know, and the modifier would then always hold. */
 export const modifierSchema = z.preprocess((raw, ctx) => {

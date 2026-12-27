@@ -1573,6 +1573,41 @@ describe('a spell\'s creatures placed hidden', () => {
   });
 });
 
+/** A hidden creature's teleport by a feature of its sheet, and the effect it puts on itself: the GM's alone. */
+describe('a hidden creature\'s teleport by a feature', () => {
+  const FEATURE = `Blink-Probe ${runId}`;
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  let before: Prisma.JsonValue;
+
+  beforeAll(async () => {
+    // A sheet whose one token is hidden: an effect on a sheet shows on every token of it.
+    before = (await prisma.character.findUniqueOrThrow({ where: { id: hiddenSheetId } })).data;
+    const feature = { name: FEATURE, description: '', effects: [{ name: FEATURE, source: { kind: 'feature', name: FEATURE }, modifiers: [{ kind: 'teleport', feet: 30, action: 'bonus', after: { modifiers: [{ kind: 'resist', damage: ['fire'], level: 'resistance' }] } }] }] };
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson({ ...(before as object), featuresAndTraits: [feature] }) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect(await ask('gm', 'token.teleport', { tokenId: HIDDEN_TOKEN, mapId, spell: FEATURE, feature: 0, to: { x: 6, y: 3 } })).toMatchObject({ ok: true, moved: true });
+    await backgroundWork.finished();
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: hiddenSheetId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson(before) } });
+  });
+
+  it('is told to the GM with its effect, so their absence below is meaningful', () => {
+    expect(JSON.stringify(live.gm)).toContain(FEATURE);
+  });
+
+  it.each(MEMBERS)('%s is sent nothing of it', (who) => {
+    const text = JSON.stringify(live[who]);
+    for (const secret of [HIDDEN_NAME, HIDDEN_TOKEN, hiddenSheetId, FEATURE]) expect({ secret, found: text.includes(secret) }).toEqual({ secret, found: false });
+  });
+});
+
 /**
  * A character in a form (services/transform.ts viewForm): its page (the printed stat block, its attacks, its Armor Class)
  * goes to whoever reads the sheet whole, as the sheet does: a PC's to every member, an NPC's to the GM alone. A spell's
@@ -9141,19 +9176,22 @@ describe('an attack out of hiding, a silence kept from the players, and an area 
 /**
  * SRD 5.1's Fey Ancestry and Relentless Endurance: a Sleep that does not take, put on by hand and cast in an event, on an
  * orc Alice controls and on the Warden's NPC sheet; a Small orc's swing with a heavy weapon; and a hit that leaves the
- * Warden 1 hit point.
+ * Warden 1 hit point, then another that a feature's own effects stop, after a save of theirs that fails.
  */
 describe('a creature magic cannot put to sleep, a Small one with a heavy weapon, and one that endures a blow', () => {
-  const RULE_FORMS: Forms = { sleep: /magical sleep|immune/i, fey: /fey ancestry/i, heavy: /heavy weapon|small/i, relentless: /relentless|instead of 0/i };
+  const RULE_FORMS: Forms = { sleep: /magical sleep|immune/i, fey: /fey ancestry/i, heavy: /heavy weapon|small/i, relentless: /relentless|instead of 0/i, own: /barrow will|grave ward|thorn husk/i };
   const acted = {} as Record<Who, Array<[string, unknown]>>;
-  const made6 = { sleep: '', swing: '', blow: '' };
+  const made6 = { sleep: '', swing: '', blow: '', again: '' };
+  const keeps = (name: string, modifier: object) => ({ name, uses: { max: 1, used: 0, recharge: 'long' }, effects: [{ name, source: { kind: 'feature', name }, modifiers: [modifier] }] });
   let from = new Date();
   let npcBefore: object;
 
   beforeAll(async () => {
     npcBefore = (await prisma.character.findUniqueOrThrow({ where: { id: npcId } })).data as object;
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
-    await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...npcBefore, race: 'Elf', hp: { maximum: 40, current: 10, temporary: 0 }, featuresAndTraits: ['Fey Ancestry', { name: 'Relentless Endurance', uses: { max: 1, used: 0, recharge: 'long' } }] }) } });
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...npcBefore, race: 'Elf', hp: { maximum: 40, current: 10, temporary: 0 }, featuresAndTraits: ['Fey Ancestry', { name: 'Relentless Endurance', uses: { max: 1, used: 0, recharge: 'long' } },
+      keeps('Barrow Will', { kind: 'zeroHpSave', ability: 'cha', dc: 30, dcDamage: true, spends: true }), keeps('Grave Ward', { kind: 'zeroHpStay' }),
+      keeps('Thorn Husk', { kind: 'reflect', on: 'hit', amount: 3, type: 'necrotic' })] }) } });
     const orc = { controlledBy: ids.alice, statBlock: { ...block, creatureType: 'Small humanoid', traits: [{ name: 'Fey Ancestry', description: PROSE }] } };
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, ...orc } : t))), lightingEnabled: false, wallSegments: toJson([]) } });
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest' } } });
@@ -9166,7 +9204,9 @@ describe('a creature magic cannot put to sleep, a Small one with a heavy weapon,
     made6.swing = await event({ kind: 'attack', actorTokenId: 'orc', targetTokenId: 'bob', roll: { expression: '1d20-30' }, weapon: { name: 'Greataxe' } });
     made6.blow = await event({ kind: 'attack', actorTokenId: 'orc', targetTokenId: 'warden', roll: { expression: '1d1+200' }, damage: { expression: '1d1+19' } });
     await until(() => last('gm', made6.blow)?.stage === 'applied', 'the applied blow');
-    await until(() => of('gm', 'effect.hook').length >= 4, 'the notices');
+    made6.again = await event({ kind: 'attack', actorTokenId: 'orc', targetTokenId: 'warden', roll: { expression: '1d1+200' }, damage: { expression: '1d1+19' } });
+    await until(() => last('gm', made6.again)?.stage === 'applied', 'the second blow');
+    await until(() => of('gm', 'effect.hook').length >= 7, 'the notices');
     await barrier();
     for (const who of WHO) acted[who] = [...heard[who]];
   });
@@ -9180,10 +9220,13 @@ describe('a creature magic cannot put to sleep, a Small one with a heavy weapon,
       'Sleep: Immune to magical sleep (Fey Ancestry): the condition was not set',
       'Sleep: Orc: Immune to magical sleep (Fey Ancestry): the condition was not set',
       'Relentless Endurance: 1 hit point instead of 0, used until a long rest',
+      'Grave Ward: 1 hit point instead of 0, used until a long rest',
+      'Thorn Husk: the attacker takes 3 necrotic damage',
     ]));
     expect(last('gm', made6.sleep)!.targets[0].consequences).toBeUndefined();
     expect(last('gm', made6.swing)).toMatchObject({ roll: { mode: 'disadvantage' }, targets: [{ byTraits: ['Heavy weapon for a Small creature'] }] });
     expect(last('gm', made6.blow)!.targets[0].byTraits).toEqual(['Relentless Endurance']);
+    expect(last('gm', made6.again)!.targets[0].byTraits).toEqual(['Grave Ward']);
     expect(found(JSON.stringify(acted.gm), RULE_FORMS)).toEqual(Object.keys(RULE_FORMS));
   });
 

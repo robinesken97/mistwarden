@@ -226,12 +226,31 @@ export function modifierTitle(m: Modifier): string | null {
     case 'resist': return m.ofAncestry ? null : `${LEVEL[m.level]} to ${m.damage.length === DAMAGE_TYPES.length ? 'all damage' : m.damage.join(', ')}`;
     case 'conditionImmunity': return `Cannot be ${m.conditions.join(', ')}`;
     case 'sense': return `${capital(m.sense)} ${m.feet} ft`;
+    case 'zeroHpSave': return `${SHORT(m.ability)} save, DC ${m.dc}${m.dcDamage ? ' plus the damage' : ''}, to stay at 1 hit point`;
+    case 'reflect': return m.amount === 'half' ? `Half the damage taken goes back as ${m.type}` : m.amount === 'same' ? `The damage taken goes back as ${m.type}` : whole(m.amount) ? `${m.amount} ${m.type} damage back` : null;
+    case 'zeroHpStay': return 'Stay at 1 hit point instead of 0';
+    case 'turning': return `Turns ${m.one ? 'one of ' : ''}${m.types.join(', ')}`;
+    case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;
   }
 }
 
 /** When it counts: the row's second line. */
 export function modifierLine(m: Modifier): string {
+  if (m.kind === 'turning') {
+    return [
+      m.one ? 'One chosen creature within 30 ft' : 'Each within 30 ft', m.hear && 'that hears you', `Wisdom save against your ${m.class} DC`,
+      `uses ${m.cost.from}`, m.keepsReactions && 'keeps its reactions',
+    ].filter(Boolean).join(', ');
+  }
+  if (m.kind === 'teleport') {
+    const after = m.after?.modifiers.map(modifierTitle).filter(Boolean).join(', ');
+    return [
+      m.surge ? 'With Action Surge' : m.action ? { action: 'Action', bonus: 'Bonus action', reaction: 'Reaction' }[m.action] : 'No action',
+      m.cost && `uses ${m.cost.from}`,
+      after && `then ${low(after)} until your next turn${m.after?.level ? `, from level ${m.after.level}` : ''}`,
+    ].filter(Boolean).join(', ');
+  }
   const tags = JSON.parse(whenOf(m as { when?: When })) as string[];
   return [
     'While in use', ...tags.map((t) => low(tagWords(t))),
@@ -240,6 +259,13 @@ export function modifierLine(m: Modifier): string {
     m.kind === 'resist' && m.nonmagical && (m.damage.length === 1 ? `nonmagical ${m.damage[0]} only` : 'nonmagical only'),
     m.kind === 'resist' && m.attacks && 'from attacks',
     m.kind === 'resist' && m.except && `not ${m.except}`,
+    m.kind === 'reflect' && (m.on === 'damage' ? `when ${m.types ? `${m.types.join(', ')} ` : ''}damage is taken` : `when ${m.melee ? 'a melee attack' : 'an attack'} hits`),
+    m.kind === 'reflect' && m.feet !== undefined && `from within ${m.feet} ft`,
+    m.kind === 'reflect' && m.able && 'not while incapacitated',
+    m.kind === 'zeroHpSave' && m.dcStep && `DC ${m.dcStep} more each time`,
+    m.kind === 'zeroHpSave' && m.notFrom && `not from ${m.notFrom.join(', ')} damage`,
+    m.kind === 'zeroHpSave' && m.notCritical && 'not from a critical hit',
+    m.kind === 'zeroHpStay' && m.cost && `for ${typeof m.cost.amount === 'object' ? '' : `${m.cost.amount ?? 1} `}${[m.cost.from].flat()[0]}`,
   ].filter(Boolean).join(', ');
 }
 

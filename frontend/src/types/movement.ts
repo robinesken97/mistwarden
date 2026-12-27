@@ -26,6 +26,9 @@ export interface TeleportRequest {
   to: GridCell;
   /** The spell's name, e.g. "Misty Step". */
   spell: string;
+  /** With `spell` naming a feature of the token's sheet: which of its teleports. `takeAlong` names the creature one that moves another takes. */
+  feature?: number;
+  requestId?: string;
   /** The range in feet, for a spell the server does not know. */
   rangeFt?: number;
   /** Willing creatures within 5 feet, as many as the spell allows; they keep their place beside the token. */
@@ -50,7 +53,7 @@ export interface TeleportCheck {
 }
 
 export type TeleportAck =
-  | { ok: true; check: TeleportCheck; moved: boolean }
+  | { ok: true; check: TeleportCheck; moved: boolean; warning?: string; repeated?: true }
   | { ok: false; error: string; reason?: 'range' | 'lineOfSight'; check?: TeleportCheck };
 
 /** `token.push` (backend services/forcedMove.ts): push a token away from, or pull it toward, a creature or a point. */

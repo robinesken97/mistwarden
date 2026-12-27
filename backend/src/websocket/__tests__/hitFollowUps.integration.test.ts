@@ -573,10 +573,16 @@ describe('what lasts beyond the fight goes on the character\'s sheet', () => {
     await armed(VAMPIRE);
     const untyped = await eventAt(await drain('Bite', [{ expression: '6', type: null }]), 'applied');
     expect(followUps(untyped).flatMap((f) => f.notes ?? [])).toEqual(expect.arrayContaining([expect.stringMatching(/^The necrotic damage it took is not known/)]));
-    await sheet({ hp: { maximum: 60, current: 60, temporary: 0, form: { name: 'Wolf', current: 11, maximum: 11, creature: { statBlock: { ac: 10 } } } } });
-    const formed = await eventAt(await drain('Bite', necrotic(3)), 'applied');
-    expect(followUps(formed).flatMap((f) => f.notes ?? [])).toEqual(expect.arrayContaining(['It is in another form: apply this by hand.']));
-    expect(await lasting()).toEqual([]);
+    // Somebody else's creature in the library: a form that names none takes nothing from it.
+    const other = await prisma.creatureTemplate.create({ data: { name: `Other ${runId}`, createdById: ids.gm, statBlock: { ac: 99 } } });
+    try {
+      await sheet({ hp: { maximum: 60, current: 60, temporary: 0, form: { name: 'Wolf', current: 11, maximum: 11, creature: { statBlock: { ac: 10 } } } } });
+      const formed = await eventAt(await drain('Bite', necrotic(3)), 'applied');
+      expect(followUps(formed).flatMap((f) => f.notes ?? [])).toEqual(expect.arrayContaining(['It is in another form: apply this by hand.']));
+      expect(await lasting()).toEqual([]);
+    } finally {
+      await prisma.creatureTemplate.delete({ where: { id: other.id } });
+    }
   });
 
   it('names no source the players are not sent: an unseen attacker', async () => {

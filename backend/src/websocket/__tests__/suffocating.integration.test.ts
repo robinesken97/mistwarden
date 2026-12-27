@@ -111,6 +111,21 @@ describe('a creature the DM marks as out of breath', () => {
     expect(await said('alice')).toEqual([expect.stringContaining('its last round'), expect.stringContaining('at 0 hit points and dying')]);
   });
 
+  it('asks no save against damage, for it is none: neither a feature\'s nor Undead Fortitude', async () => {
+    const effects = [{ name: 'Barrow Will', source: { kind: 'feature', name: 'Barrow Will' }, modifiers: [{ kind: 'zeroHpSave', ability: 'cha', dc: -500, dcDamage: true }] }];
+    await prisma.character.update({ where: { id: heroId }, data: { data: toJson({ ...hero(), featuresAndTraits: [{ name: 'Barrow Will', effects }] }) } });
+    await place({ guard: { statBlock: { ...block(10), savingThrows: { con: 500 }, traits: [{ name: 'Undead Fortitude', description: '' }] } } });
+    await prisma.diceRoll.deleteMany({ where: { campaignId } });
+    for (const tokenId of ['hero', 'guard']) {
+      expect(await ask('breath.out', { tokenId })).toMatchObject({ ok: true });
+      await turnOf(tokenId);
+      await turnOf(tokenId);
+    }
+    expect((await heroNow()).hp.current).toBe(0);
+    expect((await guardHp())?.current).toBe(0);
+    expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(0);
+  });
+
   it('leaves one with Relentless Endurance at 1 hit point, once', async () => {
     await prisma.character.update({ where: { id: heroId }, data: { data: toJson({ ...hero(), race: 'Half-Orc', featuresAndTraits: [{ name: 'Relentless Endurance', uses: { max: 1, used: 0, recharge: 'long' } }] }) } });
     expect(await ask('breath.out', { tokenId: 'hero' })).toMatchObject({ ok: true, rounds: 1 });

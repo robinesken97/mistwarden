@@ -892,7 +892,7 @@ async function effectsOn(campaignId: string, characterId: string, gm: boolean): 
 async function pictureFor(member: FormMember, sheet: unknown): Promise<string | null> {
   const form = formOf(sheet);
   if (!form) return null;
-  const row = await prisma.creatureTemplate.findFirst({ where: { id: form.creatureId }, select: { imageUrl: true } });
+  const row = await prisma.creatureTemplate.findFirst({ where: { id: form.creatureId ?? '' }, select: { imageUrl: true } });
   return listedPicture(member, row?.imageUrl ?? null);
 }
 
@@ -948,7 +948,8 @@ export function formSheetModifiers(sheet: unknown, mind: StoredForm['mind'], app
 export async function formCreatureOf(sheet: unknown, db: Prisma.TransactionClient = prisma): Promise<(FormCreature & { mind: StoredForm['mind'] }) | null> {
   const form = formOf(sheet);
   if (!form) return null;
-  const creature = await db.creatureTemplate.findFirst({ where: { id: form.creatureId }, select: { name: true, challengeRating: true, creatureType: true, statBlock: true } });
+  // Prisma drops an `undefined` filter: a form that names no creature would get any row of the library.
+  const creature = await db.creatureTemplate.findFirst({ where: { id: form.creatureId ?? '' }, select: { name: true, challengeRating: true, creatureType: true, statBlock: true } });
   if (creature) return { ...creature, mind: form.mind };
   // Read through the pick-list again: a copy from an older version or a backup holds no more than a new one.
   const kept = formCreatureCopy(form.creature);

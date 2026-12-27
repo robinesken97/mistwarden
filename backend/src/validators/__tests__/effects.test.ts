@@ -51,6 +51,26 @@ describe('effect schemas', () => {
   });
 
   it.each([
+    ['a save on the damage taken', { kind: 'zeroHpSave', ability: 'cha', dc: 5, dcDamage: true, notFrom: ['radiant'], notCritical: true, spends: true, outright: true }],
+    ['a use of its own', { kind: 'zeroHpStay', when: ['state:vigil'] }],
+    ['a cost', { kind: 'zeroHpStay', cost: { from: 'Ki', amount: 1 }, outright: true }],
+  ])('takes what keeps a creature at 1 hit point: %s', (_name, modifier) => {
+    expect(modifierSchema.parse(modifier)).toEqual(modifier);
+  });
+
+  it.each([
+    ['of a number', { kind: 'reflect', on: 'hit', melee: true, feet: 5, able: true, amount: 3, type: 'piercing', when: ['state:rage'] }],
+    ['of an ability modifier', { kind: 'reflect', on: 'hit', amount: { ability: 'cha' }, min: 1, type: 'psychic' }],
+    ['of what was taken', { kind: 'reflect', on: 'damage', types: ['psychic'], amount: 'same', type: 'psychic' }],
+  ])('takes damage back %s', (_name, modifier) => {
+    expect(modifierSchema.parse(modifier)).toEqual(modifier);
+  });
+
+  it.each([
+    ['damage back without a type', { kind: 'reflect', on: 'hit', amount: 3 }],
+    ['damage back of a share it does not know', { kind: 'reflect', on: 'hit', amount: 'double', type: 'fire' }],
+    ['a cost of nothing', { kind: 'zeroHpStay', cost: {} }],
+    ['a save not from no type', { kind: 'zeroHpSave', ability: 'cha', dc: 5, notFrom: [] }],
     ['a stat no effect can change', { kind: 'bonus', target: 'luck', amount: 1 }],
     ['a bonus of nothing', { kind: 'bonus', target: 'ac' }],
     ['an unknown condition tag', { kind: 'set', target: 'ac', value: 13, when: ['indoors'] }],

@@ -706,8 +706,8 @@ class SocketClient {
     return this.askFor<FeatureChanceAck>('feature.chance', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
-  /** Turn Undead, or a paladin's Turn the Unholy (`feature`). Answered the same whatever stands there; `repeated`: a double press, nothing was done. */
-  turnUndead(data: { mapId: string; tokenId: string; feature?: 'Turn Undead' | 'Turn the Unholy' }): Promise<{ ok: true; repeated?: true; warning?: string } | { ok: false; error: string }> {
+  /** Turn Undead, a paladin's Turn the Unholy or a feature's own turning (`feature`; `target` for one that turns one creature). Answered the same whatever stands there; `repeated`: a double press, nothing was done. */
+  turnUndead(data: { mapId: string; tokenId: string; feature?: string; target?: string }): Promise<{ ok: true; repeated?: true; warning?: string } | { ok: false; error: string }> {
     return this.askFor<{ ok: true; repeated?: true; warning?: string }>('undead.turn', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
