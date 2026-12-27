@@ -152,7 +152,7 @@ describe('added to one\'s own attack', () => {
     await attack('1d1+30');
     expect(await use('Sure Strike')).toMatchObject({ ok: false, error: 'That attack did not miss' });
     await attack('1d20+5', { faces: [1] });
-    expect(await use('Sure Strike')).toMatchObject({ ok: false, error: 'A natural 1 misses whatever is added' });
+    expect(await use('Sure Strike')).toMatchObject({ ok: false, error: 'A Natural 1 misses whatever is added' });
     const turn = (turnId: string, currentTokenId: string) => setState(campaignId, { active: true, round: 1, currentTokenId, turnId, combatants: ['hero', 'orc'].map((tokenId) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc' as const, disposition: null, characterId: tokenId === 'hero' ? heroId : null })) } as never);
     turn('t1', 'hero');
     await attack('1d1+5');

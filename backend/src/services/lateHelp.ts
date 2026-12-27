@@ -106,7 +106,7 @@ export async function helpAttack<T extends Rolled>(io: Server, member: CombatMem
     // A hit goes on as its attacker's, whoever helped: their dice, and applied as theirs is.
     const attacker: CombatMember = help.other ? { campaignId, userId: event.missed?.by ?? member.userId, role: event.byPlayer ? 'PLAYER' : 'GM' } : member;
     if (help.do === 'add') {
-      if (sent.roll?.face === 1) return refuse('A natural 1 misses whatever is added');
+      if (sent.roll?.face === 1) return refuse('A Natural 1 misses whatever is added');
       const spent = await spend();
       // A secret number adds nothing to a public card, whose total would show it.
       if (spent.ok && (!spent.roll.secret || event.secret)) await countOnAttack(io, attacker, event, { name: help.name, dice: help.dice, total: spent.roll.result, from: help.other ? 'dm' : 'sheet' });
