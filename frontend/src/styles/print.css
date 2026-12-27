@@ -16,6 +16,13 @@
   margin: 10mm;
 }
 
+/* Read by printSpells typeLift: the smallest type Safari draws. */
+.pp-type-probe {
+  position: absolute;
+  visibility: hidden;
+  font-size: 9px;
+}
+
 @media print {
   /* The screen's frame is as tall as the window: on paper the pages run on. */
   div:has(> [data-print-page]) {
@@ -84,7 +91,7 @@
 
 /*
  * On screen the paper is laid out at its real size, so it breaks as printed, and is then drawn smaller to the room it has.
- * Never `zoom`: under it a small text runs wider and its lines break elsewhere. Out of the flow, as a scaled box keeps its old height there.
+ * Never `zoom` for that: under it a small text runs wider and its lines break elsewhere. Out of the flow, as a scaled box keeps its old height there.
  */
 @media screen {
   .print-root {
