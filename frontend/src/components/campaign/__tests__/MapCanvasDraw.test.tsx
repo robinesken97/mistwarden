@@ -1128,7 +1128,7 @@ describe('the frames of a stroke on its way', () => {
 describe('the laser pointer', () => {
   it('sends its points to the table, and its end on the lift, and stores nothing', () => {
     render(<MapCanvas />);
-    draw('Laser pointer');
+    fireEvent.click(screen.getByRole('button', { name: 'Laser pointer' }));
 
     stroke(px(100, 100), px(200, 150), px(300, 150));
 
@@ -1146,8 +1146,8 @@ describe('the laser pointer', () => {
     render(<MapCanvas />);
     draw('Pen');
     choose('Who sees it', 'Only me');
-    draw('Laser pointer');
-    expect(screen.queryByRole('radiogroup', { name: 'Who sees it' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Laser pointer' }));
+    expect(screen.queryByRole('region', { name: 'Drawing tools' })).not.toBeInTheDocument();
 
     stroke(px(100, 100), px(200, 150));
 
@@ -1175,7 +1175,7 @@ describe('the laser cell on the rail', () => {
     expect(laser()).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('opens Draw from the laser with the tool before it, and shows the laser on both when chosen there', () => {
+  it('opens Draw from the laser with the tool before it, and offers no laser in the card', () => {
     render(<MapCanvas />);
     draw('Line');
     fireEvent.click(drawButton()!);
@@ -1183,9 +1183,8 @@ describe('the laser cell on the rail', () => {
     fireEvent.click(drawButton()!);
     expect(within(card()!).getByRole('radio', { name: 'Line' })).toBeChecked();
 
-    draw('Laser pointer');
-    expect(laser()).toHaveAttribute('aria-pressed', 'true');
-    expect(drawButton()).toHaveAttribute('aria-pressed', 'true');
+    expect(laser()).toHaveAttribute('aria-pressed', 'false');
+    expect(within(card()!).queryByRole('radio', { name: 'Laser pointer' })).not.toBeInTheDocument();
   });
 
   // A card body pushed sideways under a finger (a swatch's touch area stuck out) is clipped.

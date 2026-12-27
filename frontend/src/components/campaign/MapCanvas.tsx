@@ -831,9 +831,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   }, []);
   // The draw tool, null while Draw is put away, and how the next drawing looks.
   const [drawKind, setDrawKind] = useState<DrawToolKind | null>(null);
-  // The laser switched on from its own rail cell stands without Draw's card.
-  const [laserFromRail, setLaserFromRail] = useState(false);
-  const laserAlone = laserFromRail && drawKind === 'laser';
   // Draw opened from the laser goes back to this tool.
   const lastDrawKind = useRef<DrawToolKind>('pen');
   useEffect(() => {
@@ -1267,8 +1264,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   useEffect(() => {
     if (!drawOffered) setDrawKind(null);
     // The laser from the rail just goes off: no card was open for the eraser to take its place in.
-    else if (eraseOnly) setDrawKind((kind) => (kind && kind !== 'eraser' ? (laserFromRail && kind === 'laser' ? null : 'eraser') : kind));
-  }, [drawOffered, eraseOnly, laserFromRail]);
+    else if (eraseOnly) setDrawKind((kind) => (kind && kind !== 'eraser' ? (kind === 'laser' ? null : 'eraser') : kind));
+  }, [drawOffered, eraseOnly]);
   // The drawings the screen draws, and the eraser may find: in Player
   // Preview, those a player is sent.
   const drawingsShown = useCallback(
@@ -5679,12 +5676,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
   /** Open Draw with the pen (from the laser: the tool before it), or put it away. */
   const toggleDraw = () => {
-    if (drawKind && !laserAlone) {
+    if (drawKind && drawKind !== 'laser') {
       setDrawKind(null);
       return;
     }
-    setLaserFromRail(false);
-    takeUpDraw(eraseOnly ? 'eraser' : laserAlone ? lastDrawKind.current : 'pen');
+    takeUpDraw(eraseOnly ? 'eraser' : drawKind === 'laser' ? lastDrawKind.current : 'pen');
   };
   /** The laser pointer at once, without a card; or off. */
   const toggleLaser = () => {
@@ -5692,7 +5688,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       setDrawKind(null);
       return;
     }
-    setLaserFromRail(true);
     takeUpDraw('laser');
   };
   /**
@@ -5823,7 +5818,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const previewOffered = userRole === 'GM' && !paint.on;
   // The drawing tools, while Draw is open: the stack's panel, or on the
   // compact layout the strip at the map's foot.
-  const drawPanel: DrawControlsProps | null = drawKind === null || laserAlone ? null : {
+  const drawPanel: DrawControlsProps | null = drawKind === null || drawKind === 'laser' ? null : {
     kind: drawKind,
     onKindChange: setDrawKind,
     settings: drawLook,
@@ -6280,7 +6275,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       </RailCell>,
       <RailCell key="ping" label="Ping" icon={MapPin} pressed={pingArmed} onNameHeld={railHint.dismiss} onClick={() => { if (!pingArmed) putRailCardsAway('ping'); setPingArmed((armed) => !armed); }} />,
       drawOffered && (
-        <RailCell key="draw" label="Draw" icon={Pencil} pressed={drawKind !== null && !laserAlone} buttonRef={drawButtonRef} onNameHeld={railHint.dismiss} onClick={toggleDraw}>
+        <RailCell key="draw" label="Draw" icon={Pencil} pressed={drawKind !== null && drawKind !== 'laser'} buttonRef={drawButtonRef} onNameHeld={railHint.dismiss} onClick={toggleDraw}>
           {besideCell('draw')}
         </RailCell>
       ),

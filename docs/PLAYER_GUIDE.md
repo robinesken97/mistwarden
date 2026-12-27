@@ -544,13 +544,14 @@ If you ping repeatedly in quick succession, some will be quietly ignored — tha
 | **Polygon** | Click or tap each corner, then the first corner again, or **Done**, to close it. |
 | **Text label** | Click or tap where it goes, type it and press **Enter**. |
 | **Eraser** | Click or tap one of your own drawings to erase it. |
-| **Laser pointer** | Press and drag to point at something. Everyone sees a dot in your colour follow your finger or mouse, with a short tail that is longer the faster you move. Let go and the tail runs into the dot, which stays for a second and then fades; nothing is kept. The dot is sized to the map's squares, so it grows as you zoom in. With reduced motion turned on in your system there is no tail and the dot does not fade: it goes about a second after you let go. |
 
 Pick a **Color** (**Your color**, your player colour, comes first and is where the pen and the laser start), a **Width**, and for shapes **Fill** and **Snap to grid**. **Clear mine** erases every drawing of yours on the map. You can erase only your own drawings; the DM can erase anyone's.
 
 While the tools are up, a press draws, so it does not move your token. Put them away to move it. With a mouse the right button moves the map; on a touch screen, two fingers do.
 
 You can draw while your DM lets players draw (**Players may draw**, on unless they turn it off), except while the session is paused or has ended. Then, while the map holds drawings of yours, **Draw** offers only the eraser and **Clear mine**, so you can still tidy up; with none, it is gone from the rail. A spectator has no **Draw**. A ping is different: anyone can ping, a spectator too, at any time.
+
+**Laser pointer** has its own button on the map's rail, under **Draw**: press it and it is on, press it again and it is off. You have it wherever you may draw. It takes the colour chosen in the Draw card, your player colour until you pick one. Press and drag to point at something. Everyone sees a dot in your colour follow your finger or mouse, with a short tail that is longer the faster you move. Let go and the tail runs into the dot, which stays for a second and then fades; nothing is kept. The dot is sized to the map's squares, so it grows as you zoom in. With reduced motion turned on in your system there is no tail and the dot does not fade: it goes about a second after you let go.
 
 Drawings are the topmost layer of the map: they show over the tokens, the fog and the dark, so you can plan over ground you have not seen yet ("we'll head this way"). The laser pointer shows over everything too, as a ping does.
 

@@ -23,14 +23,16 @@ function panel(extra: Partial<DrawControlsProps> = {}) {
 }
 
 describe('the drawing tools', () => {
-  it('offers the nine tools in a 3 by 3 grid, the one in use chosen', () => {
+  it('offers the eight tools in three rows without a gap, the one in use chosen, and no laser', () => {
     const props = panel({ kind: 'arrow' });
 
-    const names = ['Pen', 'Line', 'Arrow', 'Rectangle', 'Ellipse', 'Polygon', 'Text label', 'Eraser', 'Laser pointer'];
+    const names = ['Pen', 'Line', 'Arrow', 'Rectangle', 'Ellipse', 'Polygon', 'Text label', 'Eraser'];
     for (const name of names) {
       expect(radio('Tool', name)).toHaveAttribute('aria-checked', name === 'Arrow' ? 'true' : 'false');
     }
-    expect(screen.getByRole('radiogroup', { name: 'Tool' }).style.gridTemplateColumns).toMatch(/^repeat\(3, minmax\(0(px)?, 1fr\)\)$/);
+    expect(screen.getByRole('radiogroup', { name: 'Tool' }).style.gridTemplateColumns).toMatch(/^repeat\(6, minmax\(0(px)?, 1fr\)\)$/);
+    expect(names.map((name) => radio('Tool', name).style.gridColumn)).toEqual([...Array(6).fill('span 2'), 'span 3', 'span 3']);
+    expect(screen.queryByRole('radio', { name: 'Laser pointer' })).not.toBeInTheDocument();
     choose('Tool', 'Ellipse');
     expect(props.onKindChange).toHaveBeenCalledWith('ellipse');
   });
@@ -66,13 +68,6 @@ describe('the drawing tools', () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ snap: true });
   });
 
-  it('offers neither on the pen, and no width with the laser', () => {
-    panel({ kind: 'laser' });
-    expect(screen.queryByRole('switch', { name: 'Snap to grid' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('slider', { name: 'Width' })).not.toBeInTheDocument();
-    expect(screen.getByRole('radiogroup', { name: 'Color' })).toBeInTheDocument();
-  });
-
   it('offers a polygon’s Done once it has three corners, and Cancel', () => {
     const props = panel({ kind: 'polygon', polygonCorners: 2 });
     expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
@@ -93,15 +88,6 @@ describe('who is offered what', () => {
   it('turns Clear mine off with nothing to clear', () => {
     panel({ clearable: 0 });
     expect(screen.getByRole('button', { name: 'Clear mine' })).toBeDisabled();
-  });
-
-  // The laser pointer goes to everyone, so a box ticked for a secret note
-  // must not seem to keep it to the GM.
-  it('offers the DM no Only I can see this under the laser pointer, and says everyone sees it', () => {
-    panel({ isGM: true, kind: 'laser', settings: { ...DEFAULT_DRAW_SETTINGS, gmOnly: true } });
-
-    expect(screen.queryByRole('radiogroup', { name: 'Who sees it' })).not.toBeInTheDocument();
-    expect(screen.getByText('Everyone sees the laser pointer.')).toBeInTheDocument();
   });
 
   it('gives the DM Only I can see this, and Clear drawings, which asks first and says how many', () => {

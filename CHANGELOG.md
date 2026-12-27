@@ -6,7 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
-- **Laser pointer** has its own button on the map's rail, under **Draw**: one press and it is on, without the card.
+- **Laser pointer** has its own button on the map's rail, under **Draw**: one press and it is on, without a card. It is no longer among the tools of **Draw**.
 - **Spirit Layer** switch in the campaign's **Rules** settings, off by default. The Spirit Layer has no button on the rail any more: its controls are a **Spirit** tab of the DM tools, there while the switch is on, while players see the layer or while the map has a token on it.
 - **Color theme** at the table: choose your account's theme under **⋯**, **Display on this device**, without leaving the game. Own colors are still made in the profile. The list now stays open while you change its choices. The map takes the new colors at once.
 - A feature's own mapping can give creatures an effect when it is used (advantage, a die, armor for a while): chosen on the map, taken with its use and action in one step, and put on by the campaign's setting for effects. Using it again takes the place of the earlier one. A feature that can also turn creatures has a **Turn** button beside **Use**.

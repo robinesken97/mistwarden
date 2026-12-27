@@ -51,8 +51,10 @@ export interface SegOption<T> {
   value: T;
   label: string;
   icon?: LucideIcon;
-  /** A longer name, as the tooltip (Draw's "Laser pointer"). */
+  /** A longer name, as the tooltip (Draw's "Text label"). */
   title?: string;
+  /** Columns the segment takes, where they are not all one wide. */
+  span?: number;
 }
 
 interface SegProps<T> {
@@ -117,6 +119,7 @@ export function Seg<T extends string | number | boolean>({ label, caption, optio
               role="radio"
               aria-checked={on}
               title={o.title}
+              style={o.span ? { gridColumn: `span ${o.span}` } : undefined}
               aria-label={o.title}
               disabled={disabled}
               tabIndex={on || (chosen < 0 && i === 0) ? 0 : -1}

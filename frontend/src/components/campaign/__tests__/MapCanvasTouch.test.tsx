@@ -1403,7 +1403,7 @@ describe('a double tap', () => {
     }],
     ['the pen', () => draw('Pen')],
     ['the eraser', () => draw('Eraser')],
-    ['the laser pointer', () => draw('Laser pointer')],
+    ['the laser pointer', () => fireEvent.click(screen.getByRole('button', { name: 'Laser pointer' }))],
     ["the DM's ruler", () => fireEvent.click(screen.getByRole('button', { name: 'Measure' }))],
     ['the AoE template', () => fireEvent.click(screen.getByRole('button', { name: 'Spell area' }))],
   ])('pings nothing with %s up', (_tool, choose, map = {}) => {
