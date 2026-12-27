@@ -6244,6 +6244,17 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     <BesideRail align="bottom">{railCardOf(key, false)}</BesideRail>
   );
   const railView = [
+    // Pressed only while its popover is open (whether the grid shows is in the popover), which opens upwards: the cell stands low on the rail.
+    <RailCell key="grid" label="Grid" icon={Grid3x3} tour="grid" onNameHeld={railHint.dismiss}
+      expanded={railPopover === 'grid'} onClick={() => { if (railPopover === 'grid') { closeRailPopover(); return; } putRailCardsAway('grid'); setRailPopover('grid'); }}>
+      {railPopover === 'grid' && (
+        <BesideRail align="bottom">
+          <RailPopover label="Grid" onClose={closeRailPopover} className="static w-[18.5rem] max-w-full max-h-full overflow-y-auto overscroll-contain py-0">
+            {gridPopover}
+          </RailPopover>
+        </BesideRail>
+      )}
+    </RailCell>,
     ...(compact ? [
       <RailCell key="fit" label="Fit map" text={`${Math.round(mapControls.zoom * 100)}%`} onNameHeld={railHint.dismiss} onClick={mapControlActions.fit} />,
     ] : [
@@ -6254,17 +6265,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         onClick={() => mapControls.zoomIn(zoomCenter)} disabled={mapControls.zoom >= mapControls.maxZoom} />,
       <RailCell key="fit" label="Fit map" icon={Maximize2} onNameHeld={railHint.dismiss} onClick={mapControlActions.fit} />,
     ]),
-    // Pressed only while its popover is open (whether the grid shows is in the popover); the GM's popover is top-aligned with the cell, a player's short one above it.
-    <RailCell key="grid" label="Grid" icon={Grid3x3} tour="grid" onNameHeld={railHint.dismiss}
-      expanded={railPopover === 'grid'} onClick={() => { if (railPopover === 'grid') { closeRailPopover(); return; } putRailCardsAway('grid'); setRailPopover('grid'); }}>
-      {railPopover === 'grid' && (
-        <BesideRail align={isGM ? 'top' : 'bottom'}>
-          <RailPopover label="Grid" onClose={closeRailPopover} className="static w-[18.5rem] max-w-full max-h-full overflow-y-auto overscroll-contain py-0">
-            {gridPopover}
-          </RailPopover>
-        </BesideRail>
-      )}
-    </RailCell>,
   ];
   const railTools = [
     ...(mapToolsShown ? [

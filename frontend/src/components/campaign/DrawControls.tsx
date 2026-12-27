@@ -7,7 +7,8 @@
  */
 
 import { useState } from 'react';
-import { ArrowUpRight, Circle, Crosshair, Eraser, Minus, Pencil, Pentagon, Square, Type, type LucideIcon, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Circle, Eraser, Minus, Pencil, Pentagon, Square, Type, type LucideIcon, Trash2 } from 'lucide-react';
+import LaserIcon from '@/components/ui/LaserIcon';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { DRAWING_LIMITS } from '@/constants/drawingLimits';
 import { DRAW_TOOL_KINDS, type DrawSettings, type DrawToolKind } from './map/tools/useDrawTool';
@@ -25,7 +26,7 @@ export const TOOLS: Record<DrawToolKind, { label: string; short: string; icon: L
   polygon: { label: 'Polygon', short: 'Polygon', icon: Pentagon },
   text: { label: 'Text label', short: 'Text', icon: Type },
   eraser: { label: 'Eraser', short: 'Eraser', icon: Eraser },
-  laser: { label: 'Laser pointer', short: 'Laser', icon: Crosshair },
+  laser: { label: 'Laser pointer', short: 'Laser', icon: LaserIcon },
 };
 
 /** The named colours, by DRAWING_LIMITS.namedColors' order. */

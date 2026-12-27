@@ -87,6 +87,6 @@ it.each([true, false])('switch on: %s, the layer choice and the row button follo
   render(<TokenManager isOpen onClose={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: /^Goblin/ }));
   expect(screen.queryByTitle('Send to the spirit layer') !== null).toBe(tool);
-  fireEvent.click(screen.getByRole('button', { name: 'Add token' }));
+  fireEvent.click(screen.getByRole('button', { name: 'New token' }));
   expect(screen.queryByRole('radiogroup', { name: 'Place on layer' }) !== null).toBe(tool);
 });

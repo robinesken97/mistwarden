@@ -255,7 +255,7 @@ describe("the rail's names", () => {
       // The Measure card beside its cell is not the rail's: its Close has a title of its own.
       const cells = within(rail()).getAllByRole('button').filter((b) => !b.closest('section') && b.closest('[data-rail-cell]'));
       expect(cells.map((b) => b.getAttribute('aria-label'))).toEqual([
-        'Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', 'Active effects', 'DM tools',
+        'Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', 'Active effects', 'DM tools', 'Grid', 'Zoom out', 'Zoom in', 'Fit map',
       ]);
       for (const button of cells) {
         expect(button).not.toHaveAttribute('title');
@@ -525,29 +525,29 @@ describe('the rail', () => {
     localStorage.clear();
   });
 
-  // The view, the tools and the GM's layers, one column with a line between groups.
+  // The tools, the GM's layers and the view, one column with a line between groups.
   it('stands its cells in one column on a tall map, in groups', () => {
     render(<MapCanvas />);
     mapIsTall(800);
 
     expect(rail()).toHaveAttribute('data-rail-columns', '1');
-    expect(railNames()).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', 'Active effects', 'DM tools']);
+    expect(railNames()).toEqual(['Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', 'Active effects', 'DM tools', 'Grid', 'Zoom out', 'Zoom in', 'Fit map']);
     const column = rail().lastElementChild!;
-    // The zoom between its buttons, and a line before Measure and before GM tools.
+    // A line before the GM's layers and before the view, the zoom between its buttons.
     const cells = Array.from(column.children).map((c) => c.getAttribute('aria-hidden') === 'true' ? '---' : c.getAttribute('aria-label') ?? c.querySelector('button')?.getAttribute('aria-label') ?? c.textContent);
-    expect(cells).toEqual(['Zoom out', 'Zoom 100%, click to type a zoom', 'Zoom in', 'Fit map', 'Grid', '---', 'Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', '---', 'Active effects', 'DM tools']);
+    expect(cells).toEqual(['Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', '---', 'Active effects', 'DM tools', '---', 'Grid', 'Zoom out', 'Zoom 100%, click to type a zoom', 'Zoom in', 'Fit map']);
   });
 
   // The floating card's cells are 44 px for a mouse too: one column of 13 is 638 pixels, and
   // with 16 to spare it no longer fits a map 646 tall.
-  it('goes to two columns on a short map, read down the left one and on down the right', () => {
+  it('goes to two columns on a short map, the tools inside', () => {
     render(<MapCanvas />);
     mapIsTall(646);
 
     expect(rail()).toHaveAttribute('data-rail-columns', '2');
     const [left, right] = Array.from(rail().children) as HTMLElement[];
-    expect(railNames(left)).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area']);
-    expect(railNames(right)).toEqual(['Ping', 'Draw', 'Laser pointer', 'Select tokens', 'Active effects', 'DM tools']);
+    expect(railNames(left)).toEqual(['Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens']);
+    expect(railNames(right)).toEqual(['Active effects', 'DM tools', 'Grid', 'Zoom out', 'Zoom in', 'Fit map']);
 
     mapIsTall(656);
     expect(rail()).toHaveAttribute('data-rail-columns', '1');
@@ -557,13 +557,13 @@ describe('the rail', () => {
   it('gives a player the view and the tools, and no layers of the DM', () => {
     h.set({ userRole: 'PLAYER' });
     render(<MapCanvas />);
-    expect(railNames()).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Select tokens']);
+    expect(railNames()).toEqual(['Measure', 'Spell area', 'Ping', 'Select tokens', 'Grid', 'Zoom out', 'Zoom in', 'Fit map']);
   });
 
   it('offers only the view with no map open', () => {
     h.set({ currentMap: null });
     render(<MapCanvas />);
-    expect(railNames()).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid']);
+    expect(railNames()).toEqual(['Grid', 'Zoom out', 'Zoom in', 'Fit map']);
   });
 
   // Its readout is one cell, "300%" in 13 px type.
