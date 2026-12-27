@@ -18,7 +18,7 @@ import { FeatureSymbol, featureLists, useBeside } from './PrintFeatures';
 import { paperText, type Found } from '../components/FeaturePointer';
 import { parseFeaturePointer } from '@/utils/levelUp';
 import { innateEntries } from '@/utils/sheetSpells';
-import { joinSections, PrintPages, section } from './PrintPages';
+import { joinSections, PrintPages, section, type PrintBlock } from './PrintPages';
 import { equipmentSection } from './PrintEquipment';
 import { chunks, Flow } from './PrintFlow';
 import { BARS } from '@/components/sheet-head/HeadAbilities';
@@ -105,7 +105,7 @@ function hitDiceRows(data: FifthEditionCharacterData, classes: number): Array<{ 
 }
 
 /** `derived`: the worked-out attacks, as the page read them with the library (utils/sheetAttacks.ts); absent, the SRD weapon table alone. `art`: the frame and night scene behind the pages. */
-export function PrintSheet({ character, derived, linked, texts = [], rulesTexts = [], itemTexts, art = true, paper = 'a4', spells, grappleSave = false, write = true }: { character: Character; grappleSave?: boolean; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; /** The library's own words of a feature it gave (useOriginTexts). */ rulesTexts?: ReadonlyArray<string | null | undefined>; texts?: ReadonlyArray<Found | null | undefined>; /** The linked items' descriptions, by inventory row. */ itemTexts?: ReadonlyArray<string | null>; art?: boolean; paper?: PaperSize; spells?: PrintSpell[]; /** Empty rows, coin lines and a notes page. */ write?: boolean }) {
+export function PrintSheet({ character, derived, linked, texts = [], rulesTexts = [], itemTexts, art = true, paper = 'a4', spells, grappleSave = false, write = true, notes = write ? 1 : 0 }: { /** Pages of ruled lines at the end. */ notes?: number; character: Character; grappleSave?: boolean; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; /** The library's own words of a feature it gave (useOriginTexts). */ rulesTexts?: ReadonlyArray<string | null | undefined>; texts?: ReadonlyArray<Found | null | undefined>; /** The linked items' descriptions, by inventory row. */ itemTexts?: ReadonlyArray<string | null>; art?: boolean; paper?: PaperSize; spells?: PrintSpell[]; /** Empty rows, coin lines and a notes page. */ write?: boolean }) {
   const data = character.data as FifthEditionCharacterData;
   const stats = data.stats;
   const proficiencies = readProficiencyGroups(data);
@@ -409,11 +409,11 @@ export function PrintSheet({ character, derived, linked, texts = [], rulesTexts 
 
   const heads = joinSections([later, carried, after]).heads;
   // One flow: every block right under the one before, a new page only where the old one is full. With room to write,
-  // the Inventory fills its last page, and a page of ruled lines ends the print.
+  // the Inventory fills its last page. The pages for notes end the print.
   const flow = [...first, ...later.blocks, ...carried.blocks, ...after.blocks];
-  const groups = !write ? [flow] : [
+  const groups: PrintBlock[][] = [
     flow,
-    [<h2 key="notes" className="pp-h print-heading">Notes</h2>, { fill: <div className="pp-note-line" /> }],
+    ...Array.from({ length: notes }, (_, i): PrintBlock[] => [<h2 key={`notes-${i}`} className="pp-h print-heading">Notes</h2>, { fill: <div className="pp-note-line" /> }]),
   ];
   return <PrintPages art={art} paper={paper} groups={groups} heads={heads} probe={probe} offFirst={casting.blocks[0]} />;
 }

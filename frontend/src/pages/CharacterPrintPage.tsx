@@ -51,6 +51,7 @@ const Parts = ({ parts }: { parts: readonly string[] }) => (
 type Part = 'sheet' | 'spells' | 'both' | 'blank';
 const PARTS = [['sheet', 'Sheet'], ['spells', 'Spellbook'], ['both', 'Both'], ['blank', 'Blank']] as const;
 const SIZES = [['a4', 'A4'], ['letter', 'Letter']] as const;
+const NOTES = [['0', '0'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']] as const;
 
 /** Below this the column stands over the paper, with the settings folded away; a phone on its side is too low for that. */
 // A phone held sideways: the column too, but wider, with its head on one line.
@@ -118,6 +119,8 @@ function PrintView({ character }: { character: Character }) {
   const { spells, ready: spellsReady } = usePrintSpells(character);
   // Everything the table needs is on the paper unless one asks for less: a caster's spells come with the sheet.
   const part = pick<Part>(params.get('show'), PARTS, spells.length > 0 ? 'both' : 'sheet');
+  // One page for notes with the room to write, unless a number was chosen.
+  const notes = Number(pick(params.get('notes'), NOTES, part === 'blank' || write ? '1' : '0'));
   // The worked-out attacks, with the weapons' library items as the sheet reads them: printed and filled into the form as the Actions list shows them.
   const data = character.data as FifthEditionCharacterData;
   const { linked, loading: itemsLoading } = useLinkedItems(character.campaignId ?? null, data.inventory ?? []);
@@ -185,7 +188,7 @@ function PrintView({ character }: { character: Character }) {
   const classes = classLevels.map((c) => `${c.name} ${c.level}`).join(' / ');
 
   const sheetShown = part === 'sheet' || part === 'both';
-  const chosen = [PARTS.find(([v]) => v === part)![1], SIZES.find(([v]) => v === size)![1], ...(art ? ['Artwork'] : []), ...(sheetShown && write ? ['Room to write'] : [])];
+  const chosen = [PARTS.find(([v]) => v === part)![1], SIZES.find(([v]) => v === size)![1], ...(art ? ['Artwork'] : []), ...(sheetShown && write ? ['Room to write'] : []), ...(part !== 'spells' && notes > 0 ? [`${notes} notes ${notes === 1 ? 'page' : 'pages'}`] : [])];
 
   // A column with what to print beside the paper, which alone scrolls; on a narrow screen the column stands over it.
   // In print the column is gone and the boxes round the paper are too (print:contents), so nothing clips a page.
@@ -246,6 +249,11 @@ function PrintView({ character }: { character: Character }) {
               </SettingsRow>
             )}
           </RowGroup>
+          {part !== 'spells' && (
+            <RowGroup title="Notes pages">
+              <ChoiceSegments hideLabel label="Notes pages" value={String(notes) as (typeof NOTES)[number][0]} options={NOTES} onChange={(v) => set('notes', v)} className={SEG} />
+            </RowGroup>
+          )}
           {form.url && (
             <div className="flex flex-wrap gap-2 py-3">
               <a href={form.url} target="_blank" rel="noopener" className={SOFT_LINK}>Open the filled form</a>
@@ -273,18 +281,18 @@ function PrintView({ character }: { character: Character }) {
           // Beside the column the gaps of the frame are the paper's: none of its own.
           className={cn('relative min-h-0 flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand print:contents', !wide && 'px-4 max-md:pt-2')}
         >
-          {/* The paper's size and the white round it: a @page rule takes no class or variable. */}
-          <style>{`@page { size: ${size === 'a4' ? 'A4' : 'letter'}; margin: ${measures.margin}; }`}</style>
+          {/* The paper's size; the white round it is the paper's own padding (print.css), as Safari moves a page margin by the window's page zoom. */}
+          <style>{`@page { size: ${size === 'a4' ? 'A4' : 'letter'}; margin: 0; }`}</style>
           <div
             className="print-root"
             data-art={art || undefined}
             style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm`, '--pp-lift': lift, '--pp-zoom': paperZoom(room, measures.sheet, large ? parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1 : 1) } as React.CSSProperties}
           >
             {/* With both, the spells flow on in the sheet's pages. */}
-            {ready && part === 'blank' && <BlankSheet art={art} paper={size} grappleSave={campaign?.rules?.grapple === '2024-save'} />}
+            {ready && part === 'blank' && <BlankSheet notes={notes} art={art} paper={size} grappleSave={campaign?.rules?.grapple === '2024-save'} />}
             {/* Drawn once everything is read: drawn anew for every text that arrives, a full caster's pages could stop the browser. */}
             {!ready && <p role="status" className="print-paper">Loading the pages.</p>}
-            {ready && sheetShown && <PrintSheet character={priced} grappleSave={campaign?.rules?.grapple === '2024-save'} derived={derived} linked={linked} texts={texts} rulesTexts={rulesTexts} itemTexts={itemTexts} art={art} paper={size} spells={part === 'both' ? spells : undefined} write={write} />}
+            {ready && sheetShown && <PrintSheet character={priced} grappleSave={campaign?.rules?.grapple === '2024-save'} derived={derived} linked={linked} texts={texts} rulesTexts={rulesTexts} itemTexts={itemTexts} art={art} paper={size} spells={part === 'both' ? spells : undefined} write={write} notes={notes} />}
             {ready && part === 'spells' && <PrintSpellbook character={character} spells={spells} art={art} paper={size} />}
           </div>
         </div>

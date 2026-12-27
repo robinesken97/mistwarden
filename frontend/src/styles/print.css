@@ -8,12 +8,12 @@
  * Page breaks: a part starts a new page (.print-page), a box never splits
  * (.print-keep), and a heading stays with what follows (.print-heading). Sizes are in mm; the
  * paper's measures and the @page rule of the chosen paper come from the page
- * (utils/printSpells PAPERS). The spellbook fits both A4 and Letter at a 10 mm
- * margin with room to spare.
+ * (utils/printSpells PAPERS). The spellbook fits both A4 and Letter.
  */
 
+/* The white round the pages is their own padding. */
 @page {
-  margin: 10mm;
+  margin: 0;
 }
 
 /* Read by printSpells typeLift: the smallest type Safari draws. */
@@ -113,10 +113,15 @@
 @media print {
   .print-paper {
     overflow: visible;
+    /* The whole sheet: Safari scales what it prints until its widest box fills the page. */
+    box-sizing: border-box;
+    width: var(--pp-sheet, 210mm);
     max-width: none;
     margin: 0;
-    padding: 0;
     box-shadow: none;
+    /* A block longer than a page keeps the white at every break. */
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
   }
 }
 
@@ -158,6 +163,7 @@
 .pp-framed,
 .pp-unframed {
   width: var(--pp-width, 193mm);
+  margin-inline: auto;
   padding-inline: 8mm;
   box-sizing: border-box;
 }

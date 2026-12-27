@@ -246,7 +246,7 @@ describe('the print view’s column', () => {
     renderPage('?show=sheet&paper=a4');
     const settings = await screen.findByRole('button', { name: /^Settings/ });
     expect(settings).toHaveAttribute('aria-expanded', 'false');
-    expect(settings).toHaveTextContent('Sheet, A4, Artwork, Room to write');
+    expect(settings).toHaveTextContent('Sheet, A4, Artwork, Room to write, 1 notes page');
     fireEvent.click(settings);
     expect(settings).toHaveAttribute('aria-expanded', 'true');
     expect(document.getElementById('print-settings')).not.toHaveClass('hidden');
@@ -371,6 +371,37 @@ describe('Room to write', () => {
     await screen.findByRole('radio', { name: 'Spellbook' });
     expect(screen.queryByRole('switch', { name: 'Room to write' })).toBeNull();
   });
+});
+
+describe('the pages for notes', () => {
+  const heads = () => [...document.querySelectorAll('.print-page h2')].filter((head) => head.textContent === 'Notes').length;
+  it('are as many as chosen, one with the room to write and none without it', async () => {
+    renderPage('?show=sheet');
+    await waitFor(() => expect(heads()).toBe(1));
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Notes pages' })).getByRole('radio', { name: '3' }));
+    await waitFor(() => expect(heads()).toBe(3));
+    cleanup();
+    renderPage('?show=sheet&room=off');
+    await screen.findByText('Ilsa');
+    await waitFor(() => expect(document.querySelector('.print-page')).toBeInTheDocument());
+    expect(heads()).toBe(0);
+    cleanup();
+    renderPage('?show=blank&notes=2');
+    await waitFor(() => expect(heads()).toBe(2));
+  });
+
+  it('are not offered with the spellbook alone', async () => {
+    renderPage('?show=spells');
+    await screen.findByRole('radio', { name: 'Spellbook' });
+    expect(screen.queryByRole('radiogroup', { name: 'Notes pages' })).toBeNull();
+  });
+});
+
+it('leaves the white round the pages to the paper: Safari moves a page margin by the window\'s page zoom', async () => {
+  renderPage('?show=sheet&paper=a4');
+  await screen.findByText('Ilsa');
+  expect([...document.querySelectorAll('style')].map((style) => style.textContent).join()).toContain('@page { size: A4; margin: 0; }');
+  expect(printCss).toMatch(/@page \{\s*margin: 0;/);
 });
 
 describe('the blank sheet', () => {
