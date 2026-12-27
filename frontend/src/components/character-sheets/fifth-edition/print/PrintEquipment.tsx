@@ -196,7 +196,7 @@ function rowTicks(entry: Entry, uses: boolean): ReactNode {
 function itemBlock(entry: Entry, weighs: boolean, attacks: Attacks, uses: boolean): ReactNode {
   const { item } = entry;
   // What its columns have no place for is said in words.
-  const details = [...plainValues(entry, attacks), uses && wearable(entry) && tick('equipped', 'Equipped'), attunes(entry) && tick('attuned', 'Attuned')].filter(Boolean);
+  const details = [...(uses ? plainValues : valuesOf)(entry, attacks), uses && wearable(entry) && tick('equipped', 'Equipped'), attunes(entry) && tick('attuned', 'Attuned')].filter(Boolean);
   const line = kindLine(entry);
   const text = textOf(entry);
   const own = about(entry);

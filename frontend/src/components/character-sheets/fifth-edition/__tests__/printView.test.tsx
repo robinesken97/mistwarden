@@ -905,6 +905,12 @@ describe('the printed equipment', () => {
     expect(text.indexOf('Treasure')).toBeLessThan(text.indexOf('A silver locket.'));
   });
 
+  it('keeps the pieces to tick of ammunition that stands with the weapons', () => {
+    const container = pagesOf(carrying([{ name: 'Arrows', quantity: 8, equipped: true }]));
+    expect(thing(container, 'Arrows').querySelector('.pp-inv-tick [aria-label="1 equipped"]')).not.toBeNull();
+    expect(details(container, 'Arrows').querySelector('[aria-label="8 left"]')).not.toBeNull();
+  });
+
   it('sets Gear three to a row, without column heads where no table stands', () => {
     const gear = ['Rope', 'Torch', 'Bedroll', 'Mess kit', 'Tinderbox', 'Rations', 'Waterskin'].map((name) => ({ name, weight: 1 }));
     const container = pagesOf(carrying([...gear, { name: 'Lantern', notes: 'Dented.' }]));
