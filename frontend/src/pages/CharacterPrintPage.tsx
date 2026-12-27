@@ -30,7 +30,7 @@ import campaignService from '@/services/campaign.service';
 import { BlankSheet } from '@/components/character-sheets/fifth-edition/print/BlankSheet';
 import { PrintSheet } from '@/components/character-sheets/fifth-edition/print/PrintSheet';
 import { PrintSpellbook, usePrintSpells } from '@/components/character-sheets/fifth-edition/print/PrintSpellbook';
-import { PAPERS, pageInView, paperZoom, defaultPaper, type PaperSize } from '@/utils/printSpells';
+import { PAPERS, pageInView, paperZoom, typeLift, defaultPaper, type PaperSize } from '@/utils/printSpells';
 import { InstanceLibraryContext, useItemTexts, useLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import type { DerivedAttack } from '@/utils/rules/effects';
@@ -153,6 +153,7 @@ function PrintView({ character }: { character: Character }) {
   const [open, setOpen] = useState(false);
   // A narrow screen shows the whole page smaller, never cut off: the preview's room, less its 16 px on each side.
   const [room, setRoom] = useState(0);
+  const [lift, setLift] = useState(1);
   const [at, setAt] = useState({ page: 1, of: 0 });
   const track = useCallback(() => {
     const box = preview.current;
@@ -168,6 +169,8 @@ function PrintView({ character }: { character: Character }) {
     const measure = () => {
       const { paddingLeft, paddingRight } = getComputedStyle(box);
       setRoom(box.clientWidth - (parseFloat(paddingLeft) || 0) - (parseFloat(paddingRight) || 0));
+      // The window's page zoom changes the box's width as well.
+      setLift(typeLift(box));
       track();
     };
     measure();
@@ -275,7 +278,7 @@ function PrintView({ character }: { character: Character }) {
           <div
             className="print-root"
             data-art={art || undefined}
-            style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm`, '--pp-zoom': paperZoom(room, measures.sheet, large ? parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1 : 1) } as React.CSSProperties}
+            style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm`, '--pp-lift': lift, '--pp-zoom': paperZoom(room, measures.sheet, large ? parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1 : 1) } as React.CSSProperties}
           >
             {/* With both, the spells flow on in the sheet's pages. */}
             {ready && part === 'blank' && <BlankSheet art={art} paper={size} grappleSave={campaign?.rules?.grapple === '2024-save'} />}
