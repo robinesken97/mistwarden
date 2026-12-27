@@ -2,50 +2,6 @@
 
 All notable changes to Mistwarden are documented in this file. Mistwarden is based on [CozyVTT](https://github.com/CheekyChinchilla/CozyVTT) 1.7.0 by CheekyChinchilla (AGPL-3.0).
 
-## [Unreleased]
-
-### Added
-
-- The DM can give a 5E character a lasting change (a lower hit point maximum or ability score, a resistance or immunity, a curse) from the **Effects** tab or the token's menu. Casting Greater Restoration or Remove Curse at such a character lets the DM choose what it ends.
-- **A stand-in for a player who is away.** The DM names another player in a character's menu in the Party tab, for the session or until they end it. The stand-in plays the character's sheet and token as its player would, and nothing of it stays when it ends.
-- More of what a feature does at the table can be set up for 5E: a state against **one named creature** (chosen on the map as it starts, with advantage on attacks against it alone, over when that creature falls), a reaction that gives disadvantage to an attack on you or on somebody else before its result is known, an opportunity attack as a creature enters the reach of a named weapon, a bonus attack with its own damage type, and an area whose damage grows with the class level.
-- More of what a 5E feature does can be set up and then acts by itself: a hostile creature within 5 feet that gives no disadvantage on ranged and spell attacks, crossbows shot with every attack, advantage on the save that keeps a concentration, a hit that gives that save disadvantage, advantage on saves against the spells of a caster within 5 feet, a shield that adds to Dexterity saves against what targets its holder alone, and bonus shoves and attacks that wait for a shield or for a weapon in each hand. A way past a resistance can go by the damage type a feature was taken for, for spells alone, whose damage dice then count as at least a number. Worn armor can take a number off a nonmagical weapon's hit. A feature can count more Dexterity in medium armor and take away its disadvantage on Stealth checks. A feature can roll a melee weapon's damage dice twice once a turn and keep the higher total. A feature can allow two-weapon fighting with one-handed melee weapons that are not light. A feature can double the range of spells that make an attack roll. Grappler gives advantage on attacks against a creature its holder grapples. A feature can give proficiency with improvised weapons, thrown flasks included. A feature can keep any difficult terrain from slowing its holder on a turn it takes Dash. The save that keeps a concentration also counts the character's conditions where the campaign counts them on rolls.
-- A 5E feat can now be set up for nearly all it does: spells and rituals picked from another class's list, maneuvers that spend a die of its own, metamagic without being a sorcerer, healing with a kit, temporary hit points for a group, a luck point spent on an attack against you, a third die with advantage, more from a critical hit or once a turn by damage type, a push or pull on a failed save, and a turn with Dash that ignores difficult areas. A feature's spell can also be cast with spell slots after its free use, and what of a feature stays by hand is said on its row.
-
-- A creature's stat block has a "Place area" button in a row that has an area, and so has a spell on the sheet, where it was behind "..." before.
-- The DM marks a character as a player character or an NPC from its menu in the Party tab.
-- The MCP server also sets traps and triggers, paints difficult terrain, fits a map's grid to its picture, keeps playlists and moods, gives the campaign's own and imported creatures a picture, and reports what players are sent of a map.
-
-### Changed
-
-- A character's own page on a wide screen is one page over the full width instead of five cards that each scroll: the head as a band that leaves one line with the hit points while you scroll, the tabs under it, and each tab's groups side by side. It starts at 1000 px; narrower screens and the panel beside the map are as before.
-- In the library the search row and the filters scroll away with the list, and "Back to top" brings you back to them. On a phone every panel and sheet has a closer head under its handle.
-- **Light cuts through the squares.** Ground a player remembers keeps the exact shape they saw: the circle of a torch, the cone through a door, the shadow behind a corner, with nothing behind a wall. Its edge and the edge of sight are soft in every browser, Safari included, and always inwards. Before, every square a light touched was remembered whole. What was remembered before stays, as whole squares.
-- Rows that open in place (library entries, spells, features, attacks, log entries, folders) open and close with one short movement instead of jumping. With reduced motion they open at once. Long spell lists answer a press faster.
-- The print view: what to print stands in a column beside the paper (folded away on a narrow screen), the paper is as large as the room allows, and the head names the page in view.
-- The printed pages no longer depend on how wide the window was: on a phone they now come out as on a desktop.
-- The start page shows the campaign last played as a large tile. A short page ends with its content, and the night scene behind it, drawn anew, shows below and beside it.
-
-### Fixed
-
-- For a player with remembered ground the map is drawn faster: the grey copy of the ground is kept instead of being made at every drawing, and the soft edge of the fog costs a phone a fifth of what it did. A token with a light that is dragged over a large map with many lights has only its surroundings drawn again at each step, in a third of the time.
-- On a phone the map tools stay in one column while the map moves. A finger that pans no longer shows the square under it.
-- Panning and zooming the map are smoother and follow the finger, mouse and trackpad. The drawn map is moved as it is and drawn again when it rests or runs out. Moving the pointer over empty squares no longer draws the tokens again.
-- The Asset Library and the token picker no longer list the pictures of the creature library to a user who runs no campaign. A figure on the map still shows its picture.
-- Damage typed in by hand can be marked as a spell's, so a feat that gets past resistance with spells counts for it too.
-- A luck point spent on an attack no longer takes away the reaction, so Shield and its like are still offered against the same hit.
-- A Prone that only the DM sees no longer shows in the feet moved or in standing up. The DM is told that no extra feet were counted.
-- A stand-in sees the save DC of an area their character's spell placed without concentration, and what it does on a creature's turn. A stand-in can no longer change the subclass or the levels of the character they play.
-- Results and saves nobody answered no longer pile up for the DM. What is older than a day, or than the end of the session, closes as "Not answered", and nothing of it is applied.
-- Lasting changes: no message goes out when no number changed, and a rest taken from the sheet closes the DM's open card for what it ended.
-- The symbol of a smite spell covered the Spells list of the library.
-- A browser that had kept the old browser icon (the dark square) now loads the new one: the icon links have a new address.
-- Small flaws of look: ruled rows and clear lines in the roll windows, tighter spacing in Add token, one gap between a symbol and its label, phone windows close when their handle is pulled, readable field names when saving over newer changes, and a symbol of its own for Truesight and True Seeing.
-- The log rows of contest, Dispel Magic, reaction and scroll rolls open to show what their bonus is made of, each part with its symbol.
-- A check against a set DC (a scroll above the caster's level) shows the DC in the second line of its log row.
-- A very long note on a piece of gear runs over the printed pages in pieces instead of leaving a page unframed.
-- Flaming Sphere is 5 feet across on squares of 10 feet too.
-
 ## [2.0.0] - 2026-12-27
 
 ### Upgrading from 1.2.0
@@ -98,7 +54,7 @@ To clean up by hand:
 - Delete areas on maps that instant spells left (Fireball, Thunderwave, Cone of Cold). Old ones keep their dice and go on hitting.
 - Place lasting Web, Entangle, Grease, Sleet Storm and Black Tentacles areas again: one placed before gives no condition.
 
-Going back means restoring the backup, not only checking out the older code: an older version does not know what this one saves, and refuses or drops parts of a sheet. The commands are under "Going back to the version you came from" in `docs/DEPLOYMENT.md`.
+Going back means restoring the backup, not only checking out the older code: an older version does not know what this one saves, and refuses or drops parts of a sheet, and overwrites the ground players have explored. The commands are under "Going back to the version you came from" in `docs/DEPLOYMENT.md`.
 
 ### What Mistwarden can do now
 
@@ -107,8 +63,10 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 #### Character sheet
 
 - A new sheet for 5E characters that opens beside the map or on a page of its own, on phone, tablet and desktop.
+- On a wide screen a character's own page uses the full width: tabs with their groups side by side, and a head that stays as one line with the hit points while you scroll.
 - Armor Class, speed, initiative, attacks, spell slots and how many spells can be prepared are worked out from the character. Armor Class, speed, initiative, attacks and spell DCs show where they come from.
 - Features keep count of their uses and have Use buttons; items, charges and active effects work from the sheet.
+- Class features and feats can be given rules that then act by themselves: extra dice, rerolls, reactions, auras, bonus attacks, maneuvers, metamagic, spells from another list, healing, a push on a hit, a state against one named creature. What stays by hand is said on the row of the feature.
 - A character in another form (Wild Shape, Polymorph) has that form's sheet.
 
 #### Building and levelling
@@ -120,12 +78,13 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 
 #### Combat and the log
 
-- Choose targets on the map or in the turn order; the server rolls the attack, damage and saves, and applies them on their own or after the DM's approval.
+- Choose targets on the map or in the turn order; the server rolls the attack, damage and saves. What the DM's creatures do can be applied at once; what a player rolls waits for the DM's **Apply**.
 - Cards ask a player to react, for example with an opportunity attack, Uncanny Dodge or Counterspell.
 - The turn shows what is left of action, bonus action, reaction and movement, with Dash, Disengage, Dodge, Help, Hide, Ready, grapple and shove.
 - The DM asks for checks, compares Stealth, handles surprise and group initiative, goes back a turn and awards XP.
 - Death saves, stabilising, revival, resistances and immunities; cover and flanking as optional rules.
 - One log holds the rolls, the fights and the messages.
+- Results and saves nobody answers close as "Not answered" after a day or when the session ends, and nothing of them is applied.
 
 #### Spells and areas
 
@@ -144,13 +103,15 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 
 - Conditions and effects with a round clock and auras; the DM can keep any of them hidden.
 - Diseases, poisons, madness, curses, unidentified items and the SRD's magic items.
-- A creature's hit can leave a lasting change on a 5E character, such as a wight's Life Drain, a shadow's Strength Drain, mummy rot or lycanthropy. A rest ends what a rest can end, and the DM ends the others on the **Effects** tab.
+- A creature's hit can leave a lasting change on a 5E character, such as a wight's Life Drain, a shadow's Strength Drain, mummy rot or lycanthropy. The DM can give one by hand, too, from the **Effects** tab or the token's menu. A rest ends what a rest can end, Greater Restoration and Remove Curse end what the DM chooses, and the DM ends the others on the **Effects** tab.
 - Time passes by minutes and rests, with days of travel, food and water, and downtime.
 
 #### Map, fog and walls
 
 - Upload a map or draw one in the Mapmaker, on a square or hex grid that can be fitted to a printed one.
 - Fog of war, walls, doors, lights and senses decide what each player sees.
+- **Light cuts through the squares.** The circle of a torch, the cone through a door and the shadow behind a corner keep their exact shape, in sight and in what a player remembers, with nothing behind a wall and with soft edges in every browser. Ground remembered before the update stays as whole squares.
+- Panning and zooming are smoother and follow the finger, mouse and trackpad. On a phone the map tools stay in one column meanwhile.
 - Secret and stuck doors, traps that can be found and disarmed, objects that can be broken, and conditions of a scene such as heavy rain.
 - Measuring, pinging, a laser pointer, drawing, difficult terrain, water, climbing, swimming and flying.
 - The DM can look at the map the way a player sees it.
@@ -158,6 +119,7 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 #### Library and own books
 
 - Creatures, spells, items, character options and roll tables in one library, with treasure handed out from a table.
+- Search and filters scroll away with the list, and **Back to top** brings them back.
 - Import your own books from Markdown or JSON; features of those books can be given rules of their own.
 - Each campaign picks which books it lists, and can use the 2024 exhaustion and one spell slot per turn. A 2024 surprise or grapple is rolled by hand.
 
@@ -166,12 +128,15 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 - Handouts hold pictures, documents and lore, shown to everyone, to chosen players or to nobody.
 - Private notes and session recaps, with AI writing help if set up.
 - Print a 5E sheet and spellbook or a blank sheet, or save them as PDF; an administrator can supply a form PDF.
+- The print view shows the paper as large as the room allows, beside a column with what to print. The pages come out the same on a phone as on a desktop.
 
 #### Playing at the table
 
 - Choose how much the app does: Digital, Hybrid, Table or Custom, rule by rule.
 - At a table with real dice, players type what they rolled.
 - Invite players, make any of them a spectator, hand the DM seat to someone else, or leave a campaign.
+- **A stand-in for a player who is away.** The DM names another player in a character's menu in the Party tab, for the session or until they end it. The stand-in plays the character's sheet and token as its player would, and nothing of it stays when it ends.
+- The DM marks a character as a player character or an NPC from its menu in the Party tab.
 - The last session can be reopened, and the time in between does not count toward its length.
 - Music, playlists, weather and time of day for the scene.
 - A guided tour and a practice campaign to try the tools.
@@ -180,16 +145,19 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 
 - A near-black theme by default, three more and a custom one; the other thirteen older themes are replaced by the closest of these, light for light and dark for dark.
 - One set of dice and symbols across the app, with room for the map on wide screens and layouts for phone and iPad.
+- The start page shows the campaign last played as a large tile over a new night scene.
+- Rows open and close with one short movement, and at once with reduced motion.
 
 #### Safety and hosting
 
 - Runs on your own server with Docker, with two-factor sign-in, an admin panel, backups and campaign export and import.
-- An optional MCP server lets an AI assistant build scenes in a campaign and, if switched on, help run the game.
+- An optional MCP server lets an AI assistant build scenes in a campaign and, if switched on, help run the game. It also fits a map's grid to its picture, sets traps and triggers, paints difficult terrain, keeps playlists and moods, gives creatures a picture, and reports what players are sent of a map.
 - Security: a creature under the fog of war is no longer sent to players' browsers or given away by the turn order, and players can only target what their map shows.
 - Security: hidden effects and hit point changes stay with the DM, and a hidden token name no longer gives away its character sheet or name in rolls and chat.
 - Security: rolls and saves the server makes for the DM's creatures, zones and traps no longer reach other players, also after the DM seat was handed over.
 - Security: an area's save DC, a push's chat line and a player's AI session summary no longer tell players what they may not see.
 - Security: an asset's tags are shown only to its uploader, the campaign's DM and administrators (everyone for global assets).
+- Security: the Asset Library and the token picker list the pictures of the creature library only to users who run a campaign. A figure on the map still shows its picture.
 - Security: `mysql2`, which the `prisma` command line tool brings along, is pinned to 3.26.1 (GHSA-f763-mv98-7rv9).
 
 #### Fixed since 1.2.0
@@ -198,6 +166,8 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 - SRD spells such as Haste no longer ask for a saving throw they do not have, once the SRD spells are updated.
 - Conditions, exhaustion and critical hits follow the SRD more closely.
 - A roll the server refuses no longer switches **Secret roll** off.
+- Flaming Sphere is 5 feet across on squares of 10 feet too.
+- A browser that had kept the old browser icon loads the new one.
 - A tab left open across an update reloads itself instead of failing to open a page.
 
 The full list of changes is in the git history: [compare 1.2.0...2.0.0](https://github.com/robinesken97/mistwarden/compare/v1.2.0...v2.0.0).
