@@ -155,8 +155,11 @@ describe('concentration.roll', () => {
     const owner = await connect('owner');
     const d20 = async (mode?: string) => {
       const rolled = waitForEvent<{ expression: string; purpose: string }>(owner, 'dice.rolled');
+      // Told once the sheet is written: the next sheet must not be overwritten by this roll.
+      const written = waitForEvent(owner, 'concentration.result');
       owner.emit('concentration.roll', { characterId, ...(mode && { mode }) });
       const { expression, purpose } = await rolled;
+      await written;
       return [/^\dd20(?:k[hl]1)?/.exec(expression)?.[0], purpose];
     };
     const save = { dc: 10, damage: 4 };
