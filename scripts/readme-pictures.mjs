@@ -103,10 +103,14 @@ const element = async (path, width, height, selector) => (await open(path, width
 async function film(webp) {
   const page = await open('/dev/area-look?view=readmeFilm', 700, 500);
   const frames = [];
-  for (let i = 0; 0.4 + i / 12 <= 8.2; i++) {
-    const url = await page.evaluate((t) => window.areaFrame(t), 0.4 + i / 12);
-    frames.push([await framed(page, `aim-${i}`, url), 83]);
+  const urls = [];
+  for (let i = 0; 0.4 + i / 12 <= 7.6; i++) {
+    urls.push(await page.evaluate((t) => window.areaFrame(t), 0.4 + i / 12));
+    frames.push([await framed(page, `aim-${i}`, urls.at(-1)), 83]);
   }
+  // As the walk's film does it: out to the dark ground and in again at the start, so that the loop has no jump.
+  for (let i = 1; i <= 4; i++) frames.push([await framed(page, `aim-out-${i}`, urls.at(-1), null, i / 4), 83]);
+  for (let i = 3; i >= 1; i--) frames.push([await framed(page, `aim-in-${i}`, urls[0], null, i / 4), 83]);
   animate(webp, frames, 60);
 }
 
@@ -214,7 +218,7 @@ const PICTURES = {
   table: [1920, async () => (await scene('fight', { tab: 'initiative', width: 1280, height: 880, zoom: 7, at: [0, -30] })).screenshot()],
   map: [null, walk],
   aim: [null, film],
-  log: [800, async () => (await open('/dev/log?cast&open&row=r6,r7', 420, 1400)).screenshot({ clip: { x: 18, y: 105, width: 385, height: 465 } })],
+  log: [800, async () => (await open('/dev/log?cast&open&row=r6,r7', 420, 1400)).screenshot({ clip: { x: 18, y: 99, width: 385, height: 469 } })],
   // Taller than the picture, so that no card fades out inside it; 876 ends every column between two rows.
   sheet: [1600, async () => (await open('/dev/play/readme', 1280, 1400)).screenshot({ clip: { x: 16, y: 64, width: 1248, height: 876 } })],
   builder: [1600, () => whole('/dev/builder?step=3', 1180, 820)],
