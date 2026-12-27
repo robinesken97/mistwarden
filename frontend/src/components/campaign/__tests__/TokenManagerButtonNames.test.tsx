@@ -1,7 +1,7 @@
 /**
  * A Token Manager row's icon buttons are named as their tooltips are.
  *
- * Obscure, hide, the spirit realm and the move to another map showed only an
+ * Obscure, hide, the spirit layer and the move to another map showed only an
  * icon, with the name in a tooltip; Remove already had its own.
  */
 
@@ -28,7 +28,7 @@ vi.mock('framer-motion', () => {
 const maps = vi.hoisted(() => [{ id: 'map-1', name: 'Cave' }, { id: 'map-2', name: 'Keep' }, { id: 'tpl', name: 'Ambush', isTemplate: true }]);
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
-    campaign: { id: 'campaign-1', memberships: [], maps },
+    campaign: { id: 'campaign-1', spiritLayerTool: true, memberships: [], maps },
     currentMap: { id: 'map-1', width: 20, height: 20 },
     viewedMap: { id: 'map-1', width: 20, height: 20 },
   }),
@@ -52,7 +52,7 @@ it("names a row's icon buttons as their tooltips do", () => {
   render(<TokenManager isOpen onClose={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: /^(Goblin|Chest)/ })); // a token's actions open with its row
 
-  for (const title of ['Obscure identity', 'Hide from players', 'Send to Spirit Realm', 'Move to another map']) {
+  for (const title of ['Obscure identity', 'Hide from players', 'Send to the spirit layer', 'Move to another map']) {
     expect(screen.getByTitle(title)).toHaveAttribute('aria-label', title);
   }
 });
@@ -62,7 +62,7 @@ it('names them by what they would do now', () => {
   render(<TokenManager isOpen onClose={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: /^(Goblin|Chest)/ })); // a token's actions open with its row
 
-  for (const title of ['Reveal identity', 'Show to players', 'Return to Material Plane']) {
+  for (const title of ['Reveal identity', 'Show to players', 'Back from the spirit layer']) {
     expect(screen.getByTitle(title)).toHaveAttribute('aria-label', title);
   }
 });

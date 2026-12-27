@@ -6,6 +6,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- **Laser pointer** has its own button on the map's rail, under **Draw**: one press and it is on, without a card. It is no longer among the tools of **Draw**.
+- The map's rail is ordered by use: the tools on top, the DM's below them, **Grid** and the zoom last; in two columns the tools stand inside. The laser pointer's symbol is a comet.
+- **Spirit layer** switch in the campaign's **Rules** settings, off by default. The spirit layer has no button on the rail any more: its controls are a **Spirit** tab of the DM tools, there while the switch is on, while players see the layer or while the map has a spirit layer picture or a token on it. The menus and texts call it the spirit layer everywhere.
 - On a square map with **Movement** on **Automatic**, a move in a fight takes the cheapest way square by square, and the ruler shows it: round difficult terrain, round foes, through friends at double cost. A foe's space is closed unless it is two sizes larger or smaller than the mover; Halfling Nimbleness passes through any larger creature. Where creatures leave no way, the move is refused and the ruler says so.
 - Opportunity attacks and spell areas follow that way: a creature that passes through a reach in one move provokes an attack from the square it leaves, and an area on its way, such as Spike Growth or Moonbeam, is counted at once instead of asking the DM.
 - A feature can say that its holder may make an opportunity attack on a creature that moves within its reach.
@@ -29,6 +32,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- On a phone, the Draw card can no longer be pushed sideways.
 - On a phone or tablet, a Library list no longer jumps by the height of the panel's header whenever scrolling changes direction: the rows stand still while the header comes and goes. On Scenes the search row scrolls with the list, as in the Library.
 - A sheet whose form names no creature of the library no longer takes the numbers or the picture of an unrelated one.
 - A saving throw that nothing decides no longer changes hit points on its own. Where neither the spell nor the area says what a passed save leaves of the damage, the half stays a proposal and waits for the DM's **Apply**, also with **Effects on others** on Auto. The other targets still take theirs at once. The same holds for the damage of a zone whose save has no DC. The DM's card says which half is a guess.

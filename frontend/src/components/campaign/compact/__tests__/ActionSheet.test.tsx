@@ -48,6 +48,7 @@ const GM_VIEW: TokenMenuView = {
   role: CampaignRole.GM, mayViewSheet: true, mayRoll: true, mayGrantTemporaryHp: false, mayRotate: true, mapId: 'map-a',
   maps: [{ id: 'map-a', name: 'Map A' }, { id: 'map-b', name: 'Map B' }, { id: 'map-c', name: 'Map C' }],
   busy: { crossing: false, moving: false },
+  spiritOffered: true,
 };
 
 /** A row's label: its first text span's, or its text. */
@@ -235,7 +236,7 @@ describe('the same items as the desktop popover', () => {
 
   it('runs the same action with the same token and closes alike, the turns keeping it open', () => {
     const labels = ['Rotate Left', 'Rotate Right', 'Roll', 'Edit', 'Add to Initiative', 'Duplicate', 'Save as Template',
-      'Hide from Players', 'Obscure Identity', 'Spirit Realm', 'Remove from Map'];
+      'Hide from Players', 'Obscure Identity', 'Spirit layer', 'Remove from Map'];
     const results = (container: 'popover' | 'sheet') => labels.map((label) => {
       const actions = tokenActions();
       const onClose = vi.fn();

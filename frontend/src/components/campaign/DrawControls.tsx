@@ -7,7 +7,8 @@
  */
 
 import { useState } from 'react';
-import { ArrowUpRight, Circle, Crosshair, Eraser, Minus, Pencil, Pentagon, Square, Type, type LucideIcon, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Circle, Eraser, Minus, Pencil, Pentagon, Square, Type, type LucideIcon, Trash2 } from 'lucide-react';
+import LaserIcon from '@/components/ui/LaserIcon';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { DRAWING_LIMITS } from '@/constants/drawingLimits';
 import { DRAW_TOOL_KINDS, type DrawSettings, type DrawToolKind } from './map/tools/useDrawTool';
@@ -25,14 +26,17 @@ export const TOOLS: Record<DrawToolKind, { label: string; short: string; icon: L
   polygon: { label: 'Polygon', short: 'Polygon', icon: Pentagon },
   text: { label: 'Text label', short: 'Text', icon: Type },
   eraser: { label: 'Eraser', short: 'Eraser', icon: Eraser },
-  laser: { label: 'Laser pointer', short: 'Laser', icon: Crosshair },
+  laser: { label: 'Laser pointer', short: 'Laser', icon: LaserIcon },
 };
 
 /** The named colours, by DRAWING_LIMITS.namedColors' order. */
 export const COLOUR_NAMES = ['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'White', 'Black'] as const;
 
+/** The tools of Draw's card: all but the laser pointer, which has its own rail cell. */
+export type CardToolKind = Exclude<DrawToolKind, 'laser'>;
+
 /** What each tool does, in a line under the tools. */
-export const HINTS: Record<DrawToolKind, string> = {
+export const HINTS: Record<CardToolKind, string> = {
   pen: 'Drag to draw.',
   line: 'Drag from one end to the other.',
   arrow: 'Drag from the tail to the point.',
@@ -41,7 +45,6 @@ export const HINTS: Record<DrawToolKind, string> = {
   polygon: 'Tap or click each corner, then the first again or Done to close it.',
   text: 'Tap or click where the label goes, type it, then press Enter.',
   eraser: 'Tap or click a drawing to erase it.',
-  laser: 'Drag to point. Everyone sees it live, and nothing is kept.',
 };
 
 /** The tools Snap to grid applies to, and of those the ones Fill shapes does. */
@@ -57,8 +60,8 @@ export interface MemberDrawings {
 }
 
 export interface DrawControlsProps {
-  kind: DrawToolKind;
-  onKindChange: (kind: DrawToolKind) => void;
+  kind: CardToolKind;
+  onKindChange: (kind: CardToolKind) => void;
   settings: DrawSettings;
   onSettingsChange: (patch: Partial<DrawSettings>) => void;
   /** The GM's panel offers Only I can see this and Clear drawings; a player's, Clear mine. */
@@ -151,8 +154,10 @@ export default function DrawControls({
   kind, onKindChange, settings, onSettingsChange, isGM, onlyErase = false, polygonCorners, onPolygonDone, onPolygonCancel, clearable, onClear, members, onClearMember, playerColour,
 }: DrawControlsProps) {
   const [asking, setAsking] = useState<ClearAsking>(null);
-  const tools: SegOption<DrawToolKind>[] = DRAW_TOOL_KINDS
-    .map((tool) => ({ value: tool, label: TOOLS[tool].short, icon: TOOLS[tool].icon, title: TOOLS[tool].label }));
+  // Six columns: two rows of thirds, then Text and Eraser half each.
+  const tools: SegOption<CardToolKind>[] = DRAW_TOOL_KINDS
+    .filter((tool): tool is CardToolKind => tool !== 'laser')
+    .map((tool) => ({ value: tool, label: TOOLS[tool].short, icon: TOOLS[tool].icon, title: TOOLS[tool].label, span: tool === 'text' || tool === 'eraser' ? 3 : 2 }));
 
   const clearButton = (
     <CardButton onClick={() => (isGM ? setAsking('all') : onClear())} disabled={clearable === 0} danger={isGM}>
@@ -164,7 +169,7 @@ export default function DrawControls({
     <>
       {onlyErase ? <Hint>Drawing is off for now. You can erase only your own.</Hint> : (<>
         <GroupHeading>Tool</GroupHeading>
-        <Seg label="Tool" caption={null} options={tools} value={kind} onChange={(v) => v && onKindChange(v)} columns={3} tools />
+        <Seg label="Tool" caption={null} options={tools} value={kind} onChange={(v) => v && onKindChange(v)} columns={6} tools />
         <Hint>
           {HINTS[kind]}
           {kind === 'eraser' && !isGM && ' You can erase only your own.'}
@@ -185,7 +190,7 @@ export default function DrawControls({
             onChange={(color) => onSettingsChange({ color })}
           />
         )}
-        {kind !== 'eraser' && kind !== 'laser' && (
+        {kind !== 'eraser' && (
           <Slider
             label="Width"
             valueText={kind === 'text' ? `${settings.width} (letters ${settings.width * 4} px)` : String(settings.width)}
@@ -205,11 +210,9 @@ export default function DrawControls({
           </BlockRows>
         )}
 
-        {/* The laser pointer goes to everyone, so who sees it is not asked. */}
-        {isGM && kind !== 'eraser' && kind !== 'laser' && (
+        {isGM && kind !== 'eraser' && (
           <Seg label="Who sees it" options={AUDIENCES} value={settings.gmOnly} onChange={(v) => v !== null && onSettingsChange({ gmOnly: v })} />
         )}
-        {isGM && kind === 'laser' && <Hint>Everyone sees the laser pointer.</Hint>}
       </>)}
 
       <ButtonRow more={isGM && <CardMore actions={members.map((member) => ({

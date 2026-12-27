@@ -451,7 +451,7 @@ export default function ThemesTable() {
   const picked = useSyncExternalStore(onResize, pageLayout);
   const layout = LAYOUTS.find((l) => l === Q.get('layout')) ?? picked;
   return (
-    <Table tokens={TOKENS} {...(SESSION && { activeSession: SESSION, status: Q.get('session') === 'paused' ? CampaignStatus.PAUSED : CampaignStatus.ACTIVE })} mapOverrides={{ id: 'keep', width: 16, height: 12, name: 'Lantern Road', imageUrl: GROUND === 'meadow' ? meadowUrl : dungeonUrl, fogEnabled: true, explorationEnabled: false, lightingEnabled: false, ...SCENE?.map }} socket={SOCKET}>
+    <Table tokens={Q.get('spirit') ? [...TOKENS, { ...TOKENS[0], id: 'ghost', layer: TokenLayer.SPIRIT }] : TOKENS} {...(SESSION && { activeSession: SESSION, status: Q.get('session') === 'paused' ? CampaignStatus.PAUSED : CampaignStatus.ACTIVE })} mapOverrides={{ id: 'keep', width: 16, height: 12, name: 'Lantern Road', imageUrl: GROUND === 'meadow' ? meadowUrl : dungeonUrl, fogEnabled: true, explorationEnabled: false, lightingEnabled: false, ...SCENE?.map }} socket={SOCKET}>
       <LayoutProvider compact={layout !== 'wide'} layout={layout}>
         <Inner />
       </LayoutProvider>

@@ -466,6 +466,7 @@ export async function prepareCampaignExport(
     vibeSettings: vibeSettingsForArchive(campaign.vibeSettings),
     currentVibe: campaign.currentVibe,
     spiritLayerEnabled: campaign.spiritLayerEnabled,
+    spiritLayerTool: campaign.spiritLayerTool,
     spiritLayerStyle: campaign.spiritLayerStyle,
     playersMayDraw: campaign.playersMayDraw,
     endSessionAfterHours: campaign.endSessionAfterHours,

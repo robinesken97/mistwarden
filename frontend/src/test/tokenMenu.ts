@@ -13,7 +13,7 @@ const SUBMENU_OF: Record<string, string> = {
   'Mark as in Lair': 'More',
   Teleport: 'More',
   'Push or pull': 'More',
-  'Spirit Realm': 'More',
+  'Spirit layer': 'More',
   Duplicate: 'More',
   'Save as Template': 'More',
 };

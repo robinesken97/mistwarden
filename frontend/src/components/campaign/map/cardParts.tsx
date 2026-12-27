@@ -51,8 +51,10 @@ export interface SegOption<T> {
   value: T;
   label: string;
   icon?: LucideIcon;
-  /** A longer name, as the tooltip (Draw's "Laser pointer"). */
+  /** A longer name, as the tooltip (Draw's "Text label"). */
   title?: string;
+  /** Columns the segment takes, where they are not all one wide. */
+  span?: number;
 }
 
 interface SegProps<T> {
@@ -117,6 +119,7 @@ export function Seg<T extends string | number | boolean>({ label, caption, optio
               role="radio"
               aria-checked={on}
               title={o.title}
+              style={o.span ? { gridColumn: `span ${o.span}` } : undefined}
               aria-label={o.title}
               disabled={disabled}
               tabIndex={on || (chosen < 0 && i === 0) ? 0 : -1}
@@ -308,7 +311,7 @@ export const parseHex = (typed: string): string | null => {
 };
 
 /** A 32 px square swatch (a touch screen's tap reaches 44), the chosen one ringed. */
-const SWATCH = 'relative flex size-8 shrink-0 items-center justify-center rounded-lg border border-ink/20 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
+const SWATCH = 'relative flex size-8 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-lg border border-ink/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
 const SWATCH_ON = 'outline-2 outline-offset-2 outline-brand';
 
 /**
@@ -335,7 +338,7 @@ export function ColourGrid({ label, swatches, value, onChange, valueName, hex = 
       <div
         role="radiogroup"
         aria-label={label}
-        className="grid shrink-0 grid-cols-[repeat(6,2rem)] justify-between gap-y-u12"
+        className="grid shrink-0 grid-cols-[repeat(6,2rem)] pointer-coarse:grid-cols-[repeat(6,2.75rem)] justify-between gap-y-u12"
       >
         {swatches.map((s) => {
           const on = s.value.toLowerCase() === lower;
@@ -508,7 +511,7 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
         {tabs}
       </div>
       {/* Over a foot its bottom padding is the foot's own room, so what scrolls runs up to the buttons. Its scroll padding brings a focused control in with its ring, not cut off at the edge. */}
-      <div ref={bodyCue} data-card-body="" className={cn('-mx-u16 flex min-h-0 flex-col gap-u8 overflow-y-auto overscroll-contain scroll-py-u8 px-u16 pb-u16', tabs ? 'pt-u8' : 'pt-u24', !!foot && 'scroll-pb-u24 -mb-u16', scrollFade(more, { axis: 'y' }))}>
+      <div ref={bodyCue} data-card-body="" className={cn('-mx-u16 flex min-h-0 flex-col gap-u8 overflow-x-hidden overflow-y-auto overscroll-contain scroll-py-u8 px-u16 pb-u16', tabs ? 'pt-u8' : 'pt-u24', !!foot && 'scroll-pb-u24 -mb-u16', scrollFade(more, { axis: 'y' }))}>
         {children}
       </div>
       {/* Its own padding lets a press through to what scrolls under it. */}

@@ -109,6 +109,8 @@ describe('POST /api/campaigns/practice', () => {
     expect(campaign.maps).toHaveLength(3);
     const map = courtyardOf(campaign);
     expect(campaign.currentMapId).toBe(map.id);
+    // The wilds have a spirit, so the DM tools show its tab.
+    expect(campaign.spiritLayerTool).toBe(true);
     expect(map).toMatchObject({ width: 24, height: 18, gridSize: 70, fogEnabled: true, lightingEnabled: true });
     // The grid as every map from before its look was the map's: black, 0.4, 2 px.
     expect(map).toMatchObject({ gridColor: '#000000', gridOpacity: 0.4, gridLineWidth: 2, isTemplate: false });

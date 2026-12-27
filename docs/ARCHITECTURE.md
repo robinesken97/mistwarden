@@ -524,6 +524,7 @@ erDiagram
         json vibeSettings
         string spiritLayerStyle
         bool spiritLayerEnabled
+        bool spiritLayerTool
         bool chatCooldownEnabled
         bool playersMayDraw
     }
@@ -1290,7 +1291,7 @@ Sockets join two rooms, keyed by raw id (no prefix):
 - `<campaignId>` — all connected members of a campaign
 - `<userId>` — per-user room: it counts a user's open sockets, carries `invitation.received`, and is how a role change, a removal from a campaign or a leave, and an ended sign-in reach every socket of that user (`websocket/utils.ts`)
 
-### Spirit Layer Security
+### Spirit layer security
 
 Token data is filtered **per-client** before being broadcast. The server maintains two views of the token list:
 
