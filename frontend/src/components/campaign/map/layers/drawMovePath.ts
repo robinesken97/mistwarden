@@ -10,13 +10,14 @@
 // known speed, the path is green and the end tip says what the move costs,
 // in the ruler's words ("15 ft  (3 sq)").
 //
-// The squares and costs are utils/movementCost.ts, the server's own file, on
-// the straight line the server counts too. Square grids only; a hex map keeps
-// the plain ruler.
+// The squares and costs are utils/movementCost.ts, the server's own file: in a
+// fight whose feet are counted the cheapest way the server takes too, round
+// what slows it and what it cannot pass, else the straight line. Square grids
+// only; a hex map keeps the plain ruler.
 // ============================================
 
 import { cellCentre, type GridFrame } from '@/utils/tokenCentre';
-import { stepCosts, straightPath, type Cell, type MoveRules } from '@/utils/movementCost';
+import { cheapestWay, onSquares, stepCosts, straightPath, type Cell, type MoveRules } from '@/utils/movementCost';
 import { drawMapTip } from '../mapTip';
 import { viewportFrame, type Viewport } from './types';
 import { mapRgb } from '../themeRgb';
@@ -38,23 +39,45 @@ export interface MovePlan {
   /** The feet moved this turn at the end. */
   endFt: number;
   budgetFt: number | null;
+  /** Creatures close every way with the feet left, though these would do over open ground: the squares are the straight line's, and the server refuses the move. */
+  noWay: boolean;
 }
 
-/** The squares from `from` to `to`, each with its cost, the running total from `movedFt`, and whether it stays in `budgetFt`. */
-export function planMovePath(from: Cell, to: Cell, rules: MoveRules, movedFt: number, budgetFt: number | null): MovePlan {
-  const path = straightPath(from, to);
+type PlanArgs = [from: Cell, to: Cell, rules: MoveRules, movedFt: number, budgetFt: number | null, map?: { width: number; height: number }];
+let last: { args: PlanArgs; plan: MovePlan } | null = null;
+
+/**
+ * The squares from `from` to `to`, each with its cost, the running total from `movedFt`, and whether it stays in `budgetFt`:
+ * the cheapest way on `map`, the straight line without one. The last plan is kept: a drag asks again on every frame, and its square changes seldom.
+ */
+export function planMovePath(...args: PlanArgs): MovePlan {
+  const { size } = args[2];
+  const cell = (at: Cell) => `${Math.round(at.x)},${Math.round(at.y)},${onSquares(at, size)}`;
+  if (last && cell(last.args[1]) === cell(args[1]) && args.every((a, i) => i === 1 || a === last!.args[i])) return last.plan;
+  last = { args, plan: makePlan(...args) };
+  return last.plan;
+}
+
+function makePlan(...[from, to, rules, movedFt, budgetFt, map]: PlanArgs): MovePlan {
+  const way = map && cheapestWay(from, to, rules, map, budgetFt === null ? Infinity : budgetFt - movedFt);
+  const noWay = way === null;
+  const path = way?.path ?? straightPath(from, to);
   const costs = stepCosts(from, path, rules);
   let total = movedFt;
   const steps = path.map((cell, i) => {
     total += costs[i];
-    return { cell, costFt: costs[i], totalFt: total, within: budgetFt === null || total <= budgetFt };
+    return { cell, costFt: costs[i], totalFt: total, within: !noWay && (budgetFt === null || total <= budgetFt) };
   });
-  return { steps, costFt: total - movedFt, endFt: total, budgetFt };
+  return { steps, costFt: total - movedFt, endFt: total, budgetFt, noWay };
 }
+
+/** Whether the server would refuse the move. */
+export const pastBudget = ({ noWay, endFt, budgetFt }: MovePlan): boolean => noWay || (budgetFt !== null && endFt > budgetFt);
 
 /** The tips' words: where the budget ends (null where the path never crosses it) and at the end. */
 export function planTips(plan: MovePlan): { reach: { index: number; text: string } | null; end: { text: string; tone: 'ok' | 'danger' | 'neutral' } } {
   const { steps, budgetFt } = plan;
+  if (plan.noWay) return { reach: null, end: { text: 'No way there', tone: 'danger' } };
   // The ruler's own words, as before ("15 ft  (3 sq)"): squares passed, feet with the terrain counted.
   if (budgetFt === null) return { reach: null, end: { text: `${plan.costFt} ft  (${steps.length} sq)`, tone: 'neutral' } };
   const over = steps.findIndex((s) => !s.within);
@@ -69,6 +92,7 @@ export interface MovePathState {
   rules: MoveRules;
   movedFt: number;
   budgetFt: number | null;
+  map?: { width: number; height: number };
 }
 
 // The theme's success and danger (default theme), as mapTip.ts writes them out: a canvas cannot read a class.
@@ -78,7 +102,7 @@ const dotFill = (): string => mapRgb('bg-base', '9 9 8');
 const INK = 'rgb(255, 255, 255)';
 
 export function drawMovePath(ctx: CanvasRenderingContext2D, state: MovePathState, viewport: Viewport): void {
-  const plan = planMovePath(state.from, state.to, state.rules, state.movedFt, state.budgetFt);
+  const plan = planMovePath(state.from, state.to, state.rules, state.movedFt, state.budgetFt, state.map);
   if (plan.steps.length === 0) return;
   const { zoom, gridSize } = viewport;
   const frame: GridFrame = viewportFrame(viewport);

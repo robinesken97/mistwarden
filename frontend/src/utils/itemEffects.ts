@@ -213,6 +213,7 @@ const MODE: Partial<Record<string, string>> = { adv: 'Advantage on', dis: 'Disad
 /** What a knack does, for the ones the effect rows name. */
 const KNACK_WORDS: Partial<Record<Knack, string>> = {
   critSurprised: 'Hits on a surprised creature are critical', sneakAlone: 'Sneak Attack while only the target is within 5 ft',
+  nimble: 'Moves through the space of any larger creature',
 };
 const EXTRA_AFTER = {
   firstTurn: 'With the Attack action on the first turn of a fight', miss: 'Once per turn, after a weapon attack that missed',
@@ -240,6 +241,7 @@ export function modifierTitle(m: Modifier): string | null {
     case 'reaction': { const does = reactionTitle(m.reaction); return does && `Reaction: ${does}`; }
     case 'turning': return `Turns ${m.one ? 'one of ' : ''}${m.types.join(', ')}`;
     case 'extraAttack': return m.after === 'flurry' ? `Up to ${m.attacks} more strikes with Flurry of Blows` : `One more weapon attack${m.dice ? `, +${m.dice.count}d${m.dice.sides} damage` : ''}`;
+    case 'opportunity': return m.rule.do === 'onMove' ? 'Opportunity attack on a creature that moves within your reach' : null;
     case 'knack': return KNACK_WORDS[m.does] ?? null;
     case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;

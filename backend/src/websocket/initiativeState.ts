@@ -72,6 +72,8 @@ export interface TurnEconomy {
   strides?: true | 'all';
   /** Sent as `budgetFt` is: standing up costs it 5 feet. */
   rises?: true;
+  /** Sent as `budgetFt` is: it moves through the space of any larger creature (Halfling Nimbleness). */
+  nimble?: true;
   /** Dash taken: the movement budget is doubled for the rest of the turn. */
   dashed?: boolean;
   /** How many Dashes this turn (a second with Cunning Action or Action Surge); one where absent and `dashed`. */
@@ -850,7 +852,7 @@ export function projectCombatState(
   /** The player the copy is for: a readied trigger and the movement budget go to the GM and the token's controller alone. */
   viewerId?: string,
   /** Each combatant's movement budget (services/movement.ts budgetsOf). */
-  budgets?: ReadonlyMap<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt' | 'strides' | 'rises'>>,
+  budgets?: ReadonlyMap<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt' | 'strides' | 'rises' | 'nimble'>>,
   /** deathSavesOwedNow, those of them this recipient is told (the GM all, a player their own characters'). */
   deathSavesOwed: readonly string[] = []
 ): CombatState {

@@ -8,6 +8,24 @@ import { leftChip } from '../../tokenCard/MovementSlot';
 
 const rules = (difficult: string[] = []) => ({ feetPerSquare: 5, difficult: new Set(difficult) });
 
+describe('the way on a 70 by 70 map', () => {
+  it('is found well within a frame, and kept while the square stays', () => {
+    const feet = { feetPerSquare: 5, difficult: new Set<string>(), blocked: new Set(Array.from({ length: 12 }, (_, i) => `${35},${28 + i}`)) };
+    const map = { width: 70, height: 70 };
+    const from = { x: 30, y: 34 };
+    const times = Array.from({ length: 60 }, (_, i) => {
+      const start = performance.now();
+      planMovePath(from, { x: 36 + (i % 7), y: 30 + (i % 9) }, feet, 0, 60, map);
+      return performance.now() - start;
+    }).sort((a, b) => a - b);
+    // Under 2 ms when run alone; the bound is wide for a busy machine.
+    if (process.env.SHOW_TIMES) console.warn(`median ${times[30].toFixed(2)} ms, slowest ${times[59].toFixed(2)} ms`);
+    expect(times[30]).toBeLessThan(20);
+    const plan = planMovePath(from, { x: 39.9, y: 34 }, feet, 0, 60, map);
+    expect(planMovePath(from, { x: 40.2, y: 34.1 }, feet, 0, 60, map)).toBe(plan);
+  });
+});
+
 describe('the measured path (mock move-tele 2)', () => {
   it('costs 5 ft a square and 10 ft into difficult terrain, counted on from the feet already moved', () => {
     // Ilse has moved 20 of 30 ft: two squares, then one difficult, then one more difficult.

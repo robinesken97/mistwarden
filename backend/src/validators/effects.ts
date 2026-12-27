@@ -339,6 +339,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
     rule: z.discriminatedUnion('do', [
       z.object({ do: z.literal('ignoreDisengage') }).strict(),
       z.object({ do: z.literal('onEnter'), wields: z.union([z.enum(WEAPON_PROPERTIES), z.array(shortText.min(1).max(60)).min(1).max(10)]) }).strict(),
+      z.object({ do: z.literal('onMove') }).strict(),
       z.object({ do: z.literal('spell') }).strict(),
       z.object({ do: z.literal('notFromAttacked') }).strict(),
       z.object({ do: z.literal('hindered') }).strict(),

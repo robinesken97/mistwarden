@@ -24,7 +24,7 @@ import { moveCoupled } from '../../utils/mounts';
 import { fogCoverOf, FOG_SELECT } from '../../services/fogCover';
 import { fogVersionOf } from '../../services/fogChange';
 import { afterTokenMoved, changedPositions } from '../../services/tokenMoved';
-import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type ReservedMove } from '../../services/movement';
+import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type WalkedWay, type ReservedMove } from '../../services/movement';
 import { closerToFear, fearOnMove, tellFear } from '../../services/bindingSources';
 import { dragAlong, readDrag } from '../../services/drag';
 import { tellGms } from '../../services/falls';
@@ -758,6 +758,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       // Who is sent the creatures in the way, read before the lock (services/movement.ts moveSight).
       const sight = placeAnyway ? null : await moveSight(campaignId, mapId, { userId: socket.userId, role: socket.role }, drops.map((d) => d.tokenId));
       let told: MoveNotice | undefined;
+      let way: WalkedWay | undefined;
       const actor = { campaignId, userId: socket.userId!, role: socket.role };
       // What frightens them, and whom the first takes along, read before the lock too (services/bindingSources.ts, drag.ts).
       const fear = placeAnyway ? null : await fearOnMove(actor, mapId, drops.map((d) => d.tokenId));
@@ -979,7 +980,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         if (!placeAnyway) {
           const speed = await reserveMove(tx, campaignId, mapId, tokens, next, sight, plan && taken ? { ids: plan.ids, halved: taken.halved } : undefined);
           if ('refused' in speed) return { refused: speed.refused, putBack: true, pastSpeed: true, standing: tokens };
-          ({ reserved, told } = { told: undefined, ...speed });
+          ({ reserved, told, way } = { told: undefined, way: undefined, ...speed });
         }
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) } });
         return { written: moved[0], moved, taken, frightened: closer.told, before: tokens, stored: { ...fresh, tokens: next } };
@@ -1021,7 +1022,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           continue;
         }
         // Placed anyway is a correction or a shove: areas notice it, no reach is left by it (services/reactions.ts).
-        await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, byUserId: socket.userId, kind: placeAnyway ? 'drop' : 'move', group, groupFrom });
+        await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, ...(way?.tokenId === t.id && { path: way.path }), byUserId: socket.userId, kind: placeAnyway ? 'drop' : 'move', group, groupFrom });
       }
       if (spent) await resendInitiativeState(io, campaignId, unchanged);
       await tellMove(campaignId, told);

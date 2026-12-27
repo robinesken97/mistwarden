@@ -52,7 +52,7 @@ const SPEED = Number(QUERY.get('speed') ?? 30);
 const BUDGET = QUERY.has('nospeed') ? null : SPEED * (QUERY.has('dash') ? 2 : 1);
 const OFF = QUERY.has('off');
 const REASON = QUERY.has('terrain')
-  ? 'That is 45 ft, 20 ft left this turn. Difficult terrain on the straight line costs double, shorter steps can go around it.'
+  ? 'That is 45 ft, 20 ft left this turn. Difficult terrain is in the way: this is the cheapest way through it or round it.'
   : 'That is 45 ft, 20 ft left this turn.';
 const GM = !QUERY.has('player');
 const REFUSED = <MoveRefusedCard move={{ tokenId: 'ilse', mapId: 'dev', x: 10, y: 4, reason: REASON }} onClose={() => undefined} />;

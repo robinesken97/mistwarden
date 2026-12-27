@@ -84,7 +84,7 @@ import {
   viewportFrame,
 } from './map/layers';
 import { createVisionCache, sightTokens, wholeMapSight } from './map/vision';
-import { pickTokenAt, pickMovableTokenAt, blockingTokensAt, visibleTokenHp, isTokenVisibleTo, tokenCoversCell } from './map/tokenHitTest';
+import { pickTokenAt, pickMovableTokenAt, blockingTokensAt, isTokenDowned, visibleTokenHp, isTokenVisibleTo, tokenCoversCell } from './map/tokenHitTest';
 import { mountCandidates, keepCoupledOnMap, shiftFollowers, coupledIds } from './map/mounts';
 import { groupLanding, tokensInBox } from './map/tokenGroup';
 import { rectFromDrag, type SelectionRect } from './map/mapSelection';
@@ -231,7 +231,7 @@ import TokenDetailsCard from '@/components/campaign/TokenDetailsCard';
 import ActiveEffectsCard from './map/ActiveEffectsCard';
 // p08 move-tele: the measured path's costs, difficult terrain, the Teleport card.
 import { useMovePath, useTurnMovement } from './map/movementBudget';
-import { drawMovePath, planMovePath } from './map/layers/drawMovePath';
+import { drawMovePath, pastBudget, planMovePath } from './map/layers/drawMovePath';
 import { drawBrushSquare, drawDifficult } from './map/layers/drawDifficult';
 import { drawTeleport } from './map/layers/drawTeleport';
 import { useTeleport } from './map/useTeleport';
@@ -1484,10 +1484,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     grapplesOf(token, tokens, tableEffects, currentMap).filter((g) => !leftBehind.has(g.effectId)).map((g) => g.token);
   // Which tokens drag at half their speed: worked out as the tokens or the effects change, never as one is carried.
   const slowedByDrag = useMemo(() => slowedGrapplers(currentMap, tokens, tableEffects, leftBehind), [currentMap, tokens, tableEffects, leftBehind]);
-  const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain, socket);
+  // Whom a move goes round or through, as far as this page knows.
+  const creaturesOnMap = useMemo(() => ({ sides, isDown: (t: Token) => isTokenDowned(t, characterHpCache) }), [sides, characterHpCache]);
+  const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain, socket, creaturesOnMap);
   // A token being carried, against the same budget (heldOver, below).
   const heldTurn = useTurnMovement(draggedToken?.id);
-  const heldPath = useMovePath(currentMap, tokens, (draggedToken && tokens.find((t) => t.id === draggedToken.id)?.position) ?? null, draggedToken?.id ?? null, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain, socket);
+  const heldPath = useMovePath(currentMap, tokens, (draggedToken && tokens.find((t) => t.id === draggedToken.id)?.position) ?? null, draggedToken?.id ?? null, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain, socket, creaturesOnMap);
   const actingTokenId = useGameStore((s) => (s.combat.active ? s.combat.currentTokenId : null));
 
 
@@ -5877,9 +5879,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     : null;
   // On its own turn, past the feet it has left (counted as the server will, difficult terrain with it): the server would refuse the drop.
   const heldOver = !!heldDistance && movementCounted && !!heldTurn && heldTurn.budgetFt !== null && draggedToken!.id === actingTokenId && !draggedToken!.mountedOn
-    && heldTurn.movedFt + (heldPath && currentMap && carrierSquare && dragOffset
-      ? planMovePath(heldPath.from, heldDrawnAt({ position: heldPath.from, size: draggedToken!.size }, { square: carrierSquare, offset: dragOffset, free: freeCarry }, currentMap), heldPath.rules, 0, null).costFt
-      : heldDistance.feet) > heldTurn.budgetFt;
+    && (heldPath && currentMap && carrierSquare && dragOffset
+      ? pastBudget(planMovePath(heldPath.from, heldDrawnAt({ position: heldPath.from, size: draggedToken!.size }, { square: carrierSquare, offset: dragOffset, free: freeCarry }, currentMap), heldPath.rules, heldPath.movedFt, heldPath.budgetFt, heldPath.map))
+      : heldTurn.movedFt + heldDistance.feet > heldTurn.budgetFt);
   const heldDistanceText = heldDistance && (
     <span className={`text-xs font-semibold tabular-nums ${heldOver ? 'text-danger-ink' : 'text-stone-gray'}`}>Carried {gridDistanceLabel(heldDistance)}</span>
   );
