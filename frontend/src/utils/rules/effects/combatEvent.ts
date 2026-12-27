@@ -77,6 +77,7 @@ export type CombatOutcome = (typeof COMBAT_OUTCOMES)[number];
 export interface CombatRollDice {
   /** The effect's name. Absent for a viewer who may not know of it: the die itself stands in the roll they are sent. */
   name?: string;
+  /** Its dice (`1d4`, `-1d4`), or a number that is none (`10`). */
   dice: string;
   total: number;
   /** GMs only: whose the name is to know. `table`: who is sent the attacker; `sheet`: who reads its sheet whole; `dm`: the GMs. */

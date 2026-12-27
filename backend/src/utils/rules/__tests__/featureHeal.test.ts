@@ -1,7 +1,7 @@
 /** What a feature that heals has to give and what a use takes (utils/rules/effects/heal.ts), the four SRD rows, and the validator. */
 
 import { modifierSchema } from '../../../validators/effects';
-import { featureHealOf, healExpression, healPointsLeft, healSpent } from '../effects/heal';
+import { featureHealOf, healAtMost, healExpression, healPointsLeft, healSpent } from '../effects/heal';
 import type { FeatureHeal } from '../effects/model';
 import type { FeatureEntry } from '../../featureEntries';
 
@@ -77,5 +77,38 @@ describe('the validator', () => {
     expect(ok({ amount: 3, notOn: ['humanoid'] })).toBe(false);
     expect(ok({ amount: 3, action: 'reaction' })).toBe(false);
     expect(ok({ amount: 3, cost: { from: '' } })).toBe(false);
+  });
+});
+
+describe('a feature that gives an effect', () => {
+  const gives = { modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }], duration: { rounds: 10 } };
+  const heal = (more: object = {}): FeatureHeal => ({ to: 'one', feet: 5, action: 'action', gives, ...more } as unknown as FeatureHeal);
+  const row = (more: object = {}, own: object = {}) => ({ name: 'Test Blessing', description: '', effects: [{ name: 'Test Blessing', source: { kind: 'feature', name: 'Test Blessing' }, modifiers: [{ kind: 'heal', ...heal(more) }] }], ...own }) as unknown as FeatureEntry;
+
+  it('takes one of its uses, or nothing where it is free; one that counts no uses and is not free has no button', () => {
+    const counted = row({}, { uses: uses(1) });
+    expect(featureHealOf({}, counted)).toMatchObject({ gives });
+    expect(healSpent([counted], 0, heal(), 0, {})).toMatchObject({ features: [{ uses: { used: 1 } }] });
+    expect(healSpent([row({}, { uses: uses(1, 1) })], 0, heal(), 0, {})).toEqual({ problem: 'No uses of Test Blessing left' });
+    const free = row({ free: true }, { uses: uses(1, 1), blocksMode: { effects: 'computed' } });
+    expect(featureHealOf({}, free)).toMatchObject({ free: true });
+    expect(healSpent([free], 0, heal({ free: true }), 0, {})).toEqual({ features: [free] });
+    expect(featureHealOf({}, row({}, { blocksMode: { effects: 'computed' } }))).toBeUndefined();
+    expect(featureHealOf({}, row({ free: true }, { blocksMode: { effects: 'computed' } }))).toBeDefined();
+  });
+
+  it('reaches as many creatures as its formula says, one at least', () => {
+    expect(healAtMost(heal({ to: 'several', atMost: { proficiency: true } }), { level: 5 })).toBe(3);
+    expect(healAtMost(heal({ to: 'several', atMost: { ability: 'cha' } }), { level: 5 })).toBe(1);
+    expect(healAtMost(heal(), {})).toBeUndefined();
+  });
+
+  it('is taken by the validator as it is, and never with a healing, a price of its own where it is free, or its user where it is for others', () => {
+    const ok = (more: object = {}) => modifierSchema.safeParse({ kind: 'heal', ...heal(more) });
+    const full = { to: 'several', atMost: { sum: [1, { ability: 'cha', min: 1 }] }, others: true, free: true, gives: { ...gives, name: 'Test Bond', state: 'test-bond', single: true } };
+    expect(ok(full)).toMatchObject({ success: true, data: { kind: 'heal', ...full } });
+    // A d3 is a die an effect may add.
+    expect(ok({ gives: { modifiers: [{ kind: 'bonus', target: 'attack.all', dice: { count: 1, sides: 3 } }], duration: { rounds: 100 } } }).success).toBe(true);
+    for (const wrong of [{ amount: 3 }, { cure: 'spell' }, { temp: true }, { free: true, cost: { from: 'Ki' } }, { others: true, to: 'self' }, { to: 'several' }, { gives: { modifiers: [], duration: { rounds: 1 } } }]) expect(ok(wrong).success).toBe(false);
   });
 });

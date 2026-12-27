@@ -89,14 +89,15 @@ import { canControlToken, canReadMap } from './permissions';
 import { CombatEventSchema } from '../validators/combatEvent';
 import { rollAudience, rollFactsSentTo, rollNamedTo, rollSheet, unnamedTo, withoutNames, type RollAudience, type RollFacts, type StoredRollFacts } from '../utils/logVisibility';
 // A cycle (combatEvents.ts imports this file), used at call time only.
-import { dieOnAttack, missToHit } from './combatEvents';
+import { NOT_MISSED, dieOnAttack, missToHit } from './combatEvents';
+import { HELP_LASTS_MS, NO_SUCH_ROLL, attackToHelp, firstOfTwo, helpAttack } from './lateHelp';
 import { seenBy } from './effects';
 import { asHidden, fogCoverOf, FOG_SELECT } from './fogCover';
 import { fightMoment, storedFight } from './rollFight';
 import { campaignGmId } from './mapDrawings';
 import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold } from '../utils/foretold';
 import { dieActionOf, featuresOf, spendRefusal, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
-import { MISS_HITS } from '../utils/rules/effects/dice';
+import { MISS_HITS, NO_DISADVANTAGE, dieAmount } from '../utils/rules/effects/dice';
 import { soundDamageParts, typesOfDice, withDamageParts, type DamageRollPart } from '../utils/rules/effects/damageParts';
 import { soundRollTerms } from '../utils/rules/effects/rollTerms';
 import { critRangeOf, isCriticalHit } from '../utils/rules/effects/attacks';
@@ -340,21 +341,38 @@ async function readByAll(campaignId: string, characterId: string): Promise<boole
   return !!row && sheetReadByAll(campaignId, row);
 }
 
-/** How long after its roll a missed attack can be made a hit. */
-const MISS_LASTS_MS = 10 * 60 * 1000;
+/**
+ * The roller's last roll of `kind` within reach of a feature, or the one named: of the later rolls, those of a feature's own
+ * number or die are passed over, which are logged as rolls of that kind too. `settled`: its disadvantage was taken off already.
+ */
+async function lastRollOf(roller: DiceRoller, kind: string | null, rollId: string | undefined): Promise<{ result: number; combatEventId: string | null; breakdown: Prisma.JsonValue; settled: boolean } | null> {
+  const rows = await prisma.diceRoll.findMany({
+    where: { campaignId: roller.campaignId, userId: roller.userId, kind, rolledAt: { gt: new Date(Date.now() - HELP_LASTS_MS) } },
+    orderBy: [{ rolledAt: 'desc' }, { id: 'desc' }], take: 20, select: { id: true, result: true, combatEventId: true, breakdown: true, purpose: true },
+  });
+  const at = rows.findIndex((r) => (rollId ? r.id === rollId : !!r.combatEventId || keptD20(r.breakdown as unknown as Parameters<typeof keptD20>[0]) !== null));
+  return at < 0 ? null : { ...rows[at], settled: rows.slice(0, at).some((r) => !!r.purpose?.includes(NO_DISADVANTAGE)) };
+}
 
 /**
  * The attack a feature's `hit` is for: the roll named, else the roller's last attack here; its combat event where it has one
  * (whose outcome services/combatEvents.ts missToHit judges, and whose attacker it checks). A roll without one is the table's to judge.
  */
 async function missedAttack(roller: DiceRoller, rollId: string | undefined): Promise<{ ok: true; event: string | null; total: number } | { ok: false; status: 400; error: string }> {
-  const row = await prisma.diceRoll.findFirst({
-    where: { campaignId: roller.campaignId, userId: roller.userId, kind: 'attack', ...(rollId ? { id: rollId } : {}), rolledAt: { gt: new Date(Date.now() - MISS_LASTS_MS) } },
-    orderBy: [{ rolledAt: 'desc' }, { id: 'desc' }], select: { result: true, combatEventId: true, breakdown: true },
-  });
+  const row = await lastRollOf(roller, 'attack', rollId);
   if (!row) return { ok: false, status: 400, error: 'There is no attack of yours just now that could have missed' };
-  if (!row.combatEventId && (row.breakdown as { critical?: unknown } | null)?.critical === true) return { ok: false, status: 400, error: 'That attack did not miss' };
+  if (!row.combatEventId && (row.breakdown as { critical?: unknown } | null)?.critical === true) return { ok: false, status: 400, error: NOT_MISSED };
   return { ok: true, event: row.combatEventId, total: row.result };
+}
+
+/** What the attack's own event answers, as a roll's outcome: its refusals carry no status. */
+const asOutcome = (done: DiceOutcome | { ok: false; error: string }): DiceOutcome => ('status' in done || done.ok ? done as DiceOutcome : { ok: false, status: 400, error: done.error });
+
+/** What the roller's last roll of `kind` (the attack named, where one is) comes to without its disadvantage; null where it had none. */
+async function withoutDisadvantage(roller: DiceRoller, kind: string | null, rollId: string | undefined): Promise<number | null> {
+  const row = await lastRollOf(roller, kind, rollId);
+  const dice = firstOfTwo(row?.breakdown);
+  return row && dice && !row.settled ? row.result - dice.kept + dice.first : null;
 }
 
 /**
@@ -376,8 +394,8 @@ export async function rollForMember(
   floor?: D20Floor,
   /** Who may read the name of a public roll that carries no token, where the creature's token keeps its name (services/forcedMove.ts sightNamed). */
   nameSentTo?: NamedTo,
-  /** Called back by services/combatEvents.ts missToHit, which holds the attack's event: spend the use and log it, and change nothing else. */
-  turned = false,
+  /** Called back by services/combatEvents.ts missToHit or lateHelp.ts helpAttack, which holds the attack's event: spend the use and log it, and change nothing else. `total`: what the attack comes to now. */
+  turned?: { total?: number },
   /** The modifiers of who cast what a zone deals (services/areaZones.ts): what its features do to those dice. The roll is not theirs, so it never says by which. */
   zoneOf?: readonly SourcedModifier[],
 ): Promise<DiceOutcome> {
@@ -401,30 +419,48 @@ export async function rollForMember(
   }
   if (grantedDie) expression = grantedDie.alone ? `1d${grantedDie.die}` : withGrantedDie(expression, grantedDie.die);
   // A dice action is a roll of its own: none of the others come with it. What it rolls is read off the feature, never taken from the client.
-  let action: { do: DieDo; sides: number | undefined; name: string } | undefined;
+  let action: { do: DieDo; sides: number | undefined; flat: number | undefined; name: string } | undefined;
   if (dieAction) {
     if (foretold || extraD20 || grantedDie) return { ok: false, status: 400, error: 'A dice action is a roll of its own' };
     const refused = await spendRefusal(roller, dieAction.characterId, 'feature uses');
     if (refused) return refused;
-    const found = await dieActionOf(dieAction.characterId, dieAction.featureIndex, dieAction.featureName, kind);
+    const found = await dieActionOf(dieAction.characterId, dieAction.featureIndex, dieAction.featureName, kind, dieAction.picks);
     if (!found.ok) return found;
-    action = { do: found.action.do, sides: found.sides, name: dieAction.featureName };
+    action = { do: found.action.do, sides: found.sides, flat: found.flat, name: dieAction.featureName };
+    const { whose, feet } = found.action;
+    if (dieAction.other && whose === 'own') return { ok: false, status: 400, error: `${action.name} is for a roll of its own user` };
+    const other = whose === 'other' || !!dieAction.other;
+    // On the attack's own card, where it has one: spent only where it can count (services/lateHelp.ts).
+    if (kind === 'attack' && !turned && (action.do === 'add' || action.do === 'straight')) {
+      const member = { campaignId: roller.campaignId, userId: roller.userId, role: roller.role };
+      const made = other ? null : await missedAttack(roller, parsed.data.attackRollId ?? undefined);
+      if (made && !made.ok && made.error === NOT_MISSED) return made;
+      const eventId = other ? await attackToHelp(member, dieAction.characterId) : made?.ok ? made.event : null;
+      if (eventId) {
+        return asOutcome(await helpAttack(io, member, eventId, { characterId: dieAction.characterId, name: action.name, do: action.do, dice: dieAmount(action).replace(/^d/, '1d'), ...(other && { other: { feet } }) },
+          (total) => rollForMember(io, roller, data, rollerSocket, random, combat, audience, floor, undefined, { total })));
+      }
+    }
     if (action.do === 'hit') {
       const missed = await missedAttack(roller, parsed.data.attackRollId ?? undefined);
       if (!missed.ok) return missed;
       const { event, total } = missed;
       // No d20 is rolled: the attack's own total stands, and so it is no critical hit.
       if (event && !turned) {
-        const done = await missToHit(io, { campaignId: roller.campaignId, userId: roller.userId, role: roller.role }, event, dieAction.characterId, () => rollForMember(io, roller, data, rollerSocket, random, combat, audience, floor, undefined, true));
-        return 'status' in done || done.ok ? done as DiceOutcome : { ok: false, status: 400, error: (done as { error: string }).error };
+        const done = await missToHit(io, { campaignId: roller.campaignId, userId: roller.userId, role: roller.role }, event, dieAction.characterId, () => rollForMember(io, roller, data, rollerSocket, random, combat, audience, floor, undefined, {}));
+        return asOutcome(done);
       }
+      expression = String(Math.max(0, total));
+    } else if (action.do === 'straight') {
+      const total = turned?.total ?? (other ? null : await withoutDisadvantage(roller, kind, kind === 'attack' ? parsed.data.attackRollId ?? undefined : undefined));
+      if (total === null) return { ok: false, status: 400, error: NO_SUCH_ROLL };
       expression = String(Math.max(0, total));
     } else if (action.do === 'set20') {
       if (!FORETOLD_D20.test(expression.trim())) return { ok: false, status: 400, error: 'A d20 that counts as 20 is for a plain d20 test, not one with advantage or disadvantage' };
     } else if (action.do === 'reroll') {
       if (!extraD20Expression(expression)) return { ok: false, status: 400, error: 'A reroll is for a d20 test, with the d20 first' };
     } else {
-      expression = `1d${action.sides}`;
+      expression = dieAmount(action).replace(/^d/, '1d');
     }
   }
 
@@ -473,7 +509,7 @@ export async function rollForMember(
     ...(foretold ? [`Foretold ${foretold.value}`] : []),
     ...(extraD20 ? [`Extra d20${whole ? `: ${extraD20.featureName}` : ''}`] : []),
     ...(grantedDie ? [`+d${grantedDie.die}${whole ? ` ${grantedDie.featureName} from ${grantedDie.from}` : ''}`] : []),
-    ...(action ? [action.do === 'hit' ? `${MISS_HITS}${whole ? `: ${action.name}` : ''}` : action.do === 'set20' ? `The d20 counts as 20${whole ? `: ${action.name}` : ''}` : action.do === 'reroll' ? `Rerolled${whole ? `: ${action.name}` : ''}, the new roll counts` : `${action.do === 'add' ? '+' : '-'}d${action.sides}${whole ? ` ${action.name}` : ''}`] : []),
+    ...(action ? [action.do === 'hit' || action.do === 'straight' ? `${action.do === 'hit' ? MISS_HITS : NO_DISADVANTAGE}${whole ? `: ${action.name}` : ''}` : action.do === 'set20' ? `The d20 counts as 20${whole ? `: ${action.name}` : ''}` : action.do === 'reroll' ? `Rerolled${whole ? `: ${action.name}` : ''}, the new roll counts` : `${action.do === 'add' ? '+' : '-'}${dieAmount(action)}${whole ? ` ${action.name}` : ''}`] : []),
     ...(rerolled.length ? [rerollLogText(rerolled)] : []),
   ];
   const label = redact(parsed.data.label);
@@ -623,7 +659,7 @@ export async function rollForMember(
   const spends: Spend[] = [
     ...(foretold ? [(tx: Prisma.TransactionClient) => removeForetold(tx, foretold.characterId, foretold.value)] : []),
     ...(grantedDie ? [(tx: Prisma.TransactionClient) => takeGrantedDie(tx, grantedDie.characterId, grantedDie.index, grantedDie, kind)] : []),
-    ...(dieAction && action ? [(tx: Prisma.TransactionClient) => takeDieCost(tx, dieAction.characterId, dieAction.featureIndex, dieAction.featureName, { do: action.do, sides: action.sides })] : []),
+    ...(dieAction && action ? [(tx: Prisma.TransactionClient) => takeDieCost(tx, dieAction.characterId, dieAction.featureIndex, dieAction.featureName, { do: action.do, sides: action.sides, flat: action.flat }, dieAction.picks)] : []),
     ...(extraD20 ? [(tx: Prisma.TransactionClient) => takeExtraD20Use(tx, extraD20.characterId, extraD20.featureIndex, extraD20.featureName, kind)] : []),
   ];
   // The newest copy of each character a spend changed, to refresh the sheets open on it.

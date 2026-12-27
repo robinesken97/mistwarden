@@ -36,6 +36,16 @@ describe('at a table', () => {
 });
 
 describe('without a table', () => {
+  it('rolls the number of all picks the server names, and tells what the disadvantage taken back means', async () => {
+    api.spendFeatureDie.mockResolvedValue({ die: { do: 'add', flat: 4 } });
+    const aim: DieUse = { type: 'die', index: 2, name: 'Aim', do: 'add', picks: 2 };
+    expect(tableDieRoll('c1', aim, '1d20+5', 'Bow Attack')).toMatchObject({ kind: 'attack', dieAction: { featureIndex: 2, featureName: 'Aim', picks: 2 } });
+    expect(await offTableDieRoll('c1', aim, '1d20+5', 'Bow Attack')).toEqual({ expression: '4', purpose: 'Bow Attack (+4 Aim)' });
+    expect(api.spendFeatureDie).toHaveBeenCalledWith('c1', 'die', 2, 'Aim', 'attack', 2);
+    api.spendFeatureDie.mockResolvedValue({ die: { do: 'straight' } });
+    expect((await offTableDieRoll('c1', { type: 'die', index: 1, name: 'Calm', do: 'straight' }, '2d20kl1+5', 'Bow Attack')).purpose).toBe('Bow Attack (No disadvantage, the first d20 counts: Calm)');
+  });
+
   it('pays on the server, then gives the die to roll here, named as the server names it', async () => {
     api.spendFeatureDie.mockResolvedValue({ die: { do: 'add', sides: 10 } });
     expect(await offTableDieRoll('c1', add, '1d20+5', 'Athletics Check')).toEqual({ expression: '1d10', purpose: 'Athletics Check (+d10 Edge)' });
