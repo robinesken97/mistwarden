@@ -10570,3 +10570,67 @@ describe('the action a save card names, of a creature whose name a member does n
     for (const who of MEMBERS) expect(JSON.stringify(heard[who])).not.toContain(ACTION);
   });
 });
+
+/**
+ * The campaign puts a player's results on at once (`automation.playerResults`): what a creature nobody is sent takes stays
+ * with the DM, and the event reads applied to every member, live and in the re-send, as if only the others had been in it.
+ */
+describe('a player\'s area put on at once, over a creature nobody is sent', () => {
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  const resent = {} as Record<'fight' | 'after', Record<Who, CombatEventSent[]>>;
+  const rest = {} as Record<Who, Array<[string, unknown]>>;
+  let id = '';
+  const spell = { name: `Burst ${runId}`, slotLevel: 3 };
+  const sentAgain = async () => Object.fromEntries(await Promise.all(WHO.map(async (who) => [who, await openCombatEvents(campaignId, ROLE[who], ids[who])] as const))) as Record<Who, CombatEventSent[]>;
+  beforeAll(async () => {
+    const before = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } });
+    const fight = getState(campaignId);
+    await prisma.spellTemplate.create({ data: { name: spell.name, campaignId, level: 3, saveAbility: 'dexterity', saveEffect: 'half' } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]), fogEnabled: false } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', reactions: 'manual', playerResults: 'apply' } } });
+    setState(campaignId, { ...fight, active: true, round: 7, currentTokenId: 'orc', combatants: ['pc', 'orc'].map((tokenId) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: tokenId === 'pc' ? 'player' : 'npc', disposition: null, characterId: null })) });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const asked = await ask('alice', 'combat.request', {
+      kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: ['orc'], ability: 'dex', spell, damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'fire' }] }, area: { shape: 'sphere', anchorX: 225, anchorY: 475, sizeFt: 5 },
+    });
+    expect(asked).toMatchObject({ ok: true });
+    id = asked.eventId!;
+    await barrier();
+    for (const who of WHO) { live[who] = heard[who]; heard[who] = []; }
+    resent.fight = await sentAgain();
+    setState(campaignId, { ...getState(campaignId), active: false });
+    resent.after = await sentAgain();
+    expect(await ask('gm', 'combat.apply', { eventId: id })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) { rest[who] = heard[who]; heard[who] = []; }
+    setState(campaignId, fight);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: before.playersSeeTargetNumbers, automation: toJson(before.automation) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('leaves the hidden creature to the DM, who is told so, until the Apply', () => {
+    expect(combatEvents(live.gm, id).at(-1)).toMatchObject({ stage: 'resolved', open: [HIDDEN_TOKEN], targets: [{ damage: { applied: true } }, { damage: { applied: false } }] });
+    expect(combatEvents(rest.gm, id).at(-1)).toMatchObject({ stage: 'applied', targets: [{ damage: { applied: true } }, { damage: { applied: true } }] });
+  });
+
+  it.each(MEMBERS)('%s reads it applied, live and re-sent, with nothing of another creature or of what is open', (who) => {
+    const copies = combatEvents(live[who], id);
+    expect(copies.at(-1)).toMatchObject({ stage: 'applied', targets: [{ creature: { tokenId: 'orc' } }] });
+    expect(resent.fight[who].find((e) => e.id === id)).toMatchObject({ stage: 'applied' });
+    // The fight over, an applied event comes back no more, and neither does this one: only the DM still has it to close.
+    expect(resent.after[who].some((e) => e.id === id)).toBe(false);
+    const all = JSON.stringify([live[who], resent.fight[who], resent.after[who], rest[who]]);
+    for (const forms of [HIDDEN_FORMS, HP_FORMS, SAVE_FORMS]) expect(found(all, forms)).toEqual([]);
+    expect(all).not.toMatch(/"open":|"consequences":/);
+    // The slot a player character's spell took is told to every member, Apply or not.
+    expect(outsideAllowlist(live[who], ALLOWED(false)[who])).toEqual(['combat.area: spell.slotLevel', 'combat.event: spell.slotLevel']);
+  });
+
+  it.each(MEMBERS)('%s hears nothing of the event when the DM applies the rest', (who) => {
+    expect(combatEvents(rest[who], id)).toEqual([]);
+  });
+
+  it('is still the DM\'s after the fight', () => expect(resent.after.gm.some((e) => e.id === id)).toBe(true));
+});

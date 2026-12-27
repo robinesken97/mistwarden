@@ -379,8 +379,8 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
       {applied ? null
         // A spell that landed and proposes nothing: effects by hand, an immune creature, or a spell the app has no effect for. Not one already put on.
         : verb === 'Done' ? (event.spell && !landed && (!event.against || decided.some((t) => t.outcome === 'fail' || t.outcome === 'hit')) ? <Hint>The app sets nothing here. Apply effect sets it by hand.</Hint> : null)
-          : event.open ? <Hint>What the app cannot decide waits for you.</Hint>
-            : effectsMode === 'auto' ? <AutomationHint ruleKey="effects">A player&apos;s result waits for you, whatever this rule says.</AutomationHint>
+          : event.open ? <Hint>What the app cannot decide, or a player does not see, waits for you.</Hint>
+            : effectsMode === 'auto' ? <AutomationHint ruleKey="playerResults">A player&apos;s result waits for you.</AutomationHint>
               : total > 0 && effectsMode === 'suggest' ? <AutomationHint ruleKey="damageDefenses">Resistances and immunities are applied by the app. Nothing changes until you apply.</AutomationHint>
                 : <AutomationHint ruleKey="effects">Nothing changes until you apply.</AutomationHint>}
     </PromptCard>

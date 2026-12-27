@@ -354,6 +354,10 @@ describe('projectCombatEvent', () => {
     const evaded = { targets: [{ ...target, outcome: 'fail' as const, damage: { ...target.damage!, half: true as const } }] };
     expect(sent(evaded, sees)?.stage).toBe('applied');
     expect(sent(evaded, { ...sees, seeDefenses: true })?.stage).toBe('resolved');
+    // Nor do defenses or a trait the server could not count say so.
+    const uncounted = { targets: [{ ...target, outcome: 'fail' as const, damage: { ...target.damage!, unread: ['cold'] } }] };
+    expect(sent(uncounted, sees)?.stage).toBe('applied');
+    expect(sent(uncounted, { ...sees, seeDefenses: true })?.stage).toBe('resolved');
     // Another target is open, one they are not sent: nothing says that something waits, nor after a day.
     const hidden = { targets: [...event.targets, { ...target, creature: creature('ghost'), added: true as const }], open: ['ghost'] };
     expect(sent(hidden, sees)?.stage).toBe('applied');

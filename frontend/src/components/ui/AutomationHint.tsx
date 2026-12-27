@@ -16,11 +16,13 @@ import GlyphIcon from './GlyphIcon';
 /** The mock's spark (icons.svg `spark`). */
 const SPARK = { x: 0, y: 0, parts: [{ d: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6' }] };
 
-const tileLabel = (key: AutomationKey) => AUTOMATION_GROUPS.flatMap((g) => g.rules).find((r) => r.key === key)?.label ?? key;
+/** The player results have a row of their own, no rule with modes (constants/automation.ts). */
+type HintKey = AutomationKey | 'playerResults';
+const tileLabel = (key: HintKey) => key === 'playerResults' ? 'Player results' : AUTOMATION_GROUPS.flatMap((g) => g.rules).find((r) => r.key === key)?.label ?? key;
 
 export interface AutomationHintProps {
   /** The Automation tile that decides it. */
-  ruleKey: AutomationKey;
+  ruleKey: HintKey;
   /** What the app did, one short sentence; "Set by the app." by default. */
   children?: ReactNode;
   /** A full stop after the tile's name, where the text before it is sentences. */
@@ -28,7 +30,7 @@ export interface AutomationHintProps {
 }
 
 /** The rule's tile name, as the link (DM) or the plain words (player): for a note that carries it inside its own text. */
-export function AutomationLink({ ruleKey }: { ruleKey: AutomationKey }) {
+export function AutomationLink({ ruleKey }: { ruleKey: HintKey }) {
   const words = `Automation, ${tileLabel(ruleKey)}`;
   const routed = useInRouterContext();
   return routed ? <RulesLink words={words} /> : <PlainWords words={words} />;

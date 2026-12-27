@@ -292,7 +292,7 @@ describe('the GM\'s cards', () => {
     gm();
     const card = screen.getByRole('region', { name: 'Fireball, result' });
     expect(card).toHaveTextContent('28 fire damage rolled. Nothing says what a passed save takes, so half is a guess.');
-    expect(card).toHaveTextContent('What the app cannot decide waits for you.');
+    expect(card).toHaveTextContent('What the app cannot decide, or a player does not see, waits for you.');
   });
 
   it('counts only what an Apply that failed halfway left, also where the event comes with a reload', () => {

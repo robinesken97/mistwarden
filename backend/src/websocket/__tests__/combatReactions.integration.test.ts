@@ -246,6 +246,19 @@ describe('Uncanny Dodge', () => {
     expect(economy('bob')).toMatchObject({ reaction: true });
   });
 
+  it('is asked before a player\'s hit goes on by itself (Player results)', async () => {
+    await automation({ effects: 'auto', playerResults: 'apply' });
+    const { eventId } = await ask('alice', 'combat.request', {
+      kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'bob', roll: { expression: '1d1+49' }, damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'slashing' }] },
+    });
+    await until(() => offersTo('bob').length === 1, "Brannoc's card");
+    await quiet();
+    expect((await sheetOf(rogueId)).hp.current).toBe(300);
+    expect(await ask('bob', 'reaction.resolve', { id: offersTo('bob')[0].id, choice: 'use' })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    expect((await sheetOf(rogueId)).hp.current).toBe(290);
+  });
+
   it('rounds odd damage down', async () => {
     const { eventId } = await orcAttack('bob', 50, { damage: 21 });
     await until(() => offersTo('bob').length === 1, "Brannoc's card");

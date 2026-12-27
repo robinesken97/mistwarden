@@ -270,7 +270,8 @@ const waitsFor = (event: CombatEvent, viewer: CombatViewer): boolean => event.ta
   const id = t.creature.tokenId;
   if (!event.open?.includes(id)) return false;
   if (!sees(viewer, id)) return viewer.controlsActor && !t.added && !!event.against;
-  return t.outcome !== 'fail' || !t.damage?.half || viewer.seeDefenses || viewer.readByAll(id);
+  const kept = (t.outcome === 'fail' && t.damage?.half) || t.damage?.unread?.length || t.traitsNotRolled?.length;
+  return !kept || viewer.seeDefenses || viewer.readByAll(id);
 });
 
 /** Whether a member (no GM) reads this event as applied since the server put on all but what is `open`. */

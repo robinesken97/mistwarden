@@ -13,7 +13,7 @@
  *   by the server at once. The GM may resolve the event at once (`combat.resolve`), rolling what still waits.
  * - Once every outcome is in, the event is `resolved`. `automation.attackDamage` `manual` rolls no damage; the
  *   campaign's `automation.effects` decides applying it (#392): `auto` at once (`applied`), otherwise the GM's
- *   `combat.apply`. A player's event always waits for `combat.apply` (`byPlayer`). A target whose outcome the server could not decide (null) is never applied: the GM's call.
+ *   `combat.apply`. A player's event waits for `combat.apply` (`byPlayer`), unless the campaign's `playerResults` puts it on at once (heldOfPlayer). A target whose outcome the server could not decide (null) is never applied: the GM's call.
  *   Damage goes through the existing hit point paths (handlers/damage.ts damageToken, handlers/characters.ts
  *   changeCharacterHitPoints), so defenses, temporary hit points, death saves and concentration saves act as always.
  * - Every event is stored (the CombatEvent table, its rolls by DiceRoll.combatEventId) and sent as `combat.event`,
@@ -108,6 +108,7 @@ import type { Server } from 'socket.io';
 import { Prisma, type Character } from '@prisma/client';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
+import { inBackground } from '../utils/backgroundWork';
 import { readJsonObject, readTokens, toJson } from '../utils/prisma-json';
 import { DiceParserError, parseDiceExpression } from '../utils/dice-parser';
 import { areaHitFor, areaHitsToken, areaPath, goesRoundCorners, tokensInArea } from '../utils/areaGeometry';
@@ -218,7 +219,7 @@ import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { unlockedDamage } from '../utils/rules/effects/bonusAttacks';
 import { noteOutcome } from './turnEvents';
 import { economyOf, getState as getCombatState, toldTurnId } from '../websocket/initiativeState';
-import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, stillInCampaign } from '../websocket/utils';
+import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, onCharacterUpdated, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
 import type { Token } from '../websocket/shared';
 import { playedBy, playsSheet, playsToken } from '../utils/standIns';
@@ -2080,7 +2081,7 @@ export async function goOnAfterOffer(io: Server, card: ReactionOffer, answer: (c
   });
 }
 
-/** Close an event: `resolved`, then applied at once where the campaign's `effects` automation is `auto` (#392) and the GM acts. */
+/** Close an event: `resolved`, then applied at once where the campaign's `effects` automation is `auto` (#392) and the GM acts, or where its `playerResults` says so for a player's. */
 async function settle(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
   event.stage = 'resolved';
   delete event.awaitsDamage;
@@ -2092,7 +2093,8 @@ async function settle(io: Server, campaignId: string, event: CombatEvent): Promi
   await proposeFollowUps(io, campaignId, event, mode).catch((err) => logger.warn('combat event follow-ups not worked out', { err, campaignId, eventId: event.id }));
   // Stored before anything lands: a failure from here on leaves an event the GM applies the rest of, never one resolved again.
   await storeEvent(campaignId, event);
-  if (!event.byPlayer && mode === 'auto') await applyEvent(io, campaignId, event, new Set(event.targets.filter((t) => onGuess(event, t)).map((t) => t.creature.tokenId)));
+  const held = event.byPlayer ? await heldOfPlayer(campaignId, event, mode) : mode === 'auto' ? tokensWhere(event, (t) => onGuess(event, t)) : null;
+  if (held) await applyEvent(io, campaignId, event, held);
   await sendCombatEvent(io, campaignId, event);
   await offerToDamaged(io, campaignId, event);
 }
@@ -2103,6 +2105,77 @@ async function settle(io: Server, campaignId: string, event: CombatEvent): Promi
  */
 const onGuess = (event: CombatEvent, target: CombatTarget): boolean =>
   !!event.damage && event.onSuccess?.from === 'default' && target.passedBy !== SCULPT_SPELLS && (target.outcome === 'success' || (target.outcome === 'fail' && target.damage?.half === true));
+
+const tokensWhere = (event: CombatEvent, is: (target: CombatTarget) => boolean): Set<string> => new Set(event.targets.filter(is).map((t) => t.creature.tokenId));
+
+/**
+ * Whether a target of a player's event is the DM's to decide: no outcome, a guess, defenses or a trait the server could not count, a
+ * critical hit it did not find, or a follow-up with a part left by hand.
+ */
+const undecided = (event: CombatEvent, t: CombatTarget): boolean =>
+  !!t.pending || (!!event.against && !t.outcome) || onGuess(event, t) || !!t.damage?.unread?.length || !!t.traitsNotRolled?.length
+  || t.automatic?.some((a) => a.reason === NOT_CONFIRMED) === true
+  // What it cost is a note too, and spent by now.
+  || t.followUps?.some((f) => f.result === 'byHand' || (f.result === 'takes' && f.notes?.some((note) => !note.startsWith('Costs ')))) === true;
+
+/**
+ * The targets of a player's event (token ids) that stay with the DM where the campaign puts a player's results on at once
+ * (`automation.playerResults`): what the server did not decide itself (undecided), who the actor's player is not sent, and who is caught by
+ * what the app has nothing for. Every one of them where the player's own word (`versus`), the DM's judgement (GM_JUDGES) or a new form is
+ * asked for. Null where nothing goes on now: the campaign waits for the DM or keeps effects or damage by hand, or the caster's sheet does
+ * not hold the spell's concentration yet, which its page starts once the cast is answered (registerPlayerResultHooks goes on from there).
+ */
+async function heldOfPlayer(campaignId: string, event: CombatEvent, mode: Awaited<ReturnType<typeof campaignEffectsMode>>): Promise<Set<string> | null> {
+  const { automation } = await campaignSettings(campaignId);
+  if (automation.playerResults !== 'apply' || mode === 'manual' || attackDamageMode(automation) === 'manual') return null;
+  const actor = (await eventTokens(campaignId, event)).find((t) => t.id === event.actor?.tokenId);
+  const spell = event.spell?.name;
+  // Whatever the player answered: only some answers waiting would tell what the creature is.
+  const judged = !actor || event.additions?.some((a) => a.versus) || (spell && (GM_JUDGES.has(spell.trim().toLowerCase()) || transformSpell(spell)));
+  const effect = await spellEffectOf(campaignId, event);
+  // Of the event, never of a target, as `puts` below: what waits for one that is immune alone would tell that it is.
+  const nothing = !event.damage && !event.heal && !event.feature?.toZero && !effect && !event.targets.some((t) => t.followUps?.length);
+  const missed = event.against?.kind === 'dc' ? 'success' : 'miss';
+  const shown = actor && (await shownToItsPlayers(campaignId, actor, event.targets.map((t) => t.creature.tokenId)));
+  const held = tokensWhere(event, (t) => !!judged || !shown!.has(t.creature.tokenId) || undecided(event, t) || (nothing && t.outcome !== missed));
+  const puts = event.targets.some((t) => !held.has(t.creature.tokenId) && t.outcome !== missed);
+  if (!puts || !actor?.characterId || !event.spell || concentrationModeOf(automation) === 'manual' || !effect?.concentration) return held;
+  // Noted before the sheet is read, so a concentration that begins between the two is not missed.
+  toConcentrate.set(actor.characterId, { eventId: event.id, spell: event.spell });
+  const sheet = await sheetOf(campaignId, actor);
+  if (sheet && !concentratesOn(sheet.data, event.spell)) return null;
+  toConcentrate.delete(actor.characterId);
+  // Cast again since: the newer cast has the concentration, this one is the DM's to close.
+  return (await castAgainSince(campaignId, event)) ? null : held;
+}
+
+/**
+ * By character id: the cast whose result goes on once their sheet concentrates on it.
+ * shortcut: the last cast alone, in memory. An older one, one whose concentration never begins, or one a restart forgets waits for the DM.
+ */
+const toConcentrate = new Map<string, { eventId: string; spell: NonNullable<CombatEvent['spell']> }>();
+
+let unhookResults: (() => void) | null = null;
+/** Go on with a player's cast as its caster's sheet begins to concentrate on it (heldOfPlayer). Once per process. */
+export function registerPlayerResultHooks(): void {
+  if (unhookResults) return;
+  unhookResults = onCharacterUpdated(({ campaignId, characterId, data }) => {
+    const cast = toConcentrate.get(characterId);
+    if (!cast || !concentratesOn(data, cast.spell)) return;
+    toConcentrate.delete(characterId);
+    inBackground('combat.playerResults', () => bestEffort('combat.playerResults', () => oneAtATime(cast.eventId, async () => {
+      const event = await readEvent(campaignId, cast.eventId);
+      // Applied by the DM meanwhile, whole or in part.
+      if (event?.stage !== 'resolved' || event.open) return;
+      const held = await heldOfPlayer(campaignId, event, await campaignEffectsMode(campaignId));
+      if (!held) return;
+      const io = getSocketInstance();
+      await applyEvent(io, campaignId, event, held);
+      await sendCombatEvent(io, campaignId, event);
+      await offerToDamaged(io, campaignId, event);
+    })));
+  });
+}
 
 /**
  * Put the damage on: each target's hit point change through the existing paths, which act the defenses, temporary hit
