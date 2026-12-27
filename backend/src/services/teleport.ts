@@ -38,8 +38,9 @@ import { cellOnMap, hexDistance, isHexGrid, tokenCentre, type GridFrame } from '
 import { gridFeet } from '../utils/movementCost';
 import { sightLineBlocked } from '../utils/raycasting';
 import { uncouple } from '../utils/mounts';
-import { canActOnTokenPlane, viewerIdFor, type FogCover } from '../utils/spirit-layer';
-import { fogCoverOf, FOG_SELECT } from './fogCover';
+import { canActOnTokenPlane } from '../utils/spirit-layer';
+import { FOG_SELECT } from './fogCover';
+import { seenBy } from './effects';
 import { tokenPublicName } from '../utils/tokenDisplayName';
 import logger from '../utils/logger';
 import type { WallSegment } from '../types/walls';
@@ -113,23 +114,19 @@ export function checkTeleport(token: Token, to: { x: number; y: number }, map: G
 /** The creature of the token's layer whose squares a token of its size would share at `to`. */
 function standingAt(tokens: Token[], token: Token, to: { x: number; y: number }, shown: (t: Token) => boolean): Token | undefined {
   const own = token.size ?? { width: 1, height: 1 };
-  return tokens.find((t) => t.id !== token.id && t.layer === token.layer && shown(t)
+  return tokens.find((t) => t.id !== token.id && t.layer === token.layer && t.type !== 'object' && shown(t)
     && to.x < t.position.x + (t.size?.width ?? 1) && t.position.x < to.x + own.width
     && to.y < t.position.y + (t.size?.height ?? 1) && t.position.y < to.y + own.height);
 }
-
-/** Whether the actor is sent the creature: a player no hidden one, nor one under fog. */
-const sent = (actor: EconomyActor, t: Token, cover: FogCover): boolean =>
-  actor.role === 'GM' || (t.visible !== false && !cover.covers(t, viewerIdFor(actor.role, actor.userId), actor.userId));
 
 /** What the 5 feet are measured by. */
 const gridOf = ({ gridType, gridSize, width, height, gridOffsetX, gridOffsetY, feetPerSquare }: GridFrame & { gridType: string; feetPerSquare: number }): ReachMap =>
   ({ gridType: gridType as ReachMap['gridType'], gridSize, width, height, gridOffsetX, gridOffsetY, feetPerSquare: feetPerSquare || 5 });
 
-/** Why a creature cannot come along, or null when it can. */
-function takeAlongRefusal(actor: EconomyActor, token: Token, other: Token | undefined, grid: ReachMap, cover: FogCover): string | null {
+/** Why a creature cannot come along, or null when it can. `seen`: what a player is sent, null for the DM. */
+function takeAlongRefusal(actor: EconomyActor, token: Token, other: Token | undefined, grid: ReachMap, seen: ReadonlySet<string> | null): string | null {
   const gm = actor.role === 'GM';
-  if (!other || other.id === token.id || !sent(actor, other, cover)) return 'Token not found';
+  if (!other || other.id === token.id || (seen && !seen.has(other.id))) return 'Token not found';
   if (other.layer !== token.layer) return `${tokenPublicName(other)} is on another plane`;
   if (!gm && other.disposition === 'hostile') return `${tokenPublicName(other)} is not willing: the DM can take it along`;
   if (!withinReach(token, other, TAKE_ALONG_REACH_FT, grid)) return `${tokenPublicName(other)} is not within ${TAKE_ALONG_REACH_FT} feet`;
@@ -169,11 +166,13 @@ async function teleport(io: Server, actor: EconomyActor, data: TeleportRequest):
   if (use && 'error' in use) return refuse(use.error);
   const who = use?.teleport.who;
   const reach = spell ?? { rangeFt: use!.teleport.feet, takeAlong: who === 'other' ? 1 : 0 };
+  // Who is there for the actor, as memberSent asks: hidden, fogged, dark and invisible creatures are not, for a player.
+  const seen = actor.role === 'GM' ? null : (await seenBy(actor.campaignId, [{ userId: actor.userId, role: actor.role ?? 'SPECTATOR' }])).get(actor.userId)?.sent ?? new Set<string>();
   /** Who moves: the token, or the creature it sends instead. */
   let mover = token;
   if (who === 'other' && data.takeAlong?.length) {
     const other = tokens.find((t) => t.id === data.takeAlong![0]);
-    const why = takeAlongRefusal(actor, token, other, gridOf(map), await fogCoverOf(actor.campaignId, map));
+    const why = takeAlongRefusal(actor, token, other, gridOf(map), seen);
     if (why) return refuse(why);
     mover = other!;
   }
@@ -193,7 +192,7 @@ async function teleport(io: Server, actor: EconomyActor, data: TeleportRequest):
   }
   const takeAlong = who === 'other' ? [] : data.takeAlong ?? [];
   if (takeAlong.length > reach.takeAlong) return refuse(reach.takeAlong === 0 ? `${data.spell} takes no one along` : `${data.spell} takes along at most ${reach.takeAlong}`);
-  for (const otherId of takeAlong) if (!(await memberSent(actor.campaignId, actor, otherId))) return refuse('Token not found');
+  for (const otherId of takeAlong) if (seen && !seen.has(otherId)) return refuse('Token not found');
   const fight = getState(actor.campaignId);
   if (data.vanish && !(fight.active && fight.combatants.some((c) => c.tokenId === token.id))) return refuse('Vanishing lasts until the next turn: only in a fight, for a creature in it');
 
@@ -202,27 +201,26 @@ async function teleport(io: Server, actor: EconomyActor, data: TeleportRequest):
 
   const move = () => withMapsLocked([map.id], async (tx) => {
     const fresh = await tx.map.findUniqueOrThrow({ where: { id: map.id }, select: { tokens: true, feetPerSquare: true, ...FOG_SELECT } });
-    const cover = await fogCoverOf(actor.campaignId, fresh, tx);
     let next = readTokens(fresh.tokens);
     const self = next.find((t) => t.id === token.id);
     const going = next.find((t) => t.id === mover.id);
     if (!self || !going) return { refused: 'Token not found' };
     const reachMap = gridOf(fresh);
     if (going !== self) {
-      const why = takeAlongRefusal(actor, self, going, reachMap, cover);
+      const why = takeAlongRefusal(actor, self, going, reachMap, seen);
       if (why) return { refused: why };
     }
     const shift = { x: data.to.x - going.position.x, y: data.to.y - going.position.y };
     const moves: Array<{ id: string; from: { x: number; y: number }; to: { x: number; y: number } }> = [{ id: going.id, from: going.position, to: data.to }];
     for (const otherId of takeAlong) {
       const other = next.find((t) => t.id === otherId);
-      const why = takeAlongRefusal(actor, self, other, reachMap, cover);
+      const why = takeAlongRefusal(actor, self, other, reachMap, seen);
       if (why) return { refused: why };
       const to = { x: other!.position.x + shift.x, y: other!.position.y + shift.y };
       if (!fitsOnMap(to, other!.size, fresh)) return { refused: `There is no room for ${tokenPublicName(other!)} beside the destination` };
       moves.push({ id: other!.id, from: other!.position, to });
     }
-    const there = who === 'swap' ? standingAt(next, self, data.to, (t) => sent(actor, t, cover)) : undefined;
+    const there = who === 'swap' ? standingAt(next, self, data.to, (t) => !seen || seen.has(t.id)) : undefined;
     if (there) {
       if ((there.size?.width ?? 1) > 1 || (there.size?.height ?? 1) > 1) return { refused: `${tokenPublicName(there)} is too big to swap places with` };
       if (!gm && there.disposition === 'hostile') return { refused: `${tokenPublicName(there)} is not willing: the DM can swap it` };

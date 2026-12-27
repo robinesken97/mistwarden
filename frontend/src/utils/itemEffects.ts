@@ -237,14 +237,14 @@ export function modifierLine(m: Modifier): string {
   if (m.kind === 'turning') {
     return [
       m.one ? 'One chosen creature within 30 ft' : 'Each within 30 ft', m.hear && 'that hears you', `Wisdom save against your ${m.class} DC`,
-      `paid by ${m.cost.from}`, m.keepsReactions && 'keeps its reactions',
+      `uses ${m.cost.from}`, m.keepsReactions && 'keeps its reactions',
     ].filter(Boolean).join(', ');
   }
   if (m.kind === 'teleport') {
     const after = m.after?.modifiers.map(modifierTitle).filter(Boolean).join(', ');
     return [
       m.surge ? 'With Action Surge' : m.action ? { action: 'Action', bonus: 'Bonus action', reaction: 'Reaction' }[m.action] : 'No action',
-      m.cost && `paid by ${m.cost.from}`,
+      m.cost && `uses ${m.cost.from}`,
       after && `then ${low(after)} until your next turn${m.after?.level ? `, from level ${m.after.level}` : ''}`,
     ].filter(Boolean).join(', ');
   }

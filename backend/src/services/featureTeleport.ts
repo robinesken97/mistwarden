@@ -64,7 +64,7 @@ export async function featureTeleport(io: Server, actor: EconomyActor, token: To
   const cost = teleport.cost ?? (entry.uses ? { from: entry.name } : undefined);
 
   const warnings: string[] = [];
-  let paid: Awaited<ReturnType<typeof prisma.character.findUniqueOrThrow>> | undefined;
+  let written: Awaited<ReturnType<typeof prisma.character.findUniqueOrThrow>> | undefined;
   const take = async (requestId: string | undefined): Promise<Taken> => {
     const user = await featureUser(actor, characterId);
     if (!user.ok) return user;
@@ -83,8 +83,12 @@ export async function featureTeleport(io: Server, actor: EconomyActor, token: To
     }
     const claim = teleport.action && slotClaim(role, character.gameSystem, settings, teleport.action, undefined);
     if (claim) {
-      const turn = takeClaim(campaignId, token.id, requestId ?? randomUUID(), claim);
-      if (!turn.ok) return turn;
+      // Prefixed: the client's own id may be that of an earlier act, which undoing this one would give back.
+      const turn = takeClaim(campaignId, token.id, requestId ? `teleport:${requestId}` : randomUUID(), claim);
+      if (!turn.ok) {
+        for (const undo of undos) undo();
+        return turn;
+      }
       told.push(...turn.warnings);
       if (turn.undo) undos.push(turn.undo);
     }
@@ -103,13 +107,13 @@ export async function featureTeleport(io: Server, actor: EconomyActor, token: To
   const pay = async (tx: Prisma.TransactionClient): Promise<void> => {
     if (!cost) return;
     const spent = await takeNamedCost(tx, characterId, cost);
-    if (spent.ok) paid = spent.character;
+    if (spent.ok) written = spent.character;
     else if (gm) warnings.push(spent.error);
     else throw new NotPaid(spent.error);
   };
 
   const done = async (): Promise<void> => {
-    if (paid) await emitCharacterUpdated(campaignId, paid, { characterId, userId, tokensChanged: false });
+    if (written) await emitCharacterUpdated(campaignId, written, { characterId, userId, tokensChanged: false });
     const { after } = teleport;
     if (!after || totalLevel(sheet) < (after.level ?? 1)) return;
     const label = entry.name.slice(0, 100);

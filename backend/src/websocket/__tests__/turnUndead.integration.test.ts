@@ -577,6 +577,12 @@ describe('a turning a feature names', () => {
     expect(effect.hooks[0].action.prompt).not.toContain('reactions');
   });
 
+  it('says why it refuses a creature in a form', async () => {
+    await setSheet(3, { featuresAndTraits: [named('Grove Rebuke', { types: ['fey'] })], hp: { maximum: 30, current: 30, temporary: 0, form: { current: 10, maximum: 10, mind: 'form' } } });
+    await place(creature('sprite', 'fey', 2));
+    expect(await by('Grove Rebuke')).toEqual({ ok: false, error: 'A creature in that form does not have its own features' });
+  });
+
   it('is refused for a name the sheet gives none, and to a player with no use left, never to the DM', async () => {
     await place(creature('sprite', 'fey', 2));
     expect(await by('Nothing Rebuke')).toEqual({ ok: false, error: 'Nothing Rebuke turns nobody' });

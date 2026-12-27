@@ -17,7 +17,8 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearOffers } from '../../services/reactions';
-import { clearContests, type Contest } from '../../services/turnEconomy';
+import { changeEconomy, clearContests, type Contest } from '../../services/turnEconomy';
+import { takeTurn } from '../../services/turnCosts';
 import { clearVanished, type TeleportCheck } from '../../services/teleport';
 import { clearState, getState, setState, type CombatState, type CombatantEntry } from '../initiativeState';
 
@@ -320,6 +321,51 @@ describe('a teleport by a feature', () => {
     setState(campaignId, { ...fight, combatants: fight.combatants.map((c) => (c.tokenId === 'brann' ? { ...c, economy: { ...c.economy!, surged: true } } : c)) });
     expect(await hop(player, 'Second Wind Step', 4)).toMatchObject({ ok: true });
     expect(await hop(player, 'Second Wind Step', 6)).toMatchObject({ ok: false, error: expect.stringContaining('Action Surge') });
+  });
+
+  it('answers a player for a creature they are not sent as for an empty square, and moves nobody else', async () => {
+    const dark = (on: boolean) => prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: on, globalIllumination: !on } });
+    await dark(true);
+    try {
+      const empty = await hop(player, 'Trading Places', 1, { to: { x: 1, y: 0 } });
+      expect(empty).toMatchObject({ ok: true, moved: true });
+      for (const [id, x] of [['cultist', 2], ['odo', 0]] as const) {
+        await placeTokens();
+        expect(await hop(player, 'Trading Places', x)).toEqual(empty);
+        expect((await tokenOf(id)).position).toEqual({ x, y: 1 });
+      }
+      await placeTokens();
+      for (const preview of [true, false]) expect(await hop(player, 'Lantern Road', 4, { feature: 1, takeAlong: ['odo'], preview })).toMatchObject({ ok: false, error: 'Token not found' });
+    } finally {
+      await dark(false);
+    }
+  });
+
+  it('changes places with no object', async () => {
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...readTokens(map.tokens), tok('crate', 5, { type: 'object', disposition: 'friendly' })]) } });
+    expect(await hop(player, 'Trading Places', 5)).toMatchObject({ ok: true, moved: true });
+    expect((await tokenOf('crate')).position).toEqual({ x: 5, y: 1 });
+  });
+
+  it('when refused, gives back nothing of an earlier act with the same request id', async () => {
+    await start();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { standardActions: 'auto' } } });
+    changeEconomy(campaignId, 'brann', (e) => takeTurn(e, 'seen-before', { kind: 'slot', slot: 'bonus' }, undefined).economy);
+    const before = economy();
+    expect(before.bonus).toBe(true);
+    expect(await hop(player, 'Trading Places', 2, { requestId: 'seen-before' })).toMatchObject({ ok: false, error: 'cultist is not willing: the DM can swap it' });
+    expect(economy()).toEqual(before);
+  });
+
+  it('refused for its action, leaves the surge unspent', async () => {
+    const step = mist('Surge Step', [{ kind: 'teleport', feet: 30, surge: true, action: 'bonus' }]);
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', level: 5, hp: { current: 10, maximum: 10, temporary: 0 }, featuresAndTraits: [step] }) } });
+    await start();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { standardActions: 'auto' } } });
+    changeEconomy(campaignId, 'brann', (e) => ({ ...e, surged: true, bonus: true }));
+    expect(await hop(player, 'Surge Step', 4)).toMatchObject({ ok: false, error: expect.stringContaining('onus') });
+    expect(economy().surgeStep).toBeUndefined();
   });
 
   it('is refused for a name the sheet gives none', async () => {

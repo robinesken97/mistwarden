@@ -482,7 +482,7 @@ export interface FeatureChance { atMost: Formula; restDays?: number; action: 'ac
 /**
  * A turning by a feature: the creatures of `types` within 30 feet that see or hear its user (`hear`: hear) make a Wisdom saving
  * throw against the spell save DC as a `class`, or are turned for 1 minute or until they take damage. `one`: only a creature its user
- * chooses. `keepsReactions`: a turned one still has its reactions. `cost` is paid by the server.
+ * chooses. `keepsReactions`: a turned one still has its reactions. `cost` is taken by the server.
  */
 export interface FeatureTurning { types: string[]; class: string; cost: FeatureCost; one?: true; hear?: true; keepsReactions?: true }
 

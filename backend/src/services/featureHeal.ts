@@ -182,7 +182,7 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
 
   // The action, in one synchronous step with its check; given back below where nothing was healed.
   const claim = own && slotClaim(member.role, healer.gameSystem, settings, feature.action, data.spend);
-  const turn = claim ? takeClaim(campaignId, own.token.id, data.requestId, claim) : { ok: true as const, warnings: [], undo: null };
+  const turn = claim ? takeClaim(campaignId, own.token.id, `heal:${data.requestId}`, claim) : { ok: true as const, warnings: [], undo: null };
   if (!turn.ok) return turn;
   warnings.push(...turn.warnings);
 

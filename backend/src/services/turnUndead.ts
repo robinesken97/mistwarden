@@ -106,7 +106,7 @@ function turningOf(sheet: unknown, name: string): TurningFeature | undefined {
   if (Object.hasOwn(TURNINGS, name)) return TURNINGS[name as keyof typeof TURNINGS];
   const entry = collectSheetFeatures(sheet).find((f) => f.name === name);
   const own = entry && featureTurningOf(sheet, entry);
-  return own && { ...own, name, level: 0, replaced: [], missing: '', pays: own.cost };
+  return own && { ...own, name, level: 0, replaced: [], missing: 'A creature in that form does not have its own features', pays: own.cost };
 }
 
 /** Whether the sheet names the subclass on the class's row, or lists the feature as one of it. */
