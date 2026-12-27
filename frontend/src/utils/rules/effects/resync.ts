@@ -233,7 +233,8 @@ export function applyMapping(
     if ((modes[key] ?? (entry[key] === undefined ? 'computed' : 'manual')) === 'manual') continue;
     if ((key === 'effects' || key === 'listSpells' || key === 'note') && resolved.from === 'srd') continue;
     if (key === 'uses' && usesUnlimited(resolved.mapping.uses, sheet)) {
-      if (entry.uses) changed.push({ key, before: entry.uses, after: undefined });
+      const before = entry.uses ?? (modes.uses === 'later' ? 'later' : undefined);
+      if (before) changed.push({ key, before, after: undefined });
       delete out.uses;
       modes.uses = 'computed';
       continue;
@@ -242,7 +243,11 @@ export function applyMapping(
     // A block the mapping lacks may come from elsewhere in the library (a feat row's uses): left as it is.
     if (after === undefined) {
       // shortcut: a mapping that drops its uses again leaves the mark until a count is set by hand; clear it here and in resyncFeatures if that happens.
-      if (key === 'uses' && resolved.from === 'instance' && resolved.mapping.uses && !entry.uses) modes.uses = 'later';
+      // The mark is a change of its own: a re-sync writes only entries that have one.
+      if (key === 'uses' && resolved.from === 'instance' && resolved.mapping.uses && !entry.uses && modes.uses !== 'later') {
+        modes.uses = 'later';
+        changed.push({ key, before: undefined, after: 'later' });
+      }
       continue;
     }
     if (!same(entry[key], after)) changed.push({ key, before: entry[key], after });
@@ -284,7 +289,10 @@ export function recountedUses<T>(entry: T, rows: readonly MappingRow[], sheet: u
   if (resolved?.from !== 'instance' || !resolved.mapping.uses) return entry;
   const key = trackerKey(read.name, resolved.mapping);
   if (!read.uses && readFeatureEntries(before).some((e) => trackerKey(e.name, resolved.mapping) === key)) return entry;
-  if (usesUnlimited(resolved.mapping.uses, sheet)) return (({ uses: _counted, ...rest }) => rest)(entry as T & { uses?: unknown }) as T;
+  if (usesUnlimited(resolved.mapping.uses, sheet)) {
+    const { uses: _counted, ...rest } = entry as T & { uses?: unknown };
+    return { ...rest, blocksMode: { ...read.blocksMode, uses: 'computed' } } as T;
+  }
   const uses = blockFor('uses', resolved.mapping, read, sheet);
   if (uses === undefined) return read.uses || read.blocksMode?.uses === 'later' ? entry : { ...entry, blocksMode: { ...read.blocksMode, uses: 'later' } };
   return same(uses, read.uses) ? entry : { ...entry, uses, blocksMode: { ...read.blocksMode, uses: 'computed' } };

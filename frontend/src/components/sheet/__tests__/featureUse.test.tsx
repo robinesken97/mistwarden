@@ -503,6 +503,14 @@ describe('Update features', () => {
     expect(await screen.findByText('Uses removed')).toBeTruthy();
   });
 
+  it('says uses that begin later, and ones without a limit', async () => {
+    api.syncFeatures.mockResolvedValueOnce({ ...found, changes: [{ index: 0, feature: 'Stone Mantle', key: 'uses', after: 'later' }, { index: 1, feature: 'Mist Veil', key: 'uses', before: 'later' }] });
+    show(fighter);
+    openIt();
+    expect(await screen.findByText('Uses begin at a later level')).toBeTruthy();
+    expect(screen.getByText('Uses unlimited')).toBeTruthy();
+  });
+
   it('names an item of its own beside the feature at the same place in the other list', async () => {
     api.syncFeatures.mockResolvedValueOnce({ ...found, changes: [found.changes[0], { item: true, index: 0, feature: 'Mist belt', key: 'effects', after: [] }] });
     show(fighter);

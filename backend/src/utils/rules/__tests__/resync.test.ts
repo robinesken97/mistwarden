@@ -261,4 +261,25 @@ describe('uses a mapping gives only from a later level', () => {
     expect(recountedUses({ ...rest, blocksMode: { effects: blocksMode!.effects } }, own, at(2)).blocksMode).toMatchObject({ uses: 'later' });
     expect(spends(recountedUses(entry, own, at(10)), 10)).toEqual({ heal: true, die: true, state: true, cost: true, left: 1 });
   });
+
+  const beforeMark: FeatureEntry = { ...added, blocksMode: { effects: added.blocksMode!.effects } };
+  const endless = [{ ...rows[0], mapping: { ...rows[0].mapping, uses: { ...uses, unlimitedFrom: 20 } } }] as MappingRow[];
+  const synced = (entry: FeatureEntry, from: MappingRow[], level: number) => {
+    const out = resyncFeatures({ ...at(level), featuresAndTraits: [entry] }, from, library);
+    return { ...out, entry: (out.sheet as { featuresAndTraits: FeatureEntry[] }).featuresAndTraits[0] };
+  };
+
+  it('marks a sheet from before the mark when its features are updated, once', () => {
+    const first = synced(beforeMark, rows, 1);
+    expect(first.changes).toEqual([{ index: 0, feature: 'Stone Mantle', key: 'uses', before: undefined, after: 'later' }]);
+    expect(first.entry.blocksMode?.uses).toBe('later');
+    expect(resyncFeatures(first.sheet, rows, library).changes).toEqual([]);
+  });
+
+  it('lifts the mark where the level jumps straight to unlimited, at level-up and on update', () => {
+    expect(recountedUses(added, endless, at(20)).blocksMode?.uses).toBe('computed');
+    const updated = synced(added, endless, 20);
+    expect(updated.changes).toEqual([{ index: 0, feature: 'Stone Mantle', key: 'uses', before: 'later', after: undefined }]);
+    expect(updated.entry.blocksMode?.uses).toBe('computed');
+  });
 });
