@@ -256,8 +256,8 @@ export type Modifier =
   | { kind: 'critDice'; count: Formula; on: AttackOn; damageType?: DamageType; when?: StateTag[] }
   /** Attacks made with one Attack action (Extra Attack: 2; the Fighter's: 3 at 11th, 4 at 20th). The highest counts: they do not add up (attacks.ts). */
   | { kind: 'attackCount'; count: Formula; onWeapon?: WeaponMark; when?: StateTag[] }
-  /** The holder's unarmed strikes count as magical against resistance and immunity to nonmagical damage (Ki-Empowered Strikes; attacks.ts, res.ts); with `onWeapon` the weapon marked so in their place, and none without a mark. */
-  | { kind: 'magicStrikes'; onWeapon?: WeaponMark; when?: StateTag[] }
+  /** The holder's unarmed strikes count as magical against resistance and immunity to nonmagical damage (Ki-Empowered Strikes; attacks.ts, res.ts); with `onWeapon` the weapon marked so in their place, and none without a mark; with `names` the attacks so named (weapons, or a feature's own); `of`: the weapons a `weaponAs` makes monk weapons, or a beast form's attacks (rules/transform.ts formView). */
+  | { kind: 'magicStrikes'; onWeapon?: WeaponMark; names?: string[]; of?: 'monkWeapon' | 'beastForm'; when?: StateTag[] }
   /**
    * What the holder's weapons of one of these `names`, its `magic` ones, or the one marked `onWeapon` (none without a mark) count as, all but
    * those with a property of `not`: `ability` may stand in for their own on attack and damage rolls (the highest counts), `monk` weapons, with

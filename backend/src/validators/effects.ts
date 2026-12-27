@@ -350,7 +350,8 @@ const modifierUnion = z.discriminatedUnion('kind', [
   // Extra weapon damage dice on a critical hit (Brutal Critical, Savage Attacks): effects/attacks.ts critDiceOf.
   z.object({ kind: z.literal('critDice'), count: formulaSchema, on: z.enum(ATTACK_ONS), damageType: damageType.optional(), when: stateWhen }).strict(),
   z.object({ kind: z.literal('attackCount'), count: formulaSchema, onWeapon: z.enum(WEAPON_MARKS).optional(), when: stateWhen }).strict(),
-  z.object({ kind: z.literal('magicStrikes'), onWeapon: z.enum(WEAPON_MARKS).optional(), when: stateWhen }).strict(),
+  z.object({ kind: z.literal('magicStrikes'), onWeapon: z.enum(WEAPON_MARKS).optional(), names: z.array(shortText.min(1).max(60)).min(1).max(12).optional(), of: z.enum(['monkWeapon', 'beastForm']).optional(), when: stateWhen }).strict()
+    .refine((m) => [m.onWeapon, m.names, m.of].filter((v) => v !== undefined).length <= 1, { message: 'Magical strikes are those of a marked weapon, named ones, or a kind (of): one of them' }),
   z.object({
     kind: z.literal('weaponAs'), names: z.array(shortText.min(1).max(60)).min(1).max(20).optional(), magic: z.literal(true).optional(), onWeapon: z.enum(WEAPON_MARKS).optional(),
     not: z.array(z.enum(WEAPON_PROPERTIES)).min(1).max(5).optional(), ability: abilityKey.optional(), monk: z.literal(true).optional(), finesse: z.literal(true).optional(), when: stateWhen,

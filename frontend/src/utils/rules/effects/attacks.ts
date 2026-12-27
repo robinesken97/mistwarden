@@ -696,10 +696,12 @@ export function recklessEffect(source: string): Effect {
   };
 }
 
-/** The property an unarmed strike, or a marked weapon, gets where a feature makes it magical: "magical (Ki-Empowered Strikes)", read by weaponHitTraits (res.ts). */
-function magicStrikeProperty(name: string, mods: readonly SourcedModifier[]): string[] {
+/** The property an unarmed strike, a marked or named weapon, or one a feature makes a monk weapon gets where a feature makes it magical: "magical (Ki-Empowered Strikes)", read by weaponHitTraits (res.ts). */
+function magicStrikeProperty(name: string, properties: readonly string[], mods: readonly SourcedModifier[]): string[] {
   // One for a marked weapon is among these modifiers only for that weapon's row (modsForWeapon).
-  const from = mods.find(({ modifier: m }) => m.kind === 'magicStrikes' && (m.onWeapon !== undefined || sameName(name, 'Unarmed Strike')));
+  const from = mods.find(({ modifier: m }) => m.kind === 'magicStrikes' && (m.names ? m.names.some((n) => sameName(n, name) || sameWeaponKind(n, name))
+    : m.of ? m.of === 'monkWeapon' && properties.some((p) => p.startsWith('monk ('))
+      : m.onWeapon !== undefined || sameName(name, 'Unarmed Strike')));
   return from ? [`magical (${from.source.name})`] : [];
 }
 
@@ -773,7 +775,7 @@ function build(b: Build, all: readonly SourcedModifier[], data: unknown, riders:
     damageType: b.damageType,
     damage,
     range: b.range,
-    properties: [...b.properties, ...magicStrikeProperty(b.name, mods)],
+    properties: [...b.properties, ...magicStrikeProperty(b.name, b.properties, mods)],
     ...(b.versatile && { additionalDamage: [{ label: 'Two-handed', damageRoll: damageExpression(b.versatile, damage.total), damageType: b.damageType }] }),
     ...(b.oneHanded && { oneHandedDamageRoll: damageExpression(b.oneHanded, damage.total) }),
     ability: b.ability,
