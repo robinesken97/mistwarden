@@ -119,10 +119,6 @@
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
   }
-  /* The white reaches the last sheet's foot: with no page margin it covers the browser's own head and foot lines. */
-  .print-root {
-    padding-bottom: 1.8mm;
-  }
   /* The frame is moved to its place: under a padding Safari counts an unbreakable box too long and opens an empty sheet. */
   .print-paper:has(> .pp-framed) {
     height: var(--pp-page, 295mm);
