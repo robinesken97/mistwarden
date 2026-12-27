@@ -168,7 +168,7 @@ const LINES: Readonly<Record<string, Line>> = {
   'class:monk:monastic tradition': chosen('Choose the tradition you follow'),
   'class:monk:deflect missiles': ({ n }) => {
     const reaction = modifier('class:monk:deflect missiles', 'reaction')?.reaction;
-    return `As a reaction to a ranged weapon hit, take 1d10 + DEX + ${n(reaction && 'amount' in reaction ? reaction.amount : undefined)} less damage.`;
+    return `As a reaction to a ranged weapon hit, take 1d10 + DEX + ${n(reaction?.do === 'reduce' ? reaction.amount : undefined)} less damage.`;
   },
   'class:monk:slow fall': ({ n }) => `As a reaction when you fall, take ${n(engine('class:monk:slow fall').note?.amount)} less damage.`,
   'class:monk:extra attack': attacks('monk'),

@@ -47,6 +47,14 @@ describe('in words', () => {
     [{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsNotActed'] }, 'Advantage on attack rolls', 'While in use, against a creature that has not taken a turn yet'],
     [{ kind: 'extraAttack', after: 'firstTurn', dice: { count: 1, sides: 8 } }, 'One more weapon attack, +1d8 damage', 'With the Attack action on the first turn of a fight'],
     [{ kind: 'extraAttack', after: 'flurry', attacks: 3 }, 'Up to 3 more strikes with Flurry of Blows', 'Each strike against another creature'],
+    [{ kind: 'reaction', reaction: { on: 'hit', do: 'halve', types: ['fire', 'cold'], saves: true } }, 'Reaction: half the damage', 'While in use, when hit, or a save lets damage through, fire, cold damage only'],
+    [{ kind: 'reaction', reaction: { on: 'hit', do: 'miss', die: { sides: 6, min: 4 }, marked: true } }, 'Reaction: the attack misses on 4 or more on a d6', 'While in use, when hit, from the creature the state names'],
+    [{ kind: 'reaction', reaction: { on: 'hit', do: 'reduce', perSlotLevel: 5 } }, 'Reaction: less damage', 'While in use, when hit, 5 for each level of a spell slot'],
+    [{ kind: 'reaction', reaction: { on: 'allyHit', do: 'reduce', dice: { count: 2, sides: 6 }, feet: 30, back: { type: 'force', with: 'Test Echo' } }, when: ['state:rage'] }, 'Reaction: 2d6 less damage', 'While in use, while rage, when another creature is hit, within 30 ft, as much back as force with Test Echo'],
+    [{ kind: 'reaction', reaction: { on: 'allyHit', do: 'ac', dice: { count: 1, sides: 8 }, self: true, orHalve: true, costs: 'Test Pool' } }, 'Reaction: +1d8 to Armor Class', 'While in use, when you or another creature is hit, half the damage if it still hits, for Test Pool'],
+    [{ kind: 'reaction', reaction: { on: 'allyHit', do: 'instead', half: true } }, 'Reaction: take half of the damage in its place', 'While in use, when another creature is hit'],
+    [{ kind: 'reaction', reaction: { on: 'damaged', do: 'damage', amount: 5, type: 'radiant', attack: 'melee' } }, 'Reaction: 5 radiant damage back', 'While in use, when damaged, melee attacks only'],
+    [{ kind: 'reaction', reaction: { on: 'allyDamaged', do: 'save', ability: 'wis', amount: 'same', type: 'radiant' } }, 'Reaction: WIS save against the damage taken as radiant', 'While in use, when another creature is damaged'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 
   it('has words for the SRD items that only change numbers, and goes by the name where it has none', () => {

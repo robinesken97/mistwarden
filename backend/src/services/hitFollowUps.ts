@@ -53,7 +53,7 @@ import { readEffects } from '../utils/rules/effects/model';
 import type { HitPart } from '../utils/rules/effects/res';
 import type { LastingChange } from '../utils/rules/effects/lasting';
 import type { CombatAttackRequest, CombatConsequence, CombatDamageTaken, CombatEvent, CombatFollowUp, CombatTarget, FollowUpLasting } from '../utils/rules/effects/combatEvent';
-import { damageForOutcome, partsAfterReactions } from '../utils/rules/combatResolve';
+import { damageForOutcome } from '../utils/rules/combatResolve';
 import { attackDamageMode } from '../utils/rules/attackAutomation';
 import { targetContext, type CreatureSize } from '../utils/rules/targetContext';
 import type { GridType } from '../utils/tokenCentre';
@@ -75,7 +75,7 @@ import { formCreatureOf, formOf } from './transform';
 import { campaignSettings, emitToTokenPeople } from './turnEconomy';
 import { noteSpent } from './turnEvents';
 // A cycle (combatEvents.ts imports this file), used at call time only.
-import { eventTokens, goOnAfterOffer, hitPointsOf, landed, redamage, sheetOf, step, storeEvent, zeroRuleOf } from './combatEvents';
+import { damageLeft, eventTokens, goOnAfterOffer, hitPointsOf, landed, redamage, sheetOf, step, storeEvent, zeroRuleOf } from './combatEvents';
 
 type Mode = 'auto' | 'suggest' | 'manual';
 
@@ -448,7 +448,7 @@ async function addDamage(campaignId: string, event: CombatEvent, target: CombatT
   if (dealt.length === 0) return;
   const own = event.damage?.parts ?? [];
   // A reaction that lowered the attack's damage did not lower this (SRD 5.1, Uncanny Dodge: "the attack's damage").
-  const met = partsAfterReactions(own, target.reactions);
+  const met = (await damageLeft(campaignId, event, target, token))?.parts ?? [];
   const parts = addUp([...own, ...dealt]).slice(0, MAX_PARTS);
   event.damage = { rollId: null, traits: {}, ...event.damage, parts, total: parts.reduce((sum, p) => sum + p.amount, 0) };
   await redamage(campaignId, event, target, token, addUp([...met, ...dealt]));

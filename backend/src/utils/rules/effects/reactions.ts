@@ -12,14 +12,14 @@
  * - A stat block's: the reaction named Parry (parryOption).
  */
 
-import { awaitsPreparing, fifthEditionWornArmor } from '../fifthEdition';
+import { awaitsPreparing, fifthEditionWornArmor, levelFormulaValue } from '../fifthEdition';
 import { rowWeaponStats, sameWeaponKind, srdWeaponByName } from './attacks';
 import type { WeaponProperty } from './bonusAttacks';
 import { collectSheetFeatures } from '../../featureEntries';
 import { namedLeft } from './dice';
 import { collectModifiers, type SourcedModifier } from './evaluate';
 import { formulaValue } from './formula';
-import type { Effect, ReactionHook } from './model';
+import type { Effect, ReactionHook, ReactionMoment } from './model';
 import { spellEffectFor, type SpellMappingRow } from './srdSpells';
 
 export const D20_PICKS = ['higher', 'lower'] as const;
@@ -35,11 +35,11 @@ export interface ReactionOption {
   pick?: D20Pick;
   /** The feature that pays a use of its own besides the reaction: the hook's `costs`, else with `pick` this one. */
   payer?: string;
-  /** With `pick`: the feature's own name, for the log. */
+  /** The feature's own name, for the log, where `name` says more: with `pick`, and of a feature with more than one reaction to choose from. */
   feature?: string;
   /** A spell's: its own level. */
   level?: number;
-  /** A spell's: the slot levels it can be cast with now, lowest first. */
+  /** The slot levels a spell can be cast with now, or one can be spent of (`perSlotLevel`), lowest first. */
   slotLevels?: number[];
 }
 
@@ -84,20 +84,39 @@ export function wieldedWith(sheet: unknown, wanted: WeaponProperty | readonly st
   });
 }
 
+/** Whether a reaction answers this moment: its own, the holder's own hit (`self`), a save of its own that lets damage through (`saves`). */
+const answers = ({ on: own, self, saves }: ReactionHook, on: ReactionMoment): boolean =>
+  own === on || (on === 'hit' && own === 'allyHit' && self === true) || (on === 'saved' && saves === true && (own === 'hit' || (own === 'allyHit' && self === true)));
+
+/** What tells the reactions of one feature apart, by what they do where they deal no damage. */
+const DOES: Partial<Record<ReactionHook['do'], string>> = { ac: 'Armor Class', halve: 'half the damage', reduce: 'less damage', miss: 'a miss', instead: 'take the damage', reroll: 'a new d20', attack: 'attack' };
+const apart = (hook: ReactionHook): string => ('type' in hook ? hook.type : DOES[hook.do] ?? hook.do);
+
 /** The reactions the sheet can take when `on` happens to its holder, each once; `mods` are the modifiers it counts (the sheet's own by default). */
-export function reactionOptions(sheet: unknown, on: ReactionHook['on'], rows: readonly SpellMappingRow[] = [], mods: readonly SourcedModifier[] = collectModifiers({ sheet })): ReactionOption[] {
+export function reactionOptions(sheet: unknown, on: ReactionMoment, rows: readonly SpellMappingRow[] = [], mods: readonly SourcedModifier[] = collectModifiers({ sheet })): ReactionOption[] {
   const out: ReactionOption[] = [];
   const add = (option: ReactionOption) => { if (!out.some((o) => o.key === option.key)) out.push(option); };
+  /** A feature with more than one reaction to this moment has each of them on the card, told apart by its words; two that differ only in the attack they answer share the feature's name. */
+  const addFeature = (option: ReactionOption) => {
+    const own = out.filter((o) => o.source === 'feature' && !o.pick && (o.feature ?? o.name) === option.name);
+    if (own.some((o) => JSON.stringify(o.hook) === JSON.stringify(option.hook))) return;
+    const base = option.name;
+    const all = [...own, option];
+    if (new Set(all.map((o) => apart(o.hook))).size > 1) for (const o of all) Object.assign(o, { feature: base, name: `${base}: ${apart(o.hook)}` });
+    add(option);
+  };
   // A spell's effect kept on the sheet (put on by hand) is no feature: its reaction is the spell's, below.
-  for (const { source, modifier } of mods) {
-    if (modifier.kind !== 'reaction' || modifier.reaction.on !== on || source.kind === 'spell') continue;
+  for (const { source, modifier, nth } of mods) {
+    if (modifier.kind !== 'reaction' || !answers(modifier.reaction, on) || source.kind === 'spell') continue;
     const hook = modifier.reaction;
     if ((hook.shield && !fifthEditionWornArmor(sheet).shield) || (hook.wields && wieldedWith(sheet, hook.wields).length === 0)) continue;
     const payer = hook.costs ?? (hook.do === 'd20' ? source.name : undefined);
     // A feature that counts no uses, or has none left, offers none.
     if (payer && (namedLeft(collectSheetFeatures(sheet), [payer], sheet) ?? 0) < 1) continue;
-    const option = { key: `feature:${source.name.toLowerCase()}`, name: source.name, source: 'feature' as const, hook, ...(payer && { payer }) };
-    if (hook.do !== 'd20') add(option);
+    const slotLevels = hook.do === 'reduce' && hook.perSlotLevel ? slotLevelsLeft(sheet, 1) : undefined;
+    if (slotLevels?.length === 0) continue;
+    const option = { key: `feature:${source.name.toLowerCase()}${nth ? `:${nth}` : ''}`, name: source.name, source: 'feature' as const, hook, ...(payer && { payer }), ...(slotLevels && { slotLevels }) };
+    if (hook.do !== 'd20') addFeature(option);
     else for (const pick of D20_PICKS) add({ ...option, key: `${option.key}:${pick}`, name: `${source.name}: the ${pick} d20`, pick, feature: source.name });
   }
   const spells = rec(rec(sheet).spellcasting).spells;
@@ -111,7 +130,7 @@ export function reactionOptions(sheet: unknown, on: ReactionHook['on'], rows: re
     const effect = spellEffectFor(name, rows);
     const key = name.toLowerCase();
     const hooks = effect ? effect.modifiers.flatMap((m) => (m.kind === 'reaction' ? [m.reaction] : [])) : [SPELL_REACTIONS.get(key)];
-    const hook = hooks.find((h) => h?.on === on);
+    const hook = hooks.find((h) => h && answers(h, on));
     const slotLevels = slotLevelsLeft(sheet, level);
     if (hook && slotLevels.length > 0) add({ key: `spell:${key}`, name, source: 'spell', hook, level, slotLevels });
   }
@@ -120,24 +139,25 @@ export function reactionOptions(sheet: unknown, on: ReactionHook['on'], rows: re
 
 /** The effect an `ac` reaction with `rounds` puts on its holder: the bonus to Armor Class for them, under the option's name; `sheet` gives its amount. */
 export function reactionEffect(option: ReactionOption, sheet?: unknown): Effect | null {
-  if (option.hook.do !== 'ac' || option.hook.rounds === undefined || option.source === 'statBlock') return null;
+  if (option.hook.do !== 'ac' || option.hook.rounds === undefined || option.hook.amount === undefined || option.source === 'statBlock') return null;
   return {
     name: option.name, source: { kind: option.source, name: option.name }, duration: { rounds: option.hook.rounds }, tone: 'beneficial',
     modifiers: [{ kind: 'bonus', target: 'ac', amount: formulaValue(option.hook.amount, sheet) }],
   };
 }
 
-/** The dice expression of a hook's `dice` and `amount` on this sheet, `more` dice added: "1d10+5"; null where it comes to nothing. */
-export function reactionDice(hook: Pick<Extract<ReactionHook, { do: 'reduce' }>, 'dice' | 'amount'>, sheet: unknown, more = 0): string | null {
+/** The dice expression of a hook's `dice` and `amount` on this sheet, `more` dice added, and `perSlotLevel` for a slot of `slotLevel`: "1d10+5"; null where it comes to nothing. */
+export function reactionDice(hook: Pick<Extract<ReactionHook, { do: 'reduce' }>, 'dice' | 'amount' | 'die' | 'perSlotLevel'>, sheet: unknown, more = 0, slotLevel = 0): string | null {
   const count = hook.dice ? Math.max(0, formulaValue(hook.dice.count, sheet) + more) : 0;
-  const flat = hook.amount === undefined ? 0 : formulaValue(hook.amount, sheet);
+  const flat = (hook.amount === undefined ? 0 : formulaValue(hook.amount, sheet)) + (hook.perSlotLevel ?? 0) * slotLevel;
   if (count === 0) return flat > 0 ? String(flat) : null;
-  return `${count}d${hook.dice!.sides}${flat === 0 ? '' : flat > 0 ? `+${flat}` : flat}`;
+  // Before the feature gives its first die the dice keep their own sides.
+  return `${count}d${(hook.die && levelFormulaValue(hook.die, sheet)) || hook.dice!.sides}${flat === 0 ? '' : flat > 0 ? `+${flat}` : flat}`;
 }
 
-/** The damage dice of a `save` reaction cast with a slot of `slotLevel` (Hellish Rebuke: 2d10, 4d10 with a slot of 3rd level). */
-export const reboundDice = (option: ReactionOption, sheet: unknown, slotLevel = option.level ?? 0): string | null =>
-  (option.hook.do === 'save' ? reactionDice(option.hook, sheet, (option.hook.perSlot ?? 0) * Math.max(0, slotLevel - (option.level ?? slotLevel))) : null);
+/** The damage dice of a `save` reaction cast with a slot of `slotLevel` (Hellish Rebuke: 2d10, 4d10 with a slot of 3rd level); `taken`: the damage it answers. */
+export const reboundDice = ({ hook, level }: ReactionOption, sheet: unknown, slotLevel = level ?? 0, taken = 0): string | null =>
+  (hook.do === 'save' ? reactionDice({ ...hook, amount: hook.amount === 'same' ? taken : hook.amount }, sheet, (hook.perSlot ?? 0) * Math.max(0, slotLevel - (level ?? slotLevel))) : null);
 
 const entries = (block: unknown, list: string): Array<{ name: string; text: string }> => {
   const raw = rec(block)[list];

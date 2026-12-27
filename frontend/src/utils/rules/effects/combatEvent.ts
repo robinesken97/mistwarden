@@ -179,7 +179,8 @@ export const COMBAT_CONSEQUENCE_KINDS = ['condition', 'effect', 'moved', 'transf
  * window (services/reactions.ts). `ac`: the target's Armor Class after it
  * (a +5 to AC spell turns a hit into a miss; withheld as `CombatTarget.ac` is).
  * `damage`: what it does to this target's damage (a feature that halves an
- * attack's damage, or takes a number of points off it: `less`, `reduced` of them).
+ * attack's damage, or takes a number of points off it: `less`, `reduced` of them;
+ * `types`: only what it has of these).
  * `disadvantage`: the attack against this target was rolled with it. `cancels`:
  * on the event, the reaction stops the whole event (a spell that counters a
  * cast); `failed`, it was tried and did not. The event is re-sent with the same id.
@@ -191,6 +192,11 @@ export interface CombatReaction {
   damage?: 'half' | 'less' | 'none';
   /** GMs only: the points `less` took off, before the target's defenses. */
   reduced?: number;
+  types?: DamageType[];
+  /** GMs only: `by` takes this in the target's place once the target's own damage lands; `whole`, as it is, else by its own defenses. */
+  instead?: { parts: Array<{ amount: number; type: DamageType | null }>; whole?: true };
+  /** GMs only: once the hit lands, its attacker takes what this `less` took off, by the feature `with`. */
+  back?: { type: DamageType; with: string };
   disadvantage?: true;
   /** One more d20 was rolled for the attack: which of the two counts. */
   d20?: 'higher' | 'lower';
@@ -364,6 +370,8 @@ export interface CombatHit {
   turnId?: string;
   /** How many turns the target had begun then, so that a reaction of a later turn is not spent on this hit (services/reactions.ts CardMoment). */
   turnsBegun: number;
+  /** The same of every creature in the fight, by token id. */
+  begun?: Record<string, number>;
 }
 
 /** The windows an attack or a cast waits in before anything of it is rolled (model.ts ReactionMoment), in their order. */
@@ -400,6 +408,7 @@ export interface CombatAnnounced {
   /** As CombatHit's. */
   turnId?: string;
   turnsBegun: number;
+  begun?: Record<string, number>;
 }
 
 /** What the player said of the target for an addition that asks (Divine Smite: undead or fiend). A note for the GM: it changes no dice. */
@@ -495,6 +504,8 @@ export interface CombatEvent {
    * event was made (initiativeState.ts turnsBegun), for casterTurnBegan. Absent outside a fight and on older events.
    */
   actorTurnsBegun?: number;
+  /** The members, besides the GMs, who may read `damage`: it is as much as a creature took, whose numbers not everyone reads. Absent: all who are sent the event. */
+  damageFor?: string[];
   /** Display only, never read to decide anything: the to-hit and damage parts as the sheet built them (#328 AttackPart[]); typed once that lands. */
   breakdown?: readonly unknown[];
   /** As a secret roll: the actor's player and the GMs only. */
@@ -533,7 +544,7 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * Each member's copy is stored as sent (CombatEvent.told) and read again for good: a field may be added here, as an
  * optional one, but none renamed, removed or given another meaning, or old entries of the log no longer read.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'opportunity' | 'bonusAttack' | 'announced' | 'redirect' | 'redirected' | 'dmWindow'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'damageFor' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'opportunity' | 'bonusAttack' | 'announced' | 'redirect' | 'redirected' | 'dmWindow'> & {
   /** By its name alone, but for GMs. */
   feature?: CombatEvent['feature'];
   /** What a creature's save is asked with: the GMs, and a player who is told who acts. */

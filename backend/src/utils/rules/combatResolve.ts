@@ -65,7 +65,14 @@ export function reduceParts(parts: readonly HitPart[], by: number): HitPart[] {
 
 /** A hit's damage after the reactions taken to it (rules/effects/combatEvent.ts CombatReaction `damage`). */
 export const partsAfterReactions = (parts: readonly HitPart[], reactions: readonly CombatReaction[] | undefined): HitPart[] =>
-  (reactions ?? []).reduce<HitPart[]>((left, r) => (r.damage === 'half' ? halveParts(left) : r.damage === 'less' ? reduceParts(left, r.reduced ?? 0) : r.damage === 'none' ? left.map((p) => ({ ...p, amount: 0 })) : left), [...parts]);
+  (reactions ?? []).reduce<HitPart[]>((left, r) => {
+    if (r.damage === 'none') return left.map((p) => ({ ...p, amount: 0 }));
+    if (!r.damage) return left;
+    // Those of the types it is about, each back in its place.
+    const about = (p: HitPart) => !r.types || (!!p.type && r.types.includes(p.type));
+    const changed = r.damage === 'half' ? halveParts(left.filter(about)) : reduceParts(left.filter(about), r.reduced ?? 0);
+    return left.map((p) => (about(p) ? changed.shift()! : p));
+  }, [...parts]);
 
 /** An attack roll with one more d20, the higher or the lower of which counts in place of its own; the roll as it was where it had no d20. */
 export function withExtraD20(roll: AttackRoll, extra: number, pick: D20Pick): AttackRoll {

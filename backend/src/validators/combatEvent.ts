@@ -245,6 +245,9 @@ const reactions = z.array(z.object({
   ac: whole(0, 100).optional(),
   damage: z.enum(['half', 'less', 'none']).optional(),
   reduced: amount.optional(),
+  types: z.array(z.enum(DAMAGE_TYPES)).max(DAMAGE_TYPES.length).optional(),
+  instead: z.object({ parts: z.array(z.object({ amount, type: z.enum(DAMAGE_TYPES).nullable() })).max(20), whole: z.literal(true).optional() }).optional(),
+  back: z.object({ type: z.enum(DAMAGE_TYPES), with: name }).optional(),
   d20: z.enum(D20_PICKS).optional(),
   disadvantage: z.literal(true).optional(),
   cancels: z.literal(true).optional(),
@@ -326,6 +329,7 @@ const combatHit = z.object({
   goesOn: z.literal(true).optional(),
   turnId: id.optional(),
   turnsBegun: whole(0, 1_000_000),
+  begun: z.record(z.string(), whole(0, 1_000_000)).optional(),
 }).strict();
 
 /** An attack or a cast that waits before its roll (CombatAnnounced); its request is checked again where it goes on. */
@@ -343,6 +347,7 @@ const announced = z.object({
   castEffect: z.object({ rows: z.array(id), replaced: z.array(z.looseObject({ id })), temporary: whole(0, 1_000_000), grant: z.object({ effectId: id, amount: whole(0, 1_000_000) }).strict().optional() }).strict().optional(),
   turnId: id.optional(),
   turnsBegun: whole(0, 1_000_000),
+  begun: z.record(z.string(), whole(0, 1_000_000)).optional(),
 }).strict();
 
 export const CombatEventSchema = z.object({
@@ -391,6 +396,7 @@ export const CombatEventSchema = z.object({
   round: whole(0, 100_000).nullable(),
   turn: creature.nullable(),
   actorTurnsBegun: whole(0, 1_000_000).optional(),
+  damageFor: z.array(id).optional(),
   breakdown: breakdown.optional(),
   secret: z.boolean(),
   open: z.array(id).max(EFFECT_TARGETS_MAX).optional(),
