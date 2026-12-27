@@ -717,3 +717,24 @@ describe('a teleport by a feature', () => {
     expect(asked).not.toHaveBeenCalled();
   });
 });
+
+describe('a turning a feature names', () => {
+  const turning = (more: object = {}) => ({ name: 'Grove Rebuke', effects: [{ name: 'Grove Rebuke', source: { kind: 'feature', name: 'Grove Rebuke' }, modifiers: [{ kind: 'turning', types: ['fey'], class: 'Cleric', cost: { from: 'Channel Divinity' }, ...more }] }] });
+  const onSheet = (more: object = {}, used = 0) => of('Cleric', 6, [{ name: 'Channel Divinity', ...uses(2, used) }, turning(more)]);
+
+  it('asks the server by its name and leaves the use to it', async () => {
+    show(onSheet());
+    await userEvent.click(button('Use Grove Rebuke'));
+    await waitFor(() => expect(socket.turnUndead).toHaveBeenCalledWith({ tokenId: 't', mapId: 'm1', feature: 'Grove Rebuke' }));
+    expect(setUses).not.toHaveBeenCalled();
+  });
+
+  it('is off with no use left, and one of one creature asks which first', async () => {
+    show(onSheet({}, 2));
+    expect(button('Use Grove Rebuke')).toBeDisabled();
+    cleanup();
+    show(onSheet({ one: true }));
+    await userEvent.click(button('Use Grove Rebuke'));
+    expect(socket.turnUndead).not.toHaveBeenCalled();
+  });
+});

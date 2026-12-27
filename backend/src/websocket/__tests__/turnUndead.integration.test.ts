@@ -520,3 +520,68 @@ describe('undead.weakness', () => {
     expect(await hpOf('v')).toBe(144);
   });
 });
+
+describe('a turning a feature names', () => {
+  const named = (name: string, turning: Record<string, unknown>) =>
+    ({ name, description: '', effects: [{ name, source: { kind: 'feature', name }, modifiers: [{ kind: 'turning', class: 'Cleric', cost: { from: 'Channel Divinity' }, ...turning }] }] });
+  const give = (used = 0) => setSheet(3, { featuresAndTraits: [
+    { name: 'Channel Divinity', uses: { max: 1, used, recharge: 'short' } },
+    named('Grove Rebuke', { types: ['fey', 'fiend'], hear: true }),
+    named('Single Rebuke', { types: ['celestial', 'fey'], one: true }),
+    named('Watcher Rebuke', { types: ['aberration'], keepsReactions: true }),
+  ] });
+  const creature = (id: string, type: string, x: number, extra: object = {}) =>
+    undead(id, 'Skeleton', x, FAILS, { statBlock: { ...SRD_UNDEAD.Skeleton, creatureType: `Medium ${type}`, savingThrows: { wis: FAILS } }, ...extra });
+  const by = (feature: string, more: object = {}, who: Who = 'alice') => ask('undead.turn', { mapId, tokenId: 'cleric', feature, ...more }, who);
+  const used = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: clericId } })).data as { featuresAndTraits: Array<{ uses?: { used: number } }> }).featuresAndTraits[0].uses!.used;
+
+  beforeEach(async () => { await give(); });
+
+  it('turns its types among those who hear it, takes the use itself, and damage ends it', async () => {
+    await place(creature('sprite', 'fey', 2), creature('devil', 'fiend', 3), creature('bones', 'undead', 4), creature('deaf', 'fey', 5, { conditions: ['Deafened'] }));
+    expect(await by('Grove Rebuke')).toEqual({ ok: true });
+    expect(outcomes((await told()).results)).toEqual({ sprite: 'turned', devil: 'turned' });
+    expect(await used()).toBe(1);
+    const rows = await effectsNow();
+    expect(rows.map((r) => [r.targetTokenId, (r.effect as { source: { name: string } }).source.name]).sort()).toEqual([['devil', 'Grove Rebuke'], ['sprite', 'Grove Rebuke']]);
+    await ask('token.damage', { mapId, tokenId: 'sprite', parts: [{ amount: 1, type: 'fire' }] });
+    await until(() => of<{ effects: Array<{ targetTokenId?: string }> }>('gm', 'effects.state').at(-1)?.effects.every((e) => e.targetTokenId !== 'sprite'), 'the effect to end');
+    expect((await effectsNow()).filter((r) => r.targetTokenId === 'sprite')).toEqual([]);
+    expect(await by('Grove Rebuke')).toEqual({ ok: true, repeated: true });
+  });
+
+  it('of one creature, asks only the chosen one, and answers the same whatever it is', async () => {
+    expect(await by('Single Rebuke')).toEqual({ ok: false, error: 'Choose the creature it turns' });
+    expect(await used()).toBe(0);
+    await place(creature('sprite', 'fey', 2), creature('other', 'fey', 3), creature('devil', 'fiend', 4), creature('unseen', 'fey', 5, { visible: false }));
+    expect(await by('Single Rebuke', { target: 'sprite' })).toEqual({ ok: true });
+    expect(outcomes((await told()).results)).toEqual({ sprite: 'turned' });
+    for (const target of ['devil', 'unseen', 'nobody']) {
+      clearTurnings();
+      await give();
+      expect(await by('Single Rebuke', { target })).toEqual({ ok: true });
+    }
+    // The hidden one is asked and may be turned: the DM's alone to know.
+    await until(() => of<Told>('gm', 'undead.turned').some((t) => t.results.some((r) => r.tokenId === 'unseen')), 'the hidden one turned');
+    await barrier();
+    expect(JSON.stringify([heard.alice, heard.bob, heard.spec])).not.toContain('unseen');
+  });
+
+  it('leaves the reactions where the feature says so', async () => {
+    await place(creature('thing', 'aberration', 2));
+    expect(await by('Watcher Rebuke')).toEqual({ ok: true });
+    await told();
+    const [row] = await effectsNow();
+    const effect = row.effect as { modifiers: unknown[]; hooks: Array<{ action: { prompt: string } }> };
+    expect(effect.modifiers).toEqual([]);
+    expect(effect.hooks[0].action.prompt).not.toContain('reactions');
+  });
+
+  it('is refused for a name the sheet gives none, and to a player with no use left, never to the DM', async () => {
+    await place(creature('sprite', 'fey', 2));
+    expect(await by('Nothing Rebuke')).toEqual({ ok: false, error: 'Nothing Rebuke turns nobody' });
+    await give(1);
+    expect(await by('Grove Rebuke')).toMatchObject({ ok: false });
+    expect(await by('Grove Rebuke', {}, 'gm')).toEqual({ ok: true, warning: expect.stringContaining('no use of Channel Divinity was taken') });
+  });
+});

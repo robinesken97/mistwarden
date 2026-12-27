@@ -301,6 +301,8 @@ export type Modifier =
   | ({ kind: 'chance' } & FeatureChance)
   /** A teleport the feature's use makes (teleport.ts; the server moves and takes what it costs, services/featureTeleport.ts). */
   | ({ kind: 'teleport' } & FeatureTeleport)
+  /** A turning the feature's use is (turning.ts; the server rolls and takes what it costs, services/turnUndead.ts). */
+  | ({ kind: 'turning' } & FeatureTurning)
   /**
    * On the attacker's side, what its damage of these types does to the target's defenses (res.ts defensesAgainst): `resistance`
    * is ignored, or an `immunity` counts as a resistance. `ofPick`: besides, the types the feature's entries on the sheet name in
@@ -404,7 +406,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'teleport', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'offhandAnyMelee', 'knack'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'teleport', 'turning', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'offhandAnyMelee', 'knack'];
 
 /**
  * A spell modifier, by what it does:
@@ -476,6 +478,13 @@ export interface FeatureHeal {
  * it takes of the turn.
  */
 export interface FeatureChance { atMost: Formula; restDays?: number; action: 'action' | 'bonus' }
+
+/**
+ * A turning by a feature: the creatures of `types` within 30 feet that see or hear its user (`hear`: hear) make a Wisdom saving
+ * throw against the spell save DC as a `class`, or are turned for 1 minute or until they take damage. `one`: only a creature its user
+ * chooses. `keepsReactions`: a turned one still has its reactions. `cost` is paid by the server.
+ */
+export interface FeatureTurning { types: string[]; class: string; cost: FeatureCost; one?: true; hear?: true; keepsReactions?: true }
 
 /**
  * A teleport by a feature's use: at most `feet`, on `action` (none where absent), for `cost`, else one of the feature's own uses

@@ -6,6 +6,9 @@
  * - Turn the Unholy (`undead.turn` with `feature`) is the same turning with other numbers (TURNINGS): fiends as well as undead, a
  *   paladin of 3rd level or higher of that oath, the paladin's own DC, and nothing destroyed. "The cleric" below is then the paladin.
  *   Its use of Channel Divinity the server takes itself, under the sheet's lock, before it answers.
+ * - A feature of the sheet whose mapping turns (`undead.turn` with its name; utils/rules/effects/turning.ts) is the same turning with
+ *   the mapping's types, class and cost, which the server takes; nothing destroyed. It may turn only one chosen creature (`target`),
+ *   ask only those who hear, and leave the turned their reactions.
  * - `undead.turn` (the DM, or the player who controls a cleric's token): every undead within 30 feet of the cleric that can
  *   see or hear it makes a Wisdom save against the sheet's spell save DC as a cleric. The answer comes before anything is worked out and
  *   is the same whatever stands there. The campaign's `effects` automation, which decides the server's other saves
@@ -43,6 +46,7 @@ import { baseFeatureName } from '../utils/rules/effects/srdFeatures';
 import { withSpellAbility } from '../utils/rules/spellAbility';
 import { turningTrait, weaknessOf, type Weakness } from '../utils/rules/creatureTraits';
 import { readEffects, type DamageType } from '../utils/rules/effects/model';
+import { featureTurningOf } from '../utils/rules/effects/turning';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { EFFECT_TARGETS_MAX, type EffectApply } from '../validators/effects';
 import type { UndeadTurn, UndeadTurnResolve, UndeadWeakness } from '../validators/turnUndead';
@@ -70,9 +74,9 @@ export const TURN_THE_UNHOLY = 'Turn the Unholy';
 const TURN_FEET = 30;
 /** One feature that turns: whom, and which class at what level has it. `subclass`: only with it. */
 interface TurningFeature {
-  name: typeof TURN_UNDEAD | typeof TURN_THE_UNHOLY;
+  name: string;
   types: readonly string[];
-  class: 'Cleric' | 'Paladin';
+  class: string;
   level: number;
   subclass?: string;
   /** What an optional feature may have taken the place of (utils/rules/effects/evaluate.ts replacedFeatures). */
@@ -80,20 +84,30 @@ interface TurningFeature {
   missing: string;
   /** Destroy Undead goes with it. */
   destroys?: true;
-  /** The server takes the use of Channel Divinity; otherwise the sheet does. */
-  pays?: true;
+  /** What the server takes for it; without it the sheet spends the use of Channel Divinity itself. */
+  pays?: FeatureCost;
+  one?: true;
+  hear?: true;
+  keepsReactions?: true;
 }
-const TURNINGS: Record<TurningFeature['name'], TurningFeature> = {
+const TURNINGS: Record<typeof TURN_UNDEAD | typeof TURN_THE_UNHOLY, TurningFeature> = {
   [TURN_UNDEAD]: {
     name: TURN_UNDEAD, types: ['undead'], class: 'Cleric', level: 2, replaced: ['cleric:channel divinity', 'cleric:turn undead'],
     missing: 'Turn Undead needs a Cleric of 2nd level or higher', destroys: true,
   },
   [TURN_THE_UNHOLY]: {
     name: TURN_THE_UNHOLY, types: ['fiend', 'undead'], class: 'Paladin', level: 3, subclass: 'oath of devotion', replaced: ['paladin:channel divinity'],
-    missing: 'Turn the Unholy needs a Paladin of 3rd level or higher with the Oath of Devotion', pays: true,
+    missing: 'Turn the Unholy needs a Paladin of 3rd level or higher with the Oath of Devotion', pays: { from: 'Channel Divinity' },
   },
 };
-const CHANNEL_DIVINITY: FeatureCost = { from: 'Channel Divinity' };
+
+/** The turning a sheet's feature of this name is: one of the SRD's two, else what its mapping says. */
+function turningOf(sheet: unknown, name: string): TurningFeature | undefined {
+  if (Object.hasOwn(TURNINGS, name)) return TURNINGS[name as keyof typeof TURNINGS];
+  const entry = collectSheetFeatures(sheet).find((f) => f.name === name);
+  const own = entry && featureTurningOf(sheet, entry);
+  return own && { ...own, name, level: 0, replaced: [], missing: '', pays: own.cost };
+}
 
 /** Whether the sheet names the subclass on the class's row, or lists the feature as one of it. */
 function hasOath(sheet: unknown, { name, subclass, class: of }: TurningFeature): boolean {
@@ -108,14 +122,14 @@ const DESTROYS = [[17, 4], [14, 3], [11, 2], [8, 1], [5, 0.5]] as const;
 /** The highest challenge rating a cleric of this level destroys; null below 5th. */
 export const destroysUpTo = (level: number): number | null => DESTROYS.find(([from]) => level >= from)?.[1] ?? null;
 
-/** What binds a turned creature beyond its reactions, for the DM: the server does not hold it to any of this. */
-const turnedText = (from: string) => `it must spend its turn moving as far away from the ${from} as it can, and cannot willingly move to a space within 30 feet of them. `
-  + 'It takes no reactions. Its action can only be Dash, or trying to escape an effect that keeps it from moving; with nowhere to move, Dodge.';
+/** What binds a turned creature, for the DM: the server does not hold it to any of this but the reactions. */
+const turnedText = (from: string, keepsReactions?: true) => `it must spend its turn moving as far away from the ${from} as it can, and cannot willingly move to a space within 30 feet of them. `
+  + `${keepsReactions ? '' : 'It takes no reactions. '}Its action can only be Dash, or trying to escape an effect that keeps it from moving; with nowhere to move, Dodge.`;
 export const TURNED_TEXT = turnedText('Cleric');
 const TURNED = 'Turned';
 const turnedBy = (feature: TurningFeature): EffectApply['effect'] => ({
-  name: TURNED, source: { kind: 'feature', name: feature.name }, modifiers: [{ kind: 'noReactions' }], duration: { rounds: 10 }, tone: 'harmful',
-  hooks: [{ at: 'turnStart', of: 'target', action: { prompt: turnedText(feature.class) } }],
+  name: TURNED, source: { kind: 'feature', name: feature.name }, modifiers: feature.keepsReactions ? [] : [{ kind: 'noReactions' }], duration: { rounds: 10 }, tone: 'harmful',
+  hooks: [{ at: 'turnStart', of: 'target', action: { prompt: turnedText(feature.class, feature.keepsReactions) } }],
 });
 
 /** One creature asked for the save, as the DMs are told of it. */
@@ -130,7 +144,7 @@ export interface UndeadTarget {
   advantage?: string;
 }
 /** `undead.turn.card`, to the DMs alone. `id` null: nothing to answer (`manual`, or no undead there). */
-export interface UndeadTurnCard { id: string | null; mode: AutomationMode; mapId: string; clericTokenId: string; clericName: string; dc: number; targets: UndeadTarget[]; /** Turn the Unholy; absent for Turn Undead. */ feature?: typeof TURN_THE_UNHOLY }
+export interface UndeadTurnCard { id: string | null; mode: AutomationMode; mapId: string; clericTokenId: string; clericName: string; dc: number; targets: UndeadTarget[]; /** The feature that turns; absent for Turn Undead. */ feature?: string }
 export interface UndeadResult extends UndeadTarget {
   /** `byHand`: the DM's to finish, as `note` says. */
   outcome: 'turned' | 'destroyed' | 'stands' | 'byHand';
@@ -138,7 +152,7 @@ export interface UndeadResult extends UndeadTarget {
   note?: string;
 }
 
-interface Turning extends UndeadTurnCard { campaignId: string; clericCharacterId: string; askedBy: string }
+interface Turning extends UndeadTurnCard { campaignId: string; clericCharacterId: string; askedBy: string; of: TurningFeature }
 
 const cards = new Map<string, Turning>();
 /** When each cleric's token was last asked for: the same request again (a double tap) does nothing and is answered so (`repeated`). */
@@ -154,7 +168,7 @@ export function clearTurnings(keepCards = false): void {
 export const openTurnCards = (campaignId: string, role: string | undefined): UndeadTurnCard[] =>
   (role === 'GM' ? [...cards.values()].filter((c) => c.campaignId === campaignId).map(cardOf) : []);
 
-const cardOf = ({ campaignId: _c, clericCharacterId: _s, askedBy: _a, ...card }: Turning): UndeadTurnCard => card;
+const cardOf = ({ campaignId: _c, clericCharacterId: _s, askedBy: _a, of: _o, ...card }: Turning): UndeadTurnCard => card;
 
 async function toGms(io: Server, campaignId: string, send: (socket: { emit: (event: string, data: unknown) => unknown }) => void): Promise<void> {
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
@@ -173,10 +187,10 @@ const isUp = (t: Token) => !(t.hp && t.hp.current <= 0);
 /** Whether it may see or hear someone near (the head of this file). */
 const perceives = (t: Token) => !has(t, 'unconscious') && !has(t, 'petrified') && !has(t, 'blinded', 'deafened');
 
-/** The creatures of these types a turning asks, each with what its save and its failure come to. */
-async function undeadNear(cleric: Token, map: NonNullable<Awaited<ReturnType<typeof mapTokens>>>, limit: number | null, types: readonly string[]): Promise<UndeadTarget[]> {
+/** The creatures a turning asks, each with what its save and its failure come to. `only`: the one chosen, for a turning of one. */
+async function undeadNear(cleric: Token, map: NonNullable<Awaited<ReturnType<typeof mapTokens>>>, limit: number | null, { types, one, hear }: TurningFeature, only?: string): Promise<UndeadTarget[]> {
   const undead = map.tokens.filter((t) => t.id !== cleric.id && isOf(t, types) && t.layer === cleric.layer && isUp(t));
-  const near = undead.filter((t) => perceives(t) && tokenDistanceFt(cleric, t, map) <= TURN_FEET);
+  const near = undead.filter((t) => (!one || t.id === only) && perceives(t) && !(hear && has(t, 'deafened')) && tokenDistanceFt(cleric, t, map) <= TURN_FEET);
   if (near.length === 0) return [];
   // A stat block does not hold its creature's name: the library row it was placed from does, else the token's own says it.
   const templateIds = near.flatMap((t) => (t.creatureTemplateId ? [t.creatureTemplateId] : []));
@@ -213,7 +227,8 @@ export async function turnUndead(io: Server, actor: EconomyActor, data: UndeadTu
   // One answer for a token that is not there and one that is not theirs.
   if (!cleric || !canControlToken(actor.role, cleric, actor.userId)) return answer(refuse('Token not found'));
   const sheet = await tokenSheet(campaignId, cleric);
-  const feature = TURNINGS[data.feature ?? TURN_UNDEAD];
+  const feature = cleric.characterId ? turningOf(sheet, data.feature ?? TURN_UNDEAD) : TURNINGS[TURN_UNDEAD];
+  if (!feature) return answer(refuse(`${data.feature} turns nobody`));
   const level = sheetClassLevel(sheet, feature.class.toLowerCase());
   const replaced = replacedFeatures(sheet);
   if (!cleric.characterId || level < feature.level || !hasOath(sheet, feature) || feature.replaced.some((r) => replaced.has(r)) || formOf(sheet)?.mind === 'form') return answer(refuse(feature.missing));
@@ -222,7 +237,8 @@ export async function turnUndead(io: Server, actor: EconomyActor, data: UndeadTu
   if (surprised) return answer(refuse(surprised));
   const hp = currentHpInPlay((sheet as { hp?: unknown }).hp);
   if (!canReact(cleric) || (hp !== null && hp <= 0)) return answer(refuse(`The ${feature.class} cannot act now`));
-  if (actor.role !== 'GM' && channelSpent(sheet)) return answer(refuse('No use of Channel Divinity left'));
+  if (actor.role !== 'GM' && !feature.pays && channelSpent(sheet)) return answer(refuse('No use of Channel Divinity left'));
+  if (feature.one && !data.target) return answer(refuse('Choose the creature it turns'));
 
   const key = `${campaignId}:${cleric.id}${feature.name === TURN_UNDEAD ? '' : `:${feature.name}`}`;
   const now = Date.now();
@@ -233,11 +249,11 @@ export async function turnUndead(io: Server, actor: EconomyActor, data: UndeadTu
   if (feature.pays) {
     try {
       const barred = await spendRefusal(actor, cleric.characterId, 'the features');
-      const spent = barred ?? await prisma.$transaction((tx) => takeNamedCost(tx, cleric.characterId!, CHANNEL_DIVINITY));
+      const spent = barred ?? await prisma.$transaction((tx) => takeNamedCost(tx, cleric.characterId!, feature.pays!));
       if (!spent.ok) {
         // The DM is told, never refused.
         if (actor.role !== 'GM') { asked.delete(key); return answer(refuse(spent.error)); }
-        warning = `${spent.error}: no use of Channel Divinity was taken`;
+        warning = `${spent.error}: no use of ${feature.pays.from} was taken`;
       } else await bestEffort('undead.turn.spent', () => emitCharacterUpdated(campaignId, spent.character, { characterId: spent.character.id, userId: actor.userId, tokensChanged: false }));
     } catch (error) {
       asked.delete(key);
@@ -247,10 +263,10 @@ export async function turnUndead(io: Server, actor: EconomyActor, data: UndeadTu
   answer({ ok: true, ...(warning && { warning }) });
 
   const mode = await campaignEffectsMode(campaignId);
-  const targets = await undeadNear(cleric, map, !feature.destroys || replaced.has('cleric:destroy undead') ? null : destroysUpTo(level), feature.types);
+  const targets = await undeadNear(cleric, map, !feature.destroys || replaced.has('cleric:destroy undead') ? null : destroysUpTo(level), feature, data.target);
   const turning: Turning = {
     id: mode === 'suggest' && targets.length > 0 ? randomUUID() : null, mode, mapId: data.mapId, clericTokenId: cleric.id, clericName: cleric.name,
-    dc: fifthEditionSpellSaveDC(withSpellAbility(sheet, { class: feature.class })), targets, ...(feature.name === TURN_THE_UNHOLY && { feature: TURN_THE_UNHOLY }), campaignId, clericCharacterId: cleric.characterId, askedBy: actor.userId,
+    dc: fifthEditionSpellSaveDC(withSpellAbility(sheet, { class: feature.class })), targets, ...(feature.name !== TURN_UNDEAD && { feature: feature.name }), of: feature, campaignId, clericCharacterId: cleric.characterId, askedBy: actor.userId,
   };
   if (mode === 'auto' && targets.length > 0) return rollTurning(io, turning, targets);
   // A new request takes the place of the cleric's card still open.
@@ -354,7 +370,7 @@ async function putTurned(io: Server, turning: Turning, turned: UndeadResult[], c
   if (turned.length === 0) return;
   const { campaignId, clericCharacterId, clericTokenId } = turning;
   await endOwn(io, campaignId, turned.map((r) => r.tokenId), TURNED, clericCharacterId, changed);
-  const effect = turnedBy(TURNINGS[turning.feature ?? TURN_UNDEAD]);
+  const effect = turnedBy(turning.of);
   // The rule's own effect, put on with the DM's reach (services/turnEconomy.ts asRules).
   const member: EffectMember = { campaignId, userId: turning.askedBy, role: 'GM' };
   const put = (some: UndeadResult[]) => applyEffect(io, member, { targets: some.map((r) => ({ tokenId: r.tokenId })), effect, sourceCharacterId: clericCharacterId, clockTokenId: clericTokenId }, undefined, changed);
@@ -398,7 +414,8 @@ async function endOwn(io: Server, campaignId: string, tokenIds: string[], name: 
 /** A creature took damage: turned, it is so no longer. Called where damage is (services/effectControl.ts); never throws into it. */
 export async function endTurnedOnDamage(io: Server, campaignId: string, target: { characterId: string } | { tokenId: string }, changed?: ChangedOnly): Promise<void> {
   await bestEffort('undead.turned.damage', async () => {
-    const where = { ...inForce(campaignId), ...('characterId' in target ? { targetCharacterId: target.characterId } : { targetTokenId: target.tokenId }), OR: Object.keys(TURNINGS).map((name) => ({ effect: { path: ['source', 'name'], equals: name } })) };
+    // Every turning's effect, whichever feature put it on.
+    const where = { ...inForce(campaignId), ...('characterId' in target ? { targetCharacterId: target.characterId } : { targetTokenId: target.tokenId }), AND: [{ effect: { path: ['name'], equals: TURNED } }, { effect: { path: ['source', 'kind'], equals: 'feature' } }] };
     const ended: EndedRow[] = [];
     if ((await endRows(prisma, where, ended)) === 0) return;
     await sendEffectsState(io, campaignId, undefined, changed);

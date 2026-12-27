@@ -226,6 +226,7 @@ export function modifierTitle(m: Modifier): string | null {
     case 'resist': return m.ofAncestry ? null : `${LEVEL[m.level]} to ${m.damage.length === DAMAGE_TYPES.length ? 'all damage' : m.damage.join(', ')}`;
     case 'conditionImmunity': return `Cannot be ${m.conditions.join(', ')}`;
     case 'sense': return `${capital(m.sense)} ${m.feet} ft`;
+    case 'turning': return `Turns ${m.one ? 'one of ' : ''}${m.types.join(', ')}`;
     case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;
   }
@@ -233,6 +234,12 @@ export function modifierTitle(m: Modifier): string | null {
 
 /** When it counts: the row's second line. */
 export function modifierLine(m: Modifier): string {
+  if (m.kind === 'turning') {
+    return [
+      m.one ? 'One chosen creature within 30 ft' : 'Each within 30 ft', m.hear && 'that hears you', `Wisdom save against your ${m.class} DC`,
+      `paid by ${m.cost.from}`, m.keepsReactions && 'keeps its reactions',
+    ].filter(Boolean).join(', ');
+  }
   if (m.kind === 'teleport') {
     const after = m.after?.modifiers.map(modifierTitle).filter(Boolean).join(', ');
     return [

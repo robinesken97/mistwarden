@@ -41,8 +41,9 @@ import { effectLeft } from '@/utils/effectView';
 import type { CreatureRef, EffectView } from '@/types/effects';
 import { featureChanceOf } from '@/utils/rules/effects/chance';
 import { featureHealOf, healPointsLeft, healsNothing } from '@/utils/rules/effects/heal';
-import type { FeatureHeal, FeatureTeleport } from '@/utils/rules/effects/model';
+import type { FeatureHeal, FeatureTeleport, FeatureTurning } from '@/utils/rules/effects/model';
 import { featureTeleportsOf } from '@/utils/rules/effects/teleport';
+import { featureTurningOf } from '@/utils/rules/effects/turning';
 import { requestTeleport } from '@/utils/spells';
 import { gearLeft, usedGearOf } from '@/utils/rules/itemUse';
 import { costAmount, costPayerNames, sheetClassLevel } from '@/utils/rules/fifthEdition';
@@ -53,7 +54,7 @@ import type { useAimPlace } from '../target/useWeaponAim';
 import { useOwnToken } from './ownToken';
 
 type Turning = 'Turn Undead' | 'Turn the Unholy';
-type TableUse = { kind: 'heal'; heal: FeatureHeal } | { kind: 'turn'; name: Turning } | { kind: 'surge' } | { kind: 'chance' } | { kind: 'state'; states: StateOffer[] } | { kind: 'teleport'; teleports: FeatureTeleport[] };
+type TableUse = { kind: 'heal'; heal: FeatureHeal } | { kind: 'turn'; name: string; turning?: FeatureTurning } | { kind: 'surge' } | { kind: 'chance' } | { kind: 'state'; states: StateOffer[] } | { kind: 'teleport'; teleports: FeatureTeleport[] };
 type StateOffer = ReturnType<typeof switchableStates>[number];
 
 const CHANNEL = 'Channel Divinity';
@@ -70,6 +71,8 @@ function tableUseOf(sheet: FifthEditionCharacterData, feature: FeatureEntry): Ta
   if (teleports.length > 0) return { kind: 'teleport', teleports };
   const name = TURNINGS.find((t) => t.toLowerCase() === bare(feature.name));
   if (name) return { kind: 'turn', name };
+  const turning = featureTurningOf(sheet, feature);
+  if (turning) return { kind: 'turn', name: feature.name, turning };
   if (bare(feature.name) === 'action surge') return { kind: 'surge' };
   const states = switchableStates(sheet).filter((s) => !s.notBegun && baseFeatureName(s.name) === bare(feature.name));
   return states.length > 0 ? { kind: 'state', states } : undefined;
@@ -155,7 +158,7 @@ export function featureUse(props: UseProps): { node: ReactElement; part?: string
     };
   }
   if (use.kind === 'surge') return { node: <SurgeUse {...props} off={spent} /> };
-  return { node: <TurnUse {...props} name={use.name} short /> };
+  return { node: <TurnUse {...props} name={use.name} turning={use.turning} short /> };
 }
 
 /** The row its holder is in the state by: 'hand' where the sheet's own active effects keep it, null while it is off. */
@@ -203,11 +206,15 @@ function useAsked() {
 }
 const sentence = (text: string) => `${text.replace(/\.$/, '')}.`;
 
-function TurnUse({ table, sheet, feature, name, onSetUses, short }: Omit<UseProps, 'icon' | 'index'> & { name: Turning; short?: boolean }) {
+function TurnUse({ table, sheet, feature, name, turning, icon, place, onSetUses, short }: Omit<UseProps, 'icon' | 'index'> & {
+  name: string; /** A turning the feature's own mapping says (rules/effects/turning.ts). */ turning?: FeatureTurning; icon?: ReactElement; short?: boolean;
+}) {
   const { busy, once, refused, told } = useAsked();
   const features = collectSheetFeatures(sheet);
-  const left = namedLeft(features, [CHANNEL], sheet) ?? (feature.uses ? feature.uses.max - feature.uses.used : undefined);
-  /** The server takes Turn the Unholy's use; Turn Undead's is this sheet's to spend. */
+  const selected = useAttackTarget(table.characterId);
+  const left = turning ? namedLeft(features, costPayerNames(turning.cost), sheet)
+    : namedLeft(features, [CHANNEL], sheet) ?? (feature.uses ? feature.uses.max - feature.uses.used : undefined);
+  /** The server takes every other turning's use; Turn Undead's is this sheet's to spend. */
   const spend = () => {
     const after = namedCostAfter(features, [CHANNEL], 1, sheet);
     const payers = 'problem' in after ? [] : after.features;
@@ -220,12 +227,27 @@ function TurnUse({ table, sheet, feature, name, onSetUses, short }: Omit<UseProp
       if (uses && uses.used < uses.max) onSetUses(own, features[own].name, uses.used + 1);
     }
   };
+  const send = async (target?: string) => {
+    const answer = await table.socket.turnUndead({ ...table.own!, ...(name !== 'Turn Undead' && { feature: name }), ...(target && { target }) });
+    if (answer.ok && !answer.repeated) {
+      if (name === 'Turn Undead') spend();
+      told(answer.warning ?? `${name} was used`);
+    }
+    return answer;
+  };
   const press = () => once(async () => {
-    const answer = await table.socket.turnUndead({ ...table.own!, ...(name === 'Turn the Unholy' && { feature: name }) });
-    if (!answer.ok) return refused(answer.error);
-    if (answer.repeated) return;
-    if (name === 'Turn Undead') spend();
-    told(answer.warning ?? `${name} was used`);
+    if (turning?.one && place) {
+      return chooseTargets({
+        ...place.ctx, source: { key: `turn:${name}`, name, symbol: icon, sheet: table.characterId }, need: { kind: 'one' }, self: false, reachFt: { near: 30 }, without: null,
+        send: async ([tokenId]) => {
+          const answer = await send(tokenId);
+          return answer.ok ? { ok: true, eventIds: [] } : { ok: false, error: sentence(answer.error) };
+        },
+      });
+    }
+    if (turning?.one && !selected?.tokenId) return refused('Select the creature on the map first.');
+    const answer = await send(turning?.one ? selected!.tokenId : undefined);
+    if (!answer.ok) refused(answer.error);
   });
   // The DM may turn without a use left, as the server lets them.
   const off = busy || (left === 0 && !table.isGm);
