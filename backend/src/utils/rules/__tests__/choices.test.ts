@@ -4,6 +4,7 @@
  * pick limits, prerequisites, the mechanics a pick brings through the effect engine, swaps, the level-up's step,
  * and an instance's own choice and options (no names of a book: invented ones).
  */
+import { innateSpells } from '../effects/innate';
 import {
   CLASS_OWN_FEATURES, attacksPerActionOf, collectModifiers, deriveAttacks, draconicAncestryType, forgetChoiceSpell, learnChoiceSpell, levelUpChoices, pickChoice, readChoicePicks,
   SRD_FEATURES, sheetChoices, sheetModifiers, swapChoice, unpickChoice, withClassLevel, withSpellDamageMods,
@@ -124,6 +125,11 @@ describe('prerequisites', () => {
     expect(error(pickChoice(warlock(4), NO_ROWS, { feature: INVOCATIONS, option: 'Mire the Mind' }))).toBe('Mire the Mind needs level 5.');
     const data = ok(pickChoice(warlock(5), NO_ROWS, { feature: INVOCATIONS, option: 'Mire the Mind' }));
     expect((data.featuresAndTraits as unknown[])[0]).toMatchObject({ name: 'Mire the Mind', uses: { max: 1, used: 0, recharge: 'long' } });
+    // Its spell is cast by that use and a pact slot, at the slot's level.
+    const cast = () => innateSpells({ ...data, spellcasting: { pactSlots: { level: 3, total: 2, expended: 0 } } });
+    expect(cast()).toMatchObject([{ spell: 'Slow', level: 3, pactSlot: true, cost: { names: ['Mire the Mind'], amount: 1, left: 1 } }]);
+    (data.featuresAndTraits as Array<{ uses: { used: number } }>)[0].uses.used = 1;
+    expect(cast()[0].uses).toMatchObject({ max: 0 });
   });
 
   it('a pact boon picked (Thirsting Blade: Pact of the Blade, 5th); then two attacks; the boon is not taken back under it', () => {
