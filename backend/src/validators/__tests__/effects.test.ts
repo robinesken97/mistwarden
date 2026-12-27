@@ -51,6 +51,16 @@ describe('effect schemas', () => {
   });
 
   it.each([
+    ['a save on the damage taken', { kind: 'zeroHpSave', ability: 'cha', dc: 5, dcDamage: true, notFrom: ['radiant'], notCritical: true, spends: true, outright: true }],
+    ['a use of its own', { kind: 'zeroHpStay', when: ['state:vigil'] }],
+    ['a cost', { kind: 'zeroHpStay', cost: { from: 'Ki', amount: 1 }, outright: true }],
+  ])('takes what keeps a creature at 1 hit point: %s', (_name, modifier) => {
+    expect(modifierSchema.parse(modifier)).toEqual(modifier);
+  });
+
+  it.each([
+    ['a cost of nothing', { kind: 'zeroHpStay', cost: {} }],
+    ['a save not from no type', { kind: 'zeroHpSave', ability: 'cha', dc: 5, notFrom: [] }],
     ['a stat no effect can change', { kind: 'bonus', target: 'luck', amount: 1 }],
     ['a bonus of nothing', { kind: 'bonus', target: 'ac' }],
     ['an unknown condition tag', { kind: 'set', target: 'ac', value: 13, when: ['indoors'] }],

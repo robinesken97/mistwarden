@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## Unreleased
 
+### Added
+
+- A feature of your own books can keep a character at 1 hit point instead of 0: for a use of its own, for another feature's points, or on a save whose DC grows with the damage and which some damage types or a critical hit rule out. It acts by itself where **Death saves** are automatic, and is only said otherwise.
+
 ### Fixed
 
 - A feature whose own mapping gives its uses only from a later level gets them on levelling up to it, and offers or accepts nothing that spends them before that.

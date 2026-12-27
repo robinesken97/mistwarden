@@ -791,7 +791,7 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
         const [{ type: only }] = hits;
         // Of two kinds, each meets its defenses and the sheet takes one total: one hit, one save for concentration.
         const total = hits.length > 1 ? (await defend(campaignId, token, hits, traits, acts, dealt)).amount : amount;
-        applied = total === 0 || !!(await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, -total, hits.length === 1 && only ? { type: only, ...traits } : undefined, dealer, critical));
+        applied = total === 0 || !!(await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, -total, hits.length === 1 && only ? { type: only, ...traits } : undefined, dealer, critical, undefined, false, hits.flatMap((h) => h.type ?? [])));
       } else {
         const hit = await damageToken(io, campaignId, { mapId: area.mapId, tokenId: token.id, parts: hits, traits: { ...traits, silvered: false, adamantine: false }, attackerCharacterId: dealer, critical });
         applied = !('error' in hit);

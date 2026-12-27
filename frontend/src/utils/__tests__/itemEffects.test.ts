@@ -37,6 +37,8 @@ describe('in words', () => {
     [{ kind: 'resist', damage: ['fire'], level: 'resistance', nonmagical: true }, 'Resistance to fire', 'While in use, nonmagical fire only'],
     [{ kind: 'conditionImmunity', conditions: ['charmed', 'frightened'] }, 'Cannot be charmed, frightened', 'While in use'],
     [{ kind: 'sense', sense: 'darkvision', feet: 60 }, 'Darkvision 60 ft', 'While in use'],
+    [{ kind: 'zeroHpSave', ability: 'cha', dc: 5, dcDamage: true, notFrom: ['radiant'], notCritical: true, spends: true }, 'CHA save, DC 5 plus the damage, to stay at 1 hit point', 'While in use, not from radiant damage, not from a critical hit'],
+    [{ kind: 'zeroHpStay', cost: { from: 'Ki' }, outright: true }, 'Stay at 1 hit point instead of 0', 'While in use, for 1 Ki'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 
   it('has words for the SRD items that only change numbers, and goes by the name where it has none', () => {

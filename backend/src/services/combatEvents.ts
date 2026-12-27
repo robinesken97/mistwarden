@@ -2204,7 +2204,7 @@ async function dealDamage(io: Server, campaignId: string, event: CombatEvent, in
     // No hit points change, so nothing below tells the DM's own rules of it (services/eventPrompts.ts).
     if (target.critical && token && before) await promptBluntedCritical(io, campaignId, creature.mapId, token);
   } else if (creature.characterId) {
-    await changeCharacterHitPoints(io, campaignId, creature.characterId, -damage.amount, undefined, credited, target.critical === true, (tx, { taken, told, keptBy, killed, warded }) => dealt(tx, taken, told, keptBy, killed, warded), target.knockOut === true);
+    await changeCharacterHitPoints(io, campaignId, creature.characterId, -damage.amount, undefined, credited, target.critical === true, (tx, { taken, told, keptBy, killed, warded }) => dealt(tx, taken, told, keptBy, killed, warded), target.knockOut === true, (damage.parts ?? []).flatMap((p) => (p.type && p.amount > 0 ? [p.type] : [])));
   } else {
     // The parts before the defenses: damageToken acts them itself.
     const parts = (damage.parts ?? []).filter((p) => !wasSpared(event, p)).map((p) => ({ amount: p.from, type: p.type ?? null }));

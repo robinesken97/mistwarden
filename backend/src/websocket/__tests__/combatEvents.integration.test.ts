@@ -1533,6 +1533,21 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
     expect(await sheetHp(bobPcId)).toBe(0);
   });
 
+  it('a hit is asked by its damage types what keeps its target at 1 hit point', async () => {
+    const WILL = { name: 'Barrow Will', uses: { max: 1, used: 0, recharge: 'long' }, effects: [{ name: 'Barrow Will', source: { kind: 'feature', name: 'Barrow Will' }, modifiers: [{ kind: 'zeroHpSave', ability: 'cha', dc: 1, notFrom: ['radiant'], notCritical: true, spends: true }] }] };
+    const hit = async (type: string) => {
+      await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson({ ...sheet('Brannoc'), hp: { maximum: 40, current: 10, temporary: 0 }, savingThrows: { charisma: { proficient: true, bonus: 20 } }, featuresAndTraits: [WILL] }) } });
+      const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'bob', damage: { expression: '1d1+15+1d1+3', parts: [{ expression: '1d1+15', type: 'slashing' }, { expression: '1d1+3', type }] } });
+      await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+      return last('gm', eventId!)!.targets[0].byTraits;
+    };
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
+    expect(await hit('cold')).toEqual(['Barrow Will']);
+    expect(await sheetHp(bobPcId)).toBe(1);
+    expect(await hit('radiant')).toBeUndefined();
+    expect(await sheetHp(bobPcId)).toBe(0);
+  });
+
   it('a hit that kills a character outright says so in the event once it lands, and only where the table plays instant death', async () => {
     const hit = async (instantDeath: boolean, { current = 10, over = {} }: { current?: number; over?: object } = {}) => {
       await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' }, rules: { instantDeath } } });

@@ -226,6 +226,8 @@ export function modifierTitle(m: Modifier): string | null {
     case 'resist': return m.ofAncestry ? null : `${LEVEL[m.level]} to ${m.damage.length === DAMAGE_TYPES.length ? 'all damage' : m.damage.join(', ')}`;
     case 'conditionImmunity': return `Cannot be ${m.conditions.join(', ')}`;
     case 'sense': return `${capital(m.sense)} ${m.feet} ft`;
+    case 'zeroHpSave': return `${SHORT(m.ability)} save, DC ${m.dc}${m.dcDamage ? ' plus the damage' : ''}, to stay at 1 hit point`;
+    case 'zeroHpStay': return 'Stay at 1 hit point instead of 0';
     default: return null;
   }
 }
@@ -240,6 +242,10 @@ export function modifierLine(m: Modifier): string {
     m.kind === 'resist' && m.nonmagical && (m.damage.length === 1 ? `nonmagical ${m.damage[0]} only` : 'nonmagical only'),
     m.kind === 'resist' && m.attacks && 'from attacks',
     m.kind === 'resist' && m.except && `not ${m.except}`,
+    m.kind === 'zeroHpSave' && m.dcStep && `DC ${m.dcStep} more each time`,
+    m.kind === 'zeroHpSave' && m.notFrom && `not from ${m.notFrom.join(', ')} damage`,
+    m.kind === 'zeroHpSave' && m.notCritical && 'not from a critical hit',
+    m.kind === 'zeroHpStay' && m.cost && `for ${typeof m.cost.amount === 'object' ? '' : `${m.cost.amount ?? 1} `}${[m.cost.from].flat()[0]}`,
   ].filter(Boolean).join(', ');
 }
 
