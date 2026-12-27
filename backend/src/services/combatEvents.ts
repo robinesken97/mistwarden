@@ -2868,14 +2868,16 @@ async function rollAgainst(campaignId: string, request: CombatAttackRequest, use
   const sides = await sidesOf(campaignId, table.tokens);
   const map = { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens, sides: userId ? sidesKnownTo(userId, table.tokens, sides) : sides };
   const attacker = { ...actor, statBlock: undefined };
-  const ctx = targetContext(attacker, token, map, effects);
+  const sheet = (await sheetOf(campaignId, actor))?.data;
+  // By the kind the request names: the distance to this target decides nothing about a melee weapon that is thrown too.
+  const kind = await attackKindOf(campaignId, table, request, actor, target, sheet);
+  const ctx = targetContext(attacker, token, map, effects, kind && (kind === 'melee' ? { reach: Infinity } : { range: { normal: 0, long: 0 } }));
   // A hit on a paralyzed or unconscious creature within 5 feet, as the client of one who is sent it finds it; autoCritOf looks again.
   const autoCrit = tokens.includes(token) && autoCritReason(ctx) ? { autoCrit: true as const } : {};
   if (!d20 || !own || conditionsOnRollsMode(table.map.campaign.automation) !== 'auto') return { ...sent, ...autoCrit };
   const areas = await prisma.mapArea.findMany({ where: { mapId: request.mapId, kind: 'area' } });
   const placed = attackSituation(attacker, token, map, { reach: 5 }, optionalRulesOf(table.map.campaign.rules), { areas, effects, weapon: null, rules: tableRulesOf(table.map.campaign.rules) });
   // A feature of the attacker's that asks for something of the target ("an ally beside it"): only what holds here and not everywhere.
-  const sheet = (await sheetOf(campaignId, actor))?.data;
   const mods = sheet ? againstFoe(collectModifiers({ sheet, applied: effects.filter((e) => e.targetTokenId === actor.id && !e.hidden).map((e) => e.effect), mind: formOf(sheet)?.mind }), [token.id, token.characterId]) : [];
   const counts = (tags: Record<string, boolean>) => (sheet ? sheetRollReasons(sheet, { kind: 'attack' }, mods, tags).filter((r) => !r.conditional) : []);
   const everywhere = new Set(counts({}).map((r) => r.label));

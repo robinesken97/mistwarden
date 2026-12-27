@@ -200,7 +200,8 @@ const auraGrants = z.object({
   }).strict().optional(),
   zeroHpRegain: formulaSchema.optional(),
   hpMaxKept: z.literal(true).optional(),
-  attackedAdvantage: z.literal(true).optional(),
+  attackedAdvantage: z.union([z.literal(true), z.object({ melee: z.literal(true).optional(), notOwn: z.literal(true).optional() }).strict().refine((a) => !!a.melee || !!a.notOwn, { message: 'Name a limit, or write true' })]).optional(),
+  attackOthersDisadvantage: z.literal(true).optional(),
   saveDisadvantage: z.union([z.literal('all'), z.array(abilityKey).min(1).max(ABILITY_KEYS.length)]).optional(),
   initiative: formulaSchema.optional(),
   speed: z.union([z.literal(0), z.object({ turnStart: formulaSchema }).strict()]).optional(),
@@ -210,7 +211,8 @@ const auraGrants = z.object({
   ])).min(1).max(2).optional(),
   save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('spellDC')]), class: shortText.min(1).max(40).optional(), gives: z.enum(EFFECT_CONDITIONS), immuneRounds: whole(1, 14400).optional() }).strict().optional(),
   heard: z.literal(true).optional(),
-}).strict().refine((g) => !g.fromSpells || !!g.resist, { path: ['fromSpells'], message: 'Only a resistance is limited to spells' }).refine(({ heard: _only, ...g }) => Object.values(g).some((v) => v !== undefined), { message: 'A generic aura grants something' });
+  onlyIf: z.enum(EFFECT_CONDITIONS).optional(),
+}).strict().refine((g) => !g.fromSpells || !!g.resist, { path: ['fromSpells'], message: 'Only a resistance is limited to spells' }).refine(({ heard: _only, onlyIf: _if, ...g }) => Object.values(g).some((v) => v !== undefined), { message: 'A generic aura grants something' });
 
 /** Only where another creature is attacked: there is nobody else to share it. */
 const unlessShared = { unlessShared: z.literal(true).optional() };

@@ -83,7 +83,9 @@ export function auraGrantEffect(grants: AuraGrants, holder: unknown): AuraGrantE
   else for (const c of adv ?? []) if (AURA_SAVE_CONDITIONS[c]) modifiers.push({ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: [AURA_SAVE_CONDITIONS[c], ...(grants.heard ? ['hears' as const] : [])] });
   if (grants.weaponDie) modifiers.push({ kind: 'rider', rider: { dice: { count: grants.weaponDie.dice.count, sides: grants.weaponDie.dice.sides }, type: grants.weaponDie.type } });
   if (grants.hpMaxKept) modifiers.push({ kind: 'hpMaxKept' });
-  if (grants.attackedAdvantage) modifiers.push({ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv', when: ['fromAuraSide'] });
+  const attacked = grants.attackedAdvantage;
+  if (attacked) modifiers.push({ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv', when: ['fromAuraSide', ...(attacked !== true && attacked.notOwn ? ['notByAuraHolder' as const] : []), ...(attacked !== true && attacked.melee ? ['byMelee' as const] : [])] });
+  if (grants.attackOthersDisadvantage) modifiers.push({ kind: 'roll', on: { kind: 'attack' }, mode: 'dis', when: ['notVsMarker'] });
   if (grants.saveDisadvantage === 'all') modifiers.push({ kind: 'roll', on: { kind: 'save' }, mode: 'dis' });
   else for (const ability of grants.saveDisadvantage ?? []) modifiers.push({ kind: 'roll', on: { kind: 'save', ability }, mode: 'dis' });
   const initiative = grants.initiative === undefined ? 0 : formulaValue(grants.initiative, holder);
@@ -112,7 +114,7 @@ export function auraGrantEffect(grants: AuraGrants, holder: unknown): AuraGrantE
     const how = grants.healPrompt.action === 'bonus' ? 'As a bonus action' : 'As an action';
     holderHooks.push({ at: 'turnStart', of: 'target', action: { prompt: `${how}, one creature in the aura can regain ${count}d${grants.healPrompt.dice.sides} hit points.` } });
   }
-  const harmful = !!grants.attackedAdvantage || !!grants.saveDisadvantage || initiative < 0 || grants.speed === 0 || !!grants.save || !!grants.turns?.some((t) => 'damage' in t);
+  const harmful = !!grants.attackedAdvantage || !!grants.attackOthersDisadvantage || !!grants.saveDisadvantage || initiative < 0 || grants.speed === 0 || !!grants.save || !!grants.turns?.some((t) => 'damage' in t);
   return { modifiers, hooks, holderHooks, ...(harmful && { harmful }) };
 }
 

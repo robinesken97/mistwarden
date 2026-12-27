@@ -610,6 +610,8 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   vsStunned: 'against being stunned',
   vsPlants: 'against plants made or moved by magic',
   fromAuraSide: 'from the side of the aura\'s holder',
+  notByAuraHolder: 'by another than the aura\'s holder',
+  byMelee: 'with a melee attack',
   byOtherworldly: 'by an aberration, a celestial, an elemental, a fey, a fiend or an undead',
   vsFiendUndeadSpell: 'against the spells of fiends and undead',
   vsSpellWithin5ft: 'against the spells of a caster within 5 feet',

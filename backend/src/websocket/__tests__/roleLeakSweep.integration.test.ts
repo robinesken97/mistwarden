@@ -5425,7 +5425,7 @@ describe('Countercharm by a hidden bard, and by a creature in sight', () => {
  * no name, no reason and no line of it, live, after a reload or in the sheet.
  */
 describe('a hidden enemy with a damaging aura', () => {
-  const DREAD = /Zinnober|zinnober|fromAuraSide/;
+  const DREAD = /Zinnober|zinnober|fromAuraSide|notVsMarker/;
   const told = {} as Record<Who, string>;
   const hpOf = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as { hp: { current: number } }).hp.current;
   let sheets: Array<{ id: string; data: Prisma.JsonValue }>;
@@ -5442,7 +5442,7 @@ describe('a hidden enemy with a damaging aura', () => {
     await barrier();
     for (const who of WHO) heard[who] = [];
     const from = new Date();
-    const grants = { turns: [{ at: 'turnStart', damage: { count: 2, sides: 6 }, type: 'fire' }], saveDisadvantage: 'all', attackedAdvantage: true, initiative: -3, resist: ['fire'], fromSpells: true };
+    const grants = { turns: [{ at: 'turnStart', damage: { count: 2, sides: 6 }, type: 'fire' }], saveDisadvantage: 'all', attackedAdvantage: true, attackOthersDisadvantage: true, initiative: -3, resist: ['fire'], fromSpells: true };
     expect(await ask('gm', 'effect.apply', { targets: [{ characterId: hiddenSheetId }], effect: { name: 'Zinnober Dread', source: { kind: 'feature', name: 'Zinnober Dread' }, modifiers: [{ kind: 'aura', feet: 60, reach: 'all', grants }] } })).toMatchObject({ ok: true });
     expect(await prisma.activeEffect.count({ where: { campaignId, targetCharacterId: wizardId } })).toBe(1);
     setState(campaignId, { active: true, round: 1, currentTokenId: 'pc', combatants: [{ tokenId: 'pc', mapId, name: 'pc', imageUrl: '', initiative: 12, hp: null, type: 'player', disposition: null, characterId: wizardId }] });
@@ -5480,6 +5480,32 @@ describe('a hidden enemy with a damaging aura', () => {
     expect(told[who]).not.toMatch(DREAD);
     expect(found(told[who], HIDDEN_FORMS)).toEqual([]);
     expect(told[who]).not.toMatch(/"effect\.hook"/);
+  });
+});
+
+/** An aura the table sees, of a creature it sees, that acts only on the frightened: a fear only the DM knows of must not show by what the aura does. */
+describe('an aura that waits for a condition only the DM sees', () => {
+  const aura = (name: string) => ({ name, source: { kind: 'feature', name }, modifiers: [{ kind: 'aura', feet: 60, reach: 'all', grants: { speed: 0, onlyIf: 'frightened' } }] });
+  const fear = { name: 'Quiet Terror', source: { kind: 'spell', name: 'Quiet Terror' }, modifiers: [{ kind: 'condition', condition: 'frightened' }] };
+  afterAll(async () => { await prisma.activeEffect.deleteMany({ where: { campaignId } }); });
+
+  it('sends nobody but the DM its row, and everyone once the fear is shown', async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    expect(await ask('gm', 'effect.apply', { targets: [{ tokenId: 'orc' }], effect: aura('Leaden Fear') })).toMatchObject({ ok: true });
+    const zoneOn = (who: Who) => (of(who, 'effects.state').at(-1) as { effects: Array<{ targetTokenId?: string | null; effect: { source: { kind: string } } }> } | undefined)?.effects.filter((e) => e.effect.source.kind === 'area') ?? [];
+    for (const who of WHO) heard[who] = [];
+    const secret = await ask('gm', 'effect.apply', { targets: [{ tokenId: 'orc' }], effect: fear, hidden: true }) as Reply & { applied?: string[] };
+    await until(() => zoneOn('gm').length === 1, 'the row of the secret fear');
+    for (const who of WHO) sockets[who].emit('effects.request_state');
+    await barrier();
+    for (const who of MEMBERS) {
+      expect(zoneOn(who)).toEqual([]);
+      // The aura itself says whom it waits for.
+      expect(JSON.stringify(heard[who]).replaceAll('"onlyIf":"frightened"', '')).not.toMatch(/Quiet Terror|rightened|speedScale/);
+    }
+    expect(await ask('gm', 'effect.hide', { id: secret.applied![0], hidden: false })).toMatchObject({ ok: true });
+    await until(() => MEMBERS.every((who) => zoneOn(who).length === 1), 'the row shown to all');
   });
 });
 

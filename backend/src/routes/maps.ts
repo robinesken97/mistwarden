@@ -74,7 +74,7 @@ import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawi
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { closerToFear, fearOnMove, tellFear, type FearTold } from '../services/bindingSources';
 import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type ReservedMove } from '../services/movement';
-import { aurasAfterShown, endOrphanedConditions, syncZones, withAreaWalls, zonesAfterWalls } from '../services/areaZones';
+import { aurasAfterShown, endOrphanedConditions, syncZones, withAreaWalls, zonesAfterConditions, zonesAfterWalls } from '../services/areaZones';
 import { fogCoverOf, FOG_SELECT, type FoggedMap } from '../services/fogCover';
 import { afterFogChange, afterFogEdited, fogChange, fogHasChanged, sendFogChange, tokensAcross, type FogChange } from '../services/fogChange';
 import { areasFor, areaStored, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
@@ -2906,6 +2906,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // So does one given hit points again, which was refused their rows while dead.
     const down = (t: Token) => (t.hp?.current ?? 1) <= 0;
     if (sided(existingToken) !== sided(updatedToken) || (down(existingToken) && !down(updatedToken))) await bestEffort('zones after a changed side', async () => { await syncZones(getSocketInstance(), campaignId, mapId); });
+
+    const conditioned = (t: Token) => JSON.stringify([t.conditions ?? [], t.hiddenConditions ?? []]);
+    if (conditioned(existingToken) !== conditioned(updatedToken)) await zonesAfterConditions(getSocketInstance(), campaignId, mapId);
 
     // Who is sent a bound token's hit points may have changed: the sheet's go again to whoever may now read them (services/sheetHp.ts).
     const reach = (t: Token) => JSON.stringify([t.nameHidden === true, t.showHpBar === true, t.controlledBy ?? null, t.visible, t.layer, t.obscured === true, t.revealedTo ?? []]);

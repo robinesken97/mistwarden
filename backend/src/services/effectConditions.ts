@@ -47,7 +47,7 @@ import { endFormsOfRows, isFormRow } from './transform';
 // A cycle (effects.ts imports this file), used at call time only, as effects.ts and areaZones.ts do.
 import { resendEffects } from './effects';
 // A cycle too (areaZones.ts imports effects.ts), used at call time only.
-import { aurasAfterEffects } from './areaZones';
+import { aurasAfterEffects, zonesAfterConditions } from './areaZones';
 import { effectTouchesAura } from '../utils/rules/effects/aura';
 // A cycle (areaConcentration.ts reaches this file), used at call time only.
 import { endConcentrationOfEffects } from './areaConcentration';
@@ -211,6 +211,7 @@ async function onToken(campaignId: string, tokenId: string, change: Change): Pro
   });
   if (written) {
     await afterMaps(campaignId, [mapId]);
+    await zonesAfterConditions(getSocketInstance(), campaignId, mapId);
     await settleIncapacitated(campaignId, { tokenId });
   }
   return written;

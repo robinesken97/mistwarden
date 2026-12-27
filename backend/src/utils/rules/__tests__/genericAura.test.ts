@@ -137,6 +137,12 @@ describe('the stored shape (validators/effects.ts)', () => {
     expect(ok({ kind: 'aura', feet: 10, grants: { saveAdvantage: 'spells' } })).toBe(true);
     expect(ok({ kind: 'aura', effect: 'protection', feet: 10 })).toBe(true);
     expect(ok({ kind: 'hpMaxKept' })).toBe(true);
+    expect(ok({ kind: 'aura', feet: 10, reach: 'enemies', grants: { attackedAdvantage: { melee: true, notOwn: true }, attackOthersDisadvantage: true, onlyIf: 'frightened' } })).toBe(true);
+  });
+  it('refuses a limit that limits nothing, and a condition alone', () => {
+    expect(ok({ kind: 'aura', feet: 10, grants: { attackedAdvantage: {} } })).toBe(false);
+    expect(ok({ kind: 'aura', feet: 10, grants: { onlyIf: 'frightened' } })).toBe(false);
+    expect(ok({ kind: 'aura', feet: 10, grants: { speed: 0, onlyIf: 'afraid' } })).toBe(false);
   });
   it('refuses an aura with both an effect and grants, or neither, empty grants, a reach without grants, an unknown condition or die', () => {
     expect(ok({ kind: 'aura', effect: 'protection', feet: 10, grants: { hpMaxKept: true } })).toBe(false);

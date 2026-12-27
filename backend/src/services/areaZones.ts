@@ -113,7 +113,7 @@ import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { collectModifiers, featureAuras, type FeatureAura } from '../utils/rules/effects/evaluate';
 import { allied, auraGrantEffect, auraHolderOf, auraReaches, effectGivesAura, effectTouchesAura, type AuraGrantEffect, type Side } from '../utils/rules/effects/aura';
 import { sidesForSight, sidesOf } from './sides';
-import { sheetConditions } from '../utils/sheetConditions';
+import { hiddenSheetConditions, sheetConditions } from '../utils/sheetConditions';
 import { withMapsLocked } from '../utils/mapTokens';
 import { ABILITY_LABELS, fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
 import { formulaValue } from '../utils/rules/effects/formula';
@@ -320,7 +320,7 @@ export function sheetAuras(sheet: unknown, applied: readonly Effect[] = []): Fea
 }
 
 /** An aura as an area that is never stored: with a generic aura's reach and grants, worked out on its holder's sheet. */
-export type AuraArea = MapArea & { reach?: AuraReach; grant?: AuraGrantEffect };
+export type AuraArea = MapArea & { reach?: AuraReach; grant?: AuraGrantEffect; onlyIf?: string };
 
 /** An area about a token that is worked out and never stored: a sphere of `feet` that follows it and does nothing yet (feature auras; a creature's trait, services/monsterTraits.ts). */
 export const unstoredArea = (mapId: string, id: string, token: Pick<Token, 'id'>, centre: Pt, feet: number): MapArea => ({
@@ -355,7 +355,7 @@ export function featureAuraAreas(mapId: string, tokens: readonly Token[], sheets
     const centre = tokenCentre(token, frame);
     return auras.map((aura): AuraArea => ({
       ...unstoredArea(mapId, featureAuraId(mapId, token.id, aura.key), token, centre, aura.feet), label: aura.name, effect: aura.effect,
-      ...(aura.grants && { grant: auraGrantEffect(aura.grants, sheet), ...(aura.reach && { reach: aura.reach }) }),
+      ...(aura.grants && { grant: auraGrantEffect(aura.grants, sheet), ...(aura.reach && { reach: aura.reach }), ...(aura.grants.onlyIf && { onlyIf: aura.grants.onlyIf }) }),
     }));
   });
 }
@@ -381,6 +381,13 @@ async function appliedAurasOn(tx: Prisma.TransactionClient | typeof prisma, camp
     out.set(key, [...(out.get(key) ?? []), effect]);
   }
   return out;
+}
+
+/** Whether a creature has a condition, by its sheet or its token, and whether the DM alone knows of it. */
+function waitedCondition(token: Token, sheet: unknown, condition: string): 'no' | 'shown' | 'secret' {
+  const [has, marked] = sheet === undefined ? [token.conditions ?? [], token.hiddenConditions ?? []] : [sheetConditions('FIFTH_EDITION', sheet), hiddenSheetConditions(sheet)];
+  const named = (list: readonly string[]) => list.some((c) => c.trim().toLowerCase() === condition);
+  return !named(has) ? 'no' : named(marked) ? 'secret' : 'shown';
 }
 
 /** Whether players may not be told a token stands there: hidden, or an obscured shape. */
@@ -434,14 +441,24 @@ export async function syncZones(io: Server, campaignId: string, mapId: string): 
       if (effect) effects.set(area.id, effect);
       if (area.grant?.holderHooks.length) holderEffects.set(area.id, zoneEffect(area, 0, area.grant, true, unseen)!);
     }
-    const wanted = zoneTargets(zones.filter((a) => effects.has(a.id)), tokens, frame, characters, await sidesOf(campaignId, tokens, tx));
-    const wantedKeys = new Set(wanted.map((w) => `${w.areaId}|${targetKey(w)}`));
+    const areaById = new Map(zones.map((a) => [a.id, a]));
+    // An aura that waits for a condition acts on who has it; where only the DM knows of it, so of the row.
+    const heldOf = (w: ZoneTarget) => { const { onlyIf } = areaById.get(w.areaId)!; return onlyIf ? waitedCondition(byId.get(w.via)!, w.characterId ? sheets.get(w.characterId) : undefined, onlyIf) : 'shown'; };
+    const hiddenOf = (w: ZoneTarget) => areaById.get(w.areaId)!.audience === 'GM' || heldOf(w) === 'secret';
+    const wanted = zoneTargets(zones.filter((a) => effects.has(a.id)), tokens, frame, characters, await sidesOf(campaignId, tokens, tx)).filter((w) => heldOf(w) !== 'no');
+    const wantedKeys = new Map(wanted.map((w) => [`${w.areaId}|${targetKey(w)}`, w]));
     // An aura's holder was hidden or shown since: its rows are named anew.
     for (const r of rows) {
       const effect = readEffects([r.effect])?.[0];
       const now = effects.get(sourceArea(r) ?? '')?.source.name;
       if (!effect || !now || !auraHolderOf(effect) || effect.source.name === now) continue;
       await tx.activeEffect.update({ where: { id: r.id }, data: { effect: toJson({ ...effect, source: { ...effect.source, name: now } }) } });
+      renamed = true;
+    }
+    for (const r of rows) {
+      const w = wantedKeys.get(`${sourceArea(r)}|${targetKey({ characterId: r.targetCharacterId, tokenId: r.targetTokenId })}`);
+      if (!w || !areaById.get(w.areaId)!.onlyIf || r.hidden === hiddenOf(w)) continue;
+      await tx.activeEffect.update({ where: { id: r.id }, data: { hidden: !r.hidden } });
       renamed = true;
     }
     const haveKeys = new Set(rows.map((r) => `${sourceArea(r)}|${targetKey({ characterId: r.targetCharacterId, tokenId: r.targetTokenId })}`));
@@ -468,7 +485,6 @@ export async function syncZones(io: Server, campaignId: string, mapId: string): 
     const dead = new Set<string>();
     for (const id of new Set(added.map((w) => w.via))) if (await isDead(campaignId, byId.get(id)!, tx)) dead.add(id);
     const entered = added.filter((w) => !dead.has(w.via));
-    const areaById = new Map(zones.map((a) => [a.id, a]));
     if (entered.length) {
       await tx.activeEffect.createMany({
         data: entered.map((w): Prisma.ActiveEffectCreateManyInput => {
@@ -476,7 +492,7 @@ export async function syncZones(io: Server, campaignId: string, mapId: string): 
           return {
             id: randomUUID(), campaignId,
             ...(w.characterId ? { targetCharacterId: w.characterId } : { targetTokenId: w.tokenId }),
-            sourceTokenId: area.followTokenId, appliedById: area.authorId, hidden: area.audience === 'GM',
+            sourceTokenId: area.followTokenId, appliedById: area.authorId, hidden: hiddenOf(w),
             effect: ((w.via === area.followTokenId && holderEffects.get(w.areaId)) || effects.get(w.areaId)) as unknown as Prisma.InputJsonValue,
           };
         }),
@@ -1321,6 +1337,14 @@ export async function zonesAfterCharacter(io: Server, campaignId: string, charac
   // A sheet changes often and a party stands on many maps: only where an area lies or an aura is or was.
   const areas = await prisma.mapArea.findMany({ where: { mapId: { in: maps.map((m) => m.id) } }, select: { mapId: true } });
   await zonesAfterSides(io, campaignId, new Set([...areas.map((a) => a.mapId), ...(await featureAuraMaps(campaignId, maps))]));
+}
+
+/** The conditions of a token without a sheet changed: an aura there may wait for one (`onlyIf`). A sheet's come with zonesAfterCharacter. */
+export async function zonesAfterConditions(io: Server, campaignId: string, mapId: string): Promise<void> {
+  await bestEffort('zones after conditions', async () => {
+    const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: { id: true, tokens: true } });
+    if (map && (await featureAuraMaps(campaignId, [map])).has(mapId)) await syncZones(io, campaignId, mapId);
+  });
 }
 
 /** Tokens were hidden or shown (routes/maps.ts, fogChange.ts): the rows of the auras they hold are named for them (zoneEffect). */

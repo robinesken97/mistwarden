@@ -370,6 +370,25 @@ describe('dice on entering', () => {
     expect(await told).toMatchObject({ tokenId: goblin, when: 'turnStart', mode: 'suggest', applied: false });
   });
 
+  it('an aura that waits for a condition follows one ticked on the token by hand', async () => {
+    const effect = { name: 'Leaden Fear', source: { kind: 'feature', name: 'Leaden Fear' }, modifiers: [{ kind: 'aura', feet: 60, reach: 'all', grants: { speed: 0, onlyIf: 'frightened' } }] };
+    const holder = await prisma.activeEffect.create({ data: { campaignId, targetTokenId: goblin, effect: toJson(effect) } });
+    const agent = request.agent(createTestApp());
+    await agent.post('/api/auth/login').send({ email: gmEmail, password: TEST_PASSWORD }).expect(200);
+    const mark = (conditions: string[], hiddenConditions: string[] = []) => agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${goblin}`).send({ conditions, hiddenConditions }).expect(200);
+    const rows = async () => (await rowsOf({ tokenId: goblin })).map((r) => r.hidden);
+    try {
+      await mark(['Frightened']);
+      expect(await rows()).toEqual([false]);
+      await mark(['Frightened'], ['Frightened']);
+      expect(await rows()).toEqual([true]);
+      await mark([]);
+      expect(await rows()).toEqual([]);
+    } finally {
+      await prisma.activeEffect.delete({ where: { id: holder.id } });
+    }
+  });
+
   // Healed or set by hand: it takes the area's row where it stands, and has not entered anything.
   it.each([
     ['healed', async () => { await healToken(server.io, campaignId, goblin, 10); }],

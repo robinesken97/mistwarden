@@ -92,6 +92,8 @@ export const CONTEXT_TAGS = [
   'vsPlants',
   // The attacker is on the side of the aura's holder (a generic aura's `attackedAdvantage`; targetContext.ts).
   'fromAuraSide',
+  // Of the same grant: the attacker is not the aura's holder itself, and the attack is a melee one (targetContext.ts, the only reader that knows).
+  'notByAuraHolder', 'byMelee',
   // The attacker is an aberration, celestial, elemental, fey, fiend or undead (Protection from Evil and Good); the server alone counts it.
   'byOtherworldly',
   // A save against a spell that a fiend or an undead cast (Holy Nimbus): the server's to find (services/combatEvents.ts rollSave), as its type is the DM's to know.
@@ -409,14 +411,16 @@ export const AURA_WEAPON_DIE_SIDES = [4, 6, 8, 10, 12] as const;
  * - `weaponDie`: `dice` of `type` more on each weapon hit;
  * - `zeroHpRegain`: a creature at 0 hit points that starts its turn in the aura regains this many;
  * - `hpMaxKept`: its hit point maximum cannot be reduced;
- * - `attackedAdvantage`: attack rolls of the holder's side against it have advantage;
+ * - `attackedAdvantage`: attack rolls of the holder's side against it have advantage: with `melee` melee attacks alone, with `notOwn` not the holder's own;
+ * - `attackOthersDisadvantage`: its attacks on others than the holder have disadvantage (with `reach` enemies);
  * - `saveDisadvantage`: disadvantage on every saving throw, or on those with the listed abilities;
  * - `initiative`: this much more (or less) on its initiative rolls;
  * - `speed`: 0, or `turnStart`: a creature that starts its turn in the aura has this much more walking speed until that turn ends;
  * - `turns`: as its turn starts or ends in the aura, it gains temporary hit points or takes `damage` of `type`;
  * - `save`: a creature that starts its turn in the aura makes this save, or has the condition `gives` until the aura ends; one that
  *   succeeds is safe from the feature for `immuneRounds` (Draconic Presence). `dc`: a formula on the holder's sheet, or `spellDC` of its class `class`;
- * - `heard`: the save advantage is for a creature that can hear its holder: none while it is deafened (Countercharm).
+ * - `heard`: the save advantage is for a creature that can hear its holder: none while it is deafened (Countercharm);
+ * - `onlyIf`: the whole aura acts only on a creature that has this condition, whoever gave it. What acts on every creature is an aura of an effect of its own.
  */
 export interface AuraGrants {
   resist?: DamageType[];
@@ -427,13 +431,15 @@ export interface AuraGrants {
   weaponDie?: { dice: { count: number; sides: (typeof AURA_WEAPON_DIE_SIDES)[number] }; type: DamageType };
   zeroHpRegain?: Formula;
   hpMaxKept?: true;
-  attackedAdvantage?: true;
+  attackedAdvantage?: true | { melee?: true; notOwn?: true };
+  attackOthersDisadvantage?: true;
   saveDisadvantage?: 'all' | AbilityKey[];
   initiative?: Formula;
   speed?: 0 | { turnStart: Formula };
   turns?: AuraTurnGrant[];
   save?: { ability: AbilityKey; dc: Formula | 'spellDC'; class?: string; gives: EffectCondition; immuneRounds?: number };
   heard?: true;
+  onlyIf?: EffectCondition;
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
