@@ -257,6 +257,8 @@ export interface FeatureAttack {
   monkWeapons?: true;
   /** It takes the whole action: no attack of the Attack action, whatever Extra Attack allows. */
   wholeAction?: true;
+  /** It is made as the bonus action. Where its feature counts uses, it needs one left (services/combatCosts.ts). */
+  bonusAction?: true;
   /** Sheet tags that must hold, else the attack is not given (Martial Arts: no body armor, no shield). */
   when?: When;
 }
@@ -587,7 +589,7 @@ export function attackFits(attack: OptionAttack, on: AttackOn): boolean {
 }
 
 /** An option offered on an attack: the name of the feature or feat it comes from, and what it does while on. */
-export interface AttackOptionOffer { name: string; toHit: number; damage: number; reckless: boolean; /** One attack against each creature near, for the whole action. */ sweep?: SweepReach }
+export interface AttackOptionOffer { name: string; toHit: number; damage: number; reckless: boolean; /** One attack against each creature near, for the whole action. */ sweep?: SweepReach; /** Its advantage given up for one more attack on the target. */ forgo?: true }
 
 /**
  * The options the sheet's `attackOption` modifiers offer on this attack, each once by source, all off until the player
@@ -597,7 +599,7 @@ export function attackOptions(attack: OptionAttack, mods: readonly SourcedModifi
   const out: AttackOptionOffer[] = [];
   for (const { source, modifier: m } of mods) {
     if (m.kind !== 'attackOption' || !attackFits(attack, m.on) || (m.proficient && attack.proficient === false) || out.some((o) => o.name === source.name)) continue;
-    out.push({ name: source.name, toHit: m.toHit ?? 0, damage: m.damage ?? 0, reckless: m.reckless === true, ...(m.sweep && { sweep: m.sweep }) });
+    out.push({ name: source.name, toHit: m.toHit ?? 0, damage: m.damage ?? 0, reckless: m.reckless === true, ...(m.sweep && { sweep: m.sweep }), ...(m.forgo && { forgo: true as const }) });
   }
   return out;
 }
@@ -982,11 +984,11 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
       dice: die.sides === 1 ? String(die.count) : `${die.count}d${die.sides}`,
       damageType: attack.damageType,
       range: typeof attack.range === 'number' ? attack.range : 5,
-      properties: [...(attack.properties ?? [])],
+      properties: [...(attack.properties ?? []), ...(attack.bonusAction ? ['bonus action'] : [])],
       // shortcut: every attack a spell gives counts as a spell attack, as the SRD's only one does; give the modifier a flag once a mapped spell grants a weapon.
       spellAttack: source.kind === 'spell',
     }, mods, sheet, riders);
-    if (attack.wholeAction) delete row.attacksPerAction;
+    if (attack.wholeAction || attack.bonusAction) delete row.attacksPerAction;
     out.push(row);
   }
 

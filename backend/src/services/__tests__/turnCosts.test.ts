@@ -189,6 +189,15 @@ describe('giving back', () => {
     expect(back.surged).toBeUndefined();
   });
 
+  it('keeps neither the creature struck nor the advantage given up of an act a hand freed', () => {
+    const aim = { target: 'troll', weapon: 'fists' };
+    const { economy } = run([attack(2, { aim, forgo: 'Test Extra' }), { kind: 'bonusAttack', by: 'flurry', aim, more: { feature: 'Test Extra', attacks: 1 } }]);
+    const [swing, strike] = clearedByHand(economy, { action: false }).counted!;
+    expect(swing).toEqual({ id: 'a', attack: true });
+    expect(strike).toMatchObject({ took: 'bonus', aim });
+    expect(clearedByHand(economy, { bonus: false }).counted).toEqual([economy.counted![0], { id: 'b' }]);
+  });
+
   it('does not give a slot back twice after a hand freed it', () => {
     const { economy } = run([attack(2)]);
     const freed = { ...clearedByHand(economy, { action: false }), action: false };
@@ -370,5 +379,38 @@ describe('a straight walk', () => {
     const down = straightWalk(undefined, { from: { x: 1, y: 1 }, to: { x: 1, y: 4 }, feet: 15, level: true }, hex, 0);
     expect(along).toMatchObject({ feet: 15 });
     expect(down).toBeUndefined();
+  });
+});
+
+describe('one more attack by a feature', () => {
+  const more = (count: number, ...features: string[]) => attack(count, { extras: features.map((feature) => ({ feature })) });
+
+  it('is taken once the attacks of the action are used, each feature once a turn, and before another action is begun', () => {
+    const { economy, problems } = run([more(2, 'A', 'B'), more(2, 'A', 'B'), more(2, 'A', 'B'), more(2, 'A', 'B'), more(2, 'A', 'B')]);
+    expect(problems.map((p) => p.length)).toEqual([0, 0, 0, 0, 1]);
+    expect(economy.counted?.map((p) => p.extra)).toEqual([undefined, undefined, 'A', 'B', undefined]);
+    expect(economy).toMatchObject({ action: true, bonus: false, attacks: { left: 0, of: 2 } });
+    const haste = attack(1, { extras: [{ feature: 'A' }], hasted: true });
+    expect(run([haste, haste]).economy.hasteUsed).toBeUndefined();
+  });
+
+  it('needs an attack of the Attack action before it: Haste\'s alone opens none', () => {
+    expect(run([attack(1, { hasted: true, haste: true }), cast('action'), more(1, 'A')]).problems[2]).not.toEqual([]);
+  });
+
+  it('taken back it can be made again, and gives the action nothing', () => {
+    const { economy } = run([more(1, 'A'), more(1, 'A')]);
+    const back = giveBack(economy, 'b')!;
+    expect(back).toMatchObject({ action: true, attacks: { left: 0, of: 1 } });
+    expect(takeTurn(back, 'c', more(1, 'A')).problems).toEqual([]);
+    expect(takeTurn(back, 'c', attack(1)).problems).toHaveLength(1);
+  });
+
+  it('goes on with a Flurry of Blows only while each strike is made against another creature', () => {
+    const strike = (target: string): TurnCost => ({ kind: 'bonusAttack', by: 'flurry', more: { feature: 'A', attacks: 3 }, aim: { target, weapon: 'unarmed strike' } });
+    const all = run([attack(1), ...['v', 'w', 'x', 'y', 'z', 'u'].map(strike)]);
+    expect(all.problems.map((p) => p.length)).toEqual([0, 0, 0, 0, 0, 0, 1]);
+    expect(run([attack(1), strike('v'), strike('w'), strike('w')]).problems[3]).toHaveLength(1);
+    expect(run([attack(1), strike('v'), strike('v'), strike('w')]).problems[3]).toHaveLength(1);
   });
 });

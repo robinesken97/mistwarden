@@ -3059,7 +3059,13 @@ export interface DamageRider {
   /** Only on the weapon marked so, or on any while none is (effects/attacks.ts countsForWeapon): Lifedrinker, the pact weapon. */
   onWeapon?: WeaponMark;
   always?: true | StateTag;
+  /** What must hold at the hit (RIDER_NEEDS): added by itself where the sheet's page knows that all of it does, else its player's switch (utils/featureBlocks.ts needPicks). */
+  needs?: RiderNeed[];
 }
+
+/** What a rider may ask of a hit: `hurt`, the target is below its hit point maximum; `surprised`, the target is; `firstTurn`, it is its holder's turn in the first round. */
+export const RIDER_NEEDS = ['hurt', 'surprised', 'firstTurn'] as const;
+export type RiderNeed = (typeof RIDER_NEEDS)[number];
 
 /** `state:<key>`: a state a rider or a modifier waits for (effects/states.ts). */
 export const isStateWhen = (tag: unknown): tag is StateTag => typeof tag === 'string' && tag.startsWith('state:') && STATE_KEY.test(tag.slice('state:'.length));
@@ -3127,22 +3133,26 @@ export function readDamageRider(raw: unknown): DamageRider | undefined {
     if (rider.slot || rider.oncePer) return undefined;
     rider.always = r.always;
   }
+  if (r.needs !== undefined) {
+    if (rider.slot || rider.always || !Array.isArray(r.needs) || r.needs.length === 0 || !r.needs.every((n) => (RIDER_NEEDS as readonly unknown[]).includes(n))) return undefined;
+    rider.needs = [...new Set(r.needs as RiderNeed[])];
+  }
   return rider;
 }
 
 /**
  * The rider of the feature `name` as the rules read it: a sheet's stored copy of an SRD block from before that block said its
- * damage type (Divine Smite: radiant), when it holds (Rage), the weapon it is for (Lifedrinker), that it is always on (Improved Divine Smite) or an ability
+ * damage type (Divine Smite: radiant), when it holds (Rage), what it needs of the hit (Colossus Slayer), the weapon it is for (Lifedrinker), that it is always on (Improved Divine Smite) or an ability
  * bonus's least amount (Lifedrinker) reads those from the SRD table. What the copy says itself stands.
  */
 export function srdRider(name: string, rider: DamageRider): DamageRider {
   const srd = srdFeatureBlocks(name)?.rider;
   if (!srd) return rider;
-  const { type, when, always, onWeapon } = srd;
+  const { type, when, always, onWeapon, needs } = srd;
   const [own, theirs] = [rider.bonus, srd.bonus];
   const min = typeof own === 'object' && 'ability' in own && own.min === undefined && typeof theirs === 'object' && 'ability' in theirs && theirs.ability === own.ability ? theirs.min : undefined;
   return {
-    ...(type && { type }), ...(when && { when }), ...(onWeapon && { onWeapon }), ...(always && !rider.slot && !rider.oncePer && { always }), ...rider,
+    ...(type && { type }), ...(when && { when }), ...(onWeapon && { onWeapon }), ...(always && !rider.slot && !rider.oncePer && { always }), ...(needs && !rider.slot && !rider.always && { needs }), ...rider,
     ...(min !== undefined && { bonus: { ...(own as { ability: AbilityKey }), min } }),
   };
 }

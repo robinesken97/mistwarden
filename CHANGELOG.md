@@ -15,6 +15,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The seven warlock invocations that cast a spell once a day (Mire the Mind and its kind) list that spell on the sheet: a cast takes a warlock slot and the day's use.
 - A feature's own mapping can say a teleport: its range, the action it takes and its uses, swapping places with a willing creature or moving only that one, together with Action Surge, and resistance it gives until your next turn. Its **Use** button on the sheet opens the Teleport card; the server takes the range from the sheet and spends the use and the action.
 - A feature's own mapping can say a turning: the creature types it turns, only one chosen creature, only those who hear you, and whether the turned keep their reactions. Its **Use** button rolls the Wisdom saves as Turn Undead does and takes the use from the sheet.
+- Attack features can wait on the target and the fight: extra damage on a hurt or surprised target or on your first turn (Colossus Slayer adds its die by itself where the target's hit points are known to you, and stays your switch where not), advantage against a creature that has not taken a turn yet, a critical hit on a surprised one, and Sneak Attack while only the target stands within 5 feet of you.
+- Attack features can give one more attack a turn, which the turn then counts by itself: on the first turn of a fight, on a second creature next to the first (Horde Breaker), after a miss, for an advantage given up (a switch at the attack), or more Flurry of Blows strikes, each against another creature.
+- A feature that heals its user or gives temporary hit points on a hit does so by itself, also where the hit kills. A feature's own attack can be a bonus action whose use goes with the hit.
 
 ### Fixed
 

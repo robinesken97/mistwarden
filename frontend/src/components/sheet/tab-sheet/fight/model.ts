@@ -13,7 +13,7 @@ import { typedWeaponAttack } from '@/components/character-sheets/fifth-edition/c
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import type { RiderOption } from '@/utils/featureBlocks';
 import { castSlots, spendsOnCast, type CastSlot, type SlotPool } from '@/utils/sheetMechanics';
-import { riderDamage } from '@/utils/rules/fifthEdition';
+import { riderDamage, type RiderNeed } from '@/utils/rules/fifthEdition';
 import { OFF_HAND, RIDER_OFF_NO_TARGET, UNARMED_STRIKE, attackIgnores, attackReach, sneakWeaponOf, readDamageType, type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier } from '@/utils/rules/effects';
 import { attackFacts, sweepParts } from '@/utils/sheetAttacks';
 import { effectLeft, timeSpan } from '@/utils/effectView';
@@ -102,6 +102,8 @@ export interface Pick_ { name: string; id: string; level?: number; spend?: boole
 
 type Live = Pick<SheetLive, 'recordRiders' | 'slotsOnCast'>;
 
+const NEED_WORDS: Record<RiderNeed, string> = { hurt: 'on a hurt target', surprised: 'on a surprised target', firstTurn: 'on your first turn' };
+
 /** What the rider adds to this roll: a smite's dice by its slot's level and the target's type. */
 export const riderAdds = (option: RiderOption, sheet: FifthEditionCharacterData | undefined, level: number | undefined, targetType: string | undefined, versus?: boolean) =>
   riderDamage(option.name, option.rider, sheet, { slotLevel: level ?? option.slotLevel ?? option.rider.slot?.fromLevel, targetType, versus });
@@ -154,7 +156,7 @@ export function riderState(option: RiderOption, { sheet, live, targetType, pick,
     type: 'expression' in adds ? adds.type ?? null : null,
     spent,
     warning,
-    fact: warning ?? (spent ? 'Slot already spent' : option.rider.oncePer === 'turn' ? 'Once per turn' : left !== undefined ? `${left} slot${left === 1 ? '' : 's'} left` : undefined),
+    fact: warning ?? (spent ? 'Slot already spent' : option.rider.oncePer === 'turn' ? ['Once per turn', ...(option.rider.needs ?? []).map((n) => NEED_WORDS[n])].join(', ') : left !== undefined ? `${left} slot${left === 1 ? '' : 's'} left` : undefined),
   };
 }
 
@@ -194,12 +196,13 @@ export function riderFact(rider: AttackRider, view: EffectView | undefined, { on
 }
 
 /** What an option does while on; in yellow, after it, why it is off. */
-export function optionParts(offer: Pick<AttackOptionOffer, 'toHit' | 'damage' | 'reckless' | 'sweep'>): string[] {
+export function optionParts(offer: Pick<AttackOptionOffer, 'toHit' | 'damage' | 'reckless' | 'sweep' | 'forgo'>): string[] {
   return [
     ...(offer.toHit ? [`${signed(offer.toHit)} to hit`] : []),
     ...(offer.damage ? [`${signed(offer.damage)} damage`] : []),
     ...(offer.reckless ? ['Advantage', 'Attacks on you too', 'Until your next turn'] : []),
     ...(offer.sweep ? sweepParts(offer.sweep) : []),
+    ...(offer.forgo ? ['Gives up advantage', 'One more attack on the target', 'Once per turn'] : []),
   ];
 }
 

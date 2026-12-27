@@ -303,8 +303,13 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   'subclass:hunter:volley': {
     effects: [{ name: 'Volley', source: { kind: 'feature', name: 'Volley' }, modifiers: [{ kind: 'attackOption', on: 'ranged', sweep: { ofPoint: 10 } }] }],
   },
-  // Colossus Slayer (Hunter's Prey, Hunter, 3rd level): 1d8 once a turn against a creature below its hit point maximum, which the player judges. Listed as "Hunter's Prey: Colossus Slayer", the way a Fighting Style is.
-  'subclass:hunter:colossus slayer': { rider: { dice: { count: 1, sides: 8 }, oncePer: 'turn' } },
+  // Colossus Slayer (Hunter's Prey, Hunter, 3rd level): 1d8 once a turn against a creature below its hit point maximum. Listed as "Hunter's Prey: Colossus Slayer", the way a Fighting Style is.
+  'subclass:hunter:colossus slayer': { rider: { dice: { count: 1, sides: 8 }, oncePer: 'turn', needs: ['hurt'] } },
+  // Horde Breaker (the same choice): "Once on each of your turns when you make a weapon attack, you can make another attack with the same
+  // weapon against a different creature that is within 5 feet of the original target and within range of your weapon."
+  'subclass:hunter:horde breaker': {
+    effects: [{ name: 'Horde Breaker', source: { kind: 'feature', name: 'Horde Breaker' }, modifiers: [{ kind: 'extraAttack', after: 'nearTarget' }] }],
+  },
   // Open Hand Technique (Way of the Open Hand, 3rd level): "Whenever you hit a creature with one of the attacks granted by your Flurry of
   // Blows, you can impose one of the following effects on that target": prone, a push of up to 15 feet, or no reactions until the end of the monk's next turn.
   'subclass:way of the open hand:open hand technique': {

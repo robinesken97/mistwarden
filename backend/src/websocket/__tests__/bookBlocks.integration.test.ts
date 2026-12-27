@@ -177,6 +177,12 @@ describe('a weapon with a drawback on a natural 1', () => {
     expect([hooks('gm'), hooks('alice'), hooks('bob')]).toEqual([['Cinder Blade: Natural 1: 1d4 fire damage (apply it by hand)'], [], []]);
   });
 
+  it('says hit points it would give, for the table to apply', async () => {
+    await sheet({ inventory: [blade({ action: { heal: 5 } })] });
+    await swing('Cinder Blade');
+    expect(hooks('alice')).toEqual(['Cinder Blade: Natural 1: the attacker regains 5 hit points (apply it by hand)']);
+  });
+
   it('skips a stored trigger that does not read, and keeps the one that does', async () => {
     const odd = (action: unknown) => ({ ...blade({}), effects: [{ ...blade({}).effects[0], trigger: { on: 'natural1', action } }] });
     await sheet({ inventory: [odd(undefined), odd({ damage: 'much' }), odd({ modifiers: 7 }), blade({})] });

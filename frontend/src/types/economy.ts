@@ -107,6 +107,9 @@ export interface CountedAct {
   frenzy?: string;
   /** The feature that opened this bonus action attack, shove or grapple; to the DM alone. */
   unlocked?: string;
+  /** The feature that gave this attack beyond the action's, and the one it gave up its advantage for. */
+  extra?: string;
+  forgo?: string;
 }
 
 /**

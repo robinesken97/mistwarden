@@ -69,6 +69,7 @@ describe('the modifiers a feat brings', () => {
     { kind: 'mediumArmor', dexCap: 3, quiet: true }, { kind: 'terrain', ignores: 'dashing' }, { kind: 'spellMod', mod: { do: 'doubleRange' } },
     { kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsGrappled'] },
     { kind: 'knack', does: 'quickStand' }, { kind: 'resist', damage: ['fire', 'piercing'], level: 'resistance', fromTraps: true }, { kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsTrap'] },
+    { kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsNotActed'] }, { kind: 'knack', does: 'critSurprised' }, { kind: 'knack', does: 'sneakAlone' },
   ])('takes $kind', (modifier) => {
     expect(modifierSchema.safeParse(modifier).success).toBe(true);
   });

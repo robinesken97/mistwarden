@@ -108,6 +108,10 @@ export const CONTEXT_TAGS = [
   'vsGrappled',
   // A save against a trap (services/areaZones.ts zoneDamage).
   'vsTrap',
+  // A creature that has not taken a turn in this fight yet: the first round, and its turn is still to come (targetContext.ts).
+  'vsNotActed',
+  // The target is within 5 feet and no creature but the target is within 5 feet of the attacker (targetContext.ts).
+  'aloneWithTarget',
 ] as const;
 export type ContextTag = (typeof CONTEXT_TAGS)[number];
 /**
@@ -269,9 +273,17 @@ export type Modifier =
    * A switch the holder is offered on each weapon attack `on` fits, off by default (attacks.ts attackOptions): while on, `toHit` is
    * added to the attack roll and `damage` to its damage, and `reckless` puts the Reckless effect on the holder until its next turn
    * starts (recklessEffect). `sweep`: while on, the action makes one attack against each of any number of creatures that stand as
-   * it says, in place of the Attack action (Whirlwind Attack, Volley; services/turnCosts.ts). `proficient`: only with a weapon the holder is proficient with. Reckless Attack: { on: 'strengthMelee', reckless: true }.
+   * it says, in place of the Attack action (Whirlwind Attack, Volley; services/turnCosts.ts). `forgo`: while on, an attack with advantage gives
+   * it up, and the action has one more attack against that creature, once a turn. `proficient`: only with a weapon the holder is proficient with. Reckless Attack: { on: 'strengthMelee', reckless: true }.
    */
-  | { kind: 'attackOption'; on: AttackOn; toHit?: number; damage?: number; proficient?: true; reckless?: true; sweep?: SweepReach }
+  | { kind: 'attackOption'; on: AttackOn; toHit?: number; damage?: number; proficient?: true; reckless?: true; sweep?: SweepReach; forgo?: true }
+  /**
+   * One more weapon attack on the turn, once a turn, which the server gives by itself once the attacks of the action are used
+   * (services/turnCosts.ts takeAttack): `firstTurn` in the first round of a fight; `nearTarget` with the weapon of an earlier attack this
+   * turn, on another creature within 5 feet of that one's target; `miss` after a weapon attack that missed. `dice`: added to its
+   * damage. `flurry`: Flurry of Blows gives up to `attacks` strikes more while each is made against another creature.
+   */
+  | { kind: 'extraAttack'; after: (typeof EXTRA_ATTACK_AFTER)[number]; dice?: { count: number; sides: number }; attacks?: number }
   /**
    * A line said with each weapon attack `on` fits (attacks.ts attackNotes), named after its source: always, or with `after`,
    * once the attack scored a critical hit or its damage reduced a creature to 0 hit points (the server's `creature.reducedToZero`).
@@ -342,9 +354,11 @@ export type Modifier =
  * - `dimSight`: dim light gives no disadvantage on its Perception checks by sight (services/stealth.ts);
  * - `missKeepsHidden`: a ranged weapon attack that misses does not end its hiding (services/stealth.ts endHiding);
  * - `bestOfThree`: an attack roll with advantage, not one with Strength, rolls the lower d20 once more: the highest of three (services/combatEvents.ts resolveAttack);
- * - `doorSense`: advantage on its Perception to find secret doors (services/trapDetection.ts).
+ * - `doorSense`: advantage on its Perception to find secret doors (services/trapDetection.ts);
+ * - `critSurprised`: its hit on a surprised creature is a critical hit (services/combatEvents.ts resolveAttack);
+ * - `sneakAlone`: Sneak Attack needs no advantage where no creature but the target is within 5 feet of it (targetContext.ts appliesOnTarget).
  */
-export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree'] as const;
+export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree', 'critSurprised', 'sneakAlone'] as const;
 export type Knack = (typeof KNACKS)[number];
 /**
  * The weapon a feature names, marked on its inventory row by the field of the same name: a warlock's pact weapon, a paladin's
@@ -352,6 +366,7 @@ export type Knack = (typeof KNACKS)[number];
  */
 export const WEAPON_MARKS = ['pactWeapon', 'sacredWeapon', 'chosenWeapon'] as const;
 export type WeaponMark = (typeof WEAPON_MARKS)[number];
+export const EXTRA_ATTACK_AFTER = ['firstTurn', 'nearTarget', 'miss', 'flurry'] as const;
 /** Which creatures a sweep reaches: those within that many feet of its holder, or within that many of a point it chooses. */
 export type SweepReach = { ofSelf: number } | { ofPoint: number };
 /** What a `defensePierce` does: the target's resistance is ignored, or its immunity counts as a resistance. */
@@ -416,7 +431,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'offhandAnyMelee', 'knack', 'teleport', 'turning'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'offhandAnyMelee', 'knack', 'teleport', 'turning'];
 
 /**
  * A spell modifier, by what it does:

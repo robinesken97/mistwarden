@@ -158,6 +158,34 @@ describe('the bar at the sheet\'s foot', () => {
     expect(spent).toEqual([]); // the server takes the slot with the damage
   });
 
+  // A rider that needs a hurt target (Colossus Slayer): by itself where its hit points are sent, the player's switch where not.
+  it.each([
+    ['a hurt target', { hp: { current: 4, max: 15, temp: 0 } }, false, true], ['an unhurt one', { hp: { current: 15, max: 15, temp: 0 } }, false, false],
+    ['one whose hit points are kept', { hp: null }, false, false], ['the same, with the switch on', { hp: null }, true, true],
+  ])('adds a rider that needs something of the target: %s', async (_what, more, press, adds) => {
+    sheet.now = { ...paladin, spellcasting: undefined, featuresAndTraits: [{ name: 'Test Slayer', description: '', rider: { dice: { count: 1, sides: 8 }, oncePer: 'turn', needs: ['hurt'] } }] } as unknown as FifthEditionCharacterData;
+    useGameStore.setState({ tokens: { pc: token('pc', 2, { characterId: 'c1' }), orc: token('orc', 3, { disposition: 'hostile', ...more }) } });
+    draw();
+    if (press) {
+      act(() => screen.getByRole('button', { name: 'Longsword' }).focus());
+      await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+      await userEvent.click(screen.getByRole('switch', { name: 'Test Slayer on Longsword' }));
+    }
+    await attackOrc();
+    expect((asked().damage as { expression: string }).expression).toBe(adds ? '1d8+3+1d8' : '1d8+3');
+  });
+
+  // Once a combat (Surprise Attack): once a turn, and only in the holder's first.
+  it.each([['the first hit', [], 't1', 1, true], ['the second hit of that turn', [{ id: 'u1', name: 'Test Ambush', turn: 't1' }], 't1', 1, false], ['a later round', [], 't9', 2, false]] as const)(
+    'adds a rider for a surprised target on the first turn once a combat: %s', async (_what, riderUses, turnId, round, adds) => {
+      sheet.now = { ...paladin, spellcasting: undefined, riderUses, featuresAndTraits: [{ name: 'Test Ambush', description: '', rider: { dice: { count: 2, sides: 6 }, oncePer: 'turn', needs: ['surprised', 'firstTurn'] } }] } as unknown as FifthEditionCharacterData;
+      const at = (tokenId: string, more: object) => ({ tokenId, mapId: 'm', name: tokenId, economy: { action: false, bonus: false, reaction: false, movementFt: 0 }, ...more });
+      useGameStore.setState({ combat: { active: true, round, currentTokenId: 'pc', turnId, combatants: [at('pc', { characterId: 'c1' }), at('orc', { characterId: null, surprised: true })] } as never });
+      draw();
+      await attackOrc();
+      expect((asked().damage as { expression: string }).expression).toBe(adds ? '1d8+3+2d6' : '1d8+3');
+    });
+
   it('says a refusal in the server\'s words and casts anyway only when pressed again', async () => {
     socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'No action left', anyway: true } as never);
     draw();
@@ -258,6 +286,25 @@ describe('the bar at the sheet\'s foot', () => {
     await strike();
     expect(screen.getByText('Not your turn.')).toBeTruthy();
     expect(socket.requestCombat).not.toHaveBeenCalled();
+  });
+
+  it('a feature that adds strikes to a Flurry lets a third be made, for no ki; one the server refuses is said, and a last says Used', async () => {
+    const more = monk(1);
+    sheet.now = { ...more, featuresAndTraits: [...more.featuresAndTraits!, { name: 'Test Extra', description: '', effects: [{ name: 'Test Extra', source: { kind: 'feature', name: 'Test Extra' }, modifiers: [{ kind: 'extraAttack', after: 'flurry', attacks: 1 }] }] }] } as unknown as FifthEditionCharacterData;
+    const two = [{ id: 'e0', took: 'bonus' }, { id: 'e1', took: 'bonus' }];
+    inFight({ bonus: true, flurry: ['e0', 'e1'], counted: two });
+    draw();
+    expect(row()).toHaveTextContent('Extra strike');
+    socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'The bonus action is used' } as never);
+    await strike();
+    expect(await screen.findByText(/The bonus action is used/)).toBeTruthy();
+    act(() => cancelTargets());
+    answers(false);
+    await strike();
+    expect(asked()).toMatchObject({ bonus: 'flurry', targetTokenId: 'orc' });
+    expect(shifted).not.toHaveBeenCalled();
+    inFight({ bonus: true, flurry: ['e0', 'e1'], counted: [...two, { id: 'e2', took: 'bonus', extra: 'Test Extra' }] });
+    expect(row()).toHaveTextContent('Used');
   });
 
   it('outside a fight the sheet keeps which strike is next, over closing it', async () => {

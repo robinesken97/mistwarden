@@ -274,7 +274,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       row={(
         <>
           {options.length > 1 && (
-            <li className={cn('list-none pt-3', shown ? 'pb-1' : 'pb-3')}>
+            <li className={cn('list-none pt-3', shown ? 'pb-1' : 'pb-3', inMenu && 'fields-mid')}>
               {inMenu ? (
                 <Select aria-label="Reaction" className={SELECT_BOX} value={picked ?? ''} disabled={busy} onChange={(e) => setPicked(e.target.value || null)}>
                   {!picked && <option value="">Choose a reaction</option>}

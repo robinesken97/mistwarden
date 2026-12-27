@@ -114,6 +114,7 @@ const CombatAttackRequestSchema = z.object({
   reaction: z.literal(true).optional(),
   stopAfterHit: z.literal(true).optional(),
   sweep: name.optional(),
+  forgo: name.optional(),
   spell: spell.optional(),
   casting: casting.optional(),
   groupId: id.optional(),
@@ -277,6 +278,8 @@ const followUp = z.object({
   mark: z.literal(true).optional(),
   push: whole(5, 1000).optional(),
   lasting: lasting.optional(),
+  gains: z.object({ amount, temp: z.literal(true).optional() }).strict().optional(),
+  gained: z.literal(true).optional(),
 }).strict();
 
 const target = z.object({

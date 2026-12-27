@@ -142,6 +142,11 @@ describe('the modifiers as stored', () => {
     expect(modifierSchema.safeParse({ kind: 'attackOption', on: 'ranged', extra: 1 }).success).toBe(false);
     expect(modifierSchema.safeParse({ kind: 'attackNote', on: 'melee', text: 'A line', after: 'critOrKill' }).success).toBe(true);
     expect(modifierSchema.safeParse({ kind: 'attackNote', on: 'melee', text: '' }).success).toBe(false);
+    expect(modifierSchema.parse({ kind: 'attackOption', on: 'any', forgo: true })).toEqual({ kind: 'attackOption', on: 'any', forgo: true });
+    const extra = { kind: 'extraAttack', after: 'firstTurn', dice: { count: 1, sides: 8 } };
+    expect(modifierSchema.parse(extra)).toEqual(extra);
+    expect(modifierSchema.safeParse({ kind: 'extraAttack', after: 'flurry' }).success).toBe(false);
+    expect(modifierSchema.safeParse({ kind: 'extraAttack', after: 'miss', attacks: 2 }).success).toBe(false);
   });
 });
 

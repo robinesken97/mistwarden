@@ -245,6 +245,10 @@ export interface CombatFollowUp {
   push?: number;
   /** What applying the event keeps on the character's sheet until a rest or a spell ends it. */
   lasting?: FollowUpLasting;
+  /** Hit points the attacker gets as the event is applied, `temp`orary ones or healing. */
+  gains?: { amount: number; temp?: true };
+  /** They are given. */
+  gained?: true;
 }
 
 /** One target of the event and what happened to it. */
@@ -626,6 +630,8 @@ export interface CombatAttackRequest {
    * Attack, Volley), each a request of its own. The server reads from the sheet whether it has the feature, and counts them.
    */
   sweep?: string;
+  /** The feature that gives up this attack's advantage for one more against the target (model.ts attackOption `forgo`). Without advantage, or once it was used this turn, it does nothing. */
+  forgo?: string;
   /**
    * Stop after a hit (or one the server cannot decide): the event waits with `awaitsDamage`, `damage` is rolled once
    * `combat.damage` says what is added to it. Ignored without `damage` or where the campaign's damage is rolled by hand.

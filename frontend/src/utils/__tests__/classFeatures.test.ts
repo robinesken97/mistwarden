@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { addableRiders } from '@/components/character-sheets/fifth-edition/components/attackParts';
 import { riderState } from '@/components/sheet/tab-sheet/fight/model';
 import { bonusActions, bonusMoves } from '@/utils/bonusMoves';
-import { alwaysPicks, damageRiderOptions } from '@/utils/featureBlocks';
+import type { CombatState } from '@/types';
+import { alwaysPicks, damageRiderOptions, riderNeedHolds } from '@/utils/featureBlocks';
 import { getCharacterRolls } from '@/utils/characterRolls';
 import type { EffectView } from '@/types/effects';
 import { addFeaturesWithUses, knownFeatureUses, takeRest } from '@/utils/featureUses';
@@ -202,4 +203,12 @@ describe('a rest and half a flurry', () => {
     const monk = sheet('Monk', 5, { hp: { current: 10, maximum: 40, temporary: 0 }, riderUses: marks });
     expect(takeRest(monk, kind).sheet.riderUses).toEqual([marks[1]]);
   });
+});
+
+it('what a rider needs of the hit: yes, no, or not known to this viewer', () => {
+  const combat = { active: true, round: 1, currentTokenId: 'pc', combatants: [{ tokenId: 'pc', characterId: 'c1' }, { tokenId: 'orc', characterId: null, surprised: true }, { tokenId: 'elf', characterId: null }] } as never as CombatState;
+  const holds = (need: 'hurt' | 'surprised' | 'firstTurn', target: object | null = { id: 'orc' }, more: object = {}, who = 'c1') => riderNeedHolds(need, target as never, { ...combat, ...more }, who);
+  expect([holds('hurt', { id: 'orc', hp: { current: 3, max: 7 } }), holds('hurt', { id: 'orc', hp: { current: 7, max: 7 } }), holds('hurt', { id: 'orc', hp: null }), holds('hurt', { id: 'orc', hp: null, down: true }), holds('hurt', null)]).toEqual([true, false, null, true, null]);
+  expect([holds('surprised'), holds('surprised', { id: 'elf' }), holds('surprised', { id: 'orc' }, { active: false })]).toEqual([true, false, null]);
+  expect([holds('firstTurn'), holds('firstTurn', null, { round: 2 }), holds('firstTurn', null, {}, 'c2'), holds('firstTurn', null, { active: false })]).toEqual([true, false, false, null]);
 });

@@ -27,7 +27,7 @@
 import { calcGridDistance, hexDistance, isHexGrid, tokenCentre, type GridType } from '../tokenCentre';
 import { areaHitFor, areaHitsToken, areaPath, areaSightTest, areasAtTokens, type AreaFrame, type AreaSpec } from '../areaGeometry';
 import { darknessBlinds, formSensed, isSeen, sensesOf, type SenseFields } from '../visibilityRule';
-import { liveSenses, replacedFeatures, rollReasons } from './effects/evaluate';
+import { collectModifiers, hasKnack, liveSenses, replacedFeatures, rollReasons } from './effects/evaluate';
 import { namesFoe, statesOn, whileInState } from './effects/states';
 import { allied, auraHolderOf, opposed, sideKnown, type Side } from './effects/aura';
 import type { ContextTag, Effect } from './effects/model';
@@ -90,6 +90,8 @@ export interface ContextMap {
   sides?: ReadonlyMap<string, Side>;
   /** The scene's conditions; one with `shown` false is held by the DM alone. */
   sceneConditions?: ReadonlyArray<{ label: string; shown?: boolean; effects: readonly string[] }>;
+  /** The fight as this viewer is sent it, its combatants in turn order; `currentTokenId` is null where the acting creature is hidden from them. */
+  fight?: { active: boolean; round: number; currentTokenId: string | null; combatants: ReadonlyArray<{ tokenId: string }> };
 }
 
 /** An effect of the table as the client holds it (EffectView); only `condition` modifiers on the target are read. */
@@ -246,6 +248,22 @@ export function allyNearTarget(attacker: ContextToken, target: ContextToken, map
     && tokenDistanceFt(t, target, map) <= 5);
 }
 
+/**
+ * Whether the target has not taken a turn in this fight yet: the first round, and it stands after the acting creature. No where the acting one is not known.
+ * shortcut: a creature that joins later counts as having acted; count each one's turns on the client once a table needs it.
+ */
+function notActed(target: ContextToken, fight: ContextMap['fight']): boolean {
+  if (!fight?.active || fight.round !== 1 || !fight.currentTokenId) return false;
+  const at = (id: string) => fight.combatants.findIndex((c) => c.tokenId === id);
+  return at(target.id) > at(fight.currentTokenId);
+}
+
+/** Whether the target is the one creature within 5 feet of the attacker, as far as the client is sent them. A creature of the DM's at 0 hit points is dead and counts for none. */
+function aloneWith(attacker: ContextToken, target: ContextToken, map: ContextMap): boolean {
+  return tokenDistanceFt(attacker, target, map) <= 5
+    && !map.tokens.some((t) => t.id !== attacker.id && t.id !== target.id && creatureOnMap(t) && !(isDown(t) && !t.characterId) && tokenDistanceFt(t, attacker, map) <= 5);
+}
+
 /** The size a sheet's species gives it: Small for SRD 5.1's halflings and gnomes, whose tokens fill a square as a Medium creature's do; null for any other. A sheet stores no size. */
 export const speciesSize = (species: unknown): CreatureSize | null => (typeof species === 'string' && /\b(halfling|gnome)\b/i.test(species) ? 'Small' : null);
 
@@ -290,6 +308,8 @@ export function targetContext(
   if (allyNearTarget(attacker, target, map)) tags.push('allyNearTarget');
   if (effectsOn(attacker, effects).some((e) => !!e.markTargetId && namesFoe(e) && (e.markTargetId === target.characterId || e.markTargetId === target.id))) tags.push('vsMarked');
   if (grapples(attacker, target, effects)) tags.push('vsGrappled');
+  if (notActed(target, map.fight)) tags.push('vsNotActed');
+  if (aloneWith(attacker, target, map)) tags.push('aloneWithTarget');
   const own = [...new Set([...visibleConditions(attacker), ...effectConditions(attacker, effects)])];
   const holds = { targetWithin5ft: tags.includes('targetWithin5ft'), allyNearTarget: tags.includes('allyNearTarget') };
   const byTrait = traitReasons(attacker.formStatBlock ?? (attacker.characterId ? null : attacker.statBlock), { kind: 'attack' }, { allyNearTarget: holds.allyNearTarget });
@@ -609,14 +629,15 @@ export function autoCritReason(target: Pick<AttackTarget, 'conditions' | 'distan
 export interface FeatureOnTarget {
   feature: 'Sneak Attack';
   applies: boolean;
-  /** "Advantage", "Ally within 5 ft of the target", "Disadvantage", "No advantage and no ally within 5 ft", "Needs a finesse or a ranged weapon". */
+  /** "Advantage", "Ally within 5 ft of the target", "Disadvantage", "Nobody else within 5 ft", "No advantage and no ally within 5 ft", "Needs a finesse or a ranged weapon". */
   reason: string;
 }
 
 /**
  * The class features on `sheet` that depend on the target, and whether each
  * applies. Sneak Attack (Rogue, SRD 5.1): with advantage on the attack, or
- * with another enemy of the target within 5 feet of it and no disadvantage.
+ * with another enemy of the target within 5 feet of it and no disadvantage;
+ * with the `sneakAlone` knack also where the target alone is within 5 feet of the attacker.
  * `mode` is the mode the attack is rolled in, the context's own where omitted.
  * The finesse-or-ranged-weapon part is the attack's: `sneakWeapon` is false for a weapon that is neither
  * (effects/attacks.ts canSneakAttack), true or left out where it is, or is not known. Once a turn is the row's to check.
@@ -628,6 +649,7 @@ export function appliesOnTarget(sheet: unknown, ctx: TargetContext, mode: Target
     else if (mode === 'advantage') out.push({ feature: 'Sneak Attack', applies: true, reason: 'Advantage' });
     else if (mode === 'disadvantage') out.push({ feature: 'Sneak Attack', applies: false, reason: 'Disadvantage' });
     else if (ctx.tags.includes('allyNearTarget')) out.push({ feature: 'Sneak Attack', applies: true, reason: 'Ally within 5 ft of the target' });
+    else if (ctx.tags.includes('aloneWithTarget') && hasKnack(collectModifiers({ sheet }), 'sneakAlone')) out.push({ feature: 'Sneak Attack', applies: true, reason: 'Nobody else within 5 ft' });
     else out.push({ feature: 'Sneak Attack', applies: false, reason: 'No advantage and no ally within 5 ft' });
   }
   return out;
