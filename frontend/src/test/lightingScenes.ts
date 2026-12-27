@@ -10,7 +10,7 @@
 
 import type { Token } from '@/types';
 import type { LightSource, WallSegment } from '@/types/walls';
-import { computeVisionState, sightTokens } from '@/components/campaign/map/vision';
+import { computeVisionState, createVisionCache, sightTokens } from '@/components/campaign/map/vision';
 import { drawDynamicLighting, type LightingDrawState } from '@/components/campaign/map/layers/drawLights';
 import type { Viewport } from '@/components/campaign/map/layers/types';
 import { LOOK_EVERY_MS } from '@/components/campaign/map/canvasMark';
@@ -346,4 +346,68 @@ export function bigMap(): { size: number; lit: number } {
   let lit = 0;
   for (let i = 0; i < cols * rows; i++) if (Math.hypot((i % cols) + 0.5 - 10.5, Math.floor(i / cols) + 0.5 - 10.5) > 9 && data[i * 4 + 1] > 20) lit += 1;
   return { size: lightingCanvas.current!.width / (cols * GRID), lit };
+}
+
+/**
+ * A token with a torch dragged past two walls, through ground that is remembered, with a second torch on a big map:
+ * how many colour values differ between the drawing step by step and the one drawn at once, how many the drag changed,
+ * and how many differ where the browser emptied the darkness or a quarter of the grey ground under way.
+ */
+export async function dragged(): Promise<{ off: number; changed: number; emptied: Record<'lightingCanvas' | 'greyCanvas', number> }> {
+  const [cols, rows] = [64, 48];
+  const viewport: Viewport = { zoom: 1, panOffset: { x: 0, y: 0 }, gridSize: GRID, mapWidth: cols, mapHeight: rows };
+  const [w, h] = [cols * GRID, rows * GRID];
+  const walls = [[1525, 900, 1525, 1300], [1675, 1100, 2000, 1250]].map(([x1, y1, x2, y2], i): WallSegment => ({ id: `w${i}`, x1, y1, x2, y2, type: 'wall' }));
+  const viewer = { id: 'viewer', position: { x: 28, y: 20 }, size: { width: 1, height: 1 }, sightRadius: 2 } as unknown as Token;
+  const raster = partRaster({ width: cols, height: rows });
+  const parts = emptyParts(raster);
+  for (let row = 40; row < 300; row++) addRuns(parts, [row * raster.cols + 40, 400], raster.cols * raster.rows);
+  const explored = createMemoryPainter()({ ...raster, parts }, walls, { w, h });
+  const paintGround: NonNullable<LightingDrawState['ground']> = (ctx) => {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#888';
+    for (let x = 0; x < w; x += 100) ctx.fillRect(x, 0, 50, h);
+  };
+  const map = () => {
+    const vision = createVisionCache();
+    const holder = () => ({ current: null as HTMLCanvasElement | null });
+    const state = {
+      lightingCanvas: holder(), coverageCanvas: holder(), lightCanvas: holder(), edgeCanvas: holder(), blurCanvas: holder(), wideCanvas: holder(), greyCanvas: holder(),
+      compositeCache: { current: null }, explored, ground: paintGround, darkness: [{ kind: 'circle', centre: { x: 1500, y: 1400 }, radius: 80 }] as AreaOutline[],
+    };
+    const shown = canvas(w, h);
+    const draw = (x: number) => {
+      const lights: LightSource[] = [[x, 1175], [1900, 1425]].map(([lx, ly], i) => ({ id: `l${i}`, x: lx, y: ly, brightRadius: 3, dimRadius: 6, color: '#ff8800', enabled: true }));
+      const ctx = shown.getContext('2d')!;
+      paintGround(ctx, viewport, { minX: 0, minY: 0, maxX: w, maxY: h });
+      drawDynamicLighting(ctx, {
+        ...state, ...vision.compute([viewer], lights, walls, viewport, {}), myTokens: [viewer], enabledLights: lights, globalIllumination: false,
+      }, viewport);
+      return pixelsOf(shown);
+    };
+    return { draw, state };
+  };
+  const differ = (a: Uint8ClampedArray, b: Uint8ClampedArray) => {
+    let count = 0;
+    for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 8) count += 1;
+    return count;
+  };
+  const drag = map();
+  const first = drag.draw(1310);
+  let last = first;
+  for (let x = 1345; x < 1800; x += 35) last = drag.draw(x);
+  const whole = map().draw(1765);
+  const emptied = { lightingCanvas: 0, greyCanvas: 0 };
+  for (const key of ['lightingCanvas', 'greyCanvas'] as const) {
+    const { draw, state } = map();
+    draw(1310);
+    draw(1345);
+    const { current } = state[key];
+    current!.getContext('2d')!.clearRect(0, 0, current!.width, current!.height);
+    draw(1380);
+    await new Promise((resolve) => { setTimeout(resolve, LOOK_EVERY_MS); });
+    emptied[key] = differ(draw(1765), whole);
+  }
+  return { off: differ(last, whole), changed: differ(first, last), emptied };
 }

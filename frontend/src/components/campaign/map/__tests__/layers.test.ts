@@ -22,7 +22,7 @@ import { drawPings, PING_DURATION_MS, type ActivePing, type PingDrawState } from
 import { drawSpiritLayer } from '../layers/drawBackground';
 import { drawDynamicLighting, drawLightIcons, GM_PREVIEW_DARKNESS_ALPHA } from '../layers/drawLights';
 import type { MemoryPicture } from '../exploration';
-import { computeVisionState, wholeMapSight } from '../vision';
+import { computeVisionState, createVisionCache, wholeMapSight } from '../vision';
 import { MAX_BACKING_PIXELS } from '../layerCanvas';
 import type { Viewport } from '../layers/types';
 import type { AreaOutline } from '@/utils/areaGeometry';
@@ -1630,9 +1630,11 @@ describe('drawDynamicLighting', () => {
     /** What is drawn through a scale: the rest is put on a canvas of the same size, pixel on pixel. */
     const inMapPixels = (ops: OpCall[]) => {
       let scaled = true;
+      const saved: boolean[] = [];
       return ops.filter((c) => {
         if (c.method === 'setTransform') scaled = c.args[0] !== 1;
-        else if (c.method === 'restore') scaled = true;
+        else if (c.method === 'save') saved.push(scaled);
+        else if (c.method === 'restore') scaled = saved.pop() ?? true;
         return scaled;
       });
     };
@@ -1652,35 +1654,65 @@ describe('drawDynamicLighting', () => {
         return canvas;
       }) as unknown as typeof document.createElement);
 
-      const lamp = { id: 'l1', x: 2500, y: 1700, brightRadius: 4, dimRadius: 8, color: '#ffaa00', enabled: true };
       const viewer = makeToken('a', { position: { x: 50, y: 34 }, sightRadius: 6 } as Partial<Token>);
-      const vision = computeVisionState([viewer], [lamp], [], view, { globalIllumination: false });
       const main = makeOpRecorder();
+      Object.assign(main.ctx.canvas, { width: cols * 50, height: rows * 50 });
+      const ground = vi.fn();
       const holders = {
         lightingCanvas: { current: null as HTMLCanvasElement | null },
         coverageCanvas: { current: null as HTMLCanvasElement | null },
         lightCanvas: { current: null as HTMLCanvasElement | null },
-      };
-      drawDynamicLighting(main.ctx, {
-        myTokens: [viewer],
-        enabledLights: [lamp],
-        tokenVision: vision.tokenVision,
-        tokenSight: vision.tokenSight,
-        lightVision: vision.lightVision,
-        globalIllumination: false,
-        ...holders,
         explored: withMemory ? remembered(cols * 8, rows * 8) : null,
-        ground: () => undefined,
+        ground,
         edgeCanvas: { current: null },
         blurCanvas: { current: null },
         wideCanvas: holderFor(makeOpRecorder().ctx, W / 2, H / 2),
         greyCanvas: { current: null },
         compositeCache: { current: null },
-      }, view);
+      };
+      const cache = createVisionCache();
+      const walls: WallSegment[] = [];
+      /** With the lamp at `x`, shining `dimRadius` squares. */
+      const draw = (x: number, dimRadius = 8) => {
+        const lamp = { id: 'l1', x, y: 1700, brightRadius: 4, dimRadius, color: '#ffaa00', enabled: true };
+        return drawDynamicLighting(main.ctx, {
+          ...holders, ...cache.compute([viewer], [lamp], walls, view, { globalIllumination: false }), myTokens: [viewer], enabledLights: [lamp], globalIllumination: false,
+        }, view);
+      };
+      draw(2500);
 
       const canvases = [holders.lightingCanvas.current!, holders.coverageCanvas.current!, holders.lightCanvas.current!];
-      return { main, canvases, recorders: canvases.map((c) => made.get(c)!), made };
+      return { main, canvases, recorders: canvases.map((c) => made.get(c)!), made, draw, ground };
     }
+
+    it('draws only around a light that moves', () => {
+      const { draw, ground, recorders, made } = drawLarge(100, 68);
+      const before = recorders.map((rec) => rec.ops.length);
+      const canvasesBefore = made.size;
+      ground.mockClear();
+      draw(2550);
+
+      // Eight squares of light, the step of one and the soft edge's reach: 17 squares and 128 pixels, at the canvases' scale.
+      recorders.forEach((rec, i) => {
+        const [cleared, ...more] = rec.ops.slice(before[i]).filter((c) => c.method === 'clearRect').map((c) => c.args as number[]);
+        expect(more).toEqual([]);
+        expect(cleared[2]).toBeCloseTo((17 * 50 + 128) * 0.9934, -1);
+        expect(cleared[3]).toBeCloseTo((16 * 50 + 128) * 0.9934, -1);
+      });
+      // The four quarters of the remembered ground meet in it, and are painted in that box only.
+      expect(ground).toHaveBeenCalledTimes(4);
+      for (const [, , box] of ground.mock.calls) {
+        expect(box.maxX - box.minX).toBeLessThan(700);
+        expect(box.maxY - box.minY).toBeLessThan(700);
+      }
+
+      // Its canvases go when the whole is drawn next, as it is where the light reaches most of the map.
+      const own = [...made.keys()].slice(canvasesBefore);
+      expect(own).toHaveLength(6);
+      expect(own.every((canvas) => canvas.width > 0)).toBe(true);
+      draw(2550, 60);
+      expect(own.every((canvas) => canvas.width === 0)).toBe(true);
+    });
 
     it('makes each lighting canvas smaller, evenly, to fit within the limit', () => {
       // 100 by 68 squares of 50 pixels: 5,000 by 3,400, 17,000,000 pixels.

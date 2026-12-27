@@ -16,7 +16,8 @@ import { mapSizePx, viewportFrame, type Viewport } from './types';
 import { GRID_TYPES, tokenCentre, type GridType } from '@/utils/tokenCentre';
 import { sightTokens, type VisionSource } from '../vision';
 import type { MemoryPicture } from '../exploration';
-import { clearLayer, drawSaved, withinBackingLimit } from '../layerCanvas';
+import { drawSaved, withinBackingLimit } from '../layerCanvas';
+import { releaseCanvas } from '../paint/blankPicture';
 import { holdsMark, LOOK_EVERY_MS, markCanvas } from '../canvasMark';
 import { BRIGHT, DIM, sensesOf } from '@/utils/visibilityRule';
 import { pointInArea, sightTest, traceArea, type AreaOutline, type Pt } from '@/utils/areaGeometry';
@@ -100,6 +101,11 @@ export interface LightingDrawState {
   gmPreview?: boolean;
 }
 
+type Size = { width: number; height: number };
+/** A box of the map, in map pixels. */
+type Part = { x: number; y: number; w: number; h: number };
+const wholeMap = (viewport: Viewport): Part => ({ x: 0, y: 0, ...mapSizePx(viewport) });
+
 /** What decides the ground a viewer sees, and the canvases it is worked out on. */
 type CoverageState = Pick<LightingDrawState, 'myTokens' | 'enabledLights' | 'tokenVision' | 'tokenSight' | 'lightVision' | 'globalIllumination' | 'darkness' | 'fog'
   | 'lightingCanvas' | 'coverageCanvas' | 'lightCanvas'>;
@@ -139,6 +145,22 @@ export interface LightingComposite {
   /** When its canvases were last found to hold it (performance.now), not compared either; undefined asks for a look. */
   lookedAt?: number;
 }
+
+/**
+ * The canvases a moved light's surroundings are drawn on, one window at a time
+ * (drawMoved): scratch as the lighting canvases and the soft edge's three, given
+ * back when the whole composite is next drawn.
+ */
+const moving = {
+  lightingCanvas: { current: null } as CanvasHolder,
+  coverageCanvas: { current: null } as CanvasHolder,
+  lightCanvas: { current: null } as CanvasHolder,
+  edgeCanvas: { current: null } as CanvasHolder,
+  blurCanvas: { current: null } as CanvasHolder,
+  wideCanvas: { current: null } as CanvasHolder,
+};
+/** The sides of such a window, in the composite's pixels. */
+const WINDOW = 1024;
 
 /** Mutable holder for the last composite's inputs (a React ref works). */
 export interface CompositeHolder {
@@ -194,10 +216,16 @@ function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
 }
 
 function sameComposite(a: LightingComposite | null, b: LightingComposite): boolean {
-  return a !== null
-    && sameItems(a.canvases, b.canvases)
-    && sameItems(a.polygons, b.polygons)
-    && sameItems(a.lights, b.lights)
+  return sameButLights(a, b) && sameItems(a.polygons, b.polygons) && sameItems(a.lights, b.lights);
+}
+
+/** All the same but where lights are and what they reach; as many of them. */
+function sameButLights(a: LightingComposite | null, b: LightingComposite): a is LightingComposite {
+  if (a === null || a.lights.length !== b.lights.length || a.polygons.length !== b.polygons.length) return false;
+  // The lights' polygons come last, one each.
+  const others = b.polygons.length - b.lights.length / 4;
+  return sameItems(a.canvases, b.canvases)
+    && sameItems(a.polygons.slice(0, others), b.polygons.slice(0, others))
     && sameItems(a.viewers, b.viewers)
     && a.globalIllumination === b.globalIllumination
     && a.darkness === b.darkness
@@ -351,6 +379,43 @@ const BLUR_COPIES = 17;
 /** How far the zoom may be from the one a quarter was drawn at, its grid lines that much thinner or thicker. */
 const GREY_ZOOM_STEP = 1.1;
 
+/** Empty a box of a canvas and draw in it alone, its first pixel left as it is: a mark put back there would hide that the rest is gone. */
+function redrawBox(ctx: CanvasRenderingContext2D, [x, y, w, h]: readonly [number, number, number, number], draw: () => void): void {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  drawSaved(ctx, () => {
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    if (x === 0 && y === 0) ctx.rect(0, 0, 1, 1);
+    ctx.clip('evenodd');
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(x, y, w, h);
+    draw();
+  });
+}
+
+/** Draw the grey copy of the ground, masked, in `box` of the composite's pixels on a quarter whose corner is at `left` and `top`. */
+function paintGrey(ctx: CanvasRenderingContext2D, state: LightingDrawState, ground: PaintGround, viewport: Viewport, size: Size, box: Part, { left, top }: { left: number; top: number }): void {
+  const { w: mapWidthPx, h: mapHeightPx } = mapSizePx(viewport);
+  const [scaleX, scaleY] = [size.width / mapWidthPx, size.height / mapHeightPx];
+  const at = [box.x - left, box.y - top, box.w, box.h] as const;
+  redrawBox(ctx, at, () => {
+    drawSaved(ctx, () => {
+      ctx.setTransform(scaleX, 0, 0, scaleY, -left, -top);
+      // A square more on each side, for the width of a line next to the seam.
+      const more = viewport.gridSize;
+      ground(ctx, viewport, { minX: box.x / scaleX - more, minY: box.y / scaleY - more, maxX: (box.x + box.w) / scaleX + more, maxY: (box.y + box.h) / scaleY + more });
+    });
+    ctx.globalCompositeOperation = 'saturation';
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(...at);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = 'rgba(15, 12, 25, 0.65)';
+    ctx.fillRect(...at);
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.drawImage(state.lightCanvas.current!, -left, -top);
+  });
+}
+
 /**
  * Remembered ground as a grey, darker copy of the terrain, kept only where the
  * viewer cannot see now; the darkness laid over it leaves out what is
@@ -359,7 +424,7 @@ const GREY_ZOOM_STEP = 1.1;
  * because three canvases of that size are free between two composites.
  * False where a quarter just drawn does not hold: the darkness has a hole there.
  */
-function drawRemembered(ctx: CanvasRenderingContext2D, state: LightingDrawState, ground: PaintGround, viewport: Viewport, size: { width: number; height: number }): boolean {
+function drawRemembered(ctx: CanvasRenderingContext2D, state: LightingDrawState, ground: PaintGround, viewport: Viewport, size: Size): boolean {
   const { w: mapWidthPx, h: mapHeightPx } = mapSizePx(viewport);
   const [halfW, halfH] = [Math.ceil(size.width / 2), Math.ceil(size.height / 2)];
   const quarters = (state.compositeCache.current!.quarters ??= []);
@@ -380,24 +445,8 @@ function drawRemembered(ctx: CanvasRenderingContext2D, state: LightingDrawState,
     const off = drawn ? Math.max(viewport.zoom / drawn.zoom, drawn.zoom / viewport.zoom) : 0;
     if (drawn?.canvas !== grey || drawn.ground !== ground || (off > GREY_ZOOM_STEP && !state.moving)) {
       quarters[i] = undefined;
-      const [scaleX, scaleY] = [size.width / mapWidthPx, size.height / mapHeightPx];
-      drawSaved(greyCtx, () => {
-        clearLayer(greyCtx);
-        greyCtx.setTransform(scaleX, 0, 0, scaleY, -left, -top);
-        // A square more on each side, for the width of a line next to the seam.
-        const more = viewport.gridSize;
-        ground(greyCtx, viewport, { minX: left / scaleX - more, minY: top / scaleY - more, maxX: (left + halfW) / scaleX + more, maxY: (top + halfH) / scaleY + more });
-      });
-      greyCtx.setTransform(1, 0, 0, 1, 0, 0);
-      greyCtx.globalCompositeOperation = 'saturation';
-      greyCtx.fillStyle = '#808080';
-      greyCtx.fillRect(0, 0, halfW, halfH);
-      greyCtx.globalCompositeOperation = 'source-over';
-      greyCtx.fillStyle = 'rgba(15, 12, 25, 0.65)';
-      greyCtx.fillRect(0, 0, halfW, halfH);
-      greyCtx.globalCompositeOperation = 'destination-in';
-      greyCtx.drawImage(state.lightCanvas.current!, -left, -top);
-      greyCtx.globalCompositeOperation = 'source-over';
+      paintGrey(greyCtx, state, ground, viewport, size, { x: left, y: top, w: halfW, h: halfH }, { left, top });
+      greyCtx.clearRect(0, 0, 1, 1);
       markCanvas(greyCtx);
       // Emptied, the mask would have left the quarter empty under its mark.
       if (!holdsMark(grey) || !holdsMark(state.lightCanvas.current!)) return false;
@@ -420,7 +469,7 @@ export function drawAllDark(ctx: CanvasRenderingContext2D, viewport: Viewport): 
 
 /** Whether the darkness, the one the remembered ground is masked with and the copy of that ground still hold what was drawn on them. */
 export const compositeHolds = ({ canvases: [darkness, , mask], quarters = [] }: Pick<LightingComposite, 'canvases' | 'quarters'>): boolean =>
-  [darkness, mask, ...quarters.flatMap((quarter) => quarter?.canvas ?? [])].every(holdsMark);
+  [darkness, mask, moving.lightingCanvas.current ?? [], moving.lightCanvas.current ?? [], ...quarters.map((quarter) => quarter?.canvas ?? [])].flat().every(holdsMark);
 
 /**
  * Player-view darkness pass. Assumes the caller has already decided the
@@ -468,12 +517,23 @@ export function drawDynamicLighting(
   const build = () => {
     // Its first strokes go over the quarters of the last one.
     state.compositeCache.current = null;
+    for (const holder of Object.values(moving)) {
+      if (holder.current) releaseCanvas(holder.current);
+      holder.current = null;
+    }
     drawComposite(state, viewport, size);
     markCanvas(offscreen.getContext('2d')!);
     markCanvas(lightLayer.getContext('2d')!);
     state.compositeCache.current = { ...composite, glowing: glowingLights(state) };
   };
-  if (blank || !sameComposite(last, composite)) build();
+  if (blank || !sameButLights(last, composite)) build();
+  else if (!sameComposite(last, composite)) {
+    // A canvas just made for this is looked at before it is trusted.
+    if (!moving.lightingCanvas.current) lookedAt = undefined;
+    const lost = Object.values(moving).some((holder) => holder.current?.getContext('2d')?.isContextLost?.());
+    if (lost || !drawMoved(state, viewport, size, last, composite)) build();
+    else state.compositeCache.current = { ...composite, glowing: glowingLights(state), quarters: last.quarters };
+  }
   const now = performance.now();
   if (lookedAt === undefined || now - lookedAt >= LOOK_EVERY_MS) {
     if (!compositeHolds(state.compositeCache.current!)) {
@@ -593,18 +653,20 @@ export function drawDynamicLighting(
 
 /**
  * The light the viewer can see and the coverage mask, `size` pixels for the
- * whole map: how well lit each point is that the viewer makes out.
+ * whole map or for `part` of it: how well lit each point is that the viewer makes out.
  */
-export function drawCoverage(state: CoverageState, viewport: Viewport, size: { width: number; height: number }): HTMLCanvasElement {
+export function drawCoverage(state: CoverageState, viewport: Viewport, size: Size, part: Part = wholeMap(viewport)): HTMLCanvasElement {
   const { w: mapWidthPx, h: mapHeightPx } = mapSizePx(viewport);
+  const { x, y, w, h } = part;
   const offscreen = ensureCanvas(state.lightingCanvas, size.width, size.height);
   const coverage = ensureCanvas(state.coverageCanvas, size.width, size.height);
   const lightLayer = ensureCanvas(state.lightCanvas, size.width, size.height);
-  const scaleX = size.width / mapWidthPx;
-  const scaleY = size.height / mapHeightPx;
+  const scaleX = size.width / w;
+  const scaleY = size.height / h;
 
   const offCtx = offscreen.getContext('2d')!;
   offCtx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+  offCtx.translate(-x, -y);
 
   // ── Light coverage offscreen ────────────────────────────────────
   // Per-pixel "light intensity" map: alpha 1.0 = bright, 0.5 = dim,
@@ -617,7 +679,8 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: { w
   const fogBefore = state.tokenSight.map(({ cx, cy }) => fogShadows({ x: cx, y: cy }, state.fog ?? [], farPx));
   const covCtx = coverage.getContext('2d')!;
   covCtx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
-  covCtx.clearRect(0, 0, mapWidthPx, mapHeightPx);
+  covCtx.translate(-x, -y);
+  covCtx.clearRect(x, y, w, h);
   covCtx.globalCompositeOperation = 'lighter';
   covCtx.fillStyle = 'rgba(255, 255, 255, 1)';
 
@@ -663,7 +726,8 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: { w
   // could already have seen; it never sees on your behalf.
   const lightCtx = lightLayer.getContext('2d')!;
   lightCtx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
-  lightCtx.clearRect(0, 0, mapWidthPx, mapHeightPx);
+  lightCtx.translate(-x, -y);
+  lightCtx.clearRect(x, y, w, h);
   lightCtx.globalCompositeOperation = 'lighter';
 
   for (let li = 0; li < state.enabledLights.length; li++) {
@@ -720,11 +784,11 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: { w
     }
   }
   lightCtx.globalCompositeOperation = 'destination-in';
-  lightCtx.drawImage(coverage, 0, 0, mapWidthPx, mapHeightPx);
+  lightCtx.drawImage(coverage, x, y, w, h);
   lightCtx.globalCompositeOperation = 'source-over';
 
   // ── Coverage mask proper ────────────────────────────────────────
-  covCtx.clearRect(0, 0, mapWidthPx, mapHeightPx);
+  covCtx.clearRect(x, y, w, h);
   covCtx.globalCompositeOperation = 'lighter';
 
   /** Draw `paint` where magical darkness is not, and clear of the shadows given: global light, darkvision and light do not work in it. */
@@ -774,7 +838,7 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: { w
       c.fill();
       c.restore();
     };
-    offCtx.clearRect(0, 0, mapWidthPx, mapHeightPx);
+    offCtx.clearRect(x, y, w, h);
     offCtx.fillStyle = 'rgba(255, 255, 255, 1)';
     // Darkvision: not into or past magical darkness, unless it ignores it.
     clearOfFog(i, offCtx, () => {
@@ -791,7 +855,7 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: { w
     }
     covCtx.save();
     covCtx.globalAlpha = DIM;
-    covCtx.drawImage(offscreen, 0, 0, mapWidthPx, mapHeightPx);
+    covCtx.drawImage(offscreen, x, y, w, h);
     covCtx.restore();
   };
 
@@ -829,7 +893,7 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: { w
   }
 
   // ...then the light the viewer can see, added on top, but not in darkness.
-  outsideDarkness(() => covCtx.drawImage(lightLayer, 0, 0, mapWidthPx, mapHeightPx));
+  outsideDarkness(() => covCtx.drawImage(lightLayer, x, y, w, h));
   covCtx.globalCompositeOperation = 'source-over';
   return coverage;
 }
@@ -868,8 +932,7 @@ function fillQuads(ctx: CanvasRenderingContext2D, walls: MemoryPicture['upToWall
  * This is worked out on canvases of half the size: WebKit has no canvas filter,
  * and drawing from a canvas just drawn on copies it whole there.
  */
-function drawComposite(given: LightingDrawState, viewport: Viewport, size: { width: number; height: number }): void {
-  const { w: mapWidthPx, h: mapHeightPx } = mapSizePx(viewport);
+function drawComposite(given: LightingDrawState, viewport: Viewport, size: Size, part: Part = wholeMap(viewport)): void {
   const { width, height } = size;
   const state = {
     ...given,
@@ -877,7 +940,7 @@ function drawComposite(given: LightingDrawState, viewport: Viewport, size: { wid
     tokenVision: given.tokenVision.map(withoutThinShadows),
     lightVision: given.lightVision.map(withoutThinShadows),
   };
-  const coverage = drawCoverage(state, viewport, size);
+  const coverage = drawCoverage(state, viewport, size, part);
   const offscreen = state.lightingCanvas.current!;
   const lightLayer = state.lightCanvas.current!;
   const offCtx = offscreen.getContext('2d')!;
@@ -895,7 +958,7 @@ function drawComposite(given: LightingDrawState, viewport: Viewport, size: { wid
     lightingCanvas: state.blurCanvas,
     coverageCanvas: state.wideCanvas,
     lightCanvas: state.edgeCanvas,
-  }, viewport, { width: half[0], height: half[1] });
+  }, viewport, { width: half[0], height: half[1] }, part);
   const edge = ensureCanvas(state.edgeCanvas, ...half);
   const blur = ensureCanvas(state.blurCanvas, ...half);
   const edgeCtx = edge.getContext('2d')!;
@@ -918,7 +981,7 @@ function drawComposite(given: LightingDrawState, viewport: Viewport, size: { wid
   blurCtx.globalAlpha = 1 / BLUR_COPIES;
   for (let i = 0; i < BLUR_COPIES; i++) {
     // A spiral, so no two copies share an edge whichever way it runs.
-    const off = (reach * Math.sqrt((i + 0.5) / BLUR_COPIES) * half[0]) / mapWidthPx;
+    const off = (reach * Math.sqrt((i + 0.5) / BLUR_COPIES) * half[0]) / part.w;
     blurCtx.drawImage(edge, off * Math.cos(i * 2.4), off * Math.sin(i * 2.4));
     blurCtx.globalCompositeOperation = 'lighter';
   }
@@ -968,9 +1031,11 @@ function drawComposite(given: LightingDrawState, viewport: Viewport, size: { wid
     // Smoothed first and steepened after that, the outline comes out as short as the live edge
     // without a step of the raster in it: twice what the picture lacks, and what that leaves.
     // On this one canvas throughout: blank, it or the picture, no remembered ground shows.
-    const [partW, partH] = [half[0] / (corners.width - 1), half[1] / (corners.height - 1)];
+    const { w: mapWidthPx, h: mapHeightPx } = mapSizePx(viewport);
+    const [wide, high] = [(half[0] / part.w) * mapWidthPx, (half[1] / part.h) * mapHeightPx];
+    const [partW, partH] = [wide / (corners.width - 1), high / (corners.height - 1)];
     edgeCtx.globalCompositeOperation = 'copy';
-    edgeCtx.drawImage(corners, -partW / 2, -partH / 2, half[0] + partW, half[1] + partH);
+    edgeCtx.drawImage(corners, -partW / 2 - (part.x * half[0]) / part.w, -partH / 2 - (part.y * half[1]) / part.h, wide + partW, high + partH);
     edgeCtx.fillStyle = '#000';
     edgeCtx.globalCompositeOperation = 'source-out';
     edgeCtx.fillRect(0, 0, ...half);
@@ -979,7 +1044,8 @@ function drawComposite(given: LightingDrawState, viewport: Viewport, size: { wid
     edgeCtx.globalCompositeOperation = 'source-out';
     edgeCtx.fillRect(0, 0, ...half);
     offCtx.drawImage(edge, 0, 0, width, height);
-    offCtx.setTransform(width / mapWidthPx, 0, 0, height / mapHeightPx, 0, 0);
+    offCtx.setTransform(width / part.w, 0, 0, height / part.h, 0, 0);
+    offCtx.translate(-part.x, -part.y);
     offCtx.globalCompositeOperation = 'source-over';
     fillQuads(offCtx, upToWalls);
     offCtx.globalCompositeOperation = 'destination-out';
@@ -996,6 +1062,64 @@ function drawComposite(given: LightingDrawState, viewport: Viewport, size: { wid
   lightCtx.globalCompositeOperation = 'destination-in';
   for (let i = 1; i < OUT_OF_SIGHT_PASSES; i *= 2) lightCtx.drawImage(lightLayer, 0, 0);
   lightCtx.globalCompositeOperation = 'source-over';
+}
+
+/**
+ * The kept composite with lights in another place: only around where they were
+ * and are now, for a token with a light that is dragged. Exactly what the whole
+ * would be, so nothing changes when that is drawn next. False, and nothing done,
+ * where that is most of the map.
+ */
+function drawMoved(state: LightingDrawState, viewport: Viewport, size: Size, last: LightingComposite, next: LightingComposite): boolean {
+  const { w: mapWidthPx, h: mapHeightPx } = mapSizePx(viewport);
+  const [scaleX, scaleY] = [size.width / mapWidthPx, size.height / mapHeightPx];
+  const reach = 2 * EDGE_BLUR_SQUARES * viewport.gridSize;
+  const others = next.polygons.length - next.lights.length / 4;
+  let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < next.lights.length; i += 4) {
+    const at = others + i / 4;
+    if (last.polygons[at] === next.polygons[at] && [0, 1, 2, 3].every((k) => last.lights[i + k] === next.lights[i + k])) continue;
+    for (const { lights } of [last, next]) {
+      // As far as it shines, the wedges beside its shadows (withWallsBack) and the blur.
+      const r = Math.max(lights[i + 2], lights[i + 3]) * viewport.gridSize + 8 * reach;
+      minX = Math.min(minX, lights[i] - r);
+      minY = Math.min(minY, lights[i + 1] - r);
+      maxX = Math.max(maxX, lights[i] + r);
+      maxY = Math.max(maxY, lights[i + 1] + r);
+    }
+  }
+  const [left, right] = [Math.max(0, Math.floor(minX * scaleX)), Math.min(size.width, Math.ceil(maxX * scaleX))];
+  const [top, bottom] = [Math.max(0, Math.floor(minY * scaleY)), Math.min(size.height, Math.ceil(maxY * scaleY))];
+  // What lies outside a window counts as lit there, so its rim is not used, but at the map's own edge.
+  const rim = Math.ceil(reach * Math.max(scaleX, scaleY)) + 8;
+  const view = { width: Math.min(WINDOW, size.width), height: Math.min(WINDOW, size.height) };
+  const step = WINDOW - 2 * rim - 2;
+  if (step < WINDOW / 2 || (right - left) * (bottom - top) * 1.5 > size.width * size.height) return false;
+  for (let y = top; y < bottom; y += step) {
+    for (let x = left; x < right; x += step) {
+      // On an even pixel, as the canvases of half the size have it, and never past the map.
+      const fromX = Math.max(0, Math.min((x - rim) & ~1, size.width - view.width));
+      const fromY = Math.max(0, Math.min((y - rim) & ~1, size.height - view.height));
+      drawComposite({ ...state, ...moving }, viewport, view, { x: fromX / scaleX, y: fromY / scaleY, w: view.width / scaleX, h: view.height / scaleY });
+      const [w, h] = [Math.min(step, right - x), Math.min(step, bottom - y)];
+      for (const key of ['lightingCanvas', 'coverageCanvas', 'lightCanvas'] as const) {
+        const ctx = state[key].current!.getContext('2d')!;
+        const from = moving[key].current!;
+        redrawBox(ctx, [x, y, w, h], () => ctx.drawImage(from, x - fromX, y - fromY, w, h, x, y, w, h));
+        if (key !== 'coverageCanvas') markCanvas(from.getContext('2d')!);
+      }
+    }
+  }
+  const [halfW, halfH] = [Math.ceil(size.width / 2), Math.ceil(size.height / 2)];
+  for (const [i, quarter] of (last.quarters ?? []).entries()) {
+    if (!quarter) continue;
+    const corner = { left: (i % 2) * halfW, top: (i >> 1) * halfH };
+    const box = { x: Math.max(left, corner.left), y: Math.max(top, corner.top), w: 0, h: 0 };
+    box.w = Math.min(right, corner.left + halfW) - box.x;
+    box.h = Math.min(bottom, corner.top + halfH) - box.y;
+    if (box.w > 0 && box.h > 0) paintGrey(quarter.canvas.getContext('2d')!, state, quarter.ground, { ...viewport, zoom: quarter.zoom }, size, box, corner);
+  }
+  return true;
 }
 
 export interface LightIconsDrawState {

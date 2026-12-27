@@ -24,7 +24,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
-- For a player with remembered ground the map is drawn faster: the grey copy of the ground is kept instead of being made at every drawing, and the soft edge of the fog costs a phone a fifth of what it did.
+- For a player with remembered ground the map is drawn faster: the grey copy of the ground is kept instead of being made at every drawing, and the soft edge of the fog costs a phone a fifth of what it did. A token with a light that is dragged over a large map with many lights has only its surroundings drawn again at each step, in a third of the time.
 - On a phone the map tools stay in one column while the map moves. A finger that pans no longer shows the square under it.
 - Panning and zooming the map are smoother and follow the finger, mouse and trackpad. The drawn map is moved as it is and drawn again when it rests or runs out. Moving the pointer over empty squares no longer draws the tokens again.
 - The Asset Library and the token picker no longer list the pictures of the creature library to a user who runs no campaign. A figure on the map still shows its picture.
