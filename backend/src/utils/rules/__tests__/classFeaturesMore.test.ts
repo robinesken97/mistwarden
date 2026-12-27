@@ -263,6 +263,12 @@ describe('the other states', () => {
       name: 'A', source: { kind: 'feature', name: 'A' }, modifiers: [], duration: { rounds: 3 }, inState: { key: 'a' },
     });
   });
+
+  it('one that gives temporary hit points as it is switched on brings them, not those that wait for a rest', () => {
+    const temp = { kind: 'tempHp' as const, amount: 5, stays: true as const };
+    const on = stateEffect({ name: 'A', source: { kind: 'feature', name: 'A' }, modifiers: [temp, { kind: 'tempHp', amount: 9, on: 'rest' }, { kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['state:a'] }], state: { key: 'a', duration: { rounds: 1 } } });
+    expect(on?.modifiers).toEqual([temp]);
+  });
 });
 
 describe('Stroke of Luck', () => {
