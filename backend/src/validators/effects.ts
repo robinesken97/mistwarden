@@ -215,8 +215,14 @@ const unlessShared = { unlessShared: z.literal(true).optional() };
 /** What must hold for a reaction to be offered (model.ts ReactionNeeds). */
 const reactionNeeds = {
   feet: whole(5, 1000).optional(), sees: z.literal(true).optional(), attack: z.enum(REACTION_ATTACKS).optional(), weapon: z.literal(true).optional(), shield: z.literal(true).optional(),
-  wields: z.enum(WEAPON_PROPERTIES).optional(), costs: shortText.min(1).max(60).optional(),
+  wields: z.enum(WEAPON_PROPERTIES).optional(), costs: shortText.min(1).max(60).optional(), marked: z.literal(true).optional(),
 };
+/** Of a reaction to a hit, the holder's or another's (`allyHit`): whose it answers, and with `saves` a save that lets damage through. */
+const hitOf = { on: z.enum(['hit', 'allyHit']), ...reactionNeeds, self: z.literal(true).optional() };
+const savesToo = { saves: z.literal(true).optional() };
+const ofTypes = { types: z.array(damageType).min(1).max(DAMAGE_TYPES.length).optional() };
+const ofAlly = (r: { on: string; self?: true }) => !r.self || r.on === 'allyHit';
+const SELF_OF_ALLY = { path: ['self'], error: 'self counts the holder in where another creature is hit' };
 
 const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('bonus'), target: statTarget, amount: formulaSchema.optional(), dice: diceFormula.optional(), max: whole(1, 30).optional(), onWeapon: z.enum(WEAPON_MARKS).optional(), damageType: damageType.optional(), when: when.optional() })
@@ -332,22 +338,35 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('reaction'),
     reaction: z.discriminatedUnion('do', [
-      z.object({ on: z.enum(['castSpell', 'allyAttacked', 'damaged']), do: z.literal('attack'), ...reactionNeeds, ...unlessShared }).strict()
+      z.object({ on: z.enum(['castSpell', 'allyAttacked', 'attacked', 'damaged']), do: z.literal('attack'), ...reactionNeeds, ...unlessShared }).strict()
         .refine((r) => !r.unlessShared || r.on === 'allyAttacked', { error: 'unlessShared is for an attack on another creature' }),
       z.object({ on: z.literal('attacked'), do: z.literal('d20'), free: z.literal(true).optional(), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('missed'), do: z.literal('redirect'), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('saved'), do: z.literal('evade'), ...reactionNeeds }).strict(),
-      z.object({ on: z.literal('hit'), do: z.literal('ac'), amount: formulaSchema.refine((a) => typeof a !== 'number' || (a >= 1 && a <= 10), { error: 'From 1 to 10' }), rounds: whole(1, 10).optional(), onMiss: z.literal(true).optional(), ...reactionNeeds }).strict()
-        .refine((r) => !r.onMiss || !!r.costs, { error: 'onMiss says when its cost is taken' }),
-      z.object({ on: z.literal('hit'), do: z.literal('halve'), ...reactionNeeds }).strict(),
+      z.object({ do: z.literal('ac'), amount: formulaSchema.refine((a) => typeof a !== 'number' || (a >= 1 && a <= 10), { error: 'From 1 to 10' }).optional(), dice: diceFormula.optional(), rounds: whole(1, 10).optional(), orHalve: z.literal(true).optional(), onMiss: z.literal(true).optional(), ...hitOf }).strict()
+        .refine((r) => !r.onMiss || !!r.costs, { error: 'onMiss says when its cost is taken' })
+        .refine((r) => (r.amount === undefined) !== (r.dice === undefined), { error: 'More Armor Class is an amount or dice, one of them' })
+        .refine((r) => r.rounds === undefined || (r.on === 'hit' && r.amount !== undefined), { path: ['rounds'], error: 'Only an amount for the holder lasts' })
+        .refine(ofAlly, SELF_OF_ALLY),
+      z.object({ do: z.literal('halve'), ...hitOf, ...savesToo, ...ofTypes }).strict().refine(ofAlly, SELF_OF_ALLY),
       z.object({ on: z.literal('hit'), do: z.literal('reroll'), ...reactionNeeds }).strict(),
-      z.object({ on: z.literal('hit'), do: z.literal('reduce'), amount: formulaSchema.optional(), dice: diceFormula.optional(), ...reactionNeeds }).strict()
-        .refine((r) => r.amount !== undefined || r.dice !== undefined, { error: 'A reduction needs dice or an amount' }),
+      z.object({ do: z.literal('reduce'), amount: formulaSchema.optional(), dice: diceFormula.optional(), die: levelFormula.optional(), perSlotLevel: whole(1, 20).optional(), back: z.object({ type: damageType, with: shortText.min(1).max(60) }).strict().optional(), ...hitOf, ...savesToo, ...ofTypes }).strict()
+        .refine((r) => r.amount !== undefined || r.dice !== undefined || r.perSlotLevel !== undefined, { error: 'A reduction needs dice or an amount' })
+        .refine((r) => !r.die || !!r.dice, { path: ['die'], error: 'die gives the dice their sides' })
+        .refine((r) => r.perSlotLevel === undefined || r.costs === undefined, { path: ['costs'], error: 'A slot is what it costs' })
+        .refine(ofAlly, SELF_OF_ALLY),
+      z.object({ on: z.literal('hit'), do: z.literal('miss'), die: z.object({ sides: diceFormula.shape.sides, min: whole(2, 20) }).strict().refine((d) => d.min <= d.sides, { error: 'The die never shows that' }).optional(), ...reactionNeeds }).strict(),
+      z.object({ on: z.literal('allyHit'), do: z.literal('instead'), whole: z.literal(true).optional(), half: z.literal(true).optional(), ...reactionNeeds, ...savesToo }).strict()
+        .refine((r) => !r.whole || !r.half, { error: 'All of the damage or half of it' }),
+      z.object({ on: z.literal('damaged'), do: z.literal('damage'), amount: z.union([formulaSchema, z.literal('same')]), type: damageType, ...reactionNeeds }).strict(),
       z.object({ on: z.literal('castSpell'), do: z.literal('counter'), level: whole(0, 9), ...reactionNeeds }).strict(),
       z.object({ on: z.enum(['allyAttacked', 'attacked']), do: z.literal('disadvantage'), ...reactionNeeds, ...unlessShared, toAttacker: z.literal(true).optional() }).strict()
         .refine((r) => (!r.unlessShared && !r.toAttacker) || r.on === 'allyAttacked', { error: 'unlessShared and toAttacker are for an attack on another creature' }),
-      z.object({ on: z.literal('damaged'), do: z.literal('save'), ability: abilityKey, dice: diceFormula, type: damageType, perSlot: whole(1, 10).optional(), half: z.literal(true).optional(), ...reactionNeeds }).strict(),
+      z.object({ on: z.enum(['damaged', 'allyDamaged']), do: z.literal('save'), ability: abilityKey, dice: diceFormula.optional(), amount: z.union([formulaSchema, z.literal('same')]).optional(), type: damageType, dc: abilityKey.optional(), perSlot: whole(1, 10).optional(), half: z.literal(true).optional(), ...reactionNeeds, ...savesToo }).strict()
+        .refine((r) => r.dice !== undefined || r.amount !== undefined, { error: 'Damage needs dice or an amount' })
+        .refine((r) => !r.saves || r.on === 'allyDamaged', { path: ['saves'], error: 'Damage to the holder counts from a save too' }),
     ]),
+    when: stateWhen,
   }).strict(),
   z.object({ kind: z.literal('offhandAbility') }),
   z.object({ kind: z.literal('offhandAnyMelee') }).strict(),
@@ -434,7 +453,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
 ]);
 
 /** The kinds of modifier whose `when` can name a state: every reader of theirs reads collected modifiers (rules/effects/evaluate.ts collectModifiers). */
-const WAITS_FOR_STATE: readonly unknown[] = ['bonus', 'set', 'roll', 'minRoll', 'minusDice', 'acFloor', 'speedScale', 'resist', 'conditionImmunity', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'defensePierce', 'weaponHitReduce', 'weaponDiceTwice', 'bonusAttack', 'rider', 'attack', 'sense', 'spellMod', 'tempHp', 'aura', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward'] satisfies Array<Modifier['kind']>;
+const WAITS_FOR_STATE: readonly unknown[] = ['bonus', 'set', 'roll', 'minRoll', 'minusDice', 'acFloor', 'speedScale', 'resist', 'conditionImmunity', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'defensePierce', 'weaponHitReduce', 'weaponDiceTwice', 'bonusAttack', 'rider', 'attack', 'sense', 'spellMod', 'tempHp', 'aura', 'zeroHpSave', 'zeroHpStay', 'reflect', 'reaction', 'ward'] satisfies Array<Modifier['kind']>;
 
 /** A kind that cannot wait for a state is refused where it is told to: some kinds drop a field they do not know, and the modifier would then always hold. */
 export const modifierSchema = z.preprocess((raw, ctx) => {

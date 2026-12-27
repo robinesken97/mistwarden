@@ -600,6 +600,13 @@ describe('projectCombatEvent: reactions beyond a hit', () => {
     expect(JSON.stringify(sent)).not.toMatch(/dmWindow|attackKind/);
   });
 
+  it('sends the damage one takes in another\'s place to GMs only: the players read who took it', () => {
+    const event = attack();
+    event.targets[0].reactions = [{ name: 'Test Guard', by: creature('bob', 'Brannoc'), damage: 'none', instead: { parts: [{ amount: 13, type: 'slashing' }] } }];
+    expect(projectCombatEvent(event, player())!.targets[0].reactions).toEqual([{ name: 'Test Guard', by: creature('bob', 'Brannoc'), damage: 'none' }]);
+    expect(projectCombatEvent(event, { ...player(), isGm: true })!.targets[0].reactions![0]).toHaveProperty('instead');
+  });
+
   it('sends a stat block\'s reaction and the points a reaction took off to GMs only, a roll to who reads the reactor\'s', () => {
     const event = attack();
     event.targets[0].reactions = [{ name: 'Parry', by: creature('orc'), ac: 37, hidden: true }, { name: 'Deflect Missiles', by: creature('bob', 'Brannoc'), damage: 'less', reduced: 13, rollId: 'r7' }];

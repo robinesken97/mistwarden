@@ -64,6 +64,7 @@ import { Who, What } from '@/components/ui/FeedLine';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import AutomationHint from '@/components/ui/AutomationHint';
 import { Select } from '@/components/ui/Select';
+import { SELECT_BOX } from './npcEditor/shared';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { TRACK_SEG } from '@/components/ui/SettingsBlocks';
@@ -228,8 +229,10 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   };
   const total = TIMEOUT_SECONDS[timeout ?? ''] ?? 0;
   const reach = isGm ? <><What>{offer.reactorName}</What>&apos;s reach</> : 'your reach';
-  /** What the answer is made with; nothing until one of several is picked. */
-  const shown = options.length > 1 && !option ? null : attacks ? (
+  // Choices that name whom they help are too long, and too many, for segments (backend services/combatEvents.ts, choicesFor).
+  const inMenu = options.some((o) => o.key.includes('>')) && options.length > 1;
+  /** What the answer is made with; nothing until one of several is picked, nor where the menu has said it all. */
+  const shown = options.length > 1 && (!option || (inMenu && slot === undefined)) ? null : attacks ? (
     <StaticLibraryRow
       // No slot: the rem grid of slotted rows, so the ring and the text grow together on a wide screen.
       slots={[]}
@@ -272,7 +275,12 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
         <>
           {options.length > 1 && (
             <li className={cn('list-none pt-3', shown ? 'pb-1' : 'pb-3')}>
-              <ChoiceSegments label="Reaction" hideLabel value={picked} onChange={setPicked} disabled={busy} wraps className={TRACK_SEG} options={options.map((o) => [o.key, o.name] as const)} />
+              {inMenu ? (
+                <Select aria-label="Reaction" className={SELECT_BOX} value={picked ?? ''} disabled={busy} onChange={(e) => setPicked(e.target.value || null)}>
+                  {!picked && <option value="">Choose a reaction</option>}
+                  {options.map((o) => <option key={o.key} value={o.key}>{o.name}</option>)}
+                </Select>
+              ) : <ChoiceSegments label="Reaction" hideLabel value={picked} onChange={setPicked} disabled={busy} wraps className={TRACK_SEG} options={options.map((o) => [o.key, o.name] as const)} />}
             </li>
           )}
           {weapons.length > 1 && (

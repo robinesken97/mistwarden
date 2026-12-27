@@ -232,7 +232,7 @@ export type Modifier =
   /** What a feature does when its holder reduces a creature to 0 hit points (kill.ts; the server runs it, services/featureKill.ts). */
   | { kind: 'kill'; hook: KillHook }
   /** A reaction the holder may take in a combat event's reaction window (reactions.ts; the server offers it, services/combatEvents.ts). */
-  | { kind: 'reaction'; reaction: ReactionHook }
+  | { kind: 'reaction'; reaction: ReactionHook; when?: StateTag[] }
   /** What the holder's opportunity attacks can do more, or what keeps others' off it (OpportunityRule). */
   | { kind: 'opportunity'; rule: OpportunityRule }
   /** The holder can't take reactions while it lasts (Confusion, Slow): no card is offered, none is used (services/reactions.ts reactionsBarred). */
@@ -612,17 +612,20 @@ export type FeatureTurnHook =
 export type KillHook = { do: 'tempHp'; amount: Formula; min?: number; hostile?: true };
 
 /** The moments a reaction window opens at, in the order the server asks them (services/combatEvents.ts, one window at a time per event). */
-export const REACTION_MOMENTS = ['castSpell', 'allyAttacked', 'attacked', 'hit', 'missed', 'saved', 'damaged'] as const;
+export const REACTION_MOMENTS = ['castSpell', 'allyAttacked', 'attacked', 'hit', 'allyHit', 'missed', 'saved', 'damaged', 'allyDamaged'] as const;
 export type ReactionMoment = (typeof REACTION_MOMENTS)[number];
 
 /**
  * What must hold for a reaction to be offered, each only where it is given:
- * - `feet`: how near the creature that set it off is; for `disadvantage` on an attack on another, how near that one is, unless `toAttacker`;
+ * - `feet`: how near the creature that set it off is; at `allyHit` how near the creature hit is, as for `disadvantage` on an attack on another, unless `toAttacker`;
  * - `sees`: the holder sees the creature that set it off;
  * - `attack`: only a melee or only a ranged attack, `weapon`: only a weapon's (a spell attack is none);
  * - `shield`: the holder has a shield in use; `wields`: a weapon with this property;
  * - `costs`: the feature of this name, or this one itself, has a use left; the reaction takes it, with `onMiss` (of `ac` alone) only where it turns the hit into a miss;
- * - `unlessShared`, at `allyAttacked` alone: the creature attacked has no reaction of this name itself.
+ * - `unlessShared`, at `allyAttacked` alone: the creature attacked has no reaction of this name itself;
+ * - `marked`: the creature that set it off is the one a state of the holder's names (FeatureState `foeWithin`);
+ * - `saves`, of what acts on damage: a save that lets damage through counts as well as an attack's hit;
+ * - `self`, at `allyHit` alone: the holder's own hit counts too ("you or a creature near you"), whatever `feet` says.
  */
 export interface ReactionNeeds {
   feet?: number;
@@ -635,6 +638,9 @@ export interface ReactionNeeds {
   onMiss?: true;
   toAttacker?: true;
   unlessShared?: true;
+  marked?: true;
+  saves?: true;
+  self?: true;
 }
 export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
 
@@ -644,8 +650,15 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  *   - `ac`: `amount` more Armor Class against the triggering attack, and with `rounds` an effect with it on the holder's own
  *     clock, so it ends as its next turn starts at 1 (Shield: 5, 1); without, against that attack alone (Parry);
  *   - `reroll`: that attack's d20 is rolled again and the new one stands (one of the two of an attack with advantage or disadvantage);
- *   - `halve`: the triggering attack's damage halved (Uncanny Dodge);
- *   - `reduce`: the triggering attack's damage less `dice` and `amount` (Deflect Missiles: 1d10 + Dexterity + monk level);
+ *   - `halve`: the triggering attack's damage halved (Uncanny Dodge), with `types` only what it has of them;
+ *   - `reduce`: the triggering attack's damage less `dice` and `amount` (Deflect Missiles: 1d10 + Dexterity + monk level), or less
+ *     `perSlotLevel` for each level of a slot spent on it; `types` as above. `die` gives the dice their sides by level. With `back`
+ *     the attacker takes what it took off, as damage of that type, where the sheet lists the feature `with`;
+ *   - `miss`: the attack misses, a critical hit too; with `die` only where one of `sides` shows `min` or more;
+ * - `allyHit`, another creature near the holder is hit, or damaged by a save (`saves`), before the damage lands: `ac`, `halve` and
+ *   `reduce` as above, for that creature (`ac` also by `dice`, and with `orHalve` a hit all the same does half its damage); or
+ *   `instead`, the holder takes the damage in its place, as that creature would have taken it with `whole`, else by its own
+ *   defenses, with `half` half of it;
  * - `castSpell`, another creature casts a spell, before anything of it is rolled: `counter`, the spell fails where its level
  *   is no higher than `level` or the slot used, else on an ability check of the holder's (Counterspell: 3);
  * - `allyAttacked`, a creature near the holder is attacked, or `attacked`, the holder itself is, before the roll:
@@ -659,21 +672,27 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  *   (Stand Against the Tide), at no cost of the attacker's;
  * - `saved`, the holder made a Dexterity save that halves the damage: `evade`, it takes none;
  * - `damaged`, a creature damaged the holder: `save`, that creature makes one or takes `dice`, `perSlot` more of them for each
- *   slot level above the spell's own, `half` of it on a success (Hellish Rebuke); or `attack`, as above (Retaliation).
+ *   slot level above the spell's own, `half` of it on a success (Hellish Rebuke), `amount` more or in place of the dice ('same': as much
+ *   as was just taken), against 8 + proficiency + the ability `dc` where it names one, else the spell save DC; or `damage`, that
+ *   creature takes it without a save; or `attack`, as above (Retaliation);
+ * - `allyDamaged`, a creature damaged another: `save`, as above.
  * An amount is a formula on the holder's sheet. A spell's reaction costs a slot of the spell's level (the spell's row on the sheet).
  */
 export type ReactionHook = ReactionNeeds & (
-  | { on: 'hit'; do: 'ac'; amount: Formula; rounds?: number }
-  | { on: 'hit'; do: 'halve' }
+  | { on: 'hit' | 'allyHit'; do: 'ac'; amount?: Formula; dice?: DiceFormula; rounds?: number; orHalve?: true }
+  | { on: 'hit' | 'allyHit'; do: 'halve'; types?: DamageType[] }
+  | { on: 'hit' | 'allyHit'; do: 'reduce'; amount?: Formula; dice?: DiceFormula; die?: LevelFormula; perSlotLevel?: number; types?: DamageType[]; back?: { type: DamageType; with: string } }
   | { on: 'hit'; do: 'reroll' }
-  | { on: 'hit'; do: 'reduce'; amount?: Formula; dice?: DiceFormula }
+  | { on: 'hit'; do: 'miss'; die?: { sides: DiceFormula['sides']; min: number } }
+  | { on: 'allyHit'; do: 'instead'; whole?: true; half?: true }
   | { on: 'castSpell'; do: 'counter'; level: number }
   | { on: 'allyAttacked' | 'attacked'; do: 'disadvantage' }
-  | { on: 'castSpell' | 'allyAttacked' | 'damaged'; do: 'attack' }
+  | { on: 'castSpell' | 'allyAttacked' | 'attacked' | 'damaged'; do: 'attack' }
   | { on: 'attacked'; do: 'd20'; free?: true }
   | { on: 'missed'; do: 'redirect' }
   | { on: 'saved'; do: 'evade' }
-  | { on: 'damaged'; do: 'save'; ability: AbilityKey; dice: DiceFormula; type: DamageType; perSlot?: number; half?: true }
+  | { on: 'damaged' | 'allyDamaged'; do: 'save'; ability: AbilityKey; dice?: DiceFormula; amount?: Formula | 'same'; type: DamageType; dc?: AbilityKey; perSlot?: number; half?: true }
+  | { on: 'damaged'; do: 'damage'; amount: Formula | 'same'; type: DamageType }
 );
 
 /**

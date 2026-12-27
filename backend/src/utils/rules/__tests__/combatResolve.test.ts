@@ -161,6 +161,13 @@ describe('what a reaction changes', () => {
     const by = { tokenId: 'pc', mapId: 'm', name: 'Aldra' };
     expect(partsAfterReactions([{ amount: 28, type: 'fire' }], [{ name: 'Test Ward', by, damage: 'none' }])).toEqual([{ amount: 0, type: 'fire' }]);
   });
+
+  it('cuts the damage of the types a reaction names alone', () => {
+    const by = { tokenId: 'pc', mapId: 'm', name: 'Aldra' };
+    const parts = [{ amount: 9, type: 'slashing' as const }, { amount: 10, type: 'fire' as const }];
+    expect(partsAfterReactions(parts, [{ name: 'Test Ward', by, damage: 'half', types: ['fire'] }])).toEqual([{ amount: 9, type: 'slashing' }, { amount: 5, type: 'fire' }]);
+    expect(partsAfterReactions(parts, [{ name: 'Test Ward', by, damage: 'less', reduced: 30, types: ['fire'] }])).toEqual([{ amount: 9, type: 'slashing' }, { amount: 0, type: 'fire' }]);
+  });
 });
 
 describe('withEffectDice: the dice effects on the attacker add', () => {

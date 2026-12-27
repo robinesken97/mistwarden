@@ -50,8 +50,8 @@ import { SRD_UNLISTED_FEATURES } from './srdFeatures.subclass';
 import { draconicAncestryType } from './spellMods';
 import { endsUnconscious, isRageName, RAGE_STATE, stateEffect, statesHold, statesOn, unconscious, whileInState } from './states';
 
-/** One modifier with the effect and source it comes from; `markTargetId` is the effect instance's (model.ts); `lasting`: a lasting change the DM gave (lasting.ts). */
-export interface SourcedModifier { source: EffectSource; effectName: string; modifier: Modifier; markTargetId?: string; lasting?: true }
+/** One modifier with the effect and source it comes from; `markTargetId` is the effect instance's (model.ts); `lasting`: a lasting change the DM gave (lasting.ts); `nth`: a feature's second reaction and later, by its place among all of them. */
+export interface SourcedModifier { source: EffectSource; effectName: string; modifier: Modifier; markTargetId?: string; lasting?: true; nth?: number }
 
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
@@ -304,6 +304,20 @@ function settledWhens(mods: readonly SourcedModifier[], data: unknown): SourcedM
   });
 }
 
+/** Each reaction of a feature with its place among all that feature has (`nth`), those not to be had now included: an open card's key means the same one when it is answered. */
+function countReactions(mods: readonly SourcedModifier[]): SourcedModifier[] {
+  const seen = new Map<string, string[]>();
+  return mods.map((sourced) => {
+    const { source, modifier } = sourced;
+    if (modifier.kind !== 'reaction' || source.kind === 'spell') return sourced;
+    const [key, hook] = [source.name.toLowerCase(), JSON.stringify(modifier.reaction)];
+    const hooks = seen.get(key) ?? [];
+    if (!hooks.includes(hook)) seen.set(key, [...hooks, hook]);
+    const at = hooks.includes(hook) ? hooks.indexOf(hook) : hooks.length;
+    return at > 0 ? { ...sourced, nth: at + 1 } : sourced;
+  });
+}
+
 /**
  * Every modifier the sheet carries, in this order: class features by the
  * sheet's classes, the listed features' own effects (or their SRD mapping),
@@ -344,7 +358,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   // A listed Damage Resistance with effects of its own, or switched to manual, speaks for itself.
   if (dragonborn && !ownEffects(entries.get('damage resistance'))) out.push(...sourced([dragonborn]));
   const counts = ({ source: { kind } }: SourcedModifier) => !input.mind || kind === 'manual' || (input.mind === 'own' && kind !== 'item');
-  const settled = whileInState([...out.filter(counts), ...petrifiedDefenses(sheet.conditions), ...sourced(applied)], input.noStates ? new Set() : statesOn({ sheet: data, applied, defined: features }));
+  const settled = whileInState(countReactions([...out.filter(counts), ...petrifiedDefenses(sheet.conditions), ...sourced(applied)]), input.noStates ? new Set() : statesOn({ sheet: data, applied, defined: features }));
   return settledHearing(settledPicks(settledAncestry(settledWhens(settled, input.mind ? undefined : data), data), data), data);
 }
 

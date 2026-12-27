@@ -38,8 +38,11 @@
  *   row). A reaction spent now closes only the cards that are not late, a late `use` the other late ones; one marked
  *   used by hand (`economy.set`) closes the cards that are not late.
  * - The moments such a window opens at, one at a time (services/combatEvents.ts): a spell cast and an attack on a creature near
- *   the reactor, before anything is rolled; a hit; damage taken, once the event is applied. A card names only what its reader's
- *   creature sees (whoNotices), and a spell being cast by neither its name nor its level.
+ *   the reactor, before anything is rolled; a hit or a save that lets damage through, of the reactor or of a creature near it,
+ *   before the damage lands; damage taken, by either, once the event is applied. A card names only what its reader's
+ *   creature sees (whoNotices), and a spell being cast by neither its name nor its level. One card per creature holds what it can
+ *   do for itself and for each creature near it (the option's key ends in that creature's token id); it is not offered for one
+ *   its player is not sent.
  * - An event card may also offer the attacker what a feature does on its hit for a cost (services/hitFollowUps.ts, Stunning
  *   Strike). It costs no reaction, so a reaction spent meanwhile leaves it open (`free`).
  * - An opportunity attack's card goes as soon as either creature has 0 hit points or its token is gone from the map
@@ -135,7 +138,7 @@ type OfferHolder = Pick<Token, 'controlledBy' | 'characterId' | 'summon'>;
 interface HeldOffer { offer: ReactionOffer; forGm?: OfferWords; campaignId: string; holder: OfferHolder | null; timer: NodeJS.Timeout | null; close?: EventCardClose; turnId?: string; turnsBegun?: number; free?: true; attack?: true; from?: Stood }
 
 /** The moment an event card answers, read with the request (services/combatEvents.ts), not when the card goes out: the turn, and how many turns of its own the reactor had begun. */
-export interface CardMoment { turnId?: string; turnsBegun: number; /** The card costs no reaction. */ free?: true; /** One of its options is an attack in answer: it stays worth taking whatever another card decided. */ attack?: true }
+export interface CardMoment { turnId?: string; turnsBegun: number; /** The same of every creature in the fight, by token id: a creature that acts for another counts its own. */ begun?: Record<string, number>; /** The card costs no reaction. */ free?: true; /** One of its options is an attack in answer: it stays worth taking whatever another card decided. */ attack?: true }
 
 const offers = new Map<string, HeldOffer>();
 
