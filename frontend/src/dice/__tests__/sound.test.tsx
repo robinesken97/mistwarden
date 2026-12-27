@@ -16,7 +16,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('@/dice/layer', () => ({ createDiceLayer: () => ({ el: document.createElement('div'), play: async () => {}, destroy: () => {} }) }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' } }) }));
+vi.mock('@/contexts/AuthContext', async () => ({ AuthContext: (await import('react')).createContext(undefined), useAuth: () => ({ user: { id: 'me' } }) }));
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: 'PLAYER' }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({

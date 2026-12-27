@@ -3,7 +3,7 @@
  * How this device draws the table: the fog's mist, the dice animation,
  * token names, whether carried lights follow a token while it is dragged,
  * whether spell areas move, how sharp large map pictures load, and the dice sound.
- * Each choice stays on the device that made it (localStorage), so a slow
+ * Each choice but the colour theme (ThemeChoice, the account's) stays on the device that made it (localStorage), so a slow
  * tablet can go flat while the laptop keeps the mist. The desk layout opens
  * it from the header (DisplaySettingsButton), the compact one from More.
  */
@@ -24,6 +24,7 @@ import { hpNumbersShown, setHpNumbersShown, setTokenNameMode, tokenNameMode, TOK
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { GroupHeading, RailCard, Seg } from './map/cardParts';
+import ThemeChoice from './ThemeChoice';
 
 export const DISPLAY_SETTINGS_LABEL = 'Display on this device';
 
@@ -58,7 +59,8 @@ export function DisplaySettings() {
   );
   return (
     <>
-      <GroupHeading>Fog and dice</GroupHeading>
+      <GroupHeading>Theme, fog and dice</GroupHeading>
+      <ThemeChoice />
       <Seg
         label="Fog"
         options={FOG_MIST_MODES.map((mode) => ({ value: mode, label: MIST_LABELS[mode] }))}

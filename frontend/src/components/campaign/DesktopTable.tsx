@@ -854,10 +854,9 @@ export default function DesktopTable({
           : moreView === 'display' || layout === 'phone-landscape' ? 'w-72' : undefined}
       >
         {moreView === 'display' ? (
-          <div data-tour="display-panel" role="group" aria-label={DISPLAY_SETTINGS_LABEL} className="px-3 pb-3">
+          <div data-tour="display-panel" data-keep-open role="group" aria-label={DISPLAY_SETTINGS_LABEL} className="px-3 pb-3">
             <button
               type="button"
-              data-keep-open
               onClick={() => setMoreView('rows')}
               className="-ml-1 mb-1 inline-flex min-h-10 pointer-coarse:min-h-11 items-center gap-1 rounded-lg px-1 text-sm font-semibold text-ink hover:bg-brand/10"
             >
