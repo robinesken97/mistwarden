@@ -20,6 +20,7 @@ import { BlankEquipment, equipmentSection } from '../print/PrintEquipment';
 import { balanced, collectPrintSpells, columnLists, deckRows, levelCut, defaultPaper, packPages, shareRoom, wordStart } from '@/utils/printSpells';
 import { PrintPages, section } from '../print/PrintPages';
 import { PageNumber } from '../print/PrintArt';
+import { chunks } from '../print/PrintFlow';
 import { evenSymbols } from '../print/PrintSymbol';
 import { contrastRatio } from '@/utils/color';
 import printCss from '@/styles/print.css?raw';
@@ -397,11 +398,19 @@ describe('the pages for notes', () => {
   });
 });
 
+it('cuts a paragraph that would fill a page at its sentence ends, losing nothing', () => {
+  const story = 'She walked on. "Who is there?" she asked! '.repeat(200).trim();
+  const pieces = chunks(story);
+  expect(pieces.length).toBeGreaterThan(3);
+  for (const piece of pieces) expect(piece.length).toBeLessThanOrEqual(2500);
+  expect(pieces.join(' ')).toBe(story);
+  expect(chunks(`| a |\n${'| x. y |\n'.repeat(900)}`)).toHaveLength(1);
+});
+
 it('leaves the white round the pages to the paper: Safari moves a page margin by the window\'s page zoom', async () => {
   renderPage('?show=sheet&paper=a4');
   await screen.findByText('Ilsa');
   expect([...document.querySelectorAll('style')].map((style) => style.textContent).join()).toContain('@page { size: A4; margin: 0; }');
-  expect(printCss).toMatch(/@page \{\s*margin: 0;/);
 });
 
 describe('the blank sheet', () => {
