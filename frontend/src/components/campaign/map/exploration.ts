@@ -12,7 +12,7 @@
 // passes a holder), since a canvas of the raster's size is cheap but not free.
 // ============================================
 
-import { holdsMark, markCanvas } from './canvasMark';
+import { holdsMark, MARK_ALPHA, markCanvas } from './canvasMark';
 import type { WallSegment } from '@/types/walls';
 import { emptyParts, type PartRaster } from '@/utils/exploredParts';
 
@@ -277,6 +277,6 @@ function paintCorners(ctx: CanvasRenderingContext2D | null, { cols, rows, kind }
     }
   }
   // The mark holdsMark looks for stays.
-  if (x0 === 0 && y0 === 0) image.data[3] = Math.max(image.data[3], 1);
+  if (x0 === 0 && y0 === 0) image.data[3] = Math.max(image.data[3], MARK_ALPHA);
   ctx.putImageData(image, x0, y0);
 }
