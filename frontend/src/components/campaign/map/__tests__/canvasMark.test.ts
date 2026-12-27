@@ -6,6 +6,8 @@ const alphas = new WeakMap<HTMLCanvasElement, number>();
 /** How a pixel's alpha reads back. */
 let read: (alpha: number) => number;
 let contexts: boolean;
+/** Canvases without pixels behind them: drawing one does nothing and throws nothing. */
+const dead = new WeakSet<HTMLCanvasElement>();
 
 beforeEach(() => {
   read = (alpha) => alpha;
@@ -15,7 +17,8 @@ beforeEach(() => {
     const ctx = {
       fillStyle: '', save: () => undefined, restore: () => undefined, setTransform: () => undefined,
       fillRect: () => { alphas.set(this, Math.round(Number(/([\d.]+)\)$/.exec(ctx.fillStyle)![1]) * 255)); },
-      drawImage: (from: HTMLCanvasElement) => { alphas.set(this, alphas.get(from) ?? 0); },
+      clearRect: () => { alphas.set(this, 0); },
+      drawImage: (from: HTMLCanvasElement) => { if (!dead.has(from)) alphas.set(this, alphas.get(from) ?? 0); },
       getImageData: () => ({ data: [0, 0, 0, read(alphas.get(this) ?? 0)] }),
     };
     return ctx as never;
@@ -34,6 +37,14 @@ describe('the mark on a canvas', () => {
     const canvas = marked();
     expect(holdsMark(canvas)).toBe(true);
     alphas.delete(canvas);
+    expect(holdsMark(canvas)).toBe(false);
+  });
+
+  it('is gone on a canvas that draws nothing, whatever was looked at before', () => {
+    const canvas = marked();
+    expect(holdsMark(canvas)).toBe(true);
+    dead.add(canvas);
+    expect(holdsMark(canvas)).toBe(false);
     expect(holdsMark(canvas)).toBe(false);
   });
 

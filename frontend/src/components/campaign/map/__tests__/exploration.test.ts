@@ -61,6 +61,7 @@ describe('createMemoryPainter', () => {
           save: () => {}, restore: () => {}, setTransform: () => {},
           // The mark and the look at it (canvasMark.ts), both of the first pixel.
           fillRect: () => { canvas.alpha[0] = 1; },
+          clearRect: () => { canvas.alpha = [0]; },
           drawImage: (from: { alpha: number[] }) => { canvas.alpha = [from.alpha[0]]; },
           getImageData: () => ({ data: [0, 0, 0, canvas.alpha[0] ?? 0] }),
           createImageData: (width: number, height: number) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }),
