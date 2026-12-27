@@ -12,7 +12,7 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import type { CampaignMap, Token } from '@/types';
-import { contact } from '@/test/pointer';
+import { contact, mouse } from '@/test/pointer';
 
 const h = vi.hoisted(() => {
   const listeners = new Set<() => void>();
@@ -231,6 +231,48 @@ describe('the phone rail', () => {
     act(() => { useTableChrome.setState({ mapCover: NO_COVER, toolbarFoot: null }); });
   });
 
+  describe('on a map one column just fits', () => {
+    const chip = () => screen.queryByText(/^\(-?\d+, -?\d+\)$/);
+    const box = (width: number, height: number) => ({ x: 0, y: 0, left: 0, top: 0, right: width, bottom: height, width, height, toJSON: () => ({}) }) as DOMRect;
+    /** What a browser does after a layout: tells every observer. */
+    const laidOut = { run: new Set<() => void>() };
+    const relayout = () => act(() => { laidOut.run.forEach((tell) => tell()); });
+
+    beforeEach(() => {
+      laidOut.run.clear();
+      class Observer { private tell: () => void; constructor(tell: () => void) { this.tell = tell; } observe() { laidOut.run.add(this.tell); } unobserve() {} disconnect() { laidOut.run.delete(this.tell); } }
+      vi.stubGlobal('ResizeObserver', Observer);
+      // The map 480 px tall; the dock's padding 8 px, and every card in it 30 more.
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        if (this.closest('[data-map-dock]')) return box(402, 8 + 30 * this.querySelectorAll('.glass-panel').length);
+        return box(402, 480);
+      });
+      return () => { vi.restoreAllMocks(); vi.unstubAllGlobals(); };
+    });
+
+    it('stays in one column while the square under the pointer shows', () => {
+      render(<MapCanvas />);
+      relayout();
+      expect(rail()).toHaveAttribute('data-rail-columns', '1');
+      mouse.move(surface(), { clientX: 125, clientY: 125 });
+      relayout();
+      expect(chip()).not.toBeNull();
+      expect(rail()).toHaveAttribute('data-rail-columns', '1');
+    });
+
+    it('shows no square and stays in one column while a finger pans', () => {
+      render(<MapCanvas />);
+      relayout();
+      const finger = contact('touch', 5);
+      finger.down(surface(), { clientX: 125, clientY: 125 });
+      for (const clientX of [145, 165, 185]) finger.move(surface(), { clientX, clientY: 125 });
+      relayout();
+      expect(rail()).toHaveAttribute('data-rail-columns', '1');
+      expect(chip()).toBeNull();
+      finger.up(surface(), { clientX: 185, clientY: 125 });
+    });
+  });
+
   it('opens the grid popover beside its cell', () => {
     render(<MapCanvas />);
     fireEvent.click(within(rail()).getByRole('button', { name: 'Grid' }));
@@ -275,7 +317,7 @@ describe('the Draw strip', () => {
   it('opens across the map’s foot, last in the dock, and not in the DM’s tool stack', () => {
     render(<MapCanvas />);
     fireEvent.click(within(rail()).getByRole('button', { name: 'Draw' }));
-    expect(dock().firstElementChild!.lastElementChild).toBe(drawingTools());
+    expect(dock().firstElementChild!.lastElementChild!.lastElementChild).toBe(drawingTools());
     expect(screen.queryByRole('region', { name: 'DM tools' })).toBeNull();
   });
 });

@@ -22,6 +22,7 @@ import { makesDeathSave as sheetMakesDeathSave, type DeathSaves } from '../utils
 import { deathSaveRolledNow, dropDeathSaveOwed, getState as getCombatState, oweDeathSave } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, onCharacterUpdated, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
+import { playsSheet } from '../utils/standIns';
 
 export interface DeathSavePrompt {
   characterId: string;
@@ -37,7 +38,7 @@ export function makesDeathSave(sheet: unknown): boolean {
 }
 
 /** The prompt for the combatant whose turn it is now, and who gets it; null when there is none to send. */
-async function promptForTurn(campaignId: string): Promise<{ prompt: DeathSavePrompt; ownerId: string } | null> {
+async function promptForTurn(campaignId: string): Promise<{ prompt: DeathSavePrompt; sheet: { id: string; userId: string } } | null> {
   const state = getCombatState(campaignId);
   if (!state.active || !state.currentTokenId) return null;
   const entry = state.combatants.find((c) => c.tokenId === state.currentTokenId);
@@ -65,7 +66,7 @@ async function promptForTurn(campaignId: string): Promise<{ prompt: DeathSavePro
     const spiritVisible = await getSpiritVisibility(campaignId, character.userId);
     if (filterTokensByRole(NO_COVER, [token], owner.role, spiritVisible, character.userId).length === 0) return null;
   }
-  return { prompt: { characterId: character.id, tokenId: token.id, round: state.round }, ownerId: character.userId };
+  return { prompt: { characterId: character.id, tokenId: token.id, round: state.round }, sheet: { id: character.id, userId: character.userId } };
 }
 
 /**
@@ -87,7 +88,7 @@ export async function promptDeathSave(io: Server, campaignId: string, passed = f
     if (passed) oweDeathSave(campaignId, found.prompt.characterId);
     for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
       const { role, userId } = s as unknown as AuthenticatedFields;
-      if (role === 'GM' || userId === found.ownerId) s.emit('deathSave.prompt', found.prompt);
+      if (role === 'GM' || playsSheet(userId, found.sheet)) s.emit('deathSave.prompt', found.prompt);
     }
   });
 }

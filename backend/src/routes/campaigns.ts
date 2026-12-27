@@ -10,8 +10,8 @@ import { canDeleteCampaign, canTransferGM, canReadMap } from '../services/permis
 import { getSpiritVisibility, MAP_SELECT_SENT_TO_EVERYONE } from '../utils/spirit-layer';
 import { captureGameState, getNextSessionNumber, withSessionsHeld, openSession } from '../services/sessionState';
 import { announceSessionEnded, closeSession } from '../services/sessionEnd';
+import { closeUnanswered } from '../services/unansweredCards';
 import { resendInitiative } from '../websocket/handlers/initiative';
-import { resendEffects } from '../services/effects';
 import { bestEffort, sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated } from '../websocket/utils';
 import { characterForReader } from '../utils/gmNotes';
 import { takeMemberOut, tellTableMemberLeft, type LeftBehind, type TakeOutRefusal } from '../services/campaignMembers';
@@ -52,6 +52,7 @@ import { CampaignRole, type GameSystem, type Prisma } from '@prisma/client';
 import { normaliseRole } from '../legacy/gameSystemAliases';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { errorMessage } from '../utils/errors';
+import { inBackground } from '../utils/backgroundWork';
 import { inSerializableTransaction } from '../utils/serializable';
 import { byShownAt, seenSince } from '../utils/shownAt';
 import { takeOffDocumentLists } from '../utils/documentViewers';
@@ -63,6 +64,7 @@ import { classIcon } from '../utils/tokenIcons';
 import { classesOf } from '../utils/sheetClasses';
 import { messagesVisibleTo, rollsVisibleTo } from '../utils/logVisibility';
 import logger from '../utils/logger';
+import { extractAssetId, normalizeAssetUrl } from '../utils/asset-urls';
 import { encodeMessageCursor, decodeMessageCursor } from '../utils/messageCursor';
 import { MULTIPART_FIELD_LIMITS, MULTIPART_NAME_CHARSET } from '../utils/multipartLimits';
 import { invitationEmailLimiter } from '../middleware/invitationEmailLimiter';
@@ -84,7 +86,8 @@ import {
 import { randomUUID } from 'crypto';
 import path from 'path';
 import fsp from 'fs/promises';
-import { resendDrawings } from '../services/mapDrawings';
+import { nameStandIn, resendTable, standInView, syncStandIns, takeBackCharacter } from '../services/standIn';
+import { standInOf } from '../utils/standIns';
 import { resendAreas } from '../services/mapAreas';
 import { openPracticeCampaign, resetPracticeCampaign, seedPracticeTable, PRACTICE_WEATHER } from '../services/practiceCampaign';
 import { practiceCampaignLimiter } from '../middleware/practiceCampaignLimiter';
@@ -193,6 +196,28 @@ router.get('/left/:campaignId/notes', authenticated, leftNotesDownloadLimiter, g
 router.get('/left/:campaignId/notes/:noteId', authenticated, getLeftCampaignNote);
 
 /**
+ * The picture of each campaign's current scene (Mistwarden), by the scene's
+ * id: its thumbnail where it has one, else the picture. A thumbnail is read
+ * by the same rule as its picture (serveThumbnail).
+ */
+async function scenePictures(mapIds: (string | null)[]): Promise<Map<string, string>> {
+  const ids = mapIds.filter((id): id is string => id !== null);
+  if (ids.length === 0) return new Map();
+  const maps = await prisma.map.findMany({ where: { id: { in: ids } }, select: { id: true, imageUrl: true } });
+  const pictured = await prisma.asset.findMany({
+    where: { id: { in: maps.flatMap((m) => extractAssetId(m.imageUrl) ?? []) }, type: 'MAP', thumbnailPath: { not: null } },
+    select: { id: true },
+  });
+  const thumbed = new Set(pictured.map((a) => a.id));
+  return new Map(maps.flatMap((m) => {
+    const assetId = extractAssetId(m.imageUrl);
+    const version = m.imageUrl?.match(/\?.*$/)?.[0] ?? '';
+    const address = assetId && thumbed.has(assetId) ? `/api/assets/maps/${assetId}/thumbnail${version}` : normalizeAssetUrl(m.imageUrl, 'maps');
+    return address ? [[m.id, address] as const] : [];
+  }));
+}
+
+/**
  * GET /api/campaigns
  * Get all campaigns the user is a member of
  * Requires: Authentication
@@ -231,9 +256,12 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
 
     // Another member's NPC sheet ids go to the GM alone (services/sheetHp.ts): per campaign, the ids this member reads.
     const readable = new Map(await Promise.all(memberships.map(async (m) => [m.campaignId, await readableSheetIds(m.campaignId, { userId, role: m.role })] as const)));
+    // The GM's alone, for the dashboard's tile: a player must not see a map without its fog.
+    const scenes = await scenePictures(memberships.filter((m) => m.role === 'GM').map((m) => m.campaign.currentMapId));
     const campaigns = memberships.map((m) => ({
       ...m.campaign,
       memberships: m.campaign.memberships.map((other) => membershipForReader(other, { userId, role: m.role }, readable.get(m.campaignId))),
+      ...(m.role === 'GM' && m.campaign.currentMapId && { currentMapImageUrl: scenes.get(m.campaign.currentMapId) }),
       userRole: m.role,
       characterIds: m.characterIds,
     }));
@@ -372,6 +400,7 @@ router.post('/:campaignId/practice/reset', campaignGM, practiceCampaignLimiter, 
     // set again. Best effort; the reset is saved.
     clearCombatState(campaignId);
     currentMapChanged(campaignId);
+    await syncStandIns(campaignId);
     try {
       const map = await prisma.map.findUnique({ where: { id: outcome.mapId } });
       if (map) await broadcastMapData(getSocketInstance(), campaignId, map);
@@ -489,7 +518,7 @@ router.get('/:campaignId', campaignMember, async (req: AuthenticatedRequest, res
     const readable = (await sheetReadRule(campaignId, owned, [reader])).whole;
     // Whether each is an NPC's, as the server judges it (services/sides.ts), goes to the GM alone.
     const played = role === 'GM' ? await characterSheets(campaignId, owned) : null;
-    const characters = owned.filter((c) => readable(reader, c)).map(({ npc: _npc, ...c }) => ({ ...c, ...(played && { npc: !played.has(c.id) }) }));
+    const characters = owned.filter((c) => readable(reader, c)).map(({ npc: _npc, ...c }) => ({ ...c, standIn: standInView(standInOf(c.id)), ...(played && { npc: !played.has(c.id) }) }));
     const readableIds = new Set(characters.map((c) => c.id));
 
     return res.status(200).json({
@@ -746,6 +775,43 @@ router.put('/:campaignId/characters/:characterId/level-up-approval', campaignGM,
       error: 'Internal Server Error',
       message: 'Failed to update level-up approval.',
     });
+  }
+});
+
+const StandInSchema = z.object({
+  userId: z.string({ error: 'userId must name a player of this campaign' }).min(1),
+  until: z.enum(['session', 'manual'], { error: "until must be 'session' or 'manual'" }),
+});
+
+/**
+ * PUT and DELETE /api/campaigns/:campaignId/characters/:characterId/stand-in
+ * Name the player who plays a character while its owner is away, for the open session or until taken back (services/standIn.ts).
+ * Requires: Campaign GM role
+ */
+router.put('/:campaignId/characters/:characterId/stand-in', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { campaignId, characterId } = req.params;
+    const parsed = StandInSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Validation Error', message: parsed.error.issues[0]?.message ?? 'Invalid stand-in' });
+    }
+    const named = await nameStandIn(campaignId, characterId, parsed.data.userId, parsed.data.until);
+    if (!named.ok) return res.status(named.status).json({ error: named.status === 404 ? 'Not Found' : 'Bad Request', message: named.error });
+    return res.status(200).json({ standIn: standInView(standInOf(characterId)) });
+  } catch (error) {
+    logger.error('Error naming a stand-in', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to name the stand-in.' });
+  }
+});
+
+router.delete('/:campaignId/characters/:characterId/stand-in', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { campaignId, characterId } = req.params;
+    await takeBackCharacter(campaignId, characterId);
+    return res.status(200).json({ standIn: null });
+  } catch (error) {
+    logger.error('Error taking a character back', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to take the character back.' });
   }
 });
 
@@ -1313,6 +1379,7 @@ router.delete('/:campaignId', authenticated, async (req: AuthenticatedRequest, r
     } catch (err) {
       logger.warn('Campaign deleted but its live sockets could not be cleared', { campaignId, err });
     }
+    await syncStandIns(campaignId);
     clearCombatState(campaignId);
     clearStealth(campaignId);
     clearRollRequests(campaignId);
@@ -1753,17 +1820,8 @@ router.post('/:campaignId/leave', campaignMember, async (req: AuthenticatedReque
 async function followNewRoles(campaignId: string, userIds: string[]): Promise<void> {
   await bestEffort('zones after a new role', () => zonesAfterMembers(getSocketInstance(), campaignId));
   for (const userId of userIds) announceRosterChange(userId, [campaignId], 'member.role');
-  await resendInitiative(campaignId);
-  // Whom a token names an NPC sheet to goes by the roles and the seat (services/sheetHp.ts sheetIdsSentTo).
-  await resendEffects(campaignId);
-  const shown = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
-  const map = shown?.currentMapId ? await prisma.map.findUnique({ where: { id: shown.currentMapId } }) : null;
-  if (!map) return;
-  await broadcastMapData(getSocketInstance(), campaignId, map);
-  // A drawing for the GM alone goes with the seat: the new GM's page is sent
-  // it, and the old GM's page is sent the list without it.
-  await resendDrawings(campaignId, map.id);
-  await resendAreas(campaignId, map.id);
+  await syncStandIns(campaignId);
+  await resendTable(campaignId);
 }
 
 /**
@@ -2788,6 +2846,7 @@ router.post('/:campaignId/sessions', campaignGM, async (req: AuthenticatedReques
       { sessionId: session.id, sessionNumber, action: 'session.started' }
     );
 
+    await syncStandIns(campaignId);
     // Broadcast session.started so all connected clients update campaign status
     broadcastToCampaign(campaignId, 'session.started', {
       sessionId: session.id,
@@ -2908,6 +2967,7 @@ router.put('/:campaignId/sessions/:sessionId/end', campaignGM, async (req: Authe
       `Session ${session.sessionNumber} has ended.${saveState ? ' Game state saved!' : ''}`,
       saveState,
     );
+    inBackground('unanswered cards closed', () => closeUnanswered(new Date(), campaignId));
 
     return res.status(200).json({
       message: 'Session ended successfully',
@@ -2958,6 +3018,8 @@ router.post('/:campaignId/sessions/:sessionId/reopen', campaignGM, async (req: A
       { sessionId: id, sessionNumber, action: 'session.reopened' }
     );
 
+    // Whoever stood in for this session does again.
+    await syncStandIns(campaignId);
     // The same event as a resume: the session is running again.
     broadcastToCampaign(campaignId, 'session.resumed', {
       sessionId: id,

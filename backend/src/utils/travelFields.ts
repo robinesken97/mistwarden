@@ -8,6 +8,7 @@
 
 import type { Prisma } from '@prisma/client';
 import { exhaustionLevel } from './rules/fifthEdition';
+import { playsSheet } from './standIns';
 
 const TRAVEL_FIELDS = ['daysWithoutFood', 'needsExhaustion', 'lastTravelDay', 'longRest', 'downtime'] as const;
 
@@ -30,7 +31,7 @@ export function sheetKeepingTravelFields(incoming: unknown, stored: unknown): un
 /** The character without these fields, for a reader who is neither its owner nor the DM. */
 export function sheetHidingTravel<C extends { data: Prisma.JsonValue }>(character: C, readerId: string): C {
   const { data } = character;
-  if ((character as { userId?: unknown }).userId === readerId || !isPlainObject(data) || !TRAVEL_FIELDS.some((field) => field in data)) return character;
+  if (playsSheet(readerId, character as unknown as { id: string; userId: string }) || !isPlainObject(data) || !TRAVEL_FIELDS.some((field) => field in data)) return character;
   return { ...character, data: Object.fromEntries(Object.entries(data).filter(([key]) => !(TRAVEL_FIELDS as readonly string[]).includes(key))) as Prisma.JsonObject };
 }
 
@@ -45,6 +46,6 @@ export const HELD_SPELL = 'A held spell';
 export function sheetHidingHeldSpell<C extends { data: Prisma.JsonValue }>(character: C, readerId: string): C {
   const { data } = character;
   const held = isPlainObject(data) ? data.concentration : null;
-  if ((character as { userId?: unknown }).userId === readerId || !isPlainObject(held) || held.holding === undefined) return character;
+  if (playsSheet(readerId, character as unknown as { id: string; userId: string }) || !isPlainObject(held) || held.holding === undefined) return character;
   return { ...character, data: { ...(data as Prisma.JsonObject), concentration: { spell: HELD_SPELL } } };
 }

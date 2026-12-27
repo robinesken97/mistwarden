@@ -18,7 +18,9 @@ import { inBackgroundAfter, type WaitingWork } from '../utils/backgroundWork';
 import logger from '../utils/logger';
 import type { MoveMode } from '../utils/movementCost';
 import type { BonusEvent, BonusUnlock, WeaponMatch } from '../utils/rules/effects/bonusAttacks';
+import type { DamageType } from '../utils/rules/effects/model';
 import { openBonuses } from '../services/turnCosts';
+import { playsToken } from '../utils/standIns';
 
 export interface CombatantEntry {
   tokenId: string;
@@ -66,8 +68,10 @@ export interface TurnEconomy {
   budgetFt?: number | null;
   /** Set beside `budgetFt`, for the same readers: the walking speed before Dash, half of which standing up costs; null for an unknown one. */
   walkFt?: number | null;
-  /** Set beside `budgetFt`, for the same readers: nonmagical difficult terrain costs it no extra movement (Land's Stride). */
-  strides?: true;
+  /** Set beside `budgetFt`, for the same readers: nonmagical difficult terrain costs it no extra movement (Land's Stride); `all`: no difficult terrain does, this turn. */
+  strides?: true | 'all';
+  /** Sent as `budgetFt` is: standing up costs it 5 feet. */
+  rises?: true;
   /** Dash taken: the movement budget is doubled for the rest of the turn. */
   dashed?: boolean;
   /** How many Dashes this turn (a second with Cunning Action or Action Surge); one where absent and `dashed`. */
@@ -139,8 +143,8 @@ export interface TurnEvent {
 /** `at`: where it ended. `acts`: how many attacks and casts were counted before it, so one made since ends it. */
 export interface StraightWalk { step: { x: number; y: number }; feet: number; at: { x: number; y: number }; acts: number }
 
-/** A bonus action attack, shove or grapple that is open: the feature it comes from, the weapon it is made with and its damage dice where the feature names them, what the straight walk adds now (`damage`, `push` in feet). `hidden`, to the DM alone: the player is not told. */
-export interface OpenBonus { feature: string; do: BonusUnlock['do']; with?: WeaponMatch[]; dice?: { count: number; sides: number }; damage?: number; push?: 10; hidden?: true }
+/** A bonus action attack, shove or grapple that is open: the feature it comes from, the weapon it is made with, its damage dice and their type where the feature names them, what the straight walk adds now (`damage`, `push` in feet). `hidden`, to the DM alone: the player is not told. */
+export interface OpenBonus { feature: string; do: BonusUnlock['do']; with?: WeaponMatch[]; dice?: { count: number; sides: number }; type?: DamageType; damage?: number; push?: 10; hidden?: true }
 
 /** One attack or cast counted on the turn. */
 export interface CountedAct {
@@ -838,7 +842,7 @@ export function projectCombatState(
   /** The player the copy is for: a readied trigger and the movement budget go to the GM and the token's controller alone. */
   viewerId?: string,
   /** Each combatant's movement budget (services/movement.ts budgetsOf). */
-  budgets?: ReadonlyMap<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt' | 'strides'>>,
+  budgets?: ReadonlyMap<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt' | 'strides' | 'rises'>>,
   /** deathSavesOwedNow, those of them this recipient is told (the GM all, a player their own characters'). */
   deathSavesOwed: readonly string[] = []
 ): CombatState {
@@ -858,7 +862,7 @@ export function projectCombatState(
       type: token.type ?? 'npc',
       disposition: token.disposition ?? null,
       characterId: token.characterId ?? null,
-      economy: isGM || (!!viewerId && token.controlledBy === viewerId)
+      economy: isGM || playsToken(viewerId, token)
         ? { ...told(), ...budgets?.get(entry.tokenId) }
         : withoutTrigger(economyOf(entry)),
       // As the token is sent to this recipient, so a masked one never carries it.

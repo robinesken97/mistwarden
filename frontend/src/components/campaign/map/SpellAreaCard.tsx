@@ -56,6 +56,7 @@ import { CardButton, Seg, GHOST_IN_ROW } from './cardParts';
 import { NO_TRAP_RULES, trapRuleFields, trapRulesProblem, type TrapRules } from './trapRules';
 import TriggerFields from './TriggerFields';
 import { nameOption } from '@/components/ui/nameSymbol';
+import { playsToken } from '@/utils/standIns';
 
 const GRID_OR_OFF = [{ value: true, label: 'Grid' }, { value: false, label: 'Off' }];
 /** The four shapes the card offers; a cylinder (a spell's) is drawn as a circle and shows as Circle. */
@@ -120,7 +121,9 @@ export function useAreaChoices() {
   const [concentrationOf, setConcentrationOf] = useState<string | null>(null);
   // Filled in by a cast (the sheet's Place area), not picked here: it holds for that one area only.
   const [casterFilled, setCasterFilled] = useState(false);
-  const dropFilledCaster = () => { if (casterFilled) { setConcentrationOf(null); setCasterFilled(false); } };
+  // The sheet the area was cast from, for that one area too.
+  const [castBy, setCastBy] = useState<string | null>(null);
+  const dropFilledCaster = () => { setCastBy(null); if (casterFilled) { setConcentrationOf(null); setCasterFilled(false); } };
   // Faerie Fire's outline (utils/spellAreaPresets.ts): a light on each token in the area, which the DM's placement adds (map/spellLights.ts).
   const [tokenLight, setTokenLight] = useState<TokenLight | null>(null);
   // The inventory item the area was placed from (terrain mock 15), until the shape changes or a spell is picked.
@@ -155,6 +158,7 @@ export function useAreaChoices() {
     else if (aoe.casterId) setConcentrationOf(aoe.casterId);
     else dropFilledCaster();
     setCasterFilled(!!(aoe.concentration && aoe.casterId));
+    setCastBy(aoe.sheetId ?? null);
     setDamageWhen(aoe.zone?.damageWhen ?? 'enter');
     setFromItem(aoe.fromItem ?? null);
     // A wall spell's wall: the DM's switches start as the spell's wall blocks (zone() sends them for the DM's line only).
@@ -204,6 +208,7 @@ export function useAreaChoices() {
       movementCost: difficult ? movementCost : null,
       damageWhen: deals ? damageWhen : 'enter',
       concentrationOf,
+      ...(castBy && { casterCharacterId: castBy }),
       ...(isGM && shape === 'line' && { blocksSight, blocksMovement }),
     };
   };
@@ -315,7 +320,7 @@ export default function SpellAreaCard({
   const sizeLabel = config.shape === 'sphere' || config.shape === 'cylinder' ? 'Radius' : config.shape === 'cube' ? 'Side' : 'Length';
   const aims = config.shape === 'cone' || config.shape === 'line';
   // A player may have an area follow only a token they control (the server's rule); an object is never followed.
-  const followable = tokens.filter((t) => t.type !== 'object' && (isGM || t.controlledBy === userId));
+  const followable = tokens.filter((t) => t.type !== 'object' && (isGM || playsToken(userId, t)));
   const followed = followable.find((t) => t.id === choices.followTokenId);
   // Whose concentration may hold it: a character's token, a player's own only, or for the DM a creature with a stat block (the server's rule, services/areaConcentration.ts).
   const holderId = (t: Token) => t.characterId ?? t.id;

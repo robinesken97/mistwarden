@@ -13,7 +13,7 @@ import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, FIFTH_EDITION_SKILLS } from 
 type Change = FeatureSync['changes'][number];
 
 const PART: Record<Change['key'], string> = {
-  uses: 'Uses', pool: 'Points', grant: 'Die to give', reroll: 'Reroll', rider: 'Extra damage', die: 'Its die', cost: 'Cost', effects: 'Effects', listSpells: 'Spells', origin: 'Where it comes from',
+  uses: 'Uses', pool: 'Points', grant: 'Die to give', reroll: 'Reroll', rider: 'Extra damage', die: 'Its die', cost: 'Cost', effects: 'Effects', listSpells: 'Spells', note: 'What is done by hand', origin: 'Where it comes from',
 };
 const REASON: Record<FeatureSync['unmapped'][number]['reason'], string> = {
   none: 'Not in the library', ambiguous: 'Several in the library', repeated: 'Twice on the sheet',

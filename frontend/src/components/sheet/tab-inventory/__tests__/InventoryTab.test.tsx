@@ -52,7 +52,7 @@ describe('Inventory tab', () => {
   beforeEach(() => localStorage.clear());
 
   // Also for a reader who cannot change the sheet: it shows an area and spends nothing.
-  it('places an item\'s area from its "..."', async () => {
+  it('places an item\'s area from a button where the sheet\'s rows are not changed', async () => {
     const listed = vi.spyOn(api, 'listCampaignSpells').mockResolvedValue([]);
     const placed = vi.fn();
     window.addEventListener(PLACE_SPELL_AREA_EVENT, placed);
@@ -65,13 +65,10 @@ describe('Inventory tab', () => {
     );
     fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
     open('Rope, hempen');
-    expect(screen.queryByRole('button', { name: /^More for/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Place area|^More for/ })).toBeNull();
     open('Ball bearings (bag of 1000)');
-    fireEvent.click(await screen.findByRole('button', { name: 'More for Ball bearings (bag of 1000)' }));
-    expect(screen.getAllByRole('menuitem')).toHaveLength(1);
-    // The hint ends with its own period: none is added.
-    expect(screen.getByRole('menuitem', { name: /^Place area/ }).textContent).toMatch(/filled in\.$/);
-    fireEvent.click(screen.getByRole('menuitem', { name: /^Place area/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Place area/ }));
+    expect(screen.queryByRole('button', { name: /^More for/ })).toBeNull();
     window.removeEventListener(PLACE_SPELL_AREA_EVENT, placed);
     expect((placed.mock.calls[0][0] as CustomEvent<SpellAoE>).detail).toMatchObject({ label: 'Ball bearings' });
     listed.mockRestore();

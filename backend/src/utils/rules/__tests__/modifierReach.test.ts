@@ -188,6 +188,8 @@ describe('for one damage type', () => {
     const rules = rerollsFor([{ name: 'Test Ember', reroll: { type: 'reroll', on: ['damage'], atMost: 1, damageType: 'fire' } }], 'damage');
     expect([rerollReason(rules, 6, 1, 'fire'), rerollReason(rules, 6, 2, 'fire'), rerollReason(rules, 6, 1, 'cold'), rerollReason(rules, 6, 1)]).toEqual(['Test Ember', null, null, null]);
     expect(rerollReason(rerollsFor([{ name: 'Any', reroll: { type: 'reroll', on: ['damage'], atMost: 1 } }], 'damage'), 6, 1)).toBe('Any');
+    const spells = [{ name: 'Test Ember', reroll: readRerollRule({ type: 'reroll', on: ['damage'], atMost: 1, damageType: 'fire', spellOnly: true }) }];
+    expect([rerollsFor(spells, 'damage').length, rerollsFor(spells, 'damage', true).length, rerollsFor(spells, 'damage', false, true).length]).toEqual([0, 0, 1]);
     expect(typesOfDice([{ expression: '1d8+1d4+3', type: 'slashing' }, { expression: '2d6', type: 'fire' }], '1d8+1d4+3+2d6')).toEqual(['slashing', 'slashing', 'fire']);
     expect(typesOfDice([{ expression: '1d8', type: 'fire' }], '2d6')).toEqual([]);
   });

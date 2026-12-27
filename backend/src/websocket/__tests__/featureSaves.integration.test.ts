@@ -16,6 +16,7 @@ import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
 import { onTurnChange } from '../../services/effectClock';
 import * as effectClock from '../../services/effectClock';
 import { clearTurnings } from '../../services/turnUndead';
+import { closeUnanswered } from '../../services/unansweredCards';
 import { clearState, getState, setState } from '../initiativeState';
 import { getSocketInstance } from '../utils';
 
@@ -343,6 +344,15 @@ describe('Intimidating Presence', () => {
     expect(JSON.stringify([heard.player, heard.other])).not.toContain('Safe from');
   });
 
+  it('that succeeded is safe no more once its event closed with nobody answering it', async () => {
+    await place(tok('wolf', 6, 5, saves(PASSES)));
+    const answer = await frighten();
+    expect((await eventOf(answer)).targets[0]).toMatchObject({ outcome: 'success', consequences: [{ status: 'proposed' }] });
+    expect((await frighten()).error).toMatch(/succeeded against/);
+    await closeUnanswered(new Date(Date.now() + 25 * 3_600_000), campaignId);
+    expect(await frighten()).toMatchObject({ ok: true });
+  });
+
   it.each(['suggest', 'auto'])('that succeeded is refused by the name it had, and a player is not told whose another token is (effects %s)', async (effects) => {
     await automation({ effects });
     const bound = (id: string, x: number, more: Extra = {}) => tok(id, x, 5, { characterId: friendId, hp: null, statBlock: null, nameHidden: true, ...more });
@@ -439,6 +449,26 @@ describe('a feature of another make', () => {
     const [passed, ...left] = shown('player', answer).at(-1)!.targets.map(({ creature: _creature, ...t }) => t);
     expect(left).toEqual([passed, passed]);
     expect(JSON.stringify([heard.player, heard.other])).not.toContain('leftOut');
+  });
+
+  it('with a save that only moves the creature, lets the user\'s player move the one that failed, either way and once', async () => {
+    await setSheet(homebrew({ area: { shape: 'one', feet: 30 }, ability: 'dex', dc: 13, move: 5, action: 'bonus', atWill: true }));
+    await place(tok('wolf', 8), tok('bear', 8, 7, saves(PASSES)));
+    fight('vex', 'wolf', 'bear');
+    const at = (target: string) => shout({ place: undefined, targetTokenIds: [target] });
+    const answer = await at('wolf');
+    const { id: eventId } = await eventOf(answer);
+    await barrier();
+    expect(shown('player', answer).at(-1)!.feature).toEqual({ name: 'Test Shout', move: 5 });
+    const move = (extra: Extra = {}, who: Who = 'player') => ask('token.push', { mapId, tokenId: 'wolf', fromTokenId: 'vex', feet: 5, direction: 'toward', source: 'Test Shout', eventId, ...extra }, who);
+    expect((await move({}, 'other')).ok).toBe(false);
+    expect((await move({ feet: 10 })).ok).toBe(false);
+    expect((await move({ direction: 'away', preview: true })).ok).toBe(true);
+    expect(await move()).toMatchObject({ ok: true, moved: true, result: { movedFt: 5 } });
+    expect((await move()).ok).toBe(false);
+    fight('vex', 'bear');
+    const kept = await eventOf(await at('bear'));
+    expect((await move({ tokenId: 'bear', eventId: kept.id })).ok).toBe(false);
   });
 
   it('a sphere about its user takes no place and leaves the user out; a repeat save ends the condition', async () => {

@@ -16,7 +16,7 @@
  *   pace (holding Enter on a focused button repeats at about 30 a second,
  *   under the ceiling too);
  * - chat is one message per send, two a second at most;
- * - each open tab reports explored cells at most every 300 ms, and a player
+ * - each open tab reports explored ground at most every 300 ms, and a player
  *   may have the map open on two devices;
  * - the GM's controls are a click apiece: ten map updates in a second while
  *   clicking through token edits;
@@ -54,6 +54,8 @@ import { toJson, readTokens } from '../../utils/prisma-json';
 import { backgroundWork } from '../../utils/backgroundWork';
 import { SOCKET_CEILINGS, MAX_SOCKETS_PER_USER, SOCKET_EVENTS_PER_SECOND, type CeilingEvent } from '../shared';
 import { REVEALS_PER_SECOND } from '../handlers/exploration';
+import { partsHeld, sees } from '../../__tests__/helpers/exploredParts';
+import { readMemory } from '../../utils/exploredMemory';
 
 jest.setTimeout(90000);
 
@@ -300,7 +302,7 @@ describe('a fast combat', () => {
       for (const device of [laptop, tablet]) {
         play.push(repeat(10, 300, () => {
           cellCounter += 1;
-          send(player.id, device, 'exploration:reveal', { mapId, cells: [cellCounter] });
+          send(player.id, device, 'exploration:reveal', { mapId, ...sees({ width: 20, height: 20 }, [cellCounter]) });
         }));
       }
     }
@@ -344,7 +346,7 @@ describe('a fast combat', () => {
       return players.every((p) => { const at = now.find((t) => t.id === p.tokenId)?.position; return at?.x === 14 && at.y === 6; });
     };
     for (const until = Date.now() + 15_000; !(await allDropped()) && Date.now() < until;) await sleep(100);
-    // Explored cells are written a second after the last report.
+    // Explored ground is written a second after the last report.
     await sleep(2000);
 
     // Nothing refused, nothing failed.
@@ -367,8 +369,7 @@ describe('a fast combat', () => {
     for (const player of players) expect(stored.find((t) => t.id === player.tokenId)?.position).toEqual({ x: 14, y: 6 });
     for (const player of players) {
       const row = await prisma.mapExploration.findUniqueOrThrow({ where: { mapId_userId: { mapId, userId: player.id } } });
-      const remembered = ((row.explored as { revealed: boolean[] }).revealed).filter(Boolean).length;
-      expect(remembered).toBe(20);
+      expect(partsHeld(readMemory({ width: 20, height: 20, gridSize: 50, gridOffsetX: 0, gridOffsetY: 0 }, row.explored))).toHaveLength(20);
     }
 
     // Five times under every ceiling.

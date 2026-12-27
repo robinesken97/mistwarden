@@ -6,6 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { allEvents, eventsAwaitingApply, eventsOfRound, openReactionCards, pendingSaves, useCombatEvents } from '@/stores/combatEventsStore';
 import { useGameStore } from '@/stores/gameStore';
@@ -37,6 +38,7 @@ const client = {
     onCombatArea: 'combat.area', onCheckPrompt: 'check.prompt', onCheckAnswered: 'check.answered', onCheckOver: 'check.over', onCheckState: 'check.state', onEventPrompt: 'event.prompt', onEventPromptClosed: 'event.prompt.close',
     onStealthEnded: 'stealth.ended', onLairTurn: 'initiative.lair', onLegendaryActions: 'initiative.legendary', onCreatureState: 'token.creature.state', onTurnUndeadCard: 'undead.turn.card', onTurnUndeadClosed: 'undead.turn.closed', onUndeadTurned: 'undead.turned',
   }).map(([method, event]) => [method, (cb: (data: never) => void) => handlers.set(event, cb)])),
+  on: vi.fn((event: string, cb: (data: never) => void) => handlers.set(event, cb)),
   off: vi.fn((event: string) => handlers.delete(event)),
   emitReactionsRequestState: vi.fn(() => {
     server.requests += 1;
@@ -73,6 +75,8 @@ const client = {
 let joinedEpoch = 1;
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: client, joinedEpoch }) }));
 
+import { AuthContext } from '@/contexts/AuthContext';
+import { useStandIns } from '@/utils/standIns';
 import { AREA_MOMENT_MS, useCombatEventsSync } from '../useCombatEventsSync';
 
 const store = () => useCombatEvents.getState();
@@ -290,5 +294,29 @@ describe('a reaction card', () => {
     // TableTurnPrompts mounts again and asks: the server holds no card, none comes back.
     client.emitReactionsRequestState();
     expect(openReactionCards(store())).toEqual([]);
+  });
+});
+
+describe('a stand-in for a player who is away', () => {
+  const as = (id: string) => ({ children }: { children: ReactNode }) => <AuthContext.Provider value={{ user: { id } } as never}>{children}</AuthContext.Provider>;
+  const prompt: CombatSavePrompt = { eventId: 'e1', tokenId: 'pc', mapId: 'map-1', name: 'Aldra', ability: 'dex', dc: 15, by: 'Orc', spell: 'Fireball' };
+  const said = (standIn: unknown) => push('roster.updated', { action: 'character.standIn', campaignId: 'c1', characterId: 'aldra', userId: 'mara', standIn });
+  beforeEach(() => useStandIns.setState({ held: {}, changes: 0 }));
+
+  it('keeps no open card of the character when it ends', () => {
+    renderHook(() => useCombatEventsSync('c1'), { wrapper: as('tomas') });
+    said({ userId: 'tomas', until: 'session' });
+    push('combat.save.prompt', prompt);
+    expect(pendingSaves(store())).toHaveLength(1);
+    said(null);
+    expect(pendingSaves(store())).toEqual([]);
+    expect(useStandIns.getState().held).toEqual({});
+  });
+
+  it('leaves the cards of everyone else alone', () => {
+    renderHook(() => useCombatEventsSync('c1'), { wrapper: as('ben') });
+    push('combat.save.prompt', prompt);
+    said({ userId: 'tomas', until: 'session' });
+    expect(pendingSaves(store())).toHaveLength(1);
   });
 });

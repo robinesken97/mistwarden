@@ -2,8 +2,7 @@
  * Explored-memory reports are written at most once a second per map and
  * player, and not at all when they add nothing.
  *
- * Each report read and rewrote the player's whole memory of the map, a
- * boolean per grid cell, even when every cell in it was already remembered,
+ * Each report read and rewrote the player's whole memory of the map, even when every cell in it was already remembered,
  * and sent the whole memory back. Ten a second of those on a large map is a
  * steady stream of large writes. The ceiling was ten reports a second per
  * player, which two open tabs of one player, each reporting every 300 ms,
@@ -16,6 +15,8 @@
 import { randomUUID } from 'crypto';
 import { prisma } from '../../config/database';
 import { createWsTestServer, expectNoEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { partsHeld, partsIn, sees, type SeenState } from '../../__tests__/helpers/exploredParts';
+import { readMemory } from '../../utils/exploredMemory';
 import { backgroundWork } from '../../utils/backgroundWork';
 
 jest.setTimeout(30000);
@@ -30,15 +31,15 @@ let mapId: string;
 let gmCookie: string;
 let playerCookie: string;
 
-type StateEvent = { mapId: string; userId: string; cells: number[] };
+type StateEvent = SeenState;
+const MAP = { width: 30, height: 30 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The cells the player's stored memory of the map holds. */
+/** The parts the player's stored memory of the map holds. */
 async function remembered(): Promise<number[]> {
   const row = await prisma.mapExploration.findUnique({ where: { mapId_userId: { mapId, userId: playerId } } });
-  const revealed = (row?.explored as { revealed?: boolean[] } | null)?.revealed ?? [];
-  return revealed.flatMap((on, i) => (on ? [i] : []));
+  return partsHeld(readMemory({ ...MAP, gridSize: 50, gridOffsetX: 0, gridOffsetY: 0 }, row?.explored ?? null));
 }
 
 beforeAll(async () => {
@@ -89,29 +90,29 @@ afterEach(() => {
 });
 
 describe('exploration:reveal', () => {
-  it('writes a burst of reports once, the next a second later, and loses none of their cells', async () => {
+  it('writes a burst of reports once, the next a second later, and loses none of their parts', async () => {
     const player = await server.connectAndAuth(playerCookie, campaignId);
     const states: StateEvent[] = [];
     player.on('exploration:state', (d: StateEvent) => states.push(d));
     const writes = jest.spyOn(prisma, '$transaction');
 
-    for (let i = 0; i < 10; i += 1) player.emit('exploration:reveal', { mapId, cells: [i] });
+    for (let i = 0; i < 10; i += 1) player.emit('exploration:reveal', { mapId, ...sees(MAP, [i]) });
     await sleep(1600);
 
     expect(writes.mock.calls.length).toBeLessThanOrEqual(2);
     expect(await remembered()).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    expect(states[states.length - 1].cells).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(states.flatMap(partsIn)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     player.disconnect();
   });
 
-  it('writes and sends nothing for cells already remembered', async () => {
+  it('writes and sends nothing for parts already remembered', async () => {
     const player = await server.connectAndAuth(playerCookie, campaignId);
-    player.emit('exploration:reveal', { mapId, cells: [1, 2, 3] });
+    player.emit('exploration:reveal', { mapId, ...sees(MAP, [1, 2, 3]) });
     await sleep(1200);
     const writes = jest.spyOn(prisma, '$transaction');
 
     const quiet = expectNoEvent(player, 'exploration:state', 1500);
-    player.emit('exploration:reveal', { mapId, cells: [1, 2, 3] });
+    player.emit('exploration:reveal', { mapId, ...sees(MAP, [1, 2, 3]) });
     await quiet;
 
     expect(writes).toHaveBeenCalledTimes(0);
@@ -125,8 +126,8 @@ describe('exploration:reveal', () => {
     // Each tab every 70 ms for a second: 28 reports between them, more than
     // two tabs send at the page's 300 ms pace, and past the old ceiling of ten.
     for (let i = 0; i < 14; i += 1) {
-      first.emit('exploration:reveal', { mapId, cells: [100 + i] });
-      second.emit('exploration:reveal', { mapId, cells: [200 + i] });
+      first.emit('exploration:reveal', { mapId, ...sees(MAP, [100 + i]) });
+      second.emit('exploration:reveal', { mapId, ...sees(MAP, [200 + i]) });
       await sleep(70);
     }
     await sleep(1600);
@@ -143,9 +144,9 @@ describe('exploration:reveal', () => {
   // So a shutdown, and the end of a test file, let it be written first.
   it('counts a report waiting to be written as work under way until it is written', async () => {
     const player = await server.connectAndAuth(playerCookie, campaignId);
-    player.emit('exploration:reveal', { mapId, cells: [7] });
+    player.emit('exploration:reveal', { mapId, ...sees(MAP, [7]) });
     await sleep(200);
-    player.emit('exploration:reveal', { mapId, cells: [8] });
+    player.emit('exploration:reveal', { mapId, ...sees(MAP, [8]) });
     await sleep(150);
 
     expect(backgroundWork.underWay).toContain('explored ground written');
@@ -157,9 +158,9 @@ describe('exploration:reveal', () => {
   it('forgets reports still waiting to be written when the DM resets the map', async () => {
     const player = await server.connectAndAuth(playerCookie, campaignId);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
-    player.emit('exploration:reveal', { mapId, cells: [7] });
+    player.emit('exploration:reveal', { mapId, ...sees(MAP, [7]) });
     await sleep(200);
-    player.emit('exploration:reveal', { mapId, cells: [8] });
+    player.emit('exploration:reveal', { mapId, ...sees(MAP, [8]) });
     // Queued by now, and not due to be written for most of a second. (A
     // report that reaches the server after the reset is written, as it should
     // be: the player saw those cells after it.)

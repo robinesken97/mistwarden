@@ -38,6 +38,7 @@ import { sheetAccentVariables } from '@/components/character-sheets/fifth-editio
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { CARD_COLUMN, NOTICE_EDGES_CLASS } from '@/constants/layout';
 import { cn } from '@/utils/cn';
+import { playsSheet } from '@/utils/standIns';
 
 // ── The table's notices stack in one place over the map (TableNoticeHost), so two never cover each other ──
 
@@ -201,7 +202,8 @@ export function TableCharacterNotices({ userId, mine, isGm }: {
 
 function CharacterNotices({ characterId, userId, isGm }: { characterId: string; userId: string; isGm: boolean }) {
   const { socket } = useWebSocket();
-  const automation = useOptionalCampaign()?.campaign?.automation;
+  const campaign = useOptionalCampaign()?.campaign;
+  const automation = campaign?.automation;
   const [character, setCharacter] = useState<Character | null>(null);
 
   // The character as stored, read now and again when its hit points or sheet change.
@@ -215,7 +217,7 @@ function CharacterNotices({ characterId, userId, isGm }: { characterId: string; 
     return () => { cancelled = true; socket.off('character.hp.updated', changed); socket.off('character.updated', changed); };
   }, [socket, characterId]);
 
-  const shown = character && character.userId === userId && character.gameSystem === 'FIFTH_EDITION' ? character : null;
+  const shown = character && playsSheet(userId, character) && character.gameSystem === 'FIFTH_EDITION' ? character : null;
   const data = shown?.data as FifthEditionCharacterData | undefined;
   const deathSaves = useDeathSaves({ socket, characterId, data, mayRoll: !!shown });
   // A roll made here goes as the character's token rolls: masked or secret where the token is hidden (services/dice.ts).
@@ -235,7 +237,7 @@ function CharacterNotices({ characterId, userId, isGm }: { characterId: string; 
     rollContext: tokenId && mapId ? { tokenId, mapId } : undefined,
     local: realDice && shown && data ? {
       roll: async ({ dc }) => {
-        const { expression, purpose } = concentrationSaveRoll(data, 'normal', shown.gameSystem);
+        const { expression, purpose } = concentrationSaveRoll(data, 'normal', shown.gameSystem, campaign);
         const total = await asked.total(expression, purpose, { title: 'Concentration', icon: <StateIcon name="concentrating" size={20} /> });
         if (total === null) return null;
         const passed = total >= dc;

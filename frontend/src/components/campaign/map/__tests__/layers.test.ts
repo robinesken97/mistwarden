@@ -20,8 +20,9 @@ import { furnitureScale, drawNamePlate } from '../namePlates';
 import { drawFogSelection, type FogSelectionState } from '../layers/drawOverlays';
 import { drawPings, PING_DURATION_MS, type ActivePing, type PingDrawState } from '../layers/drawPings';
 import { drawSpiritLayer } from '../layers/drawBackground';
-import { drawDynamicLighting, drawLightIcons, GM_PREVIEW_DARKNESS_ALPHA } from '../layers/drawLights';
-import { computeVisionState, wholeMapSight } from '../vision';
+import { drawDynamicLighting, drawLightIcons, releaseMoving, GM_PREVIEW_DARKNESS_ALPHA } from '../layers/drawLights';
+import type { MemoryPicture } from '../exploration';
+import { computeVisionState, createVisionCache, wholeMapSight } from '../vision';
 import { MAX_BACKING_PIXELS } from '../layerCanvas';
 import type { Viewport } from '../layers/types';
 import type { AreaOutline } from '@/utils/areaGeometry';
@@ -164,6 +165,10 @@ function baseTokenState(overrides: Partial<TokenDrawState> = {}): TokenDrawState
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────────
+
+/** The canvases the browser has emptied without a word: no test canvas has pixels to look at. */
+const emptied = vi.hoisted(() => new Set<HTMLCanvasElement>());
+vi.mock('../canvasMark', () => ({ LOOK_EVERY_MS: 1000, markCanvas: () => undefined, holdsMark: (canvas: HTMLCanvasElement) => !emptied.has(canvas) }));
 
 describe('grid look', () => {
   it('draws a map saved before the look as every grid was: black at 40 %, 2 px', () => {
@@ -1291,17 +1296,26 @@ describe('drawDynamicLighting', () => {
     const gradients: number[][] = [];
     const gradient = { addColorStop: () => {} };
     const ctx = {
+      canvas: { width: 150, height: 150 },
+      getTransform: () => ({ a: 1, e: 0, f: 0 }),
       globalCompositeOperation: 'source-over',
       fillStyle: '', filter: 'none', globalAlpha: 1, imageSmoothingEnabled: true,
       createRadialGradient: (...args: number[]) => { gradients.push(args); return gradient; },
     } as unknown as CanvasRenderingContext2D & { globalCompositeOperation: string; fillStyle: string; filter: string };
     for (const m of ['save', 'restore', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'rect',
-      'arc', 'fill', 'clip', 'fillRect', 'clearRect', 'drawImage', 'setTransform', 'translate', 'scale']) {
+      'arc', 'fill', 'stroke', 'clip', 'fillRect', 'clearRect', 'drawImage', 'setTransform', 'translate', 'scale']) {
       (ctx as unknown as Record<string, unknown>)[m] = (...args: unknown[]) =>
         ops.push({ method: m, op: ctx.globalCompositeOperation, fillStyle: String(ctx.fillStyle), filter: String(ctx.filter), alpha: Number(ctx.globalAlpha), src: args[0], args });
     }
     return { ctx, ops, gradients };
   }
+
+  /** Remembered ground of a map of `width` by `height` parts, with no wall it ends at. */
+  const remembered = (width: number, height: number): MemoryPicture => ({
+    corners: { width: width + 1, height: height + 1 } as unknown as HTMLCanvasElement,
+    upToWalls: [],
+    behindWalls: [],
+  });
 
   /** A holder whose canvas is already the right size, so ensureCanvas reuses it. */
   const holderFor = (ctx: CanvasRenderingContext2D, w: number, h: number) => ({
@@ -1310,6 +1324,7 @@ describe('drawDynamicLighting', () => {
 
   const viewport: Viewport = { zoom: 1, panOffset: { x: 0, y: 0 }, gridSize: 50, mapWidth: 3, mapHeight: 3 };
   const W = 150, H = 150;
+  const terrain = { width: W, height: H } as unknown as HTMLCanvasElement;
   const light = { id: 'l1', x: 75, y: 75, brightRadius: 1, dimRadius: 2, color: '#ffaa00', enabled: true };
 
   function run(opts: {
@@ -1320,31 +1335,27 @@ describe('drawDynamicLighting', () => {
     wholeMapUnflagged?: boolean;
     /** The viewer's token, but no sight polygon for it (none drawn yet). */
     noSight?: boolean;
-    /** The screen's pixel ratio, and the view; 1 and the plain view by default. */
-    dpr?: number; view?: Pick<Viewport, 'zoom' | 'panOffset'>;
     /** Magical darkness on the map. */
     darkness?: AreaOutline[];
     /** The viewer's senses beyond darkvision (utils/visibilityRule.ts sensesOf). */
     senses?: Partial<Token>;
   }) {
-    const at: Viewport = { ...viewport, ...opts.view };
     const main = makeOpRecorder();
     const lighting = makeOpRecorder();
     const coverage = makeOpRecorder();
     const lightOnly = makeOpRecorder();
-    const memoryMask = makeOpRecorder();
     const memory = makeOpRecorder();
-    const explored = opts.withMemory ? ({ width: 3, height: 3 } as unknown as HTMLCanvasElement) : null;
-    const terrainCanvas = { width: W, height: H } as unknown as HTMLCanvasElement;
-
+    const edge = makeOpRecorder();
+    const explored = opts.withMemory ? remembered(24, 24) : null;
     const token = makeToken('a', { sightRadius: opts.sightRadius ?? 0, ...opts.senses } as Partial<Token>);
     const myTokens = opts.noTokens || opts.wholeMap || opts.wholeMapUnflagged ? [] : [token];
     const gi = opts.globalIllumination ?? false;
-    const vision = computeVisionState(myTokens, opts.withLight ? [light] : [], [], at, { globalIllumination: gi });
+    const vision = computeVisionState(myTokens, opts.withLight ? [light] : [], [], viewport, { globalIllumination: gi });
 
     const lightHolder = holderFor(lightOnly.ctx, W, H);
     const lightingHolder = holderFor(lighting.ctx, W, H);
     const coverageHolder = holderFor(coverage.ctx, W, H);
+    const edgeHolder = holderFor(edge.ctx, W / 2, H / 2);
     drawDynamicLighting(main.ctx, {
       myTokens,
       enabledLights: opts.withLight ? [light] : [],
@@ -1357,30 +1368,36 @@ describe('drawDynamicLighting', () => {
       coverageCanvas: coverageHolder,
       lightCanvas: lightHolder,
       explored,
-      terrainCanvas,
-      memoryMaskCanvas: holderFor(memoryMask.ctx, W, H),
-      memoryCanvas: holderFor(memory.ctx, W, H),
-      dpr: opts.dpr ?? 1,
+      ground: (ctx) => ctx.drawImage(terrain, 0, 0),
+      edgeCanvas: edgeHolder,
+      blurCanvas: holderFor(edge.ctx, W / 2, H / 2),
+      wideCanvas: holderFor(makeOpRecorder().ctx, W / 2, H / 2),
+      greyCanvas: holderFor(memory.ctx, W / 2, H / 2),
       compositeCache: { current: null },
       gmPreview: opts.wholeMap,
-    }, at);
+    }, viewport);
 
-    return { main, lighting, lightOnly, coverage, memoryMask, memory, explored, lightCanvas: lightHolder.current, coverageCanvas: coverageHolder.current, lightingCanvas: lightingHolder.current };
+    return { main, lighting, lightOnly, coverage, memory, edge, explored, edgeCanvas: edgeHolder.current, lightCanvas: lightHolder.current, coverageCanvas: coverageHolder.current, lightingCanvas: lightingHolder.current };
   }
 
   // Remembered ground out of sight is dimmed by the memory pass, so it comes
   // out of the darkness. Ground in sight is remembered too, though, and taking
   // all of it out left dim light as clear as bright on any map that remembers:
-  // the darkness is cut by the explored raster less what is in sight now.
+  // the darkness is cut by the remembered ground less what is in sight now.
   it('takes only remembered ground out of sight out of the darkness, so dim light in sight stays dim', () => {
-    const { lighting, lightOnly, explored, lightCanvas, coverageCanvas } = run({ withLight: false, withMemory: true });
-    const cuts = lighting.ops.filter((c) => c.method === 'drawImage' && c.op === 'destination-out');
-    expect(cuts.map((c) => c.src)).toEqual([coverageCanvas, lightCanvas]);
-    expect(lighting.ops.some((c) => c.method === 'drawImage' && c.src === explored)).toBe(false);
-    // The spent light canvas holds the explored raster, less what is in sight.
-    const scratch = lightOnly.ops.filter((c) => c.method === 'drawImage');
-    expect(scratch.filter((c) => c.src === explored && c.op === 'source-over')).toHaveLength(1);
-    expect(scratch.filter((c) => c.src === coverageCanvas && c.op === 'destination-out')).toHaveLength(3);
+    const { lighting, edge, explored, edgeCanvas, lightCanvas } = run({ withLight: false, withMemory: true });
+    // What the picture lacks, twice, and what that leaves: all on one canvas, so a blank picture shows nothing.
+    const from = edge.ops.findIndex((c) => c.src === explored!.corners);
+    expect(edge.ops.slice(from, from + 4).map((c) => [c.method, c.op])).toEqual([['drawImage', 'copy'], ['fillRect', 'source-out'], ['drawImage', 'lighter'], ['fillRect', 'source-out']]);
+    expect(edge.ops[from + 2].src).toBe(edgeCanvas);
+    const at = lighting.ops.findIndex((c) => c.src === edgeCanvas);
+    expect(lighting.ops[at].op).toBe('copy');
+    const draws = lighting.ops.slice(at + 1).filter((c) => c.method === 'drawImage').map((c) => [c.src, c.op]);
+    expect(draws).toEqual([
+      // Kept where it is dark now, and then taken out of that darkness.
+      [lightCanvas, 'destination-in'], [lightCanvas, 'destination-in'], [lightCanvas, 'destination-in'], [lightCanvas, 'destination-in'],
+      [lightCanvas, 'source-out'],
+    ]);
   });
 
   // Magical darkness (visibilityRule.ts): nothing but the viewer's own square
@@ -1468,90 +1485,35 @@ describe('drawDynamicLighting', () => {
   });
 
   it('draws remembered ground as a grey, darker copy of the terrain, masked to what is out of sight', () => {
-    const { memoryMask, memory, main } = run({ withLight: false, withMemory: true });
-    // explored raster in, current coverage subtracted three times
-    expect(memoryMask.ops.filter((c) => c.method === 'drawImage' && c.op === 'source-over')).toHaveLength(1);
-    expect(memoryMask.ops.filter((c) => c.method === 'drawImage' && c.op === 'destination-out')).toHaveLength(3);
-    // terrain copy, desaturated, darkened, then kept only where the mask is
-    expect(memory.ops.some((c) => c.method === 'drawImage' && c.op === 'source-over')).toBe(true);
-    expect(memory.ops.some((c) => c.method === 'fillRect' && c.op === 'saturation')).toBe(true);
-    expect(memory.ops.some((c) => c.method === 'fillRect' && c.op === 'source-over' && c.fillStyle === 'rgba(15, 12, 25, 0.65)')).toBe(true);
-    expect(memory.ops.some((c) => c.method === 'drawImage' && c.op === 'destination-in')).toBe(true);
-    expect(main.ops.filter((c) => c.method === 'drawImage')).toHaveLength(3); // memory, the darkness, its edges
+    const { memory, main, lightOnly, lightCanvas } = run({ withLight: false, withMemory: true });
+    // terrain copy, desaturated, darkened, then kept only where it is dark now
+    // The last quarter: the others are on the soft edge's canvases.
+    expect(memory.ops.filter((c) => c.method === 'fillRect' || c.method === 'drawImage').map((c) => [c.op, c.method === 'drawImage' ? c.args : c.fillStyle])).toEqual([
+      ['source-over', [terrain, 0, 0]],
+      ['saturation', '#808080'],
+      ['source-over', 'rgba(15, 12, 25, 0.65)'],
+      ['destination-in', [lightCanvas, -75, -75]],
+    ]);
+    // One draw does for four: the mask is taken by itself twice when it is made, after the darkness was made from it.
+    expect(lightOnly.ops.slice(-2).map((c) => [c.method, c.op, c.src])).toEqual([
+      ['drawImage', 'destination-in', lightCanvas], ['drawImage', 'destination-in', lightCanvas],
+    ]);
+    expect(main.ops.filter((c) => c.method === 'drawImage')).toHaveLength(5); // the memory's quarters, the darkness
   });
 
-  // The memory pass works on screen-sized canvases, whose pixels are the
-  // screen's: its mask is drawn through the same transform as the layers.
-  it('builds the memory mask through the world transform at the screen ratio', () => {
-    const view = { zoom: 1.5, panOffset: { x: 10, y: -4 } };
-    const { memoryMask } = run({ withLight: false, withMemory: true, dpr: 2, view });
-    const transforms = memoryMask.ops.filter((c) => c.method === 'setTransform').map((c) => c.args);
-    expect(transforms).toContainEqual([3, 0, 0, 3, 20, -8]);
-    expect(memoryMask.ops.some((c) => c.method === 'translate' || c.method === 'scale')).toBe(false);
-    // The explored raster and the three subtractions all go through it.
-    const set = memoryMask.ops.findIndex((c) => c.method === 'setTransform' && c.args[0] === 3);
-    const draws = memoryMask.ops.filter((c, i) => c.method === 'drawImage' && i > set);
-    expect(draws).toHaveLength(4);
-  });
-
-  it('builds the memory mask at ratio 1 as translate(pan) then scale(zoom) did', () => {
-    const view = { zoom: 1.5, panOffset: { x: 10, y: -4 } };
-    const { memoryMask } = run({ withLight: false, withMemory: true, dpr: 1, view });
-    const transforms = memoryMask.ops.filter((c) => c.method === 'setTransform').map((c) => c.args);
-    expect(transforms).toContainEqual([1.5, 0, 0, 1.5, 10, -4]);
-  });
-
-  // A canvas filter's length is in the canvas's own pixels.
-  it('softens the darkness edge over 4 CSS pixels at any ratio', () => {
-    const blurAt = (dpr: number) => {
-      const draws = run({ withLight: true, dpr }).main.ops.filter((c) => c.method === 'drawImage' && c.filter.startsWith('blur'));
-      return draws[draws.length - 1]?.filter;
-    };
-    expect([blurAt(1), blurAt(2), blurAt(3)]).toEqual(['blur(4px)', 'blur(8px)', 'blur(12px)']);
-  });
-
-  // The blur faded the darkness into the clear space past the map, so a
-  // player saw a strip of the map's edge on a lit map without fog of war.
-  // A band along the edges, as wide as the blur reaches, is drawn again
-  // unblurred.
-  it('keeps the darkness whole along the map\'s edges, at any zoom', () => {
-    for (const zoom of [1, 0.25]) {
-      const { main, lighting } = run({ withLight: true, view: { zoom, panOffset: { x: 0, y: 0 } } });
-      const ops = main.ops;
-      const blurred = ops.findIndex((c) => c.method === 'drawImage' && c.filter.startsWith('blur'));
-      const sharp = ops.findIndex((c, i) => i > blurred && c.method === 'drawImage' && c.filter === 'none');
-      expect(blurred).toBeGreaterThan(-1);
-      expect(sharp).toBeGreaterThan(blurred);
-      expect((ops[sharp].src as { getContext: () => unknown }).getContext()).toBe(lighting.ctx);
-      // The band: the map's rectangle less one inset by three blur lengths, in map pixels.
-      const band = 12 / zoom;
-      const rects = ops.slice(blurred, sharp).filter((c) => c.method === 'rect').map((c) => c.args);
-      expect(rects).toEqual([[0, 0, W, H], [band, band, Math.max(0, W - 2 * band), Math.max(0, H - 2 * band)]]);
-      expect(ops.slice(blurred, sharp).find((c) => c.method === 'clip')?.args).toEqual(['evenodd']);
-    }
-  });
-
-  // Drawn blurred and then sharp over it, half-dark ground (darkvision, dim
-  // light) was darker in the band than just inside it.
-  it('draws the blurred darkness only inside the band, so each point of it is drawn once', () => {
-    for (const zoom of [1, 0.25]) {
-      const ops = run({ withLight: true, view: { zoom, panOffset: { x: 0, y: 0 } } }).main.ops;
-      const blurred = ops.findIndex((c) => c.method === 'drawImage' && c.filter.startsWith('blur'));
-      const path = ops.slice(0, blurred).map((c) => c.method).lastIndexOf('beginPath');
-      expect(path).toBeGreaterThan(-1);
-      const band = 12 / zoom;
-      const before = ops.slice(path, blurred);
-      expect(before.filter((c) => c.method === 'rect').map((c) => c.args)).toEqual([[band, band, Math.max(0, W - 2 * band), Math.max(0, H - 2 * band)]]);
-      expect(before.some((c) => c.method === 'clip')).toBe(true);
-      expect(before.some((c) => c.method === 'restore')).toBe(false);
-    }
+  // WebKit's canvas has no filter, so a blur by one left every edge hard on
+  // an iPad. What the edge looks like is e2e/lighting.spec.ts.
+  it('uses no canvas filter, and lays the darkness over the map in one piece', () => {
+    const { main, lighting, lightOnly, coverage, memory, edge, lightingCanvas } = run({ withLight: true, withMemory: true });
+    for (const { ops } of [main, lighting, lightOnly, coverage, memory, edge]) expect(ops.every((c) => c.filter === 'none')).toBe(true);
+    expect(main.ops.filter((c) => c.method === 'drawImage' && c.src === lightingCanvas).map((c) => c.args)).toEqual([[lightingCanvas, 0, 0, W, H]]);
   });
 
   it('runs no memory pass when nothing is remembered', () => {
-    const { memoryMask, memory, lighting } = run({ withLight: false });
-    expect(memoryMask.ops).toHaveLength(0);
+    const { memory, lighting, lightCanvas } = run({ withLight: false });
     expect(memory.ops).toHaveLength(0);
-    expect(lighting.ops.filter((c) => c.method === 'drawImage' && c.op === 'destination-out')).toHaveLength(1);
+    expect(lighting.ops.filter((c) => c.op === 'destination-in')).toHaveLength(0);
+    expect(lighting.ops[lighting.ops.length - 1]).toMatchObject({ method: 'drawImage', src: lightCanvas });
   });
 
   const fillsAt = (r: { ops: OpCall[] }, alpha: string) =>
@@ -1578,9 +1540,9 @@ describe('drawDynamicLighting', () => {
   });
 
   it('paints the darkness fully opaque', () => {
-    const { lighting } = run({ withLight: true });
-    expect(lighting.ops.some((c) => c.method === 'fillRect' && c.fillStyle === 'rgba(15, 12, 25, 1)')).toBe(true);
-    expect(lighting.ops.some((c) => c.fillStyle === 'rgba(15, 12, 25, 0.95)')).toBe(false);
+    const { lightOnly } = run({ withLight: true });
+    expect(lightOnly.ops.some((c) => c.method === 'fillRect' && c.fillStyle === 'rgba(15, 12, 25, 1)')).toBe(true);
+    expect(lightOnly.ops.some((c) => c.fillStyle === 'rgba(15, 12, 25, 0.95)')).toBe(false);
   });
 
   it('with no viewer token, paints everything dark even when lights are on', () => {
@@ -1593,9 +1555,9 @@ describe('drawDynamicLighting', () => {
   // The GM's lighting preview looks through no token: the whole map is in
   // sight, so the lights alone decide what is dark.
   it('with the whole map in sight and no token, cuts the lights out of the darkness', () => {
-    const { main, lighting, lightOnly, coverage } = run({ withLight: true, wholeMap: true });
+    const { main, lightOnly, coverage } = run({ withLight: true, wholeMap: true });
     expect(main.ops.filter((c) => c.method === 'fillRect' && c.fillStyle === 'rgba(15, 12, 25, 1)')).toHaveLength(0);
-    expect(lighting.ops.some((c) => c.method === 'fillRect' && c.fillStyle === 'rgba(15, 12, 25, 1)')).toBe(true);
+    expect(lightOnly.ops.some((c) => c.method === 'fillRect' && c.fillStyle === 'rgba(15, 12, 25, 1)')).toBe(true);
     expect(lightOnly.gradients).toHaveLength(2); // the light's dim and bright zones
     expect(coverage.ops.some((c) => c.method === 'drawImage')).toBe(true);
     expect(fillsAt(coverage, '0.5')).toHaveLength(0); // no token's own square
@@ -1612,9 +1574,9 @@ describe('drawDynamicLighting', () => {
     const darkness = (r: { main: { ops: OpCall[] }; lighting: { ctx: CanvasRenderingContext2D } }) => r.main.ops
       .filter((c) => c.method === 'drawImage' && (c.src as { getContext: () => unknown }).getContext() === r.lighting.ctx)
       .map((c) => c.alpha);
-    expect(darkness(run({ withLight: true, wholeMap: true }))).toEqual([GM_PREVIEW_DARKNESS_ALPHA, GM_PREVIEW_DARKNESS_ALPHA]);
+    expect(darkness(run({ withLight: true, wholeMap: true }))).toEqual([GM_PREVIEW_DARKNESS_ALPHA]);
     expect(GM_PREVIEW_DARKNESS_ALPHA).toBe(0.6);
-    expect(darkness(run({ withLight: true }))).toEqual([1, 1]);
+    expect(darkness(run({ withLight: true }))).toEqual([1]);
   });
 
   // Only the GM's preview flag lets a frame with no viewer token through: the
@@ -1633,7 +1595,7 @@ describe('drawDynamicLighting', () => {
     expect(main.ops.filter((c) => c.method === 'fillRect' && c.fillStyle === 'rgba(15, 12, 25, 1)')).toHaveLength(0);
     expect(fillsAt(coverage, '0.5')).toHaveLength(1); // the own-square disc
     expect(memory.ops.some((c) => c.method === 'drawImage' && c.op === 'destination-in')).toBe(true);
-    expect(main.ops.filter((c) => c.method === 'drawImage')).toHaveLength(3); // memory, the darkness, its edges
+    expect(main.ops.filter((c) => c.method === 'drawImage')).toHaveLength(5); // the memory's quarters, the darkness
   });
 
   it('intersects the light layer with the viewer line of sight', () => {
@@ -1665,6 +1627,18 @@ describe('drawDynamicLighting', () => {
       return c.args.length >= 5 ? [c.args[3], c.args[4]] : [src.width, src.height];
     };
 
+    /** What is drawn through a scale: the rest is put on a canvas of the same size, pixel on pixel. */
+    const inMapPixels = (ops: OpCall[]) => {
+      let scaled = true;
+      const saved: boolean[] = [];
+      return ops.filter((c) => {
+        if (c.method === 'setTransform') scaled = c.args[0] !== 1;
+        else if (c.method === 'save') saved.push(scaled);
+        else if (c.method === 'restore') scaled = saved.pop() ?? true;
+        return scaled;
+      });
+    };
+
     afterEach(() => { vi.restoreAllMocks(); });
 
     /** Draws a map of cols by rows squares into holders that start empty. */
@@ -1680,34 +1654,74 @@ describe('drawDynamicLighting', () => {
         return canvas;
       }) as unknown as typeof document.createElement);
 
-      const lamp = { id: 'l1', x: 2500, y: 1700, brightRadius: 4, dimRadius: 8, color: '#ffaa00', enabled: true };
       const viewer = makeToken('a', { position: { x: 50, y: 34 }, sightRadius: 6 } as Partial<Token>);
-      const vision = computeVisionState([viewer], [lamp], [], view, { globalIllumination: false });
       const main = makeOpRecorder();
+      Object.assign(main.ctx.canvas, { width: cols * 50, height: rows * 50 });
+      const ground = vi.fn();
       const holders = {
         lightingCanvas: { current: null as HTMLCanvasElement | null },
         coverageCanvas: { current: null as HTMLCanvasElement | null },
         lightCanvas: { current: null as HTMLCanvasElement | null },
-      };
-      drawDynamicLighting(main.ctx, {
-        myTokens: [viewer],
-        enabledLights: [lamp],
-        tokenVision: vision.tokenVision,
-        tokenSight: vision.tokenSight,
-        lightVision: vision.lightVision,
-        globalIllumination: false,
-        ...holders,
-        explored: withMemory ? ({ width: cols, height: rows } as unknown as HTMLCanvasElement) : null,
-        terrainCanvas: { width: 1200, height: 800 } as unknown as HTMLCanvasElement,
-        memoryMaskCanvas: { current: null },
-        memoryCanvas: { current: null },
-        dpr: 1,
+        explored: withMemory ? remembered(cols * 8, rows * 8) : null,
+        ground,
+        edgeCanvas: { current: null },
+        blurCanvas: { current: null },
+        wideCanvas: holderFor(makeOpRecorder().ctx, W / 2, H / 2),
+        greyCanvas: { current: null },
         compositeCache: { current: null },
-      }, view);
+      };
+      const cache = createVisionCache();
+      const walls: WallSegment[] = [];
+      /** With the lamp at `x`, shining `dimRadius` squares. */
+      const draw = (x: number, dimRadius = 8) => {
+        const lamp = { id: 'l1', x, y: 1700, brightRadius: 4, dimRadius, color: '#ffaa00', enabled: true };
+        return drawDynamicLighting(main.ctx, {
+          ...holders, ...cache.compute([viewer], [lamp], walls, view, { globalIllumination: false }), myTokens: [viewer], enabledLights: [lamp], globalIllumination: false,
+        }, view);
+      };
+      draw(2500);
 
       const canvases = [holders.lightingCanvas.current!, holders.coverageCanvas.current!, holders.lightCanvas.current!];
-      return { main, canvases, recorders: canvases.map((c) => made.get(c)!), made };
+      return { main, canvases, recorders: canvases.map((c) => made.get(c)!), made, draw, ground };
     }
+
+    it('draws only around a light that moves', () => {
+      const { draw, ground, recorders, made } = drawLarge(100, 68);
+      const before = recorders.map((rec) => rec.ops.length);
+      const canvasesBefore = made.size;
+      ground.mockClear();
+      draw(2550);
+
+      // Eight squares of light, the step of one and the soft edge's reach: 17 squares and 128 pixels, at the canvases' scale.
+      recorders.forEach((rec, i) => {
+        const [cleared, ...more] = rec.ops.slice(before[i]).filter((c) => c.method === 'clearRect').map((c) => c.args as number[]);
+        expect(more).toEqual([]);
+        expect(cleared[2]).toBeCloseTo((17 * 50 + 128) * 0.9934, -1);
+        expect(cleared[3]).toBeCloseTo((16 * 50 + 128) * 0.9934, -1);
+      });
+      // The four quarters of the remembered ground meet in it, and are painted in that box only.
+      expect(ground).toHaveBeenCalledTimes(4);
+      for (const [, , box] of ground.mock.calls) {
+        expect(box.maxX - box.minX).toBeLessThan(700);
+        expect(box.maxY - box.minY).toBeLessThan(700);
+      }
+
+      // Its canvases go when the whole is drawn next, as it is where the light reaches most of the map.
+      const own = [...made.keys()].slice(canvasesBefore);
+      expect(own).toHaveLength(6);
+      expect(own.every((canvas) => canvas.width > 0)).toBe(true);
+      draw(2550, 60);
+      expect(own.every((canvas) => canvas.width === 0)).toBe(true);
+
+      // And with the map.
+      draw(2550);
+      const whole = made.size;
+      draw(2600);
+      const next = [...made.keys()].slice(whole);
+      expect(next).toHaveLength(6);
+      releaseMoving();
+      expect(next.every((canvas) => canvas.width === 0)).toBe(true);
+    });
 
     it('makes each lighting canvas smaller, evenly, to fit within the limit', () => {
       // 100 by 68 squares of 50 pixels: 5,000 by 3,400, 17,000,000 pixels.
@@ -1731,12 +1745,10 @@ describe('drawDynamicLighting', () => {
       const { main, canvases, made } = drawLarge(100, 68);
       const lighting = new Set<unknown>(canvases);
       const composites = [main, ...made.values()]
-        .flatMap((r) => r.ops)
+        .flatMap((r) => inMapPixels(r.ops))
         .filter((c) => c.method === 'drawImage' && lighting.has(c.src));
-      // light into coverage, coverage into light, three into the memory mask,
-      // coverage into the darkness, three into the explored cut, the cut into
-      // the darkness, the darkness onto the map, and again along its edges
-      expect(composites).toHaveLength(12);
+      // light into coverage, coverage into light, the darkness onto the map
+      expect(composites).toHaveLength(3);
       for (const c of composites) expect(destination(c)).toEqual([5000, 3400]);
     });
 
@@ -1746,7 +1758,7 @@ describe('drawDynamicLighting', () => {
       for (const canvas of canvases) expect([canvas.width, canvas.height]).toEqual([4000, 3000]);
       const lighting = new Set<unknown>(canvases);
       const composites = [main, ...made.values()]
-        .flatMap((r) => r.ops)
+        .flatMap((r) => inMapPixels(r.ops))
         .filter((c) => c.method === 'drawImage' && lighting.has(c.src));
       for (const c of composites) expect(destination(c)).toEqual([4000, 3000]);
     });
@@ -1757,8 +1769,8 @@ describe('drawDynamicLighting', () => {
    * of sight, the coverage and the darkness cut from it. None of it moves
    * with the view, and the overlay repaints on every pan frame, ping and
    * ruler step, so it is drawn again only when something it is made from
-   * changes. The memory pass and the darkness on the map follow the view and
-   * are drawn every frame.
+   * changes, and the grey copy of the remembered ground with it. Both are laid
+   * over the map every frame.
    */
   describe('the composite cache', () => {
     afterEach(() => { vi.restoreAllMocks(); });
@@ -1772,12 +1784,11 @@ describe('drawDynamicLighting', () => {
       const lighting = makeOpRecorder();
       const coverage = makeOpRecorder();
       const lightOnly = makeOpRecorder();
-      const memoryMask = makeOpRecorder();
-      const memory = makeOpRecorder();
+      const ground = vi.fn();
       const viewer = makeToken('a', { sightRadius: 2 } as Partial<Token>);
       const light = lamp();
       const vision = computeVisionState([viewer], [light], [], viewport, { globalIllumination: false });
-      const explored = { width: 3, height: 3 } as unknown as HTMLCanvasElement;
+      const explored = remembered(24, 24);
       const base: Parameters<typeof drawDynamicLighting>[1] = {
         myTokens: [viewer],
         enabledLights: [light],
@@ -1789,10 +1800,11 @@ describe('drawDynamicLighting', () => {
         coverageCanvas: holderFor(coverage.ctx, W, H),
         lightCanvas: holderFor(lightOnly.ctx, W, H),
         explored,
-        terrainCanvas: { width: W, height: H } as unknown as HTMLCanvasElement,
-        memoryMaskCanvas: holderFor(memoryMask.ctx, W, H),
-        memoryCanvas: holderFor(memory.ctx, W, H),
-        dpr: 1,
+        ground,
+        edgeCanvas: holderFor(makeOpRecorder().ctx, W / 2, H / 2),
+        blurCanvas: holderFor(makeOpRecorder().ctx, W / 2, H / 2),
+        wideCanvas: holderFor(makeOpRecorder().ctx, W / 2, H / 2),
+        greyCanvas: holderFor(makeOpRecorder().ctx, W / 2, H / 2),
         compositeCache: { current: null },
       };
       const composite = [lighting, coverage, lightOnly];
@@ -1800,7 +1812,7 @@ describe('drawDynamicLighting', () => {
       const fills = () => composite.flatMap((r) => r.ops).filter((c) => c.method === 'fill' || c.method === 'fillRect').length;
       const draw = (patch: Partial<typeof base> = {}, view: Partial<Viewport> = {}) =>
         drawDynamicLighting(main.ctx, { ...base, ...patch }, { ...viewport, ...view });
-      return { base, draw, fills, main, memoryMask, viewer, light, vision };
+      return { base, draw, fills, main, ground, viewer, light, vision };
     }
 
     it('draws the composite once while nothing it is made from changes', () => {
@@ -1821,9 +1833,43 @@ describe('drawDynamicLighting', () => {
       s.draw({}, { panOffset: { x: 40, y: -10 } });
 
       const offscreen = s.base.lightingCanvas.current;
-      // Each frame: the blurred darkness, and its edges again unblurred.
-      expect(s.main.ops.filter((c) => c.method === 'drawImage' && c.src === offscreen)).toHaveLength(4);
-      expect(s.memoryMask.ops.filter((c) => c.method === 'setTransform' && c.args[4] === 40)).toHaveLength(1);
+      expect(s.main.ops.filter((c) => c.method === 'drawImage' && c.src === offscreen)).toHaveLength(2);
+      const quarters = [s.base.edgeCanvas, s.base.blurCanvas, s.base.wideCanvas, s.base.greyCanvas].map((h) => h.current);
+      expect(s.main.ops.filter((c) => c.method === 'drawImage' && quarters.includes(c.src as HTMLCanvasElement)).map((c) => c.src)).toEqual([...quarters, ...quarters]);
+      // The terrain itself is drawn once for each.
+      expect(s.ground).toHaveBeenCalledTimes(4);
+    });
+
+    it('copies the terrain again for another picture, and for another zoom once the view rests', () => {
+      const s = scene();
+      s.draw();
+      s.draw({ moving: true }, { zoom: 2 });
+      s.draw({}, { zoom: 1.05 });
+      expect(s.ground).toHaveBeenCalledTimes(4);
+      s.draw({}, { zoom: 2 });
+      expect(s.ground).toHaveBeenCalledTimes(8);
+      const other = vi.fn();
+      s.draw({ ground: other, moving: true }, { zoom: 2 });
+      s.draw({ ground: other }, { zoom: 2 });
+      expect(other).toHaveBeenCalledTimes(4);
+    });
+
+    it('copies the terrain only where it is on screen', () => {
+      const s = scene();
+      s.main.ctx.getTransform = () => ({ a: 1, e: 0, f: 100 }) as DOMMatrix;
+      s.draw();
+      expect(s.ground).toHaveBeenCalledTimes(2);
+    });
+
+    // A blank quarter would leave the hole the darkness has for it open; a blank mask would leave it blank.
+    it.each(['greyCanvas', 'lightCanvas'] as const)('is dark all over when %s is emptied as the terrain is copied', (key) => {
+      const s = scene();
+      s.ground.mockImplementation(() => emptied.add(s.base[key].current!));
+      expect(s.draw()).toBe(false);
+      expect(s.main.ops[s.main.ops.length - 2]).toMatchObject({ method: 'fillRect', fillStyle: 'rgba(15, 12, 25, 1)', args: [0, 0, W, H] });
+      emptied.clear();
+      s.ground.mockImplementation(() => undefined);
+      expect(s.draw()).toBe(true);
     });
 
     // The canvas builds its light list afresh on every frame.
@@ -1886,7 +1932,7 @@ describe('drawDynamicLighting', () => {
       expect(s.fills()).toBeGreaterThan(before);
 
       before = s.fills();
-      s.draw({ globalIllumination: true, explored: { width: 3, height: 3 } as unknown as HTMLCanvasElement });
+      s.draw({ globalIllumination: true, explored: remembered(24, 24) });
       expect(s.fills()).toBeGreaterThan(before);
     });
 
@@ -1931,6 +1977,34 @@ describe('drawDynamicLighting', () => {
       expect(builds()).toBeGreaterThan(before);
     });
 
+    // Safari empties a canvas and tells nobody.
+    it('draws the composite again when the browser has emptied a canvas without a word', () => {
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+      for (const key of ['lightingCanvas', 'lightCanvas', 'greyCanvas'] as const) {
+        const s = scene();
+        s.draw();
+        const built = s.fills();
+        emptied.add(s.base[key].current!);
+        // Trusted for a second, since a look is slow.
+        clock.mockReturnValue(clock() + 999);
+        s.draw({}, { panOffset: { x: 40, y: 0 } });
+        expect(s.fills()).toBe(built);
+
+        clock.mockReturnValue(clock() + 1);
+        s.main.ops.length = 0;
+        // It takes nothing yet: all dark, over the quarters drawn before a lost one, and the caller is told.
+        expect(s.draw({}, { panOffset: { x: 40, y: 0 } })).toBe(false);
+        expect(s.main.ops.filter((c) => c.method === 'fillRect' || c.method === 'drawImage').slice(key === 'greyCanvas' ? -1 : 0).map((c) => [c.method, c.fillStyle, ...c.args]))
+          .toEqual([['fillRect', 'rgba(15, 12, 25, 1)', 0, 0, W, H]]);
+
+        emptied.clear();
+        const before = s.fills();
+        expect(s.draw()).toBe(true);
+        expect(s.fills()).toBeGreaterThan(before);
+        expect(s.main.ops.some((c) => c.src === s.base.lightingCanvas.current)).toBe(true);
+      }
+    });
+
     // A lost GPU context leaves a canvas blank, and a blank darkness would
     // show a player the whole map.
     it('draws the composite again once the browser restores a lost canvas', () => {
@@ -1958,6 +2032,24 @@ describe('drawDynamicLighting', () => {
       const after = builds();
       s.draw();
       expect(builds()).toBe(after);
+    });
+
+    // Chromium says so, unlike Safari.
+    it('is dark all over while the browser holds a canvas back', () => {
+      for (const key of ['lightingCanvas', 'coverageCanvas', 'lightCanvas', 'greyCanvas'] as const) {
+        const s = scene();
+        s.draw();
+        const ctx = s.base[key].current!.getContext('2d')!;
+        ctx.isContextLost = () => true;
+        s.main.ops.length = 0;
+        expect(s.draw()).toBe(false);
+        expect(s.main.ops.filter((c) => c.method === 'fillRect' || c.method === 'drawImage').slice(key === 'greyCanvas' ? -1 : 0).map((c) => [c.method, c.fillStyle, ...c.args]))
+          .toEqual([['fillRect', 'rgba(15, 12, 25, 1)', 0, 0, W, H]]);
+        ctx.isContextLost = () => false;
+        s.main.ops.length = 0;
+        s.draw();
+        expect(s.main.ops.some((c) => c.src === s.base.lightingCanvas.current)).toBe(true);
+      }
     });
   });
 });

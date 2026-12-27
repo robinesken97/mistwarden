@@ -9,7 +9,7 @@ import {
   type GridMap, type GridToken, type MapWall, type OptionalRules,
 } from '../rules/optionalRules';
 import { attackSituation, coverOnAttack, targetReasons, type ContextMap, type ContextToken } from '../rules/targetContext';
-import { attackIgnores, attackReach, type SourcedModifier } from '../rules/effects';
+import { attackIgnores, attackReach, spellIgnores, type SourcedModifier } from '../rules/effects';
 import { applyRollMode } from '../rollModes';
 
 // A 20 by 20 square map, 50 px squares: square (X, Y) counted from the bottom left.
@@ -51,10 +51,10 @@ describe('an attack row\'s reach and range', () => {
 
   it('reads what an attackIgnore sets aside, on the attacks it fits', () => {
     const mods: SourcedModifier[] = [
-      { source: { kind: 'feature', name: 'Steady Aim' }, modifier: { kind: 'attackIgnore', on: 'ranged', ignore: 'longRange' } },
-      { source: { kind: 'feature', name: 'Steady Aim' }, modifier: { kind: 'attackIgnore', on: 'ranged', ignore: 'cover' } },
+      { source: { kind: 'feature', name: 'Test Shot' }, effectName: 'Test Shot', modifier: { kind: 'attackIgnore', on: 'ranged', ignore: 'longRange' } },
+      { source: { kind: 'feature', name: 'Test Shot' }, effectName: 'Test Shot', modifier: { kind: 'attackIgnore', on: 'ranged', ignore: 'cover' } },
     ] as SourcedModifier[];
-    expect(attackIgnores({ range: 150, properties: ['range 150/600'] }, mods)).toEqual([{ ignore: 'longRange', from: 'Steady Aim' }, { ignore: 'cover', from: 'Steady Aim' }]);
+    expect(attackIgnores({ range: 150, properties: ['range 150/600'] }, mods)).toEqual([{ ignore: 'longRange', from: 'Test Shot' }, { ignore: 'cover', from: 'Test Shot' }]);
     expect(attackIgnores({ range: 5, properties: [] }, mods)).toEqual([]);
   });
 });
@@ -88,6 +88,21 @@ describe('range', () => {
     expect(shoot(foe('orc', 10, 0), [foe('goblin', 1, 1, { conditions: ['Stunned'] })]).reasons).toEqual([]);
     expect(shoot(foe('orc', 10, 0), [friend('ally', 1, 1)]).reasons).toEqual([]);
     expect(shoot(foe('orc', 10, 0), [foe('goblin', 2, 0)]).reasons).toEqual([]);
+  });
+
+  it('gives none for the hostile creature where a feature sets that aside', () => {
+    const s = shoot(foe('orc', 10, 0), [foe('goblin', 1, 1)], { ...LONGBOW, ignore: ['hostileNear'] });
+    expect(s.reasons).toEqual([]);
+    expect(s.ignored).toEqual(['No disadvantage from the hostile within 5 ft']);
+  });
+
+  it('reads what is set aside on a spell attack from its own modifiers alone', () => {
+    const mods: SourcedModifier[] = [
+      { source: { kind: 'feature', name: 'Test Shot' }, effectName: 'Test Shot', modifier: { kind: 'attackIgnore', on: 'spell', ignore: 'cover' } },
+      { source: { kind: 'feature', name: 'Test Shot' }, effectName: 'Test Shot', modifier: { kind: 'attackIgnore', on: 'ranged', ignore: 'longRange' } },
+    ];
+    expect(spellIgnores(mods)).toEqual(['cover']);
+    expect(attackIgnores({ range: 150, properties: ['range 150/600'] }, mods)).toEqual([{ ignore: 'longRange', from: 'Test Shot' }]);
   });
 
   it('throws a thrown weapon at a target beyond its reach, and strikes in melee within it', () => {

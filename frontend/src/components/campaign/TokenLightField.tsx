@@ -114,7 +114,7 @@ export default function TokenLightField({ value, onChange }: TokenLightFieldProp
 
   return (
     <div className="mb-u24 flex flex-col gap-6">
-      <SettingsRow bare label="Carries a light" hint="A torch or lamp that moves with it.">
+      <SettingsRow bare className="min-h-0!" label="Carries a light" hint="A torch or lamp that moves with it.">
         <OnOff label="Carries a light" checked={lit} onChange={(on) => change({ enabled: on })} />
       </SettingsRow>
       {lit && <LightFields light={light} change={change} />}

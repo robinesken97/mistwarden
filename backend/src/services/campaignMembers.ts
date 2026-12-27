@@ -15,6 +15,7 @@ import { rememberDeparture } from '../websocket/memberDepartures';
 import { zonesAfterMembers } from './areaZones';
 import { effectsLeft, endEffectsLeaving, type LeftEffects } from './characterLeaving';
 import { releaseControlOf } from './effectControl';
+import { syncStandIns } from './standIn';
 import { endFormsLeaving, formsLeft, type LeftForm } from './transform';
 import logger from '../utils/logger';
 
@@ -110,6 +111,7 @@ export async function tellTableMemberLeft(userId: string, campaignId: string, re
   await broadcastPresence(campaignId);
   announceRosterChange(userId, [campaignId], 'member.left');
   await effectsLeft(behind.effects);
+  await syncStandIns(campaignId);
   await releaseControlOf(campaignId, userId);
   await formsLeft(behind.forms);
   // Their tokens stay, and no player controls them now.

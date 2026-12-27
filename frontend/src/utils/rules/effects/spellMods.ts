@@ -20,6 +20,7 @@
  */
 
 import type { BreakdownTerm } from '../fifthEdition';
+import { distantRange } from './castingOptions';
 import { formulaValue } from './formula';
 import type { DamageType, SpellMod } from './model';
 import { sourceTerm, type SourcedModifier } from './evaluate';
@@ -125,3 +126,7 @@ export const cantripSaveHalf = (mods: readonly SourcedModifier[], level: number)
 
 /** A dice expression with every die at its highest: "2d8+3" → "16+3". */
 export const maximizeDice = (expression: string): string => expression.replace(/(\d+)d(\d+)/gi, (_, count, sides) => String(Number(count) * Number(sides)));
+
+/** The range of a spell that makes an attack roll, in the library's words: twice as far where a feature says so; touch stays touch. */
+export const attackSpellRange = (range: string | null | undefined, mods: readonly SourcedModifier[]): string | null | undefined =>
+  (/^\s*\d/.test(range ?? '') && spellModsOf(mods).some(({ mod }) => mod.do === 'doubleRange') && distantRange(range)) || range;

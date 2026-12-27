@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import { TokenLayer, TokenType, type Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { useSheetOf } from '@/hooks/useSheetOf';
 import MovementSlot from '../MovementSlot';
 
@@ -111,6 +112,21 @@ describe('the token card movement block (mock move-tele 4 to 7)', () => {
     render(<MovementSlot token={ogre} gmView interactive docked={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'Undo Dash' }));
     await waitFor(() => expect(socketMock.setEconomy).toHaveBeenCalledWith({ tokenId: 'tok-ogre', patch: { dashed: false } }));
+  });
+
+  it('stands up from a Prone only the DM sees without feet, and the player preview does not show it', () => {
+    fight({ movementFt: 0 });
+    const prone = (hiddenConditions: string[]) => <MovementSlot token={{ ...ogre, conditions: ['Prone'], hiddenConditions }} gmView interactive docked={false} />;
+    const { rerender } = render(prone([]));
+    expect(screen.getByText('20 ft')).toBeInTheDocument();
+    rerender(prone(['Prone']));
+    expect(screen.getByRole('button', { name: 'Stand' })).toBeEnabled();
+    expect(screen.queryByText('20 ft')).toBeNull();
+    act(() => useTableChrome.setState({ playerPreview: true }));
+    expect(screen.queryByRole('button', { name: 'Stand' })).toBeNull();
+    rerender(prone([]));
+    expect(screen.getByRole('button', { name: 'Stand' })).toBeDisabled();
+    act(() => useTableChrome.setState({ playerPreview: false }));
   });
 
   it('offers nothing to press to someone who may not move the token, and says what it is doing', () => {

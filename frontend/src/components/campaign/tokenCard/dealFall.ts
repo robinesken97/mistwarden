@@ -5,7 +5,7 @@ import { rollForTotal, tokenRollFields } from '@/hooks/useTableRoll';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { characterDamageRequest, FALL_PRONE_EFFECT, fallRoll, tokenDamageRequest } from './handDamage';
 
-const NO_TRAITS = { magical: false, silvered: false, adamantine: false };
+const NO_TRAITS = { spell: false, magical: false, silvered: false, adamantine: false };
 
 /**
  * A fall of `feet`: roll its dice at the table, deal the total as bludgeoning damage, then put Prone on the creature.

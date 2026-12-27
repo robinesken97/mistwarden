@@ -84,8 +84,8 @@ const PLAY_PARTS: PlayLogEntry[] = [
 /** ?cast: an attack from the fight of the README's pictures, its party at level 9 (Bless running). */
 const PROF9 = term('Proficiency', 4, 'proficiency');
 const PLAY_CAST: PlayLogEntry[] = [
-  roll(6, 1, 'Aldric', 'Longsword Attack', '1d20+1d4+8', [die(20, [14]), die(4, [3]), { type: 'modifier', value: 8 }], 25, { kind: 'attack', label: 'Longsword', terms: [STR, PROF9, BLESS] }),
-  roll(7, 1, 'Aldric', 'Longsword Damage (slashing)', '1d8+6', [die(8, [6]), { type: 'modifier', value: 6 }], 12, { kind: 'damage', label: 'Longsword (slashing)', terms: [STR, term('Dueling', 2, 'feature', 'class:paladin')] }),
+  roll(6, 1, 'Corvin', 'Longsword Attack', '1d20+1d4+8', [die(20, [14]), die(4, [3]), { type: 'modifier', value: 8 }], 25, { kind: 'attack', label: 'Longsword', terms: [STR, PROF9, BLESS] }),
+  roll(7, 1, 'Corvin', 'Longsword Damage (slashing)', '1d8+6', [die(8, [6]), { type: 'modifier', value: 6 }], 12, { kind: 'damage', label: 'Longsword (slashing)', terms: [STR, term('Dueling', 2, 'feature', 'class:paladin')] }),
 ];
 /** ?parts&events: the hit's two rolls. */
 /** ?cases. */

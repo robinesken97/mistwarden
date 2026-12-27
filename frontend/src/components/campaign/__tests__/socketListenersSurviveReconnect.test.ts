@@ -90,6 +90,7 @@ vi.mock('@/contexts/WebSocketContext', async () => {
 });
 
 vi.mock('framer-motion', () => ({
+  useDragControls: () => ({ start: () => {} }),
   useReducedMotionConfig: () => false,
   motion: new Proxy({}, { get: () => (props: Record<string, unknown>) => {
     const { children, ...rest } = props as { children?: ReactNode } & Record<string, unknown>;

@@ -1,10 +1,12 @@
 // Added for Mistwarden on 2026-12-25.
 // /dev/sheet-editor: the 5E sheet editor in its window, with a filled sample sheet, for pictures and ui-check.
-// ?theme=<id> &campaign (a campaign id, for the library buttons) &empty (a sheet with nothing in its lists).
+// ?theme=<id> &campaign (a campaign id, for the library buttons) &empty (a sheet with nothing in its lists) &standin (as the character's stand-in has it).
 
 import CharacterSheetEditorModal from '@/components/character/CharacterSheetEditorModal';
+import { AuthContext } from '@/contexts/AuthContext';
 import type { Character } from '@/types';
 import { applyThemeColors, getThemeById } from '@/themes';
+import { useStandIns } from '@/utils/standIns';
 import { paladin, sheet } from './sheet/aldric';
 
 const Q = new URLSearchParams(window.location.search);
@@ -50,11 +52,14 @@ const character = {
   name: 'Elowen Vance',
   campaignId: Q.has('campaign') ? 'dev' : null,
 } as Character;
+if (Q.has('standin')) useStandIns.setState({ held: { [character.id]: { ownerId: 'owner', userId: 'dev', until: 'manual' } } });
 
 export default function SheetEditorDev() {
   return (
-    <div className="min-h-page bg-paper">
-      <CharacterSheetEditorModal character={character} onClose={() => {}} />
-    </div>
+    <AuthContext.Provider value={{ user: { id: 'dev' } } as never}>
+      <div className="min-h-page bg-paper">
+        <CharacterSheetEditorModal character={character} onClose={() => {}} />
+      </div>
+    </AuthContext.Provider>
   );
 }

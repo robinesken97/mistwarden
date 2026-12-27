@@ -21,6 +21,7 @@ import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from 
 import type { AuthenticatedFields } from '../websocket/auth';
 import { unmarkDeathSaveRolled } from '../websocket/initiativeState';
 import { makesDeathSave } from './deathSavePrompt';
+import { playsSheet } from '../utils/standIns';
 
 /** How long a `suggest` proposal can be accepted. */
 export const PROPOSAL_TTL_MS = 10 * 60_000;
@@ -155,7 +156,7 @@ export async function sendProposals(io: Server, campaignId: string, characterId:
     if (!character) return;
     for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
       const { role, userId } = s as unknown as AuthenticatedFields;
-      if (role === 'GM' || (role !== 'SPECTATOR' && userId === character.userId)) s.emit('deathSave.proposals', { characterId, proposals });
+      if (role === 'GM' || (role !== 'SPECTATOR' && playsSheet(userId, { id: characterId, userId: character.userId }))) s.emit('deathSave.proposals', { characterId, proposals });
     }
   });
 }

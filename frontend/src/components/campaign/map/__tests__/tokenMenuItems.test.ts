@@ -26,7 +26,7 @@ function actions(): Record<Exclude<keyof TokenMenuActions, 'statBlock'>, Mock<(.
     viewSheet: spy(), rollCharacter: spy(), grantTemporaryHp: spy(), rotate: spy(), resize: spy(), rollCreature: spy(), edit: spy(),
     addToInitiative: spy(), duplicate: spy(), saveAsTemplate: spy(), setVisible: spy(), setObscured: spy(), setNameHidden: spy(),
     setLayer: spy(), moveToMap: spy(), mountOn: spy(), dismount: spy(), remove: spy(), teleport: spy(), placeCreatures: spy(), push: spy(),
-    rollGroup: spy(), setInLair: spy(), outOfBreath: spy(), weakness: spy(), afflict: spy(), setHeight: spy(), applyEffect: spy(), senseTraps: spy(), setTakeAlong: spy(),
+    rollGroup: spy(), setInLair: spy(), outOfBreath: spy(), weakness: spy(), afflict: spy(), setHeight: spy(), applyEffect: spy(), lastingChange: spy(), senseTraps: spy(), setTakeAlong: spy(),
   };
 }
 
@@ -126,10 +126,20 @@ describe("the DM's items", () => {
   it("on a character: its sheet and Roll first, and no creature's Roll, whatever the token's type", () => {
     for (const type of [TokenType.PLAYER, TokenType.NPC, undefined]) {
       const items = tokenMenuItems(token({ characterId: 'char-1', type }), context({ mayViewSheet: true, mayRoll: true }));
-      expect(labels(items)).toEqual(['View Character Sheet', 'Roll', 'Apply effect', ...GM_REST]);
+      expect(labels(items)).toEqual(['View Character Sheet', 'Roll', 'Apply effect', 'Lasting change', ...GM_REST]);
       expect(ids(items).slice(0, 2)).toEqual(['view-sheet', 'roll']);
       expect(allIds(items)).not.toContain('roll-creature');
     }
+  });
+
+  it("offers the DM a lasting change on a character's token alone", () => {
+    const hero = token({ characterId: 'char-1' });
+    const ctx = context({ mayViewSheet: true });
+    press(tokenMenuItems(hero, ctx), 'lasting-change');
+    expect(ctx.actions.lastingChange).toHaveBeenCalledWith(hero);
+    expect(allIds(tokenMenuItems(token(), context({ mayViewSheet: true })))).not.toContain('lasting-change');
+    expect(allIds(tokenMenuItems(hero, context()))).not.toContain('lasting-change');
+    expect(allIds(tokenMenuItems(hero, context({ role: CampaignRole.PLAYER, mayViewSheet: true })))).not.toContain('lasting-change');
   });
 
   it('takes a token with no type for a creature, and for a player with a character', () => {

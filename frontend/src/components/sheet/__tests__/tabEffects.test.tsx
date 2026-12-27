@@ -694,3 +694,27 @@ describe('the DM looking through a player\'s eyes', () => {
     expect(socket.emitEffectGiveBack).not.toHaveBeenCalled();
   });
 });
+
+describe('Lasting change', () => {
+  const button = () => screen.queryByRole('button', { name: 'Lasting change' });
+  const at = (campaignId: string | null, props: Partial<SheetProps> = {}) => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Sheet character={character(aldric, { campaignId })} live={live() as never} content={{ sheet: () => null }} {...props} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /Effects/ }));
+  };
+
+  it('is the DM\'s alone, on a character in a campaign, and opens its window', async () => {
+    at('k1');
+    expect(button()).toBeNull();
+    cleanup();
+    at(null, { onAdjustInspiration: vi.fn() });
+    expect(button()).toBeNull();
+    cleanup();
+    at('k1', { onAdjustInspiration: vi.fn() });
+    await userEvent.click(button()!);
+    expect(screen.getByRole('dialog', { name: 'Lasting change' })).toBeInTheDocument();
+  });
+});

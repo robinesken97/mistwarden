@@ -2,7 +2,7 @@
 // ============================================
 // The token card's senses: facts in one line, one part per sense the token
 // has, its symbol before "Darkvision 60 ft" (eye), "Blindsight
-// 10 ft" (waves), "Truesight 30 ft" (sun). A sense an effect on it gives
+// 10 ft" (waves), "Truesight 30 ft" (pyramid). A sense an effect on it gives
 // as far as its own or farther (a Darkvision spell) is in the accent colour, the
 // token's own muted; under them, when such an effect runs on the round clock, the
 // Automation tile that ends it (mock item 7). Only the GM and the token's

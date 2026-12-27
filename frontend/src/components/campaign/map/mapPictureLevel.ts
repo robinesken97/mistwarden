@@ -37,13 +37,14 @@ interface DeviceHints {
   deviceMemory?: number;
 }
 
-/**
- * An iPhone or iPad (an iPad asking for desktop sites names itself a Mac, and
- * a Mac has no touch points), or a device that says it has 4 GB or less.
- */
+/** An iPhone or iPad: an iPad asking for desktop sites names itself a Mac, and a Mac has no touch points. */
+export function isAppleTouch(device: DeviceHints = navigator as DeviceHints): boolean {
+  return /iPad|iPhone|iPod/.test(device.userAgent) || (/Macintosh/.test(device.userAgent) && device.maxTouchPoints > 1);
+}
+
+/** An iPhone or iPad, or a device that says it has 4 GB or less. */
 export function holdsLittle(device: DeviceHints = navigator as DeviceHints): boolean {
-  const apple = /iPad|iPhone|iPod/.test(device.userAgent) || (/Macintosh/.test(device.userAgent) && device.maxTouchPoints > 1);
-  return apple || (typeof device.deviceMemory === 'number' && device.deviceMemory <= 4);
+  return isAppleTouch(device) || (typeof device.deviceMemory === 'number' && device.deviceMemory <= 4);
 }
 
 /** The address to load a map picture at `level`: its stored address with `size`, for a map picture only. */

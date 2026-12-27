@@ -45,11 +45,12 @@ import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { getState, markDeathSaveRolled } from '../websocket/initiativeState';
 import { emitCharacterUpdated } from '../websocket/utils';
+import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { creatureTypeOf } from './areaTriggers';
 import { rolledToken, rollForMember } from './dice';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { typedExpression, typedWords } from './typedRolls';
-import { applyEffect, endEffect, resolveTargets } from './effects';
+import { applyEffect, endEffect, resolveTargets, termsReadBy } from './effects';
 import { resendInitiativeState } from './initiative';
 import { canControlToken } from './permissions';
 import { sheetReadByAll } from './sheetHp';
@@ -59,9 +60,11 @@ import { campaignSettings, emitToTokenPeople, incapacitatedRefusal, surpriseRefu
 import { objectSlot, slotClaim, takeClaim } from './combatCosts';
 import { carriedFlask, rowWeaponStats, srdWeaponByName } from '../utils/rules/effects/attacks';
 import { hasFeature } from '../utils/rules/effects/castingOptions';
+import { collectModifiers, hasKnack } from '../utils/rules/effects/evaluate';
 import type { Effect } from '../utils/rules/effects/model';
 import { ANTITOXIN } from '../utils/rules/gearRules';
-import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier, slotChips, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
+import { abilityTermOf, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier, slotChips, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
+import { sheetSpellAbility } from '../utils/rules/spellAbility';
 import { spellLists, withBestSpellAbility } from '../utils/rules/spellAbility';
 import {
   ammoWeapon, itemSpellCast, onClassList, readScroll, recoverAmmunition, scrollSpellOf, scrollUsedUp, spendAmmunition, spendItemCharges, chargesOf, useUpOne,
@@ -70,6 +73,7 @@ import {
   type AmmoRecovered, type ItemCast, type KitHelp, type ScrollReading, type UsedGear, type UseRow,
 } from '../utils/rules/itemUse';
 import type { AmmoSpend, ChargesCast, ItemUse, ScrollRead } from '../validators/itemUse';
+import { playedBy } from '../utils/standIns';
 
 export type Outcome<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
 const lower = (name: string) => name.trim().toLowerCase();
@@ -83,13 +87,13 @@ const sheetOf = (data: Prisma.JsonValue): Sheet => (data && typeof data === 'obj
 const inventoryOf = (sheet: Sheet): UseRow[] => (Array.isArray(sheet.inventory) ? sheet.inventory : []);
 
 /** The `ammoCharges` mode: `auto` where the campaign never set it, as the Rules tab's default is. */
-async function ammoChargesMode(campaignId: string): Promise<'auto' | 'suggest' | 'manual'> {
+export async function ammoChargesMode(campaignId: string): Promise<'auto' | 'suggest' | 'manual'> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } });
   const automation = campaign?.automation as Record<string, unknown> | null | undefined;
   const mode = automation && typeof automation === 'object' ? automation.ammoCharges : undefined;
   return mode === 'suggest' || mode === 'manual' ? mode : 'auto';
 }
-const spends = (mode: 'auto' | 'suggest' | 'manual', spend: boolean | undefined) => mode === 'auto' || (mode === 'suggest' && spend !== false);
+export const spends = (mode: 'auto' | 'suggest' | 'manual', spend: boolean | undefined) => mode === 'auto' || (mode === 'suggest' && spend !== false);
 
 type Changed<T extends object> = Outcome<T & { inventory: UseRow[] | null; sheet?: object }>;
 
@@ -153,7 +157,7 @@ export async function controlsCharacter(actor: ItemActor, characterId: string): 
   const campaign = await prisma.campaign.findUnique({ where: { id: actor.campaignId }, select: { currentMap: { select: { id: true, tokens: true } } } });
   const map = campaign?.currentMap;
   for (const t of map ? readTokens(map.tokens) : []) {
-    if (t.characterId === characterId && canControlToken(actor.role, t.controlledBy, actor.userId) && (await rolledToken(actor, t.id, map!.id))) return true;
+    if (t.characterId === characterId && canControlToken(actor.role, t, actor.userId) && (await rolledToken(actor, t.id, map!.id))) return true;
   }
   return false;
 }
@@ -161,7 +165,8 @@ export async function controlsCharacter(actor: ItemActor, characterId: string): 
 /** The piece suggested for an attack by who only controls the character: offered to its player and the GMs, as `ammo.offer`. */
 export async function offerShot(io: Server, campaignId: string, offer: AmmoOffer): Promise<void> {
   const character = await prisma.character.findUnique({ where: { id: offer.characterId }, select: { userId: true } });
-  await emitToTokenPeople(io, campaignId, [character?.userId], 'ammo.offer', offer);
+  const holder = character && { controlledBy: character.userId, characterId: offer.characterId };
+  await emitToTokenPeople(io, campaignId, [holder], 'ammo.offer', offer);
 }
 
 /**
@@ -328,9 +333,12 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
     // GM's) is secret whether the page asked for it or not; a player's own companion's names it to who may know it (`sheetId`).
     const gmsAlone = actor.role === 'GM' && !(await sheetReadByAll(actor.campaignId, character));
     const filed = { characterName: character.name, ...data.roll, sheetId: character.id, ...(gmsAlone && { secret: true }) };
+    const casts = withBestSpellAbility(sheet);
+    const bonus = spellcastingAbilityModifier(casts);
     const rolled = await rollForMember(io, actor, {
       ...filed,
-      expression: data.typed ? typedExpression(data.typed) : `${d20}${formatModifier(spellcastingAbilityModifier(withBestSpellAbility(sheet)))}`,
+      expression: data.typed ? typedExpression(data.typed) : `${d20}${formatModifier(bonus)}`,
+      terms: await termsReadBy(actor.campaignId, actor, { targetCharacterId: character.id, targetTokenId: null }, [abilityTermOf(sheetSpellAbility(casts) ?? 'Spellcasting', bonus)]),
       purpose: `Spell Scroll (${spellName}): spellcasting ability check${data.typed ? typedWords(data.typed) : ''}`,
       kind: 'check',
       label: `Spell Scroll · DC ${dc}`,
@@ -469,6 +477,8 @@ async function useHealersKit(io: Server, actor: ItemActor, character: Character,
   const marked = markDeathSaveRolled(actor.campaignId, targetId!);
   if (marked === 'marked' || marked === 'owed') await resendInitiativeState(io, actor.campaignId);
   if (helped) await emitCharacterUpdated(actor.campaignId, helped as Character, { characterId: targetId, userId: actor.userId, tokensChanged: false });
+  // A healer's feature: the creature made stable regains 1 hit point besides.
+  if (hasKnack(collectModifiers({ sheet: character.data }), 'kitHeals')) await changeCharacterHitPoints(io, actor.campaignId, targetId!, 1);
   return answer;
 }
 
@@ -478,7 +488,7 @@ async function drinkAntitoxin(io: Server, actor: ItemActor, character: Character
   if (!before.ok) return before;
   const told = { item: 'antitoxin' as const, spent: false, left: before.left };
   // A player's own characters drink; another's drinks its own. So nothing is told of a creature the vial does nothing for.
-  if (!gm && !('characterId' in target && (await prisma.character.count({ where: { id: target.characterId, userId: actor.userId } })))) return refuse('Only your own character can drink it');
+  if (!gm && !('characterId' in target && (await prisma.character.count({ where: { id: target.characterId, ...playedBy(actor.userId) } })))) return refuse('Only your own character can drink it');
   const token = 'tokenId' in target ? await campaignToken(actor.campaignId, target.tokenId) : undefined;
   const type = token && creatureTypeOf(token);
   if (type && (ANTITOXIN.noBenefit as readonly string[]).includes(type)) return { ok: true, ...told, done: false, warning: `Antitoxin does nothing for ${type === 'undead' ? 'an undead' : 'a construct'}: nothing was changed` };

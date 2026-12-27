@@ -76,7 +76,7 @@ describe('the DM\'s trigger card', () => {
     expect(card.querySelector('[data-save-parts]')?.textContent).toBe('DC 14 DEX9Fail');
     expect(card).toHaveTextContent('Glyph of Warding is gone, it was once only.');
     await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
-    expect(socket.changeCharacterHp).toHaveBeenCalledWith({ characterId: 'char-brann', delta: -26, damageType: 'fire', magical: true });
+    expect(socket.changeCharacterHp).toHaveBeenCalledWith({ characterId: 'char-brann', delta: -26, damageType: 'fire', magical: true, trap: true });
     expect(screen.queryByRole('region', { name: /Trigger Glyph of Warding/ })).toBeNull();
   });
 
@@ -178,7 +178,7 @@ describe('a fired trap with attacks, two kinds of damage or a condition', () => 
     expect(screen.getAllByRole('button', { name: /^Apply/ })).toHaveLength(2);
     await userEvent.dblClick(screen.getAllByRole('button', { name: /^Apply/ })[0]);
     expect(socket.emitTokenDamage).toHaveBeenCalledTimes(1);
-    expect(socket.emitTokenDamage).toHaveBeenCalledWith({ mapId: 'm1', tokenId: 'goblin', parts: [{ amount: 3, type: 'piercing' }, { amount: 4, type: 'poison' }], magical: false });
+    expect(socket.emitTokenDamage).toHaveBeenCalledWith({ mapId: 'm1', tokenId: 'goblin', parts: [{ amount: 3, type: 'piercing' }, { amount: 4, type: 'poison' }], magical: false, trap: true });
     expect(rows()[0]).toHaveTextContent('Applied');
     expect(screen.getAllByRole('button', { name: /^Apply/ })).toHaveLength(1);
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
@@ -191,7 +191,7 @@ describe('a fired trap with attacks, two kinds of damage or a condition', () => 
     expect(rows()).toHaveLength(1);
     await userEvent.click(screen.getByRole('button', { name: 'Apply 5 piercing and 6 poison to Brann' }));
     expect(socket.changeCharacterHp.mock.calls.map(([data]) => data)).toEqual([
-      { characterId: 'char-brann', parts: [{ amount: 5, type: 'piercing' }, { amount: 6, type: 'poison' }], magical: false, critical: true },
+      { characterId: 'char-brann', parts: [{ amount: 5, type: 'piercing' }, { amount: 6, type: 'poison' }], magical: false, trap: true, critical: true },
     ]);
     expect(rows()[0]).toHaveTextContent('Applied');
     expect(screen.queryByRole('button', { name: /^Apply/ })).toBeNull();
@@ -248,7 +248,7 @@ describe('a fired trap with attacks, two kinds of damage or a condition', () => 
     send('area.damage', { ...dealt, tokenId: 'goblin', characterId: undefined, name: 'Pit', dice: '2d6', damageType: 'bludgeoning', save: undefined, amount: 7, magical: false, attack: false });
     expect(rows()[0]).toHaveTextContent('Falls 20 ft');
     await userEvent.click(screen.getByRole('button', { name: /^Apply/ }));
-    expect(socket.emitTokenDamage).toHaveBeenCalledWith({ mapId: 'm1', tokenId: 'goblin', parts: [{ amount: 7, type: 'bludgeoning' }], magical: false, attack: false });
+    expect(socket.emitTokenDamage).toHaveBeenCalledWith({ mapId: 'm1', tokenId: 'goblin', parts: [{ amount: 7, type: 'bludgeoning' }], magical: false, attack: false, trap: true });
   });
 
   it('says what to roll by hand in manual', () => {

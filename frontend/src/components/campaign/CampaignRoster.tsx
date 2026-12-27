@@ -7,10 +7,11 @@
  * character is one row of their own. The DM's Overview stands in the panel's head.
  */
 
+import Unfold, { UNFOLD_SURFACE } from '@/components/ui/Unfold';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { CREATURE_DISC, HP_HUES, hpTier, hueColour, tokenRing } from '@/utils/tokenColours';
 import { createPortal, flushSync } from 'react-dom';
-import { useState, useEffect, useEffectEvent, useRef, type HTMLAttributes, type ReactNode, type SyntheticEvent } from 'react';
+import { useState, useEffect, useEffectEvent, useMemo, useRef, type HTMLAttributes, type ReactNode, type SyntheticEvent } from 'react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore, useCharacterHp, useOnlineUserIds } from '@/stores/gameStore';
@@ -58,6 +59,7 @@ import { facts } from '@/components/common/rowParts';
 import CombatantPicture from './CombatantPicture';
 import { SymbolDisc } from './TokenSymbol';
 import { cn } from '@/utils/cn';
+import { useStandIns } from '@/utils/standIns';
 
 /** The menu of a member with no character, open at a point. */
 interface MemberMenu { x: number; y: number; userId: string; byKeyboard: boolean; opening: number }
@@ -68,7 +70,7 @@ interface CharacterMenu { x: number; y: number; characterId: string; characterUs
 export default function CampaignRoster({ onLeft, standIn }: {
   /** Told when the member has left the campaign from here. */
   onLeft?: (revoked: AccessRevoked) => void;
-  /** The DM's stand-in actions on a player's character; without them (no server yet) the menu has none. */
+  /** The DM's stand-in actions on a player's character (useStandInMenu); without them the menu has none. */
   standIn?: { choose: (characterId: string) => void; takeBack: (characterId: string) => void };
 }) {
   const { campaign, viewedMap, userRole, refreshCampaign } = useCampaign();
@@ -77,11 +79,21 @@ export default function CampaignRoster({ onLeft, standIn }: {
   const tableRoll = useTableRoll(socket);
   const { user } = useAuth();
   const { toast, showToast, hideToast } = useToast();
-  const [roster, setRoster] = useState<RosterMember[]>([]);
+  const [listed, setRoster] = useState<RosterMember[]>([]);
   // Who is connected right now, shown as a dot beside each member. This is
   // what replaced the "X has joined / has left" chat messages. Kept in the
   // game store by usePresenceSync, which the campaign page mounts.
   const onlineUserIds = useOnlineUserIds();
+  // With who stands in now, by name.
+  const standIns = useStandIns((s) => s.held);
+  const members = campaign?.memberships;
+  const roster = useMemo(() => listed.map((member) => ({
+    ...member,
+    characters: member.characters.map((c) => {
+      const userId = standIns[c.id]?.userId;
+      return userId ? { ...c, standIn: { name: members?.find((m) => m.userId === userId)?.user?.displayName ?? 'Unknown', online: onlineUserIds.has(userId) } } : c;
+    }),
+  })), [listed, standIns, members, onlineUserIds]);
   const [loading, setLoading] = useState(true);
   // The last load failed, so an empty list is not an empty campaign.
   const [loadFailed, setLoadFailed] = useState(false);
@@ -306,7 +318,7 @@ export default function CampaignRoster({ onLeft, standIn }: {
 
   /** What a character's menu offers this viewer, in order. */
   const characterMenuItems = (menu: CharacterMenu, viewer: User, membership: CampaignMembership): FlatMenuItem[] => {
-    const owner = { userId: menu.characterUserId };
+    const owner = { id: menu.characterId, userId: menu.characterUserId };
     const items: FlatMenuItem[] = [{ kind: 'command', id: 'view-sheet', icon: Eye, label: 'View character sheet', run: handleViewCharacterSheet }];
     // Rolling uses the sheet's modifiers, so it follows character
     // ownership, like Edit and Remove below — not `true`, which let
@@ -336,9 +348,14 @@ export default function CampaignRoster({ onLeft, standIn }: {
       items.push({ kind: 'command', id: 'add-to-map', icon: MapPin, label: 'Add to map', run: handleAddTokenToMap });
     }
     const played = roster.flatMap((member) => member.characters).find((c) => c.id === menu.characterId)?.standIn;
-    if (standIn && membership.role === 'GM' && campaign?.memberships?.find((m) => m.userId === menu.characterUserId)?.role === CampaignRole.PLAYER) {
-      items.push({ kind: 'command', id: 'stand-in', icon: Gamepad2, label: played ? 'Change stand-in' : 'Stand-in', run: () => { standIn.choose(menu.characterId); handleCloseContextMenu(); } });
+    if (standIn && membership.role === 'GM') {
+      // Only a player's character gets one; one it has stays when its owner becomes a spectator.
+      if (campaign?.memberships?.find((m) => m.userId === menu.characterUserId)?.role === CampaignRole.PLAYER) items.push({ kind: 'command', id: 'stand-in', icon: Gamepad2, label: played ? 'Change stand-in' : 'Stand-in', run: () => { standIn.choose(menu.characterId); handleCloseContextMenu(); } });
       if (played) items.push({ kind: 'command', id: 'take-back', icon: Undo2, label: 'End stand-in', run: () => { standIn.takeBack(menu.characterId); handleCloseContextMenu(); } });
+    }
+    const npc = membership.role === 'GM' ? campaign?.characters?.find((c) => c.id === menu.characterId)?.npc : undefined;
+    if (npc !== undefined) {
+      items.push({ kind: 'separator', id: 'npc-sep' }, { kind: 'choice', id: 'npc', label: 'Kind of character', value: npc ? 'npc' : 'pc', options: [['pc', 'Player character'], ['npc', 'NPC']], choose: (value) => void markNpc(menu.characterId, value === 'npc') });
     }
     // "Reassign to Player" used to sit here. It never did anything —
     // it popped "not yet available" — and there is no endpoint behind
@@ -352,6 +369,15 @@ export default function CampaignRoster({ onLeft, standIn }: {
       items.push({ kind: 'separator', id: 'sep' }, { kind: 'command', id: 'remove', icon: X, label: 'Remove from campaign', tone: 'danger', run: handleRemoveFromCampaign });
     }
     return items;
+  };
+
+  const markNpc = async (characterId: string, npc: boolean) => {
+    try {
+      await api.setCharacterNpc(characterId, npc);
+      await Promise.all([refreshCampaign(), fetchRoster()]);
+    } catch (error) {
+      showToast(apiErrorMessage(error) || 'Failed to change the character.', 'error');
+    }
   };
 
   const handleRemoveFromCampaign = () => {
@@ -788,7 +814,7 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
   );
 
   return (
-    <div data-row-item="" className={open ? cn(OPEN_ROW, '[.group-head+&]:mt-4') : MEMBER_ROW}>
+    <div data-row-item="" className={cn(UNFOLD_SURFACE, open ? cn(OPEN_ROW, '[.group-head+&]:mt-4') : MEMBER_ROW)}>
       <Row
         onClick={() => env.onCharacterClick(character.id)}
         onPointerDown={longPress.onPointerDown}
@@ -813,6 +839,7 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
         } : undefined}
         className={cn(
           'cursor-pointer select-none [-webkit-touch-callout:none] [&_input]:select-text',
+          UNFOLD_SURFACE,
           // 16 px round a row with a bar (sketch), 15 over an opened one's name.
           shownHp && 'py-4!',
           open && 'pt-[0.9375rem]! pb-0!',
@@ -833,8 +860,9 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
         )}
         trailing={trailing}
       />
-      {open && shownHp && (
-        // Under the row's text, 16 px below the bar.
+      {shownHp && (
+        <Unfold open={open}>
+        {/* Under the row's text, 16 px below the bar. */}
         <div id={panelId} {...OWN_EVENTS} className="pt-4 pl-13">
           <HitPointRow
             needsAmount
@@ -861,6 +889,7 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
             )}
           </HitPointRow>
         </div>
+        </Unfold>
       )}
     </div>
   );

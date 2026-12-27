@@ -129,6 +129,20 @@ The roster in the **Party** tab shows everyone in your campaign, under **Dungeon
 
 This replaced the "X has joined the campaign" messages that used to appear in chat. Those fired on every page load and every momentary disconnect, so a player with a patchy connection could bury the conversation without saying a word. If your campaign still has a backlog of them, **⋯** (**More**) at the top of the **Log** tab, then **Clear join and leave messages**, clears them for everyone — it only removes those notices, and leaves the rest of the conversation alone. Nothing was deleted automatically when you upgraded.
 
+### When a player is away
+
+Another player can play their character. Right-click the character in the **Party** tab (on a touch screen, press and
+hold it) and choose **Stand-in**, then the player and how long: **For this session**, offered while one runs, or
+**Until I end it**. The stand-in then plays the character beside their own: its sheet, rolls, spells, rests and
+inventory, its token with what it sees, and what the table asks of it. The player who owns the character keeps every
+right, and prompts reach both; the first answer counts.
+
+A stand-in cannot delete, copy or move the character, nor change its name, picture or levels, and never gets its
+player's private notes. The Party tab and the head of the sheet say who stands in.
+
+It ends with the session, with **End stand-in** in the same menu, or when the stand-in stops being a player here or the
+character leaves the campaign. Reopening the last session brings back the stand-ins named for it.
+
 ### Handing the game to someone else
 
 Sometimes the person running the game needs to change: you are handing a
@@ -232,7 +246,7 @@ Under **Grid** in Create scene and Edit scene, **Grid type** picks **Squares**, 
 - A token stands on one hex, whatever its size; a large creature is drawn around that hex's centre. A hex counts as on the map when its centre lies inside the picture. When you switch the grid type, or change the grid size or offset, every token moves to the cell nearest where it stood on the picture, and a rider stays on its mount. A token can land up to about half a cell away, and switching to hexes and back can leave it one square off where it started. A token whose hex is no longer on the map after a change of width or height moves to the nearest one.
 - The ruler and a carried token's readout count hexes, each step to a neighbour one, times the **Grid scale**; **Diagonal movement** is hidden, since hexes have no diagonals.
 - The arrow keys move a selected token to a neighbouring hex: Left and Right along the row (on flat-topped hexes, across the columns), Up and Down to the hex above or below, which on pointy hexes falls half a hex left and right by turns, so a run of presses keeps to its column.
-- What stays square: **fog of war** and explored areas (one square cell per grid square, as before), area templates, which are placed freely rather than snapped, and wall snapping, which is off on hexes. **Grid detected** looks for squares only, so it is not offered while a hex type is chosen. A hex map cannot be exported as a **Universal VTT** file (the format has square grids only); an imported file always makes a square map.
+- What stays square: **fog of war** (one square cell per grid square, as before), area templates, which are placed freely rather than snapped, and wall snapping, which is off on hexes. **Grid detected** looks for squares only, so it is not offered while a hex type is chosen. A hex map cannot be exported as a **Universal VTT** file (the format has square grids only); an imported file always makes a square map.
 
 **Grid offset (px)**, on square and hex maps alike, moves the whole grid by that many map pixels from the picture's top-left corner, to line it up with a grid printed on the picture that starts inside a border. On a square map, fog squares move with the grid. Applying a **Grid detected** suggestion now sets the offset it found as well as the size, and keeps a size between whole pixels (70.4, say) rather than rounding it. The offset is exact when the picture is a whole number of squares wide and high; otherwise the picture is stretched a little differently each way and the lines can drift by up to half a square at the far edge.
 
@@ -1330,6 +1344,8 @@ Leaving it blank is fine; the session still appears in the list, marked as havin
 
 A session you never ended, running or paused, ends by itself once nothing has happened at the table for 24 hours: no chat message, roll, attack or damage, no turn in the initiative tracker, no change to a character sheet of the campaign and none to the map the table is on, such as a moved token. A page left open counts as nothing. It is the time since the last of these, not since the start. The session's end time is that last activity, so the length shown stays true, and the chat says *Session 12 ended by itself after 24 hours without play.* The server checks every few minutes, and when it starts.
 
+Cards nobody answered close too: a result still to apply, a saving throw, or a trigger that went off, once it is older than the end of the session or than 24 hours. The log then says *Not answered.*, and nothing of it is applied.
+
 **End a forgotten session**, under the session buttons in the **Session** tab, sets this to 12, 24 or 48 hours, or **Off**.
 
 ### Reopening the last session
@@ -1965,7 +1981,7 @@ New maps start with it off. Maps made before it existed have it on, which is exa
 
 ### Explored Areas
 
-On a map with dynamic lighting, the places a player's tokens have seen stay on that player's map, greyed and darkened, until they can see them again. Each player has their own memory of a map, kept on the server, so it survives a reload and a change of device, and it is never used to decide what the server sends them: it only greys in map artwork they already had. The DM view never shows it; use the **View** menu to see a player's, either by picking the player or by picking a token they control. The preview keeps up with that memory as it grows, and it adds to it: move a player's token while previewing them and the ground it sees is remembered for that player, whether or not they are connected. Only where a token is put down counts: picking a player's token up and carrying it about shows the player the token moving, but reveals nothing to them and adds nothing to their memory until you put it down, and nothing at all if you put it back.
+On a map with dynamic lighting, the places a player's tokens have seen stay on that player's map, greyed and darkened, until they can see them again. What stays has the shape of what was seen: the circle of a torch, the cone of light through a door, not whole squares. Ground remembered before this version stays as whole squares. Each player has their own memory of a map, kept on the server, so it survives a reload and a change of device, and it is never used to decide what the server sends them: it only greys in map artwork they already had. The DM view never shows it; use the **View** menu to see a player's, either by picking the player or by picking a token they control. The preview keeps up with that memory as it grows, and it adds to it: move a player's token while previewing them and the ground it sees is remembered for that player, whether or not they are connected. Only where a token is put down counts: picking a player's token up and carrying it about shows the player the token moving, but reveals nothing to them and adds nothing to their memory until you put it down, and nothing at all if you put it back.
 
 - **Remember explored areas** in **Edit scene** switches it per map. New maps start with it off; maps from before it existed have it on.
 - **Reset explored areas** in the **...** menu at the foot of the **Fog** tab forgets what every player has seen of the map (it asks for a second click). Their view right now is unchanged; only the grey memory goes.

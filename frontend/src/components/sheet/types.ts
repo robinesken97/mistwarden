@@ -21,6 +21,8 @@ export interface SheetProps {
   oneColumnByDefault?: boolean;
   /** Set by the Sheet for its tabs: everything in one column, and nothing rolls (real dice). */
   column?: boolean;
+  /** Set by the Sheet for its tabs: the sheet's own page on a wide screen, the groups side by side. */
+  wide?: boolean;
   /** The player rolls real dice (the sheet's switch): what a roll came to may be typed. */
   realDice?: boolean;
   character: Character;
@@ -95,6 +97,8 @@ export interface SheetProps {
   rollRules?: { automation?: unknown; rules?: unknown; tokenConditions?: string[]; /** Its rolls are secret: the GM-only effects the GM holds count in them. */ secret?: boolean; /** The campaign's edition, "2014" or "2024": the 2024 rules have no prepared-spell table here, so the maximum is the typed one. */ edition?: string };
   /** What a roll of it is made of, for the log; its host's (useSheetRollTerms.ts). */
   rollTerms?: RollTermsOf;
+  /** Who plays it while its owner is away, as the head says it (utils/standIns.ts standInNote). */
+  standInNote?: string;
   /** The table's: the token the sheet was opened from, and whom it is shown to. */
   tokenId?: string;
   viewerId?: string;

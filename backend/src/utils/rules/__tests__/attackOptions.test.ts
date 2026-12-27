@@ -60,6 +60,14 @@ describe('a heavy melee option (−5 to hit, +10 damage)', () => {
     expect(critExpression('10')).toBe('10');
   });
 
+  it('says what real dice must do themselves only to who rolls them, on attacks with its type of damage', () => {
+    const { mods, row } = derive(sheet([own('Test Pierce', { kind: 'attackNote', text: 'Once a turn roll one damage die again', on: 'any', damageType: 'piercing', realDice: true })]));
+    const said = ['Once a turn roll one damage die again (Test Pierce)'];
+    expect(attackNotes(row('Longbow'), mods, false, true).prose).toEqual(said);
+    expect(attackNotes(row('Longbow'), mods).prose).toEqual([]);
+    expect(attackNotes(row('Greatsword'), mods, false, true).prose).toEqual([]);
+  });
+
   it('says the bonus attack with every melee attack, and alone after a critical hit', () => {
     const { mods, row } = derive(sheet([HEAVY]));
     expect(attackNotes(row('Longsword'), mods)).toEqual({ prose: ['Bonus action: one melee weapon attack after a critical hit or a kill (Heavy Swing)'], afterCrit: [] });

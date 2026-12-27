@@ -18,6 +18,7 @@ import { castFromItem, readSpellScroll, recoverAmmo, spendAmmo, useGear, type It
 import { AmmoRecoverSchema, AmmoSpendSchema, ChargesCastSchema, ItemUseSchema, ScrollReadSchema } from '../../validators/itemUse';
 import { ackFrom, refuseRequest } from '../ack';
 import { withinCeiling, type CeilingEvent } from '../shared';
+import { playsSheet } from '../../utils/standIns';
 
 export function registerItemUseHandlers(io: Server, socket: AuthenticatedSocket): void {
   const actor = (): ItemActor => ({ campaignId: socket.campaignId!, userId: socket.userId!, role: socket.role });
@@ -35,7 +36,7 @@ export function registerItemUseHandlers(io: Server, socket: AuthenticatedSocket)
       const character = await prisma.character.findUnique({ where: { id: parsed.data.characterId } });
       if (!character) return refuse('Character not found');
       if (!(await characterInCampaign(character, socket.campaignId))) return refuse('Character is not in this campaign');
-      if (character.userId !== socket.userId && socket.role !== 'GM') return refuse('You do not have permission to use this character\'s items');
+      if (!playsSheet(socket.userId, character) && socket.role !== 'GM') return refuse('You do not have permission to use this character\'s items');
       if (character.gameSystem !== 'FIFTH_EDITION') return refuse('Items are used this way on a 5E character only');
       const outcome = await run(parsed.data, character);
       if (!outcome.ok) return refuse(outcome.error);

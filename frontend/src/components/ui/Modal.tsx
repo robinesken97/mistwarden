@@ -10,6 +10,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useSheetPull } from './sheetPull';
 import { useMotionExit } from '@/utils/motion';
 import { X, type LucideIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
@@ -341,6 +342,8 @@ export default function Modal({
   const between = titleBelow != null && !handle;
 
   const modalRef = useFocusTrap(open, handleClose);
+  // The handle is for a phone (below sm); a window that cannot be closed cannot be pulled away.
+  const pull = useSheetPull(handleClose, handle && !closeDisabled, 'sm:hidden');
   // The backdrop shares the dialog's layer, so a window opened from a side
   // panel (z-50, see SlideOver) dims the panel too; it comes later in the
   // page, so it is drawn over it.
@@ -372,6 +375,7 @@ export default function Modal({
           <div className={cn('fixed inset-0 flex items-center justify-center p-u8 sm:p-u16', phoneSheet && 'max-sm:items-end max-sm:p-0', zDialog)}>
             <motion.div
               ref={modalRef}
+              {...pull.motionProps}
               role="dialog"
               aria-modal="true"
               // Its footer's buttons fill the row at every screen size (DIALOG_ACTIONS). A panel that sets its own width is judged by that: the wide rule.
@@ -393,6 +397,7 @@ export default function Modal({
               onClick={(e) => e.stopPropagation()}
             >
               {handle && <span className="mx-auto mb-u8 block h-[0.3125rem] w-10 shrink-0 rounded-full bg-ink/25 sm:hidden" aria-hidden="true" />}
+              {pull.grip}
               {/* Header */}
               {/* Top-aligned, so a title that wraps keeps the X level with
                   its first line: a line is 32 px, the icon tile 40, and the
@@ -419,7 +424,7 @@ export default function Modal({
                     type="button"
                     onClick={handleClose}
                     disabled={closeDisabled}
-                    className={cn(CLOSE_BUTTON, Icon && '-my-0.5')}
+                    className={cn(CLOSE_BUTTON, 'z-20', Icon && '-my-0.5')}
                     aria-label="Close dialog"
                   >
                     <X className="size-[1.125rem]" aria-hidden="true" />
@@ -435,7 +440,7 @@ export default function Modal({
 
                 {/* 44 px for every pointer, its middle on the title's: with a tile on the tile's middle, as the pixel-checked windows draw it. */}
                 {headActions != null ? (
-                  <div className={cn('relative left-4 flex shrink-0', Icon && '-my-0.5')}>
+                  <div className={cn('relative left-4 z-20 flex shrink-0', Icon && '-my-0.5')}>
                     {headActions}
                     <button
                       data-modal-x=""
@@ -454,7 +459,7 @@ export default function Modal({
                     type="button"
                     onClick={handleClose}
                     disabled={closeDisabled}
-                    className={cn(CLOSE_BUTTON, Icon && '-my-0.5')}
+                    className={cn(CLOSE_BUTTON, 'z-20', Icon && '-my-0.5')}
                     aria-label="Close dialog"
                   >
                     <X className="size-[1.125rem]" aria-hidden="true" />

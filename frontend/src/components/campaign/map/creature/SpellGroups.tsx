@@ -39,6 +39,8 @@ import CastMenu, { slotRow } from '@/components/character-sheets/fifth-edition/c
 import CastPopover from '@/components/character-sheets/fifth-edition/components/CastPopover';
 import { spellCost } from '@/components/character-sheets/fifth-edition/components/useSpellCast';
 import SheetRow from '@/components/sheet/SheetRow';
+import AreaRow from '@/components/sheet/AreaRow';
+import { useSpellAoE } from '@/components/character-sheets/fifth-edition/components/PlaceSpellArea';
 import { Slots } from '@/components/sheet/tab-spells';
 import { markOf, type SpellsRow } from '@/components/sheet/tab-spells/model';
 import { ICON_ON_CAPS_20 } from '@/components/ui/AbilityWord';
@@ -217,6 +219,11 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
     else choose(level);
   };
 
+  // Place area as on a sheet's spell, with this creature's save DC.
+  const found = useSpellAoE(spell.name, linked?.id, linked);
+  const placeable = !found || !onRoll ? null
+    : { ...found, zone: found.zone && casting.saveDc !== null ? { ...found.zone, saveDc: found.zone.saveDc ?? casting.saveDc } : found.zone };
+
   const row = { spell: { name: title, level: spellLevel, school }, linked, index: -1 } as SpellsRow;
   const time = linked?.castingTime;
   const length = spellCost(time);
@@ -263,32 +270,34 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
 
   return (
     <>
-      <SheetRow
-        symbol={<SpellSymbol row={row} />} tone={linked ? ringOf(linked) : spellKind(row.spell) === 'plain' ? undefined : ringOf(row.spell)}
-        mark={markOf(time)} title={title} parts={parts.length ? parts : undefined} dim={spent}
-        aiming={place?.chosen === key}
-        trailing={(
-          <span className="flex items-center gap-2">
-            {uses && uses.used > 0 && (
-              <button type="button" aria-label={`Undo: ${title}`} title="Give back" onClickCapture={holdEarlyPress} onClick={() => count(-1)} className={cn(BUTTON, 'px-0! text-brand-ink hover:bg-ink/5', out ? 'w-18' : 'w-10 pointer-coarse:w-11')}>
-                <RotateCcw {...UNDO_ICON} />{out && 'Undo'}
-              </button>
-            )}
-            {/* By hand the app spends nothing: a use is marked here. */}
-            {uses && !out && mode === 'leave' && (
-              <button type="button" aria-label={`Mark ${title} used`} title="Mark used" onClickCapture={holdEarlyPress} onClick={() => count(1)} className={cn(BUTTON, 'w-10 px-0! text-ink-secondary hover:bg-ink/5 pointer-coarse:w-11')}>
-                <Check aria-hidden="true" className="size-4" />
-              </button>
-            )}
-            {!out && (
-              <button ref={trigger} type="button" aria-label={`Cast ${title}`} title={spent ? refusal : undefined} disabled={busy.pending('cast')} className={cn(BUTTON, 'w-18 bg-fill text-ink hover:bg-hover')}
-                onClickCapture={holdEarlyPress} onClick={press} onKeyDown={(e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); }}>Cast</button>
-            )}
-          </span>
-        )}
-        open={open} onToggle={linked ? () => setOpen((now) => !now) : undefined}
-        details={linked ? { school: kind, facts, text: full.data?.description ? <div className="break-words"><Markdown terms>{full.data.description}</Markdown></div> : full.isLoading ? 'Loading description.' : undefined } : undefined}
-      />
+      <AreaRow area={placeable}>
+        <SheetRow
+          symbol={<SpellSymbol row={row} />} tone={linked ? ringOf(linked) : spellKind(row.spell) === 'plain' ? undefined : ringOf(row.spell)}
+          mark={markOf(time)} title={title} parts={parts.length ? parts : undefined} dim={spent}
+          aiming={place?.chosen === key}
+          trailing={(
+            <span className="flex items-center gap-2">
+              {uses && uses.used > 0 && (
+                <button type="button" aria-label={`Undo: ${title}`} title="Give back" onClickCapture={holdEarlyPress} onClick={() => count(-1)} className={cn(BUTTON, 'px-0! text-brand-ink hover:bg-ink/5', out ? 'w-18' : 'w-10 pointer-coarse:w-11')}>
+                  <RotateCcw {...UNDO_ICON} />{out && 'Undo'}
+                </button>
+              )}
+              {/* By hand the app spends nothing: a use is marked here. */}
+              {uses && !out && mode === 'leave' && (
+                <button type="button" aria-label={`Mark ${title} used`} title="Mark used" onClickCapture={holdEarlyPress} onClick={() => count(1)} className={cn(BUTTON, 'w-10 px-0! text-ink-secondary hover:bg-ink/5 pointer-coarse:w-11')}>
+                  <Check aria-hidden="true" className="size-4" />
+                </button>
+              )}
+              {!out && (
+                <button ref={trigger} type="button" aria-label={`Cast ${title}`} title={spent ? refusal : undefined} disabled={busy.pending('cast')} className={cn(BUTTON, 'w-18 bg-fill text-ink hover:bg-hover')}
+                  onClickCapture={holdEarlyPress} onClick={press} onKeyDown={(e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); }}>Cast</button>
+              )}
+            </span>
+          )}
+          open={open} onToggle={linked ? () => setOpen((now) => !now) : undefined}
+          details={linked ? { school: kind, facts, text: full.data?.description ? <div className="break-words"><Markdown terms>{full.data.description}</Markdown></div> : full.isLoading ? 'Loading description.' : undefined } : undefined}
+        />
+      </AreaRow>
       {ask && !out && (
         <CastPopover anchor={trigger} title={`Cast ${title}`} symbol={spellSymbol({ ...row.spell, school: school ?? '' })} menu={ask.step === 'menu'} shows={ask.step} onClose={() => setAsk(null)}
           subtitle={ask.step === 'menu' ? undefined : ask.level !== null ? levelName(ask.level) : uses ? `${uses.max} per day` : undefined}>

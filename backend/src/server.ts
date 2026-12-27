@@ -26,6 +26,8 @@ import { loadCombatStates } from './websocket/initiativeState';
 import { markConditionsHiddenBefore } from './services/effectConditions';
 import { endTokenFormsWithoutRow } from './services/transform';
 import { endForgottenSessions } from './services/sessionEnd';
+import { loadStandIns } from './services/standIn';
+import { closeUnanswered } from './services/unansweredCards';
 
 // An error nothing caught is written to the log before the process ends.
 onProcessFailure();
@@ -73,6 +75,7 @@ async function start(): Promise<void> {
   // First, so none of the writes below counts as play in a session left open
   // while the server was off.
   await endForgottenSessions().catch((err: unknown) => logger.error('Could not end forgotten sessions at start', { err }));
+  await loadStandIns().catch((err: unknown) => logger.error('Could not read the stand-ins at start', { err }));
   await convertStoredHorrorD100SheetsAtStart(prisma);
   // The fights under way when the server stopped. A failure is logged and
   // the server starts all the same, with no fight under way.
@@ -80,7 +83,7 @@ async function start(): Promise<void> {
   // Before anyone reads a sheet or a token; a failure is logged and the server starts all the same.
   await markConditionsHiddenBefore();
   await endTokenFormsWithoutRow().catch((err: unknown) => logger.error('Could not end the forms left over at start', { err }));
-  setInterval(() => inBackground('forgotten sessions ended', () => endForgottenSessions()), 5 * 60_000).unref();
+  setInterval(() => inBackground('forgotten sessions ended', async () => { await endForgottenSessions(); await closeUnanswered(); }), 5 * 60_000).unref();
   httpServer.listen(PORT, () => {
     logger.info(`Mistwarden Backend running on port ${PORT}`);
     logger.info(`Environment: ${process.env.NODE_ENV || 'development'}`);
@@ -90,6 +93,8 @@ async function start(): Promise<void> {
       .map(([type, bytes]) => `${type} ${Math.round(bytes / (1024 * 1024))}MB`)
       .join(', ');
     logger.info(`Upload limits: ${uploadLimits}`);
+
+    inBackground('unanswered cards closed', () => closeUnanswered());
 
     // A proxy body-size cap below the configured limits turns uploads into 413s
     // that never reach this process — surface it at startup rather than in a

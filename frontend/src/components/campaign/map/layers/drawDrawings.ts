@@ -23,6 +23,7 @@
 
 import type { Viewport } from './types';
 import { drawLabelPlate, platePadX } from '../namePlates';
+import { releaseCanvas } from '../paint/blankPicture';
 import { hexToRgba } from '../paint/pixelColour';
 import { ensureReadable, type Rgb } from '@/utils/color';
 import type { Drawing } from '@/types/drawings';
@@ -330,7 +331,12 @@ export interface MarkupDrawState extends Omit<DrawingsDrawState, 'layer' | 'cach
  * Where no canvas can be made for them they are drawn straight on.
  */
 export function drawMarkupLayer(ctx: CanvasRenderingContext2D, state: MarkupDrawState, viewport: Viewport): void {
-  if (!state.drawings.some((d) => d.layer === 'MARKUP')) return;
+  if (!state.drawings.some((d) => d.layer === 'MARKUP')) {
+    // With the last drawing gone its canvas is let go of: it is as large as the view.
+    if (state.cache.markup) releaseCanvas(state.cache.markup.canvas);
+    state.cache.markup = null;
+    return;
+  }
   const target: HTMLCanvasElement | undefined = ctx.canvas;
   const canvas = state.cache.markup?.canvas ?? target?.ownerDocument.createElement('canvas');
   const off = canvas?.getContext('2d');

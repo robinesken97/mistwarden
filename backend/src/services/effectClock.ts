@@ -39,11 +39,13 @@
  * Every row that ends here takes off the conditions it set (services/effectConditions.ts).
  */
 
+import { sheetPlayers, standInOf, tokenPlayers } from '../utils/standIns';
 import type { Server } from 'socket.io';
 import type { ActiveEffect, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { rollDice } from '../utils/dice-parser';
-import { ABILITY_LABELS, conditionsOnRollsMode, exhaustionRuleOf, sheetAbilityScore, fifthEditionSaveBreakdown, fifthEditionSpellSaveDC, formatModifier, rollModeFor, rollModeInSituation, ruledTerms, type FifthEditionAbilityName, type RollModeReason, type RollModeResult } from '../utils/rules/fifthEdition';
+import { INCAPACITATED } from '../utils/rules/effects/states';
+import { ABILITY_LABELS, conditionsOnRollsMode, exhaustionRuleOf, sheetAbilityScore, fifthEditionSaveBreakdown, fifthEditionShieldBonus, fifthEditionSpellSaveDC, formatModifier, rollModeFor, rollModeInSituation, ruledTerms, type FifthEditionAbilityName, type RollModeReason, type RollModeResult } from '../utils/rules/fifthEdition';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { traitReasons } from '../utils/rules/creatureTraits';
@@ -166,7 +168,7 @@ async function auraKeptFrom(campaignId: string, row: HookRow, effect: Effect, us
 }
 
 /**
- * Tell the GM, and the target's owner unless the row is hidden. For a hidden
+ * Tell the GM, and who plays the target unless the row is hidden. For a hidden
  * row the owner is told `hiddenText` instead where one is given, with no
  * effect name or id, so a notice never names what the GM hid. `ownerText`:
  * the owner's words where they differ from the GM's. An owner who is not sent the holder of an aura is told nothing of it.
@@ -176,11 +178,14 @@ export async function tell(io: Server, campaignId: string, row: HookRow, effect:
   const where = row.targetCharacterId ? { characterId: row.targetCharacterId } : { tokenId: row.targetTokenId };
   const payload = { effectId: row.id, effect: effect.name, text, ...where, ...more };
   const plain = hiddenText === undefined ? null : { text: hiddenText, ...where };
-  const owner = ownerId !== null && (await auraKeptFrom(campaignId, row, effect, ownerId)) ? null : ownerId;
+  const told = new Set<string | undefined>();
+  for (const player of ownerId === null ? [] : row.targetCharacterId ? sheetPlayers({ id: row.targetCharacterId, userId: ownerId }) : [ownerId]) {
+    if (!(await auraKeptFrom(campaignId, row, effect, player))) told.add(player);
+  }
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     const { role, userId } = s as unknown as AuthenticatedFields;
     if (role === 'GM') s.emit('effect.hook', payload);
-    else if (owner !== null && role !== 'SPECTATOR' && userId === owner && (!row.hidden || plain)) s.emit('effect.hook', row.hidden ? plain : { ...payload, text: ownerText });
+    else if (told.has(userId) && role !== 'SPECTATOR' && (!row.hidden || plain)) s.emit('effect.hook', row.hidden ? plain : { ...payload, text: ownerText });
   }
 }
 
@@ -470,6 +475,7 @@ export async function saveDc(campaignId: string, row: Pick<HookRow, 'sourceChara
 /** What a save is rolled with: the bonus, the mode the conditions and effects give, and whose roll it is. */
 interface SaveRoller {
   bonus: number; /** What the bonus and the dice are made of, as the server knows it: told through effects.ts termsReadBy alone. */ terms: RollTerm[]; /** Dice effects add or take off (Bless, Bane): "+1d4-1d4" or "". */ dice: string; mode: RollModeResult; characterName: string; tokenId?: string; mapId?: string;
+  /** Of the bonus, what only the server can tell counts here: a shield on a save that is this creature's alone. */ plus?: D20Ruling['plus'];
   /** A character's: its reroll rules (Lucky) are its own, and the roll reads them by it. */ characterId?: string;
   /** The stat block traits among the mode's reasons (creatureTraits.ts), the token's own or its form's: names for the GMs alone. */ traits: string[];
   /** An NPC sheet's: the roll names it and its save bonus, so it is the GM's alone. */ secret?: true;
@@ -477,7 +483,7 @@ interface SaveRoller {
    * A plain creature's (a stat block, no sheet): its roll tells its save bonus, so it is the GM's and its controller's
    * alone, as a combat event sends it (combatEventView.ts readsSave). `controlledBy` is the token's controller, if any.
    */
-  statBlock?: { controlledBy: string | null };
+  statBlock?: { controlledBy: string | null; standIn?: string };
 }
 
 const abilityName = (ability: AbilityKey): FifthEditionAbilityName => ABILITY_LABELS[ability].toLowerCase() as FifthEditionAbilityName;
@@ -493,10 +499,10 @@ export async function effectsOn(campaignId: string, row: Pick<ActiveEffect, 'tar
 export type SaveTags = Partial<Record<ContextTag, true>>;
 /** The SRD's spells whose plants ask for a save (Land's Stride). */
 const PLANT_SPELLS: ReadonlySet<string> = new Set(['entangle', 'wall of thorns']);
-export function saveTags(from: { spell?: boolean; /** The spell's name, or that of its area. */ named?: string | null; magic?: boolean; damage?: ReadonlyArray<string | null | undefined>; effect?: Pick<Effect, 'modifiers'> }): SaveTags {
+export function saveTags(from: { spell?: boolean; /** The spell's name, or that of its area. */ named?: string | null; magic?: boolean; trap?: boolean; damage?: ReadonlyArray<string | null | undefined>; effect?: Pick<Effect, 'modifiers'> }): SaveTags {
   const given = (from.effect?.modifiers ?? []).flatMap((m) => (m.kind === 'condition' ? [m.condition as string] : []));
   return {
-    ...((from.spell || from.magic) && { vsMagic: true }), ...(from.spell && { vsSpell: true }),
+    ...((from.spell || from.magic) && { vsMagic: true }), ...(from.spell && { vsSpell: true }), ...(from.trap && { vsTrap: true }),
     ...(PLANT_SPELLS.has((from.named ?? '').trim().toLowerCase()) && { vsPlants: true }),
     ...((from.damage?.includes('poison') || given.includes('poisoned')) && { vsPoison: true }),
     ...Object.fromEntries(Object.entries(AURA_SAVE_CONDITIONS).flatMap(([condition, tag]) => (given.includes(condition) ? [[tag, true]] : []))),
@@ -544,8 +550,13 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     const form = inForm ? await formViewOf(sheet) : null;
     if (inForm && !form) return null;
     const worked = form ? npcStatValue({ savingThrows: { [ability]: form.saves[ability].bonus } }, `save.${ability}`, mods)! : fifthEditionSaveBreakdown(sheet, abilityName(ability), mods);
+    const helpless = (Array.isArray(sheet?.conditions) ? sheet.conditions : []).some((c) => typeof c === 'string' && INCAPACITATED.includes(c.trim().toLowerCase()))
+      || mods.some(({ modifier: m }) => m.kind === 'condition' && INCAPACITATED.includes(m.condition));
+    const shielding = ability === 'dex' && tags.onlyTarget && !inForm && !helpless ? mods.find(({ modifier: m }) => m.kind === 'shieldSave') : undefined;
+    const shield = shielding ? fifthEditionShieldBonus(sheet) : 0;
+    const plus = shield ? { label: shielding!.source.name, amount: shield } : undefined;
     return {
-      bonus: 'value' in worked ? worked.value : worked.total, terms: [...worked.terms, ...diceTerms], dice: rollDiceExpression(diceTerms), mode, traits: byTrait.map((r) => r.label), characterName: character.name, characterId: character.id,
+      bonus: ('value' in worked ? worked.value : worked.total) + shield, terms: [...worked.terms, ...(plus ? [{ ...plus, kind: 'ac' as const }] : []), ...diceTerms], dice: rollDiceExpression(diceTerms), mode, traits: byTrait.map((r) => r.label), characterName: character.name, characterId: character.id, ...(plus && { plus }),
       ...(!(await sheetReadByAll(campaignId, character)) && { secret: true as const }),
     };
   }
@@ -575,7 +586,7 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     const diceTerms = effectDiceTerms([`save.${ability}`, 'save.all'], mods, undefined);
     return {
       traits: byTrait.map((r) => r.label), bonus: value.value, terms: [...value.terms, ...diceTerms], dice: rollDiceExpression(diceTerms), mode, characterName: token.name ?? 'Creature', tokenId: token.id, mapId: map.id,
-      statBlock: { controlledBy: typeof token.controlledBy === 'string' ? token.controlledBy : null },
+      statBlock: { controlledBy: typeof token.controlledBy === 'string' ? token.controlledBy : null, standIn: tokenPlayers(token)[1] },
     };
   }
   return null;
@@ -644,8 +655,8 @@ export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | '
   return { expression: `${mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20'}${dice}${bonus}${modifier ? formatModifier(modifier) : ''}`, floor, ruled, terms: [...ruledTerms(ruled), ...diceTerms] };
 }
 
-/** What changes a d20 its roller throws by hand: kept high or low, and a flat number. No reason: one could tell of something hidden. */
-export interface D20Ruling { mode?: 'advantage' | 'disadvantage'; modifier?: number }
+/** What changes a d20 its roller throws by hand: kept high or low, and a flat number. No reason: one could tell of something hidden. `plus`: a bonus of the roller's own feature, which the sheet alone cannot tell counts, with its name. */
+export interface D20Ruling { mode?: 'advantage' | 'disadvantage'; modifier?: number; plus?: { label: string; amount: number } }
 /** Absent for a plain d20. */
 export const d20Ruling = (ruled?: Pick<RollModeResult, 'mode' | 'modifier'>): D20Ruling | undefined =>
   (ruled && (ruled.mode !== 'normal' || ruled.modifier)
@@ -711,7 +722,10 @@ export async function rollRowSave(
   const secret = row.hidden || roller.secret === true || keptToController;
   const by = asked?.roller ?? controller ?? await gmRoller(campaignId);
   if (!by) return null;
-  const audience = !roller.statBlock && !roller.secret && !row.hidden ? asked?.audience : undefined;
+  // Kept to the player it is made as, it reaches the one who stands in for them too.
+  const standIn = controller && (roller.statBlock ? roller.statBlock.standIn : standInOf(row.targetCharacterId)?.userId);
+  const kept = !roller.statBlock && !roller.secret && !row.hidden ? asked?.audience : undefined;
+  const audience = standIn ? { sentTo: [...new Set([...kept?.sentTo ?? [], standIn])], shapeOnly: (kept?.shapeOnly ?? []).filter((id) => id !== standIn) } : kept;
   // A save a player reads leaves GM-only effects out whole; one the GMs alone read (a creature's, a GM's secret event's) counts them.
   const read = by.role !== 'GM' || !!audience?.sentTo.length
     || (asked?.combat ? (await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } })).some((m) => asked.combat!.audience(m.userId, m.role)) : !secret);

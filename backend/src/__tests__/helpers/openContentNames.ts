@@ -455,4 +455,5 @@ export const SRD_FEATURE_MAPPINGS: ReadonlyMap<string, string> = new Map<string,
   ['class:*:pact of the chain', `${SRD}, Classes: Warlock (Pact Boon: Pact of the Chain)`],
   ['class:*:pact of the tome', `${SRD}, Classes: Warlock (Pact Boon: Pact of the Tome)`],
   ['class:*:pact of the blade', `${SRD}, Classes: Warlock (Pact Boon: Pact of the Blade)`],
+  ['feat:grappler:grappler', `${SRD}, Feats: Grappler`],
 ]);

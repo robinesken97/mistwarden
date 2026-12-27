@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /** The stat block: one row with "..." (Edit, View, Remove), the viewer or the editor under it; "Add stat block" without one. */
 
+import Unfold from '@/components/ui/Unfold';
 import { useEffect, useState, type FocusEvent, type ReactNode, useRef } from 'react';
 import { Ellipsis, ScrollText, Trash2 } from 'lucide-react';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
@@ -67,7 +68,7 @@ export default function StatBlockRow({ has, parts, open, onOpen, onAdd, onRemove
           }
         />
       </div>
-      {open && <div onBlur={onLeave}>{children}</div>}
+      <Unfold open={!!open}>{open && <div onBlur={onLeave}>{children}</div>}</Unfold>
       <ConfirmDialog
         isOpen={removing}
         title="Remove stat block"

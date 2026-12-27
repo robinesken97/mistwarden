@@ -5,6 +5,7 @@
 // Actions: Edit (NPC/Object), Duplicate, Remove
 // ============================================
 
+import Unfold from '@/components/ui/Unfold';
 import { HP_HUES, hpTier, hueColour, tokenKind, type TokenKind } from '@/utils/tokenColours';
 import { TokenSymbolAvatar } from './TokenSymbol';
 import { useState, useCallback, Fragment } from 'react';
@@ -333,13 +334,13 @@ export default function TokenRoster({ onEditToken, bare, query = '' }: TokenRost
               menuOpen={false}
               onToggle={() => setTurned((old) => { const next = new Set(old); if (!next.delete(kind)) next.add(kind); return next; })}
             />
-            {open && (
+            <Unfold open={open}>
               <div className="row-list">
                 {list.map((t) => (
                   <TokenRow key={t.id} token={t} campaignId={campaign.id} mapId={viewedMap.id} onEditToken={onEditToken} menu={menu} onMenu={toggleMenu} onMenuClose={() => setMenu(null)} />
                 ))}
               </div>
-            )}
+            </Unfold>
           </RowGroup>
         );
       })}

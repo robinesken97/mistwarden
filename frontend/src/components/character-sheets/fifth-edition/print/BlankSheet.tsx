@@ -21,7 +21,7 @@ import { half } from './PrintPages';
 import { actionLists } from './PrintActions';
 import { BlankEquipment, treasureHead, treasureRow } from './PrintEquipment';
 import { TRAITS } from './PrintSheet';
-import { Ability, Circles, evenSymbols, Ico, levelSymbols, quietLineStarts } from './PrintSymbol';
+import { Ability, atFullSize, Circles, evenSymbols, Ico, levelSymbols, quietLineStarts } from './PrintSymbol';
 
 const ABILITIES = [['STR', 'strength'], ['DEX', 'dexterity'], ['CON', 'constitution'], ['INT', 'intelligence'], ['WIS', 'wisdom'], ['CHA', 'charisma']] as const;
 const SLOT_LEVELS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
@@ -168,10 +168,13 @@ const fifth = () => (
 export function BlankSheet({ art = true, paper = 'a4', grappleSave = false }: { art?: boolean; paper?: PaperSize; grappleSave?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const level = useCallback(() => {
-    if (!root.current) return;
-    evenSymbols(root.current);
-    quietLineStarts(root.current);
-    levelSymbols(root.current);
+    const pages = root.current;
+    if (!pages) return;
+    atFullSize(pages, () => {
+      evenSymbols(pages);
+      quietLineStarts(pages);
+      levelSymbols(pages);
+    });
   }, []);
   useLayoutEffect(level);
   useEffect(() => { void document.fonts?.ready.then(level); }, [level]);

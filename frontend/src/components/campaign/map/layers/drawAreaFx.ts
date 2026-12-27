@@ -80,9 +80,11 @@ export interface AreaFxCache {
   frame: number;
   /** The zoom's power of two the budget was last reset for (drawAreas). */
   zoomStep: number;
+  /** A scratch canvas of the view's size, for the ground under the tokens (drawAreas.ts groundBuffer). */
+  scratch: { current: HTMLCanvasElement | null };
 }
 
-export const createAreaFxCache = (): AreaFxCache => ({ entries: new Map(), seen: new Set(), bursts: new Map(), budget: new AreaBudget(), areas: null, builds: 0, frame: 0, zoomStep: NaN });
+export const createAreaFxCache = (): AreaFxCache => ({ entries: new Map(), seen: new Set(), bursts: new Map(), budget: new AreaBudget(), areas: null, builds: 0, frame: 0, zoomStep: NaN, scratch: { current: null } });
 
 function canvas2d(w: number, h: number): { c: HTMLCanvasElement; x: Ctx } | null {
   try {

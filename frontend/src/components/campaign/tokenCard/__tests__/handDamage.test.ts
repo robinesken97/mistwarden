@@ -4,7 +4,7 @@ import { defendedNpcHit } from '@/utils/rules/effects/evaluate';
 import { characterDamageRequest, hitResult, previewLines, hitTraits, tokenDamageRequest, turnAttacker, type HandWeapon } from '../handDamage';
 
 const WIGHT = { damageResistances: 'necrotic; bludgeoning, piercing, and slashing from nonmagical attacks that aren\'t silvered' };
-const none = { magical: false, silvered: false, adamantine: false };
+const none = { spell: false, magical: false, silvered: false, adamantine: false };
 const longbow: HandWeapon = { id: 'bow', name: 'Longbow', type: 'piercing', traits: { magical: false, silvered: false, adamantine: false } };
 const silvered: HandWeapon = { id: 'sword', name: 'Silvered Longsword', type: 'slashing', traits: { magical: false, silvered: true, adamantine: false } };
 
@@ -16,6 +16,14 @@ describe('damage typed by hand', () => {
       .toEqual({ characterId: 'c', delta: -7, damageType: 'fire', magical: false, silvered: false, adamantine: false });
     // A switch the weapon turns on stays on, as the server ORs them.
     expect(hitTraits(silvered, none).silvered).toBe(true);
+  });
+
+  it('says a spell deals it, which is magical, so that what the caster ignores counts', () => {
+    const spell = { ...none, spell: true };
+    expect(characterDamageRequest('c', 20, 'fire', null, spell, { characterId: 'mira', name: 'Mira' }))
+      .toEqual({ characterId: 'c', delta: -20, damageType: 'fire', spell: true, magical: true, silvered: false, adamantine: false, attackerCharacterId: 'mira' });
+    expect(tokenDamageRequest('m', 't', 20, 'fire', null, spell)).toMatchObject({ spell: true, magical: true });
+    expect(tokenDamageRequest('m', 't', 20, 'fire', null, none)).not.toHaveProperty('spell');
   });
 
   it('shows a resisted type as old and new value, with the reason', () => {

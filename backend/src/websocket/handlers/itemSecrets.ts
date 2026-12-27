@@ -17,6 +17,7 @@ import { askToIdentify } from '../../services/itemSecrets';
 import { IdentifyAskSchema } from '../../validators/itemSecrets';
 import { ackFrom, refuseRequest } from '../ack';
 import { withinCeiling } from '../shared';
+import { playsSheet } from '../../utils/standIns';
 
 export function registerItemSecretHandlers(io: Server, socket: AuthenticatedSocket): void {
   /** ITEM.IDENTIFY.ASK — the character's owner alone asks the DM what an item in its inventory is (IdentifyAskSchema); answered with `asked` alone, whatever the item is. */
@@ -32,7 +33,7 @@ export function registerItemSecretHandlers(io: Server, socket: AuthenticatedSock
       const { campaignId } = socket;
       const character = await prisma.character.findUnique({ where: { id: parsed.data.characterId } });
       if (!character || !(await characterInCampaign(character, campaignId))) return refuse('Character not found');
-      if (character.userId !== socket.userId) return refuse('Only the character\'s owner can ask about its items');
+      if (!playsSheet(socket.userId, character)) return refuse('Only the character\'s owner can ask about its items');
       if (character.gameSystem !== 'FIFTH_EDITION') return refuse('Items are identified this way on a 5E character only');
       const outcome = askToIdentify(io, campaignId, socket.userId!, character, parsed.data);
       if (!outcome.ok) return refuse(outcome.error);

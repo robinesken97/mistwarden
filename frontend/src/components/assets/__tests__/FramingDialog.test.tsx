@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event';
 vi.mock('framer-motion', () => {
   const MotionDiv = (props: { children?: unknown }) => <div>{props.children as never}</div>;
   return {
+    useDragControls: () => ({ start: () => {} }),
     useReducedMotionConfig: () => false,
     motion: new Proxy({}, { get: () => MotionDiv }),
     AnimatePresence: ({ children }: { children?: unknown }) => <>{children as never}</>,

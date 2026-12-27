@@ -595,7 +595,7 @@ export interface FifthEditionConcentration {
   holding?: 'readied' | 'casting';
   /** Constitution saves owed for damage taken while concentrating, oldest first; the server notes them (Mistwarden, 2026-12-12). `hidden`: a player is sent it without its numbers. */
   /** With `total`: failed already and offered (the server's note), no longer owed. */
-  pendingSaves?: Array<{ dc?: number; damage?: number; hidden?: true; total?: number | null }>;
+  pendingSaves?: Array<{ dc?: number; damage?: number; hidden?: true; disadvantage?: true; total?: number | null }>;
 }
 
 /** What ends an effect: a rest (dawn comes with a long one), the concentration it hangs on, or only the player. */

@@ -155,7 +155,7 @@ export default function DocumentsPage() {
 
           {loading && plain(
             <>
-              <span role="status" className="sr-only">Loading your documents</span>
+              <span role="status" data-page-loading="" className="sr-only">Loading your documents</span>
               {[0, 1, 2].map((i) => (
                 <Row
                   key={i}

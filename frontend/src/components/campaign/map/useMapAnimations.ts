@@ -67,6 +67,9 @@ export function useTokenAnimation(onTick: () => void) {
   return { animatingTokens, setAnimatingTokens };
 }
 
+/** How long a newly revealed cell takes to fade in, at any frame rate. */
+const FOG_FADE_MS = 400;
+
 /**
  * Fog reveal fade — decays per-cell reveal opacity over ~400ms and
  * repaints while any cell is still fading. Socket handlers seed the
@@ -88,10 +91,15 @@ export function useFogRevealAnimation(
 
     let animationFrameId: number;
 
+    let last = performance.now();
+
     const animateFog = () => {
+      const now = performance.now();
+      const faded = (now - last) / FOG_FADE_MS;
+      last = now;
       let hasActive = false;
       revealOpacityRef.current.forEach((opacity, idx) => {
-        const next = opacity - 0.042; // ~400ms to fully fade at 60fps
+        const next = opacity - faded;
         if (next <= 0) {
           revealOpacityRef.current.delete(idx);
         } else {

@@ -45,7 +45,7 @@ interface Member {
 }
 
 export const PARTY = {
-  Aldric: {
+  Corvin: {
     class: 'Paladin', scores: [18, 10, 14, 10, 12, 16], saves: [4, 5], hp: [62, 76], die: 10, ac: 18, icon: 'paladin', effects: ['Bless'],
     features: [['Divine Sense', 'class', 'Paladin', 1], ['Lay on Hands', 'class', 'Paladin', 1], ['Fighting Style: Dueling', 'class', 'Paladin', 2], ['Divine Smite', 'class', 'Paladin', 2],
       ['Channel Divinity: Sacred Weapon', 'subclass', 'Oath of Devotion', 3], ['Extra Attack', 'class', 'Paladin', 5], ['Aura of Protection', 'class', 'Paladin', 6], ['Aura of Devotion', 'subclass', 'Oath of Devotion', 7]],
@@ -70,7 +70,7 @@ export const PARTY = {
     skills: { arcana: { proficient: true }, history: { proficient: true }, investigation: { proficient: true } },
     casts: { ability: 'intelligence', slots: [4, 3, 3, 3, 1], spells: [['Fire Bolt', 0], ['Magic Missile', 1], ['Shield', 1], ['Misty Step', 2], ['Web', 2], ['Darkness', 2], ['Fireball', 3], ['Cone of Cold', 5]] },
   },
-  Odo: {
+  Pell: {
     class: 'Rogue', scores: [10, 18, 14, 12, 12, 12], saves: [1, 3], hp: [41, 66], die: 8, ac: 16, icon: 'rogue',
     features: [['Sneak Attack', 'class', 'Rogue', 1], ["Thieves' Cant", 'class', 'Rogue', 1], ['Cunning Action', 'class', 'Rogue', 2], ['Fast Hands', 'subclass', 'Thief', 3], ['Uncanny Dodge', 'class', 'Rogue', 5], ['Evasion', 'class', 'Rogue', 7]],
     attacks: [attack('Rapier', 8, '1d8+4', 'piercing'), attack('Shortbow', 8, '1d6+4', 'piercing', 80)],
@@ -144,8 +144,9 @@ const wall = (type: WallType) => ([x1, y1, x2, y2]: number[], i: number): WallSe
 // Windows count as wall here: light and sight reach the yard through the door alone, without shards.
 const WALLS: WallSegment[] = [
   ...[[14.5, 1.5, 22.5, 1.5], [22.5, 1.5, 22.5, 9.5], [14.5, 9.5, 22.5, 9.5], [14.5, 1.5, 14.5, 5.5], [14.5, 6.9, 14.5, 9.5], [20, 1.5, 20, 9.5]].map(wall('wall')),
-  ...[[14.5, 5.5, 14.5, 6.9]].map(wall('door-open')),
 ];
+/** The tavern's door, shut; the README's film opens it. */
+export const INN_DOOR = wall('door-closed')([14.5, 5.5, 14.5, 6.9], 0);
 
 export interface ReadmeScene {
   /** In initiative order. */
@@ -153,7 +154,7 @@ export interface ReadmeScene {
   /** Whose turn it is. */
   turn: string;
   areas: MapArea[];
-  map: typeof INN & { lightingEnabled?: boolean; globalIllumination?: boolean; lights?: LightSource[]; wallSegments?: WallSegment[] };
+  map: typeof INN & { lightingEnabled?: boolean; explorationEnabled?: boolean; globalIllumination?: boolean; lights?: LightSource[]; wallSegments?: WallSegment[] };
 }
 
 const SCENES: Record<string, ReadmeScene> = {
@@ -163,22 +164,25 @@ const SCENES: Record<string, ReadmeScene> = {
     turn: 'maren',
     tokens: [
       stand('Maren', 13, 8), stand('Ogre', 10, 9, 28, ['Poisoned']), stand('Tamsin', 12, 4), stand('Bandit Captain', 10, 7, 38),
-      stand('Odo', 11, 13), stand('Skeleton', 9, 11, 4, ['Restrained']), stand('Aldric', 13, 6),
+      stand('Pell', 11, 13), stand('Skeleton', 9, 11, 4, ['Restrained']), stand('Corvin', 13, 6),
     ],
     areas: [spellArea('Fireball', 'fire', 'sphere', 9, 9.5, 20)],
   },
-  // Night at the inn as the party's player sees it (&player): campfire, lantern and hearth; Odo stands inside the open door.
-  // The store room lies behind its wall, in the dark.
+  // Night at the inn as the party's player sees it (&player), the README's film: campfire, lantern and hearth; Corvin, the
+  // player's own, walks with a torch from the fire to the shut door. The store room lies behind its wall, in the dark.
   night: {
     map: {
-      ...INN, lightingEnabled: true, globalIllumination: false, wallSegments: WALLS,
-      lights: [light('campfire', 6.5, 10.5, 3, 6, '#ff9a3c'), light('lantern', 13.95, 5.15, 3, 5, '#ffcc66'), light('hearth', 19.45, 2.55, 5, 10, '#ff8a3c')],
+      ...INN, lightingEnabled: true, explorationEnabled: true, globalIllumination: false, wallSegments: [...WALLS, INN_DOOR],
+      lights: [light('campfire', 6.5, 10.5, 2, 3, '#ff9a3c'), light('lantern', 13.95, 5.15, 1, 2, '#ffcc66'), light('hearth', 19.45, 2.55, 5, 10, '#ff8a3c')],
     },
-    turn: 'odo',
+    turn: 'corvin',
     tokens: [
-      stand('Odo', 16, 6), stand('Aldric', 12, 4), stand('Maren', 7, 8), stand('Tamsin', 8, 11),
+      // A torch: 20 feet bright, 20 more dim.
+      { ...stand('Corvin', 8, 9), light: { enabled: true, brightRadius: 4, dimRadius: 8, color: '#ffaa55' } },
+      // The others are other players', so that only Corvin's eyes count.
+      ...[stand('Maren', 6, 8), stand('Tamsin', 8, 11)].map((t) => ({ ...t, controlledBy: 'p2' })),
       // The players see no hit points of their foes.
-      ...[stand('Dire Wolf', 3, 11), stand('Skeleton', 17, 4), stand('Wight', 10, 6)].map((t) => ({ ...t, showHpBar: false })),
+      { ...stand('Skeleton', 17, 4), showHpBar: false },
     ],
     areas: [],
   },

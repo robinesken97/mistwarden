@@ -26,13 +26,22 @@ const SCENE = [
   'scene-mist mist-3',
 ];
 
-/** Moon, hills, a watchtower with a lit window and mist; fixed behind the page. */
+/** Moon, hills, a watchtower with a lit window and mist; fixed behind the page, or cut to a box (NightSceneBox). */
 export function NightScene() {
   return (
     <div className="night-scene" aria-hidden="true">
       {SCENE.map((className) => (
         <div key={className} className={className} />
       ))}
+    </div>
+  );
+}
+
+/** The same scene at half size inside a box: `className` gives the box its place and size. */
+export function NightSceneBox({ className }: { className?: string }) {
+  return (
+    <div aria-hidden="true" className={`night-scene-box ${className ?? ''}`}>
+      <NightScene />
     </div>
   );
 }

@@ -53,6 +53,8 @@ export interface TargetChoice {
   send: (targets: string[], area?: AreaSpec, how?: SendHow) => Promise<Sent>;
   /** Today's plain roll; null where there is none. */
   without: (() => void) | null;
+  /** The choice ended and nothing of it was taken. */
+  dropped?: () => void;
 }
 
 /** What was sent last, until it is put away: the bar reads its events from combatEventsStore by id. */
@@ -110,9 +112,11 @@ const isLost = (choice: TargetChoice): boolean => {
 
 /** An action was pressed: it replaces the choice and puts the last result away. The same row pressed again ends its choice, but for its `next` step. */
 export function chooseTargets(choice: TargetChoice, next = false): void {
-  const now = get().choice;
+  const { choice: now, sending } = get();
   if (!next && now?.source.key === choice.source.key && now.actorTokenId === choice.actorTokenId) return cancelTargets();
   set({ ...EMPTY, choice, result: null, offer: null, aside: [] });
+  // A further step of the same action hands its `dropped` on: nothing is dropped then.
+  if (!sending && now?.dropped !== choice.dropped) now?.dropped?.();
   if (choice.need.kind === 'one' && choice.need.own) pressTarget(choice.actorTokenId);
 }
 
@@ -121,7 +125,11 @@ export const barOf = ({ choice, result, offer, refusal }: Pick<TargetState, 'cho
   choice?.source.sheet ?? result?.source.sheet ?? offer?.sheet ?? refusal?.sheet;
 
 /** End the choice, nothing sent or spent (X, Escape). One sent already goes on. */
-export const cancelTargets = (): void => set(EMPTY);
+export const cancelTargets = (): void => {
+  const { choice, sending } = get();
+  set(EMPTY);
+  if (!sending) choice?.dropped?.();
+};
 
 /** A hit whose damage this viewer still has to roll, or a cast whose new form they still have to choose (Polymorph). */
 export const isOpenHit = (event: CombatEventSent | undefined): event is CombatEventSent => !!event && ((!!event.awaitsDamage && !!event.damageQuestion) || !!event.awaitsForm?.length);
@@ -237,6 +245,8 @@ export async function sendTargets(anyway?: true): Promise<void> {
     return;
   }
   const { sheet } = choice.source;
+  // Refused after the choice had gone: nothing will send it again.
+  if (!open && !sent.lost) choice.dropped?.();
   if (sent.plain && choice.without && open && !isLost(choice)) {
     set({ ...EMPTY, refusal: { text: WITHOUT_TARGET, anyway: false, sheet } });
     choice.without();

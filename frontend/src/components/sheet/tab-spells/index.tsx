@@ -32,13 +32,12 @@ import { rageCastingHint } from '@/utils/rules/effects/turn';
 import { arcaneRecovery, levelName, type SlotPool } from '@/utils/sheetMechanics';
 import { classSymbol } from '@/utils/libraryRowContent';
 import { useTabFoot } from '../SheetFrame';
-import { AddSpellRow, AddSpellWindow } from './AddSpell';
+import { AddSpellRow, AddSpellWindow, openPicks, SpellPickRow, SpellPickWindow } from './AddSpell';
 import ClassHead, { ClassMark, OPEN_CLASSES_MAX, workings } from './ClassHead';
 import { RollPartsTip } from '@/components/character-sheets/RollPartsTip';
 import { workingsAttribute } from '@/components/character-sheets/RollWorkings';
 import { usePartsTipByHand } from '@/components/character-sheets/useRollPartsTip';
 import SpellLine, { ringOf, SpellSymbol } from './SpellLine';
-import { useRowMenu } from '@/components/campaign/panelList';
 import { UsePips } from '@/components/character-sheets/fifth-edition/components/FeatureUses';
 import { classCasts, classRoom, classTerms, concentratesOnRow, rowClassOf, isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellKey, spellsRows, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
 
@@ -119,6 +118,8 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const [draft, setDraft] = useState<ReadonlyMap<string, boolean> | null>(null);
   const [recover, setRecover] = useState<SlotPool[]>([]);
   const [adding, setAdding] = useState(false);
+  /** The feature's pick whose window is open, by its key (rules/effects/innate.ts). */
+  const [picking, setPicking] = useState<string | null>(null);
   const [classFilter, setClassFilter] = useState('');
   const { tip, props: tipProps } = usePartsTipByHand();
   const castBlockId = useId();
@@ -140,7 +141,6 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const castBlock = castBlockOf(data, live, castBlockId, core.castOutOfUse?.off ? { id: formNoteId } : undefined);
   const mods = core.mods.rolled;
   const aim = useSpellAim(props, core);
-  const rowMenu = useRowMenu();
   const saveDC = fifthEditionSpellSaveDC(data);
   const attackBonus = fifthEditionSpellAttackBonus(data);
   const ability = spellcastingAbilityKey(data.spellcasting?.ability) as Ability | null | undefined;
@@ -213,13 +213,18 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   };
 
   // Only under the whole list: under a filter the new spell might not show.
-  const add = !preparing && filtered === 'all' && !byClass && live?.changeSpells ? <AddSpellRow sheet={data} onPress={() => setAdding(true)} /> : null;
+  const add = !preparing && filtered === 'all' && live?.changeSpells ? (
+    <>
+      {openPicks(data).map((of) => <SpellPickRow key={of.key} of={of} onPress={() => setPicking(of.key)} />)}
+      {!byClass && <AddSpellRow sheet={data} onPress={() => setAdding(true)} />}
+    </>
+  ) : null;
 
   const line = (row: SpellsRow) => {
-    const key = row.innate ? `${row.spell.name} (${row.innate.source})` : `${row.spell.name}#${row.index}`;
+    const key = row.innate ? `${row.spell.name} (${row.innate.source})` : `${row.spell.name}#${row.slotsBy ?? ''}${row.index}`;
     return (
       <SpellLine key={key} rowKey={key} aim={preparing ? null : aim} row={row} sheet={data} live={live} mods={mods} castBlock={castBlock} campaignId={campaignId}
-        unprepared={!row.innate && isUnprepared(data, row, prepares, edition)} castWith={castWith(row)} open={openRow.key === key} onToggle={() => openRow.toggle(key)} rows={rowMenu}
+        unprepared={!row.innate && isUnprepared(data, row, prepares, edition)} castWith={castWith(row)} open={openRow.key === key} onToggle={() => openRow.toggle(key)} onRepick={setPicking}
         onRollAttack={props.onRoll && !props.realDice ? roll.rollSpellAttack : undefined} onRollDamage={props.onRoll && !props.realDice ? roll.roll : undefined}
         prepare={preparing ? {
           on: !!row.spell.alwaysPrepared || (draft.get(spellKey(row.spell)) ?? !!row.spell.prepared),
@@ -241,7 +246,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   ].filter(Boolean).join(' ');
 
   return (
-    <div ref={setRoot} data-spells-tab="" {...rowMenu.handlers}>
+    <div ref={setRoot} data-spells-tab="">
       {core.castOutOfUse && <div id={formNoteId} className="mt-4">{core.castOutOfUse.note}</div>}
       {castBlock && castBlock.id !== formNoteId && <div className="mt-4"><ArmorNoCasting block={castBlock} /></div>}
       {rage && rows.length > 0 && <Hint role="status" className="mt-4">{rage}.</Hint>}
@@ -282,7 +287,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
       {tip && !preparing && <RollPartsTip anchor={tip.el} workings={tip.workings} />}
 
       {(hasCosts || extras.length > 0 || classes.length > 0) && !preparing && (
-        <div className="@container mt-4 flex items-center gap-2">
+        <div data-spells-filter="" className="@container mt-4 flex items-center gap-2">
           {/* A 360 px phone has 16 px type and no room for the segment symbols beside the "...": the words stay. */}
           <div role="group" aria-label="Show spells" className={cn('flex min-w-0 flex-1', SEGMENT_TRACK)}>
             {FILTERS.map(([value, label]) => (
@@ -385,6 +390,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
       )}
 
       {adding && live?.changeSpells && <AddSpellWindow sheet={data} campaignId={campaignId} changeSpells={live.changeSpells} onClose={() => setAdding(false)} />}
+      {picking && live?.changeSpells && <SpellPickWindow sheet={data} pickKey={picking} campaignId={campaignId} changeSpells={live.changeSpells} onClose={() => setPicking(null)} />}
 
       {preparing && !hidden && (() => {
         const bar = (

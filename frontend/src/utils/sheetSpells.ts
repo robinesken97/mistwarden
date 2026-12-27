@@ -44,7 +44,7 @@ export function removeSpell(sheet: Sheet, index: number, name: string, librarySp
 
 /**
  * The spells a feature gives without a slot that the Spells tab shows: those with a spell named (a pick made), but not a cantrip
- * cast at will that the sheet already lists. Without a stored level the sheet's own row says whether it is one.
+ * cast at will that the sheet already lists, unless the player picked it: its row holds the only way to change the pick. Without a stored level the sheet's own row says whether it is one.
  */
 export function innateEntries(sheet: Sheet | undefined): InnateSpell[] {
   if (!sheet) return [];
@@ -53,6 +53,6 @@ export function innateEntries(sheet: Sheet | undefined): InnateSpell[] {
   const { spells, cantrips } = sheet.spellcasting ?? {};
   const own = Array.isArray(spells) ? spells : [];
   const typed = Array.isArray(cantrips) ? cantrips : [];
-  return innateSpells(sheet).filter((i) => i.spell && !(!i.uses && !i.level
+  return innateSpells(sheet).filter((i) => i.spell && !(!i.pick && !i.uses && !i.level
     && (typed.some((name) => same(name, i.spell!)) || own.some((s) => same(s.name, i.spell!) && (i.level ?? s.level) === 0))));
 }

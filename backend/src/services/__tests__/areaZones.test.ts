@@ -26,7 +26,7 @@ const area = (over: Partial<MapArea>): MapArea => ({
   triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
   detectDc: null, disableDc: null, magical: null, dispelDc: null, disabled: false,
   attack: null, extraDamage: null, extraDamageType: null, damageOnSave: null, extraDamageOnSave: null, conditionAlways: null, escapeDc: null, escapeAbility: null, fallFt: null,
-  movementCost: null, damageWhen: 'enter', concentrationOf: null, ...over,
+  movementCost: null, damageWhen: 'enter', concentrationOf: null, casterCharacterId: null, ...over,
 });
 
 const at = (t: Token) => { const c = tokenCentre(t, frame); return { anchorX: c.x, anchorY: c.y }; };

@@ -150,6 +150,13 @@ describe('a feature\'s trigger on a hit', () => {
     const holds = (more: object) => collectModifiers({ sheet: sheet([{ ...trigger({}), modifiers: [rider as never] }], more) }).some((m) => m.modifier.kind === 'rider');
     expect([holds({}), holds({ activeEffects: [{ name: 'Rage' }] })]).toEqual([false, true]);
   });
+
+  it('damage bought without a type is of the hit\'s own', () => {
+    const t = { source: { kind: 'feature' as const, name: 'Test Cut' }, effectName: 'Test Cut', trigger: { on: 'hit' as const, action: { damage: { count: 1, sides: 6 as const } }, cost: { from: 'Test Dice', amount: 1 } } };
+    const parts = (dealt?: Array<'slashing' | 'fire'>) => triggerFollowUps([t], {}, 'Longsword', true, false, undefined, { dealt })[0].damage;
+    expect(parts(['slashing', 'fire'])).toEqual([{ expression: '1d6', type: 'slashing' }]);
+    expect(parts()).toEqual([{ expression: '1d6', type: null }]);
+  });
 });
 
 describe('the net (SRD 5.1)', () => {

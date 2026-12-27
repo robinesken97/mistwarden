@@ -5,6 +5,7 @@
 // same lighter surface.
 // ============================================
 
+import Unfold from '@/components/ui/Unfold';
 import { Fragment, memo, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { BowArrow, EyeOff, Heart, ShieldCheck, ShieldHalf, Skull, Sword } from 'lucide-react';
 import AbilityIcon from '@/components/ui/AbilityIcon';
@@ -163,7 +164,7 @@ function Part({ part }: { part: LogPart }) {
     case 'save':
       return (
         <>
-          {part.dc !== null && <><LineSymbol><ShieldCheck {...STROKE} /></LineSymbol><span className={CAP}>DC {part.dc}</span></>}
+          {part.dc !== null && <><LineSymbol>{part.check ? <ElementIcon name="dc" size={18} /> : <ShieldCheck {...STROKE} />}</LineSymbol><span className={CAP}>DC {part.dc}</span></>}
           {part.abilities.map((a, i) => (
             <Fragment key={a}>
               {i > 0 && <span className={CAP}>or</span>}
@@ -302,7 +303,7 @@ function Result({ result }: { result: LogResult }) {
 
 /** What became of the whole thing, where there is something to say. */
 export function Status({ status }: { status: NonNullable<LogEntry['status']> }) {
-  return <>{status.kind === 'notApplied' ? 'Not applied yet.' : status.by === null ? 'Cancelled.' : <>Cancelled by <Name name={status.by} />: {status.name}.</>}</>;
+  return <>{status.kind === 'notApplied' ? 'Not applied yet.' : status.kind === 'unanswered' ? 'Not answered.' : status.by === null ? 'Cancelled.' : <>Cancelled by <Name name={status.by} />: {status.name}.</>}</>;
 }
 
 const GRID = 'grid w-full grid-cols-[2.5rem_minmax(0,1fr)_1px_6.25rem_1px_5.125rem] items-center rounded-[inherit] py-3 pl-2 text-left min-h-[4.75rem] @max-[23.125rem]/log:grid-cols-[2rem_minmax(0,1fr)_1px_6.25rem_1px_5rem]';
@@ -348,7 +349,7 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote, label, status, cla
       data-open={open && opens ? '' : undefined}
       data-tint={tint ?? undefined}
       className={cn(
-        'relative',
+        'relative transition-[background-color,box-shadow] duration-180 ease-out',
         ruled && 'before:absolute before:top-0 before:right-2 before:left-14 before:h-px before:bg-hairline @max-[23.125rem]/log:before:left-12',
         tint === 'critical' ? cn('bg-warning-ink/14', opens && 'hover:bg-warning-ink/22')
           : tint === 'fumble' ? cn('bg-danger-ink/14', opens && 'hover:bg-danger-ink/22')
@@ -378,7 +379,7 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote, label, status, cla
           <span data-log-result="" className={cn('flex min-w-0 flex-col items-center gap-3', result?.kind === 'word' && result.word !== ONE_LINE && 'px-2')}>{result && <Result result={why ? { ...result, caption: null } as LogResult : result} />}</span>
         </>}
       </Tag>
-      {open && details && <div id={detailsId} data-log-details=""><LogDetails details={details} shown={middle?.show?.kind === 'dice'} label={label ?? (ring.kind === 'symbol' && ring.symbol.kind === 'skill' ? ring.symbol.name : undefined)} /></div>}
+      {details && <Unfold open={open}><div id={detailsId} data-log-details=""><LogDetails details={details} shown={middle?.show?.kind === 'dice'} label={label ?? (ring.kind === 'symbol' && ring.symbol.kind === 'skill' ? ring.symbol.name : undefined)} /></div></Unfold>}
     </div>
   );
 }

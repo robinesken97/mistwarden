@@ -35,7 +35,7 @@ vi.mock('@/contexts/CampaignContext', async (original) => ({ ...(await original<
 const heard: Record<string, (data: unknown) => void> = {};
 const listen = (event: string) => (cb: (data: never) => void) => { heard[event] = cb as (data: unknown) => void; };
 const listening = {
-  ...socket, onTokenMoveRefused: listen('refused'), onTokenMoved: listen('moved'), onReactionOffer: listen('offer'), onReactionResolved: listen('resolved'), onContestState: listen('contest'),
+  ...socket, onTokenMoveRefused: listen('refused'), onTokenMoved: listen('moved'), onReactionOffer: listen('offer'), onReactionResolved: listen('resolved'), onContestState: listen('contest'), onLastingOffer: listen('lasting'), onLastingClosed: listen('lastingClosed'),
 };
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }), useWebSocket: () => ({ socket: listening, joinedEpoch: 0 }) }));
 
@@ -403,6 +403,17 @@ describe('a reaction with a choice', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Use' }));
     expect(socket.resolveReaction).toHaveBeenLastCalledWith('r4', 'use', { option: 'spell' });
     expect(ok).not.toHaveBeenCalled();
+  });
+
+  it('attacks with the weapon the card names, not with the sheet\'s first', async () => {
+    fight({ action: false, bonus: false, reaction: false, movementFt: 0 });
+    const attack: ReactionOffer = { ...offer, id: 'r6', kind: 'opportunityAttack', eventId: undefined, text: 'Cult Fanatic enters your reach.', options: [{ key: 'attack', name: 'Attack with Glaive', weapons: ['Glaive'] }] };
+    const two = { ...SHEET, attacks: [...SHEET.attacks!, { name: 'Glaive', attackBonus: 4, range: 10, damageRoll: '1d10+3', damageType: 'slashing' }] } as FifthEditionCharacterData;
+    ok.mockClear();
+    wrap(<ReactionCard offer={attack} isGm={false} />, two);
+    expect(screen.queryByRole('radio', { name: 'Longsword' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Attack' }));
+    await waitFor(() => expect(ok).toHaveBeenCalledWith(expect.objectContaining({ expression: '1d20+4', purpose: expect.stringContaining('Glaive') })));
   });
 
   it('says Reaction ready only of a readied action', () => {

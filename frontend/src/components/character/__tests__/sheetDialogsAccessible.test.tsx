@@ -15,7 +15,8 @@ import { fantasyD20Character } from '@/components/character-sheets/fantasy-d20/_
 
 // The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
 vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
-vi.mock('@/contexts/AuthContext', () => ({
+vi.mock('@/contexts/AuthContext', async () => ({
+  AuthContext: (await import('react')).createContext(undefined),
   useAuth: () => ({ user: { id: 'owner', platformRole: 'USER' } }),
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({

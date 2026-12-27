@@ -19,6 +19,7 @@ import { tokenDisplayName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/to
 import type { StoredFight } from '../utils/logVisibility';
 import { seenBy } from './effects';
 import { asHidden, fogCoverOf, FOG_SELECT, partyKnown } from './fogCover';
+import { playsToken } from '../utils/standIns';
 
 /** The fight at this moment, copied: a passing turn changes the state in place. */
 export interface FightMoment {
@@ -73,7 +74,7 @@ export async function storedFight(campaignId: string, moment: FightMoment, by: F
     const seen = by.namedTo ? null : await seenBy(campaignId, members);
     const named = (userId: string) => (by.namedTo ? by.namedTo.includes(userId) : !!seen?.get(userId)?.tokenIds.has(token.id));
     const inPublic = tokenPublicName(token) !== UNKNOWN_CREATURE;
-    for (const m of members) if ((inPublic || token.controlledBy === m.userId) && named(m.userId)) toldToken.add(m.userId);
+    for (const m of members) if ((inPublic || playsToken(m.userId, token)) && named(m.userId)) toldToken.add(m.userId);
   }
 
   const name = acting && tokenPublicName(acting);

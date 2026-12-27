@@ -26,6 +26,7 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import { bestEffort, campaignSockets, getSocketInstance } from '../websocket/utils';
 import { changeInventory, characterRefusal, cursedAsIs, outcome, plannedGift, sheetInventory, type Refusal } from './itemGive';
 import { srdCurse } from './srdCurses';
+import { playsSheet } from '../utils/standIns';
 
 type Row = Record<string, unknown>;
 type Tx = Prisma.TransactionClient;
@@ -315,11 +316,11 @@ export async function cursesOnSave(
 
 // ── Telling ──
 
-/** To the DMs' sockets in the campaign, and with `ownerId` to that member's too. */
-export async function toGms(io: Server, campaignId: string, send: (socket: { emit: (event: string, data: unknown) => unknown }) => void, ownerId?: string): Promise<void> {
+/** To the DMs' sockets in the campaign, and with `sheet` to its players' too. */
+export async function toGms(io: Server, campaignId: string, send: (socket: { emit: (event: string, data: unknown) => unknown }) => void, sheet?: { id: string; userId: string }): Promise<void> {
   for (const s of await campaignSockets(io, campaignId)) {
     const { role, userId } = s as unknown as AuthenticatedFields;
-    if (role === 'GM' || (ownerId !== undefined && userId === ownerId)) send(s);
+    if (role === 'GM' || playsSheet(userId, sheet)) send(s);
   }
 }
 
@@ -327,7 +328,7 @@ export async function toGms(io: Server, campaignId: string, send: (socket: { emi
 export async function tellCurses(campaignId: string, character: Pick<Character, 'id' | 'name' | 'userId'>, told: readonly Told[]): Promise<void> {
   const whose = { characterId: character.id, characterName: character.name };
   for (const { event, payload } of told) {
-    if (event === 'revealed') await bestEffort('item.curse.revealed', () => toGms(getSocketInstance(), campaignId, (s) => s.emit('item.curse.revealed', { ...whose, ...payload }), character.userId));
+    if (event === 'revealed') await bestEffort('item.curse.revealed', () => toGms(getSocketInstance(), campaignId, (s) => s.emit('item.curse.revealed', { ...whose, ...payload }), character));
     else await bestEffort('item.curse.notice', () => toGms(getSocketInstance(), campaignId, (s) => s.emit('item.curse.notice', { ...whose, ...payload })));
   }
 }

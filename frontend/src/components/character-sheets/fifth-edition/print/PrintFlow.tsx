@@ -9,6 +9,7 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import Markdown from '@/components/common/Markdown';
 import { levelCut, wordStart } from '@/utils/printSpells';
+import { atFullSize } from './PrintSymbol';
 import type { RuleFigures } from '@/utils/ruleTerms';
 
 /** Up to as many lines a text stays over the whole width. */
@@ -91,11 +92,11 @@ function lay(root: HTMLElement) {
   src.style.width = '';
 }
 
-/** Whole paragraphs gathered up to about a third of a page each. */
-export function chunks(text: string): string[] {
+/** Whole paragraphs gathered up to `most` characters each; 2500 is about a third of a page. */
+export function chunks(text: string, most = 2500): string[] {
   return text.trim().split(/\n{2,}/).reduce<string[]>((done, part) => {
     const last = done[done.length - 1];
-    if (last !== undefined && last.length + part.length < 2500) done[done.length - 1] = `${last}\n\n${part}`;
+    if (last !== undefined && last.length + part.length < most) done[done.length - 1] = `${last}\n\n${part}`;
     else done.push(part);
     return done;
   }, []);
@@ -109,10 +110,12 @@ export function Flow({ text, lead, always = false, terms, figures }: { text: str
   const again = () => {
     const src = root.current?.firstElementChild?.firstElementChild as HTMLElement | undefined;
     if (!src) return;
-    const now = `${src.offsetWidth} ${src.offsetHeight} ${root.current!.dataset.always} ${src.innerHTML}`;
-    if (now === laid.current) return;
-    laid.current = now;
-    lay(root.current!);
+    atFullSize(src, () => {
+      const now = `${src.offsetWidth} ${src.offsetHeight} ${root.current!.dataset.always} ${src.innerHTML}`;
+      if (now === laid.current) return;
+      laid.current = now;
+      lay(root.current!);
+    });
   };
   useLayoutEffect(again);
   useEffect(() => {

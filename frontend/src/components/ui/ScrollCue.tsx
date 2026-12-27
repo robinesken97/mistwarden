@@ -87,8 +87,9 @@ export function useScrollMore<T extends HTMLElement>(rowRef?: RefObject<T | null
     const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     resized?.observe(row);
     const changed = typeof MutationObserver === 'undefined' ? null : new MutationObserver(measure);
-    // `hidden` too: a tab panel shown in another's place changes what there is to scroll.
-    changed?.observe(row, { childList: true, subtree: true, characterData: true, attributeFilter: ['hidden'] });
+    // `hidden` too: a tab panel shown in another's place changes what there is to scroll. So does a row that has
+    // finished opening in place (ui/Unfold).
+    changed?.observe(row, { childList: true, subtree: true, characterData: true, attributeFilter: ['hidden', 'data-unfolding'] });
     return () => {
       row.removeEventListener('scroll', measure);
       resized?.disconnect();

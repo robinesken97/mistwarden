@@ -53,6 +53,7 @@ import type { Effect } from '../utils/rules/effects/model';
 import logger from '../utils/logger';
 import type { CombatEvent } from '../utils/rules/effects/combatEvent';
 import type { Server } from 'socket.io';
+import { playsSheet } from '../utils/standIns';
 
 /** The sheet's concentration as the 5E sheet keeps it (the sheet's cast, useSpellCast). */
 interface Held { spell?: unknown; librarySpellId?: unknown; startedAt?: unknown }
@@ -186,7 +187,7 @@ export async function concentrationRefusal(
     return ask === null ? null : { ask };
   }
   if (!character || character.gameSystem !== 'FIFTH_EDITION') return 'The caster is not a character of this campaign';
-  if (actor.role !== 'GM' && character.userId !== actor.userId) return 'An area can be held only by your own character\'s concentration';
+  if (actor.role !== 'GM' && !playsSheet(actor.userId, { id: area.concentrationOf!, userId: character.userId })) return 'An area can be held only by your own character\'s concentration';
   const names = await spellNames(tx, [area.spellId ?? null]);
   const name = area.spellId ? names.get(area.spellId) ?? null : null;
   if (!holdsArea(sheetAsRead(character.gameSystem, character.data), { spellId: area.spellId ?? null, label: area.label ?? null }, name)) {

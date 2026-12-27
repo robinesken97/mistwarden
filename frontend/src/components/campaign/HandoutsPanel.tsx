@@ -10,6 +10,7 @@
 // list toggle into the wrapper's.
 // ============================================
 
+import Unfold from '@/components/ui/Unfold';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, Eye, EyeOff, FileText, FileUp, Folder, FolderInput, Image as ImageIcon, ImagePlus, Library, List, Loader2, Pencil, Plus, ScrollText, Trash2, Users } from 'lucide-react';
@@ -205,7 +206,7 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
     return (
       <RowGroup as="div" key={folder.name}>
         <FolderHead title={folder.title} count={rows.length} unit="item" open={isOpen} menuKey={folder.name ? `f:${folder.name}` : undefined} menuOpen={!!folder.name && menu?.key === `f:${folder.name}`} onToggle={() => h.toggleFolder(folder.name)} />
-        {isOpen && list(rows)}
+        <Unfold open={isOpen}>{isOpen && list(rows)}</Unfold>
       </RowGroup>
     );
   };

@@ -50,6 +50,7 @@ import { resendInitiativeState } from './initiative';
 import { getState } from '../websocket/initiativeState';
 import { resendSightAfterChange, type Token } from '../websocket/shared';
 import type { AreaMoveRequest } from '../validators/movement';
+import { playsSheet } from '../utils/standIns';
 
 /**
  * The spells whose area its caster moves, by lower-case name: how far one move reaches, whether it rams (and so stops
@@ -141,7 +142,7 @@ function casterToken(area: MapArea, tokens: readonly Token[], campaignId: string
   const pick = (list: Token[]) => list.find((t) => t.id === fight.currentTokenId) ?? list[0];
   const concentrating = area.concentrationOf ? inFight.filter((t) => (t.characterId ?? t.id) === area.concentrationOf) : [];
   if (concentrating.length > 0) return pick(concentrating);
-  const authored = area.authorId ? inFight.filter((t) => canControlToken('PLAYER', t.controlledBy, area.authorId!)) : [];
+  const authored = area.authorId ? inFight.filter((t) => canControlToken('PLAYER', t, area.authorId!)) : [];
   return authored.length > 0 ? pick(authored) : undefined;
 }
 
@@ -161,8 +162,8 @@ export async function moveArea(io: Server, actor: EconomyActor, data: AreaMoveRe
   if (!spell) return refuse(`Only ${Object.keys(MOVING_AREAS).map((n) => n.replace(/\b\w/g, (c) => c.toUpperCase())).join(' and ')} can be moved by their caster`);
   const tokens = readTokens(map.tokens);
   if (!gm) {
-    const caster = area.concentrationOf ? await prisma.character.findFirst({ where: { id: area.concentrationOf, campaignId: actor.campaignId }, select: { userId: true } }) : null;
-    if (area.authorId !== actor.userId && caster?.userId !== actor.userId) return refuse('Only its caster or the DM can move this area');
+    const caster = area.concentrationOf ? await prisma.character.findFirst({ where: { id: area.concentrationOf, campaignId: actor.campaignId }, select: { id: true, userId: true } }) : null;
+    if (caster ? !playsSheet(actor.userId, caster) : area.authorId !== actor.userId) return refuse('Only its caster or the DM can move this area');
   }
   if (stoppedThisTurn.get(area.id) === turnNow(actor.campaignId)) return refuse(gm ? 'It rammed a creature: it stops moving this turn' : 'It was stopped: it moves no further this turn');
 

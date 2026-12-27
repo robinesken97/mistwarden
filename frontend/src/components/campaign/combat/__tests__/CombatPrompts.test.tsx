@@ -160,6 +160,16 @@ describe('the player\'s save prompt', () => {
       expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 15 });
     });
 
+    it('adds what the server says counts on this save alone, and names it on the card', async () => {
+      asCharacter({ savingThrows: { dexterity: { bonus: 2 } } });
+      store().reset();
+      store().promptArrived({ ...PROMPT, d20: { dex: { plus: { label: 'Test Cover', amount: 3 } } } });
+      player();
+      expect(screen.getByText('Test Cover +3')).toBeInTheDocument();
+      await roll('10');
+      expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 15 });
+    });
+
     it('says the d20\'s own 1', async () => {
       asCharacter({ savingThrows: { dexterity: { bonus: 4 } } });
       player();

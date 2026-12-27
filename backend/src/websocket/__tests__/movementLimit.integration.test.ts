@@ -227,6 +227,29 @@ describe('a move on the creature\'s own turn', () => {
     }
   });
 
+  it('costs a feature\'s holder nothing more on difficult ground on a turn it dashes, an area\'s included', async () => {
+    const feature = { name: 'Test Runner', effects: [{ name: 'Test Runner', source: { kind: 'feature', name: 'Test Runner' }, modifiers: [{ kind: 'terrain', ignores: 'dashing' }] }] };
+    const had = (await prisma.character.findUniqueOrThrow({ where: { id: charId } })).data as object;
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...had, featuresAndTraits: [feature] }) } });
+    await prisma.map.update({ where: { id: mapId }, data: { difficultCells: toJson([2, 3, 4, 5, 6, 7].map((x) => ({ x, y: 1 }))) } });
+    const web = await prisma.mapArea.create({ data: { mapId, shape: 'cube', anchorX: 175, anchorY: 925, sizeFt: 5, label: 'Web', difficultTerrain: true, movementCost: 4 } });
+    try {
+      expect(await drop(player, 'brann', { x: 7, y: 1 })).toContain('70 ft');
+      expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'dash', slot: 'action' })).ok).toBe(true);
+      const told: TurnEconomy[] = [];
+      const listen = (s: { combatants: Array<{ tokenId: string; economy: TurnEconomy }> }) => told.push(s.combatants.find((c) => c.tokenId === 'brann')!.economy);
+      player.on('initiative.state', listen);
+      expect(await drop(player, 'brann', { x: 7, y: 1 })).toBeNull();
+      expect(moved('brann')).toBe(30);
+      await sleep(200);
+      player.off('initiative.state', listen);
+      expect(told.at(-1)).toMatchObject({ strides: 'all' });
+    } finally {
+      await prisma.mapArea.delete({ where: { id: web.id } });
+      await prisma.character.update({ where: { id: charId }, data: { data: toJson(had) } });
+    }
+  });
+
   it('counts each foot twice for a prone creature, which can only crawl', async () => {
     await patchToken('brann', { conditions: ['Prone'] });
     expect(await drop(player, 'brann', { x: 5, y: 1 })).toContain('40 ft');
@@ -447,6 +470,24 @@ describe('a condition or an effect only the DM knows of', () => {
     expect(await back()).toEqual({ ok: false, error: 'Already moved with it' });
     await both([], []);
     expect((await back()).ok).toBe(true);
+  });
+
+  it('a hidden Prone shows neither in the feet moved nor in standing up, by the player or the DM', async () => {
+    const told: Record<'gm' | 'player' | 'other', string[]> = { gm: [], player: [], other: [] };
+    const hears = (['gm', 'player', 'other'] as const).map((who) => [{ gm, player, other }[who], (e: { text: string }) => told[who].push(e.text)] as const);
+    for (const [socket, hear] of hears) socket.on('effect.hook', hear);
+    await both(['Prone'], ['Prone']);
+    expect(await drop(player, 'brann', { x: 3, y: 1 })).toBeNull();
+    expect(moved('brann')).toBe(10);
+    for (let i = 0; i < 50 && told.gm.length === 0; i++) await sleep(50);
+    expect(told).toEqual({ gm: ['brann moves at double cost by something only you see: no extra feet were counted.'], player: [], other: [] });
+    for (const [socket, hear] of hears) socket.off('effect.hook', hear);
+    expect(await call(player, 'economy.use', { tokenId: 'brann', action: 'standUp' })).toEqual({ ok: false, error: 'The creature is not prone' });
+    expect((await call(gm, 'economy.use', { tokenId: 'brann', action: 'standUp' })).ok).toBe(true);
+    expect(moved('brann')).toBe(10);
+    await both(['Prone'], []);
+    expect(await drop(player, 'brann', { x: 4, y: 1 })).toBeNull();
+    expect(moved('brann')).toBe(20);
   });
 
   it('refuses a prone one to stand up without its speed of 0', async () => {

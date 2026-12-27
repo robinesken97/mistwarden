@@ -92,6 +92,7 @@ import type {
   GmOverviewCharacter,
   CampaignMembership,
   AssignableCampaignRole,
+  StandInView,
   CreatureImportReport,
   CreaturePictureMatches,
 } from '@/types';
@@ -707,6 +708,15 @@ class ApiClient {
     return response.data;
   }
 
+  /** Mistwarden: name the player who plays a character while its owner is away, for the open session or until taken back (GM). */
+  async nameStandIn(campaignId: string, characterId: string, standIn: StandInView): Promise<void> {
+    await this.client.put(`/api/campaigns/${campaignId}/characters/${characterId}/stand-in`, standIn);
+  }
+
+  async endStandIn(campaignId: string, characterId: string): Promise<void> {
+    await this.client.delete(`/api/campaigns/${campaignId}/characters/${characterId}/stand-in`);
+  }
+
   /**
    * Hand the GM role to another member. The outgoing GM becomes a player in the
    * same action, and campaign ownership does not move.
@@ -1184,6 +1194,11 @@ class ApiClient {
   async updateCharacter(id: string, data: UpdateCharacterRequest): Promise<{ message: string; character: Character }> {
     const response = await this.client.put(`/api/characters/${id}`, data);
     return response.data;
+  }
+
+  /** The DM's mark on a campaign's sheet: an NPC's or a player's character. It sends nothing else, so it overwrites no save. */
+  async setCharacterNpc(id: string, npc: boolean): Promise<void> {
+    await this.client.put(`/api/characters/${id}`, { npc });
   }
 
   async deleteCharacter(id: string): Promise<{ message: string }> {

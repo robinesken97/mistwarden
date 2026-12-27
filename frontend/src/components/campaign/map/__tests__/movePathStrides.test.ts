@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { api } from '@/services/api';
 import type { Token } from '@/types';
+import { useGameStore } from '@/stores/gameStore';
 import { useMovePath } from '../movementBudget';
 
 vi.mock('@/services/api', () => ({ api: { getCharacter: vi.fn() } }));
@@ -35,10 +36,28 @@ describe("the ruler's difficult terrain outside a fight", () => {
     expect(result.current?.rules.difficult?.size).toBe(0);
   });
 
+  it('doubles the cost of a Prone everybody sees, not of one only the DM sees, as the server counts it', () => {
+    const cost = (hiddenConditions: string[]) => renderHook(() => useMovePath(map, [{ ...token, characterId: null, conditions: ['Prone'], hiddenConditions } as unknown as Token], origin, null)).result.current?.rules.slowed;
+    expect([cost([]), cost(['prone'])]).toEqual([true, false]);
+  });
+
   it('slows a character without it, and one whose sheet may not be read', async () => {
     vi.mocked(api.getCharacter).mockRejectedValue(new Error('no'));
     const { result } = renderHook(() => useMovePath(map, tokens, origin, null));
     await waitFor(() => expect(api.getCharacter).toHaveBeenCalled());
     expect(result.current?.rules.difficult?.size).toBe(1);
+  });
+});
+
+describe("the ruler's difficult terrain on a turn the server says none slows it", () => {
+  it('counts neither painted ground nor a spell\'s', () => {
+    const before = useGameStore.getState().combat;
+    const economy = { action: true, bonus: false, reaction: false, movementFt: 0, budgetFt: 60, dashed: true, strides: 'all' };
+    useGameStore.setState({ combat: { ...before, active: true, currentTokenId: 't1', combatants: [{ tokenId: 't1', economy }] } as never });
+    const web = new Set(['2,0']);
+    const { result } = renderHook(() => useMovePath(map, tokens, origin, null, web, true, new Map([['2,0', 4]]), undefined, { cells: web, costs: new Map([['2,0', 4]]) }));
+    expect(result.current?.rules.difficult?.size).toBe(0);
+    expect(result.current?.rules.costly?.size).toBe(0);
+    act(() => useGameStore.setState({ combat: before }));
   });
 });

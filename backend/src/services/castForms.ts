@@ -102,7 +102,7 @@ async function askedOf(member: FormMember, cast: WaitingCast): Promise<Asked | {
   const spell = transformSpell(event?.spell?.name);
   if (!event || !spell || !event.awaitsForm?.includes(cast.tokenId)) return null;
   const caster = event.actor ? (await mapOfToken(campaignId, event.actor.tokenId))?.token ?? null : null;
-  if (!canControlToken(member.role, caster?.controlledBy, member.userId)) return null;
+  if (!canControlToken(member.role, caster, member.userId)) return null;
   let found = await mapOfToken(campaignId, cast.tokenId);
   if (!found) return { gone: event };
   if (!gm && !(await seenBy(campaignId, [{ userId: member.userId, role: 'PLAYER' }])).get(member.userId)?.tokenIds.has(cast.tokenId)) return null;
@@ -112,7 +112,7 @@ async function askedOf(member: FormMember, cast: WaitingCast): Promise<Asked | {
   }
   const { mapId, token: target } = found;
   const sheet = await sheetOf(campaignId, target);
-  if (!sheet) return isStatBlockCreature(target) ? { event, spell, target, mapId, caster, sheet: null, rule: ruleOfBlock(spell, target.statBlock, gm), whole: canControlToken(member.role, target.controlledBy, member.userId) } : { gone: event };
+  if (!sheet) return isStatBlockCreature(target) ? { event, spell, target, mapId, caster, sheet: null, rule: ruleOfBlock(spell, target.statBlock, gm), whole: canControlToken(member.role, target, member.userId) } : { gone: event };
   const { level } = rec(sheet.data);
   const reader = { userId: member.userId, role: member.role };
   const whole = gm || (await sheetReadRule(campaignId, [sheet], [reader])).whole(reader, sheet);

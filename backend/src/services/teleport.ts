@@ -128,7 +128,7 @@ export async function teleportToken(io: Server, actor: EconomyActor, data: Telep
   const tokens = readTokens(map.tokens);
   const token = tokens.find((t) => t.id === data.tokenId);
   // One a player is not sent is answered as one that is not there, after the same work.
-  if (!token || !canControlToken(actor.role, token.controlledBy, actor.userId)) {
+  if (!token || !canControlToken(actor.role, token, actor.userId)) {
     return refuse(!gm && (await memberSent(actor.campaignId, actor, data.tokenId)) ? 'You can only teleport your own token' : 'Token not found');
   }
   if (!(await canActOnTokenPlane(actor.role, token, actor.campaignId, actor.userId))) return refuse('You cannot interact with spirit layer tokens');

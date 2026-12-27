@@ -18,6 +18,7 @@ import type { EffectView } from '@/types/effects';
 import type { TypedRoll } from '@/types';
 import { asSentence } from '@/utils/format';
 import { randomId } from '@/utils/uuid';
+import { playsToken } from '@/utils/standIns';
 import StateIcon from '@/components/ui/StateIcon';
 import { useAskRoll } from '@/components/sheet/useAskRoll';
 import { useSheetView } from '@/components/sheet/useSheetView';
@@ -36,7 +37,7 @@ export const useTokenCharacter = (tokenId: string | undefined): string | undefin
 export const useTokenOf = (characterId: string, userId: string | undefined, isGm: boolean): string | undefined =>
   useGameStore((s) => {
     if (!characterId) return undefined;
-    const own = Object.values(s.tokens).filter((t) => t.characterId === characterId && (isGm || (!!userId && t.controlledBy === userId)));
+    const own = Object.values(s.tokens).filter((t) => t.characterId === characterId && (isGm || playsToken(userId, t)));
     return (own.find((t) => s.combat.active && s.combat.combatants.some((c) => c.tokenId === t.id)) ?? own.find((t) => (t.layer ?? 'token') === 'token') ?? own[0])?.id;
   });
 

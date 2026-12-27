@@ -33,6 +33,7 @@ import { turnEndStand } from '../utils/areaGeometry';
 import { areaSpells, dispelPlan, dispelledRefusal } from './spellLight';
 import { resendSightAfterChange } from '../websocket/shared';
 import logger from '../utils/logger';
+import { playedBy, playsSheet, playsToken } from '../utils/standIns';
 
 /** An area as the server sends it. */
 export interface AreaSent {
@@ -81,6 +82,8 @@ export interface AreaSent {
   damageWhen: string;
   /** The character, or the stat block creature's token, whose concentration holds it; it ends with that concentration. */
   concentrationOf: string | null;
+  /** The caster's character, concentrating or not, to the DM alone: whoever plays it is sent the save DC (areaForReader). */
+  casterCharacterId?: string | null;
   /** `area`, or `trigger` (p10): a square that waits for a creature (services/areaTriggers.ts). */
   kind: string;
   /** A trigger's: `any` creature (also where null), or one `kind`, `triggerCreatureType`. */
@@ -190,12 +193,12 @@ export type FollowSight = ReadonlyMap<string, ReadonlySet<string>>;
 /**
  * The tokens each non-GM member is sent of the campaign's current map (effects.ts seenBy), by user id, for followSentTo; `only` for one member. Null where none of `rows` follows a token.
  */
-export async function followSight(campaignId: string, rows: ReadonlyArray<{ followTokenId: string | null }>, only?: { userId: string; role: string }): Promise<FollowSight | null> {
+export async function followSight(campaignId: string, rows: ReadonlyArray<{ followTokenId: string | null }>, only?: { userId: string; role: string }, onMapId?: string): Promise<FollowSight | null> {
   if (!rows.some((r) => r.followTokenId)) return null;
   const members = only
     ? [only]
     : (await prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, role: true } })).map((m) => ({ userId: m.userId, role: String(m.role) }));
-  const seen = await seenBy(campaignId, members.filter((m) => m.role !== 'GM'));
+  const seen = await seenBy(campaignId, members.filter((m) => m.role !== 'GM'), undefined, onMapId);
   return new Map([...seen].map(([userId, s]) => [userId, s.tokenIds]));
 }
 
@@ -211,9 +214,9 @@ export function followSentTo(role: string | undefined, userId: string | undefine
 
 const AREA_ORDER = [{ createdAt: 'asc' }, { id: 'asc' }] as const satisfies Prisma.MapAreaOrderByWithRelationInput[];
 
-/** Whose character holds each of these areas' concentration: character id to its player's user id (null for none). */
-export async function casterPlayers(db: Pick<typeof prisma, 'character'> | Prisma.TransactionClient, areas: ReadonlyArray<{ concentrationOf: string | null }>): Promise<Map<string, string | null>> {
-  const ids = [...new Set(areas.flatMap((a) => (a.concentrationOf ? [a.concentrationOf] : [])))];
+/** Whose character cast each of these areas or holds its concentration: character id to its player's user id (null for none). */
+export async function casterPlayers(db: Pick<typeof prisma, 'character'> | Prisma.TransactionClient, areas: ReadonlyArray<{ concentrationOf: string | null; casterCharacterId?: string | null }>): Promise<Map<string, string | null>> {
+  const ids = [...new Set(areas.flatMap((a) => [a.concentrationOf, a.casterCharacterId]).filter((id): id is string => !!id))];
   if (ids.length === 0) return new Map();
   const rows = await db.character.findMany({ where: { id: { in: ids } }, select: { id: true, userId: true } });
   return new Map(rows.map((r) => [r.id, r.userId]));
@@ -221,25 +224,26 @@ export async function casterPlayers(db: Pick<typeof prisma, 'character'> | Prism
 
 /**
  * An area as this member is sent it: `concentrationOf` (whose character holds
- * it) goes to the GM, and to a player only for their own character's. Anyone
+ * it) goes to the GM, and to a player only for a character they play. Anyone
  * else could learn from it that a caster is there whose token they are not
  * sent (hidden, in the dark, on another plane). Tied to the caster's player,
  * not to sight: sight changes as tokens move, and an area is not sent again
  * when it does.
  *
  * `saveDc` is a target number like the DC of a combat event (combatEventView.ts): it goes to the GM, to a player on their
- * own area or on one their character concentrates on (their own spell's), and to everyone where the campaign's
- * `playersSeeTargetNumbers` is on (`seeNumbers`); else it is null.
+ * own area or on one a character they play cast or concentrates on (their own spell's; a stand-in's too), and to everyone
+ * where the campaign's `playersSeeTargetNumbers` is on (`seeNumbers`); else it is null. `casterCharacterId` names a caster as
+ * `concentrationOf` does, and no player needs it: it is the GM's alone.
  */
-export function areaForReader<A extends Pick<AreaSent, 'concentrationOf' | 'saveDc' | 'authorId'>>(area: A, role: string | undefined, userId: string | undefined, casters: ReadonlyMap<string, string | null>, seeNumbers: boolean): A {
+export function areaForReader<A extends Pick<AreaSent, 'concentrationOf' | 'casterCharacterId' | 'saveDc' | 'authorId'>>(area: A, role: string | undefined, userId: string | undefined, casters: ReadonlyMap<string, string | null>, seeNumbers: boolean): Omit<A, 'casterCharacterId'> {
   if (role === 'GM') return area;
   // What sets a glyph off, its burst and the spell it holds are the GM's, even once it is shown (D3).
-  const known = 'triggerOn' in area ? withoutTrapRules({ ...area, ...GLYPH_UNSENT }, userId) : area;
-  const ownSpell = !!userId && (area.authorId === userId || (!!area.concentrationOf && casters.get(area.concentrationOf) === userId));
+  const { casterCharacterId, ...known } = ('triggerOn' in area ? withoutTrapRules({ ...area, ...GLYPH_UNSENT }, userId) : area) as A;
+  const plays = (id: string | null | undefined) => { const owner = id && casters.get(id); return !!owner && playsSheet(userId, { id, userId: owner }); };
+  const holds = plays(area.concentrationOf);
+  const ownSpell = holds || plays(casterCharacterId) || (!!userId && area.authorId === userId);
   const seen = seeNumbers || ownSpell || area.saveDc === null ? known : { ...known, saveDc: null };
-  if (!seen.concentrationOf) return seen;
-  const player = casters.get(seen.concentrationOf);
-  return player && player === userId ? seen : { ...seen, concentrationOf: null };
+  return holds || !seen.concentrationOf ? seen : { ...seen, concentrationOf: null };
 }
 
 /** Whether the campaign shows its players the target numbers (Armor Class and DC): the switch `playersSeeTargetNumbers`. */
@@ -307,6 +311,7 @@ export function areaSent(row: MapArea): AreaSent {
     movementCost: row.movementCost,
     damageWhen: row.damageWhen,
     concentrationOf: row.concentrationOf,
+    ...(row.casterCharacterId && { casterCharacterId: row.casterCharacterId }),
     kind: row.kind,
     triggerFiresOn: row.triggerFiresOn,
     triggerCreatureType: row.triggerCreatureType,
@@ -397,6 +402,19 @@ function isDoorOn(walls: readonly unknown[], doorId: string): boolean {
   });
 }
 
+/**
+ * The character an area placed by this member is cast by: the one named, else the only one a player plays here. One a
+ * player does not play is nobody's, so an area never tells another player's character its save DC.
+ */
+async function casterOf(tx: Prisma.TransactionClient, actor: AreaActor, named: string | null): Promise<string | null> {
+  if (actor.role === 'GM' && !named) return null;
+  const played = await tx.character.findMany({
+    where: { campaignId: actor.campaignId, AND: [...(actor.role === 'GM' ? [] : [playedBy(actor.userId)]), ...(named ? [{ id: named }] : [])] },
+    select: { id: true }, take: 2,
+  });
+  return played.length === 1 ? played[0].id : null;
+}
+
 const labels = (actor: AreaActor) => (actor.opId ? { opId: actor.opId } : {});
 
 /**
@@ -428,7 +446,7 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea, an
     if (area.followTokenId) {
       const token = readTokens(map.tokens).find((t) => t.id === area.followTokenId);
       if (!token) return { refused: AREA_FOLLOW_NOT_FOUND };
-      if (actor.role !== 'GM' && token.controlledBy !== actor.userId) return { refused: AREA_FOLLOW_NOT_YOURS };
+      if (actor.role !== 'GM' && !playsToken(actor.userId, token)) return { refused: AREA_FOLLOW_NOT_YOURS };
       placed = { ...area, ...followAnchor(token, frameOf(map)), exact: true };
     } else {
       // A turnEnd area (Flaming Sphere) stands in a square: kept in the middle of the one its anchor lies in, never freely placed.
@@ -463,7 +481,7 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea, an
     // What the SRD gives the spell's area on a failed save (services/areaConditions.ts).
     if (placed.spellId) placed = withSpellCondition(placed, await areaSpellName(tx, { spellId: placed.spellId, label: placed.label }));
     // The id is the server's, so no client's id ever meets another campaign's row.
-    const row = await tx.mapArea.create({ data: { ...areaStored(placed), audience, mapId, authorId: actor.userId } });
+    const row = await tx.mapArea.create({ data: { ...areaStored(placed), casterCharacterId: await casterOf(tx, actor, placed.casterCharacterId ?? placed.concentrationOf), audience, mapId, authorId: actor.userId } });
     return { done: { row, dispelled } };
   });
   if ('refused' in outcome) return { ok: false, error: outcome.refused, ...(outcome.anyway && { anyway: true as const }) };

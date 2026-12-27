@@ -5,7 +5,7 @@
  * glyph's bounding box in the middle of its badge. Drawn with a 1.75 px
  * stroke whatever the size (map/stateBadges.ts).
  */
-/** `solid`: a filled shape without a stroke, its holes cut out (even-odd); `edge`: a stroke of that many px added round a solid shape (it keeps its width at any size), to thicken a thin outline; `w`: a stroke in the glyph's own units, so it thins with the size. Both only where ui/GlyphIcon draws it, not on the map. */
+/** `solid`: a filled shape without a stroke, its holes cut out (even-odd); `edge`: a stroke of that many px added round a solid shape (it keeps its width at any size), to thicken a thin outline; `w`: a stroke in the glyph's own units, so it thins with the size. `edge` and `w` only where ui/GlyphIcon draws it, not on the map. */
 export interface StateIconPart { d: string; fill?: true; dash?: number[]; solid?: true; edge?: number; w?: number }
 /** `ink`: the drawing's left and right edge in the path's own coordinates (stroke included), for a caller that sets the symbol beside a word and wants the box as wide as the ink (GlyphIcon `trim`). */
 export interface StateIconGlyph { x: number; y: number; parts: StateIconPart[]; ink?: readonly [number, number]; /** The view box's side, 24 without it: smaller draws the glyph larger, so its ink matches the symbols beside it. */ box?: number }
@@ -54,6 +54,8 @@ export const STATE_ICON_GLYPHS = {
   sun: { x: 0, y: 0, parts: [{ d: 'M8 12A4 4 0 1 0 16 12A4 4 0 1 0 8 12Z' }, { d: 'M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5' }] },
   portal: { x: 0, y: 0, parts: [{ d: 'M3 12A9 9 0 1 0 21 12A9 9 0 1 0 3 12Z' }, { d: 'M8 12h8M13 9l3 3-3 3' }] },
   waves: { x: 0, y: 0, parts: [{ d: 'M11 12A1 1 0 1 0 13 12A1 1 0 1 0 11 12Z' }, { d: 'M7.5 7.5a6 6 0 0 0 0 9M16.5 7.5a6 6 0 0 1 0 9M4.5 4.5a10 10 0 0 0 0 15M19.5 4.5a10 10 0 0 1 0 15' }] },
+  // Truesight: a filled pyramid with the eye cut out of it (even-odd, a real hole), its pupil a dot (Robin 26.12.).
+  truesight: { x: 0, y: -0.4, parts: [{ d: 'M12 1.2 23.4 22H.6ZM5.4 16S7.8 11.8 12 11.8 18.6 16 18.6 16 16.2 20.2 12 20.2 5.4 16 5.4 16Z', solid: true }, { d: 'M9.6 16A2.4 2.4 0 1 0 14.4 16A2.4 2.4 0 1 0 9.6 16Z', solid: true }] },
   wall: { x: 0, y: 0, parts: [{ d: 'M3 5h18v14H3ZM3 12h18M9 5v7M15 12v7' }] },
   // The disposition cues of the name plate (lucide's swords and handshake, the app's icon set) [pending: Robin's reference pictures].
   swords: { x: 0, y: 0, parts: [{ d: 'm13 19 6-6M14.5 17.5 3.586 6.586A2 2 0 013 5.172V3h2.172a2 2 0 011.414.586L17.5 14.5' }, { d: 'm14.828 6.172 2.586-2.586A2 2 0 0118.828 3H21v2.172a2 2 0 01-.586 1.414l-2.586 2.586M16 16l4 4M19 21l2-2M5 14l4 4M5 21l-2-2M7.5 16.5 4 20' }] },

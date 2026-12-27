@@ -8,7 +8,8 @@
 // Mount it ONCE on the table page, above its loading screen: a card resolved
 // while the page loads is heard, so it never comes back stale.
 //
-// On the first join, after every rejoin (`joinedEpoch`), on a campaign switch
+// On the first join, after every rejoin (`joinedEpoch`), on a campaign switch,
+// when the viewer begins or ends to stand in for a player (utils/standIns.ts)
 // and on unmount the store is emptied (it is a module singleton, as the game
 // store is); TableTurnPrompts asks `reactions.request_state` once per join
 // (where the contest listener is) and the server sends the open cards,
@@ -17,7 +18,8 @@
 // hold only their own.
 // ============================================
 
-import { useEffect } from 'react';
+import { useContext, useEffect } from 'react';
+import { AuthContext } from '@/contexts/AuthContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { forget } from '@/components/sheet/tab-sheet/hiding';
 import { useCombatEvents } from '@/stores/combatEventsStore';
@@ -26,6 +28,7 @@ import { useGameStore } from '@/stores/gameStore';
 import type { CombatAreaMoment, CombatEventSent, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import type { CreatureConcentration } from '@/types';
 import type { ReactionOffer } from '@/types/economy';
+import { heardStandIn, useStandIns, type StandInChanged } from '@/utils/standIns';
 import type { CheckPrompt, CheckState, EventPromptCard, LairNotice, LegendaryNotice, UndeadTurnCard, UndeadTurned } from '@/types/tableCards';
 
 /** How long the moment an area goes off is on the maps: its burst and a glance at its outline, all there is where no event follows it. */
@@ -120,12 +123,22 @@ export function useCombatEventsSync(campaignId: string | undefined) {
     return () => useTableCards.getState().reset(true);
   }, [campaignId]);
 
-  // Nothing of another join or campaign stays: emptied on each, and on leaving the table.
+  // Who plays which character, as the table names and ends a stand-in.
+  const userId = useContext(AuthContext)?.user?.id;
+  useEffect(() => {
+    const roster = (data: StandInChanged) => heardStandIn(data, userId);
+    socket.on('roster.updated', roster);
+    return () => { socket.off('roster.updated', roster); };
+  }, [socket, userId]);
+  const standInChanges = useStandIns((s) => s.changes);
+
+  // Nothing of another join or campaign stays: emptied on each, on leaving the table, and where the viewer begins or ends
+  // to stand in for someone, whose cards come or go with it.
   useEffect(() => {
     useCombatEvents.getState().reset();
     useTableCards.getState().reset();
     return () => useCombatEvents.getState().reset();
-  }, [joinedEpoch, campaignId]);
+  }, [joinedEpoch, campaignId, standInChanges]);
 
   const fighting = useGameStore((s) => s.combat.active);
   useEffect(() => {

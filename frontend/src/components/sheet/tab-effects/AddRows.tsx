@@ -11,6 +11,7 @@ import { Select } from '@/components/ui/Select';
 import { nameOption } from '@/components/ui/nameSymbol';
 import type { HandEffectUntil } from '@/utils/sheetMechanics';
 import { conditionKey, FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
+import LastingChangeDialog, { type LastingChangeDialogProps } from '@/components/campaign/LastingChangeDialog';
 
 const UNTIL: ReadonlyArray<readonly [HandEffectUntil, string]> = [['short', 'Short rest'], ['long', 'Long rest'], ['manual', 'Until ended']];
 // Exhaustion is a level, set in its own row.
@@ -41,6 +42,21 @@ export function AddCondition({ held, onToggle, keep }: { held: readonly string[]
           {ADDABLE.map((name) => <option key={name} value={name} disabled={name === keep && has.has(conditionKey(name))}>{name}</option>)}
         </Select>
       </div>
+    </div>
+  );
+}
+
+/** The DM's lasting change, in its own window. */
+export function AddLasting(target: Omit<LastingChangeDialogProps, 'onClose'>) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div data-row-item="" data-add="">
+      <div>
+        <button type="button" aria-haspopup="dialog" className="block w-full py-3 text-left outline-hidden focus-visible:outline-2 focus-visible:outline-brand" onClick={() => setOpen(true)}>
+          <AddLine>Lasting change</AddLine>
+        </button>
+      </div>
+      {open && <LastingChangeDialog {...target} onClose={() => setOpen(false)} />}
     </div>
   );
 }

@@ -3,6 +3,7 @@
  */
 
 import type { User, Character, CampaignMembership, Campaign } from '../types';
+import { playsSheet } from '../utils/standIns';
 
 /**
  * Check if a user can edit a character
@@ -13,7 +14,7 @@ import type { User, Character, CampaignMembership, Campaign } from '../types';
  */
 export function canEditCharacter(
   user: User,
-  character: Pick<Character, 'userId'>,
+  character: Pick<Character, 'id' | 'userId'>,
   membership?: Pick<CampaignMembership, 'role'>
 ): boolean {
   // A spectator may read the characters they own but not edit them while
@@ -23,8 +24,8 @@ export function canEditCharacter(
     return false;
   }
 
-  // User owns the character
-  if (character.userId === user.id) {
+  // User owns the character, or stands in for its owner
+  if (playsSheet(user.id, character)) {
     return true;
   }
 
@@ -45,7 +46,7 @@ export function canEditCharacter(
  */
 export function canEditCharacterIn(
   user: User,
-  character: Pick<Character, 'userId'>,
+  character: Pick<Character, 'id' | 'userId'>,
   campaign: Pick<Campaign, 'userRole' | 'memberships'> | null | undefined
 ): boolean {
   const role = campaign ? (campaign.userRole ?? campaign.memberships?.find((m) => m.userId === user.id)?.role) : undefined;
@@ -67,8 +68,8 @@ export function characterEditRefusal(user: Pick<User, 'id'>, character: Pick<Cha
  * Check if a user can roll a character's dice
  *
  * Rolling uses the sheet's own modifiers, so it is an action taken *as* that
- * character rather than a way of reading one. The owner may, and the GM may so
- * they can cover for an absent player. Everyone else in the campaign — other
+ * character rather than a way of reading one. The owner and a stand-in may, and
+ * the GM may so they can cover for an absent player. Everyone else in the campaign — other
  * players and spectators alike — may still open and read the sheet, which the
  * server deliberately allows, but not roll from it.
  *
@@ -87,7 +88,7 @@ export function canRollAsCharacter(
   // Only ownership is read, and the roster's context menu holds the owner id
   // without the character object — so this takes the narrowest thing that
   // answers the question rather than making callers fetch a whole Character.
-  character: Pick<Character, 'userId'>,
+  character: Pick<Character, 'id' | 'userId'>,
   membership?: CampaignMembership
 ): boolean {
   // A spectator is watching, not playing, even with a character of their own
@@ -96,8 +97,8 @@ export function canRollAsCharacter(
     return false;
   }
 
-  // User owns the character
-  if (character.userId === user.id) {
+  // User owns the character, or stands in for its owner
+  if (playsSheet(user.id, character)) {
     return true;
   }
 

@@ -35,7 +35,7 @@ const area = (over: Partial<MapArea>): MapArea => ({
   triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
   detectDc: null, disableDc: null, magical: null, dispelDc: null, disabled: false,
   attack: null, extraDamage: null, extraDamageType: null, damageOnSave: null, extraDamageOnSave: null, conditionAlways: null, escapeDc: null, escapeAbility: null, fallFt: null,
-  movementCost: null, damageWhen: 'enter', concentrationOf: null, ...over,
+  movementCost: null, damageWhen: 'enter', concentrationOf: null, casterCharacterId: null, ...over,
 });
 const count = (outline: AreaOutline, shape: string, hit: 'touch' | 'centre', frame: AreaFrame = touch) => hitCells(outline, frame, shape, hit).length;
 /** How many of a token's squares an outline touches. */

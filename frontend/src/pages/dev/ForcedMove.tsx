@@ -6,7 +6,7 @@
 // wall, and after Repelling Blast; the Push dialog fixed to a push (?dialog,
 // ?dialog=far for more feet than the push grants, ?dialog=free for the free form
 // without a grant, ?dialog=refused for a push the server refuses when Push is
-// pressed, here a push already made, ?dialog=gone for one it refuses already at
+// pressed, here a push already made, ?dialog=either for one that goes either way, ?dialog=gone for one it refuses already at
 // the preview, as when the push was made elsewhere before the dialog opened);
 // the tapped area's card (map/AreaCard.tsx, ?area) in its states: Move idle,
 // armed, a point picked, refused (a surprised caster, another turn), no Move, no Delete,
@@ -41,6 +41,8 @@ const QUERY = new URLSearchParams(window.location.search);
 const grant = (over: Partial<PushCandidate>): PushCandidate => ({
   key: 'ev:gob', eventId: 'ev', mapId: 'dev', tokenId: 'gob', fromTokenId: 'ilse', feet: 10, direction: 'away', source: 'Thunderwave', on: 'fail', ...over,
 });
+/** A feature's save that moves the creature either way, its user's choice. */
+const EITHER: Partial<PushCandidate> = { key: 'fs:gob', eventId: 'fs', source: 'Sample Shove', feet: 5, direction: 'either' };
 /** A push that answers every preview with `result`, and every push with it as made. */
 const answering = (result: Omit<PushResult, 'movedFt'> & { movedFt?: number }) => async (data: ForcedMoveRequest): Promise<ForcedMoveAck> => (
   { ok: true, moved: !data.preview, result: { ...result, movedFt: result.movedFt ?? data.feet } as PushResult }
@@ -136,7 +138,7 @@ export default function ForcedMove() {
     <>
       {QUERY.has('notice') && <><TableNoticeHost /><TableNotice data-push-card><PushCard candidate={grant({})} push={CLEAR} onDone={done} /></TableNotice></>}
       {dialog !== null && (
-        <PushDialog token={GOBLIN} mapId="dev" origins={dialog === 'free' ? [ILSE, GOBLIN] : [ILSE]} push={dialog === 'refused' ? REFUSED : dialog === 'gone' ? GONE : CLEAR} grant={dialog === 'free' ? undefined : grant({})} onClose={done} key={dialog} />
+        <PushDialog token={GOBLIN} mapId="dev" origins={dialog === 'free' ? [ILSE, GOBLIN] : [ILSE]} push={dialog === 'refused' ? REFUSED : dialog === 'gone' ? GONE : CLEAR} grant={dialog === 'free' ? undefined : dialog === 'either' ? grant(EITHER) : grant({})} onClose={done} key={dialog} />
       )}
       <main className="min-h-page bg-canvas p-4 text-ink">
         <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-2">
@@ -151,6 +153,9 @@ export default function ForcedMove() {
           </Section>
           <Section title="Push card, Gust of Wind">
             <PushCard candidate={grant({ key: 'gw:gob', eventId: 'gw', source: 'Gust of Wind', feet: 15 })} push={CLEAR} onDone={done} />
+          </Section>
+          <Section title="Push card, away or toward">
+            <PushCard candidate={grant(EITHER)} push={CLEAR} onDone={done} />
           </Section>
         </div>
       </main>

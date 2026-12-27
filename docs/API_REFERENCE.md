@@ -315,8 +315,10 @@ List all campaigns the authenticated user is a member of.
 **Response:** an object with a `campaigns` list. Each campaign carries its own
 fields, its `owner` and every member in `memberships`, and two fields about the
 caller: `userRole` (`GM`, `PLAYER` or `SPECTATOR`; there is no `role` here) and
-`characterIds`, the characters they bring to it. Emails are never included. The
-example is shortened; the OpenAPI file has the full shapes.
+`characterIds`, the characters they bring to it. To the GM alone a campaign with a
+current scene also carries `currentMapImageUrl`, that scene's picture (its
+thumbnail where it has one). Emails are never included. The example is
+shortened; the OpenAPI file has the full shapes.
 
 ```json
 {
@@ -746,6 +748,19 @@ the GM removed them a moment before; `401` when not signed in. The role is read
 in the same transaction as the change, so a hand-over of the seat to the caller
 at the same moment is refused as for any GM.
 
+### `PUT /api/campaigns/:campaignId/characters/:characterId/stand-in`
+
+Name the player who plays a character while its owner is away. **Requires GM role.** Body: `{ userId, until }`, `until`
+`session` (the open one; refused without one) or `manual` (until taken back).
+
+**Response `200`:** `{ standIn: { userId, until } }`. The campaign is sent `roster.updated` (`character.standIn`), and each
+of `characters` in `GET /api/campaigns/:id` carries its `standIn` or null. `400` for anyone but another player of the
+campaign, and for a character that is not a player's; `404` for a character that is not in the campaign.
+
+### `DELETE /api/campaigns/:campaignId/characters/:characterId/stand-in`
+
+End it. **Requires GM role.** **Response `200`:** `{ standIn: null }`.
+
 ### `DELETE /api/campaigns/:campaignId/messages/join-leave`
 
 Remove the legacy "X has joined / has left the campaign" system messages from a campaign's chat. **Requires GM role.**
@@ -1163,6 +1178,12 @@ Assign a character to a campaign.
 List the campaign's maps. The GM gets every map. Anyone else gets only the map the campaign is currently showing, or an empty list when it is showing none: a map the GM has prepared stays theirs until they switch the table to it.
 
 The GM's list comes in the Scenes panel's order (scenes, then templates; the top level, then each folder), each map with its `folder` (a path such as `"Act I/Arc C"`, or null) and `sortIndex` (null until moved), and `folders` lists the scene folders in order. Players get neither; `PUT /api/campaigns/:id/maps/folders` (GM only) stores the folder order as `{ "folders": ["Act I", "Act I/Arc C"] }`.
+
+---
+
+### `GET /api/campaigns/:id/maps/:mapId/player-view`
+
+GM only. What one player or spectator (`?userId=`) is sent of any map of the campaign, one not shown yet too: `{ map, spiritVisible, areas, drawings, globalLight }`, built by the same filters as the map, areas and drawings requests answer them with. Without `userId`, a player with no token and no character. `404` for an id that is no player or spectator of the campaign.
 
 ---
 

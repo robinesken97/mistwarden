@@ -38,6 +38,7 @@ import { useTurnMovement, type TurnMovement } from '@/components/campaign/map/mo
 import { useBonusMoves } from '@/components/character/useBonusMoves';
 import MoveButton from '@/components/character/MoveButton';
 import type { BonusMove } from '@/utils/bonusMoves';
+import { conditionKey, isHiddenCondition } from '@/utils/conditions';
 import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
 import { useGameStore } from '@/stores/gameStore';
 import { ALWAYS_MODES, MOVE_LABEL, MOVE_SPEED, standUpOf, useSheetHasSpeed, useSpeedModes, type CardMode, type SpeedMode } from './moveModes';
@@ -66,7 +67,7 @@ export default function MovementSlot(props: TokenCardSlotProps) {
   return moved ? <MovementBlock {...props} {...moved} /> : null;
 }
 
-function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedFt, budgetFt, walkFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed }: TokenCardSlotProps & TurnMovement) {
+function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedFt, budgetFt, walkFt, rises, dashed, dashes, moving, surprised, actionUsed, bonusUsed }: TokenCardSlotProps & TurnMovement) {
   const counted = movementRule(useOptionalCampaign()?.campaign?.automation) === 'auto';
   // In the player preview the rows stand as the player would have them, off: a press would act as the DM.
   const previewing = useTableChrome((s) => s.playerPreview);
@@ -76,9 +77,10 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
   const speed = budgetFt === null ? null : budgetFt / movementBudgetFt(1, { dashed, dashes });
   const left = budgetFt === null ? null : leftChip(budgetFt, movedFt);
   const canDash = interactive && (gmView || mayMove === true);
-  const prone = (token.conditions ?? []).some((c) => c.trim().toLowerCase() === 'prone');
+  const proneHidden = isHiddenCondition(token, 'prone');
+  const prone = (token.conditions ?? []).some((c) => conditionKey(c) === 'prone') && !(previewing && proneHidden);
   // Said on the row before asking.
-  const stand = standUpOf({ movedFt, budgetFt, walkFt, dashed, dashes }, counted);
+  const stand = standUpOf({ movedFt, budgetFt, walkFt, dashed, dashes, rises }, counted && !proneHidden);
   const send = async (ask: () => ReturnType<typeof socket.setEconomy>) => {
     setBusy(true);
     setRefused(null);

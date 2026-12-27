@@ -26,6 +26,7 @@ vi.mock('framer-motion', () => {
     return <div {...(plain as Record<string, unknown>)}>{children as never}</div>;
   };
   return {
+    useDragControls: () => ({ start: () => {} }),
     useReducedMotionConfig: () => false,
     useIsPresent: () => true,
     motion: new Proxy({}, { get: () => MotionDiv }),

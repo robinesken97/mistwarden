@@ -603,6 +603,26 @@
     },
     {
       "method": "PUT",
+      "path": "/api/campaigns/:campaignId/characters/:characterId/stand-in",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/campaigns/:campaignId/characters/:characterId/stand-in",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PUT",
       "path": "/api/campaigns/:campaignId",
       "handlers": [
         "requireAuth",
@@ -2231,6 +2251,16 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/campaigns/:campaignId/maps/:id/player-view",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/campaigns/:campaignId/maps/:id/areas",
       "handlers": [
@@ -2515,6 +2545,15 @@
     {
       "method": "DELETE",
       "path": "/api/creatures/imported/:sourceTag",
+      "handlers": [
+        "requireAuth",
+        "requireAdmin",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/creatures/imported/:creatureId/picture",
       "handlers": [
         "requireAuth",
         "requireAdmin",

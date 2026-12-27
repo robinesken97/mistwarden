@@ -137,7 +137,7 @@ export const SRD_SPELL_MARKS: Record<string, SpellMark> = {
   'see invisibility': 'lucide:ScanEye',
   'speak with animals': 'lucide:Cat',
   'tongues': 'lucide:Languages',
-  'true seeing': 'lucide:Eye',
+  'true seeing': 'state:truesight',
   'true strike': 'state:target',
   'blur': 'lucide:Haze',
   'color spray': 'lucide:Rainbow',

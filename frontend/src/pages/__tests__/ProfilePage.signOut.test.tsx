@@ -121,3 +121,9 @@ describe('leaving the profile page signed out', () => {
     expect(profileService.deleteAccount).toHaveBeenCalledWith('correct horse');
   });
 });
+
+it('does not hold the page back for the preferences', () => {
+  window.history.replaceState(null, '', '/profile');
+  renderProfile();
+  expect(screen.getByText('Loading your preferences')).not.toHaveAttribute('data-page-loading');
+});

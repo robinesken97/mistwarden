@@ -25,6 +25,7 @@ import { useTableChrome } from '@/stores/tableChromeStore';
 import type { Campaign, Character } from '@/types';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { optionalStorage } from '@/utils/optionalStorage';
+import { playsSheet, standsInFor, useStandIns } from '@/utils/standIns';
 import { characterRollPublicName } from '@/utils/tokenDisplayName';
 import Sheet from './Sheet';
 import SheetChooser from './SheetChooser';
@@ -37,6 +38,8 @@ interface Shown {
   character: Character;
   /** Whose it was in the campaign's list when it was opened; undefined where the list did not have it. */
   owner?: string;
+  /** The viewer stood in for its owner when it was opened: it closes when that ends. */
+  stoodIn: boolean;
 }
 
 /** The sheet last open in this campaign, with its token: a reload never makes a secret sheet's rolls public. */
@@ -93,7 +96,10 @@ function CampaignSheet({ campaign, userId }: { campaign: Campaign; userId: strin
   // Whose panel has a place for a sheet of its own accord: a player's and the GM's, in a 5E campaign.
   const hasPlace = campaign.gameSystem === FIFTH && userRole !== 'SPECTATOR';
   const characters = campaign.characters ?? [];
-  const mine = characters.filter((c) => c.userId === userId && c.gameSystem === FIFTH);
+  // Their own first, then those they stand in for.
+  useStandIns((s) => s.held);
+  const mine = characters.filter((c) => playsSheet(userId, c) && c.gameSystem === FIFTH)
+    .sort((a, b) => Number(a.userId !== userId) - Number(b.userId !== userId));
 
   const ownerOf = (id: string) => characters.find((c) => c.id === id)?.userId;
   /** `default`: asked for by nobody, so it says no refusal and gives way to a sheet that was. */
@@ -113,7 +119,7 @@ function CampaignSheet({ campaign, userId }: { campaign: Campaign; userId: strin
         return;
       }
     }
-    const shown: Shown = { ref, character, owner: ownerOf(ref.characterId) };
+    const shown: Shown = { ref, character, owner: ownerOf(ref.characterId), stoodIn: standsInFor(userId, ref.characterId) };
     if (byDefault) {
       if (character.gameSystem === FIFTH) setOpen((now) => now ?? shown);
       else setRefused(ref.characterId);
@@ -123,7 +129,7 @@ function CampaignSheet({ campaign, userId }: { campaign: Campaign; userId: strin
     if (character.gameSystem !== FIFTH) { setWindowed(shown); return; }
     setFailed(null);
     setOpen(shown);
-    if (hasPlace) optionalStorage.setItem(key, JSON.stringify(ref));
+    if (hasPlace && !shown.stoodIn) optionalStorage.setItem(key, JSON.stringify(ref));
     if (how === 'raise') useOpenSheet.setState((s) => ({ raised: s.raised + 1 }));
   };
 
@@ -150,8 +156,10 @@ function CampaignSheet({ campaign, userId }: { campaign: Campaign; userId: strin
   // After the two above.
   useEffect(() => { justAsked.current = null; });
 
-  // A character that left the campaign or changed hands is not the one that was opened: it is read again, where it still may be.
-  if (open && ownerOf(open.character.id) !== open.owner) setOpen(null);
+  // A character that left the campaign or changed hands is not the one that was opened: it is read again, where it still may be. One the viewer stood in for closes with that.
+  const over = (s: Shown | null) => !!s?.stoodIn && !standsInFor(userId, s.character.id);
+  if (open && (ownerOf(open.character.id) !== open.owner || over(open))) setOpen(null);
+  if (over(windowed)) setWindowed(null);
 
   // Nothing asked for yet: the one last open here, else a player's own first.
   const last = open || !hasPlace ? null : storedRef(key);

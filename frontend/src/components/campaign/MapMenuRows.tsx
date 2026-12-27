@@ -119,6 +119,9 @@ export default function MapMenuRows({ items, onClose, openSubmenu = null, onTogg
           }
           case 'text':
             return <p key={item.id} className={MENU_ROW_CLASSES.text}>{item.label}</p>;
+          // A choice stands in the character menu alone (ui/menu).
+          case 'choice':
+            return null;
           case 'command': {
             if (!item.children) return <Fragment key={item.id}>{row(item)}</Fragment>;
             const inside = item.busy?.active

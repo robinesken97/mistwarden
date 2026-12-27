@@ -3,9 +3,11 @@
 import { describe, expect, it } from 'vitest';
 import type { RollTable } from '@/components/character-sheets/RollTarget';
 import type { Token } from '@/types';
+import { collectModifiers } from '@/utils/rules/effects/evaluate';
 import type { AttackReach } from '@/utils/rules/effects';
+import type { Effect } from '@/utils/rules/effects/model';
 import { OPTIONAL_RULE_DEFAULTS } from '@/utils/rules/optionalRules';
-import { actionArea, actionReach, inReach, judgeTarget, reachFtOf, reachOfAll, spellReach, type JudgeInput } from '../reach';
+import { actionAoE, actionArea, actionReach, inReach, judgeTarget, reachFtOf, reachOfAll, spellReach, type JudgeInput, type OwnRoll } from '../reach';
 
 const token = (id: string, x: number, more: object = {}): Token => ({
   id, name: id, position: { x, y: 0 }, size: { width: 1, height: 1 }, conditions: [], visible: true, layer: 'token', type: 'npc', disposition: 'hostile', controlledBy: null, ...more,
@@ -41,12 +43,29 @@ describe('reach', () => {
     expect(actionArea('a 15-foot cone or a 30-foot line')).toBeNull();
   });
 
+  it('a creature\'s Place area: the shape its text names, in its damage type\'s colour, with no dice of its own', () => {
+    expect(actionAoE('Fire Breath', 'exhales fire in a 30-foot cone. DC 17 Dexterity saving throw, taking 56 (16d6) fire damage.')).toEqual({
+      config: { shape: 'cone', sizeFt: 30 }, element: 'fire', label: 'Fire Breath', spellId: null, difficult: false,
+      zone: { rounds: null, damage: null, damageType: null, saveAbility: null },
+    });
+    expect(actionAoE('Cloud', 'a 20-foot-radius sphere of fog')?.element).toBe('none');
+    expect(actionAoE('Bite', 'Melee Weapon Attack: +4 to hit, reach 5 ft.')).toBeNull();
+  });
+
   it('every drawn creature for the map\'s rings, the actor and objects left out', () => {
     expect([...reachOfAll(table([token('near', 1), token('far', 100), token('crate', 1, { type: 'object' })]), bow)]).toEqual([['near', 'in'], ['far', 'out']]);
   });
 });
 
 describe('the mode', () => {
+  it('gives advantage against the creature a state names, and says nothing of it against another', () => {
+    const effect: Effect = { name: 'Test Oath', source: { kind: 'feature', name: 'Test Oath' }, inState: { key: 'test-oath' }, markTargetId: 'orc', modifiers: [{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsMarked'] }] };
+    const own = { sheet: {}, mods: collectModifiers({ sheet: {}, applied: [effect] }) } as unknown as OwnRoll;
+    const against = (id: string) => judge(table([token('orc', 5), token('wolf', 6)], { effects: [{ effect, targetTokenId: 'pc' }] }), id, { own });
+    expect([against('orc').mode, against('wolf').mode]).toEqual(['advantage', 'normal']);
+    expect(against('wolf').reasons).toEqual([]);
+  });
+
   it('counts the conditions of both, long range, and a hostile beside a ranged attacker', () => {
     expect(judge(table([token('orc', 5, { conditions: ['Restrained'] })]), 'orc')).toMatchObject({ mode: 'advantage', situation: { mode: 'advantage' } });
     expect(judge(table([token('orc', 30)]), 'orc')).toMatchObject({ reach: 'long', mode: 'disadvantage' });

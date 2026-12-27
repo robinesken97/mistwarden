@@ -308,6 +308,15 @@ describe("Pact of the Tome's cantrips (a pick's learn)", () => {
     expect(learnChoiceSpell(data, rows, { feature: PACT, option: 'Pact of the Tome', spell: cantrip('Shillelagh', ['Druid']) }).ok).toBe(true);
   });
 
+  it('a pick of rituals takes no other spell, and says so to the picker', () => {
+    const rows: MappingRow[] = [{ kind: 'class', owner: '*', name: 'pact of the tome', mapping: { learn: { pick: { count: 2, level: 1, ritual: true } } } }];
+    const data = ok(pickChoice(warlock(3), rows, { feature: PACT, option: 'Pact of the Tome' }));
+    const spell = (name: string, ritual: boolean): LearnedSpell => ({ name, level: 1, ritual, classes: ['Wizard'] });
+    expect(error(learnChoiceSpell(data, rows, { feature: PACT, option: 'Pact of the Tome', spell: spell('Shield', false) }))).toBe('Shield is no ritual.');
+    const learned = learnChoiceSpell(data, rows, { feature: PACT, option: 'Pact of the Tome', spell: spell('Alarm', true) });
+    expect(learned).toMatchObject({ ok: true, view: { picked: [{ learn: { ritual: true, open: 1 } }] } });
+  });
+
   it('takes a spell from any of the classes to choose from, and writes the ability the mapping names', () => {
     const rows: MappingRow[] = [{ kind: 'class', owner: '*', name: 'pact of the tome', mapping: { learn: { pick: { count: 2, level: 0, lists: ['druid', 'bard'] }, ability: 'wis' } } }];
     const data = ok(pickChoice(warlock(3), rows, { feature: PACT, option: 'Pact of the Tome' }));

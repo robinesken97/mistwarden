@@ -2,21 +2,11 @@
 
 All notable changes to Mistwarden are documented in this file. Mistwarden is based on [CozyVTT](https://github.com/CheekyChinchilla/CozyVTT) 1.7.0 by CheekyChinchilla (AGPL-3.0).
 
-## [Unreleased]
-
-### Changed
-
-- In the library the search row and the filters scroll away with the list, and "Back to top" brings you back to them. On a phone every panel and sheet has a closer head under its handle.
-
-### Fixed
-
-- The symbol of a smite spell covered the Spells list of the library.
-
 ## [2.0.0] - 2026-12-27
 
 ### Upgrading from 1.2.0
 
-Take a backup first: `./backend/scripts/backup.sh` (the database and the uploaded files). The database migrations run by themselves on the first start. Until step 1 is done, do not hand a campaign's GM seat to someone else.
+Take a backup first: `./backend/scripts/backup.sh` (the database and the uploaded files). Then update as under "Updating Mistwarden" in `docs/DEPLOYMENT.md`. The database migrations run by themselves on the first start. Until step 1 is done, do not hand a campaign's GM seat to someone else.
 
 After the update, once, in this order. A build of `main` newer than 1.2.0 takes the same steps: each can be run twice.
 
@@ -64,7 +54,7 @@ To clean up by hand:
 - Delete areas on maps that instant spells left (Fireball, Thunderwave, Cone of Cold). Old ones keep their dice and go on hitting.
 - Place lasting Web, Entangle, Grease, Sleet Storm and Black Tentacles areas again: one placed before gives no condition.
 
-Going back means restoring the backup, not only checking out the older code: an older version does not know what this one saves, and refuses or drops parts of a sheet. The commands are under "Going back to the version you came from" in `docs/DEPLOYMENT.md`.
+Going back means restoring the backup, not only checking out the older code: an older version does not know what this one saves, and refuses or drops parts of a sheet, and overwrites the ground players have explored. The commands are under "Going back to the version you came from" in `docs/DEPLOYMENT.md`; from 1.2.0 the version to check out is `v1.2.0`.
 
 ### What Mistwarden can do now
 
@@ -73,8 +63,10 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 #### Character sheet
 
 - A new sheet for 5E characters that opens beside the map or on a page of its own, on phone, tablet and desktop.
+- On a wide screen a character's own page uses the full width: tabs with their groups side by side, and a head that stays as one line with the hit points while you scroll.
 - Armor Class, speed, initiative, attacks, spell slots and how many spells can be prepared are worked out from the character. Armor Class, speed, initiative, attacks and spell DCs show where they come from.
 - Features keep count of their uses and have Use buttons; items, charges and active effects work from the sheet.
+- SRD class features act by themselves where the app has a rule for them. For the features and feats of your own books an administrator imports rules (**Administration**, **Library**, **Feature rules**): extra dice, rerolls, reactions, auras, bonus attacks, maneuvers, metamagic, spells from another list, healing, a push on a hit, a state against one named creature. What stays by hand is said on the row of the feature.
 - A character in another form (Wild Shape, Polymorph) has that form's sheet.
 
 #### Building and levelling
@@ -86,12 +78,13 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 
 #### Combat and the log
 
-- Choose targets on the map or in the turn order; the server rolls the attack, damage and saves, and applies them on their own or after the DM's approval.
+- Choose targets on the map or in the turn order; the server rolls the attack, damage and saves. What the DM's creatures do can be applied at once; what a player rolls waits for the DM's **Apply**.
 - Cards ask a player to react, for example with an opportunity attack, Uncanny Dodge or Counterspell.
 - The turn shows what is left of action, bonus action, reaction and movement, with Dash, Disengage, Dodge, Help, Hide, Ready, grapple and shove.
 - The DM asks for checks, compares Stealth, handles surprise and group initiative, goes back a turn and awards XP.
 - Death saves, stabilising, revival, resistances and immunities; cover and flanking as optional rules.
 - One log holds the rolls, the fights and the messages.
+- Results and saves nobody answers close as "Not answered" after a day or when the session ends, and nothing of them is applied.
 
 #### Spells and areas
 
@@ -110,13 +103,15 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 
 - Conditions and effects with a round clock and auras; the DM can keep any of them hidden.
 - Diseases, poisons, madness, curses, unidentified items and the SRD's magic items.
-- A creature's hit can leave a lasting change on a 5E character, such as a wight's Life Drain, a shadow's Strength Drain, mummy rot or lycanthropy. A rest ends what a rest can end, and the DM ends the others on the **Effects** tab.
+- A creature's hit can leave a lasting change on a 5E character, such as a wight's Life Drain, a shadow's Strength Drain, mummy rot or lycanthropy. The DM can give one by hand, too, from the **Effects** tab or the token's menu. A rest ends what a rest can end, Greater Restoration and Remove Curse end what the DM chooses, and the DM ends the others on the **Effects** tab.
 - Time passes by minutes and rests, with days of travel, food and water, and downtime.
 
 #### Map, fog and walls
 
 - Upload a map or draw one in the Mapmaker, on a square or hex grid that can be fitted to a printed one.
 - Fog of war, walls, doors, lights and senses decide what each player sees.
+- **Light cuts through the squares.** The circle of a torch, the cone through a door and the shadow behind a corner keep their exact shape, in sight and in what a player remembers, with nothing behind a wall and with soft edges in every browser. Ground remembered before the update stays as whole squares.
+- Panning and zooming are smoother and follow the finger, mouse and trackpad. On a phone the map tools stay in one column meanwhile.
 - Secret and stuck doors, traps that can be found and disarmed, objects that can be broken, and conditions of a scene such as heavy rain.
 - Measuring, pinging, a laser pointer, drawing, difficult terrain, water, climbing, swimming and flying.
 - The DM can look at the map the way a player sees it.
@@ -124,6 +119,7 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 #### Library and own books
 
 - Creatures, spells, items, character options and roll tables in one library, with treasure handed out from a table.
+- Search and filters scroll away with the list, and **Back to top** brings them back.
 - Import your own books from Markdown or JSON; features of those books can be given rules of their own.
 - Each campaign picks which books it lists, and can use the 2024 exhaustion and one spell slot per turn. A 2024 surprise or grapple is rolled by hand.
 
@@ -132,12 +128,15 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 - Handouts hold pictures, documents and lore, shown to everyone, to chosen players or to nobody.
 - Private notes and session recaps, with AI writing help if set up.
 - Print a 5E sheet and spellbook or a blank sheet, or save them as PDF; an administrator can supply a form PDF.
+- The print view shows the paper as large as the room allows, beside a column with what to print. The pages come out the same on a phone as on a desktop.
 
 #### Playing at the table
 
 - Choose how much the app does: Digital, Hybrid, Table or Custom, rule by rule.
 - At a table with real dice, players type what they rolled.
 - Invite players, make any of them a spectator, hand the DM seat to someone else, or leave a campaign.
+- **A stand-in for a player who is away.** The DM names another player in a character's menu in the Party tab, for the session or until they end it. The stand-in plays the character's sheet and token as its player would, and nothing of it stays when it ends.
+- The DM marks a character as a player character or an NPC from its menu in the Party tab.
 - The last session can be reopened, and the time in between does not count toward its length.
 - Music, playlists, weather and time of day for the scene.
 - A guided tour and a practice campaign to try the tools.
@@ -146,16 +145,19 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 
 - A near-black theme by default, three more and a custom one; the other thirteen older themes are replaced by the closest of these, light for light and dark for dark.
 - One set of dice and symbols across the app, with room for the map on wide screens and layouts for phone and iPad.
+- The start page shows the campaign last played as a large tile over a new night scene.
+- Rows open and close with one short movement, and at once with reduced motion.
 
 #### Safety and hosting
 
 - Runs on your own server with Docker, with two-factor sign-in, an admin panel, backups and campaign export and import.
-- An optional MCP server lets an AI assistant build scenes in a campaign and, if switched on, help run the game.
+- An optional MCP server lets an AI assistant build scenes in a campaign and, if switched on, help run the game. It also fits a map's grid to its picture, sets traps and triggers, paints difficult terrain, keeps playlists and moods, gives creatures a picture, and reports what players are sent of a map.
 - Security: a creature under the fog of war is no longer sent to players' browsers or given away by the turn order, and players can only target what their map shows.
 - Security: hidden effects and hit point changes stay with the DM, and a hidden token name no longer gives away its character sheet or name in rolls and chat.
 - Security: rolls and saves the server makes for the DM's creatures, zones and traps no longer reach other players, also after the DM seat was handed over.
 - Security: an area's save DC, a push's chat line and a player's AI session summary no longer tell players what they may not see.
 - Security: an asset's tags are shown only to its uploader, the campaign's DM and administrators (everyone for global assets).
+- Security: the Asset Library and the token picker list the pictures of the creature library only to users who run a campaign. A figure on the map still shows its picture.
 - Security: `mysql2`, which the `prisma` command line tool brings along, is pinned to 3.26.1 (GHSA-f763-mv98-7rv9).
 
 #### Fixed since 1.2.0
@@ -164,6 +166,8 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 - SRD spells such as Haste no longer ask for a saving throw they do not have, once the SRD spells are updated.
 - Conditions, exhaustion and critical hits follow the SRD more closely.
 - A roll the server refuses no longer switches **Secret roll** off.
+- Flaming Sphere is 5 feet across on squares of 10 feet too.
+- A browser that had kept the old browser icon loads the new one.
 - A tab left open across an update reloads itself instead of failing to open a page.
 
 The full list of changes is in the git history: [compare 1.2.0...2.0.0](https://github.com/robinesken97/mistwarden/compare/v1.2.0...v2.0.0).

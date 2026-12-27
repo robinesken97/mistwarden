@@ -174,7 +174,6 @@ export function useFogTool({ isGM, mapId, fogMode, fogShape, brushRadius, fogSta
       if (!(fogMode && isGM && fogState)) return false;
       if (rightPanActiveRef.current) {
         mapControls.handleDrag(e);
-        markDirty('terrain', 'tokens', 'overlay');
         return true;
       }
       setFogDragCurrent(mapPx);

@@ -23,6 +23,7 @@ import { GRID_FRAME_SELECT } from '../validators/maps';
 import { characterSheets } from './sides';
 import type { FogState } from '../types/walls';
 import { FogTooLargeError, loadFogState, type Token } from '../websocket/shared';
+import { playsSheet, playsToken } from '../utils/standIns';
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -69,8 +70,8 @@ const coverWith = (map: FoggedMap, { ownerOf, isParty }: Belonging): FogCover =>
   const under = underFogOf(map);
   return {
     covers: (token, controller, userId) => under(token)
-      && !(controller !== undefined && token.controlledBy === controller)
-      && !(userId !== undefined && !!token.characterId && ownerOf.get(token.characterId) === userId),
+      && !playsToken(controller, token)
+      && !(!!token.characterId && ownerOf.has(token.characterId) && playsSheet(userId, { id: token.characterId, userId: ownerOf.get(token.characterId)! })),
     isParty,
   };
 };

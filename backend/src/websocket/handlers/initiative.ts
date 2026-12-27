@@ -148,7 +148,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
         //
         // The same predicate that decides who may move the token: a spectator
         // never, even one `controlledBy` still names from before a demotion.
-        if (!canControlToken(socket.role, token.controlledBy, socket.userId)) {
+        if (!canControlToken(socket.role, token, socket.userId)) {
           return socket.role === 'SPECTATOR'
             ? 'Spectators cannot roll initiative'
             : 'You can only roll initiative for your own token';

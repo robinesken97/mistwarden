@@ -4,6 +4,7 @@
 // ============================================
 
 import api from './api';
+import { holdStandIns } from '@/utils/standIns';
 import type {
   Campaign,
   CreateCampaignRequest,
@@ -31,6 +32,7 @@ class CampaignService {
    */
   async getCampaign(id: string): Promise<Campaign> {
     const response = await api.getCampaign(id);
+    holdStandIns(response.campaign);
     return response.campaign;
   }
 

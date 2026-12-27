@@ -6,6 +6,7 @@
  */
 
 import React, { useState, useEffect, useRef, useId } from 'react';
+import { useStandsIn } from '@/hooks/useStandsIn';
 import { Character } from '../../../types';
 import type { CharacterData } from '../../../types';
 import type {
@@ -325,6 +326,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
   allowTokenPicture = true,
   sectionState,
 }) => {
+  const standsIn = useStandsIn(character.id);
   const ownSection = useState<TabId>('character');
   const [activeTab, setActiveTab] = sectionState ?? ownSection;
   const portraitInputId = useId();
@@ -1204,11 +1206,11 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           </p>
         )}
             {activeTab === 'character' && (
-              <CharacterSection form={form} onLevel={changeLevel}
+              <CharacterSection form={form} standsIn={standsIn} onLevel={changeLevel}
                 onLevelFocus={() => { levelBonusFollows.current = formData.proficiencyBonus === levelProficiencyBonus(formData.level); }}
                 onLevelBlur={() => { levelBonusFollows.current = null; }}
                 pictures={{
-                  allowed: allowTokenPicture, portrait: portraitPreview || formData.portraitUrl || undefined, token: tokenImagePreview, portraitInputId,
+                  allowed: allowTokenPicture && !standsIn, portrait: portraitPreview || formData.portraitUrl || undefined, token: tokenImagePreview, portraitInputId,
                   onPortrait: handlePortraitChange, onToken: handleTokenImageChange, onRemovePortrait: removePortrait, personal: !character.campaignId,
                 }}
                 colour={{

@@ -9,6 +9,7 @@
 //   /dev/library?untitled     the books' titles and editions not loaded
 //   /dev/library?sketch       the items of the approved sketch (nacht/skizzen/bibliothek), weights on, for vergleich
 //   /dev/library?open=<name>  the row of that name opened and scrolled to
+//   /dev/library?many=300     that many more spells, and each description answered after 150 ms, for measuring how a row opens
 //   /dev/library?menus        no tab: a plain Select with groups, as Chat's "To" (the shared menu without the filter's look), and a menu of
 //                             actions with values and an action row, as the dice panel's saved rolls (&rolls=3: too few for the search field)
 // Book names are invented, every other name is SRD 5.1's or invented.
@@ -71,6 +72,8 @@ const SPELLS: SpellSummary[] = [
   spell('server', 'Thorn Lattice', 3, 'conjuration', '90 feet', 'custom'),
   ...SOURCES.map((s, i) => spell(`book-${i}`, `Sample Charm ${i + 1}`, i % 6, ['abjuration', 'divination', 'necromancy'][i % 3], i % 2 ? 'Touch' : '60 feet', s.tag)),
 ];
+
+const MANY = Array.from({ length: Number(STATE.get('many') ?? 0) }, (_, i) => spell(`many-${i}`, `Sample Ward ${String(i + 1).padStart(3, '0')}`, i % 10, 'abjuration', '60 feet', 'srd'));
 
 // ── Items ──
 
@@ -171,9 +174,10 @@ const TEMPLATES = [
 // Dev only: the API answered from the sample data, so the page needs no server or sign-in.
 Object.assign(api, {
   getCampaignSources: async () => ({ edition: '2014', sources: STATE.has('untitled') ? [] : SOURCES }),
-  listCampaignSpells: async () => SPELLS,
+  listCampaignSpells: async () => [...SPELLS, ...MANY],
   getCampaignSpell: async (_c: string | null, id: string) => {
-    const found = SPELLS.find((s) => s.id === id)!;
+    if (MANY.length) await new Promise((done) => setTimeout(done, 150));
+    const found = [...SPELLS, ...MANY].find((s) => s.id === id)!;
     return { ...found, description: RULE_TEXTS[found.name] ?? 'A mote of light hangs where you point: bright light in a 20-foot radius.' };
   },
   getSpellSeedStatus: async () => ({ canSeed: false }),

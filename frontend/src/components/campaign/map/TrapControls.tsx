@@ -8,6 +8,7 @@
 // what a button hopes for. Rendered for the DM alone (MapCanvas).
 // ============================================
 
+import Unfold from '@/components/ui/Unfold';
 import { HiddenMark } from '@/components/ui/HiddenMark';
 import { useId, useRef, useState } from 'react';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
@@ -104,7 +105,7 @@ export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
           <Button type="button" variant="soft" disabled={busy} className={ways.length > 0 && !disabled ? undefined : 'col-span-2'} onClick={() => void run(() => socket?.noticeTrap(area.id), setAsked)}>Who notices</Button>
           {ways.length > 0 && !disabled && <Button type="button" variant="soft" aria-expanded={open} aria-controls={formId} onClick={() => { setOpen((v) => !v); setDone(null); }}>Disarm</Button>}
         </div>
-        {open && !disabled && ways.length > 0 && (
+        <Unfold open={open && !disabled && ways.length > 0}>
           <form id={formId} className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); disarm(); }}>
             <BlockRows>
               <BlockRow label="Who">
@@ -124,7 +125,7 @@ export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
             </BlockRows>
             <Button type="submit" variant="soft-accent" className="w-full" disabled={!ready || busy}>Check</Button>
           </form>
-        )}
+        </Unfold>
         {done && <Hint role="status">{done}</Hint>}
       </div>
       {asked && (

@@ -247,11 +247,21 @@ function questionOf(event: CombatEvent, viewer: CombatViewer): NonNullable<Comba
   return { ...(event.hit?.turnId && { turnId: viewer.turnTold?.(event.hit.turnId) ?? event.hit.turnId }), ...(targetType && { targetType }) };
 }
 
-/** The traits as they always went out: that a spell deals the damage only the server reads (rules/effects/res.ts `fromSpells`). */
-const withoutSpellTrait = ({ spell: _spell, ...traits }: HitTraits): HitTraits => traits;
+/** The traits as they always went out: that a spell or an attack deals the damage only the server reads (rules/effects/res.ts). */
+const withoutSource = ({ spell: _spell, attack: _attack, trap: _trap, ...traits }: HitTraits): HitTraits => traits;
 
 /** A player's cast that is only told (`cast`): nothing of it is rolled later, so a line that came late would say that somebody can counter it. */
 export const toldAtOnce = ({ byPlayer, announced }: CombatEvent): boolean => byPlayer === true && !announced?.empty && (announced?.request as { kind?: unknown } | undefined)?.kind === 'cast';
+
+/**
+ * A member's copy of an event that closed unanswered (CombatEvent.unansweredAt): nothing of it is asked or drawn any more, and it says so,
+ * but not to a player whose copy shows nothing that waits: that would tell of an open reaction, or of a save they are not sent. Decided
+ * by the copy alone, so that the two look the same. A GM is always told.
+ */
+export function closedUnanswered({ area: _area, awaitsDamage, damageQuestion: _question, ...copy }: CombatEventSent, isGm = false): CombatEventSent {
+  const nothingWaits = copy.stage === 'rolled' && !awaitsDamage && !copy.targets.some((t) => t.pending);
+  return { ...copy, ...((isGm || !nothingWaits) && { unanswered: true as const }) };
+}
 
 /** The event as `viewer` is sent it, or null where they are sent nothing of it. */
 export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): CombatEventSent | null {
@@ -307,12 +317,12 @@ export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): C
     ...(!actorMasked && {
       ...(weapon && { weapon }),
       ...(action && actionNamed && { action: { name: action.name } }),
-      ...(feature && { feature: { name: feature.name } }),
+      ...(feature && { feature: { name: feature.name, ...(feature.move && viewer.controlsActor && { move: feature.move }) } }),
       ...(spell && { spell: { id: spell.id, name: spell.name, ...(slotTold && { slotLevel: spell.slotLevel }), ...(spell.from && { from: spell.from }), ...(spell.ritual && { ritual: true as const }) } }),
       ...(options && { options }),
       ...(shape && { area: shape }),
     }),
-    ...(damage && { damage: { rollId: damage.rollId, parts: damage.parts, total: damage.total, ...(damage.traits && !actorMasked && { traits: withoutSpellTrait(damage.traits) }) } }),
+    ...(damage && { damage: { rollId: damage.rollId, parts: damage.parts, total: damage.total, ...(damage.traits && !actorMasked && { traits: withoutSource(damage.traits) }) } }),
     ...(heal && { heal: { rollId: heal.rollId, total: heal.total } }),
     turn: event.turn && creatureFor(viewer, event.turn),
     ...(reacted && { reactions: reacted }),

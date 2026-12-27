@@ -25,6 +25,8 @@ import { requireGM, requireCampaignMember, requireGMOrPlayer } from '../../middl
 const GM_ONLY = [
   'GET /api/campaigns/:campaignId/characters/overview',
   'PUT /api/campaigns/:campaignId/characters/:characterId/level-up-approval',
+  'PUT /api/campaigns/:campaignId/characters/:characterId/stand-in',
+  'DELETE /api/campaigns/:campaignId/characters/:characterId/stand-in',
   'PUT /api/campaigns/:campaignId',
   'PUT /api/campaigns/:campaignId/vibe',
   'GET /api/campaigns/:campaignId/invitable-users',
@@ -98,6 +100,7 @@ const GM_ONLY = [
   'POST /api/campaigns/:campaignId/maps',
   'POST /api/campaigns/:campaignId/maps/import-uvtt',
   'GET /api/campaigns/:campaignId/maps/:id/export-uvtt',
+  'GET /api/campaigns/:campaignId/maps/:id/player-view',
   'PUT /api/campaigns/:campaignId/maps/:id',
   'DELETE /api/campaigns/:campaignId/maps/:id',
   'POST /api/campaigns/:campaignId/maps/:id/duplicate',

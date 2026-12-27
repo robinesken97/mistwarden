@@ -7,6 +7,7 @@ import { extractAssetId, isExactAssetAddress, isSameOriginPath } from '../utils/
 import { escapeLikePattern } from '../utils/likePattern';
 import { sessionLetsPlayersAct } from '../utils/drawingRules';
 import { picturesInSharedDocuments } from './sharedDocumentPictures';
+import { playsToken } from '../utils/standIns';
 import { documentsSeenBy, maySeeDocument } from '../utils/documentViewers';
 
 /**
@@ -26,19 +27,19 @@ function isAdmin(platformRole: PlatformRole): boolean {
  * May this member act on this token: move it, and change the fields a player
  * is allowed to change.
  *
- * The GM always; a player only when the token names them in `controlledBy`;
- * a spectator never. That last clause is why `controlledBy` alone is not the
+ * The GM always; a player only when the token names them in `controlledBy` or
+ * they stand in for the one it names (utils/standIns.ts); a spectator never. That last clause is why `controlledBy` alone is not the
  * test: it is set once and not cleared when someone is demoted, so a spectator
  * can still hold a token from before. One predicate for the REST update route
  * and the three socket move handlers, so the channels cannot drift apart.
  */
 export function canControlToken(
   role: string | undefined,
-  controlledBy: string | null | undefined,
+  token: Parameters<typeof playsToken>[1],
   userId: string | undefined
 ): boolean {
   if (role === 'GM') return true;
-  return role === 'PLAYER' && !!userId && controlledBy === userId;
+  return role === 'PLAYER' && playsToken(userId, token);
 }
 
 /**
@@ -925,6 +926,34 @@ export function withReadableTags<T extends Pick<AssetAccessFacts, 'scope' | 'upl
 export function readableTagsWhere(reader: AssetTagReader | null): Prisma.AssetWhereInput {
   if (!reader) return {};
   return { OR: [{ scope: 'GLOBAL' }, { uploadedById: reader.userId }, { campaignId: { in: [...reader.runs] } }] };
+}
+
+/** The tag, in any case, that marks a token picture as a creature's where neither the creature library nor its name does. */
+const CREATURE_PICTURE_TAG = 'creature';
+
+/**
+ * The token pictures of creatures, which a user who runs no campaign is told
+ * nothing of (Mistwarden; the practice campaign everybody may have does not count): a list of them names what the DMs of the instance
+ * may have in store. They are the pictures the creature library uses, the
+ * shared ones named like a creature of it (as matchTokenPictures compares
+ * names, a number at the end aside; of the library's own creatures and those
+ * of the user's campaigns, not a stranger's), and those tagged CREATURE_PICTURE_TAG;
+ * never one the user uploaded. Returns asset ids, for a listing to leave out;
+ * with `assetId`, that one or none. Reading the picture itself is not
+ * refused: canReadAsset serves it to whoever sees it on a map.
+ */
+export async function creaturePictureIdsHiddenFrom(userId: string, isAdmin: boolean, assetId: string | null = null): Promise<string[]> {
+  if (isAdmin) return [];
+  if (await prisma.campaignMembership.findFirst({ where: { userId, role: 'GM', campaign: { isPractice: false } }, select: { id: true } })) return [];
+  const nameKey = (column: Prisma.Sql) => Prisma.sql`regexp_replace(regexp_replace(lower(normalize(${column}, NFKD)), '[^a-z0-9]+', '', 'g'), '[0-9]+$', '')`;
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT a.id FROM "Asset" a
+    WHERE a.type = 'TOKEN' AND a."uploadedById" IS DISTINCT FROM ${userId} AND (${assetId}::text IS NULL OR a.id = ${assetId})
+      AND (a.id IN (SELECT lower(substring(c."imageUrl" from '[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}')) FROM "CreatureTemplate" c)
+        OR ${CREATURE_PICTURE_TAG} = ANY(lower(a.tags::text)::text[])
+        OR (a.scope = 'GLOBAL' AND ${nameKey(Prisma.sql`a.name`)} IN (SELECT ${nameKey(Prisma.sql`c.name`)} FROM "CreatureTemplate" c
+          WHERE c."campaignId" IS NULL OR c."campaignId" IN (SELECT m."campaignId" FROM "CampaignMembership" m WHERE m."userId" = ${userId})) AND ${nameKey(Prisma.sql`a.name`)} <> ''))`;
+  return rows.map((row) => row.id);
 }
 
 /**

@@ -51,7 +51,8 @@ const SHIELD_OF_FAITH = { id: 'dev-shield-of-faith', name: 'Shield of Faith', so
 Object.assign(api, {
   // The casters' library (./spells) is primed; its picker reads it again.
   listCampaignSpells: async (id: string) => queryClient.getQueryData(queryKeys.campaignSpells(id)) ?? [SHIELD_OF_FAITH],
-  getCampaignSpell: async () => SHIELD_OF_FAITH,
+  // Its own id alone: answered for any, every linked spell on the page would wear this one's symbol.
+  getCampaignSpell: async (_campaign: string, id: string) => (id === SHIELD_OF_FAITH.id ? SHIELD_OF_FAITH : null),
 });
 const withLibrary = (tab: TabProps) => createElement(InstanceLibraryContext.Provider, { value: true }, createElement(EffectsTab, tab));
 

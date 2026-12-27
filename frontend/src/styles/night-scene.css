@@ -4,42 +4,75 @@
  * theme; in the Mistwarden theme it matches the Mistwarden mockup.
  */
 
-.night-scene {
+.night-scene,
+.page-foot {
   --scene-sky: rgb(var(--rgb-bg-surface-dark));
-  --scene-moon: color-mix(in srgb, rgb(var(--rgb-accent)) 8%, var(--scene-sky));
-  --scene-moon-core: color-mix(in srgb, rgb(var(--rgb-accent)) 15%, var(--scene-sky));
-  --scene-far: color-mix(in srgb, rgb(var(--rgb-accent)) 6%, var(--scene-sky));
-  --scene-tower: color-mix(in srgb, rgb(var(--rgb-accent)) 4%, var(--scene-sky));
-  --scene-near: color-mix(in srgb, #000 15%, var(--scene-sky));
+  /* Depth: the farther a ridge, the more of the accent's haze it has; the tower and the near ridge are darkest. */
+  --scene-horizon: color-mix(in srgb, rgb(var(--rgb-accent)) 11%, var(--scene-sky));
+  --scene-farthest: color-mix(in srgb, rgb(var(--rgb-accent)) 27%, var(--scene-sky));
+  --scene-far: color-mix(in srgb, rgb(var(--rgb-accent)) 18%, var(--scene-sky));
+  --scene-near: color-mix(in srgb, rgb(var(--rgb-accent)) 9%, var(--scene-sky));
+  --scene-tower: color-mix(in srgb, rgb(var(--rgb-accent)) 6%, var(--scene-sky));
   --scene-glow: #e0a458;
+  --scene-moon: color-mix(in srgb, color-mix(in srgb, var(--scene-glow) 35%, rgb(var(--rgb-ink))) 72%, var(--scene-sky));
+}
 
+.night-scene {
   position: fixed;
   inset: 0;
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
-  background: var(--scene-sky);
+  background: linear-gradient(var(--scene-sky) 30%, var(--scene-horizon) 80%);
 }
 
-.night-scene > * {
+/* A light theme turns the depth round: the farthest ridge is the palest. */
+[data-scheme='light'] :is(.night-scene, .page-foot) {
+  --scene-horizon: color-mix(in srgb, rgb(var(--rgb-accent)) 4%, var(--scene-sky));
+  --scene-farthest: color-mix(in srgb, rgb(var(--rgb-accent)) 9%, var(--scene-sky));
+  --scene-far: color-mix(in srgb, rgb(var(--rgb-accent)) 16%, var(--scene-sky));
+  --scene-near: color-mix(in srgb, rgb(var(--rgb-accent)) 18%, var(--scene-sky));
+  --scene-tower: color-mix(in srgb, rgb(var(--rgb-accent)) 28%, var(--scene-sky));
+  --scene-moon: color-mix(in srgb, var(--scene-glow) 40%, #fff);
+}
+
+.night-scene > *,
+.night-scene::before {
   position: absolute;
 }
 
+.night-scene::before {
+  content: '';
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 58%;
+  background: var(--scene-farthest);
+  clip-path: polygon(0 46%, 11% 34%, 22% 44%, 37% 16%, 50% 38%, 63% 22%, 76% 40%, 90% 12%, 100% 28%, 100% 100%, 0 100%);
+  opacity: 0.6;
+}
+
+/* Light mist is white, so the words at the foot keep their contrast. */
+[data-scheme='light'] .night-scene .scene-mist {
+  background: radial-gradient(closest-side, rgb(255 255 255 / 0.6), transparent);
+}
+
+/* The moon and its glow. */
 .scene-moon {
   top: 9%;
   right: 14%;
   width: 15rem;
   height: 15rem;
   border-radius: 50%;
-  background: var(--scene-moon);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--scene-moon) 30%, transparent) 40%, transparent);
 }
 
 .scene-moon-core {
-  top: calc(9% + 3rem);
-  right: calc(14% + 3rem);
-  width: 9rem;
-  height: 9rem;
-  background: var(--scene-moon-core);
+  top: calc(9% + 4.5rem);
+  right: calc(14% + 4.5rem);
+  width: 6rem;
+  height: 6rem;
+  background: var(--scene-moon);
 }
 
 .scene-hills {
@@ -49,60 +82,224 @@
 }
 
 .scene-hills-far {
-  height: 50%;
+  height: 45%;
   background: var(--scene-far);
   clip-path: polygon(0 62%, 9% 48%, 17% 55%, 27% 30%, 34% 44%, 44% 36%, 55% 58%, 66% 40%, 74% 52%, 86% 28%, 100% 50%, 100% 100%, 0 100%);
 }
 
 .scene-tower {
-  bottom: 20%;
+  bottom: 10%;
   left: 13%;
   width: 5.25rem;
-  height: 18.75rem;
+  height: min(18.75rem, 36vh);
   background: var(--scene-tower);
   clip-path: polygon(8% 100%, 16% 22%, 0 22%, 0 10%, 14% 10%, 14% 0, 30% 0, 30% 10%, 42% 10%, 42% 0, 58% 0, 58% 10%, 70% 10%, 70% 0, 86% 0, 86% 10%, 100% 10%, 100% 22%, 84% 22%, 92% 100%);
 }
 
+/* The lit window and its little light. */
 .scene-window {
-  bottom: calc(20% + 11.25rem);
+  bottom: calc(10% + min(11.25rem, 21.6vh));
   left: calc(13% + 2.2rem);
   width: 0.875rem;
   height: 1.4rem;
   border-radius: 0.45rem 0.45rem 0 0;
   background: var(--scene-glow);
+  box-shadow: 0 0 1.25rem 0.4rem color-mix(in srgb, var(--scene-glow) 40%, transparent);
 }
 
 .scene-hills-near {
-  height: 33%;
+  height: 24%;
   background: var(--scene-near);
   clip-path: polygon(0 45%, 12% 30%, 24% 48%, 38% 22%, 52% 50%, 63% 34%, 78% 56%, 90% 38%, 100% 46%, 100% 100%, 0 100%);
 }
 
+/* Soft bands of mist over the whole width, without an end anywhere. */
 .scene-mist {
-  border-radius: 99rem;
-  background: rgb(var(--rgb-accent) / 0.08);
+  right: -20%;
+  left: -20%;
+  background: radial-gradient(closest-side, rgb(var(--rgb-accent) / 0.16), transparent);
 }
 
 .mist-1 {
-  bottom: 27%;
-  left: -8%;
-  width: 75%;
-  height: 2.9rem;
+  bottom: 22%;
+  height: 7rem;
 }
 
 .mist-2 {
-  bottom: 19%;
-  left: 35%;
-  width: 80%;
-  height: 3.6rem;
+  bottom: 10%;
+  left: -5%;
+  right: -45%;
+  height: 8rem;
 }
 
 .mist-3 {
-  bottom: 10%;
-  left: -12%;
-  width: 88%;
-  height: 4.4rem;
-  background: rgb(var(--rgb-ink) / 0.05);
+  bottom: -2%;
+  left: -45%;
+  right: -5%;
+  height: 9rem;
+  background: radial-gradient(closest-side, rgb(var(--rgb-ink) / 0.09), transparent);
+}
+
+/* The scene cut to a box (NightSceneBox): tower and moon stand together right of the middle, clear of
+   the words at the left and above the buttons at the foot. */
+.night-scene-box {
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.night-scene-box > .night-scene {
+  position: absolute;
+  z-index: 0;
+}
+
+.night-scene-box .scene-tower {
+  bottom: 3.5rem;
+  left: 56%;
+  width: 3rem;
+  height: 10rem;
+}
+
+.night-scene-box .scene-window {
+  bottom: 9.5rem;
+  left: calc(56% + 1.25rem);
+  width: 0.5rem;
+  height: 0.8rem;
+}
+
+.night-scene-box .scene-moon {
+  top: -0.5rem;
+  right: auto;
+  left: calc(56% + 3.5rem);
+  width: 9rem;
+  height: 9rem;
+}
+
+.night-scene-box .scene-moon-core {
+  top: 2rem;
+  right: auto;
+  left: calc(56% + 6rem);
+  width: 4rem;
+  height: 4rem;
+}
+
+.night-scene-box .mist-1 {
+  bottom: 4.5rem;
+  height: 4rem;
+}
+
+.night-scene-box .mist-2 {
+  bottom: 3.5rem;
+  height: 4rem;
+}
+
+.night-scene-box .mist-3 {
+  display: none;
+}
+
+/* On a phone the words and the buttons take the lower half: the tower stands above them. */
+@media (max-width: 767px) {
+  .night-scene-box .scene-tower {
+    bottom: 7rem;
+    left: 30%;
+    height: 8rem;
+  }
+
+  .night-scene-box .scene-window {
+    bottom: 11.75rem;
+    left: calc(30% + 1.25rem);
+  }
+
+  .night-scene-box .scene-moon {
+    left: calc(30% + 3.5rem);
+  }
+
+  .night-scene-box .scene-moon-core {
+    left: calc(30% + 6rem);
+  }
+
+  .night-scene-box .mist-1,
+  .night-scene-box .mist-2 {
+    bottom: 8rem;
+  }
+}
+
+/* On a phone the moon stands in the top corner, clear of a centred name. */
+@media (max-width: 767px) {
+  .night-scene:not(.night-scene-box > .night-scene) .scene-moon {
+    top: -1.5rem;
+    right: -1.5rem;
+    width: 10rem;
+    height: 10rem;
+  }
+
+  .night-scene:not(.night-scene-box > .night-scene) .scene-moon-core {
+    top: 1.5rem;
+    right: 1.5rem;
+    width: 4rem;
+    height: 4rem;
+  }
+}
+
+/* While a tile on the page draws the scene, the page's own has hills and mist only. */
+.night-scene:has(~ * .night-scene-box) :is(.scene-moon, .scene-tower, .scene-window) {
+  display: none;
+}
+
+/* On a wide screen a page with a board has its tower in the free room under the board (PageFrame's .page-foot):
+   whole, at the window's foot, and only where that room holds it. A tile's scene has its own. */
+.page-foot {
+  position: relative;
+  container-type: size;
+  pointer-events: none;
+}
+
+.page-foot > * {
+  position: absolute;
+  display: none;
+}
+
+@container (min-height: 12.5rem) {
+  .page-foot > * {
+    display: block;
+  }
+}
+
+[data-page-frame]:has(.night-scene-box) .page-foot {
+  visibility: hidden;
+}
+
+.page-foot > .scene-tower {
+  bottom: 0;
+  width: 3.5rem;
+  height: 11rem;
+}
+
+.page-foot > .scene-window {
+  bottom: 6.6rem;
+  left: calc(13% + 1.5rem);
+  width: 0.6rem;
+  height: 0.95rem;
+}
+
+@media (min-width: 768px) {
+  .night-scene:has(~ [data-page-frame], ~ * [data-page-frame]) :is(.scene-tower, .scene-window) {
+    display: none;
+  }
+}
+
+/* On a phone the pages' tower is low enough for its battlements to stand in the clear under the words. */
+@media (max-width: 767px) {
+  .night-scene:not(.night-scene-box > .night-scene) .scene-tower {
+    width: 3.5rem;
+    height: 8rem;
+  }
+
+  .night-scene:not(.night-scene-box > .night-scene) .scene-window {
+    bottom: calc(10% + 4.75rem);
+    left: calc(13% + 1.5rem);
+    width: 0.6rem;
+    height: 0.95rem;
+  }
 }
 
 .lantern {

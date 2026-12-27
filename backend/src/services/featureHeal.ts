@@ -34,10 +34,13 @@ import { rollDice } from '../utils/dice-parser';
 import { collectSheetFeatures } from '../utils/featureEntries';
 import { toJson } from '../utils/prisma-json';
 import { sheetConditions } from '../utils/sheetConditions';
-import { tokenDisplayName } from '../utils/tokenDisplayName';
+import { tokenDisplayName, tokenPublicName } from '../utils/tokenDisplayName';
 import { featureHealOf, healExpression, healPointsLeft, healsNothing, healSpent } from '../utils/rules/effects/heal';
 import { readEffects, type Effect, type FeatureHeal } from '../utils/rules/effects/model';
+import { sheetTotalLevel } from '../utils/rules/effects/formula';
 import { readFeaturePool } from '../utils/rules/fifthEdition';
+import { gearLeft, spendGear, usedGearOf, type UseRow } from '../utils/rules/itemUse';
+import { ammoChargesMode, spends } from './itemUse';
 import { DEAD_HEALS_NOTHING } from '../utils/rules/hitPoints';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { sheetAsRead } from '../legacy/sheetConversion';
@@ -60,6 +63,7 @@ import { markUsedOn, tellMarks, usedOnBefore, usedOnceText, type OnceTarget } fr
 import { sheetReadRule } from './sheetHp';
 import { formOf } from './transform';
 import { campaignSettings, incapacitatedRefusal, mapTokens, surpriseRefusal, type CampaignSettings } from './turnEconomy';
+import { playedBy, playsToken } from '../utils/standIns';
 
 export interface HealMember { campaignId: string; userId: string; role: string | undefined }
 /** What each creature named got, in the order named; `gained` only where the sender reads its hit points. */
@@ -133,6 +137,9 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   const user = await featureUser(member, healerId);
   if (!user.ok) return user;
   const { placed, own, settings, warnings } = user;
+  const kit = feature.kit ? kitSpent(sheet) : null;
+  if (kit && !kit.ok) { if (gm) warnings.push(kit.error); else return refuse(kit.error); }
+  const takesKit = kit?.ok === true && spends(await ammoChargesMode(campaignId), data.spend);
 
   const found = await patientsOf(member, healerId, feature, data, placed);
   if (!found.ok) return found;
@@ -153,7 +160,7 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   for (const patient of feature.oncePerTarget ? patients : []) {
     const before = await usedOnBefore(campaignId, healerId, entry.name, onceTarget(patient), member);
     if (!before) continue;
-    if (before === 'known' && !gm) return refuse(usedOnceText(entry.name, feature.oncePerTarget!));
+    if (before === 'known' && !gm) return refuse(`${patients.length > 1 && patient.token ? `${tokenPublicName(patient.token)}: ` : ''}${usedOnceText(entry.name, feature.oncePerTarget!)}`);
     if (gm) warnings.push(usedOnceText(entry.name, feature.oncePerTarget!));
     else onceNote.push(`${nameOf(patient)} had it before, named another way, and ${usedOnceText(entry.name, feature.oncePerTarget!)}`);
   }
@@ -196,12 +203,14 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
     if (listed[data.featureIndex]?.name !== entry.name) throw new NotSpent(`The features changed meanwhile: ${entry.name} is no longer there`);
     const after = healSpent(listed, data.featureIndex, feature, chosen, now);
     if ('problem' in after) throw new NotSpent(after.problem);
+    const kitAfter = takesKit ? kitSpent(now) : null;
+    if (kitAfter && !kitAfter.ok) throw new NotSpent(kitAfter.error);
     ended.length = 0;
     cured = [];
     for (const patient of patients) if (patient.cures > 0) cured.push({ patient, over: works(feature, patient) ? await endAilments(tx, campaignId, feature, patient, ended) : [] });
     if (feature.oncePerTarget) await markUsedOn(tx, campaignId, { characterId: healerId, userId: member.userId }, entry.name, feature.oncePerTarget, patients.map(onceTarget));
     const { features: _templates, ...rest } = now;
-    return tx.character.update({ where: { id: healerId }, data: { data: toJson({ ...rest, featuresAndTraits: after.features }) } });
+    return tx.character.update({ where: { id: healerId }, data: { data: toJson({ ...rest, ...(kitAfter && { inventory: kitAfter.inventory }), featuresAndTraits: after.features }) } });
   };
 
   const given = new Map<Patient, Healed>();
@@ -218,7 +227,7 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
       const got: Healed = { gained: 0, told: 0, reached: false };
       given.set(patient, got);
       try {
-        await giveTo(io, campaignId, feature, patient, feature.points === undefined ? total : patient.points, got, first);
+        await giveTo(io, campaignId, feature, patient, feature.points === undefined ? total + (feature.hitDice ? await hitDiceOf(patient) : 0) : patient.points, got, first);
       } catch (error) {
         // Nothing written yet: the whole use fails. Else the others are healed all the same.
         if (!(await stands())) throw error;
@@ -234,7 +243,7 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
     throw error;
   }
   if ([...given.values()].some((g) => !g.reached)) warnings.push('Not every creature was healed');
-  if (feature.temp) for (const patient of patients) await giveTemporary(io, campaignId, healer, entry.name, feature, patient, feature.points === undefined ? total : patient.points);
+  if (feature.temp) for (const patient of patients) await giveTemporary(io, campaignId, healer, entry.name, feature, patient, feature.points === undefined ? total + (feature.hitDice ? await hitDiceOf(patient) : 0) : patient.points);
 
   // Told: the healer's sheet, the turn, the roll as a spell's healing, the effects that ended.
   // Read again: a later creature of this use may have been the healer.
@@ -275,6 +284,20 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   };
 }
 
+/** The inventory with one use of a healer's kit taken. */
+function kitSpent(sheet: unknown): ReturnType<typeof spendGear> {
+  const { inventory } = (sheet ?? {}) as { inventory?: UseRow[] };
+  const rows = Array.isArray(inventory) ? inventory : [];
+  const at = rows.findIndex((row) => usedGearOf(row) === 'healersKit' && gearLeft(row) > 0);
+  return at < 0 ? { ok: false, error: "No use of a healer's kit left" } : spendGear(rows, at);
+}
+
+/** How many Hit Dice a creature has at most: its level, or what its stat block prints ("2d6"). */
+async function hitDiceOf({ characterId, token }: Patient): Promise<number> {
+  if (!characterId) return Number(/^\s*(\d+)\s*d/i.exec(String(token?.statBlock?.hitDice ?? ''))?.[1] ?? 0);
+  return sheetTotalLevel((await prisma.character.findUnique({ where: { id: characterId }, select: { data: true } }))?.data);
+}
+
 /** The creatures a request names, each once: two tokens of one character are one creature, and saying so would tell a player they are. */
 async function patientsOf(member: HealMember, healerId: string, feature: FeatureHeal, data: FeatureHealRequest, placed: readonly PlacedToken[]): Promise<{ ok: true; patients: Patient[] } | { ok: false; error: string }> {
   const targets = data.targets ?? [{ characterId: healerId }];
@@ -294,6 +317,7 @@ async function patientsOf(member: HealMember, healerId: string, feature: Feature
     const known = patients.get(key) ?? { named: [], token: at[0]?.token ?? null, at: [], characterId: character, points: 0, cures: 0 };
     patients.set(key, { ...known, at: [...known.at, ...at], named: [...known.named, tokenId ? { tokenId } : { characterId }], points: known.points + points, cures: known.cures + cures });
   }
+  if (feature.atMost && patients.size > feature.atMost) return refuse(`That reaches at most ${feature.atMost} creatures`);
   return { ok: true, patients: [...patients.values()] };
 }
 
@@ -321,7 +345,7 @@ async function spellsSeen(member: HealMember, feature: FeatureHeal, patient: Pat
   if (member.role === 'GM') return spells;
   const seen = (await seenBy(member.campaignId, [{ userId: member.userId, role: member.role ?? 'PLAYER' }])).get(member.userId);
   const { characterId } = patient;
-  const reads = characterId ? seen?.characterIds.has(characterId) === true || !!(await prisma.character.findFirst({ where: { id: characterId, userId: member.userId }, select: { id: true } }))
+  const reads = characterId ? seen?.characterIds.has(characterId) === true || !!(await prisma.character.findFirst({ where: { id: characterId, ...playedBy(member.userId) }, select: { id: true } }))
     : !!patient.token && seen?.tokenIds.has(patient.token.id) === true;
   return reads ? spells.filter((s) => s.seen) : [];
 }
@@ -449,7 +473,7 @@ async function toldOf(member: HealMember, patients: readonly Patient[], given: R
   return patients.flatMap((p) => {
     const got = given.get(p);
     const sheet = sheets.find((s) => s.id === p.characterId);
-    const reads = member.role === 'GM' || (sheet ? rule!.hp(member, sheet) : p.token?.controlledBy === member.userId);
+    const reads = member.role === 'GM' || (sheet ? rule!.hp(member, sheet) : playsToken(member.userId, p.token));
     // Two tokens of one character are told apart by nothing: each has the whole of it.
     return p.named.map((n) => ({ ...n, ...(got && reads && { gained: member.role === 'GM' ? got.gained : got.told }) }));
   });

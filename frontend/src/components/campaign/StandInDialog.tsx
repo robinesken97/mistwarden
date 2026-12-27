@@ -9,22 +9,24 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import RadioRow, { RadioList } from '@/components/character/RadioRow';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { RowGroup } from '@/components/ui/Row';
-import { CampaignRole, type CampaignMembership } from '@/types';
+import { CampaignRole, type CampaignMembership, type StandInView } from '@/types';
 import { Avatar } from './LibraryRow';
 
-export type StandInLasts = 'session' | 'manual';
+export type StandInLasts = StandInView['until'];
 
-export default function StandInDialog({ characterName, ownerName, ownerId, members, onConfirm, onCancel }: {
+export default function StandInDialog({ characterName, ownerName, ownerId, members, sessionOpen, onConfirm, onCancel }: {
   characterName: string;
   ownerName: string;
   ownerId: string;
-  /** The campaign's members; the DM and the owner are not offered. */
+  /** The campaign's members; its players but the owner are offered. */
   members: CampaignMembership[];
+  /** Whether a session runs: without one there is none to stand in for. */
+  sessionOpen: boolean;
   onConfirm: (userId: string, lasts: StandInLasts) => void;
   onCancel: () => void;
 }) {
   const [userId, setUserId] = useState<string | null>(null);
-  const [lasts, setLasts] = useState<StandInLasts>('session');
+  const [lasts, setLasts] = useState<StandInLasts>(sessionOpen ? 'session' : 'manual');
   return (
     <ConfirmDialog
       isOpen
@@ -41,7 +43,7 @@ export default function StandInDialog({ characterName, ownerName, ownerId, membe
     >
       <RowGroup title="Members">
         <RadioList label="Members">
-          {members.filter((m) => m.role !== CampaignRole.GM && m.userId !== ownerId).map((m) => (
+          {members.filter((m) => m.role === CampaignRole.PLAYER && m.userId !== ownerId).map((m) => (
             <RadioRow
               key={m.userId}
               name="stand-in"
@@ -61,7 +63,7 @@ export default function StandInDialog({ characterName, ownerName, ownerId, membe
           hideLabel
           fit
           value={lasts}
-          options={[['session', 'For this session'], ['manual', 'Until I end it']]}
+          options={[...(sessionOpen ? [['session', 'For this session'] as const] : []), ['manual', 'Until I end it']]}
           onChange={setLasts}
         />
       </RowGroup>

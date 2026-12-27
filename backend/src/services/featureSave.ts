@@ -74,6 +74,8 @@ export interface FeatureAsk {
   tellGm: string | null;
   /** A failure takes the creature to 0 hit points. */
   toZero?: true;
+  /** One that fails may be moved that far (services/pushGrants.ts). */
+  move?: number;
   /** What the use ended is over: its mark. Once the use is written. */
   after?: () => Promise<void>;
   /** Take the use or the cost from the sheet read afresh; the sheet as written, null where nothing is taken. */
@@ -175,7 +177,7 @@ export async function askOfFeature(member: CombatMember, sent: CombatSaveRequest
     },
     named: others, notOn: reach.shape === 'sphere' && reach.range !== undefined ? null : actor.id,
     name, effect: saveAttackEffect(name, facts), immunity: saveAttackImmunity(name, attack), extends: extending, slot: attack.action, warnings, marks: !!attack.oncePerTarget, tellGm,
-    ...(attack.toZero && { toZero: true as const }),
+    ...(attack.toZero && { toZero: true as const }), ...(attack.move && { move: attack.move }),
     ...(attack.marked && { after: async () => {
       if (ended.length === 0) return;
       await sendEffectsState(getSocketInstance(), campaignId);
@@ -256,7 +258,7 @@ async function isSafe(member: CombatMember, userId: string, actor: Token, target
   const rows = await rowsFrom(campaignId, userId, target, mark);
   // shortcut: the newest 50 events that wait; one buried deeper no longer counts until it is applied.
   const waiting = await prisma.combatEvent.findMany({
-    where: { campaignId, AND: [{ data: { path: ['stage'], equals: 'resolved' } }, { data: { path: ['feature', 'name'], equals: name } }] },
+    where: { campaignId, unansweredAt: null, AND: [{ data: { path: ['stage'], equals: 'resolved' } }, { data: { path: ['feature', 'name'], equals: name } }] },
     select: { data: true }, orderBy: { createdAt: 'desc' }, take: 50,
   });
   const inEvents = waiting.flatMap(({ data }) => {

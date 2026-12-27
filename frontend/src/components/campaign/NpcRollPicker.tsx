@@ -15,7 +15,7 @@ import { Dices, X } from 'lucide-react';
 import type { Token } from '@/types';
 import type { RollOption, CharacterRolls } from '@/utils/characterRolls';
 import { buildNpcRolls } from '@/utils/npcRolls';
-import CustomRollFooter, { MODE_SELECT, PICKER_SCROLL } from './CustomRollFooter';
+import CustomRollFooter, { MODE_SELECT, usePickerScroll, AFTER_MODE, ROLL_ROWS, rollRow } from './CustomRollFooter';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { flipOntoScreen } from '@/components/ui/menu';
 import { menuOpened, menuShown, whenMenuOpens } from '@/components/ui/openMenus';
@@ -60,25 +60,23 @@ interface SectionProps {
   compact?: boolean;
 }
 
-/** A roll's row; in the compact layout's sheet, 44 px tall or more. */
-const ROLL_ROW = 'w-full flex items-center gap-2 px-4 py-1.5 text-base text-ink hover:bg-fill transition-colors text-left';
-const rollRow = (compact: boolean) => `${ROLL_ROW}${compact ? ' min-h-11' : ''}`;
-
 const Section: React.FC<SectionProps> = ({ title, rolls, onRoll, compact = false }) => {
   if (rolls.length === 0) return null;
   return (
     <div className={compact ? 'not-last:-mb-4' : 'not-last:-mb-2.5'}>
       <BlockHeader as="h4" tone="sub" className={cn('px-4', compact ? '[--sub-has:1rem]' : '[--sub-has:.625rem]')}>{title}</BlockHeader>
-      {rolls.map((opt, i) => (
-        <button
-          key={i}
-          onClick={() => onRoll(opt)}
-          className={rollRow(compact)}
-        >
-          <RollRowSymbol option={opt} />
-          <span className="flex-1">{opt.label}</span>
-        </button>
-      ))}
+      <div className={ROLL_ROWS}>
+        {rolls.map((opt, i) => (
+          <button
+            key={i}
+            onClick={() => onRoll(opt)}
+            className={rollRow(compact)}
+          >
+            <RollRowSymbol option={opt} />
+            <span className="flex-1">{opt.label}</span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 };
@@ -97,6 +95,7 @@ export default function NpcRollPicker({
 }: NpcRollPickerProps) {
   const compact = useCompactLayout();
   const pickerRef = useRef<HTMLDivElement>(null);
+  const picker = usePickerScroll();
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
 
   const [mode, setMode] = useState<RollMode>('normal');
@@ -175,7 +174,7 @@ export default function NpcRollPicker({
     <>
       {/* Roll Mode Selector (d20 systems only) */}
       {hasAdvantage && hasAnyRolls && (
-        <div className="shrink-0 flex items-center justify-between gap-2 border-b border-hairline px-4 py-1">
+        <div className="shrink-0 flex items-center justify-between gap-2 px-4 pt-[.5625rem] pb-1">
           <span className="text-sm font-semibold text-ink [text-box:trim-both_cap_alphabetic]">Roll mode</span>
           <Select aria-label="Roll mode" value={mode} onChange={(e) => setMode(e.target.value as RollMode)} className={cn(MODE_SELECT, mode !== 'normal' && 'text-warning-ink')}>
             {ROLL_MODES.map((m) => <option key={m} value={m}>{modeLabels[m]}</option>)}
@@ -184,7 +183,7 @@ export default function NpcRollPicker({
       )}
 
       {/* Content */}
-      <div className={cn(PICKER_SCROLL, compact && 'overscroll-contain')}>
+      <div ref={picker.ref} className={cn(picker.className, compact && 'overscroll-contain', hasAdvantage && AFTER_MODE)}>
         {!hasAnyRolls && (
           <div className="px-4 py-4 text-sm text-ink-muted text-center">
             No stat block on this token.
@@ -215,7 +214,7 @@ export default function NpcRollPicker({
   if (compact) {
     return (
       <BottomSheet open icon={Dices} title={`Roll for ${token.name}`} height="full" onClose={onClose}>
-        <div className="flex h-full min-h-0 flex-col">{body}</div>
+        <div className="mt-3.5 flex h-[calc(100%-.875rem)] min-h-0 flex-col border-t border-hairline">{body}</div>
       </BottomSheet>
     );
   }
@@ -237,7 +236,7 @@ export default function NpcRollPicker({
         <div className="shrink-0 px-4 pt-4">
           <div data-modal-head-box="" className={cn(DIALOG_HEAD_LINE, 'flex items-center justify-between gap-u8')}>
             <DialogHeading icon={Dices} title={`Roll for ${token.name}`} />
-            <button type="button" onClick={onClose} aria-label="Close" className={CLOSE_BUTTON_IN_ROW}><X aria-hidden="true" /></button>
+            <button type="button" onClick={onClose} aria-label="Close" className={cn(CLOSE_BUTTON_IN_ROW, '-my-0.5')}><X aria-hidden="true" /></button>
           </div>
         </div>
 

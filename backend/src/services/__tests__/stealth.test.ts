@@ -151,6 +151,12 @@ describe('who is surprised', () => {
     expect(surprisedOf([c('a', 'party', null, 12), { ...c('x', 'hostile', null, null), passive: { score: null, unaware: true } }])).toEqual({ surprised: ['x'], unknown: [] });
   });
 
+  it('not one that is always on its guard, unless it is unaware', () => {
+    const alert = { ...c('x', 'hostile', null, 5), alert: true };
+    expect(surprisedOf([c('a', 'party', 15, 12), alert])).toEqual({ surprised: [], unknown: [] });
+    expect(surprisedOf([c('a', 'party', 15, 12), { ...alert, passive: { score: null, unaware: true } }])).toEqual({ surprised: ['x'], unknown: [] });
+  });
+
   it('leaves a neutral bystander out: no threat to either side, and none to it', () => {
     expect(surprisedOf([c('a', 'party', 20, 12), c('x', 'hostile', null, 15), c('n', 'neutral', null, 10)])).toEqual({ surprised: ['x'], unknown: [] });
     expect(surprisedOf([c('a', 'party', 20, 10), c('n', 'neutral', 20, 10)])).toEqual({ surprised: [], unknown: [] });

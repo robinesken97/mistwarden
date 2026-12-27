@@ -8,11 +8,11 @@ const d = (notation: string, sides: number, results: number[], kept?: number[]):
 });
 
 describe('rollMode', () => {
-  it('is advantage or disadvantage only for exactly 2d20 keeping one', () => {
+  it('is advantage or disadvantage only for 2d20 keeping one, or 3d20 with a third die', () => {
     expect(rollMode(d('2d20kh1', 20, [17, 6], [17]))).toBe('advantage');
     expect(rollMode(d('2d20kl1', 20, [15, 4], [4]))).toBe('disadvantage');
     expect(rollMode(d('4d6kh3', 6, [6, 5, 4, 1], [6, 5, 4]))).toBeNull();
-    expect(rollMode(d('3d20kh1', 20, [3, 9, 12], [12]))).toBeNull();
+    expect(rollMode(d('3d20kh1', 20, [3, 9, 12], [12]))).toBe('advantage');
     expect(rollMode(d('1d20', 20, [12]))).toBeNull();
   });
   it('reads the d20 term among others (Bless) and 2d20dl1 / dh1 as the same modes', () => {

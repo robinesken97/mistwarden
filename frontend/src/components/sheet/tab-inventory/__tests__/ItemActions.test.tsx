@@ -285,6 +285,19 @@ describe('a cast from an item where the character has a token on the map', () =>
     expect(await dialog()).toHaveTextContent('The scroll is used up.');
   });
 
+  it('writes no chat line while a creature is still picked for it, and writes it where the pick is put away', async () => {
+    socket.readScroll.mockImplementation(async (sent) => (sent.look ? { ok: true, outcome: 'check', dc: 13, spell: 'Remove Curse', level: 3, usedUp: false } : { ...cast, spell: 'Remove Curse', check: { total: 16, dc: 13 } }));
+    const tell = vi.fn<TellItemCast>(async () => false);
+    show({ tell, rows: [{ name: 'Spell Scroll (Remove Curse)', quantity: 1 }] });
+    open('Spell Scroll (Remove Curse)');
+    fireEvent.click(button('Read Spell Scroll (Remove Curse)'));
+    fireEvent.click(button('Read Spell Scroll (Remove Curse)'));
+    await waitFor(() => expect(tell).toHaveBeenCalledTimes(1));
+    expect(said).not.toHaveBeenCalled();
+    act(() => tell.mock.calls[0][0].dropped!());
+    expect(said).toHaveBeenCalledTimes(1);
+  });
+
   it('is told for a scroll with a check once the check is passed, and not where it fails', async () => {
     const tell = taken();
     socket.readScroll.mockImplementation(async (sent) => (sent.look ? { ok: true, outcome: 'check', dc: 13, spell: 'Fireball', level: 3, usedUp: false } : { ...cast, check: { total: 16, dc: 13 } }));

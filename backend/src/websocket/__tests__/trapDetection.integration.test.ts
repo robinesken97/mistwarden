@@ -213,6 +213,16 @@ describe('a secret door', () => {
     expect(got.behind).toMatchObject({ notices: true, distanceFt: 25, inSight: false });
   });
 
+  it('is found the easier by one with a sense for doors, a trap is not', async () => {
+    const keen = await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Keen', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Keen', level: 1, stats: { wisdom: { score: 10 } }, skills: { perception: { proficient: false } },
+      activeEffects: [{ name: 'Test Delver', source: { kind: 'feature', name: 'Test Delver' }, modifiers: [{ kind: 'knack', does: 'doorSense' }] }] }) } });
+    await setMap({ wallSegments: across(), tokens: toJson([tok('keen', 6, 10, { type: 'player', controlledBy: playerId, characterId: keen.id })]) });
+    expect((await ask()).keen).toMatchObject({ passive: 15, notices: true });
+    const id = await trap({ findDc: 15 }, [5, 10]);
+    expect((await call(gm, 'trap.notice', { areaId: id })).characters).toEqual([expect.objectContaining({ passive: 10, notices: false })]);
+    await prisma.character.delete({ where: { id: keen.id } });
+  });
+
   it('is judged by the light on the watcher\'s side', async () => {
     await setMap({
       lightingEnabled: true, wallSegments: across(), lights: toJson([{ id: 'l', ...centre(9, 10), brightRadius: 3, dimRadius: 3, color: '#ffffff', enabled: true }]),

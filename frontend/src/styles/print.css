@@ -87,6 +87,8 @@
   .print-paper {
     width: var(--pp-sheet, 210mm);
     zoom: var(--pp-zoom, 1);
+    /* 24 px of ground between two pages, whatever the zoom. */
+    margin-bottom: calc(24px / var(--pp-zoom, 1));
   }
 }
 
@@ -972,6 +974,11 @@ p.pp-marks-grid {
 }
 .pp-gear-item {
   border-bottom: 0.5pt solid #ddd;
+  padding: 0.8mm 1mm;
+}
+/* A thing with a very long note: the whole width, the hairline under its last piece alone. */
+.pp-gear-long {
+  font-size: 9pt;
   padding: 0.8mm 1mm;
 }
 .pp-gear-about {

@@ -50,6 +50,7 @@ import type { CampaignAutomation } from '@/types/librarySources';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
+import LastingOffers from './LastingOffers';
 import { TablePushPrompts } from '@/components/campaign/PushPrompts';
 import { TableCards } from '@/components/campaign/combat/TableCards';
 import { CombatSavePrompts, GmCombatCards } from '@/components/campaign/combat/CombatPrompts';
@@ -84,6 +85,7 @@ import { INLINE, REACH_INK } from '@/components/campaign/map/creature/entryParts
 import { KIND_RING, spellKind } from '@/utils/spellKinds';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { slotPart, withSymbol } from '@/components/ui/nameSymbol';
+import { playsToken, useStandIns } from '@/utils/standIns';
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 const GREY_RING = spellSymbol(null).ring;
@@ -164,9 +166,12 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   // A spell in the attack's place is cast from the sheet.
   const attacks = opportunity && (!option || option.key === ATTACK_OPTION);
   const creature = reactor?.characterId ? null : creatureMelee(reactor?.statBlock);
-  const weapons = !attacks ? [] : reactor?.characterId ? melee.weapons : creature ? [creature] : [];
-  // The first stands picked, or the one the offer's own words name.
-  const weapon = weapons.find((w) => w.name === weaponPicked) ?? weapons.find((w) => option?.name.toLowerCase().includes(w.name.toLowerCase())) ?? weapons[0] ?? null;
+  const able = !attacks ? [] : reactor?.characterId ? melee.weapons : creature ? [creature] : [];
+  // Where the server names the weapons it may be made with, those alone (a stored attack may be called "Glaive, two hands").
+  const called = option?.weapons && able.filter((w) => option.weapons!.some((name) => w.name.toLowerCase().includes(name.toLowerCase())));
+  const weapons = called?.length ? called : able;
+  // The first stands picked.
+  const weapon = weapons.find((w) => w.name === weaponPicked) ?? weapons[0] ?? null;
   // Until the reactor's sheet is read "Attack" would spend the reaction without a roll; a failed read says so instead.
   const unread = melee.unread || (!!reactor?.characterId && sheetQuery.isPending);
   const unreadable = melee.refused || (sheetQuery.isError && !sheet);
@@ -350,7 +355,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
   const target = named(contest.target, targetToken);
   const shown = { attacker, target };
   const name = contest.kind === 'grapple' ? 'Grapple' : 'Shove';
-  const mayRoll = (token: Token | undefined) => isGm || (!!token && token.controlledBy === userId);
+  const mayRoll = (token: Token | undefined) => isGm || playsToken(userId, token);
   // Each side's own switch for real dice: its total is typed, the app adds what the sheet says.
   const views = { attacker: useSheetView(attackerToken?.characterId ?? ''), target: useSheetView(targetToken?.characterId ?? '') };
   const applied = {
@@ -513,14 +518,15 @@ export function TableTurnPrompts({ userId, isGm, automation }: { userId: string;
       socket.off('contest.state', contested);
     };
   }, [socket]);
-  // On the first join and after every rejoin: what was open while away is dropped (useCombatEventsSync empties the
+  const standInChanges = useStandIns((s) => s.changes);
+  // On the first join, after every rejoin and where the viewer begins or ends to stand in for a player: what was open while away is dropped (useCombatEventsSync empties the
   // store's cards, events and prompts), the server sends what is open now. Asked here, once, where the contest
   // listener is: this mounts after the page's loading, maybe after the join.
   useEffect(() => {
     if (!joinedEpoch) return;
     setContests([]);
     socket.emitReactionsRequestState();
-  }, [socket, joinedEpoch]);
+  }, [socket, joinedEpoch, standInChanges]);
   return (
     <>
       {refusedMove && <TableNotice data-move-refused><MoveRefusedCard move={refusedMove} onClose={() => setRefusedMove(null)} /></TableNotice>}
@@ -528,6 +534,7 @@ export function TableTurnPrompts({ userId, isGm, automation }: { userId: string;
       {isGm ? <GmCombatCards socket={socket} automation={automation} /> : <CombatSavePrompts socket={socket} automation={automation} />}
       <TableCards socket={socket} isGm={isGm} campaignId={campaignId} automation={automation} />
       <TablePushPrompts userId={userId} isGm={isGm} socket={socket} />
+      {isGm && <LastingOffers socket={socket} />}
       {contests.map((c) => (
         <TableNotice key={c.id} data-contest-card>
           <ContestCard contest={c} isGm={isGm} userId={userId} onDone={() => setContests((list) => list.filter((x) => x.id !== c.id))} />

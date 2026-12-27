@@ -354,6 +354,8 @@ export interface CombatHit {
   overchannel?: true;
   /** The extra weapon dice of its critical hit (critDiceOf). */
   critDice?: number;
+  /** Its attacker did not ask to stop after the hit: the damage is rolled once the reaction window closes. */
+  goesOn?: true;
   /** The fight's turn the hit was made in: a use once per turn counts there, however late the answer comes. Absent outside a fight. */
   turnId?: string;
   /** How many turns the target had begun then, so that a reaction of a later turn is not spent on this hit (services/reactions.ts CardMoment). */
@@ -453,7 +455,7 @@ export interface CombatEvent {
    * The feature of the actor's sheet that asks for these saves, by name; sent as the spell's name is. `effect` (what a failure
    * leaves) and `immunity` (what a success leaves, for the DM to know) are GMs only: whole Effects (model.ts), read back through readEffects.
    */
-  feature?: { name: string; effect?: unknown; immunity?: unknown; /** Server only: a failure takes the creature to 0 hit points. */ toZero?: true };
+  feature?: { name: string; effect?: unknown; immunity?: unknown; /** Server only: a failure takes the creature to 0 hit points. */ toZero?: true; /** Feet its actor may move one that fails, away or toward. */ move?: number };
   /** Server only: an attack that missed and may be repeated against another creature (services/combatEvents.ts openMissedWindow), as it was asked for and by whom. */
   redirect?: { request: unknown; by: { userId: string; role: 'GM' | 'PLAYER' } };
   /** Server only: this attack is such a repeat. */
@@ -538,6 +540,8 @@ export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' 
    * they read), so that they need not be asked; absent, the question is the same whatever the creature is.
    */
   damageQuestion?: { turnId?: string; targetType?: string };
+  /** Nobody answered it in time (services/unansweredCards.ts): it stays at its stage for the log, and nothing of it lands any more. */
+  unanswered?: true;
   /** Without `from` where the actor is masked: it may name a spell. */
   onSuccess?: { damage: CombatOnSuccess['damage']; from?: CombatOnSuccess['from'] };
   /** Without `slotLevel` where the viewer is not told the slot (a creature's cast); null stays a cantrip's. */
@@ -800,8 +804,8 @@ export interface CombatSavePrompt {
   feature?: string;
   /** What gives this save disadvantage (Heightened Spell; the placeholder for a player not sent who asks): for a d20 rolled at the table. */
   disadvantage?: string;
-  /** For real dice: what the server would do to the d20, by ability, where it is not plain. No reason is given. */
-  d20?: Partial<Record<AbilityKey, { mode?: 'advantage' | 'disadvantage'; modifier?: number }>>;
+  /** For real dice: what the server would do to the d20, by ability, where it is not plain. No reason is given. `plus`: a bonus of the creature's own feature that counts on this save alone, by name. */
+  d20?: Partial<Record<AbilityKey, { mode?: 'advantage' | 'disadvantage'; modifier?: number; plus?: { label: string; amount: number } }>>;
 }
 
 /**

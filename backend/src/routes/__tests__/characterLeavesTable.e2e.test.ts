@@ -133,14 +133,14 @@ describe.each(WAYS)('a character that %s', (_way, go) => {
   it('loses the spell it readied, and its open cards go on as Skip', async () => {
     const io = server.io;
     const card = (reactorTokenId: string, more: object = {}) => ({ reactorTokenId, mapId, reactorName: reactorTokenId, triggerTokenId: null, triggerName: null, text: 'x', mode: 'auto' as const, kind: 'ready' as const, ...more });
-    const ready = (await offerReaction(io, campaignId, playerId, card('mira'), null))!;
+    const ready = (await offerReaction(io, campaignId, { controlledBy: playerId }, card('mira'), null))!;
     const closed: string[] = [];
-    const event = (await offerReaction(io, campaignId, playerId, card('mira', { kind: 'event', eventId: 'e1' }), null, async (at, offer, choice, by) => {
+    const event = (await offerReaction(io, campaignId, { controlledBy: playerId }, card('mira', { kind: 'event', eventId: 'e1' }), null, async (at, offer, choice, by) => {
       closed.push(`${choice} ${by}`);
       await endOffer(at, offer.id, choice, by);
       return { ok: true };
     }))!;
-    const orcs = (await offerReaction(io, campaignId, null, card('orc'), null))!;
+    const orcs = (await offerReaction(io, campaignId, { controlledBy: null }, card('orc'), null))!;
 
     await go();
 
@@ -171,7 +171,7 @@ describe('a member made a spectator', () => {
   it('keeps the character, and what it set in motion stands: the DM acts for it', async () => {
     await area(mira, 'Wall of Fire');
     await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', sourceCharacterId: mira, concentrationOf: mira, effect: spell('Hold Person') } });
-    const offer = (await offerReaction(server.io, campaignId, playerId, { kind: 'ready', reactorTokenId: 'mira', mapId, reactorName: 'mira', triggerTokenId: null, triggerName: null, text: 'x', mode: 'auto' }, null))!;
+    const offer = (await offerReaction(server.io, campaignId, { controlledBy: playerId }, { kind: 'ready', reactorTokenId: 'mira', mapId, reactorName: 'mira', triggerTokenId: null, triggerName: null, text: 'x', mode: 'auto' }, null))!;
     expect((await gm.put(`/api/campaigns/${campaignId}/members/${playerId}/role`).send({ role: 'SPECTATOR' })).status).toBe(200);
     expect((await prisma.character.findUniqueOrThrow({ where: { id: mira } })).campaignId).toBe(campaignId);
     expect([await prisma.activeEffect.count({ where: { campaignId } }), await prisma.mapArea.count({ where: { mapId } }), offerOpen(offer.id)]).toEqual([1, 1, true]);

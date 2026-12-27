@@ -63,6 +63,7 @@ const rollOf = (key: string): RollSelector => ROLLS.find(([on]) => rollKey(on) =
 const IN_USE = '[]';
 const SHEET_WORDS: Partial<Record<string, string>> = {
   noBodyArmor: 'Without armor', noShield: 'Without a shield', noHeavyArmor: 'Without heavy armor', wearingArmor: 'In armor', oneMeleeWeaponOnly: 'With one melee weapon alone', hears: 'While hearing',
+  holdingShield: 'With a shield', wearingHeavyArmor: 'In heavy armor', meleeWeaponEachHand: 'With a melee weapon in each hand',
 };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const tagWords = (tag: string): string => SHEET_WORDS[tag] ?? capital((CONTEXT_WORDS as Record<string, string>)[tag] ?? `while ${tag.replace(/^state:/, '')}`);
@@ -182,7 +183,7 @@ export function natural1Draft({ modifiers, trigger, hooks }: Effect): EffectDraf
     const { damage } = action;
     if (typeof damage !== 'object' || !('sides' in damage)) return null;
     const { count, sides } = damage;
-    return whole(count) && count <= 99 && DICE.includes(`d${sides}`) ? { ...d, dice: String(count), die: `d${sides}`, type: action.type } : null;
+    return whole(count) && count <= 99 && DICE.includes(`d${sides}`) && action.type ? { ...d, dice: String(count), die: `d${sides}`, type: action.type } : null;
   }
   if (!('modifiers' in action)) return null;
   const conditions = action.modifiers.flatMap((m) => (m.kind === 'condition' && !m.sleep ? [m.condition] : []));

@@ -176,7 +176,7 @@ const MOMENTS = [
     undone: async () => { expect(await dogHp()).toBe(172); },
   },
   {
-    moment: 'an attack on a creature next to the reactor', reactor: guard, set: () => orcAttack('dog'), option: 'feature:protection', slot: null, text: 'Orc attacks Mastiff next to you.', waits: true,
+    moment: 'an attack on a creature next to the reactor', reactor: guard, set: () => orcAttack('dog'), option: 'feature:protection', slot: null, text: 'Orc attacks Mastiff near you.', waits: true,
     taken: async (id: string) => { expect(last('gm', id)).toMatchObject({ stage: 'applied', targets: [{ reactions: [{ name: 'Protection', disadvantage: true, by: { tokenId: 'pc' } }] }] }); },
     undone: async () => { expect(await dogHp()).toBe(180); },
   },
@@ -419,6 +419,7 @@ describe('Counterspell', () => {
     expect(reaction).toMatchObject(countered ? { cancels: true } : { failed: true });
     const roll = await prisma.diceRoll.findUniqueOrThrow({ where: { id: reaction.rollId } });
     expect(roll).toMatchObject({ kind: 'check', result: face + 3, secret: false, userId: ids.alice });
+    expect((roll.breakdown as { terms?: unknown }).terms).toEqual([{ label: 'Intelligence', amount: 3, kind: 'ability', key: 'intelligence' }]);
     // The roll says neither the spell nor its level.
     expect(JSON.stringify([roll.purpose, roll.label])).not.toMatch(/Cone|5|15/);
     expect(await dogHp()).toBe(countered ? 200 : 172);
@@ -435,6 +436,18 @@ describe('Counterspell', () => {
     await until(() => last('gm', eventId!)?.stage === 'applied', 'the cast over');
     expect(last('gm', eventId!)?.reactions).toEqual([expect.objectContaining({ cancels: true })]);
     expect(last('gm', eventId!)?.reactions?.[0].rollId).toBeUndefined();
+  });
+
+  it.each([{ choice: 'use' as const, offers: 0 }, { choice: 'skip' as const, offers: 1 }])('offers no lasting change for a countered Remove Curse ($choice: $offers)', async ({ choice, offers }) => {
+    await automation({ effects: 'suggest' });
+    await setSheet(aliceId, counterMage());
+    await setSheet(bobId, { ...base5e, activeEffects: [{ id: 'rot', name: 'Mummy rot', source: 'Mummy', until: null, modifiers: [], lasting: { ends: 'removeCurse', givenAt: '2026-12-26T10:00:00.000Z' } }] });
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'orc', targetTokenIds: ['bob'], spell: { name: 'Remove Curse', slotLevel: 3 } });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice, ...(choice === 'use' && { slotLevel: 3 }) })).toEqual({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the cast over');
+    await quiet();
+    expect(heard.gm.filter(([e]) => e === 'character.lasting.offer')).toHaveLength(offers);
   });
 
   it('ends the concentration a creature began with the cast', async () => {
@@ -848,7 +861,7 @@ describe('Protection', () => {
     const asked = await ask('bob', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'bob', targetTokenId: 'orc', roll: { expression: '1d20+40' }, damage: { expression: '1d1+4' }, weapon: { name: 'Longsword' } });
     expect(asked).toEqual({ ok: true, eventId: expect.any(String), groupId: null });
     await until(() => offersTo('gm').length === 1, 'the DM\'s card');
-    expect(offersTo('gm')[0]).toMatchObject({ reactorTokenId: 'knight', text: 'Brannoc attacks Orc next to you.' });
+    expect(offersTo('gm')[0]).toMatchObject({ reactorTokenId: 'knight', text: 'Brannoc attacks Orc near you.' });
     await quiet();
     // Nothing reaches the attacker: no event, no card, not over a reload either.
     expect([...copies('bob'), ...offersTo('bob'), ...offersTo('alice')]).toEqual([]);
@@ -919,6 +932,7 @@ describe('Deflect Missiles', () => {
     const [reaction] = last('gm', eventId!)!.targets[0].reactions!;
     const roll = await prisma.diceRoll.findUniqueOrThrow({ where: { id: reaction.rollId } });
     expect(roll).toMatchObject({ expression: '1d10+8', purpose: 'Deflect Missiles', secret: false });
+    expect((roll.breakdown as { terms?: unknown }).terms).toEqual([{ label: 'Dexterity', amount: 3, kind: 'ability', key: 'dexterity' }, { label: 'Deflect Missiles', amount: 5, kind: 'feature', key: 'class:monk' }]);
     expect(reaction).toMatchObject({ name: 'Deflect Missiles', damage: 'less', reduced: roll.result });
     const left = Math.max(0, 20 - roll.result);
     expect(last('gm', eventId!)?.targets[0].damage).toMatchObject({ amount: left, applied: true });

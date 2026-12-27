@@ -36,6 +36,8 @@ import { WallSegmentSchema, WallSegmentsArraySchema, FogOperationSchema, LightSo
 import { SummonCastSchema, validateTokenShapes, keptHiddenConditions, withHiddenConditions, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, WHOLE_SQUARES_MESSAGE, TokenHpChangeSchema, OBJECT_ON_A_CREATURE_MESSAGE, type TokenHpChange } from '../validators/tokens';
 import { applyTokenHpChange } from '../utils/rules/hitPoints';
 import { remapFog } from '../utils/remapFog';
+import { remapMemory, sentMemory, storedMemory, type SentMemory } from '../utils/exploredMemory';
+import { partRaster } from '../utils/exploredParts';
 import { withMapsLocked, writeThenSend, clampTokenPosition, regridTokens, roundTokenPosition, mayPlaceFreely, isOnSnapStep, snapTokenPositions, tokensSnap, rescaleTokenAround } from '../utils/mapTokens';
 import { moveCoupled, untangleMounts, uncouple, mountRefusal, mount } from '../utils/mounts';
 import type { WallSegment, FogState, LightSource, SkippedWall, WallsAdded } from '../types/walls';
@@ -81,19 +83,20 @@ import { controlSavesOnDamage } from '../services/effectControl';
 import { grownToken } from '../services/companions';
 import { afterSummonMarked, castSummons, isStoredSummon, planSummon, summonDisposition, writeSummonClock, type SummonPlan } from '../services/summons';
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_SHARE_FULL } from '../validators/areas';
-import { resetExploration } from '../websocket/handlers/exploration';
+import { forgetQueuedReveals, lockMemories, resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
 import { cellOnMap, isHexGrid, tokenCentre } from '../utils/tokenCentre';
 import { arcaneLockApplied, arcaneLocksApplied, DOOR_LOCKED, freed, lockedDoorCrossed, openedDoors, storedWalls } from '../services/doorLocks';
 import { dropStaleCrossings, triggersAfterDoorOpened } from '../services/areaTriggers';
-import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, revealedCellIndices, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
+import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
 import { DifficultCellsSchema } from '../validators/movement';
 import { echoedOpId } from '../websocket/opId';
 import { inFolderOrder, mapSiblings, orderedFolders, placement, type FolderPlace } from '../utils/folders';
 import { MapSideSchema, pictureSizeProblem, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage, MAX_PINNED_SCENES, SceneConditionsSchema, type SceneCondition } from '../validators/maps';
 import { fromZero, keptMinutes, readSceneConditions, sceneChangeReachesPlayers } from '../utils/sceneConditions';
+import { playsSheet } from '../utils/standIns';
 
 /**
  * The largest UVTT file accepted. The picture travels as base64 text, about
@@ -1077,6 +1080,28 @@ router.get(
   }
 );
 
+/** A map with the time of day that decides its Global light. */
+const mapWithTimeOfDay = (id: string) => prisma.map.findUnique({ where: { id }, include: { campaign: { select: TIME_OF_DAY_SELECT } } });
+
+/** A map as one member is sent it: what GET /:id answers, and the GM's player view. */
+async function mapAsSent(campaignId: string, map: NonNullable<Awaited<ReturnType<typeof mapWithTimeOfDay>>>, userId: string, role: string) {
+  // Get spirit layer visibility for this user
+  const spiritVisible = await getSpiritVisibility(campaignId, userId);
+
+  // Filter map data based on role, spirit visibility and dynamic lighting.
+  //
+  // `userId` is what enables the lighting filter, and this call used to omit
+  // it — so on a lit map the two WebSocket paths filtered tokens by what the
+  // player could see while this one, the fetch the client makes on opening a
+  // map, handed over every token on it.
+  // A player's sight also stops at a wall area (services/areaZones.ts withAreaWalls).
+  // A token's sheet named only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
+  const reader = { userId, role };
+  const sheetIds = (await tokenSheetIdsSentTo(campaignId, [reader], readTokens(map.tokens)))(reader);
+  const responseMap = filterMapData(await fogCoverOf(campaignId, map), role === 'GM' ? map : await withAreaWalls(map), role, spiritVisible, userId, effectiveGlobalIllumination(map.globalIllumination, map.campaign), sheetIds);
+  return { map: responseMap, spiritVisible };
+}
+
 /**
  * GET /api/campaigns/:campaignId/maps/:id
  * Get a specific map with full data including tokens
@@ -1093,11 +1118,7 @@ router.get('/:id', campaignMember, async (req: AuthenticatedRequest, res: Respon
     const { campaignId, id } = req.params;
     const userId = req.session.userId!;
 
-    // Fetch the map, with the time of day that decides its Global light
-    const map = await prisma.map.findUnique({
-      where: { id },
-      include: { campaign: { select: TIME_OF_DAY_SELECT } },
-    });
+    const map = await mapWithTimeOfDay(id);
 
     if (!map) {
       return res.status(404).json({
@@ -1141,22 +1162,7 @@ router.get('/:id', campaignMember, async (req: AuthenticatedRequest, res: Respon
       }
     }
 
-    // Get spirit layer visibility for this user
-    const spiritVisible = await getSpiritVisibility(campaignId, userId);
-
-    // Filter map data based on role, spirit visibility and dynamic lighting.
-    //
-    // `userId` is what enables the lighting filter, and this call used to omit
-    // it — so on a lit map the two WebSocket paths filtered tokens by what the
-    // player could see while this one, the fetch the client makes on opening a
-    // map, handed over every token on it.
-    // A player's sight also stops at a wall area (services/areaZones.ts withAreaWalls).
-    // A token's sheet named only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
-    const reader = { userId, role: membership.role };
-    const sheetIds = (await tokenSheetIdsSentTo(campaignId, [reader], readTokens(map.tokens)))(reader);
-    const responseMap = filterMapData(await fogCoverOf(campaignId, map), membership.role === 'GM' ? map : await withAreaWalls(map), membership.role, spiritVisible, userId, effectiveGlobalIllumination(map.globalIllumination, map.campaign), sheetIds);
-
-    return res.status(200).json({ map: responseMap, spiritVisible });
+    return res.status(200).json(await mapAsSent(campaignId, map, userId, membership.role));
   } catch (error) {
     logger.error('Error fetching map', { err: error });
     return res.status(500).json({
@@ -1509,7 +1515,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     // is that row, for what this edit changed; existingMap stays the check
     // of what was sent.
     // What the lock moved of the fog and of each player's explored ground, to tell the table once it is saved.
-    const fogMoved: { fog: boolean; explored: Array<{ userId: string; cells: number[] }> } = { fog: false, explored: [] };
+    const fogMoved: { fog: boolean; explored: Array<{ userId: string; memory: SentMemory }> } = { fog: false, explored: [] };
     const { updatedMap, before, moved } = await withMapsLocked([id], async (tx) => {
       fogMoved.fog = false;
       fogMoved.explored = [];
@@ -1567,25 +1573,22 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         if ((snapTurnedOn || feetChanged) && snap && !isHexGrid(grid)) tokens = snapTokenPositions(tokens, grid);
         updateData.tokens = toJson(tokens);
       }
-      // Fog and each player's explored ground are one flag per square: where
-      // a change moves the squares over the picture, each new square takes the
-      // flag of the old one under it (utils/remapFog.ts).
+      // Fog is one flag per square, each player's explored ground one per
+      // part of a square: where a change moves them over the picture, each
+      // new one takes the flag of the old one under it (utils/remapFog.ts,
+      // remapMemory).
       if (gridChanged || kx !== 1 || ky !== 1 || changed(['width', 'height'])) {
         const { fogData } = await tx.map.findUniqueOrThrow({ where: { id }, select: { fogData: true } });
         if (fogFits(grid)) {
           const remapped = fogData === null ? null : remapFog(fogData, current, grid, kx, ky);
           if (remapped) updateData.fogData = toJson(remapped);
           fogMoved.fog = true;
+          await lockMemories(tx, campaignId, id);
           const explored = await tx.mapExploration.findMany({ where: { mapId: id }, select: { id: true, userId: true, explored: true } });
           for (const row of explored) {
-            const next = remapFog(row.explored, current, grid, kx, ky);
-            if (next) {
-              await tx.mapExploration.update({ where: { id: row.id }, data: { explored: toJson(next) } });
-              fogMoved.explored.push({ userId: row.userId, cells: revealedCellIndices(next) });
-            } else {
-              await tx.mapExploration.delete({ where: { id: row.id } });
-              fogMoved.explored.push({ userId: row.userId, cells: [] });
-            }
+            const next = remapMemory(row.explored, current, grid, kx, ky);
+            await tx.mapExploration.update({ where: { id: row.id }, data: { explored: toJson(storedMemory(grid, next)) } });
+            fogMoved.explored.push({ userId: row.userId, memory: sentMemory(partRaster(grid), next, true) });
           }
         }
       }
@@ -1665,9 +1668,10 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         await broadcastFogState(getSocketInstance(), campaignId, id, loadFogState(updatedMap, updatedMap.fogData as FogState | null));
       } catch { /* non-fatal */ }
     }
-    for (const { userId, cells } of fogMoved.explored) {
+    if (fogMoved.fog) forgetQueuedReveals(id);
+    for (const { userId, memory } of fogMoved.explored) {
       try {
-        await broadcastExplorationState(getSocketInstance(), campaignId, id, userId, cells);
+        await broadcastExplorationState(getSocketInstance(), campaignId, id, userId, memory);
       } catch { /* non-fatal */ }
     }
 
@@ -2498,7 +2502,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // The same rule the socket move handlers apply: the GM, or a player (never
     // a spectator) whom the token names as its controller.
     const isGM = membership.role === 'GM';
-    if (!canControlToken(membership.role, existingToken.controlledBy, userId)) {
+    if (!canControlToken(membership.role, existingToken, userId)) {
       return res.status(403).json({
         error: 'Forbidden',
         message: 'You can only update tokens you control',
@@ -2756,7 +2760,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // A player is never sent the conditions the GM keeps DM only, so their list lacks them: those stay.
       let conditions = changes.conditions && !isGM ? withHiddenConditions(changes.conditions, current) : changes.conditions;
       if (coupled && conditions && current.characterId === coupled.id) {
-        const through = await conditionsThroughSheet(tx, coupled, conditions, { maySetSheet: isGM || coupled.userId === userId, isGm: isGM });
+        const through = await conditionsThroughSheet(tx, coupled, conditions, { maySetSheet: isGM || playsSheet(userId, coupled), isGm: isGM });
         if ('refused' in through) return through.reason ? { status: 400, error: 'Validation Error', message: through.reason } : { status: 403, error: 'Forbidden', message: NOT_YOUR_SHEET_CONDITIONS };
         ({ conditions, hidden: marks, written: sheet } = through);
       } else if (conditions && current.statBlock) {
@@ -2817,7 +2821,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       const mountId = shapes.value.mountedOn;
       if (mountId) {
         const mountToken = next.find((t) => t.id === mountId);
-        if (!isGM && (!mountToken || !canControlToken(membership.role, mountToken.controlledBy, userId))) {
+        if (!isGM && (!mountToken || !canControlToken(membership.role, mountToken, userId))) {
           return { status: 403, error: 'Forbidden', message: 'You can only mount a token on one you control' };
         }
         const refusal = mountRefusal(next, next[index], mountToken);
@@ -3262,6 +3266,13 @@ router.get('/:id/drawings', campaignMember, async (req: AuthenticatedRequest, re
   }
 });
 
+/** A map's areas as one member is sent them; an area that follows a token only with that token (services/mapAreas.ts followSentTo), on the map shown unless `onMapId` names another. */
+async function areasSentTo(campaignId: string, mapId: string, role: string, userId?: string, onMapId?: string) {
+  const areas = await areasFor(mapId, role, userId);
+  const sight = role === 'GM' || !userId ? null : await followSight(campaignId, areas, { userId, role }, onMapId);
+  return areas.filter((a) => followSentTo(role, userId, a, sight));
+}
+
 /**
  * GET /api/campaigns/:campaignId/maps/:id/areas
  * The map's spell areas as the caller may be sent them, oldest first: the
@@ -3275,14 +3286,49 @@ router.get('/:id/areas', campaignMember, async (req: AuthenticatedRequest, res: 
     const role = req.campaignMembership!.role;
     const map = await findMapInCampaign(campaignId, id, res, role);
     if (!map) return;
-    // An area that follows a token only with that token (services/mapAreas.ts followSentTo).
-    const userId = req.session?.userId;
-    const areas = await areasFor(id, role, userId);
-    const sight = role === 'GM' || !userId ? null : await followSight(campaignId, areas, { userId, role });
-    return res.status(200).json({ areas: areas.filter((a) => followSentTo(role, userId, a, sight)) });
+    return res.status(200).json({ areas: await areasSentTo(campaignId, id, role, req.session?.userId) });
   } catch (error) {
     logger.error('Error fetching areas', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch areas.' });
+  }
+});
+
+/**
+ * GET /api/campaigns/:campaignId/maps/:id/player-view?userId=
+ * The GM's look at what one player or spectator is sent of any map of the
+ * campaign, one not shown yet too: the map as GET /:id answers them, its
+ * areas and drawings, and whether Global light applies now. Without userId,
+ * a player with no token and no character.
+ * shortcut: whether they have crossed to the spirit layer is judged by the map shown now; pass the map to getSpiritVisibility if a preview needs it.
+ */
+router.get('/:id/player-view', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { campaignId, id } = req.params;
+    const asked = req.query.userId;
+    let userId: string = randomUUID();
+    let role = 'PLAYER';
+    if (asked !== undefined) {
+      const member = typeof asked === 'string'
+        ? await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId: asked, campaignId } }, select: { userId: true, role: true } })
+        : null;
+      if (!member || member.role === 'GM') {
+        return res.status(404).json({ error: 'Not Found', message: 'No player or spectator of this campaign has that id' });
+      }
+      ({ userId, role } = member);
+    }
+    const map = await mapWithTimeOfDay(id);
+    if (!map || map.campaignId !== campaignId) {
+      return res.status(404).json({ error: 'Not Found', message: 'Map not found' });
+    }
+    const [sent, areas, drawings] = await Promise.all([
+      mapAsSent(campaignId, map, userId, role),
+      areasSentTo(campaignId, id, role, userId, id),
+      drawingsFor(id, role),
+    ]);
+    return res.status(200).json({ ...sent, areas, drawings, globalLight: effectiveGlobalIllumination(map.globalIllumination, map.campaign) });
+  } catch (error) {
+    logger.error('Error building the player view', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to build the player view.' });
   }
 });
 

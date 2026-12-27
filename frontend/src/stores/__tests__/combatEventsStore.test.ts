@@ -91,6 +91,15 @@ describe('an event', () => {
     expect(eventsInProgress(state()).map((e) => e.id)).toEqual(['outside', 'before']);
   });
 
+  it('lets one nobody answered go: it waits for no Apply, is not in progress, and its save closes', () => {
+    state().promptArrived(prompt('save'));
+    state().eventArrived(event('save', { unanswered: true, targets: [target('pc', { pending: true })] }));
+    state().eventArrived(event('late', { stage: 'resolved', unanswered: true }));
+    expect(pendingSaves(state())).toEqual([]);
+    expect(eventsAwaitingApply(state())).toEqual([]);
+    expect(eventsInProgress(state())).toEqual([]);
+  });
+
   it('drops the oldest past the cap', () => {
     for (let i = 0; i <= MAX_EVENTS; i++) state().eventArrived(event(`e${i}`, { createdAt: new Date(Date.UTC(2026, 11, 19, 0, 0, i)).toISOString() }));
     const ids = allEvents(state()).map((e) => e.id);

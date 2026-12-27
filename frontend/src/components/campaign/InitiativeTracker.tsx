@@ -13,6 +13,7 @@
  *   both readers. Mutations still emit straight from here.
  */
 
+import Unfold, { UNFOLD_SURFACE } from '@/components/ui/Unfold';
 import { HiddenMark } from '@/components/ui/HiddenMark';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useId, type ReactNode } from 'react';
@@ -364,7 +365,7 @@ function CombatantRow({
 
   const shown = entry.hp && (entry.hp.form ?? entry.hp);
   return (
-    <div data-row-item="" className={cn(open ? cn(OPEN_ROW, '[.group-head+&]:mt-4 [--turn-gap:var(--color-fill-on)]') : isActive && ACTIVE_ROW)}>
+    <div data-row-item="" className={cn(UNFOLD_SURFACE, open ? cn(OPEN_ROW, '[.group-head+&]:mt-4 [--turn-gap:var(--color-fill-on)]') : isActive && ACTIVE_ROW)}>
     <Row
       draggable={rowDrags}
       onDragStart={isGM ? (e) => {
@@ -470,7 +471,7 @@ function CombatantRow({
                 if (e.key === 'Escape') { e.stopPropagation(); refocusValue.current = true; setEditing(false); }
               }}
               aria-label={`Initiative for ${name}`}
-              className="input-field-number h-10 w-11 rounded-lg border-2 border-brand bg-well p-0 text-center text-xl font-bold text-ink focus:outline-hidden"
+              className="input-field-number h-10 w-11 rounded-lg border-2 border-brand p-0 text-center text-xl font-bold text-ink focus:outline-hidden"
             />
           ) : entry.initiative === null && canRoll ? (
             <button
@@ -500,7 +501,7 @@ function CombatantRow({
         </span>
       )}
     />
-    {open && token && <HitPointsControl token={token} mapId={entry.mapId} more={more} />}
+    {token && <Unfold open={open}><HitPointsControl token={token} mapId={entry.mapId} more={more} /></Unfold>}
     {asked.dialog}
     </div>
   );

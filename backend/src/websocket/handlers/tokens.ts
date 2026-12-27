@@ -42,6 +42,7 @@ import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } fr
 import { bestEffort, campaignSockets, stillInCampaign } from '../utils';
 import { inBackground } from '../../utils/backgroundWork';
 import { createTurnQueue } from '../../utils/turnQueue';
+import { playsToken } from '../../utils/standIns';
 
 /** How one member is sent a dragged token. */
 interface FrameRecipient {
@@ -451,7 +452,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
 
       // The same rule the REST update route applies, so the channels cannot
       // drift: the GM, or a player (never a spectator) who controls it.
-      if (!canControlToken(socket.role, token.controlledBy, socket.userId)) {
+      if (!canControlToken(socket.role, token, socket.userId)) {
         socket.emit('error', { message: moveRefusal(socket.role) });
         return;
       }
@@ -542,7 +543,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         return;
       }
 
-      if (!canControlToken(socket.role, movingToken.controlledBy, socket.userId)) {
+      if (!canControlToken(socket.role, movingToken, socket.userId)) {
         return;
       }
 
@@ -713,7 +714,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
 
       // See token.move.start: one rule, shared with the REST update route.
       // Control can be taken away mid-drag (a demotion, a new controller).
-      if (picked.some((token) => !canControlToken(socket.role, token.controlledBy, socket.userId))) {
+      if (picked.some((token) => !canControlToken(socket.role, token, socket.userId))) {
         socket.emit('error', { message: moveRefusal(socket.role) });
         await putBack();
         return;
@@ -879,11 +880,11 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
             // If one of this player's OWN tokens moved (a horse the GM moved
             // carries their rider), their view changed: re-sync all OTHER
             // tokens so those that left or entered view go at once.
-            if (viewer && stored.lightingEnabled && moved.some((t) => t.controlledBy === viewer)) {
+            if (viewer && stored.lightingEnabled && moved.some((t) => playsToken(viewer, t))) {
               for (const otherToken of role) {
                 if (movedIds.has(otherToken.id)) continue; // already handled above
                 // Skip own tokens — always included by filterTokensByLighting
-                if ((otherToken as Token).controlledBy === viewer) continue;
+                if (playsToken(viewer, otherToken as Token)) continue;
                 const other = visibleById.get(otherToken.id);
                 if (other) {
                   s.emit('token:appeared', { token: other, mapId });

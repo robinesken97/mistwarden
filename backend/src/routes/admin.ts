@@ -69,6 +69,7 @@ import { clearAllStealth } from '../services/stealth';
 import { markConditionsHiddenBefore } from '../services/effectConditions';
 import { clearRollRequests } from '../services/rollRequests';
 import { clearEventPrompts } from '../services/eventPrompts';
+import { loadStandIns } from '../services/standIn';
 import { forgetReported } from '../services/trapDetection';
 import { clearAllState as clearCombatStates, loadCombatStates } from '../websocket/initiativeState';
 
@@ -1665,6 +1666,7 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
     // otherwise be written over them. A failure leaves no fight under way.
     clearCombatStates();
     await loadCombatStates().catch((err: unknown) => logger.error('Could not read the restored initiative state', { err }));
+    await loadStandIns().catch((err: unknown) => logger.error('Could not read the restored stand-ins', { err }));
     // As at the server's start: the migrations above note what a backup from before the marks holds.
     await markConditionsHiddenBefore();
 

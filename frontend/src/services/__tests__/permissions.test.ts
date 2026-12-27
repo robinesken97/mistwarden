@@ -10,18 +10,32 @@
  * The fixtures are narrowed to the fields the predicate actually reads.
  */
 
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
 
 import { canEditCharacter, canEditCharacterIn, canRollAsCharacter, canRemoveCharacterFromCampaign, characterEditRefusal } from '../permissions';
 import { CampaignRole } from '@/types';
+import { useStandIns } from '@/utils/standIns';
 import type { User, CampaignMembership, Campaign } from '@/types';
 
 const OWNER = 'user-owner';
 const OTHER = 'user-other';
 
 const user = (id: string) => ({ id }) as unknown as User;
-const character = (userId: string) => ({ userId });
+const character = (userId: string) => ({ id: 'sheet', userId });
 const membership = (role: CampaignRole) => ({ role }) as unknown as CampaignMembership;
+
+describe('a stand-in', () => {
+  afterEach(() => useStandIns.setState({ held: {} }));
+
+  it('rolls and edits as the owner does, as a player only', () => {
+    useStandIns.setState({ held: { sheet: { ownerId: OWNER, userId: OTHER, until: 'session' } } });
+    const player = membership(CampaignRole.PLAYER);
+    expect(canRollAsCharacter(user(OTHER), character(OWNER), player)).toBe(true);
+    expect(canEditCharacter(user(OTHER), character(OWNER), player)).toBe(true);
+    expect(canRollAsCharacter(user(OTHER), character(OWNER), membership(CampaignRole.SPECTATOR))).toBe(false);
+    expect(canRemoveCharacterFromCampaign(user(OTHER), character(OWNER), player)).toBe(false);
+  });
+});
 
 describe('canRollAsCharacter', () => {
   it('lets the owner roll their own character', () => {

@@ -20,6 +20,7 @@ import { collectSheetFeatures, readFeatureUses, type FeatureEntry } from './feat
 import { addGrantedDie, costAmount, costPayerNames, dieActionFor, dieActionSides, dieRollsNone, grantDieSides, grantedDieFits, readGrantedDice, REROLL_ROLL_KINDS, sameGrantedDie, spendGrantedDie, type DieAction, type FeatureCost, type GrantedDie } from './rules/fifthEdition';
 import { dieCostAfter, namedCostAfter, namedCostBack, spellDie } from './rules/effects/dice';
 import type { AutomationMode } from './rules/hitPoints';
+import { playsSheet } from './standIns';
 
 export type Refusal = { ok: false; status: 400 | 404; error: string };
 export type Spent = { ok: true; character: Character } | Refusal;
@@ -43,7 +44,7 @@ export interface TableMember {
 export async function spendRefusal(member: TableMember, characterId: string, what: string): Promise<Refusal | null> {
   const found = await prisma.character.findUnique({ where: { id: characterId }, select: { userId: true, campaignId: true, gameSystem: true } });
   if (!found || found.campaignId !== member.campaignId || !(await ownerStillIn(found.userId, member.campaignId))) return notHere;
-  if (member.role === 'SPECTATOR' || (found.userId !== member.userId && member.role !== 'GM')) return refused(`You may spend ${what} of your own character only`);
+  if (member.role === 'SPECTATOR' || (!playsSheet(member.userId, { id: characterId, userId: found.userId }) && member.role !== 'GM')) return refused(`You may spend ${what} of your own character only`);
   if (found.gameSystem !== 'FIFTH_EDITION') return refused(`${what[0].toUpperCase()}${what.slice(1)} are for 5E characters only`);
   return null;
 }

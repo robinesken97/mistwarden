@@ -43,12 +43,15 @@ import { useSheetRollTerms } from '@/components/sheet/useSheetRollTerms';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import { PlayLog } from '@/components/character/play/PlayLog';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { useStandIns } from '@/utils/standIns';
 
 export default function CharacterPlayPage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const [loaded, setLoaded] = useState<{ character: Character; campaign: Campaign | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Read anew where the viewer begins or ends to stand in for its owner: what they may see and do is another.
+  const standInChanges = useStandIns((s) => s.changes);
 
   useEffect(() => {
     if (!id) return;
@@ -64,7 +67,7 @@ export default function CharacterPlayPage() {
       if (!cancelled) setLoaded({ character, campaign });
     })().catch((err: unknown) => { if (!cancelled) setError(errorMessage(err) || 'Failed to load character.'); });
     return () => { cancelled = true; };
-  }, [id, user?.id]);
+  }, [id, user?.id, standInChanges]);
 
   if (error) return <Notice>{error}</Notice>;
   if (!loaded || !user) {
@@ -199,7 +202,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
       : paused ? 'The session is paused. Rolls stay on this page.'
         : 'Not joined to the table. Rolls stay on this page.'
     : 'No campaign. Rolls stay on this page and in this browser.';
-  const wide = useMediaQuery('(min-width: 1100px)');
+  const wide = useMediaQuery('(min-width: 1000px)');
   const phone = useMediaQuery('(max-width: 639px)');
   // A phone at an analog table: everything in one column until the player chooses otherwise.
   const narrow = useMediaQuery('(max-width: 699px)');
@@ -215,7 +218,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
         } />
       <main id="main-content" className={cn('flex min-h-0 flex-1 flex-col max-md:pt-2', wide ? 'px-2 pb-2' : 'sm:pb-2')}>
         {!host.canEdit && <p className="mx-auto pb-2 text-sm text-ink-secondary">{characterEditRefusal(me, character)} The sheet is read only here.</p>}
-        <div data-play-sheet className={cn('min-h-0 w-full flex-1', !wide && 'mx-auto max-w-[30rem] overflow-hidden border-float-edge sm:rounded-2xl sm:border')}>
+        <div data-play-sheet className={cn('min-h-0 w-full flex-1', wide ? 'overflow-hidden rounded-2xl border border-float-edge' : 'mx-auto max-w-[30rem] overflow-hidden border-float-edge sm:rounded-2xl sm:border')}>
           <InstanceLibraryContext.Provider value={!campaignId}>
             <CharacterSheetErrorBoundary key={character.id} resetKey={character.updatedAt}>
               <Sheet

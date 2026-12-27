@@ -192,6 +192,9 @@ describe('the Spell Scroll', () => {
     const total = (answer.check as { total: number }).total;
     expect(answer.outcome).toBe(total >= 15 ? 'cast' : 'failed');
     expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(before + 1);
+    // The opened log row lists what the bonus is: the casting ability.
+    const filed = await prisma.diceRoll.findFirstOrThrow({ where: { campaignId }, orderBy: { rolledAt: 'desc' } });
+    expect((filed.breakdown as { terms?: unknown }).terms).toEqual([expect.objectContaining({ kind: 'ability' })]);
     expect(await at('Spell Scroll (Cone of Cold)')).toBe(-1);
   });
 
@@ -291,6 +294,13 @@ describe('adventuring gear used (item.use)', () => {
     expect(await use(player, { itemName: "Healer's Kit", targetTokenId: 'oswin' })).toEqual({ ok: true, item: 'healersKit', done: true, spent: true, left: 9 });
     expect(await saves(friendId)).toEqual({ successes: 3, failures: 0 });
     expect((await inventory())[0]).toEqual({ ...KIT, charges: { max: 10, used: 1, recharge: 'none' } });
+  });
+
+  it('gives the creature 1 hit point besides, by a feature of who stabilizes it', async () => {
+    const source = { kind: 'feature', name: 'Test Mender' };
+    await own([KIT], { featuresAndTraits: [{ name: 'Test Mender', effects: [{ name: 'Test Mender', source, modifiers: [{ kind: 'knack', does: 'kitHeals' }] }] }] });
+    expect(await use(player, { targetTokenId: 'oswin' })).toMatchObject({ ok: true, done: true });
+    expect((await prisma.character.findUniqueOrThrow({ where: { id: friendId } })).data).toMatchObject({ hp: { current: 1 } });
   });
 
   it('takes one use of two requests at once', async () => {

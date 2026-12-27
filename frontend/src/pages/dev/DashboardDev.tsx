@@ -11,6 +11,8 @@
 //   ?state=one               one campaign, nothing else
 //   ?state=many              many campaigns
 //   ?state=long              long names, the rarer statuses, an owner who is not the DM
+//   ?state=robin             one campaign, one character, no playlist (the live page of 26.12.)
+//   ?state=full              6 campaigns, 9 characters, 4 playlists
 //   ?user                    not an administrator
 // ============================================
 
@@ -22,9 +24,10 @@ import api from '@/services/api';
 
 const QUERY = new URLSearchParams(window.location.search);
 const STATE = QUERY.get('state') ?? 'default';
+const NAME = STATE === 'robin' || STATE === 'full' ? 'Robin' : 'Maren';
 
 const CONTEXT = {
-  user: { id: 'dev', email: 'maren@example.com', displayName: 'Maren', avatarUrl: null, platformRole: QUERY.has('user') ? 'USER' : 'ADMIN' },
+  user: { id: 'dev', email: 'maren@example.com', displayName: NAME, avatarUrl: null, platformRole: QUERY.has('user') ? 'USER' : 'ADMIN' },
   authenticated: true, loading: false, serverUnreachable: false,
   logout: async () => {}, refreshUser: async () => {},
 } as never;
@@ -60,24 +63,40 @@ const LONG = [
   campaign('Supercalifragilisticexpialidocious-Unbroken-Campaign-Name', 'GM', { status: 'ARCHIVED', system: null, members: 12, played: 0 }),
   campaign('Grey Ledger', 'GM', { status: 'INACTIVE', system: 'FIFTH_EDITION', members: 3, played: 4 }),
 ];
-const CAMPAIGNS = STATE === 'new' ? [] : STATE === 'one' ? SKETCH.slice(0, 1) : STATE === 'long' ? LONG
+const SCENE = `data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="980"><rect width="1400" height="980" fill="#c9b894"/><path d="M0 700Q350 520 700 640T1400 430" fill="none" stroke="#5d7f95" stroke-width="90"/><path fill="#8a7a63" d="M180 140h420v280H180zM820 620h300v230H820zM900 120h240v200H900z"/><g fill="#6f8a5c"><circle cx="760" cy="260" r="110"/><circle cx="360" cy="760" r="140"/><circle cx="1240" cy="720" r="90"/></g></svg>')}`;
+const own = (name: string, members: number, played?: number) => {
+  const c = campaign(name, 'GM', { status: played === undefined ? 'PREPARATION' : 'ACTIVE', members, played });
+  c.memberships[0].user.displayName = NAME;
+  return { ...c, currentMapId: 'scene', currentMapImageUrl: SCENE };
+};
+// No scene: the tile then carries the night scene.
+const ROBIN = [{ ...own('Harbour of the Ninth Lamp', 1), currentMapId: null, currentMapImageUrl: undefined }];
+const FULL = [
+  own('Harbour of the Ninth Lamp', 5, 2), own('Harbour of Glass', 8, 9), SKETCH[1], SKETCH[2], own('Salt and Cinder', 1), own('The Long Road North', 4, 30),
+];
+
+const CAMPAIGNS = STATE === 'robin' ? ROBIN : STATE === 'full' ? FULL : STATE === 'new' ? [] : STATE === 'one' ? SKETCH.slice(0, 1) : STATE === 'long' ? LONG
   : STATE === 'many' ? Array.from({ length: 14 }, (_, i) => ({ ...SKETCH[i % 4], id: `c${i}`, name: `${SKETCH[i % 4].name} ${i + 1}` })) : SKETCH;
 
 const character = (name: string, i: number) => ({ id: `ch${i}`, userId: 'dev', campaignId: null, gameSystem: i === 1 ? null : 'FIFTH_EDITION', name, data: {}, tokenImageUrl: null, createdAt: ago(9), updatedAt: ago(i), ...(i === 0 ? { classes: [{ name: 'Paladin', level: 5 }], level: 5 } : {}) });
+const NAMES = ['Aldric Vane', 'Odalys Thornbury of the Lower Glassworks', 'Brannoc', 'Sister Ysolde', 'Pim Halloran', 'Quill'];
 const CHARACTERS = STATE === 'new' || STATE === 'one' ? []
-  : ['Aldric Vane', 'Odalys Thornbury of the Lower Glassworks', 'Brannoc', 'Sister Ysolde', 'Pim Halloran', 'Quill'].map(character);
+  : STATE === 'robin' ? [{ ...character('Liora Whisperfoot', 0), classes: [{ name: 'Wizard', level: 7 }] }]
+  : STATE === 'full' ? ['Liora Whisperfoot', ...NAMES, 'Tamsin', 'Edda Frost'].map(character)
+  : NAMES.map(character);
 
 const track = (i: number, seconds: number | null) => ({ id: `t${i}`, assetId: `a${i}`, name: `Track ${i + 1}`, durationSeconds: seconds });
-const PLAYLISTS = STATE === 'new' || STATE === 'one' ? [] : [
+const PLAYLISTS = STATE === 'new' || STATE === 'one' || STATE === 'robin' ? [] : [
+  ...(STATE === 'full' ? ['Tavern', 'Battle'].map((name, i) => ({ id: `f${i}`, name, shuffle: false, tracks: Array.from({ length: 8 }, (_, j) => track(j, 200)) })) : []),
   { id: 'p1', name: 'Harbour nights', shuffle: false, tracks: Array.from({ length: 12 }, (_, i) => track(i, 190)) },
   { id: 'p2', name: 'Something is under the floor', shuffle: false, tracks: Array.from({ length: 5 }, (_, i) => track(i, null)) },
 ];
 
-const INVITATIONS = STATE === 'new' || STATE === 'one' ? [] : [{
+const INVITATIONS = STATE === 'new' || STATE === 'one' || STATE === 'robin' || STATE === 'full' ? [] : [{
   id: 'i1', campaignId: 'sunken', userId: 'dev', status: 'PENDING', createdAt: ago(1), expiresAt: ago(-6),
   campaign: { id: 'sunken', name: 'The Sunken Abbey', description: '', gameSystem: 'FIFTH_EDITION', status: 'ACTIVE', owner: { displayName: 'Jonas' }, gm: { displayName: 'Jonas' } },
 }];
-const LEFT = STATE === 'new' || STATE === 'one' ? [] : [{ id: 'l1', name: 'Crown of Cinders', notes: Array.from({ length: 4 }, (_, i) => ({ id: `n${i}` })), macros: Array.from({ length: 12 }, (_, i) => ({ id: `m${i}` })) }];
+const LEFT = STATE === 'new' || STATE === 'one' || STATE === 'robin' || STATE === 'full' ? [] : [{ id: 'l1', name: 'Crown of Cinders', notes: Array.from({ length: 4 }, (_, i) => ({ id: `n${i}` })), macros: Array.from({ length: 12 }, (_, i) => ({ id: `m${i}` })) }];
 
 const never = () => new Promise<never>(() => {});
 const answer = <T,>(value: T, fails = false) => () => (STATE === 'loading' ? never() : fails ? Promise.reject(new Error('Failed to load data.')) : Promise.resolve(value));

@@ -57,6 +57,7 @@ export function healSpent(features: readonly FeatureEntry[], index: number, heal
   const changed = (next: FeatureEntry) => ({ features: features.map((f, i) => (i === index ? next : f)) });
   if (heal.points === 'pool') return changed({ ...entry, pool: spendFromPool(readFeaturePool(entry.pool)!, points, sheet).pool });
   const uses = readFeatureUses(entry.uses);
+  if (!uses && heal.oncePerTarget) return { features: [...features] };
   if (!uses) return { problem: `${entry.name} has no count of uses` };
   return uses.used >= uses.max ? { problem: `No uses of ${entry.name} left` } : changed({ ...entry, uses: { ...uses, used: uses.used + 1 } });
 }

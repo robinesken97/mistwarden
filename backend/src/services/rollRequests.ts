@@ -43,6 +43,7 @@ import { sheetReadByAll } from './sheetHp';
 import { fifthBlock, listedSkill, sheetHas } from './stealth';
 import { formOf, formViewOf } from './transform';
 import type { EconomyActor, Outcome } from './turnEconomy';
+import { sheetPlayers, tokenPlayers } from '../utils/standIns';
 
 const refuse = (error: string) => ({ ok: false as const, error });
 
@@ -172,18 +173,19 @@ async function tokensById(campaignId: string, ids: readonly string[]): Promise<M
 /** The players of each creature now, by its id, and what each of them is sent of the map. */
 interface Players { of: Map<string, string[]>; seen: Map<string, Seen> }
 
-/** A creature's players: its sheet's owner, and who controls the token the DM named, where they are sent it. */
+/** A creature's players: who plays its sheet, and who plays the token the DM named, where they are sent it. */
 async function playersOf(campaignId: string, creatures: readonly AskedCreature[]): Promise<Players> {
   const [owners, tokens] = await Promise.all([
     prisma.character.findMany({ where: { campaignId, id: { in: creatures.flatMap((c) => c.characterId ?? []) } }, select: { id: true, userId: true } }),
     tokensById(campaignId, creatures.flatMap((c) => c.tokenId ?? [])),
   ]);
   const ownerOf = new Map(owners.map((c) => [c.id, c.userId]));
-  const controllerOf = (c: AskedCreature) => (c.tokenId ? tokens.get(c.tokenId)?.token.controlledBy ?? null : null);
-  const players = await playersAmong(campaignId, [...new Set([...ownerOf.values(), ...creatures.flatMap((c) => controllerOf(c) ?? [])])]);
+  const sheetOf = (c: AskedCreature) => (c.characterId && ownerOf.has(c.characterId) ? sheetPlayers({ id: c.characterId, userId: ownerOf.get(c.characterId)! }) : []);
+  const controllersOf = (c: AskedCreature) => (c.tokenId ? tokenPlayers(tokens.get(c.tokenId)?.token) : []);
+  const players = await playersAmong(campaignId, [...new Set(creatures.flatMap((c) => [...sheetOf(c), ...controllersOf(c)]))]);
   const seen = players.length ? await seenBy(campaignId, players.map((userId) => ({ userId, role: 'PLAYER' }))) : new Map<string, Seen>();
   const theirs = (c: AskedCreature) => players.filter((userId) =>
-    (c.characterId && ownerOf.get(c.characterId) === userId) || (controllerOf(c) === userId && seen.get(userId)?.tokenIds.has(c.tokenId!)));
+    sheetOf(c).includes(userId) || (controllersOf(c).includes(userId) && seen.get(userId)?.tokenIds.has(c.tokenId!)));
   return { of: new Map(creatures.map((c) => [c.creatureId, theirs(c)])), seen };
 }
 
