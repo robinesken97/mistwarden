@@ -6,6 +6,26 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- The map's rail folds away: its top cell hides the tools and shows them again, for the DM and players, and the choice is kept on the device. A tool that is on and an open card keep their cell. Folding is animated, and the rail’s cards and popovers slide in and out (at once with reduced motion).
+- The zoom in percent is gone from the map's rail; on a phone and a tablet **Fit map** has its own symbol.
+- The square under the pointer is no longer shown. On a screen 1,024 pixels wide or more, how far a held token has come stands under the tabs on the left.
+- The DM switches the time of day from the top bar: it is a list there, with **Edit times of day** under it.
+- In the top bar a line stands between the campaign's name and its state, and the buttons on the right are ordered music, **View**, **Keyboard shortcuts** and **Campaign settings**, **⋯**.
+- The **Grid** popover is wider, and its heading **For everyone on this scene** stands on one line.
+- An aura of a feature of your own books can give half cover: the larger of it and the cover of walls and creatures counts, against attacks and against Dexterity saves for the damage of areas.
+- An aura of a feature of your own books can ask its save of a creature that moves into it, once a turn, in place of or besides as its turn starts there.
+- An aura of a feature of your own books can give disadvantage on some saves alone: those against its holder's own spells and features, or against damage of the types it names.
+- An aura of a feature of your own books can be limited: advantage for melee attacks alone or for others than its holder, disadvantage for foes that attack anybody but its holder, and effects only on creatures with a condition, for as long as they have it.
+- A feature of your own books can answer an attack once it is over: after an attack on its holder, hit or miss (on request only by a creature of a given size or larger), and after a hit by somebody else on a foe near its holder. The card goes to its holder's player and the DM, and using it spends the reaction.
+- A feature of your own books can answer a save made against being charmed or frightened, its holder's own or one near it: its holder picks another creature it sees, that one makes the save, and a failure charms or frightens it for a minute.
+- A feature of your own books can ask a caster for a save as a reaction, on request only when the spell targets its holder alone: on a failure the spell fails, its slot stays spent.
+- **Laser pointer** has its own button on the map's rail, under **Draw**: one press and it is on, without a card. It is no longer among the tools of **Draw**.
+- The map's rail is ordered by use: the tools on top, the DM's below them, **Grid** and the zoom last; in two columns the tools stand inside. The laser pointer's symbol is a comet.
+- **Spirit layer** switch in the campaign's **Rules** settings, off by default. The spirit layer has no button on the rail any more: its controls are a **Spirit** tab of the DM tools, there while the switch is on, while players see the layer or while the map has a spirit layer picture or a token on it. The menus and texts call it the spirit layer everywhere.
+- On a square map with **Movement** on **Automatic**, a move in a fight takes the cheapest way square by square, and the ruler shows it: round difficult terrain, round foes, through friends at double cost. A foe's space is closed unless it is two sizes larger or smaller than the mover; Halfling Nimbleness passes through any larger creature. Where creatures leave no way, the move is refused and the ruler says so.
+- Opportunity attacks and spell areas follow that way: a creature that passes through a reach in one move provokes an attack from the square it leaves, and an area on its way, such as Spike Growth or Moonbeam, is counted at once instead of asking the DM.
+- A feature can say that its holder may make an opportunity attack on a creature that moves within its reach.
+- **Color theme** at the table: choose your account's theme under **⋯**, **Display on this device**, without leaving the game. Own colors are still made in the profile. The list now stays open while you change its choices. The map takes the new colors at once.
 - A feature's own mapping can give creatures an effect when it is used (advantage, a die, armor for a while): chosen on the map, taken with its use and action in one step, and put on by the campaign's setting for effects. Using it again takes the place of the earlier one. A feature that can also turn creatures has a **Turn** button beside **Use**.
 - A feature's own mapping can add a number to an attack once it is seen to miss, as often as its points allow, or take the disadvantage off a roll. It counts on the attack's card, where a miss that reaches the Armor Class becomes a hit with its damage. One that helps others has a **Use** button on the sheet, for the last attack of an ally in reach. Nothing is spent on an attack that hit already.
 - A feature of your own books can keep a character at 1 hit point instead of 0: for a use of its own, for another feature's points, or on a save whose DC grows with the damage and which some damage types or a critical hit rule out. It acts by itself where **Death saves** are automatic, and is only said otherwise.
@@ -23,8 +43,16 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A feature of your own books can name a creature without gaining advantage against it: its extra damage, a wider critical range or its reaction then hold against that creature alone, and two such features never share their bonus.
 - A hit can leave a mark: the creature has disadvantage on attacks against others than who marked it (at any distance, or only near that one), what it hits besides that one takes half damage, or the next hit by an ally adds damage and ends the mark. A feature can also ask for a hit on its own turn, or for the first hit in the first round of a fight.
 
+### Changed
+
+- The panels beside the table's tabs and the Library's sheet open and close with a short movement, and what a panel shows fades in from one tab to the next. With reduced motion on they change at once.
+- While nothing plays, the Atmosphere button in the table's top bar (**Music** for a player) is the music note alone, and thin lines part the bar's groups of buttons.
+
 ### Fixed
 
+- The printed pages for your things are headed **Inventory**, as the app's tab is, and are calmer: **Weapons and Armor**, then **Potions and Scrolls**, then **Magic Items**, one head to each group and under it a quiet line that names the circles (**Equipped**, **Used**) and the weight. The rows are a table like the attacks: the dice, their damage symbol, the versatile dice, the properties and the weight each in their own column, written and empty rows one height. The circles for what is used up stand in the first column, no longer beside the name.
+- The printed sheet and the form PDF of a character in no campaign give the text of every feature from your books, where they said "See Halfling in the character options." The form PDF does so for characters in a campaign too.
+- On a phone, the Draw card can no longer be pushed sideways.
 - On a phone or tablet, a Library list no longer jumps by the height of the panel's header whenever scrolling changes direction: the rows stand still while the header comes and goes. On Scenes the search row scrolls with the list, as in the Library.
 - A sheet whose form names no creature of the library no longer takes the numbers or the picture of an unrelated one.
 - A saving throw that nothing decides no longer changes hit points on its own. Where neither the spell nor the area says what a passed save leaves of the damage, the half stays a proposal and waits for the DM's **Apply**, also with **Effects on others** on Auto. The other targets still take theirs at once. The same holds for the damage of a zone whose save has no DC. The DM's card says which half is a guess.

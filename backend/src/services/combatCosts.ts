@@ -202,7 +202,7 @@ function castSlot(castingTime: string | null | undefined, quickened: boolean): '
  * Eldritch Blast's text counts its beams by the character's level (SRD 5.1: two at 5th, three at 11th, four at 17th), which no
  * row holds; undefined for a caster without a sheet, whose level is not known.
  */
-function raysOf(row: CostRow, spell: { slotLevel?: number }, sheet: unknown, twinned: boolean): number | undefined {
+export function raysOf(row: Pick<CostRow, 'name' | 'level' | 'projectiles' | 'projectilesPerSlot'>, spell: { slotLevel?: number }, sheet: unknown, twinned: boolean): number | undefined {
   const blast = lower(row.name) === 'eldritch blast' && !row.projectiles;
   if (blast && !sheet) return undefined;
   const level = sheetTotalLevel(sheet);

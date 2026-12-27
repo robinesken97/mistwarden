@@ -88,6 +88,13 @@ function wordBeside(mark: DOMRect, from: Element, page: Element): { node: Text; 
   return null;
 }
 
+/** A name over two lines or more (its own padding left aside). */
+function wraps(words: Element | null | undefined): boolean {
+  if (!words) return false;
+  const { fontSize, paddingTop, paddingBottom } = getComputedStyle(words);
+  return words.getBoundingClientRect().height - parseFloat(paddingTop) - parseFloat(paddingBottom) > 1.5 * parseFloat(fontSize);
+}
+
 /**
  * Every symbol and circle on the middle of its word's capitals. A browser prints
  * each line of text and each drawing on whole pixels, every one rounded by itself,
@@ -112,6 +119,8 @@ export function levelSymbols(root: ParentNode): void {
       el.style.top = `${(parseFloat(el.style.top) || 0) + by}px`;
     };
     for (const mark of page.querySelectorAll<HTMLElement | SVGSVGElement>('.pp-ico > svg, .pp-stat svg, svg.lucide, .pp-circles, .pp-coins .rounded-full')) {
+      // Beside a wrapped item's name the circle and the symbol stay on the middle of the whole name, as its row put them.
+      if (mark.closest('.pp-inv-name, .pp-inv-tick') && wraps(mark.closest('.pp-inv')?.querySelector('.pp-inv-name > :last-child'))) continue;
       const box = mark.getBoundingClientRect();
       const word = box.height && box.height < 25 ? wordBeside(box, mark, page) : null;
       const type = word && letters(word.node.parentElement!);
@@ -123,7 +132,11 @@ export function levelSymbols(root: ParentNode): void {
         const whole = Math.round(line);
         if (row !== page && !rows.has(row) && getComputedStyle(row).position !== 'absolute') down(row, whole - line);
         rows.add(row);
-        middle = whole + type.baseline - type.cap / 2;
+        // A box trimmed to its capitals (the Inventory's columns) says where they stand: no need to reckon them from the font.
+        const style = getComputedStyle(row);
+        middle = style.getPropertyValue('text-box-trim') === 'trim-both'
+          ? row.getBoundingClientRect().top - zero + parseFloat(style.paddingTop) + type.cap / 2
+          : whole + type.baseline - type.cap / 2;
       } else {
         // No word: a symbol goes by the circle before it, a circle stays, on a whole pixel.
         const circle = mark.closest('.pp-save')?.querySelector('.pp-circles')?.getBoundingClientRect();

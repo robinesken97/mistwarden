@@ -213,6 +213,7 @@ const MODE: Partial<Record<string, string>> = { adv: 'Advantage on', dis: 'Disad
 /** What a knack does, for the ones the effect rows name. */
 const KNACK_WORDS: Partial<Record<Knack, string>> = {
   critSurprised: 'Hits on a surprised creature are critical', sneakAlone: 'Sneak Attack while only the target is within 5 ft',
+  nimble: 'Moves through the space of any larger creature',
 };
 const EXTRA_AFTER = {
   firstTurn: 'With the Attack action on the first turn of a fight', miss: 'Once per turn, after a weapon attack that missed',
@@ -240,6 +241,7 @@ export function modifierTitle(m: Modifier): string | null {
     case 'reaction': { const does = reactionTitle(m.reaction); return does && `Reaction: ${does}`; }
     case 'turning': return `Turns ${m.one ? 'one of ' : ''}${m.types.join(', ')}`;
     case 'extraAttack': return m.after === 'flurry' ? `Up to ${m.attacks} more strikes with Flurry of Blows` : `One more weapon attack${m.dice ? `, +${m.dice.count}d${m.dice.sides} damage` : ''}`;
+    case 'opportunity': return m.rule.do === 'onMove' ? 'Opportunity attack on a creature that moves within your reach' : null;
     case 'knack': return KNACK_WORDS[m.does] ?? null;
     case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;
@@ -252,6 +254,9 @@ function reactionTitle(r: Reaction): string | null {
   const dice = 'dice' in r && r.dice && count(r.dice.count) ? `${r.dice.count}d${r.dice.sides}` : null;
   const fixed = 'amount' in r && whole(r.amount) ? r.amount : null;
   const much = [dice, fixed].filter(Boolean).join(' + ');
+  if (r.do === 'attack' && (r.on === 'attackOver' || r.on === 'foeHit')) return 'an attack on that creature';
+  if (r.do === 'save' && r.on === 'savePassed') return `${SHORT(r.ability)} save or ${r.gives.join(' or ')}`;
+  if (r.do === 'save' && r.on === 'castSpell') return `${SHORT(r.ability)} save or the spell fails`;
   const typed = 'type' in r && ('amount' in r && r.amount === 'same' ? `the damage taken as ${r.type}` : `${much && `${much} `}${r.type} damage`);
   switch (r.do) {
     case 'ac': return dice || fixed !== null ? `+${dice ?? fixed} to Armor Class` : 'more Armor Class';
@@ -267,10 +272,12 @@ function reactionTitle(r: Reaction): string | null {
 
 /** What a reaction answers, and what it asks for: the parts of its second line. */
 const reactionLine = (r: Reaction): Array<string | false | undefined> => [
-  { hit: 'when hit', allyHit: `when ${r.self ? 'you or another creature' : 'another creature'} is hit`, damaged: 'when damaged', allyDamaged: 'when another creature is damaged' }[r.on as string],
+  { hit: 'when hit', allyHit: `when ${r.self ? 'you or another creature' : 'another creature'} is hit`, damaged: 'when damaged', allyDamaged: 'when another creature is damaged', attackOver: 'when a foe attacked you', foeHit: 'when another creature hits a foe', savePassed: 'when you or another creature saves against being charmed or frightened' }[r.on as string],
   r.saves && 'or a save lets damage through',
   'types' in r && !!r.types && `${r.types.join(', ')} damage only`,
   r.attack && `${r.attack} attacks only`,
+  'alone' in r && !!r.alone && 'when a spell targets you alone',
+  'minSize' in r && !!r.minSize && `${r.minSize} or larger`,
   r.feet !== undefined && `within ${r.feet} ft`,
   r.marked && 'from the creature the state names',
   'orHalve' in r && r.orHalve && 'half the damage if it still hits',

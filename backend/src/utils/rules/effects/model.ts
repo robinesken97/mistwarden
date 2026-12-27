@@ -92,6 +92,8 @@ export const CONTEXT_TAGS = [
   'vsPlants',
   // The attacker is on the side of the aura's holder (a generic aura's `attackedAdvantage`; targetContext.ts).
   'fromAuraSide',
+  // Of the same grant: the attacker is not the aura's holder itself, and the attack is a melee one (targetContext.ts, the only reader that knows).
+  'notByAuraHolder', 'byMelee',
   // The attacker is an aberration, celestial, elemental, fey, fiend or undead (Protection from Evil and Good); the server alone counts it.
   'byOtherworldly',
   // A save against a spell that a fiend or an undead cast (Holy Nimbus): the server's to find (services/combatEvents.ts rollSave), as its type is the DM's to know.
@@ -108,6 +110,8 @@ export const CONTEXT_TAGS = [
   'vsGrappled',
   // A save against a trap (services/areaZones.ts zoneDamage).
   'vsTrap',
+  // A save against a spell or a feature of the creature whose aura it is in (a generic aura's `saveDisadvantage`), the server's to say, and one against damage of a type (services/effectClock.ts saveTags).
+  'vsAuraHolder', ...DAMAGE_TYPES.map((t) => `vsDamage:${t}` as const),
   // A creature that has not taken a turn in this fight yet: the first round, and its turn is still to come (targetContext.ts).
   'vsNotActed',
   // The target is within 5 feet and no creature but the target is within 5 feet of the attacker (targetContext.ts).
@@ -177,6 +181,8 @@ export type Modifier =
   | ({ kind: 'aura'; feet: Formula; when?: StateTag[] } & ({ effect: (typeof AURA_EFFECTS)[number] } | { grants: AuraGrants; reach?: AuraReach }))
   /** The hit point maximum cannot be reduced: a negative `hpMax` bonus counts for nothing while it lasts (evaluate.ts hpMaxTerms). */
   | { kind: 'hpMaxKept' }
+  /** Half cover wherever the creature stands: against attacks and Dexterity saves the larger of it and what walls and creatures give, never both (services/combatEvents.ts, areaZones.ts coverFromArea). */
+  | { kind: 'cover'; level: 'half' }
   /**
    * A base of its own (Mage Armor: AC 13 + Dexterity without body armor); `ifHigher` only where it beats the usual one.
    * `asWalk`, on a speed other than walking: the walking speed, where it is more than `value` (a swim speed equal to the walking speed).
@@ -362,9 +368,10 @@ export type Modifier =
  * - `bestOfThree`: an attack roll with advantage, not one with Strength, rolls the lower d20 once more: the highest of three (services/combatEvents.ts resolveAttack);
  * - `doorSense`: advantage on its Perception to find secret doors (services/trapDetection.ts);
  * - `critSurprised`: its hit on a surprised creature is a critical hit (services/combatEvents.ts resolveAttack);
- * - `sneakAlone`: Sneak Attack needs no advantage where no creature but the target is within 5 feet of it (targetContext.ts appliesOnTarget).
+ * - `sneakAlone`: Sneak Attack needs no advantage where no creature but the target is within 5 feet of it (targetContext.ts appliesOnTarget);
+ * - `nimble`: it moves through the space of any creature larger than itself, a foe's too (moveSpaces.ts creatureSpaces).
  */
-export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree', 'critSurprised', 'sneakAlone'] as const;
+export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree', 'critSurprised', 'sneakAlone', 'nimble'] as const;
 export type Knack = (typeof KNACKS)[number];
 /**
  * The weapon a feature names, marked on its inventory row by the field of the same name: a warlock's pact weapon, a paladin's
@@ -409,14 +416,19 @@ export const AURA_WEAPON_DIE_SIDES = [4, 6, 8, 10, 12] as const;
  * - `weaponDie`: `dice` of `type` more on each weapon hit;
  * - `zeroHpRegain`: a creature at 0 hit points that starts its turn in the aura regains this many;
  * - `hpMaxKept`: its hit point maximum cannot be reduced;
- * - `attackedAdvantage`: attack rolls of the holder's side against it have advantage;
- * - `saveDisadvantage`: disadvantage on every saving throw, or on those with the listed abilities;
+ * - `attackedAdvantage`: attack rolls of the holder's side against it have advantage: with `melee` melee attacks alone, with `notOwn` not the holder's own;
+ * - `attackOthersDisadvantage`: its attacks on others than the holder have disadvantage (with `reach` enemies);
+ * - `saveDisadvantage`: disadvantage on every saving throw, or on those with the listed abilities; as an object also only
+ *   against the holder's own spells and features (`ofHolder`) or against damage of these types (`damage`), all that is named holding;
  * - `initiative`: this much more (or less) on its initiative rolls;
  * - `speed`: 0, or `turnStart`: a creature that starts its turn in the aura has this much more walking speed until that turn ends;
  * - `turns`: as its turn starts or ends in the aura, it gains temporary hit points or takes `damage` of `type`;
  * - `save`: a creature that starts its turn in the aura makes this save, or has the condition `gives` until the aura ends; one that
- *   succeeds is safe from the feature for `immuneRounds` (Draconic Presence). `dc`: a formula on the holder's sheet, or `spellDC` of its class `class`;
- * - `heard`: the save advantage is for a creature that can hear its holder: none while it is deafened (Countercharm).
+ *   succeeds is safe from the feature for `immuneRounds` (Draconic Presence). `dc`: a formula on the holder's sheet, or `spellDC` of its class `class`.
+ *   `on`: `enter` asks it as a creature moves into the aura, once a turn, in place of as its turn starts; `both` asks at either;
+ * - `cover`: it has half cover, wherever the attack comes from;
+ * - `heard`: the save advantage is for a creature that can hear its holder: none while it is deafened (Countercharm);
+ * - `onlyIf`: the whole aura acts only on a creature that has this condition, whoever gave it. What acts on every creature is an aura of an effect of its own.
  */
 export interface AuraGrants {
   resist?: DamageType[];
@@ -427,17 +439,20 @@ export interface AuraGrants {
   weaponDie?: { dice: { count: number; sides: (typeof AURA_WEAPON_DIE_SIDES)[number] }; type: DamageType };
   zeroHpRegain?: Formula;
   hpMaxKept?: true;
-  attackedAdvantage?: true;
-  saveDisadvantage?: 'all' | AbilityKey[];
+  cover?: 'half';
+  attackedAdvantage?: true | { melee?: true; notOwn?: true };
+  attackOthersDisadvantage?: true;
+  saveDisadvantage?: 'all' | AbilityKey[] | { abilities?: AbilityKey[]; ofHolder?: true; damage?: DamageType[] };
   initiative?: Formula;
   speed?: 0 | { turnStart: Formula };
   turns?: AuraTurnGrant[];
-  save?: { ability: AbilityKey; dc: Formula | 'spellDC'; class?: string; gives: EffectCondition; immuneRounds?: number };
+  save?: { ability: AbilityKey; dc: Formula | 'spellDC'; class?: string; gives: EffectCondition; immuneRounds?: number; on?: 'enter' | 'both' };
   heard?: true;
+  onlyIf?: EffectCondition;
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'knack', 'teleport', 'turning'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'knack', 'teleport', 'turning'];
 
 /**
  * A spell modifier, by what it does:
@@ -644,7 +659,7 @@ export type FeatureTurnHook =
 export type KillHook = { do: 'tempHp'; amount: Formula; min?: number; hostile?: true };
 
 /** The moments a reaction window opens at, in the order the server asks them (services/combatEvents.ts, one window at a time per event). */
-export const REACTION_MOMENTS = ['castSpell', 'allyAttacked', 'attacked', 'hit', 'allyHit', 'missed', 'saved', 'damaged', 'allyDamaged'] as const;
+export const REACTION_MOMENTS = ['castSpell', 'allyAttacked', 'attacked', 'hit', 'allyHit', 'missed', 'saved', 'damaged', 'allyDamaged', 'attackOver', 'foeHit', 'savePassed'] as const;
 export type ReactionMoment = (typeof REACTION_MOMENTS)[number];
 
 /**
@@ -708,6 +723,12 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  *   as was just taken), against 8 + proficiency + the ability `dc` where it names one, else the spell save DC; or `damage`, that
  *   creature takes it without a save; or `attack`, as above (Retaliation);
  * - `allyDamaged`, a creature damaged another: `save`, as above.
+ * - `attackOver`, an attack on the holder is over, hit or miss: `attack`, as above, on who made it, with `minSize` only one of that size or larger;
+ * - `foeHit`, somebody else hit a foe of the holder's: `attack`, on that foe;
+ * - `savePassed`, the holder or a creature within `feet` made a save against being charmed or frightened: `save`, another creature
+ *   within `feet` that the holder picks makes one, against the DC as above, or has the condition for a minute (one of `gives`, as the
+ *   holder picks), and saves again as each of its turns ends;
+ * - `castSpell` too: `save`, its caster makes one against the DC as above or the spell fails, with `alone` only a spell that targets the holder alone.
  * An amount is a formula on the holder's sheet. A spell's reaction costs a slot of the spell's level (the spell's row on the sheet).
  */
 export type ReactionHook = ReactionNeeds & (
@@ -719,7 +740,10 @@ export type ReactionHook = ReactionNeeds & (
   | { on: 'allyHit'; do: 'instead'; whole?: true; half?: true }
   | { on: 'castSpell'; do: 'counter'; level: number }
   | { on: 'allyAttacked' | 'attacked'; do: 'disadvantage' }
-  | { on: 'castSpell' | 'allyAttacked' | 'attacked' | 'damaged'; do: 'attack' }
+  | { on: 'castSpell' | 'allyAttacked' | 'attacked' | 'damaged' | 'foeHit'; do: 'attack' }
+  | { on: 'attackOver'; do: 'attack'; minSize?: CreatureSize }
+  | { on: 'savePassed'; do: 'save'; ability: AbilityKey; dc?: AbilityKey; gives: Array<'charmed' | 'frightened'> }
+  | { on: 'castSpell'; do: 'save'; ability: AbilityKey; dc?: AbilityKey; alone?: true }
   | { on: 'attacked'; do: 'd20'; free?: true }
   | { on: 'missed'; do: 'redirect' }
   | { on: 'saved'; do: 'evade' }
@@ -730,11 +754,12 @@ export type ReactionHook = ReactionNeeds & (
 /**
  * What a feature changes of opportunity attacks (services/reactions.ts opportunityAttacksAfterMove).
  * Of the holder's own: `ignoreDisengage`, Disengage does not protect from them; `onEnter`, one also where a creature comes into
- * the reach of a melee weapon in use with this property, or of one of these kinds by name; `spell`, in place of the attack a spell with a casting time of 1 action
+ * the reach of a melee weapon in use with this property, or of one of these kinds by name; `onMove`, one also where a creature moves at
+ * least 5 feet inside its reach; `spell`, in place of the attack a spell with a casting time of 1 action
  * that targets that creature alone. Of others' against the holder: `notFromAttacked`, none from a creature it made a melee attack
  * against this turn; `hindered`, they are made with disadvantage (Escape the Horde). What a hit of one does is a `trigger` with `opportunity`.
  */
-export type OpportunityRule = { do: 'ignoreDisengage' } | { do: 'onEnter'; wields: WeaponProperty | string[] } | { do: 'spell' } | { do: 'notFromAttacked' } | { do: 'hindered' };
+export type OpportunityRule = { do: 'ignoreDisengage' } | { do: 'onEnter'; wields: WeaponProperty | string[] } | { do: 'onMove' } | { do: 'spell' } | { do: 'notFromAttacked' } | { do: 'hindered' };
 
 export type HookAction =
   | { heal: Formula | DiceFormula }
@@ -751,8 +776,8 @@ export type HookAction =
   | { endApart: Apart }
   /** That much more walking speed until the turn ends: a generic aura's alone (`speed.turnStart`), never written by hand. */
   | { speed: number }
-  /** A generic aura's save as a turn starts (AuraGrants `save`), its DC worked out: likewise never written by hand. */
-  | { auraSave: { ability: AbilityKey; dc: number; gives: EffectCondition; immuneRounds?: number } };
+  /** A generic aura's save as a turn starts, or by `on` as a creature enters (AuraGrants `save`), its DC worked out: likewise never written by hand. */
+  | { auraSave: { ability: AbilityKey; dc: number; gives: EffectCondition; immuneRounds?: number; on?: 'enter' | 'both' } };
 /** `last`: runs only in the effect's last round, as `end` does. `notOn`: not where the creature that has the effect is of one of these types. `atZeroHp`: runs only while the creature it is `of` has 0 hit points (a generic aura's `zeroHpRegain`, services/effectClock.ts). */
 export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'; action: HookAction; atZeroHp?: true; last?: true; notOn?: string[] }
 

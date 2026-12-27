@@ -24,7 +24,7 @@ This guide focuses on DM-specific features. For general platform features (chara
 11. [Combat and Initiative](#combat-and-initiative)
 12. [Fog of War](#fog-of-war)
 13. [Walls & Dynamic Lighting](#walls--dynamic-lighting)
-14. [The Spirit Layer](#the-spirit-layer)
+14. [The spirit layer](#the-spirit-layer)
 15. [Atmosphere Controls](#atmosphere-controls)
 16. [Session State and Continuity](#session-state-and-continuity)
 17. [Tips and Best Practices](#tips-and-best-practices)
@@ -85,10 +85,10 @@ In a campaign of your own the tour only explains. In your practice campaign each
 
 On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a desktop) the campaign page has three parts. Narrower screens keep the top bar and map and put the tabs in a dock (see [On a phone](#on-a-phone)).
 
-- **Top bar**, two cards over the map: **Dashboard**, the campaign's title, **Live**, **Paused** or **Inactive** and, when a time of day is set, a sun icon with its name (the icon alone where the space is narrow). The scene's conditions your players know of stand beside it. A connection status shows only while it connects or is down, with **Retry**. On the right: **Atmosphere**, a button with a music note that names the track playing, with a small moving level beside it (it reads **Atmosphere** while nothing plays), then icon buttons: **Campaign settings** (a gear), **Keyboard shortcuts** (a keyboard, on a wide screen), **AI writing help** (a wand, when the server has an AI set up), **View** (an eye: look through a player, or change what your own view shows) and **⋯** (**Mapmaker** where the map offers it, **Tour**, **Display on this device**, **Campaign info**, and what is not in the bar: **Keyboard shortcuts** on a tablet or phone, **Atmosphere** and **Campaign settings** on a phone).
+- **Top bar**, two cards over the map: **Dashboard**, the campaign's title, then behind a line **Live**, **Paused** or **Inactive** and the time of day, a symbol with its name (the symbol alone where the space is narrow). For you it is a button: pick another time of day from its list, or **Edit times of day** under it; players read it. The scene's conditions your players know of stand beside it. A connection status shows only while it connects or is down, with **Retry**. On the right: **Atmosphere**, a button with a music note (the note alone while nothing plays, then the track's name with a small moving level beside it), then icon buttons with thin lines between the groups: **View** (an eye: look through a player, or change what your own view shows), **Keyboard shortcuts** (a keyboard, on a wide screen) with **Campaign settings** (a gear) and **AI writing help** (a wand, when the server has an AI set up), and **⋯** (**Mapmaker** where the map offers it, **Tour**, **Display on this device**, **Campaign info**, and what is not in the bar: **Keyboard shortcuts** on a tablet or phone, **Atmosphere** and **Campaign settings** on a phone).
 - **AI writing help** (the wand): choose **NPC**, **Read-aloud** or **Notes**, say what to write and **Generate**. What is sent to the AI is your request, the campaign's name and its game system. The text shows as a preview, which nothing keeps until you choose **Insert into note**, which puts it at the cursor of the note open in **Notes** (greyed out while none is), or **Save as note**, which keeps it as a new private note. A card under the button; on a phone a sheet.
 - **Left tabs:** **Sheet** (in a 5E campaign), **Party** │ **Initiative**, **Log** │ **Notes**, **Handouts** │ **Scenes**, **Library** │ **Session**, in groups with thin lines between; **Library** has the sub-tabs **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells**, **Items** and **Options**. **Sheet** shows a character of the campaign. A tab opens its panel beside the column; press the open tab again, or the panel's fold button, to fold it away. The panel starts folded under 1,280 pixels and open from 1,280; each device remembers your choice.
-- **Map rail**, on the map's right edge: **Zoom out**, the zoom level (press it to type one), **Zoom in**, **Fit map**, **Grid** │ **Measure**, **Spell area**, **Ping**, **Draw**, **Select tokens**, **Spirit Layer** │ **Active effects** and **DM tools**. **Grid** opens a small popover beside it; **Measure**, **Spell area**, **Draw**, **Spirit Layer**, **Active effects** and **DM tools** each open a card left of it, one at a time, and **Mapmaker** its panel. On a phone the cards lie across the foot of the map. On a short screen the rail becomes two columns.
+- **Map rail**, on the map's right edge: from top to bottom **Hide tools** │ **Measure**, **Spell area**, **Ping**, **Draw**, **Laser pointer**, **Select tokens** │ **Active effects**, **DM tools** │ **Grid**, **Zoom out**, **Zoom in**, **Fit map**. The top cell, **Hide tools** (an arrow up), folds the rail away; **Show tools** brings it back. Folded, only that cell stands there, plus the cell of a tool that is on or of a card or popover that is open. The choice is kept on this device. **Grid** opens a small popover beside it; **Measure**, **Spell area**, **Draw**, **Active effects** and **DM tools** each open a card left of it, one at a time, and **Mapmaker** its panel. **Laser pointer** switches the laser on at once, without a card, and pressed again off; players have it wherever they may draw. On a phone the cards lie across the foot of the map. On a short screen the rail becomes two columns: the tools inside, the rest outside.
 - **Token card**, at the map's bottom left: the picture, name and, where it has them, **HP**, initiative, conditions and effects of the token you point at, or of a selected one with neither a stat block nor a character sheet. A click on a token with one opens that instead (see [Stat blocks during play](#stat-blocks-during-play)). While you carry a token, **Carried** and the distance show there.
 
 ### Inviting Players
@@ -414,7 +414,7 @@ While you prepare a map:
 | Looking through a player (**View**) | Its choices are dimmed, and a line says they are off while you prepare. Your players have never seen this map, so there is nothing to preview. After **Back to the table** it is offered again, and starts off |
 | Rolls from its tokens | A roll from a token's **Roll**, from its sheet, or from its row in the initiative tracker goes to you alone, as a secret roll, so the creature's name never reaches the log |
 | The initiative tracker | Shows the table's fight. **Add Combatant** lists the tokens of the map you are preparing; your players are not sent a combatant you add there until the table comes to that map |
-| The campaign's own controls | Still change every player's screen, as **What reaches the table?** on the banner says: the **Spirit Layer** (opening it, its style, who is in the realm), **Atmosphere**, the time of day and the session controls. Anything you do to the map itself (its walls, lights, fog, tokens, drawings and settings) is for the map you are preparing |
+| The campaign's own controls | Still change every player's screen, as **What reaches the table?** on the banner says: the **Spirit layer** (opening it, its style, who is on the layer), **Atmosphere**, the time of day and the session controls. Anything you do to the map itself (its walls, lights, fog, tokens, drawings and settings) is for the map you are preparing |
 | Reloading the page | Brings you back to the map you were preparing, in that tab only. Another tab of yours stays on the table's map, unless you made it by duplicating this one, which copies what it was showing |
 | Two of your tabs on one prepared map | Each shows the other's walls, lights, fog and drawings as you make them, but not an **Edit scene** save, a token's switches or a placement; open the map again in the other tab to see those |
 | Your phone's **Back** | Takes you back to the table, as **Back to the table** does, asking first about paint not saved (see [Drawing a map](#drawing-a-map)) |
@@ -502,7 +502,7 @@ Tokens aren't automatically placed on the map. Where they come from depends on w
 - **NPCs and monsters** — the **Place** button on an opened creature in the **Creature Library**, or on an opened token template.
 - **Anything you built yourself** — **New token** in the **Token Manager**.
 
-Everything except a character dragged from the roster lands in the middle of the current map. Move it where it belongs the way you move any token: **press** the mouse button on it, move the pointer to the square with the button held, and **let go** to put it down; a click without moving selects it and opens it (see [Stat blocks during play](#stat-blocks-during-play)). While you carry it, right-click, press **Esc**, or move the pointer off the map, to put the token back where it was. While you carry one, the bottom left of the map shows how far it has come from its square, such as "Carried 15 ft (3 sq)", measured as the ruler measures (the player guide's [Moving Your Token](PLAYER_GUIDE.md#moving-your-token) has it in full); while you look through a player it shows only for a token that player sees. You can move any token at any time, a paused or ended session included. On a touch screen, put your finger on a token and slide it to the square (a tap selects and opens it), as the player guide's [On a touch screen](PLAYER_GUIDE.md#on-a-touch-screen) describes; with a wall, fog or light tool or **Draw** up, your finger goes to the tool instead.
+Everything except a character dragged from the roster lands in the middle of the current map. Move it where it belongs the way you move any token: **press** the mouse button on it, move the pointer to the square with the button held, and **let go** to put it down; a click without moving selects it and opens it (see [Stat blocks during play](#stat-blocks-during-play)). While you carry it, right-click, press **Esc**, or move the pointer off the map, to put the token back where it was. While you carry one, the bottom left of the map shows how far it has come from its square, such as "Carried 15 ft (3 sq)" (in the bottom left corner the way alone), measured as the ruler measures (the player guide's [Moving Your Token](PLAYER_GUIDE.md#moving-your-token) has it in full); while you look through a player it shows only for a token that player sees. You can move any token at any time, a paused or ended session included. On a touch screen, put your finger on a token and slide it to the square (a tap selects and opens it), as the player guide's [On a touch screen](PLAYER_GUIDE.md#on-a-touch-screen) describes; with a wall, fog or light tool or **Draw** up, your finger goes to the tool instead.
 
 A selected token gets a small bar of buttons over it (under it near the map's top edge): **Roll**, **Edit Token** (hit points, conditions and the rest), **Hide from Players** or **Reveal to Players**, **Remove from Map**, and **⋯** (**More actions**) for the rest of its menu. `H` hides or reveals the selected token too.
 
@@ -651,7 +651,7 @@ Your players are told this plainly now. The secret-roll checkbox used to read "o
 
 ### Managing Token Visibility
 
-Some tokens shouldn't be visible to players until the right moment. A token on the spirit layer is seen only by players in the spirit realm (see [The Spirit Layer](#the-spirit-layer)).
+Some tokens shouldn't be visible to players until the right moment. A token on the spirit layer is seen only by players on the spirit layer (see [The spirit layer](#the-spirit-layer)).
 
 To hide a token from players entirely, right-click it on the map and choose **Players see → Hide from Players**, open **Edit Token** and switch off **Visible to players**, or choose **Hide from players** in its **⋯** menu in the Token roster. All three work for any token, whether it is a character, a creature or an object. A creature or an object can also be placed already hidden: switch on **Hidden from players on placement** in the **Add token** window, which is how you stage a monster in a room before the table knows it is there. A hidden token is never sent to players at all, so it cannot be found by pointing at its square or by reading the page, and it stops lending its sight to any player view or preview. **Show to players** (on the right-click menu, **Hide from Players** again, which takes its check mark off) puts it back. On your own map a hidden token stays, slightly faded, with a small crossed-out eye at its upper left. A roll you make for it (its **Roll**, stat block card, sheet or initiative row) is a secret roll by itself, so the table is not told that something hidden acts; in your dice log it carries the token's own name, marked *(hidden)*.
 
@@ -1288,15 +1288,16 @@ Draw is for marking up any map with a picture, and the whole table sees it live;
 | **Polygon** | Click or tap each corner, then the first corner again, or **Done** in the card, to close it once it has three. **Cancel**, or **Esc**, drops it. |
 | **Text label** | Click or tap where the label's top left corner goes, type up to 200 characters and press **Enter**. **Esc** drops it, and a click elsewhere on the map keeps it and starts another. Its letters are four times the width tall. |
 | **Eraser** | Click or tap a drawing to erase it. |
-| **Laser pointer** | Press and drag to point. Everyone sees a dot in your colour follow the press live, with a tail of the last moment of movement, so a fast sweep leaves a long tail and a slow one a short tail. Let go and the tail runs into the dot, which stays for a second and then fades; nothing is kept. The dot is sized to the map's squares (about a third of one across), so it grows as you zoom in. With reduced motion turned on in your system there is no tail and the dot does not fade: it goes about a second after you let go. |
 
 - **Color**: **Your color** first (your player colour, the one your pings have, where the pen and the laser start), then eight named ones, or any other with the colour wheel or a typed hex code.
 - **Width**: from 1 to 64, in the map's own pixels, so a stroke grows and shrinks with the zoom like the map does.
 - **Fill: Outline | Filled**: fills a rectangle, an ellipse or a polygon with its colour, which the map shows through.
 - **Snap to grid**, a switch: puts the ends of lines and arrows, and the corners of shapes and polygons, on the nearest corner or middle of a square.
-- **Who sees it: Everyone | Only me**: with **Only me** the drawing is yours alone. On your screen it is dashed and faded, so you can tell it from what the table sees; it never reaches a player's browser, and it is left out while you look through a player with **View**. It is not offered with the laser pointer, which goes to everyone.
+- **Who sees it: Everyone | Only me**: with **Only me** the drawing is yours alone. On your screen it is dashed and faded, so you can tell it from what the table sees; it never reaches a player's browser, and it is left out while you look through a player with **View**.
 
 While the drawing tools are up a click draws: it moves no token and opens no door. The right mouse button moves the map, and with a finger two fingers move and pinch it. One finger draws; for the eraser, the text label and the polygon a tap acts and a slide moves the map. A second finger, or **Esc**, drops a stroke you are drawing from every screen; the laser pointer is let go as on a release.
+
+**Laser pointer** has its own button on the rail, under **Draw**, and is not in the card. It takes the colour chosen there, your player colour until you pick one. Press and drag to point. Everyone sees a dot in your colour follow the press live, with a tail of the last moment of movement, so a fast sweep leaves a long tail and a slow one a short tail. Let go and the tail runs into the dot, which stays for a second and then fades; nothing is kept. The dot is sized to the map's squares (about a third of one across), so it grows as you zoom in. With reduced motion turned on in your system there is no tail and the dot does not fade: it goes about a second after you let go. Everyone sees it.
 
 Drawings are the topmost layer of the map: they show over the tokens, and over a player's fog and the dark of a lit map, so the table can plan over ground it cannot see yet ("we'll head this way"). A drawing for everyone shows to every player wherever it is; to keep a note from the players, set **Who sees it** to **Only me**. Looking through a player with **View** (the eye in the top bar) shows the drawings over the fog, as a player sees them, and none of yours alone.
 
@@ -1386,7 +1387,7 @@ This is perfect for behind-the-screen perception checks, wandering monster rolls
 
 ### Time of Day
 
-**Time of day**, in your **Session** tab, sets the time of day for the scene. A new campaign has four periods, dawn, day, dusk and night; click one to switch (with more than five periods they are a list). Each period tints the whole map for everyone with its own colour filter, fading over a few seconds, and its name shows with a symbol in everyone's top bar. Time of Day changes only how the map looks: it never starts, stops or changes music, and a mood in force stays in force (see [Moods and the time of day](#moods)). **Edit times of day** under them opens the period editor, where you open a period to rename it, set its colour and its filter with sliders, or delete it, and add new ones. Saving the period editor updates everyone's view at once. Edit the period in force and its new colour applies straight away. Rename or delete the period in force and the time of day ends for everyone: the tint fades. Pick a period to set it again. Changing only the capitals of a name, such as dawn to Dawn, keeps that period in force. If Time of Day has been switched off for the campaign, the panel says so in place of the periods, and saving the period editor turns it back on.
+**Time of day**, in your **Session** tab, sets the time of day for the scene. A new campaign has four periods, dawn, day, dusk and night; click one to switch (with more than five periods they are a list). Each period tints the whole map for everyone with its own colour filter, fading over a few seconds, and its name shows with a symbol in everyone's top bar, where you can switch it too. Time of Day changes only how the map looks: it never starts, stops or changes music, and a mood in force stays in force (see [Moods and the time of day](#moods)). **Edit times of day** under them opens the period editor, where you open a period to rename it, set its colour and its filter with sliders, or delete it, and add new ones. Saving the period editor updates everyone's view at once. Edit the period in force and its new colour applies straight away. Rename or delete the period in force and the time of day ends for everyone: the tint fades. Pick a period to set it again. Changing only the capitals of a name, such as dawn to Dawn, keeps that period in force. If Time of Day has been switched off for the campaign, the panel says so in place of the periods, and saving the period editor turns it back on.
 
 Periods from older versions may still name an audio track; it is kept but never played, and saving the period editor drops it. Music comes from moods and the **Atmosphere** panel.
 
@@ -1464,9 +1465,9 @@ On a tablet held upright the table keeps the wide layout's top bar and rail, and
 | The **Scenes** and **Library** tabs: **Scenes**, **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells**, **Items**, **Options** | **⋯**, at the top of its sheet, as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**, **Options**; templates under **Tokens › Templates**) |
 | The **Atmosphere** pill and **Campaign settings** (a gear) in the top bar; **Keyboard shortcuts**, a keyboard icon on a wide screen (in **⋯** on a tablet) | **⋯**, under the tiles (**Atmosphere**, **Campaign settings**, **Keyboard shortcuts**) |
 | **⋯**: **Mapmaker** (where offered), **Tour**, **Display on this device**, **Campaign info**; **Owner Settings** for the owner once someone else is the DM | **⋯**, the same rows under the tiles |
-| **AI writing help** (a wand, where offered) and **View** (an eye) in the top bar | The same, with the eye in a frame |
+| **View** (an eye) and **AI writing help** (a wand, where offered) in the top bar | The same, with the eye in a frame |
 | The tabs | The dock along the bottom, or the top bar on a phone on its side |
-| The map's rail: zoom, **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Select tokens**, **Spirit Layer**, **Active effects**, **DM tools** | The same rail with ten cells: the zoom is a chip that fits the map (pinch to zoom) |
+| The map's rail: **Measure**, **Spell area**, **Ping**, **Draw**, **Laser pointer**, **Select tokens**, **Active effects**, **DM tools**, **Grid**, the zoom | The same rail with eleven cells, **Hide tools** on top: of the zoom only **Fit map** (pinch to zoom) |
 | **Draw** and **Mapmaker** open a card beside the rail | The same card lies across the foot of the map, above the dock, with the map above it to draw or paint on |
 | The banner over a map you are preparing | The same, with **Back to the table** and **Bring everyone here** in a row of their own; on its side they read **Back** and **Bring everyone**. The phone's **Back** goes back to the table |
 
@@ -1478,7 +1479,7 @@ A token's menu, a door's and a character's open as a list from the bottom of the
 
 ### Starting the Initiative Tracker
 
-The **Initiative** tab is always there, for you and your players. Add the combatants (below), roll or set their initiative, then click **Start combat**: round one begins with the first combatant in the order. Players see each combatant in their own tracker as you add it, apart from creatures you have hidden, ones on a map you have not switched to, and ones on the other plane from the player (see [The Spirit Layer](#the-spirit-layer)).
+The **Initiative** tab is always there, for you and your players. Add the combatants (below), roll or set their initiative, then click **Start combat**: round one begins with the first combatant in the order. Players see each combatant in their own tracker as you add it, apart from creatures you have hidden, ones on a map you have not switched to, and ones on the other plane from the player (see [The spirit layer](#the-spirit-layer)).
 
 *Screenshot pending — Initiative tracker with active combat.*
 
@@ -2070,7 +2071,7 @@ As DM you see every token and the full map, whatever your players see. To see wh
 - Your canvas switches to that view: the chosen tokens' darkvision, the lights they can see, the doors they can actually see (in their line of sight and lit, within their darkvision, or under Global light), the fog exactly as it is revealed, and the ground that player remembers, kept up to date as their token moves. Tokens that view would not have been sent are not drawn
 - The character sheet and the token card read as for somebody who is not the DM: no hidden notes on items, no effect or condition kept from the players, none of your own controls on the sheet. **Give back**, **End** and **Dash** are off, with the reason; return to your own view to press them
 - Your DM tools stay, so you can place lights and walls while watching the result. The light markers are hidden, as they are for players, so to select or move a light, return to your own view first. In the same way only a token the preview shows can be moved, so to move a hidden creature, return to your own view
-- The preview is on the plane that viewer is on: a player whose token you have sent to the spirit layer is previewed in the spirit realm, with the spirit layer image, the spirit tint and only spirit-plane tokens, seeing through their spirit token, exactly as their own screen shows it. So is a single token on the spirit layer (the picker marks those *(spirit)*), and every view while the spirit layer is open to everyone. **All player tokens** stays on the material plane unless the spirit layer is open to everyone
+- The preview is on the plane that viewer is on: a player whose token you have sent to the spirit layer is previewed on the spirit layer, with the spirit layer image, the spirit tint and only spirit-plane tokens, seeing through their spirit token, exactly as their own screen shows it. So is a single token on the spirit layer (the picker marks those *(spirit)*), and every view while the spirit layer is open to everyone. **All player tokens** stays on the material plane unless the spirit layer is open to everyone
 - The preview shows exactly what that viewer is sent, the hover card and a token being moved included: a creature's hit points only once its HP bar is on, and an obscured token as the grey shape. **All player tokens** masks every obscured token, since nobody at a shared screen is its sole controller
 
 **Follow my selection.** Pick it under **Look through** and the preview looks through whichever token you have selected, so clicking a token, or stepping with **,** and **.**, shows the table what that token sees. While you follow, **,** and **.** step through the party's tokens on the plane you are previewing, wherever each one stands, and through whatever else the preview shows, even before you have selected anything, so a split party is always in reach. A creature hidden from the players, or one the preview does not show, is never among them, and the view pans only to what the steps reach. Clearing the selection with **Esc** or a click on empty ground keeps the last token you followed on this map; until you select one, the preview shows what a player with no token would see. It never drops back to your own view, which would show the table every hidden token and the whole fog. Switching maps starts again with nothing followed.
@@ -2086,34 +2087,36 @@ Pick **Nobody (DM view)** in the **View** menu to return to your own view.
 
 ---
 
-## The Spirit Layer
+## The spirit layer
 
-The Spirit Layer is a second plane for your map, useful for games where some characters can perceive things others can't: an astral plane, an ethereal plane, or a spirit world.
+The spirit layer is a second plane for your map, useful for games where some characters can perceive things others can't: an astral plane, an ethereal plane, or a spirit world.
 
-It is a **separate plane, not a see-through overlay.** Someone viewing the spirit realm sees the tokens on that plane *instead of* the ordinary ones, not as well as them. You, as DM, always see both.
+It is a **separate plane, not a see-through overlay.** Someone viewing the spirit layer sees the tokens on that plane *instead of* the ordinary ones, not as well as them. You, as DM, always see both.
 
-### Sending players to the spirit realm
+### Sending players to the spirit layer
+
+Its controls are on the **Spirit** tab of the **DM tools** card. The tab is there once **Spirit layer** is switched on in the campaign's settings, under **Rules** (off by default), and also while players see the layer or the map has a spirit layer picture or a token on it.
 
 There are two ways a player ends up there:
 
-- **The whole table at once.** Open the **Spirit Layer** card from the ghost on the map's rail, and switch **Spirit realm** on. The card also holds, for your screen alone, **Planes: Active | Both** and a **Spirit tokens** switch, the realm's **Atmosphere**, and a switch for each token in the spirit realm on this scene. Every player is in the spirit realm until you close it again.
+- **The whole table at once.** Open the **Spirit** tab of the **DM tools** card, and switch **Spirit layer** on. The card also holds, for your screen alone, **Planes: Active | Both** and a **Spirit tokens** switch, the layer's **Atmosphere**, and a switch for each token on the spirit layer on this scene. Every player is on the spirit layer until you close it again.
 - **One player at a time.** Give a player control of a token that lives on the spirit layer. Any player controlling a *visible* spirit-layer token on the current map sees the spirit realm; everyone else stays on the material plane. **Hiding that token takes the player back to the material plane:** a hidden token does not count, so hide it only when you mean them to leave. A spectator is never moved by a token, only by the whole-table switch above.
 
 *Screenshot pending — Spirit Layer control panel.*
 
-Players in the spirit realm see a pulsing **Spirit Realm** badge in the corner of the map, so they know why the view changed.
+Players on the spirit layer see a pulsing **Spirit layer** badge in the corner of the map, so they know why the view changed.
 
-> **A player in the spirit realm cannot see ordinary tokens — including their own.** That is the point: they have left the material plane. It has one surprising consequence, below.
+> **A player on the spirit layer cannot see ordinary tokens — including their own.** That is the point: they have left the material plane. It has one surprising consequence, below.
 
-### The Spirit Layer and dynamic lighting
+### The spirit layer and dynamic lighting
 
-On a map with **dynamic lighting** switched on, a player sees by their own token's line of sight. A player who is in the spirit realm but has no spirit-layer token has nothing to see with, so the map is **completely black** for them. A line at the foot of their map says they have no token in the spirit realm to see through, and to ask you for one.
+On a map with **dynamic lighting** switched on, a player sees by their own token's line of sight. A player who is on the spirit layer but has no spirit-layer token has nothing to see with, so the map is **completely black** for them. A line at the foot of their map says they have no token on the spirit layer to see through, and to ask you for one.
 
-If a player reports a black map, check whether **Spirit realm** is on in the **Spirit Layer** card. Either switch it off, or give that player a spirit-layer token to look through.
+If a player reports a black map, check whether **Spirit layer** is on in the **Spirit** tab. Either switch it off, or give that player a spirit-layer token to look through.
 
-### Spirit Layer Styles
+### Spirit layer styles
 
-**Atmosphere** on the **Spirit Layer** card offers five looks for the spirit realm:
+**Atmosphere** on the **Spirit** tab offers five looks for the spirit realm:
 
 - **Wispy** — drifting mist, the default
 - **Ethereal** — a shimmering silver-teal glow
@@ -2125,15 +2128,15 @@ If a player reports a black map, check whether **Spirit realm** is on in the **S
 
 *Screenshot pending — Map with custom color spirit layer overlay.*
 
-### Token Visibility in the Spirit Layer
+### Token visibility on the spirit layer
 
-Every token sits on exactly one plane: the material one, or the spirit layer. Moving a token to the spirit layer is what makes it visible to players in the spirit realm — and hides it from everyone still on the material plane. This is how you show astral or spiritual entities only to the characters with the perception to see them.
+Every token sits on exactly one plane: the material one, or the spirit layer. Moving a token to the spirit layer is what makes it visible to players on the spirit layer — and hides it from everyone still on the material plane. This is how you show astral or spiritual entities only to the characters with the perception to see them.
 
-Choose the plane when you place a player or creature token (**Place on layer** in the **Add token** window; objects always go on the material plane), or move one afterwards with **Send to Spirit Realm** and **Return to Material Plane** in the Token Manager's list, or with **More → Spirit Realm** on the token's right-click menu, checked while the token is there.
+Choose the plane when you place a player or creature token (**Place on layer** in the **Add token** window; objects always go on the material plane), or move one afterwards with **Send to the spirit layer** and **Back from the spirit layer** in the Token Manager's list, or with **More → Spirit Realm** on the token's right-click menu, checked while the token is there. Without the **Spirit** tab, only the way back is offered.
 
-To clear spirit-layer tokens off your own screen, switch **Spirit tokens** off on the **Spirit Layer** card. Switching it on brings them back, and neither changes anything for players.
+To clear spirit-layer tokens off your own screen, switch **Spirit tokens** off on the **Spirit** tab. Switching it on brings them back, and neither changes anything for players.
 
-*GIF pending — Sending a token to the spirit realm.*
+*GIF pending — Sending a token to the spirit layer.*
 
 ---
 

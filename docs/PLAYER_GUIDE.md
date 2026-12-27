@@ -178,7 +178,7 @@ On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a deskto
 
 - The tabs are **Sheet** (in a 5E campaign), **Party** │ **Initiative**, **Log** │ **Notes**, **Handouts** │ **Library**, set in groups with thin lines between. A tab opens its panel beside the column. **Library** holds **Spells** and **Options**; **Handouts** holds the pictures, documents and lore your DM shows you.
 - Press the open tab again, or the panel's **Fold panel** button, to fold the panel away and give the map the room. It starts folded under 1,280 pixels and open from 1,280; your device remembers your choice.
-- The rail on the map's right edge has **Zoom out**, the zoom level, **Zoom in**, **Fit map**, **Grid**, **Measure**, **Spell area**, **Ping**, **Draw** and **Select tokens**. On a short screen it becomes two columns.
+- From top to bottom, the rail on the map's right edge has **Measure**, **Spell area**, **Ping**, **Draw**, **Laser pointer** and **Select tokens**, then **Grid**, **Zoom out**, **Zoom in** and **Fit map**. The top cell, **Hide tools** (an arrow up), folds the rail away; **Show tools** brings it back. Folded, only that cell stands there, plus the cell of a tool that is on or of a card or popover that is open. The choice is kept on this device. On a short screen it becomes two columns, the tools on the inside.
 - **Grid** opens a small panel beside the rail; **Measure**, **Spell area** and **Draw** open their tools in a card left of the rail.
 - With a mouse, point at a cell to see its name. On a touch screen, press and hold a cell for its name; the first time, a hint says "Press and hold for names.".
 - Your token's card, with its picture, name, **HP** and conditions, sits at the map's bottom left while it is selected or hovered. Your own character's token opens its **Sheet** instead.
@@ -187,7 +187,7 @@ On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a deskto
 
 On a phone, on a tablet held upright and in a browser window narrower than 1,024 pixels, the map fills the screen under the same top bar, and the same tabs sit in a dock along the bottom (**Sheet** in a 5E campaign, **Party**, **Initiative**, **Log**, **Notes**, **Handouts**, **Library**), folded to their row. Tap a tab and its panel rises over the map, to 40 % of the screen on a tablet and most of it on a phone. Tap the tab again, or the panel's **⌄** (**✕** on a phone), to fold it. Drag the bar at the top of the panel up for more room (on a phone, up to the top bar) or down to fold it. Your device remembers how you left it. A number on **Log** counts the messages that came in while it was folded.
 
-On a phone the top bar is slimmer: **Live** is a dot, and **⋯** rises as a sheet. The map's rail on the right keeps seven cells: the zoom (tap it to fit the map; pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw** and **Select tokens**. **Draw** opens its tools in a card across the foot of the map, above the dock. Press and hold your token for its menu, which rises from the bottom of the screen. Turn the phone on its side and the tabs move into the top bar, with a panel opening on the left. See [The campaign page on a phone or tablet](USER_GUIDE.md#the-campaign-page-on-a-phone-or-tablet) for the whole of it.
+On a phone the top bar is slimmer: **Live** is a dot, and **⋯** rises as a sheet. The map's rail on the right keeps nine cells: **Hide tools** (folds the rail away), **Measure**, **Spell area**, **Ping**, **Draw**, **Laser pointer** and **Select tokens**, then **Grid** and **Fit map** (pinch to zoom). **Draw** opens its tools in a card across the foot of the map, above the dock. Press and hold your token for its menu, which rises from the bottom of the screen. Turn the phone on its side and the tabs move into the top bar, with a panel opening on the left. See [The campaign page on a phone or tablet](USER_GUIDE.md#the-campaign-page-on-a-phone-or-tablet) for the whole of it.
 
 To open Mistwarden from your phone's home screen like an app, full screen, see [Adding Mistwarden to your home screen](USER_GUIDE.md#adding-mistwarden-to-your-home-screen).
 
@@ -367,7 +367,7 @@ On a Fantasy d20 sheet it reads **Misfortune**, **Normal** and **Fortune**, whic
 
 When the DM has placed your character's token on the map, you can move it: press the mouse button on the token, move the pointer to where you want it with the button held, and let go over that square to put it down. A click without moving selects it and, on your own 5E character, opens its **Sheet**. While you carry it, right-click, press **Esc**, or move the pointer off the map, to put the token back where it was. You can't move it while the session is paused or has ended.
 
-**How far it has come.** While you carry your token, the bottom left of the map shows how far it is from the square you picked it up from to the square it would land on, such as "Carried 15 ft (3 sq)". It is measured as **Measure** does (see [Measuring and Spell Areas](#measuring-and-spell-areas)), by the map's grid scale and its rule for diagonals, and the squares count a diagonal as one. It sits beside the square under your pointer, or just above the token card when one shows there; on a phone it is at the foot of the map. It goes when you put the token down or back.
+**How far it has come.** While you carry your token, the bottom left of the map shows how far it is from the square you picked it up from to the square it would land on, such as "Carried 15 ft (3 sq)" (in the bottom left corner the way stands alone, "15 ft (3 sq)"). It is measured as **Measure** does (see [Measuring and Spell Areas](#measuring-and-spell-areas)), by the map's grid scale and its rule for diagonals, and the squares count a diagonal as one. It sits in the bottom left corner of the map (on a wide screen below the tabs on the left), or just above the token card when one shows there; on a phone it is at the foot of the map. It goes when you put the token down or back.
 
 **Selecting a token.** Clicking a token also selects it, and a ring in your theme's colour marks it until you click empty ground or select another; dragging the map leaves it selected. You can select any token you can see, yours or not, by clicking it; a right-click selects the token too when its menu opens for you. A token that isn't yours is only selected, never moved. A screen reader says which token is selected and on which square.
 
@@ -544,13 +544,14 @@ If you ping repeatedly in quick succession, some will be quietly ignored — tha
 | **Polygon** | Click or tap each corner, then the first corner again, or **Done**, to close it. |
 | **Text label** | Click or tap where it goes, type it and press **Enter**. |
 | **Eraser** | Click or tap one of your own drawings to erase it. |
-| **Laser pointer** | Press and drag to point at something. Everyone sees a dot in your colour follow your finger or mouse, with a short tail that is longer the faster you move. Let go and the tail runs into the dot, which stays for a second and then fades; nothing is kept. The dot is sized to the map's squares, so it grows as you zoom in. With reduced motion turned on in your system there is no tail and the dot does not fade: it goes about a second after you let go. |
 
 Pick a **Color** (**Your color**, your player colour, comes first and is where the pen and the laser start), a **Width**, and for shapes **Fill** and **Snap to grid**. **Clear mine** erases every drawing of yours on the map. You can erase only your own drawings; the DM can erase anyone's.
 
 While the tools are up, a press draws, so it does not move your token. Put them away to move it. With a mouse the right button moves the map; on a touch screen, two fingers do.
 
 You can draw while your DM lets players draw (**Players may draw**, on unless they turn it off), except while the session is paused or has ended. Then, while the map holds drawings of yours, **Draw** offers only the eraser and **Clear mine**, so you can still tidy up; with none, it is gone from the rail. A spectator has no **Draw**. A ping is different: anyone can ping, a spectator too, at any time.
+
+**Laser pointer** has its own button on the map's rail, under **Draw**: press it and it is on, press it again and it is off. You have it wherever you may draw. It takes the colour chosen in the Draw card, your player colour until you pick one. Press and drag to point at something. Everyone sees a dot in your colour follow your finger or mouse, with a short tail that is longer the faster you move. Let go and the tail runs into the dot, which stays for a second and then fades; nothing is kept. The dot is sized to the map's squares, so it grows as you zoom in. With reduced motion turned on in your system there is no tail and the dot does not fade: it goes about a second after you let go.
 
 Drawings are the topmost layer of the map: they show over the tokens, the fog and the dark, so you can plan over ground you have not seen yet ("we'll head this way"). The laser pointer shows over everything too, as a ping does.
 
@@ -772,7 +773,7 @@ If you already wrote a second damage die into a weapon's notes, it stays exactly
 
 ### Printing your sheet (5E)
 
-Choose **Print** in the sheet's **...** menu. Pick **Sheet**, **Spellbook**, **Both** or **Blank**, the paper size, and whether to print the artwork, then **Print** and **Save as PDF** (on an iPad: **Share**, then **Print**). Carried items are printed in one place, grouped as weapons and armor, magic items, potions and scrolls, gear and treasure. With **Room to write** on, empty rows, coin lines and empty magic item cards are left for what you add at the table. Circles for prepared spells, equipped items and charges are yours to tick by hand.
+Choose **Print** in the sheet's **...** menu. Pick **Sheet**, **Spellbook**, **Both** or **Blank**, the paper size, and whether to print the artwork, then **Print** and **Save as PDF** (on an iPad: **Share**, then **Print**). Carried items are printed in one place, grouped as weapons and armor, potions and scrolls, magic items, gear and treasure. With **Room to write** on, empty rows, coin lines and empty magic item cards are left for what you add at the table. Circles for prepared spells, equipped items, charges and pieces used up are yours to tick by hand.
 
 ### Exporting and Importing
 

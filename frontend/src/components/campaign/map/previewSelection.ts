@@ -10,7 +10,7 @@
 // already asks "is this token the viewer's".
 // ============================================
 
-import type { CampaignMembership, Token } from '@/types';
+import type { Campaign, CampaignMembership, Token, CampaignMap } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
 import { controlsToken } from '@/utils/tokenOwnership';
 import type { CharacterHpInfo } from '@/utils/characterHp';
@@ -403,4 +403,9 @@ export function followStepTokens(
   const drawnIds = new Set(drawn.map((t) => t.id));
   const party = tokens.filter((t) => t.type === TokenType.PLAYER && onViewersPlane(t, plane) && !drawnIds.has(t.id));
   return [...drawn, ...party];
+}
+
+/** Whether the GM is offered the Spirit Layer's tools: by the campaign's switch, while players see the layer, or while the open map has a spirit layer picture or a token on it. */
+export function spiritToolsOffered(campaign: Pick<Campaign, 'spiritLayerTool' | 'spiritLayerEnabled'> | null | undefined, tokens: readonly Pick<Token, 'layer'>[], map: Partial<Pick<CampaignMap, 'spiritLayerUrl'>> | null | undefined): boolean {
+  return !!(campaign?.spiritLayerTool || campaign?.spiritLayerEnabled) || !!map?.spiritLayerUrl || tokens.some((t) => t.layer === TokenLayer.SPIRIT);
 }

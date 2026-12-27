@@ -77,7 +77,7 @@ vi.mock('@/contexts/CampaignContext', async () => {
   const setCurrentMap = (next: unknown) => {
     h.set({ currentMap: typeof next === 'function' ? (next as (p: unknown) => unknown)(h.state.currentMap) : next });
   };
-  const campaign = { id: 'campaign-1', name: 'Test', spiritLayerEnabled: false, memberships: [], characters: [] };
+  const campaign = { id: 'campaign-1', name: 'Test', spiritLayerEnabled: false, spiritLayerTool: true, memberships: [], characters: [] };
   return {
     // The token card's senses (tokenCard/SensesSlot) read the map's scale where a campaign is there; 5 ft here.
     useOptionalCampaign: () => undefined,
@@ -240,7 +240,7 @@ function wallTool(mode: string) {
   gmMode('Walls', mode);
 }
 
-const readout = () => screen.queryByText(/^\(-?\d+, -?\d+\)$/)?.textContent ?? null;
+const readout = () => document.querySelector('[data-pointed]')?.getAttribute('data-pointed') ?? null;
 const rulerOn = () => screen.getByRole('button', { name: 'Measure' }).getAttribute('aria-pressed') === 'true';
 const aoeOn = () => screen.getByRole('button', { name: 'Spell area' }).getAttribute('aria-pressed') === 'true';
 
@@ -258,6 +258,12 @@ beforeEach(() => {
   useGameStore.getState().setTokens([]);
   h.set({ userRole: 'GM', currentMap: mapWith(), playerSpiritVisible: false });
 });
+
+const openSpirit = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'DM tools' }));
+  fireEvent.click(within(screen.getByRole('region', { name: 'DM tools' })).getByRole('tab', { name: 'Spirit' }));
+  return screen.getByRole('region', { name: 'DM tools' });
+};
 
 describe('the wall draw tool', () => {
   it('sends a wall for each click after the first, snapped to the grid', () => {
@@ -1143,13 +1149,13 @@ describe('switching tools', () => {
 describe("the DM's spirit token button", () => {
   it('says what a click will do', () => {
     render(<MapCanvas />);
-    fireEvent.click(screen.getByRole('button', { name: 'Spirit Layer' }));
+    openSpirit();
     expect(switchOf('Spirit tokens')).toBeChecked();
 
     turn('Spirit tokens', false);
 
     // The card stays open, so the new state shows at once.
-    expect(within(screen.getByRole('region', { name: 'Spirit Layer' })).getByRole('switch', { name: 'Spirit tokens' })).not.toBeChecked();
+    expect(within(screen.getByRole('region', { name: 'DM tools' })).getByRole('switch', { name: 'Spirit tokens' })).not.toBeChecked();
   });
 });
 
@@ -1308,14 +1314,14 @@ describe('Preview Player View', () => {
   });
 });
 
-describe("the token menu's Hide, Obscure and Spirit Realm actions", () => {
+describe("the token menu's Hide, Obscure and Spirit layer actions", () => {
   const refused = (message?: string) => Object.assign(new Error('refused'), { response: { status: 409, data: message ? { message } : {} } });
 
   it.each([
     ['Hide from Players', {}],
     ['Obscure Identity', {}],
-    ['Spirit Realm', {}],
-    ['Spirit Realm', { layer: 'spirit' }],
+    ['Spirit layer', {}],
+    ['Spirit layer', { layer: 'spirit' }],
   ] as const)('say why when %s is refused', async (item, extra) => {
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 0, 19, extra as Partial<Token>));
@@ -1769,12 +1775,12 @@ describe('the Global Illumination switch', () => {
 
 // The badge was a 20% tint over the map, so its words were lost over a
 // light or busy picture.
-describe('the Spirit Realm badge', () => {
+describe('the Spirit layer badge', () => {
   it('sits on an opaque backing, in its own colours', () => {
     h.set({ userRole: 'PLAYER', playerSpiritVisible: true });
     render(<MapCanvas />);
 
-    const words = screen.getByText('Spirit Realm');
+    const words = screen.getByText('Spirit layer');
     const tint = words.parentElement as HTMLElement;
     const backing = tint.parentElement as HTMLElement;
     expect(backing.className.split(/\s+/)).toContain('bg-parchment');

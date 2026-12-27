@@ -1,7 +1,7 @@
 /**
  * An object stays on the material plane, as the map's right-click menu keeps it.
  *
- * The Token Manager offered Send to Spirit Realm for every token, objects
+ * The Token Manager offered Send to the spirit layer for every token, objects
  * included, though objects do not cross the planes anywhere else. An object
  * is now offered the switch only when it is already on the spirit layer (from
  * an older version or an import), and then only to bring it back.
@@ -28,9 +28,10 @@ vi.mock('framer-motion', () => {
     AnimatePresence: ({ children }: { children?: unknown }) => <>{children as never}</>,
   };
 });
+const flags = vi.hoisted(() => ({ spiritTool: true }));
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
-    campaign: { id: 'campaign-1', memberships: [], maps: [{ id: 'map-1', name: 'Cave' }] },
+    campaign: { id: 'campaign-1', spiritLayerTool: flags.spiritTool, memberships: [], maps: [{ id: 'map-1', name: 'Cave' }] },
     currentMap: { id: 'map-1', width: 20, height: 20 },
     viewedMap: { id: 'map-1', width: 20, height: 20 },
   }),
@@ -53,28 +54,39 @@ const chest: Token = { ...goblin, id: 'chest', name: 'Chest', type: TokenType.OB
 
 beforeEach(() => {
   vi.clearAllMocks();
+  flags.spiritTool = true;
   api.listAssets.mockResolvedValue({ assets: [], pagination: {} });
   api.updateToken.mockResolvedValue({ token: {} });
 });
 
-it('offers an object no way into the spirit realm', () => {
+it('offers an object no way into the spirit layer', () => {
   useGameStore.getState().setTokens([chest]);
   render(<TokenManager isOpen onClose={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: /^(Goblin|Chest)/ })); // a token's actions open with its row
-  expect(screen.queryByTitle('Send to Spirit Realm')).not.toBeInTheDocument();
+  expect(screen.queryByTitle('Send to the spirit layer')).not.toBeInTheDocument();
 });
 
 it('brings an object already on the spirit layer back', async () => {
   useGameStore.getState().setTokens([{ ...chest, layer: TokenLayer.SPIRIT }]);
   render(<TokenManager isOpen onClose={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: /^(Goblin|Chest)/ })); // a token's actions open with its row
-  await userEvent.click(screen.getByTitle('Return to Material Plane'));
+  await userEvent.click(screen.getByTitle('Back from the spirit layer'));
   expect(api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-1', 'chest', { layer: TokenLayer.TOKEN });
 });
 
-it('still sends a creature to the spirit realm', () => {
+it('still sends a creature to the spirit layer', () => {
   useGameStore.getState().setTokens([goblin]);
   render(<TokenManager isOpen onClose={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: /^(Goblin|Chest)/ })); // a token's actions open with its row
-  expect(screen.getByTitle('Send to Spirit Realm')).toBeInTheDocument();
+  expect(screen.getByTitle('Send to the spirit layer')).toBeInTheDocument();
+});
+
+it.each([true, false])('switch on: %s, the layer choice and the row button follow it', (tool) => {
+  flags.spiritTool = tool;
+  useGameStore.getState().setTokens([goblin]);
+  render(<TokenManager isOpen onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: /^Goblin/ }));
+  expect(screen.queryByTitle('Send to the spirit layer') !== null).toBe(tool);
+  fireEvent.click(screen.getByRole('button', { name: 'New token' }));
+  expect(screen.queryByRole('radiogroup', { name: 'Place on layer' }) !== null).toBe(tool);
 });

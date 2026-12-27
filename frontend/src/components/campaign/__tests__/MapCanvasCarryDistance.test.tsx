@@ -176,7 +176,9 @@ function click(point: { clientX: number; clientY: number }) {
 }
 
 /** What the readout says, its spaces as a page shows them, or null while none shows. */
-const carried = () => screen.queryByText(/^Carried /)?.textContent?.replace(/\s+/g, ' ') ?? null;
+/** The line, with the word a screen reader hears: the chip shows the way alone. */
+const heldLine = (_: string, el: Element | null) => !!el?.matches('span.tabular-nums') && !!el.textContent?.startsWith('Carried ');
+const carried = () => screen.queryByText(heldLine)?.textContent?.replace(/\s+/g, ' ') ?? null;
 
 beforeAll(() => {
   Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: () => null, configurable: true });
@@ -203,7 +205,7 @@ afterEach(() => {
 const cardOf = (el: HTMLElement) => el.closest<HTMLElement>('.rounded-2xl')!;
 
 describe('with a mouse', () => {
-  it('shows how far the carried token has come beside the square under the pointer, and goes as it is put down', () => {
+  it('shows how far the carried token has come in the corner, and goes as it is put down', () => {
     render(<MapCanvas />);
     show(goblin());
     mouse.move(surface(), at(0, 19));
@@ -215,7 +217,6 @@ describe('with a mouse', () => {
     mouse.move(surface(), at(3, 17), 1);
 
     expect(carried()).toBe('Carried 15 ft (3 sq)');
-    expect(screen.getByText('(3, 17)').parentElement).toBe(screen.getByText(/^Carried /).parentElement);
 
     mouse.up(surface(), at(3, 17));
     expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 3, y: 17 }]);
@@ -242,7 +243,7 @@ describe('with a mouse', () => {
     mouse.move(surface(), at(4, 19), 1);
 
     const card = cardOf(screen.getByText('Wolf'));
-    expect(within(card).getByText(/^Carried /)).toBeInTheDocument();
+    expect(within(card).getByText(heldLine)).toBeInTheDocument();
     expect(carried()).toBe('Carried 20 ft (4 sq)');
   });
 
@@ -254,7 +255,7 @@ describe('with a mouse', () => {
       act(() => useGameStore.setState({ combat: { active: true, round: 1, currentTokenId: actingId, combatants: [{ tokenId: 'tok-goblin', mapId: 'map-a', initiative: 1, economy: { action: false, bonus: false, reaction: false, movementFt: 20, budgetFt } }] } } as never));
       mouse.down(surface(), at(0, 19));
       mouse.move(surface(), at(3, 17), 1);
-      const over = screen.getByText(/^Carried /).className.includes('text-danger-ink');
+      const over = screen.getByText(heldLine).className.includes('text-danger-ink');
       mouse.up(surface(), at(3, 17));
       unmount();
       return over;
@@ -384,7 +385,7 @@ describe('with a finger', () => {
 
     const card = cardOf(screen.getByRole('button', { name: 'Close details' }));
     expect(within(card).getByText('Goblin')).toBeInTheDocument();
-    expect(within(card).queryByText(/^Carried /)).toBeNull();
+    expect(within(card).queryByText(heldLine)).toBeNull();
     expect(sentOf('token.move.start')).toEqual([]);
   });
 });
@@ -405,7 +406,7 @@ describe('on the compact layout', () => {
     finger.move(surface(), at(1, 19));
     finger.move(surface(), at(2, 18));
 
-    expect(within(dock()).getByText(/^Carried /)).toBeInTheDocument();
+    expect(within(dock()).getByText(heldLine)).toBeInTheDocument();
     expect(carried()).toBe('Carried 10 ft (2 sq)');
   });
 
@@ -418,6 +419,6 @@ describe('on the compact layout', () => {
     finger.leave(surface());
 
     expect(screen.getAllByText('Goblin').length).toBeGreaterThan(0);
-    expect(screen.queryByText(/^Carried /)).toBeNull();
+    expect(screen.queryByText(heldLine)).toBeNull();
   });
 });

@@ -191,16 +191,6 @@ export function useMapControls(config: MapControlsConfig) {
   }, [zoomTo]);
 
   /**
-   * Set zoom to specific value, about `about` when given
-   */
-  const setZoomLevel = useCallback(
-    (value: number, about?: ScreenCoordinates) => {
-      zoomTo(value, about);
-    },
-    [zoomTo]
-  );
-
-  /**
    * Fit the entire map within the canvas, centered with a small margin.
    * This is the preferred "reset view" for map switches and the Reset button.
    * With `fill` (the compact layout) the map fills the canvas's other side
@@ -402,7 +392,6 @@ export function useMapControls(config: MapControlsConfig) {
     // Zoom controls
     zoomIn,
     zoomOut,
-    setZoomLevel,
     fitToScreen,
 
     // Pan controls

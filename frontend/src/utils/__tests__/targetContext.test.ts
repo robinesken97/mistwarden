@@ -292,6 +292,14 @@ describe('a mark on the attacker that hinders it against others', () => {
     expect(against(squire, { ...knight, conditions: ['Stunned'] }, near)).toEqual([]);
   });
 
+  it('from an aura hinders attacks on others than its holder, not the holder\'s own, and never names it', () => {
+    const aura = (holder: string) => mark(['notVsMarker'], { sourceTokenId: undefined, sourceCharacterId: undefined, effect: { name: 'Test Pull', source: { kind: 'area', name: 'Test Pull', id: `aura:m:${holder}:g-test-pull` }, modifiers: [{ kind: 'roll', on: { kind: 'attack' }, mode: 'dis', when: ['notVsMarker'] }] } } as Partial<EffectView>);
+    expect(against(squire, knight, aura('knight'))).toEqual([{ label: 'In an aura', effect: 'dis' }]);
+    expect(against(knight, knight, aura('knight'))).toEqual([]);
+    expect(against(squire, knight, aura('orc'))).toEqual([]);
+    expect(against(squire, { ...knight, visible: false }, aura('knight'))).toEqual([]);
+  });
+
   it('says nothing where who marked it is unseen, gone, down or not known, or the mark is hidden or waits', () => {
     const m = mark(['notVsMarker']);
     for (const who of [{ ...knight, visible: false }, { ...knight, obscured: true }, { ...knight, conditions: ['Unconscious'] }, { ...knight, id: 'other', characterId: 'x' }]) expect(against(squire, who as ContextToken, m)).toEqual([]);

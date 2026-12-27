@@ -117,6 +117,7 @@ vi.mock('@/services/api', () => {
 import { menuRow } from '@/test/tokenMenu';
 import MapCanvas from '../MapCanvas';
 import { useGameStore } from '@/stores/gameStore';
+import { useTableChrome } from '@/stores/tableChromeStore';
 
 const MAP = {
   id: 'map-a',
@@ -171,8 +172,8 @@ function click(point: { clientX: number; clientY: number }) {
   mouse.up(surface(), point);
 }
 
-const readout = () => screen.queryByText(/^\(-?\d+, -?\d+\)$/)?.textContent ?? null;
-const zoom = () => screen.getByText(/^\d+%$/).textContent;
+const readout = () => document.querySelector('[data-pointed]')?.getAttribute('data-pointed') ?? null;
+const zoom = () => `${document.querySelector('[data-tour="map"]')!.getAttribute('data-zoom')}%`;
 
 beforeAll(() => {
   Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: () => null, configurable: true });
@@ -534,5 +535,33 @@ describe('the card a hovered token shows', () => {
 
     hover(at(5, 5));
     expect(screen.queryByText('Goblin')).toBeNull();
+  });
+});
+
+describe('how far a held token has come, beside a tab rail', () => {
+  const chip = () => document.querySelector<HTMLElement>('[data-corner-chip]');
+  const hover = (room: number) => {
+    act(() => { useTableChrome.setState({ tabCorner: { left: 8, width: 78, room } }); });
+    render(<MapCanvas />);
+    show(goblin());
+    mouse.down(surface(), at(0, 19));
+    mouse.move(surface(), at(3, 19), 1);
+  };
+  // jsdom lays nothing out: the chip is 30 px tall here.
+  beforeEach(() => { vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(30); });
+  afterEach(() => { vi.restoreAllMocks(); act(() => { useTableChrome.setState({ tabCorner: null }); }); });
+
+  it('stands under the tab rail, as wide as it at most', () => {
+    hover(100);
+    expect(chip()).toHaveTextContent('(3 sq)');
+    expect(chip()).toHaveStyle({ left: '8px', width: '78px' });
+    expect(chip()).not.toHaveClass('invisible');
+    expect(screen.getAllByText('Carried')).toHaveLength(1);
+  });
+
+  it('keeps the map’s corner where the tab rail leaves no room', () => {
+    hover(45);
+    expect(chip()).toHaveClass('invisible');
+    expect(screen.getAllByText('Carried')).toHaveLength(2);
   });
 });

@@ -17,6 +17,9 @@ import type socketClient from '@/services/socket';
 import { useGameStore } from '@/stores/gameStore';
 import type { CampaignMap, Character, Token } from '@/types';
 import { isHiddenCondition } from '@/utils/conditions';
+import { creatureSpaces, entersSpaces, standsInTheWay } from '@/utils/moveSpaces';
+import { opposed, type Side } from '@/utils/rules/effects/aura';
+import { targetContext } from '@/utils/rules/targetContext';
 import { difficultCellSet, moveIsSlowed, type Cell, type MoveMode, type MoveRules } from '@/utils/movementCost';
 import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
 import { collectModifiers } from '@/utils/rules/effects/evaluate';
@@ -42,6 +45,8 @@ export interface TurnMovement {
   strides: boolean | 'all';
   /** Standing up costs it 5 feet (TurnEconomy.rises). */
   rises: boolean;
+  /** It moves through the space of any larger creature (TurnEconomy.nimble). */
+  nimble: boolean;
 }
 
 export function useTurnMovement(tokenId: string | null | undefined): TurnMovement | null {
@@ -61,7 +66,8 @@ export function useTurnMovement(tokenId: string | null | undefined): TurnMovemen
   const bonusUsed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.bonus === true : false));
   const strides = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.strides ?? false : false));
   const rises = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.rises === true : false));
-  return movedFt === null ? null : { movedFt, budgetFt, walkFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed, strides, rises };
+  const nimble = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.nimble === true : false));
+  return movedFt === null ? null : { movedFt, budgetFt, walkFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed, strides, rises, nimble };
 }
 
 /** What the measured path from a token needs (layers/drawMovePath.ts), but its end. */
@@ -70,6 +76,8 @@ export interface MovePathSource {
   rules: MoveRules;
   movedFt: number;
   budgetFt: number | null;
+  /** The map's size where the feet are counted: the path is then the way the server takes (cheapestWay). Absent, the straight line. */
+  map?: { width: number; height: number };
 }
 
 /** Whether `cell` is one of the token's squares. */
@@ -84,6 +92,7 @@ const covers = (t: Pick<Token, 'position' | 'size'>, cell: Cell) => {
 const NO_CELLS: ReadonlySet<string> = new Set();
 const NO_COSTS: ReadonlyMap<string, number> = new Map();
 const NO_MAGIC = { cells: NO_CELLS, costs: NO_COSTS };
+const NO_SPACES = { slow: NO_CELLS, blocked: NO_CELLS };
 
 /** Where a changed sheet is heard. */
 type Heard = Pick<typeof socketClient, 'on' | 'off'> | null;
@@ -117,7 +126,7 @@ function useSheetStrides(characterId: string | null | undefined, socket?: Heard)
  * budget, as out of a fight.
  */
 export function useMovePath(
-  map: Pick<CampaignMap, 'gridType' | 'feetPerSquare' | 'diagonalRule' | 'difficultCells'> | null, tokens: readonly Token[], origin: Cell | null, selectedTokenId: string | null,
+  map: Pick<CampaignMap, 'gridType' | 'feetPerSquare' | 'diagonalRule' | 'difficultCells' | 'width' | 'height'> | null, tokens: readonly Token[], origin: Cell | null, selectedTokenId: string | null,
   /** The squares areas make difficult terrain (utils/areaGeometry.ts areaDifficultCells), counted as painted ones. */
   areaCells: ReadonlySet<string> = NO_CELLS,
   /** Whether the campaign's movement rule is on. */
@@ -130,6 +139,8 @@ export function useMovePath(
   magic: { cells: ReadonlySet<string>; costs: ReadonlyMap<string, number> } = NO_MAGIC,
   /** For the sheet changing while the ruler stays on. */
   socket?: Heard,
+  /** Whose side each creature is on, as far as this page knows (utils/tokenSides.ts), and which are down: other creatures' spaces are on the way as the server judges them. */
+  creatures?: { sides: ReadonlyMap<string, Side>; isDown: (token: Token) => boolean },
 ): MovePathSource | null {
   const square = !!map && (map.gridType ?? 'square') === 'square';
   const token = useMemo(() => {
@@ -142,7 +153,27 @@ export function useMovePath(
   const cells = map?.difficultCells;
   const sheetStrides = useSheetStrides(moved ? null : token?.characterId, socket);
   const strides = moved ? moved.strides : sheetStrides;
-  const difficult = useMemo(() => (strides === 'all' ? NO_CELLS : strides ? magic.cells : new Set([...difficultCellSet(cells), ...areaCells])), [strides, magic.cells, cells, areaCells]);
+  const acts = !!moved;
+  const nimble = moved?.nimble === true;
+  // Those the DM hides cost and block nothing: every player reads the feet.
+  // shortcut: a player's page has no foe's stat block, so its size goes by its footprint; and a creature dragged along still
+  // stands in the way here. The server's count is right.
+  const spaces = useMemo(() => {
+    if (!acts || !token || !creatures) return NO_SPACES;
+    const { sides, isDown } = creatures;
+    const feet = map?.feetPerSquare || 5;
+    const others = standsInTheWay(token, tokens.filter((t) => t.visible !== false), (t) => t.type !== 'player' && isDown(t), feet);
+    const sizeOf = (t: Token) => {
+      const { size } = targetContext(token, t, { feetPerSquare: feet, tokens: [] });
+      // A nimble one is a Small species on a Medium creature's token.
+      return t.id === token.id && nimble && size === 'Medium' ? 'Small' : size;
+    };
+    return creatureSpaces(token, others, {
+      isFoe: (t) => opposed(sides.get(t.id), sides.get(token.id)), sizeOf,
+      nimble, enters: entersSpaces(token.statBlock), feetPerSquare: feet,
+    });
+  }, [acts, token, tokens, creatures, nimble, map?.feetPerSquare]);
+  const difficult = useMemo(() => (strides === 'all' ? NO_CELLS : strides ? magic.cells : new Set([...difficultCellSet(cells), ...areaCells, ...spaces.slow])), [strides, magic.cells, cells, areaCells, spaces]);
   const ground = strides === 'all' ? NO_COSTS : strides ? magic.costs : costly;
   // Dragging a creature costs double, whatever a foot costs (SRD 5.1, Grappling), as the server counts it on the creature's turn.
   const dragging = !!moved && !!token && halved.has(token.id);
@@ -153,13 +184,14 @@ export function useMovePath(
   const x = token?.position.x;
   const y = token?.position.y;
   const size = token?.size;
+  const { width, height } = map ?? {};
   // Crawling, and climbing or swimming without the speed, cost double, as the server counts it (services/movement.ts).
   // A condition only the DM sees counts no feet.
   // shortcut: a character's climbing or swimming speed lives in its sheet's effects, which this map does not read; it counts as none here, the server's count is right.
   const statSpeed = token?.statBlock?.speed;
   const slowed = moveIsSlowed(moved?.moving, { climb: npcSpeedOf(statSpeed, 'climb'), swim: npcSpeedOf(statSpeed, 'swim') }, token?.conditions?.filter((c) => !isHiddenCondition(token, c)));
   return useMemo(
-    () => (x === undefined || y === undefined ? null : { from: { x, y }, rules: { feetPerSquare, diagonalRule, difficult, costly: ground, size, slowed }, movedFt, budgetFt }),
-    [x, y, size, feetPerSquare, diagonalRule, difficult, ground, slowed, movedFt, budgetFt],
+    () => (x === undefined || y === undefined ? null : { from: { x, y }, rules: { feetPerSquare, diagonalRule, difficult, costly: ground, size, slowed, blocked: spaces.blocked }, movedFt, budgetFt, ...(acts && width && height && { map: { width, height } }) }),
+    [x, y, size, feetPerSquare, diagonalRule, difficult, ground, slowed, spaces, movedFt, budgetFt, acts, width, height],
   );
 }

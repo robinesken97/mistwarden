@@ -4,7 +4,7 @@
  * falling, a speed of 0 (grappled, stunned and the like), death by exhaustion, Bloodied.
  */
 import {
-  cheapestCostFt, difficultCellSet, fallingDamage, FALL_MAX_DICE, MOVE_MODES, moveIsSlowed, moveMultiplier, pathCostFt, standUpCostFt, standUpRefusal, standUpSpeedFt, stepCosts, straightPath,
+  cheapestWay, difficultCellSet, fallingDamage, FALL_MAX_DICE, MOVE_MODES, moveIsSlowed, moveMultiplier, pathCostFt, standUpCostFt, standUpRefusal, standUpSpeedFt, stepCosts, straightPath,
 } from '../movementCost';
 import { conditionSpeed, fifthEditionSpeed, fifthEditionSpeedBreakdown, speedZeroCondition } from '../rules/fifthEdition';
 import { bloodiedShown, deathSaveStatus, diedOfExhaustion, isBloodied, makesDeathSave } from '../rules/hitPoints';
@@ -52,35 +52,79 @@ describe('climbing and swimming', () => {
   });
 });
 
-describe('cheapestCostFt', () => {
+describe('cheapestWay', () => {
   const map = { width: 20, height: 20 };
-  const rules = (cells: string[], more: object = {}) => ({ feetPerSquare: 5, difficult: new Set(cells), ...more });
+  type Rules = Parameters<typeof cheapestWay>[2];
+  const rules = (cells: string[], more: Partial<Rules> = {}): Rules => ({ feetPerSquare: 5, difficult: new Set(cells), ...more });
+  const costFt = (...way: Parameters<typeof cheapestWay>) => cheapestWay(...way)?.costFt ?? null;
   const from = { x: 1, y: 5 };
+  const wall = Array.from({ length: 20 }, (_, y) => `4,${y}`);
 
-  it('goes round one square at no cost, through a wall at the wall\'s, and never past what it is given', () => {
-    expect(cheapestCostFt(from, { x: 7, y: 5 }, rules(['4,5']), map, 35)).toBe(30);
-    const wall = Array.from({ length: 20 }, (_, y) => `4,${y}`);
-    expect(cheapestCostFt(from, { x: 7, y: 5 }, rules(wall), map, 35)).toBe(35);
-    expect(cheapestCostFt(from, { x: 7, y: 5 }, rules([]), map, 25)).toBe(25);
+  it('is the straight line over open ground, whatever the ceiling', () => {
+    for (const to of [{ x: 7, y: 5 }, { x: 5, y: 12 }, { x: 0, y: 0 }]) expect(cheapestWay(from, to, rules([]), map, 5)).toEqual({ path: straightPath(from, to), costFt: Math.max(Math.abs(to.x - 1), Math.abs(to.y - 5)) * 5 });
+    expect(cheapestWay(from, from, rules(['1,5']), map, 30)).toEqual({ path: [], costFt: 0 });
+  });
+
+  it('goes round a painted patch where that is cheaper, and through it at its cost where it is not', () => {
+    const round = cheapestWay(from, { x: 7, y: 5 }, rules(['4,5']), map, 35)!;
+    expect(round.costFt).toBe(30);
+    expect(round.path).toHaveLength(6);
+    expect(round.path).not.toContainEqual({ x: 4, y: 5 });
+    // Off the line for no longer than it must be.
+    expect(round.path.filter((c) => c.y !== 5)).toHaveLength(1);
+    expect(cheapestWay(from, { x: 7, y: 5 }, rules(wall), map, 35)).toEqual({ path: straightPath(from, { x: 7, y: 5 }), costFt: 35 });
+    // Dearer than the ceiling, its cost is told all the same.
+    expect(costFt(from, { x: 7, y: 5 }, rules(wall), map, 30)).toBe(35);
+  });
+
+  it('does not hold a token between squares to all it touches where it starts and stops', () => {
+    const past = (to: { x: number; y: number }, start = from, more: Partial<Rules> = {}) => costFt(start, to, rules([], { blocked: new Set(wall), ...more }), map, 60);
+    expect(past({ x: 3.5, y: 5 })).toBe(15);
+    expect(past({ x: 4, y: 5 })).toBeNull();
+    expect(past({ x: 4, y: 5 }, from, { size: { width: 0.5, height: 0.5 } })).toBe(15);
+    expect(past({ x: 5.4, y: 5 })).toBeNull(); // past it is past it
+    expect(past({ x: 2, y: 5 }, { x: 3.6, y: 5 })).toBe(10);
+    // Straight up out of the squares it started on, a foe touching the last of them.
+    expect(cheapestWay({ x: 2.6, y: 5 }, { x: 3, y: 8 }, rules([], { blocked: new Set(['4,6', '5,6']), size: { width: 2, height: 2 } }), map, 60)!.path[0]).toEqual({ x: 3, y: 6 });
+  });
+
+  it('says what the move costs where it is too far whatever stands there', () => {
+    const blocked = { blocked: new Set(wall) };
+    expect(costFt(from, { x: 13, y: 5 }, rules([], blocked), map, 30)).toBe(60);
+    expect(costFt(from, { x: 7, y: 5 }, rules([], blocked), map, 0)).toBe(30);
+    expect(costFt(from, { x: 7, y: 5 }, rules([], blocked), map, 30)).toBeNull();
+  });
+
+  it('never enters a blocked square: round it, or no way at all', () => {
+    const round = cheapestWay(from, { x: 7, y: 5 }, rules([], { blocked: new Set(['4,4', '4,5', '4,6']) }), map, 60)!;
+    expect(round.costFt).toBe(30);
+    expect(round.path.some((c) => c.x === 4 && c.y >= 4 && c.y <= 6)).toBe(false);
+    expect(costFt(from, { x: 3, y: 5 }, rules([], { blocked: new Set(['2,4', '2,5', '2,6']) }), map, 30)).toBe(20);
+    expect(costFt(from, { x: 3, y: 5 }, rules([], { blocked: new Set(['2,4', '2,5', '2,6']) }), map, 15)).toBeNull();
+    for (const feet of [30, Infinity]) expect(cheapestWay(from, { x: 7, y: 5 }, rules([], { blocked: new Set(wall) }), map, feet)).toBeNull();
+    // A Large token needs two squares of room.
+    expect(costFt({ x: 1, y: 0 }, { x: 6, y: 0 }, rules([], { size: { width: 2, height: 2 }, blocked: new Set(['4,2']) }), map, 60)).toBe(25);
+    expect(costFt({ x: 1, y: 0 }, { x: 6, y: 0 }, rules([], { size: { width: 2, height: 2 }, blocked: new Set(['4,1', '4,3']) }), map, 60)).toBe(45);
   });
 
   it('needs room for the whole footprint, and stays on the map', () => {
-    expect(cheapestCostFt({ x: 1, y: 0 }, { x: 5, y: 0 }, rules(['3,0', '3,1', '3,2']), map, 25)).toBe(25);
-    expect(cheapestCostFt({ x: 1, y: 0 }, { x: 5, y: 0 }, rules(['3,0', '3,1']), map, 25)).toBe(20);
-    expect(cheapestCostFt({ x: 1, y: 0 }, { x: 5, y: 0 }, rules(['3,0', '3,1'], { size: { width: 2, height: 2 } }), map, 30)).toBe(25);
-    expect(cheapestCostFt({ x: 1, y: 0 }, { x: 5, y: 0 }, rules(['3,0', '3,1', '3,2'], { size: { width: 2, height: 2 } }), map, 30)).toBe(30);
+    expect(costFt({ x: 1, y: 0 }, { x: 5, y: 0 }, rules(['3,0', '3,1', '3,2']), map, 25)).toBe(25);
+    expect(costFt({ x: 1, y: 0 }, { x: 5, y: 0 }, rules(['3,0', '3,1']), map, 25)).toBe(20);
+    expect(costFt({ x: 1, y: 0 }, { x: 5, y: 0 }, rules(['3,0', '3,1'], { size: { width: 2, height: 2 } }), map, 30)).toBe(25);
+    expect(costFt({ x: 1, y: 0 }, { x: 5, y: 0 }, rules(['3,0', '3,1', '3,2'], { size: { width: 2, height: 2 } }), map, 30)).toBe(30);
   });
 
   it('counts every second diagonal twice on the alternating rule', () => {
-    expect(cheapestCostFt({ x: 1, y: 5 }, { x: 5, y: 5 }, rules(['3,5'], { diagonalRule: 'alternating' }), map, 25)).toBe(25);
-    expect(cheapestCostFt({ x: 1, y: 5 }, { x: 5, y: 9 }, rules([], { diagonalRule: 'alternating' }), map, 99)).toBe(30);
+    expect(costFt({ x: 1, y: 5 }, { x: 5, y: 5 }, rules(['3,5'], { diagonalRule: 'alternating' }), map, 25)).toBe(25);
+    expect(costFt({ x: 1, y: 5 }, { x: 5, y: 9 }, rules([], { diagonalRule: 'alternating' }), map, 99)).toBe(30);
   });
 
-  it('is quick, and does not search a stretch too large', () => {
+  it('is quick on a large map', () => {
+    const large = { width: 100, height: 100 };
     const start = Date.now();
-    expect(cheapestCostFt({ x: 0, y: 0 }, { x: 45, y: 45 }, rules(Array.from({ length: 100 }, (_, y) => `20,${y}`)), { width: 100, height: 100 }, 400)).toBe(230);
+    expect(costFt({ x: 0, y: 0 }, { x: 45, y: 45 }, rules(Array.from({ length: 100 }, (_, y) => `20,${y}`)), large, 400)).toBe(230);
     expect(Date.now() - start).toBeLessThan(1000);
-    expect(cheapestCostFt({ x: 0, y: 0 }, { x: 90, y: 90 }, rules(['20,20']), { width: 100, height: 100 }, 455)).toBe(455);
+    expect(costFt({ x: 0, y: 0 }, { x: 90, y: 90 }, rules(['20,20']), large, 455)).toBe(455);
   });
 });
 

@@ -133,7 +133,7 @@ export interface TargetContext {
 /** What a public roll says for an attacker's trait (Pack Tactics, the only one of an attack). */
 const TRAIT_REASON = 'Ally within 5 ft of the target';
 
-const SIZES: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
+export const SIZES: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
 /** Conditions under which a creature cannot act (SRD 5.1: each includes Incapacitated). */
 const INCAPACITATING = new Set(['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious']);
 const EPS = 1e-6;
@@ -189,7 +189,7 @@ function effectsAgainst(token: ContextToken, effects: readonly ContextEffect[], 
       if (!holder || holder.visible === false || holder.obscured || (holder.layer !== undefined && holder.layer !== 'token')) return [];
       label = 'Target in an aura';
       const [theirs, own] = [sideKnown(holder, map.sides), sideKnown(attacker, map.sides)];
-      if (theirs && own) holds = { ...ctx, fromAuraSide: allied(theirs, own) };
+      holds = { ...ctx, notByAuraHolder: holder.id !== attacker.id && (!holder.characterId || holder.characterId !== attacker.characterId), ...(theirs && own && { fromAuraSide: allied(theirs, own) }) };
     }
     return rollReasons(m.on, whileInState([{ source, effectName: name, modifier: m }], states), holds).map((r) => ({ ...r, label }));
   }));
@@ -205,10 +205,13 @@ function markReasons(attacker: ContextToken, target: ContextToken, effects: read
     const mods = (v.effect.modifiers ?? []).flatMap((m) => (m.kind === 'roll' && m.on.kind === 'attack' && (m.when as readonly string[] | undefined)?.includes('notVsMarker')
       ? [{ source: v.effect.source, effectName: v.effect.name, modifier: m }] : []));
     if (mods.length === 0) return [];
-    const marker = map.tokens.find((t) => t.id === v.sourceTokenId) ?? map.tokens.find((t) => !!t.characterId && t.characterId === v.sourceCharacterId);
+    const marker = map.tokens.find((t) => t.id === (auraHolderOf(v.effect) ?? v.sourceTokenId)) ?? map.tokens.find((t) => !!t.characterId && t.characterId === v.sourceCharacterId);
     if (!marker || !creatureOnMap(marker) || marker.obscured || isDown(marker) || visibleConditions(marker).includes('unconscious')) return [];
     const itself = marker.id === target.id || (!!marker.characterId && marker.characterId === target.characterId);
-    return rollReasons({ kind: 'attack' }, mods, { notVsMarker: !itself, markerWithin5ft: canAct(marker) && tokenDistanceFt(marker, attacker, map) <= 5 });
+    // Its holder's own attacks are not hindered, whatever its reach.
+    if (auraHolderOf(v.effect) && marker.id === attacker.id) return [];
+    return rollReasons({ kind: 'attack' }, mods, { notVsMarker: !itself, markerWithin5ft: canAct(marker) && tokenDistanceFt(marker, attacker, map) <= 5 })
+      .map((r) => (auraHolderOf(v.effect) ? { ...r, label: 'In an aura' } : r));
   });
 }
 
@@ -304,19 +307,23 @@ function footprintSize(token: ContextToken, map: ContextMap): CreatureSize | nul
   return 'Gargantuan';
 }
 
+/** Whether an attack is thrown or fired at this distance: a melee weapon that is thrown too is so beyond its reach. */
+const isRanged = (attack: AttackReach | undefined, distance: number): boolean => !!attack?.range && (attack.reach === undefined || distance > attack.reach);
+
 /**
  * The context of an attack by `attacker` on `target` on `map` (SRD 5.1):
  * an attack on a prone target has advantage within 5 feet and disadvantage
  * farther away; on a blinded, paralyzed, petrified, restrained, stunned or
  * unconscious target, advantage; on an invisible one, disadvantage. The
  * attacker's own conditions count as rules/fifthEdition.ts rollModeFor has them.
- * The campaign's `conditionsOnRolls` is applied by utils/rollModes.ts targetModeFor.
+ * The campaign's `conditionsOnRolls` is applied by utils/rollModes.ts targetModeFor. `attack`: its ranges, where they are known.
  */
 export function targetContext(
   attacker: ContextToken,
   target: ContextToken,
   map: ContextMap,
   effects: readonly ContextEffect[] = [],
+  attack?: AttackReach | null,
 ): TargetContext {
   const distanceFt = tokenDistanceFt(attacker, target, map);
   const conditions = [...new Set([...visibleConditions(target), ...effectConditions(target, effects)])];
@@ -328,7 +335,8 @@ export function targetContext(
   if (notActed(target, map.fight)) tags.push('vsNotActed');
   if (aloneWith(attacker, target, map)) tags.push('aloneWithTarget');
   const own = [...new Set([...visibleConditions(attacker), ...effectConditions(attacker, effects)])];
-  const holds = { targetWithin5ft: tags.includes('targetWithin5ft'), allyNearTarget: tags.includes('allyNearTarget') };
+  const melee = attack && (attack.reach !== undefined || attack.range) ? !isRanged(attack, distanceFt) : undefined;
+  const holds = { ...(melee !== undefined && { byMelee: melee }), targetWithin5ft: tags.includes('targetWithin5ft'), allyNearTarget: tags.includes('allyNearTarget') };
   const byTrait = traitReasons(attacker.formStatBlock ?? (attacker.characterId ? null : attacker.statBlock), { kind: 'attack' }, { allyNearTarget: holds.allyNearTarget });
   const against = [...effectsAgainst(target, effects, holds, attacker, map), ...markReasons(attacker, target, effects, map), ...byTrait.map((r) => ({ ...r, label: TRAIT_REASON }))];
   const ruled = rollModeFor({ kind: 'attack', conditions: own, extra: targetReasons({ conditions, distanceFt, against }) });
@@ -571,7 +579,7 @@ function sightReasons(attacker: ContextToken, target: ContextToken, sees: Return
 export function attackSituation(attacker: ContextToken, target: ContextToken, map: ContextMap, attack: AttackReach | undefined, rules: OptionalRules, around?: AttackSurroundings): AttackSituation {
   const distance = tokenDistanceFt(attacker, target, map);
   const ignore = new Set(attack?.ignore ?? []);
-  const ranged = !!attack?.range && (attack.reach === undefined || distance > attack.reach);
+  const ranged = isRanged(attack, distance);
   const reasons: RollModeReason[] = [];
   const ignored: string[] = [];
   let outOfRange: string | null = null;

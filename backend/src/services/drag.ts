@@ -31,7 +31,8 @@ import { memberSent, overlaps, segmentCrosses, type Segment } from './forcedMove
 import { grappleRows, heldBy, reachFt, withinReach, type ReachMap } from './reactions';
 // Cycles (each reaches turnEconomy.ts), used at call time only.
 import { shownTo } from './bindingSources';
-import { deadTokens, sameHeight } from './movement';
+import { deadTokens } from './movement';
+import { sameHeight } from '../utils/moveSpaces';
 import { mapTokens, SIZE_ORDER, sizeOf, type EconomyActor } from './turnEconomy';
 
 type Pt = { x: number; y: number };

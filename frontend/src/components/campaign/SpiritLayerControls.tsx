@@ -1,6 +1,6 @@
 // ============================================
 // SpiritLayerControls
-// The Spirit Layer card beside the map's rail (GM): this screen's view,
+// The DM tools card's Spirit tab (GM): this screen's view,
 // the campaign's veil and atmosphere, the scene's spirit tokens
 // Spirit Layer Implementation
 // ============================================
@@ -108,7 +108,7 @@ interface SpiritLayerControlsProps {
   onSpiritTokensShownChange: (shown: boolean) => void;
 }
 
-/** The Spirit Layer card's body (the rail's ghost cell). */
+/** The Spirit tab's body. */
 export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensShownChange }: SpiritLayerControlsProps) {
   const { campaign, viewedMap, updateCampaignSpiritLayer, gmViewBothPlanes, setGmViewBothPlanes } = useCampaign();
   // Lists spirit tokens by name — no need to re-render on token movement.
@@ -263,9 +263,9 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
 
       <GroupHeading>For everyone in this campaign</GroupHeading>
       <BlockRows>
-        <BlockRow label="Spirit realm" hint="Open, players may cross into it.">
+        <BlockRow label="Spirit layer" hint="Open, players may cross into it.">
           {/* The server opens or closes the veil; the switch waits for its answer. */}
-          <OnOff label="Spirit realm" checked={enabled} disabled={isTogglingLayer} onChange={handleToggleLayer} />
+          <OnOff label="Spirit layer" checked={enabled} disabled={isTogglingLayer} onChange={handleToggleLayer} />
         </BlockRow>
         <CardSelect label="Atmosphere" title={`${style.description}.`} value={selectedStyle} onChange={(v) => handleStyleSelect(v as SpiritStyleId)}>
           {SPIRIT_STYLES.map((st) => <option key={st.id} value={st.id}>{st.label}</option>)}
@@ -282,11 +282,11 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
         />
       </>)}
 
-      <BlockHeader as="div" tone="sub" count={spiritTokens.length || undefined}>Spirits in the realm</BlockHeader>
+      <BlockHeader as="div" tone="sub" count={spiritTokens.length || undefined}>On the spirit layer</BlockHeader>
       {!viewedMap ? (
         <Hint>No scene is loaded.</Hint>
       ) : spiritTokens.length === 0 ? (
-        <Hint>No tokens are in the spirit realm on this scene.</Hint>
+        <Hint>No tokens are on the spirit layer of this scene.</Hint>
       ) : (
         <BlockRows>
           {spiritTokens.map((token) => (
@@ -294,13 +294,13 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
               key={token.id}
               lead={<CombatantPicture entry={tokenPictureEntry(token)} token={token} down={false} slot decorative />}
               title={token.name}
-              line={token.visible ? 'Players in the realm see it.' : 'Only you see it.'}
+              line={token.visible ? 'Players on the layer see it.' : 'Only you see it.'}
               trailing={<OnOff label={token.name} checked={token.visible} disabled={tokenTogglingIds.has(token.id)} onChange={() => void handleTokenVisibilityToggle(token)} />}
             />
           ))}
         </BlockRows>
       )}
-      <Hint>Send a token here from its menu: Send to Spirit Realm.</Hint>
+      <Hint>Send a token here from its menu: More, then Spirit layer.</Hint>
     </>
   );
 }

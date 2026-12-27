@@ -1,7 +1,7 @@
 /**
  * The spirit layer panel shows what the server holds.
  *
- * Opening the veil marked the spirit realm open on the GM's page at once,
+ * Opening the veil marked the spirit layer open on the GM's page at once,
  * before the server had answered, so a refused switch (a dropped connection,
  * the flood ceiling) left the GM's page saying the players could cross while
  * they could not. A refused style change left the new style picked, though
@@ -63,14 +63,14 @@ beforeEach(() => {
 
 it('asks the server to open the veil and leaves the page as it is until the server says so', async () => {
   render(<SpiritLayerControls spiritTokensShown onSpiritTokensShownChange={() => {}} />);
-  expect(switchOf('Spirit realm')).not.toBeChecked();
-  await userEvent.click(switchOf('Spirit realm'));
+  expect(switchOf('Spirit layer')).not.toBeChecked();
+  await userEvent.click(switchOf('Spirit layer'));
 
   expect(emitSpiritLayerToggle).toHaveBeenCalledWith({ visible: true });
   expect(updateCampaignSpiritLayer).not.toHaveBeenCalled();
-  expect(switchOf('Spirit realm')).not.toBeChecked();
+  expect(switchOf('Spirit layer')).not.toBeChecked();
   // It waits for the server's answer before it can be pressed again.
-  expect(switchOf('Spirit realm')).toBeDisabled();
+  expect(switchOf('Spirit layer')).toBeDisabled();
 });
 
 it('puts the style back when the server refuses it', async () => {
@@ -114,7 +114,7 @@ it("toggles a spirit token of the map on screen", async () => {
     layer: TokenLayer.SPIRIT, visible: false, controlledBy: null, rotation: 0, conditions: [], metadata: {},
   } as unknown as Token], 'map-1');
   render(<SpiritLayerControls spiritTokensShown onSpiritTokensShownChange={() => {}} />);
-  expect(screen.getByText('Spirits in the realm').parentElement).toHaveTextContent('Spirits in the realm1');
+  expect(screen.getByText('On the spirit layer').parentElement).toHaveTextContent('On the spirit layer1');
   expect(switchOf('Shade')).not.toBeChecked();
   await userEvent.click(switchOf('Shade'));
   expect(emitSpiritLayerTokenToggle).toHaveBeenCalledWith('map-1', 'shade', true);

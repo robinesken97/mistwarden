@@ -14,9 +14,9 @@ import { createPortal } from 'react-dom';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import TopBarMenu, { MenuChoice, MenuHeading, MenuRow, MenuSeparator } from './TopBarMenu';
-import { MapRail, RailCell, RailHint, RailPopover, RailZoom, useRailHint } from './map/MapRail';
+import { MapRail, RailCell, RailHint, RailPopover, useRailFold, useRailSlide, RailSlide, useRailHint } from './map/MapRail';
 import { TokenActionBar, type BarAction } from './map/TokenActionBar';
-import { railRoom, railTwoColumns, railWidth } from './map/railLayout';
+import { railColumnHeight, railRoom, railTwoColumns, railWidth } from './map/railLayout';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -84,7 +84,7 @@ import {
   viewportFrame,
 } from './map/layers';
 import { createVisionCache, sightTokens, wholeMapSight } from './map/vision';
-import { pickTokenAt, pickMovableTokenAt, blockingTokensAt, visibleTokenHp, isTokenVisibleTo, tokenCoversCell } from './map/tokenHitTest';
+import { pickTokenAt, pickMovableTokenAt, blockingTokensAt, isTokenDowned, visibleTokenHp, isTokenVisibleTo, tokenCoversCell } from './map/tokenHitTest';
 import { mountCandidates, keepCoupledOnMap, shiftFollowers, coupledIds } from './map/mounts';
 import { groupLanding, tokensInBox } from './map/tokenGroup';
 import { rectFromDrag, type SelectionRect } from './map/mapSelection';
@@ -122,6 +122,7 @@ import {
   encodePreviewSelection, decodePreviewSelection, resolvePreviewSelection, followStepTokens, type PreviewSelection,
   type PreviewPlane, type PreviewSheets, previewTokens, tokensShownInPreview,
   previewHp,
+  spiritToolsOffered,
 } from './map/previewSelection';
 import { useExploredMemory } from './map/useExploredMemory';
 import { useFogStateRequest } from './map/useFogStateRequest';
@@ -209,12 +210,13 @@ import GmFogControls, { type FogToolMode } from '@/components/campaign/GmFogCont
 import GmTerrainControls from '@/components/campaign/GmTerrainControls';
 import type { FogShape } from '@/components/campaign/map/tools/useFogTool';
 import { fogMistMode, FOG_MIST_EVENT } from '@/components/campaign/DiceOverlay';
+import { THEME_EVENT } from '@/themes';
 import { heldLightSquares, lightsFollowDrag, LIGHTS_FOLLOW_EVENT } from './map/lightsFollow';
 import { gmFogTint, gmHiddenTokensShown, gmLightingPreview, gmMarkersShown, GM_VIEW_EVENT, setGmFogTint, setGmHiddenTokensShown, setGmLightingPreview, setGmMarkersShown } from './map/gmView';
 import GmWallControls, { type WallToolMode } from '@/components/campaign/GmWallControls';
 import GmLightControls, { type LightToolMode } from '@/components/campaign/GmLightControls';
 import GmToolPanelContainer from '@/components/campaign/GmToolPanelContainer';
-import DrawControls, { type DrawControlsProps, type MemberDrawings } from '@/components/campaign/DrawControls';
+import DrawControls, { TOOLS, type DrawControlsProps, type MemberDrawings } from '@/components/campaign/DrawControls';
 import SpiritLayerControls from '@/components/campaign/SpiritLayerControls';
 import EditMapModal from '@/components/campaign/EditMapModal';
 import PaintControls from '@/components/campaign/PaintControls';
@@ -229,7 +231,7 @@ import TokenDetailsCard from '@/components/campaign/TokenDetailsCard';
 import ActiveEffectsCard from './map/ActiveEffectsCard';
 // p08 move-tele: the measured path's costs, difficult terrain, the Teleport card.
 import { useMovePath, useTurnMovement } from './map/movementBudget';
-import { drawMovePath, planMovePath } from './map/layers/drawMovePath';
+import { drawMovePath, pastBudget, planMovePath } from './map/layers/drawMovePath';
 import { drawBrushSquare, drawDifficult } from './map/layers/drawDifficult';
 import { drawTeleport } from './map/layers/drawTeleport';
 import { useTeleport } from './map/useTeleport';
@@ -306,7 +308,7 @@ const GRID_OR_OFF = [{ value: true, label: 'Grid' }, { value: false, label: 'Off
  */
 const NO_TOKEN_TO_SEE_THROUGH = {
   material: 'You have no token on this map to see through. Ask your DM for one.',
-  spirit: 'You have no token in the spirit realm to see through. Ask your DM for one.',
+  spirit: 'You have no token on the spirit layer to see through. Ask your DM for one.',
 } as const satisfies Record<PreviewPlane, string>;
 
 /** How a note at the foot of the map looks: the ruler's, and the one saying there is no token to see through. */
@@ -571,16 +573,17 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   /** On the compact layout: Tools is on, and the GM's tool stack shows. */
   const [toolsShown, setToolsShown] = useState(false);
   // GM tools' tab while no tool of theirs is armed (an armed tool shows its own).
-  const [gmTab, setGmTab] = useState<'fog' | 'walls' | 'lights' | 'terrain'>('fog');
+  const [gmTab, setGmTab] = useState<'fog' | 'walls' | 'lights' | 'terrain' | 'spirit'>('fog');
   // Edit scene, opened at the grid from the grid popover's Grid settings.
   const [gridSettingsOpen, setGridSettingsOpen] = useState(false);
   const drawButtonRef = useRef<HTMLButtonElement>(null);
   // The wide layout's rail: which cell's popover is open, its GM tools cell,
   // the one-time hint on a touch screen, and where the top bar takes the
   // map's As player ▾ and Mapmaker (stores/tableChromeStore.ts).
-  const [railPopover, setRailPopover] = useState<'grid' | 'spirit' | 'effects' | null>(null);
+  const [railPopover, setRailPopover] = useState<'grid' | 'effects' | null>(null);
   const gmToolsButtonRef = useRef<HTMLButtonElement>(null);
   const railHint = useRailHint(coarsePointer);
+  const railFold = useRailFold();
   const asPlayerSlot = useTableChrome((st) => st.asPlayerSlot);
   const mapmakerSlot = useTableChrome((st) => st.mapmakerSlot);
   // The compact layout's dock at the map's foot, its height, and the height of what stays in it: the rail's columns count without the square under the pointer.
@@ -829,6 +832,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   }, []);
   // The draw tool, null while Draw is put away, and how the next drawing looks.
   const [drawKind, setDrawKind] = useState<DrawToolKind | null>(null);
+  // Draw opened from the laser goes back to this tool.
+  const lastDrawKind = useRef<DrawToolKind>('pen');
+  useEffect(() => {
+    if (drawKind && drawKind !== 'laser') lastDrawKind.current = drawKind;
+  }, [drawKind]);
   // The colour '' until one is picked: new drawings and the laser start in
   // the user's player colour, the one their pings have (utils/playerColor.ts).
   const [drawSettings, setDrawSettings] = useState<DrawSettings>({ ...DEFAULT_DRAW_SETTINGS, color: '' });
@@ -1256,7 +1264,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const drawOffered = (mayDraw || eraseOnly) && !!currentMap?.imageUrl && imageState !== 'error';
   useEffect(() => {
     if (!drawOffered) setDrawKind(null);
-    else if (eraseOnly) setDrawKind((kind) => (kind && kind !== 'eraser' ? 'eraser' : kind));
+    // The laser from the rail just goes off: no card was open for the eraser to take its place in.
+    else if (eraseOnly) setDrawKind((kind) => (kind && kind !== 'eraser' ? (kind === 'laser' ? null : 'eraser') : kind));
   }, [drawOffered, eraseOnly]);
   // The drawings the screen draws, and the eraser may find: in Player
   // Preview, those a player is sent.
@@ -1476,10 +1485,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     grapplesOf(token, tokens, tableEffects, currentMap).filter((g) => !leftBehind.has(g.effectId)).map((g) => g.token);
   // Which tokens drag at half their speed: worked out as the tokens or the effects change, never as one is carried.
   const slowedByDrag = useMemo(() => slowedGrapplers(currentMap, tokens, tableEffects, leftBehind), [currentMap, tokens, tableEffects, leftBehind]);
-  const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain, socket);
+  // Whom a move goes round or through, as far as this page knows.
+  const creaturesOnMap = useMemo(() => ({ sides, isDown: (t: Token) => isTokenDowned(t, characterHpCache) }), [sides, characterHpCache]);
+  const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain, socket, creaturesOnMap);
   // A token being carried, against the same budget (heldOver, below).
   const heldTurn = useTurnMovement(draggedToken?.id);
-  const heldPath = useMovePath(currentMap, tokens, (draggedToken && tokens.find((t) => t.id === draggedToken.id)?.position) ?? null, draggedToken?.id ?? null, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain, socket);
+  const heldPath = useMovePath(currentMap, tokens, (draggedToken && tokens.find((t) => t.id === draggedToken.id)?.position) ?? null, draggedToken?.id ?? null, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain, socket, creaturesOnMap);
   const actingTokenId = useGameStore((s) => (s.combat.active ? s.combat.currentTokenId : null));
 
 
@@ -3252,6 +3263,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     markDirty('terrain', 'tokens', 'overlay');
   }, [markDirty, currentMap, terrainSource, mist]);
 
+  useEffect(() => {
+    const repaint = () => markDirty('terrain', 'tokens', 'overlay');
+    window.addEventListener(THEME_EVENT, repaint);
+    return () => window.removeEventListener(THEME_EVENT, repaint);
+  }, [markDirty]);
+
   // Terrain-only content.
   useEffect(() => {
     markDirty('terrain');
@@ -4762,6 +4779,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     mayPush: token.type !== 'object' && (isGM || (tableRulesOf(campaign?.rules).playersPushFreely && campaign?.status !== 'PAUSED' && campaign?.status !== 'INACTIVE'
       && tokens.some((t) => t.id !== token.id && t.type !== 'object' && isOwnToken(t)))),
     creature: creatureActions.view(token),
+    spiritOffered: spiritToolsOffered(campaign, tokens, currentMap),
     mayRaise: isOwnToken(token) && canMoveToken(token),
     takesAlong: canMoveToken(token) && grapplesOf(token, tokens, tableEffects, currentMap).length > 0 ? takenAlong(token).length > 0 : undefined,
   });
@@ -5258,7 +5276,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         useGameStore.getState().patchToken(token.id, { layer }, currentMap.id);
       } catch (err) {
         showToast(apiErrorMessage(err) || (layer === TokenLayer.SPIRIT
-          ? 'Could not send the token to the spirit realm.'
+          ? 'Could not send the token to the spirit layer.'
           : 'Could not return the token to the material plane.'), 'error');
       } finally {
         setIsMovingTokenLayer(false);
@@ -5644,14 +5662,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const placeFreelyOffered = placeFreelyShown({ isGM, hasMap: !!currentMap, snapTokens: currentMap?.snapTokens, hex: !!currentMap && isHexGrid(gridFrame(currentMap)), paintOn: paint.on });
 
   /**
-   * Open Draw with the pen, putting away what would take its presses (a GM
-   * tool, the ruler, the area template, a held token); or put it away.
+   * Take up a drawing tool, putting away what would take its presses (a GM
+   * tool, the ruler, the area template, a held token).
    */
-  const toggleDraw = () => {
-    if (drawKind) {
-      setDrawKind(null);
-      return;
-    }
+  const takeUpDraw = (kind: DrawToolKind) => {
     setGmTool(null);
     setSelectedLightId(null);
     putRulerAway();
@@ -5661,7 +5675,23 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     setRailPopover(null);
     setPingArmed(false);
     setSelecting(false);
-    setDrawKind(eraseOnly ? 'eraser' : 'pen');
+    setDrawKind(kind);
+  };
+  /** Open Draw with the pen (from the laser: the tool before it), or put it away. */
+  const toggleDraw = () => {
+    if (drawKind && drawKind !== 'laser') {
+      setDrawKind(null);
+      return;
+    }
+    takeUpDraw(eraseOnly ? 'eraser' : drawKind === 'laser' ? lastDrawKind.current : 'pen');
+  };
+  /** The laser pointer at once, without a card; or off. */
+  const toggleLaser = () => {
+    if (drawKind === 'laser') {
+      setDrawKind(null);
+      return;
+    }
+    takeUpDraw('laser');
   };
   /**
    * Turn Paint on, putting away what would take its presses or keys (Draw,
@@ -5791,7 +5821,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const previewOffered = userRole === 'GM' && !paint.on;
   // The drawing tools, while Draw is open: the stack's panel, or on the
   // compact layout the strip at the map's foot.
-  const drawPanel: DrawControlsProps | null = drawKind && {
+  const drawPanel: DrawControlsProps | null = drawKind === null || drawKind === 'laser' ? null : {
     kind: drawKind,
     onKindChange: setDrawKind,
     settings: drawLook,
@@ -5829,17 +5859,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     ? NO_TOKEN_TO_SEE_THROUGH[viewerInSpiritRealm ? 'spirit' : 'material']
     : null;
 
-  // The square under the pointer, shown where the details card goes while
-  // no card shows.
-  const hoverCoordsShown = hoverCoords !== null && !hoverToken && !selectionDetails;
-  const hoverCoordsText = hoverCoords && (
-    <span className="text-xs text-stone-gray font-mono font-semibold">
-      ({hoverCoords.x}, {hoverCoords.y})
-    </span>
-  );
   // While a token is held, how far it has come from its square to where it
-  // would be put down, as the ruler measures (map/tokenHold.ts): beside the
-  // square under the pointer, or above the details card where one shows.
+  // would be put down, as the ruler measures (map/tokenHold.ts): in the map's
+  // bottom-left corner, or above the details card where one shows.
   // Nothing for a token the screen does not draw.
   const heldDistance = draggedToken && currentMap && drawnIds.has(draggedToken.id)
     ? carriedDistance(
@@ -5850,25 +5872,31 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     : null;
   // On its own turn, past the feet it has left (counted as the server will, difficult terrain with it): the server would refuse the drop.
   const heldOver = !!heldDistance && movementCounted && !!heldTurn && heldTurn.budgetFt !== null && draggedToken!.id === actingTokenId && !draggedToken!.mountedOn
-    && heldTurn.movedFt + (heldPath && currentMap && carrierSquare && dragOffset
-      ? planMovePath(heldPath.from, heldDrawnAt({ position: heldPath.from, size: draggedToken!.size }, { square: carrierSquare, offset: dragOffset, free: freeCarry }, currentMap), heldPath.rules, 0, null).costFt
-      : heldDistance.feet) > heldTurn.budgetFt;
-  const heldDistanceText = heldDistance && (
-    <span className={`text-xs font-semibold tabular-nums ${heldOver ? 'text-danger-ink' : 'text-stone-gray'}`}>Carried {gridDistanceLabel(heldDistance)}</span>
+    && (heldPath && currentMap && carrierSquare && dragOffset
+      ? pastBudget(planMovePath(heldPath.from, heldDrawnAt({ position: heldPath.from, size: draggedToken!.size }, { square: carrierSquare, offset: dragOffset, free: freeCarry }, currentMap), heldPath.rules, heldPath.movedFt, heldPath.budgetFt, heldPath.map))
+      : heldTurn.movedFt + heldDistance.feet > heldTurn.budgetFt);
+  const heldDistanceIn = (word: ReactNode) => heldDistance && (
+    <span className={`text-xs font-semibold tabular-nums ${heldOver ? 'text-danger-ink' : 'text-stone-gray'}`}>{word}{gridDistanceLabel(heldDistance).replace(/ (?=ft|sq|hex)/g, '\u00a0')}</span>
   );
+  const heldDistanceText = heldDistance && heldDistanceIn('Carried ');
   // In the compact layout's dock a card of its own; on the wide layout a
   // pill in the token card's line, once the token has moved.
   const heldDistanceCard = heldDistanceText && (compact
     ? <div className="glass-panel px-3 py-1.5">{heldDistanceText}</div>
     : heldDistance.squares > 0 && <span className="rounded-full bg-ink/10 px-2 whitespace-nowrap">{heldDistanceText}</span>);
   const detailsCardShown = hoverCardShown || selectionDetails !== null;
-  const cornerPanelShown = hoverCoordsShown || (heldDistance !== null && !detailsCardShown);
-  const cornerPanelText = (
-    <>
-      {hoverCoordsShown && hoverCoordsText}
-      {!detailsCardShown && heldDistanceText}
-    </>
-  );
+  const cornerPanelShown = heldDistance !== null && !detailsCardShown;
+  // On the wide layout it stands under the tab rail, as wide as that at most, so it never runs under an open panel
+  // (that needs `tabCorner.room`: the chip's own height and 8 above and below, else it keeps the map's uncovered corner).
+  const tabCorner = useTableChrome((st) => st.tabCorner);
+  const cornerChipRef = useRef<HTMLDivElement>(null);
+  const [cornerChipFits, setCornerChipFits] = useState(true);
+  useLayoutEffect(() => {
+    const chip = cornerChipRef.current;
+    if (chip && tabCorner) setCornerChipFits(tabCorner.room >= chip.offsetHeight + 16);
+  }, [tabCorner, heldDistance, detailsCardShown, compact]);
+  const chipInTabCorner = !compact && tabCorner !== null && cornerPanelShown;
+  const cornerPanelText = heldDistanceIn(<span className="sr-only">Carried </span>);
   // ── The wide layout's rail (map/MapRail.tsx), and what it opens ──
   // One column of 44 px cells (40 on a phone layout with a mouse), or two where one does
   // not fit the map's height (map/railLayout.ts); its cells are in rem, so
@@ -5883,13 +5911,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const railCell = compact && !coarsePointer ? 40 : 44;
   const railCellPx = railCell * rootScale;
   const mapToolsShown = !!currentMap && !paint.on;
-  const railToolCount = (mapToolsShown ? 4 + (drawOffered ? 1 : 0) : 0) + (isGM ? 1 : 0);
+  // Drawing off leaves a player the eraser alone, no laser.
+  const laserOffered = drawOffered && !eraseOnly;
+  const railToolCount = mapToolsShown ? 4 + (drawOffered ? 1 : 0) + (laserOffered ? 1 : 0) : 0;
   const railGmCount = isGM && currentMap ? 2 : 0;
-  // A phone's rail: the zoom as a chip (pinch zooms; a tap fits) and Grid,
-  // then the tools; its group lines sit inside the gaps, so it is as tall as
-  // one group of its cells.
-  const railViewCount = compact ? 2 : 5;
-  const railGroups = compact ? [railViewCount + railToolCount + railGmCount] : [railViewCount, railToolCount, railGmCount];
+  // A phone's rail: Grid and Fit map (pinch zooms), then the tools; its group
+  // lines sit inside the gaps, so it is as tall as one group of its cells.
+  // The fold cell is a group of its own.
+  const railViewCount = compact ? 2 : 4;
+  const railGroups = compact ? [1 + railViewCount + railToolCount + railGmCount] : [1, railViewCount, railToolCount, railGmCount];
   // The map shown between what lies over it, and on a phone above the strip and
   // notes at the map's foot, which the rail fits into.
   // An upright phone's notices lie across its foot, the rail's too.
@@ -5898,9 +5928,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const railCover = toolbarFoot !== null && dockStays <= 16 * rootScale ? toolbarFoot : mapCover.bottom;
   const railBottom = railCover + underNotices + (compact ? dockStays : 0);
   const shownMapHeight = canvasSize.height - mapCover.top - railBottom;
-  const railHow = railRoom({ top: mapCover.top, bottom: railCover }, compact, [railToolCount, railViewCount + railGmCount], railCellPx, shownMapHeight, sheetUp || underNotices > 0);
-  const railTwoCol = railTwoColumns(railGroups, railCellPx, shownMapHeight);
-  const railPx = railWidth(railTwoCol ? 2 : 1, railCell) * rootScale;
+  const railHow = railRoom({ top: mapCover.top, bottom: railCover }, compact, railFold.folded ? [2] : [1 + railToolCount, 1 + railViewCount + railGmCount], railCellPx, shownMapHeight, sheetUp || underNotices > 0);
+  const railTwoCol = railTwoColumns(railGroups, railCellPx, shownMapHeight, compact ? 0 : undefined);
+  const railPx = railWidth(railTwoCol && !railFold.folded ? 2 : 1, railCell) * rootScale;
   // The notices' column stands beside the rail (TableNoticeHost).
   const railTaken = railHow === 'none' ? 0 : railPx;
   useLayoutEffect(() => { useTableChrome.setState({ rail: railTaken }); }, [railTaken]);
@@ -5910,8 +5940,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   useEffect(() => { useStatBlockCards.getState().setSlots(statSlots); }, [statSlots]);
   const zoomCenter = { x: openArea.x + openArea.width / 2, y: openArea.y + openArea.height / 2 };
   // GM tools' tabs, the card's body (the GM tools cell; on a phone a strip).
-  const gmToolsBody = (tab: 'fog' | 'walls' | 'lights' | 'terrain') => {
+  const gmToolsBody = (tab: 'fog' | 'walls' | 'lights' | 'terrain' | 'spirit') => {
     if (!currentMap) return null;
+    if (tab === 'spirit') return <SpiritLayerControls spiritTokensShown={gmShowSpiritTokens} onSpiritTokensShownChange={setGmShowSpiritTokens} />;
     if (tab === 'terrain') return (
       <GmTerrainControls painting={difficultTool.painting} onPaintingChange={difficultTool.setPainting} count={difficultTool.count} onClearAll={difficultTool.clearAll} />
     );
@@ -6112,12 +6143,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     draw: drawPanel !== null,
     measure: showRuler,
     aoe: showAoE && choosing !== 'area',
-    spirit: isGM && railPopover === 'spirit',
     effects: isGM && railPopover === 'effects',
     gm: isGM && stackShown && !(compact && paint.on),
   }) : null;
   // Terrain only where it is offered (a square grid): a hex map shows Fog in its place.
-  const gmTabShown = gmTool ? ({ fog: 'fog', wall: 'walls', light: 'lights' } as const)[gmTool.kind] : gmTab === 'terrain' && !difficultTool.offered ? 'fog' : gmTab;
+  // The Spirit tab: where the campaign asks for it, or so nothing is lost while the layer is shown or holds a token.
+  const spiritOffered = spiritToolsOffered(campaign, tokens, currentMap);
+  const gmTabShown = gmTool ? ({ fog: 'fog', wall: 'walls', light: 'lights' } as const)[gmTool.kind]
+    : (gmTab === 'terrain' && !difficultTool.offered) || (gmTab === 'spirit' && !spiritOffered) ? 'fog' : gmTab;
   const measureBody = (
     <>
       <ColourGrid
@@ -6168,12 +6201,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             />
           </RailCard>
         );
-      case 'spirit':
-        return (
-          <RailCard title="Spirit Layer" icon={Ghost} onClose={closeRailPopover} strip={strip}>
-            <SpiritLayerControls spiritTokensShown={gmShowSpiritTokens} onSpiritTokensShownChange={setGmShowSpiritTokens} />
-          </RailCard>
-        );
       case 'effects':
         return (
           <RailCard title="Active effects" icon={Sparkles} onClose={closeRailPopover} strip={strip}>
@@ -6201,6 +6228,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
                   { value: 'lights', label: 'Lights', icon: Lightbulb, count: lightSources.length, tour: 'lights' },
                   // Difficult terrain is counted on square grids only (terrain mock 4).
                   ...(difficultTool.offered ? [{ value: 'terrain' as const, label: 'Terrain', icon: Mountain, count: difficultTool.count }] : []),
+                  ...(spiritOffered ? [{ value: 'spirit' as const, label: 'Spirit', icon: Ghost }] : []),
                 ]}
               />
             )}
@@ -6210,39 +6238,40 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         );
     }
   };
+  // The card or popover on its way out stands until it is gone; the Grid popover is one of them.
+  const slide = useRailSlide<RailCardKey | 'grid'>(railCard ?? (railPopover === 'grid' ? 'grid' : null));
+  const stripLeaving = compact && slide.leaving !== 'grid' ? slide.leaving : null;
+  const stripCard = railCard ?? stripLeaving;
   // Beside the rail on the wide layout and a tablet, inside the cell's box.
-  const besideCell = (key: RailCardKey) => !compact && railCard === key && (
-    <BesideRail align="bottom">{railCardOf(key, false)}</BesideRail>
+  const besideCell = (key: RailCardKey) => !compact && (railCard === key || slide.leaving === key) && (
+    <BesideRail align="bottom">
+      <RailSlide key={key} from="rail" fresh={slide.fresh} leaving={slide.leaving === key}>{railCardOf(key, false)}</RailSlide>
+    </BesideRail>
   );
   const railView = [
+    // Pressed only while its popover is open (whether the grid shows is in the popover), which opens upwards: the cell stands low on the rail.
+    <RailCell key="grid" label="Grid" icon={Grid3x3} tour="grid" onNameHeld={railHint.dismiss}
+      expanded={railPopover === 'grid'} onClick={() => { if (railPopover === 'grid') { closeRailPopover(); return; } putRailCardsAway('grid'); setRailPopover('grid'); }}>
+      {(railPopover === 'grid' || slide.leaving === 'grid') && (
+        <BesideRail align="bottom">
+          <RailSlide from="rail" fresh={slide.fresh} leaving={slide.leaving === 'grid'}>
+            <RailPopover label="Grid" onClose={closeRailPopover} className="static w-[20rem] max-w-full max-h-full overflow-y-auto overscroll-contain py-0 [&_.group-line]:min-w-3!">
+              {gridPopover}
+            </RailPopover>
+          </RailSlide>
+        </BesideRail>
+      )}
+    </RailCell>,
     ...(compact ? [
-      <RailCell key="fit" label="Fit map" text={`${Math.round(mapControls.zoom * 100)}%`} onNameHeld={railHint.dismiss} onClick={mapControlActions.fit} />,
+      <RailCell key="fit" label="Fit map" icon={Maximize2} onNameHeld={railHint.dismiss} onClick={mapControlActions.fit} />,
     ] : [
       <RailCell key="zoom-out" label="Zoom out" icon={ZoomOut} onNameHeld={railHint.dismiss}
         onClick={() => mapControls.zoomOut(zoomCenter)} disabled={mapControls.zoom <= mapControls.minZoom} />,
-      <RailZoom key="zoom" zoom={mapControls.zoom} onSet={(percent) => mapControls.setZoomLevel(percent / 100, zoomCenter)} />,
       <RailCell key="zoom-in" label="Zoom in" icon={ZoomIn} onNameHeld={railHint.dismiss}
         onClick={() => mapControls.zoomIn(zoomCenter)} disabled={mapControls.zoom >= mapControls.maxZoom} />,
       <RailCell key="fit" label="Fit map" icon={Maximize2} onNameHeld={railHint.dismiss} onClick={mapControlActions.fit} />,
     ]),
-    // Pressed only while its popover is open (whether the grid shows is in the popover); the GM's popover is top-aligned with the cell, a player's short one above it.
-    <RailCell key="grid" label="Grid" icon={Grid3x3} tour="grid" onNameHeld={railHint.dismiss}
-      expanded={railPopover === 'grid'} onClick={() => { if (railPopover === 'grid') { closeRailPopover(); return; } putRailCardsAway('grid'); setRailPopover('grid'); }}>
-      {railPopover === 'grid' && (
-        <BesideRail align={isGM ? 'top' : 'bottom'}>
-          <RailPopover label="Grid" onClose={closeRailPopover} className="static w-[18.5rem] max-w-full max-h-full overflow-y-auto overscroll-contain py-0">
-            {gridPopover}
-          </RailPopover>
-        </BesideRail>
-      )}
-    </RailCell>,
   ];
-  const railSpirit = isGM && (
-      <RailCell key="spirit" label="Spirit Layer" icon={Ghost} spirit expanded={railCard === 'spirit'} onNameHeld={railHint.dismiss}
-        onClick={() => { if (railPopover === 'spirit') { closeRailPopover(); return; } putRailCardsAway('spirit'); setRailPopover('spirit'); }}>
-        {besideCell('spirit')}
-      </RailCell>
-  );
   const railTools = [
     ...(mapToolsShown ? [
       <RailCell key="ruler" label="Measure" icon={Ruler} pressed={showRuler} onNameHeld={railHint.dismiss} onClick={mapControlActions.toggleRuler}>
@@ -6254,13 +6283,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       </RailCell>,
       <RailCell key="ping" label="Ping" icon={MapPin} pressed={pingArmed} onNameHeld={railHint.dismiss} onClick={() => { if (!pingArmed) putRailCardsAway('ping'); setPingArmed((armed) => !armed); }} />,
       drawOffered && (
-        <RailCell key="draw" label="Draw" icon={Pencil} pressed={drawKind !== null} buttonRef={drawButtonRef} onNameHeld={railHint.dismiss} onClick={toggleDraw}>
+        <RailCell key="draw" label="Draw" icon={Pencil} pressed={drawKind !== null && drawKind !== 'laser'} buttonRef={drawButtonRef} onNameHeld={railHint.dismiss} onClick={toggleDraw}>
           {besideCell('draw')}
         </RailCell>
       ),
+      laserOffered && (
+        <RailCell key="laser" label={TOOLS.laser.label} icon={TOOLS.laser.icon} pressed={drawKind === 'laser'} onNameHeld={railHint.dismiss} onClick={toggleLaser} />
+      ),
       <RailCell key="select" label="Select tokens" icon={SquareDashedMousePointer} pressed={selecting} onNameHeld={railHint.dismiss} onClick={toggleSelect} />,
     ] : []),
-    railSpirit,
   ];
   const railGm = [
     railGmCount > 0 && (
@@ -6403,6 +6434,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   return (
     <div
       ref={containerRef}
+      // The square under the pointer is shown nowhere; the tests read it here to see where the map stands.
+      data-pointed={hoverCoords ? `(${hoverCoords.x}, ${hoverCoords.y})` : undefined}
       // The map's box, which a card beside the rail stays inside (cardParts.tsx).
       data-rail-area=""
       className="relative w-full h-full bg-parchment"
@@ -6424,6 +6457,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         role="application"
         aria-label="Map"
         data-tour="map"
+        // The zoom in percent, for tests: nothing on screen says it.
+        data-zoom={Math.round(mapControls.zoom * 100)}
         aria-describedby={mapHintId}
         className="absolute inset-0 overflow-clip select-none [-webkit-touch-callout:none] outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
         style={{
@@ -6535,7 +6570,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
               {/* GM-only indicator: red dashed border shows spirit realm is hidden from players */}
               {/* Only shown in dual-plane mode where the ghost overlay is visible */}
               {isGM && !spiritActive && gmViewBothPlanes && (
-                <div className="spirit-layer-hidden-indicator" title="Spirit realm hidden from players" />
+                <div className="spirit-layer-hidden-indicator" title="Spirit layer hidden from players" />
               )}
             </>
           );
@@ -6563,30 +6598,33 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           <div className="z-10 rounded-ui bg-parchment animate-pulse-soft pointer-events-auto">
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-ui bg-spirit-purple/20 border border-spirit-purple/40">
               <Ghost className="w-3.5 h-3.5 text-spirit-ink" />
-              <span className="text-xs font-semibold text-spirit-ink">Spirit Realm</span>
+              <span className="text-xs font-semibold text-spirit-ink">Spirit layer</span>
             </div>
           </div>
         )}
       </div>
 
       {/* The rail on the map's right edge, and the map's own rows in the top
-          bar: As player ▾ and ⋯'s Mapmaker. On a phone in two columns the
-          Spirit Layer goes out with the DM's layers. */}
+          bar: As player ▾ and ⋯'s Mapmaker. */}
       {/* Not while the panel leaves no map to work on; a phone's, whose sheet at rest leaves a strip, not
           while even its two columns (the tools | the view and the DM's layers) find no room. */}
       {railHow !== 'none' && <MapRail scrolls={railHow === 'scroll'}
+          folded={railFold.folded}
+          onFold={railFold.toggle}
+          onNameHeld={railHint.dismiss}
           view={railView}
-          tools={compact && railTwoCol ? railTools.filter((cell) => cell !== railSpirit) : railTools}
-          gm={compact && railTwoCol ? [railSpirit, ...railGm] : railGm}
+          tools={railTools}
+          gm={railGm}
           twoColumns={railTwoCol}
           slim={compact}
+          openHeight={(railTwoCol ? Math.max(railColumnHeight([1 + railToolCount], railCellPx, 0), railColumnHeight([1 + railViewCount + railGmCount], railCellPx, 0)) : railColumnHeight(railGroups, railCellPx, 0)) + 2}
           // A phone's is centred on the shown map, above an open dock; elsewhere it stands at the top right.
           centred={compact}
           top={mapCover.top}
           right={mapCover.right}
           bottom={railBottom}
           // Out of the way of a card or popover beside the rail.
-          hint={railHint.shown && !railCard && !railPopover && !paint.on && !statCardsOpen && !(tableLayout === 'phone' && selectionDetails)
+          hint={railHint.shown && !railFold.folded && !railCard && !railPopover && !paint.on && !statCardsOpen && !(tableLayout === 'phone' && selectionDetails)
             ? <RailHint onDismiss={railHint.dismiss} /> : undefined}
         />}
       {asPlayerSlot && previewOffered && createPortal(viewMenu, asPlayerSlot)}
@@ -6842,24 +6880,35 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         );
       })()}
 
-      {/* Hover Coordinates, unless the selection's details sit there, and
-          how far a held token has come */}
-      {/* The map's bottom-left corner, above an open dock: the square under
-          the pointer and how far a held token has come, or the token card.
+      {/* The map's bottom-left corner, above an open dock: how far a held
+          token has come, or the token card.
           On a phone not while a strip is up, which leaves little map to draw on. */}
       {/* Left of the rail, which would lie over the card's X on a phone. */}
       <div className="pointer-events-none absolute" style={{ ...mapCover, right: mapCover.right + railTaken + BAND_GAP }}>
-        {cornerPanelShown && !compact && (
+        {cornerPanelShown && !compact && !(chipInTabCorner && cornerChipFits) && (
           <div className="absolute bottom-2 left-2 glass-panel px-3 py-1.5 flex items-baseline gap-3">
             {cornerPanelText}
           </div>
         )}
-        {!(compact && (railCard || paint.on)) && tokenDetails(false)}
+        {!(compact && (stripCard || paint.on)) && tokenDetails(false)}
       </div>
+
+      {chipInTabCorner && (
+        // Laid out even where it does not fit, so that its height stays measured.
+        <div
+          ref={cornerChipRef}
+          data-corner-chip=""
+          aria-hidden={cornerChipFits ? undefined : true}
+          className={cn('pointer-events-none absolute bottom-2 glass-panel flex flex-col items-center gap-2 px-1 py-2 text-center [&>span]:block [&>span]:[text-box:trim-both_cap_alphabetic]', !cornerChipFits && 'invisible')}
+          style={{ left: tabCorner.left, width: tabCorner.width }}
+        >
+          {cornerPanelText}
+        </div>
+      )}
 
       {/* The compact layout's dock at the foot of the map, from the top: why
           a lit map is dark for a player with no token, the ruler's hint, a
-          row of the square under the pointer at the left and the DM's
+          row of how far a held token has come at the left and the DM's
           Player Preview controls at the right, and the token's details.
           Laid out as a column from the foot, so each stands clear of the
           one below it whatever its height. It is the map's size, a size container, so the
@@ -6869,7 +6918,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <div data-map-dock="" className="absolute z-30 flex flex-col justify-end pointer-events-none [container-type:size]" style={mapCover}>
           {/* What the dock holds, measured: the GM's stack stops above it. */}
           <div ref={dockContentRef} className="flex min-h-0 flex-col">
-            {/* The square under the pointer, over the token card's corner. */}
+            {/* How far a held token has come, over the token card's corner. */}
             {cornerPanelShown && (
               <div className={`${DOCK_ROW} flex shrink-0 ${noTokenNote || rulerNeedsToken ? 'pb-2' : ''}`}>
                 <div className="min-w-0 glass-panel px-3 py-1.5 flex items-baseline gap-3">
@@ -6882,8 +6931,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
                 {noTokenNote && <div className={`self-center ${MAP_NOTE}`}>{noTokenNote}</div>}
                 {rulerNeedsToken && <div className={`self-center ${MAP_NOTE}`}>{RULER_NEEDS_TOKEN}</div>}
               </div>
-              {railCard && railCardOf(railCard, true)}
-              {!railCard && !paint.on && summonBar('border-t border-hairline')}
+              {stripCard && (
+                <RailSlide key={stripCard} from="below" fresh={slide.fresh} leaving={!railCard}>{railCardOf(stripCard, true)}</RailSlide>
+              )}
+              {!stripCard && !paint.on && summonBar('border-t border-hairline')}
               {paint.on && currentMap && (
                 <PaintControls
                   strip

@@ -42,7 +42,7 @@ import { featureSourceOf, itemKindOf } from '../../termElement';
 import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey, sheetTotalLevel } from './formula';
 import { imbuedEffects } from './imbue';
-import { DICE_SIDES, SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Knack, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
+import { DAMAGE_TYPES, DICE_SIDES, SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Knack, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
 import { damageAfterDefenses, defensesAgainst, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, petrifiedDefenses, readDamageType, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { isNet } from '../worldRules';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, optionNameParts, readBlocksMode, readFeatureOrigin, srdMappingByName, type FeatureNote } from './srdFeatures';
@@ -610,6 +610,8 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   vsStunned: 'against being stunned',
   vsPlants: 'against plants made or moved by magic',
   fromAuraSide: 'from the side of the aura\'s holder',
+  notByAuraHolder: 'by another than the aura\'s holder',
+  byMelee: 'with a melee attack',
   byOtherworldly: 'by an aberration, a celestial, an elemental, a fey, a fiend or an undead',
   vsFiendUndeadSpell: 'against the spells of fiends and undead',
   vsSpellWithin5ft: 'against the spells of a caster within 5 feet',
@@ -618,6 +620,8 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   vsMarked: 'against the creature you named',
   vsGrappled: 'against a creature you grapple',
   vsTrap: 'against traps',
+  vsAuraHolder: 'against the spells and features of the aura\'s holder',
+  ...(Object.fromEntries(DAMAGE_TYPES.map((t) => [`vsDamage:${t}`, `against ${t} damage`])) as Record<`vsDamage:${DamageType}`, string>),
   vsNotActed: 'against a creature that has not taken a turn yet',
   aloneWithTarget: 'when only the target is within 5 feet',
   notVsMarker: 'against another creature than the one this came from',

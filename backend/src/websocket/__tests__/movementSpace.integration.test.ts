@@ -244,11 +244,71 @@ describe('another creature\'s space', () => {
     await stage([brann(1, 1), tok('wolf', 4, 1)]);
     expect(await drop(player, 'brann', { x: 7, y: 1 })).toBeNull();
     expect(moved('brann')).toBe(30);
-    // Beside it, a painted square on the line still counts, as without the wolf.
+    // A painted square on the line is walked round too.
     await stage([brann(1, 1), tok('wolf', 3, 1)]);
     await prisma.map.update({ where: { id: mapId }, data: { difficultCells: toJson([{ x: 4, y: 1 }]) } });
     expect(await drop(player, 'brann', { x: 5, y: 1 })).toBeNull();
+    expect(moved('brann')).toBe(20);
+  });
+
+  /** Creatures of one square each from the map's edge up, across the straight line. */
+  const line = (extra: Record<string, unknown> = {}, rows = 20) => Array.from({ length: rows }, (_, y) => tok(`foe${y}`, 3, y, extra));
+
+  it("a foe's cannot be passed: round it at its cost, refused where no way is left, passed by a friend, a nimble one and one two sizes off", async () => {
+    await stage([brann(1, 1), ...line({}, 4)]);
+    expect(await drop(player, 'brann', { x: 5, y: 1 })).toBeNull();
+    expect(moved('brann')).toBe(30);
+    await stage([brann(1, 1), ...line()]);
+    const none = 'No way leads there with the 30 ft left this turn: creatures stand in the way';
+    expect([await drop(player, 'brann', { x: 5, y: 1 }), moved('brann'), await at('brann')]).toEqual([none, 0, { x: 1, y: 1 }]);
+    expect(await drop(gm, 'brann', { x: 5, y: 1 })).toBe(`card: ${none}`);
+    for (const extra of [{ disposition: 'friendly' }, { disposition: 'neutral' }, { statBlock: { creatureType: 'Tiny beast' } }]) {
+      await stage([brann(1, 1), ...line(extra)]);
+      expect(await drop(player, 'brann', { x: 5, y: 1 })).toBeNull();
+      expect(moved('brann')).toBe(25);
+    }
+    await sheet({ race: 'Lightfoot Halfling', featuresAndTraits: [{ name: 'Halfling Nimbleness', source: 'species' }] });
+    await stage([brann(1, 1), ...line()]);
+    expect(await drop(player, 'brann', { x: 5, y: 1 })).toBeNull();
     expect(moved('brann')).toBe(25);
+  });
+
+  it("a creature whose side a player is not told of stands in the way as anyone's: no refusal says what it is", async () => {
+    await stage([brann(1, 1), ...line({ obscured: true, disposition: 'hostile' })]);
+    expect(await drop(player, 'brann', { x: 5, y: 1 })).toBeNull();
+    expect(moved('brann')).toBe(25);
+  });
+
+  it('a hidden one among those in the way blocks nobody: the move goes through where it stands, and no refusal names one', async () => {
+    await stage([brann(1, 1), ...line().map((t) => (t.id === 'foe1' ? { ...t, visible: false } : t))]);
+    const crossed = await hearing<Hook>('effect.hook', async () => { expect(await drop(player, 'brann', { x: 5, y: 1 })).toBeNull(); });
+    expect([moved('brann'), crossed.gm.map((h) => h.text), crossed.player]).toEqual([20, [expect.stringMatching(/crosses the space of foe1, which/)], []]);
+  });
+
+  it('beside a foe between two squares there is room, from one too, and the way ends where the token does', async () => {
+    await stage([brann(1, 3, { size: { width: 0.5, height: 0.5 } }), tok('foe', 4, 3, { statBlock: { creatureType: 'Small humanoid' } })]);
+    expect(await drop(player, 'brann', { x: 3.5, y: 3 })).toBeNull();
+    expect([await at('brann'), moved('brann')]).toEqual([{ x: 3.5, y: 3 }, 15]);
+    await prisma.map.update({ where: { id: mapId }, data: { snapTokens: false } });
+    await stage([brann(8, 3), tok('foe', 4.3, 3)]);
+    expect(await drop(player, 'brann', { x: 5.3, y: 3 })).toBeNull();
+    expect([await at('brann'), moved('brann')]).toEqual([{ x: 5.3, y: 3 }, 15]);
+    expect(await drop(player, 'brann', { x: 7, y: 3 })).toBeNull();
+    expect(moved('brann')).toBe(25);
+    expect(await drop(player, 'brann', { x: 5.2, y: 3 })).toMatch(/Another creature stands there/);
+    // The wolf's end, not the square nearest to it, is what the reach is measured to.
+    await stage([tok('wolf', 6, 5, { statBlock: { speed: '30 ft.' } }), brann(5, 5)]);
+    const offers = async (x: number) => (await hearing<ReactionOffer>('reaction.offer', () => drop(gm, 'wolf', { x, y: 5 }))).gm.map((o) => o.text);
+    const got = [await offers(6.6), await offers(8)];
+    await prisma.map.update({ where: { id: mapId }, data: { snapTokens: true } });
+    expect(got).toEqual([[], ['wolf leaves your reach.']]);
+  });
+
+  it('too far is said to be too far, whoever stands on the line', async () => {
+    await stage([brann(1, 1), tok('foe', 3, 1)]);
+    expect(await drop(player, 'brann', { x: 13, y: 1 })).toBe('That is 60 ft, 30 ft left this turn');
+    await stage([brann(1, 1), ...line()]);
+    expect(await drop(player, 'brann', { x: 13, y: 1 })).toBe('That is 60 ft, 30 ft left this turn');
   });
 
   it('under the manual fog is unseen: no refusal, no cost, the DM is told', async () => {
@@ -301,7 +361,7 @@ describe('another creature\'s space', () => {
     await stage([brann(1, 1), tok('lurker', 3, 1, { visible: false })]);
     const crossed = await hearing<Hook>('effect.hook', async () => { expect(await drop(player, 'brann', { x: 5, y: 1 })).toBeNull(); });
     expect(moved('brann')).toBe(20);
-    expect(crossed.gm).toEqual([{ effect: 'Movement', tokenId: 'brann', text: expect.stringMatching(/crosses the space of lurker.*no extra feet/) }]);
+    expect(crossed.gm).toEqual([{ effect: 'Movement', tokenId: 'brann', text: expect.stringMatching(/crosses the space of lurker.*did not count/) }]);
     await stage([brann(1, 1), tok('lurker', 3, 1, { visible: false })]);
     const ended = await hearing<Hook>('effect.hook', async () => { expect(await drop(player, 'brann', { x: 3, y: 1 })).toBeNull(); });
     expect(ended.gm).toEqual([{ effect: 'Movement', tokenId: 'brann', text: expect.stringMatching(/ends in the space of lurker/) }]);
@@ -433,6 +493,24 @@ describe('opportunity attacks', () => {
     await stage([wolf(6), brann(5, 5)]);
     expect(await cards(() => drop(gm, 'wolf', { x: 7, y: 5 }))).toEqual([]);
     expect(await cards(() => drop(gm, 'wolf', { x: 8, y: 5 }))).toEqual(['brann']);
+  });
+
+  it('follows the way: one card past a foe, one there and back through a reach, none on Disengage or placed anyway', async () => {
+    // From one side of Brann's reach to the other in one go: only the way enters it.
+    await stage([tok('wolf', 2, 6, { statBlock: { speed: '60 ft.' } }), brann(5, 5)]);
+    const got = await hearing<ReactionOffer>('reaction.offer', () => drop(gm, 'wolf', { x: 8, y: 6 }));
+    expect(got.gm.map((o) => [o.reactorTokenId, o.text])).toEqual([['brann', 'wolf leaves your reach.']]);
+    // Round a line of foes inside a third one's reach and out again.
+    const detour = () => stage([tok('wolf', 2, 1, { statBlock: { speed: '60 ft.' } }), ...[0, 1, 2, 3].map((y) => tok(`ally${y}`, 3, y, { disposition: 'friendly', conditions: ['Unconscious'] })), brann(3, 5)]);
+    clearOffers();
+    await detour();
+    expect(await cards(() => drop(gm, 'wolf', { x: 4, y: 1 }))).toEqual(['brann']);
+    for (const placed of [false, true]) {
+      clearOffers();
+      await detour();
+      if (!placed) expect((await call(gm, 'economy.use', { tokenId: 'wolf', action: 'disengage' })).ok).toBe(true);
+      expect(await cards(() => drop(gm, 'wolf', { x: 4, y: 1 }, placed ? { placeAnyway: true } : {}))).toEqual([]);
+    }
   });
 
   it('without a reach weapon in hand it is 5 feet', async () => {

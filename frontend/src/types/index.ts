@@ -638,6 +638,8 @@ export interface Campaign {
   vibeSettings: VibeSettings;
   currentVibe: string | null;
   spiritLayerEnabled: boolean;
+  /** The DM tools have the Spirit tab (Campaign Settings). */
+  spiritLayerTool?: boolean;
   spiritLayerStyle: string;
   chatCooldownEnabled: boolean;
   chatCooldownSeconds: number;
@@ -1562,6 +1564,7 @@ export interface UpdateCampaignRequest {
   status?: CampaignStatus;
   vibeSettings?: VibeSettings;
   spiritLayerEnabled?: boolean;
+  spiritLayerTool?: boolean;
   spiritLayerStyle?: string;
   chatCooldownEnabled?: boolean;
   chatCooldownSeconds?: number;
@@ -2068,6 +2071,7 @@ export interface CampaignSettingsUpdatedBroadcast {
   rules: unknown;
   optionalRules: unknown;
   playersSeeTargetNumbers: boolean;
+  spiritLayerTool: boolean;
 }
 
 // Atmosphere Events

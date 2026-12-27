@@ -67,7 +67,7 @@ import { gmRoller, rollForMember } from './dice';
 import { NAMED, applyEffect, campaignEffectsMode, endRows, resendEffects, sentToItsPlayers } from './effects';
 import { endOffer, offerOpen, offerReaction, reactionTimeoutMs, type EventCardClose, type OfferWords, type ReactionOffer } from './reactions';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
-import { playerController, rollRowSave, saveTags } from './effectClock';
+import { auraHolderTag, playerController, rollRowSave, saveTags } from './effectClock';
 import { say } from './featureTurn';
 import { claimNextHits } from './markedFoes';
 import { flaskPlans } from './thrownFlasks';
@@ -193,18 +193,23 @@ export async function isDead(campaignId: string, token: Token, /** The caller's 
   return !!now && !now.form && now.hp.max > 0 && now.hp.current <= 0 && (await zeroRuleOf(campaignId, token, db)) === 'monster';
 }
 
-/** The save a follow-up asks, sent as a zone's is (areaZones.ts): to who is sent the creature, a plain creature's to the DMs and its controller. */
+/** Who reads a save of this creature that an event asks beside its own, as a zone's (areaZones.ts): who is sent the creature, a plain creature's the DMs and its controller. */
+export async function saveReaders(campaignId: string, event: CombatEvent, token: Token) {
+  const sight = event.secret ? null : await playersSeeing(campaignId, token.id);
+  if (!sight || sight.every) return { namedTo: sightNamed(sight) };
+  return {
+    keptTo: token.visible === false ? null : await playerController(campaignId, token.controlledBy ?? null),
+    ...(token.visible !== false && { audience: sightAudience(sight) }),
+  };
+}
+
+/** The save a follow-up asks (saveReaders). */
 async function rollSaveOf(io: Server, campaignId: string, event: CombatEvent, token: Token, plan: PlannedFollowUp) {
   const { ability, dc } = plan.save!;
   const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id, hidden: event.secret };
-  const sight = event.secret ? null : await playersSeeing(campaignId, token.id);
-  const kept = !!sight && !sight.every;
   return rollRowSave(io, campaignId, row, ability, 'Save', dc, undefined, {
-    tags: saveTags({ damage: plan.damage.map((d) => d.type), effect: plan.effect ?? undefined }),
-    ...(!kept ? { namedTo: sightNamed(sight) } : {
-      keptTo: token.visible === false ? null : await playerController(campaignId, token.controlledBy ?? null),
-      ...(token.visible !== false && { audience: sightAudience(sight) }),
-    }),
+    tags: { ...saveTags({ damage: plan.damage.map((d) => d.type), effect: plan.effect ?? undefined }), ...(event.actor && (await auraHolderTag(campaignId, row, [event.actor.tokenId]))) },
+    ...(await saveReaders(campaignId, event, token)),
   });
 }
 

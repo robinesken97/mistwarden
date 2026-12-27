@@ -6,43 +6,48 @@
 // on a touch screen while a finger presses and holds it, which then does
 // nothing else. The first visit on a touch screen shows "Press and hold for
 // names" beside the rail until it is closed or a name has been held up.
+//
+// The top cell folds the rail away; folded, only it and the cells of what is
+// on or open stand. The choice is kept on this device.
 // ============================================
 
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
-import { X, type LucideIcon } from 'lucide-react';
+import { isValidElement, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefObject, type CSSProperties } from 'react';
+import { ChevronUp, X, type LucideIcon } from 'lucide-react';
 import { TABLE_CARD } from '@/constants/layout';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { cn } from '@/utils/cn';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { useDismiss } from '../TopBarMenu';
+import { still, UNFOLD_MS } from '../../ui/Unfold';
 
 /** How long a finger holds a cell before its name shows. */
 const HOLD_MS = 500;
 /** How long a held name stays after the finger lifts. */
 const NAME_STAYS_MS = 1500;
 export const RAIL_HINT_KEY = 'mistwarden.railHintSeen';
+export const RAIL_FOLDED_KEY = 'mistwarden.railFolded';
 
 export interface RailCellProps {
   label: string;
-  /** Its icon, or `text` in a chip instead (a phone's zoom, whose tap fits the map). */
-  icon?: LucideIcon;
-  text?: string;
+  icon: LucideIcon;
   onClick: () => void;
   /** A toggle's state: aria-pressed, and drawn pressed. */
   pressed?: boolean;
   /** A cell that opens a popover or card: aria-expanded, and drawn pressed while open. */
   expanded?: boolean;
+  /** Says aria-expanded without being drawn pressed (the fold cell). */
+  quiet?: boolean;
   disabled?: boolean;
   tour?: string;
-  spirit?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
+  iconClassName?: string;
   /** Told when a finger has held the cell up to its name. */
   onNameHeld?: () => void;
   /** What opens beside the cell (RailPopover). */
   children?: ReactNode;
 }
 
-export function RailCell({ label, icon: Icon, text, onClick, pressed, expanded, disabled, tour, spirit, buttonRef, onNameHeld, children }: RailCellProps) {
+export function RailCell({ label, icon: Icon, onClick, pressed, expanded, quiet, disabled, tour, buttonRef, iconClassName, onNameHeld, children }: RailCellProps) {
   const [named, setNamed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
@@ -59,7 +64,8 @@ export function RailCell({ label, icon: Icon, text, onClick, pressed, expanded, 
     clear();
     timer.current = setTimeout(() => setNamed(false), ms);
   };
-  const on = pressed === true || expanded === true;
+  const opened = expanded === true && !quiet;
+  const on = pressed === true || opened;
 
   return (
     <div className="relative" data-rail-cell="">
@@ -95,16 +101,13 @@ export function RailCell({ label, icon: Icon, text, onClick, pressed, expanded, 
           'flex size-10 pointer-coarse:size-11 items-center justify-center rounded-[10px] transition-colors select-none [-webkit-touch-callout:none]',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-40 disabled:cursor-not-allowed',
           on ? 'bg-brand/20 text-brand-ink shadow-[inset_0_0_0_1px_var(--color-brand)]' : 'hover:bg-ink/5',
-          spirit ? 'text-spirit-ink' : !on && 'text-ink',
+          !on && 'text-ink',
         )}
       >
-        {Icon && <Icon className="w-4 h-4" aria-hidden="true" />}
-        {text && (
-          <span aria-hidden="true" className="rounded-full border border-ink/20 px-1.5 text-[0.8125rem] leading-5 text-ink-secondary tabular-nums">{text}</span>
-        )}
+        <Icon className={cn('w-4 h-4', iconClassName)} aria-hidden="true" />
       </button>
       {/* Not over what the cell opened beside it. */}
-      {named && !expanded && !children && (
+      {named && !opened && !children && (
         <span
           role="tooltip"
           className="pointer-events-none absolute right-[calc(100%+8px)] top-1/2 -translate-y-1/2 z-70 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium bg-ink text-canvas shadow-lg"
@@ -118,45 +121,7 @@ export function RailCell({ label, icon: Icon, text, onClick, pressed, expanded, 
 }
 
 /** The floating card's cells: 44 px for a mouse too, 20 px icons in secondary ink (app-rahmen). */
-const FLOATING_CELLS = '[&_[data-rail-cell]>button]:size-11 [&_[data-rail-cell]>button]:rounded-xl [&_[data-rail-cell]>button.text-ink]:text-ink-secondary [&_[data-rail-cell]>button>svg]:size-5 [&_[data-rail-zoom]]:size-11 [&_[data-rail-zoom]]:rounded-xl';
-
-const READOUT = 'flex size-10 pointer-coarse:size-11 items-center justify-center rounded-[10px] text-[0.8125rem] leading-4 text-ink-secondary tabular-nums';
-
-/** The zoom in percent; a click lets any zoom be typed (Enter sets it, Escape leaves it). */
-export function RailZoom({ zoom, onSet }: { zoom: number; onSet: (percent: number) => void }) {
-  const [editing, setEditing] = useState(false);
-  const cancelled = useRef(false);
-  const percent = Math.round(zoom * 100);
-  if (editing) {
-    return (
-      <input
-        autoFocus
-        aria-label="Zoom in percent"
-        data-rail-zoom=""
-        inputMode="numeric"
-        defaultValue={percent}
-        onFocus={(e) => e.currentTarget.select()}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.blur();
-          else if (e.key === 'Escape') { cancelled.current = true; e.currentTarget.blur(); }
-        }}
-        onBlur={(e) => {
-          const typed = parseFloat(e.currentTarget.value);
-          if (!cancelled.current && Number.isFinite(typed) && typed > 0) onSet(typed);
-          cancelled.current = false;
-          setEditing(false);
-        }}
-        className={`${READOUT} border border-brand bg-paper px-0 text-center text-ink outline-hidden pointer-coarse:text-base`}
-      />
-    );
-  }
-  return (
-    <button type="button" data-rail-zoom="" aria-label={`Zoom ${percent}%, click to type a zoom`} onClick={() => setEditing(true)}
-      className={`${READOUT} hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand`}>
-      {percent}%
-    </button>
-  );
-}
+const FLOATING_CELLS = '[&_[data-rail-cell]>button]:size-11 [&_[data-rail-cell]>button]:rounded-xl [&_[data-rail-cell]>button.text-ink]:text-ink-secondary [&_[data-rail-cell]>button>svg]:size-5';
 
 /** A card left of its cell, top-aligned with it; Escape or a press outside closes it. */
 export function RailPopover({ label, onClose, children, className }: { label: string; onClose: () => void; children: ReactNode; className?: string }) {
@@ -189,6 +154,47 @@ export function RailPopover({ label, onClose, children, className }: { label: st
   );
 }
 
+/**
+ * Which of the rail's cards is on its way out, and whether the one that stands
+ * came out of nothing: going from one card to another does not slide twice.
+ */
+export function useRailSlide<K extends string>(open: K | null): { leaving: K | null; fresh: boolean } {
+  const [state, setState] = useState<{ open: K | null; leaving: K | null; fresh: boolean }>({ open, leaving: null, fresh: false });
+  if (state.open !== open) {
+    setState({ open, leaving: canMove() && open === null ? state.open : null, fresh: state.open === null });
+  }
+  useEffect(() => {
+    if (!state.leaving) return;
+    const done = setTimeout(() => setState((s) => ({ ...s, leaving: null })), UNFOLD_MS);
+    return () => clearTimeout(done);
+  }, [state.leaving]);
+  return { leaving: open === null ? state.leaving : null, fresh: state.fresh };
+}
+
+/**
+ * A card that comes and goes with a short slide from the rail (a phone's strip
+ * from below) and a fade. While it leaves it shows what it showed, out of reach.
+ */
+export function RailSlide({ leaving, fresh, from, children }: { leaving: boolean; fresh: boolean; from: 'rail' | 'below'; children: ReactNode }) {
+  const last = useRef(children);
+  if (!leaving) last.current = children;
+  return (
+    <div
+      data-rail-slide={leaving ? 'out' : 'in'}
+      inert={leaving}
+      className={cn(
+        'flex min-h-0 flex-col transition-[translate,opacity] duration-180 ease-out',
+        fresh && 'starting:opacity-0',
+        fresh && (from === 'rail' ? 'starting:translate-x-2' : 'starting:translate-y-2'),
+        // No translate at rest, which would hold a menu's fixed place inside the card.
+        leaving && cn('pointer-events-none opacity-0', from === 'rail' ? 'translate-x-2' : 'translate-y-2'),
+      )}
+    >
+      {leaving ? last.current : children}
+    </div>
+  );
+}
+
 /** The one-time hint on a touch screen, left of the rail's top. */
 export function useRailHint(coarse: boolean) {
   const [seen, setSeen] = useState(() => optionalStorage.getItem(RAIL_HINT_KEY) === '1');
@@ -210,16 +216,113 @@ export function RailHint({ onDismiss }: { onDismiss: () => void }) {
   );
 }
 
+/** Whether the rail is folded away, kept on this device; open at first. */
+export function useRailFold() {
+  const [folded, setFolded] = useState(() => optionalStorage.getItem(RAIL_FOLDED_KEY) === '1');
+  const toggle = () => {
+    setFolded(!folded);
+    optionalStorage.setItem(RAIL_FOLDED_KEY, folded ? '0' : '1');
+  };
+  return { folded, toggle };
+}
+
+/** A cell that stays on a folded rail: its tool is on, or its card or popover stands beside it. */
+function staysOut(cell: ReactNode): boolean {
+  if (!isValidElement<RailCellProps>(cell)) return false;
+  const { pressed, expanded, children } = cell.props;
+  return !!(pressed || expanded || children);
+}
+
+/** As Unfold: at once where nothing can move. */
+const canMove = () => typeof HTMLElement.prototype.animate === 'function' && !still();
+
+/**
+ * The fold as a curtain: every cell stands still at full size while the card's
+ * lower edge moves and what goes fades. A cell that stays fades the others out
+ * first and then glides to its place under the fold cell; from two columns it
+ * goes up first and then across, so no cell ever lies over another. Unfolding
+ * is the same run backwards, so a press half way turns round where it stands.
+ * True while it runs: the open rail stands for that long.
+ */
+function useCurtain(nav: RefObject<HTMLElement | null>, folded: boolean) {
+  const [state, setState] = useState({ folded, moving: false });
+  if (state.folded !== folded) setState({ folded, moving: canMove() });
+  const runs = useRef<Animation[]>([]);
+  useLayoutEffect(() => {
+    const card = nav.current;
+    if (!state.moving || !card) return;
+    if (runs.current.length > 0) { runs.current.forEach((run) => run.reverse()); return; }
+    const inner = card.querySelector<HTMLElement>('[data-rail-inner]')!;
+    // What moves or goes: the fold cell, the cells and the lines.
+    const items = [...inner.querySelectorAll<HTMLElement>('[data-rail-item]')];
+    const stays = items.filter((el) => el.dataset.railItem === 'cell' && !el.hasAttribute('data-out'));
+    card.removeAttribute('data-shut');
+    const open = card.getBoundingClientRect();
+    const from = items.map((el) => el.getBoundingClientRect());
+    card.setAttribute('data-shut', '');
+    const shut = card.getBoundingClientRect();
+    const to = items.map((el) => el.getBoundingClientRect());
+    card.removeAttribute('data-shut');
+    const dw = open.width - shut.width;
+    const rise = open.height - shut.height;
+    const first = stays.length > 0 ? 0.35 : 0;
+    const across = dw ? first + (1 - first) * 0.6 : 1;
+    const run = (el: HTMLElement, frames: Keyframe[]) => el.animate(
+      // A step of no length (no cell to wait for, one column) is left out.
+      frames.filter((f, i) => i === 0 || f.offset! > frames[i - 1].offset!),
+      { duration: UNFOLD_MS, easing: 'ease-out', fill: 'both' },
+    );
+    const size = (w: number, h: number, offset: number) => ({ width: `${w}px`, height: `${h}px`, offset });
+    // A card open beside a cell is not to be cut off with the column.
+    const left = inner.querySelector('[data-rail-slide]') ? '-999px' : '0px';
+    const clip = (right: number, bottom: number, offset: number) => ({ clipPath: `inset(-999px ${right}px ${bottom}px ${left})`, offset });
+    runs.current = [
+      run(card, [size(open.width, open.height, 0), size(open.width, open.height, first), size(open.width, shut.height, across), size(shut.width, shut.height, 1)]),
+      run(inner, [clip(0, 0, 0), clip(0, 0, first), clip(0, rise, across), clip(dw, rise, 1)]),
+      ...items.map((el, i) => {
+        if (el.hasAttribute('data-out')) {
+          const gone = first || 1;
+          // It stands where it stood while the card's left edge comes in.
+          return run(el, [
+            { opacity: 1, translate: '0px 0px', offset: 0 }, { opacity: 0, translate: '0px 0px', offset: gone },
+            { opacity: 0, translate: '0px 0px', offset: Math.max(across, gone) }, { opacity: 0, translate: `${-dw}px 0px`, offset: 1 },
+          ]);
+        }
+        const x = to[i].left - from[i].left - dw;
+        const y = to[i].top - from[i].top;
+        return run(el, [{ translate: '0px 0px', offset: 0 }, { translate: '0px 0px', offset: first }, { translate: `0px ${y}px`, offset: across }, { translate: `${x}px ${y}px`, offset: 1 }]);
+      }),
+    ];
+    // Opening is the fold backwards.
+    if (!state.folded) runs.current.forEach((r) => r.reverse());
+    runs.current[0].onfinish = () => setState((s) => ({ ...s, moving: false }));
+  }, [state, nav]);
+  // Ahead of the paint, so what the run held and what now stands there never show together.
+  useLayoutEffect(() => {
+    if (state.moving) return;
+    runs.current.forEach((run) => run.cancel());
+    runs.current = [];
+    // A card beside a cell is placed again (useBesideRail).
+    nav.current?.dispatchEvent(new Event('railsettled'));
+  }, [state.moving, state.folded, nav]);
+  return state.moving;
+}
+
 export interface MapRailProps {
+  folded: boolean;
+  onFold: () => void;
+  onNameHeld?: () => void;
   view: ReactNode[];
   tools: ReactNode[];
   gm: ReactNode[];
   twoColumns: boolean;
   hint?: ReactNode;
-  /** A phone's rail: the lines between groups sit inside the gaps, adding no height. Elsewhere a card of the table's floating family. */
+  /** A phone's rail: its cells touch and the lines between groups add no height. Elsewhere a card of the table's floating family. */
   slim?: boolean;
   /** Centred on the map's right edge (tablet, phone) rather than at its top. */
   centred?: boolean;
+  /** A centred rail's height while open: it keeps that top edge folded, so the fold cell stays under the finger. */
+  openHeight?: number;
   /** A centred rail taller than its room scrolls in it. */
   scrolls?: boolean;
   /** How much of the map is covered at its top and its right edge; the rail stands clear of it. */
@@ -230,53 +333,87 @@ export interface MapRailProps {
 }
 
 /**
- * The rail: the view's cells, the tools' and the GM's layers, in one column
- * with a line between groups, or in two (`twoColumns`). The floating card's
- * two read as its one column does: down the left one, then down the right. A
- * phone's have the tools inside, the view and the GM's layers outside.
+ * The rail: the fold cell, a line, then the tools' cells, the GM's layers and
+ * the view's, top to bottom in one column with a line between groups, or in two
+ * (`twoColumns`): the tools inside, the GM's layers and the view outside, the
+ * fold cell alone over both. Folded it is one short column.
  */
-export function MapRail({ view, tools, gm, twoColumns, hint, slim = false, centred = false, scrolls = false, top = 0, right = 0, bottom = 0 }: MapRailProps) {
-  const groups = [view, tools, gm].map((g) => g.filter(Boolean));
-  const line = (key: string) => <div key={key} className={cn('mx-1.5 h-px shrink-0', slim ? '-my-[2.5px] bg-hairline' : 'bg-ink/20')} aria-hidden="true" />;
-  const column = (parts: ReactNode[][], key: string) => (
-    <div key={key} className="flex flex-col gap-1">
-      {parts.filter((p) => p.length > 0).flatMap((p, i) => (i > 0 ? [line(`${key}-${i}`), ...p] : p))}
+export function MapRail({ folded, onFold, onNameHeld, view, tools, gm, twoColumns, hint, slim = false, centred = false, openHeight = 0, scrolls = false, top = 0, right = 0, bottom = 0 }: MapRailProps) {
+  const [t, g, v] = [tools, gm, view].map((group) => group.filter(Boolean));
+  const nav = useRef<HTMLElement>(null);
+  const moving = useCurtain(nav, folded);
+  const anyStays = [...t, ...g, ...v].some(staysOut);
+  // A cell that goes with the keys on it (its tool put away, its card closed) hands them to the fold cell, not the page.
+  const keys = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    const had = keys.current;
+    if (!folded || !had || (had.isConnected && !had.closest('[inert]'))) return;
+    keys.current = null;
+    if (document.activeElement === document.body || document.activeElement === had) nav.current?.querySelector<HTMLElement>('[data-rail-item="fold"] button')?.focus({ preventScroll: true });
+  });
+  const gap = !slim && 'gap-1';
+  const line = (key: string, out: boolean) => <div key={key} data-rail-item="line" data-out={out || undefined} className={cn('mx-1.5 h-px shrink-0', slim ? '-my-[0.5px] bg-hairline' : 'bg-ink/20')} aria-hidden="true" />;
+  // A cell that goes is out of reach at once, and gone once the curtain is down.
+  // `row` is its place in its column: folded, two columns line up by it (the nav's data-shut rule).
+  const cell = (c: ReactNode, row: number) => {
+    const out = !staysOut(c);
+    if (folded && out && !moving) return null;
+    return <div key={isValidElement(c) ? c.key : undefined} data-rail-item="cell" data-out={out || undefined} inert={folded && out} style={{ '--fold-order': row } as CSSProperties}>{c}</div>;
+  };
+  const column = (groups: ReactNode[][], key: string) => (
+    <div key={key} data-rail-col="" className={cn('flex flex-col empty:hidden', gap)}>
+      {groups.filter((p) => p.length > 0).flatMap((p, i, shown): ReactNode[] => {
+        const above = shown.slice(0, i).flat().length;
+        const cells = p.map((c, j) => cell(c, above + j));
+        return i > 0 && (!folded || moving) ? [line(`${key}-${i}`, true), ...cells] : cells;
+      })}
     </div>
   );
-  const [v, t, g] = groups;
-  const columns = () => {
-    if (!twoColumns) return column(groups, 'one');
-    if (slim) return [column([t], 'inner'), column([v, g], 'outer')];
-    let room = Math.ceil(groups.flat().length / 2);
-    const left = groups.map((group) => { const cells = group.slice(0, room); room -= cells.length; return cells; });
-    return [column(left, 'left'), column(groups.map((group, i) => group.slice(left[i].length)), 'right')];
-  };
   const rail = (
     <nav
+      ref={nav}
       aria-label="Map tools"
       // A token a finger lifts over the card goes back (MapCanvas).
       data-table-card={slim ? undefined : ''}
-      data-rail-columns={twoColumns ? 2 : 1}
+      data-rail-columns={twoColumns && !folded ? 2 : 1}
+      data-shut={folded && !moving ? '' : undefined}
+      onFocus={(e) => { keys.current = e.target.matches(':focus-visible') ? e.target : null; }}
       // In rem as the cells are (gap and padding 4 px, railLayout.ts), so a 4K screen's larger text scales it whole.
       className={cn(
-        'z-30 flex gap-1 p-1',
+        'z-30 flex items-start p-1',
+        // Folded: what goes is not there, and two columns are one.
+        '[&[data-shut]_[data-out]]:hidden [&[data-shut]_[data-rail-body]]:flex-col [&[data-shut]_[data-rail-col]]:contents [&[data-shut]_[data-rail-item=cell]]:[order:var(--fold-order,0)]',
+        slim ? '[&[data-shut]_[data-rail-body]]:gap-0' : '[&[data-shut]_[data-rail-body]]:gap-1',
         slim
           ? 'rounded-xl border border-float-edge bg-surface shadow-lg'
           : cn(TABLE_CARD, FLOATING_CELLS, '[&_[data-on]]:bg-fill-on [&_[data-on]]:text-brand-ink [&_[data-on]]:shadow-none'),
-        centred ? 'relative pointer-events-auto' : 'absolute right-2 top-2',
+        // Its cards stand over the token's bar, which comes later in the page (both z-30).
+        centred ? 'relative pointer-events-auto' : 'absolute right-2 top-2 has-data-rail-slide:z-31',
         // Not for a rail that fits: its hint stands outside it, which a scrolling box would cut off.
         scrolls && 'max-h-full overflow-y-auto overscroll-contain',
       )}
       style={centred ? undefined : { marginTop: top || undefined, marginRight: right || undefined }}
     >
       {hint}
-      {columns()}
+      <div data-rail-inner="" className={cn('flex flex-col', gap)}>
+        {/* The press stays off the document, so folding leaves an open popover open. */}
+        <div data-rail-item="fold" className="self-center" onPointerDown={(e) => e.stopPropagation()}>
+          <RailCell label={folded ? 'Show tools' : 'Hide tools'} icon={ChevronUp} iconClassName={cn('transition-transform duration-180 ease-out', folded && 'rotate-180')} expanded={!folded} quiet tour="rail-fold" onNameHeld={onNameHeld} onClick={onFold} />
+        </div>
+        {(!folded || moving || anyStays) && t.length + g.length + v.length > 0 && line('top', !anyStays)}
+        {/* In two, the tools stand inside (towards the map), the DM's and the view outside. */}
+        <div data-rail-body="" className={cn('flex empty:hidden', twoColumns ? 'items-start gap-1' : cn('flex-col', gap))}>
+          {twoColumns ? [column([t], 'inner'), column([g, v], 'outer')] : column([t, g, v], 'one')}
+        </div>
+      </div>
     </nav>
   );
   if (!centred) return rail;
   // A box as tall as the map shown (`inset`: already clear of what covers it), clear of a phone's notch on the right, the rail centred in it.
   return (
-    <div data-rail-area="inset" className={cn('pointer-events-none absolute top-0 right-[max(0.5rem,env(safe-area-inset-right))] z-30 flex items-center', scrolls && 'py-2')} style={{ top: top || undefined, bottom, right: right ? `calc(${right}px + 0.5rem)` : undefined }}>
+    <div data-rail-area="inset" className={cn('pointer-events-none absolute top-0 right-[max(0.5rem,env(safe-area-inset-right))] z-30 flex flex-col items-end has-data-rail-slide:z-31', scrolls && 'py-2')} style={{ top: top || undefined, bottom, right: right ? `calc(${right}px + 0.5rem)` : undefined }}>
+      {/* Down to where the open rail stands centred. */}
+      <div className="shrink-0" style={{ height: `max(0px, calc(50% - ${openHeight / 2}px))` }} />
       {rail}
     </div>
   );

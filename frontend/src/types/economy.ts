@@ -36,6 +36,8 @@ export interface TurnEconomy {
   strides?: true | 'all';
   /** Sent as `budgetFt` is: standing up costs it 5 feet. */
   rises?: true;
+  /** Sent as `budgetFt` is: it moves through the space of any larger creature (Halfling Nimbleness). */
+  nimble?: true;
   /** Dash taken: the movement budget is doubled for the rest of the turn. */
   dashed?: boolean;
   /** How many Dashes this turn (a second with Cunning Action or Action Surge); one where absent and `dashed`. */

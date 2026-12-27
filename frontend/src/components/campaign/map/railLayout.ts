@@ -2,11 +2,11 @@
 // The wide layout's map rail: one column of cells on the map's right edge,
 // or two balanced columns where one does not fit the map's height.
 //
-// Cells are 44 px (40 on a phone layout with a mouse), 4 apart, with 4 of
-// padding; a line between groups adds 1 px and one more gap. The rule
+// Cells are 44 px (40 on a phone layout with a mouse), 4 apart (none on the
+// phone and tablet layouts), with 4 of padding; a line between groups adds
+// 1 px and one more gap, on those layouts nothing. The rule
 // (layout spec): one column, unless its height plus 16 px is more than the
-// map is tall. Then the cells split in half, read down the left column and on
-// down the right (a phone: the tools inside, view and GM's layers outside).
+// map is tall. Then the tools stand inside, the GM's layers and the view outside.
 // ============================================
 
 export const RAIL_GAP = 4;
@@ -17,21 +17,22 @@ export const RAIL_DIVIDER = 1 + RAIL_GAP;
 export const RAIL_MARGIN = 16;
 
 /** One column's height: `groups` are the cells in each group, empty groups left out. */
-export function railColumnHeight(groups: readonly number[], cell: number): number {
+export function railColumnHeight(groups: readonly number[], cell: number, gap = RAIL_GAP): number {
   const filled = groups.filter((n) => n > 0);
   const cells = filled.reduce((sum, n) => sum + n, 0);
   if (cells === 0) return 0;
-  return cells * cell + (cells - 1) * RAIL_GAP + (filled.length - 1) * RAIL_DIVIDER + 2 * RAIL_PADDING;
+  const lines = gap === 0 ? 0 : (filled.length - 1) * RAIL_DIVIDER;
+  return cells * cell + (cells - 1) * gap + lines + 2 * RAIL_PADDING;
 }
 
 /** Whether the rail goes to two columns on a map `mapHeight` tall. */
-export function railTwoColumns(groups: readonly number[], cell: number, mapHeight: number): boolean {
-  return mapHeight > 0 && railColumnHeight(groups, cell) + RAIL_MARGIN > mapHeight;
+export function railTwoColumns(groups: readonly number[], cell: number, mapHeight: number, gap = RAIL_GAP): boolean {
+  return mapHeight > 0 && railColumnHeight(groups, cell, gap) + RAIL_MARGIN > mapHeight;
 }
 
 /** Whether columns of so many cells each find room on a map `mapHeight` tall; a phone's rail that does not is left off. */
-export function railFits(columns: readonly number[], cell: number, mapHeight: number): boolean {
-  return columns.every((cells) => railColumnHeight([cells], cell) <= mapHeight);
+export function railFits(columns: readonly number[], cell: number, mapHeight: number, gap = RAIL_GAP): boolean {
+  return columns.every((cells) => railColumnHeight([cells], cell, gap) <= mapHeight);
 }
 
 /**
@@ -46,7 +47,8 @@ export function railRoom(
   sheet = cover.bottom > 0,
 ): 'whole' | 'scroll' | 'none' {
   if (!compact) return (cover.top > 0 || cover.bottom > 0) && mapHeight < 2 * cell ? 'none' : 'whole';
-  if (railFits(columns, cell, mapHeight)) return 'whole';
+  // The compact layouts' cells touch.
+  if (railFits(columns, cell, mapHeight, 0)) return 'whole';
   if (sheet) return 'none';
   // A height of 0 or less is a map not yet measured.
   return mapHeight > 0 ? 'scroll' : 'whole';

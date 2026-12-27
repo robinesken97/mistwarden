@@ -247,7 +247,7 @@ describe('the Select tool', () => {
     expect(selectedIds()).toEqual([]);
     // The map moved under the finger instead: what was at its start is now where it lifted.
     mouse.move(surface(), { clientX: 2, clientY: 2 });
-    expect(screen.queryByText('(3, 17)')).not.toBeNull();
+    expect(document.querySelector('[data-pointed="(3, 17)"]')).not.toBeNull();
   });
 
   it('is turned on and off by S, and let go by Escape', () => {

@@ -69,7 +69,7 @@ vi.mock('@/contexts/CampaignContext', async () => {
   const mapActions = (await import('@/test/viewedMapContext')).mapActionsFor(() => h.state.currentMap, () => undefined);
   const noop = () => undefined;
   const campaign = {
-    id: 'campaign-1', name: 'Test', spiritLayerEnabled: false,
+    id: 'campaign-1', name: 'Test', spiritLayerEnabled: false, spiritLayerTool: true,
     get status() { return h.state.status; },
     get memberships() { return h.state.memberships; },
     get characters() { return h.state.characters; },
@@ -211,8 +211,8 @@ function wallTool(mode: string) {
   gmMode('Walls', mode);
 }
 
-const readout = () => screen.queryByText(/^\(-?\d+, -?\d+\)$/)?.textContent ?? null;
-const zoom = () => screen.getByText(/^\d+%$/).textContent;
+const readout = () => document.querySelector('[data-pointed]')?.getAttribute('data-pointed') ?? null;
+const zoom = () => `${document.querySelector('[data-tour="map"]')!.getAttribute('data-zoom')}%`;
 
 /** A finger's tap: down and up at one place, then the leave a lift brings. */
 function tap(id: number, at: { clientX: number; clientY: number }) {
@@ -258,6 +258,12 @@ beforeEach(() => {
   useGameStore.getState().setTokens([]);
   h.set({ userRole: 'GM', currentMap: mapWith(), status: 'ACTIVE', memberships: [], characters: [] });
 });
+
+const openSpirit = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'DM tools' }));
+  fireEvent.click(within(screen.getByRole('region', { name: 'DM tools' })).getByRole('tab', { name: 'Spirit' }));
+  return screen.getByRole('region', { name: 'DM tools' });
+};
 
 describe('what the map asks of the browser', () => {
   // The browser's own pan and pinch would scroll or zoom the page.
@@ -1397,7 +1403,7 @@ describe('a double tap', () => {
     }],
     ['the pen', () => draw('Pen')],
     ['the eraser', () => draw('Eraser')],
-    ['the laser pointer', () => draw('Laser pointer')],
+    ['the laser pointer', () => fireEvent.click(screen.getByRole('button', { name: 'Laser pointer' }))],
     ["the DM's ruler", () => fireEvent.click(screen.getByRole('button', { name: 'Measure' }))],
     ['the AoE template', () => fireEvent.click(screen.getByRole('button', { name: 'Spell area' }))],
   ])('pings nothing with %s up', (_tool, choose, map = {}) => {
@@ -1958,11 +1964,11 @@ describe('the details of the selected token', () => {
       tap(2, square(4, 19));
       expect(card()).not.toBeNull();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Spirit Layer' }));
+      openSpirit();
       turn('Spirit tokens', false);
 
       // The Spirit Layer card names the spirit tokens too; the details are what must go.
-      const spiritCard = screen.getByRole('region', { name: 'Spirit Layer' });
+      const spiritCard = screen.getByRole('region', { name: 'DM tools' });
       expect(screen.queryAllByText('Dire Wolf').filter((el) => !spiritCard.contains(el))).toEqual([]);
     });
 
