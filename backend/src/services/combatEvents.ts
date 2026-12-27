@@ -2450,7 +2450,10 @@ export async function strikeBack(io: Server, campaignId: string, { holder, attac
  * strikeBack for damage no attack deals, an area's or a running effect's, which name nobody: who the holder's owner is not sent stays unnamed. Never throws.
  */
 export const strikeBackAtSource = (io: Server, campaignId: string, back: Reflecting, blow: BlowTaken, secret: boolean): Promise<void> =>
-  bestEffort('damage.reflect', async () => strikeBack(io, campaignId, back, blow, { secret, quiet: !!back.sheet && !(await memberSent(campaignId, { userId: back.sheet.userId }, back.attacker.id)) }));
+  bestEffort('damage.reflect', async () => {
+    const owner = back.sheet && (await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId: back.sheet.userId, campaignId } }, select: { userId: true, role: true } }));
+    await strikeBack(io, campaignId, back, blow, { secret, quiet: !!back.sheet && !(owner && (await memberSent(campaignId, owner, back.attacker.id))) });
+  });
 
 /** Give one target the healing rolled, once, through the paths that keep its maximum, its form, its death saves; `amount` becomes what it gained. */
 async function giveHealing(io: Server, campaignId: string, event: CombatEvent, index: number): Promise<void> {

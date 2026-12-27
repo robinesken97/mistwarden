@@ -230,6 +230,8 @@ export function modifierTitle(m: Modifier): string | null {
     case 'reflect': return m.amount === 'half' ? `Half the damage taken goes back as ${m.type}` : m.amount === 'same' ? `The damage taken goes back as ${m.type}` : whole(m.amount) ? `${m.amount} ${m.type} damage back` : null;
     case 'zeroHpStay': return 'Stay at 1 hit point instead of 0';
     case 'reaction': { const does = reactionTitle(m.reaction); return does && `Reaction: ${does}`; }
+    case 'turning': return `Turns ${m.one ? 'one of ' : ''}${m.types.join(', ')}`;
+    case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;
   }
 }
@@ -269,6 +271,20 @@ const reactionLine = (r: Reaction): Array<string | false | undefined> => [
 
 /** When it counts: the row's second line. */
 export function modifierLine(m: Modifier): string {
+  if (m.kind === 'turning') {
+    return [
+      m.one ? 'One chosen creature within 30 ft' : 'Each within 30 ft', m.hear && 'that hears you', `Wisdom save against your ${m.class} DC`,
+      `uses ${m.cost.from}`, m.keepsReactions && 'keeps its reactions',
+    ].filter(Boolean).join(', ');
+  }
+  if (m.kind === 'teleport') {
+    const after = m.after?.modifiers.map(modifierTitle).filter(Boolean).join(', ');
+    return [
+      m.surge ? 'With Action Surge' : m.action ? { action: 'Action', bonus: 'Bonus action', reaction: 'Reaction' }[m.action] : 'No action',
+      m.cost && `uses ${m.cost.from}`,
+      after && `then ${low(after)} until your next turn${m.after?.level ? `, from level ${m.after.level}` : ''}`,
+    ].filter(Boolean).join(', ');
+  }
   const tags = JSON.parse(whenOf(m as { when?: When })) as string[];
   return [
     'While in use', ...tags.map((t) => low(tagWords(t))),

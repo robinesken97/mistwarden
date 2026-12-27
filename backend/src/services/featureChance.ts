@@ -89,7 +89,7 @@ async function roll(io: Server, member: HealMember, character: Character, data: 
   }
 
   const claim = own && slotClaim(member.role, character.gameSystem, settings, chance.action, data.spend);
-  const turn = claim ? takeClaim(campaignId, own.token.id, data.requestId, claim) : { ok: true as const, warnings: [], undo: null };
+  const turn = claim ? takeClaim(campaignId, own.token.id, `chance:${data.requestId}`, claim) : { ok: true as const, warnings: [], undo: null };
   if (!turn.ok) return turn;
   warnings.push(...turn.warnings);
 

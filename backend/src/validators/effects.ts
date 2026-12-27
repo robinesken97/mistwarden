@@ -66,7 +66,7 @@ import {
 import { LASTING_DICE, LASTING_ENDS, LASTING_SPELLS } from '../utils/rules/effects/lasting';
 import { BONUS_ACTION_MOVES, BONUS_ATTACKS, BONUS_EVENTS, WEAPON_PROPERTIES } from '../utils/rules/effects/bonusAttacks';
 import { FORMULA_DEPTH_MAX } from '../utils/rules/effects/formula';
-import { PASSIVE_SKILLS } from '../utils/rules/fifthEdition';
+import { CREATURE_TYPES, PASSIVE_SKILLS } from '../utils/rules/fifthEdition';
 import { LIST_SPELLS_MAX } from '../utils/featureEntries';
 import { FEATURE_BLOCK_KEYS, FEATURE_KINDS } from '../utils/rules/effects/srdFeatures';
 import { byHandFields } from './typedRoll';
@@ -407,6 +407,20 @@ const modifierUnion = z.discriminatedUnion('kind', [
   // Difficult terrain that costs nothing more (Land's Stride): services/movement.ts. A percentile roll (Divine Intervention): effects/chance.ts.
   z.object({ kind: z.literal('terrain'), ignores: z.enum(['nonmagical', 'dashing']) }).strict(),
   z.object({ kind: z.literal('chance'), atMost: formulaSchema, restDays: whole(1, 30).optional(), action: z.enum(['action', 'bonus']) }).strict(),
+  // A teleport by a feature's use (services/featureTeleport.ts). What it leaves on the user is a resistance or a roll's mode.
+  z.object({
+    kind: z.literal('teleport'), feet: whole(1, 1000), action: z.enum(['action', 'bonus', 'reaction']).optional(), cost: fromReader(readFeatureCost, 'cost').optional(),
+    who: z.enum(['swap', 'other']).optional(), surge: z.literal(true).optional(),
+    after: z.object({
+      modifiers: z.array(z.lazy(() => modifierSchema).refine((m) => ['resist', 'roll'].includes((m as { kind: string }).kind), { message: 'A resistance or a roll' })).min(1).max(4),
+      level: whole(1, 20).optional(),
+    }).strict().optional(),
+  }).strict(),
+  z.object({
+    kind: z.literal('turning'), types: z.array(z.string().refine((t) => CREATURE_TYPES.includes(t), { message: 'A creature type' })).min(1).max(CREATURE_TYPES.length),
+    class: z.string().min(1).max(40), cost: fromReader(readFeatureCost, 'cost'),
+    one: z.literal(true).optional(), hear: z.literal(true).optional(), keepsReactions: z.literal(true).optional(),
+  }).strict(),
   // On the attacker's side: the target's resistance ignored, or its immunity counted as a resistance (effects/res.ts defensesAgainst).
   z.object({ kind: z.literal('concentrationHinder') }).strict(),
   z.object({ kind: z.literal('shieldSave') }).strict(),

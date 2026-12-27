@@ -13,6 +13,8 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { afflictionById, afflictionEffect, startState } from '../../utils/afflictions';
 import { clearState, getState, setState } from '../initiativeState';
 import * as damage from '../handlers/damage';
+import { changeEconomy } from '../../services/turnEconomy';
+import { takeTurn } from '../../services/turnCosts';
 
 jest.setTimeout(30000);
 
@@ -388,6 +390,16 @@ describe('what goes out, and what goes wrong', () => {
     spy.mockRestore();
     expect(await poolUsed()).toBe(0);
     expect(economy()).toMatchObject({ action: false });
+  });
+
+  it('where nothing was written, gives back nothing of an earlier act with the same request id', async () => {
+    fight();
+    changeEconomy(campaignId, 'oda', (e) => takeTurn(e, 'seen-before', { kind: 'slot', slot: 'bonus' }, undefined).economy);
+    const before = economy();
+    const spy = jest.spyOn(damage, 'healToken').mockRejectedValueOnce(new Error('boom'));
+    expect((await use([{ tokenId: 'wolf', points: 5 }], { requestId: 'seen-before' })).ok).toBe(false);
+    spy.mockRestore();
+    expect(economy()).toEqual(before);
   });
 
   it('a dead character gains nothing, and the DM and its owner are told why', async () => {

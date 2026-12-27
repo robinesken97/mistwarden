@@ -17,7 +17,8 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearOffers } from '../../services/reactions';
-import { clearContests, type Contest } from '../../services/turnEconomy';
+import { changeEconomy, clearContests, type Contest } from '../../services/turnEconomy';
+import { takeTurn } from '../../services/turnCosts';
 import { clearVanished, type TeleportCheck } from '../../services/teleport';
 import { clearState, getState, setState, type CombatState, type CombatantEntry } from '../initiativeState';
 
@@ -249,5 +250,125 @@ describe('token.teleport', () => {
     await next();
     await next();
     expect((await tokenOf('brann')).visible).toBe(false);
+  });
+});
+
+describe('a teleport by a feature', () => {
+  const mist = (name: string, modifiers: Array<Record<string, unknown>>, extra: Record<string, unknown> = {}) =>
+    ({ name, description: '', effects: [{ name, source: { kind: 'feature', name }, modifiers }], ...extra });
+  const FEATURES = [
+    mist('Shadow Hop', [{ kind: 'teleport', feet: 30, action: 'bonus', after: { modifiers: [{ kind: 'resist', damage: ['fire'], level: 'resistance' }], level: 3 } }], { uses: { max: 1, used: 0, recharge: 'long' } }),
+    mist('Trading Places', [{ kind: 'teleport', feet: 30, action: 'action', who: 'swap' }]),
+    mist('Lantern Road', [{ kind: 'teleport', feet: 60, action: 'bonus' }, { kind: 'teleport', feet: 30, action: 'action', who: 'other' }]),
+    mist('Second Wind Step', [{ kind: 'teleport', feet: 30, surge: true }]),
+  ];
+  const give = (level = 5) => prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', level, hp: { current: 10, maximum: 10, temporary: 0 }, featuresAndTraits: FEATURES }) } });
+  const hop = (socket: ClientSocket, name: string, to: number, extra: Record<string, unknown> = {}) =>
+    teleport(socket, { spell: name, feature: 0, requestId: randomUUID(), to: { x: to, y: 1 }, ...extra }) as Promise<Answer & { warning?: string }>;
+  const used = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: charId } })).data as { featuresAndTraits: Array<{ uses?: { used: number } }> }).featuresAndTraits[0].uses!.used;
+  const economy = () => getState(campaignId).combatants.find((c) => c.tokenId === 'brann')!.economy!;
+
+  beforeEach(async () => { await give(); });
+
+  it('takes the range, the bonus action and a use from the sheet, and puts its effect on the user', async () => {
+    await start();
+    expect(await hop(player, 'Shadow Hop', 9, { rangeFt: 500 })).toMatchObject({ ok: false, reason: 'range' });
+    expect(await hop(player, 'Shadow Hop', 7, { preview: true })).toMatchObject({ ok: true, moved: false, check: { rangeFt: 30 } });
+    expect(await used()).toBe(0);
+    const requestId = randomUUID();
+    expect(await hop(player, 'Shadow Hop', 7, { requestId })).toMatchObject({ ok: true, moved: true });
+    expect(await hop(player, 'Shadow Hop', 7, { requestId })).toMatchObject({ ok: true, repeated: true });
+    expect(await used()).toBe(1);
+    expect(economy().bonus).toBe(true);
+    const effects = await prisma.activeEffect.findMany({ where: { campaignId } });
+    expect(effects.map((e) => (e.effect as { name: string }).name)).toEqual(['Shadow Hop']);
+    expect(await hop(player, 'Shadow Hop', 4)).toMatchObject({ ok: false, error: 'No uses of Shadow Hop left' });
+    expect(await hop(gm, 'Shadow Hop', 4)).toMatchObject({ ok: true, warning: expect.stringContaining('No uses of Shadow Hop left') });
+  });
+
+  it('puts no effect on before the level that gives it', async () => {
+    await give(2);
+    expect(await hop(player, 'Shadow Hop', 4)).toMatchObject({ ok: true });
+    expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(0);
+  });
+
+  it('changes places with a willing creature at the destination, and with no other', async () => {
+    expect(await hop(player, 'Trading Places', 2)).toMatchObject({ ok: false, error: 'cultist is not willing: the DM can swap it' });
+    expect(await hop(player, 'Trading Places', 0)).toMatchObject({ ok: true, moved: true });
+    expect((await tokenOf('brann')).position).toEqual({ x: 0, y: 1 });
+    expect((await tokenOf('odo')).position).toEqual({ x: 1, y: 1 });
+    // A creature the player is not sent is not there: nobody swaps, nothing is said.
+    expect(await hop(player, 'Trading Places', 1, { to: { x: 1, y: 2 } })).toMatchObject({ ok: true });
+    expect((await tokenOf('imp')).position).toEqual({ x: 1, y: 2 });
+  });
+
+  it('moves only a willing creature within 5 feet, as far as the feature reaches from it', async () => {
+    const other = (takeAlong: string[], to: number) => hop(player, 'Lantern Road', to, { feature: 1, takeAlong });
+    expect(await other([], 4)).toMatchObject({ ok: false, error: 'Name the creature Lantern Road moves' });
+    expect(await other(['far'], 14)).toMatchObject({ ok: false, error: 'far is not within 5 feet' });
+    expect(await other(['imp'], 4)).toMatchObject({ ok: false, error: 'Token not found' });
+    expect(await other(['odo'], 7)).toMatchObject({ ok: false, reason: 'range' });
+    expect(await other(['odo'], 6)).toMatchObject({ ok: true, moved: true });
+    expect((await tokenOf('odo')).position).toEqual({ x: 6, y: 1 });
+    expect((await tokenOf('brann')).position).toEqual({ x: 1, y: 1 });
+  });
+
+  it('that goes with Action Surge waits for it, once for each', async () => {
+    await start();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { standardActions: 'auto' } } });
+    expect(await hop(player, 'Second Wind Step', 4)).toMatchObject({ ok: false, error: expect.stringContaining('Action Surge') });
+    const fight = getState(campaignId);
+    setState(campaignId, { ...fight, combatants: fight.combatants.map((c) => (c.tokenId === 'brann' ? { ...c, economy: { ...c.economy!, surged: true } } : c)) });
+    expect(await hop(player, 'Second Wind Step', 4)).toMatchObject({ ok: true });
+    expect(await hop(player, 'Second Wind Step', 6)).toMatchObject({ ok: false, error: expect.stringContaining('Action Surge') });
+  });
+
+  it('answers a player for a creature they are not sent as for an empty square, and moves nobody else', async () => {
+    const dark = (on: boolean) => prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: on, globalIllumination: !on } });
+    await dark(true);
+    try {
+      const empty = await hop(player, 'Trading Places', 1, { to: { x: 1, y: 0 } });
+      expect(empty).toMatchObject({ ok: true, moved: true });
+      for (const [id, x] of [['cultist', 2], ['odo', 0]] as const) {
+        await placeTokens();
+        expect(await hop(player, 'Trading Places', x)).toEqual(empty);
+        expect((await tokenOf(id)).position).toEqual({ x, y: 1 });
+      }
+      await placeTokens();
+      for (const preview of [true, false]) expect(await hop(player, 'Lantern Road', 4, { feature: 1, takeAlong: ['odo'], preview })).toMatchObject({ ok: false, error: 'Token not found' });
+    } finally {
+      await dark(false);
+    }
+  });
+
+  it('changes places with no object', async () => {
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...readTokens(map.tokens), tok('crate', 5, { type: 'object', disposition: 'friendly' })]) } });
+    expect(await hop(player, 'Trading Places', 5)).toMatchObject({ ok: true, moved: true });
+    expect((await tokenOf('crate')).position).toEqual({ x: 5, y: 1 });
+  });
+
+  it('when refused, gives back nothing of an earlier act with the same request id', async () => {
+    await start();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { standardActions: 'auto' } } });
+    changeEconomy(campaignId, 'brann', (e) => takeTurn(e, 'seen-before', { kind: 'slot', slot: 'bonus' }, undefined).economy);
+    const before = economy();
+    expect(before.bonus).toBe(true);
+    expect(await hop(player, 'Trading Places', 2, { requestId: 'seen-before' })).toMatchObject({ ok: false, error: 'cultist is not willing: the DM can swap it' });
+    expect(economy()).toEqual(before);
+  });
+
+  it('refused for its action, leaves the surge unspent', async () => {
+    const step = mist('Surge Step', [{ kind: 'teleport', feet: 30, surge: true, action: 'bonus' }]);
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', level: 5, hp: { current: 10, maximum: 10, temporary: 0 }, featuresAndTraits: [step] }) } });
+    await start();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { standardActions: 'auto' } } });
+    changeEconomy(campaignId, 'brann', (e) => ({ ...e, surged: true, bonus: true }));
+    expect(await hop(player, 'Surge Step', 4)).toMatchObject({ ok: false, error: expect.stringContaining('onus') });
+    expect(economy().surgeStep).toBeUndefined();
+  });
+
+  it('is refused for a name the sheet gives none', async () => {
+    expect(await hop(player, 'Misty Step', 4)).toMatchObject({ ok: false, error: 'Misty Step teleports nobody' });
   });
 });

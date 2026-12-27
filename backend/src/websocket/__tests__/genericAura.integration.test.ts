@@ -436,6 +436,38 @@ describe('at a creature\'s turn, and as it rolls initiative', () => {
       expect(back(heard)).toEqual([]);
     });
 
+    it.each([['a lit map', true], ['a dark square', false]])('on a map with lighting is told to the owner by whether the holder is in sight: %s', async (_what, globalIllumination) => {
+      await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: true, globalIllumination } });
+      try {
+        await dread(PSYCHIC);
+        await turn(foe, allyTok);
+        await eventually(foeHp, (hp) => hp === 34);
+        await eventually(async () => back(heardByGm), (l) => l.length > 0);
+        await sleep(200);
+        expect(back(heard)).toEqual(globalIllumination ? [expect.stringContaining('Bitter Ward: the attacker takes 6 psychic damage')] : []);
+        expect(back(heardByGm)).toEqual([expect.stringContaining(globalIllumination ? 'the attacker takes 6' : 'takes 6 psychic damage back from')]);
+      } finally {
+        await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, globalIllumination: false } });
+      }
+    });
+
+    it('is measured on the map shown where both stand on another too', async () => {
+      const near5 = { ...WARD, modifiers: [{ ...WARD.modifiers[0], feet: 5 }] };
+      await prisma.character.update({ where: { id: allyChar }, data: { data: toJson({ ...allySheet(), featuresAndTraits: [{ name: 'Bitter Ward', effects: [near5] }] }) } });
+      const apart = [tok(`c2-${runId}`, 2, 2, { characterId: clericChar }), tok(`a2-${runId}`, 20, 20, { characterId: allyChar })];
+      const other = await prisma.map.create({ data: { campaignId, name: 'Cellar', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 30, height: 30, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson(apart) } });
+      try {
+        // Written last, the map shown is read last.
+        await edit(foe, { rotation: 1 });
+        const effect = { name: 'Dull Ache', source: { kind: 'spell', name: 'Dull Ache' }, modifiers: [], hooks: [{ at: 'turnStart', of: 'target', action: { damage: 6, type: 'psychic' } }] } as unknown as Effect;
+        const row = await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: allyChar, sourceCharacterId: clericChar, effect: toJson(effect) } });
+        await runHook(getSocketInstance(), campaignId, { row, effect, hook: effect.hooks![0] });
+        expect([(await sheetOf(allyChar)).hp.current, (await sheetOf(clericChar)).hp.current]).toEqual([14, 24]);
+      } finally {
+        await prisma.map.delete({ where: { id: other.id } });
+      }
+    });
+
     it('of a hidden effect is the DM\'s to apply, and the player hears nothing', async () => {
       const effect = { name: 'Quiet Ache', source: { kind: 'spell', name: 'Quiet Ache' }, modifiers: [], hooks: [{ at: 'turnStart', of: 'target', action: { damage: 6, type: 'psychic' } }] } as unknown as Effect;
       const row = await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: allyChar, sourceTokenId: foe, hidden: true, effect: toJson(effect) } });

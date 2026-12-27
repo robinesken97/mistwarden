@@ -9,14 +9,20 @@
 // what a teleport there would meet; the client keeps no spell table and runs
 // no line of sight of its own (a player is not sent the walls).
 //
+// Opened from a sheet for a feature's teleport (`feature`): the range is the
+// sheet's, no spell is picked, and one that moves another creature takes the
+// chosen one (the card's switches) instead of the token.
+//
 // Without line of sight the DM may still confirm (override, Q3 a); a player's
 // Teleport stays off with the reason.
 // ============================================
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGameStore } from '@/stores/gameStore';
+import { randomId } from '@/utils/uuid';
 import type { Cell } from '@/utils/movementCost';
 import type { TeleportAck, TeleportCheck, TeleportRequest } from '@/types/movement';
+import type { PlacedTeleport } from '@/utils/spells';
 import type { MapTool } from './tools/types';
 
 /** The spell a teleport is cast with. `rangeFt` only for a spell the server does not know (from the library's range). */
@@ -35,7 +41,7 @@ interface TeleportSocket {
   teleportToken: (data: TeleportRequest) => Promise<TeleportAck>;
 }
 
-export function useTeleport({ mapId, isGM, socket }: { mapId: string | null; isGM: boolean; socket: TeleportSocket | null }) {
+export function useTeleport({ mapId, isGM, socket, onWarning }: { mapId: string | null; isGM: boolean; socket: TeleportSocket | null; onWarning?: (message: string) => void }) {
   const [tokenId, setTokenId] = useState<string | null>(null);
   const [spell, setSpell] = useState<TeleportSpell>(DEFAULT_TELEPORT_SPELL);
   const [dest, setDest] = useState<Cell | null>(null);
@@ -46,7 +52,13 @@ export function useTeleport({ mapId, isGM, socket }: { mapId: string | null; isG
   const [takeAlong, setTakeAlong] = useState<string[]>([]);
   const [vanish, setVanish] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [feature, setFeature] = useState<Omit<PlacedTeleport, 'tokenId'> | null>(null);
   const asked = useRef(0);
+  /** The id of the press not yet answered: sent again, a use is spent once. */
+  const press = useRef<string | null>(null);
+  const other = feature?.teleport.who === 'other';
+  /** The creature a teleport that moves another is measured from. */
+  const moved = other ? takeAlong[0] : undefined;
 
   const close = useCallback(() => {
     setTokenId(null);
@@ -56,14 +68,21 @@ export function useTeleport({ mapId, isGM, socket }: { mapId: string | null; isG
     setProblem(null);
     setTakeAlong([]);
     setVanish(false);
+    setFeature(null);
+    press.current = null;
   }, []);
   // Another map: the card's token and destination were this one's.
   useEffect(() => { close(); }, [mapId, close]);
 
-  const open = useCallback((id: string) => {
+  const open = useCallback((id: string, by?: Omit<PlacedTeleport, 'tokenId'>) => {
     close();
     setTokenId(id);
+    setFeature(by ?? null);
   }, [close]);
+  /** What names the teleport to the server: the spell, or the sheet's feature, which brings its own range. */
+  const named = useCallback(() => (feature
+    ? { spell: feature.name, feature: feature.index }
+    : { spell: spell.name, ...(spell.rangeFt !== undefined && { rangeFt: spell.rangeFt }) }), [feature, spell]);
 
   // Ask the server what the spell reaches, and what a teleport to the destination meets.
   useEffect(() => {
@@ -71,7 +90,7 @@ export function useTeleport({ mapId, isGM, socket }: { mapId: string | null; isG
     const token = useGameStore.getState().tokens[tokenId];
     if (!token) return;
     const n = ++asked.current;
-    const base = { tokenId, mapId, spell: spell.name, ...(spell.rangeFt !== undefined && { rangeFt: spell.rangeFt }), preview: true };
+    const base = { tokenId, mapId, ...named(), ...(moved && { takeAlong: [moved] }), preview: true };
     void (async () => {
       try {
         const own = await socket.teleportToken({ ...base, to: token.position });
@@ -85,18 +104,19 @@ export function useTeleport({ mapId, isGM, socket }: { mapId: string | null; isG
         if (n === asked.current) setProblem(err instanceof Error ? err.message : 'No answer from the server.');
       }
     })();
-  }, [tokenId, mapId, socket, spell, dest]);
+  }, [tokenId, mapId, socket, named, moved, dest]);
 
   // A spell that takes fewer along drops the ones over its count.
-  const max = reach?.takeAlongMax ?? 0;
+  const max = other ? 1 : reach?.takeAlongMax ?? 0;
   useEffect(() => { setTakeAlong((ids) => (ids.length > max ? ids.slice(0, max) : ids)); }, [max]);
 
-  const toggleTakeAlong = (id: string, on: boolean) => setTakeAlong((ids) => (on ? (ids.includes(id) || ids.length >= max ? ids : [...ids, id]) : ids.filter((x) => x !== id)));
+  const toggleTakeAlong = (id: string, on: boolean) => setTakeAlong((ids) => (on ? (other ? [id] : ids.includes(id) || ids.length >= max ? ids : [...ids, id]) : ids.filter((x) => x !== id)));
 
   /** Whether Teleport may be pressed, and why not. */
-  const blocked: string | null = !dest ? 'Tap a square on the map to arrive there.'
+  const blocked: string | null = other && !moved ? 'Choose the creature to move.'
+    : !dest ? 'Tap a square on the map to arrive there.'
     : !check ? problem ?? 'Checking the destination'
-      : !check.inRange ? `Out of range: ${check.distanceFt} ft, ${spell.name} reaches ${check.rangeFt} ft`
+      : !check.inRange ? `Out of range: ${check.distanceFt} ft, ${feature?.name ?? spell.name} reaches ${check.rangeFt} ft`
         : !check.lineOfSight && !isGM ? 'A wall blocks the line of sight. The DM can still confirm it'
           : null;
 
@@ -105,14 +125,20 @@ export function useTeleport({ mapId, isGM, socket }: { mapId: string | null; isG
     setBusy(true);
     try {
       const ack = await socket.teleportToken({
-        tokenId, mapId, to: dest, spell: spell.name,
-        ...(spell.rangeFt !== undefined && { rangeFt: spell.rangeFt }),
+        tokenId, mapId, to: dest, ...named(),
+        ...(feature && { requestId: (press.current ??= randomId()) }),
         ...(takeAlong.length > 0 && { takeAlong }),
         ...(vanish && { vanish: true }),
         ...(isGM && check && !check.lineOfSight && { override: true }),
       });
-      if (ack.ok) close();
-      else setProblem(ack.error);
+      if (ack.ok) {
+        if (ack.warning) onWarning?.(ack.warning);
+        close();
+      } else {
+        // Not the server's answer (lost, not connected): the next press asks again under the same id.
+        if (!('local' in ack && ack.local)) press.current = null;
+        setProblem(ack.error);
+      }
     } catch (err) {
       setProblem(err instanceof Error ? err.message : 'No answer from the server.');
     } finally {
@@ -137,6 +163,7 @@ export function useTeleport({ mapId, isGM, socket }: { mapId: string | null; isG
   return {
     tokenId, open, close, tool,
     spell, setSpell: (next: TeleportSpell) => { setSpell(next); setProblem(null); },
+    feature,
     dest, reach, check, problem, blocked,
     takeAlong, toggleTakeAlong, vanish, setVanish, busy, go,
   };
