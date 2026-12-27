@@ -116,9 +116,10 @@ const BAR_LINE = <span className="h-5 w-px shrink-0 bg-ink/20" aria-hidden="true
  * The same line, drawn before the view button: the map draws that one into its
  * slot (and not always), so the slot brings the line with it.
  */
-/** The line between the campaign's name and what stands beside it: none on an empty group or a phone's narrow card. */
-const STATE_LINE = "ml-1 [&>span:first-child>.ml-1]:ml-0 [&:not(:empty)]:before:mr-1 [&:not(:empty)]:before:h-5 [&:not(:empty)]:before:w-px [&:not(:empty)]:before:shrink-0 [&:not(:empty)]:before:bg-ink/20 [&:not(:empty)]:before:content-[''] @max-[17.5rem]:before:!hidden";
+/** BAR_LINE drawn before a group that may stand empty, and gone with it. */
 const SLOT_LINE = "[&:not(:empty)]:before:h-5 [&:not(:empty)]:before:w-px [&:not(:empty)]:before:shrink-0 [&:not(:empty)]:before:bg-ink/20 [&:not(:empty)]:before:content-['']";
+/** The one between the campaign's name and what stands beside it: none on a phone's narrow card. */
+const STATE_LINE = `ml-1 [&>span:first-child>.ml-1]:ml-0 [&:not(:empty)]:before:mr-1 @max-[17.5rem]:before:!hidden ${SLOT_LINE}`;
 const asPlayerSlot = (el: HTMLElement | null) => { useTableChrome.setState({ asPlayerSlot: el }); };
 const mapmakerSlot = (el: HTMLElement | null) => { useTableChrome.setState({ mapmakerSlot: el }); };
 
