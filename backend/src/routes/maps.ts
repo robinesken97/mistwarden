@@ -2908,7 +2908,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     if (sided(existingToken) !== sided(updatedToken) || (down(existingToken) && !down(updatedToken))) await bestEffort('zones after a changed side', async () => { await syncZones(getSocketInstance(), campaignId, mapId); });
 
     const conditioned = (t: Token) => JSON.stringify([t.conditions ?? [], t.hiddenConditions ?? []]);
-    if (conditioned(existingToken) !== conditioned(updatedToken)) await zonesAfterConditions(getSocketInstance(), campaignId, mapId);
+    if (conditioned(existingToken) !== conditioned(updatedToken)) await bestEffort('zones after changed conditions', () => zonesAfterConditions(getSocketInstance(), campaignId, mapId));
 
     // Who is sent a bound token's hit points may have changed: the sheet's go again to whoever may now read them (services/sheetHp.ts).
     const reach = (t: Token) => JSON.stringify([t.nameHidden === true, t.showHpBar === true, t.controlledBy ?? null, t.visible, t.layer, t.obscured === true, t.revealedTo ?? []]);
