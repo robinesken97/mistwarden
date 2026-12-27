@@ -59,6 +59,7 @@ describe('effect schemas', () => {
     ['an unknown damage type', { kind: 'resist', damage: ['sonic'], level: 'resistance' }],
     ['an attack without a die', { kind: 'attack', attack: { name: 'Bite', abilities: ['str'], damageType: 'piercing' } }],
     ['temporary hit points of nothing', { kind: 'tempHp' }],
+    ['temporary hit points of a trigger that outlast an effect', { kind: 'tempHp', amount: 3, on: 'reckless', stays: true }],
     ['temporary hit points with a fraction', { kind: 'tempHp', amount: 2.5 }],
     ['an absorb that names something', { kind: 'absorb', damage: ['fire'] }],
     ['a floor with both a die value and a score', { kind: 'minRoll', on: { kind: 'check' }, value: 10, ofScore: 'str' }],
@@ -109,6 +110,8 @@ describe('effect schemas', () => {
   });
 
   it.each([
+    ['temporary hit points that outlast their effect', { kind: 'tempHp', amount: 5, stays: true }],
+    ['temporary hit points on a Reckless Attack', { kind: 'tempHp', amount: { ability: 'con', min: 1 }, on: 'reckless', when: ['state:rage'] }],
     ['temporary hit points as dice and an amount', { kind: 'tempHp', amount: 4, dice: { count: 1, sides: 4 } }],
     ['temporary hit points from a formula', { kind: 'tempHp', amount: { sum: [{ totalLevel: true }, { ability: 'cha' }] } }],
     ['a buffer pool marker', { kind: 'absorb' }],

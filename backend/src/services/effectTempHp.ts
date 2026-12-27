@@ -11,6 +11,9 @@
  * does with it is `giveTempHp` (effectClock.ts): written to a character's
  * sheet, never added to what it has; said only, for the GM to apply by hand,
  * on a token with no sheet or where the campaign's `effects` setting is manual.
+ *
+ * Reckless Attack put on by its holder gives what the holder's own features give then (`on: 'reckless'`, utils/rules/effects/featureTempHp.ts);
+ * these go as its rage ends.
  */
 
 import type { Server } from 'socket.io';
@@ -18,6 +21,9 @@ import type { ActiveEffect } from '@prisma/client';
 import { prisma } from '../config/database';
 import { effectTempHp, givesTempHp } from '../utils/rules/effects/tempHp';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
+import { RECKLESS } from '../utils/rules/effects/attacks';
+import { bestFeatureTempHp } from '../utils/rules/effects/featureTempHp';
+import { RAGE_STATE } from '../utils/rules/effects/states';
 import { bestEffort } from '../websocket/utils';
 import { giveTempHp, rollOneDie } from './effectClock';
 import { inForce } from './effects';
@@ -29,6 +35,7 @@ export async function grantEffectTempHp(io: Server, campaignId: string, rowIds: 
     const groups = new Map<string, { effect: Effect; rows: ActiveEffect[] }>();
     for (const row of rows) {
       const effect = readEffects([row.effect])?.[0];
+      if (effect && !effect.off && effect.name === RECKLESS) await grantRecklessTempHp(io, campaignId, row, effect);
       if (!effect || effect.off || !givesTempHp(effect)) continue;
       const key = JSON.stringify([row.effect, row.sourceCharacterId]);
       groups.set(key, { effect, rows: [...(groups.get(key)?.rows ?? []), row] });
@@ -41,4 +48,13 @@ export async function grantEffectTempHp(io: Server, campaignId: string, rowIds: 
       for (const row of group) await giveTempHp(io, campaignId, row, effect, amount);
     }
   });
+}
+
+async function grantRecklessTempHp(io: Server, campaignId: string, row: ActiveEffect, effect: Effect): Promise<void> {
+  if (!row.targetCharacterId || row.sourceCharacterId !== row.targetCharacterId) return;
+  const sheet = await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { data: true } });
+  // A hidden effect is the DM's alone: no points tell of it.
+  const held = (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), targetCharacterId: row.targetCharacterId, hidden: false } })).flatMap((r) => (readEffects([r.effect]) ?? []).filter((e) => !e.off).map((e) => ({ id: r.id, effect: e })));
+  const best = bestFeatureTempHp(sheet?.data, 'reckless', rollOneDie, held.map((h) => h.effect));
+  if (best) await giveTempHp(io, campaignId, row, { ...effect, name: best.name }, best.amount, held.find((h) => h.effect.inState?.key === RAGE_STATE)?.id ?? null);
 }

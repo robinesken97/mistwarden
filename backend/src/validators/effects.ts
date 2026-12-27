@@ -254,8 +254,9 @@ const modifierUnion = z.discriminatedUnion('kind', [
     .refine((m) => !m.cost || !m.uses, { message: 'A cast is paid by a cost or by uses, not both' }),
   z.object({ kind: z.literal('rider'), rider: fromReader(readDamageRider, 'damage rider'), when: stateWhen }),
   z.object({ kind: z.literal('reroll'), rule: fromReader(readRerollRule, 'reroll rule') }),
-  // `on`: a feature's own, given on a rest, a rage's start or a turn's start (effects/featureTempHp.ts).
-  z.object({ kind: z.literal('tempHp'), amount: formulaSchema.optional(), dice: diceFormula.optional(), on: z.enum(FEATURE_TEMP_HP_ON).optional(), when: stateWhen })
+  // `on`: a feature's own, given on a rest, a rage's start, a turn's start or a Reckless Attack (effects/featureTempHp.ts).
+  z.object({ kind: z.literal('tempHp'), amount: formulaSchema.optional(), dice: diceFormula.optional(), on: z.enum(FEATURE_TEMP_HP_ON).optional(), when: stateWhen, stays: z.literal(true).optional() })
+    .refine((m) => !m.stays || m.on === undefined, { path: ['stays'], message: 'Only temporary hit points an effect gives can outlast it' })
     .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'Temporary hit points are an amount, dice, or both' })
     // Given as an effect is put on, they are given once: no state is asked then.
     .refine((m) => !m.when || m.on !== undefined, { path: ['when'], message: 'Only temporary hit points given on a rest, a rage or a turn (on) can wait for a state' }),

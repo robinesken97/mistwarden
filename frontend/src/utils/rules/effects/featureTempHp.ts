@@ -9,7 +9,8 @@
  * - `rest`: as a short or a long rest ends (featureUses.ts takeRest);
  * - `longRest`: as a long rest ends;
  * - `rageStart`: as a Rage is put on (sheetMechanics.ts addEffect);
- * - `turnStart`: as the holder's turn starts (services/featureTurn.ts).
+ * - `turnStart`: as the holder's turn starts (services/featureTurn.ts);
+ * - `reckless`: as the holder puts Reckless Attack on (services/effectTempHp.ts).
  *
  * Temporary hit points never add together (SRD 5.1, "Temporary Hit Points"):
  * the best grant counts, and only where it is more than the sheet holds.

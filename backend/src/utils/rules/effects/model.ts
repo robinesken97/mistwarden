@@ -126,16 +126,17 @@ export const SENSES = ['darkvision', 'blindsight', 'truesight', 'tremorsense'] a
 export type TempHitPointModifier =
   /**
    * Temporary hit points given when the effect is put on a creature (False Life: 1d4 + 4); rolled once, on the source's sheet.
-   * With `on`, a feature's own: given to its holder as a rest ends (`rest`: short or long, `longRest`), as a rage starts, or as its
-   * turn starts, and never when an effect is put on (featureTempHp.ts). Never added to what the creature has: the higher counts.
+   * With `on`, a feature's own: given to its holder as a rest ends (`rest`: short or long, `longRest`), as a rage starts, as its
+   * turn starts, or as it attacks recklessly (`reckless`), and never when an effect is put on (featureTempHp.ts). Never added to what the creature has: the higher counts.
    * `when`: only with `on`, for one given when an effect is put on is given once, and no state could take it back.
+   * `stays`: only without `on`: the points outlast the effect that gave them.
    */
-  | { kind: 'tempHp'; amount?: Formula; dice?: DiceFormula; on?: FeatureTempHpOn; when?: StateTag[] }
+  | { kind: 'tempHp'; amount?: Formula; dice?: DiceFormula; on?: FeatureTempHpOn; when?: StateTag[]; stays?: true }
   /** The feature's own `pool` takes damage first, before temporary hit points and hit points (Arcane Ward); the pool's maximum, spending and recharge are the feature's. */
   | { kind: 'absorb' };
 export const TEMP_HP_KINDS: ReadonlyArray<TempHitPointModifier['kind']> = ['tempHp', 'absorb'];
 /** When a feature's own temporary hit points come (featureTempHp.ts). */
-export const FEATURE_TEMP_HP_ON = ['rest', 'longRest', 'rageStart', 'turnStart'] as const;
+export const FEATURE_TEMP_HP_ON = ['rest', 'longRest', 'rageStart', 'turnStart', 'reckless'] as const;
 export type FeatureTempHpOn = (typeof FEATURE_TEMP_HP_ON)[number];
 
 /**
