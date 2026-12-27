@@ -13,7 +13,7 @@
  * on a token with no sheet or where the campaign's `effects` setting is manual.
  *
  * Reckless Attack put on by its holder gives what the holder's own features give then (`on: 'reckless'`, utils/rules/effects/featureTempHp.ts);
- * these go as its rage ends.
+ * these go as its rage ends. In a fight only on its own turn, and once a turn: Reckless put off and on again gives none.
  */
 
 import type { Server } from 'socket.io';
@@ -24,6 +24,7 @@ import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { RECKLESS } from '../utils/rules/effects/attacks';
 import { bestFeatureTempHp } from '../utils/rules/effects/featureTempHp';
 import { RAGE_STATE } from '../utils/rules/effects/states';
+import { getState } from '../websocket/initiativeState';
 import { bestEffort } from '../websocket/utils';
 import { giveTempHp, rollOneDie } from './effectClock';
 import { inForce } from './effects';
@@ -50,11 +51,20 @@ export async function grantEffectTempHp(io: Server, campaignId: string, rowIds: 
   });
 }
 
+/** The turn each character last got them in. shortcut: a restart of the server forgets it; store it with the fight once that matters. */
+const recklessIn = new Map<string, string>();
+
 async function grantRecklessTempHp(io: Server, campaignId: string, row: ActiveEffect, effect: Effect): Promise<void> {
   if (!row.targetCharacterId || row.sourceCharacterId !== row.targetCharacterId) return;
+  const { active, turnId, currentTokenId, combatants } = getState(campaignId);
+  const own = active ? combatants.filter((c) => c.characterId === row.targetCharacterId) : [];
+  const key = `${campaignId}:${row.targetCharacterId}`;
+  if (own.length > 0 && (!own.some((c) => c.tokenId === currentTokenId) || (turnId && recklessIn.get(key) === turnId))) return;
   const sheet = await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { data: true } });
   // A hidden effect is the DM's alone: no points tell of it.
   const held = (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), targetCharacterId: row.targetCharacterId, hidden: false } })).flatMap((r) => (readEffects([r.effect]) ?? []).filter((e) => !e.off).map((e) => ({ id: r.id, effect: e })));
   const best = bestFeatureTempHp(sheet?.data, 'reckless', rollOneDie, held.map((h) => h.effect));
-  if (best) await giveTempHp(io, campaignId, row, { ...effect, name: best.name }, best.amount, held.find((h) => h.effect.inState?.key === RAGE_STATE)?.id ?? null);
+  if (!best) return;
+  if (own.length > 0 && turnId) recklessIn.set(key, turnId);
+  await giveTempHp(io, campaignId, row, { ...effect, name: best.name }, best.amount, held.find((h) => h.effect.inState?.key === RAGE_STATE)?.id ?? null);
 }

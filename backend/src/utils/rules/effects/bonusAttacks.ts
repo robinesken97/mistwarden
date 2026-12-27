@@ -61,6 +61,10 @@ export const opensBonus = (hook: BonusAttackHook, attack: AttackFacts): boolean 
   && (hook.on !== 'meleeCritOrZero' || (attack.melee && !attack.unarmed))
   && (!hook.with || hook.with.some((match) => fits(attack, match)));
 
+/** With what the opened attack is made: any weapon after a cast or points spent ("one weapon attack") where the hook names none; undefined: a melee attack. */
+export const unlockedWith = (on: BonusEvent, unlock: BonusUnlock): WeaponMatch[] | undefined =>
+  unlock.do !== 'attack' ? undefined : unlock.with ?? (['cast', 'cantrip', 'spend'].includes(on) ? [{}, { kind: 'unarmed' }] : undefined);
+
 /** Whether `attack` is the one the hook opened. */
 export const isUnlockedAttack = (unlock: BonusUnlock, attack: AttackFacts): boolean =>
   unlock.do === 'attack' && (unlock.with ? unlock.with.some((match) => fits(attack, match)) : attack.melee);

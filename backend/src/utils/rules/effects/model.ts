@@ -213,11 +213,11 @@ export type Modifier =
   | { kind: 'sense'; sense: (typeof SENSES)[number]; feet: number; normalInDark?: true; when?: StateTag[] }
   /**
    * A spell the feature lets its holder cast without a slot (innate.ts): `spell` by name, or a `pick` the player makes
-   * (Signature Spell), from a class's `list` (or one of `lists`), of these `schools` and one of these `names` where it has them; `level` is the level it is cast at (its own where absent), `minLevel` the character level from
-   * which it counts; `uses` its own count and recharge (none: at will); `ability` the casting ability for its DC and
+   * (Signature Spell), from a class's `list` (or one of `lists`), of these `schools` and one of these `names` where it has them; `level` is the level it is cast at (its own where absent), `minLevel` the level from which it counts,
+   * of its class for a class or subclass feature and else the character's; `uses` its own count and recharge (none: at will); `ability` the casting ability for its DC and
    * attack, `class` the class it is a spell of, whose ability it has (spellAbility.ts; the sheet's own where both are absent);
    * `slotsToo`: its holder may also cast it with a spell slot they have, prepared or not; `ritualOnly`: only as a ritual;
-   * `cost`: each cast is paid from another feature in place of uses (2 Ki); `pactSlot`: each takes a pact slot besides, and is cast at its level;
+   * `cost`: each cast takes from another feature in place of uses (2 Ki); `pactSlot`: each takes a pact slot besides, and is cast at its level;
    * `inPlaceOf`: it is the same spell of the feature so named, with its uses: an option of that feature's choice says the ability.
    */
   | { kind: 'spell'; spell?: string; slotsToo?: true; ritualOnly?: true; inPlaceOf?: string; pick?: { id: string; level: number; list?: string; lists?: string[]; schools?: string[]; names?: string[] }; noSlot: true; level?: number; minLevel?: number; concentration?: true; uses?: { max: Formula; recharge: FeatureRecharge }; cost?: FeatureCost; pactSlot?: true; ability?: AbilityKey; class?: string }

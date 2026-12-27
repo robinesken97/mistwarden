@@ -653,6 +653,14 @@ describe('spellRequests', () => {
     expect(dice()).toEqual(['2d6+1d8', '2d6+1d8', '2d6+1d8']);
   });
 
+  it('a feature that counts dice at their highest leaves an attack its dice, which a critical hit doubles on the server', () => {
+    const most = { source: { kind: 'feature' as const, name: 'Test Fury' }, effectName: 'Test Fury', modifier: { kind: 'spellMod' as const, mod: { do: 'maximize' as const, on: 'damage' as const, types: ['fire' as const] } } };
+    const attack = spellRequests(ctx, ray({ mods: [most] }));
+    expect(attack.ok && attack.requests[0]).toMatchObject({ damage: { expression: '2d6' } });
+    const save = spellRequests(ctx, { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 3, characterLevel: 10, mods: [most], attackBonus: 0, targets: ['a'] });
+    expect(save.ok && save.requests[0]).toMatchObject({ damage: { expression: '48' } });
+  });
+
   it('a cantrip sends no slot level, and its dice grow with the character', () => {
     const bolt: SpellSummary = { id: 'fb', name: 'Fire Bolt', level: 0, school: 'Evocation', attackType: 'ranged', damage: '1d10 fire', higherLevel: 'cantrip:1d10' } as SpellSummary;
     const built = spellRequests(ctx, { spell: { name: 'Fire Bolt', level: 0 }, linked: bolt, slotLevel: null, characterLevel: 11, mods: [], attackBonus: 7, targets: ['a'] });

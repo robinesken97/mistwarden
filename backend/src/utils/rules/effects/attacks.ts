@@ -700,7 +700,7 @@ export function recklessEffect(source: string): Effect {
 function magicStrikeProperty(name: string, properties: readonly string[], mods: readonly SourcedModifier[]): string[] {
   // One for a marked weapon is among these modifiers only for that weapon's row (modsForWeapon).
   const from = mods.find(({ modifier: m }) => m.kind === 'magicStrikes' && (m.names ? m.names.some((n) => sameName(n, name) || sameWeaponKind(n, name))
-    : m.of ? m.of === 'monkWeapon' && properties.some((p) => p.startsWith('monk ('))
+    : m.of ? m.of === 'monkWeapon' && properties.some((p) => p.toLowerCase().startsWith('monk'))
       : m.onWeapon !== undefined || sameName(name, 'Unarmed Strike')));
   return from ? [`magical (${from.source.name})`] : [];
 }
@@ -931,7 +931,7 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
       properties: [
         ...stats.properties.map((p) => (p === 'thrown' && stats.range ? `thrown (${stats.range.normal}/${stats.range.long})` : p)),
         ...(stats.ranged && stats.range ? [`range ${stats.range.normal}/${stats.range.long}`] : []),
-        ...(as.monk && isMonkWeapon ? [`monk (${as.monk})`] : []),
+        ...(as.monk && isMonkWeapon ? [`Monk (${as.monk})`] : []),
       ],
       versatile: bothHands ? undefined : higher(stats.versatile),
       ...(bothHands && { oneHanded: higher(stats.damage) }),

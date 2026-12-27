@@ -555,7 +555,7 @@ export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany
   const partsOf = (later: boolean) => withSpellDamageMods(
     // What the cast itself rolls: none of the row's dice where they are no part of casting it, at a target as without one.
     noDamageOnCast(linked.name, linked.noCastDamage) ? [] : spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, scaledDamage: linked.scaledDamage, spellLevel: i.spell.level, slotLevel: i.slotLevel, characterLevel: i.characterLevel }),
-    i.sheet, i.mods, { level, school: linked.school ?? i.spell.school, classes: linked.classes, name: i.spell.name }, later,
+    i.sheet, i.mods, { level, school: linked.school ?? i.spell.school, classes: linked.classes, name: i.spell.name, attack: !!linked.attackType }, later,
   );
   const parts = partsOf(false);
   const rows = parts.filter((p) => !p.added);

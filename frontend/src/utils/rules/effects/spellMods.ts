@@ -28,7 +28,7 @@ import { ancestryDamageType } from './res';
 import { baseFeatureName } from './srdFeatures';
 
 /** What the cast says of the spell: its level (the slot's, when cast higher), its school, the class lists it is on, the class it belongs to (spellAbility.ts spellClass: for a character with several casting classes) and its name. */
-export interface SpellCastFacts { level: number; school?: string | null; classes?: readonly string[] | null; class?: string; name?: string | null }
+export interface SpellCastFacts { level: number; school?: string | null; classes?: readonly string[] | null; class?: string; name?: string | null; /** An attack the server rolls: maximised dice stay dice, for a critical hit to double, and the server counts them at their highest (res.ts leastDamageDie). */ attack?: boolean }
 
 const spellModsOf = (mods: readonly SourcedModifier[]) => mods.flatMap(({ source, modifier }) => (modifier.kind === 'spellMod' ? [{ source, mod: modifier.mod }] : []));
 
@@ -99,7 +99,7 @@ export function withSpellDamageMods<P extends { expression: string; type: string
     out[at].terms.push(term);
   }
   for (const { source, mod } of spellModsOf(mods)) {
-    if (mod.do !== 'maximize' || mod.on !== 'damage') continue;
+    if (mod.do !== 'maximize' || mod.on !== 'damage' || cast.attack) continue;
     for (const part of out.filter((p) => mod.types.some((type) => same(type, p.type)) && /\d+d\d+/i.test(p.expression))) {
       const worth = [...part.expression.matchAll(/(\d+)d(\d+)/gi)].reduce((sum, [, count, sides]) => sum + Number(count) * Number(sides), 0);
       part.expression = maximizeDice(part.expression);

@@ -186,6 +186,20 @@ describe('what opens a bonus action attack', () => {
       expect(await opened('cast', 'Blast', {}, { castFrom: 'item' })).toBe(false);
     });
 
+    it('any weapon takes what a spell opened where the hook names none, a bow too, and what an attack opened stays a melee one', async () => {
+      const bow = { weapon: { name: 'Longbow' }, weaponAttack: { range: 150, properties: ['Ammunition', 'Heavy', 'Two-handed'] } };
+      for (const attack of [bow, {}, { weapon: { name: 'Unarmed Strike' }, weaponAttack: { range: 5, properties: [] } }]) {
+        fight();
+        await feat({ on: 'cantrip', unlock: { do: 'attack' } });
+        expect(await cast('Spark')).toMatchObject({ ok: true });
+        expect(await unlocked(attack)).toMatchObject({ ok: true });
+      }
+      fight();
+      await feat({ on: 'hit', unlock: { do: 'attack' } });
+      expect(await swing(HIT)).toMatchObject({ ok: true });
+      expect(await unlocked(bow)).toEqual({ ok: false, error: NOT_OPEN });
+    });
+
     it('stays open once a spell attack has hit or missed, and is no Attack action', async () => {
       for (const roll of [HIT, MISS]) {
         fight();

@@ -442,7 +442,7 @@ export function sheetAfterCast(sheet: Sheet, level: number, spend: boolean, pool
 export function sheetAfterSpend(sheet: Sheet, { spend, innate, slotLevel, spellLevel, slotPool, metamagic = [] }: Pick<CastRequest, 'spend' | 'innate' | 'slotLevel' | 'spellLevel' | 'slotPool' | 'metamagic'>): Sheet {
   if (!spend) return sheet;
   const given = innate && innateSpells(sheet).find((s) => s.key === innate.key);
-  const spent = innate ? spendInnate(given?.pactSlot ? spendSlot(sheet, 'pact') : sheet, innate.key) : slotLevel !== null ? sheetAfterCast(sheet, slotLevel, true, slotPool) : sheet;
+  const spent = innate ? spendInnate(given?.pactSlot ? spendSlot(sheet, given.pactSlot) : sheet, innate.key) : slotLevel !== null ? sheetAfterCast(sheet, slotLevel, true, slotPool) : sheet;
   return sheetAfterMetamagic(spent, metamagic, slotLevel ?? spellLevel);
 }
 

@@ -213,6 +213,18 @@ function listedMapping(name: string, entry: Record<string, unknown>) {
   return key && SRD_FEATURES[key] ? { key, mapping: SRD_FEATURES[key] } : srdMappingByName(name);
 }
 
+/** A class or subclass feature's effects without the spells of a later level of that class; those of any other feature wait for the character level (innate.ts). */
+function atClassLevel(effects: Effect[], entry: Record<string, unknown>, data: unknown): Effect[] {
+  if (!effects.some((e) => e.modifiers.some((m) => m.kind === 'spell' && m.minLevel !== undefined))) return effects;
+  const origin = readFeatureOrigin(entry.origin);
+  const same = (name: unknown) => named(name, '').toLowerCase() === origin?.owner.trim().toLowerCase();
+  const classes = origin?.kind === 'class' ? sheetClassLevels(data).filter((c) => same(c.name))
+    : origin?.kind === 'subclass' ? list(rec(data).classes).map(rec).filter((c) => same(c.subclass)) : [];
+  if (classes.length === 0) return effects;
+  const level = Math.max(...classes.map((c) => (typeof c.level === 'number' ? c.level : 0)));
+  return effects.map((e) => ({ ...e, modifiers: e.modifiers.filter((m) => m.kind !== 'spell' || (m.minLevel ?? 1) <= level) }));
+}
+
 /** The effects the sheet's features carry: the class features by its classes (and a subclass's of SRD_UNLISTED_FEATURES), then each listed feature's own or its SRD mapping's. */
 function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<string, unknown>>): Effect[] {
   const out: Effect[] = [];
@@ -237,7 +249,7 @@ function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<strin
   for (const [name, entry] of entries) {
     // A name a class and a subclass share (Land's Stride, Uncanny Dodge): the subclass's, or the pick's, where no class gave it.
     const mapped = given.has(name) ? null : listedMapping(name, entry) ?? srdMappingByName(name, ['subclass']);
-    out.push(...(ownEffects(entry) ?? (mapped && !byClass(mapped.key) && mappingKeyParts(mapped.key).kind !== 'item' ? mapped.mapping.effects : undefined) ?? []));
+    out.push(...atClassLevel(ownEffects(entry) ?? (mapped && !byClass(mapped.key) && mappingKeyParts(mapped.key).kind !== 'item' ? mapped.mapping.effects : undefined) ?? [], entry, data));
   }
   return out;
 }

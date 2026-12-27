@@ -127,9 +127,19 @@ describe('prerequisites', () => {
     expect((data.featuresAndTraits as unknown[])[0]).toMatchObject({ name: 'Mire the Mind', uses: { max: 1, used: 0, recharge: 'long' } });
     // Its spell is cast by that use and a pact slot, at the slot's level.
     const cast = () => innateSpells({ ...data, spellcasting: { pactSlots: { level: 3, total: 2, expended: 0 } } });
-    expect(cast()).toMatchObject([{ spell: 'Slow', level: 3, pactSlot: true, cost: { names: ['Mire the Mind'], amount: 1, left: 1 } }]);
+    expect(cast()).toMatchObject([{ spell: 'Slow', level: 3, pactSlot: 'pact', cost: { names: ['Mire the Mind'], amount: 1, left: 1 } }]);
     (data.featuresAndTraits as Array<{ uses: { used: number } }>)[0].uses.used = 1;
     expect(cast()[0].uses).toMatchObject({ max: 0 });
+  });
+
+  it('a sheet from before the pact slots were kept apart casts it with the slots it has', () => {
+    const data = ok(pickChoice(warlock(5), NO_ROWS, { feature: INVOCATIONS, option: 'Mire the Mind' }));
+    const cast = (spellcasting: object) => innateSpells({ ...data, spellcasting })[0];
+    expect(cast({ slots: { 3: { total: 2, expended: 0 } } })).toMatchObject({ level: 3, pactSlot: 3 });
+    // Another class's slots are among them: the warlock's level, by its class.
+    expect(cast({ slots: { 3: { total: 5, expended: 0 }, 4: { total: 1, expended: 0 } } })).toMatchObject({ level: 3, pactSlot: 3 });
+    // Slots set by hand: the highest there are.
+    expect(cast({ slots: { 2: { total: 2, expended: 0 } }, pactSlots: { level: 1, total: 0, expended: 0 } })).toMatchObject({ level: 2, pactSlot: 2 });
   });
 
   it('a pact boon picked (Thirsting Blade: Pact of the Blade, 5th); then two attacks; the boon is not taken back under it', () => {

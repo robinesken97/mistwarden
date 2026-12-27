@@ -6,6 +6,9 @@
  */
 import { sheetModifiers } from '../effects/evaluate';
 import { addFlat, draconicAncestryType, maximizeDice, maximizesHealing, spellHealTerms, spellTermText, withSpellDamageMods } from '../effects/spellMods';
+import { critExpression } from '../effects/attacks';
+import { leastDamageDie } from '../effects/res';
+import { rollDice } from '../../dice-parser';
 import { effectSchema } from '../../../validators/effects';
 import { SRD_FEATURES } from '../effects/srdFeatures';
 
@@ -62,6 +65,14 @@ describe('a spell\'s damage a feature empowers while it is switched on', () => {
     expect(withSpellDamageMods(bolt, on, sheetModifiers(on), fireball)[0]).toMatchObject({ expression: '48+5', terms: [{ label: 'Empowered Evocation', amount: 5 }, { label: 'Test Fury', amount: 48 }] });
     expect(withSpellDamageMods([{ expression: '8d6', type: 'fire' }], on, sheetModifiers(on), fireball)[0].expression).toBe('8d6+5');
     expect(maximizesHealing(sheetModifiers(on))).toBeUndefined();
+  });
+  it('leaves an attack its dice, which a critical hit doubles, and the server counts each at its highest', () => {
+    const [part] = withSpellDamageMods([{ expression: '3d8', type: 'lightning' }], on, sheetModifiers(on), { ...fireball, class: 'Sorcerer', attack: true });
+    expect(part).toMatchObject({ expression: '3d8', terms: [] });
+    const least = leastDamageDie(sheetModifiers(on), 'lightning');
+    expect(least?.reason).toBe('Test Fury');
+    expect(rollDice(critExpression(part.expression), () => 0, undefined, () => least).total).toBe(48);
+    expect([leastDamageDie(sheetModifiers(on), 'fire'), leastDamageDie(sheetModifiers(data), 'lightning')]).toEqual([null, null]);
   });
   it('adds damage of another type as a part of its own, to one roll of the cast', () => {
     expect(withSpellDamageMods(bolt, on, sheetModifiers(on), fireball)[1]).toMatchObject({ expression: '8', type: 'force', added: true, terms: [{ label: 'Test Surge', amount: 8 }] });

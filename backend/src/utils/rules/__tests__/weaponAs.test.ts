@@ -47,7 +47,7 @@ describe('a weapon of a named kind', () => {
   it('counts as a monk weapon: Dexterity, the die, and said among its properties', () => {
     const data = sheet({ kind: 'weaponAs', names: ['Longsword', 'Shortbow'], monk: true }, [{ name: '+1 Longsword' }, { name: 'Battleaxe' }, { name: 'Shortbow' }]);
     const { '+1 Longsword': sword, Battleaxe, Shortbow } = rows(data);
-    expect([sword.ability, sword.properties.at(-1)]).toEqual(['dex', `monk (${NAME})`]);
+    expect([sword.ability, sword.properties.at(-1)]).toEqual(['dex', `Monk (${NAME})`]);
     expect([Shortbow.ability, Shortbow.damageRoll, Shortbow.dieFrom]).toEqual(['dex', '1d8+2', 'Martial Arts (d8)']);
     expect([Battleaxe.ability, Battleaxe.properties.join().includes('monk')]).toEqual(['str', false]);
   });

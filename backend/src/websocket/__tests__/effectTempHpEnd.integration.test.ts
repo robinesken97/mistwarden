@@ -12,7 +12,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
-import { clearState } from '../initiativeState';
+import { clearState, setState, type CombatantEntry } from '../initiativeState';
 
 jest.setTimeout(20000);
 
@@ -93,6 +93,22 @@ describe('a feature that gives them on Reckless Attack', () => {
     expect((await hpOf(charA)).temporary).toBe(3);
     await end(rage);
     expect((await hpOf(charA)).temporary).toBe(0);
+  });
+
+  it('gives them once a turn in a fight, on its own turn', async () => {
+    const fight = (currentTokenId: string, turnId: string) => setState(campaignId, { active: true, round: 1, currentTokenId, turnId, combatants: [
+      { tokenId: 'tokA', name: 'Aria', characterId: charA }, { tokenId: 'gob', name: 'Goblin', characterId: null }].map((c) => ({ ...c, imageUrl: '', initiative: 1, hp: null, type: 'player', disposition: null }) as CombatantEntry) });
+    const lose = () => prisma.character.update({ where: { id: charA }, data: { data: { ...before, hp: { current: 10, maximum: 20, temporary: 0 } } as never } });
+    const before = (await prisma.character.findUniqueOrThrow({ where: { id: charA } })).data as object;
+    const again = async () => { await lose(); await end(await press()); return (await hpOf(charA)).temporary; };
+    await give(RAGE);
+    fight('gob', 'turn-1');
+    expect(await again()).toBe(0);
+    fight('tokA', 'turn-2');
+    expect(await again()).toBe(3);
+    expect(await again()).toBe(0);
+    fight('tokA', 'turn-3');
+    expect(await again()).toBe(3);
   });
 
   it('gives none without the rage, nor for an effect of that name another creature put on', async () => {

@@ -116,6 +116,23 @@ describe('a feature\'s spell and the option that says its ability', () => {
   });
 });
 
+describe('a spell from a later level', () => {
+  const at = (origin: object | undefined, classes: object[]) => innateSpells({
+    classes, level: 3,
+    featuresAndTraits: [{ name: 'Test Gift', description: '', ...(origin && { origin }), effects: [{ name: 'Test Gift', source: { kind: 'feature', name: 'Test Gift' }, modifiers: [{ kind: 'spell', spell: 'Darkness', noSlot: true, minLevel: 3 }] }] }],
+  }).length;
+  const both = [{ name: 'Sorcerer', level: 1, subclass: 'Test Bloodline' }, { name: 'Fighter', level: 2 }];
+  it('counts the levels of the class whose feature it is, and the character level for any other', () => {
+    expect(at({ kind: 'class', owner: 'Sorcerer' }, both)).toBe(0);
+    expect(at({ kind: 'subclass', owner: 'Test Bloodline' }, both)).toBe(0);
+    expect(at({ kind: 'subclass', owner: 'Test Bloodline' }, [{ ...both[0], level: 3 }])).toBe(1);
+    expect(at({ kind: 'species', owner: 'Tiefling' }, both)).toBe(1);
+    expect(at({ kind: 'feat', owner: 'Test Feat' }, both)).toBe(1);
+    // Nothing says whose it is.
+    expect(at(undefined, both)).toBe(1);
+  });
+});
+
 describe('a spell a feature gives at a cost', () => {
   const NAME = 'Ember Drill';
   const monk = (modifier: Record<string, unknown>, over: Record<string, unknown> = {}) => ({
@@ -130,7 +147,7 @@ describe('a spell a feature gives at a cost', () => {
   };
   const ki = (sheet: FifthEditionCharacterData) => (sheet.featuresAndTraits![0] as unknown as { pool: { used: number } }).pool.used;
 
-  it('counts the casts what is left pays for, and is paid from the other feature', () => {
+  it('counts the casts what is left pays for, and takes them from the other feature', () => {
     const sheet = monk({ spell: 'Burning Hands', cost: { from: 'Ki', amount: 2 } });
     expect(innateSpells(sheet)[0]).toMatchObject({ cost: { names: ['Ki'], amount: 2, left: 5 }, uses: { max: 2, used: 0 } });
     const twice = cast(cast(sheet));
@@ -154,5 +171,8 @@ describe('a spell a feature gives at a cost', () => {
     const once = cast(sheet, 3);
     expect(once.spellcasting).toMatchObject({ pactSlots: { expended: 2 }, innate: [{ used: 1 }] });
     expect(() => cast({ ...once, spellcasting: { ...once.spellcasting, innate: [] } } as typeof once, 3)).toThrow(/slot/);
+    // A sheet from before the pact slots were kept apart.
+    const old = monk({ spell: 'Slow', pactSlot: true, uses: { max: 1, recharge: 'long' } }, { spellcasting: { slots: { 3: { total: 2, expended: 0 } } } });
+    expect(cast(old, 3).spellcasting).toMatchObject({ slots: { 3: { total: 2, expended: 1 } }, innate: [{ used: 1 }] });
   });
 });
