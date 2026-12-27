@@ -102,18 +102,18 @@ async function knownSpell(campaignId: string, token: Token, spell: AskedSpell, d
   const character = token.characterId ? await prisma.character.findFirst({ where: { id: token.characterId, campaignId, gameSystem: 'FIFTH_EDITION' } }) : null;
   if (!character) return { ok: true, sheet: null, row, level: row?.level ?? spell.slotLevel ?? 0, castingTime: row?.castingTime ?? null, ritual: row?.ritual !== false };
   const data = sheetAsRead(character.gameSystem, character.data);
-  const own = sheetSpellsNamed(data, spell)[0] as { level?: unknown; castingTime?: unknown; ritual?: unknown; ability?: unknown };
+  const own = sheetSpellsNamed(data, spell)[0] as { slotsToo?: unknown; level?: unknown; castingTime?: unknown; ritual?: unknown; ability?: unknown };
   const cantrips = (data as { spellcasting?: { cantrips?: unknown } } | null)?.spellcasting?.cantrips;
   const cantrip = Array.isArray(cantrips) && cantrips.some((name) => lower(name) === lower(spell.name));
-  // A name the sheet does not know comes back as nothing but itself (spellAbility.ts sheetSpellsNamed).
-  const innate = !cantrip && own.level === undefined && own.ability !== undefined;
+  // A name the sheet does not know comes back as nothing but itself (spellAbility.ts sheetSpellsNamed); a feature's spell has the key, undefined where it is cast with the sheet's own ability.
+  const innate = !cantrip && own.level === undefined && 'ability' in own;
   const unlisted = own.level === undefined && !innate && !cantrip;
   if (unlisted && !dm) return refuse(`${spell.name} is not among this character's spells`);
   const form = formOf(data);
   const inForm = form ? await castInFormRefusal(campaignId, spell, data, form.mind, false) : null;
   if (inForm) return refuse(inForm);
   const level = row?.level ?? (typeof own.level === 'number' ? own.level : unlisted ? spell.slotLevel ?? 0 : 0);
-  return { ok: true, sheet: { id: character.id, data }, row, level, castingTime: row?.castingTime ?? (typeof own.castingTime === 'string' ? own.castingTime : null), ...(innate && { innate }), ...(unlisted && { unlisted }),
+  return { ok: true, sheet: { id: character.id, data }, row, level, castingTime: row?.castingTime ?? (typeof own.castingTime === 'string' ? own.castingTime : null), ...(innate && !(own.slotsToo && spell.slotLevel != null) && { innate }), ...(unlisted && { unlisted }),
     ritual: ritualCastable(data, { ...(own as { name: string }), ritual: own.ritual === true || row?.ritual === true }) };
 }
 

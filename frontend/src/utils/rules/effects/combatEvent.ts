@@ -354,6 +354,8 @@ export interface CombatHit {
   overchannel?: true;
   /** The extra weapon dice of its critical hit (critDiceOf). */
   critDice?: number;
+  /** Its attacker did not ask to stop after the hit: the damage is rolled once the reaction window closes. */
+  goesOn?: true;
   /** The fight's turn the hit was made in: a use once per turn counts there, however late the answer comes. Absent outside a fight. */
   turnId?: string;
   /** How many turns the target had begun then, so that a reaction of a later turn is not spent on this hit (services/reactions.ts CardMoment). */

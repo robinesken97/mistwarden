@@ -177,6 +177,10 @@ describe('rituals', () => {
     expect(ritualCastable({ ...sheet, featuresAndTraits: [book, cleric, { name: 'Test Ritual Feat', description: '' }] }, { ...spell, class: 'Wizard' })).toBe(true);
   });
 
+  it('a spell a feature gives as a ritual only is one, for a sheet that casts no other', () => {
+    expect([undefined, true as const].map((ritualOnly) => ritualCastable({ classes: [{ name: 'Fighter', level: 4 }] }, { ritual: true, ...(ritualOnly && { ritualOnly }) }))).toEqual([false, true]);
+  });
+
   it('a feature that gives rituals adds to the class rule: a feat named for rituals, Book of Ancient Secrets; a cleric\'s own Ritual Casting does not', () => {
     const feat = { name: 'Ritual Adept (homebrew)', description: '' };
     expect(ritualCastable({ classes: [{ name: 'Fighter', level: 4 }], featuresAndTraits: [feat] }, spell)).toBe(true);

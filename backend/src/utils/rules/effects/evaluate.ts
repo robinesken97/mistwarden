@@ -43,7 +43,7 @@ import { imbuedEffects } from './imbue';
 import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Knack, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
 import { damageAfterDefenses, defensesAgainst, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, petrifiedDefenses, readDamageType, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { isNet } from '../worldRules';
-import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, optionNameParts, readBlocksMode, readFeatureOrigin, srdMappingByName } from './srdFeatures';
+import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, optionNameParts, readBlocksMode, readFeatureOrigin, srdMappingByName, type FeatureNote } from './srdFeatures';
 import { SRD_UNLISTED_FEATURES } from './srdFeatures.subclass';
 import { draconicAncestryType } from './spellMods';
 import { endsUnconscious, isRageName, RAGE_STATE, stateEffect, statesHold, statesOn, unconscious, whileInState } from './states';
@@ -254,14 +254,16 @@ export function switchableStates(data: unknown): Array<{ key: string; name: stri
   return [...out.values()];
 }
 
-/** The notes of the SRD features a sheet's classes give (srdFeatures.ts `note`), with their numbers on this sheet: "Reaction when you fall: 35 less falling damage". */
+/** The notes of the SRD features a sheet's classes give (srdFeatures.ts `note`) and of its listed entries, with their numbers on this sheet: "Reaction when you fall: 35 less falling damage". */
 export function featureNotes(data: unknown): Array<{ name: string; text: string }> {
   const replaced = replacedFeatures(data);
-  return Object.entries(SRD_FEATURES).flatMap(([key, { note, level }]) => {
+  const said = (note: FeatureNote) => note.text.replace('{n}', String(formulaValue(note.amount ?? 0, data)));
+  const srd = Object.entries(SRD_FEATURES).flatMap(([key, { note, level }]) => {
     const { owner, name } = mappingKeyParts(key);
     if (!note || replaced.has(`${owner}:${name}`) || !sheetHasClass(data, owner) || sheetClassLevel(data, owner) < (level ?? 1)) return [];
-    return [{ name: name.replace(/\b[a-z]/g, (c) => c.toUpperCase()), text: note.text.replace('{n}', String(formulaValue(note.amount ?? 0, data))) }];
+    return [{ name: name.replace(/\b[a-z]/g, (c) => c.toUpperCase()), text: said(note) }];
   });
+  return [...srd, ...[...listedFeatures(data).values()].flatMap(({ name, note }) => (typeof rec(note).text === 'string' ? [{ name: String(name), text: said(note as FeatureNote) }] : []))];
 }
 
 /** The states a creature with this sheet is in: what a feature's own block (a damage rider) that waits for one is asked against. */

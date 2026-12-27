@@ -112,6 +112,15 @@ describe('resyncFeatures', () => {
     expect(sneak.rider).toEqual({ bonus: 1 });
   });
 
+  it('gives a row\'s own note to the entry, and leaves a note of the SRD table to its class', () => {
+    const note = { text: 'The treats are given by hand' };
+    const row: MappingRow = { kind: 'feat', owner: '*', name: 'test gift', mapping: { note } };
+    const s = sheet({ classes: [{ name: 'Monk', level: 5 }], featuresAndTraits: [{ name: 'Test Gift', origin: { kind: 'feat', owner: '*' } }, { name: 'Slow Fall', origin: { kind: 'class', owner: 'Monk', level: 4 } }] });
+    const [gift, fall] = (resyncFeatures(s, [row], library).sheet as { featuresAndTraits: Array<Record<string, unknown>> }).featuresAndTraits;
+    expect(gift).toMatchObject({ note, blocksMode: { note: 'computed' } });
+    expect(fall.note).toBeUndefined();
+  });
+
   it('gives the first entry of a tracker the blocks, counted as the highest of them, and a superseding one none', () => {
     const origin = { kind: 'class', owner: 'Fighter', level: 2 };
     const s = sheet({

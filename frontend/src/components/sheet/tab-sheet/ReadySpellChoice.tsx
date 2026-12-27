@@ -19,7 +19,10 @@ export interface ReadySpell { id?: string; name: string; slotLevel?: number }
 export default function ReadySpellChoice({ sheet, campaignId, value, onChange }: { sheet: FifthEditionCharacterData; campaignId: string | null; value: ReadySpell | null; onChange: (spell: ReadySpell | null) => void }) {
   const { linked } = useLinkedSpells(campaignId, linkRows(sheet));
   // A row whose casting time nobody wrote stays offered: the server says what does not fit.
-  const rows = spellsRows(sheet, linked).filter((row) => { const time = castingTimeOf(row); return (!time || spellCostKind(time) === 'action') && (row.spell.level === 0 || !!row.innate || isPrepared(row.spell)); });
+  const castable = spellsRows(sheet, linked).filter((row) => { const time = castingTimeOf(row); return (!time || spellCostKind(time) === 'action') && (row.spell.level === 0 || !!row.innate || isPrepared(row.spell)); });
+  // One row per name: a feature's free use while one is left, then the slot.
+  const free = (row: (typeof castable)[number]) => (!row.innate ? 1 : !row.innate.uses || row.innate.uses.used < row.innate.uses.max ? 0 : 2);
+  const rows = castable.filter((row) => !castable.some((other) => other.spell.name === row.spell.name && (free(other) < free(row) || (free(other) === free(row) && castable.indexOf(other) < castable.indexOf(row)))));
   if (rows.length === 0) return null;
   const chosen = rows.find((row) => row.spell.name === value?.name);
   const levels = (level: number) => [...new Set(castSlots(sheet, level, false).map((slot) => slot.level))];

@@ -647,6 +647,9 @@
           ]
         }
       ],
+      "note": {
+        "text": "note text 3313"
+      },
       "replaces": "replaces 3311",
       "origin": {
         "kind": "class",

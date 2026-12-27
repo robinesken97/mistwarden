@@ -231,7 +231,7 @@ export function applyMapping(
   const changed: Array<{ key: FeatureBlockKey; before: unknown; after: unknown }> = [];
   for (const key of FEATURE_BLOCK_KEYS) {
     if ((modes[key] ?? (entry[key] === undefined ? 'computed' : 'manual')) === 'manual') continue;
-    if ((key === 'effects' || key === 'listSpells') && resolved.from === 'srd') continue;
+    if ((key === 'effects' || key === 'listSpells' || key === 'note') && resolved.from === 'srd') continue;
     if (key === 'uses' && usesUnlimited(resolved.mapping.uses, sheet)) {
       if (entry.uses) changed.push({ key, before: entry.uses, after: undefined });
       delete out.uses;

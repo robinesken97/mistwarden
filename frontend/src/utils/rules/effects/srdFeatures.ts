@@ -45,8 +45,11 @@ export type FeatureKind = (typeof FEATURE_KINDS)[number];
 /** Where a sheet's feature came from: "Cleric" level 2, "Life Domain", "Hill Dwarf". */
 export interface FeatureOrigin { kind: FeatureKind; owner: string; level?: number }
 
+/** A line for the sheet, `{n}` in it for `amount`. */
+export interface FeatureNote { text: string; amount?: Formula }
+
 /** The blocks of a feature entry that a mapping can fill, each computed (from the mapping) or manual (edited by hand). */
-export const FEATURE_BLOCK_KEYS = ['uses', 'pool', 'grant', 'reroll', 'rider', 'die', 'cost', 'effects', 'listSpells'] as const;
+export const FEATURE_BLOCK_KEYS = ['uses', 'pool', 'grant', 'reroll', 'rider', 'die', 'cost', 'effects', 'listSpells', 'note'] as const;
 export type FeatureBlockKey = (typeof FEATURE_BLOCK_KEYS)[number];
 export type BlocksMode = Partial<Record<FeatureBlockKey, StatMode>>;
 
@@ -120,7 +123,7 @@ export interface FeatureMapping extends FeatureBlocks {
   /** For an option of a choice with `imbue`: what an item gains that the option is put into (imbue.ts). */
   imbue?: ImbueSpec;
   /** A line for the sheet about what no roll reads, its number worked out (evaluate.ts featureNotes): Slow Fall. `{n}` stands for `amount`. */
-  note?: { text: string; amount?: Formula };
+  note?: FeatureNote;
   /** The feature turns its holder into a creature from the library (Wild Shape): its limits, read by class level (rules/transform.ts). */
   transform?: TransformLimits;
 }

@@ -191,7 +191,7 @@ export function withBestSpellAbility<T>(data: T): T {
 }
 
 /** A spell of the sheet with the name it is listed by and its library link; `byName` where the library knows it by name alone (a spell a feature gives). */
-export interface SheetSpell extends AbilitySpell { name: string; librarySpellId?: string; byName?: string }
+export interface SheetSpell extends AbilitySpell { name: string; librarySpellId?: string; byName?: string; /** A feature's, castable with a slot too (effects/innate.ts). */ slotsToo?: true; /** A feature's, cast as a ritual (effects/innate.ts). */ ritualOnly?: true }
 
 /**
  * The sheet's spells a cast may mean, by library id, else by name, those its features give included. A spell the
@@ -201,7 +201,7 @@ export function sheetSpellsNamed(data: unknown, spell: { name: string; id?: stri
   const casting = rec(rec(data).spellcasting);
   const listed = [...list(casting.spells).map(rec), ...list(casting.cantrips).map((name) => ({ name }))] as unknown as SheetSpell[];
   const linked = spell.id ? listed.filter((s) => s.librarySpellId === spell.id) : [];
-  const innate = innateSpells(data).flatMap((s) => (s.spell && same(s.spell, spell.name) ? [{ ability: s.ability, class: s.class, name: s.spell, byName: s.spell }] : []));
+  const innate = innateSpells(data).flatMap((s) => (s.spell && same(s.spell, spell.name) ? [{ ability: s.ability, class: s.class, name: s.spell, byName: s.spell, ...(s.slotsToo && { slotsToo: s.slotsToo }), ...(s.ritualOnly && { ritualOnly: s.ritualOnly }) }] : []));
   const found = [...(linked.length ? linked : listed.filter((s) => same(s.name, spell.name))), ...innate];
   return found.length ? found : [{ name: spell.name, ...(spell.id ? { librarySpellId: spell.id } : { byName: spell.name }) }];
 }

@@ -353,6 +353,17 @@ describe('a spell cast with Ready', () => {
     expect((await ready({ name: 'Fire Bolt' })).economy?.readied?.spell).toEqual({ name: 'Fire Bolt', slotLevel: null });
   });
 
+  it('takes a slot for a feature\'s spell that may be cast with slots too, and its free use where none is named', async () => {
+    await start();
+    await prisma.spellTemplate.create({ data: { campaignId, name: 'Test Thorn', level: 1, castingTime: '1 action', source: 'custom', gameSystem: 'FIFTH_EDITION' } });
+    await setSheet({ featuresAndTraits: [{ name: 'Test Gift', effects: [{ name: 'Test Gift', source: { kind: 'feature', name: 'Test Gift' }, modifiers: [{ kind: 'spell', spell: 'Test Thorn', level: 1, noSlot: true, slotsToo: true, uses: { max: 1, recharge: 'long' } }] }] }] });
+    const first = await ready({ name: 'Test Thorn', slotLevel: 1 });
+    expect(first.error).toBeUndefined();
+    expect(first.economy?.readied?.spell).toMatchObject({ name: 'Test Thorn', slotLevel: 1 });
+    await call(gm, 'economy.set', { tokenId: 'mira', patch: { action: false, readied: null } });
+    expect((await ready({ name: 'Test Thorn' })).economy?.readied?.spell).toMatchObject({ name: 'Test Thorn', slotLevel: null });
+  });
+
   it('is spoken as it is readied: not by a caster that is gagged, and not again when it is let go', async () => {
     const spells = SHEET.spellcasting.spells.map((s) => ({ ...s, components: 'V, S' }));
     await setSheet({ spellcasting: { ...SHEET.spellcasting, spells } });

@@ -479,6 +479,22 @@ describe('Actions', () => {
     expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'ready', trigger: 'the door opens', spell: { name: 'Spark Volley', slotLevel: 2 }, endsConcentration: true });
   });
 
+  it.each([[0, { name: 'Test Thorn' }], [1, { name: 'Test Thorn', slotLevel: 1 }]])('readies a feature\'s spell by its free use, then by a slot (%i used)', async (used, spell) => {
+    fight();
+    const thorn = { kind: 'spell', spell: 'Test Thorn', level: 1, noSlot: true, slotsToo: true, uses: { max: 1, recharge: 'long' } };
+    draw({ part: Actions, start: sheetOf({
+      classes: [{ name: 'Wizard', level: 5 }], featuresAndTraits: [{ name: 'Test Gift', effects: [{ name: 'Test Gift', source: { kind: 'feature', name: 'Test Gift' }, modifiers: [thorn] }] }],
+      spellcasting: { ability: 'intelligence', cantrips: [], slots: { '1': { total: 2, expended: 0 } }, spells: [], innate: [{ key: 'test gift|test thorn', used }] },
+    }) });
+    await userEvent.click(button('More'));
+    await userEvent.click(button('Use Ready'));
+    await userEvent.click(screen.getByRole('combobox', { name: 'Spell to ready' }));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['No spell', 'Test Thorn']);
+    await userEvent.click(screen.getByRole('option', { name: 'Test Thorn' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Trigger' }), 'the door opens{Enter}');
+    expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'ready', trigger: 'the door opens', spell, endsConcentration: true });
+  });
+
   it('goes on with a long casting turn by turn, stops it, and says when it is done', async () => {
     const casting = { spell: { name: 'Slow Rite', slotLevel: 1 }, rounds: 10, done: 3, at: 1 };
     fight({ casting });
@@ -727,6 +743,14 @@ describe('uses on a damage roll', () => {
 
 describe('with real dice', () => {
   const smite = () => screen.getByRole('switch', { name: 'Divine Smite on Longsword' });
+
+  it.each([[true, 1], [undefined, 0]])('says on the attack what the server does with app dice only (real dice: %s)', async (realDice, count) => {
+    fight();
+    const note = { kind: 'attackNote', on: 'any', damageType: 'slashing', realDice: true, text: 'Once a turn roll one damage die again' };
+    draw({ start: sheetOf({ ...paladin, featuresAndTraits: [{ name: 'Test Pierce', effects: [{ name: 'Test Pierce', source: { kind: 'feature', name: 'Test Pierce' }, modifiers: [note] }] }] }), realDice });
+    await userEvent.click(button('Longsword'));
+    expect(screen.queryAllByText(/Once a turn roll one damage die again/)).toHaveLength(count as number);
+  });
 
   it('spends the slot as the switch goes on, and gives it back within the same turn', async () => {
     fight();

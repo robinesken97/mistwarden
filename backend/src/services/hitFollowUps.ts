@@ -394,6 +394,8 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
     const done = [];
     for (const plan of plans) done.push(await run(io, campaignId, event, actor, token, plan, plan.name === unasked?.name ? 'manual' : mode, rollsDamage, target.critical === true));
     target.followUps = done.map((d) => d.said);
+    // One that was not for this creature (its size, its type) has not been used this turn.
+    if (caught.length === 1) done.forEach((d, i) => { if (plans[i].oncePerTurn && d.said.result === 'notFor') usedInTurn.delete(turnKey(campaignId, actor, plans[i])); });
     await addDamage(campaignId, event, target, token, done.flatMap((d) => d.dealt));
     if (target.consequences?.some((c) => c.kind === 'killed')) {
       // The damage behind the save killed it: nothing else goes on it.

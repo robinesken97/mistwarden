@@ -213,15 +213,15 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   };
 
   // Only under the whole list: under a filter the new spell might not show.
-  const add = !preparing && filtered === 'all' && !byClass && live?.changeSpells ? (
+  const add = !preparing && filtered === 'all' && live?.changeSpells ? (
     <>
       {openPicks(data).map((of) => <SpellPickRow key={of.key} of={of} onPress={() => setPicking(of.key)} />)}
-      <AddSpellRow sheet={data} onPress={() => setAdding(true)} />
+      {!byClass && <AddSpellRow sheet={data} onPress={() => setAdding(true)} />}
     </>
   ) : null;
 
   const line = (row: SpellsRow) => {
-    const key = row.innate ? `${row.spell.name} (${row.innate.source})` : `${row.spell.name}#${row.index}`;
+    const key = row.innate ? `${row.spell.name} (${row.innate.source})` : `${row.spell.name}#${row.slotsBy ?? ''}${row.index}`;
     return (
       <SpellLine key={key} rowKey={key} aim={preparing ? null : aim} row={row} sheet={data} live={live} mods={mods} castBlock={castBlock} campaignId={campaignId}
         unprepared={!row.innate && isUnprepared(data, row, prepares, edition)} castWith={castWith(row)} open={openRow.key === key} onToggle={() => openRow.toggle(key)} onRepick={setPicking}

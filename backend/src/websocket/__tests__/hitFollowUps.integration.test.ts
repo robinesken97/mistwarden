@@ -691,8 +691,8 @@ describe('a trigger that asks what the hit was', () => {
   it('rolls one low die of the hit again, once a turn, for its damage type', async () => {
     await sheet({ featuresAndTraits: [{ name: 'Test Pierce', effects: [{ name: 'Test Pierce', source: { kind: 'feature', name: 'Test Pierce' }, modifiers: [{ kind: 'weaponDiceTwice', oneOf: 'piercing' }] }] }] });
     // So many d4 and one of them is low.
-    const rerolled = async (type: string) => {
-      const id = await strike('hero', 'Shortbow', { damage: { expression: '90d4+2d4', parts: [{ expression: '90d4', type }, { expression: '2d4', type: 'fire' }], weapon: true }, weaponAttack: { range: 80 } }, 'alice');
+    const rerolled = async (type: string, over: object = { weaponAttack: { range: 80 } }) => {
+      const id = await strike('hero', 'Shortbow', { damage: { expression: '90d4+2d4', parts: [{ expression: '90d4', type }, { expression: '2d4', type: 'fire' }] }, ...over }, 'alice');
       await eventAt(id, 'resolved');
       const { breakdown } = await prisma.diceRoll.findFirstOrThrow({ where: { combatEventId: id, kind: 'damage' } });
       return (breakdown as unknown as { rolls: Array<{ type: string; rerolls?: unknown[] }> }).rolls.filter((t) => t.type === 'dice').map((t) => t.rerolls?.length ?? 0);
@@ -703,6 +703,41 @@ describe('a trigger that asks what the hit was', () => {
     expect(await rerolled('piercing')).toEqual([0, 0]);
     fight('p2');
     expect(await rerolled('piercing')).toEqual([1, 0]);
+    // A spell's attack is one too.
+    fight('p3');
+    const bolt = { weapon: undefined, weaponAttack: undefined, spell: { name: 'Test Thorn' } };
+    expect(await rerolled('piercing', bolt)).toEqual([1, 0]);
+    expect(await rerolled('piercing', bolt)).toEqual([0, 0]);
+  });
+
+  it('adds a die to any critical hit of its damage type, a ranged weapon\'s and a spell\'s too', async () => {
+    await sheet({ featuresAndTraits: [{ name: 'Test Pierce', effects: [{ name: 'Test Pierce', source: { kind: 'feature', name: 'Test Pierce' }, modifiers: [{ kind: 'critDice', count: 1, on: 'any', damageType: 'piercing' }] }] }] });
+    await place({ guard: { conditions: ['Paralyzed'] } });
+    const dice = async (type: string, over: object) => {
+      const id = await strike('hero', 'Shortbow', { damage: { expression: '1d6+2', parts: [{ expression: '1d6+2', type }] }, autoCrit: true, ...over });
+      await eventAt(id, 'applied');
+      const { breakdown } = await prisma.diceRoll.findFirstOrThrow({ where: { combatEventId: id, kind: 'damage' } });
+      return (breakdown as unknown as { rolls: Array<{ results?: number[] }> }).rolls.flatMap((t) => t.results ?? []).length;
+    };
+    const bolt = { weapon: undefined, spell: { name: 'Test Thorn' } };
+    expect([await dice('piercing', { weaponAttack: { range: 80 } }), await dice('piercing', bolt)]).toEqual([3, 3]);
+    expect([await dice('slashing', { weaponAttack: { range: 80 } }), await dice('fire', bolt)]).toEqual([2, 2]);
+  });
+
+  it('is not used up by a creature it was not for', async () => {
+    await sheet({ featuresAndTraits: [effect('Test Bash', { maxSize: 'oneLarger', oncePerTurn: true, action: { push: 5 } })] });
+    fight('s1');
+    await place({ guard: { statBlock: { ...WEAK, creatureType: 'Huge giant' } } });
+    expect(followUps(await eventAt(await strike('hero', 'Club'), 'applied'))).toMatchObject([{ result: 'notFor' }]);
+    await place();
+    expect(followUps(await eventAt(await strike('hero', 'Club'), 'applied'))).toMatchObject([{ result: 'takes' }]);
+    expect(names(await eventAt(await strike('hero', 'Club'), 'applied'))).toEqual([]);
+  });
+
+  it('follows a weapon attack alone where it says so, not a spell\'s', async () => {
+    await sheet({ featuresAndTraits: [effect('Test Feint', { weaponAttack: true, action: { modifiers: [{ kind: 'condition', condition: 'poisoned' }] } })] });
+    expect(names(await eventAt(await strike('hero', 'Shortbow', { weaponAttack: { range: 80 } }), 'applied'))).toEqual(['Test Feint']);
+    expect(names(await eventAt(await strike('hero', 'Shortbow', { weapon: undefined, spell: { name: 'Test Thorn' } }), 'applied'))).toEqual([]);
   });
 
   it('spares a creature more than one size larger than its holder', async () => {

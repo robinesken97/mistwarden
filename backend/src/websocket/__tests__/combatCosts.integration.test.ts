@@ -144,6 +144,9 @@ afterAll(async () => {
   await prisma.user.deleteMany({ where: { id: { in: [gmId, playerId, otherId] } } });
 });
 
+/** A sheet entry with one effect of these modifiers. */
+const featureOf = (name: string, ...modifiers: Extra[]): Extra => ({ featuresAndTraits: [{ name, effects: [{ name, source: { kind: 'feature', name }, modifiers }] }] });
+
 describe('a net after another weapon in the same Attack action', () => {
   const net = (extra: Extra = {}, socket = player) => swing({ weapon: { name: 'Net' }, weaponAttack: { range: 5, properties: ['Thrown'] }, ...extra }, socket);
   const ALONE = 'With a net you make only one attack with the action, and another was made with it';
@@ -184,6 +187,18 @@ describe('a weapon with the loading property', () => {
     const dart = { weapon: { name: 'Blowgun' }, weaponAttack: { range: 25, properties: ['Ammunition', 'Loading'] } };
     expect(await bolt(dart)).toMatchObject({ ok: true });
     expect(await bolt(dart)).toEqual({ ok: false, error: LOADED });
+  });
+
+  it('shoots with every attack where a feature sets it aside for firearms, and for them alone', async () => {
+    await setSheet(featureOf('Test Gun Hand', { kind: 'attackIgnore', on: 'ranged', ignore: 'firearmLoading' }));
+    const gun = { weapon: { name: 'Musket' }, weaponAttack: { range: 40, properties: ['Ammunition', 'Loading', 'Two-handed'] } };
+    expect(await bolt(gun)).toMatchObject({ ok: true });
+    expect(await bolt(gun)).toMatchObject({ ok: true });
+    for (const other of [{}, { weapon: { name: 'Blowgun' } }]) {
+      fight();
+      expect(await bolt(other)).toMatchObject({ ok: true });
+      expect(await bolt(other)).toEqual({ ok: false, error: LOADED });
+    }
   });
 
   it('is warned of in suggest, and not looked at by hand', async () => {
@@ -231,6 +246,17 @@ describe('a weapon with the loading property', () => {
 });
 
 describe('the Attack action', () => {
+  it('has no part in a feature\'s attack that takes the whole action', async () => {
+    await setSheet(featureOf('Test Grasp', { kind: 'attack', attack: { name: 'Test Grasp', abilities: ['str'], die: { count: 1, sides: 10 }, damageType: 'necrotic', wholeAction: true } }));
+    const grasp = () => swing({ weapon: { name: 'Test Grasp' }, weaponAttack: { range: 5, properties: [] } });
+    expect(await grasp()).toMatchObject({ ok: true });
+    expect(await grasp()).toEqual({ ok: false, error: 'The action is used this turn' });
+    expect((await swing()).ok).toBe(false);
+    fight();
+    expect(await swing()).toMatchObject({ ok: true });
+    expect((await grasp()).ok).toBe(false);
+  });
+
   it.each([[5, 2], [11, 3], [20, 4]])('of a fighter of level %i gives %i attacks, and auto refuses one more', async (level, count) => {
     await setSheet(classes('Fighter', level));
     for (let left = count - 1; left >= 0; left--) {
@@ -721,6 +747,9 @@ describe('a cast', () => {
     await automation('manual');
     expect((await castSpell('Blast')).warning).toBeUndefined();
     await automation('auto');
+    // A spell a feature gives as a ritual alone, whatever the class.
+    await setSheet({ ...classes('Fighter', 5), ...featureOf('Test Token', { kind: 'spell', spell: `Omen ${runId}`, noSlot: true, level: 1, ritualOnly: true }) });
+    expect((await castSpell('Omen', { castFrom: 'ritual' })).ok).toBe(true);
     await wizard([row('Blast', { prepared: true })]);
     expect((await castSpell('Blast')).ok).toBe(true);
     // A second class that knows its spells.

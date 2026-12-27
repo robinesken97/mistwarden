@@ -27,6 +27,10 @@ export interface InnateSpell {
   /** The level it is cast at; 0 for a cantrip. Absent where the mapping stores none (older versions, the at-will options): the spell's own, by name. */
   level?: number;
   concentration: boolean;
+  /** It may be cast with a spell slot too. */
+  slotsToo?: true;
+  /** It is cast only as a ritual. */
+  ritualOnly?: true;
   /** The casting ability of its DC and attack; the sheet's own where absent. */
   ability?: AbilityKey;
   /** The class it is a spell of, whose ability it is cast with (spellAbility.ts). */
@@ -54,16 +58,21 @@ export const innateKey = (source: string, id: string): string => `${source}|${id
 export function innateSpells(sheet: unknown, mods: readonly SourcedModifier[] = sheetModifiers(sheet)): InnateSpell[] {
   const stored = innateState(sheet);
   const level = formulaValue({ totalLevel: true }, sheet);
+  const replaced = new Set(mods.flatMap(({ modifier: m }) => (m.kind === 'spell' && m.inPlaceOf ? [innateKey(m.inPlaceOf, m.spell ?? m.pick?.id ?? '')] : [])));
   return mods.flatMap(({ source, modifier: m }): InnateSpell[] => {
     const id = m.kind === 'spell' ? m.spell ?? m.pick?.id : undefined;
     if (m.kind !== 'spell' || !id || (m.minLevel !== undefined && level < m.minLevel)) return [];
-    const key = innateKey(source.name, id);
+    const from = m.inPlaceOf ?? source.name;
+    const key = innateKey(from, id);
+    if (!m.inPlaceOf && replaced.has(key)) return [];
     const max = m.uses ? Math.max(0, formulaValue(m.uses.max, sheet)) : 0;
     if (m.uses && max < 1) return []; // a count of none casts nothing
     return [{
-      key, source: source.name, spell: m.spell ?? stored[key]?.spell ?? null, level: m.level ?? m.pick?.level, concentration: m.concentration === true,
+      key, source: from, spell: m.spell ?? stored[key]?.spell ?? null, level: m.level ?? m.pick?.level, concentration: m.concentration === true,
       ...(m.ability && { ability: m.ability }),
       ...(m.class && { class: m.class }),
+      ...(m.slotsToo && { slotsToo: true as const }),
+      ...(m.ritualOnly && { ritualOnly: true as const }),
       ...(m.uses && { uses: { max, used: Math.min(max, stored[key]?.used ?? 0), recharge: m.uses.recharge } }),
       ...(m.pick && { pick: m.pick }),
     }];

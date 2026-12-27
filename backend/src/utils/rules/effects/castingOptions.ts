@@ -226,9 +226,10 @@ const RITUAL_BOOK = 'Book of Ancient Secrets';
  * class it is listed for (else any of the sheet's classes) casts rituals of it: a wizard any in its spellbook, a bard any
  * it knows, a cleric or druid only those prepared. Besides, a feature lets any listed ritual be cast as one: Book of
  * Ancient Secrets, or any other feature with "ritual" in its name (a feat or homebrew written that way). "Ritual Casting"
- * itself is the class feature above, so it counts this way only on a sheet without such a class.
+ * itself is the class feature above, so it counts this way only on a sheet without such a class. A feature may give one spell as a ritual (innate.ts `ritualOnly`).
  */
-export function ritualCastable(sheet: unknown, spell: { ritual?: boolean; prepared?: boolean; alwaysPrepared?: boolean; class?: string }): boolean {
+export function ritualCastable(sheet: unknown, spell: { ritual?: boolean; prepared?: boolean; alwaysPrepared?: boolean; class?: string; ritualOnly?: true }): boolean {
+  if (spell.ritualOnly) return true;
   if (!spell.ritual) return false;
   const own = spell.class?.trim().toLowerCase();
   const replaced = replacedFeatures(sheet);

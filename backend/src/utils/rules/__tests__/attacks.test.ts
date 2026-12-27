@@ -25,6 +25,17 @@ const deriveAll = (data: Record<string, unknown>, applied?: Effect[], library?: 
 /** Without the unarmed strike every sheet has, unless a feature (Martial Arts) gives it. */
 const derive = (...args: Parameters<typeof deriveAll>) => deriveAll(...args).filter((r) => r.name !== 'Unarmed Strike' || r.derivedFrom.feature !== 'Unarmed Strike');
 
+describe('an attack that takes the whole action', () => {
+  it('is no attack of the Attack action, whatever Extra Attack allows', () => {
+    const attack = { name: 'Test Touch', abilities: ['str'], die: { count: 1, sides: 1 }, damageType: 'bludgeoning' };
+    const of = (more: object) => {
+      const data = { level: 5, proficiencyBonus: 3, classes: [{ name: 'Fighter', level: 5 }], stats: { strength: { score: 16 } }, featuresAndTraits: [{ name: 'Test Gift', effects: [{ name: 'Test Gift', source: { kind: 'feature', name: 'Test Gift' }, modifiers: [{ kind: 'attack', attack: { ...attack, ...more } }] }] }] };
+      return deriveAttacks(data, collectModifiers({ sheet: data })).find((row) => row.name === 'Test Touch')?.attacksPerAction?.count;
+    };
+    expect([of({}), of({ wholeAction: true })]).toEqual([2, undefined]);
+  });
+});
+
 describe('deriveAttacks', () => {
   it('melee: Strength and proficiency to hit, Strength to damage', () => {
     const [row] = derive(sheet([equipped('Longsword', { quantity: 1 })]));

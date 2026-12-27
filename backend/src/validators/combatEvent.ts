@@ -320,6 +320,7 @@ const combatHit = z.object({
   empowered: whole(0, 100).optional(),
   overchannel: z.literal(true).optional(),
   critDice: whole(0, 100).optional(),
+  goesOn: z.literal(true).optional(),
   turnId: id.optional(),
   turnsBegun: whole(0, 1_000_000),
 }).strict();

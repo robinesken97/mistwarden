@@ -352,12 +352,13 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   // Blessed Healer: the player says the spell heals another creature (the sheet knows no target).
   const [healsOther, setHealsOther] = useState(false);
   const castingTime = castingTimeOf({ spell, linked });
+  const asRitual = (choice: Choice) => choice === 'ritual' || !!innate?.ritualOnly;
   /** A casting time of a minute or more in a fight: pressing Cast begins it, and casts once it has had its turns. */
-  const beginsLong = (choice: Choice, now = false) => !now && !!live?.castLong && castingRounds(castingTime, choice === 'ritual') !== null
-    && !(live.castingDone && sameSpell(live.castingDone, self) && !!live.castingDone.ritual === (choice === 'ritual'));
+  const beginsLong = (choice: Choice, now = false) => !now && !!live?.castLong && castingRounds(castingTime, asRitual(choice)) !== null
+    && !(live.castingDone && sameSpell(live.castingDone, self) && !!live.castingDone.ritual === asRitual(choice));
   const longAt = (choice: Choice) => {
     const begins = live?.castAnyway?.ownTurn === true;
-    return { begins, reason: `${spell.name} takes the action of ${castingRounds(castingTime, choice === 'ritual')} turns in a row.${begins ? '' : ' Its casting can only begin on the caster\'s own turn.'}` };
+    return { begins, reason: `${spell.name} takes the action of ${castingRounds(castingTime, asRitual(choice))} turns in a row.${begins ? '' : ' Its casting can only begin on the caster\'s own turn.'}` };
   };
   const duration = linked?.duration ?? spell.duration;
   const innateLeft = innate?.uses ? innate.uses.max - innate.uses.used : null;
@@ -438,7 +439,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
       ...(healed ? { heal: {
         expression: healed.expression, terms: healed.terms, selfTerms: healed.selfTerms, ...(healed.maximizedBy ? { maximizedBy: healed.maximizedBy } : {}),
         purpose: healed.purpose, ...((aimed?.healsOther ?? healsOther) && healed.selfTerms.length ? { healsOther: true } : {}),
-      } } : {}), ritual: !innate && slotLevel === null && spell.level > 0, spend: innate ? spend && !!innate.uses : spend,
+      } } : {}), ritual: innate ? !!innate.ritualOnly : slotLevel === null && spell.level > 0, spend: innate ? spend && !!innate.uses : spend,
       ...(innate ? { innate: { key: innate.key, source: innate.source, level: innate.level } } : {}),
       ...(grown ? { damage: { expression: grown.map((p) => p.expression).join('+'), purpose: damagePurpose(spell.name, [levelName(at!), ...grown.flatMap((p) => p.terms).map(spellTermText)].join(', ')), damageParts: grown.flatMap(typedPart) } } : {}),
       ...(spell.concentration ? { concentration: { spell: spell.name, ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}), ...(lasts ? { duration: lasts } : {}) }, keepConcentration } : {}),
@@ -484,7 +485,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   // A ritual takes 10 minutes more, so it is no casting time of 1 action (nothing for Quickened Spell).
   // Where the cast rolls no damage there is none to reroll or maximise, and the server refuses such an option at a target.
   const rollsDamage = !!linked?.damage && !noDamageOnCast(linked.name, linked.noCastDamage);
-  const factsAt = (choice: Choice): CastFacts => ({ level: slotLevelOf(choice) ?? spell.level, range: linked?.range ?? spell.range, duration, castingTime: choice === 'ritual' ? null : castingTime, save: !!linked?.saveAbility, damage: rollsDamage, area: !!linked?.area });
+  const factsAt = (choice: Choice): CastFacts => ({ level: slotLevelOf(choice) ?? spell.level, range: linked?.range ?? spell.range, duration, castingTime: asRitual(choice) ? null : castingTime, save: !!linked?.saveAbility, damage: rollsDamage, area: !!linked?.area });
   /** Why the sorcery points do not pay for these options; null where they do. */
   const pointsShort = (options: readonly Metamagic[], level: number) => {
     const cost = metamagicTotal(options, level);
@@ -555,7 +556,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     if (beginsLong(choice, now)) {
       close();
       // Kept: the other spell goes on, and this one is not begun.
-      if (!keep) void casting.run('cast', () => live!.castLong!({ ...(self.id && { id: self.id }), name: spell.name, slotLevel: slotLevelOf(choice), ritual: choice === 'ritual' }));
+      if (!keep) void casting.run('cast', () => live!.castLong!({ ...(self.id && { id: self.id }), name: spell.name, slotLevel: slotLevelOf(choice), ritual: asRitual(choice) }));
       return;
     }
     // The bar takes over; the concentration kept starts nothing (castEffect.ts), so that cast has no target to give it.
@@ -592,7 +593,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     const cast: AimedCast = {
       level: slotLevelOf(choice), levels: levelsInBar && !picked.length && !overchanneled ? usable.map(({ level }) => level) : [],
       metamagic: picked, overchannel: overchanneled, agreed: !!lacks || !!owed,
-      ...(choice === 'ritual' ? { castFrom: 'ritual' as const } : innate ? { castFrom: 'feature' as const } : {}),
+      ...(asRitual(choice) ? { castFrom: 'ritual' as const } : innate ? { castFrom: 'feature' as const } : {}),
       press: pressAt,
       request: (level, other) => ({ ...build(level, spend ?? spendsAt(asChosen(level), picked, overchanneled), false, { metamagic: picked, overchannel: overchanneled }, { healsOther: other }), ...poolOf(asChosen(level)), ...(!effect && { noEffect: true }) }),
       run: async (request) => {

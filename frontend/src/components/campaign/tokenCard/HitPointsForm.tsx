@@ -2,7 +2,7 @@
 // ============================================
 // Hit points by hand, for the GM (approved ride mock, cards 8 to 12): Damage,
 // Heal or Temp HP; for damage the amount with its type, the weapon from the
-// Item Library and the switches Magical, Silvered and Adamantine, then what
+// Item Library and the switches Spell, Magical, Silvered and Adamantine, then what
 // the target's defenses make of it, and Apply with the amount it will take.
 //
 // A creature without a sheet is hit through `token.damage` (its stat block's
@@ -65,8 +65,8 @@ import { characterDamageRequest, fallRoll, turnAttacker, hitResult, previewLines
 /** The most one change may be: a token's hit points and a character's temporary ones stop at 99999. */
 const AMOUNT_MAX = 99_999;
 const MODES = [['damage', 'Damage'], ['heal', 'Heal'], ['temp', 'Temp HP']] as const;
-const TRAIT_NAME: Record<Trait, string> = { magical: 'Magical', silvered: 'Silvered', adamantine: 'Adamantine' };
-const NO_TRAITS: Record<Trait, boolean> = { magical: false, silvered: false, adamantine: false };
+const TRAIT_NAME: Record<Trait, string> = { spell: 'Spell', magical: 'Magical', silvered: 'Silvered', adamantine: 'Adamantine' };
+const NO_TRAITS: Record<Trait, boolean> = { spell: false, magical: false, silvered: false, adamantine: false };
 /** A damage type's symbol inside running text, on the cap band of the line (as the log's, mock `.itx`). */
 const INLINE_ICON = 'ink-gap mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
 
@@ -314,12 +314,13 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
           <div>
             {TRAITS.map((key) => {
               const fromWeapon = weapon?.traits[key] === true;
+              const fromSpell = key === 'magical' && !fromWeapon && byHand.spell;
               return (
-                <SettingsRow key={key} label={TRAIT_NAME[key]} hint={weapon ? (fromWeapon || !byHand[key] ? `From the ${weapon.name}` : 'Set by hand') : undefined}>
+                <SettingsRow key={key} label={TRAIT_NAME[key]} hint={key === 'spell' ? 'A spell deals this damage.' : fromSpell ? 'A spell is magical.' : weapon ? (fromWeapon || !byHand[key] ? `From the ${weapon.name}` : 'Set by hand') : undefined}>
                   <OnOff
                     label={TRAIT_NAME[key]}
-                    checked={traits[key]}
-                    disabled={fromWeapon}
+                    checked={traits[key] === true}
+                    disabled={fromWeapon || fromSpell}
                     title={fromWeapon ? `The ${weapon!.name} is ${key}` : undefined}
                     onChange={(on) => setByHand((h) => ({ ...h, [key]: on }))}
                   />
@@ -336,7 +337,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
           {!shownToPlayers && <span className="flex h-[1cap] shrink-0 items-center text-sm leading-5" title="DM only"><EyeOff className="size-3.5 text-warning-ink" aria-label="DM only" role="img" /></span>}
         </div>
       )}
-      {attacker && <Hint>{`On ${attacker.name}'s turn: a kill counts as theirs.`}</Hint>}
+      {attacker && <Hint>{`On ${attacker.name}'s turn: a kill counts as theirs.${byHand.spell ? ' A resistance their spells ignore is left out when you apply.' : ''}`}</Hint>}
       {refused && <Hint className="text-danger-ink">{refused}</Hint>}
       <div className="grid grid-cols-2 gap-3">
         <Button variant="soft" onClick={onClose}>Cancel</Button>

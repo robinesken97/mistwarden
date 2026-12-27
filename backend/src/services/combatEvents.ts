@@ -25,7 +25,7 @@
  * - A passed save does what the spell's row says (SpellTemplate.saveEffect, #396), the GM's word first, else half.
  * - A critical weapon hit rolls the attacker's extra weapon dice (Brutal Critical, Savage Attacks: attacks.ts
  *   critDiceOf) where the request marks a melee weapon's damage (`damage.weapon`) and names the weapon's range
- *   (`weaponAttack.range`; up to 10 ft is melee). Great Weapon Fighting (a feature's `weaponOnly` damage reroll) only where
+ *   (`weaponAttack.range`; up to 10 ft is melee); extra dice for `any` attack need neither. Great Weapon Fighting (a feature's `weaponOnly` damage reroll) only where
  *   the request also says two hands (`weaponAttack.twoHanded`), and only on the weapon's own dice (the first damage part),
  *   never a rider's (Divine Smite): gripReroll.
  * - The weapon an attack is made with (`weapon.name`) is stored on the event and names its rolls, as a spell's name does;
@@ -1618,19 +1618,16 @@ async function resolveAttack(
       ...spellTraits(!!request.spell), ...(!request.spell && { attack: true }), ...(request.traits?.magical && { magical: true }),
       ...(request.traits?.silvered && { silvered: true }), ...(request.traits?.adamantine && { adamantine: true }),
     };
-    // A weapon attack's own extra dice on a critical hit (Brutal Critical, Savage Attacks), only where the request names
-    // the weapon's range (up to 10 ft is melee: attacks.ts attackFits); without one nothing is read as melee.
-    const weapon = request.weaponAttack;
-    const extra = target.critical && actorSheet && weapon && typeof weapon.range === 'number' && request.damage.weapon && !request.spell ? critDiceOf({ ...weapon, damageType: request.damage.parts?.[0]?.type }, mods, actorSheet.data).count : 0;
     const hit: CombatHit = {
-      by: asked.member.userId, damage, traits, ...(weapon && { weaponAttack: weapon }), ...(request.knockOut && { knockOut: true as const }),
+      by: asked.member.userId, damage, traits, ...(request.weaponAttack && { weaponAttack: request.weaponAttack }), ...(request.knockOut && { knockOut: true as const }),
       ...(cast?.empowered && { empowered: cast.empowered }), ...(cast?.overchannel && { overchannel: true as const }),
-      ...(extra > 0 && { critDice: extra }), ...at,
+      ...at,
     };
+    if (target.critical && actorSheet) setCritDice(hit, mods, actorSheet.data);
     if (mayHit) event.missed = hit;
     // One whose target can have the d20 rolled again stops too: its damage follows the die that stands.
     else if (!atOnce && (request.stopAfterHit || (await canReroll(campaignId, event, token)))) {
-      event.hit = hit;
+      event.hit = { ...hit, ...(!request.stopAfterHit && { goesOn: true as const }) };
       if (await openReactionWindow(io, campaignId, event, at, 'ac')) return true;
       if (request.stopAfterHit) {
         await waitForDamage(io, campaignId, event);
@@ -1643,6 +1640,18 @@ async function resolveAttack(
   if (atOnce) await settle(io, campaignId, event);
   else if (!(await openReactionWindow(io, campaignId, event, at)) && !(await openMissedWindow(io, asked, event, request, token, at))) await settleHit(io, campaignId, event);
   return true;
+}
+
+/**
+ * A critical hit's own extra dice (Brutal Critical, Savage Attacks). One for a weapon counts only where the request marks the damage
+ * as a melee weapon's and names its range (up to 10 ft is melee: attacks.ts attackFits); one for `any` attack, a spell's or a ranged one's too.
+ */
+function setCritDice(hit: CombatHit, mods: readonly SourcedModifier[], sheet: unknown): void {
+  const weapon = hit.weaponAttack && typeof hit.weaponAttack.range === 'number' && hit.damage.weapon && !hit.traits.spell ? hit.weaponAttack : null;
+  const counted = weapon ? mods : mods.filter(({ modifier: m }) => m.kind === 'critDice' && m.on === 'any');
+  const { count } = critDiceOf({ ...weapon, damageType: hit.damage.parts?.[0]?.type }, counted, sheet);
+  if (count > 0) hit.critDice = count;
+  else delete hit.critDice;
 }
 
 /** Whether a third d20 is rolled with this attack's advantage (model.ts KNACKS `bestOfThree`): a spell's, or a weapon's with another ability than Strength. */
@@ -1785,7 +1794,7 @@ async function rollHit(io: Server, asked: EventRoller, event: CombatEvent, hit: 
   const all = [own, ...riders].join(' + ');
   // A roll's purpose has a limit (validators/diceLimits.ts): too many riders for it go unnamed.
   const name = all.length <= MAX_ROLL_CHARACTER_NAME_LENGTH ? all : own;
-  const rolled = await rollDamage(io, asked, event.id, audience, damage, name, target.critical === true, event.secret, hit.traits, hit.critDice, hit, eitherReroll(await gripReroll(asked.actor, event, hit), await lowDieAgain(campaignId, asked.actor, event, hit)), await diceTwice(campaignId, asked.actor, event, hit));
+  const rolled = await rollDamage(io, asked, event.id, audience, damage, name, target.critical === true, event.secret, hit.traits, hit.critDice, hit, eitherReroll(await gripReroll(asked.actor, event, hit), await lowDieAgain(campaignId, asked.actor, hit)), await diceTwice(campaignId, asked.actor, event, hit));
   if (!rolled) return false;
   event.damage = rolled;
   if (hit.knockOut) target.knockOut = true;
@@ -1813,10 +1822,10 @@ async function diceTwice(campaignId: string, actor: Token | null, event: CombatE
 /** The turn each creature last rolled a low die again in (lowDieAgain), as `rolledTwice`. */
 const rolledLowAgain = new Map<string, string>();
 
-/** A weapon hit's one low die rolled again (model.ts `weaponDiceTwice` with `oneOf`): the first of its own at its middle or below, once a turn. shortcut: the server picks the die, as for Empowered Spell. */
-async function lowDieAgain(campaignId: string, actor: Token | null, event: CombatEvent, { damage, turnId }: CombatHit): Promise<CombatRoll['reroll'] | undefined> {
+/** An attack's one low die rolled again, a weapon's or a spell's (model.ts `weaponDiceTwice` with `oneOf`): the first of its own at its middle or below, once a turn. shortcut: the server picks the die, as for Empowered Spell. */
+async function lowDieAgain(campaignId: string, actor: Token | null, { damage, turnId }: CombatHit): Promise<CombatRoll['reroll'] | undefined> {
   const own = damage.parts?.[0];
-  if (!actor || event.spell || !damage.weapon || !own?.type || !/^\d*d\d/i.test(own.expression)) return undefined;
+  if (!actor || !own?.type || !/^\d*d\d/i.test(own.expression)) return undefined;
   const key = `${campaignId}:${actor.id}`;
   if (turnId && rolledLowAgain.get(key) === turnId) return undefined;
   const by = (await attackerModifiers(campaignId, actor)).find((m) => m.modifier.kind === 'weaponDiceTwice' && m.modifier.oneOf === own.type)?.source.name;
@@ -2623,7 +2632,8 @@ async function openReactionWindow(io: Server, campaignId: string, event: CombatE
     if (!token || token.id === event.actor?.tokenId || (event.secret && token.controlledBy && token.characterId)) continue;
     // One reaction to one hit: it may have its next one already where its turn began while the damage waited.
     // shortcut: any other reaction counts by the turn now, so one spent before that turn began is not known and one spent since bars it; keep the round's uses if a table meets it.
-    if (target.reactions?.some((r) => r.by.tokenId === token.id)) continue;
+    // One more d20 may cost no reaction; where it did, `reactionsOf` finds the reaction used.
+    if (target.reactions?.some((r) => r.by.tokenId === token.id && !r.d20)) continue;
     const open = (await reactionsOf(campaignId, token, 'hit', rules, rows)).filter((o) => (!only || onDamage(o) === (only === 'damage')) && (!onDamage(o) || (event.damage && target.damage)) && (o.hook.do !== 'reroll' || typeof event.roll?.face === 'number'));
     const options = open.length > 0 ? await neededHold(campaignId, event, 'hit', token, open, tokens.find((t) => t.id === event.actor?.tokenId)) : [];
     if (options.length > 0) cards.push({ target, token, options });
@@ -2955,7 +2965,7 @@ async function offerToDamaged(io: Server, campaignId: string, event: CombatEvent
     for (const target of hurt) {
       const token = tokens.find((t) => t.id === target.creature.tokenId);
       // One reaction to one event, as in the window of the hit.
-      if (!actor || !token || (event.secret && token.controlledBy) || target.reactions?.some((r) => r.by.tokenId === token.id)) continue;
+      if (!actor || !token || (event.secret && token.controlledBy) || target.reactions?.some((r) => r.by.tokenId === token.id && !r.d20)) continue;
       const open = await reactionsOf(campaignId, token, 'damaged', rules, rows);
       const options = open.length > 0 ? await neededHold(campaignId, event, 'damaged', token, open, actor) : [];
       if (options.length === 0) continue;
@@ -3120,11 +3130,21 @@ async function closeCard(io: Server, campaignId: string, card: ReactionOffer, ch
     await storeEvent(campaignId, event);
     await sendCombatEvent(io, campaignId, event);
   } else if (event.hit && event.targets[0].outcome !== 'miss') {
-    await waitForDamage(io, campaignId, event);
+    await goOnToDamage(io, campaignId, event);
   } else {
     await settleHit(io, campaignId, event);
   }
   return { ok: true };
+}
+
+/** A hit whose reaction window closed: its damage is rolled as its attacker asked for it, or waits where they stopped after the hit. */
+async function goOnToDamage(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
+  const { goesOn, by, turnId, turnsBegun } = event.hit!;
+  if (!goesOn || !by) return waitForDamage(io, campaignId, event);
+  const problem = await damageWaitingHit(io, { campaignId, userId: by, role: event.byPlayer ? 'PLAYER' : 'GM' }, event);
+  if (problem === TARGET_GONE) await settle(io, campaignId, event);
+  else if (problem) await waitForDamage(io, campaignId, event);
+  else if (!(await openReactionWindow(io, campaignId, event, { turnId, turnsBegun }, 'damage'))) await settleHit(io, campaignId, event);
 }
 
 /** A reaction chosen on a card, checked and not spent yet. */
@@ -3237,13 +3257,16 @@ async function rerollHit(io: Server, campaignId: string, event: CombatEvent, tar
   if (!extra || !event.roll) return undefined;
   const first = event.roll.rollId ? await prisma.diceRoll.findUnique({ where: { id: event.roll.rollId }, select: { breakdown: true } }) : null;
   Object.assign(event.roll, withRerolledD20(event.roll, extra.face, first?.breakdown as Parameters<typeof withRerolledD20>[2]));
-  const attacker = event.spell ? undefined : (await eventTokens(campaignId, event)).find((t) => t.id === event.actor?.tokenId);
-  const critMin = attacker ? critRangeOf(await attackerModifiers(campaignId, attacker))?.min : undefined;
+  const attacker = (await eventTokens(campaignId, event)).find((t) => t.id === event.actor?.tokenId);
+  const critMin = attacker && !event.spell ? critRangeOf(await attackerModifiers(campaignId, attacker))?.min : undefined;
   // shortcut: a natural critical hit on a creature whose state makes every hit one is an ordinary hit after this; keep the state on the event once a table meets it.
   const byState = target.critical === true && target.automatic?.some((a) => a.result === 'critical') === true;
   const { outcome, critical } = attackResult(event.roll, typeof target.ac === 'number' ? target.ac : null, critMin, byState);
   if (critical) target.critical = true;
   else delete target.critical;
+  if (event.hit) delete event.hit.critDice;
+  const sheet = critical && event.hit && attacker ? await sheetOf(campaignId, attacker) : null;
+  if (event.hit && sheet) setCritDice(event.hit, await attackerModifiers(campaignId, attacker!), sheet.data);
   if (outcome === 'miss') hitToMiss(event, target);
   else target.outcome = outcome;
   return extra.id;

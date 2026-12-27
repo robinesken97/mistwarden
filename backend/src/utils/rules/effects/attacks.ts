@@ -255,6 +255,8 @@ export interface FeatureAttack {
    * the weapon's own.
    */
   monkWeapons?: true;
+  /** It takes the whole action: no attack of the Attack action, whatever Extra Attack allows. */
+  wholeAction?: true;
   /** Sheet tags that must hold, else the attack is not given (Martial Arts: no body armor, no shield). */
   when?: When;
 }
@@ -575,6 +577,7 @@ export function attackFits(attack: OptionAttack, on: AttackOn): boolean {
   const near = attack.range == null || attack.range <= 10;
   const melee = near && attack.thrown !== true;
   switch (on) {
+    case 'any': return true;
     case 'ranged': return !near;
     case 'heavyMelee': return melee && isHeavy(attack.properties);
     // shortcut: a stored row names no ability, so it counts as made with Strength; read it from the row once stored rows keep one.
@@ -608,12 +611,12 @@ export function optionRider(offer: AttackOptionOffer): AttackRider {
  * The lines the sheet's `attackNote` modifiers say with this attack, each named after its source ("<text> (<source>)"):
  * `prose` with the attack's entry, a line said after a critical hit or a kill there with when; once the attack
  * scored a critical hit or its damage reduced a creature to 0 hit points (`critOrKill`), that line is said in `afterCrit`
- * instead, as it applies now.
+ * instead, as it applies now. `realDice`: the player rolls at the table, so what the server would do is said too.
  */
-export function attackNotes(attack: OptionAttack, mods: readonly SourcedModifier[], critOrKill = false): { prose: string[]; afterCrit: string[] } {
+export function attackNotes(attack: OptionAttack, mods: readonly SourcedModifier[], critOrKill = false, realDice = false): { prose: string[]; afterCrit: string[] } {
   const out = { prose: [] as string[], afterCrit: [] as string[] };
   for (const { source, modifier: m } of mods) {
-    if (m.kind !== 'attackNote' || !attackFits(attack, m.on)) continue;
+    if (m.kind !== 'attackNote' || !attackFits(attack, m.on) || (m.realDice && !realDice) || (m.damageType && m.damageType !== readDamageType(attack.damageType))) continue;
     if (!m.after) out.prose.push(`${m.text} (${source.name})`);
     else if (critOrKill) out.afterCrit.push(`${m.text} (${source.name})`);
     else out.prose.push(`${m.text} after a critical hit or a kill (${source.name})`);
@@ -940,7 +943,7 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
     const abilities = cast ? [cast] : (attack.abilities ?? []).filter(isAbilityKey);
     const die = featureDie(attack, sheet);
     if (!abilities.length || !die) continue;
-    out.push(build({
+    const row = build({
       name,
       origin,
       source: 'feature',
@@ -955,7 +958,9 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
       properties: [...(attack.properties ?? [])],
       // shortcut: every attack a spell gives counts as a spell attack, as the SRD's only one does; give the modifier a flag once a mapped spell grants a weapon.
       spellAttack: source.kind === 'spell',
-    }, mods, sheet, riders));
+    }, mods, sheet, riders);
+    if (attack.wholeAction) delete row.attacksPerAction;
+    out.push(row);
   }
 
   // Everyone can strike unarmed (a feature's Unarmed Strike, or a stored row of that name, stands in its place).

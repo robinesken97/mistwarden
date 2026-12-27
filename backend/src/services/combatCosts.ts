@@ -10,8 +10,8 @@
  * - How many attacks the Attack action gives: the sheet's `attackCount` modifiers (Extra Attack), a stat block's
  *   Multiattack, in a form the form's (Wild Shape keeps the class's Extra Attack, the higher of the two counts).
  * - A weapon with the loading property shoots once an action, Haste's and Action Surge's each their own; a bonus action and a
- *   reaction give one attack anyway. An `attackIgnore` `crossbowLoading` sets it aside for a crossbow.
- *   shortcut: whether its holder is proficient with that crossbow is not looked at; check it once the server reads weapon proficiencies.
+ *   reaction give one attack anyway. An `attackIgnore` `crossbowLoading` sets it aside for a crossbow, `firearmLoading` for a firearm.
+ *   shortcut: whether its holder is proficient with that weapon is not looked at; check it once the server reads weapon proficiencies.
  * - A spell that is not prepared is told the same way, outside a fight too: only a levelled spell the sheet lists, for a
  *   class that prepares; not one cast as a ritual, from an item or a scroll, or that a feature gives.
  *   shortcut: a spell the sheet does not list at all is let through: nothing there says whether an item gives it.
@@ -353,7 +353,11 @@ export async function turnClaim(
   const held = await effectsKnownOn(campaignId, actor);
   const facts = weaponFacts(request);
   if (facts.melee && !facts.twoHanded && !facts.unarmed && !facts.improvised) facts.light ||= modifiersOf(sheet, held).some(({ modifier: m }) => m.kind === 'offhandAnyMelee');
-  const loadsFreely = () => /\bcrossbow\b/i.test(facts.name) && attackIgnores(request.weaponAttack ?? {}, modifiersOf(sheet, held)).some((i) => i.ignore === 'crossbowLoading');
+  // Of the weapons with the property only crossbows and the blowgun are no firearms.
+  const loadsFreely = () => {
+    const ignored = /\bcrossbow\b/i.test(facts.name) ? 'crossbowLoading' : /\bblowgun\b/i.test(facts.name) ? null : 'firearmLoading';
+    return attackIgnores(request.weaponAttack ?? {}, modifiersOf(sheet, held)).some((i) => i.ignore === ignored);
+  };
   const loading = !!sheet && !block && facts.properties.some((p) => p.startsWith('loading')) && !loadsFreely() ? { loading: { weapon: lower(facts.name), shots: carriedCount(sheet, facts.name) } } : {};
   if (request.sweep) {
     if (manual) return claim;
@@ -380,7 +384,12 @@ export async function turnClaim(
     claim.frenzy = by === 'frenzy' && !missing && !!sheet;
     return claim;
   }
-  claim.hooks = bonusHooks(modifiersOf(sheet, held)).flatMap(({ feature, hook }) => (opensBonus(hook, facts) ? [{ feature, on: hook.on, unlock: hook.unlock }] : []));
+  const mods = modifiersOf(sheet, held);
+  if (mods.some(({ modifier: m }) => m.kind === 'attack' && m.attack.wholeAction && lower(m.attack.name) === lower(facts.name))) {
+    if (!manual) claim.cost = { kind: 'slot', slot: 'action' };
+    return claim;
+  }
+  claim.hooks = bonusHooks(mods).flatMap(({ feature, hook }) => (opensBonus(hook, facts) ? [{ feature, on: hook.on, unlock: hook.unlock }] : []));
   if (manual) return claim;
   claim.cost = {
     kind: 'attack', ...await attackCountOf(block, sheet, held, request.weapon?.name), light: facts.light, monk: facts.monk, ...(isNet(facts.name) && { net: true }),

@@ -39,3 +39,28 @@ describe('an innate spell mapped without a level', () => {
     expect(read(sheet('Mage Hand', own('Mage Hand', 0))).filter((row) => row.innate)).toHaveLength(0);
   });
 });
+
+describe('a feature\'s spell that may be cast with slots too', () => {
+  const gift = (spell: object, extra: object = {}) => ({
+    level: 5,
+    featuresAndTraits: [{ name: 'Test Gift', effects: [{ name: 'Test Gift', source: { kind: 'feature', name: 'Test Gift' }, modifiers: [{ kind: 'spell', noSlot: true, uses: { max: 1, recharge: 'long' }, slotsToo: true, ...spell }] }] }],
+    spellcasting: { slots: { 2: { total: 2, expended: 0 } } },
+    ...extra,
+  }) as unknown as FifthEditionCharacterData;
+  const kinds = (data: FifthEditionCharacterData) => read(data).map((row) => (row.innate ? 'free' : row.slotsBy ?? 'own'));
+
+  it('has a row for its free use and one for the slots, where the caster has slots', () => {
+    expect(kinds(gift({ spell: 'Misty Step', level: 2 }))).toEqual(['free', 'Test Gift']);
+    expect(kinds(gift({ spell: 'Misty Step', level: 2 }, { spellcasting: {} }))).toEqual(['free']);
+    expect(kinds(gift({ spell: 'Misty Step', level: 2, slotsToo: undefined }))).toEqual(['free']);
+  });
+  it('takes no second slot row beside the sheet\'s own prepared spell', () => {
+    const spells = [{ name: 'Misty Step', level: 2, prepared: true, ritual: false, concentration: false }];
+    expect(kinds(gift({ spell: 'Misty Step', level: 2 }, { spellcasting: { spells, slots: { 2: { total: 2, expended: 0 } } } }))).toEqual(['own', 'free']);
+  });
+  it('keeps the row of a cantrip the player picked, though the sheet lists it: it holds the way to change it', () => {
+    const spells = [{ name: 'Mage Hand', level: 0, prepared: true, ritual: false, concentration: false }];
+    const data = gift({ pick: { id: 'cantrip', level: 0 }, level: 0, uses: undefined, slotsToo: undefined }, { spellcasting: { spells, innate: [{ key: 'test gift|cantrip', spell: 'Mage Hand', used: 0 }] } });
+    expect(kinds(data)).toEqual(['own', 'free']);
+  });
+});

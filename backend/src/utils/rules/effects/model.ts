@@ -214,9 +214,11 @@ export type Modifier =
    * A spell the feature lets its holder cast without a slot (innate.ts): `spell` by name, or a `pick` the player makes
    * (Signature Spell), from a class's `list` (or one of `lists`), of these `schools` and one of these `names` where it has them; `level` is the level it is cast at (its own where absent), `minLevel` the character level from
    * which it counts; `uses` its own count and recharge (none: at will); `ability` the casting ability for its DC and
-   * attack, `class` the class it is a spell of, whose ability it has (spellAbility.ts; the sheet's own where both are absent).
+   * attack, `class` the class it is a spell of, whose ability it has (spellAbility.ts; the sheet's own where both are absent);
+   * `slotsToo`: its holder may also cast it with a spell slot they have, prepared or not; `ritualOnly`: only as a ritual;
+   * `inPlaceOf`: it is the same spell of the feature so named, with its uses: an option of that feature's choice says the ability.
    */
-  | { kind: 'spell'; spell?: string; pick?: { id: string; level: number; list?: string; lists?: string[]; schools?: string[]; names?: string[] }; noSlot: true; level?: number; minLevel?: number; concentration?: true; uses?: { max: Formula; recharge: FeatureRecharge }; ability?: AbilityKey; class?: string }
+  | { kind: 'spell'; spell?: string; slotsToo?: true; ritualOnly?: true; inPlaceOf?: string; pick?: { id: string; level: number; list?: string; lists?: string[]; schools?: string[]; names?: string[] }; noSlot: true; level?: number; minLevel?: number; concentration?: true; uses?: { max: Formula; recharge: FeatureRecharge }; ability?: AbilityKey; class?: string }
   | { kind: 'rider'; rider: DamageRider; when?: StateTag[] }
   | { kind: 'reroll'; rule: RerollRule }
   /** An attack the feature gives, worked out with the weapons (attacks.ts deriveAttacks). */
@@ -267,12 +269,12 @@ export type Modifier =
    * once the attack scored a critical hit or its damage reduced a creature to 0 hit points (the server's `creature.reducedToZero`).
    * A passive about range or cover is an `attackIgnore`, which the roll counts; a note says the rest.
    */
-  | { kind: 'attackNote'; on: AttackOn; text: string; after?: 'critOrKill' }
+  | { kind: 'attackNote'; on: AttackOn; text: string; after?: 'critOrKill'; /** Only on an attack whose own damage is of this type. */ damageType?: DamageType; /** What the server does with app dice: said only to who rolls real dice. */ realDice?: true }
   /**
    * A rule a weapon attack `on` fits does not follow (attacks.ts attackIgnores), read where the roll knows its target
    * (rules/targetContext.ts): `longRange`, no disadvantage for attacking at long range; `cover`, the target's half and
    * three-quarters cover count for nothing (total cover still stops the attack); `hostileNear`, no disadvantage on a ranged attack
-   * for a hostile creature within 5 feet; `crossbowLoading`, the loading property of a crossbow the holder is proficient with
+   * for a hostile creature within 5 feet; `crossbowLoading`, the loading property of a crossbow the holder is proficient with, `firearmLoading` that of a firearm
    * (services/combatCosts.ts). `on: 'spell'` is for spell attacks (attacks.ts spellIgnores).
    */
   | { kind: 'attackIgnore'; on: AttackOn | 'spell'; ignore: (typeof ATTACK_IGNORES)[number] }
@@ -305,7 +307,7 @@ export type Modifier =
   | { kind: 'mediumArmor'; dexCap?: number; quiet?: true }
   /**
    * Once a turn, the weapon's damage dice of a melee weapon hit are rolled twice and the higher total counts (services/combatEvents.ts diceTwice).
-   * `oneOf`: instead, of any weapon hit that deals this type, one low die is rolled again (lowDieAgain).
+   * `oneOf`: instead, of any attack's hit that deals this type, a spell's too, one low die is rolled again (lowDieAgain).
    */
   | { kind: 'weaponDiceTwice'; oneOf?: DamageType; when?: StateTag[] }
   /** A small rule of its holder's own (KNACKS). */
@@ -333,13 +335,13 @@ export type SweepReach = { ofSelf: number } | { ofPoint: number };
 /** What a `defensePierce` does: the target's resistance is ignored, or its immunity counts as a resistance. */
 export const DEFENSE_PIERCES = ['ignoreResistance', 'immunityAsResistance'] as const;
 /** What an `attackIgnore` can set aside. */
-export const ATTACK_IGNORES = ['longRange', 'cover', 'hostileNear', 'crossbowLoading'] as const;
+export const ATTACK_IGNORES = ['longRange', 'cover', 'hostileNear', 'crossbowLoading', 'firearmLoading'] as const;
 export type AttackIgnore = (typeof ATTACK_IGNORES)[number];
 /**
  * The weapon attacks an `attackOption` or `attackNote` fits: a melee one (reach 10 feet or less) with the heavy property, a ranged
- * one, a melee one made with Strength, any melee one.
+ * one, a melee one made with Strength, any melee one; `any`: every attack, a spell's too.
  */
-export const ATTACK_ONS = ['heavyMelee', 'ranged', 'strengthMelee', 'melee'] as const;
+export const ATTACK_ONS = ['heavyMelee', 'ranged', 'strengthMelee', 'melee', 'any'] as const;
 export type AttackOn = (typeof ATTACK_ONS)[number];
 export const SPEED_FACTORS = [0, 0.5, 2] as const;
 /** The area effects an `aura` modifier gives (validators/areaLimits.ts AREA_EFFECTS). */
@@ -667,7 +669,7 @@ export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'
  * dealt to it: with the attack's own, or after `save`. `prompt` is said to the DM; so is every action that names nobody it is
  * for (a heal), and one that takes a reaction. `when`: the states the holder must be in (states.ts).
  * `save`: the creature hit makes it first, and nothing follows a success but half the damage (`half`). Its `dc`, and one of
- * `hooks`, is read off the holder's sheet. `melee`: only a melee weapon attack's hit. `opportunity`: only an opportunity attack's.
+ * `hooks`, is read off the holder's sheet. `melee`: only a melee weapon attack's hit; `weaponAttack`: never a spell attack's. `opportunity`: only an opportunity attack's.
  * `weapon`: only a hit with the weapon of that name, or for ammunition of that name with a weapon that fires it.
  * `cost`: what another feature pays for it (Stunning Strike: 1 of Ki). Such a trigger is offered to the attacker after the hit,
  * where that feature has enough left, and happens and costs only on a yes.
@@ -691,6 +693,7 @@ export interface Trigger {
   duration?: EffectDuration;
   hooks?: TurnHook[];
   melee?: true;
+  weaponAttack?: true;
   weapon?: string;
   opportunity?: true;
   bonus?: BonusAttackBy;

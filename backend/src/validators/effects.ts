@@ -243,7 +243,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('sense'), sense: z.enum(SENSES), feet: whole(5, 300), normalInDark: z.literal(true).optional(), when: stateWhen }),
   z.object({
     kind: z.literal('spell'), spell: shortText.min(1).optional(), pick: z.object({ id: shortText.min(1).max(40), level: whole(0, 9), list: shortText.min(1).max(60).optional(), lists: z.array(shortText.min(1).max(60)).min(2).max(6).optional(), schools: z.array(z.enum(SPELL_SCHOOLS)).min(1).max(SPELL_SCHOOLS.length).optional(), names: z.array(shortText.min(1).max(120)).min(2).max(20).optional() }).strict().optional(),
-    noSlot: z.literal(true), level: whole(0, 9).optional(), minLevel: whole(1, 20).optional(), concentration: z.literal(true).optional(),
+    noSlot: z.literal(true), slotsToo: z.literal(true).optional(), ritualOnly: z.literal(true).optional(), inPlaceOf: shortText.min(1).max(80).optional(), level: whole(0, 9).optional(), minLevel: whole(1, 20).optional(), concentration: z.literal(true).optional(),
     uses: z.object({ max: formulaSchema, recharge }).optional(), ability: abilityKey.optional(), class: shortText.min(1).max(60).optional(),
   }).refine((m) => (m.spell === undefined) !== (m.pick === undefined), { message: 'An innate spell is named or picked, not both' }),
   z.object({ kind: z.literal('rider'), rider: fromReader(readDamageRider, 'damage rider'), when: stateWhen }),
@@ -266,6 +266,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
       range: whole(5, 1000).optional(),
       properties: z.array(shortText.min(1).max(60)).max(8).optional(),
       monkWeapons: z.literal(true).optional(),
+      wholeAction: z.literal(true).optional(),
       when: z.array(z.enum(SHEET_TAGS)).min(1).max(SHEET_TAGS.length).optional(),
     }),
     when: stateWhen,
@@ -355,7 +356,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
     proficient: z.literal(true).optional(), reckless: z.literal(true).optional(),
     sweep: z.union([z.object({ ofSelf: whole(5, 100) }).strict(), z.object({ ofPoint: whole(5, 100) }).strict()]).optional(),
   }).strict(),
-  z.object({ kind: z.literal('attackNote'), on: z.enum(ATTACK_ONS), text: shortText.min(1).max(200), after: z.literal('critOrKill').optional() }).strict(),
+  z.object({ kind: z.literal('attackNote'), on: z.enum(ATTACK_ONS), text: shortText.min(1).max(200), after: z.literal('critOrKill').optional(), damageType: damageType.optional(), realDice: z.literal(true).optional() }).strict(),
   // A rule the attack does not follow (no disadvantage at long range, half and three-quarters cover ignored): effects/attacks.ts attackIgnores.
   z.object({ kind: z.literal('attackIgnore'), on: z.enum([...ATTACK_ONS, 'spell']), ignore: z.enum(ATTACK_IGNORES) }).strict(),
   // A bonus action attack, shove or grapple opened by something done this turn, and Dash, Disengage or Hide as a bonus action: effects/bonusAttacks.ts.
@@ -431,6 +432,7 @@ const trigger = z.object({
   hooks: z.array(turnHook).max(4).optional(),
   melee: z.literal(true).optional(),
   weapon: shortText.min(1).max(200).optional(),
+  weaponAttack: z.literal(true).optional(),
   opportunity: z.literal(true).optional(),
   bonus: z.enum(BONUS_ATTACKS).optional(),
   option: shortText.min(1).max(60).optional(),
@@ -527,12 +529,17 @@ const spellName = z.string().trim().min(1).max(100);
 export const listSpellsSchema = z.array(z.union([spellName, z.object({ level: whole(1, 20), spells: z.array(spellName).min(1).max(LIST_SPELLS_MAX) }).strict()])).min(1).max(LIST_SPELLS_MAX)
   .refine((all) => all.reduce((n, s) => n + (typeof s === 'string' ? 1 : s.spells.length), 0) <= LIST_SPELLS_MAX, { message: `At most ${LIST_SPELLS_MAX} spells` });
 
+/** A line for the sheet with its number worked out, `{n}` in its place. */
+export const featureNoteSchema = z.object({ text: z.string().trim().min(1).max(300), amount: formulaSchema.optional() }).strict();
+
 /** A feature entry's effects, origin and block modes (FeatureEntry in utils/featureEntries.ts). */
 export const featureEffectFields = {
   effects: z.array(asOneValue(effectSchema)).max(EFFECTS_PER_SOURCE_MAX).optional(),
   origin: z.object({ kind: z.enum(FEATURE_KINDS).refine((k) => k !== 'spell', { message: 'A feature does not come from a spell' }), owner: shortText.trim().min(1).max(100), level: whole(1, 20).optional() }).optional(),
   // Spells the feature adds to its class's spell list, and the class feature an optional one replaced.
   listSpells: listSpellsSchema.optional(),
+  // What is left to the player's hand, `{n}` for `amount` (srdFeatures.ts FeatureNote).
+  note: asOneValue(featureNoteSchema).optional(),
   replaces: shortText.trim().min(1).max(120).optional(),
   blocksMode: z.partialRecord(z.enum(FEATURE_BLOCK_KEYS), z.enum(['computed', 'manual'])).optional(),
 };

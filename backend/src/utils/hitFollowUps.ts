@@ -208,9 +208,9 @@ const unnamedEffect = (modifiers: readonly Modifier[]): string | null => (modifi
 /** What of the hit itself a trigger may ask for: whether it was critical, and the types it dealt. */
 export interface HitFacts { critical?: boolean; dealt?: readonly HitPart['type'][] }
 
-/** The follow-ups the triggers on a hit give (evaluate.ts collectTriggers): a weapon's only for an attack with it, a melee one's only for a `melee` weapon attack, a bonus attack's only for that one (`bonus`). */
+/** The follow-ups the triggers on a hit give (evaluate.ts collectTriggers): a weapon's only for an attack with it, a melee one's only for a `melee` weapon attack, a `weaponAttack` one's never for a spell's (no `attack`), a bonus attack's only for that one (`bonus`). */
 export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unknown, attack: string | undefined, melee = false, opportunity = false, bonus?: BonusAttackBy, facts: HitFacts = {}): PlannedFollowUp[] {
-  return triggers.filter((t) => readsAction(t.trigger) && (t.weapon === undefined || withWeapon(attack, t.weapon)) && (!t.trigger.melee || melee) && (!t.trigger.opportunity || opportunity) && (!t.trigger.bonus || t.trigger.bonus === bonus)
+  return triggers.filter((t) => readsAction(t.trigger) && (t.weapon === undefined || withWeapon(attack, t.weapon)) && (!t.trigger.melee || melee) && (!t.trigger.weaponAttack || attack !== undefined) && (!t.trigger.opportunity || opportunity) && (!t.trigger.bonus || t.trigger.bonus === bonus)
     && (!t.trigger.critical || facts.critical === true) && (!t.trigger.dealing || facts.dealt?.includes(t.trigger.dealing) === true)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
     const base = {
       name: source.name.slice(0, 200), from: 'feature' as const, effect: null, clock: 'source' as const, damage: [], plain: [], ...(t.cost && { cost: t.cost }), ...(t.option && { option: t.option }),

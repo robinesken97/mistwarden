@@ -19,6 +19,8 @@ export interface SpellsRow {
   /** Its place in the sheet's spell list; -1 for a cantrip typed by name alone and for an innate spell. */
   index: number;
   innate?: InnateSpell;
+  /** The feature whose spell this row casts with a slot, beside the free use of its innate row. */
+  slotsBy?: string;
 }
 
 export interface SlotPoolCount { pool: SlotPool; total: number; left: number }
@@ -35,11 +37,12 @@ export function linkRows(sheet: FifthEditionCharacterData) {
 /** The sheet's spells, the cantrips typed by name, and what a feature gives without a slot. */
 export function spellsRows(sheet: FifthEditionCharacterData, linked: ReadonlyArray<SpellSummary | null | undefined>): SpellsRow[] {
   const spells = ownSpells(sheet.spellcasting);
-  const innate = innateEntries(sheet).map((entry, k): SpellsRow => {
+  const slots = slotChips(sheet).some((chip) => chip.total > 0);
+  const innate = innateEntries(sheet).flatMap((entry, k): SpellsRow[] => {
     const at = spells.findIndex((own) => own.name.toLowerCase() === entry.spell!.toLowerCase());
     const own = at >= 0 ? spells[at] : undefined;
     const lib = (at >= 0 ? linked[at] : null) ?? linked[spells.length + k] ?? null;
-    return {
+    const row: SpellsRow = {
       spell: {
         // No level where nothing knows the name: the row then stands under "Other spells".
         ...own, name: own?.name ?? entry.spell!, level: (lib?.level ?? own?.level ?? entry.level) as number, prepared: true, ritual: false,
@@ -48,6 +51,7 @@ export function spellsRows(sheet: FifthEditionCharacterData, linked: ReadonlyArr
       },
       linked: lib, index: -1, innate: { ...entry, level: entry.level ?? lib?.level ?? own?.level },
     };
+    return entry.slotsToo && slots && row.spell.level > 0 && !(own && isPrepared(own)) ? [row, { ...row, innate: undefined, slotsBy: entry.source }] : [row];
   });
   return [
     ...spells.map((spell, index) => ({ spell, linked: linked[index] ?? null, index })),

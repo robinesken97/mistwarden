@@ -136,7 +136,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   const reach = range ? rangeInBrief(range) : null;
 
   const parts: React.ReactNode[] = [];
-  if (innate) parts.push(innate.source);
+  if (innate || row.slotsBy) parts.push(innate?.source ?? row.slotsBy!);
   // The lock and one word: with "Always prepared" spelled out, the line wraps beside Concentration.
   else if (!prepare && spell.alwaysPrepared && spell.level > 0) parts.push(<><Lock className={PART} aria-hidden="true" />Always</>);
   // Opened, the facts below say casting time, range and duration.
@@ -171,7 +171,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   if (lasts && touch && more()) parts.push(lasts);
   if (reach && !numbered && !(reach === 'Self' && parts.length) && more()) parts.push(<><Reach className={PART} aria-hidden="true" />{reach}</>);
   if (lasts && !touch && more()) parts.push(lasts);
-  if (innate) parts.push(innate.uses ? `${innate.uses.max - innate.uses.used} of ${innate.uses.max} left` : 'At will');
+  if (innate) parts.push(innate.uses ? `${innate.uses.max - innate.uses.used} of ${innate.uses.max} left` : innate.ritualOnly ? 'Ritual' : 'At will');
   // Preparing, the switch says it.
   if (unprepared && !prepare) parts.push('Not prepared');
   // Added last: they change nothing about which of the facts above find room.
@@ -227,7 +227,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
 
   // In the opened row, with what else is pressed there: beside Cast it squeezes the second line.
   const placed = !prepare && area ? <PlaceAreaButton area={area} /> : null;
-  const removable = !!live?.changeSpells && !innate;
+  const removable = !!live?.changeSpells && !innate && !row.slotsBy;
   const repick = live?.changeSpells && innate?.pick ? () => onRepick(innate.key) : undefined;
 
   const concentrate = live && spell.concentration && !running ? () => live.concentrate({ spell: spell.name, librarySpellId: spell.librarySpellId, duration: duration ?? undefined }) : undefined;
