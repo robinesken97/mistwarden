@@ -409,17 +409,20 @@ export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusD
  *   match where given, and whose damage type is `type` where given (`'ancestry'`: the type the sheet's draconic ancestry names);
  *   `cantrip`: only a cantrip's (Potent Spellcasting-style);
  *   `spell`: only the spell of that name, lower case (Agonizing Blast: eldritch blast);
+ *   `as`: of this damage type in place of the roll's own, as a part of its own beside it;
  *   `once`: only on the first of the rolls one cast makes (one ray of several), where any other counts on each;
  * - `heal`: hit points of `flat` (plus the spell's level, plus `amount`) more for a healing spell of 1st level or higher, to the creature
  *   healed (`target`: Disciple of Life) or to the caster when it heals another creature (`caster`: Blessed Healer);
  * - `maximize`: the dice of a healing spell count at their highest (Supreme Healing), with `atZeroHp` only on a creature at 0 hit points;
+ *   on `damage` those of a spell's damage of these `types`, for a feature that is switched on (its `when`). A critical hit doubles no die then;
  * - `doubleRange`: a spell with an attack roll reaches twice as far, a touch spell no farther (spellMods.ts attackSpellRange);
  * - `saveHalf`: a creature that makes its save against a cantrip still takes half its damage, and nothing else (Potent Cantrip).
  */
 export type SpellMod =
-  | { do: 'damage'; amount?: Formula; dice?: DiceFormula; once?: true; school?: string; list?: string; type?: DamageType | 'ancestry'; cantrip?: true; spell?: string }
+  | { do: 'damage'; amount?: Formula; dice?: DiceFormula; once?: true; school?: string; list?: string; type?: DamageType | 'ancestry'; as?: DamageType; cantrip?: true; spell?: string }
   | { do: 'heal'; flat: number; amount?: Formula; plusSpellLevel?: true; to: 'target' | 'caster' }
   | { do: 'maximize'; on: 'healing'; atZeroHp?: true }
+  | { do: 'maximize'; on: 'damage'; types: DamageType[] }
   | { do: 'saveHalf'; cantrip: true }
   | { do: 'doubleRange' };
 

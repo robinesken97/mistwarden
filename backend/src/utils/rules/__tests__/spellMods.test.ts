@@ -48,6 +48,34 @@ describe('Empowered Evocation', () => {
   });
 });
 
+describe('a spell\'s damage a feature empowers while it is switched on', () => {
+  const effect = (name: string, mod: object) => effectSchema.parse({ name, source: { kind: 'feature', name }, state: { key: 'surge', duration: { rounds: 1 } }, modifiers: [{ kind: 'spellMod', when: ['state:surge'], mod }] });
+  const most = effect('Test Fury', { do: 'maximize', on: 'damage', types: ['lightning', 'thunder'] });
+  const force = effect('Test Surge', { do: 'damage', amount: { class: 'wizard', steps: [{ level: 6, value: 3 }, { level: 17, value: 8 }] }, list: 'Wizard', as: 'force', once: true });
+  const data = { ...sheet(['Empowered Evocation']), featuresAndTraits: [{ name: 'Empowered Evocation' }, { name: 'Test Fury', effects: [most] }, { name: 'Test Surge', effects: [force] }] };
+  const on = { ...data, activeEffects: [{ name: 'Test Fury' }] };
+  const bolt = [{ expression: '8d6', type: 'lightning' }];
+
+  it('counts its dice of the named types at their highest, after what others add, and says what they are worth', () => {
+    const [part] = withSpellDamageMods(bolt, on, sheetModifiers(on), { ...fireball, classes: [], class: 'Sorcerer' });
+    expect(part).toMatchObject({ expression: '48', terms: [{ label: 'Test Fury', amount: 48 }] });
+    expect(withSpellDamageMods(bolt, on, sheetModifiers(on), fireball)[0]).toMatchObject({ expression: '48+5', terms: [{ label: 'Empowered Evocation', amount: 5 }, { label: 'Test Fury', amount: 48 }] });
+    expect(withSpellDamageMods([{ expression: '8d6', type: 'fire' }], on, sheetModifiers(on), fireball)[0].expression).toBe('8d6+5');
+    expect(maximizesHealing(sheetModifiers(on))).toBeUndefined();
+  });
+  it('adds damage of another type as a part of its own, to one roll of the cast', () => {
+    expect(withSpellDamageMods(bolt, on, sheetModifiers(on), fireball)[1]).toMatchObject({ expression: '8', type: 'force', added: true, terms: [{ label: 'Test Surge', amount: 8 }] });
+    expect(withSpellDamageMods(bolt, on, sheetModifiers(on), fireball, true)).toHaveLength(1);
+    expect(withSpellDamageMods([], on, sheetModifiers(on), fireball)).toEqual([]);
+    expect(withSpellDamageMods(bolt, on, sheetModifiers(on), { ...fireball, class: 'Sorcerer' })).toHaveLength(1);
+  });
+  it('is nothing while it is off, and names its types', () => {
+    expect(withSpellDamageMods(bolt, data, sheetModifiers(data), fireball)).toEqual([expect.objectContaining({ expression: '8d6+5' })]);
+    const parse = (mod: object) => effectSchema.safeParse({ ...most, modifiers: [{ kind: 'spellMod', mod }] }).success;
+    expect([{ do: 'maximize', on: 'damage' }, { do: 'maximize', on: 'healing', types: ['fire'] }, { do: 'maximize', on: 'damage', types: ['fire'], atZeroHp: true }].map(parse)).toEqual([false, false, false]);
+  });
+});
+
 describe('a character with two casting classes', () => {
   const data = sheet(['Empowered Evocation', 'Elemental Affinity (Fire)', 'Dragon Ancestor'], { classes: [{ name: 'Wizard', level: 10 }, { name: 'Sorcerer', level: 6 }] });
   const cast = (over: object) => withSpellDamageMods([{ expression: '8d6', type: 'fire' }], data, sheetModifiers(data), { ...fireball, ...over })[0].terms.map((t) => t.label);

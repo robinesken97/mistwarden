@@ -618,6 +618,14 @@ describe('spellRequests', () => {
     expect(spellRequests(ctx, { ...input, area: undefined })).toEqual({ ok: false, reason: 'Pick a target first' });
   });
 
+  it('sends damage a feature adds as a typed part of its own, and dice it counts at their highest as that number', () => {
+    const own = (mod: object) => ({ source: { kind: 'feature', name: 'Test Surge' }, modifier: { kind: 'spellMod', mod } }) as never;
+    const mods = [own({ do: 'damage', amount: 3, as: 'force' }), own({ do: 'maximize', on: 'damage', types: ['fire'] })];
+    expect(spellRequests(ctx, { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 3, characterLevel: 10, mods, attackBonus: 0, targets: ['a'] })).toMatchObject({ ok: true, requests: [{ damage: {
+      expression: '48+3', parts: [{ expression: '48', type: 'fire' }, { expression: '3', type: 'force' }], terms: [{ label: 'Test Surge', amount: 48 }, { label: 'Test Surge', amount: 3 }],
+    } }] });
+  });
+
   it('a player\'s save carries no DC; the GM\'s may', () => {
     const input: SpellCastInput = { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 3, characterLevel: 10, mods: [], attackBonus: 0, targets: ['a'], dc: 15 };
     expect(spellRequests(ctx, input)).toMatchObject({ requests: [expect.not.objectContaining({ dc: 15 })] });

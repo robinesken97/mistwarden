@@ -558,9 +558,10 @@ export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany
     i.sheet, i.mods, { level, school: linked.school ?? i.spell.school, classes: linked.classes, name: i.spell.name }, later,
   );
   const parts = partsOf(false);
+  const rows = parts.filter((p) => !p.added);
   // Several entries may be alternatives or one hit (Flame Strike): read only where the row or its SRD name says they add up.
-  if (parts.length > 1 && !damageAddsUp(i.spell.name, linked.damageAddsUp)) return refused('A spell with several damage entries is not guessed: they may be alternatives');
-  const upcast = parts.length > 1 && i.slotLevel !== null && i.slotLevel > i.spell.level;
+  if (rows.length > 1 && !damageAddsUp(i.spell.name, linked.damageAddsUp)) return refused('A spell with several damage entries is not guessed: they may be alternatives');
+  const upcast = rows.length > 1 && i.slotLevel !== null && i.slotLevel > i.spell.level;
   // A row that says which entries grow has grown them; else the SRD name says whether the first is one of them.
   const misplaced = upcast && parts[0].scaled && !linked.scaledDamage && !ADDITIVE_SPELLS.get(i.spell.name.trim().toLowerCase())?.includes(readDamageType(parts[0].type) ?? '');
   if (misplaced) return refused('The dice a higher slot adds would go on the wrong damage entry');
