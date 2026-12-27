@@ -10701,9 +10701,10 @@ describe('a reaction to a hit on another creature, by a player and by a creature
     expect(cardOf('gm', made.unseen)).toBeUndefined();
   });
 
-  it.each(MEMBERS)('%s reads who guarded the warden and that the orc took nothing, not the points, nor who took it', async (who) => {
+  it.each(MEMBERS)('%s reads who guarded the warden, not the points, and nothing of what an unsent creature did for the orc', async (who) => {
     expect(last(who, made.guarded)!.targets[0].reactions).toMatchObject([{ name: REACTION_NAME, by: { tokenId: 'bob' }, damage: 'less' }]);
-    expect(last(who, made.taken)!.targets[0].reactions).toEqual([{ name: 'Reaction', by: { masked: true, name: 'Unknown creature' }, damage: 'none' }]);
+    expect(last(who, made.taken)).toMatchObject({ stage: 'applied' });
+    expect(last(who, made.taken)!.targets[0]).not.toHaveProperty('reactions');
     for (const text of [JSON.stringify(heard[who]), JSON.stringify(await openCombatEvents(campaignId, ROLE[who], ids[who]))]) {
       expect(found(text, HIDDEN_FORMS)).toEqual([]);
       expect(text).not.toMatch(/"instead"|"reduced"|dmWindow/);
