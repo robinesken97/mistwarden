@@ -1,13 +1,18 @@
 // Added for Mistwarden on 2026-12-27.
 /**
  * What a mark one creature has on another does beside advantage and disadvantage, which are read where the attack's mode is
- * (rules/targetContext.ts markReasons): half damage to others (rules/effects/model.ts `halfToOthers`).
+ * (rules/targetContext.ts markReasons): half damage to others (rules/effects/model.ts `halfToOthers`), and more from an
+ * ally's next hit (`nextHitTaken`).
  */
 import { prisma } from '../config/database';
-import { DAMAGE_TYPES } from '../utils/rules/effects/model';
+import { nextHitPlan, type PlannedFollowUp } from '../utils/hitFollowUps';
+import { DAMAGE_TYPES, readEffects } from '../utils/rules/effects/model';
 import { heldEffectsOn, type HeldEffect } from '../utils/sheetConditions';
 import type { Token } from '../websocket/shared';
+import { clearEffectConditions, type EndedRow } from './effectConditions';
+import { endRows } from './effects';
 import { everyPlayerSees } from './forcedMove';
+import { sidesOf } from './sides';
 
 /**
  * The resistance `target` has to the damage of a hit by `attacker`, as effects held by it for this one hit: one for each mark on the
@@ -29,4 +34,28 @@ export async function wardedByMark(campaignId: string, tokens: readonly Token[],
     wards.push({ ...row, hidden, effect: { name: effect.name, source: effect.source, modifiers: [{ kind: 'resist', damage: [...DAMAGE_TYPES], level: 'resistance' }] } });
   }
   return wards;
+}
+
+/**
+ * What the effects on `target` add to this hit of `actor` (`nextHitTaken`), each taken off the target with it (`take`), so that of two
+ * hits at once one has it. Only for an ally of who put it there: one on its side, both on the map and neither neutral.
+ */
+export async function claimNextHits(campaignId: string, tokens: readonly Token[], actor: Token, target: Token, take: boolean): Promise<PlannedFollowUp[]> {
+  const rows = (await prisma.activeEffect.findMany({
+    where: { campaignId, pending: false, ...(target.characterId ? { targetCharacterId: target.characterId } : { targetTokenId: target.id }) },
+    select: { id: true, effect: true, sourceTokenId: true, sourceCharacterId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  })).flatMap((row) => (readEffects([row.effect]) ?? []).flatMap((effect) => nextHitPlan(effect) ?? []).map((plan) => ({ row, plan })));
+  if (rows.length === 0) return [];
+  const sides = await sidesOf(campaignId, tokens);
+  const claimed: PlannedFollowUp[] = [];
+  const ended: EndedRow[] = [];
+  for (const { row, plan } of rows) {
+    const source = tokens.find((t) => t.id === row.sourceTokenId) ?? tokens.find((t) => !!t.characterId && t.characterId === row.sourceCharacterId);
+    const side = source && sides.get(source.id);
+    if (!source || source.id === actor.id || (!!source.characterId && source.characterId === actor.characterId)) continue;
+    if (!side || side === 'neutral' || side !== sides.get(actor.id)) continue;
+    if (!take || (await endRows(prisma, { campaignId, id: row.id }, ended)) === 1) claimed.push(plan);
+  }
+  if (ended.length > 0) await clearEffectConditions(ended);
+  return claimed;
 }

@@ -64,11 +64,12 @@ import { tellGms } from './falls';
 import { giveLasting } from './lastingChanges';
 import { sheetReadByAll } from './sheetHp';
 import { gmRoller, rollForMember } from './dice';
-import { NAMED, applyEffect, campaignEffectsMode, endRows, sentToItsPlayers } from './effects';
+import { NAMED, applyEffect, campaignEffectsMode, endRows, resendEffects, sentToItsPlayers } from './effects';
 import { endOffer, offerOpen, offerReaction, reactionTimeoutMs, type EventCardClose, type OfferWords, type ReactionOffer } from './reactions';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { playerController, rollRowSave, saveTags } from './effectClock';
 import { say } from './featureTurn';
+import { claimNextHits } from './markedFoes';
 import { flaskPlans } from './thrownFlasks';
 import { forceMove, playersSeeing, sightAudience, sightNamed } from './forcedMove';
 import { formCreatureOf, formOf } from './transform';
@@ -108,6 +109,11 @@ const netSwitchedOff = (sheet: unknown): boolean => {
 /** The turn each creature last used a feature's once-a-turn follow-up in, by campaign, token and feature. shortcut: a restart of the server forgets it; store it with the fight once that matters. */
 const usedInTurn = new Map<string, string>();
 const turnKey = (campaignId: string, actor: Token, plan: PlannedFollowUp) => `${campaignId}:${actor.id}:${plan.name}`;
+/** What a follow-up may follow once in: the turn now, or for one of the first round the fight, by its first turn. Undefined outside a fight, and for one with no such limit. */
+const onceIn = (campaignId: string, plan: PlannedFollowUp): string | undefined => {
+  const { turnId, turns } = getCombatState(campaignId);
+  return plan.firstRound ? turns?.[0]?.turnId ?? turnId : plan.oncePerTurn ? turnId : undefined;
+};
 
 /** What an attack event tells of its hit. */
 const factsOf = (event: CombatEvent): HitFacts => ({ critical: event.targets[0]?.critical === true, dealt: event.damage?.parts.filter((p) => p.amount > 0).map((p) => p.type) ?? [] });
@@ -119,10 +125,10 @@ async function plansOf(campaignId: string, actor: Token, by: { hit: boolean; mel
   // As the attack's traits are read (combatEvents.ts traitAttack): a sheet acts from its form's stat block alone.
   const block = by.spell ? null : sheet ? (form && (await formCreatureOf(sheet))?.statBlock) : actor.statBlock;
   const entry = block ? actionFollowUps(block, by.entry, by.save ?? 'hit') : [];
-  const triggers = by.hit ? triggerFollowUps(collectTriggers({ sheet, applied: await heldBy(campaignId, actor), mind: form?.mind }, 'hit'), sheet, by.spell ? undefined : by.entry, by.melee, by.opportunity, by.bonus, by.facts) : [];
+  const fight = getCombatState(campaignId);
+  const triggers = by.hit ? triggerFollowUps(collectTriggers({ sheet, applied: await heldBy(campaignId, actor), mind: form?.mind }, 'hit'), sheet, by.spell ? undefined : by.entry, by.melee, by.opportunity, by.bonus, { ...by.facts, ownTurn: !fight.active || fight.currentTokenId === actor.id, firstRound: fight.active && fight.round === 1 }) : [];
   if (by.hit && !by.spell && entry.length === 0 && by.entry && isNet(by.entry) && !triggers.some((t) => t.name === 'Net') && !netSwitchedOff(sheet)) triggers.push(...triggerFollowUps(NET_TRIGGERS, sheet, undefined));
-  const { turnId } = getCombatState(campaignId);
-  return [...entry, ...triggers.filter((p) => !p.oncePerTurn || !turnId || usedInTurn.get(turnKey(campaignId, actor, p)) !== turnId)].slice(0, FOLLOW_UPS_MAX);
+  return [...entry, ...triggers.filter((p) => { const once = onceIn(campaignId, p); return !once || usedInTurn.get(turnKey(campaignId, actor, p)) !== once; })].slice(0, FOLLOW_UPS_MAX);
 }
 
 /** Whether a request is a melee weapon attack: its range says so (up to 10 ft), as for the extra dice of a critical hit. */
@@ -418,20 +424,24 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
     .filter((p) => stays(p) || caught.some(alive))
     // What costs something follows only once that is spent, one of several only once picked; by hand, it is said.
     .filter((p) => (!p.cost && !p.option) || mode === 'manual' || p.name === unasked?.name || event.offered?.some((o) => o.spent && o.name === p.name && o.option === p.option))];
-  if (plans.length === 0) return;
-  const { turnId } = getCombatState(campaignId);
-  if (turnId && mode !== 'manual') for (const p of plans) if (p.oncePerTurn) usedInTurn.set(turnKey(campaignId, actor, p), turnId);
+  if (!hit && plans.length === 0) return;
+  for (const p of mode === 'manual' ? [] : plans) {
+    const once = onceIn(campaignId, p);
+    if (once) usedInTurn.set(turnKey(campaignId, actor, p), once);
+  }
   const rollsDamage = hit && attackDamageMode((await campaignSettings(campaignId)).automation) !== 'manual';
   for (const target of caught) {
     const token = tokens.find((t) => t.id === target.creature.tokenId);
     if (!token || (await isDead(campaignId, token))) continue;
-    const ours = alive(target) ? plans : plans.filter(stays);
+    const next = hit && alive(target) ? await claimNextHits(campaignId, tokens, actor, token, mode !== 'manual') : [];
+    if (next.length > 0 && mode !== 'manual') await resendEffects(campaignId, io);
+    const ours = [...next, ...(alive(target) ? plans : plans.filter(stays))].slice(0, FOLLOW_UPS_MAX);
     if (ours.length === 0) continue;
     const done = [];
     for (const plan of ours) done.push(await run(io, campaignId, event, actor, token, plan, plan.name === unasked?.name ? 'manual' : mode, rollsDamage, target.critical === true));
     target.followUps = done.map((d) => d.said);
     // One that was not for this creature (its size, its type) has not been used this turn.
-    if (caught.length === 1) done.forEach((d, i) => { if (ours[i].oncePerTurn && d.said.result === 'notFor') usedInTurn.delete(turnKey(campaignId, actor, ours[i])); });
+    if (caught.length === 1) done.forEach((d, i) => { if ((ours[i].oncePerTurn || ours[i].firstRound) && d.said.result === 'notFor') usedInTurn.delete(turnKey(campaignId, actor, ours[i])); });
     await addDamage(campaignId, event, target, token, done.flatMap((d) => d.dealt));
     if (!alive(target)) {
       // The damage behind the save killed it: nothing else goes on it.

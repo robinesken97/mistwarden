@@ -34,6 +34,8 @@ export interface PlannedFollowUp {
   maxSize?: CreatureRider['maxSize'] | 'oneLarger';
   /** Of a feature that does it once a turn. */
   oncePerTurn?: true;
+  /** Of a feature that does it to the first creature hit in a fight's first round. */
+  firstRound?: true;
   targetFilter?: CreatureRider['targetFilter'];
   /** Not for an object or a formless creature (the net). */
   needsForm?: true;
@@ -209,18 +211,27 @@ const readsAction = ({ action: a }: SourcedTrigger['trigger']): boolean => {
 const unnamedEffect = (modifiers: readonly Modifier[]): string | null => (modifiers.some((m) => m.kind === 'noReactions') ? 'No reactions'
   : modifiers.some((m) => m.kind === 'bonus' && m.target.startsWith('speed.') && typeof m.amount === 'number' && m.amount < 0) ? 'Slowed'
     : modifiers.some((m) => m.kind === 'roll' && m.on.kind === 'attackAgainst' && m.mode === 'adv') ? 'Open to attacks'
-      : modifiers.some((m) => m.kind === 'roll' && m.on.kind === 'attack' && m.mode === 'dis') ? 'Attacks hindered' : null);
+      : modifiers.some((m) => m.kind === 'roll' && m.on.kind === 'attack' && m.mode === 'dis') ? 'Attacks hindered'
+        : modifiers.some((m) => m.kind === 'nextHitTaken') ? 'Next hit deals more' : null);
 
-/** What of the hit itself a trigger may ask for: whether it was critical, and the types it dealt. */
-export interface HitFacts { critical?: boolean; dealt?: readonly HitPart['type'][] }
+/** What of the hit itself a trigger may ask for: whether it was critical, the types it dealt, and whether it came on its attacker's turn and in a fight's first round. */
+export interface HitFacts { critical?: boolean; dealt?: readonly HitPart['type'][]; ownTurn?: boolean; firstRound?: boolean }
+
+/** What an effect on the creature hit adds to this hit (model.ts `nextHitTaken`), named after the effect; null for any other effect. */
+export function nextHitPlan({ name, modifiers }: Effect): PlannedFollowUp | null {
+  const damage = modifiers.flatMap((m) => (m.kind === 'nextHitTaken' ? [{ expression: diceText(m.damage, null), type: m.type }] : []));
+  const plan = { name: name.slice(0, 200), from: 'feature' as const, effect: null, clock: 'source' as const, damage, plain: [] };
+  return damage.length > 0 ? { ...plan, does: wordsOf(plan), notes: [] } : null;
+}
 
 /** The follow-ups the triggers on a hit give (evaluate.ts collectTriggers): a weapon's only for an attack with it, a melee one's only for a `melee` weapon attack, a `weaponAttack` one's never for a spell's (no `attack`), a bonus attack's only for that one (`bonus`). */
 export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unknown, attack: string | undefined, melee = false, opportunity = false, bonus?: BonusAttackBy, facts: HitFacts = {}): PlannedFollowUp[] {
   return triggers.filter((t) => readsAction(t.trigger) && (t.weapon === undefined || withWeapon(attack, t.weapon)) && (!t.trigger.melee || melee) && (!t.trigger.weaponAttack || attack !== undefined) && (!t.trigger.opportunity || opportunity) && (!t.trigger.bonus || t.trigger.bonus === bonus)
-    && (!t.trigger.critical || facts.critical === true) && (!t.trigger.dealing || facts.dealt?.includes(t.trigger.dealing) === true)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
+    && (!t.trigger.critical || facts.critical === true) && (!t.trigger.dealing || facts.dealt?.includes(t.trigger.dealing) === true)
+    && (!t.trigger.ownTurn || facts.ownTurn === true) && (!t.trigger.firstRound || facts.firstRound === true)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
     const base = {
       name: source.name.slice(0, 200), from: 'feature' as const, effect: null, clock: 'source' as const, damage: [], plain: [], ...(t.cost && { cost: t.cost }), ...(t.option && { option: t.option }),
-      ...(t.maxSize && { maxSize: t.maxSize }), ...(t.needsForm && { needsForm: true as const }), ...(t.oncePerTurn && { oncePerTurn: true as const }),
+      ...(t.maxSize && { maxSize: t.maxSize }), ...(t.needsForm && { needsForm: true as const }), ...(t.oncePerTurn && { oncePerTurn: true as const }), ...(t.firstRound && { firstRound: true as const }),
     };
     const byHand = (does: string, ...notes: string[]): PlannedFollowUp => ({ ...base, does: cut(does), notes: notes.map(cut) });
     if (t.reaction) return byHand('takes a reaction', 'Not run by itself: it costs the reaction.');

@@ -1253,3 +1253,100 @@ describe('a creature marked by another', () => {
     }
   });
 });
+
+describe('a mark that the next hit of an ally uses up', () => {
+  const NEXT = [{ kind: 'nextHitTaken', damage: { count: 7, sides: 6 }, type: 'psychic' }];
+  const curse = (over: object = {}) => prisma.activeEffect.create({ data: {
+    campaignId, targetTokenId: 'ghoul', sourceTokenId: 'bobs', sourceCharacterId: bobId, appliedById: ids.gm, ...over,
+    effect: toJson({ name: 'Test Doom', source: { kind: 'feature', name: 'Test Doom' }, modifiers: NEXT }),
+  } });
+  const psychic = (e: CombatEvent) => e.damage?.parts.find((p) => p.type === 'psychic')?.amount;
+  const at = (over: object = {}, actor = 'guard') => strike(actor, 'Club', { targetTokenId: 'ghoul', ...over });
+  const landed = async (over: object = {}, actor = 'guard') => eventAt(await at(over, actor), 'applied');
+  beforeEach(() => place({ ghoul: { hp: hp(400) } }));
+
+  it('adds its dice to that hit and is gone: not by a miss, who made it or the other side', async () => {
+    await curse();
+    expect(psychic(await landed({ roll: { expression: '1d1+1', settled: true } }))).toBeUndefined();
+    expect(psychic(await landed({}, 'bobs'))).toBeUndefined();
+    expect(psychic(await landed({}, 'wolf'))).toBeUndefined();
+    expect(await rows()).toHaveLength(1);
+    const event = await landed();
+    expect(psychic(event)).toBeGreaterThanOrEqual(7);
+    expect(followUps(event)).toMatchObject([{ name: 'Test Doom', result: 'takes' }]);
+    expect(await rows()).toEqual([]);
+    expect(psychic(await landed())).toBeUndefined();
+  });
+
+  it('is used by one of two hits at once', async () => {
+    await curse();
+    const both = await Promise.all((await Promise.all([at(), at({}, 'hero')])).map((id) => eventAt(id, 'applied')));
+    expect(both.filter((e) => psychic(e) !== undefined)).toHaveLength(1);
+  });
+
+  it('doubles its dice on a critical hit', async () => {
+    await curse();
+    await place({ ghoul: { hp: hp(400), conditions: ['Paralyzed'] } });
+    expect(psychic(await landed({ autoCrit: true }))).toBeGreaterThanOrEqual(14);
+  });
+
+  it('is said to the DM alone, and stays, where effects are by hand', async () => {
+    await automation({ effects: 'manual' });
+    await curse();
+    const event = await eventAt(await at(), 'resolved');
+    expect(followUps(event)).toMatchObject([{ name: 'Test Doom', result: 'byHand' }]);
+    expect(psychic(event)).toBeUndefined();
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it('is not used on a creature the hit itself kills, nor by one whose maker is on no map', async () => {
+    await curse({ sourceTokenId: 'gone', sourceCharacterId: null });
+    expect(psychic(await landed())).toBeUndefined();
+    expect(await rows()).toHaveLength(1);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await curse();
+    await place({ ghoul: { hp: hp(1) } });
+    expect(psychic(await landed())).toBeUndefined();
+  });
+
+  it.each([{ playerResults: 'apply' }, { playerResults: 'wait' }])('tells no player its name where the DM hides it (%o)', async (rules) => {
+    await automation(rules);
+    await curse({ hidden: true });
+    for (const who of WHO) heard[who] = [];
+    const id = await strike('hero', 'Club', { targetTokenId: 'ghoul' }, 'alice');
+    await eventAt(id, rules.playerResults === 'apply' ? 'applied' : 'resolved');
+    await quiet();
+    const reads = (who: Who) => JSON.stringify(heard[who]).includes('Test Doom');
+    expect([reads('gm'), reads('alice'), reads('bob')]).toEqual([true, false, false]);
+  });
+});
+
+describe('a trigger of one turn or of the first round', () => {
+  const mark = (name: string, more: Partial<Trigger>) => ({ name, effects: [{ name, source: { kind: 'feature', name }, modifiers: [], trigger: { on: 'hit', duration: { rounds: 1 }, action: { modifiers: [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv' }] }, ...more } }] });
+  const fight = (turnId: string, round = 1, currentTokenId = 'hero') => setState(campaignId, { active: true, round, turnId, currentTokenId, combatants: [combatant('hero', heroId), combatant('guard')],
+    turns: [{ turnId: 'first', tokenId: 'guard', round: 1 }] });
+  const names = async () => followUps(await eventAt(await strike('hero', 'Club'), 'applied')).map((f) => f.name);
+
+  it('follows on the holder\'s own turn alone', async () => {
+    await sheet({ featuresAndTraits: [mark('Test Own', { ownTurn: true })] });
+    fight('o1');
+    expect(await names()).toEqual(['Test Own']);
+    fight('o2', 1, 'guard');
+    expect(await names()).toEqual([]);
+  });
+
+  it('follows the first hit of the first round alone, once a fight', async () => {
+    await sheet({ featuresAndTraits: [mark('Test Ambush', { firstRound: true })] });
+    fight('r2', 2);
+    expect(await names()).toEqual([]);
+    fight('r1');
+    expect(await names()).toEqual(['Test Ambush']);
+    fight('r1b');
+    expect(await names()).toEqual([]);
+  });
+
+  it('knows no first round outside a fight', async () => {
+    await sheet({ featuresAndTraits: [mark('Test Ambush', { firstRound: true }), mark('Test Own', { ownTurn: true })] });
+    expect(await names()).toEqual(['Test Own']);
+  });
+});

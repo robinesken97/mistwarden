@@ -188,6 +188,19 @@ describe('effect schemas', () => {
     expect(fifthEditionCharacterDataSchema.safeParse(active(21)).success).toBe(false);
   });
 
+  it('keeps what a mark does to others, and refuses what it does not read', () => {
+    const next = { kind: 'nextHitTaken', damage: { count: 2, sides: 8 }, type: 'psychic' };
+    expect(modifierSchema.parse(next)).toEqual(next);
+    expect(modifierSchema.parse({ kind: 'halfToOthers' })).toEqual({ kind: 'halfToOthers' });
+    for (const bad of [{ kind: 'nextHitTaken' }, { ...next, when: ['state:rage'] }, { ...next, damage: { count: 2, sides: 7 } }, { kind: 'halfToOthers', when: ['state:rage'] }]) expect(modifierSchema.safeParse(bad).success).toBe(false);
+  });
+
+  it('keeps a trigger of the own turn or the first round, but not for damage of the attack itself', () => {
+    const on = (trigger: object) => effectSchema.safeParse({ name: 'Test', source: { kind: 'feature', name: 'Test' }, modifiers: [], trigger: { on: 'hit', ownTurn: true, firstRound: true, ...trigger } });
+    expect(on({ action: { push: 5 } }).data?.trigger).toMatchObject({ ownTurn: true, firstRound: true });
+    expect(on({ action: { damage: { count: 1, sides: 6 }, type: 'fire' } }).success).toBe(false);
+  });
+
   describe('a bonus action attack, shove or grapple as data', () => {
     const ok = (modifier: unknown) => modifierSchema.safeParse(modifier).success;
     const hook = (value: unknown) => ok({ kind: 'bonusAttack', hook: value });
