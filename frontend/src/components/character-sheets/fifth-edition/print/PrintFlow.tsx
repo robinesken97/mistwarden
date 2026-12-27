@@ -115,8 +115,8 @@ export function layFlows(): void {
   });
 }
 
-/** A paragraph that alone would come near a page, cut at sentence ends so that two pieces fill one; a table stays whole. */
-const paragraphs = (part: string): string[] => (part.length <= 5000 || part.startsWith('|') ? [part]
+/** A paragraph that alone would come near a page, cut at sentence ends so that two pieces fill one; one with a table stays whole. */
+const paragraphs = (part: string): string[] => (part.length <= 5000 || /^\s*\|/m.test(part) ? [part]
   : (part.match(/[\s\S]+?(?:[.!?]["')\]]*\s+|$)/g) ?? [part]).reduce<string[]>((done, sentence) => {
     const last = done[done.length - 1];
     if (last !== undefined && last.length + sentence.length < 2200) done[done.length - 1] = last + sentence;
@@ -126,10 +126,13 @@ const paragraphs = (part: string): string[] => (part.length <= 5000 || part.star
 
 /** Whole paragraphs gathered up to `most` characters each; 2500 is about a third of a page. */
 export function chunks(text: string, most = 2500): string[] {
-  return text.trim().split(/\n{2,}/).flatMap(paragraphs).reduce<string[]>((done, part) => {
-    const last = done[done.length - 1];
-    if (last !== undefined && last.length + part.length < most) done[done.length - 1] = `${last}\n\n${part}`;
-    else done.push(part);
+  return text.trim().split(/\n{2,}/).reduce<string[]>((done, paragraph) => {
+    paragraphs(paragraph).forEach((part, i) => {
+      const last = done[done.length - 1];
+      // The pieces of one paragraph stay apart: joined, they would read as two paragraphs.
+      if (i === 0 && last !== undefined && last.length + part.length < most) done[done.length - 1] = `${last}\n\n${part}`;
+      else done.push(part);
+    });
     return done;
   }, []);
 }

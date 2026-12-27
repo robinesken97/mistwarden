@@ -404,7 +404,9 @@ it('cuts a paragraph that would fill a page at its sentence ends, losing nothing
   expect(pieces.length).toBeGreaterThan(3);
   for (const piece of pieces) expect(piece.length).toBeLessThanOrEqual(2500);
   expect(pieces.join(' ')).toBe(story);
-  expect(chunks(`| a |\n${'| x. y |\n'.repeat(900)}`)).toHaveLength(1);
+  // A short last piece stays its own: joined, it would read as a new paragraph.
+  for (let more = 0; more < 60; more += 1) expect(chunks(story + ' She slept.'.repeat(more)).join(' ')).not.toContain('\n');
+  expect(chunks(`The list:\n| a |\n${'| x. y |\n'.repeat(900)}`)).toHaveLength(1);
 });
 
 it('leaves the white round the pages to the paper: Safari moves a page margin by the window\'s page zoom', async () => {
