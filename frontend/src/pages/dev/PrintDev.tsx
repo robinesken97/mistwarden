@@ -254,6 +254,27 @@ const hoard = classSample('hoard', 'Mother Ansa', 'Hill Dwarf', [['Cleric', 9]],
 });
 CHARACTERS.hoard = { ...hoard, campaignId: 'dev-print' };
 
+// Every case the printed Inventory's columns meet: pieces to tick (4, 6, 20), ammunition worn, a long name, notes, a typed damage text, a price, charges.
+const pouches = classSample('pouches', 'Bram Ashby', 'Human', [['Fighter', 5]], [['Second Wind', 'class', 'Fighter'], ['Shelter of the Faithful', 'background', 'Acolyte']], [16, 14, 14, 10, 12, 10], [0, 2], 10, {
+  inventory: [
+    item('Longsword', { kind: 'weapon', equippable: true, equipped: true, weight: 3 }),
+    item('Ceremonial greatsword of the Order of the Ferry Lamplighters', { kind: 'weapon', damage: '2d6 slashing', properties: ['heavy', 'two-handed'], equippable: true, weight: 6, notes: 'Carried at the river feast only.' }),
+    item('Dagger', { kind: 'weapon', quantity: 2, equippable: true, weight: 1 }),
+    item('Hooked chain', { kind: 'weapon', damage: '1d4 sonic', equippable: true, weight: 4 }),
+    item('Arrows', { kind: 'ammunition', quantity: 20, equippable: true, equipped: true, weight: 0.05 }),
+    item('Crossbow bolts', { kind: 'ammunition', quantity: 8, equippable: true, equipped: true, weight: 0.075 }),
+    item('Chain Mail', { kind: 'armor', equippable: true, equipped: true, weight: 55 }),
+    item('Shield', { kind: 'shield', equippable: true, equipped: true, weight: 6 }),
+    item('Potion of Healing', { kind: 'potion', libraryItemId: 'healing', quantity: 4, useRoll: '2d4+2', heals: true, weight: 0.5 }),
+    item('Antitoxin', { kind: 'potion', quantity: 6, value: 50, weight: 0 }),
+    item('Spell Scroll of Bless', { kind: 'scroll', weight: 0, notes: 'Bought at the temple in Alderford.' }),
+    item("Healer's Kit", { kind: 'gear', consumable: true, charges: { max: 10, used: 3, recharge: 'none' }, weight: 3 }),
+    item('Hempen rope', { kind: 'gear', weight: 10 }),
+  ],
+  currency: { pp: 0, gp: 37, ep: 0, sp: 5, cp: 9 },
+});
+CHARACTERS.pouches = { ...pouches, campaignId: 'dev-print' };
+
 // The player's wizard of level 7 (brief 56): about 25 spells and 20 items.
 CHARACTERS['wizard-7'] = classSample('wizard-7', 'Ilse Marwen', 'High Elf', [['Wizard', 7]], [
   ...CLASSES.Wizard!.own.map(([at, title]): [string, FeatureOrigin['kind'], string, number] => [title, 'class', 'Wizard', at]),

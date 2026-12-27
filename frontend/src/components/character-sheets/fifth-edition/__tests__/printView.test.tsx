@@ -13,7 +13,7 @@ import type { Character } from '@/types';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import WideSheet from '@/test/wideSheet';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { isValidElement } from 'react';
+import { isValidElement, type ReactNode } from 'react';
 import { actionRows } from '../print/PrintActions';
 import { PrintSheet } from '../print/PrintSheet';
 import { equipmentSection } from '../print/PrintEquipment';
@@ -316,6 +316,15 @@ describe('a feature the sheet holds as a pointer to the library', () => {
     expect(text).toContain('Dim Trick. The DM has not shared this text.');
     expect(text).toContain('Lost Trick. See Ghost in the class library.');
   });
+
+  it('reads the instance’s library for a sheet in no campaign', async () => {
+    api.listCampaignClasses.mockResolvedValue({ classes: [{ id: 'l', name: 'Lamplighter', source: 'custom:test' }], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue({ featureTexts: { 'Lamp Trick': 'You light a lamp with a word.' }, shorts: null, subclasses: [] });
+    const data = { featuresAndTraits: [{ name: 'Lamp Trick', description: 'See Lamplighter in the class library.' }] };
+    const { container } = renderPage('?show=sheet', { ...fifthEditionCharacter(data), campaignId: null });
+    await waitFor(() => expect([...container.querySelectorAll('.pp-text')].map((p) => p.textContent).join('|')).toContain('Lamp Trick. You light a lamp with a word.'));
+    expect(api.getCampaignClass).toHaveBeenCalledWith(null, 'l');
+  });
 });
 
 describe('a long backstory', () => {
@@ -613,11 +622,10 @@ describe('the print view', () => {
     expect(document.body.textContent).not.toMatch(/Blinded|Charmed|Conditions/);
   });
 
-  it('prints a character outside any campaign from the sheet alone', async () => {
+  it('prints a character outside any campaign with the instance’s library', async () => {
     renderPage('?show=spells', { ...wizard(), campaignId: null });
     expect(await screen.findByText('Magic Missile')).toBeInTheDocument();
-    expect(api.listCampaignSpells).not.toHaveBeenCalled();
-    expect(api.getCampaignSpell).not.toHaveBeenCalled();
+    expect(api.listCampaignSpells).toHaveBeenCalledWith(null);
   });
 });
 
@@ -868,30 +876,69 @@ describe('the printed equipment', () => {
   const nameIn = (thing: Element) => thing.querySelector('.pp-inv-name, .pp-card-name')!.textContent!.trim();
   const thing = (container: HTMLElement, name: string) => things(container).find((found) => nameIn(found) === name)!;
   const details = (container: HTMLElement, name: string) =>
-    thing(container, name).querySelector('.pp-card-facts, .pp-gear-about') ?? thing(container, name).querySelector('.pp-inv')!.children[2]!;
+    thing(container, name).querySelector('.pp-card-facts, .pp-gear-about') ?? thing(container, name);
   const groups = (container: HTMLElement) => [...container.querySelectorAll('h3.pp-sub')].map((head) => head.textContent);
 
   it('lists every item in one place: its group, a circle to tick where one belongs, never a filled one', () => {
     const container = pagesOf(carrying([
       { name: 'Rope' },
       { name: 'Gold bar', kind: 'trade' },
-      { name: 'Potion of Healing', kind: 'potion', quantity: 6 },
+      { name: 'Potion of Healing', kind: 'potion', quantity: 4 },
+      { name: 'Oil', kind: 'potion', quantity: 6 },
       { name: 'Ring of Jumping', kind: 'ring', attuned: true, rarity: 'rare' },
       { name: 'Ioun Stone', kind: 'wondrous', requiresAttunement: true },
       { name: 'Longsword', kind: 'weapon', equipped: true },
       { name: 'Dagger', equippable: true, weight: 1, quantity: 2 },
     ], { treasure: 'A silver locket.' }));
-    expect(groups(container)).toEqual(['Weapons and Armor', 'Magic Items', 'Potions and Scrolls', 'Gear', 'Treasure']);
-    expect(things(container).map(nameIn)).toEqual(['Longsword', 'Dagger x 2', 'Ring of Jumping', 'Ioun Stone', 'Potion of Healing', 'Rope', 'Gold bar']);
+    expect(groups(container)).toEqual(['Weapons and Armor', 'Potions and Scrolls', 'Magic Items', 'Gear', 'Treasure']);
+    expect(things(container).map(nameIn)).toEqual(['Longsword', 'Dagger x 2', 'Potion of Healing', 'Oil x 6', 'Ring of Jumping', 'Ioun Stone', 'Rope', 'Gold bar']);
     const ticked = (label: string) => things(container).filter((found) => found.querySelector(`[aria-label="1 ${label}"]`)).map(nameIn);
     expect(ticked('equipped')).toEqual(['Longsword', 'Dagger x 2', 'Ring of Jumping']);
     expect(ticked('attuned')).toEqual(['Ring of Jumping', 'Ioun Stone']);
-    expect(thing(container, 'Potion of Healing').querySelector('[aria-label="6 left"]')).not.toBeNull();
-    expect([...container.querySelectorAll('.pp-inv-head > span')].map((cell) => cell.textContent)).toEqual(['Equipped', 'Item', 'Details', 'Attuned', 'Weight']);
+    // Up to four pieces are circles in the first column, more a box for the number left.
+    expect(thing(container, 'Potion of Healing').querySelector('.pp-inv-tick [aria-label="4 left"]')).not.toBeNull();
+    expect(thing(container, 'Oil x 6').querySelector('.pp-inv-tick .pp-write')).not.toBeNull();
+    expect([...container.querySelectorAll('.pp-inv-head > span')].map((cell) => cell.textContent)).toEqual(['Equipped', 'Weight', 'Used', 'Weight']);
     expect(container).toHaveTextContent('Up to 3 attuned');
     expect(container).toHaveTextContent('2 lb');
     const text = container.textContent!;
     expect(text.indexOf('Treasure')).toBeLessThan(text.indexOf('A silver locket.'));
+  });
+
+  it('gives each value of a row a column of its own, a typed damage two of them', () => {
+    const container = pagesOf(carrying([
+      { name: 'Longsword', kind: 'weapon', equipped: true },
+      { name: 'Hooked chain', kind: 'weapon', damage: '1d4 sonic' },
+      { name: 'Antitoxin', kind: 'potion', value: 50 },
+    ]));
+    const slot = (name: string, column: string) => thing(container, name).querySelector(`.pp-inv-${column}`);
+    expect(slot('Longsword', 'main')).toHaveTextContent('1d8');
+    expect(slot('Longsword', 'mark')).toHaveAttribute('aria-label', 'Slashing');
+    expect(slot('Longsword', 'second')).toHaveTextContent('1d10');
+    expect(slot('Hooked chain', 'typed')).toHaveTextContent('1d4 sonic');
+    expect(slot('Hooked chain', 'mark')).toBeNull();
+    expect(slot('Antitoxin', 'main')).toHaveTextContent('50 gp');
+  });
+
+  it('makes the first column as wide as the most circles of its group, or the box for a number', () => {
+    const width = (inventory: unknown[], name: string) => thing(pagesOf(carrying(inventory)), name).style.getPropertyValue('--pp-tick');
+    const potion = (quantity: number) => ({ name: 'Oil', kind: 'potion', quantity });
+    expect(width([{ name: 'Dagger', kind: 'weapon', quantity: 3 }], 'Dagger x 3')).toBe('11px');
+    expect(width([potion(4), { name: 'Antitoxin', kind: 'potion' }], 'Antitoxin')).toBe('53px');
+    expect(width([potion(6)], 'Oil x 6')).toBe('max(11px, 8mm)');
+  });
+
+  it('is headed Inventory, as the app\'s tab is, on a next page too', () => {
+    const { blocks, heads } = equipmentSection(carrying([{ name: 'Rope' }]), undefined, undefined, true);
+    const title = (node: unknown) => render(<>{node as ReactNode}</>).container.querySelector('h2')!.textContent;
+    expect(title(blocks[0])).toBe('Inventory');
+    expect(title(heads.get(blocks[1]!))).toBe('Inventory continued');
+  });
+
+  it('keeps the pieces to tick of ammunition that stands with the weapons', () => {
+    const container = pagesOf(carrying([{ name: 'Arrows', quantity: 8, equipped: true }]));
+    expect(thing(container, 'Arrows').querySelector('.pp-inv-tick [aria-label="1 equipped"]')).not.toBeNull();
+    expect(details(container, 'Arrows').querySelector('[aria-label="8 left"]')).not.toBeNull();
   });
 
   it('sets Gear three to a row, without column heads where no table stands', () => {
@@ -1030,7 +1077,7 @@ describe('the printed equipment', () => {
   it('gives a sheet with nothing on it every group to write in, the Treasure six lines at least, and none of it without the room', () => {
     const bare = carrying([]);
     const written = pagesOf(bare, true);
-    expect(groups(written)).toEqual(['Weapons and Armor', 'Magic Items', 'Potions and Scrolls', 'Gear', 'Treasure']);
+    expect(groups(written)).toEqual(['Weapons and Armor', 'Potions and Scrolls', 'Magic Items', 'Gear', 'Treasure']);
     expect(written.querySelectorAll('.pp-treasure:not(.pp-inv-head)')).toHaveLength(6);
     expect(written.querySelectorAll('.pp-gear.pp-blank').length).toBeGreaterThanOrEqual(3);
     expect(written.querySelector('p.pp-marks')).toBeNull();

@@ -168,7 +168,7 @@ export function splitText(text: string, max: number): [string, string] {
 const lines = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join('\n');
 
 /** `derived`: the worked-out attacks, listed after the stored ones as the sheet does (utils/sheetAttacks.ts). */
-export function sheetFormValues(data: FifthEditionCharacterData, derived: readonly DerivedAttack[] = []): SheetFormValues {
+export function sheetFormValues(data: FifthEditionCharacterData, derived: readonly DerivedAttack[] = [], /** The library's text of each feature the sheet holds as a pointer, by its place. */ featureTexts: ReadonlyArray<string | null | undefined> = []): SheetFormValues {
   const text: Record<string, string> = {};
   const checks: string[] = [];
   const overflow: SheetFormValues['overflow'] = [];
@@ -265,7 +265,11 @@ export function sheetFormValues(data: FifthEditionCharacterData, derived: readon
 
   box('Equipment', lines(...(data.inventory ?? []).filter((i) => i?.name).map((i) =>
     `${i.quantity && i.quantity !== 1 ? `${i.quantity}× ` : ''}${i.name}${i.equipped ? ' (equipped)' : ''}${i.attuned ? ' (attuned)' : ''}`)), 'Equipment');
-  box('Features and Traits', collectSheetFeatures(data).map((f) => (f.description ? `${f.name}. ${f.description}` : f.name)).join('\n'), 'Features & Traits');
+  box('Features and Traits', collectSheetFeatures(data).map((f, i) => {
+    // A library text is Markdown, the form plain text.
+    const told = featureTexts[i]?.replace(/[*_#`]+/g, '') || f.description;
+    return told ? `${f.name}. ${told}` : f.name;
+  }).join('\n'), 'Features & Traits');
   box('Feat+Traits', data.additionalFeaturesAndTraits ?? '', 'Additional Features & Traits');
 
   // Details page.

@@ -127,14 +127,14 @@ export interface FilledSheetForm {
   addedPages: number;
 }
 
-export async function fillSheetForm(formBytes: ArrayBuffer | Uint8Array, data: FifthEditionCharacterData, derived: readonly DerivedAttack[] = []): Promise<FilledSheetForm> {
+export async function fillSheetForm(formBytes: ArrayBuffer | Uint8Array, data: FifthEditionCharacterData, derived: readonly DerivedAttack[] = [], featureTexts: ReadonlyArray<string | null | undefined> = []): Promise<FilledSheetForm> {
   const { PDFDocument, PDFTextField, PDFCheckBox, StandardFonts, rgb } = await loadPdfLib();
   const doc = await PDFDocument.load(formBytes, { updateMetadata: false });
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const form = doc.getForm();
   const fields = fieldsByName(form);
-  const values = sheetFormValues(data, derived);
+  const values = sheetFormValues(data, derived, featureTexts);
   const skipped: string[] = [];
   let filled = 0;
 

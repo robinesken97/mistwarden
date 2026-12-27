@@ -773,7 +773,7 @@ If you already wrote a second damage die into a weapon's notes, it stays exactly
 
 ### Printing your sheet (5E)
 
-Choose **Print** in the sheet's **...** menu. Pick **Sheet**, **Spellbook**, **Both** or **Blank**, the paper size, and whether to print the artwork, then **Print** and **Save as PDF** (on an iPad: **Share**, then **Print**). Carried items are printed in one place, grouped as weapons and armor, magic items, potions and scrolls, gear and treasure. With **Room to write** on, empty rows, coin lines and empty magic item cards are left for what you add at the table. Circles for prepared spells, equipped items and charges are yours to tick by hand.
+Choose **Print** in the sheet's **...** menu. Pick **Sheet**, **Spellbook**, **Both** or **Blank**, the paper size, and whether to print the artwork, then **Print** and **Save as PDF** (on an iPad: **Share**, then **Print**). Carried items are printed in one place, grouped as weapons and armor, potions and scrolls, magic items, gear and treasure. With **Room to write** on, empty rows, coin lines and empty magic item cards are left for what you add at the table. Circles for prepared spells, equipped items, charges and pieces used up are yours to tick by hand.
 
 ### Exporting and Importing
 
