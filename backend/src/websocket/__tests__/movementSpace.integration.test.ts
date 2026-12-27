@@ -285,6 +285,32 @@ describe('another creature\'s space', () => {
     expect([moved('brann'), crossed.gm.map((h) => h.text), crossed.player]).toEqual([20, [expect.stringMatching(/crosses the space of foe1, which/)], []]);
   });
 
+  it('beside a foe between two squares there is room, from one too, and the way ends where the token does', async () => {
+    await stage([brann(1, 3, { size: { width: 0.5, height: 0.5 } }), tok('foe', 4, 3, { statBlock: { creatureType: 'Small humanoid' } })]);
+    expect(await drop(player, 'brann', { x: 3.5, y: 3 })).toBeNull();
+    expect([await at('brann'), moved('brann')]).toEqual([{ x: 3.5, y: 3 }, 15]);
+    await prisma.map.update({ where: { id: mapId }, data: { snapTokens: false } });
+    await stage([brann(8, 3), tok('foe', 4.3, 3)]);
+    expect(await drop(player, 'brann', { x: 5.3, y: 3 })).toBeNull();
+    expect([await at('brann'), moved('brann')]).toEqual([{ x: 5.3, y: 3 }, 15]);
+    expect(await drop(player, 'brann', { x: 7, y: 3 })).toBeNull();
+    expect(moved('brann')).toBe(25);
+    expect(await drop(player, 'brann', { x: 5.2, y: 3 })).toMatch(/Another creature stands there/);
+    // The wolf's end, not the square nearest to it, is what the reach is measured to.
+    await stage([tok('wolf', 6, 5, { statBlock: { speed: '30 ft.' } }), brann(5, 5)]);
+    const offers = async (x: number) => (await hearing<ReactionOffer>('reaction.offer', () => drop(gm, 'wolf', { x, y: 5 }))).gm.map((o) => o.text);
+    const got = [await offers(6.6), await offers(8)];
+    await prisma.map.update({ where: { id: mapId }, data: { snapTokens: true } });
+    expect(got).toEqual([[], ['wolf leaves your reach.']]);
+  });
+
+  it('too far is said to be too far, whoever stands on the line', async () => {
+    await stage([brann(1, 1), tok('foe', 3, 1)]);
+    expect(await drop(player, 'brann', { x: 13, y: 1 })).toBe('That is 60 ft, 30 ft left this turn');
+    await stage([brann(1, 1), ...line()]);
+    expect(await drop(player, 'brann', { x: 13, y: 1 })).toBe('That is 60 ft, 30 ft left this turn');
+  });
+
   it('under the manual fog is unseen: no refusal, no cost, the DM is told', async () => {
     const fog = async (revealed: (x: number, y: number) => boolean) => prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true, fogData: toJson({
       fogCols: 40, fogRows: 20, cellPx: 50, revealed: Array.from({ length: 800 }, (_, i) => revealed(i % 40, 19 - Math.floor(i / 40))),

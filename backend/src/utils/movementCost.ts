@@ -95,20 +95,27 @@ export function straightPath(from: Cell, to: Cell): Cell[] {
   return path;
 }
 
+/** The squares (cellKey) under a token of this size whose first one is `cell`. */
+function cellsUnder(cell: Cell, size: MoveRules['size']): string[] {
+  const width = Math.max(1, Math.ceil(size?.width ?? 1));
+  const height = Math.max(1, Math.ceil(size?.height ?? 1));
+  const cells: string[] = [];
+  for (let dx = 0; dx < width; dx++) for (let dy = 0; dy < height; dy++) cells.push(cellKey({ x: cell.x + dx, y: cell.y + dy }));
+  return cells;
+}
+
+/** Whether a token of this size at `at` fills the squares it touches. */
+export const onSquares = (at: Cell, size: MoveRules['size']): boolean => [at.x, at.y, size?.width ?? 1, size?.height ?? 1].every(Number.isInteger);
+
 /** Whether any square of a token's footprint at `cell` is difficult terrain or blocked, and the dearest foot of ground under it (1 where none costs more). */
 function groundUnder(cell: Cell, rules: MoveRules): { difficult: boolean; blocked: boolean; ground: number } {
-  const width = Math.max(1, Math.ceil(rules.size?.width ?? 1));
-  const height = Math.max(1, Math.ceil(rules.size?.height ?? 1));
   let difficult = false;
   let blocked = false;
   let ground = 1;
-  for (let dx = 0; dx < width; dx++) {
-    for (let dy = 0; dy < height; dy++) {
-      const key = cellKey({ x: cell.x + dx, y: cell.y + dy });
-      if (rules.difficult.has(key)) difficult = true;
-      if (rules.blocked?.has(key)) blocked = true;
-      ground = Math.max(ground, rules.costly?.get(key) ?? 1);
-    }
+  for (const key of cellsUnder(cell, rules.size)) {
+    if (rules.difficult.has(key)) difficult = true;
+    if (rules.blocked?.has(key)) blocked = true;
+    ground = Math.max(ground, rules.costly?.get(key) ?? 1);
   }
   return { difficult, blocked, ground };
 }
@@ -150,14 +157,23 @@ export interface Way { path: Cell[]; costFt: number }
  * The cheapest way from `from` to `to`, square by square with the costs of stepCosts, round what is dear and what is
  * `blocked`; of equal ones that with the fewest squares off the straight line, so an open field gives straightPath. Null
  * where every way within `atMostFt` is blocked. Where the straight line is open its cost is the limit instead, so the way
- * is never null and may cost more than `atMostFt`: the caller compares. On a map of `width` by `height` squares, not
+ * is never null and may cost more than `atMostFt`: the caller compares; so too, past the blocked squares, where the line is
+ * too long for `atMostFt` even over open ground. A token between squares meets less than the squares it touches: those under
+ * its start, and under an end that is not on whole squares, are not blocked, the caller judges the end. On a map of `width` by `height` squares, not
  * looking at walls: the caller knows none here.
  * shortcut: beyond WAY_CELLS_MAX squares the search is cut to a narrower stretch, and past that the straight line stands in unless it is blocked; search from both ends once moves get that long.
  */
-export function cheapestWay(from: Cell, to: Cell, rules: MoveRules, map: { width: number; height: number }, atMostFt: number): Way | null {
+export function cheapestWay(from: Cell, to: Cell, given: MoveRules, map: { width: number; height: number }, atMostFt: number): Way | null {
   const a = { x: Math.round(from.x), y: Math.round(from.y) };
   const b = { x: Math.round(to.x), y: Math.round(to.y) };
   const line = straightPath(a, b);
+  let rules = given;
+  if (given.blocked?.size) {
+    const blocked = new Set(given.blocked);
+    for (const cell of onSquares(to, given.size) ? [a] : [a, b]) for (const key of cellsUnder(cell, given.size)) blocked.delete(key);
+    const shut = line.some((cell) => groundUnder(cell, { ...given, blocked }).blocked);
+    rules = { ...given, blocked: shut && pathCostFt(a, line, { ...given, difficult: new Set(), costly: undefined }) > atMostFt ? undefined : blocked };
+  }
   const straight = { path: line, costFt: pathCostFt(a, line, rules) };
   const open = !rules.blocked?.size || !line.some((cell) => groundUnder(cell, rules).blocked);
   if (open && straight.costFt <= pathCostFt(a, line, { ...rules, difficult: new Set(), costly: undefined })) return straight;

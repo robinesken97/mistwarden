@@ -17,7 +17,7 @@
 // ============================================
 
 import { cellCentre, type GridFrame } from '@/utils/tokenCentre';
-import { cheapestWay, stepCosts, straightPath, type Cell, type MoveRules } from '@/utils/movementCost';
+import { cheapestWay, onSquares, stepCosts, straightPath, type Cell, type MoveRules } from '@/utils/movementCost';
 import { drawMapTip } from '../mapTip';
 import { viewportFrame, type Viewport } from './types';
 import { mapRgb } from '../themeRgb';
@@ -39,7 +39,7 @@ export interface MovePlan {
   /** The feet moved this turn at the end. */
   endFt: number;
   budgetFt: number | null;
-  /** Creatures close every way with the feet left: the squares are the straight line's, and the server refuses the move. */
+  /** Creatures close every way with the feet left, though these would do over open ground: the squares are the straight line's, and the server refuses the move. */
   noWay: boolean;
 }
 
@@ -51,7 +51,8 @@ let last: { args: PlanArgs; plan: MovePlan } | null = null;
  * the cheapest way on `map`, the straight line without one. The last plan is kept: a drag asks again on every frame, and its square changes seldom.
  */
 export function planMovePath(...args: PlanArgs): MovePlan {
-  const cell = ({ x, y }: Cell) => `${Math.round(x)},${Math.round(y)}`;
+  const { size } = args[2];
+  const cell = (at: Cell) => `${Math.round(at.x)},${Math.round(at.y)},${onSquares(at, size)}`;
   if (last && cell(last.args[1]) === cell(args[1]) && args.every((a, i) => i === 1 || a === last!.args[i])) return last.plan;
   last = { args, plan: makePlan(...args) };
   return last.plan;

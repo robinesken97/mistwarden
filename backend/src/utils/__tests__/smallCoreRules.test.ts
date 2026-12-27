@@ -77,6 +77,24 @@ describe('cheapestWay', () => {
     expect(costFt(from, { x: 7, y: 5 }, rules(wall), map, 30)).toBe(35);
   });
 
+  it('does not hold a token between squares to all it touches where it starts and stops', () => {
+    const past = (to: { x: number; y: number }, start = from, more: Partial<Rules> = {}) => costFt(start, to, rules([], { blocked: new Set(wall), ...more }), map, 60);
+    expect(past({ x: 3.5, y: 5 })).toBe(15);
+    expect(past({ x: 4, y: 5 })).toBeNull();
+    expect(past({ x: 4, y: 5 }, from, { size: { width: 0.5, height: 0.5 } })).toBe(15);
+    expect(past({ x: 5.4, y: 5 })).toBeNull(); // past it is past it
+    expect(past({ x: 2, y: 5 }, { x: 3.6, y: 5 })).toBe(10);
+    // Straight up out of the squares it started on, a foe touching the last of them.
+    expect(cheapestWay({ x: 2.6, y: 5 }, { x: 3, y: 8 }, rules([], { blocked: new Set(['4,6', '5,6']), size: { width: 2, height: 2 } }), map, 60)!.path[0]).toEqual({ x: 3, y: 6 });
+  });
+
+  it('says what the move costs where it is too far whatever stands there', () => {
+    const blocked = { blocked: new Set(wall) };
+    expect(costFt(from, { x: 13, y: 5 }, rules([], blocked), map, 30)).toBe(60);
+    expect(costFt(from, { x: 7, y: 5 }, rules([], blocked), map, 0)).toBe(30);
+    expect(costFt(from, { x: 7, y: 5 }, rules([], blocked), map, 30)).toBeNull();
+  });
+
   it('never enters a blocked square: round it, or no way at all', () => {
     const round = cheapestWay(from, { x: 7, y: 5 }, rules([], { blocked: new Set(['4,4', '4,5', '4,6']) }), map, 60)!;
     expect(round.costFt).toBe(30);

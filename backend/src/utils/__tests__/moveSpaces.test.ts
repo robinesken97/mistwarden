@@ -33,6 +33,11 @@ describe('creatureSpaces', () => {
     expect(spaces(tok('foe', 3, { controlledBy: 'u', size: { width: 0.5, height: 0.5 } } as Partial<SpaceToken>), ['Medium', 'Medium'], { mover: tok('mover', 0, { controlledBy: 'u' }) })).toBe('slow');
   });
 
+  it('takes one it only touches a square with for one it does not stand in', () => {
+    expect(spaces(tok('foe', 1.3), ['Medium', 'Medium'], { mover: tok('mover', 0.3) })).toBe('blocked');
+    expect(spaces(tok('foe', 1.2), ['Medium', 'Medium'], { mover: tok('mover', 0.3) })).toBe('slow');
+  });
+
   it('has nothing to do with a mount, an object, a dead one, another plane or another height', () => {
     const others = [tok('mount', 1), tok('rider', 1, { mountedOn: 'mover' }), tok('crate', 1, { type: 'object' }), tok('dead', 1), tok('ghost', 1, { layer: 'spirit' }), tok('flyer', 1, { elevation: 5 }), tok('foe', 1)];
     expect(standsInTheWay(tok('mover', 0, { mountedOn: 'mount' }), others, (t) => t.id === 'dead', 5).map((t) => t.id)).toEqual(['foe']);

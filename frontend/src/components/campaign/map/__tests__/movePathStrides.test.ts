@@ -42,6 +42,21 @@ describe('the ruler round other creatures', () => {
     const large = Array.from({ length: 10 }, (_, i) => at(`foe${i}`, 3, i * 2, { size: { width: 2, height: 2 } }));
     expect(plan(large, { nimble: true }).noWay).toBe(false);
     expect(plan(large).noWay).toBe(true);
+    // Its own token fills a square as a Medium creature's does.
+    expect(plan(column('foe'), { nimble: true })).toMatchObject({ costFt: 25, noWay: false });
+  });
+
+  it('shows where the feet end on a move too long for them, whoever stands there', () => {
+    const far = plan(column('foe'), { movementFt: 20 });
+    expect([far.noWay, pastBudget(far), planTips(far)]).toEqual([false, true, { reach: { index: 1, text: '30 of 30 ft' }, end: { text: '40 of 30 ft', tone: 'danger' } }]);
+  });
+
+  it('plans anew where the same square is left for a place between two', () => {
+    const rules = { feetPerSquare: 5, difficult: new Set<string>(), blocked: new Set(['4,1']) };
+    const size = { width: 9, height: 9 };
+    const from = { x: 1, y: 1 };
+    expect(planMovePath(from, { x: 4, y: 1 }, rules, 0, 30, size).noWay).toBe(true);
+    expect(planMovePath(from, { x: 3.5, y: 1 }, rules, 0, 30, size).noWay).toBe(false);
   });
 });
 

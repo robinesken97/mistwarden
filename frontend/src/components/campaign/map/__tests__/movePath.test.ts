@@ -21,7 +21,7 @@ describe('the way on a 70 by 70 map', () => {
     // Under 2 ms when run alone; the bound is wide for a busy machine.
     if (process.env.SHOW_TIMES) console.warn(`median ${times[30].toFixed(2)} ms, slowest ${times[59].toFixed(2)} ms`);
     expect(times[30]).toBeLessThan(20);
-    const plan = planMovePath(from, { x: 40, y: 34 }, feet, 0, 60, map);
+    const plan = planMovePath(from, { x: 39.9, y: 34 }, feet, 0, 60, map);
     expect(planMovePath(from, { x: 40.2, y: 34.1 }, feet, 0, 60, map)).toBe(plan);
   });
 });

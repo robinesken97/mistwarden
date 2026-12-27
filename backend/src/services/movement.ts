@@ -77,7 +77,7 @@ import { economyOf, getState, type CombatState, type StraightWalk, type TurnEcon
 import { onCharacterUpdated } from '../websocket/utils';
 import { inBackground } from '../utils/backgroundWork';
 import { moveKinds, readMovers, turnSpeed, type Mover } from './creatureSpeeds';
-import { changeEconomy, sizeOf, surpriseRefusal } from './turnEconomy';
+import { changeEconomy, sizeBySheet, surpriseRefusal } from './turnEconomy';
 import { resendInitiative } from './initiative';
 import { overlaps } from './forcedMove';
 import { formCreatureOf } from './transform';
@@ -160,7 +160,7 @@ export async function moveSight(campaignId: string, mapId: string, by: { userId?
   if (!map || !acting || !moving.some((id) => coupledIds(tokens, id).includes(acting.id)) || movementRule(map.campaign.automation) === 'manual') return null;
   const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
   const [seen, sheets, sides] = await Promise.all([seenBy(campaignId, members), sheetsOf(campaignId, tokens), sidesOf(campaignId, tokens)]);
-  const grid = { ...map, tokens, gridType: map.gridType as Parameters<typeof sizeOf>[3]['gridType'] };
+  const grid = { ...map, tokens, gridType: map.gridType as Parameters<typeof sizeBySheet>[3]['gridType'] };
   const own = acting.characterId ? sheets.get(acting.characterId) : undefined;
   const shown = new Map([...seen].map(([userId, s]): [string, Shown] => [userId, s.sent]));
   const readers = [...shown].filter(([userId, sent]) => sent.has(acting.id) || userId === by.userId).map(([userId]) => sidesKnownTo(userId, tokens, sides));
@@ -171,7 +171,7 @@ export async function moveSight(campaignId: string, mapId: string, by: { userId?
     dead: deadAmong(tokens, sheets),
     enters: entersSpaces(own ? (await formCreatureOf(own))?.statBlock ?? acting.statBlock : acting.statBlock),
     foes: new Set(foes.map((t) => t.id)),
-    sizes: new Map(await Promise.all([acting, ...foes].map(async (t) => [t.id, await sizeOf(campaignId, t, acting, grid)] as const))),
+    sizes: new Map(await Promise.all([acting, ...foes].map(async (t) => [t.id, await sizeBySheet(t.characterId ? sheets.get(t.characterId) : null, t, acting, grid)] as const))),
   };
 }
 
@@ -268,12 +268,12 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   const times = drag?.halved ? 2 : 1;
   const rulesOf = (slowed: boolean): MoveRules =>
     ({ feetPerSquare, diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' : 'flat', difficult, costly, size: token.size, slowed, blocked: spaces.blocked });
-  /** The way within `left` feet and what the move costs; null where creatures close it. On a hex map the feet alone. */
+  /** The way within `left` feet, its end where the token really stops, and what the move costs; null where creatures close it. On a hex map the feet alone. */
   const travel = (slowed: boolean, left: number): { feet: number; way?: Cell[] } | null => {
     if (hex) return { feet: Math.round(hexDistance(token.position, to, map) * feetPerSquare + climbedFt) * times };
     const up = climbedFt * (slowed ? 2 : 1);
     const found = cheapestWay(token.position, to, rulesOf(slowed), map, left / times - up);
-    return found && { feet: Math.round(found.costFt + up) * times, way: found.path };
+    return found && { feet: Math.round(found.costFt + up) * times, way: found.path.map((cell, i) => (i === found.path.length - 1 ? { x: to.x, y: to.y } : cell)) };
   };
   let feet = 0;
   let turn = '';

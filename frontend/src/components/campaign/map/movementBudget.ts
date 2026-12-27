@@ -163,8 +163,13 @@ export function useMovePath(
     const { sides, isDown } = creatures;
     const feet = map?.feetPerSquare || 5;
     const others = standsInTheWay(token, tokens.filter((t) => t.visible !== false), (t) => t.type !== 'player' && isDown(t), feet);
+    const sizeOf = (t: Token) => {
+      const { size } = targetContext(token, t, { feetPerSquare: feet, tokens: [] });
+      // A nimble one is a Small species on a Medium creature's token.
+      return t.id === token.id && nimble && size === 'Medium' ? 'Small' : size;
+    };
     return creatureSpaces(token, others, {
-      isFoe: (t) => opposed(sides.get(t.id), sides.get(token.id)), sizeOf: (t) => targetContext(token, t, { feetPerSquare: feet, tokens: [] }).size,
+      isFoe: (t) => opposed(sides.get(t.id), sides.get(token.id)), sizeOf,
       nimble, enters: entersSpaces(token.statBlock), feetPerSquare: feet,
     });
   }, [acts, token, tokens, creatures, nimble, map?.feetPerSquare]);

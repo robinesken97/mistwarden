@@ -37,6 +37,10 @@ export function standsInTheWay<T extends SpaceToken>(mover: T, others: readonly 
 export const ownTiny = (mover: SpaceToken, t: SpaceToken, feetPerSquare: number): boolean =>
   !!t.controlledBy && t.controlledBy === mover.controlledBy && [targetContext(mover, t, { feetPerSquare, tokens: [] }), targetContext(t, mover, { feetPerSquare, tokens: [] })].some((c) => c.size === 'Tiny');
 
+/** Whether two creatures stand in one another, by the room their tokens take. */
+const meets = (a: SpaceToken, b: SpaceToken): boolean => a.position.x < b.position.x + (b.size?.width ?? 1) && b.position.x < a.position.x + (a.size?.width ?? 1)
+  && a.position.y < b.position.y + (b.size?.height ?? 1) && b.position.y < a.position.y + (a.size?.height ?? 1);
+
 /** The squares a creature stands on, as difficult terrain is kept (cellKey). */
 function cellsOf(t: SpaceToken): string[] {
   const { width, height } = { width: t.size?.width ?? 1, height: t.size?.height ?? 1 };
@@ -57,14 +61,13 @@ export function creatureSpaces<T extends SpaceToken>(
 ): { slow: Set<string>; blocked: Set<string> } {
   const slow = new Set<string>();
   const blocked = new Set<string>();
-  const start = new Set(cellsOf(mover));
   const passes = (t: T): boolean => {
     const [own, its] = [how.sizeOf(mover), how.sizeOf(t)].map((size) => (size ? SIZES.indexOf(size) : null));
     return own !== null && its !== null && (Math.abs(its - own) >= 2 || (how.nimble && its > own));
   };
   for (const t of others) {
     const cells = cellsOf(t);
-    const open = how.enters || !how.isFoe(t) || sharesSpace(t.statBlock) || cells.some((c) => start.has(c)) || ownTiny(mover, t, how.feetPerSquare) || passes(t);
+    const open = how.enters || !how.isFoe(t) || sharesSpace(t.statBlock) || meets(mover, t) || ownTiny(mover, t, how.feetPerSquare) || passes(t);
     for (const cell of cells) (open ? slow : blocked).add(cell);
   }
   return { slow, blocked };
