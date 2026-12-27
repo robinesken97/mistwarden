@@ -19,6 +19,8 @@ interface Scenes {
   emptied(): number[];
   darknessEmptied(): Promise<{ before: number; emptied: number; after: number }>;
   bigMap(): { size: number; lit: number };
+  marks(): Array<{ at: number; beside: number }>;
+  dragged(): Promise<{ off: number; changed: number; emptied: Record<string, number> }>;
 }
 
 const src = path.resolve(import.meta.dirname, '../src');
@@ -72,7 +74,7 @@ for (const name of SCENES) {
   });
 }
 
-const scenes = <T>(page: Page, ask: 'joins' | 'lines' | 'bigMap' | 'emptied' | 'darknessEmptied', name = '') =>
+const scenes = <T>(page: Page, ask: 'joins' | 'lines' | 'bigMap' | 'emptied' | 'darknessEmptied' | 'dragged' | 'marks', name = '') =>
   page.evaluate(([fn, scene]) => (globalThis as unknown as { scenes: Record<string, (n: string) => unknown> }).scenes[fn](scene), [ask, name] as const) as Promise<T>;
 
 for (const name of ['blindsight', 'corner', 'door']) {
@@ -111,4 +113,19 @@ test('a map too big for one canvas is dark all over beyond the light', async ({ 
   const { size, lit } = await scenes<{ size: number; lit: number }>(page, 'bigMap');
   expect(size).toBeLessThan(1);
   expect(lit).toBe(0);
+});
+
+test('the marks on the grey ground let no pixel of the map through', async ({ page }) => {
+  for (const { at, beside } of await scenes<ReturnType<Scenes['marks']>>(page, 'marks')) {
+    expect(beside).toBeGreaterThan(14);
+    expect(Math.abs(at - beside)).toBeLessThan(10);
+  }
+});
+
+test('a torch that is dragged looks as it does drawn at once, and an emptied canvas is found out under way', async ({ page }) => {
+  const { off, changed, emptied } = await scenes<Awaited<ReturnType<Scenes['dragged']>>>(page, 'dragged');
+  expect(changed).toBeGreaterThan(10000);
+  // Rounding of a pixel here and there on an outline.
+  expect(off).toBeLessThan(60);
+  for (const [canvas, wrong] of Object.entries(emptied)) expect(wrong, canvas).toBeLessThan(60);
 });
