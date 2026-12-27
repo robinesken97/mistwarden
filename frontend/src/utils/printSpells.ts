@@ -96,7 +96,7 @@ export const paperZoom = (room: number, sheet: number, most = 1): number => (roo
  */
 export function typeLift(box: HTMLElement): number {
   const probe = document.createElement('span');
-  probe.style.cssText = 'position:absolute;visibility:hidden;font-size:9px';
+  probe.className = 'pp-type-probe';
   box.append(probe);
   const lift = parseFloat(getComputedStyle(probe).fontSize) / 9;
   probe.remove();
