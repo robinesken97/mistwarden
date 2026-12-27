@@ -49,6 +49,8 @@ export function holdsMark(canvas: HTMLCanvasElement): boolean {
   if (!ctx) return false;
   const reads = () => ctx.getImageData(0, 0, 1, 1).data[3] > 0;
   try {
+    // A canvas without pixels behind it draws nothing and throws nothing: the last look's pixel must not answer for it.
+    ctx.clearRect(0, 0, 1, 1);
     ctx.globalCompositeOperation = 'copy';
     ctx.drawImage(canvas, 0, 0, 1, 1, 0, 0, 1, 1);
     if (reads()) return true;

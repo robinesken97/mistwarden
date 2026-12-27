@@ -28,6 +28,7 @@ beforeEach(() => {
       canvas: this, save: vi.fn(), restore: vi.fn(), setTransform: vi.fn(),
       // The pixel it is looked at by holds what is put on it, whatever the overlay does.
       fillRect: () => { if (!own) pixel = 8; },
+      clearRect: () => { pixel = 0; },
       drawImage: () => { probes++; pixel = alpha!; },
       getImageData: () => ({ data: [0, 0, 0, pixel] }),
     } as never;
