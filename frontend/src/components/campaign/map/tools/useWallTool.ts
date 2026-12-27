@@ -322,10 +322,10 @@ export function useWallTool({
   }, [currentMap, snapToGrid, snapToEndpoint, mapControls.zoom, wallSegments]);
 
   /** Inverse of the canvas's screen-to-map conversion. */
-  const mapPxToScreen = (mx: number, my: number) => ({
-    x: mx * mapControls.zoom + mapControls.panOffset.x,
-    y: my * mapControls.zoom + mapControls.panOffset.y,
-  });
+  const mapPxToScreen = (mx: number, my: number) => {
+    const { zoom, pan } = mapControls.viewRef.current;
+    return { x: mx * zoom + pan.x, y: my * zoom + pan.y };
+  };
 
   // Close Polygon — commits all polygon edges as one wall history entry
   const closePolygon = useCallback(() => {
@@ -664,7 +664,7 @@ export function useWallTool({
     move({ e, mapPx }: PointerAt) {
       // Wall-select mode: drag endpoint or update hover
       if (wallMode === 'wall-select' && isGM) {
-        if (rightPanActiveRef.current) { mapControls.handleDrag(e); markDirty('terrain', 'tokens', 'overlay'); return true; }
+        if (rightPanActiveRef.current) { mapControls.handleDrag(e); return true; }
         // Drag endpoint in progress
         if (wallDragEndpointRef.current && (e.buttons & 1)) {
           const snapped = snapPoint(mapPx);

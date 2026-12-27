@@ -132,7 +132,6 @@ export function useTargetTool({
       if (cursor) setStepped(null);
       mapControls.handleDrag(e);
       setHoverToken(tokenAt(gridPoint.x, gridPoint.y));
-      if (mapControls.isDragging) markDirty('terrain', 'tokens', 'overlay');
       return true;
     },
     up() {

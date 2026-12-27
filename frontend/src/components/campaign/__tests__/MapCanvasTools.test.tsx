@@ -484,13 +484,13 @@ describe('the polygon tool on a page where the map does not start at the corner'
   // In the app the canvas sits beside the sidebar and under the header. The
   // close compared the pointer's page position with the corner's canvas
   // position, so it never closed anywhere but the page's top-left.
-  const original = HTMLCanvasElement.prototype.getBoundingClientRect;
+  const original = HTMLDivElement.prototype.getBoundingClientRect;
   beforeEach(() => {
-    HTMLCanvasElement.prototype.getBoundingClientRect = () =>
+    HTMLDivElement.prototype.getBoundingClientRect = () =>
       ({ left: 100, top: 50, right: 1100, bottom: 1050, width: 1000, height: 1000, x: 100, y: 50, toJSON: () => ({}) }) as DOMRect;
   });
   afterEach(() => {
-    HTMLCanvasElement.prototype.getBoundingClientRect = original;
+    HTMLDivElement.prototype.getBoundingClientRect = original;
   });
   const onPage = (x: number, y: number) => px(x + 100, y + 50);
 

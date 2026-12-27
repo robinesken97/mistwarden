@@ -15,6 +15,8 @@ import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampai
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { remapFog } from '../../utils/remapFog';
+import { readMemory } from '../../utils/exploredMemory';
+import { partsHeld } from '../../__tests__/helpers/exploredParts';
 
 const app = createTestApp();
 let gmId: string;
@@ -127,7 +129,7 @@ describe('calibrating a scene that holds tokens, walls, lights and fog', () => {
     expect(fog.cellPx).toBe(100);
     expect(fog.revealed.map((r, i) => (r ? i % 10 : -1)).filter((c) => c >= 0)).toEqual(Array.from({ length: 30 }, (_, i) => i % 3));
     const explored = await prisma.mapExploration.findUniqueOrThrow({ where: { mapId_userId: { mapId, userId: gmId } } });
-    expect((explored.explored as { revealed: boolean[] }).revealed.filter(Boolean).length).toBe(70);
+    expect(partsHeld(readMemory(after, explored.explored))).toHaveLength(70 * 64);
   });
 
   it('moves tokens to the cell nearest where they stood on the picture when only the picture changes', async () => {

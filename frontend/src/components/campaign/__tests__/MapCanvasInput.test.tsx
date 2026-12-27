@@ -16,6 +16,7 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { TokenType, type CampaignMap, type Token } from '@/types';
+import { nextFrame } from '@/test/recordingCanvas';
 import { mouse } from '@/test/pointer';
 
 const h = vi.hoisted(() => {
@@ -207,22 +208,25 @@ describe('the square under the pointer', () => {
 });
 
 describe('zooming', () => {
-  it('zooms with Ctrl and the wheel (a trackpad pinch), keeping the square under the pointer where it was', () => {
+  it('zooms with Ctrl and the wheel (a trackpad pinch), keeping the square under the pointer where it was', async () => {
     render(<MapCanvas />);
     expect(zoom()).toBe('100%');
 
     fireEvent.wheel(surface(), { deltaY: -100, ctrlKey: true, clientX: 260, clientY: 260 });
+    await nextFrame();
     expect(zoom()).toBe('111%');
     mouse.move(surface(), { clientX: 260, clientY: 260 });
     expect(readout()).toBe('(5, 14)');
 
     fireEvent.wheel(surface(), { deltaY: 100, ctrlKey: true, clientX: 260, clientY: 260 });
+    await nextFrame();
     expect(zoom()).toBe('100%');
   });
 
-  it('pans with a wheel without Ctrl (a trackpad two-finger scroll), keeping the zoom', () => {
+  it('pans with a wheel without Ctrl (a trackpad two-finger scroll), keeping the zoom', async () => {
     render(<MapCanvas />);
     fireEvent.wheel(surface(), { deltaX: -50, deltaY: 0, clientX: 260, clientY: 260 });
+    await nextFrame();
     expect(zoom()).toBe('100%');
     // The map moved one square right, so the first column is now under x 60.
     mouse.move(surface(), { clientX: 60, clientY: 10 });

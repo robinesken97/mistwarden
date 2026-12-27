@@ -3,7 +3,8 @@
 // Manages zoom, pan, and coordinate conversions for map canvas
 // ============================================
 
-import { useState, useCallback, useMemo, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { cellAt, cellCentre, cellOnMap, type GridFrame } from '@/utils/tokenCentre';
 import { gridFrame } from '@/components/campaign/map/layers/types';
 
@@ -22,6 +23,12 @@ interface MapControlsConfig {
   minZoom?: number;
   /** Maximum zoom level */
   maxZoom?: number;
+  /**
+   * The view has moved and a frame is due (map/useMovingView.ts). A gesture's
+   * steps (drag, wheel, pinch) then stay in `viewRef` until `commitMove` or
+   * the view rests. Without it every step sets state at once.
+   */
+  onMove?: () => void;
 }
 
 interface GridCoordinates {
@@ -43,6 +50,8 @@ interface PanOffset {
 const FILL_LIMIT = 3;
 /** The zoom buttons and Ctrl/Cmd + and - scale by a tenth: fine steps, the same share at every zoom. */
 const BUTTON_STEP = 1.1;
+/** A gesture's view rests once it has not moved for this long (ms). */
+const REST_MS = 120;
 
 /**
  * The zoom that fits the whole map in the canvas with a 5% margin on each
@@ -73,6 +82,7 @@ export function useMapControls(config: MapControlsConfig) {
     mapHeight,
     minZoom = 0.5,
     maxZoom = 3,
+    onMove,
   } = config;
   const { gridType, gridOffsetX, gridOffsetY } = config;
   const frame: GridFrame = useMemo(
@@ -111,10 +121,46 @@ export function useMapControls(config: MapControlsConfig) {
   // updates on the next render, so two wheel notches before it both read the
   // old zoom and the second undid the first.
   const viewRef = useRef<{ zoom: number; pan: PanOffset }>({ zoom: 1, pan: { x: 0, y: 0 } });
+  // Whether a gesture is moving the view, and whether state is behind it.
+  const movingRef = useRef(false);
+  const behindRef = useRef(false);
+  const restTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(restTimerRef.current), []);
   const setView = useCallback((nextZoom: number, nextPan: PanOffset) => {
+    clearTimeout(restTimerRef.current);
+    movingRef.current = behindRef.current = false;
     viewRef.current = { zoom: nextZoom, pan: nextPan };
     setZoom(nextZoom);
     setPanOffset(nextPan);
+    onMove?.();
+  }, [onMove]);
+
+  /** The gesture is over, or holds still: state is the view it came to. */
+  const settleMove = useCallback(() => {
+    if (movingRef.current) setView(viewRef.current.zoom, viewRef.current.pan);
+  }, [setView]);
+
+  // A render for every step would cost a fast screen its frames.
+  const moveView = useCallback((nextZoom: number, nextPan: PanOffset) => {
+    if (!onMove) {
+      setView(nextZoom, nextPan);
+      return;
+    }
+    viewRef.current = { zoom: nextZoom, pan: nextPan };
+    movingRef.current = behindRef.current = true;
+    clearTimeout(restTimerRef.current);
+    restTimerRef.current = setTimeout(settleMove, REST_MS);
+    onMove();
+  }, [onMove, setView, settleMove]);
+
+  /** Render the view a gesture has moved to, now; nothing when state is there. */
+  const commitMove = useCallback(() => {
+    if (!behindRef.current) return;
+    behindRef.current = false;
+    flushSync(() => {
+      setZoom(viewRef.current.zoom);
+      setPanOffset(viewRef.current.pan);
+    });
   }, []);
 
   /**
@@ -122,14 +168,14 @@ export function useMapControls(config: MapControlsConfig) {
    * one the pan is left alone, which zooms about the map's top-left corner.
    */
   const zoomTo = useCallback(
-    (value: number, about?: ScreenCoordinates) => {
+    (value: number, about?: ScreenCoordinates, set = setView) => {
       const { zoom: current, pan } = viewRef.current;
       const next = zoomedTo(value, current);
       if (!about) {
-        setView(next, pan);
+        set(next, pan);
         return;
       }
-      setView(next, panKeeping(about, pan, next / current));
+      set(next, panKeeping(about, pan, next / current));
     },
     [zoomedTo, setView]
   );
@@ -213,16 +259,17 @@ export function useMapControls(config: MapControlsConfig) {
       // Lines (a mouse notch is 3) and pages in pixels.
       const unit = e.deltaMode === 1 ? 100 / 3 : e.deltaMode === 2 ? 800 : 1;
       if (!e.ctrlKey && !e.metaKey) {
-        panBy(-e.deltaX * unit, -e.deltaY * unit);
+        const { zoom: current, pan } = viewRef.current;
+        moveView(current, { x: pan.x - e.deltaX * unit, y: pan.y - e.deltaY * unit });
         return;
       }
       // A pinch's small deltas zoom a little each, continuously; a mouse
       // notch (100 px) is capped near a button's step.
       const step = Math.max(-0.1, Math.min(0.1, -e.deltaY * unit / 100));
       // Zoom towards the cursor: the world coordinate under the mouse stays fixed.
-      zoomTo(viewRef.current.zoom * Math.exp(step), { x: e.clientX - canvasRect.left, y: e.clientY - canvasRect.top });
+      zoomTo(viewRef.current.zoom * Math.exp(step), { x: e.clientX - canvasRect.left, y: e.clientY - canvasRect.top }, moveView);
     },
-    [zoomTo, panBy]
+    [zoomTo, moveView]
   );
 
   // The zoom a two-finger pinch began at, which each step of it scales.
@@ -235,8 +282,8 @@ export function useMapControls(config: MapControlsConfig) {
 
   /** A step of Safari's trackpad pinch (a GestureEvent's scale since it began), about `about`. */
   const gestureBy = useCallback((scale: number, about: ScreenCoordinates) => {
-    zoomTo(pinchZoomRef.current * scale, about);
-  }, [zoomTo]);
+    zoomTo(pinchZoomRef.current * scale, about, moveView);
+  }, [zoomTo, moveView]);
 
   /**
    * A step of a pinch: the pan follows the fingers' centre by `dx`, `dy`, then
@@ -249,9 +296,9 @@ export function useMapControls(config: MapControlsConfig) {
     (scale: number, centre: ScreenCoordinates, dx: number, dy: number) => {
       const { zoom: current, pan } = viewRef.current;
       const next = zoomedTo(pinchZoomRef.current * scale, current);
-      setView(next, panKeeping(centre, { x: pan.x + dx, y: pan.y + dy }, next / current));
+      moveView(next, panKeeping(centre, { x: pan.x + dx, y: pan.y + dy }, next / current));
     },
-    [zoomedTo, setView]
+    [zoomedTo, moveView]
   );
 
   /**
@@ -275,18 +322,19 @@ export function useMapControls(config: MapControlsConfig) {
     const deltaX = e.clientX - dragStartRef.current.x;
     const deltaY = e.clientY - dragStartRef.current.y;
 
-    setView(viewRef.current.zoom, {
+    moveView(viewRef.current.zoom, {
       x: panStartRef.current.x + deltaX,
       y: panStartRef.current.y + deltaY,
     });
-  }, [setView]);
+  }, [moveView]);
 
   /**
    * Stop dragging (pan)
    */
   const stopDrag = useCallback(() => {
     isDraggingRef.current = false;
-  }, []);
+    settleMove();
+  }, [settleMove]);
 
   /**
    * Convert screen coordinates to grid coordinates
@@ -295,15 +343,16 @@ export function useMapControls(config: MapControlsConfig) {
    */
   const screenToGrid = useCallback(
     (screen: ScreenCoordinates): GridCoordinates => {
-      // Remove pan offset and zoom to get world coordinates
-      const worldX = (screen.x - panOffset.x) / zoom;
-      const worldY = (screen.y - panOffset.y) / zoom;
+      // Remove pan offset and zoom to get world coordinates, of the view now on screen
+      const { zoom: shown, pan } = viewRef.current;
+      const worldX = (screen.x - pan.x) / shown;
+      const worldY = (screen.y - pan.y) / shown;
 
       // The cell under that point, y counted from the bottom (the usual VTT
       // convention): a square, or the hex whose centre is nearest.
       return cellAt({ x: worldX, y: worldY }, frame);
     },
-    [zoom, panOffset, frame]
+    [frame]
   );
 
   /**
@@ -343,9 +392,11 @@ export function useMapControls(config: MapControlsConfig) {
   }, [gridSize, zoom]);
 
   return {
-    // State
+    // State, and the view on screen, which state is behind while a gesture moves it
     zoom,
     panOffset,
+    viewRef,
+    movingRef,
     isDragging: isDraggingRef.current,
 
     // Zoom controls
@@ -371,6 +422,8 @@ export function useMapControls(config: MapControlsConfig) {
     pinchStart,
     pinchBy,
     gestureBy,
+    commitMove,
+    settleMove,
 
     // Bounds
     minZoom,

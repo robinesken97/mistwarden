@@ -14,7 +14,7 @@
 
 import { randomUUID } from 'crypto';
 import { prisma } from '../../config/database';
-import { toJson } from '../../utils/prisma-json';
+import { readMemory, storedMemory } from '../../utils/exploredMemory';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 
 jest.setTimeout(30000);
@@ -29,7 +29,7 @@ let mapId: string;
 let gmCookie: string;
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const memory = (cells: number[]) => ({ cellPx: 50, cols: 4, rows: 4, revealed: Array.from({ length: 16 }, (_, i) => cells.includes(i)) });
+const MAP = { width: 4, height: 4, gridSize: 50, gridOffsetX: 0, gridOffsetY: 0 };
 
 beforeAll(async () => {
   const [gm, player] = await Promise.all(['dm', 'player'].map((name) =>
@@ -65,7 +65,7 @@ afterAll(async () => {
 });
 
 it('deletes a memory written while the reset was asked for', async () => {
-  await prisma.mapExploration.create({ data: { mapId, userId: playerId, explored: toJson(memory([0, 1, 2])) } });
+  await prisma.mapExploration.create({ data: { mapId, userId: playerId, explored: storedMemory(MAP, new Uint8Array(128).fill(7, 0, 1)) } });
   const gm = await server.connectAndAuth(gmCookie, campaignId);
   const resetDone = waitForEvent(gm, 'exploration:state', 10000);
 
@@ -76,12 +76,13 @@ it('deletes a memory written while the reset was asked for', async () => {
     const row = await tx.mapExploration.findUniqueOrThrow({ where: { mapId_userId: { mapId, userId: playerId } } });
     gm.emit('exploration:reset', { mapId });
     await pause(500);
-    const explored = row.explored as { revealed: boolean[] };
-    explored.revealed[3] = true;
+    const parts = readMemory(MAP, row.explored);
+    parts[0] |= 8;
+    const explored = storedMemory(MAP, parts);
     await tx.mapExploration.upsert({
       where: { mapId_userId: { mapId, userId: playerId } },
-      create: { mapId, userId: playerId, explored: toJson(explored) },
-      update: { explored: toJson(explored) },
+      create: { mapId, userId: playerId, explored },
+      update: { explored },
     });
   });
   await resetDone;

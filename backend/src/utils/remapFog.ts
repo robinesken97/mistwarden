@@ -1,8 +1,9 @@
 // Added for Mistwarden on 2026-12-12.
 /**
- * Fog and explored areas follow the picture when the grid changes.
+ * Fog follows the picture when the grid changes (explored ground does the
+ * same with its finer parts: remapMemory, utils/exploredMemory.ts).
  *
- * Both are one stored flag per grid square (FogState), so a change of the
+ * Fog is one stored flag per grid square (FogState), so a change of the
  * grid's size, its offset, the frame or how the picture lies in it would
  * leave each flag on the same square number, now over another part of the
  * picture. Calibrating a grid on a picture with a printed grid moves the

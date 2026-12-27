@@ -17,11 +17,13 @@ import { randomUUID } from 'crypto';
 import { prisma } from '../../config/database';
 import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { broadcastExplorationState, broadcastMapData } from '../shared';
+import { partsIn, sees, type SeenState } from '../../__tests__/helpers/exploredParts';
 
 jest.setTimeout(20000);
 
 const runId = randomUUID().slice(0, 8);
 const email = (name: string) => `left-${name}-${runId}@test.mistwarden.local`;
+const MAP = { width: 10, height: 10 };
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let server: WsTestServer;
@@ -171,7 +173,7 @@ describe("a member's explored memory of a map", () => {
     const player = await server.connectAndAuth(playerCookie, campaignId);
     const quiet = expectNoEvent(player, 'exploration:state', 500);
     const toPreview = waitForEvent<{ mapId: string }>(preview, 'exploration:state');
-    await broadcastExplorationState(server.io, campaignId, cryptId, playerId, [1, 2]);
+    await broadcastExplorationState(server.io, campaignId, cryptId, playerId, { ...sees(MAP, [1, 2]), whole: true });
     expect((await toPreview).mapId).toBe(cryptId);
     await quiet;
     preview.disconnect();
@@ -180,9 +182,11 @@ describe("a member's explored memory of a map", () => {
 
   it('the table is on reaches their own screen', async () => {
     const player = await server.connectAndAuth(playerCookie, campaignId);
-    const heard = waitForEvent<{ mapId: string; cells: number[] }>(player, 'exploration:state');
-    await broadcastExplorationState(server.io, campaignId, villageId, playerId, [1, 2]);
-    expect(await heard).toMatchObject({ mapId: villageId, cells: [1, 2] });
+    const heard = waitForEvent<SeenState>(player, 'exploration:state');
+    await broadcastExplorationState(server.io, campaignId, villageId, playerId, { ...sees(MAP, [1, 2]), whole: true });
+    const state = await heard;
+    expect(state.mapId).toBe(villageId);
+    expect(partsIn(state)).toEqual([1, 2]);
     player.disconnect();
   });
 });
@@ -193,7 +197,7 @@ describe("the DM's report of a player's explored memory", () => {
   it('of a map the table is not on is not stored, and answered with no error', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const quiet = expectNoEvent(gm, 'error', 1500);
-    gm.emit('exploration:reveal', { mapId: cryptId, userId: playerId, cells: [3, 4] });
+    gm.emit('exploration:reveal', { mapId: cryptId, userId: playerId, ...sees(MAP, [3, 4]) });
     await quiet;
     expect(await remembered(cryptId)).toBe(0);
     gm.disconnect();
@@ -201,7 +205,7 @@ describe("the DM's report of a player's explored memory", () => {
 
   it('of the map the table is on is stored', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
-    gm.emit('exploration:reveal', { mapId: villageId, userId: playerId, cells: [3, 4] });
+    gm.emit('exploration:reveal', { mapId: villageId, userId: playerId, ...sees(MAP, [3, 4]) });
     for (let i = 0; i < 30 && (await remembered(villageId)) === 0; i += 1) await pause(100);
     expect(await remembered(villageId)).toBe(1);
     gm.disconnect();

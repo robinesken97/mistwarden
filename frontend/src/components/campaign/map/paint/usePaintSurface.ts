@@ -2022,7 +2022,6 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
       }
       // No press: the right button's pan goes on, and no token is hovered.
       mapControls.handleDrag(at.e);
-      if (mapControls.isDragging) markDirty('terrain', 'tokens', 'overlay');
       return true;
     },
     up() {

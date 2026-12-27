@@ -20,6 +20,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 - A character's own page on a wide screen is one page over the full width instead of five cards that each scroll: the head as a band that leaves one line with the hit points while you scroll, the tabs under it, and each tab's groups side by side. It starts at 1000 px; narrower screens and the panel beside the map are as before.
 - In the library the search row and the filters scroll away with the list, and "Back to top" brings you back to them. On a phone every panel and sheet has a closer head under its handle.
+- **Light cuts through the squares.** Ground a player remembers keeps the exact shape they saw: the circle of a torch, the cone through a door, the shadow behind a corner, with nothing behind a wall. Its edge and the edge of sight are soft in every browser, Safari included, and always inwards. Before, every square a light touched was remembered whole. What was remembered before stays, as whole squares.
 - Rows that open in place (library entries, spells, features, attacks, log entries, folders) open and close with one short movement instead of jumping. With reduced motion they open at once. Long spell lists answer a press faster.
 - The print view: what to print stands in a column beside the paper (folded away on a narrow screen), the paper is as large as the room allows, and the head names the page in view.
 - The printed pages no longer depend on how wide the window was: on a phone they now come out as on a desktop.
@@ -27,6 +28,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- On a phone the map tools stay in one column while the map moves. A finger that pans no longer shows the square under it.
+- Panning and zooming the map are smoother and follow the finger, mouse and trackpad. The drawn map is moved as it is and drawn again when it rests or runs out. Moving the pointer over empty squares no longer draws the tokens again.
 - The Asset Library and the token picker no longer list the pictures of the creature library to a user who runs no campaign. A figure on the map still shows its picture.
 - Damage typed in by hand can be marked as a spell's, so a feat that gets past resistance with spells counts for it too.
 - A luck point spent on an attack no longer takes away the reaction, so Shield and its like are still offered against the same hit.
