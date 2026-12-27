@@ -149,7 +149,7 @@ export interface LightingComposite {
 /**
  * The canvases a moved light's surroundings are drawn on, one window at a time
  * (drawMoved): scratch as the lighting canvases and the soft edge's three, given
- * back when the whole composite is next drawn.
+ * back when the whole composite is next drawn, or with the map (releaseMoving).
  */
 const moving = {
   lightingCanvas: { current: null } as CanvasHolder,
@@ -159,6 +159,13 @@ const moving = {
   blurCanvas: { current: null } as CanvasHolder,
   wideCanvas: { current: null } as CanvasHolder,
 };
+export function releaseMoving(): void {
+  for (const holder of Object.values(moving)) {
+    if (holder.current) releaseCanvas(holder.current);
+    holder.current = null;
+  }
+}
+
 /** The sides of such a window, in the composite's pixels. */
 const WINDOW = 1024;
 
@@ -379,13 +386,13 @@ const BLUR_COPIES = 17;
 /** How far the zoom may be from the one a quarter was drawn at, its grid lines that much thinner or thicker. */
 const GREY_ZOOM_STEP = 1.1;
 
-/** Empty a box of a canvas and draw in it alone, its first pixel left as it is: a mark put back there would hide that the rest is gone. */
-function redrawBox(ctx: CanvasRenderingContext2D, [x, y, w, h]: readonly [number, number, number, number], draw: () => void): void {
+/** Empty a box of a canvas and draw in it alone, with `keepFirst` its first pixel left as it is: a mark put back there would hide that the rest is gone. */
+function redrawBox(ctx: CanvasRenderingContext2D, [x, y, w, h]: readonly [number, number, number, number], keepFirst: boolean, draw: () => void): void {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   drawSaved(ctx, () => {
     ctx.beginPath();
     ctx.rect(x, y, w, h);
-    if (x === 0 && y === 0) ctx.rect(0, 0, 1, 1);
+    if (keepFirst && x === 0 && y === 0) ctx.rect(0, 0, 1, 1);
     ctx.clip('evenodd');
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(x, y, w, h);
@@ -394,11 +401,11 @@ function redrawBox(ctx: CanvasRenderingContext2D, [x, y, w, h]: readonly [number
 }
 
 /** Draw the grey copy of the ground, masked, in `box` of the composite's pixels on a quarter whose corner is at `left` and `top`. */
-function paintGrey(ctx: CanvasRenderingContext2D, state: LightingDrawState, ground: PaintGround, viewport: Viewport, size: Size, box: Part, { left, top }: { left: number; top: number }): void {
+function paintGrey(ctx: CanvasRenderingContext2D, state: LightingDrawState, ground: PaintGround, viewport: Viewport, size: Size, box: Part, { left, top }: { left: number; top: number }, keepFirst: boolean): void {
   const { w: mapWidthPx, h: mapHeightPx } = mapSizePx(viewport);
   const [scaleX, scaleY] = [size.width / mapWidthPx, size.height / mapHeightPx];
   const at = [box.x - left, box.y - top, box.w, box.h] as const;
-  redrawBox(ctx, at, () => {
+  redrawBox(ctx, at, keepFirst, () => {
     drawSaved(ctx, () => {
       ctx.setTransform(scaleX, 0, 0, scaleY, -left, -top);
       // A square more on each side, for the width of a line next to the seam.
@@ -445,8 +452,7 @@ function drawRemembered(ctx: CanvasRenderingContext2D, state: LightingDrawState,
     const off = drawn ? Math.max(viewport.zoom / drawn.zoom, drawn.zoom / viewport.zoom) : 0;
     if (drawn?.canvas !== grey || drawn.ground !== ground || (off > GREY_ZOOM_STEP && !state.moving)) {
       quarters[i] = undefined;
-      paintGrey(greyCtx, state, ground, viewport, size, { x: left, y: top, w: halfW, h: halfH }, { left, top });
-      greyCtx.clearRect(0, 0, 1, 1);
+      paintGrey(greyCtx, state, ground, viewport, size, { x: left, y: top, w: halfW, h: halfH }, { left, top }, false);
       markCanvas(greyCtx);
       // Emptied, the mask would have left the quarter empty under its mark.
       if (!holdsMark(grey) || !holdsMark(state.lightCanvas.current!)) return false;
@@ -517,10 +523,7 @@ export function drawDynamicLighting(
   const build = () => {
     // Its first strokes go over the quarters of the last one.
     state.compositeCache.current = null;
-    for (const holder of Object.values(moving)) {
-      if (holder.current) releaseCanvas(holder.current);
-      holder.current = null;
-    }
+    releaseMoving();
     drawComposite(state, viewport, size);
     markCanvas(offscreen.getContext('2d')!);
     markCanvas(lightLayer.getContext('2d')!);
@@ -1105,7 +1108,7 @@ function drawMoved(state: LightingDrawState, viewport: Viewport, size: Size, las
       for (const key of ['lightingCanvas', 'coverageCanvas', 'lightCanvas'] as const) {
         const ctx = state[key].current!.getContext('2d')!;
         const from = moving[key].current!;
-        redrawBox(ctx, [x, y, w, h], () => ctx.drawImage(from, x - fromX, y - fromY, w, h, x, y, w, h));
+        redrawBox(ctx, [x, y, w, h], true, () => ctx.drawImage(from, x - fromX, y - fromY, w, h, x, y, w, h));
         if (key !== 'coverageCanvas') markCanvas(from.getContext('2d')!);
       }
     }
@@ -1117,7 +1120,7 @@ function drawMoved(state: LightingDrawState, viewport: Viewport, size: Size, las
     const box = { x: Math.max(left, corner.left), y: Math.max(top, corner.top), w: 0, h: 0 };
     box.w = Math.min(right, corner.left + halfW) - box.x;
     box.h = Math.min(bottom, corner.top + halfH) - box.y;
-    if (box.w > 0 && box.h > 0) paintGrey(quarter.canvas.getContext('2d')!, state, quarter.ground, { ...viewport, zoom: quarter.zoom }, size, box, corner);
+    if (box.w > 0 && box.h > 0) paintGrey(quarter.canvas.getContext('2d')!, state, quarter.ground, { ...viewport, zoom: quarter.zoom }, size, box, corner, true);
   }
   return true;
 }

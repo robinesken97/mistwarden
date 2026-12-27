@@ -56,6 +56,7 @@ import {
   compositeHolds,
   drawAllDark,
   drawDynamicLighting,
+  releaseMoving,
   drawLightIcons,
   drawWalls,
   drawWallDrawOverlay,
@@ -2037,6 +2038,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // loading them here again would wipe the GM's undo history.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loads once per map switch
   }, [currentMap?.id]);
+  useEffect(() => releaseMoving, [currentMap?.id]);
 
   // The stored walls and lights are asked for once the campaign is joined,
   // and again after each rejoin, so a change missed while disconnected
@@ -5687,6 +5689,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       if (ref.current) releaseCanvas(ref.current);
       ref.current = null;
     }
+    releaseMoving();
     lightingCompositeRef.current = null;
     paint.open();
   };

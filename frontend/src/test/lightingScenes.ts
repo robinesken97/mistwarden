@@ -348,8 +348,17 @@ export function bigMap(): { size: number; lit: number } {
   return { size: lightingCanvas.current!.width / (cols * GRID), lit };
 }
 
+/** All of the map remembered and looked at from AWAY: what shows where the quarters of the grey ground have their marks, inside the map, and beside each. */
+export function marks(): Array<{ at: number; beside: number }> {
+  const raster = partRaster(MAP);
+  const parts = emptyParts(raster);
+  addRuns(parts, [0, raster.cols * raster.rows], raster.cols * raster.rows);
+  const { shown } = stage('darkvision').look(AWAY, createMemoryPainter()({ ...raster, parts }, [], { w: W, h: H }));
+  return [[W / 2, 0], [0, H / 2], [W / 2, H / 2]].map(([x, y]) => ({ at: shownAt(shown, { x, y }), beside: shownAt(shown, { x: x + 3, y: y + 3 }) }));
+}
+
 /**
- * A token with a torch dragged past two walls, through ground that is remembered, with a second torch on a big map:
+ * A token with a torch dragged past two walls, through ground that is remembered, with a second torch far off that moves too, on a big map:
  * how many colour values differ between the drawing step by step and the one drawn at once, how many the drag changed,
  * and how many differ where the browser emptied the darkness or a quarter of the grey ground under way.
  */
@@ -378,7 +387,7 @@ export async function dragged(): Promise<{ off: number; changed: number; emptied
     };
     const shown = canvas(w, h);
     const draw = (x: number) => {
-      const lights: LightSource[] = [[x, 1175], [1900, 1425]].map(([lx, ly], i) => ({ id: `l${i}`, x: lx, y: ly, brightRadius: 3, dimRadius: 6, color: '#ff8800', enabled: true }));
+      const lights: LightSource[] = [[x, 1175], [x + 900, 1700]].map(([lx, ly], i) => ({ id: `l${i}`, x: lx, y: ly, brightRadius: 3, dimRadius: 6, color: '#ff8800', enabled: true }));
       const ctx = shown.getContext('2d')!;
       paintGround(ctx, viewport, { minX: 0, minY: 0, maxX: w, maxY: h });
       drawDynamicLighting(ctx, {

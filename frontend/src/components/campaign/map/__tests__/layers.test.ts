@@ -20,7 +20,7 @@ import { furnitureScale, drawNamePlate } from '../namePlates';
 import { drawFogSelection, type FogSelectionState } from '../layers/drawOverlays';
 import { drawPings, PING_DURATION_MS, type ActivePing, type PingDrawState } from '../layers/drawPings';
 import { drawSpiritLayer } from '../layers/drawBackground';
-import { drawDynamicLighting, drawLightIcons, GM_PREVIEW_DARKNESS_ALPHA } from '../layers/drawLights';
+import { drawDynamicLighting, drawLightIcons, releaseMoving, GM_PREVIEW_DARKNESS_ALPHA } from '../layers/drawLights';
 import type { MemoryPicture } from '../exploration';
 import { computeVisionState, createVisionCache, wholeMapSight } from '../vision';
 import { MAX_BACKING_PIXELS } from '../layerCanvas';
@@ -1712,6 +1712,15 @@ describe('drawDynamicLighting', () => {
       expect(own.every((canvas) => canvas.width > 0)).toBe(true);
       draw(2550, 60);
       expect(own.every((canvas) => canvas.width === 0)).toBe(true);
+
+      // And with the map.
+      draw(2550);
+      const whole = made.size;
+      draw(2600);
+      const next = [...made.keys()].slice(whole);
+      expect(next).toHaveLength(6);
+      releaseMoving();
+      expect(next.every((canvas) => canvas.width === 0)).toBe(true);
     });
 
     it('makes each lighting canvas smaller, evenly, to fit within the limit', () => {
