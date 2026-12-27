@@ -144,7 +144,7 @@ import { formOfToken } from '../utils/creatureState';
 import { attackResult, d20Mode, damageForOutcome, defenseLevels, keptD20, partsAfterReactions, saveResult, withDisadvantage, withModes, withRerolledD20, withEffectDice, withExtraD20, zeroConsequence, type ZeroRule } from '../utils/rules/combatResolve';
 import { DEAD_HEALS_NOTHING, effectiveMaxHitPoints, type HitPoints } from '../utils/rules/hitPoints';
 import { formDamage, type FormHitPoints } from '../utils/rules/transform';
-import { reflectedDamage, reflectsOn, type Reflect } from '../utils/rules/effects/reflect';
+import { reflectedDamage, reflectsOn, type Blow, type Reflect } from '../utils/rules/effects/reflect';
 import { parryOption, reactionDice, reactionEffect, reactionOptions, reboundDice, type ReactionOption } from '../utils/rules/effects/reactions';
 import { featuresOf, slotsOnCastMode, spellcastingAfterSlot, spendRefusal, takeNamedCost, takeSpellSlot } from '../utils/featureSpend';
 import { conditionsOnRollsMode, formatModifier, rollModeFor, spellCostKind, rerollReason, rerollsFor, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
@@ -178,6 +178,7 @@ import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffect
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
+import { memberSent } from './forcedMove';
 import { bestSaveAbility, d20Ruling, effectsOn, playerController, rollRowSave, saveRoller, saveTags, skillCheck, type SaveTags } from './effectClock';
 import { promptBluntedCritical } from './eventPrompts';
 import { tellMarks } from './oncePerTarget';
@@ -2234,11 +2235,13 @@ export function registerPlayerResultHooks(): void {
  */
 async function applyEvent(io: Server, campaignId: string, event: CombatEvent, leave: ReadonlySet<string> = new Set()): Promise<boolean> {
   const struck: Struck[] = [];
+  // What reached its hit points: a buffer pool's share is none of it.
+  const landedOn = ({ damage }: CombatTarget): BlowTaken => ({ parts: damage!.parts ?? [], taken: damage!.amount - (damage!.warded ?? 0), toldLess: damage!.told !== undefined });
   try {
     return await landEvent(io, campaignId, event, leave, struck);
   } finally {
     // After the event's own effects: damage back may end the concentration they hang on.
-    for (const s of struck) await bestEffort('combat.reflect', () => strikeBack(io, campaignId, event, s));
+    for (const s of struck) await bestEffort('combat.reflect', () => strikeBack(io, campaignId, s.back, landedOn(s.target), { secret: event.secret }));
   }
 }
 
@@ -2266,10 +2269,13 @@ async function landEvent(io: Server, campaignId: string, event: CombatEvent, lea
         continue;
       }
       if (damage?.applied !== false) continue;
-      const backs = await reflectsOf(campaignId, event, event.targets[i], tokens).catch((err) => { logger.warn('combat event reflections not read', { err, campaignId, eventId: event.id }); return null; });
+      const attacker = tokens.find((t) => t.id === event.actor?.tokenId);
+      const holder = tokens.find((t) => t.id === creature.tokenId);
+      const hit = event.against?.kind === 'ac' && event.targets[i].outcome === 'hit';
+      const back = holder && attacker ? await reflectsOf(campaignId, { holder, attacker, mapId: creature.mapId, hit, melee: event.melee === true || event.attackKind === 'melee' }) : null;
       const threw = await step(campaignId, event, 'damage', () => dealDamage(io, campaignId, event, i, tokens));
       const target = event.targets[i];
-      if (backs && target.damage?.applied) struck.push({ ...backs, target });
+      if (back && target.damage?.applied) struck.push({ back, target });
       if (!target.damage?.applied) {
         if (threw) failed.add(creature.tokenId);
       } else if (target.damage.amount > 0) {
@@ -2352,51 +2358,65 @@ async function dealDamage(io: Server, campaignId: string, event: CombatEvent, in
   if (target.oil) await sendEffectsState(io, campaignId);
 }
 
+/** Damage on its way from one token to another of a map: by an attack's hit (`hit`, `melee`) or not. */
+export interface BlowFrom { holder: Token; attacker: Token; mapId: string; hit?: boolean; melee?: boolean }
+/** What a blow came to (reflect.ts). `toldLess`: the holder's owner was told less of it, for hit points the DM keeps hidden. */
+export interface BlowTaken extends Blow { toldLess?: boolean }
 /** What a creature deals back for one blow (model.ts `reflect`), as it stood before the blow landed: one that fells it was struck while it could act. */
-interface Reflecting { holder: Token; attacker: Token; sheet: Awaited<ReturnType<typeof sheetOf>>; backs: Array<{ name: string; back: Reflect; hidden: boolean }> }
-type Struck = Reflecting & { target: CombatTarget };
+export interface Reflecting extends BlowFrom { sheet: Awaited<ReturnType<typeof sheetOf>>; backs: Array<{ name: string; back: Reflect; hidden: boolean }> }
+interface Struck { back: Reflecting; target: CombatTarget }
 
 /**
- * Those of a target that this event sets off; null for none, for damage nobody deals and for its own.
+ * Those that this blow sets off, of an event, an area or a running effect; null for none and for a creature's own. Read before it lands. Never throws.
  * shortcut: `feet` is measured as the damage lands; store the distance with the event once attackers often step away before the DM's Apply.
  */
-async function reflectsOf(campaignId: string, event: CombatEvent, target: CombatTarget, tokens: readonly Token[]): Promise<Reflecting | null> {
-  const holder = tokens.find((t) => t.id === target.creature.tokenId);
-  const attacker = tokens.find((t) => t.id === event.actor?.tokenId);
-  if (!holder || !attacker || holder.id === attacker.id) return null;
-  const waiting = reflectsOn(await attackerModifiers(campaignId, holder), { hit: event.against?.kind === 'ac' && target.outcome === 'hit', melee: event.melee === true || event.attackKind === 'melee' });
-  if (waiting.length === 0) return null;
-  const sheet = await sheetOf(campaignId, holder);
-  const able = !waiting.some((w) => w.back.able) || (sheet ? canReact(holder) && (await ableToReact(campaignId, holder, sheet)) : canReact(holder));
-  const map = waiting.some((w) => w.back.feet !== undefined) ? await mapTokens(campaignId, target.creature.mapId) : null;
-  const hidden = secretSources(await heldOn(campaignId, holder), holder.hiddenConditions);
-  const backs = waiting.filter(({ back }) => (!back.able || able) && (back.feet === undefined || (!!map && withinReach(holder, attacker, back.feet, map)))).map((w) => ({ ...w, hidden: hidden.has(w.name) }));
-  return backs.length > 0 ? { holder, attacker, sheet, backs } : null;
+export async function reflectsOf(campaignId: string, blow: BlowFrom): Promise<Reflecting | null> {
+  const { holder, attacker, mapId, hit = false, melee = false } = blow;
+  if (holder.id === attacker.id || (!!holder.characterId && holder.characterId === attacker.characterId)) return null;
+  try {
+    const waiting = reflectsOn(await attackerModifiers(campaignId, holder), { hit, melee });
+    if (waiting.length === 0) return null;
+    const sheet = await sheetOf(campaignId, holder);
+    const able = !waiting.some((w) => w.back.able) || (sheet ? canReact(holder) && (await ableToReact(campaignId, holder, sheet)) : canReact(holder));
+    const map = waiting.some((w) => w.back.feet !== undefined) ? await mapTokens(campaignId, mapId) : null;
+    const hidden = secretSources(await heldOn(campaignId, holder), holder.hiddenConditions);
+    const backs = waiting.filter(({ back }) => (!back.able || able) && (back.feet === undefined || (!!map && withinReach(holder, attacker, back.feet, map)))).map((w) => ({ ...w, hidden: hidden.has(w.name) }));
+    return backs.length > 0 ? { ...blow, sheet, backs } : null;
+  } catch (err) {
+    logger.warn('damage dealt back not read', { err, campaignId, tokenId: holder.id });
+    return null;
+  }
 }
 
 /**
  * Deal back what a blow that landed sets off. With `automation.effects` on `auto` it happens, through the attacker's own defenses;
  * else it is said, to be applied by hand. The holder's owner is told as of a turn hook, the attacker not named and nothing said of
- * what it took. A secret event's is said to the DMs alone and changes nothing, as at a natural 1 (hitFollowUps.ts).
+ * what it took. A `secret` blow's is said to the DMs alone and changes nothing, as at a natural 1 (hitFollowUps.ts). `quiet`: the
+ * owner does not know of the attacker (an unseen aura), so the DMs alone are told of what is dealt.
  */
-async function strikeBack(io: Server, campaignId: string, event: CombatEvent, { holder, attacker, sheet, backs, target }: Struck): Promise<void> {
-  const { damage, creature } = target;
-  const auto = !event.secret && (await campaignEffectsMode(campaignId)) === 'auto';
+export async function strikeBack(io: Server, campaignId: string, { holder, attacker, mapId, sheet, backs }: Reflecting, blow: BlowTaken, { secret = false, quiet = false }: { secret?: boolean; quiet?: boolean }): Promise<void> {
+  const auto = !secret && (await campaignEffectsMode(campaignId)) === 'auto';
   for (const { name, back, hidden } of backs) {
-    const amount = reflectedDamage(back, { parts: damage!.parts ?? [], taken: damage!.amount - (damage!.warded ?? 0) }, sheet?.data);
+    const amount = reflectedDamage(back, blow, sheet?.data);
     if (amount <= 0) continue;
     const toGms = (text: string) => tellGms(campaignId, name, `${name}: ${tokenDisplayName(attacker)} takes ${amount} ${back.type} damage back from ${tokenDisplayName(holder)}${text}.`, attacker.id);
     // No attack deals it: a resistance to nonmagical attacks does not hold.
     const traits = { magical: false, attack: false };
     const dealt = auto && (attacker.characterId
-      ? await changeCharacterHitPoints(io, campaignId, attacker.characterId, -amount, { type: back.type, ...traits }, creature.characterId)
-      : !('error' in (await damageToken(io, campaignId, { mapId: creature.mapId, tokenId: attacker.id, parts: [{ amount, type: back.type }], traits, attackerCharacterId: creature.characterId }))));
+      ? await changeCharacterHitPoints(io, campaignId, attacker.characterId, -amount, { type: back.type, ...traits }, holder.characterId)
+      : !('error' in (await damageToken(io, campaignId, { mapId, tokenId: attacker.id, parts: [{ amount, type: back.type }], traits, attackerCharacterId: holder.characterId }))));
     // A share of what hit points the DM keeps hidden took would tell of them (combatEvent.ts `told`).
-    const kept = hidden || (damage!.told !== undefined && typeof back.amount === 'string');
-    if (sheet && !kept) await say(io, campaignId, sheet, name, `the attacker takes ${amount} ${back.type} damage${auto ? '' : ' (apply it by hand)'}`, event.secret);
+    const kept = hidden || quiet || (blow.toldLess === true && typeof back.amount === 'string');
+    if (sheet && !kept) await say(io, campaignId, sheet, name, `the attacker takes ${amount} ${back.type} damage${auto ? '' : ' (apply it by hand)'}`, secret);
     if (!sheet || kept || (auto && !dealt)) await toGms(dealt ? '' : '. Apply it by hand');
   }
 }
+
+/**
+ * strikeBack for damage no attack deals, an area's or a running effect's, which name nobody: who the holder's owner is not sent stays unnamed. Never throws.
+ */
+export const strikeBackAtSource = (io: Server, campaignId: string, back: Reflecting, blow: BlowTaken, secret: boolean): Promise<void> =>
+  bestEffort('damage.reflect', async () => strikeBack(io, campaignId, back, blow, { secret, quiet: !!back.sheet && !(await memberSent(campaignId, { userId: back.sheet.userId }, back.attacker.id)) }));
 
 /** Give one target the healing rolled, once, through the paths that keep its maximum, its form, its death saves; `amount` becomes what it gained. */
 async function giveHealing(io: Server, campaignId: string, event: CombatEvent, index: number): Promise<void> {

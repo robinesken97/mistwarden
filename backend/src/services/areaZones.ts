@@ -144,7 +144,7 @@ import { spellDcOf } from '../utils/creatureSpells';
 import { sheetPlayers } from '../utils/standIns';
 import { tokenSentTo } from '../utils/tokenMask';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
-import { defend, evadesSave, spellSaveEffect } from './combatEvents';
+import { defend, evadesSave, reflectsOf, spellSaveEffect, strikeBackAtSource, type BlowTaken } from './combatEvents';
 import { damageForOutcome } from '../utils/rules/combatResolve';
 import { critExpression } from '../utils/rules/effects/attacks';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
@@ -692,10 +692,22 @@ async function sayCondition(io: Server, campaignId: string, row: ZoneRow, token:
  * one with `magical` false deals nonmagical damage. One that drops a creature (`fallFt`) deals falling damage as a part of its
  * own, which no save lessens, and leaves whoever took any of it prone (SRD 5.1, Falling). `judged` hears what the save rolled came to. `critical`: its attack roll was a 20 (services/trapAttacks.ts), so all its dice are doubled.
  */
-export async function zoneDamage(io: Server, campaignId: string, area: MapArea, row: ZoneRow, token: Token, follow: Token | undefined, when: AreaDamageEvent['when'], given?: AreaDamageEvent['mode'], dice?: string, critical = false, judged?: (passed: boolean | null) => void): Promise<void> {
+export async function zoneDamage(...args: ZoneDamage): Promise<void> {
+  const back: Array<() => Promise<void>> = [];
+  try {
+    await landZone(back, ...args);
+  } finally {
+    // After the area's own conditions: damage back may end the concentration they hang on.
+    for (const strike of back) await strike();
+  }
+}
+type ZoneDamage = Parameters<typeof landZone> extends [unknown, ...infer Rest] ? Rest : never;
+
+/** zoneDamage, but for the damage dealt back, left in `back`. */
+async function landZone(back: Array<() => Promise<void>>, io: Server, campaignId: string, area: MapArea, row: ZoneRow, token: Token, follow: Token | undefined, when: AreaDamageEvent['when'], given?: AreaDamageEvent['mode'], dice?: string, critical = false, judged?: (passed: boolean | null) => void): Promise<void> {
   // A dead creature is asked for no save and takes nothing (a character at 0 hit points still does).
   if (await isDead(campaignId, token)) return;
-  if (objectOf(token) && (area.condition || area.conditionAlways)) return zoneDamage(io, campaignId, { ...area, condition: null, conditionAlways: null }, row, token, follow, when, given, dice, critical, judged);
+  if (objectOf(token) && (area.condition || area.conditionAlways)) return landZone(back, io, campaignId, { ...area, condition: null, conditionAlways: null }, row, token, follow, when, given, dice, critical, judged);
   token = await asHiddenOn(campaignId, area.mapId, token);
   // An object is unaffected by what asks another save than Strength or Dexterity.
   if (objectOf(token) && area.saveAbility && !objectFailsSave(area.saveAbility)) return;
@@ -792,16 +804,23 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
     prone = !objectOf(token) && fell >= 0 && amounts[fell] > 0 && (await defend(campaignId, token, [{ amount: amounts[fell], type: 'bludgeoning' }], traits, acts, [])).amount > 0;
     let applied = false;
     if (mode === 'auto' && !open && amount > 0) {
+      const attacker = follow ?? (area.concentrationOf ? await keeperOn(area.mapId, area.concentrationOf) : undefined);
+      const reflecting = attacker ? await reflectsOf(campaignId, { holder: token, attacker, mapId: area.mapId }) : null;
+      let blow: BlowTaken | null = null;
       if (row.targetCharacterId) {
         // The caster's damage: a kill is theirs (services/featureKill.ts).
         const [{ type: only }] = hits;
         // Of two kinds, each meets its defenses and the sheet takes one total: one hit, one save for concentration.
-        const total = hits.length > 1 ? (await defend(campaignId, token, hits, traits, acts, dealt)).amount : amount;
-        applied = total === 0 || !!(await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, -total, hits.length === 1 && only ? { type: only, ...traits } : undefined, dealer, critical, undefined, false, hits.flatMap((h) => h.type ?? [])));
+        const both = hits.length > 1 ? await defend(campaignId, token, hits, traits, acts, dealt) : null;
+        const total = both?.amount ?? amount;
+        applied = total === 0 || !!(await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, -total, hits.length === 1 && only ? { type: only, ...traits } : undefined, dealer, critical, async (_tx, { taken, told, warded }) => { blow = { parts: both?.parts ?? [{ amount: taken, type: only }], taken: taken - warded, toldLess: told !== taken }; }, false, hits.flatMap((h) => h.type ?? [])));
       } else {
         const hit = await damageToken(io, campaignId, { mapId: area.mapId, tokenId: token.id, parts: hits, traits: { ...traits, silvered: false, adamantine: false }, attackerCharacterId: dealer, critical });
         applied = !('error' in hit);
+        if (!('error' in hit)) blow = { parts: hit.defense.parts, taken: hit.amount };
       }
+      const taken = blow;
+      if (reflecting && taken) back.push(() => strikeBackAtSource(io, campaignId, reflecting, taken, row.hidden === true));
     }
     await tellGms(io, campaignId, { ...base, ...(open && { mode: 'suggest' as const }), rolled: rolled.roll.result, amount, applied, ...partsTold(amounts), ...savedAs, ...((mode === 'suggest' || open) && amount > 0 && { shareId: randomUUID() }) });
   } else if (condition || ability) {
@@ -827,6 +846,12 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
   if (!(await giveAreaCondition(io, campaignId, area, row, token, name, dc, bond, pending))) return;
   const next = !failed ? `compare by hand, and accept ${gives} on a failure.` : pending ? `failure. Accept to make it ${gives}.` : `failure, ${gives}.`;
   await sayCondition(io, campaignId, row, token, name, `${owed}: ${next}${escapeText(area, gives)}`);
+}
+
+/** Who keeps an area up on this map: a character's token, or a creature's by its id (`concentrationOf` holds either). */
+async function keeperOn(mapId: string, keeper: string): Promise<Token | undefined> {
+  const map = await prisma.map.findUnique({ where: { id: mapId }, select: { tokens: true } });
+  return readTokens(map?.tokens).find((t) => t.id === keeper || t.characterId === keeper);
 }
 
 /** One kind of damage of an area, with what a passed save leaves of it where the trap says. */

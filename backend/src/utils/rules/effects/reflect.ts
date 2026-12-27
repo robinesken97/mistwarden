@@ -2,8 +2,8 @@
 /**
  * Damage a creature deals back by itself, without a reaction, to who hit or damaged it: the modifiers of kind `reflect`
  * (model.ts), of a feature, an item or an effect on it. Pure: the server sees the blow land, checks the distance and whether
- * the holder can act, and deals or says them (services/combatEvents.ts). Damage dealt back is no blow of an event, so it
- * sets off nothing here in turn.
+ * the holder can act, and deals or says them (services/combatEvents.ts, for an event, an area and a running effect or aura alike).
+ * Damage dealt back is none of these, so it sets off nothing here in turn.
  */
 
 import type { SourcedModifier } from './evaluate';

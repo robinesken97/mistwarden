@@ -393,6 +393,66 @@ describe('at a creature\'s turn, and as it rolls initiative', () => {
     expect(heard.join()).toMatch(/Test Dread: takes \d+ fire damage/);
   });
 
+  describe('damage dealt back for it', () => {
+    const PSYCHIC: AuraGrants = { turns: [{ at: 'turnStart', damage: 6, type: 'psychic' }] };
+    const WARD = { name: 'Bitter Ward', source: { kind: 'feature', name: 'Bitter Ward' }, modifiers: [{ kind: 'reflect', on: 'damage', types: ['psychic'], amount: 'same', type: 'psychic' }] };
+    const back = (list: string[]) => list.filter((t) => t.includes('Bitter Ward') && !t.startsWith('["effects.state"'));
+    const heardByGm: string[] = [];
+    const hear = (p: { text: string }) => { heardByGm.push(p.text); };
+    const foeHp = async () => (await tokensNow()).find((t) => t.id === foe)!.hp!.current;
+    beforeEach(async () => {
+      await prisma.character.update({ where: { id: allyChar }, data: { data: toJson({ ...allySheet(), featuresAndTraits: [{ name: 'Bitter Ward', effects: [WARD] }] }) } });
+      await edit(foe, { hp: { current: 40, max: 40, temp: 0 } });
+      heardByGm.length = 0;
+      gm.on('effect.hook', hear);
+    });
+    afterEach(() => { gm.off('effect.hook', hear); });
+
+    it('comes to the aura\'s holder once, and is not dealt back again', async () => {
+      await prisma.activeEffect.create({ data: { campaignId, targetTokenId: foe, effect: toJson(WARD) } });
+      await dread(PSYCHIC);
+      await turn(foe, allyTok);
+      await eventually(foeHp, (hp) => hp !== 40);
+      await sleep(300);
+      expect(await foeHp()).toBe(34);
+      expect((await sheetOf(allyChar)).hp.current).toBe(14);
+      expect(back(heard)).toEqual([expect.stringContaining('Bitter Ward: the attacker takes 6 psychic damage')]);
+    });
+
+    it('is nothing for other damage', async () => {
+      await dread({ turns: [{ at: 'turnStart', damage: 6, type: 'fire' }] });
+      await turn(foe, allyTok);
+      await sleep(300);
+      expect([await foeHp(), (await sheetOf(allyChar)).hp.current]).toEqual([40, 14]);
+    });
+
+    it('is dealt and told to the DM alone where the player does not know of the holder', async () => {
+      await edit(foe, { visible: false });
+      await dread(PSYCHIC);
+      await turn(foe, allyTok);
+      await eventually(foeHp, (hp) => hp === 34);
+      await eventually(async () => back(heardByGm), (l) => l.length > 0);
+      expect(back(heardByGm)).toEqual([expect.stringContaining('takes 6 psychic damage back from')]);
+      expect(back(heard)).toEqual([]);
+    });
+
+    it('of a hidden effect is the DM\'s to apply, and the player hears nothing', async () => {
+      const effect = { name: 'Quiet Ache', source: { kind: 'spell', name: 'Quiet Ache' }, modifiers: [], hooks: [{ at: 'turnStart', of: 'target', action: { damage: 6, type: 'psychic' } }] } as unknown as Effect;
+      const row = await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: allyChar, sourceTokenId: foe, hidden: true, effect: toJson(effect) } });
+      await runHook(getSocketInstance(), campaignId, { row, effect, hook: effect.hooks![0] });
+      expect((await sheetOf(allyChar)).hp.current).toBe(14);
+      expect(await foeHp()).toBe(40);
+      expect(back(heardByGm)).toEqual([expect.stringContaining('apply it by hand')]);
+      await sleep(200);
+      expect(back(heard)).toEqual([]);
+      // Shown, it is dealt; put on by nobody, there is nobody to deal it to.
+      await runHook(getSocketInstance(), campaignId, { row: { ...row, hidden: false }, effect, hook: effect.hooks![0] });
+      expect(await foeHp()).toBe(34);
+      await runHook(getSocketInstance(), campaignId, { row: { ...row, hidden: false, sourceTokenId: null }, effect, hook: effect.hooks![0] });
+      expect([await foeHp(), (await sheetOf(allyChar)).hp.current]).toEqual([34, 2]);
+    });
+  });
+
   it('with effects on suggest only says the damage a player\'s own aura deals to another\'s creature; the DM\'s own and the SRD\'s act', async () => {
     const BURN = ring({ turns: [{ at: 'turnStart', damage: 3, type: 'fire' }] }, 'all');
     const onCleric = async (socket: ClientSocket) => {

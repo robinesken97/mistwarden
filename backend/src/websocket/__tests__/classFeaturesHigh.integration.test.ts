@@ -269,6 +269,54 @@ describe('Relentless Rage (SRD 5.1)', () => {
     });
   });
 
+  it('says for how long the use is spent as the feature recharges', async () => {
+    const endurance = (max: number, recharge: string) => ({ activeEffects: [], featuresAndTraits: [{ name: 'Relentless Endurance', uses: { max, used: 0, recharge } }] });
+    for (const [max, recharge, spent, may] of [
+      [1, 'short', 'used until a short rest', 'once per short rest'], [1, 'dawn', 'used until dawn', 'once per day'], [1, 'none', 'for one use', 'for one use'], [2, 'long', 'for one use', 'for one use'],
+    ] as const) {
+      expect((await hurt(10, 10, endurance(max, recharge))).told).toEqual([`Relentless Endurance: 1 hit point instead of 0, ${spent}`]);
+      expect((await hurt(10, 10, endurance(max, recharge), 'suggest')).told).toEqual([`Relentless Endurance: may stand at 1 hit point instead of 0, ${may}`]);
+    }
+  });
+
+  describe('by an effect the DM hides', () => {
+    const SECRET = 'Unseen Grip';
+    const hide = async (modifier: object, hidden = true) => {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, hidden, effect: toJson({ name: SECRET, source: { kind: 'feature', name: SECRET }, modifiers: [modifier] }) } });
+    };
+    const heardByGm = async (run: () => Promise<unknown>) => {
+      const lines: string[] = [];
+      const hear = (p: { text: string }) => { lines.push(p.text); };
+      gm.on('effect.hook', hear);
+      await run();
+      gm.off('effect.hook', hear);
+      return lines.filter((t) => t.startsWith(SECRET));
+    };
+    const SAVES = { kind: 'zeroHpSave', ability: 'con', dc: 10, dcStep: 5 };
+    afterAll(() => prisma.activeEffect.deleteMany({ where: { campaignId } }));
+
+    it.each<[string, object, string | undefined, string]>([
+      ['a save', SAVES, undefined, 'instead of 0'],
+      ['a save left to the table', SAVES, 'suggest', 'saving throw'],
+      ['points of a feature', { kind: 'zeroHpStay', cost: { from: 'Breath' } }, undefined, 'instead of 0'],
+      ['points of a feature, left to the table', { kind: 'zeroHpStay', cost: { from: 'Breath' } }, 'manual', 'may stand'],
+    ])('tells the DM alone: %s', async (_what, modifier, mode, says) => {
+      const sheetNow = { activeEffects: [], featuresAndTraits: [{ name: 'Breath', uses: { max: 3, used: 0, recharge: 'short' } }] };
+      await hide(modifier);
+      let done: Awaited<ReturnType<typeof hurt>>;
+      const lines = await heardByGm(async () => { done = await hurt(10, 20, sheetNow, mode); });
+      expect(done!.hp).toBe(mode ? 0 : 1);
+      expect(lines).toEqual([expect.stringContaining(says)]);
+      expect(seenByPlayer.join()).not.toContain(SECRET);
+      expect(JSON.stringify(await now())).not.toContain(SECRET);
+      // Shown, its owner is told as before.
+      await hide(modifier, false);
+      await hurt(10, 20, sheetNow, mode);
+      expect(seenByPlayer.join()).toContain(SECRET);
+    });
+  });
+
   it.each(['suggest', 'manual'])('is only said under %s: nothing is rolled or counted', async (mode) => {
     expect(await hurt(10, 20, { zeroHpSaves: { 'Relentless Rage': 1 } }, mode)).toEqual({
       hp: 0, saves: { 'Relentless Rage': 1 }, used: undefined, rolls: [], told: ['Relentless Rage: a Constitution saving throw, DC 15, may keep it at 1 hit point instead of 0'],

@@ -300,7 +300,7 @@ export type Modifier =
   /** The same without a save, by itself: for a use of the feature, or for `cost` as often as that can be spent (relentless.ts enduresFall). */
   | { kind: 'zeroHpStay'; cost?: FeatureCost; outright?: true; when?: StateTag[] }
   /**
-   * Damage back by itself, without a reaction, to the creature whose attack hits the holder (`hit`) or that damages it (`damage`), once a
+   * Damage back by itself, without a reaction, to the creature whose attack hits the holder (`hit`) or that damages it (`damage`: by an attack, a save, an area or a running effect), once a
    * blow (reflect.ts). `types`: only the damage of these types counts. `melee`: a melee attack alone; `feet`: from this near alone; `able`:
    * not while the holder is incapacitated. `amount`: a number, or what the holder took of the blow, whole or `half`; at least `min`.
    */

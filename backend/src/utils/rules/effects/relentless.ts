@@ -68,6 +68,13 @@ function withUseSpent(features: readonly FeatureEntry[], name: string): FeatureE
   return features.map((f, i) => (i === index ? { ...f, uses: { ...uses, used: uses.used + 1 } } : f));
 }
 
+/** How the use a list has just spent of the feature of this name is told: once it is gone, and as an offer. Only its one use has a rest to name. */
+export function useSpentText(features: readonly FeatureEntry[], name: string): { spent: string; offered: string } {
+  const uses = readFeatureUses(features.find((f) => baseFeatureName(f.name) === baseFeatureName(name))?.uses);
+  if (uses?.max !== 1 || uses.recharge === 'none') return { spent: 'for one use', offered: 'for one use' };
+  return uses.recharge === 'dawn' ? { spent: 'used until dawn', offered: 'once per day' } : { spent: `used until a ${uses.recharge} rest`, offered: `once per ${uses.recharge} rest` };
+}
+
 /** What keeps a creature at 1 hit point without a save: the feature, the sheet's list once that is spent, and what another feature pays for it. */
 export interface Endures { name: string; features: FeatureEntry[]; cost?: { from: string; amount: number } }
 
