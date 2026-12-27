@@ -316,6 +316,15 @@ describe('a feature the sheet holds as a pointer to the library', () => {
     expect(text).toContain('Dim Trick. The DM has not shared this text.');
     expect(text).toContain('Lost Trick. See Ghost in the class library.');
   });
+
+  it('reads the instance’s library for a sheet in no campaign', async () => {
+    api.listCampaignClasses.mockResolvedValue({ classes: [{ id: 'l', name: 'Lamplighter', source: 'custom:test' }], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue({ featureTexts: { 'Lamp Trick': 'You light a lamp with a word.' }, shorts: null, subclasses: [] });
+    const data = { featuresAndTraits: [{ name: 'Lamp Trick', description: 'See Lamplighter in the class library.' }] };
+    const { container } = renderPage('?show=sheet', { ...fifthEditionCharacter(data), campaignId: null });
+    await waitFor(() => expect([...container.querySelectorAll('.pp-text')].map((p) => p.textContent).join('|')).toContain('Lamp Trick. You light a lamp with a word.'));
+    expect(api.getCampaignClass).toHaveBeenCalledWith(null, 'l');
+  });
 });
 
 describe('a long backstory', () => {
@@ -613,11 +622,10 @@ describe('the print view', () => {
     expect(document.body.textContent).not.toMatch(/Blinded|Charmed|Conditions/);
   });
 
-  it('prints a character outside any campaign from the sheet alone', async () => {
+  it('prints a character outside any campaign with the instance’s library', async () => {
     renderPage('?show=spells', { ...wizard(), campaignId: null });
     expect(await screen.findByText('Magic Missile')).toBeInTheDocument();
-    expect(api.listCampaignSpells).not.toHaveBeenCalled();
-    expect(api.getCampaignSpell).not.toHaveBeenCalled();
+    expect(api.listCampaignSpells).toHaveBeenCalledWith(null);
   });
 });
 
@@ -881,12 +889,12 @@ describe('the printed equipment', () => {
       { name: 'Longsword', kind: 'weapon', equipped: true },
       { name: 'Dagger', equippable: true, weight: 1, quantity: 2 },
     ], { treasure: 'A silver locket.' }));
-    expect(groups(container)).toEqual(['Weapons and Armor', 'Magic Items', 'Potions and Scrolls', 'Gear', 'Treasure']);
-    expect(things(container).map(nameIn)).toEqual(['Longsword', 'Dagger x 2', 'Ring of Jumping', 'Ioun Stone', 'Potion of Healing', 'Rope', 'Gold bar']);
+    expect(groups(container)).toEqual(['Weapons and Armor', 'Potions and Scrolls', 'Magic Items', 'Gear', 'Treasure']);
+    expect(things(container).map(nameIn)).toEqual(['Longsword', 'Dagger x 2', 'Potion of Healing', 'Ring of Jumping', 'Ioun Stone', 'Rope', 'Gold bar']);
     const ticked = (label: string) => things(container).filter((found) => found.querySelector(`[aria-label="1 ${label}"]`)).map(nameIn);
     expect(ticked('equipped')).toEqual(['Longsword', 'Dagger x 2', 'Ring of Jumping']);
     expect(ticked('attuned')).toEqual(['Ring of Jumping', 'Ioun Stone']);
-    expect(thing(container, 'Potion of Healing').querySelector('[aria-label="6 left"]')).not.toBeNull();
+    expect(details(container, 'Potion of Healing').querySelector('[aria-label="6 left"]')).not.toBeNull();
     expect([...container.querySelectorAll('.pp-inv-head > span')].map((cell) => cell.textContent)).toEqual(['Equipped', 'Item', 'Details', 'Attuned', 'Weight']);
     expect(container).toHaveTextContent('Up to 3 attuned');
     expect(container).toHaveTextContent('2 lb');
@@ -1030,7 +1038,7 @@ describe('the printed equipment', () => {
   it('gives a sheet with nothing on it every group to write in, the Treasure six lines at least, and none of it without the room', () => {
     const bare = carrying([]);
     const written = pagesOf(bare, true);
-    expect(groups(written)).toEqual(['Weapons and Armor', 'Magic Items', 'Potions and Scrolls', 'Gear', 'Treasure']);
+    expect(groups(written)).toEqual(['Weapons and Armor', 'Potions and Scrolls', 'Magic Items', 'Gear', 'Treasure']);
     expect(written.querySelectorAll('.pp-treasure:not(.pp-inv-head)')).toHaveLength(6);
     expect(written.querySelectorAll('.pp-gear.pp-blank').length).toBeGreaterThanOrEqual(3);
     expect(written.querySelector('p.pp-marks')).toBeNull();

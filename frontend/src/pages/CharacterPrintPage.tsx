@@ -31,11 +31,11 @@ import { BlankSheet } from '@/components/character-sheets/fifth-edition/print/Bl
 import { PrintSheet } from '@/components/character-sheets/fifth-edition/print/PrintSheet';
 import { PrintSpellbook, usePrintSpells } from '@/components/character-sheets/fifth-edition/print/PrintSpellbook';
 import { PAPERS, pageInView, paperZoom, defaultPaper, type PaperSize } from '@/utils/printSpells';
-import { useItemTexts, useLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
+import { InstanceLibraryContext, useItemTexts, useLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import type { DerivedAttack } from '@/utils/rules/effects';
 import { apiErrorMessage, errorMessage } from '@/utils/errors';
-import { useOriginTexts, usePointerTexts } from '@/components/character-sheets/fifth-edition/components/FeaturePointer';
+import { useOriginTexts, usePointerTexts, type Found } from '@/components/character-sheets/fifth-edition/components/FeaturePointer';
 import { collectSheetFeatures } from '@/utils/featureEntries';
 import { toldBySpellcasting } from '@/utils/printFeatures';
 import { useServerConfigQuery } from '@/hooks/queries';
@@ -81,7 +81,8 @@ export default function CharacterPrintPage() {
     );
   }
   if (character.gameSystem !== GameSystem.FIFTH_EDITION) return <Notice>Printing is available for 5E characters.</Notice>;
-  return <PrintView character={character} />;
+  // As on the play page: a sheet in no campaign reads the instance's library, or its book features would print as "See Halfling in the character options.".
+  return <InstanceLibraryContext.Provider value={!character.campaignId}><PrintView character={character} /></InstanceLibraryContext.Provider>;
 }
 
 /** What stands in place of the board: loading, no 5E sheet, nothing to load. */
@@ -125,7 +126,7 @@ function PrintView({ character }: { character: Character }) {
     return () => { document.title = before; };
   }, [character.name, part]);
 
-  const form = useFormPdf(character, derived);
+  const form = useFormPdf(character, derived, texts);
   const preview = useRef<HTMLDivElement>(null);
   const wide = useMediaQuery(WIDE);
   const low = useMediaQuery(LOW);
@@ -276,7 +277,7 @@ function PrintView({ character }: { character: Character }) {
  * saves the PDF). The tab is opened at the tap, before the form is read, as
  * Safari blocks a tab a script opens later; links stay for opening it again.
  */
-function useFormPdf(character: Character, derived: DerivedAttack[]) {
+function useFormPdf(character: Character, derived: DerivedAttack[], texts: ReadonlyArray<Found | null | undefined>) {
   const [state, setState] = useState<{ busy: boolean; url?: string; error?: string }>({ busy: false });
   useEffect(() => () => { if (state.url) URL.revokeObjectURL(state.url); }, [state.url]);
   const fileName = `${(character.name || 'character').replace(/[^\w\- ]+/g, '').trim() || 'character'} - form.pdf`;
@@ -286,7 +287,7 @@ function useFormPdf(character: Character, derived: DerivedAttack[]) {
     setState({ busy: true });
     try {
       const [{ fillSheetForm }, form] = await Promise.all([import('@/utils/sheetForm/fillSheetForm'), api.getSheetForm()]);
-      const { bytes } = await fillSheetForm(form, character.data as FifthEditionCharacterData, derived);
+      const { bytes } = await fillSheetForm(form, character.data as FifthEditionCharacterData, derived, texts.map((t) => t?.short || t?.text));
       const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }));
       if (tab) tab.location.href = url;
       setState({ busy: false, url });

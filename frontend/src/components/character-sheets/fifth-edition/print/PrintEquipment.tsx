@@ -67,9 +67,10 @@ function textOf(entry: Entry): string | null {
   return text && roll && potionish(entry) && rarityOf(entry) === 'common' ? beyondDice(text, roll) : text;
 }
 
-const GROUPS = ['Weapons and Armor', 'Magic Items', 'Potions and Scrolls', 'Gear'] as const;
+/** The two groups with the table's columns first, right under their heads, then the cards. */
+const GROUPS = ['Weapons and Armor', 'Potions and Scrolls', 'Magic Items', 'Gear'] as const;
 /** What is used up stands with the potions and scrolls, magic or not. */
-const groupOf = (entry: Entry) => (potionish(entry) || entry.item.consumable ? 2 : magic(entry) ? 1
+const groupOf = (entry: Entry) => (potionish(entry) || entry.item.consumable ? 1 : magic(entry) ? 2
   : wearable(entry) || ['weapon', 'armor', 'shield'].includes(entryKind(entry) ?? '') ? 0 : 3);
 /** What goes piece by piece at the table: up to ten are circles to tick. */
 const usedUp = (entry: Entry) => potionish(entry) || !!entry.item.consumable || !!ammoKindOf(entry.item) || /\brations?\b/i.test(entry.item.name);
@@ -122,18 +123,21 @@ function detailsOf(entry: Entry, attacks: ReadonlyArray<{ name: string; damageRo
   ].filter(Boolean);
 }
 
-/** A thing's values as printed; its price stands where there is no other. */
+/** What is used up has a circle for each piece to tick, named as a wand's charges are. */
+const ticksUsed = (entry: Entry) => usedUp(entry) && (entry.item.quantity ?? 1) >= 1 && (entry.item.quantity ?? 1) <= 10;
+
+/** A thing's values as printed, its price where there is no other, then the pieces to tick as they are used. */
 const valuesOf = (entry: Entry, attacks: Attacks): ReactNode[] => {
   const details = detailsOf(entry, attacks);
-  return details.length === 0 && entry.item.value ? [<Price costCp={Math.round(entry.item.value * 100)} exact />] : details;
+  const values = details.length === 0 && entry.item.value ? [<Price costCp={Math.round(entry.item.value * 100)} exact />] : details;
+  return ticksUsed(entry) ? [...values, <span className="pp-charges">Used <Circles count={entry.item.quantity ?? 1} label="left" /></span>] : values;
 };
 
 const weightOf = (item: FifthEditionInventoryItem) => (item.weight ? pounds(rowWeight(item)) : '');
 
 function Count({ entry }: { entry: Entry }) {
   const count = entry.item.quantity ?? 1;
-  if (usedUp(entry) && count >= 1 && count <= 10) return <> <Circles count={count} label="left" /></>;
-  if (count === 1) return null;
+  if (count === 1 || ticksUsed(entry)) return null;
   return <><span className="pp-muted pp-one"> x {count}</span>{usedUp(entry) && <> <i className="pp-write" /></>}</>;
 }
 
@@ -335,10 +339,10 @@ export function BlankEquipment() {
       </div>
       {head('Weapons and Armor')}
       {rows(5, blankRow(true, true))}
-      {head('Magic Items')}
-      {rows(2, blankCards)}
       {head('Potions and Scrolls')}
       {rows(2, blankRow(true, false))}
+      {head('Magic Items')}
+      {rows(2, blankCards)}
       {head('Gear')}
       <div className="pp-lines"><div>{rows(30, gearBlock([], true, []))}</div></div>
     </>
@@ -426,15 +430,15 @@ export function equipmentSection(
   GROUPS.forEach((title, at) => {
     const own = entries.filter((entry) => groupOf(entry) === at);
     if (own.length === 0 && !write) return;
-    if (at === 1 && own.length > 0) {
+    if (title === 'Magic Items' && own.length > 0) {
       rows.push({ over: after, block: { head: <>{head(title)}{unlisted && legend}</>, again: after, cards: own.map((entry) => itemCard(entry, weighs, attacks)) } });
       // Two empty cards at least, four cards in all: with fewer than two written, two rows of them.
       // On a next page they stand under their head again, with what follows.
       if (write) rows.push({ over: <>{after}{head(title)}</>, node: kept(own.length < 2 ? keyed([blankCards, blankCards]) : blankCards) });
-    } else if (at === 3) {
+    } else if (title === 'Gear') {
       const long = own.filter(isLong).flatMap((entry) => longGear(entry, weighs, attacks));
       group(title, [...threes(own.filter((entry) => !isLong(entry))), ...long], blanks(3, gearBlock([], weighs, attacks)));
-    } else if (at === 1) {
+    } else if (title === 'Magic Items') {
       group(title, [], blanks(2, blankCards));
     } else {
       // Weapons and Armor has five rows at least, two of them empty.

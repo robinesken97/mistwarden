@@ -44,6 +44,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- The printed Equipment has **Potions and Scrolls** right under **Weapons and Armor**, whose columns they share, and **Magic Items** after them. The circles to tick for what is used up stand in the details as "Used", no longer beside the name.
+- The printed sheet and the form PDF of a character in no campaign give the text of every feature from your books, where they said "See Halfling in the character options." The form PDF does so for characters in a campaign too.
 - On a phone, the Draw card can no longer be pushed sideways.
 - On a phone or tablet, a Library list no longer jumps by the height of the panel's header whenever scrolling changes direction: the rows stand still while the header comes and goes. On Scenes the search row scrolls with the list, as in the Library.
 - A sheet whose form names no creature of the library no longer takes the numbers or the picture of an unrelated one.

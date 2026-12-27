@@ -67,6 +67,11 @@ async function readBack(bytes: Uint8Array) {
 }
 
 describe('filling a sheet form', () => {
+  it('writes the library’s text for a feature the sheet holds as a pointer', () => {
+    const data = wizard({ featuresAndTraits: [{ name: 'Lamp Trick', description: 'See Lamplighter in the class library.' }] });
+    expect(sheetFormValues(data, [], ['You **light** a lamp.']).text['Features and Traits']).toContain('Lamp Trick. You light a lamp.');
+  });
+
   it('fills the fields the form has, by name with stray spaces ignored, and reads back', async () => {
     const form = await tinyForm(
       ['CharacterName', 'ClassLevel', 'Race ', 'STR', 'STRmod', 'ST Intelligence', 'Wpn Name', 'Wpn1 AtkBonus', 'Wpn1 Damage', 'Spells 1014', 'Spells 1015', 'SlotsTotal 19', 'SlotsRemaining 19', 'SpellSaveDC  2', 'Features and Traits'],
