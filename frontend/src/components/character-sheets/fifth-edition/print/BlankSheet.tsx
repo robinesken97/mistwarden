@@ -154,7 +154,7 @@ const fourth = () => (
 const fifth = () => (
   <>
     <Head>Spellcasting</Head>
-    <div className="pp-casting-line">{['Class', 'Ability', 'Save DC', 'Attack'].map((label) => <Entry key={label} label={label} />)}</div>
+    <div className="pp-casting-line">{['Class', 'Ability', 'Spell Save DC', 'Spell Attack'].map((label) => <Entry key={label} label={label} />)}</div>
     <Head>Spell slots</Head>
     <div className="pp-slot-lines">
       {SLOT_LEVELS.map((level) => <div key={level} className="pp-entry"><strong className="pp-small">{level}</strong><i /><span className="pp-muted pp-small">of</span><i /></div>)}

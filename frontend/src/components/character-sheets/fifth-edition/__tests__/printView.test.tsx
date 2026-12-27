@@ -445,7 +445,7 @@ describe('the print view', () => {
     // Slots stand in the level heads, never in the Spellcasting block.
     expect(screen.getByRole('heading', { name: /1st level/ }).querySelector('[aria-label="2 1st level slots"]')).not.toBeNull();
     expect(container.querySelector('.pp-slots')).toBeNull();
-    expect(document.body.textContent).toMatch(/Prepare \d/);
+    expect(document.body.textContent).toMatch(/Prepare\s?\d/);
   });
 
   it('prints nothing as prepared: a circle to tick where the class prepares, "Always" for a spell always prepared', async () => {
@@ -483,7 +483,7 @@ describe('the print view', () => {
     const levels = screen.getAllByRole('heading').map((h) => /^\d\w\w level/.exec(h.textContent!)?.[0]).filter(Boolean);
     expect(levels).toEqual(['1st level', '3rd level']);
     // The ability with its modifier, as the Spells tab has it.
-    expect(screen.getByRole('heading', { name: 'Spellcasting' }).parentElement!.textContent).toMatch(/Ability CHA [+−-]\d/);
+    expect(screen.getByRole('heading', { name: 'Spellcasting' }).parentElement!.textContent).toMatch(/CHA\s?[+−-]\d/);
   });
 
   it('says on every card what it is cast with, once the spells have more than one source', async () => {
@@ -622,6 +622,15 @@ describe('the print view', () => {
     expect(document.body.textContent).not.toMatch(/Blinded|Charmed|Conditions/);
   });
 
+  it('prints a caster\'s spells with the sheet unless the sheet alone is asked for', async () => {
+    const { unmount } = renderPage('', wizard());
+    expect(await screen.findByText('Magic Missile')).toBeInTheDocument();
+    unmount();
+    renderPage('?show=sheet', wizard());
+    await screen.findAllByRole('heading', { name: 'Spellcasting' });
+    expect(screen.queryByText('Magic Missile')).toBeNull();
+  });
+
   it('prints a character outside any campaign with the instance’s library', async () => {
     renderPage('?show=spells', { ...wizard(), campaignId: null });
     expect(await screen.findByText('Magic Missile')).toBeInTheDocument();
@@ -686,8 +695,12 @@ describe('the print view’s Form PDF', () => {
     const stats = { ...(data.stats as object), intelligence: stat(18), wisdom: stat(16) };
     const { container, rerender } = render(<PrintSheet character={{ ...c, data: { ...data, stats, level: 6, proficiencyBonus: 3, classes: [{ name: 'Wizard', level: 3 }, { name: 'Cleric', level: 3 }] } as never }} />);
     // With no spells printed the slots stand here, once over both classes.
-    expect(container).toHaveTextContent(/Slots 1st Wizard INT \+4 Save DC 15 Attack \+7 Prepare 7/);
-    expect(container).toHaveTextContent('Cleric WIS +3 Save DC 14 Attack +6 Prepare 6');
+    expect(container).toHaveTextContent(/Slots 1st/);
+    const tiles = [...container.querySelectorAll('.pp-cast-tiles')].map((row) => [...row.children].map((tile) => [...tile.children].map((part) => part.textContent).join(' ')));
+    expect(tiles).toEqual([
+      ['Class Wizard', 'INT +4', 'Spell Save DC 15', 'Spell Attack +7', 'Prepare 7'],
+      ['Class Cleric', 'WIS +3', 'Spell Save DC 14', 'Spell Attack +6', 'Prepare 6'],
+    ]);
     rerender(<PrintSheet character={{ ...c, data: { ...data, stats, level: 6, proficiencyBonus: 3, classes: [{ name: 'Wizard', level: 6 }] } as never }} />);
     expect(container.textContent!.match(/Save DC/g)).toHaveLength(1);
   });
