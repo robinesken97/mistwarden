@@ -807,14 +807,16 @@ p.pp-marks-grid {
   margin-bottom: 0;
 }
 
-/* Equipment: coins at the head, then small group lines over rows of two things each. */
+/* Inventory: coins, load and attunement in one row of equal columns, all on one middle. */
 .pp-coins {
   margin-bottom: 2mm;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(max-content, 1fr);
+  justify-items: center;
   align-items: center;
-  gap: 1mm 5mm;
+  column-gap: 8mm;
+  font-size: 9pt;
 }
 .pp-coins > span {
   display: inline-flex;
@@ -835,7 +837,7 @@ p.pp-marks-grid {
   height: 7mm;
 }
 .pp-coins[data-write] {
-  align-items: flex-start;
+  align-items: start;
   margin-bottom: 5mm;
 }
 /* The load and the attunement stand on the coins' line, not between coin and line. */
@@ -849,7 +851,7 @@ p.pp-marks-grid {
   height: 6mm;
 }
 .pp-coins > .pp-coin {
-  flex: 1;
+  justify-self: stretch;
   flex-direction: column;
   align-items: stretch;
   gap: 0;
@@ -893,17 +895,88 @@ p.pp-marks-grid {
   flex: 1;
   border-top: 0.5pt solid var(--pp-rule);
 }
-/* Equipment: one list, every item on the same columns (the head's too), in the look of the Attacks table. */
+/* Inventory: one table in the look of the Attacks', every kind of value in its own column: the circles, the item, its
+   category, die or AC, their symbol, the two-handed die, the properties, the weight. A row is as high as an empty one,
+   all in it on one middle; its edges are the hairline's ends. `--pp-tick`: the first column, by group. */
 .pp-inv {
   display: grid;
-  grid-template-columns: 15mm 48mm minmax(0, 1fr);
-  column-gap: 2mm;
-  align-items: baseline;
+  grid-template-columns: var(--pp-tick, 11px) minmax(0, 1fr) 13mm 12mm 14px 17mm 16mm;
+  box-sizing: border-box;
+  min-height: 7.5mm;
+  column-gap: 6px;
+  align-content: center;
+  align-items: center;
   font-size: 9pt;
-  padding: 0.8mm 1mm;
 }
 .pp-inv[data-weighs] {
-  grid-template-columns: 15mm 48mm minmax(0, 1fr) 14mm;
+  grid-template-columns: var(--pp-tick, 11px) minmax(0, 1fr) 13mm 12mm 14px 17mm 16mm 14mm;
+}
+.pp-inv-cell {
+  text-align: center;
+  white-space: nowrap;
+}
+/* The words from their capitals to their baseline, so that the row's middle is theirs (and the symbols', who follow). */
+.pp-inv-item .pp-inv-name > span:last-child,
+.pp-inv-item .pp-inv-lead,
+.pp-inv-item .pp-inv-main,
+.pp-inv-item .pp-inv-typed,
+.pp-inv-second > span,
+.pp-inv-item .pp-inv-weight {
+  text-box: trim-both cap alphabetic;
+}
+/* A name of one line makes a row as high as an empty one; a wrapped one keeps the same air. */
+.pp-inv-item .pp-inv-name > span:last-child {
+  padding-block: calc((7.5mm - 1cap) / 2);
+}
+/* The box for a number stands on the middle of the capitals and never makes its line taller. */
+.pp-inv-name .pp-write {
+  margin-block: -1.2mm;
+  vertical-align: calc((1cap - 4.4mm) / 2 + 1.2mm);
+}
+/* Dice, AC and prices end on one line, so that each symbol stands directly behind its figure and all symbols in one column. */
+.pp-inv-cell.pp-inv-main {
+  justify-self: end;
+}
+/* A price is a coin and a number on one middle of their own: as a flex line it keeps the row's. */
+.pp-inv-cell.pp-inv-main:has(i[class*='bg-coin']) {
+  display: flex;
+  align-items: center;
+}
+
+.pp-inv-mark {
+  display: flex;
+  justify-content: center;
+  margin-left: -1px;
+}
+.pp-inv-mark .pp-ico {
+  margin-right: 0;
+}
+/* A damage typed as words runs over the symbol's slot and may wrap. */
+.pp-inv-cell.pp-inv-typed {
+  grid-column: span 2;
+  text-align: right;
+  white-space: normal;
+}
+/* The two-handed die's symbol in a slot of its own, 12 px from the damage pair before it. */
+.pp-inv-cell.pp-inv-second {
+  margin-left: 6px;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  column-gap: 4px;
+  align-items: center;
+}
+.pp-inv-second .pp-facts > .pp-ico {
+  margin: 0;
+}
+.pp-inv-word {
+  grid-column: 1 / -1;
+  text-align: left;
+}
+.pp-inv-cell.pp-inv-props {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  white-space: normal;
 }
 .pp-inv-head {
   font-weight: 600;
@@ -913,10 +986,14 @@ p.pp-marks-grid {
 }
 /* Under a group's head: what its circles and its weights are, quieter than the head. */
 .pp-inv-cols {
+  min-height: 0;
   padding-block: 0;
   border-bottom: 0;
   font-size: 7.5pt;
   font-weight: 400;
+}
+.pp-inv-cols > .pp-inv-tick {
+  grid-column: 1 / span 2;
 }
 .pp-inv-cols > .pp-inv-weight {
   grid-column: -2;
@@ -926,11 +1003,21 @@ p.pp-marks-grid {
 }
 .pp-inv-tick {
   display: flex;
+}
+/* As the attacks' legend: up to four to a line, symbols under each other, here in the middle of the page. */
+.pp-inv-legend p.pp-marks-grid {
+  grid-template-columns: repeat(4, max-content);
   justify-content: center;
+  column-gap: 10mm;
+}
+/* Fewer than four names: a line of them in the middle, no empty columns beside them. */
+.pp-inv-legend p.pp-marks-grid:not(:has(> :nth-child(4))) {
+  display: flex;
 }
 .pp-inv-name {
   display: grid;
-  grid-template-columns: 5mm minmax(0, 1fr);
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 6px;
   align-items: center;
   overflow-wrap: anywhere;
 }
@@ -961,11 +1048,6 @@ p.pp-marks-grid {
 .pp-charges .pp-circles {
   margin-left: 1mm;
 }
-/* Under a magic item's name its rarity and kind. */
-.pp-inv-line {
-  padding-left: 5mm;
-  font-size: 8pt;
-}
 .pp-inv-text {
   font-size: 8pt;
 }
@@ -981,15 +1063,16 @@ p.pp-marks-grid {
 }
 .pp-gear-item {
   border-bottom: 0.5pt solid #ddd;
-  padding: 0.8mm 1mm;
+  padding: 0.8mm 0;
 }
 /* A thing with a very long note: the whole width, the hairline under its last piece alone. */
 .pp-gear-long {
   font-size: 9pt;
-  padding: 0.8mm 1mm;
+  padding: 0.8mm 0;
 }
+/* From the names' left edge: a symbol (14 px) and 6. */
 .pp-gear-about {
-  padding-left: 5mm;
+  padding-left: 20px;
   font-size: 8pt;
 }
 /* A magic item's circles, then its values, centred as the card is; a hairline under them. */
@@ -1019,7 +1102,6 @@ p.pp-marks-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 14mm;
   column-gap: 4mm;
-  padding-inline: 1mm;
   font-size: 9pt;
   text-align: left;
 }
@@ -1038,9 +1120,11 @@ p.pp-marks-grid {
   margin: 0;
   padding-block: 1mm 0.8mm;
 }
-/* Under an item, from the names' line: the curse and the player's note. */
+/* Under an item's row, from its name's left edge (column, gap, symbol, gap): its kind, what has no column, its text, the
+   curse and the player's note. */
 .pp-inv-about {
-  padding: 0 1mm 0.8mm calc(1mm + 15mm + 2mm + 5mm);
+  padding: 0 0 7px calc(var(--pp-tick, 11px) + 26px);
+  margin-top: -6px;
   font-size: 8pt;
 }
 .pp-inv-about > * + * {

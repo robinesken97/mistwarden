@@ -13,7 +13,7 @@ import type { Character } from '@/types';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import WideSheet from '@/test/wideSheet';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { isValidElement } from 'react';
+import { isValidElement, type ReactNode } from 'react';
 import { actionRows } from '../print/PrintActions';
 import { PrintSheet } from '../print/PrintSheet';
 import { equipmentSection } from '../print/PrintEquipment';
@@ -876,7 +876,7 @@ describe('the printed equipment', () => {
   const nameIn = (thing: Element) => thing.querySelector('.pp-inv-name, .pp-card-name')!.textContent!.trim();
   const thing = (container: HTMLElement, name: string) => things(container).find((found) => nameIn(found) === name)!;
   const details = (container: HTMLElement, name: string) =>
-    thing(container, name).querySelector('.pp-card-facts, .pp-gear-about') ?? thing(container, name).querySelector('.pp-inv')!.children[2]!;
+    thing(container, name).querySelector('.pp-card-facts, .pp-gear-about') ?? thing(container, name);
   const groups = (container: HTMLElement) => [...container.querySelectorAll('h3.pp-sub')].map((head) => head.textContent);
 
   it('lists every item in one place: its group, a circle to tick where one belongs, never a filled one', () => {
@@ -903,6 +903,36 @@ describe('the printed equipment', () => {
     expect(container).toHaveTextContent('2 lb');
     const text = container.textContent!;
     expect(text.indexOf('Treasure')).toBeLessThan(text.indexOf('A silver locket.'));
+  });
+
+  it('gives each value of a row a column of its own, a typed damage two of them', () => {
+    const container = pagesOf(carrying([
+      { name: 'Longsword', kind: 'weapon', equipped: true },
+      { name: 'Hooked chain', kind: 'weapon', damage: '1d4 sonic' },
+      { name: 'Antitoxin', kind: 'potion', value: 50 },
+    ]));
+    const slot = (name: string, column: string) => thing(container, name).querySelector(`.pp-inv-${column}`);
+    expect(slot('Longsword', 'main')).toHaveTextContent('1d8');
+    expect(slot('Longsword', 'mark')).toHaveAttribute('aria-label', 'Slashing');
+    expect(slot('Longsword', 'second')).toHaveTextContent('1d10');
+    expect(slot('Hooked chain', 'typed')).toHaveTextContent('1d4 sonic');
+    expect(slot('Hooked chain', 'mark')).toBeNull();
+    expect(slot('Antitoxin', 'main')).toHaveTextContent('50 gp');
+  });
+
+  it('makes the first column as wide as the most circles of its group, or the box for a number', () => {
+    const width = (inventory: unknown[], name: string) => thing(pagesOf(carrying(inventory)), name).style.getPropertyValue('--pp-tick');
+    const potion = (quantity: number) => ({ name: 'Oil', kind: 'potion', quantity });
+    expect(width([{ name: 'Dagger', kind: 'weapon', quantity: 3 }], 'Dagger x 3')).toBe('11px');
+    expect(width([potion(4), { name: 'Antitoxin', kind: 'potion' }], 'Antitoxin')).toBe('53px');
+    expect(width([potion(6)], 'Oil x 6')).toBe('max(11px, 8mm)');
+  });
+
+  it('is headed Inventory, as the app\'s tab is, on a next page too', () => {
+    const { blocks, heads } = equipmentSection(carrying([{ name: 'Rope' }]), undefined, undefined, true);
+    const title = (node: unknown) => render(<>{node as ReactNode}</>).container.querySelector('h2')!.textContent;
+    expect(title(blocks[0])).toBe('Inventory');
+    expect(title(heads.get(blocks[1]!))).toBe('Inventory continued');
   });
 
   it('keeps the pieces to tick of ammunition that stands with the weapons', () => {
