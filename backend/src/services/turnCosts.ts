@@ -316,7 +316,7 @@ export function clearedByHand(e: TurnEconomy, patch: { action?: boolean; bonus?:
     delete next.bonusAttacks;
     delete next.flurry;
   }
-  if (next.counted) next.counted = next.counted.map(({ took, unlocked, extra, ...p }) => (free(took) ? p : { ...p, ...(took && { took }), ...(unlocked && { unlocked }), ...(extra && { extra }) }));
+  if (next.counted) next.counted = next.counted.map(({ took, unlocked, extra, forgo, aim, ...p }) => (free(took) ? p : { ...p, ...(took && { took }), ...(unlocked && { unlocked }), ...(extra && { extra }), ...(forgo && { forgo }), ...(aim && { aim }) }));
   return next;
 }
 

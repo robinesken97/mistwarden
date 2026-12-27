@@ -18,6 +18,8 @@ import { getState, clearState, setState, type CombatantEntry } from '../initiati
 import { clearOffers, grapplesAfterMove } from '../../services/reactions';
 import { onTurnChange } from '../../services/effectClock';
 import { getSocketInstance } from '../utils';
+import * as characterHp from '../handlers/characters';
+import * as featureSpend from '../../utils/featureSpend';
 import type { CombatEvent, CombatFollowUp } from '../../utils/rules/effects/combatEvent';
 import type { Effect, Trigger } from '../../utils/rules/effects/model';
 
@@ -676,7 +678,7 @@ describe('a feature with a trigger on a hit', () => {
 
 describe('a feature that heals its attacker on a hit', () => {
   const gives = (name: string, trigger: Partial<Trigger>): object => ({ name, effects: [{ name, source: { kind: 'feature', name }, modifiers: [], trigger: { on: 'hit', ...trigger } }] });
-  const drain = (action: object, more: object = {}) => sheet({ hp: { maximum: 60, current: 20, temporary: 3 }, featuresAndTraits: [gives('Test Drain', { action: action as Trigger['action'], ...more })] });
+  const drain = (action: object, more: object = {}, over: object = {}) => sheet({ hp: { maximum: 60, current: 20, temporary: 3 }, featuresAndTraits: [gives('Test Drain', { action: action as Trigger['action'], ...more })], ...over });
   const hpNow = async () => (await heroNow()).hp as unknown as { current: number; temporary: number };
   const said = (who: Who) => heard[who].flatMap(([e, p]) => (e === 'effect.hook' ? [(p as { text: string }).text] : []));
 
@@ -742,6 +744,45 @@ describe('a feature that heals its attacker on a hit', () => {
     expect((await tokenNow('wolf')).hp).toMatchObject({ current: 17 });
     // The effect is not of a sheet: its name is the DM's.
     expect([said('gm'), said('alice')]).toEqual([['Test Drain: wolf regains 7 hit points'], []]);
+  });
+
+  it.each([['at 0 hit points', {}], ['dead', { deathSaves: { successes: 0, failures: 3 } }]])('leaves an attacker that is %s by then to the DM', async (_, state) => {
+    for (const action of [{ heal: 7 }, { tempHp: 7 }]) {
+      heard.gm = [];
+      await drain(action);
+      const id = await strike('hero', 'Club', {}, 'alice');
+      await eventAt(id, 'resolved');
+      await drain(action, {}, { hp: { maximum: 60, current: 0, temporary: 0 }, ...state });
+      expect(await ask('combat.apply', { eventId: id })).toMatchObject({ ok: true });
+      expect(await hpNow()).toMatchObject({ current: 0, temporary: 0 });
+      expect([said('alice'), said('gm')]).toEqual([[], [expect.stringMatching(/^Test Drain: .* 7 .*\(apply it by hand\)$/)]]);
+    }
+  });
+
+  it('leaves a creature without a sheet that is down, or struck in secret, to the DM', async () => {
+    await automation({ effects: 'suggest' });
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'wolf', appliedById: ids.gm, effect: toJson({ name: 'Test Drain', source: { kind: 'manual', name: 'Test Drain' }, modifiers: [], trigger: { on: 'hit', action: { heal: 7 } } }) } });
+    for (const [secret, current] of [[false, 0], [true, 10]] as const) {
+      await place({ wolf: { hp: hp(10, 50) } });
+      heard.gm = [];
+      const id = await strike('wolf', 'Slam', { secret });
+      await eventAt(id, 'resolved');
+      await place({ wolf: { hp: hp(current, 50) } });
+      expect(await ask('combat.apply', { eventId: id })).toMatchObject({ ok: true });
+      expect((await tokenNow('wolf')).hp).toMatchObject({ current });
+      expect([said('gm'), said('alice')]).toEqual([['Test Drain: wolf regains 7 hit points (apply it by hand)'], []]);
+    }
+  });
+
+  it('tells the DM where the hit points could not be written', async () => {
+    await drain({ heal: 7 });
+    const broken = jest.spyOn(characterHp, 'changeCharacterHitPoints').mockRejectedValueOnce(new Error('no connection'));
+    try {
+      await eventAt(await strike('hero', 'Club'), 'applied');
+      expect([(await hpNow()).current, said('alice'), said('gm')]).toEqual([20, [], ['Test Drain: regains 7 hit points (apply it by hand)']]);
+    } finally {
+      broken.mockRestore();
+    }
   });
 
   describe('that is an attack of its own, made as a bonus action', () => {
@@ -925,6 +966,22 @@ describe('a follow-up that costs a use of another feature (Stunning Strike)', ()
     expect(await ask('combat.resolve', { eventId: resolved })).toMatchObject({ ok: true });
     for (const id of [no, resolved]) expect((await eventAt(id, 'resolved')).targets[0].followUps).toBeUndefined();
     expect([await used(), await saveRolls()]).toEqual([4, []]);
+  });
+
+  it('brings no event back that was deleted while its price was paid, and then costs nothing', async () => {
+    const id = await fist();
+    const offer = await card(id);
+    const { takeNamedCost } = featureSpend;
+    const paying = jest.spyOn(featureSpend, 'takeNamedCost').mockImplementationOnce(async (...args) => {
+      await prisma.combatEvent.deleteMany({ where: { id } });
+      return takeNamedCost(...args);
+    });
+    try {
+      expect(await answer(offer, 'use')).toMatchObject({ ok: false });
+      expect([await prisma.combatEvent.count({ where: { id } }), await used()]).toEqual([0, 4]);
+    } finally {
+      paying.mockRestore();
+    }
   });
 
   it('costs nothing for a target the hit kills', async () => {

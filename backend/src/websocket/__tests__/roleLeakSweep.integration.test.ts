@@ -6631,6 +6631,39 @@ describe('attacks counted on the turn of a hidden creature, a visible one and Al
     expect(getState(campaignId).combatants.find((c) => c.tokenId === 'orc')!.economy).toBeUndefined();
   });
 
+  it('whom an attack was made at and what opened it are the DM\'s, in the turn of Alice\'s own token too', async () => {
+    const OPENED = `Unsealed ${runId}`;
+    const place = (tokenId: string) => ({ ...before.combatants[0], tokenId, mapId, name: tokenId, characterId: null,
+      economy: { action: true, bonus: true, reaction: false, movementFt: 0, counted: [{ id: 'struck', attack: true as const, took: 'bonus' as const, unlocked: OPENED, aim: { target: HIDDEN_TOKEN, weapon: 'club' } }] } });
+    setState(campaignId, { ...before, active: true, round: 8, currentTokenId: 'pc', combatants: ['pc', 'orc'].map(place) });
+    for (const who of WHO) heard[who] = [];
+    expect(await ask('gm', 'economy.set', { tokenId: 'pc', patch: { reaction: true } })).toMatchObject({ ok: true });
+    await barrier();
+    const orders = (who: Who) => JSON.stringify(of(who, 'initiative.state'));
+    for (const word of ['"aim"', '"unlocked"', OPENED]) expect(orders('gm')).toContain(word);
+    expect(orders('alice')).toContain('"counted"');
+    for (const who of MEMBERS) for (const word of ['"aim"', '"unlocked"', OPENED, HIDDEN_TOKEN]) expect(orders(who)).not.toContain(word);
+  });
+
+  it('the hit points a hit gives the orc by a hidden effect are the DM\'s', async () => {
+    const DRAIN = `Leeching ${runId}`;
+    const { automation } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson({ ...(automation as object), effects: 'auto', attackDamage: 'auto', reactions: 'manual' }) } });
+    const { id } = await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', hidden: true, effect: toJson({ name: DRAIN, source: { kind: 'manual', name: DRAIN }, modifiers: [], trigger: { on: 'hit', action: { heal: 3 } } }) } });
+    try {
+      for (const who of WHO) heard[who] = [];
+      const answer = await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'pc', roll: { expression: '1d1+99', settled: true }, weapon: { name: 'Club' }, damage: { expression: '1' } }) as { eventId?: string };
+      await until(() => last('gm', answer.eventId!)?.stage === 'applied', 'the applied hit');
+      await barrier();
+      expect(last('gm', answer.eventId!)!.targets[0].followUps).toMatchObject([{ name: DRAIN, gains: { amount: 3 }, gained: true }]);
+      expect(of('gm', 'effect.hook')).toMatchObject([{ effect: DRAIN }]);
+      for (const who of MEMBERS) expect(JSON.stringify(heard[who])).not.toMatch(new RegExp(`${DRAIN}|"gain|followUp`));
+    } finally {
+      await prisma.activeEffect.delete({ where: { id } });
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson(automation) } });
+    }
+  });
+
   /** The tokens whose counted attacks a member was sent. */
   const told = (who: Who) => [...new Set(live[who].filter(([e]) => e === 'initiative.state')
     .flatMap(([, p]) => (p as Order).combatants.filter((c) => COUNTED.some((k) => k in c.economy)).map((c) => c.tokenId)))].sort();

@@ -555,6 +555,17 @@ describe('one more attack by a feature', () => {
     expect(await swing({ ...HIT, forgo: 'Heavy Swing' })).toMatchObject({ ok: false });
   });
 
+  it('for the advantage given up only once that attack is rolled, not while it waits for a reaction', async () => {
+    await give({ kind: 'attackOption', on: 'any', forgo: true });
+    const first = await swing({ ...MISS, roll: { expression: '2d20kh1+5' }, forgo: 'Test Extra' });
+    const where = { id: first.eventId! };
+    const { roll, ...data } = (await prisma.combatEvent.findUniqueOrThrow({ where })).data as Extra;
+    await prisma.combatEvent.update({ where, data: { data: toJson({ ...data, stage: 'awaitingReaction' }) } });
+    expect(await swing(HIT)).toEqual({ ok: false, error: USED });
+    await prisma.combatEvent.update({ where, data: { data: toJson({ ...data, roll }) } });
+    expect(await swing(HIT)).toMatchObject({ ok: true });
+  });
+
   it('more strikes with Flurry of Blows for the one ki, each against another creature', async () => {
     await give({ kind: 'extraAttack', after: 'flurry', attacks: 3 }, { ...classes('Monk', 5), featuresAndTraits: [
       { name: 'Ki', description: '', pool: { max: 5, used: 0, recharge: 'short' } },
@@ -564,7 +575,7 @@ describe('one more attack by a feature', () => {
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...(map.tokens as unknown[]), { ...tok('rat', 1), position: { x: 1, y: 2 } }]) } });
     await swing(HIT);
     for (const [target, ki] of [['troll', true], ['mira', false], ['rat', false]] as const) expect(await flurry(target)).toMatchObject({ ok: true, ki });
-    expect(await flurry('rat')).toMatchObject({ ok: false });
+    for (const again of ['mira', 'rat']) expect(await flurry(again)).toMatchObject({ ok: false });
     expect(economy()!.flurry).toHaveLength(2);
   });
 

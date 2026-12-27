@@ -36,6 +36,7 @@ import { takeNamedCost } from '../utils/featureSpend';
 import { collectSheetFeatures } from '../utils/featureEntries';
 import { DEAD_HEALS_NOTHING, sheetIsDead } from '../utils/rules/hitPoints';
 import { ABILITY_LABELS, costAmount, costPayerNames, sheetAbilityScore } from '../utils/rules/fifthEdition';
+import { toJson } from '../utils/prisma-json';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
 import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocket/handlers/characters';
 import { healToken } from '../websocket/handlers/damage';
@@ -358,7 +359,9 @@ async function payable(campaignId: string, event: CombatEvent, actor: Token, ask
 async function payFor(io: Server, campaignId: string, event: CombatEvent, actor: Token, pay: NonNullable<Awaited<ReturnType<typeof payable>>>, offered: NonNullable<CombatEvent['offered']>): Promise<{ ok: true } | { ok: false; error: string }> {
   const taken = await prisma.$transaction(async (tx) => {
     const spent = pay.cost ? await takeNamedCost(tx, pay.characterId, pay.cost) : { ok: true as const, character: null };
-    if (spent.ok) await storeEvent(campaignId, { ...event, offered }, tx);
+    // An attack that is the feature itself pays before its event is stored; one that waited for the answer has a row, or was deleted meanwhile.
+    if (spent.ok && pay.own) await storeEvent(campaignId, { ...event, offered }, tx);
+    else if (spent.ok) await tx.combatEvent.update({ where: { id: event.id }, data: { data: toJson({ ...event, offered }) } });
     return spent;
   });
   if (!taken.ok) return taken;
@@ -537,8 +540,8 @@ async function putLasting(io: Server, campaignId: string, event: CombatEvent, to
 /**
  * Give the attacker the hit points its follow-ups bring, each once: written into the event first, so that an event applied again
  * gives nothing twice. Said to the DMs and the attacker's owner, one of the table's effects (not of the sheet) by its name to the
- * DMs alone. Temporary ones of a creature without a sheet, and all of a secret attack, whose sheet would tell its player of
- * it, are the DM's to apply. True where writing failed.
+ * DMs alone. The DM's to apply: temporary ones of a creature without a sheet, all of a secret attack, which the attacker's hit
+ * points would tell of, those of an attacker that is down by now, and what could not be written. True where the event could not be.
  */
 async function giveGains(io: Server, campaignId: string, event: CombatEvent, actor: Token, failed: ReadonlySet<string>): Promise<boolean> {
   let missed = false;
@@ -558,16 +561,29 @@ async function giveGains(io: Server, campaignId: string, event: CombatEvent, act
       await bestEffort('combat.gains', async () => {
         const { amount, temp } = gains;
         const words = gainsText(amount, temp);
-        const character = actor.characterId ? await prisma.character.findFirst({ where: { id: actor.characterId, campaignId } }) : null;
-        if (!character) {
-          const healed = !temp && !actor.characterId && await healToken(io, campaignId, actor.id, amount);
-          return tellGms(campaignId, name, `${name}: ${tokenDisplayName(actor)} ${words}${healed ? '' : ' (apply it by hand)'}`, actor.id);
+        let character: Awaited<ReturnType<typeof sheetOf>> = null;
+        /** What was given, in words; null where that is the DM's to do. */
+        let given: string | null = null;
+        try {
+          character = await sheetOf(campaignId, actor);
+          const now = await hitPointsOf(campaignId, actor);
+          const down = !!now && !now.form && now.hp.max > 0 && now.hp.current <= 0;
+          if (!event.secret && !down && !(await isDead(campaignId, actor))) {
+            if (!character) given = !temp && !actor.characterId && (await healToken(io, campaignId, actor.id, amount)) ? words : null;
+            else if (temp) {
+              const got = await grantCharacterTemporaryHp(io, campaignId, character.id, amount);
+              given = got && (got.kept ? `would give ${amount} temporary hit points, ${got.temp} kept` : words);
+            } else {
+              const healed = await changeCharacterHitPoints(io, campaignId, character.id, amount);
+              given = healed ? (healed.dead ? DEAD_HEALS_NOTHING : words) : null;
+            }
+          }
+        } catch (err) {
+          logger.warn('combat event hit points not given', { err, campaignId, eventId: event.id });
         }
-        if (event.secret) return say(io, campaignId, character, name, `${words} (apply it by hand)`, true);
-        const own = collectTriggers({ sheet: character.data }, 'hit');
-        const got = temp ? await grantCharacterTemporaryHp(io, campaignId, character.id, amount) : null;
-        const healed = temp ? null : await changeCharacterHitPoints(io, campaignId, character.id, amount);
-        await say(io, campaignId, character, name, got?.kept ? `would give ${amount} temporary hit points, ${got.temp} kept` : healed && healed.dead ? DEAD_HEALS_NOTHING : got || healed ? words : `${words} (apply it by hand)`, !own.some((t) => t.source.name === name));
+        const text = given ?? `${words} (apply it by hand)`;
+        if (!character) return tellGms(campaignId, name, `${name}: ${tokenDisplayName(actor)} ${text}`, actor.id);
+        await say(io, campaignId, character, name, text, given === null || !collectTriggers({ sheet: character.data }, 'hit').some((t) => t.source.name === name));
       });
     }
   }

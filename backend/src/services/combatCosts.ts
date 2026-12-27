@@ -303,13 +303,16 @@ async function sweepProblem(campaignId: string, request: CombatAttackRequest, ac
 async function extrasFor(campaignId: string, mods: readonly SourcedModifier[], aim: NonNullable<CountedAct['aim']>, actor: Token, map: { id: string; sent: ReadonlySet<string> | null }): Promise<ExtraAttack[]> {
   const { round, combatants } = getState(campaignId);
   const acts = (combatants.find((c) => c.tokenId === actor.id)?.economy?.counted ?? []).filter((p) => p.attack);
-  const out: ExtraAttack[] = acts.flatMap((p) => (p.forgo && p.aim?.target === aim.target ? [{ feature: p.forgo }] : []));
+  const givenUp = acts.filter((p) => p.forgo && p.aim?.target === aim.target);
+  const rows = givenUp.length > 0 || mods.some(({ modifier: m }) => m.kind === 'extraAttack' && m.after === 'miss')
+    ? (await prisma.combatEvent.findMany({ where: { campaignId, id: { in: acts.map((p) => p.id) } }, select: { data: true } })).map(({ data }) => data as unknown as CombatEvent) : [];
+  // Whether there was an advantage to give up is known with the roll (combatEvents.ts givenUpFor): one that still waits for a reaction gives nothing yet.
+  const out: ExtraAttack[] = givenUp.filter((p) => !rows.some((e) => e.id === p.id && e.stage === 'awaitingReaction' && !e.roll)).map((p) => ({ feature: p.forgo! }));
   for (const { source, modifier: m } of mods) {
     if (m.kind !== 'extraAttack' || m.after === 'flurry' || acts.length === 0) continue;
     let holds = m.after === 'firstTurn' && round === 1;
     if (m.after === 'miss') {
-      const rows = await prisma.combatEvent.findMany({ where: { campaignId, id: { in: acts.map((p) => p.id) } }, select: { data: true } });
-      holds = rows.some(({ data }) => (data as unknown as CombatEvent).targets[0]?.outcome === 'miss');
+      holds = rows.some((e) => e.targets[0]?.outcome === 'miss');
     } else if (m.after === 'nearTarget') {
       const before = acts.flatMap((p) => (p.aim && p.aim.weapon === aim.weapon && p.aim.target !== aim.target && (!map.sent || map.sent.has(p.aim.target)) ? [p.aim.target] : []));
       const table = before.length > 0 ? await mapTokens(campaignId, map.id) : null;

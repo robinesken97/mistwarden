@@ -277,6 +277,25 @@ describe('the bar at the sheet\'s foot', () => {
     expect(socket.requestCombat).not.toHaveBeenCalled();
   });
 
+  it('a feature that adds strikes to a Flurry lets a third be made, for no ki; one the server refuses is said, and a last says Used', async () => {
+    const more = monk(1);
+    sheet.now = { ...more, featuresAndTraits: [...more.featuresAndTraits!, { name: 'Test Extra', description: '', effects: [{ name: 'Test Extra', source: { kind: 'feature', name: 'Test Extra' }, modifiers: [{ kind: 'extraAttack', after: 'flurry', attacks: 1 }] }] }] } as unknown as FifthEditionCharacterData;
+    const two = [{ id: 'e0', took: 'bonus' }, { id: 'e1', took: 'bonus' }];
+    inFight({ bonus: true, flurry: ['e0', 'e1'], counted: two });
+    draw();
+    expect(row()).toHaveTextContent('Extra strike');
+    socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'The bonus action is used' } as never);
+    await strike();
+    expect(await screen.findByText(/The bonus action is used/)).toBeTruthy();
+    act(() => cancelTargets());
+    answers(false);
+    await strike();
+    expect(asked()).toMatchObject({ bonus: 'flurry', targetTokenId: 'orc' });
+    expect(shifted).not.toHaveBeenCalled();
+    inFight({ bonus: true, flurry: ['e0', 'e1'], counted: [...two, { id: 'e2', took: 'bonus', extra: 'Test Extra' }] });
+    expect(row()).toHaveTextContent('Used');
+  });
+
   it('outside a fight the sheet keeps which strike is next, over closing it', async () => {
     sheet.now = monk(0);
     const view = draw();

@@ -189,6 +189,15 @@ describe('giving back', () => {
     expect(back.surged).toBeUndefined();
   });
 
+  it('keeps neither the creature struck nor the advantage given up of an act a hand freed', () => {
+    const aim = { target: 'troll', weapon: 'fists' };
+    const { economy } = run([attack(2, { aim, forgo: 'Test Extra' }), { kind: 'bonusAttack', by: 'flurry', aim, more: { feature: 'Test Extra', attacks: 1 } }]);
+    const [swing, strike] = clearedByHand(economy, { action: false }).counted!;
+    expect(swing).toEqual({ id: 'a', attack: true });
+    expect(strike).toMatchObject({ took: 'bonus', aim });
+    expect(clearedByHand(economy, { bonus: false }).counted).toEqual([economy.counted![0], { id: 'b' }]);
+  });
+
   it('does not give a slot back twice after a hand freed it', () => {
     const { economy } = run([attack(2)]);
     const freed = { ...clearedByHand(economy, { action: false }), action: false };
