@@ -89,6 +89,20 @@ export type PaperSize = keyof typeof PAPERS;
 /** How far the screen preview is shrunk so a `sheet` mm wide paper fits `room` px: 1 where it fits, or before the room is measured. */
 export const paperZoom = (room: number, sheet: number, most = 1): number => (room > 0 ? Math.min(most, room / (sheet * 96 / 25.4)) : 1);
 
+/**
+ * How much larger the browser sets the sheet's small type than asked: Safari never draws type under 9 px, so at 75 % page
+ * zoom 9 px become 12, and the preview would wrap and part its pages unlike the paper. The preview is laid out larger by
+ * this and drawn smaller again (print.css, --pp-lift).
+ */
+export function typeLift(box: HTMLElement): number {
+  const probe = document.createElement('span');
+  probe.className = 'pp-type-probe';
+  box.append(probe);
+  const lift = parseFloat(getComputedStyle(probe).fontSize) / 9;
+  probe.remove();
+  return lift > 1.01 ? +lift.toFixed(3) : 1;
+}
+
 /** Which page the preview shows, counted from 1: the last one that has reached `line` (its middle), or the very last once scrolled to the end. */
 export const pageInView = (tops: readonly number[], line: number, atEnd: boolean): number =>
   Math.max(1, atEnd ? tops.length : tops.filter((top) => top <= line).length);

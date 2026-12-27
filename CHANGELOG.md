@@ -55,7 +55,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A trait of a species that several books add to (a halfling's **Brave**, with three halfling entries) finds its text in the book that has it, where the sheet and its print said "The library has no text for this."
 - **Delete campaign** in the campaign settings stands as far under the last row as every other group does.
 - A character in no campaign gets spells and items from the library in the editor, too, and saving or cancelling the editor's own page leads to the sheet instead of a card to look at.
-- Every printed page has its number: the d20 of the log among the symbols at its foot, without artwork a plain figure.
+- On paper the spell cards' labels and the table heads keep room at their sides. In Safari with the page zoomed out, which lifts small type to 9 px, the print preview wraps and parts its pages as the paper does. The Treasure is a table like the others (item, value), and an item's symbol stays beside its name and small print when a long text follows.
+- The night scene's tower stands in the free room at the board's left on wide screens, on every page at the same place.
+- Every printed page has its number: the d20 of the log among the symbols at its foot (past page 20 too), without artwork a plain figure.
 - The print preview is the printed page drawn smaller: its lines break where the paper's do, so no last line is stretched any more. The pages are drawn once, when every text is there.
 - On paper a word with a symbol is hyphenated like any other, a spell moves up where a page would stay half empty, a long item text goes on over the page's end, Gear has a Value column two to a row, tables in item texts are centred, and a thing kept by its plain name takes price and weight from the library.
 - A cantrip kept as a bare name opens with the library's text on the sheet, too.
