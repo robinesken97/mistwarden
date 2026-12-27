@@ -71,6 +71,8 @@ const STATES: Array<[string, ReactNode]> = [
   ['turned-player', <TurnedCard onClose={none} told={{ mapId: 'm1', clericTokenId: 'brann', results: [{ tokenId: 'fanatic', outcome: 'turned' }] }} />],
   ['reaction-one', <ReactionCard offer={{ ...OFFER, id: 'r3', options: [OFFER.options![0]] }} isGm={false} />],
   ['reaction-choice', <ReactionCard offer={OFFER} isGm={false} />],
+  ['reaction-ally', <ReactionCard offer={{ ...OFFER, id: 'r7', text: "Cult Fanatic's attack hits Tamsin near you.", options: [{ key: 'feature:guard>tamsin', name: 'Warding Guard' }] }} isGm={false} />],
+  ['reaction-allies', <ReactionCard offer={{ ...OFFER, id: 'r8', text: "Cult Fanatic's Fireball damages creatures near you.", options: [{ key: 'feature:guard>tamsin', name: 'Warding Guard: Tamsin' }, { key: 'feature:guard>pell', name: 'Warding Guard: Pell' }] }} isGm={false} />],
   ['reaction-attack', <ReactionCard offer={LEAVES} isGm={false} />],
   ['reaction-enters', <ReactionCard offer={{ ...LEAVES, id: 'r4', text: 'Cult Fanatic enters your reach.', options: [{ key: 'attack', name: 'Attack with Longsword' }] }} isGm={false} />],
   ['reaction-spell', <ReactionCard offer={{ ...LEAVES, id: 'r5', options: [{ key: 'attack', name: 'Attack' }, { key: 'spell', name: 'Cast a spell of 1 action at it alone' }] }} isGm={false} />],
