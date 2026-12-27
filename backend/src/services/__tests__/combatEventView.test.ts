@@ -343,6 +343,28 @@ describe('projectCombatEvent', () => {
     expect(closed(save()).unanswered).toBe(true);
   });
 
+  it('tells who sees a target left to the DM that the event waits, and shows it applied to anyone else', () => {
+    const [target] = save().targets;
+    const event: CombatEvent = { ...save(), stage: 'resolved', onSuccess: { damage: 'half', from: 'default' }, targets: [{ ...target, outcome: 'success' }], open: [target.creature.tokenId] };
+    const sent = (over: Partial<CombatEvent>, viewer: CombatViewer) => projectCombatEvent({ ...event, ...over }, viewer);
+    const sees = player({ seen: seen([target.creature.tokenId]) });
+    expect(sent({}, sees)?.stage).toBe('resolved');
+    expect(sent({}, sees)).not.toHaveProperty('open');
+    // A half from Evasion is waited for only where the defenses are told.
+    const evaded = { targets: [{ ...target, outcome: 'fail' as const, damage: { ...target.damage!, half: true as const } }] };
+    expect(sent(evaded, sees)?.stage).toBe('applied');
+    expect(sent(evaded, { ...sees, seeDefenses: true })?.stage).toBe('resolved');
+    // Nor do defenses or a trait the server could not count say so.
+    const uncounted = { targets: [{ ...target, outcome: 'fail' as const, damage: { ...target.damage!, unread: ['cold'] } }] };
+    expect(sent(uncounted, sees)?.stage).toBe('applied');
+    expect(sent(uncounted, { ...sees, seeDefenses: true })?.stage).toBe('resolved');
+    // Another target is open, one they are not sent: nothing says that something waits, nor after a day.
+    const hidden = { targets: [...event.targets, { ...target, creature: creature('ghost'), added: true as const }], open: ['ghost'] };
+    expect(sent(hidden, sees)?.stage).toBe('applied');
+    expect(closedUnanswered(sent(hidden, sees)!)).not.toHaveProperty('unanswered');
+    expect(sent(hidden, { ...sees, isGm: true })).toMatchObject({ stage: 'resolved', open: ['ghost'] });
+  });
+
   it('sends the casting fields (passedBy, disadvantage, the event\'s options) to a player who is sent the target, and no field the list does not name', () => {
     const cast = (): CombatEvent => {
       const event = save();

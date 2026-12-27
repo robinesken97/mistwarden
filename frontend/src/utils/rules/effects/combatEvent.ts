@@ -495,6 +495,8 @@ export interface CombatEvent {
   breakdown?: readonly unknown[];
   /** As a secret roll: the actor's player and the GMs only. */
   secret: boolean;
+  /** GMs only, while `resolved`: the targets (token ids) whose part the server left to the DM as it put the rest on (services/combatEvents.ts applyEvent). A player sent none of them reads the event as applied. */
+  open?: string[];
   /** GM only: a player sent the request, so the event never applies itself; it waits for the GM's `combat.apply`. */
   byPlayer?: true;
   createdAt: string;

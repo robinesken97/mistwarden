@@ -321,13 +321,15 @@ export const notSet = (event: CombatEventSent) => effectsOn(event, (c) => notSet
 export const notSetCards = (s: Pick<CombatEventsState, 'events' | 'closed'>) =>
   allEvents({ events: s.events, prompts: {}, offers: {} }).filter((e) => e.stage === 'applied' && !s.closed.includes(e.id) && notSet(e).size > 0);
 
-/** "28 [fire] fire damage rolled, half on a passed save." */
+/** "28 [fire] fire damage rolled, half on a passed save." That half is a guess where the server read nowhere what a pass leaves. */
 function damageRolled(event: CombatEventSent): ReactNode {
   if (!event.damage) return null;
+  const guess = event.against?.kind === 'dc' && event.onSuccess?.from === 'default';
   return (
     <>
       {event.damage.parts.map((p, i) => <span key={p.type ?? i}>{i > 0 && ' and '}{p.amount} {p.type && <><DamageTypeIcon type={p.type} size={14} className={cn('inline-block', ICON_ON_CAPS_14)} /> {p.type} </>}</span>)}
-      damage rolled{event.against?.kind === 'dc' && (event.onSuccess?.damage === 'none' ? ', none on a passed save' : event.onSuccess?.damage === 'full' ? ' for a passed save, a failed one drops to 0 hit points' : ', half on a passed save')}.{' '}
+      damage rolled{event.against?.kind === 'dc' && !guess && (event.onSuccess?.damage === 'none' ? ', none on a passed save' : event.onSuccess?.damage === 'full' ? ' for a passed save, a failed one drops to 0 hit points' : ', half on a passed save')}.{' '}
+      {guess && 'Nothing says what a passed save takes, so half is a guess. '}
     </>
   );
 }
@@ -377,9 +379,10 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
       {applied ? null
         // A spell that landed and proposes nothing: effects by hand, an immune creature, or a spell the app has no effect for. Not one already put on.
         : verb === 'Done' ? (event.spell && !landed && (!event.against || decided.some((t) => t.outcome === 'fail' || t.outcome === 'hit')) ? <Hint>The app sets nothing here. Apply effect sets it by hand.</Hint> : null)
-          : effectsMode === 'auto' ? <AutomationHint ruleKey="effects">A player&apos;s result waits for you, whatever this rule says.</AutomationHint>
-            : total > 0 && effectsMode === 'suggest' ? <AutomationHint ruleKey="damageDefenses">Resistances and immunities are applied by the app. Nothing changes until you apply.</AutomationHint>
-              : <AutomationHint ruleKey="effects">Nothing changes until you apply.</AutomationHint>}
+          : event.open ? <Hint>What the app cannot decide, or a player does not see, waits for you.</Hint>
+            : effectsMode === 'auto' ? <AutomationHint ruleKey="playerResults">A player&apos;s result waits for you.</AutomationHint>
+              : total > 0 && effectsMode === 'suggest' ? <AutomationHint ruleKey="damageDefenses">Resistances and immunities are applied by the app. Nothing changes until you apply.</AutomationHint>
+                : <AutomationHint ruleKey="effects">Nothing changes until you apply.</AutomationHint>}
     </PromptCard>
   );
 }

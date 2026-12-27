@@ -86,7 +86,7 @@ const automation = (value: Record<string, string>) => prisma.campaign.update({ w
 
 /** The orc casts Fireball (3rd level unless `slotLevel`) on the dog: 28 fire damage. */
 const fireball = (extra: Record<string, unknown> = {}, slotLevel = 3, name = 'Fireball') => ask('gm', 'combat.request', {
-  kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds: ['dog'], ability: 'dex', dc: 30, damage: { expression: '1d1+27', parts: [{ expression: '1d1+27', type: 'fire' }] }, spell: { name, slotLevel }, ...extra,
+  kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds: ['dog'], ability: 'dex', dc: 30, onSuccess: 'half', damage: { expression: '1d1+27', parts: [{ expression: '1d1+27', type: 'fire' }] }, spell: { name, slotLevel }, ...extra,
 });
 /** The orc attacks `targetTokenId`: `total` without a d20, 20 damage. */
 const orcAttack = (targetTokenId: string, extra: Record<string, unknown> = {}, expression = '1d1+29') => ask('gm', 'combat.request', {
