@@ -9,6 +9,8 @@ import { inferOrigin, mappedEntry, otherConflicts, recountedUses, resolveMapping
 import { featureChanceOf } from '../effects/chance';
 import { featureHealOf } from '../effects/heal';
 import { saveAttackOf } from '../effects/saveAttack';
+import { dieChoices, namedCostAfter, namedLeft } from '../effects/dice';
+import { switchableStates } from '../effects/evaluate';
 import type { FeatureEntry } from '../../featureEntries';
 
 const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
@@ -234,5 +236,29 @@ describe('uses a mapping gives only from a later level', () => {
     const typed: FeatureEntry = { ...removed, uses: { max: 4, used: 3, recharge: 'short' } };
     expect(recountedUses(typed, rows, at(10))).toBe(typed);
     expect(recountedUses(added, rows, at(10), [added])).toBe(added);
+  });
+
+  it('offers and accepts nothing that spends them: a once-per-creature heal, a die, a state, a cost paid from them', () => {
+    const state = { kind: 'heal', amount: 5, to: 'self', action: 'bonus', oncePerTarget: 'long' };
+    const rage = { name: 'Stone Mantle', source: { kind: 'feature', name: 'Stone Mantle' }, modifiers: [state], state: { key: 'stone-mantle', action: 'bonus' } };
+    const mapping = { uses, die: { do: 'add', on: ['save'], die: 6, whose: 'own' }, effects: [rage] };
+    const own = [{ kind: 'class', owner: 'fighter', name: 'stone mantle', mapping }] as unknown as MappingRow[];
+    const entry = mappedEntry({ name: 'Stone Mantle', description: '' }, { kind: 'class', owner: 'Fighter', level: 1 }, own, at(1));
+    expect(entry.blocksMode?.uses).toBe('later');
+    const spends = (e: FeatureEntry, level: number) => {
+      const held = { ...at(level), featuresAndTraits: [e] };
+      return {
+        heal: !!featureHealOf(held, e),
+        die: !dieChoices(held, 'save')[0]?.problem,
+        state: switchableStates(held).some((o) => o.key === 'stone-mantle' && !o.notBegun),
+        cost: 'features' in namedCostAfter([e], ['Stone Mantle'], 1, held),
+        left: namedLeft([e], ['Stone Mantle'], held),
+      };
+    };
+    expect(spends(entry, 1)).toEqual({ heal: false, die: false, state: false, cost: false, left: 0 });
+    // A sheet from before the mark gets it at its next level.
+    const { blocksMode, ...rest } = entry;
+    expect(recountedUses({ ...rest, blocksMode: { effects: blocksMode!.effects } }, own, at(2)).blocksMode).toMatchObject({ uses: 'later' });
+    expect(spends(recountedUses(entry, own, at(10)), 10)).toEqual({ heal: true, die: true, state: true, cost: true, left: 1 });
   });
 });

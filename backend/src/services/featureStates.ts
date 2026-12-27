@@ -103,6 +103,7 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
   const holder = key ? await holderOf(member.campaignId, data.targets) : null;
   const state = holder && switchableStates(sheetAsRead(holder.gameSystem, holder.data)).find((s) => s.key === key);
   if (!holder || !state) return applyEffect(io, member, data, within);
+  if (state.notBegun) return { ok: false, error: `${state.name} has no uses yet` };
   if (state.foeWithin && !data.markTarget) return { ok: false, error: `Choose the creature for ${state.name} first` };
   const { campaignId } = member;
   const gm = member.role === 'GM';

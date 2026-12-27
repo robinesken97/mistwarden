@@ -532,6 +532,13 @@ export const listSpellsSchema = z.array(z.union([spellName, z.object({ level: wh
 /** A line for the sheet with its number worked out, `{n}` in its place. */
 export const featureNoteSchema = z.object({ text: z.string().trim().min(1).max(300), amount: formulaSchema.optional() }).strict();
 
+const blockMode = z.enum(['computed', 'manual']).optional();
+/** Only `uses` can be 'later' (rules/effects/srdFeatures.ts BlocksMode). */
+const blocksModeSchema = z.strictObject({
+  ...(Object.fromEntries(FEATURE_BLOCK_KEYS.map((key) => [key, blockMode])) as Record<Exclude<(typeof FEATURE_BLOCK_KEYS)[number], 'uses'>, typeof blockMode>),
+  uses: z.enum(['computed', 'manual', 'later']).optional(),
+});
+
 /** A feature entry's effects, origin and block modes (FeatureEntry in utils/featureEntries.ts). */
 export const featureEffectFields = {
   effects: z.array(asOneValue(effectSchema)).max(EFFECTS_PER_SOURCE_MAX).optional(),
@@ -541,7 +548,7 @@ export const featureEffectFields = {
   // What is left to the player's hand, `{n}` for `amount` (srdFeatures.ts FeatureNote).
   note: asOneValue(featureNoteSchema).optional(),
   replaces: shortText.trim().min(1).max(120).optional(),
-  blocksMode: z.partialRecord(z.enum(FEATURE_BLOCK_KEYS), z.enum(['computed', 'manual'])).optional(),
+  blocksMode: blocksModeSchema.optional(),
 };
 
 // ── The table's effect events (websocket/handlers/effects.ts) ──

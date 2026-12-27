@@ -9,7 +9,7 @@
  * what it adds to or takes from), never an edit of a roll already made.
  */
 
-import { collectSheetFeatures, readFeatureUses, type FeatureEntry } from '../../featureEntries';
+import { collectSheetFeatures, readFeatureUses, type FeatureEntry, usesNotBegun } from '../../featureEntries';
 import {
   costAmount,
   costPayerNames,
@@ -69,7 +69,7 @@ function charge(features: readonly FeatureEntry[], payer: { at: number; name: st
     if (uses.max - uses.used < amount) return { problem: amount === 1 ? `No uses of ${payer.name} left` : `${payer.name} has ${uses.max - uses.used} ${uses.max - uses.used === 1 ? 'use' : 'uses'} left, and this costs ${amount}` };
     return { ...entry, uses: { ...uses, used: uses.used + amount } };
   }
-  return null;
+  return usesNotBegun(entry) ? { problem: `${payer.name} has no uses yet` } : null;
 }
 
 /**
@@ -132,7 +132,7 @@ function leftOf(entry: FeatureEntry, sheet: unknown): number | undefined {
   const pool = readFeaturePool(entry.pool);
   if (pool) return poolRemaining(pool, sheet);
   const uses = readFeatureUses(entry.uses);
-  return uses ? uses.max - uses.used : undefined;
+  return uses ? uses.max - uses.used : usesNotBegun(entry) ? 0 : undefined;
 }
 
 /**

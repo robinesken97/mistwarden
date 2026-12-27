@@ -6,7 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
-- A feature whose own mapping gives its uses only from a later level gets them on levelling up to it, and offers no heal, save or roll before that.
+- A feature whose own mapping gives its uses only from a later level gets them on levelling up to it, and offers or accepts nothing that spends them before that.
 
 ## [2.0.0] - 2026-12-27
 
