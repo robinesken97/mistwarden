@@ -128,7 +128,7 @@ import { characterSheets, sidesKnownTo, sidesOf } from './sides';
 import { spellTraits, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { cantripSaveHalf } from '../utils/rules/effects/spellMods';
 import { rageCastingHint } from '../utils/rules/effects/turn';
-import { critDiceOf, critExpression, critRangeOf, isHeavy, srdWeaponByName } from '../utils/rules/effects/attacks';
+import { attackIgnores, spellIgnores, critDiceOf, critExpression, critRangeOf, isHeavy, srdWeaponByName } from '../utils/rules/effects/attacks';
 import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
@@ -1662,10 +1662,13 @@ async function resolveAttack(
   await rollExtraD20(io, asked, event, token);
   const base = await armorClassOf(campaignId, token);
   const cover = request.cover ? { label: coverLabel(request.cover), amount: COVER_BONUS[request.cover] } : undefined;
-  const ac = base === null ? null : base + (cover?.amount ?? 0);
+  const mods = actorSheet ? collectModifiers({ sheet: actorSheet.data, applied: (await heldOn(campaignId, asked.actor!)).map((h) => h.effect) }) : [];
+  // Half cover an effect on the target gives (`cover`), where the attack's own is less: a part of its Armor Class, so the attacker is not told of it.
+  const ignores = request.spell ? spellIgnores(mods) : attackIgnores(request.weaponAttack ?? {}, mods).map((i) => i.ignore);
+  const given = !cover && !ignores.includes('cover') && (await heldOn(campaignId, token)).some((h) => h.effect.modifiers.some((m) => m.kind === 'cover')) ? COVER_BONUS.half : 0;
+  const ac = base === null ? null : base + (cover?.amount ?? given);
   target.ac = ac;
   if (cover) target.cover = cover;
-  const mods = actorSheet ? collectModifiers({ sheet: actorSheet.data, applied: (await heldOn(campaignId, asked.actor!)).map((h) => h.effect) }) : [];
   // A feature's lower critical range is for weapon attacks only (SRD 5.1), but for one against a named creature: a spell attack crits on a 20.
   const critMin = critRangeOf(mods, { against: [token.id, token.characterId], spell: !!request.spell })?.min ?? 20;
   const surprised = hasKnack(mods, 'critSurprised') && (asked.member.role === 'GM' || asked.seen?.tokenIds.has(token.id) === true)

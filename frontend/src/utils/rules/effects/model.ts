@@ -181,6 +181,8 @@ export type Modifier =
   | ({ kind: 'aura'; feet: Formula; when?: StateTag[] } & ({ effect: (typeof AURA_EFFECTS)[number] } | { grants: AuraGrants; reach?: AuraReach }))
   /** The hit point maximum cannot be reduced: a negative `hpMax` bonus counts for nothing while it lasts (evaluate.ts hpMaxTerms). */
   | { kind: 'hpMaxKept' }
+  /** Half cover wherever the creature stands: against attacks and Dexterity saves the larger of it and what walls and creatures give, never both (services/combatEvents.ts, areaZones.ts coverFromArea). */
+  | { kind: 'cover'; level: 'half' }
   /**
    * A base of its own (Mage Armor: AC 13 + Dexterity without body armor); `ifHigher` only where it beats the usual one.
    * `asWalk`, on a speed other than walking: the walking speed, where it is more than `value` (a swim speed equal to the walking speed).
@@ -423,6 +425,7 @@ export const AURA_WEAPON_DIE_SIDES = [4, 6, 8, 10, 12] as const;
  * - `save`: a creature that starts its turn in the aura makes this save, or has the condition `gives` until the aura ends; one that
  *   succeeds is safe from the feature for `immuneRounds` (Draconic Presence). `dc`: a formula on the holder's sheet, or `spellDC` of its class `class`.
  *   `on`: `enter` asks it as a creature moves into the aura, once a turn, in place of as its turn starts; `both` asks at either;
+ * - `cover`: it has half cover, wherever the attack comes from;
  * - `heard`: the save advantage is for a creature that can hear its holder: none while it is deafened (Countercharm);
  * - `onlyIf`: the whole aura acts only on a creature that has this condition, whoever gave it. What acts on every creature is an aura of an effect of its own.
  */
@@ -435,6 +438,7 @@ export interface AuraGrants {
   weaponDie?: { dice: { count: number; sides: (typeof AURA_WEAPON_DIE_SIDES)[number] }; type: DamageType };
   zeroHpRegain?: Formula;
   hpMaxKept?: true;
+  cover?: 'half';
   attackedAdvantage?: true | { melee?: true; notOwn?: true };
   attackOthersDisadvantage?: true;
   saveDisadvantage?: 'all' | AbilityKey[] | { abilities?: AbilityKey[]; ofHolder?: true; damage?: DamageType[] };
@@ -447,7 +451,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'knack', 'teleport', 'turning'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'knack', 'teleport', 'turning'];
 
 /**
  * A spell modifier, by what it does:

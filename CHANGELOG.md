@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- An aura of a feature of your own books can give half cover: the larger of it and the cover of walls and creatures counts, against attacks and against Dexterity saves for the damage of areas.
 - An aura of a feature of your own books can ask its save of a creature that moves into it, once a turn, in place of or besides as its turn starts there.
 - An aura of a feature of your own books can give disadvantage on some saves alone: those against its holder's own spells and features, or against damage of the types it names.
 - An aura of a feature of your own books can be limited: advantage for melee attacks alone or for others than its holder, disadvantage for foes that attack anybody but its holder, and effects only on creatures with a condition, for as long as they have it.

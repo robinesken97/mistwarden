@@ -5420,11 +5420,7 @@ describe('Countercharm by a hidden bard, and by a creature in sight', () => {
   });
 });
 
-/**
- * The hidden creature's own feature harms who is near it: damage as a turn starts, a disadvantage on saves, less initiative, a
- * resistance against spells it shares with all. A player whose character stands in it sees the hit points go, and is sent
- * no name, no reason and no line of it, live, after a reload or in the sheet.
- */
+/** As the next one, for an aura that asks its save on entering. */
 describe('a hidden enemy whose aura asks a save of who enters it, and weakens saves against itself alone', () => {
   const DREAD = /Karmin|karmin|vsAuraHolder|vsDamage/;
   const told = {} as Record<Who, string>;
@@ -5476,6 +5472,11 @@ describe('a hidden enemy whose aura asks a save of who enters it, and weakens sa
   });
 });
 
+/**
+ * The hidden creature's own feature harms who is near it: damage as a turn starts, a disadvantage on saves, less initiative, a
+ * resistance against spells it shares with all. A player whose character stands in it sees the hit points go, and is sent
+ * no name, no reason and no line of it, live, after a reload or in the sheet.
+ */
 describe('a hidden enemy with a damaging aura', () => {
   const DREAD = /Zinnober|zinnober|fromAuraSide|notVsMarker/;
   const told = {} as Record<Who, string>;
@@ -5543,11 +5544,14 @@ describe('an aura that waits for a condition only the DM sees', () => {
 
   it('sends nobody but the DM its row, and everyone once the fear is shown', async () => {
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    // Nobody else on the map is frightened, whatever a test before this one left on a sheet.
+    for (const { id, data } of await prisma.character.findMany({ where: { campaignId } })) await prisma.character.update({ where: { id }, data: { data: toJson({ ...(data as object), conditions: [] }) } });
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
     expect(await ask('gm', 'effect.apply', { targets: [{ tokenId: 'orc' }], effect: aura('Leaden Fear') })).toMatchObject({ ok: true });
     const zoneOn = (who: Who) => (of(who, 'effects.state').at(-1) as { effects: Array<{ targetTokenId?: string | null; effect: { source: { kind: string } } }> } | undefined)?.effects.filter((e) => e.effect.source.kind === 'area') ?? [];
     for (const who of WHO) heard[who] = [];
     const secret = await ask('gm', 'effect.apply', { targets: [{ tokenId: 'orc' }], effect: fear, hidden: true }) as Reply & { applied?: string[] };
+    expect(secret).toMatchObject({ ok: true });
     await until(() => zoneOn('gm').length === 1, 'the row of the secret fear');
     for (const who of WHO) sockets[who].emit('effects.request_state');
     await barrier();
@@ -10643,7 +10647,7 @@ describe('what the bonus of a roll is made of', () => {
       expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
       const get = async (path: string) => (await agent.get(`/api/campaigns/${campaignId}/${path}?limit=100`).expect(200)).body as { rolls: Roll[] };
       const { rolls } = await get('dice-rolls');
-      const own = await prisma.diceRoll.findMany({ where: { campaignId, kind: 'save', rolledAt: { gte: from } }, select: { id: true } });
+      const own = await prisma.diceRoll.findMany({ where: { campaignId, rolledAt: { gte: from } }, select: { id: true } });
       history[who] = { rolls: rolls.filter((r) => own.some((o) => o.id === r.id) && r.purpose !== null), text: JSON.stringify([rolls, await get('log')]) };
     }
 

@@ -675,6 +675,30 @@ describe('cover on a Dexterity save', () => {
     expect(roll?.expression).toBe('1d20+5');
   });
 
+  it('counts half cover an effect gives where the walls give less, never on top, and not one the DM alone knows of', async () => {
+    await dexGoblin();
+    const give = async (hidden: boolean) => prisma.activeEffect.create({ data: { campaignId, targetTokenId: goblin, hidden, effect: toJson({ name: 'Test Bulwark', source: { kind: 'feature', name: 'Test Bulwark' }, modifiers: [{ kind: 'cover', level: 'half' }] }) } });
+    const saved = async () => {
+      await place(gm, zone());
+      const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
+      await move(goblin, 11, 10);
+      await told;
+      const roll = await lastSave();
+      await prisma.mapArea.deleteMany({ where: { mapId, label: 'Flame Ring' } });
+      await move(goblin, 18, 18);
+      return [roll?.expression, roll?.purpose];
+    };
+    const row = await give(false);
+    expect(await saved()).toEqual(['1d20+2', 'Dexterity Save (Flame Ring) (Half cover +2 Dex save)']);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { optionalRules: { cover: true } } });
+    expect((await saved())[0]).toBe('1d20+5');
+    await prisma.campaign.update({ where: { id: campaignId }, data: { optionalRules: {} } });
+    await prisma.activeEffect.delete({ where: { id: row.id } });
+    const secret = await give(true);
+    expect((await saved())[0]).toBe('1d20+0');
+    await prisma.activeEffect.delete({ where: { id: secret.id } });
+  });
+
   it('gives none in total cover to a creature that a spell reaches round the corner, and no save to one it does not reach', async () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { optionalRules: { cover: true } } });
     await dexGoblin();

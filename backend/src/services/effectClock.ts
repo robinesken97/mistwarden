@@ -561,6 +561,16 @@ export async function auraHolderTag(campaignId: string, row: Pick<ActiveEffect, 
   return holder && target && (await sentToItsPlayers(campaignId, target, holder.id)) ? { vsAuraHolder: true } : {};
 }
 
+/** Whether an effect on the row's creature gives it half cover (`cover`), for a roll its players read: not one the DM alone knows of, nor an aura whose holder they are not sent. */
+export async function coverGiven(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, token: Token): Promise<boolean> {
+  for (const effect of await effectsOn(campaignId, row, false)) {
+    if (!effect.modifiers.some((m) => m.kind === 'cover')) continue;
+    const holder = auraHolderOf(effect);
+    if (!holder || holder === token.id || (await sentToItsPlayers(campaignId, token, holder))) return true;
+  }
+  return false;
+}
+
 /**
  * The row's target as it rolls a save: a 5E character from its sheet, a token
  * from its stat block, each with the table's effects on it counted. Null where

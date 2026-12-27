@@ -154,6 +154,10 @@ describe('the stored shape (validators/effects.ts)', () => {
     }
     expect(ok({ kind: 'aura', feet: 10, grants: { save: { ...save, on: 'leave' } } })).toBe(false);
   });
+  it('takes half cover, and no other', () => {
+    expect(['half', 'threeQuarters'].map((cover) => ok({ kind: 'aura', feet: 10, grants: { cover } }))).toEqual([true, false]);
+    expect(auraGrantEffect({ cover: 'half' }, null)).toMatchObject({ modifiers: [{ kind: 'cover', level: 'half' }] });
+  });
   it('refuses a limit that limits nothing, and a condition alone', () => {
     expect(ok({ kind: 'aura', feet: 10, grants: { attackedAdvantage: {} } })).toBe(false);
     expect(ok({ kind: 'aura', feet: 10, grants: { onlyIf: 'frightened' } })).toBe(false);

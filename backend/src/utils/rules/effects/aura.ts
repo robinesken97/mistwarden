@@ -83,6 +83,7 @@ export function auraGrantEffect(grants: AuraGrants, holder: unknown): AuraGrantE
   else for (const c of adv ?? []) if (AURA_SAVE_CONDITIONS[c]) modifiers.push({ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: [AURA_SAVE_CONDITIONS[c], ...(grants.heard ? ['hears' as const] : [])] });
   if (grants.weaponDie) modifiers.push({ kind: 'rider', rider: { dice: { count: grants.weaponDie.dice.count, sides: grants.weaponDie.dice.sides }, type: grants.weaponDie.type } });
   if (grants.hpMaxKept) modifiers.push({ kind: 'hpMaxKept' });
+  if (grants.cover) modifiers.push({ kind: 'cover', level: grants.cover });
   const attacked = grants.attackedAdvantage;
   if (attacked) modifiers.push({ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv', when: ['fromAuraSide', ...(attacked !== true && attacked.notOwn ? ['notByAuraHolder' as const] : []), ...(attacked !== true && attacked.melee ? ['byMelee' as const] : [])] });
   if (grants.attackOthersDisadvantage) modifiers.push({ kind: 'roll', on: { kind: 'attack' }, mode: 'dis', when: ['notVsMarker'] });

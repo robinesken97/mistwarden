@@ -199,7 +199,7 @@ const auraGrants = z.object({
     type: damageType,
   }).strict().optional(),
   zeroHpRegain: formulaSchema.optional(),
-  hpMaxKept: z.literal(true).optional(),
+  hpMaxKept: z.literal(true).optional(), cover: z.literal('half').optional(),
   attackedAdvantage: z.union([z.literal(true), z.object({ melee: z.literal(true).optional(), notOwn: z.literal(true).optional() }).strict().refine((a) => !!a.melee || !!a.notOwn, { message: 'Name a limit, or write true' })]).optional(),
   attackOthersDisadvantage: z.literal(true).optional(),
   saveDisadvantage: z.union([z.literal('all'), z.array(abilityKey).min(1).max(ABILITY_KEYS.length), z.object({
@@ -243,6 +243,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
     .refine((m) => (m.effect === undefined) !== (m.grants === undefined), { message: 'An aura gives an area effect or grants, not both' })
     .refine((m) => m.reach === undefined || m.grants !== undefined, { message: 'Only a generic aura (grants) names its reach' }),
   z.object({ kind: z.literal('hpMaxKept') }).strict(),
+  z.object({ kind: z.literal('cover'), level: z.literal('half') }).strict(),
   // No reactions while it lasts (Confusion, Slow): services/reactions.ts reactionsBarred.
   z.object({ kind: z.literal('noReactions') }).strict(),
   z.object({ kind: z.literal('set'), target: statTarget, value: formulaSchema, plusAbility: abilityKey.optional(), ifHigher: z.literal(true).optional(), asWalk: z.literal(true).optional(), when: when.optional() })

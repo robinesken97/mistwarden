@@ -844,6 +844,31 @@ describe('Quivering Palm (Way of the Open Hand)', () => {
   });
 });
 
+describe('an aura that gives half cover', () => {
+  const apply = (target: object, modifiers: unknown[], extra: Extra = {}) => call(gm, 'effect.apply', { targets: [target], effect: { name: 'Test Bulwark', source: { kind: 'feature', name: 'Test Bulwark' }, modifiers }, ...extra });
+  const struck = async (more: Extra = {}) => {
+    const { eventId, ...answer } = await call(player, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'hero', targetTokenId: 'firm', roll: { expression: '1d1+4' }, weapon: { name: 'Longbow' }, weaponAttack: { range: 150, properties: ['ammunition'] }, ...more });
+    expect(answer).toMatchObject({ ok: true });
+    return (await eventually(() => events.filter((e) => e.id === eventId).at(-1), (e) => !!e?.roll))!.targets[0];
+  };
+
+  it('counts the larger of it and the cover of the attack, never both, and nothing where the attack ignores cover', async () => {
+    await store(sheet('Fighter', 5));
+    await place(hero(), foe('orc', 5, { visible: false }), foe('firm', 6));
+    expect((await struck()).ac).toBe(10);
+    expect(await apply({ tokenId: 'orc' }, [{ kind: 'aura', feet: 10, grants: { cover: 'half' } }])).toMatchObject({ ok: true });
+    await eventually(() => rowsOn({ targetTokenId: 'firm' }), (r) => r.length === 1);
+    seenByPlayer.length = 0;
+    const plain = await struck();
+    expect([plain.ac, plain.cover]).toEqual([12, undefined]);
+    // The attacker reads neither the number nor why.
+    expect(seenByPlayer.join()).not.toMatch(/orc|Test Bulwark|cover/i);
+    expect([(await struck({ cover: 'half' })).ac, (await struck({ cover: 'threeQuarters' })).ac]).toEqual([12, 15]);
+    expect(await apply({ characterId: heroId }, [{ kind: 'attackIgnore', on: 'any', ignore: 'cover' }])).toMatchObject({ ok: true });
+    expect((await struck()).ac).toBe(10);
+  });
+});
+
 describe('Draconic Presence (Draconic Bloodline)', () => {
   const sorcerer = (points = 18) => sheet('Sorcerer', 18, { classes: [{ name: 'Sorcerer', level: 18, subclass: 'Draconic Bloodline' }], concentration: null, featuresAndTraits: [{ name: 'Draconic Presence', description: '' }, { name: 'Sorcery Points', description: '', pool: { max: 18, used: 18 - points, recharge: 'long' } }] });
   type Held = { concentration?: { spell: string } | null; featuresAndTraits: Array<{ pool?: { used: number } }> };
