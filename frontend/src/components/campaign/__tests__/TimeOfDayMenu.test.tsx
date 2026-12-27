@@ -28,6 +28,24 @@ describe('TimeOfDayMenu', () => {
     expect(screen.getByRole('combobox', { name: 'Time of day: Day' })).toHaveTextContent('Day');
   });
 
+  it('keeps the focus after a pick, and sends no second one while the first is under way', () => {
+    render(<TimeOfDayMenu campaign={campaign()} />);
+    screen.getByRole('combobox').focus();
+    open();
+    pick('Night');
+    expect(screen.getByRole('combobox')).toHaveFocus();
+    expect(screen.getByRole('combobox')).toHaveAttribute('aria-disabled', 'true');
+    open();
+    pick('Night');
+    expect(emitVibeUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips periods stored as plain strings', () => {
+    render(<TimeOfDayMenu campaign={campaign({ periods: ['dawn', 'day'] as never })} />);
+    open();
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Edit times of day']);
+  });
+
   it('opens the editor from the last row, sending nothing', () => {
     render(<TimeOfDayMenu campaign={campaign()} />);
     open();

@@ -5,7 +5,7 @@
  */
 
 import { createElement, useState } from 'react';
-import { Sun } from 'lucide-react';
+import { Pencil, Sun } from 'lucide-react';
 import ConfigureVibeModal from '@/components/campaign/ConfigureVibeModal';
 import { Select } from '@/components/ui/Select';
 import Tooltip from '@/components/ui/Tooltip';
@@ -23,7 +23,7 @@ export default function TimeOfDayMenu({ campaign, className }: { campaign: Campa
   const { change, isSwitching } = useVibeSwitch(current);
   const [editing, setEditing] = useState(false);
   // The server refuses a switch while the tracker is off: the editor alone then (it turns it on).
-  const periods = campaign.vibeSettings?.enabled === false ? [] : campaign.vibeSettings?.periods ?? [];
+  const periods = campaign.vibeSettings?.enabled === false ? [] : (campaign.vibeSettings?.periods ?? []).filter((p) => p.name); // the old form's plain strings are no periods
   const name = current ? capital(current) : 'Time of day';
 
   return (
@@ -31,13 +31,14 @@ export default function TimeOfDayMenu({ campaign, className }: { campaign: Campa
       <Tooltip content={current ? `Time of day: ${current}.` : 'Set the time of day.'} side="bottom" className={className}>
         <Select
           aria-label={current ? `Time of day: ${name}` : name}
-          className="min-h-11 w-max gap-1.5! pr-2! pl-2! text-sm font-semibold text-ink-secondary [&>svg:last-child]:ml-0"
+          className="min-h-11 w-max gap-1.5! pr-2! pl-2! text-sm font-semibold text-ink-secondary [&>svg:last-child]:ml-0 @max-[17.5rem]:w-11 @max-[17.5rem]:px-0! @max-[17.5rem]:[&>svg:last-child]:hidden"
           value={current ?? ''}
-          disabled={isSwitching}
+          // Not `disabled`, which would drop the focus: the hook ignores a pick while one is under way.
+          aria-disabled={isSwitching || undefined}
           onPick={(value) => { if (value === EDIT) setEditing(true); else change(value); }}
-          optionIcon={(value, closed) => (closed || value === EDIT ? null : createElement(periodIcon(value), { className: 'size-4 shrink-0', 'aria-hidden': true }))}
+          optionIcon={(value, closed) => (closed ? null : createElement(value === EDIT ? Pencil : periodIcon(value), { className: 'size-4 shrink-0', 'aria-hidden': true }))}
           display={(
-            <span className="flex items-center gap-1.5">
+            <span className="flex items-center gap-1.5 @max-[17.5rem]:justify-center @max-[17.5rem]:gap-0">
               {createElement(current ? periodIcon(current) : Sun, { className: 'size-4 shrink-0', strokeWidth: 1.75, 'aria-hidden': true })}
               <span className="[text-box:trim-both_cap_alphabetic] @max-[17.5rem]:sr-only">{name}</span>
             </span>

@@ -11,7 +11,7 @@
 // on or open stand. The choice is kept on this device.
 // ============================================
 
-import { isValidElement, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
+import { isValidElement, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefObject, type CSSProperties } from 'react';
 import { ChevronUp, X, type LucideIcon } from 'lucide-react';
 import { TABLE_CARD } from '@/constants/layout';
 import { optionalStorage } from '@/utils/optionalStorage';
@@ -259,8 +259,6 @@ function useCurtain(nav: RefObject<HTMLElement | null>, folded: boolean) {
     card.removeAttribute('data-shut');
     const open = card.getBoundingClientRect();
     const from = items.map((el) => el.getBoundingClientRect());
-    // Folded, the cells of two columns line up in the order of their height (the nav's data-shut rule).
-    items.forEach((el, i) => { if (stays.includes(el)) el.style.setProperty('--fold-order', String(Math.round(from[i].top))); });
     card.setAttribute('data-shut', '');
     const shut = card.getBoundingClientRect();
     const to = items.map((el) => el.getBoundingClientRect());
@@ -356,15 +354,17 @@ export function MapRail({ folded, onFold, onNameHeld, view, tools, gm, twoColumn
   const gap = !slim && 'gap-1';
   const line = (key: string, out: boolean) => <div key={key} data-rail-item="line" data-out={out || undefined} className={cn('mx-1.5 h-px shrink-0', slim ? '-my-[0.5px] bg-hairline' : 'bg-ink/20')} aria-hidden="true" />;
   // A cell that goes is out of reach at once, and gone once the curtain is down.
-  const cell = (c: ReactNode) => {
+  // `row` is its place in its column: folded, two columns line up by it (the nav's data-shut rule).
+  const cell = (c: ReactNode, row: number) => {
     const out = !staysOut(c);
     if (folded && out && !moving) return null;
-    return <div key={isValidElement(c) ? c.key : undefined} data-rail-item="cell" data-out={out || undefined} inert={folded && out}>{c}</div>;
+    return <div key={isValidElement(c) ? c.key : undefined} data-rail-item="cell" data-out={out || undefined} inert={folded && out} style={{ '--fold-order': row } as CSSProperties}>{c}</div>;
   };
   const column = (groups: ReactNode[][], key: string) => (
     <div key={key} data-rail-col="" className={cn('flex flex-col empty:hidden', gap)}>
-      {groups.filter((p) => p.length > 0).flatMap((p, i): ReactNode[] => {
-        const cells = p.map(cell);
+      {groups.filter((p) => p.length > 0).flatMap((p, i, shown): ReactNode[] => {
+        const above = shown.slice(0, i).flat().length;
+        const cells = p.map((c, j) => cell(c, above + j));
         return i > 0 && (!folded || moving) ? [line(`${key}-${i}`, true), ...cells] : cells;
       })}
     </div>

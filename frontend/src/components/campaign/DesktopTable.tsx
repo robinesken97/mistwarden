@@ -119,7 +119,7 @@ const BAR_LINE = <span className="h-5 w-px shrink-0 bg-ink/20" aria-hidden="true
 /** BAR_LINE drawn before a group that may stand empty, and gone with it. */
 const SLOT_LINE = "[&:not(:empty)]:before:h-5 [&:not(:empty)]:before:w-px [&:not(:empty)]:before:shrink-0 [&:not(:empty)]:before:bg-ink/20 [&:not(:empty)]:before:content-['']";
 /** The one between the campaign's name and what stands beside it: none on a phone's narrow card. */
-const STATE_LINE = `ml-1 [&>span:first-child>.ml-1]:ml-0 [&:not(:empty)]:before:mr-1 @max-[17.5rem]:before:!hidden ${SLOT_LINE}`;
+const STATE_LINE = `ml-auto pl-1 [&>span:first-child>.ml-1]:ml-0 [&:not(:empty)]:before:mr-1 @max-[17.5rem]:before:!hidden ${SLOT_LINE}`;
 const asPlayerSlot = (el: HTMLElement | null) => { useTableChrome.setState({ asPlayerSlot: el }); };
 const mapmakerSlot = (el: HTMLElement | null) => { useTableChrome.setState({ mapmakerSlot: el }); };
 
@@ -1003,14 +1003,14 @@ export default function DesktopTable({
         {layout === 'wide' && BAR_LINE}
         {title('ml-1', 'py-1.5 font-body text-base text-ink [text-box:trim-both_cap_alphabetic]')}
         {connection}
-        {/* Right after the name, behind a line where anything stands here. */}
-        <span data-table-state className={cn('flex shrink-0 items-center gap-2', STATE_LINE)}>
+        {/* At the card's right end, behind a line where anything stands here. */}
+        <span data-table-state className={cn('flex shrink-0 items-center gap-2', STATE_LINE, layout === 'wide' && !isGM && 'pr-0.5')}>
           {/* A phone's card has room for the dot only. None while the connection is lost: a green dot would contradict it. */}
           {!connection && <StatusChip status={campaign.status} plain dot={layout === 'phone'} />}
           <SceneLine conditions={viewedMap?.sceneConditions} narrowHidden={isGM} />
           {/* The DM's card is the narrowest: below 15.5rem the button would wrap the name, and the DM has the time in Session. */}
           {isGM ? (
-            <TimeOfDayMenu campaign={campaign} className="-mr-2 -ml-1 @max-[15.5rem]:hidden [span:first-child]:-ml-2" />
+            <TimeOfDayMenu campaign={campaign} className="-mr-[11px] @max-[17.5rem]:-mr-3.5 @max-[17.5rem]:-ml-2.5 @max-[15.5rem]:hidden [span:first-child]:-ml-1" />
           ) : campaign.currentVibe && (
             <Tooltip content={`Time of day: ${campaign.currentVibe}.`} side="bottom" tap>
               <span className="ml-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-secondary">
