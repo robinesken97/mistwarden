@@ -968,7 +968,7 @@ describe('a follow-up that costs a use of another feature (Stunning Strike)', ()
     expect([await used(), await saveRolls()]).toEqual([4, []]);
   });
 
-  it('brings no event back that was deleted while its price was paid, and then costs nothing', async () => {
+  it('brings no event back that was deleted while its price was charged, and then costs nothing', async () => {
     const id = await fist();
     const offer = await card(id);
     const { takeNamedCost } = featureSpend;
