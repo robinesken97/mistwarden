@@ -530,7 +530,8 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
         {tab === 'campaign' && (
           <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
             {isGmViewer && (
-              <div className="flex min-w-0 flex-col">
+              // Ends in a row, whose 12 px below its ink would add to the 28 over Delete campaign where this column is the longer one.
+              <div className="flex min-w-0 flex-col md:-mb-3">
                 {/* ════ GENERAL ════ */}
                 <RowGroup title="General" icon={Info}>
                   <SettingsField label="Name" htmlFor="cs-name" className="fields-mid">
