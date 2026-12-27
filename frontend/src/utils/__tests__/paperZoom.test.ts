@@ -18,7 +18,9 @@ describe('typeLift', () => {
     const box = document.createElement('div');
     expect(typeLift(box)).toBe(1);
     // Safari at 75 % page zoom: 9 px on the screen are 12 in the page.
-    vi.spyOn(window, 'getComputedStyle').mockReturnValue({ fontSize: '12px' } as CSSStyleDeclaration);
+    const lifted = document.createElement('i').style;
+    lifted.setProperty('font-size', '12px');
+    vi.spyOn(window, 'getComputedStyle').mockReturnValue(lifted);
     expect(typeLift(box)).toBe(1.333);
     expect(box).toBeEmptyDOMElement();
   });
