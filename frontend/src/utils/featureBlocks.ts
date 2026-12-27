@@ -40,7 +40,7 @@ import {
 import { castLevels, sheetAfterCast, spendSlot, type SlotPool } from '@/utils/sheetMechanics';
 import { MISS_HITS, dieChoices, dieChoiceText, rerollText } from '@/utils/rules/effects/dice';
 import { holds, sheetStates, sheetTags } from '@/utils/rules/effects/evaluate';
-import { isStateTag, settleStates, statesHold } from '@/utils/rules/effects/states';
+import { foeOfState, isStateTag, settleStates, statesHold } from '@/utils/rules/effects/states';
 import type { Effect } from '@/utils/rules/effects/model';
 import { attackFits, baseFeatureName, canSneakAttack, countsForWeapon, markedWeapons, UNARMED_STRIKE, type DerivedAttack } from '@/utils/rules/effects';
 import type { EffectView } from '@/types/effects';
@@ -225,6 +225,8 @@ export interface RiderOption extends Placed {
   damage: RiderDamage | { problem: string };
   /** Offered once a turn, and already added this turn. */
   usedThisTurn: boolean;
+  /** The creature the state it waits for names, for its need `marked` (effects/states.ts foeOfState). */
+  mark?: string;
 }
 
 /**
@@ -251,7 +253,8 @@ export function damageRiderOptions(sheet: Sheet, options: { usedThisTurn?: reado
       ? { problem: `${f.name} needs a spell slot, and none is left` }
       : riderDamage(f.name, f.rider, sheet, { slotLevel, targetType: options.targetType });
     const usedThisTurn = f.rider.oncePer === 'turn' && (options.usedThisTurn ?? []).includes(f.name);
-    return [{ index, name: f.name, rider: f.rider, ...(slotLevel !== undefined && { slotLevel }), slotLevels, damage, usedThisTurn }];
+    const mark = stored && foeOfState(srdRider(feature.name, stored).when, options.applied);
+    return [{ index, name: f.name, rider: f.rider, ...(mark && { mark }), ...(slotLevel !== undefined && { slotLevel }), slotLevels, damage, usedThisTurn }];
   });
 }
 
@@ -265,7 +268,7 @@ export function alwaysPicks<P extends { name: string; id: string }>(picks: P[], 
 }
 
 /** Whether what a rider asks of the hit (fifthEdition.ts RIDER_NEEDS) holds on this target, as far as the viewer is sent it; null where that does not say. */
-export function riderNeedHolds(need: RiderNeed, target: Pick<Token, 'id' | 'hp' | 'down'> | null | undefined, combat: CombatState, characterId: string): boolean | null {
+export function riderNeedHolds(need: RiderNeed, target: Pick<Token, 'id' | 'characterId' | 'hp' | 'down'> | null | undefined, combat: CombatState, characterId: string, mark?: string): boolean | null {
   switch (need) {
     case 'hurt': {
       if (target?.down) return true;
@@ -273,7 +276,8 @@ export function riderNeedHolds(need: RiderNeed, target: Pick<Token, 'id' | 'hp' 
       return typeof hp?.current === 'number' && typeof hp.max === 'number' ? hp.current < hp.max : null;
     }
     case 'surprised': return target && combat.active ? combat.combatants.some((c) => c.tokenId === target.id && !!c.surprised) : null;
-    default: return combat.active ? combat.round === 1 && combat.combatants.some((c) => c.tokenId === combat.currentTokenId && c.characterId === characterId) : null;
+    case 'marked': return target ? !!mark && (mark === target.id || mark === target.characterId) : null;
+    default: return combat.active ? (need === 'ownTurn' || combat.round === 1) && combat.combatants.some((c) => c.tokenId === combat.currentTokenId && c.characterId === characterId) : null;
   }
 }
 

@@ -17,6 +17,7 @@ import { rangeInFeet, spellRangeKind, type SpellAoE } from '@/utils/spells';
 import { attackReach, type AttackReach, type SourcedModifier } from '@/utils/rules/effects';
 import { distantRange } from '@/utils/rules/effects/castingOptions';
 import { sheetRollReasons } from '@/utils/rules/effects/evaluate';
+import { againstFoe } from '@/utils/rules/effects/states';
 import { conditionsOnRollsMode, exhaustionRuleOf, rollModeFor, type RollModeReason } from '@/utils/rules/fifthEdition';
 import { OPTIONAL_RULE_DEFAULTS } from '@/utils/rules/optionalRules';
 import { ABOUT_TARGET, areaFrameOf, attackSituation, autoCritReason, coverOnAttack, targetContext, targetReasons, tokenDistanceFt, withSituation, type AttackSurroundings, type ContextToken } from '@/utils/rules/targetContext';
@@ -177,7 +178,7 @@ export function judgeTarget(table: RollTable, targetId: string, { reach, automat
   const told = { vsMarked: false, vsGrappled: false, vsNotActed: false, aloneWithTarget: false, ...Object.fromEntries(ctx.tags.map((tag) => [tag, true])) };
   const sheet = own && rollModeFor({
     kind: 'attack', conditions: own.conditions, exhaustion: own.exhaustion, exhaustionRule: exhaustionRuleOf(own.rules), heavyLoad: own.heavyLoad && !own.spellAttack,
-    extra: sheetRollReasons(own.sheet, { kind: 'attack' }, own.mods, told),
+    extra: sheetRollReasons(own.sheet, { kind: 'attack' }, againstFoe(own.mods, [target.id, target.characterId]), told),
   });
   const reasons = unique(withSituation([...ctx.reasons, ...(sheet?.reasons ?? [])], placed.reasons));
   const ruled = targetModeFor({ reasons }, automation);

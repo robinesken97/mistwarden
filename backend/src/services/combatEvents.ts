@@ -158,7 +158,7 @@ import {
   charismaCount, empoweredReroll, hasFeature, knownMetamagic, metamagicSetProblem, overchannelProblem, sculptCount, sculptProblem, OVERCHANNEL, SCULPT_SPELLS,
 } from '../utils/rules/effects/castingOptions';
 import { REACTION_MOMENTS, readEffects, type AbilityKey, type Effect, type Formula, type ReactionMoment } from '../utils/rules/effects/model';
-import { namesFoe } from '../utils/rules/effects/states';
+import { againstFoe, namesFoe } from '../utils/rules/effects/states';
 import { FOLLOW_UPS_MAX } from '../utils/hitFollowUps';
 import { baseEntryName, entriesOf } from '../utils/creatureActions';
 import { SRD_SPELL_NAMES } from '../utils/rules/effects/srdSpellNames';
@@ -1662,8 +1662,8 @@ async function resolveAttack(
   target.ac = ac;
   if (cover) target.cover = cover;
   const mods = actorSheet ? collectModifiers({ sheet: actorSheet.data, applied: (await heldOn(campaignId, asked.actor!)).map((h) => h.effect) }) : [];
-  // A feature's lower critical range is for weapon attacks only (SRD 5.1): a spell attack crits on a 20.
-  const critMin = (request.spell ? undefined : critRangeOf(mods)?.min) ?? 20;
+  // A feature's lower critical range is for weapon attacks only (SRD 5.1), but for one against a named creature: a spell attack crits on a 20.
+  const critMin = critRangeOf(mods, { against: [token.id, token.characterId], spell: !!request.spell })?.min ?? 20;
   const surprised = hasKnack(mods, 'critSurprised') && (asked.member.role === 'GM' || asked.seen?.tokenIds.has(token.id) === true)
     && getCombatState(campaignId).combatants.some((c) => c.tokenId === token.id && c.surprised);
   const byState: CombatAutomatic[] = [...(request.autoCrit ? await autoCritOf(asked, token) : []), ...(surprised ? [{ result: 'critical' as const, reason: 'Surprised' }] : [])];
@@ -2781,12 +2781,12 @@ async function neededHold(campaignId: string, event: CombatEvent, on: ReactionMo
   const asksFeet = (o: ReactionOption) => o.hook.feet !== undefined && !ownHit(o);
   const saved = event.against?.kind === 'dc';
   const dealt = event.damage?.parts.flatMap((p) => (p.type && p.amount > 0 ? [p.type] : [])) ?? [];
-  const foe = options.some((o) => o.hook.marked) ? await foeNamedBy(campaignId, reactor) : undefined;
+  const foe = options.some((o) => o.hook.marked && !o.foe) ? await foeNamedBy(campaignId, reactor) : undefined;
   const actorId = event.actor?.characterId ?? event.actor?.tokenId;
-  const kindFits = options.filter(({ hook }) => (!hook.attack || hook.attack === event.attackKind) && (!hook.weapon || !event.spell)
+  const kindFits = options.filter(({ hook, foe: named }) => (!hook.attack || hook.attack === event.attackKind) && (!hook.weapon || !event.spell)
     && (!saved || (on !== 'allyHit' && on !== 'allyDamaged') || hook.saves === true)
     && (!('types' in hook) || !hook.types || hook.types.some((t) => dealt.includes(t)))
-    && (!hook.marked || (!!actorId && (foe === actorId || foe === event.actor?.tokenId))));
+    && (!hook.marked || (!!actorId && [actorId, event.actor?.tokenId].includes(named ?? foe))));
   if (!kindFits.some((o) => asksFeet(o) || needsSight(o))) return kindFits;
   const map = await mapTokens(campaignId, mapId);
   if (!by || !near || !map) return kindFits.filter((o) => !asksFeet(o) && !needsSight(o));
@@ -2870,7 +2870,7 @@ async function rollAgainst(campaignId: string, request: CombatAttackRequest, use
   const placed = attackSituation(attacker, token, map, { reach: 5 }, optionalRulesOf(table.map.campaign.rules), { areas, effects, weapon: null, rules: tableRulesOf(table.map.campaign.rules) });
   // A feature of the attacker's that asks for something of the target ("an ally beside it"): only what holds here and not everywhere.
   const sheet = (await sheetOf(campaignId, actor))?.data;
-  const mods = sheet ? collectModifiers({ sheet, applied: effects.filter((e) => e.targetTokenId === actor.id && !e.hidden).map((e) => e.effect), mind: formOf(sheet)?.mind }) : [];
+  const mods = sheet ? againstFoe(collectModifiers({ sheet, applied: effects.filter((e) => e.targetTokenId === actor.id && !e.hidden).map((e) => e.effect), mind: formOf(sheet)?.mind }), [token.id, token.characterId]) : [];
   const counts = (tags: Record<string, boolean>) => (sheet ? sheetRollReasons(sheet, { kind: 'attack' }, mods, tags).filter((r) => !r.conditional) : []);
   const everywhere = new Set(counts({}).map((r) => r.label));
   const { mode, reasons } = rollModeFor({ kind: 'attack', extra: [
@@ -3679,7 +3679,7 @@ async function rerollHit(io: Server, campaignId: string, event: CombatEvent, tar
   const first = event.roll.rollId ? await prisma.diceRoll.findUnique({ where: { id: event.roll.rollId }, select: { breakdown: true } }) : null;
   Object.assign(event.roll, withRerolledD20(event.roll, extra.face, first?.breakdown as Parameters<typeof withRerolledD20>[2]));
   const attacker = (await eventTokens(campaignId, event)).find((t) => t.id === event.actor?.tokenId);
-  const critMin = attacker && !event.spell ? critRangeOf(await attackerModifiers(campaignId, attacker))?.min : undefined;
+  const critMin = attacker ? critRangeOf(await attackerModifiers(campaignId, attacker), { against: [token.id, token.characterId], spell: !!event.spell })?.min : undefined;
   // shortcut: a natural critical hit on a creature whose state makes every hit one is an ordinary hit after this; keep the state on the event once a table meets it.
   const byState = target.critical === true && target.automatic?.some((a) => a.result === 'critical') === true;
   const { outcome, critical } = attackResult(event.roll, typeof target.ac === 'number' ? target.ac : null, critMin, byState);

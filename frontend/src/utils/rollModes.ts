@@ -12,6 +12,7 @@ import { withAdvantage, withDisadvantage } from './characterRolls';
 import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, type AbilityKey } from './rules/fifthEdition';
 import { HEAVY_FOR_SMALL, heavyReason } from './rules/attackAutomation';
 import { sheetRollReasons, type SourcedModifier } from './rules/effects/evaluate';
+import { againstFoe } from './rules/effects/states';
 import type { RollSelector } from './rules/effects/model';
 import { targetReasons, type AttackTarget, type TargetContext } from './rules/targetContext';
 import {
@@ -129,7 +130,8 @@ export function applyRollMode(
   const key = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.findIndex((name) => name === conditions.ability)] as AbilityKey | undefined;
   const selector: RollSelector = { kind: conditions.kind, ...(key && { ability: key }), ...(conditions.skill && { skill: conditions.skill }) };
   const told = Object.fromEntries((conditions.situation?.context ?? []).map((tag) => [tag, true]));
-  const fromEffects = conditions.effects?.length ? sheetRollReasons(conditions.sheet, selector, conditions.effects, told) : [];
+  const effects = conditions.target?.ids && conditions.effects ? againstFoe(conditions.effects, conditions.target.ids) : conditions.effects;
+  const fromEffects = effects?.length ? sheetRollReasons(conditions.sheet, selector, effects, told) : [];
   const fromTarget = conditions.target && conditions.kind === 'attack' ? targetReasons(conditions.target) : [];
   // SRD 5.1, Heavy: counted whatever the target, named in the menu alone (ruleNote).
   const attackName = conditions.kind === 'attack' && !conditions.spellAttack ? attackNameIn(purpose) : undefined;

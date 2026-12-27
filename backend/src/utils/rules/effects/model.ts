@@ -251,8 +251,8 @@ export type Modifier =
   | ({ kind: 'heal' } & FeatureHeal)
   /** What the feature asks others to save against (saveAttack.ts; the server resolves it as a spell's save, services/featureSave.ts). */
   | ({ kind: 'saveAttack' } & FeatureSaveAttack)
-  /** A weapon attack's d20 scores a critical hit from `min` up (Improved Critical: 19; Superior Critical: 18). The lowest counts (attacks.ts). */
-  | { kind: 'critRange'; min: number; when?: StateTag[] }
+  /** A weapon attack's d20 scores a critical hit from `min` up (Improved Critical: 19; Superior Critical: 18). The lowest counts (attacks.ts). With `vsMarked` only against the creature its state names, and then a spell attack's d20 too. */
+  | { kind: 'critRange'; min: number; when?: Array<StateTag | 'vsMarked'> }
   /**
    * Extra weapon damage dice on a critical hit with a weapon attack `on` fits (Brutal Critical: 1 at 9th level, 2 at 13th, 3 at 17th;
    * Savage Attacks: 1). Every source adds its own; the dice are the weapon's first die (attacks.ts critDiceOf, critExpression).
@@ -818,9 +818,10 @@ export type StateEnd = (typeof STATE_ENDS)[number];
  * a concentration spell is; `action`: what of the turn switching it on takes; the server takes all three, and a use of the feature where it counts them (services/featureStates.ts).
  * `noSpells`: its holder can neither cast nor concentrate meanwhile (Rage). `note`: said as its holder's turn starts, for what the table has to watch (what ends it).
  * `foeWithin`: switching it on names one creature within that many feet; its holder's attacks against that one have advantage, and
- * it is over as that one falls to 0 hit points or unconscious.
+ * it is over as that one falls to 0 hit points or unconscious. What the feature gives against that one alone asks for `vsMarked`
+ * beside the state. `noAdvantage`: naming it gives no advantage by itself.
  */
-export interface FeatureState { key: string; duration: { rounds: number } | { until: 'short' | 'long' }; ends?: StateEnd[]; turnEnd?: true; condition?: EffectCondition; cost?: FeatureCost; action?: 'action' | 'bonus'; concentration?: true; noSpells?: true; note?: string; foeWithin?: number }
+export interface FeatureState { key: string; duration: { rounds: number } | { until: 'short' | 'long' }; ends?: StateEnd[]; turnEnd?: true; condition?: EffectCondition; cost?: FeatureCost; action?: 'action' | 'bonus'; concentration?: true; noSpells?: true; note?: string; foeWithin?: number; noAdvantage?: true }
 /** A state's key: lower case letters, digits and dashes, a letter first. */
 export const STATE_KEY = /^[a-z][a-z0-9-]{0,39}$/;
 
@@ -864,8 +865,8 @@ export interface Effect {
   switched?: { name?: string; amount?: number; temp?: { got: number; had: number } };
   /** Definitions: the state this feature can switch on (states.ts stateEffect). */
   state?: FeatureState;
-  /** Instances: the creature is in this state while the effect is on it. */
-  inState?: Pick<FeatureState, 'key' | 'ends'>;
+  /** Instances: the creature is in this state while the effect is on it. `foe`: it names a creature (`markTargetId`) and gives no advantage against it. */
+  inState?: Pick<FeatureState, 'key' | 'ends'> & { foe?: true };
   /**
    * Instances: the check that frees the creature from it (SRD 5.1: "escape DC 14"). Without an `ability`, a grapple's: Strength
    * (Athletics) or Dexterity (Acrobatics) against the DC. A player is sent it for their own creature, else as a DC is.

@@ -37,6 +37,8 @@ export interface ReactionOption {
   payer?: string;
   /** The feature's own name, for the log, where `name` says more: with `pick`, and of a feature with more than one reaction to choose from. */
   feature?: string;
+  /** Of one that is `marked`: the creature the state it waits for names (evaluate.ts SourcedModifier `markTargetId`). */
+  foe?: string;
   /** A spell's: its own level. */
   level?: number;
   /** The slot levels a spell can be cast with now, or one can be spent of (`perSlotLevel`), lowest first. */
@@ -106,7 +108,7 @@ export function reactionOptions(sheet: unknown, on: ReactionMoment, rows: readon
     add(option);
   };
   // A spell's effect kept on the sheet (put on by hand) is no feature: its reaction is the spell's, below.
-  for (const { source, modifier, nth } of mods) {
+  for (const { source, modifier, nth, markTargetId } of mods) {
     if (modifier.kind !== 'reaction' || !answers(modifier.reaction, on) || source.kind === 'spell') continue;
     const hook = modifier.reaction;
     if ((hook.shield && !fifthEditionWornArmor(sheet).shield) || (hook.wields && wieldedWith(sheet, hook.wields).length === 0)) continue;
@@ -115,7 +117,7 @@ export function reactionOptions(sheet: unknown, on: ReactionMoment, rows: readon
     if (payer && (namedLeft(collectSheetFeatures(sheet), [payer], sheet) ?? 0) < 1) continue;
     const slotLevels = hook.do === 'reduce' && hook.perSlotLevel ? slotLevelsLeft(sheet, 1) : undefined;
     if (slotLevels?.length === 0) continue;
-    const option = { key: `feature:${source.name.toLowerCase()}${nth ? `:${nth}` : ''}`, name: source.name, source: 'feature' as const, hook, ...(payer && { payer }), ...(slotLevels && { slotLevels }) };
+    const option = { key: `feature:${source.name.toLowerCase()}${nth ? `:${nth}` : ''}`, name: source.name, source: 'feature' as const, hook, ...(payer && { payer }), ...(hook.marked && markTargetId && { foe: markTargetId }), ...(slotLevels && { slotLevels }) };
     if (hook.do !== 'd20') addFeature(option);
     else for (const pick of D20_PICKS) add({ ...option, key: `${option.key}:${pick}`, name: `${source.name}: the ${pick} d20`, pick, feature: source.name });
   }

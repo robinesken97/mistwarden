@@ -3063,8 +3063,8 @@ export interface DamageRider {
   needs?: RiderNeed[];
 }
 
-/** What a rider may ask of a hit: `hurt`, the target is below its hit point maximum; `surprised`, the target is; `firstTurn`, it is its holder's turn in the first round. */
-export const RIDER_NEEDS = ['hurt', 'surprised', 'firstTurn'] as const;
+/** What a rider may ask of a hit: `hurt`, the target is below its hit point maximum; `surprised`, the target is; `firstTurn`, it is its holder's turn in the first round; `ownTurn`, in any; `marked`, the target is the creature that the state in the rider's `when` names. */
+export const RIDER_NEEDS = ['hurt', 'surprised', 'firstTurn', 'ownTurn', 'marked'] as const;
 export type RiderNeed = (typeof RIDER_NEEDS)[number];
 
 /** `state:<key>`: a state a rider or a modifier waits for (effects/states.ts). */

@@ -341,6 +341,8 @@ export const withSituation = (reasons: readonly RollModeReason[], situation: rea
 
 /** The target as an attack roll reads it: its conditions as the client is sent them, and how far it is. */
 export interface AttackTarget {
+  /** Its token's id and its character's: what is given against one named creature counts for that one alone (effects/states.ts againstFoe). */
+  ids?: ReadonlyArray<string | null | undefined>;
   conditions: readonly string[];
   /** Null where unknown: a prone target's reason is then only conditional. */
   distanceFt: number | null;

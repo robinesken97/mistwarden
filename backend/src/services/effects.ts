@@ -990,7 +990,7 @@ export async function takeBackCastEffect(io: Server, campaignId: string, charact
 /** Whether an effect carries a rider that holds only against its mark (Hunter's Mark), which can be moved. */
 const movesMark = (effect: Pick<Effect, 'modifiers'>): boolean => effect.modifiers.some((m) => m.kind === 'rider' && m.rider.onlyMarked === true);
 /** Whether an effect names a creature it holds against: such a rider, or a state's (states.ts namesFoe). */
-const marks = (effect: Pick<Effect, 'modifiers'>): boolean => movesMark(effect) || namesFoe(effect);
+const marks = (effect: Pick<Effect, 'modifiers' | 'inState'>): boolean => movesMark(effect) || namesFoe(effect);
 const targetId = (t: Target): string => ('characterId' in t ? t.characterId : t.tokenId);
 
 /**

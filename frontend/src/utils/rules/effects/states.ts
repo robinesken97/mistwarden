@@ -71,18 +71,18 @@ export function stateEffect(definition: Effect): Effect | undefined {
     name, source: { ...source },
     modifiers: [
       ...(state.condition ? [{ kind: 'condition' as const, condition: state.condition }] : []),
-      ...(state.foeWithin ? [{ kind: 'roll' as const, on: { kind: 'attack' as const }, mode: 'adv' as const, when: ['vsMarked' as const] }] : []),
+      ...(state.foeWithin && !state.noAdvantage ? [{ kind: 'roll' as const, on: { kind: 'attack' as const }, mode: 'adv' as const, when: ['vsMarked' as const] }] : []),
       ...definition.modifiers.filter((m) => m.kind === 'tempHp' && !m.on),
     ],
     duration: { ...state.duration },
-    inState: { key: state.key, ...(state.ends && { ends: [...state.ends] }) }, ...(state.concentration && { concentration: true }),
+    inState: { key: state.key, ...(state.ends && { ends: [...state.ends] }), ...(state.foeWithin && state.noAdvantage && { foe: true as const }) }, ...(state.concentration && { concentration: true }),
     ...(tone && { tone }),
     ...(hooks.length > 0 && { hooks }),
   };
 }
 
-/** Whether the effect gives its holder advantage against the one creature it names (`foeWithin`). */
-export const namesFoe = (effect: Pick<Effect, 'modifiers'>): boolean => (effect.modifiers ?? []).some((m) => m.kind === 'roll' && m.when?.includes('vsMarked') === true);
+/** Whether the effect is a state that names one creature (`foeWithin`): by the advantage it gives against it, or by `foe` where it gives none. */
+export const namesFoe = (effect: Pick<Effect, 'modifiers' | 'inState'>): boolean => effect.inState?.foe === true || (effect.modifiers ?? []).some((m) => m.kind === 'roll' && m.when?.includes('vsMarked') === true);
 
 /**
  * The states a creature is in, by key, each once however often it was switched on: `applied` are the table's effects that
@@ -130,11 +130,29 @@ export function settleStates<T extends { when?: unknown }>(value: T, states: Rea
   return { ...rest, ...(left.length > 0 && { when: left }) } as T;
 }
 
-/** The modifiers without those that wait for a state that is off (settleStates); a rider's own `when` (its block's) is settled with it. */
-export function whileInState(mods: readonly SourcedModifier[], states: ReadonlySet<string>): SourcedModifier[] {
-  return mods.flatMap((sourced) => {
-    const modifier = settleStates(sourced.modifier as Modifier & { when?: unknown }, states) as Modifier | undefined;
+/** The creature the state `when` waits for names, by the effect among `applied` that switched it on. */
+export function foeOfState(when: unknown, applied: readonly Effect[] | undefined): string | undefined {
+  const keys = list(when).filter(isStateTag).map((tag) => tag.slice(STATE_PREFIX.length));
+  return keys.length ? applied?.find((e) => !e.off && !!e.markTargetId && !!e.inState && keys.includes(e.inState.key) && namesFoe(e))?.markTargetId : undefined;
+}
+
+/**
+ * `mods` for a roll against the creature with these ids (its token's, its character's): what asks for `vsMarked` stays only
+ * where the creature its own state names is that one, so that two states that name one each never share what they give.
+ */
+export const againstFoe = (mods: readonly SourcedModifier[], ids: ReadonlyArray<string | null | undefined>): SourcedModifier[] =>
+  mods.filter(({ modifier, markTargetId }) => !list((modifier as { when?: unknown }).when).includes('vsMarked') || (!!markTargetId && ids.includes(markTargetId)));
+
+/**
+ * The modifiers without those that wait for a state that is off (settleStates); a rider's own `when` (its block's) is settled with it.
+ * One that waits for a state of `applied` that names a creature takes that one with it.
+ */
+export function whileInState(mods: readonly SourcedModifier[], states: ReadonlySet<string>, applied?: readonly Effect[]): SourcedModifier[] {
+  return mods.flatMap((own) => {
+    const modifier = settleStates(own.modifier as Modifier & { when?: unknown }, states) as Modifier | undefined;
     if (!modifier) return [];
+    const foe = own.markTargetId ? undefined : foeOfState([...list((own.modifier as { when?: unknown }).when), ...(own.modifier.kind === 'rider' ? list(own.modifier.rider.when) : [])], applied);
+    const sourced = foe ? { ...own, markTargetId: foe } : own;
     if (modifier.kind !== 'rider') return [modifier === sourced.modifier ? sourced : { ...sourced, modifier }];
     const rider = settleStates(modifier.rider, states);
     if (!rider) return [];

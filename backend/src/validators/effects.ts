@@ -373,7 +373,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('offhandAbility') }),
   z.object({ kind: z.literal('offhandAnyMelee') }).strict(),
   // A critical hit from a lower d20 (Improved Critical: 19), the attacks of one Attack action (Extra Attack), magical unarmed strikes (Ki-Empowered Strikes): effects/attacks.ts.
-  z.object({ kind: z.literal('critRange'), min: whole(2, 19), when: stateWhen }).strict(),
+  z.object({ kind: z.literal('critRange'), min: whole(2, 19), when: z.array(z.string().refine((tag) => tag === 'vsMarked' || isStateWhen(tag), { message: 'A critical range can only wait for a state (state:<key>) and the creature it names (vsMarked)' })).min(1).max(3).optional() }).strict(),
   // Extra weapon damage dice on a critical hit (Brutal Critical, Savage Attacks): effects/attacks.ts critDiceOf.
   z.object({ kind: z.literal('critDice'), count: formulaSchema, on: z.enum(ATTACK_ONS), damageType: damageType.optional(), when: stateWhen }).strict(),
   z.object({ kind: z.literal('attackCount'), count: formulaSchema, onWeapon: z.enum(WEAPON_MARKS).optional(), when: stateWhen }).strict(),
@@ -539,7 +539,8 @@ const featureState = z.object({
   noSpells: z.literal(true).optional(),
   note: shortText.min(1).max(200).optional(),
   foeWithin: whole(5, 1000).optional(),
-}).strict();
+  noAdvantage: z.literal(true).optional(),
+}).strict().refine((s) => !s.noAdvantage || s.foeWithin !== undefined, { path: ['noAdvantage'], message: 'Only a state that names a creature gives advantage to leave out' });
 
 const effectFields = {
   name: shortText.min(1),
@@ -559,7 +560,7 @@ const effectFields = {
   upcast: spellUpcast.optional(),
   // A definition's state, and the state an instance puts its creature in (rules/effects/states.ts).
   state: featureState.optional(),
-  inState: z.object({ key: stateKey, ends: stateEnds }).strict().optional(),
+  inState: z.object({ key: stateKey, ends: stateEnds, foe: z.literal(true).optional() }).strict().optional(),
   // The check that frees the creature (a grapple's escape DC).
   escape: z.object({ dc: whole(1, 40), ability: abilityKey.optional() }).strict().optional(),
 };
