@@ -18,12 +18,15 @@
  * - One that ends a spell (Cleansing Touch: `cure` 'spell') goes that way too, for one of its uses. A harmful spell the user sees
  *   ends by itself; else the user is asked which of those they see (`ask` 'spell') and names it, so that no helpful one ends unasked.
  *   Where they see none and go on, a harmful one only the GM knows of ends, and only the GM is told.
+ * - One that gives an effect (`gives`) heals nothing either: the effect goes on as a player's or the GM's own does (services/effects.ts
+ *   applyEffect: auto, held for the GM, or refused by hand), in one transaction with the use, and takes the place of its earlier one.
  * - Out of range, or nothing to cure in sight: a player is asked back (`ask`) and sends `anyway`; the GM is warned.
  * - A request sent again with its `requestId` gets the first one's answer.
  *   shortcut: the answers are kept in memory, so one sent again after a restart heals again.
  *   shortcut: a creature's room up to half of its maximum is read just before it is healed, not under the same lock.
  */
 
+import { randomUUID } from 'crypto';
 import { placedTokens } from './fogCover';
 import type { Server } from 'socket.io';
 import type { ActiveEffect, Character, Prisma } from '@prisma/client';
@@ -35,8 +38,8 @@ import { collectSheetFeatures } from '../utils/featureEntries';
 import { toJson } from '../utils/prisma-json';
 import { sheetConditions } from '../utils/sheetConditions';
 import { tokenDisplayName, tokenPublicName } from '../utils/tokenDisplayName';
-import { featureHealOf, healExpression, healPointsLeft, healsNothing, healSpent } from '../utils/rules/effects/heal';
-import { readEffects, type Effect, type FeatureHeal } from '../utils/rules/effects/model';
+import { featureHealOf, healAtMost, healExpression, healPointsLeft, healsNothing, healSpent } from '../utils/rules/effects/heal';
+import { readEffects, type Effect, type FeatureGives, type FeatureHeal } from '../utils/rules/effects/model';
 import { sheetTotalLevel } from '../utils/rules/effects/formula';
 import { costPayerNames, readFeaturePool } from '../utils/rules/fifthEdition';
 import { gearLeft, spendGear, usedGearOf, type UseRow } from '../utils/rules/itemUse';
@@ -57,7 +60,7 @@ import { harmsItsTarget, hitPointsOf } from './combatEvents';
 import { rollForMember } from './dice';
 import { clearEffectConditions, effectConditions, secretConditions, takeOffCondition, type EndedRow } from './effectConditions';
 import { answeredOnce, type Repeated } from './answeredOnce';
-import { seenBy, endRows, inForce, resolveTargets, sendEffectsState } from './effects';
+import { NAMED, applyEffect, seenBy, endRows, inForce, resolveTargets, sendEffectsState } from './effects';
 import { say } from './featureTurn';
 import { resendInitiativeState } from './initiative';
 import { markUsedOn, tellMarks, usedOnBefore, usedOnceText, type OnceTarget } from './oncePerTarget';
@@ -142,7 +145,7 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   if (kit && !kit.ok) { if (gm) warnings.push(kit.error); else return refuse(kit.error); }
   const takesKit = kit?.ok === true && spends(await ammoChargesMode(campaignId), data.spend);
 
-  const found = await patientsOf(member, healerId, feature, data, placed);
+  const found = await patientsOf(member, healerId, feature, data, placed, healAtMost(feature, sheet));
   if (!found.ok) return found;
   const { patients } = found;
 
@@ -152,7 +155,7 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   const chosen = patients.reduce((sum, p) => sum + p.points + p.cures * (typeof feature.cure === 'number' ? feature.cure : 0), 0);
   if (left !== null && chosen < 1) return refuse('Choose how many points to give');
   // It has nothing else to do: one effect ends, named or not.
-  if (healsNothing(feature)) for (const patient of patients) patient.cures = 1;
+  if (healsNothing(feature) && !feature.gives) for (const patient of patients) patient.cures = 1;
   const could = healSpent(features, data.featureIndex, feature, chosen, sheet);
   if ('problem' in could) return refuse(could.problem);
 
@@ -223,8 +226,18 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
     return written !== null;
   };
   try {
+    if (feature.gives) {
+      const put = await giveEffect(io, member, healerId, entry.name, feature.gives, patients, async (tx) => { pending = await spend(tx); return ended; }).catch(async (error: unknown) => {
+        if (!(await stands())) throw error;
+        logger.error('feature.heal: what the effect set off failed', { err: error, campaignId });
+        return null;
+      });
+      if (put && !put.ok) throw new NotSpent(put.error);
+      if (put?.pending.length) warnings.push(`${feature.gives.name ?? entry.name} waits for the DM`);
+      written = pending;
+    }
     total = Math.max(0, rollDice(expression, () => { const n = Math.random(); thrown.push(n); return n; }).total);
-    for (const patient of patients) {
+    for (const patient of feature.gives ? [] : patients) {
       const got: Healed = { gained: 0, told: 0, reached: false };
       given.set(patient, got);
       try {
@@ -260,6 +273,7 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
       ...(own ? { tokenId: own.token.id, mapId: own.mapId } : { sheetId: healerId }), ...(own?.token.visible === false && { secret: true }),
     }, undefined, () => replay.shift() ?? Math.random());
   }
+  if (feature.gives) await clearEffectConditions(ended, { endHooks: false, concentration: false });
   if (feature.oncePerTarget) await tellMarks(io, campaignId);
   for (const note of onceNote) await say(io, campaignId, healer, entry.name, note, true);
   if (cured.length > 0) {
@@ -301,9 +315,9 @@ async function hitDiceOf({ characterId, token }: Patient): Promise<number> {
 }
 
 /** The creatures a request names, each once: two tokens of one character are one creature, and saying so would tell a player they are. */
-async function patientsOf(member: HealMember, healerId: string, feature: FeatureHeal, data: FeatureHealRequest, placed: readonly PlacedToken[]): Promise<{ ok: true; patients: Patient[] } | { ok: false; error: string }> {
+async function patientsOf(member: HealMember, healerId: string, feature: FeatureHeal, data: FeatureHealRequest, placed: readonly PlacedToken[], atMost: number | undefined): Promise<{ ok: true; patients: Patient[] } | { ok: false; error: string }> {
   const targets = data.targets ?? [{ characterId: healerId }];
-  if (feature.to !== 'several' && targets.length > 1) return refuse('That heals one creature');
+  if (feature.to !== 'several' && targets.length > 1) return refuse(feature.gives ? 'That reaches one creature' : 'That heals one creature');
   if (feature.points === undefined && targets.some((t) => t.points !== undefined)) return refuse('That heals what its dice give: there are no points to choose');
   if (targets.some((t) => t.cures) && !feature.cure) return refuse('That ends no disease or poison');
   const sent = member.role === 'GM' ? null : (await seenBy(member.campaignId, [{ userId: member.userId, role: member.role ?? 'PLAYER' }])).get(member.userId)?.tokenIds ?? new Set<string>();
@@ -313,13 +327,14 @@ async function patientsOf(member: HealMember, healerId: string, feature: Feature
     if (!resolved.ok) return resolved;
     const [target] = resolved.targets;
     const character = 'characterId' in target ? target.characterId : null;
-    if (feature.to === 'self' && character !== healerId) return refuse('That heals only its user');
+    if (feature.to === 'self' && character !== healerId) return refuse(feature.gives ? 'That reaches only its user' : 'That heals only its user');
+    if (feature.others && character === healerId) return refuse('That is for another creature, not its user');
     const at = placed.filter((p) => (tokenId ? p.token.id === tokenId : p.token.characterId === character && (!sent || sent.has(p.token.id))));
     const key = character ?? tokenId!;
     const known = patients.get(key) ?? { named: [], token: at[0]?.token ?? null, at: [], characterId: character, points: 0, cures: 0 };
     patients.set(key, { ...known, at: [...known.at, ...at], named: [...known.named, tokenId ? { tokenId } : { characterId }], points: known.points + points, cures: known.cures + cures });
   }
-  if (feature.atMost && patients.size > feature.atMost) return refuse(`That reaches at most ${feature.atMost} creatures`);
+  if (atMost && patients.size > atMost) return refuse(`That reaches at most ${atMost} ${atMost === 1 ? 'creature' : 'creatures'}`);
   return { ok: true, patients: [...patients.values()] };
 }
 
@@ -402,6 +417,30 @@ async function giveTo(io: Server, campaignId: string, feature: FeatureHeal, pati
   got.reached = true;
 }
 
+/**
+ * The effect a use gives, on every creature it names. `spend` writes the use in the same transaction, and answers where the ended
+ * rows go: the feature's earlier effect ends there too, on these creatures, or everywhere where only the last use holds.
+ */
+async function giveEffect(io: Server, member: HealMember, healerId: string, feature: string, { name = feature, modifiers, duration, state, single }: FeatureGives, patients: readonly Patient[], spend: (tx: Prisma.TransactionClient) => Promise<EndedRow[]>) {
+  // Every use is a new one, also a moment after the last: the request's own repeat is caught before (`once`).
+  const id = `${NAMED}${randomUUID()}`;
+  return applyEffect(io, member, {
+    targets: patients.map(({ named: [first] }) => (first.tokenId ? { tokenId: first.tokenId } : { characterId: first.characterId! })), sourceCharacterId: healerId,
+    effect: { name, source: { kind: 'feature', name: feature, id }, modifiers, duration, tone: 'beneficial', ...(state && { inState: { key: state } }) },
+  }, async (tx) => {
+    const ended = await spend(tx);
+    const earlier = await tx.activeEffect.findMany({
+      where: {
+        campaignId: member.campaignId, sourceCharacterId: healerId, effect: { path: ['name'], equals: name },
+        ...(!single && { OR: patients.map((p) => (p.characterId ? { targetCharacterId: p.characterId } : { targetTokenId: p.token!.id })) }),
+      },
+      select: { id: true, effect: true },
+    });
+    const over = earlier.filter(({ effect }) => { const { source } = effect as unknown as Effect; return source.kind === 'feature' && source.id !== id; });
+    if (over.length > 0) await endRows(tx, { id: { in: over.map((r) => r.id) } }, ended);
+  });
+}
+
 /** Temporary hit points instead: onto a sheet; a token keeps none of its own here, so the GM is told to. */
 async function giveTemporary(io: Server, campaignId: string, healer: Character, name: string, feature: FeatureHeal, patient: Patient, amount: number): Promise<void> {
   if (!works(feature, patient) || amount === 0) return;
@@ -462,6 +501,7 @@ const nameOf = ({ token }: Patient): string => (token ? tokenDisplayName(token) 
 function gmLine(feature: FeatureHeal, patient: Patient, got: { gained: number; dead?: boolean } | undefined, cured: readonly string[] | undefined): string {
   const said = [
     ...(got && !feature.temp && !healsNothing(feature) && (feature.points === undefined || patient.points > 0) ? [`${got.gained} hit points${got.dead ? ` (${DEAD_HEALS_NOTHING})` : ''}`] : []),
+    ...(feature.gives ? [`gets ${feature.gives.name ?? 'its effect'}`] : []),
     ...(cured ? [cured.length > 0 ? `ended ${cured.join(', ')}` : healsNothing(feature) ? 'nothing ended' : 'no disease or poison ended'] : []),
     ...(works(feature, patient) ? [] : [`no effect on ${creatureTypeOf(patient.token!) === 'undead' ? 'an undead' : 'a construct'}`]),
   ];

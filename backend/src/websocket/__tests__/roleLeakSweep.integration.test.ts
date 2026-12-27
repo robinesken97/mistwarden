@@ -10822,3 +10822,50 @@ describe('a feature that helps another creature\'s attack, of an NPC and of a cr
     for (const text of [JSON.stringify(heard[who]), JSON.stringify(await openCombatEvents(campaignId, ROLE[who], ids[who]))]) expect(found(text, FORMS)).toEqual([]);
   });
 });
+
+/** An effect a feature gives (services/featureHeal.ts; FeatureHeal `gives`): by a creature nobody is sent, to itself and to Alice's character, and by Alice, to a creature she is not sent. */
+describe('an effect a feature gives, by a creature nobody is sent and to one', () => {
+  const GIFT = 'Test Rallying Gift';
+  const sheets: Record<string, unknown> = {};
+  const giver = (name: string) => sheet(name, { featuresAndTraits: [{ name: GIFT, description: '', uses: { max: 3, used: 0, recharge: 'long' }, effects: [{ name: GIFT, source: { kind: 'feature', name: GIFT }, modifiers: [
+    { kind: 'heal', to: 'several', atMost: 3, action: 'action', gives: { modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }], duration: { rounds: 10 }, state: 'test-gift', single: true } },
+  ] }] }] });
+  const give = (who: Who, characterId: string, targets: object[]) => ask(who, 'feature.heal', { requestId: randomUUID(), characterId, featureIndex: 0, featureName: GIFT, targets, anyway: true });
+  const lines = (who: Who) => (of(who, 'effect.hook') as Array<{ text: string }>).map((h) => h.text).filter((t) => t.includes(GIFT));
+
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    for (const id of [hiddenSheetId, wizardId]) sheets[id] = (await prisma.character.findUniqueOrThrow({ where: { id } })).data;
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson(giver(HIDDEN_SHEET_NAME)) } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(giver('Aldra')) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'suggest' } } });
+    clearState(campaignId);
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect(await give('gm', hiddenSheetId, [{ characterId: hiddenSheetId }, { characterId: wizardId }])).toMatchObject({ ok: true });
+    await barrier();
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    for (const id of [hiddenSheetId, wizardId]) await prisma.character.update({ where: { id }, data: { data: toJson(sheets[id]) } });
+  });
+
+  it('is told to the GM with its creature and whom it reached', () => {
+    expect(lines('gm').some((t) => t.includes('gets its effect'))).toBe(true);
+    expect(found(JSON.stringify(heard.gm), HIDDEN_FORMS)).not.toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s reads nothing of who gave it or who else has it, nor how a use is told from another', (who) => {
+    expect(lines(who)).toEqual([]);
+    const all = JSON.stringify(heard[who]);
+    expect(found(all, HIDDEN_FORMS)).toEqual([]);
+    expect(all).not.toMatch(/named:|"single"/);
+  });
+
+  it('answers for a creature she is not sent as for one that is not there, and spends nothing', async () => {
+    expect(await give('alice', wizardId, [{ tokenId: HIDDEN_TOKEN }])).toEqual(await give('alice', wizardId, [{ tokenId: randomUUID() }]));
+    const { featuresAndTraits } = (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data as { featuresAndTraits: Array<{ uses: { used: number } }> };
+    expect(featuresAndTraits[0].uses.used).toBe(0);
+  });
+});

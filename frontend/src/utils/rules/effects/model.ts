@@ -477,7 +477,8 @@ export const HEAL_NOT_ON = ['undead', 'construct'] as const;
  * (Stillness of Mind), and costs nothing but its action where it heals nothing; `'spell'`: it ends one spell on the creature
  * (Cleansing Touch), for a use. `oncePerTarget`: once per creature until it rests, and the price of a feature that counts no uses.
  * `atMost`: how many creatures an amount (not `points`) reaches at once. `hitDice`: the healed creature's own number of Hit Dice
- * more. `kit`: a use needs one of a healer's kit and takes it from the user's inventory.
+ * more. `kit`: a use needs one of a healer's kit and takes it from the user's inventory. `gives`: an effect in place of any
+ * healing. `free`: a use costs nothing but its action. `others`: not its user.
  */
 export interface FeatureHeal {
   dice?: DiceFormula;
@@ -492,10 +493,20 @@ export interface FeatureHeal {
   cost?: FeatureCost;
   cure?: number | CureCondition[] | 'spell';
   oncePerTarget?: OncePer;
-  atMost?: number;
+  atMost?: Formula;
   hitDice?: true;
   kit?: true;
+  gives?: FeatureGives;
+  free?: true;
+  others?: true;
 }
+
+/**
+ * What a feature's use puts on the creatures named (services/featureHeal.ts): an effect called `name`, else as the feature, in
+ * place of its earlier one there. `single`: only the last use holds, so the earlier one ends on every creature. `state`: the key of
+ * the state they are in meanwhile.
+ */
+export interface FeatureGives { name?: string; modifiers: Modifier[]; duration: EffectDuration; state?: string; single?: true }
 
 /**
  * A feature that works by chance: d100, and `atMost` or lower is a success (Divine Intervention: the cleric level), 100 or more

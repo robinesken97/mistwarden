@@ -710,6 +710,47 @@ describe('help for another creature\'s roll', () => {
   });
 });
 
+describe('an effect a feature gives', () => {
+  const giving = (heal: object = {}, more: object = {}) => ({ name: 'Test Blessing', ...uses(1), ...more, effects: [{ name: 'Test Blessing', source: { kind: 'feature', name: 'Test Blessing' }, modifiers: [
+    { kind: 'heal', to: 'one', feet: 5, action: 'action', gives: { modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }], duration: { rounds: 10 } }, ...heal }, ...((more as { also?: object[] }).also ?? []),
+  ] }] });
+
+  it('asks whom, never its user where it is for others, and says Use', async () => {
+    show(of('Cleric', 5, [giving({ others: true, free: true }, uses(1, 1))]));
+    await openWindow('Use Test Blessing');
+    const dialog = within(screen.getByRole('dialog', { name: 'Test Blessing' }));
+    await userEvent.click(await dialog.findByRole('combobox', { name: 'Target' }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Maren']);
+    await userEvent.click(screen.getByRole('option', { name: 'Maren' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Use' }));
+    expect(socket.healByFeature).toHaveBeenCalledWith(expect.objectContaining({ featureName: 'Test Blessing', targets: [{ characterId: 'maren' }] }));
+    expect(setUses).not.toHaveBeenCalled();
+  });
+
+  it('counts the creatures its formula says', async () => {
+    show(of('Cleric', 5, [giving({ to: 'several', atMost: { proficiency: true } })]));
+    await openWindow('Use Test Blessing');
+    expect(screen.getByText('0 of 3')).toBeTruthy();
+  });
+
+  it('where the campaign keeps effects by hand, Use only ticks the use off', async () => {
+    table.automation = { effects: 'manual' };
+    show(of('Cleric', 5, [giving()]));
+    await userEvent.click(button('Use Test Blessing'));
+    expect(socket.healByFeature).not.toHaveBeenCalled();
+    expect(setUses).toHaveBeenCalled();
+  });
+
+  it('stands beside the turning of the same row', async () => {
+    const turning = { kind: 'turning', types: ['fiend'], class: 'Paladin', cost: { from: 'Channel Divinity' } };
+    show(of('Paladin', 5, [{ ...giving({ cost: { from: 'Channel Divinity' } }, { also: [turning] }), name: 'Channel Divinity' }]));
+    await userEvent.click(button('Turn Channel Divinity'));
+    expect(socket.turnUndead).toHaveBeenCalledWith(expect.objectContaining({ feature: 'Channel Divinity' }));
+    await openWindow('Use Channel Divinity');
+    expect(screen.getByRole('dialog', { name: 'Channel Divinity' })).toBeTruthy();
+  });
+});
+
 describe('a teleport by a feature', () => {
   const hop = (name: string, ...modifiers: object[]) => ({ name, ...uses(1), effects: [{ name, source: { kind: 'feature', name }, modifiers }] });
   const asked = vi.fn();
