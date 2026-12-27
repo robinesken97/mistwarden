@@ -7,6 +7,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { clipOutFog, drawFog, mistTileBoost, punchOutFog } from '../layers/drawFog';
 import type { Viewport } from '../layers/types';
+import { recordingContext as recorded } from '@/test/recordingCanvas';
 
 function recordingContext() {
   const rects: Array<[number, number, number, number]> = [];
@@ -31,6 +32,37 @@ describe('the mist over a player’s fog', () => {
     drawFog(ctx, { isGM: false, fogState: null, revealedCells: new Set([0, 4]), revealOpacity: new Map(), mistTime }, viewport);
     // Six cells, two revealed: one opaque fill of the four hidden ones comes first.
     expect(fills[0]).toEqual({ style: 'rgba(15, 12, 25, 1)', alpha: 1, rects: 4 });
+  });
+
+  it('draws the soft edge small and lays only that under the opaque fill', async () => {
+    const drawn = new Map<unknown, ReturnType<typeof recorded>>();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+      if (!drawn.has(this)) drawn.set(this, recorded(this));
+      return drawn.get(this)!.ctx as never;
+    });
+    // The mist's tile is made once, and the tests above found no canvas to make it on.
+    vi.resetModules();
+    const fog = await import('../layers/drawFog');
+    const screen = Object.assign(document.createElement('canvas'), { width: 804, height: 600 });
+    const ctx = screen.getContext('2d')!;
+    // Two screen pixels a map pixel, the map 100 pixels in from the left.
+    ctx.getTransform = () => ({ a: 2, d: 2, e: 100, f: 0 }) as DOMMatrix;
+    fog.drawFog(ctx, { isGM: false, fogState: null, revealedCells: new Set([0, 4]), revealOpacity: new Map(), mistTime: 0 }, { ...viewport, gridSize: 50, zoom: 2 });
+    vi.restoreAllMocks();
+
+    const calls = drawn.get(screen)!.calls;
+    const laid = calls.findIndex((c) => c.method === 'drawImage');
+    const [shadow, ...where] = calls[laid].args as [HTMLCanvasElement, ...number[]];
+    const small = drawn.get(shadow)!;
+    // 60 pixels of blur: a quarter of the size, and 15 of blur there.
+    expect([shadow.width, shadow.height, small.ctx.shadowBlur]).toEqual([201, 150, 15]);
+    expect(where).toEqual([0, 0, 804, 600]);
+    // The map ends at 400 of the screen's pixels: the shape itself lies off the small canvas, blur and all.
+    expect(small.ctx.shadowOffsetX).toBeGreaterThanOrEqual(400 / 4 + 2 * 15);
+    expect(small.calls.filter((c) => c.method === 'setTransform').pop()!.args[4]).toBe(100 / 4 - small.ctx.shadowOffsetX);
+    // Then the four hidden cells themselves, at the screen's own pixels.
+    expect(calls.slice(laid).filter((c) => c.method === 'rect')).toHaveLength(4);
+    expect(calls.findIndex((c) => c.method === 'fill')).toBeGreaterThan(laid);
   });
 });
 
