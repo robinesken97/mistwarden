@@ -137,6 +137,31 @@ describe('the stored shape (validators/effects.ts)', () => {
     expect(ok({ kind: 'aura', feet: 10, grants: { saveAdvantage: 'spells' } })).toBe(true);
     expect(ok({ kind: 'aura', effect: 'protection', feet: 10 })).toBe(true);
     expect(ok({ kind: 'hpMaxKept' })).toBe(true);
+    expect(ok({ kind: 'aura', feet: 10, reach: 'enemies', grants: { attackedAdvantage: { melee: true, notOwn: true }, attackOthersDisadvantage: true, onlyIf: 'frightened' } })).toBe(true);
+  });
+  it('takes a limited save disadvantage, one modifier for each ability and type, and refuses one without a limit', () => {
+    const saveDisadvantage = { abilities: ['wis' as const], ofHolder: true as const, damage: ['fire' as const, 'cold' as const] };
+    expect(ok({ kind: 'aura', feet: 10, grants: { saveDisadvantage } })).toBe(true);
+    expect([{ abilities: ['wis'] }, {}].map((d) => ok({ kind: 'aura', feet: 10, grants: { saveDisadvantage: d } }))).toEqual([false, false]);
+    expect(auraGrantEffect({ saveDisadvantage }, null)).toMatchObject({ harmful: true, modifiers: ['fire', 'cold'].map((t) => ({ kind: 'roll', on: { kind: 'save', ability: 'wis' }, mode: 'dis', when: ['vsAuraHolder', `vsDamage:${t}`] })) });
+    expect(auraGrantEffect({ saveDisadvantage: 'all' }, null).modifiers).toEqual([{ kind: 'roll', on: { kind: 'save' }, mode: 'dis' }]);
+  });
+  it('takes a save that is asked on entering, and carries it with its DC worked out', () => {
+    const save = { ability: 'wis' as const, dc: 13, gives: 'frightened' as const, immuneRounds: 14400 };
+    for (const on of ['enter', 'both'] as const) {
+      expect(ok({ kind: 'aura', feet: 10, grants: { save: { ...save, on } } })).toBe(true);
+      expect(auraGrantEffect({ save: { ...save, on } }, null).hooks).toEqual([{ at: 'turnStart', of: 'target', action: { auraSave: { ...save, on } } }]);
+    }
+    expect(ok({ kind: 'aura', feet: 10, grants: { save: { ...save, on: 'leave' } } })).toBe(false);
+  });
+  it('takes half cover, and no other', () => {
+    expect(['half', 'threeQuarters'].map((cover) => ok({ kind: 'aura', feet: 10, grants: { cover } }))).toEqual([true, false]);
+    expect(auraGrantEffect({ cover: 'half' }, null)).toMatchObject({ modifiers: [{ kind: 'cover', level: 'half' }] });
+  });
+  it('refuses a limit that limits nothing, and a condition alone', () => {
+    expect(ok({ kind: 'aura', feet: 10, grants: { attackedAdvantage: {} } })).toBe(false);
+    expect(ok({ kind: 'aura', feet: 10, grants: { onlyIf: 'frightened' } })).toBe(false);
+    expect(ok({ kind: 'aura', feet: 10, grants: { speed: 0, onlyIf: 'afraid' } })).toBe(false);
   });
   it('refuses an aura with both an effect and grants, or neither, empty grants, a reach without grants, an unknown condition or die', () => {
     expect(ok({ kind: 'aura', effect: 'protection', feet: 10, grants: { hpMaxKept: true } })).toBe(false);

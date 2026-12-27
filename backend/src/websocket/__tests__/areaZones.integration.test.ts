@@ -370,6 +370,25 @@ describe('dice on entering', () => {
     expect(await told).toMatchObject({ tokenId: goblin, when: 'turnStart', mode: 'suggest', applied: false });
   });
 
+  it('an aura that waits for a condition follows one ticked on the token by hand', async () => {
+    const effect = { name: 'Leaden Fear', source: { kind: 'feature', name: 'Leaden Fear' }, modifiers: [{ kind: 'aura', feet: 60, reach: 'all', grants: { speed: 0, onlyIf: 'frightened' } }] };
+    const holder = await prisma.activeEffect.create({ data: { campaignId, targetTokenId: goblin, effect: toJson(effect) } });
+    const agent = request.agent(createTestApp());
+    await agent.post('/api/auth/login').send({ email: gmEmail, password: TEST_PASSWORD }).expect(200);
+    const mark = (conditions: string[], hiddenConditions: string[] = []) => agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${goblin}`).send({ conditions, hiddenConditions }).expect(200);
+    const rows = async () => (await rowsOf({ tokenId: goblin })).map((r) => r.hidden);
+    try {
+      await mark(['Frightened']);
+      expect(await rows()).toEqual([false]);
+      await mark(['Frightened'], ['Frightened']);
+      expect(await rows()).toEqual([true]);
+      await mark([]);
+      expect(await rows()).toEqual([]);
+    } finally {
+      await prisma.activeEffect.delete({ where: { id: holder.id } });
+    }
+  });
+
   // Healed or set by hand: it takes the area's row where it stands, and has not entered anything.
   it.each([
     ['healed', async () => { await healToken(server.io, campaignId, goblin, 10); }],
@@ -644,6 +663,24 @@ describe('cover on a Dexterity save', () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { optionalRules: {} } });
   });
 
+  it('rolls the save with disadvantage where its caster\'s own aura says so, for a zone without a spell too', async () => {
+    await dexGoblin();
+    const effect = { name: 'Test Hex Ring', source: { kind: 'feature', name: 'Test Hex Ring' }, modifiers: [{ kind: 'aura', feet: 600, reach: 'enemies', grants: { saveDisadvantage: { ofHolder: true } } }] };
+    expect(await call(gm, 'effect.apply', { targets: [{ characterId: paladinChar }], effect })).toMatchObject({ ok: true });
+    await rowsSoon({ tokenId: goblin }, 1);
+    for (const [followTokenId, dice] of [[paladin, '2d20kl1'], [ally, '1d20']]) {
+      await move(followTokenId, 10, 10);
+      await place(gm, { ...zone(), followTokenId });
+      const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
+      await move(goblin, 11, 10);
+      await told;
+      expect([followTokenId, (await lastSave())?.expression.split(/[+-]/)[0]]).toEqual([followTokenId, dice]);
+      await prisma.mapArea.deleteMany({ where: { mapId, label: 'Flame Ring' } });
+      await move(goblin, 18, 18);
+      await move(followTokenId, 2, 2);
+    }
+  });
+
   it('adds the cover the walls give to the save, and names it', async () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { optionalRules: { cover: true } } });
     await dexGoblin();
@@ -654,6 +691,30 @@ describe('cover on a Dexterity save', () => {
     const roll = await lastSave();
     expect(roll?.purpose).toBe('Dexterity Save (Flame Ring) (Total cover +5 Dex save)');
     expect(roll?.expression).toBe('1d20+5');
+  });
+
+  it('counts half cover an effect gives where the walls give less, never on top, and not one the DM alone knows of', async () => {
+    await dexGoblin();
+    const give = async (hidden: boolean) => prisma.activeEffect.create({ data: { campaignId, targetTokenId: goblin, hidden, effect: toJson({ name: 'Test Bulwark', source: { kind: 'feature', name: 'Test Bulwark' }, modifiers: [{ kind: 'cover', level: 'half' }] }) } });
+    const saved = async () => {
+      await place(gm, zone());
+      const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
+      await move(goblin, 11, 10);
+      await told;
+      const roll = await lastSave();
+      await prisma.mapArea.deleteMany({ where: { mapId, label: 'Flame Ring' } });
+      await move(goblin, 18, 18);
+      return [roll?.expression, roll?.purpose];
+    };
+    const row = await give(false);
+    expect(await saved()).toEqual(['1d20+2', 'Dexterity Save (Flame Ring) (Half cover +2 Dex save)']);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { optionalRules: { cover: true } } });
+    expect((await saved())[0]).toBe('1d20+5');
+    await prisma.campaign.update({ where: { id: campaignId }, data: { optionalRules: {} } });
+    await prisma.activeEffect.delete({ where: { id: row.id } });
+    const secret = await give(true);
+    expect((await saved())[0]).toBe('1d20+0');
+    await prisma.activeEffect.delete({ where: { id: secret.id } });
   });
 
   it('gives none in total cover to a creature that a spell reaches round the corner, and no save to one it does not reach', async () => {

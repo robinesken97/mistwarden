@@ -159,7 +159,7 @@ export function reactionDice(hook: Pick<Extract<ReactionHook, { do: 'reduce' }>,
 
 /** The damage dice of a `save` reaction cast with a slot of `slotLevel` (Hellish Rebuke: 2d10, 4d10 with a slot of 3rd level); `taken`: the damage it answers. */
 export const reboundDice = ({ hook, level }: ReactionOption, sheet: unknown, slotLevel = level ?? 0, taken = 0): string | null =>
-  (hook.do === 'save' ? reactionDice({ ...hook, amount: hook.amount === 'same' ? taken : hook.amount }, sheet, (hook.perSlot ?? 0) * Math.max(0, slotLevel - (level ?? slotLevel))) : null);
+  (hook.do === 'save' && 'type' in hook ? reactionDice({ ...hook, amount: hook.amount === 'same' ? taken : hook.amount }, sheet, (hook.perSlot ?? 0) * Math.max(0, slotLevel - (level ?? slotLevel))) : null);
 
 const entries = (block: unknown, list: string): Array<{ name: string; text: string }> => {
   const raw = rec(block)[list];
