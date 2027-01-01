@@ -13013,6 +13013,14 @@ paths:
                     Marks the token as summoned by a spell, in place of any mark it has; null takes
                     the mark off, so the creature stays when the spell ends. The token's own stored
                     `summon` sent back changes nothing. GM only (403 for a player).
+                boons:
+                  type: string
+                  nullable: true
+                  enum: ["on", "off", null]
+                  description: |
+                    Whether the features of its summoner, or of the character its stat block's
+                    `growth.owner` names, change the creature; null leaves it to the campaign's
+                    `automation.effects` again. GM only (403 for a player); never sent to a player.
                 type:
                   type: string
                   enum: [player, npc, object]
@@ -23549,6 +23557,14 @@ components:
           description: |
             The spell that summoned the creature. A stored `summon` (a copy of a token) is
             taken with the rounds the first has left while the same cast holds, else dropped.
+        boons:
+          type: string
+          nullable: true
+          enum: ["on", "off", null]
+          description: |
+            Whether the features of its summoner or owner change the creature. Left out, the
+            campaign's `automation.effects` decides: `auto` switches them on, `suggest` asks the GM
+            with an `event.prompt` card, `manual` does nothing. Never sent to a player.
         sightRadius:
           type: number
           minimum: 0
