@@ -13,16 +13,16 @@ beforeEach(() => useTableChrome.setState({ library: 'tokens', libraryTab: 'token
 const right = () => fireEvent.keyDown(within(screen.getByRole('tablist', { name: 'Library' })).getByRole('tab', { selected: true }), { key: 'ArrowRight' });
 
 describe('the Library tab’s sub-tabs', () => {
-  it('give the DM Tokens, Creatures, Spells, Items and Options, and under Tokens the Manager and Templates', () => {
+  it('give the DM Tokens, Creatures, Spells, Items, Options and Tables, and under Tokens the Manager and the saved tokens', () => {
     render(<LibraryTabs isGM />);
-    expect(names(screen.getByRole('tablist', { name: 'Library' }))).toEqual(['Tokens', 'Creatures', 'Spells', 'Items', 'Options']);
-    expect(names(screen.getByRole('tablist', { name: 'Tokens' }))).toEqual(['Manager', 'Templates']);
+    expect(names(screen.getByRole('tablist', { name: 'Library' }))).toEqual(['Tokens', 'Creatures', 'Spells', 'Items', 'Options', 'Tables']);
+    expect(names(screen.getByRole('tablist', { name: 'Tokens' }))).toEqual(['Manager', 'Saved tokens']);
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Templates' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Saved tokens' }));
     expect(useTableChrome.getState()).toMatchObject({ library: 'templates', libraryTab: 'templates' });
-    // Token Templates sits under Tokens.
+    // It sits under Tokens.
     expect(chosen(screen.getByRole('tablist', { name: 'Library' }))).toEqual(['Tokens']);
-    expect(chosen(screen.getByRole('tablist', { name: 'Tokens' }))).toEqual(['Templates']);
+    expect(chosen(screen.getByRole('tablist', { name: 'Tokens' }))).toEqual(['Saved tokens']);
   });
 
   it('draw Tokens and Items with the one icon each that the desktop tiles use (libraryIcons)', () => {
@@ -42,10 +42,12 @@ describe('the Library tab’s sub-tabs', () => {
     right();
     expect(useTableChrome.getState().library).toBe('options');
     right();
+    expect(useTableChrome.getState().library).toBe('tables');
+    right();
     expect(useTableChrome.getState().library).toBe('tokens');
   });
 
-  it('give a player Spells and Options, read-only, and no Tokens row', () => {
+  it('give a player Spells and Options, read-only, and no Tables and no Tokens row', () => {
     useTableChrome.setState({ library: 'spells' });
     render(<LibraryTabs isGM={false} />);
     expect(names(screen.getByRole('tablist', { name: 'Library' }))).toEqual(['Spells', 'Options']);

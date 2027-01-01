@@ -76,7 +76,7 @@ export default function ChoiceSegments<T extends string>({ label, value, options
   };
 
   return (
-    <div className={cn(!hideLabel && 'block-col flex flex-col gap-3', className)}>
+    <div data-box={hideLabel ? '' : undefined} className={cn(!hideLabel && 'block-col flex flex-col gap-3', className)}>
       {hideLabel ? <div id={labelId} className="sr-only">{label}</div> : <FieldLabel as="div" id={labelId} icon={icon}>{label}</FieldLabel>}
       <div
         ref={group}

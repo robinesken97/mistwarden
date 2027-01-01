@@ -187,6 +187,45 @@ describe('the disadvantage taken off', () => {
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
   });
 
+  it.each(['lifted', 'rolled again'] as const)('a wider critical range stays out where the attacker is not sent the creature it names: the DM alone is told (%s)', async (how) => {
+    const told: string[] = [];
+    const listen = (p: { text: string }) => { told.push(p.text); };
+    gm.on('effect.hook', listen);
+    // A hit on Tam is rolled again by their own feature.
+    await store(friendId, { ...sheet('Tam'), featuresAndTraits: [{ name: 'Test Turn', effects: [{ name: 'Test Turn', source: { kind: 'feature', name: 'Test Turn' }, modifiers: [{ kind: 'reaction', reaction: { on: 'hit', do: 'reroll' } }] }] }] });
+    const critical = async (seen: boolean) => {
+      told.length = 0;
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, appliedById: gmId, effect: toJson({
+        name: 'Test Vow', source: { kind: 'feature', name: 'Test Vow' }, inState: { key: 'test-vow', foe: true }, duration: { rounds: 10 }, markTargetId: 'friend',
+        modifiers: [{ kind: 'critRange', min: 19, when: ['vsMarked'] }],
+      }) } });
+      await place(2, { obscured: !seen });
+      // Whoever takes a reaction has a turn.
+      setState(campaignId, { active: true, round: 1, currentTokenId: 'hero', turnId: `t-${seen}`, combatants: ['hero', 'friend'].map((tokenId) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'player' as const, disposition: null, characterId: tokenId === 'hero' ? heroId : friendId })) } as never);
+      const offered = how === 'lifted' ? undefined : new Promise<{ id: string }>((resolve) => { other.once('reaction.offer', resolve); });
+      d20s(...(how === 'lifted' ? [19, 3] : [15]));
+      const { eventId } = await call(player, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'hero', targetTokenId: 'friend', roll: { expression: how === 'lifted' ? '2d20kl1+5' : '1d20+5' }, damage: { expression: '1d1+6', parts: [{ expression: '1d1+6', type: 'piercing' }] }, weapon: { name: 'Rapier' } });
+      if (offered) {
+        const { id } = await offered;
+        d20s(19);
+        expect(await call(other, 'reaction.resolve', { id, choice: 'use' })).toMatchObject({ ok: true });
+      } else {
+        await eventually(() => last(eventId!), (e) => e?.targets[0].outcome === 'miss');
+        expect(await use('Calm')).toMatchObject({ ok: true });
+      }
+      const hit = (await eventually(() => last(eventId!), (e) => e?.roll?.face === 19 && !!e.damage))!;
+      jest.restoreAllMocks();
+      return hit.targets[0].critical === true;
+    };
+    expect(await critical(true)).toBe(true);
+    expect(told.join('\n')).not.toContain('Test Vow');
+    expect(await critical(false)).toBe(false);
+    await eventually(() => told.join('\n'), (t) => t.includes('Test Vow: the 19 on the d20 of'));
+    gm.off('effect.hook', listen);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  });
+
   it('a first 20 makes a hit a critical one, whose dice the DM is told to add; a hit it changes nothing of costs nothing', async () => {
     const told: string[] = [];
     gm.on('effect.hook', (p: { text: string }) => { told.push(p.text); });

@@ -35,7 +35,7 @@ function DisableForm({ onClose }: { onClose: () => void }) {
   const isAdmin = user?.platformRole === 'ADMIN';
 
   if (isAdmin) {
-    return <p className="text-sm text-ink-muted">Admin accounts are required to keep MFA enabled and cannot disable it.</p>;
+    return <p className="text-sm text-ink-muted">Admin accounts are required to keep two-factor authentication enabled and cannot disable it.</p>;
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -51,14 +51,14 @@ function DisableForm({ onClose }: { onClose: () => void }) {
       setSuccess(true);
       setTimeout(onClose, 1500);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to disable MFA.');
+      setError(apiErrorMessage(err) || 'Failed to disable two-factor authentication.');
     } finally {
       setSubmitting(false);
     }
   };
 
   if (success) {
-    return <p role="status" className="text-sm text-success-ink">MFA disabled successfully.</p>;
+    return <p role="status" className="text-sm text-success-ink">Two-factor authentication disabled.</p>;
   }
 
   return (
@@ -93,7 +93,7 @@ function DisableForm({ onClose }: { onClose: () => void }) {
       <div className="flex gap-2 pt-4 *:flex-1">
         <Button type="button" onClick={onClose} disabled={submitting} variant="soft">Cancel</Button>
         <Button type="submit" variant="soft" loading={submitting} disabled={!password || token.length !== 6} className={password && token.length === 6 ? 'text-danger-ink!' : ''}>
-          {submitting ? 'Disabling' : 'Disable MFA'}
+          {submitting ? 'Disabling' : 'Disable two-factor'}
         </Button>
       </div>
     </form>
@@ -219,7 +219,7 @@ export default function MFASection({ children }: { children?: ReactNode }) {
                 : 'Not enabled'}
               {isAdmin && (
                 <span className="row-line block">
-                  {isEnabled ? 'MFA is required for admin accounts and cannot be disabled.' : 'Admin accounts should enable MFA.'}
+                  {isEnabled ? 'Required for admin accounts and cannot be disabled.' : 'Admin accounts should enable it.'}
                 </span>
               )}
             </>
@@ -232,7 +232,7 @@ export default function MFASection({ children }: { children?: ReactNode }) {
       </RowGroup>
 
       {activeForm && (
-        <RowGroup title={activeForm === 'disable' ? 'Disable MFA' : 'New backup codes'} icon={Shield} headAs="h2">
+        <RowGroup title={activeForm === 'disable' ? 'Disable two-factor' : 'New backup codes'} icon={Shield} headAs="h2">
           {activeForm === 'disable'
             ? <DisableForm onClose={() => setActiveForm(null)} />
             : <RegenerateForm onClose={() => setActiveForm(null)} />}
@@ -247,7 +247,7 @@ export default function MFASection({ children }: { children?: ReactNode }) {
           asPanel
           items={[
             { kind: 'command', id: 'codes', label: 'New backup codes', run: () => setActiveForm('regenerate') },
-            ...(isAdmin ? [] : [{ kind: 'command' as const, id: 'disable', label: 'Disable MFA', tone: 'danger' as const, run: () => setActiveForm('disable') }]),
+            ...(isAdmin ? [] : [{ kind: 'command' as const, id: 'disable', label: 'Disable two-factor', tone: 'danger' as const, run: () => setActiveForm('disable') }]),
           ]}
           opened={menu}
           align={menu.align}

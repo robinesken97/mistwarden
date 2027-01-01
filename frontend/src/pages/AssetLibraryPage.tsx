@@ -4,7 +4,7 @@ import { useDebounce } from '@/hooks/useDebounce';
 import { useAssetDelete } from '@/hooks/useAssetDelete';
 import { useNavigate } from 'react-router';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Upload, Search, LayoutGrid, List, X, FileArchive, Image as ImageIcon, Layers, RefreshCw } from 'lucide-react';
+import { Upload, LayoutGrid, List, FileArchive, Image as ImageIcon, Layers, RefreshCw } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useAssetsQuery, type AssetListParams } from '@/hooks/queries';
 import { Asset, AssetType, AssetScope, PlatformRole } from '../types';
@@ -17,7 +17,7 @@ import AssetCardSkeleton from '../components/skeletons/AssetCardSkeleton';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/common/EmptyState';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
-import { Input } from '@/components/ui/Input';
+import { SearchBox } from '@/components/ui/SearchBox';
 import { RowGroup } from '@/components/ui/Row';
 import PageFrame from '@/components/ui/PageFrame';
 import { LibraryFilterRow } from '@/components/campaign/LibraryControls';
@@ -167,14 +167,8 @@ export default function AssetLibraryPage() {
     >
       <div className="touch-fingers pb-4">
         <div className="flex flex-wrap items-center gap-2 pt-4">
-          <div className="relative min-w-0 flex-1 max-sm:basis-[calc(100%_-_8rem)]">
-            <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-[18px] -translate-y-1/2 text-stone-gray" aria-hidden="true" />
-            <Input type="search" aria-label="Search assets" placeholder="Search by name or tag" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className={cn('border-transparent pl-10', searchQuery ? 'pr-10' : 'pr-2')} />
-            {searchQuery && (
-              <button type="button" onClick={() => setSearchQuery('')} aria-label="Clear search" className="touch-target absolute right-2 top-1/2 z-10 flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-ink-muted hover:bg-fill-on hover:text-ink">
-                <X className="size-4" aria-hidden="true" />
-              </button>
-            )}
+          <div className="min-w-0 flex-1 max-sm:basis-[calc(100%_-_8rem)]">
+            <SearchBox well aria-label="Search assets" placeholder="Search by name or tag" value={searchQuery} onChange={setSearchQuery} />
           </div>
           <div role="group" aria-label="View mode" className={`grid grid-cols-2 ${SEGMENT_TRACK}`}>
             {([['grid', 'Grid view', LayoutGrid], ['list', 'List view', List]] as const).map(([mode, name, Glyph]) => (

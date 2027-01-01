@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2027-01-01.
 /**
- * The areas no weather falls inside: Edit in the Atmosphere panel takes up their tool on the map, a drag makes one of
+ * The areas no weather falls inside: Edit in the Atmosphere card takes up their tool on the map, a drag makes one of
  * whole squares, a tap on one takes it away, Clear all asks once, Escape puts the tool away. The weather is drawn for the
  * scene on screen alone, and not at all while it has none.
  *

@@ -8,7 +8,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Image as ImageIcon, Upload } from 'lucide-react';
 import AssetGrid from '@/components/assets/AssetGrid';
 import FramingDialog from '@/components/assets/FramingDialog';
-import { SearchBox } from '@/components/campaign/panelList';
+import { SearchBox } from '@/components/ui/SearchBox';
 import TokenSymbol from '@/components/campaign/TokenSymbol';
 import { Hint } from '@/components/ui/Block';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';

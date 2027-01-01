@@ -334,12 +334,12 @@ function readDeviceRatio(): number {
   return typeof window === 'undefined' ? 1 : window.devicePixelRatio;
 }
 
-/** The GM's editing tool, from the wall, fog, light or Atmosphere panel. */
+/** The GM's editing tool, from the wall, fog or light panel or the top bar's weather. */
 type GmTool =
   | { kind: 'wall'; mode: NonNullable<WallToolMode> }
   | { kind: 'fog'; mode: NonNullable<FogToolMode> }
   | { kind: 'light'; mode: NonNullable<LightToolMode> }
-  /** The areas no weather falls inside, from the Atmosphere panel. */
+  /** The areas no weather falls inside, from the top bar's weather. */
   | { kind: 'shelter' };
 
 /** A popover menu kept this far from the window's edges, in px, and scrolling inside them. */
@@ -5710,7 +5710,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     window.addEventListener(PLACE_CREATURES_EVENT, place);
     return () => window.removeEventListener(PLACE_CREATURES_EVENT, place);
   }, []);
-  // Edit beside the Atmosphere panel's sheltered areas: their tool, in the DM tools' place.
+  // Edit beside the top bar's sheltered areas: their tool, in the DM tools' place.
   const sheltersRef = useRef(() => {});
   sheltersRef.current = () => {
     if (paint.on) paint.close();

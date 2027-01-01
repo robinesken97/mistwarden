@@ -332,12 +332,16 @@ export function targetContext(
   const tags: ContextTag[] = [];
   if (distanceFt <= 5) tags.push('targetWithin5ft');
   if (allyNearTarget(attacker, target, map)) tags.push('allyNearTarget');
-  if (effectsOn(attacker, effects).some((e) => !!e.markTargetId && namesFoe(e) && (e.markTargetId === target.characterId || e.markTargetId === target.id))) tags.push('vsMarked');
+  const named = effectsOn(attacker, effects).flatMap((e) => (e.markTargetId && namesFoe(e) ? [e.markTargetId] : []));
+  const isNamed = (t: ContextToken): boolean => named.includes(t.id) || (!!t.characterId && named.includes(t.characterId));
+  if (isNamed(target)) tags.push('vsMarked');
+  if (named.length > 0 && distanceFt <= 5 && map.tokens.some((t) => t.id !== target.id && isNamed(t) && creatureOnMap(t) && !t.obscured && tokenDistanceFt(t, target, map) <= 5)) tags.push('withMarked');
   if (grapples(attacker, target, effects)) tags.push('vsGrappled');
   if (notActed(target, map.fight)) tags.push('vsNotActed');
   if (aloneWith(attacker, target, map)) tags.push('aloneWithTarget');
   const own = [...new Set([...visibleConditions(attacker), ...effectConditions(attacker, effects)])];
   const melee = attack && (attack.reach !== undefined || attack.range) ? !isRanged(attack, distanceFt) : undefined;
+  if (melee) tags.push('byMelee');
   const holds = { ...(melee !== undefined && { byMelee: melee }), targetWithin5ft: tags.includes('targetWithin5ft'), allyNearTarget: tags.includes('allyNearTarget') };
   const byTrait = traitReasons(attacker.formStatBlock ?? (attacker.characterId ? null : attacker.statBlock), { kind: 'attack' }, { allyNearTarget: holds.allyNearTarget });
   const against = [...effectsAgainst(target, effects, holds, attacker, map), ...markReasons(attacker, target, effects, map), ...byTrait.map((r) => ({ ...r, label: TRAIT_REASON }))];

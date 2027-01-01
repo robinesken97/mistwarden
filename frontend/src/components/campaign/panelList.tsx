@@ -2,10 +2,10 @@
 // What the side panel's lists share (Handouts, Notes): the search line with its "+" and segments, the folder heads, a
 // row's "..." and the menu by right click, long press or the context menu key.
 
-import { useState, type InputHTMLAttributes, type ReactNode, useCallback, useRef } from 'react';
-import { ChevronDown, ChevronRight, Ellipsis, Search, X, type LucideIcon } from 'lucide-react';
+import { useState, type ReactNode, useCallback, useRef } from 'react';
+import { ChevronDown, ChevronRight, Ellipsis, type LucideIcon } from 'lucide-react';
 import { BlockHeader } from '@/components/ui/Block';
-import { Input } from '@/components/ui/Input';
+import { SearchBox } from '@/components/ui/SearchBox';
 import Tooltip from '@/components/ui/Tooltip';
 import { useLongPress } from '@/hooks/useLongPress';
 import { cn } from '@/utils/cn';
@@ -16,26 +16,13 @@ export const CAP = '[text-box:trim-both_cap_alphabetic]';
 export const MORE = 'grid size-11 shrink-0 place-items-center rounded-[10px] text-ink-secondary hover:bg-fill focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:bg-fill';
 /** A list's "+", a lilac plus on a filled square. */
 export const PLUS_BUTTON = 'grid size-11 shrink-0 place-items-center rounded-[10px] bg-fill text-brand-ink hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
+/** In the top bar's card, beside rows of 16 px words: its segments' words are as large on a touch screen. */
+export const CARD_SEGMENTS = 'pointer-coarse:[&_[role=radio]]:text-[1rem]';
 /** The empty list's words. */
 export const NONE = 'mx-6 mt-6 text-center text-sm leading-5 text-ink-muted';
-export const SEGMENTS = 'mt-3 [&_[role=radio]]:px-0 [&_[role=radio]]:text-sm [&_[role=radio]]:font-semibold pointer-fine:[&_[role=radio]]:h-10 pointer-fine:[&_[role=radio]]:min-h-10';
+export const SEGMENTS = 'mt-3 [.group-head+&]:mt-0 [&_[role=radio]]:px-0 [&_[role=radio]]:text-sm [&_[role=radio]]:font-semibold pointer-fine:[&_[role=radio]]:h-10 pointer-fine:[&_[role=radio]]:min-h-10';
 /** The sketch's scroll fade: over the 24 px under the head and the last 32 px; a row reached by Tab stands clear of it. */
 export const LIST_SCROLL = 'px-4 scroll-py-8 [mask-image:linear-gradient(transparent_var(--under-head,0px),#000_calc(var(--under-head,0px)_+_24px),#000_calc(100%_-_32px),transparent)]';
-
-/** The filled search field with its magnifier, and an X once something is typed. */
-export function SearchBox({ value, onChange, well = false, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & { value: string; onChange: (value: string) => void; /** On a page: the black well of every field. */ well?: boolean }) {
-  return (
-    <div className={cn('relative min-w-0 flex-1 rounded-ui', !well && 'bg-fill')}>
-      <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-[18px] -translate-y-1/2 text-ink-muted" aria-hidden="true" />
-      <Input type="search" {...props} value={value} onChange={(e) => onChange(e.target.value)} className={cn('h-11 border-transparent pl-[37px] text-base [&::-webkit-search-cancel-button]:hidden', !well && 'bg-transparent', value && 'pr-11')} />
-      {value && (
-        <button type="button" aria-label="Clear the search" onClick={() => onChange('')} className="absolute right-0 top-0 grid size-11 place-items-center rounded-[10px] text-ink-secondary hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
-          <X className="size-5" aria-hidden="true" />
-        </button>
-      )}
-    </div>
-  );
-}
 
 /** The line over a list: the search field with its X, what stands beside it, and the segments under it. */
 export function ListSearch({ label, value, onChange, buttons, children }: { label: string; value: string; onChange: (value: string) => void; buttons?: ReactNode; children?: ReactNode }) {

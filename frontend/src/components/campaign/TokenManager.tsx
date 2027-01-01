@@ -443,11 +443,11 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
             <ChoiceSegments
               label="Display mode"
               value={displayMode}
-              options={[['pog', 'Pog'], ['top-down', 'Top-down'], ['full-art', 'Full art']]}
+              options={[['pog', 'Round'], ['top-down', 'Top-down'], ['full-art', 'Full art']]}
               onChange={setDisplayMode}
             />
             {/* The template editor's note: the other two modes say what they do. */}
-            {displayMode === 'pog' && <Hint>Pog is a round token.</Hint>}
+            {displayMode === 'pog' && <Hint>Round cuts the picture to a circle with a ring.</Hint>}
           </Block>
       </RowGroup>
 

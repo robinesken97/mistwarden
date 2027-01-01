@@ -51,9 +51,10 @@ class AuthService {
   async register(
     email: string,
     password: string,
-    displayName: string
+    displayName: string,
+    inviteToken?: string
   ): Promise<AuthResponse> {
-    const registerData: RegisterRequest = { email, password, displayName };
+    const registerData: RegisterRequest = { email, password, displayName, ...(inviteToken && { inviteToken }) };
     return await api.register(registerData);
   }
 
@@ -139,9 +140,9 @@ class AuthService {
   /**
    * Reset password with token
    */
-  async resetPassword(token: string, newPassword: string): Promise<void> {
+  async resetPassword(token: string, newPassword: string): Promise<string | undefined> {
     const resetData: ResetPasswordRequest = { token, newPassword };
-    await api.resetPassword(resetData);
+    return (await api.resetPassword(resetData)).email;
   }
 
   /**

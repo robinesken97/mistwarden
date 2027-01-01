@@ -13,9 +13,9 @@ import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
 import { ConditionSourceSchema, EffectApplySchema, EffectDispelSchema, EffectEndSchema, EffectHideSchema, EffectIdSchema, EffectMarkSchema, TimePassSchema } from '../../validators/effects';
 import { effectInFormRefusal, putOnWithCast } from '../../services/combatEvents';
-import { switchOn, undoSwitch } from '../../services/featureStates';
+import { moveMark, switchOn, undoSwitch } from '../../services/featureStates';
 import { endSheetRage, SHEET_RAGE } from '../../services/unconsciousStates';
-import { acceptEffect, endEffect, markEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
+import { acceptEffect, endEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
 import { passTime } from '../../services/effectClock';
 import { passCalendar } from '../../services/calendar';
 import { checkEncounters } from '../../services/timePassing';
@@ -125,7 +125,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       if (!withinCeiling(socket, 'effect.mark', ack)) return;
       const parsed = EffectMarkSchema.safeParse(data);
       if (!parsed.success) return refuse('id (string) and target ({ characterId } or { tokenId }) are required');
-      const outcome = await markEffect(io, member(), parsed.data.id, parsed.data.target);
+      const outcome = await moveMark(io, member(), parsed.data.id, parsed.data.target);
       if (!outcome.ok) return refuse(outcome.error);
       ack?.({ ok: true, markTargetId: outcome.markTargetId });
     } catch (error) {
