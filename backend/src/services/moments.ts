@@ -229,7 +229,7 @@ const closeAsk = (campaignId: string, plan: PlannedFollowUp, foesWithin: number 
 // ── What happens ──
 
 /** Dice of the holder's, in the log as its own; a number as it is. Null where nobody can roll them. */
-async function rolled(io: Server, campaignId: string, { token, mapId }: MomentHolder, parts: readonly DamageRollPart[], kind: 'heal' | 'damage' | 'custom', name: string): Promise<HitPart[] | null> {
+export async function rolled(io: Server, campaignId: string, { token, mapId }: MomentHolder, parts: readonly DamageRollPart[], kind: 'heal' | 'damage' | 'custom', name: string): Promise<HitPart[] | null> {
   if (parts.every((p) => !/d/i.test(p.expression))) return parts.map((p) => ({ amount: Math.max(0, Number(p.expression) || 0), type: p.type }));
   const roller = (await playerController(campaignId, token.controlledBy ?? null)) ?? (await gmRoller(campaignId));
   const made = roller && await rollForMember(io, roller, {

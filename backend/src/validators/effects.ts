@@ -333,11 +333,13 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('turn'),
     hook: z.discriminatedUnion('do', [
-      z.object({ at: z.literal('turnStart'), do: z.literal('heal'), amount: formulaSchema, atMostHalf: z.literal(true) }).strict(),
+      z.object({ at: z.literal('turnStart'), do: z.literal('heal'), amount: formulaSchema.optional(), dice: diceFormula.strict().optional(), atMostHalf: z.literal(true).optional() }).strict()
+        .refine((h) => h.amount !== undefined || h.dice !== undefined, { message: 'A healing is an amount, dice, or both' }),
       z.object({ at: z.literal('initiative'), do: z.literal('regain'), pool: z.union([shortText.min(1).max(60), z.array(shortText.min(1).max(60)).min(1).max(4)]), amount: formulaSchema }).strict(),
       z.object({ at: z.literal('turnEnd'), do: z.literal('rage'), persistent: z.literal(true).optional() }).strict(),
       z.object({ at: z.literal('combatStart'), do: z.literal('prompt'), text: shortText.min(1) }).strict(),
     ]),
+    when: stateWhen,
   }),
   // A feature's kill hook (effects/kill.ts): temporary hit points when the holder reduces a creature to 0 hit points.
   z.object({
@@ -526,7 +528,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
 ]);
 
 /** The kinds of modifier whose `when` can name a state: every reader of theirs reads collected modifiers (rules/effects/evaluate.ts collectModifiers). */
-const WAITS_FOR_STATE: readonly unknown[] = ['bonus', 'set', 'roll', 'minRoll', 'minusDice', 'acFloor', 'speedScale', 'resist', 'conditionImmunity', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'defensePierce', 'weaponHitReduce', 'weaponDiceTwice', 'bonusAttack', 'rider', 'attack', 'sense', 'spellMod', 'tempHp', 'aura', 'zeroHpSave', 'zeroHpStay', 'reflect', 'reaction', 'ward', 'knack', 'bonusAction', 'opportunity', 'proficiency', 'reach'] satisfies Array<Modifier['kind']>;
+const WAITS_FOR_STATE: readonly unknown[] = ['bonus', 'set', 'roll', 'minRoll', 'minusDice', 'acFloor', 'speedScale', 'resist', 'conditionImmunity', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'defensePierce', 'weaponHitReduce', 'weaponDiceTwice', 'bonusAttack', 'rider', 'attack', 'sense', 'spellMod', 'tempHp', 'aura', 'zeroHpSave', 'zeroHpStay', 'reflect', 'reaction', 'ward', 'knack', 'bonusAction', 'opportunity', 'proficiency', 'reach', 'turn'] satisfies Array<Modifier['kind']>;
 
 /** A kind that cannot wait for a state is refused where it is told to: some kinds drop a field they do not know, and the modifier would then always hold. */
 export const modifierSchema = z.preprocess((raw, ctx) => {

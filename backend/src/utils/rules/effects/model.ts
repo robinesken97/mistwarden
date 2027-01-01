@@ -248,7 +248,7 @@ export type Modifier =
   /** What a feature does around a rest (rest.ts). */
   | { kind: 'rest'; hook: RestHook }
   /** What a feature does as a turn begins or ends, a combat starts, or its holder rolls initiative (turn.ts). */
-  | { kind: 'turn'; hook: FeatureTurnHook }
+  | { kind: 'turn'; hook: FeatureTurnHook; when?: StateTag[] }
   /** What a feature does when its holder reduces a creature to 0 hit points (kill.ts; the server runs it, services/featureKill.ts). */
   | { kind: 'kill'; hook: KillHook }
   /** A reaction the holder may take in a combat event's reaction window (reactions.ts; the server offers it, services/combatEvents.ts). */
@@ -672,13 +672,13 @@ export type RestHook =
 
 /**
  * A feature's turn hook, by what it does:
- * - `heal`: hit points back at the start of the holder's turn, only while it has more than 0 and no more than half left (Survivor);
+ * - `heal`: hit points back at the start of the holder's turn, `dice` and `amount` added up, only while it has more than 0 and with `atMostHalf` no more than half left (Survivor);
  * - `regain`: points back at initiative, only where none are left, into the feature that holds them: a pool or a count of uses (Superior Inspiration, Perfect Self);
  * - `rage`: said at the end of the turn that a rage ends unless the holder attacked a hostile creature or took damage since its last turn; `persistent` says it never ends that way (Persistent Rage);
  * - `prompt`: a line said where the combat starts (Thief's Reflexes: a second turn).
  */
 export type FeatureTurnHook =
-  | { at: 'turnStart'; do: 'heal'; amount: Formula; atMostHalf: true }
+  | { at: 'turnStart'; do: 'heal'; amount?: Formula; dice?: DiceFormula; atMostHalf?: true }
   | { at: 'initiative'; do: 'regain'; pool: string | string[]; amount: Formula }
   | { at: 'turnEnd'; do: 'rage'; persistent?: true }
   | { at: 'combatStart'; do: 'prompt'; text: string };
