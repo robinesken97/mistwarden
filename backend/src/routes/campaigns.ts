@@ -41,7 +41,7 @@ import { prepareCampaignExport, ExportTooLargeError, type PreparedExport } from 
 import { CAMPAIGN_ARCHIVE_MAX_BYTES, megabytes } from '../utils/campaignArchiveSize';
 import { previewCampaignImport, importCampaign, importTempDirectory, IMPORT_FAILED_MESSAGE } from '../services/campaignImporter';
 import { ArchiveRefusedError } from '../utils/archive';
-import { CreateCampaignSchema, UpdateCampaignSchema, TransferGMSchema, CampaignInviteSchema, VibeSettingsSchema, defaultContentPolicy, defaultInspirationEffect, type InspirationEffect } from '../validators/campaigns';
+import { CreateCampaignSchema, UpdateCampaignSchema, TransferGMSchema, CampaignInviteSchema, InviteLinkSchema, VibeSettingsSchema, defaultContentPolicy, defaultInspirationEffect, type InspirationEffect } from '../validators/campaigns';
 import { CreatePersonalNoteSchema, UpdatePersonalNoteSchema, MAX_NOTES_PER_CAMPAIGN } from '../validators/personalNotes';
 import { FolderOrderSchema } from '../validators/folders';
 import { inFolderOrder, noteSiblings, orderedFolders, placement } from '../utils/folders';
@@ -68,6 +68,7 @@ import { extractAssetId, normalizeAssetUrl } from '../utils/asset-urls';
 import { encodeMessageCursor, decodeMessageCursor } from '../utils/messageCursor';
 import { MULTIPART_FIELD_LIMITS, MULTIPART_NAME_CHARSET } from '../utils/multipartLimits';
 import { invitationEmailLimiter } from '../middleware/invitationEmailLimiter';
+import { createInviteLink, endInviteLink, readInviteLink } from '../services/inviteLinks';
 import { MAX_DISPLAY_NAME_LENGTH } from '../validators/users';
 import { INVITE_SEARCH_MIN_LENGTH, INVITE_SEARCH_MAX_RESULTS } from '../validators/inviteSearchLimits';
 import { escapeLikePattern } from '../utils/likePattern';
@@ -1724,6 +1725,57 @@ router.delete('/:campaignId/invitations/:invitationId', campaignGM, async (req: 
   } catch (error) {
     logger.error('Error withdrawing invitation', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to withdraw invitation.' });
+  }
+});
+
+/**
+ * GET /api/campaigns/:campaignId/invite-link
+ * The campaign's invitation link: until when, for how many, and how many have
+ * used it; null without one. Never the link itself, of which only a hash is kept.
+ * Requires: Campaign GM role
+ */
+router.get('/:campaignId/invite-link', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    return res.json({ link: await readInviteLink(req.params.campaignId) });
+  } catch (error) {
+    logger.error('Error reading the invitation link', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the invitation link.' });
+  }
+});
+
+/**
+ * POST /api/campaigns/:campaignId/invite-link
+ * Make the campaign's invitation link, which ends the one before. The answer
+ * alone carries the link and its QR code; it cannot be read again.
+ * Requires: Campaign GM role
+ */
+router.post('/:campaignId/invite-link', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  const parsed = InviteLinkSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Validation Error', message: parsed.error.issues[0]?.message ?? 'Invalid invitation link' });
+  }
+  try {
+    const made = await createInviteLink(req.params.campaignId, parsed.data);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(201).json(made);
+  } catch (error) {
+    logger.error('Error making an invitation link', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to make the invitation link.' });
+  }
+});
+
+/**
+ * DELETE /api/campaigns/:campaignId/invite-link
+ * Turn the link off. Answers the same when there is none.
+ * Requires: Campaign GM role
+ */
+router.delete('/:campaignId/invite-link', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    await endInviteLink(req.params.campaignId);
+    return res.json({ message: 'Invitation link turned off' });
+  } catch (error) {
+    logger.error('Error turning off an invitation link', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to turn off the invitation link.' });
   }
 });
 
