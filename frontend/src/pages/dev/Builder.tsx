@@ -6,9 +6,12 @@
 //   ?step=0..7  the step to open (default 0), with everything before it chosen
 //   ?empty      nothing chosen
 //   ?c=chooser  the question before the builder
+//   ?draft      a draft on this device: the chooser's two ways, and the question on closing
+//   ?draft=sent the same, sent off without an answer: the chooser says so
+//   ?manual     the scores are typed
 //   ?c=error    the options do not load
 //   ?c=grants   a rogue dwarf: choices that features give, on the skills step
-//   ?cls=X&lv=N a human of that class; ?cls=Bard&lv=10 has Magical Secrets on the spells step
+//   ?cls=X&lv=N a human of that class; a Cleric has the Life Domain's spells; ?cls=Bard&lv=10 has Magical Secrets on the spells step
 // The page marks <html data-ready> once nothing loads any more.
 // Names are invented.
 // ============================================
@@ -115,13 +118,14 @@ const CLASSES: ClassListRow[] = Object.entries(DICE).map(([name, hitDie]) => ({
       proficiencies: { weapons: 'Daggers, darts, slings, quarterstaffs and light crossbows' },
       startingEquipment: [['Quarterstaff', 'Dagger'], ['Component pouch', 'Arcane focus'], ['Scholar’s pack', 'Explorer’s pack'], ['Spellbook']],
     }
-    : { hitDie, savingThrows: ['strength', 'constitution'], casterKind: CASTERS[name] ? 'full' : 'none', spellcastingAbility: CASTERS[name], subclassLevel: 3, skillChoices: CLASS_SKILLS[name], levels: name === 'Bard' && name === q.get('cls') ? BARD : levels(GRANTS && name === 'Rogue' ? { 1: ['Expertise'] } : name === q.get('cls') ? CHOICE_FEATURES[name] ?? {} : {}), ...(name === 'Paladin' ? { startingEquipment: PALADIN_GEAR } : {}) },
+    : { hitDie, savingThrows: ['strength', 'constitution'], casterKind: CASTERS[name] ? 'full' : 'none', spellcastingAbility: CASTERS[name], subclassLevel: name === 'Cleric' ? 1 : 3, skillChoices: CLASS_SKILLS[name], levels: name === 'Bard' && name === q.get('cls') ? BARD : levels(GRANTS && name === 'Rogue' ? { 1: ['Expertise'] } : name === q.get('cls') ? CHOICE_FEATURES[name] ?? {} : {}), ...(name === 'Paladin' ? { startingEquipment: PALADIN_GEAR } : {}) },
 }));
 const EVOCATION = {
   id: 'sc-evocation', name: 'School of Evocation', className: 'Wizard', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1', description: '',
   progression: { features: [{ level: 2, name: 'Evocation Savant' }, { level: 2, name: 'Sculpt Spells' }] },
 };
 // ?cls=Bard&lv=6: a College of Lore bard, for its Additional Magical Secrets.
+const LIFE = { ...EVOCATION, id: 'sc-life', name: 'Life Domain', className: 'Cleric', progression: { features: [{ level: 1, name: 'Domain Spells' }, { level: 1, name: 'Disciple of Life' }] } };
 const LORE = {
   id: 'sc-lore', name: 'College of Lore', className: 'Bard', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1', description: '',
   progression: { features: [{ level: 6, name: 'Additional Magical Secrets' }] },
@@ -163,7 +167,7 @@ const CHOSEN: BuilderState = {
 if (GRANTS) Object.assign(CHOSEN, { species: { name: 'Dwarf', id: 's-dwarf', subspecies: 'Hill Dwarf' }, cls: { name: 'Rogue', id: 'cl-rogue', level: 1, hitDie: 8 }, classSkills: ['Stealth', 'Deception'], improvements: {}, languages: [], grantPicks: {} });
 // ?cls=Fighter&lv=1: a human of that class, for the choices its features bring.
 const asked = q.get('cls');
-if (asked) Object.assign(CHOSEN, { species: { name: 'Human', id: 's-human' }, cls: { name: asked, id: `cl-${asked.toLowerCase()}`, level: Number(q.get('lv') ?? 1), hitDie: DICE[asked], ...(asked === 'Bard' && Number(q.get('lv')) >= 6 ? { subclass: LORE.name } : {}) }, classSkills: [], improvements: {}, languages: [], spells: [] });
+if (asked) Object.assign(CHOSEN, { species: { name: 'Human', id: 's-human' }, cls: { name: asked, id: `cl-${asked.toLowerCase()}`, level: Number(q.get('lv') ?? 1), hitDie: DICE[asked], ...(asked === 'Bard' && Number(q.get('lv')) >= 6 ? { subclass: LORE.name } : asked === 'Cleric' ? { subclass: LIFE.name } : {}) }, classSkills: [], improvements: {}, languages: [], spells: [] });
 const step = Number(q.get('step') ?? 0);
 const INITIAL = q.has('empty') ? { step } : {
   step,
@@ -173,6 +177,7 @@ const INITIAL = q.has('empty') ? { step } : {
     cls: step >= 1 ? CHOSEN.cls : null,
     background: step >= 2 ? CHOSEN.background : null,
     name: step === 7 ? 'Elowen Vance' : '',
+    ...(q.has('manual') ? { method: 'manual' as const } : {}),
   },
 };
 const CAMPAIGN = { id: 'c1', name: 'Harbour of Glass', gameSystem: 'FIFTH_EDITION' } as unknown as Campaign;
@@ -180,11 +185,11 @@ const CAMPAIGN = { id: 'c1', name: 'Harbour of Glass', gameSystem: 'FIFTH_EDITIO
 // Dev only: the API answered from memory, so the page needs no server or sign-in.
 const fail = async () => { throw new Error('The campaign’s options could not be loaded.'); };
 Object.assign(api, {
-  listCampaignClasses: q.get('c') === 'error' ? fail : async () => ({ classes: CLASSES, subclasses: [EVOCATION, LORE] }),
+  listCampaignClasses: q.get('c') === 'error' ? fail : async () => ({ classes: CLASSES, subclasses: [EVOCATION, LORE, LIFE] }),
   getCampaignClass: async (_campaignId: string | null, id: string) => {
     const cls = CLASSES.find((c) => c.id === id)!;
     const wizard = cls.name === 'Wizard';
-    return { ...cls, description: wizard ? 'A scholar of magic who learns spells from a spellbook and prepares them anew each day.' : '', subclasses: wizard ? [EVOCATION] : cls.name === 'Bard' ? [LORE] : [], featureTexts: wizard ? WIZARD_TEXTS : {} };
+    return { ...cls, description: wizard ? 'A scholar of magic who learns spells from a spellbook and prepares them anew each day.' : '', subclasses: wizard ? [EVOCATION] : cls.name === 'Bard' ? [LORE] : cls.name === 'Cleric' ? [LIFE] : [], featureTexts: wizard ? WIZARD_TEXTS : {} };
   },
   listCampaignCharacterOptions: q.get('c') === 'error' ? fail : async () => OPTIONS,
   listFeatureMappings: async () => [],
@@ -209,8 +214,8 @@ export default function Builder() {
   return (
     <QueryClientProvider client={CLIENT}>
       {q.get('c') === 'chooser'
-        ? <NewCharacterChooser campaigns={[CAMPAIGN]} onClose={noop} onChoose={noop} />
-        : <CharacterBuilder campaign={CAMPAIGN} initial={INITIAL} onClose={noop} onCreated={noop} />}
+        ? <NewCharacterChooser campaigns={[CAMPAIGN]} draftOf={q.has('draft') ? () => ({ state: CHOSEN, step: 4, rolls: [], skipped: [], creating: q.get('draft') === 'sent' }) : undefined} onClose={noop} onChoose={noop} />
+        : <CharacterBuilder campaign={CAMPAIGN} draft={q.has('draft') ? 'dev-draft' : undefined} initial={INITIAL} onClose={noop} onCreated={noop} />}
     </QueryClientProvider>
   );
 }

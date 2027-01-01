@@ -26,10 +26,11 @@ import { itemSymbol } from '@/utils/libraryRowContent';
 import { offerLine, spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
 import { lessonSpells, spellsByLevel, weaponSlots, type BuilderState, type Lesson, type WeaponSlot } from '@/utils/characterBuilder';
 import { picksFor } from '@/utils/startingGear';
-import { armorOf } from '@/utils/rules/fifthEdition';
+import { armorOf, classPreparedMax } from '@/utils/rules/fifthEdition';
 import { libraryRowData } from '@/utils/libraryRows';
 import { ORDINAL } from '@/utils/featureUses';
 import type { BackgroundRow } from '@/types/characterOptions';
+import type { FifthEditionCharacterData } from '@/types/game-systems';
 import { AddedItem, ItemEntry, itemLead, libraryItem, SpellEntry } from './libraryEntries';
 import { AddRow, ChoiceList, ChoiceRow, OwnEntry, Ruled, PROSE } from './lists';
 import { capitalWords } from '@/utils/capitalWords';
@@ -186,7 +187,7 @@ function LessonCard({ lesson, state, set, campaignId }: StepProps & { lesson: Le
   );
 }
 
-export function SpellsStep({ state, set, campaignId, prog, className, edition, lessons = [], sheet }: StepProps & { prog: ClassProgression | undefined; className: string; edition?: string; lessons?: Lesson[]; /** The sheet the choices make so far: what a feature adds to the class's list. */ sheet?: unknown }) {
+export function SpellsStep({ state, set, campaignId, prog, className, edition, lessons = [], sheet }: StepProps & { prog: ClassProgression | undefined; className: string; edition?: string; lessons?: Lesson[]; /** The sheet the choices make so far: what a feature adds to the class's list. */ sheet?: FifthEditionCharacterData }) {
   const library = useCampaignSpellsQuery(campaignId, true).data;
   /** The spells as the library picker opened over them, which its Cancel gives back; null while it is closed. */
   const [before, setBefore] = useState<BuilderState['spells'] | null>(null);
@@ -205,13 +206,27 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
     set({ spells: [...state.spells, s] });
     return `Added ${s.name}.`;
   };
-  // A caster's note stands on the list it explains: under its first head.
+  // What the class and its features write on the sheet without a pick (Domain Spells, a bonus cantrip).
+  const given = [...new Set([
+    ...lessons.filter((l) => l.from === 'class').flatMap((l) => l.cantrips ?? []),
+    ...(sheet?.spellcasting?.spells ?? []).filter((s) => s.alwaysPrepared).map((s) => s.name),
+  ])];
+  const prepares = caster && highest && sheet && edition !== '2024' ? classPreparedMax(sheet, className) : undefined;
+  // Spells of 1st level and higher in a wizard's book (SRD 5.1, Wizard: Your Spellbook).
+  const book = caster && className.trim().toLowerCase() === 'wizard' ? 6 + 2 * (classLevel - 1) : undefined;
+  const tips = [
+    book && `Your spellbook holds ${book} spells of 1st level and higher: six at level 1 and two more with each level. Pick them all here.`,
+    prepares && `Prepared spells are the ones ready to cast, and you can change them after a long rest. ${book ? 'Choose them from your spellbook on the sheet.' : `Up to ${prepares} picks of 1st level and higher start prepared. With more, prepare them on the sheet.`}`,
+    given.length > 0 && `Given by ${state.cls?.subclass ?? className}, without a pick: ${given.join(', ')}.`,
+  ].filter((t): t is string => !!t);
+  const told = (list: string[]) => list.map((t) => <span key={t}>{t}</span>);
+  // A caster's note stands on the list it explains: under its first head. Side by side, its sentences have the room under "Add spells".
   const why = (
-    <>
+    <span className="flex flex-col gap-3">
       <span className="parts-line block">{facts(row?.cantripsKnown ? `${row.cantripsKnown} cantrips known` : '', row?.spellsKnown ? `${row.spellsKnown} spells known` : '',
-        highest ? slotPart(`slots up to ${levelInWords(highest)}`) : '')}</span>
-      <span className="mt-3 block">A check takes a pick back.</span>
-    </>
+        prepares ? `You can prepare ${prepares}` : '', highest ? slotPart(`slots up to ${levelInWords(highest)}`) : '')}</span>
+      {told([...(wide ? [] : tips), ...(state.spells.length > 0 ? ['The check mark beside a spell removes it.'] : [])])}
+    </span>
   );
   const empty = state.spells.length === 0 && !lessons.some((l) => lessonSpells(l, state).length > 0);
   const listed = empty || state.spells.length > 0;
@@ -229,7 +244,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
   ));
   const aside = (
     <>
-      <RowGroup title="Add spells" note={caster ? (listed ? undefined : why)
+      <RowGroup title="Add spells" note={caster ? (wide && tips.length > 0 ? <span className="flex flex-col gap-3">{!listed && why}{told(tips)}</span> : listed ? undefined : why)
         : className ? `Not needed: ${className} casts no spells at level ${classLevel}. Spells from elsewhere can still be added.` : 'No class chosen. Spells can still be added.'}>
         <BlockRows>
           <Ruled><AddRow label="From the Spell Library" onClick={() => setBefore(state.spells)} /></Ruled>
