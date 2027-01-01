@@ -165,6 +165,11 @@ const effectConditions = (token: ContextToken, effects: readonly ContextEffect[]
 
 /** What the Dodge action puts on a creature (services/turnEconomy.ts DODGING_EFFECT). */
 export const isDodge = ({ source }: Effect): boolean => source.kind === 'feature' && source.name === 'Dodge';
+/**
+ * Help against a foe (services/turnEconomy.ts HELPED_AGAINST) serves the ally it is meant for alone, whose token its source names.
+ * Where a player is not told whose, it is no creature of theirs.
+ */
+const helpsAnother = ({ name, source }: Effect, attacker: ContextToken): boolean => source.name === 'Help' && name === 'Helped against' && source.id !== attacker.id;
 /** SRD 5.1, Dodge: only "if you can see the attacker". What the conditions the table is sent say of it: a blinded dodger, an invisible attacker (one marked as seeing the invisible sees it). */
 const dodgeBlind = (dodger: ContextToken, attacker: ContextToken, effects: readonly ContextEffect[]): boolean =>
   [...visibleConditions(dodger), ...effectConditions(dodger, effects)].includes('blinded')
@@ -180,7 +185,7 @@ const dodgeBlind = (dodger: ContextToken, attacker: ContextToken, effects: reado
  * condition, a public roll would tell the table of one that is hidden. Its reason names no aura.
  */
 function effectsAgainst(token: ContextToken, effects: readonly ContextEffect[], ctx: Partial<Record<ContextTag, boolean>>, attacker: ContextToken, map: ContextMap): RollModeReason[] {
-  const applied = effectsOn(token, effects).filter((e) => !isDodge(e) || !dodgeBlind(token, attacker, effects));
+  const applied = effectsOn(token, effects).filter((e) => (!isDodge(e) || !dodgeBlind(token, attacker, effects)) && !helpsAnother(e, attacker));
   const states = statesOn({ sheet: { conditions: [...visibleConditions(token), ...(isDown(token) ? ['unconscious'] : [])] }, applied });
   return applied.flatMap(({ name, source, modifiers }) => (modifiers ?? []).flatMap((m) => {
     if (m.kind !== 'roll' || m.on.kind !== 'attackAgainst') return [];

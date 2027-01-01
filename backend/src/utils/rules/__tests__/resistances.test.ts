@@ -266,6 +266,9 @@ describe('what a weapon attack is made with (weaponHitTraits)', () => {
     ['Silvered Longsword', [], 0, { magical: false, silvered: true, adamantine: false }],
     ['Adamantine Greataxe', [], 0, { magical: false, silvered: false, adamantine: true }],
     ['+1 Mace', [], 1, { magical: true, silvered: false, adamantine: false }],
+    ['Flame Tongue Longsword', [], 0, { magical: true, silvered: false, adamantine: false }],
+    ['Staff of Striking', [], 0, { magical: true, silvered: false, adamantine: false }],
+    ['Quarterstaff', ['versatile'], 0, { magical: false, silvered: false, adamantine: false }],
     ['Dagger', ['finesse', 'magical'], 0, { magical: true, silvered: false, adamantine: false }],
   ] as const)('%s', (name, properties, magic, traits) => {
     expect(weaponHitTraits(name, properties, magic)).toEqual(traits);

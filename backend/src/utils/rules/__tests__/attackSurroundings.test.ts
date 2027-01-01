@@ -305,6 +305,16 @@ describe('an effect against its holder that waits for something', () => {
   });
 });
 
+describe('Help against a foe (SRD 5.1: "if your ally attacks the target")', () => {
+  const help = (ally?: string): Effect => ({ name: 'Helped against', source: { kind: 'feature', name: 'Help', ...(ally && { id: ally }) }, modifiers: [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv' }] });
+  const mode = (ally?: string) => {
+    const ctx = targetContext(hero(), orc(), board(hero(), orc()), [on('orc', help(ally))]);
+    return [ctx.against.map((r) => r.label), ctx.suggestedMode];
+  };
+  it('gives its advantage to the ally it is meant for', () => expect(mode(hero().id)).toEqual([['Target helped against'], 'advantage']));
+  it('gives nobody else any, nor who is not told whose it is', () => expect([mode('mira'), mode()]).toEqual([[[], 'normal'], [[], 'normal']]));
+});
+
 describe('Dodge (SRD 5.1: only against an attacker it sees, not while incapacitated or without speed)', () => {
   const dodge: Effect = {
     name: 'Dodging', source: { kind: 'feature', name: 'Dodge' }, inState: { key: 'dodge', ends: ['incapacitated', 'speedZero'] },

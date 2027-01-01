@@ -148,6 +148,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- **Help** against a creature gives its advantage to the ally it names, no longer to whoever attacks first. A magic weapon of the SRD whose name has no bonus, such as Flame Tongue, counts as magical against resistances when it is a typed attack too.
 - A placed light keeps its reach in feet when the scene's feet per square change, as tokens and the lights they carry do. The light presets follow the scene's scale, and an open light or trigger shows its new size at once.
 - Two pages that change the sheltered areas of one scene at once no longer undo each other.
 - Deleting an account at the moment it accepts an invitation or joins by a link no longer ends in a server error: whichever came first counts.
