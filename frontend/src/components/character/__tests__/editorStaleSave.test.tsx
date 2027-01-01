@@ -140,8 +140,8 @@ describe('a stale save in the editor over a sheet', () => {
         <CharacterSheetEditorModal character={fifthEditionCharacter()} onClose={vi.fn()} />
       </AuthContext.Provider>
     );
-    toName();
-    fireEvent.change(screen.getByLabelText('Alignment'), { target: { value: 'Neutral' } });
+    fireEvent.click(screen.getByRole('button', { name: /^All fields/ }));
+    fireEvent.change(screen.getByLabelText('Alignment'), { target: { value: 'Chaotic Good' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'This character has changed' });
@@ -149,7 +149,7 @@ describe('a stale save in the editor over a sheet', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save my changes' }));
 
     await waitFor(() => expect(updateCharacter).toHaveBeenCalledTimes(2));
-    expect((updateCharacter.mock.calls[1][1] as SentBody).data).toMatchObject({ ...theirs, alignment: 'Neutral' });
+    expect((updateCharacter.mock.calls[1][1] as SentBody).data).toMatchObject({ ...theirs, alignment: 'Chaotic Good' });
     useStandIns.setState({ held: {} });
   });
 });

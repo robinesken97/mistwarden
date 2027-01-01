@@ -1038,8 +1038,9 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
       const onTab = refused.map(tabOfError).find((tab): tab is TabId => tab !== null);
       if (onTab) {
         setActiveTab(onTab);
-        // The step with the pictures and the name says it under the box.
-        if (edit && !(step === 'details' && refused.every((key) => key === 'characterName'))) setStep('all');
+        // A step with the refused box itself says it under the box.
+        const own = { details: 'characterName', species: 'race' }[step];
+        if (edit && !refused.every((key) => key === own)) setStep('all');
       }
       return;
     }

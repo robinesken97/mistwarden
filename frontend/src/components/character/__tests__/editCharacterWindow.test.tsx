@@ -18,7 +18,7 @@ vi.mock('@/services/api', () => {
   const api = {
     updateCharacter: mocks.updateCharacter,
     listCampaignClasses: async () => ({ classes: [], subclasses: [] }),
-    listCampaignCharacterOptions: async () => ({ species: [], backgrounds: [{ id: 'b1', name: 'Acolyte', source: 'srd', campaignId: null, data: { description: 'Served a temple.', skills: ['Insight', 'Religion'], languages: 2, feature: { name: 'Shelter of the Faithful', description: 'Free healing.' } } }], feats: [] }),
+    listCampaignCharacterOptions: async () => ({ species: [], backgrounds: [{ id: 'b1', name: 'Acolyte', source: 'srd', campaignId: null, data: { skills: ['Insight', 'Religion'], tools: [], languages: [], languageChoices: 2, equipment: [], feature: 'Shelter of the Faithful' } }], feats: [] }),
   };
   return { api, default: api };
 });
@@ -52,13 +52,16 @@ function open(over: Record<string, unknown> = WIZARD, as: { campaignId?: string 
 const window_ = () => screen.getByRole('dialog', { name: 'Edit character' });
 const press = (name: string | RegExp) => fireEvent.click(within(window_()).getByRole('button', { name }));
 const step = (name: string) => press(new RegExp(`^${name}`));
+/** The name field of the background, there once the library is read. */
+const background = () => screen.findByRole('textbox', { name: 'Background' });
+const section = (name: string) => fireEvent.click(within(window_()).getByRole('radio', { name }));
 const sent = () => mocks.updateCharacter.mock.calls[0][1].data as FifthEditionCharacterData & { notOfThisPage?: unknown };
 
 describe('nothing changed', () => {
   it('sends nothing and asks nothing, whatever steps were looked at', async () => {
     const { onClose } = open();
     for (const name of ['Class', 'Background', 'Abilities', 'Details', 'All fields']) step(name);
-    for (const name of SECTIONS) press(name);
+    for (const name of SECTIONS) section(name);
     press('Save');
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(mocks.updateCharacter).not.toHaveBeenCalled();
@@ -82,22 +85,22 @@ describe('a change', () => {
     expect(sent()).toMatchObject({ characterName: 'Elowen', stats: was.stats, scoreParts: was.scoreParts, hp: was.hp, classes: WIZARD.classes, levelUps: WIZARD.levelUps, notOfThisPage: { kept: true } });
   });
 
-  it('asks before the window closes on it', () => {
+  it('asks before the window closes on it', async () => {
     const { onClose } = open();
     step('Background');
-    fireEvent.change(screen.getByLabelText('Background'), { target: { value: 'Sailor' } });
+    fireEvent.change(await background(), { target: { value: 'Sailor' } });
     press('Close');
     expect(screen.getByText('Discard changes?')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('survives going to another step', () => {
+  it('survives going to another step', async () => {
     open();
     step('Background');
-    fireEvent.change(screen.getByLabelText('Background'), { target: { value: 'Sailor' } });
+    fireEvent.change(await background(), { target: { value: 'Sailor' } });
     step('Class');
     step('Background');
-    expect(screen.getByLabelText('Background')).toHaveValue('Sailor');
+    expect(await background()).toHaveValue('Sailor');
   });
 });
 
@@ -139,21 +142,28 @@ describe('the old sections', () => {
   it.each(SECTIONS)('%s is under All fields', (name) => {
     open();
     step('All fields');
-    press(name);
-    expect(within(window_()).getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
+    section(name);
+    expect(within(window_()).getByRole('radio', { name })).toBeChecked();
   });
 
-  it('opens the one with a refused box, and saves nothing', () => {
+  it('opens the one with a refused box, and saves nothing', async () => {
     open();
-    step('Background');
-    fireEvent.change(screen.getByLabelText('Background'), { target: { value: 'Sailor' } });
     step('All fields');
-    press('Stats');
-    fireEvent.change(screen.getByLabelText('Intelligence score'), { target: { value: '' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Class' }), { target: { value: '' } });
+    section('Stats');
     step('Background');
     press('Save');
     expect(mocks.updateCharacter).not.toHaveBeenCalled();
-    expect(screen.getByLabelText('Intelligence score')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Class' })).toBeInvalid();
+  });
+
+  it('stays closed where the open step has the refused box itself', async () => {
+    open();
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Race' }), { target: { value: '' } });
+    press('Save');
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: 'Race' })).toBeInvalid();
+    expect(screen.queryByRole('radio', { name: 'Stats' })).toBeNull();
   });
 });
 
@@ -161,9 +171,9 @@ describe('levels', () => {
   it('are gained and taken back by the sheet\'s own windows, after the changes are saved', async () => {
     const { onClose, onLevelUp, onUndoLevelUp } = open();
     step('Background');
-    fireEvent.change(screen.getByLabelText('Background'), { target: { value: 'Sailor' } });
+    fireEvent.change(await background(), { target: { value: 'Sailor' } });
     step('Class');
-    expect(screen.getByText(/Remove level takes back Wizard 4/)).toBeInTheDocument();
+    expect(await screen.findByText(/Remove level takes back Wizard 4/)).toBeInTheDocument();
     press('Level up');
     await waitFor(() => expect(onLevelUp).toHaveBeenCalledTimes(1));
     expect(sent().background).toBe('Sailor');
@@ -174,7 +184,7 @@ describe('levels', () => {
   it('opens the undo without a save where nothing changed', async () => {
     const { onUndoLevelUp } = open();
     step('Class');
-    press('Remove level');
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove level' }));
     await waitFor(() => expect(onUndoLevelUp).toHaveBeenCalledTimes(1));
     expect(mocks.updateCharacter).not.toHaveBeenCalled();
   });
@@ -183,9 +193,9 @@ describe('levels', () => {
 it('shows what the opened background gives, not what a name typed over it would', async () => {
   open();
   step('Background');
-  expect(await screen.findByText('Shelter of the Faithful')).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText('Background'), { target: { value: 'Sailor' } });
-  expect(screen.getByText('Shelter of the Faithful')).toBeInTheDocument();
+  expect(await screen.findAllByText('Shelter of the Faithful')).not.toHaveLength(0);
+  fireEvent.change(await background(), { target: { value: 'Sailor' } });
+  expect(screen.queryAllByText('Shelter of the Faithful')).not.toHaveLength(0);
   press(/^Back to Acolyte|^Background: back to/i);
-  expect(screen.getByLabelText('Background')).toHaveValue('Acolyte');
+  expect(await background()).toHaveValue('Acolyte');
 });
