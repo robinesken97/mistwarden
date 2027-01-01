@@ -9,7 +9,7 @@ import Button from '@/components/ui/Button';
 import type { TypedRoll } from '@/types';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useCallback, useMemo, type ReactNode } from 'react';
-import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Target, MapPin, Pencil, Paintbrush, Eye, EyeOff, Layers, ScanEye, ChevronRight, Dices, RotateCcw, RotateCw, Trash2, Ellipsis, SquareDashedMousePointer, Sparkles, type LucideIcon, ChevronLeft, CloudFog, BrickWall, Lightbulb, Mountain } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Target, MapPin, Pencil, Paintbrush, Eye, EyeOff, Layers, ScanEye, ChevronRight, Dices, RotateCcw, RotateCw, Trash2, Ellipsis, SquareDashedMousePointer, Sparkles, type LucideIcon, ChevronLeft, CloudFog, House, BrickWall, Lightbulb, Mountain } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
@@ -209,7 +209,11 @@ import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import type { RollTerm } from '@/utils/rules/effects/rollTerms';
 import { creatureRollTerms } from '@/components/campaign/npc-stat-blocks/statBlockProficiency';
 import { setTokenFlag } from '@/utils/tokenFlags';
-import AtmosphereOverlay from '@/components/campaign/AtmosphereOverlay';
+import WeatherLayer from '@/components/campaign/map/weather/WeatherLayer';
+import { areaOnScreen, ShelterControls, ShelterOutlines } from '@/components/campaign/ShelterControls';
+import { EDIT_SHELTERS_EVENT, useShelterTool } from './map/tools/useShelterTool';
+import { useWeatherStore } from '@/stores/weatherStore';
+import { hasWeather, type Box } from '@/utils/weather';
 import GmFogControls, { type FogToolMode } from '@/components/campaign/GmFogControls';
 import GmTerrainControls from '@/components/campaign/GmTerrainControls';
 import type { FogShape } from '@/components/campaign/map/tools/useFogTool';
@@ -329,11 +333,13 @@ function readDeviceRatio(): number {
   return typeof window === 'undefined' ? 1 : window.devicePixelRatio;
 }
 
-/** The GM's editing tool, from the wall, fog or light panel. */
+/** The GM's editing tool, from the wall, fog, light or Atmosphere panel. */
 type GmTool =
   | { kind: 'wall'; mode: NonNullable<WallToolMode> }
   | { kind: 'fog'; mode: NonNullable<FogToolMode> }
-  | { kind: 'light'; mode: NonNullable<LightToolMode> };
+  | { kind: 'light'; mode: NonNullable<LightToolMode> }
+  /** The areas no weather falls inside, from the Atmosphere panel. */
+  | { kind: 'shelter' };
 
 /** A popover menu kept this far from the window's edges, in px, and scrolling inside them. */
 const MENU_EDGE = 8;
@@ -364,7 +370,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // `currentMap` here is the map this page shows (viewedMap): the table's,
   // or one the GM is preparing. Every emit, request and filter below is for
   // it; the table's own map is the context's to follow (receiveTableMap).
-  const { viewedMap: currentMap, isPreparing, receiveTableMap, updateMap, upsertCampaignMap, registerViewedMapGuard, userRole, campaign, updateCampaignSpiritLayer, gmViewBothPlanes, playerSpiritVisible, setPlayerSpiritVisible, activeVibeEffect, updateVibe, activeAtmosphereEffect } = useCampaign();
+  const { viewedMap: currentMap, isPreparing, receiveTableMap, updateMap, upsertCampaignMap, registerViewedMapGuard, userRole, campaign, updateCampaignSpiritLayer, gmViewBothPlanes, playerSpiritVisible, setPlayerSpiritVisible, activeVibeEffect, updateVibe } = useCampaign();
   // A mood in force (the server's now-playing state) brings its own tint, drawn instead of the vibe's.
   const moodHue = useAtmosphereStore((s) => s.nowPlaying?.mood?.hue ?? null);
   const characterHpCache = useCharacterHp();
@@ -853,6 +859,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Right-mouse button panning while a GM tool is active (left-click is reserved for tools)
   const rightPanActiveRef = useRef(false);
   const { toast, showToast, hideToast } = useToast();
+  const sceneWeather = useWeatherStore((s) => s.scene);
   // Why a wall or light tool drew nothing, or took back what the server refused.
   const refuseMapEdit = useCallback((message: string) => showToast(message, 'error'), [showToast]);
 
@@ -2426,7 +2433,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // quietly close the template instead.
       // The targets come before the Select tool: what was said, an area's pinned template (below), the marks, the choice.
       if (inputOwner === 'target' && (!aoeAnchor || useTargets.getState().refusal) && escapeTargets()) return;
-      for (const tool of [paint.tool, teleport.tool, ...(inputOwner === 'summon' ? [summon.tool] : []), areaMove.tool, difficultTool.tool, fogTool, wallTool, lightTool, drawTool.tool, measuring]) {
+      for (const tool of [paint.tool, teleport.tool, ...(inputOwner === 'summon' ? [summon.tool] : []), areaMove.tool, difficultTool.tool, shelterTool.tool, fogTool, wallTool, lightTool, drawTool.tool, measuring]) {
         if (tool.escape?.()) return;
       }
       // The result of the last action, with no choice open any more.
@@ -2635,6 +2642,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
   // p08: the DM's paint for difficult squares, and the Teleport card (opened from a token's menu).
   // Its paint is up while GM tools shows the Terrain tab (terrain mock 3), no other GM tool armed.
+  const shelterTool = useShelterTool({
+    on: isGM && gmTool?.kind === 'shelter', campaignId: campaign?.id, map: currentMap,
+    onRefused: (message) => showToast(message, 'error'), onPutAway: () => setGmTool(null),
+  });
   const difficultTool = useDifficultTool({ isGM, shown: toolsShown && gmTool === null && gmTab === 'terrain', campaignId: campaign?.id, map: currentMap, updateMap, onRefused: (message) => showToast(message, 'error'), socket });
   const teleport = useTeleport({ mapId: currentMap?.id ?? null, isGM, socket, onWarning: (message) => showToast(message, 'warning') });
   // P8: Move on the tapped area's card, for an area its caster moves (Flaming Sphere, Moonbeam: area.move).
@@ -4134,7 +4145,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * when two tools are up at once. When the button lifts each finishes what
    * it holds, in the same order.
    */
-  const pointerTools: MapTool[] = [paint.tool, pingTool, teleport.tool, areaMove.tool, difficultTool.tool, drawTool.tool, wallTool, lightTool, ...(inputOwner === 'summon' ? [summon.tool] : []), targets.tool, doorTool, fogTool, measuring, tokenTool];
+  const pointerTools: MapTool[] = [paint.tool, pingTool, teleport.tool, areaMove.tool, difficultTool.tool, shelterTool.tool, drawTool.tool, wallTool, lightTool, ...(inputOwner === 'summon' ? [summon.tool] : []), targets.tool, doorTool, fogTool, measuring, tokenTool];
 
   // A mouse and a pen reach the tools as they happen. The mouse is never
   // captured, so a press that leaves the canvas behaves as it always has: a
@@ -5697,6 +5708,18 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     window.addEventListener(PLACE_CREATURES_EVENT, place);
     return () => window.removeEventListener(PLACE_CREATURES_EVENT, place);
   }, []);
+  // Edit beside the Atmosphere panel's sheltered areas: their tool, in the DM tools' place.
+  const sheltersRef = useRef(() => {});
+  sheltersRef.current = () => {
+    if (paint.on) paint.close();
+    showTools();
+    setGmTool({ kind: 'shelter' });
+  };
+  useEffect(() => {
+    const edit = () => sheltersRef.current();
+    window.addEventListener(EDIT_SHELTERS_EVENT, edit);
+    return () => window.removeEventListener(EDIT_SHELTERS_EVENT, edit);
+  }, []);
   const summonBar = (className: string) => summon.active && summon.pick && (
     <SummonBar creature={summon.pick.creature} disposition={summon.casterToken?.disposition} placed={summon.spots.length} count={summon.count} busy={summon.busy}
       onUndo={summon.undo} onDone={() => void summon.send()} onCancel={summon.close} className={className} />
@@ -5809,6 +5832,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     cancelFogDrag();
     setLightMode(null);
     setSelectedLightId(null);
+    setGmTool((prev) => (prev?.kind === 'shelter' ? null : prev));
   };
   /** Tools on: the stack shows, and Draw is put away, as a GM tool puts it away. */
   const showTools = () => {
@@ -6184,7 +6208,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Terrain only where it is offered (a square grid): a hex map shows Fog in its place.
   // The Spirit tab: where the campaign asks for it, or so nothing is lost while the layer is shown or holds a token.
   const spiritOffered = spiritToolsOffered(campaign, tokens, currentMap);
-  const gmTabShown = gmTool ? ({ fog: 'fog', wall: 'walls', light: 'lights' } as const)[gmTool.kind]
+  const gmTabShown = gmTool && gmTool.kind !== 'shelter' ? ({ fog: 'fog', wall: 'walls', light: 'lights' } as const)[gmTool.kind]
     : (gmTab === 'terrain' && !difficultTool.offered) || (gmTab === 'spirit' && !spiritOffered) ? 'fog' : gmTab;
   const measureBody = (
     <>
@@ -6244,6 +6268,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           </RailCard>
         );
       case 'gm':
+        if (gmTool?.kind === 'shelter') return (
+          <RailCard title="Sheltered areas" line="No weather falls inside them." icon={House} onClose={() => { hideTools(); gmToolsButtonRef.current?.focus({ preventScroll: true }); }} strip={strip}>
+            <ShelterControls count={shelterTool.areas.length} onClearAll={shelterTool.clearAll} />
+          </RailCard>
+        );
         return (
           <RailCard
             title="DM tools"
@@ -6297,9 +6326,25 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const keyOf = (tool: RailTool) => (paint.on ? undefined : RAIL_TOOL_KEYS[tool]);
   const stripLeaving = compact && slide.leaving !== 'grid' ? slide.leaving : null;
   const stripCard = railCard ?? stripLeaving;
+  /** What the sheltered areas' card keeps off: the areas, and where there is room the tokens with their plates and the doors. */
+  const shelterCardRoom = () => {
+    const onScreen = (b: Box) => areaOnScreen(b, mapControls.zoom, mapControls.panOffset);
+    const frame = currentMap && gridFrame(currentMap);
+    return {
+      clearOf: [...shelterTool.areas, ...(shelterTool.drawn ? [shelterTool.drawn] : [])].map(onScreen),
+      keepFree: [
+        ...(frame ? drawnTokens.map((t) => {
+          const c = tokenCentre(t, frame), w = t.size.width * frame.gridSize, h = t.size.height * frame.gridSize;
+          const on = onScreen({ x: c.x - w / 2, y: c.y - h / 2, width: w, height: h });
+          return { x: on.x - NAME_PLATE_HEIGHT, y: on.y - NAME_PLATE_HEIGHT, width: on.width + 2 * NAME_PLATE_HEIGHT, height: on.height + 2 * NAME_PLATE_HEIGHT };
+        }) : []),
+        ...wallSegments.filter((w) => w.type.startsWith('door-')).map((w) => onScreen({ x: Math.min(w.x1, w.x2), y: Math.min(w.y1, w.y2), width: Math.abs(w.x2 - w.x1), height: Math.abs(w.y2 - w.y1) })),
+      ],
+    };
+  };
   // Beside the rail on the wide layout and a tablet, inside the cell's box.
   const besideCell = (key: RailCardKey) => !compact && (railCard === key || slide.leaving === key) && (
-    <BesideRail align="bottom">
+    <BesideRail align="bottom" {...(key === 'gm' && gmTool?.kind === 'shelter' && shelterCardRoom())}>
       <RailSlide key={key} from="rail" fresh={slide.fresh} leaving={slide.leaving === key}>{railCardOf(key, false)}</RailSlide>
     </BesideRail>
   );
@@ -6532,7 +6577,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             ground, under the tokens, else over them, under the fog and darkness of the top canvas. */}
         {lightPreview && flameLayer}
         {/* The weather lies on the ground, under the tokens with their names and rings, and under the fog. */}
-        <AtmosphereOverlay effect={activeAtmosphereEffect} />
+        {currentMap && sceneWeather?.mapId === currentMap.id && hasWeather(sceneWeather.weather) && (
+          <WeatherLayer
+            weather={sceneWeather.weather}
+            zoom={mapControls.zoom}
+            pan={mapControls.panOffset}
+            map={{ width: currentMap.width * currentMap.gridSize, height: currentMap.height * currentMap.gridSize }}
+            sheltered={sceneWeather.sheltered}
+          />
+        )}
         <canvas
           ref={tokenCanvasRef}
           className="absolute inset-0 pointer-events-none will-change-transform"
@@ -6547,6 +6600,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             paint.on ? 'cursor-crosshair' :
             drawKind === 'eraser' ? 'cursor-cell' :
             drawKind === 'text' ? 'cursor-text' :
+            gmTool?.kind === 'shelter' ? 'cursor-crosshair' :
             drawKind ? 'cursor-crosshair' :
             wallMode === 'wall-draw' ? 'cursor-crosshair' :
             wallMode === 'wall-polygon' ? 'cursor-crosshair' :
@@ -6570,6 +6624,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           // a pointer's down must not take the keys back from it.
           onMouseDown={(e) => { if (drawTool.textOpen() || paint.textOpen()) e.preventDefault(); }}
         />
+        {gmTool?.kind === 'shelter' && <ShelterOutlines areas={shelterTool.areas} drawn={shelterTool.drawn} zoom={mapControls.zoom} pan={mapControls.panOffset} />}
       </div>
 
       <p id={mapHintId} className="sr-only">{MAP_KEYS_HINT}</p>

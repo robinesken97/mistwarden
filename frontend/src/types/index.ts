@@ -6,6 +6,7 @@ import type { FormSight } from '@/utils/visibilityRule';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import type { GridType } from '@/utils/tokenCentre';
+import type { ShelteredArea, Weather, WeatherKind } from '@/utils/weather';
 // ============================================
 // Mistwarden Frontend Type Definitions
 // Mirrors backend API models (Prisma schema)
@@ -1118,6 +1119,10 @@ export interface CampaignMap {
   difficultCells?: import('./movement').GridCell[];
   /** The scene's conditions, such as rain or a hot day, in the DM's words. Players are sent the shown ones, without `shown`. Absent on older payloads means none. */
   sceneConditions?: Array<{ id: string; label: string; shown?: boolean; effects: Array<'rangedDisadvantage' | 'sightPerceptionDisadvantage' | 'hearingPerceptionDisadvantage' | 'hotWeather' | 'strongWind' | 'extremeHeat' | 'extremeCold' | 'highAltitude'>; /** The GM's alone: a save every so many minutes, and the server's count of those since the last. */ save?: { ability: 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha'; dc: number; everyMinutes: number }; passedMinutes?: number }>;
+  /** The scene's weather; null means none was ever set. The page draws what `weather:state` says (stores/weatherStore.ts). */
+  weather?: Weather | null;
+  /** Boxes no weather falls inside. The DM's alone: a player is always sent an empty list here. */
+  shelteredAreas?: ShelteredArea[];
   lights?: import('./walls').LightSource[];
   createdAt: string;
   updatedAt: string;
@@ -1698,6 +1703,10 @@ export interface UpdateMapRequest {
   pinned?: boolean;
   /** The GM's whole list, at most 5. */
   sceneConditions?: CampaignMap['sceneConditions'];
+  /** Only the fields that change; null puts the weather away. */
+  weather?: Partial<Weather> | null;
+  /** The whole list, at most 100. */
+  shelteredAreas?: ShelteredArea[];
 }
 
 /** What POST /maps/:id/duplicate takes; each part is copied unless sent as false. */
@@ -2093,16 +2102,6 @@ export interface CampaignSettingsUpdatedBroadcast {
 }
 
 // Atmosphere Events
-export interface AtmosphereEffectSetEvent {
-  effect: string | null;
-}
-
-export interface AtmosphereEffectUpdatedBroadcast {
-  effect: string | null;
-  setBy: string;
-  timestamp: string;
-}
-
 export interface AtmosphereAudioSetEvent {
   assetId: string | null;
   volume?: number;
@@ -2192,16 +2191,13 @@ export type AtmosphereControlEvent =
   | { action: 'volume' | 'crossfade' | 'seek'; value: number }
   | { action: 'shuffle'; value: boolean };
 
-/** The weather effects a GM may lay over the map (backend ATMOSPHERE_EFFECTS). */
-export type AtmosphereEffect = 'rain' | 'mist' | 'leaves' | 'sparkles' | 'snow' | 'wind';
-
 /** A mood: one tap for the map's tint, the weather and a playlist (GM only). Mistwarden, 2026-12-05. */
 export interface AtmosphereMood {
   id: string;
   name: string;
   /** #RRGGBB */
   hue: string;
-  effect: AtmosphereEffect | null;
+  effect: WeatherKind | null;
   playlistId: string | null;
 }
 

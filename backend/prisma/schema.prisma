@@ -959,6 +959,10 @@ model Map {
   /// The scene's conditions (Mistwarden, 2026-12-26): [{ id, label, shown, effects }] (validators/maps.ts SceneConditionsSchema); one not shown is the DM's alone
   sceneConditions    Json    @default("[]")
 
+  // The weather over the scene and the boxes no weather falls inside, in map pixels (utils/weather.ts). Null: none yet.
+  weather        Json?
+  shelteredAreas Json  @default("[]")
+
   // Metadata
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1152,6 +1156,7 @@ model MapExploration {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   explored  Json // { cols, rows, bits }: a deflated bitmap in base64; rows from before it hold a FogState (utils/exploredMemory.ts)
+  shelterSeen Json? // { frame, runs }: the parts of sheltered areas the server has worked out this player saw (services/sceneWeather.ts)
   updatedAt DateTime @updatedAt
 
   @@unique([mapId, userId])
@@ -1824,7 +1829,7 @@ model AtmosphereMood {
   name       String
   /// The map's tint, #RRGGBB.
   hue        String
-  /// A weather effect (services/atmosphereAudio.ts ATMOSPHERE_EFFECTS), or none.
+  /// The kind of weather it sets on the table's scene (utils/weather.ts WEATHER_KINDS), or none.
   effect     String?
   playlistId String?
   playlist   AtmospherePlaylist? @relation(fields: [playlistId], references: [id], onDelete: SetNull)

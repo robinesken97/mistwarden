@@ -462,7 +462,7 @@ Things worth knowing:
 
 ### Sound and weather on the map
 
-Your DM can start an ambient track, tint the map and lay weather over it: rain, mist, drifting leaves, sparkles, snow or wind. A mood does all three at once. Both arrive on their own when your DM sets them, and stop when your DM stops them; there is nothing for you to turn on.
+Your DM can start an ambient track, tint the map and give the scene weather: rain, a storm, snow, mist, sand, ash, leaves or sparkles. A mood does all three at once. Both arrive on their own when your DM sets them, and stop when your DM stops them; there is nothing for you to turn on. Under a roof you can see, no weather falls if your DM marked it. If your device is set to reduced motion, the weather stands still, is lighter, and a storm never flashes.
 
 Browsers, and Safari on an iPad above all, play no sound until you have tapped the page once. While yours waits, **Sound on** shows at the top of the table with "The DM is playing music.": tap it, or anywhere on the page, and the music starts where the table is. Your DM can see how many players have not tapped it yet. To make it quieter on your device alone, use your device's volume; the slider in the DM's panel is for the whole table. If you still hear nothing, check your device is not muted and your browser has not blocked sound for the site.
 

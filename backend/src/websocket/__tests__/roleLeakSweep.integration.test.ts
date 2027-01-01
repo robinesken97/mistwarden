@@ -147,6 +147,10 @@ const SHARED: Record<string, string[]> = {
   ],
   'effects.state': ['effects'],
   'areas:state': ['areas', 'mapId'],
+  // The sheltered ground a member sees, as plain rectangles (services/sceneWeather.ts).
+  'weather:state': [
+    'mapId', 'sheltered', 'sheltered[].height', 'sheltered[].width', 'sheltered[].x', 'sheltered[].y', 'weather.density', 'weather.direction', 'weather.kind', 'weather.wind',
+  ],
   'walls:replaced': ['mapId', 'segments'],
   'lights:replaced': ['lights', 'mapId'],
   'fog:cells': ['cellPx', 'fogCols', 'fogRows', 'mapId', 'revealedCells', 'revealedCells[]'],
@@ -171,13 +175,14 @@ const SHARED: Record<string, string[]> = {
     'mapData.gridLineWidth', 'mapData.gridLinesHidden', 'mapData.gridOffsetX', 'mapData.gridOffsetY', 'mapData.gridOpacity',
     'mapData.gridSize', 'mapData.gridType', 'mapData.height', 'mapData.id', 'mapData.imageUrl', 'mapData.isTemplate',
     'mapData.lightingEnabled', 'mapData.lights', 'mapData.name', 'mapData.nightImageUrl', 'mapData.pictureHeight',
-    'mapData.pictureWidth', 'mapData.pinnedAt', 'mapData.sceneConditions', 'mapData.snapTokens', 'mapData.sortIndex', 'mapData.spiritLayerUrl',
+    'mapData.pictureWidth', 'mapData.pinnedAt', 'mapData.sceneConditions', 'mapData.shelteredAreas', 'mapData.snapTokens', 'mapData.sortIndex', 'mapData.spiritLayerUrl',
     'mapData.tokens[].characterId', 'mapData.tokens[].conditions', 'mapData.tokens[].controlledBy',
     'mapData.tokens[].disposition', 'mapData.tokens[].hp', 'mapData.tokens[].id',
     'mapData.tokens[].imageUrl', 'mapData.tokens[].initiative', 'mapData.tokens[].layer', 'mapData.tokens[].metadata',
     'mapData.tokens[].name', 'mapData.tokens[].position.x', 'mapData.tokens[].position.y', 'mapData.tokens[].rotation',
     'mapData.tokens[].showHpBar', 'mapData.tokens[].size.height', 'mapData.tokens[].size.width', 'mapData.tokens[].type',
-    'mapData.tokens[].visible', 'mapData.updatedAt', 'mapData.wallSegments', 'mapData.width', 'mapId', 'spiritVisible',
+    'mapData.tokens[].visible', 'mapData.updatedAt', 'mapData.wallSegments', 'mapData.weather', 'mapData.weather.density', 'mapData.weather.direction', 'mapData.weather.kind',
+    'mapData.weather.wind', 'mapData.width', 'mapId', 'spiritVisible',
   ],
   'dice.rolled': [
     'breakdown.expression', 'breakdown.formula', 'breakdown.parts[].expression', 'breakdown.parts[].type',
@@ -1621,6 +1626,90 @@ describe('a condition of the scene, hidden and then shown', () => {
   it('changes Alice\'s check only once it is shown', () => {
     expect(checks.hidden).toMatchObject({ ok: true, mode: 'normal', reasons: [] });
     expect(checks.shown).toMatchObject({ ok: true, mode: 'disadvantage', reasons: [{ label: LABEL, effect: 'dis' }] });
+  });
+});
+
+/**
+ * The boxes no weather falls inside (services/sceneWeather.ts), behind a wall the party stands in front of: one reaches past it, one
+ * lies wholly behind. Alice and Bob are sent the part before the wall as plain ground, and nothing at all when only what lies behind
+ * it changes: neither an id, a count nor the edge a box has in the dark.
+ */
+describe('the sheltered areas of a scene, one out of sight', () => {
+  const SKY = { kind: 'rain', wind: 0.5, direction: 180, density: 0.5 };
+  const ACROSS = { id: `across-${runId}`, x: 200, y: 50, width: 275, height: 50 };
+  const BEHIND = { id: `behind-${runId}`, x: 411, y: 311, width: 77, height: 77 };
+  const got = {} as Record<'drawn' | 'moved', Record<Who, Array<[string, unknown]>>>;
+  const maps = {} as Record<Who, unknown>;
+  const answers = {} as Record<Who, unknown>;
+
+  let before: Prisma.MapUpdateInput;
+
+  beforeAll(async () => {
+    const was = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    before = {
+      tokens: toJson(was.tokens), lightingEnabled: was.lightingEnabled, globalIllumination: was.globalIllumination, fogEnabled: was.fogEnabled,
+      explorationEnabled: was.explorationEnabled, wallSegments: toJson(was.wallSegments), shelteredAreas: toJson([]), weather: toJson({ ...SKY, kind: 'none' }),
+    };
+    await prisma.map.update({ where: { id: mapId }, data: {
+      tokens: toJson(tokens()), lightingEnabled: true, globalIllumination: true, fogEnabled: false, explorationEnabled: false,
+      wallSegments: toJson([{ id: 'wall', x1: 300, y1: 0, x2: 300, y2: 600, type: 'wall' }]),
+    } });
+    const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    const url = `/api/campaigns/${campaignId}/maps/${mapId}`;
+    /** Every one of these was told of the weather, and whatever went out with it has arrived. */
+    const told = async (whom: readonly Who[], what: string) => {
+      await until(() => whom.every((who) => of(who, 'weather:state').length > 0), `the weather ${what}`, () => whom.filter((who) => of(who, 'weather:state').length === 0));
+      // A send still to come would be a leak too.
+      await backgroundWork.finished();
+      await barrier();
+    };
+    for (const who of WHO) heard[who] = [];
+    // As their pages do once the map is open.
+    for (const who of WHO) sockets[who].emit('weather:request', { mapId });
+    await told(WHO, 'each asked for');
+    for (const at of ['drawn', 'moved'] as const) {
+      for (const who of WHO) heard[who] = [];
+      expect((await agents.gm.put(url).send({ weather: SKY, shelteredAreas: at === 'drawn' ? [ACROSS, BEHIND] : [ACROSS, { ...BEHIND, x: 430 }, { ...BEHIND, id: 'third', y: 200 }] })).status).toBe(200);
+      // All are told in one go, so once the DM has it, a member who was sent nothing was sent nothing.
+      await told(at === 'drawn' ? WHO : ['gm'], at);
+      got[at] = Object.fromEntries(WHO.map((who) => [who, [...heard[who]]])) as Record<Who, Array<[string, unknown]>>;
+    }
+    for (const who of WHO) {
+      maps[who] = (await agents[who].get(url).expect(200)).body;
+      const answer = new Promise((resolve) => sockets[who].once('weather:state', resolve));
+      sockets[who].emit('weather:request', { mapId });
+      answers[who] = await answer;
+    }
+  });
+  afterAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: before });
+  });
+  const sent = (list: Array<[string, unknown]>) => list.filter(([e]) => e === 'weather:state').map(([, p]) => p as { weather: unknown; sheltered: unknown[] });
+
+  it('reach the GM whole, each change, so their absence below is meaningful', () => {
+    expect(sent(got.drawn.gm)).toEqual([{ mapId, weather: SKY, sheltered: [ACROSS, BEHIND] }]);
+    expect(sent(got.moved.gm)).toHaveLength(1);
+    expect(JSON.stringify(maps.gm)).toContain(BEHIND.id);
+  });
+
+  it.each(['alice', 'bob'] as const)('%s is sent the ground before the wall, and nothing when only what is behind it changes', (who) => {
+    const ground = { mapId, weather: SKY, sheltered: [{ x: 200, y: 50, width: 100, height: 50 }] };
+    expect(sent(got.drawn[who])).toEqual([ground]);
+    expect(sent(got.moved[who])).toEqual([]);
+    expect(answers[who]).toEqual(ground);
+  });
+
+  it.each(MEMBERS)('%s is sent no id and no part behind the wall', (who) => {
+    const text = JSON.stringify([got.drawn[who], got.moved[who], maps[who], answers[who]]);
+    expect(text).not.toMatch(/across-|behind-|"third"|[^\w.-](411|430|311|275|77)[^\w.-]/);
+    expect((maps[who] as { map: { shelteredAreas: unknown; weather: unknown } }).map).toMatchObject({ shelteredAreas: [], weather: SKY });
+    for (const { sheltered } of [...sent(got.drawn[who]), answers[who] as { sheltered: unknown[] }]) {
+      for (const box of sheltered as Array<{ x: number; width: number }>) expect(box.x + box.width).toBeLessThanOrEqual(300);
+    }
   });
 });
 
