@@ -512,6 +512,8 @@ this in memory, so a restart forgets it.
 
 ### `POST /api/campaigns/:campaignId/travel/preview`, `POST /api/campaigns/:campaignId/travel/apply` and `POST /api/campaigns/:campaignId/travel/confirm`
 
+All three take `by` (`foot`, the default and also a land vehicle, `mount`, `ship`, `swim`), `vessel` (`galley`, `keelboat`, `longship`, `rowboat`, `sailingShip`, `warship`) and `gallop`.
+
 A day of travel for up to 20 characters by SRD 5.1: distance, forced march, food
 and water. **DM only**, in a 5E campaign; otherwise `400`.
 
