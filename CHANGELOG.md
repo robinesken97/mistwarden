@@ -144,6 +144,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- The **View** and **⋯** menus at the top of the table, and the cards beside the map's tools such as **DM tools** and **Grid**, open in front of the table's cards, which could cover them.
 - On a touch screen the one-time hint at the map tools waits while a question to you is open, which could lie over it.
 - A token that grew to three or more squares a side beside a locked door moves in its own room and does not get past the door. Getting on a mount is stopped by walls and locked doors as a move is.
 - A rest from the DM's card counts once even where the server restarts between the save and its answer, and with nobody on the map the card goes to the character played last. Needs a database migration.

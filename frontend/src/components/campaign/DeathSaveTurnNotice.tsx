@@ -154,7 +154,8 @@ export function TableNoticeHost() {
       <div
         data-notice-host=""
         className={cn(
-          'pointer-events-none fixed inset-x-0 z-50 flex justify-center',
+          // Under a card the DM opened from the map's rail (z-31, MapRail), which stands in the same place.
+          'pointer-events-none fixed inset-x-0 z-50 flex justify-center in-[body:has([data-rail-slide=in])]:z-30',
           table
             ? cn('top-[calc(0.5rem+env(safe-area-inset-top))] px-2 sm:justify-end', atTop ? 'items-start' : 'items-end', cover.bottom ? 'bottom-2' : 'bottom-[max(0.5rem,env(safe-area-inset-bottom))]')
             : cn(NOTICE_EDGES_CLASS, 'items-start px-3 min-[1024px]:items-end min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]'),
