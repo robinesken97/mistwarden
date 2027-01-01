@@ -17,7 +17,9 @@ async function classLists(campaignId: string, spell: SheetSpell): Promise<string
   const where = named || (spell.librarySpellId ? { id: spell.librarySpellId, ...visibleFrom(campaignId) } : undefined);
   if (!where) return undefined;
   const rows = await prisma.spellTemplate.findMany({ where, select: { id: true, campaignId: true, source: true, dmOnly: true, classes: true }, orderBy: [{ source: 'asc' }, { id: 'asc' }] });
-  return (await dmOnlyRule(campaignId, SERVER)).open(rows)[0]?.classes;
+  const { kept } = await dmOnlyRule(campaignId, SERVER);
+  // By name alone a DM only row is not known.
+  return rows.find((r) => !spell.byName || !kept(r))?.classes;
 }
 
 /** The sheet with the ability it casts `spell` with; `wanted` where the sheet has the name with more than one. */

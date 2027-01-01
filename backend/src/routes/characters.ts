@@ -5,7 +5,7 @@ import { prisma } from '../config/database';
 import { ownerStillIn, mayReadCharacter } from '../utils/characterCampaign';
 import { removeForetold } from '../utils/foretold';
 import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie, passInspiration } from '../utils/featureSpend';
-import { mappingRowsFor, syncAccess, syncFeatures } from '../services/featureMappings';
+import { choiceRowsFor, mappingRowsFor, syncAccess, syncFeatures } from '../services/featureMappings';
 import { withEffectsOnSave } from '../services/itemEffects';
 import { sheetForReader } from '../services/heldEntries';
 import { libraryReader, readsInstanceText } from '../services/libraryText';
@@ -345,7 +345,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
       // A form is the server's to write (services/transform.ts): a created or imported sheet brings none along.
       sheetData = droppedForm(validationResult.data);
       if (finalGameSystem === 'FIFTH_EDITION') {
-        sheetData = await withEffectsOnSave(null, sheetData);
+        sheetData = await withEffectsOnSave(null, sheetData, () => mappingRowsFor(campaignId ?? null, libraryReaderOf(req, membershipToJoin?.role === 'GM'), async () => []));
         // Its own lasting changes and items: an imported file is held to the maximum they leave, as a save is.
         sheetData = withinMaximum(sheetData, hpMaxBonus(sheetData));
       }
@@ -831,7 +831,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         });
       }
       sheetData = validationResult.data;
-      if (sheetSystem === 'FIFTH_EDITION') sheetData = await withEffectsOnSave(character.data, sheetData);
+      if (sheetSystem === 'FIFTH_EDITION') sheetData = await withEffectsOnSave(character.data, sheetData, () => mappingRowsFor(character.campaignId, libraryReaderOf(req, isGm), async () => [character.data]));
     } else if (data !== undefined) {
       const flexible = validateFlexibleSheet(data);
       if (!flexible.success) {
@@ -1730,7 +1730,7 @@ router.post('/:id/feature-sync', authenticated, async (req: AuthenticatedRequest
     const access = await syncAccess(req.params.id, userId);
     if (!access.ok) return res.status(access.status).json({ error: access.status === 404 ? 'Not Found' : 'Validation Error', message: access.error });
     const dryRun = parsed.data.dryRun === true;
-    const outcome = await syncFeatures(req.params.id, dryRun);
+    const outcome = await syncFeatures(req.params.id, libraryReaderOf(req, access.isGm), dryRun);
     if (!outcome.ok) return res.status(outcome.status).json({ error: outcome.status === 404 ? 'Not Found' : 'Validation Error', message: outcome.error });
     const updated = outcome.character;
     if (updated?.campaignId && (await ownerStillIn(updated.userId, updated.campaignId))) {
@@ -1766,7 +1766,7 @@ router.get('/:id/library', authenticated, async (req: AuthenticatedRequest, res:
     const [classes, options, all, open] = await Promise.all([
       heldClasses(campaignId, here, data),
       heldOptions(campaignId, here, readsText, data),
-      mappingRowsFor(campaignId, player, async () => [data]),
+      choiceRowsFor(campaignId, player, data),
       mappingRowsFor(campaignId, player, async () => []),
     ]);
     const openKeys = new Set(open.map((m) => `${m.kind}:${m.owner}:${m.name}`));
@@ -1791,7 +1791,7 @@ router.get('/:id/choices', authenticated, async (req: AuthenticatedRequest, res:
     const access = await syncAccess(req.params.id, req.session.userId!, 'Choices');
     if (!access.ok) return res.status(access.status).json({ error: access.status === 404 ? 'Not Found' : 'Validation Error', message: access.error });
     const { class: className, level } = query.data;
-    const listed = await listChoices(req.params.id, className && level ? { className, level } : undefined);
+    const listed = await listChoices(req.params.id, libraryReaderOf(req, access.isGm), className && level ? { className, level } : undefined);
     if (!listed.ok) return res.status(listed.status).json({ error: 'Not Found', message: listed.error });
     const { ok: _ok, ...body } = listed;
     return res.status(200).json(body);
@@ -1821,7 +1821,7 @@ router.post('/:id/choices', authenticated, async (req: AuthenticatedRequest, res
     if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: "action ('pick', 'unpick', 'swap', 'learn' or 'forget'), feature and option are required; a swap names out too, learn a spellId, forget a spell; or changes: a list of these of one choice" });
     const access = await syncAccess(req.params.id, userId, 'Choices');
     if (!access.ok) return res.status(access.status).json({ error: access.status === 404 ? 'Not Found' : 'Validation Error', message: access.error });
-    const outcome = into.success ? await imbue(req.params.id, into.data) : await changeChoice(req.params.id, libraryReaderOf(req, access.isGm), parsed.data as ChoiceRequest);
+    const outcome = into.success ? await imbue(req.params.id, libraryReaderOf(req, access.isGm), into.data) : await changeChoice(req.params.id, libraryReaderOf(req, access.isGm), parsed.data as ChoiceRequest);
     if (!outcome.ok) return res.status(outcome.status).json({ error: outcome.status === 404 ? 'Not Found' : 'Validation Error', message: outcome.error });
     const updated = outcome.character;
     if (updated.campaignId && (await ownerStillIn(updated.userId, updated.campaignId))) {

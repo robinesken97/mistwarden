@@ -61,5 +61,9 @@ it('keeps a list as it is where the sheet has nothing new', () => {
   const rows = [{ id: 'a' }];
   expect(withHeld(rows, undefined)).toBe(rows);
   expect(withHeld(rows, [{ id: 'a' }])).toBe(rows);
-  expect(withHeld(rows, [{ id: 'b' }])).toEqual([{ id: 'a' }, { id: 'b' }]);
+  const other = [{ id: 'a', name: 'A' }];
+  expect(withHeld(other, [{ id: 'b', name: 'B' }])).toEqual([{ id: 'b', name: 'B' }, { id: 'a', name: 'A' }]);
+  // In place of the one of its name: the sheet means its own. A subclass of another class is another.
+  const named = [{ id: 'a', name: 'Path', className: 'Fighter' }, { id: 'c', name: 'Path', className: 'Monk' }];
+  expect(withHeld(named, [{ id: 'b', name: 'Path', className: 'Fighter' }]).map((r) => r.id)).toEqual(['b', 'c']);
 });

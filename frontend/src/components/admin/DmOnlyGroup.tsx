@@ -52,7 +52,7 @@ export default function DmOnlyGroup({ sources, onChanged }: { sources: LibrarySo
   const found = entries.data?.entries ?? [];
 
   return (
-    <RowGroup title="DM only" icon={EyeOff} headAs="h2" note="Players do not see these in any list. The DM of a campaign sees them and can show an entry to the players there. A book's switch also covers what is imported into it later.">
+    <RowGroup title="DM only" icon={EyeOff} headAs="h2" note="Players do not see these in any list. The DM of any campaign sees them there, also a user who starts a campaign of their own, and can show an entry to the players. A book's switch also covers what is imported into it later.">
       {sources.map((s) => (
         <Row
           key={s.tag}

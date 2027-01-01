@@ -13,7 +13,7 @@ import { Router, Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { campaignMember } from '../middleware/compose';
 import { prisma } from '../config/database';
-import { heldOnReadableSheet, namesOnSheet, onSheet } from '../services/heldEntries';
+import { heldFirst, heldOnReadableSheet, heldRule, namesOnSheet } from '../services/heldEntries';
 import { classRowForReader, libraryReader, readsSpellText } from '../services/libraryText';
 import logger from '../utils/logger';
 import { preferBookRows } from '../utils/preferBookRows';
@@ -30,7 +30,7 @@ const LIST_SELECT = { id: true, name: true, source: true, gameSystem: true, camp
 /**
  * The class and subclass list of a campaign (the sources it lists only), or of the instance with
  * campaignId null, without the DM only rows the reader may not see; with `all`, a class of an SRD class's name keeps both rows.
- * With `sheet`, one the reader may read, what it has of those rows too.
+ * With `sheet`, one the reader may read, what it has of those rows too, in place of the rows of their names.
  */
 export async function listClasses(campaignId: string | null, reader: LibraryReader, all = false, sheet?: unknown) {
   const library = campaignId ? await campaignLibrary(campaignId, reader) : null;
@@ -42,11 +42,9 @@ export async function listClasses(campaignId: string | null, reader: LibraryRead
     prisma.subclassTemplate.findMany({ where, select: { ...LIST_SELECT, className: true }, orderBy: order }),
   ]);
   const held = sheet === undefined ? { classes: [], subclasses: [] } : await keptClasses(campaignId, reader, sheet);
-  const merged = <T extends { id: string }>(rows: T[], more: T[]) => [...rows, ...more.filter((m) => !rows.some((r) => r.id === m.id))];
-  const shownClasses = merged(classes, held.classes);
   return {
-    classes: (all ? shownClasses : preferBookRows(shownClasses, library?.prefers)).map(rule.told),
-    subclasses: preferBookRows(merged(subclasses, held.subclasses), library?.prefers).map(rule.told),
+    classes: heldFirst(all ? classes : preferBookRows(classes, library?.prefers), held.classes).map(rule.told),
+    subclasses: heldFirst(preferBookRows(subclasses, library?.prefers), held.subclasses).map(rule.told),
   };
 }
 
@@ -59,7 +57,10 @@ async function keptClasses(campaignId: string | null, reader: LibraryReader, she
     names.classes.size ? prisma.classTemplate.findMany({ where: args(names.classes), select: { ...LIST_SELECT, icon: true } }) : [],
     names.subclasses.size ? prisma.subclassTemplate.findMany({ where: args(names.subclasses), select: { ...LIST_SELECT, className: true } }) : [],
   ]);
-  return { classes: classes.filter(rule.kept), subclasses: subclasses.filter(rule.kept) };
+  const [keptCls, keptSub] = [classes.filter(rule.kept), subclasses.filter(rule.kept)];
+  if (keptCls.length + keptSub.length === 0) return { classes: [], subclasses: [] };
+  const holds = await heldRule(campaignId, rule);
+  return { classes: keptCls.filter((r) => holds(sheet, 'classes', r)), subclasses: keptSub.filter((r) => holds(sheet, 'subclasses', r)) };
 }
 
 /** The same as GET /api/characters/:id/library sends them. */
@@ -78,8 +79,11 @@ export async function readClass(campaignId: string | null, classId: string, read
   const where = visibleFrom(campaignId);
   const withMark = { omit: { dmOnly: false } } as const;
   const rule = await dmOnlyRule(campaignId, reader);
-  const mayRead = async (kind: 'classes' | 'subclasses', row: Parameters<typeof rule.kept>[0] & { name: string }) =>
-    rule.sees || !rule.kept(row) || heldOnReadableSheet(campaignId, reader, (sheet) => onSheet(namesOnSheet(sheet), kind, row));
+  const mayRead = async (kind: 'classes' | 'subclasses', row: Parameters<typeof rule.kept>[0] & { name: string }) => {
+    if (rule.sees || !rule.kept(row)) return true;
+    const holds = await heldRule(campaignId, rule);
+    return heldOnReadableSheet(campaignId, reader, (sheet) => holds(sheet, kind, row));
+  };
   const found = await prisma.classTemplate.findFirst({ where: { id: classId, ...where }, ...withMark });
   if (!found || !(await mayRead('classes', found))) return null;
   const rows = await prisma.subclassTemplate.findMany({

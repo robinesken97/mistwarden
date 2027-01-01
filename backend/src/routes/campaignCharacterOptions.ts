@@ -14,7 +14,7 @@ import { Router, Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { campaignMember } from '../middleware/compose';
 import { prisma } from '../config/database';
-import { namesOnSheet, onSheet } from '../services/heldEntries';
+import { heldRule, namesOnSheet } from '../services/heldEntries';
 import { classRowForReader, libraryReader, readsSpellText } from '../services/libraryText';
 import logger from '../utils/logger';
 import { preferBookRows } from '../utils/preferBookRows';
@@ -52,10 +52,13 @@ export async function heldOptions(campaignId: string | null, reader: LibraryRead
     names.backgrounds.size ? prisma.backgroundTemplate.findMany({ where, select: SELECT }) : [],
     names.feats.size ? prisma.featTemplate.findMany(withIcon) : [],
   ]);
+  const kept = { species: species.filter(rule.kept), backgrounds: backgrounds.filter(rule.kept), feats: feats.filter(rule.kept) };
+  if (kept.species.length + kept.backgrounds.length + kept.feats.length === 0) return { species: [], backgrounds: [], feats: [] };
+  const holds = await heldRule(campaignId, rule);
   return {
-    species: species.filter((r) => rule.kept(r) && onSheet(names, 'species', r)).map((r) => classRowForReader(rule.told(r), readsText)),
-    backgrounds: backgrounds.filter((r) => rule.kept(r) && onSheet(names, 'backgrounds', r)).map((r) => classRowForReader(rule.told(r), readsText)),
-    feats: feats.filter((r) => rule.kept(r) && onSheet(names, 'feats', r)).map((r) => classRowForReader(rule.told(r), readsText)),
+    species: kept.species.filter((r) => holds(sheet, 'species', r)).map((r) => classRowForReader(rule.told(r), readsText)),
+    backgrounds: kept.backgrounds.filter((r) => holds(sheet, 'backgrounds', r)).map((r) => classRowForReader(rule.told(r), readsText)),
+    feats: kept.feats.filter((r) => holds(sheet, 'feats', r)).map((r) => classRowForReader(rule.told(r), readsText)),
   };
 }
 

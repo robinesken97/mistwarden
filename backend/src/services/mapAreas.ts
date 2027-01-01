@@ -11,6 +11,7 @@
  * tokens it draws, never here.
  */
 
+import { askedSpell, ownSheets } from './heldEntries';
 import { Prisma, type MapArea } from '@prisma/client';
 import { prisma } from '../config/database';
 import { bestEffort, getSocketInstance, emitToMapReadersAs } from '../websocket/utils';
@@ -443,6 +444,8 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea, an
     if (unheld) return typeof unheld === 'string' ? { refused: unheld } : { refused: unheld.ask, anyway: true };
     // An area that follows a token sits on its centre (services/areaZones.ts).
     let placed = area;
+    // A DM only spell this member has on no sheet is no spell of the library to them (services/heldEntries.ts).
+    if (area.spellId && !(await askedSpell(actor.campaignId, { id: area.spellId }, actor.role === 'GM', () => ownSheets(actor.campaignId, actor.userId))).id) placed = { ...area, spellId: null };
     if (area.followTokenId) {
       const token = readTokens(map.tokens).find((t) => t.id === area.followTokenId);
       if (!token || (actor.role !== 'GM' && !playsToken(actor.userId, token))) {

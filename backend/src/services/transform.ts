@@ -86,7 +86,7 @@ import { sheetWithoutHiddenSaves } from '../utils/concentrationSaves';
 import { formOf, withStoredForm } from './storedForm';
 
 export { formOf, withStoredForm };
-import { mappingRows, mappingsOnSheet } from './featureMappings';
+import { rowsInPlay, mappingsOnSheet } from './featureMappings';
 // A cycle (effects.ts reaches this file through effectConditions.ts), used at call time only.
 import { endRows, isSource, resendEffects, type EndedRow } from './effects';
 import { endConcentrationOfEffects } from './areaConcentration';
@@ -303,7 +303,7 @@ export async function formOptions(member: FormMember, characterId: string): Prom
   const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: member.campaignId }, select: { id: true, userId: true, gameSystem: true, data: true } });
   if (!character || !ownsOrRuns(member, character)) return refuse('Character not found');
   if (character.gameSystem !== 'FIFTH_EDITION') return refuse(NOT_5E);
-  const found = featureLimits(character.data, await mappingRows());
+  const found = featureLimits(character.data, await rowsInPlay(member.campaignId, character.data));
   if (!found) return refuse(NO_FEATURE);
   const { maxCr, types, noSpeeds } = featureRule(found.limits);
   const allowed: FormOption[] = [];
@@ -415,7 +415,7 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
     if (spell.noEffectAtZero && typeof own === 'number' && own <= 0) return refuse(`${titleOf(data.source.name)} has no effect on a creature with 0 hit points`);
     plan = { rule: spellRule(spell, typeof level === 'number' ? level : 1), source: { kind: 'spell', name: titleOf(data.source.name) }, spellLevel: spell.level, caster: caster ? { characterId: caster } : null };
   } else {
-    const found = featureLimits(character.data, await mappingRows());
+    const found = featureLimits(character.data, await rowsInPlay(campaignId, character.data));
     if (!found) return refuse(NO_FEATURE);
     const { rule, uses } = formChoice(found.choices, creature);
     plan = { rule, source: { kind: 'feature', name: titleOf(found.spends ?? 'Wild Shape') }, spends: found.spends, uses };

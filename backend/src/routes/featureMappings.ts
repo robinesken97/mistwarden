@@ -21,7 +21,7 @@ import { Router, Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { authenticated } from '../middleware/compose';
 import { prisma } from '../config/database';
-import { ownSheets, sheetForReader } from '../services/heldEntries';
+import { heldFirst, ownSheets, sheetForReader } from '../services/heldEntries';
 import { libraryReader } from '../services/libraryText';
 import type { LibraryReader } from '../services/librarySources';
 import { mappingRowsFor, pickOriginRows, shapeOriginLibrary } from '../services/featureMappings';
@@ -64,7 +64,7 @@ router.get('/origins', authenticated, async (req: AuthenticatedRequest, res: Res
     // The lists the library's own routes give this reader: same rows, so a source switched off or a row a book's replaces stays out here too.
     const sheet = characterId ? await sheetForReader(characterId, reader) : null;
     const [held, { classes: cls, subclasses: sub }, options] = await Promise.all([sheet ? heldOptions(campaignId ?? null, reader, false, sheet.data) : null, listClasses(campaignId ?? null, reader, false, sheet?.data), characterOptions(campaignId ?? null, reader, false)]);
-    const rows = pickOriginRows({ classes: cls, subclasses: sub, species: [...options.species, ...(held?.species ?? [])], backgrounds: [...options.backgrounds, ...(held?.backgrounds ?? [])], feats: [...options.feats, ...(held?.feats ?? [])] }, { classes, subclasses, race, background });
+    const rows = pickOriginRows({ classes: cls, subclasses: sub, species: heldFirst(options.species, held?.species ?? []), backgrounds: heldFirst(options.backgrounds, held?.backgrounds ?? []), feats: heldFirst(options.feats, held?.feats ?? []) }, { classes, subclasses, race, background });
     return res.json({ library: shapeOriginLibrary(rows) });
   } catch (error) {
     logger.error('Error reading feature origins:', error);

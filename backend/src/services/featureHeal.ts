@@ -65,7 +65,7 @@ import { GIVEN, GIVEN_IN_RAGE, GIVEN_ONLY, GIVEN_ONLY_IN_RAGE, applyEffect, seen
 import { grantEffectTempHp } from './effectTempHp';
 import { say } from './featureTurn';
 import { rages } from './frenzy';
-import { mappingRows, mappingsOnSheet } from './featureMappings';
+import { rowsInPlay, mappingsOnSheet } from './featureMappings';
 import { mappingName } from '../utils/rules/effects/resync';
 import { resendInitiativeState } from './initiative';
 import { markUsedOn, tellMarks, usedOnBefore, usedOnceText, type OnceTarget } from './oncePerTarget';
@@ -143,7 +143,7 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   if (!feature) return refuse(`${entry.name} heals nobody`);
   if (formOf(sheet)?.mind === 'form') return refuse('A creature in that form does not have its own features');
   // What the feature's mapping says beside its healing (srdFeatures.ts `revives`, `healsTransformedOnly`).
-  const blocks = mappingsOnSheet(sheet, await mappingRows(), (m) => !!m.revives || !!m.healsTransformedOnly).find((m) => m.name === mappingName(entry.name))?.mapping;
+  const blocks = mappingsOnSheet(sheet, await rowsInPlay(campaignId, sheet), (m) => !!m.revives || !!m.healsTransformedOnly).find((m) => m.name === mappingName(entry.name))?.mapping;
   const revives = blocks?.revives && { source: entry.name, ...blocks.revives };
   const notTransformed = blocks?.healsTransformedOnly && !formOf(sheet) ? `${entry.name} is used only while transformed` : null;
   if (notTransformed && !gm) return refuse(notTransformed);

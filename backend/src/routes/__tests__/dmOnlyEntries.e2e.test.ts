@@ -16,14 +16,25 @@
 
 import { randomUUID } from 'crypto';
 import { GameSystem } from '@prisma/client';
+import { Server } from 'socket.io';
 import request from 'supertest';
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
 import { createTestApp } from '../../__tests__/helpers/test-app';
+import { NewAreaSchema } from '../../validators/areas';
+import { addArea } from '../../services/mapAreas';
+import { requestAsked, spellRowOf, spellSaveEffect } from '../../services/combatEvents';
+import { readSpellScroll } from '../../services/itemUse';
+import { rowsInPlay, spellRowsInPlay } from '../../services/featureMappings';
+import { listClasses } from '../campaignClasses';
+import { setSocketInstance } from '../../websocket/utils';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 
 jest.setTimeout(60000);
 
 const app = createTestApp();
+// Nobody is connected: what is sent goes nowhere.
+const io = new Server();
+setSocketInstance(io);
 const run = randomUUID().slice(0, 8);
 /** A book of the DMs: all of it is marked, but for one spell taken out. */
 const SECRET = `custom:s${run}`;
@@ -373,6 +384,274 @@ describe('what a sheet has', () => {
     expect((await agents.nobody.get(`/api/campaigns/${other}/items/${rows[SECRET].item}`)).status).toBe(200);
     await prisma.character.update({ where: { id: free }, data: { campaignId: null } });
     await prisma.campaignMembership.deleteMany({ where: { userId: ids.nobody, campaignId: other } });
+  });
+});
+
+describe('a name that a DM only entry shares', () => {
+  const NAME = `Twin ${run}`;
+  const KINDS = ['class', 'subclass', 'species', 'background', 'feat'] as const;
+  const LIST = { class: 'classes', subclass: 'subclasses', species: 'species', background: 'backgrounds', feat: 'feats' } as const;
+  const made: Record<string, Record<(typeof KINDS)[number], string>> = {};
+  /** A sheet that has all five of the name; `source`: the book its features say they are from. */
+  const named = (source?: string) => ({
+    ...wholeSheet, race: NAME, background: NAME, class: NAME, level: 3, classes: [{ name: NAME, level: 3, subclass: NAME }],
+    featuresAndTraits: KINDS.map((kind) => ({ name: `Mark of ${kind}`, description: '', origin: { kind, owner: NAME, ...(source && { source }) } })),
+  });
+  const sheets: string[] = [];
+  const character = async (who: Who, data: object, campaignId: string | null = table) => {
+    const { id } = await prisma.character.create({ data: { userId: ids[who], campaignId, name: 'Edda', gameSystem: 'FIFTH_EDITION', data: data as never } });
+    sheets.push(id);
+    return id;
+  };
+
+  beforeAll(async () => {
+    for (const tag of [SECRET, OPEN]) {
+      const row = { name: NAME, source: tag, gameSystem: 'FIFTH_EDITION' as const };
+      const levels = { ...progression, minimums: {}, levels: [{ features: [`Start ${tag}`] }] };
+      made[tag] = {
+        class: (await prisma.classTemplate.create({ data: { ...row, progression: levels } })).id,
+        subclass: (await prisma.subclassTemplate.create({ data: { ...row, className: NAME, progression: { features: [{ name: `Gift of ${tag}`, level: 3 }] } } })).id,
+        species: (await prisma.speciesTemplate.create({ data: { ...row, data: { traits: [`Trait ${tag}`], subspecies: [] } } })).id,
+        background: (await prisma.backgroundTemplate.create({ data: { ...row, data: {} } })).id,
+        feat: (await prisma.featTemplate.create({ data: { ...row, data: {} } })).id,
+      };
+    }
+  });
+  afterEach(async () => { await prisma.character.deleteMany({ where: { id: { in: sheets.splice(0) } } }); });
+  afterAll(async () => {
+    const where = { where: { name: NAME, source: { in: TAGS } } };
+    await Promise.all([prisma.classTemplate.deleteMany(where), prisma.subclassTemplate.deleteMany(where), prisma.speciesTemplate.deleteMany(where), prisma.backgroundTemplate.deleteMany(where), prisma.featTemplate.deleteMany(where)]);
+  });
+
+  it.each(KINDS)('is the open %s where the sheet has the name alone', async (kind) => {
+    const inTable = await character('player', named());
+    const alone = await character('nobody', named(), null);
+    for (const [who, id] of [['player', inTable], ['otherDm', inTable], ['spectator', inTable], ['nobody', alone]] as const) {
+      const res = await agents[who].get(`/api/characters/${id}/library`);
+      expect([who, res.status, res.body[LIST[kind]]]).toEqual([who, 200, []]);
+      if (kind !== 'class') continue;
+      const base = who === 'nobody' ? '/api' : `/api/campaigns/${table}`;
+      expect([who, (await agents[who].get(`${base}/classes/${made[SECRET].class}`)).status]).toEqual([who, 404]);
+      expect([who, (await agents[who].get(`${base}/classes/${made[OPEN].class}`)).status]).toEqual([who, 200]);
+    }
+  });
+
+  it.each(KINDS)('is the DM only %s where the sheet names its source, for who may read the sheet', async (kind) => {
+    const inTable = await character('player', named(SECRET));
+    for (const who of ['player', 'otherDm', 'spectator', 'dm'] as const) {
+      const res = await agents[who].get(`/api/characters/${inTable}/library`);
+      expect([who, res.body[LIST[kind]].map((r: { id: string }) => r.id)]).toEqual([who, [made[SECRET][kind]]]);
+    }
+    for (const who of ['nobody', 'practiceDm'] as const) expect((await agents[who].get(`/api/characters/${inTable}/library`)).status).toBe(404);
+    if (kind === 'class') expect((await agents.player.get(`/api/campaigns/${table}/classes/${made[SECRET].class}`)).status).toBe(200);
+  });
+
+  it('gives a level-up the class players may see, and the DM only one where the sheet names its source', async () => {
+    const levels = async (sheet: unknown) => {
+      const { classes, subclasses } = await listClasses(table, { userId: '', isGm: false }, false, sheet);
+      return JSON.stringify([classes, subclasses].map((list) => list.filter((r) => r.name === NAME)));
+    };
+    const byName = await levels(named());
+    expect(byName).toContain(made[OPEN].class);
+    expect(byName).toContain(made[OPEN].subclass);
+    expect(byName).not.toContain(made[SECRET].class);
+    expect(byName).not.toContain(made[SECRET].subclass);
+    const bySource = await levels(named(SECRET));
+    expect(bySource).toContain(made[SECRET].class);
+    expect(bySource).toContain(made[SECRET].subclass);
+    expect(bySource).not.toContain(made[OPEN].class);
+  });
+
+  it('gives a re-sync the features of the entry players may see, and the DM the names of both', async () => {
+    const plain = { ...wholeSheet, class: NAME, level: 3, classes: [{ name: NAME, level: 3, subclass: NAME }], featuresAndTraits: [{ name: `Gift of ${SECRET}`, description: '' }] };
+    const origin = async (who: Who) => {
+      const id = await character('player', plain);
+      const res = await agents[who].post(`/api/characters/${id}/feature-sync`).send({});
+      expect([who, res.status]).toEqual([who, 200]);
+      const { data } = await prisma.character.findUniqueOrThrow({ where: { id } });
+      return (data as { featuresAndTraits: Array<{ origin?: unknown }> }).featuresAndTraits[0].origin ?? null;
+    };
+    expect(await origin('player')).toBeNull();
+    expect(await origin('dm')).toMatchObject({ kind: 'subclass', owner: NAME });
+  });
+});
+
+describe('the options of a choice', () => {
+  const STYLE = 'class:fighter:fighting style';
+  const HIDDEN = `Veiled Guard ${run}`;
+  const fighter = (more: object = {}) => ({ ...wholeSheet, class: 'Fighter', level: 1, classes: [{ name: 'Fighter', level: 1 }], featuresAndTraits: [{ name: 'Fighting Style', description: '', origin: { kind: 'class', owner: 'Fighter', level: 1 } }], ...more });
+  let id: string;
+
+  beforeAll(async () => {
+    // A DM only book that adds an option to a feature everybody has.
+    await prisma.featureMapping.create({ data: { kind: 'class', owner: 'fighter', name: 'fighting style', source: SECRET, mapping: { choice: { name: 'Fighting Style', count: 1, options: [{ name: HIDDEN }], extend: true } } } });
+  });
+  beforeEach(async () => { id = (await prisma.character.create({ data: { userId: ids.player, campaignId: table, name: 'Edda', gameSystem: 'FIFTH_EDITION', data: fighter() as never } })).id; });
+  afterEach(async () => { await prisma.character.deleteMany({ where: { id } }); });
+  afterAll(async () => { await prisma.featureMapping.deleteMany({ where: { kind: 'class', owner: 'fighter', name: 'fighting style', source: SECRET } }); });
+
+  it('name none of a DM only source to a player, and to the DM all', async () => {
+    const options = async (who: Who) => (await agents[who].get(`/api/characters/${id}/choices`).query({ class: 'Fighter', level: 2 }).expect(200)).body;
+    const player = await options('player');
+    expect(JSON.stringify(player)).toContain('Archery');
+    expect(JSON.stringify(player)).not.toContain(HIDDEN);
+    expect(JSON.stringify(await options('dm'))).toContain(HIDDEN);
+    for (const who of ['otherDm', 'spectator', 'nobody', 'practiceDm'] as const) expect((await agents[who].get(`/api/characters/${id}/choices`)).status).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify((await agents.player.get(`/api/characters/${id}/library`)).body)).not.toContain(HIDDEN);
+  });
+
+  it('cannot be picked by their name, and one the sheet has stays', async () => {
+    const pick = (who: Who) => agents[who].post(`/api/characters/${id}/choices`).send({ action: 'pick', feature: STYLE, option: HIDDEN });
+    const unknown = await agents.player.post(`/api/characters/${id}/choices`).send({ action: 'pick', feature: STYLE, option: 'No such style' });
+    const refused = await pick('player');
+    expect([refused.status, JSON.stringify(refused.body).replace(HIDDEN, 'No such style')]).toEqual([unknown.status, JSON.stringify(unknown.body)]);
+    expect(refused.status).toBe(400);
+    expect((await pick('dm')).status).toBe(200);
+    // The DM gave it: the player reads and keeps it, and sees the SRD's own beside it.
+    const body = JSON.stringify((await agents.player.get(`/api/characters/${id}/choices`)).body);
+    expect(body).toContain(HIDDEN);
+    expect(body).toContain('Archery');
+  });
+});
+
+describe('what is found by a typed name in play', () => {
+  const spellName = () => nameOf(SECRET, 'spell');
+  const casting = (link?: string) => ({ ...wholeSheet, spellcasting: { spells: [{ name: spellName(), level: 1, prepared: true, ritual: false, concentration: false, ...(link && { librarySpellId: link }) }] } });
+  let map: string;
+  let typed: string;
+  let linked: string;
+  const token = (name: string, characterId: string) => ({ id: `tok-${name}`, name, characterId, position: { x: 100, y: 100 }, size: 'medium', type: 'player', controlledBy: ids.player, layer: 'token' });
+
+  beforeAll(async () => {
+    await prisma.spellTemplate.update({ where: { id: rows[SECRET].spell }, data: { saveEffect: 'none', saveAbility: 'dex', classes: ['Wizard'] } });
+    await prisma.featureMapping.create({ data: { kind: 'spell', owner: '*', name: spellName().toLowerCase(), source: SECRET, mapping: { effects: [] } } });
+    const make = async (data: object) => (await prisma.character.create({ data: { userId: ids.player, campaignId: table, name: 'Edda', gameSystem: 'FIFTH_EDITION', data: data as never } })).id;
+    typed = await make(casting());
+    linked = await make(casting(rows[SECRET].spell));
+    map = (await prisma.map.create({ data: { campaignId: table, name: 'Hall', width: 1000, height: 1000, gridSize: 50, imageUrl: '/uploads/maps/x.webp', baseLayerUrl: '/uploads/maps/x.webp', annotations: [], tokens: [token('typed', typed), token('linked', linked)] as never } })).id;
+    await prisma.campaign.update({ where: { id: table }, data: { currentMapId: map } });
+  });
+  afterAll(async () => {
+    await prisma.campaign.update({ where: { id: table }, data: { currentMapId: null } });
+    await prisma.map.deleteMany({ where: { id: map } });
+    await prisma.character.deleteMany({ where: { id: { in: [typed, linked] } } });
+  });
+
+  const ask = async (who: 'player' | 'dm', actor: 'typed' | 'linked', id?: string) => {
+    const spell = { name: spellName(), ...(id && { id }) };
+    const asked = await requestAsked({ campaignId: table, userId: ids[who], role: who === 'dm' ? 'GM' : 'PLAYER' }, { kind: 'save', mapId: map, actorTokenId: `tok-${actor}`, targetTokenIds: [], spell } as never) as { spell: { name: string; id?: string } };
+    return { id: asked.spell.id ?? null, row: (await spellRowOf(table, asked.spell))?.id ?? null, saved: await spellSaveEffect(table, asked.spell), rules: (await spellRowsInPlay(table, asked.spell)).some((m) => m.name === spellName().toLowerCase()) };
+  };
+
+  it('a spell cast is unknown to a player whose sheet has the name alone, whatever id they send', async () => {
+    const unknown = { id: null, row: null, saved: { damage: 'half', from: 'default' }, rules: false };
+    expect(await ask('player', 'typed')).toEqual(unknown);
+    expect(await ask('player', 'typed', rows[SECRET].spell)).toEqual(unknown);
+  });
+
+  it('a spell cast is the DM only one for the DM, and for a player whose sheet links it', async () => {
+    const known = { id: rows[SECRET].spell, row: rows[SECRET].spell, saved: { damage: 'none', from: 'spell' }, rules: true };
+    expect(await ask('dm', 'typed')).toEqual(known);
+    expect(await ask('player', 'linked')).toEqual(known);
+    expect(await ask('player', 'linked', rows[SECRET].spell)).toEqual(known);
+  });
+
+  it('a name an open spell has too is that one, for the DM as well', async () => {
+    const twin = await prisma.spellTemplate.create({ data: { name: spellName(), source: OPEN, level: 2, gameSystem: 'FIFTH_EDITION', saveEffect: 'half' } });
+    try {
+      for (const who of ['player', 'dm'] as const) expect([who, (await ask(who, 'typed')).row]).toEqual([who, twin.id]);
+      expect((await ask('dm', 'typed', rows[SECRET].spell)).row).toBe(rows[SECRET].spell);
+    } finally {
+      await prisma.spellTemplate.delete({ where: { id: twin.id } });
+    }
+  });
+
+  it('a Spell Scroll names a spell of no known level, but to the DM and to a reader whose sheet links it', async () => {
+    const read = async (who: 'player' | 'dm', link?: string) => {
+      const data = { ...casting(link), inventory: [{ name: `Spell Scroll (${spellName()})`, quantity: 1 }] };
+      const { id } = await prisma.character.create({ data: { userId: ids.player, campaignId: table, name: 'Edda', gameSystem: 'FIFTH_EDITION', data: data as never } });
+      try {
+        const character = await prisma.character.findUniqueOrThrow({ where: { id } });
+        return await readSpellScroll(io, { campaignId: table, userId: ids[who], role: who === 'dm' ? 'GM' : 'PLAYER' }, character, { characterId: id, itemIndex: 0, onClassList: true } as never);
+      } finally {
+        await prisma.character.deleteMany({ where: { id } });
+      }
+    };
+    expect(await read('player')).toMatchObject({ ok: false, error: expect.stringContaining('is not known') });
+    for (const answer of [await read('dm'), await read('player', rows[SECRET].spell)]) expect(JSON.stringify(answer)).not.toContain('is not known');
+  });
+
+  it('an area is of the spell only where who places it may cast it', async () => {
+    const before = await prisma.campaign.findUniqueOrThrow({ where: { id: table }, select: { playersMayDraw: true, status: true } });
+    await prisma.campaign.update({ where: { id: table }, data: { playersMayDraw: true, status: 'ACTIVE' } });
+    const drawn = async (who: 'player' | 'dm' | 'otherDm') => {
+      const area = NewAreaSchema.parse({ shape: 'sphere', anchorX: 300, anchorY: 300, sizeFt: 10, label: spellName(), spellId: rows[SECRET].spell });
+      const done = await addArea({ campaignId: table, userId: ids[who], role: who === 'dm' ? 'GM' : 'PLAYER' }, map, area);
+      expect([who, done]).toEqual([who, expect.objectContaining({ ok: true })]);
+      const row = await prisma.mapArea.findFirstOrThrow({ where: { mapId: map } });
+      await prisma.mapArea.deleteMany({ where: { mapId: map } });
+      return row.spellId;
+    };
+    try {
+      // The player has it on a sheet, the other member on none.
+      expect([await drawn('dm'), await drawn('player'), await drawn('otherDm')]).toEqual([rows[SECRET].spell, rows[SECRET].spell, null]);
+    } finally {
+      await prisma.campaign.update({ where: { id: table }, data: before });
+    }
+  });
+
+  it('the rule of an item or a feature counts in play only for a sheet that has it', async () => {
+    const key = nameOf(SECRET, 'item').toLowerCase();
+    const rules = async (sheet: object) => (await rowsInPlay(table, sheet)).some((m) => m.name === key);
+    expect(await rules({ inventory: [{ name: nameOf(SECRET, 'item') }] })).toBe(false);
+    expect(await rules({ inventory: [{ name: nameOf(SECRET, 'item'), libraryItemId: rows[SECRET].item }] })).toBe(true);
+  });
+});
+
+describe('a creature placed on a map', () => {
+  const SPELL = 'Conjure Animals';
+  const maps = {} as Record<'dm' | 'practiceDm', string>;
+  const tables = () => ({ dm: table, practiceDm: practice });
+  let casters: Record<'dm' | 'practiceDm', string>;
+
+  beforeAll(async () => {
+    const make = async (who: 'dm' | 'practiceDm') => {
+      maps[who] = (await prisma.map.create({ data: { campaignId: tables()[who], name: 'Glade', width: 1000, height: 1000, gridSize: 50, imageUrl: '/uploads/maps/x.webp', baseLayerUrl: '/uploads/maps/x.webp', annotations: [], tokens: [] } })).id;
+      return (await prisma.character.create({ data: { userId: ids[who], campaignId: tables()[who], name: 'Caster', gameSystem: 'FIFTH_EDITION', data: { ...wholeSheet, concentration: { spell: SPELL, startedAt: new Date().toISOString() }, spellcasting: { spells: [{ name: SPELL, level: 3, prepared: true, ritual: false, concentration: true }] } } as never } })).id;
+    };
+    casters = { dm: await make('dm'), practiceDm: await make('practiceDm') };
+  });
+  afterAll(async () => {
+    await prisma.map.deleteMany({ where: { id: { in: Object.values(maps) } } });
+    await prisma.character.deleteMany({ where: { id: { in: Object.values(casters) } } });
+  });
+
+  const body = (creatureTemplateId: string) => ({ name: 'Beast', position: { x: 50, y: 50 }, size: { width: 1, height: 1 }, type: 'npc', creatureTemplateId });
+
+  it('is linked to a DM only creature by its DM, not by the DM of a practice campaign, nor by a player', async () => {
+    await prisma.creatureTemplate.update({ where: { id: rows[SECRET].creature }, data: { statBlock: { hpMax: 11, description: 'A veiled beast.' } } });
+    for (const who of ['dm', 'practiceDm'] as const) {
+      const url = `/api/campaigns/${tables()[who]}/maps/${maps[who]}/tokens`;
+      const { token } = (await agents[who].post(url).send({ name: 'Beast', position: { x: 50, y: 50 }, size: { width: 1, height: 1 }, type: 'npc' }).expect(201)).body;
+      const res = await agents[who].put(`${url}/${token.id}`).send({ creatureTemplateId: rows[SECRET].creature });
+      expect([who, res.status]).toEqual([who, who === 'dm' ? 200 : 404]);
+      expect(JSON.stringify(res.body).includes('"hpMax":11')).toBe(who === 'dm');
+      const added = await agents[who].post(url).send({ ...body(rows[SECRET].creature), statBlock: { ac: 10, hpMax: 11, speed: '30 ft.', abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, description: 'A veiled beast.' } });
+      // The text is the library's to read, so it is not kept with the token, and only for who may see that creature.
+      expect([who, added.status, added.body.error ? added.body : added.body.token?.statBlock?.description ?? null]).toEqual([who, 201, who === 'dm' ? null : 'A veiled beast.']);
+    }
+    for (const who of ['player', 'otherDm', 'spectator'] as const) expect((await agents[who].post(`/api/campaigns/${table}/maps/${maps.dm}/tokens`).send(body(rows[SECRET].creature))).status).toBe(403);
+  });
+
+  it('is summoned from a DM only creature by its DM, and not in a practice campaign', async () => {
+    for (const who of ['dm', 'practiceDm'] as const) {
+      const send = (id: string) => agents[who].post(`/api/campaigns/${tables()[who]}/maps/${maps[who]}/summons`).send({ casterCharacterId: casters[who], spell: SPELL, slotLevel: 3, option: 3, tokens: [body(id)] });
+      const shown = await send(rows[OPEN].creature);
+      expect([who, shown.status, shown.body.error ? shown.body : null]).toEqual([who, 201, null]);
+      const res = await send(rows[SECRET].creature);
+      expect([who, res.status]).toEqual([who, who === 'dm' ? 201 : 400]);
+      if (who !== 'dm') expect(res.body.message).toBe((await send(randomUUID())).body.message);
+    }
   });
 });
 
