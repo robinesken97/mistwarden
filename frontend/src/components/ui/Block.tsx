@@ -60,7 +60,7 @@ export function BlockHeader({ children, icon, count, as: Tag = 'h3', tone, htmlF
   // A group head's symbol is 18 px, 6 px of ink from its word (the approved sheet sketch); a block head's is 20.
   const group = tone === 'sub';
   const small = group && size === 14;
-  const symbol = Icon ? <Icon ref={inkRef} className={cn('-my-1 shrink-0', small ? 'size-[.8125rem] ml-[calc(var(--ink-lead,0)*-.8125rem)] mr-[calc(var(--ink-tail,0)*-.8125rem_-_.1875rem)] text-ink-muted' : group ? 'size-4.5 ml-[calc(var(--ink-lead,0)*-1.125rem)] mr-[calc(var(--ink-tail,0)*-1.125rem_-_.1875rem)] text-brand-ink' : cn('size-5 text-brand-ink', INK_LEAD_HEAD))} aria-hidden="true" /> : icon ? <span aria-hidden="true" className={cn('-my-1 flex shrink-0 items-center justify-center', small ? '-mr-0.5 h-3 text-ink-muted' : cn('text-brand-ink', group ? '-mr-0.5 size-4.5 *:size-4.5' : 'size-5'))}>{icon as ReactNode}</span> : null;
+  const symbol = Icon ? <Icon ref={inkRef} className={cn('-my-1 shrink-0', small ? 'size-[.8125rem] ml-[calc(var(--ink-lead,0)*-.8125rem)] mr-[calc(var(--ink-tail,0)*-.8125rem_-_.1875rem)] text-ink-muted' : group ? 'size-4.5 ml-[calc(var(--ink-lead,0)*-1.125rem)] mr-[calc(var(--ink-tail,0)*-1.125rem_-_.1875rem)] text-brand-ink' : cn('size-5 text-brand-ink', INK_LEAD_HEAD))} aria-hidden="true" /> : icon ? <span aria-hidden="true" data-ink-gap={group ? '' : undefined} className={cn('-my-1 flex shrink-0 items-center justify-center', small ? '-mr-0.5 h-3 text-ink-muted' : cn('text-brand-ink', group ? '-mr-0.5 size-4.5 *:size-4.5' : 'size-5'))}>{icon as ReactNode}</span> : null;
   if (group) {
     // The heading is the words and their count alone: what else stands with them (`end`: slots, a button) stays out of its name.
     return (

@@ -10,6 +10,7 @@
 
 import { coinsInWords, priceForRow, priceInBrief } from '@/utils/itemCost';
 import { cn } from '@/utils/cn';
+import { VALUE_WORD } from './AbilityWord';
 import Tooltip from './Tooltip';
 
 export type Coin = 'gp' | 'sp' | 'cp' | 'ep' | 'pp';
@@ -82,7 +83,7 @@ export default function Price({ costCp, exact = false, small = false, named = fa
           const [amount, unit] = pair.split(' ') as [string, Coin];
           return (
             <span key={unit} className="inline-flex items-center gap-1.5">
-              <span className="[text-box:trim-both_cap_alphabetic]">{amount}</span>
+              <span className={cn('[text-box:trim-both_cap_alphabetic]', VALUE_WORD)}>{amount}</span>
               <UnitCoin coin={unit} size={around} named={named} />
             </span>
           );
@@ -93,8 +94,8 @@ export default function Price({ costCp, exact = false, small = false, named = fa
   return (
     <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap [font-variant-numeric:lining-nums_tabular-nums]', className)}>
       <CoinIcon coin={coin} size={small ? 12 : 14} named={named} />
-      <span className="[text-box:trim-both_cap_alphabetic]">
-        {text.slice(0, at)} <span className={bare ? 'sr-only' : 'text-ink-muted'}>{coin}</span>
+      <span className={cn('[text-box:trim-both_cap_alphabetic]', VALUE_WORD)}>
+        {text.slice(0, at)} <span className={bare ? 'sr-only' : 'font-normal text-ink-muted'}>{coin}</span>
       </span>
     </span>
   );

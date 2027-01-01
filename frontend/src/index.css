@@ -1638,6 +1638,13 @@ body:has([data-hides-panel]) #wide-panel { visibility: hidden; }
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > * {
   display: block; position: relative; max-width: 100%; box-sizing: border-box; padding-left: calc(1rem + 1px); overflow-wrap: anywhere; text-box: trim-both cap alphabetic;
 }
+/* A value beside its symbol looks as an ability's code does (AbilityWord VALUE_WORD; Robin 1.1.2027, B), in every line of parts at once. Left as they are: a sentence of
+   rules text (RuleText), the terms a number adds up (TermParts) and what says so itself (data-plain: a roll's result, a phrase, a line of names). In a layer, so that a part's own colour (danger, spirit) wins. */
+@layer base {
+  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line:not(.parts-ink)) > .library-row-parts:not([data-plain]) > :has(.ink-gap):not(:has([data-rule-term], [data-plain])) {
+    font-weight: 700; color: var(--color-ink-secondary);
+  }
+}
 /* The hairline, as tall as the capitals, 8 px of air on each side (sketches); centred on the 20 px line, or on the capitals where the parts are cap-trimmed (@supports below). */
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > *::before {
   content: ''; position: absolute; left: .5rem; top: .3125rem; width: 1px; height: .625rem; background: var(--color-hairline);

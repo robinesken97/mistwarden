@@ -40,6 +40,9 @@ export function elementSymbol(element: keyof typeof ELEMENT_SYMBOLS, size = 14, 
   return <Icon aria-hidden="true" data-symbol={element} strokeWidth={1.6} className={cn('shrink-0', className)} style={style} />;
 }
 
+/** The arrows' drawing leaves more air than the others' (rules 5: one size to the eye), so their box is tighter. */
+export const ARROW = { viewBox: '1.8 1.8 20.4 20.4', strokeWidth: 1.4 };
+
 const flat = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '');
 const skillKey = (name: string) => FIFTH_EDITION_SKILLS.find((s) => flat(s.key) === flat(name) || flat(s.label) === flat(name))?.key;
 const abilityOf = (name: string): Ability | undefined => {
@@ -59,7 +62,10 @@ export function nameSymbol(name: string, { what, size = 14, className }: { what?
   const word = name.trim();
   if (!word) return null;
   if (what === 'save') return lucide(SAVE_ICON);
-  if (!what && (word === 'Advantage' || word === 'Disadvantage')) return lucide(word === 'Advantage' ? ArrowBigUp : ArrowBigDown);
+  if (!what && (word === 'Advantage' || word === 'Disadvantage')) {
+    const Arrow = word === 'Advantage' ? ArrowBigUp : ArrowBigDown;
+    return <Arrow aria-hidden="true" {...ARROW} className={cn('shrink-0', className)} style={{ width: `${size / 16}rem`, height: `${size / 16}rem` }} />;
+  }
   const skill = !what || what === 'skill' || what === 'expertise' ? skillKey(word) : undefined;
   if (skill) return lucide(what === 'expertise' ? EXPERTISE_ICON : SKILL_ICONS[skill]);
   const ability = !what || what === 'ability' ? abilityOf(word) : undefined;
