@@ -302,6 +302,8 @@ interface Sorted {
   room: Int32Array;
   /** Yards that were asked for, each one piece with what stands in it. */
   asked: ReadonlySet<number>;
+  /** Secret rooms that were asked for. */
+  hidden: ReadonlySet<number>;
   leftOut: Map<number, 'secret' | 'yard'>;
   wholeMap: ShelterPlan['wholeMap'];
 }
@@ -318,7 +320,7 @@ function* sortRegions(map: RoomMap, walls: readonly RoomWall[], raster: Raster, 
     return r;
   };
   const hasDoor = new Uint8Array(ground.length);
-  const bySecret = new Set<number>();
+  const bySecret: Array<[number, number]> = [];
   let steps = 0;
   for (const w of walls) {
     if (++steps % 1000 === 0) yield;
@@ -327,7 +329,7 @@ function* sortRegions(map: RoomMap, walls: readonly RoomWall[], raster: Raster, 
     for (const [a, b] of sidesOf(w, map, raster, grounds, ox, oy)) {
       if (a === 0 || b === 0 || a === b) continue;
       hasDoor[a] = hasDoor[b] = 1;
-      if (secret) bySecret.add(a).add(b);
+      if (secret) bySecret.push([a, b]);
       else joined[groupOf(a)] = groupOf(b);
     }
   }
@@ -367,7 +369,24 @@ function* sortRegions(map: RoomMap, walls: readonly RoomWall[], raster: Raster, 
   };
   const secretGroups = (yards: readonly number[]) => {
     const known = new Set([SKY, ...wide, ...yards].map(groupOf));
-    return new Set([...bySecret].map(groupOf).filter((g) => !known.has(g)));
+    // What secret doors link, by one of its groups. An upper storey has no way outside: its largest part is the known one.
+    const linked = Int32Array.from(ground, (_, r) => r);
+    const linkOf = (g: number) => {
+      while (linked[g] !== g) g = linked[g] = linked[linked[g]];
+      return g;
+    };
+    for (const [a, b] of bySecret) linked[linkOf(groupOf(a))] = linkOf(groupOf(b));
+    const size = new Map<number, number>();
+    for (const r of regionsLeft) size.set(groupOf(r), (size.get(groupOf(r)) ?? 0) + ground[r]);
+    const groups = new Set(bySecret.flat().map(groupOf));
+    const reached = new Set([...known].map(linkOf));
+    const largest = new Map<number, number>();
+    for (const g of groups) {
+      const best = largest.get(linkOf(g));
+      if (!reached.has(linkOf(g)) && (best === undefined || (size.get(g) ?? 0) > (size.get(best) ?? 0))) largest.set(linkOf(g), g);
+    }
+    for (const g of largest.values()) known.add(g);
+    return new Set([...groups].filter((g) => !known.has(g)));
   };
   // What only secret rooms stand in is no yard; until they are known, it may be one.
   const perhaps = [...inside.keys()].filter((r) => !wide.has(r));
@@ -387,48 +406,50 @@ function* sortRegions(map: RoomMap, walls: readonly RoomWall[], raster: Raster, 
     }
   }
 
-  if (!too.secret) {
-    const groups = new Map<number, number[]>();
-    for (const r of regionsLeft) {
-      const group = groupOf(r);
-      if (!secret.has(group) || room[r] !== r) continue;
-      const regions = groups.get(group);
-      if (regions) regions.push(r);
-      else groups.set(group, [r]);
+  const hidden = new Set<number>();
+  const groups = new Map<number, number[]>();
+  for (const r of regionsLeft) {
+    const group = groupOf(r);
+    if (!secret.has(group) || room[r] !== r) continue;
+    const regions = groups.get(group);
+    if (regions) regions.push(r);
+    else groups.set(group, [r]);
+  }
+  const closed = [...groups.values()];
+  for (const regions of closed) for (const r of regions) room[r] = 0;
+  for (const regions of closed) {
+    const walled = new Map<number, number>();
+    let open = 0;
+    for (const r of regions) {
+      for (const [other, length] of near[r]) {
+        if (pillar[other] || regions.includes(other)) continue;
+        if (room[other] === 0) open += length;
+        else walled.set(room[other], (walled.get(room[other]) ?? 0) + length);
+      }
     }
-    const closed = [...groups.values()];
-    for (const regions of closed) for (const r of regions) room[r] = 0;
-    for (const regions of closed) {
-      const walled = new Map<number, number>();
-      let open = 0;
-      for (const r of regions) {
-        for (const [other, length] of near[r]) {
-          if (pillar[other] || regions.includes(other)) continue;
-          if (room[other] === 0) open += length;
-          else walled.set(room[other], (walled.get(room[other]) ?? 0) + length);
-        }
-      }
-      const [beside, length] = [...walled].sort((a, b) => b[1] - a[1])[0] ?? [0, 0];
-      // In a house it belongs to the room it takes a corner of, or that lies all around: a dry house tells nothing, a hole in it would.
-      const within = (r: number) => [0, 1].every((i) => reach[4 * r + i] >= reach[4 * beside + i] - 1 && reach[4 * r + i + 2] <= reach[4 * beside + i + 2] + 1);
-      const ofHouse = beside !== 0 && (open === 0 || (length >= 0.4 * (length + open) && regions.every(within)));
-      for (const r of regions) {
-        if (ofHouse) room[r] = beside;
-        else leftOut.set(r, 'secret');
-      }
+    const [beside, length] = [...walled].sort((a, b) => b[1] - a[1])[0] ?? [0, 0];
+    // In a house it belongs to the room it takes a corner of, or that lies all around: a dry house tells nothing, a hole in it would.
+    const within = (r: number) => [0, 1].every((i) => reach[4 * r + i] >= reach[4 * beside + i] - 1 && reach[4 * r + i + 2] <= reach[4 * beside + i + 2] + 1);
+    const ofHouse = beside !== 0 && (open === 0 || (length >= 0.4 * (length + open) && regions.every(within)));
+    for (const r of regions) {
+      if (ofHouse) room[r] = beside;
+      else if (too.secret) hidden.add(r);
+      else leftOut.set(r, 'secret');
     }
   }
+  for (const r of hidden) room[r] = r;
   for (const [r, around] of pillars) room[r] = room[around];
-  return { room, asked: new Set(too.yards ? yards : []), leftOut, wholeMap };
+  return { room, hidden, asked: new Set(too.yards ? yards : []), leftOut, wholeMap };
 }
 
 /**
- * The half squares that a wall with open ground on one side runs through: a player out there would see them dry. The server looks at
+ * The half squares that a wall with open ground on one side runs through, or one between a secret room and a known one: a player out
+ * there would see them dry, along the secret room alone. The server looks at
  * places in a half square from up to this far inside its edge (backend services/sceneWeather.ts SPOT_INSET, less the 2 px a place is
  * looked at nearer to who looks, and a little), so a wall nearer to the edge is none.
  */
 const insideEdge = (half: number) => Math.max(2.5, half * 0.1) - 2.1;
-function* cutHalves(map: RoomMap, walls: readonly RoomWall[], raster: Raster, grounds: Ground, room: Int32Array, ox: number, oy: number): Steps<Uint8Array> {
+function* cutHalves(map: RoomMap, walls: readonly RoomWall[], raster: Raster, grounds: Ground, room: Int32Array, hidden: ReadonlySet<number>, ox: number, oy: number): Steps<Uint8Array> {
   const [cols, rows] = [2 * map.width, 2 * map.height];
   const half = map.gridSize / 2;
   const edge = insideEdge(half);
@@ -453,7 +474,7 @@ function* cutHalves(map: RoomMap, walls: readonly RoomWall[], raster: Raster, gr
         const at = (t: number) => ({ x: w.x1 + t * (w.x2 - w.x1), y: w.y1 + t * (w.y2 - w.y1) });
         const [a, b] = [at(from), at(to)];
         for (const sides of sidesOf({ x1: a.x, y1: a.y, x2: b.x, y2: b.y }, map, raster, grounds, ox, oy)) {
-          if (sides.some((r) => r !== 0 && room[r] === 0)) cut[row * cols + col] = 1;
+          if (sides.some((r) => r !== 0 && room[r] === 0) || (!sides.includes(0) && hidden.has(sides[0]) !== hidden.has(sides[1]))) cut[row * cols + col] = 1;
         }
       }
     }
@@ -462,10 +483,10 @@ function* cutHalves(map: RoomMap, walls: readonly RoomWall[], raster: Raster, gr
 }
 
 /** The half squares within each room, by its number: those with its ground and at most one open part, as a small gap has, that no outer wall cuts. */
-function* halvesOfRooms(map: RoomMap, walls: readonly RoomWall[], raster: Raster, grounds: Ground, room: Int32Array, ox: number, oy: number): Steps<Map<number, number[]>> {
+function* halvesOfRooms(map: RoomMap, walls: readonly RoomWall[], raster: Raster, grounds: Ground, room: Int32Array, hidden: ReadonlySet<number>, ox: number, oy: number): Steps<Map<number, number[]>> {
   const { cols } = raster;
   const { of } = grounds;
-  const cut = yield* cutHalves(map, walls, raster, grounds, room, ox, oy);
+  const cut = yield* cutHalves(map, walls, raster, grounds, room, hidden, ox, oy);
   const part = map.gridSize / PARTS;
   // Where each column or row of half squares starts in parts. Those at the edges reach to the map's edge, as fog squares do.
   const starts = (side: number, offset: number) => Array.from({ length: 2 * side + 1 }, (_, i) => {
@@ -592,13 +613,13 @@ function* planning(map: RoomMap, walls: readonly RoomWall[], present: readonly R
 
   const raster = yield* wallRaster(map, walls, ox, oy);
   const ground = yield* regions(raster);
-  const { room, asked, leftOut, wholeMap } = yield* sortRegions(map, walls, raster, ground, too, ox, oy);
-  const rooms = yield* halvesOfRooms(map, walls, raster, ground, room, ox, oy);
+  const { room, asked, hidden, leftOut, wholeMap } = yield* sortRegions(map, walls, raster, ground, too, ox, oy);
+  const rooms = yield* halvesOfRooms(map, walls, raster, ground, room, hidden, ox, oy);
   plan.rooms = rooms.size;
   plan.wholeMap = wholeMap;
   const under = halvesUnder(present, map, ox, oy);
   if (leftOut.size > 0) {
-    const open = yield* halvesOfRooms(map, walls, raster, ground, room.map((_, r) => (leftOut.has(r) ? r : 0)), ox, oy);
+    const open = yield* halvesOfRooms(map, walls, raster, ground, room.map((_, r) => (leftOut.has(r) ? r : 0)), hidden, ox, oy);
     for (const [r, halves] of open) if (halves.some((h) => !under[h])) plan[leftOut.get(r) === 'yard' ? 'yards' : 'secret']++;
   }
 
