@@ -155,7 +155,7 @@ describe('the version an administrator shows', () => {
   });
 
   it('outlives the book\'s re-import, and null leaves it to the players again', async () => {
-    const { id: _id, ...old } = await prisma.speciesTemplate.findFirstOrThrow({ where: { source: OTHER } });
+    const { id: _id, shorts: _shorts, ...old } = await prisma.speciesTemplate.findFirstOrThrow({ where: { source: OTHER } });
     await prisma.speciesTemplate.deleteMany({ where: { source: OTHER } });
     expect((await species(player.agent))[0].source).toBe(FULL);
     await prisma.speciesTemplate.create({ data: { ...old, data: old.data as object, featureTexts: old.featureTexts as object } });
