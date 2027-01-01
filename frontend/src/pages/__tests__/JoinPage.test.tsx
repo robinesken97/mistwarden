@@ -87,6 +87,13 @@ describe('signed in', () => {
     expect(heldInvite()).toBeNull();
   });
 
+  it('offers the sign-in beside a dead link, for somebody whose account came by it', async () => {
+    auth.mockReturnValue(signedOut);
+    mocked.openInviteLink.mockRejectedValue(answer(404, 'This invitation link does not work. Ask your DM for a new one.'));
+    render(tree(`/join#${TOKEN}`));
+    expect((await screen.findByRole('link', { name: 'Sign in' })).getAttribute('href')).toBe('/auth/login');
+  });
+
   it('says that an invitation waits on the dashboard, where one does', async () => {
     mocked.openInviteLink.mockRejectedValue(answer(404, 'This invitation link does not work. Ask your DM for a new one.'));
     mocked.getPendingInvitations.mockResolvedValue([{ id: 'i1' }] as never);
