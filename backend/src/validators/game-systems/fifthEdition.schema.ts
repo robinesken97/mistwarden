@@ -321,6 +321,8 @@ const inventoryItemSchema = z.object({
   quantity: z.number().int().min(0).optional(),
   weight: z.number().min(0).optional(),
   notes: longText.optional(),
+  // Mistwarden (2027-01-01): the name of the container row this one is kept in (utils/rules/tableRules.ts containerLoads).
+  containedIn: shortText.optional(),
   equippable: z.boolean().optional(),
   equipped: z.boolean().optional(),
   requiresAttunement: z.boolean().optional(),

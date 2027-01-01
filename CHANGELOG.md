@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- **Container capacity**, a switch under **Carrying** in the campaign's rules: on the Inventory tab an item can be **Kept in** a backpack, basket, chest, pouch, sack or Bag of Holding, and the container says when it holds more than it can.
 - Campaign scores: named counters such as renown or sanity for each player, on the **Party** tab. The DM edits them; a player sees their own.
 - An NPC's card on the map shows under **DM notes** the DCs a conversation with it has, by its **Attitude in conversation**: its disposition's until you pick another. Only the DM sees it.
 - A player who holds Inspiration can hand it to another player's character: on the sheet's **Effects** tab, open the **Inspiration** row and press the name.

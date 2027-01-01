@@ -419,6 +419,10 @@ export default function RulesSettings() {
                 <OnOff label="Coins have weight" checked={table.coinWeight && carry !== 'off'} disabled={carry === 'off'} onChange={(v) => saveTable({ coinWeight: v },
                   v ? 'Coins count as weight now.' : 'Coins weigh nothing now.')} />
               </SettingsRow>
+              <SettingsRow label="Container capacity" hint={carry === 'off' ? 'Weights are off: switch Encumbrance on.' : 'Items can be kept in a backpack, sack and the like, and the sheet says when one is overfull.'}>
+                <OnOff label="Container capacity" checked={table.containerCapacity && carry !== 'off'} disabled={carry === 'off'} onChange={(v) => saveTable({ containerCapacity: v },
+                  v ? 'Containers count what they hold now.' : 'Containers are not checked now.')} />
+              </SettingsRow>
             </RowGroup>
           )}
           {is5e && (

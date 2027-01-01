@@ -219,6 +219,8 @@ export interface FifthEditionCurrency {
  */
 export interface FifthEditionInventoryItem {
   name: string;
+  /** The name of the container row this one is kept in. */
+  containedIn?: string;
   quantity?: number;
   weight?: number;
   notes?: string;
