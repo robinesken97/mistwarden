@@ -1996,6 +1996,99 @@ describe('a critical hit made a normal one', () => {
   });
 });
 
+describe('an attack made on another creature before its roll', () => {
+  const cover = ward([reaction({ on: 'attacked', do: 'divert', to: 'cover' })]);
+  const charm = ward([reaction({ on: 'attacked', do: 'divert', to: 'nearest', ability: 'wis', dc: 'cha', immuneTo: 'charmed', oncePerTarget: 'long', feet: 30, sees: true })]);
+  const orcWis = (wis: number, more: object = {}) => setTokens(at('orc', 5, 1, { statBlock: { ac: 13, savingThrows: { wis }, ...more } }));
+  const bite = { weapon: { name: 'Greataxe' }, weaponAttack: { range: 5 } };
+  const marks = () => prisma.activeEffect.findMany({ where: { campaignId, targetTokenId: 'orc' } });
+
+  it('goes to a creature beside the holder that gives it cover, and to no other', async () => {
+    await setSheet(aliceId, cover);
+    const { eventId } = await orcAttack('pc', { cover: 'half' });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    // Brannoc stands in the line too, ten feet away.
+    expect(offersTo('alice')[0]).toMatchObject({ text: 'Orc attacks you.', options: [{ name: `${NAME} onto Mastiff` }] });
+    expect(await use('alice')).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(last('gm', eventId!)!.targets).toMatchObject([{ creature: { tokenId: 'dog' }, ac: 12, outcome: 'hit', reactions: [{ name: NAME, by: { tokenId: 'pc' } }], damage: { amount: 20 } }]);
+    expect(last('gm', eventId!)!.targets[0].cover).toBeUndefined();
+    expect([await hpOf(aliceId), await dogHp()]).toEqual([300, 180]);
+    expect(economy('pc')).toMatchObject({ reaction: true });
+  });
+
+  it('is not offered where nobody beside the holder gives it cover, or one it is not sent', async () => {
+    await setSheet(aliceId, cover);
+    for (const change of [at('dog', 1, 2), at('dog', 2, 1, { visible: false })]) {
+      await setTokens(change);
+      const { eventId } = await orcAttack('pc');
+      await settled(eventId!);
+    }
+    expect(offersTo('alice')).toEqual([]);
+  });
+
+  it('asks the new target what it can do, and turns no second time', async () => {
+    await setSheet(aliceId, cover);
+    await setSheet(bobId, ward([reaction({ on: 'attacked', do: 'divert', to: 'cover' }), reaction({ on: 'attacked', do: 'disadvantage' })]));
+    await setTokens((t) => at('bob', 2, 1)(at('dog', 3, 1)(t)));
+    const { eventId } = await orcAttack('pc');
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(offersTo('alice')[0].options!.map((o) => o.name)).toEqual([`${NAME} onto Brannoc`]);
+    expect(await use('alice')).toEqual({ ok: true });
+    await until(() => offersTo('bob').length === 1, 'his card');
+    expect(offersTo('bob')[0].options!.map((o) => o.name)).toEqual([expect.stringContaining('disadvantage')]);
+    expect(await use('bob')).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(last('gm', eventId!)!.targets).toMatchObject([{ creature: { tokenId: 'bob' }, outcome: 'hit', reactions: [{ by: { tokenId: 'pc' } }, { by: { tokenId: 'bob' }, disadvantage: true }] }]);
+    expect([await hpOf(aliceId), await hpOf(bobId)]).toEqual([300, 280]);
+  });
+
+  it('goes to the creature nearest to an attacker that fails its save', async () => {
+    await setSheet(aliceId, charm);
+    await orcWis(-40);
+    const { eventId } = await orcAttack('pc');
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(offersTo('alice')[0].options!.map((o) => o.name)).toEqual([NAME]);
+    expect(await use('alice')).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(last('gm', eventId!)!.targets).toMatchObject([{ creature: { tokenId: 'knight' }, ac: 18, outcome: 'hit' }]);
+    expect(await hpOf(aliceId)).toBe(300);
+    expect(await marks()).toEqual([]);
+  });
+
+  it('goes on after a save made, or by one that cannot be charmed, and is not offered against that attacker again', async () => {
+    await setSheet(aliceId, charm);
+    for (const change of [() => orcWis(40), () => orcWis(-40, { conditionImmunities: 'charmed' })]) {
+      await change();
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      clear();
+      changeEconomy(campaignId, 'pc', (e) => ({ ...e, reaction: false }));
+      const before = await hpOf(aliceId);
+      const { eventId } = await orcAttack('pc');
+      await until(() => offersTo('alice').length === 1, 'the card');
+      expect(await use('alice')).toEqual({ ok: true });
+      await settled(eventId!);
+      expect(last('alice', eventId!)!.targets).toMatchObject([{ creature: { tokenId: 'pc' }, outcome: 'hit', reactions: [{ name: NAME, failed: true }] }]);
+      // Its player is told neither how it saved nor that it could not fail.
+      expect(last('alice', eventId!)!.targets[0].reactions![0]).not.toHaveProperty('rollId');
+      expect(await hpOf(aliceId)).toBe(before - 20);
+      expect(await marks()).toMatchObject([{ hidden: true }]);
+    }
+    changeEconomy(campaignId, 'pc', (e) => ({ ...e, reaction: false }));
+    const { eventId } = await orcAttack('pc');
+    await settled(eventId!);
+    expect(offersTo('alice')).toHaveLength(1);
+  });
+
+  it('finds no other creature within a melee attack\'s reach', async () => {
+    await setSheet(aliceId, charm);
+    await setTokens((t) => at('dog', 5, 5)(at('orc', 1, 2)(t)));
+    const { eventId } = await orcAttack('pc', bite);
+    await settled(eventId!);
+    expect(offersTo('alice')).toEqual([]);
+  });
+});
+
 describe('a hit turned on another creature', () => {
   const veil = ward([reaction({ on: 'allyHit', do: 'elsewhere', feet: 30, self: true })]);
   const pick = (who: Who, name: string) => offersTo(who).at(-1)!.options!.find((o) => o.name.includes(`onto ${name}`))!.key;

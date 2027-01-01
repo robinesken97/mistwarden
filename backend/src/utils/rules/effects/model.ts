@@ -721,6 +721,9 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  * - `attacked`, the holder itself is, before the roll: `d20`, one more d20 is rolled for that attack and the higher or the lower
  *   of the two counts, as the holder says beforehand. It costs one of the feature's uses besides the reaction, or with `free`
  *   that use alone: it is offered, too, where the reaction is used;
+ * - `attacked` too: `divert`, the attack is made on another creature, as the card names it: `cover`, one within 5 feet that gives the holder
+ *   cover against it, as the holder picks; or `nearest`, where the attacker fails a save against the DC as below, the one nearest to it,
+ *   within its reach. One immune to `immuneTo` is as one that saved; who saved is safe for `oncePerTarget`;
  * - `missed`, an attack missed it: `redirect`, the attacker repeats that attack against another creature of the holder's choice
  *   (Stand Against the Tide), at no cost of the attacker's;
  * - `saved`, the holder made a Dexterity save that halves the damage: `evade`, it takes none;
@@ -758,6 +761,8 @@ export type ReactionHook = ReactionNeeds & (
   | { on: 'savePassed'; do: 'damage'; abilities: AbilityKey[]; dice?: DiceFormula; amount?: Formula; type: DamageType }
   | { on: 'castSpell'; do: 'save'; ability: AbilityKey | 'casting'; dc?: AbilityKey; alone?: true; spares?: true }
   | { on: 'attacked'; do: 'd20'; free?: true }
+  | { on: 'attacked'; do: 'divert'; to: 'cover' }
+  | { on: 'attacked'; do: 'divert'; to: 'nearest'; ability: AbilityKey; dc?: AbilityKey; immuneTo?: 'charmed' | 'frightened'; oncePerTarget?: OncePer }
   | { on: 'missed'; do: 'redirect' }
   | { on: 'saved'; do: 'evade' }
   | { on: 'damaged' | 'allyDamaged'; do: 'save'; ability: AbilityKey; dice?: DiceFormula; amount?: Formula | 'same'; type: DamageType; dc?: AbilityKey; perSlot?: number; half?: true }

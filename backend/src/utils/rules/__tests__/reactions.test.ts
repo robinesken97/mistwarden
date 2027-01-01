@@ -294,6 +294,7 @@ describe('reactions of one feature, for others, and of a type of damage', () => 
       { on: 'savePassed', do: 'save', ability: 'wis', dc: 'cha', gives: ['charmed', 'frightened'], feet: 120, sees: true },
       { on: 'castSpell', do: 'save', ability: 'cha', dc: 'cha', alone: true, sees: true, costs: 'Test Pool' },
       { on: 'hit', do: 'none', ends: 'test-light', saves: true, costs: 'Test Pool' }, { on: 'damaged', do: 'attack', keptBy: 'Relentless Endurance' }, { on: 'castSpell', do: 'save', ability: 'casting', spares: true },
+      { on: 'attacked', do: 'divert', to: 'cover' }, { on: 'attacked', do: 'divert', to: 'nearest', ability: 'wis', immuneTo: 'charmed', oncePerTarget: 'long', feet: 30 },
       { on: 'allyHit', do: 'normal', self: true, feet: 30, costs: 'Test Pool' }, { on: 'allyHit', do: 'elsewhere', feet: 30 },
       { on: 'savePassed', do: 'save', ability: 'wis', gives: ['charmed'], atAsker: true },
       { on: 'savePassed', do: 'damage', abilities: ['int', 'wis', 'cha'], dice: { count: 2, sides: 8 }, amount: { ability: 'cha' }, type: 'force', feet: 30 },
@@ -310,6 +311,7 @@ describe('reactions of one feature, for others, and of a type of damage', () => 
       { on: 'foeHit', do: 'attack', minSize: 'Large' }, { on: 'foeHit', do: 'attack', marked: true }, { on: 'attackOver', do: 'attack', minSize: 'Big' }, { on: 'attackOver', do: 'damage', amount: 5, type: 'fire' },
       { on: 'savePassed', do: 'save', ability: 'wis', gives: [] }, { on: 'savePassed', do: 'save', ability: 'wis', gives: ['stunned'] }, { on: 'savePassed', do: 'attack' },
       { on: 'allyHit', do: 'none' }, { on: 'hit', do: 'none', ends: 'Test Light' }, { on: 'foeHit', do: 'attack', keptBy: 'Relentless Endurance' }, { on: 'damaged', do: 'save', ability: 'casting', amount: 5, type: 'fire' },
+      { on: 'attacked', do: 'divert', to: 'cover', ability: 'wis' }, { on: 'attacked', do: 'divert', to: 'nearest' }, { on: 'hit', do: 'divert', to: 'cover' },
       { on: 'allyHit', do: 'elsewhere' }, { on: 'hit', do: 'normal' }, { on: 'savePassed', do: 'damage', abilities: ['wis'], type: 'force' }, { on: 'savePassed', do: 'damage', amount: 5, type: 'force' },
       { on: 'castSpell', do: 'save', ability: 'cha', gives: ['charmed'] }, { on: 'damaged', do: 'save', ability: 'wis', amount: 5, type: 'fire', alone: true },
     ]) expect([bad, hook(bad).success]).toEqual([bad, false]);

@@ -267,6 +267,7 @@ function reactionTitle(r: Reaction): string | null {
     case 'instead': return r.half ? 'take half of the damage in its place' : 'take the damage in its place';
     case 'normal': return 'a critical hit is a normal one';
     case 'elsewhere': return 'the attack hits another creature in its place';
+    case 'divert': return r.to === 'cover' ? 'the attack is made on a creature that gives you cover' : `${SHORT(r.ability)} save or the attack is made on the creature nearest to the attacker`;
     case 'damage': return r.on === 'savePassed' ? `${typed} to who asked for the save` : `${typed} back`;
     case 'save': return r.on === 'damaged' || r.on === 'allyDamaged' ? `${SHORT(r.ability)} save against ${typed}` : null;
     default: return null;
@@ -280,7 +281,7 @@ const savePassedLine = (r: Reaction): string => {
 
 /** What a reaction answers, and what it asks for: the parts of its second line. */
 const reactionLine = (r: Reaction): Array<string | false | undefined> => [
-  { hit: 'when hit', allyHit: `when ${r.self ? 'you or another creature' : 'another creature'} is hit`, damaged: 'when damaged', allyDamaged: 'when another creature is damaged', attackOver: 'when a foe attacked you', foeHit: 'when another creature hits a foe', savePassed: savePassedLine(r) }[r.on as string],
+  { hit: 'when hit', allyHit: `when ${r.self ? 'you or another creature' : 'another creature'} is hit`, damaged: 'when damaged', allyDamaged: 'when another creature is damaged', attackOver: 'when a foe attacked you', foeHit: 'when another creature hits a foe', attacked: 'do' in r && r.do === 'divert' && 'when attacked', savePassed: savePassedLine(r) }[r.on as string],
   r.saves && 'or a save lets damage through',
   'types' in r && !!r.types && `${r.types.join(', ')} damage only`,
   r.attack && `${r.attack} attacks only`,

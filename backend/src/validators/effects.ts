@@ -362,6 +362,10 @@ const modifierUnion = z.discriminatedUnion('kind', [
         .refine((r) => !r.keptBy || r.on === 'damaged', { path: ['keptBy'], error: 'keptBy is for damage to the holder' })
         .refine((r) => !r.marked || r.on !== 'foeHit', { path: ['marked'], error: 'marked is for who set the reaction off by acting' }),
       z.object({ on: z.literal('attacked'), do: z.literal('d20'), free: z.literal(true).optional(), ...reactionNeeds }).strict(),
+      z.discriminatedUnion('to', [
+        z.object({ on: z.literal('attacked'), do: z.literal('divert'), to: z.literal('cover'), ...reactionNeeds }).strict(),
+        z.object({ on: z.literal('attacked'), do: z.literal('divert'), to: z.literal('nearest'), ability: abilityKey, dc: abilityKey.optional(), immuneTo: z.enum(['charmed', 'frightened']).optional(), oncePerTarget: z.enum(ONCE_PER).optional(), ...reactionNeeds }).strict(),
+      ]),
       z.object({ on: z.literal('missed'), do: z.literal('redirect'), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('saved'), do: z.literal('evade'), ...reactionNeeds }).strict(),
       z.object({ do: z.literal('ac'), amount: formulaSchema.refine((a) => typeof a !== 'number' || (a >= 1 && a <= 10), { error: 'From 1 to 10' }).optional(), dice: diceFormula.optional(), rounds: whole(1, 10).optional(), orHalve: z.literal(true).optional(), onMiss: z.literal(true).optional(), ...hitOf }).strict()

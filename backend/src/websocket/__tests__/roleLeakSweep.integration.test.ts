@@ -11058,6 +11058,70 @@ describe('a hit turned on another creature and a save answered at its asker, by 
   });
 });
 
+describe('an attack made on another creature before its roll, and a spell that spares one nobody is sent', () => {
+  const [BOBS, SECRET] = ['Test Soft Word', 'Test Unseen Thief'];
+  const made: Record<'diverted' | 'spared', string> = { diverted: '', spared: '' };
+  const cards = (who: Who) => of(who, 'reaction.offer') as ReactionOffer[];
+  const holder = (name: string, feature: string, hooks: object[]) => sheet(name, { featuresAndTraits: [{ name: feature, effects: [{ name: feature, source: { kind: 'feature', name: feature }, modifiers: hooks.map((hook) => ({ kind: 'reaction', reaction: hook })) }] }] });
+  let refused: Reply;
+
+  beforeAll(async () => {
+    const held = [hiddenSheetId, bobPcId];
+    const sheets = await Promise.all(held.map(async (id) => (await prisma.character.findUniqueOrThrow({ where: { id } })).data));
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson(holder(HIDDEN_SHEET_NAME, SECRET, [{ on: 'castSpell', do: 'save', ability: 'cha', dc: 'cha', spares: true }])) } });
+    await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson(holder('Brannoc', BOBS, [{ on: 'attacked', do: 'divert', to: 'cover' }, { on: 'attacked', do: 'divert', to: 'nearest', ability: 'wis', dc: 'cha' }])) } });
+    // The hidden creature is the nearest to the orc and gives Brannoc cover, as the warden does.
+    const spots: Record<string, object> = { orc: { position: { x: 5, y: 1 }, statBlock: { ac: 13, savingThrows: { wis: -40, cha: -40 } } }, warden: { position: { x: 3, y: 1 } }, [HIDDEN_TOKEN]: { position: { x: 3, y: 1 }, size: { width: 2, height: 1 }, disposition: 'friendly' } };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, ...spots[t.id] }))), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'auto' } } });
+    const before = getState(campaignId);
+    const entry = (tokenId: string, type: 'player' | 'npc') => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 5, hp: null, type, disposition: type === 'npc' ? 'hostile' as const : null, characterId: null });
+    clearState(campaignId);
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'orc', combatants: [entry('orc', 'npc'), entry('pc', 'player'), entry('bob', 'player'), entry(HIDDEN_TOKEN, 'npc')] });
+    clearOffers();
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const settledNow = (id: string) => until(() => ['resolved', 'applied'].includes(last('gm', id)?.stage ?? ''), 'the event');
+    made.diverted = (await ask('gm', 'combat.request', attack('orc', 'bob', 40, { secret: false }))).eventId!;
+    await until(() => cards('bob').length === 1, 'his card');
+    const card = cards('bob')[0];
+    refused = await ask('bob', 'reaction.resolve', { id: card.id, choice: 'use', option: `${card.options!.find((o) => o.key.includes('>'))?.key.split('>')[0]}>${HIDDEN_TOKEN}` });
+    expect(await ask('bob', 'reaction.resolve', { id: card.id, choice: 'use', option: card.options!.find((o) => !o.key.includes('>'))!.key })).toMatchObject({ ok: true });
+    await settledNow(made.diverted);
+    made.spared = (await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds: ['warden', HIDDEN_TOKEN], ability: 'dex', dc: 30, secret: false, spell: { name: 'Fireball', slotLevel: 3 } })).eventId!;
+    await until(() => cards('gm').some((c) => c.eventId === made.spared && c.reactorTokenId === HIDDEN_TOKEN), 'its card');
+    expect(await ask('gm', 'reaction.resolve', { id: cards('gm').find((c) => c.eventId === made.spared)!.id, choice: 'use' })).toMatchObject({ ok: true });
+    await settledNow(made.spared);
+    await barrier();
+    clearOffers();
+    clearState(campaignId);
+    setState(campaignId, before);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    for (const [i, id] of held.entries()) await prisma.character.update({ where: { id }, data: { data: toJson(sheets[i]) } });
+  });
+
+  it('tells the GM all of it, so the checks below are meaningful', () => {
+    expect(last('gm', made.diverted)!.targets).toMatchObject([{ creature: { tokenId: 'warden' }, reactions: [{ by: { tokenId: 'bob' } }] }]);
+    expect(last('gm', made.spared)).toMatchObject({ targets: [{ creature: { tokenId: 'warden' } }], reactions: [{ name: SECRET, by: { tokenId: HIDDEN_TOKEN } }] });
+  });
+
+  it('offers Bob only the creature he is sent, and refuses the other one named anyway', () => {
+    expect(cards('bob')[0].options!.map((o) => o.name)).toEqual([expect.stringContaining('onto Warden'), expect.not.stringContaining('onto')]);
+    expect(refused).toMatchObject({ ok: false });
+    for (const who of MEMBERS.filter((w) => w !== 'bob')) expect(cards(who)).toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s is told nothing of the nearer creature nor of the one the spell spared', async (who) => {
+    expect(last(who, made.diverted)!.targets).toMatchObject([{ creature: { tokenId: 'warden' }, reactions: [{ by: { tokenId: 'bob' } }] }]);
+    expect(last(who, made.spared)).not.toHaveProperty('reactions');
+    for (const text of [JSON.stringify(heard[who]), JSON.stringify(await openCombatEvents(campaignId, ROLE[who], ids[who]))]) {
+      expect(found(text, HIDDEN_FORMS)).toEqual([]);
+      expect(text).not.toContain(SECRET);
+      expect(text).not.toMatch(/redirected/);
+    }
+  });
+});
+
 /**
  * Reactions to what is over (combatEvents.ts offerAfterRoll): Alice's character makes a save against being frightened and is hit by the orc,
  * with Brannoc and a creature nobody is sent near, who each have a reaction to it.
