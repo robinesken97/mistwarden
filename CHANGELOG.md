@@ -124,6 +124,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- The limit of 10 wrong passwords per quarter of an hour for an account also counts setting up two-factor sign-in, turning it off and making new backup codes. A new password or an administrator clears the count. The log masks the sign-in inside an address and a few more names of credentials.
 - The character sheet's **Sheet** tab: out of a fight and in view only, the chevron at **Actions** opens a list with a row for every standard action and the sheet's own number (Dash, Hide, Search, Grapple, Shove), and a press on one opens what it does, as it does under **More** in a fight. The list stands open on a phone and in four columns. In three and four columns the groups run down one column and then the next, without gaps, and their order is the same at every size. With several classes each pool of Hit Dice is named by its class.
 - A species, background, feat or subclass that several of your books print stands in the lists once: the fullest book's, with the subspecies of the others under it, each with its book's name. Characters made before keep the book they were made with, in a level-up too. An opened entry in the character builder names its source at the end.
 - **Administration > Library > In several books**: for each name whose books differ, an administrator can pick another version than the fullest book's, the SRD's included, or let the players choose: the opened entry then has a **Version** list.

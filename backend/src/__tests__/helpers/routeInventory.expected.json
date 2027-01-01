@@ -149,6 +149,7 @@
         "requireAuth",
         "hashingPerAddress",
         "limiter",
+        "limiter",
         "<anonymous>"
       ]
     },
@@ -179,6 +180,8 @@
         "requireAuth",
         "hashingPerAddress",
         "limiter",
+        "limiter",
+        "limiter",
         "<anonymous>"
       ]
     },
@@ -188,6 +191,7 @@
       "handlers": [
         "requireAuth",
         "hashingPerAddress",
+        "limiter",
         "limiter",
         "<anonymous>"
       ]

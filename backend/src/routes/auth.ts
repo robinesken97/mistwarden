@@ -18,7 +18,7 @@ import rateLimit from 'express-rate-limit';
 import { failureLimiter } from '../middleware/failureLimiter';
 import { answeredBadLink, inviteLinkLimiter, refuseDeadInviteLink } from '../middleware/inviteLinkLimiter';
 import { announceJoined, linkMayCreateAccount, registerByLink } from '../services/inviteLinks';
-import { passwordCheckLimiter, accountLoginLimiter, accountLoginKey, mfaAccountLimiter } from '../middleware/authLimiters';
+import { passwordCheckLimiter, accountLoginLimiter, forgetWrongPasswords, mfaAccountLimiter } from '../middleware/authLimiters';
 import { hashingPerAddress, hashingPerAddressWhen } from '../middleware/hashingPerAddress';
 import logger from '../utils/logger';
 import { inBackground } from '../utils/backgroundWork';
@@ -658,7 +658,7 @@ router.post('/reset-password', hashingPerAddress, credentialLimiter, async (req:
 
     // The wrong passwords counted against the account were guesses at the
     // old one; a locked account opens with its new password.
-    accountLoginLimiter.forget(accountLoginKey(account.email));
+    forgetWrongPasswords({ id: resetToken.userId, email: account.email });
 
     // An invited administrator's 7 days to set up two-factor authentication
     // counted from the invitation, which also lasts 7 days, so accepting late
@@ -755,7 +755,7 @@ router.post('/change-password', requireAuth, hashingPerAddress, passwordCheckLim
 
     // The wrong passwords counted against the account were guesses at the
     // old one; a locked account opens with its new password.
-    accountLoginLimiter.forget(accountLoginKey(user.email));
+    forgetWrongPasswords(user);
 
     // A reset link issued before the change would undo it.
     await voidOutstandingResetLinks(user.id);
@@ -852,7 +852,7 @@ router.delete('/account', requireAuth, hashingPerAddress, passwordCheckLimiter, 
  * decides who can sign in from then on, so a session alone is not enough, as
  * with turning MFA off.
  */
-router.post('/mfa/setup', requireAuth, hashingPerAddress, credentialLimiter, async (req: Request, res: Response) => {
+router.post('/mfa/setup', requireAuth, hashingPerAddress, passwordCheckLimiter, credentialLimiter, async (req: Request, res: Response) => {
   const body = parseBody(PasswordBodySchema, req.body);
   if (!body.ok) return invalid(res, body.message);
   const { password } = body.data;
@@ -874,6 +874,7 @@ router.post('/mfa/setup', requireAuth, hashingPerAddress, credentialLimiter, asy
 
     if (!(await verifyPassword(user.passwordHash, password))) {
       credentialLimiter.recordFailure(req);
+      passwordCheckLimiter.recordFailure(req);
       return res.status(401).json({ error: 'Authentication Failed', message: 'Incorrect password' });
     }
 
@@ -1126,7 +1127,7 @@ router.post('/mfa/verify-login', hashingPerAddressWhen(sendsBackupCode), mfaLogi
  * Admins cannot disable MFA
  * Requires: Authentication
  */
-router.post('/mfa/disable', requireAuth, hashingPerAddress, credentialLimiter, async (req: Request, res: Response) => {
+router.post('/mfa/disable', requireAuth, hashingPerAddress, passwordCheckLimiter, mfaAccountLimiter, credentialLimiter, async (req: Request, res: Response) => {
   const body = parseBody(MfaDisableBodySchema, req.body);
   if (!body.ok) return invalid(res, body.message);
   const { password, token } = body.data;
@@ -1155,6 +1156,7 @@ router.post('/mfa/disable', requireAuth, hashingPerAddress, credentialLimiter, a
     const passwordValid = await verifyPassword(user.passwordHash, password);
     if (!passwordValid) {
       credentialLimiter.recordFailure(req);
+      passwordCheckLimiter.recordFailure(req);
       return res.status(401).json({ error: 'Authentication Failed', message: 'Incorrect password' });
     }
 
@@ -1163,6 +1165,8 @@ router.post('/mfa/disable', requireAuth, hashingPerAddress, credentialLimiter, a
 
     if (!tokenValid) {
       credentialLimiter.recordFailure(req);
+      passwordCheckLimiter.recordFailure(req);
+      mfaAccountLimiter.recordFailure(req);
       return res.status(401).json({ error: 'Invalid Code', message: 'Invalid authentication code' });
     }
 
@@ -1196,7 +1200,7 @@ router.post('/mfa/disable', requireAuth, hashingPerAddress, credentialLimiter, a
  * Regenerate backup codes. Requires current password.
  * Requires: Authentication + MFA enabled
  */
-router.post('/mfa/backup-codes', requireAuth, hashingPerAddress, credentialLimiter, async (req: Request, res: Response) => {
+router.post('/mfa/backup-codes', requireAuth, hashingPerAddress, passwordCheckLimiter, credentialLimiter, async (req: Request, res: Response) => {
   const body = parseBody(PasswordBodySchema, req.body);
   if (!body.ok) return invalid(res, body.message);
   const { password } = body.data;
@@ -1217,6 +1221,7 @@ router.post('/mfa/backup-codes', requireAuth, hashingPerAddress, credentialLimit
     const passwordValid = await verifyPassword(user.passwordHash, password);
     if (!passwordValid) {
       credentialLimiter.recordFailure(req);
+      passwordCheckLimiter.recordFailure(req);
       return res.status(401).json({ error: 'Authentication Failed', message: 'Incorrect password' });
     }
 
