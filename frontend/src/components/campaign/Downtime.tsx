@@ -22,6 +22,7 @@ import { Select } from '@/components/ui/Select';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import TogglePill from '@/components/ui/TogglePill';
 import UnitNumber from '@/components/ui/UnitNumber';
+import { schoolIcon } from './schoolIcon';
 import FoldHead from '@/components/campaign/npcEditor/FoldHead';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import { ListBody, ListGroup, type ListRow } from '@/components/common/ChangeList';
@@ -194,8 +195,8 @@ export default function Downtime({ campaignId, state, onState, onClose, levelTra
             <>
               <SettingsRow label="Spell level"><UnitNumber label="Spell level" value={draft.copyLevel} onChange={(copyLevel) => set({ copyLevel })} min={1} max={9} /></SettingsRow>
               <SettingsRow label="School">
-                <Select aria-label="School" value={draft.school} onChange={(e) => set({ school: e.target.value as SpellSchool })}>
-                  {SPELL_SCHOOLS.map((s) => <option key={s} value={s}>{capital(s)}</option>)}
+                <Select aria-label="School" optionIcon={schoolIcon} value={capital(draft.school)} onChange={(e) => set({ school: e.target.value.toLowerCase() as SpellSchool })}>
+                  {SPELL_SCHOOLS.map((s) => <option key={s} value={capital(s)}>{capital(s)}</option>)}
                 </Select>
               </SettingsRow>
               <SettingsRow label="Already theirs" hint="One of their own spells into another book."><OnOff label="Already theirs" checked={draft.ownSpell} onChange={(ownSpell) => set({ ownSpell })} /></SettingsRow>
