@@ -100,11 +100,11 @@ import { standInOf } from '../utils/standIns';
 import { PLAYER_COLORS } from '../utils/memberColors';
 import { lockMemberColors } from '../services/memberColor';
 import { resendAreas } from '../services/mapAreas';
-import { openPracticeCampaign, resetPracticeCampaign, restartPracticeFight, seedPracticeTable, startPracticeFight } from '../services/practiceCampaign';
+import { openPracticeCampaign, PRACTICE_MOMENTS, resetPracticeCampaign, seedPracticeTable, setPracticeMoment } from '../services/practiceCampaign';
 import { practiceCampaignLimiter } from '../middleware/practiceCampaignLimiter';
 import { currentMapChanged } from '../websocket/handlers/drawings';
 import { zonesAfterAreaRule, zonesAfterMembers } from '../services/areaZones';
-import { combatRollsKeptFrom } from '../services/combatEvents';
+import { combatRollsKeptFrom, oneAtATime } from '../services/combatEvents';
 import { campaignLogPage, createdBefore, messageAsSent, rollsAsSent, MESSAGE_INCLUDE, ROLL_INCLUDE } from '../services/campaignLog';
 import { addToMemberCharacters, removeFromMemberCharacters } from '../utils/memberCharacters';
 const router = Router();
@@ -392,6 +392,9 @@ router.post('/practice', authenticated, practiceCampaignLimiter, async (req: Aut
   }
 });
 
+/** Two pages that put the practice table back at once: the second waits, so each finds it whole. */
+const practiceLock = (campaignId: string) => `practice-table:${campaignId}`;
+
 /**
  * POST /api/campaigns/:campaignId/practice/reset
  * Put a practice campaign back as it was made. Any other campaign is
@@ -401,7 +404,7 @@ router.post('/practice', authenticated, practiceCampaignLimiter, async (req: Aut
 router.post('/:campaignId/practice/reset', campaignGM, practiceCampaignLimiter, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId } = req.params;
-    const outcome = await resetPracticeCampaign(campaignId, req.session.userId!);
+    const outcome = await oneAtATime(practiceLock(campaignId), () => resetPracticeCampaign(campaignId, req.session.userId!));
     if (!outcome.reset) {
       return outcome.reason === 'not-found'
         ? res.status(404).json({ error: 'Not Found', message: 'Campaign not found' })
@@ -440,17 +443,21 @@ router.post('/:campaignId/practice/reset', campaignGM, practiceCampaignLimiter, 
   }
 });
 
+const PracticeFightSchema = z.object({ moment: z.enum(PRACTICE_MOMENTS).default('start') });
+
 /**
  * POST /api/campaigns/:campaignId/practice/fight
- * Put the practice campaign's fight back to its start (services/practiceCampaign.ts restartPracticeFight), for the
- * tour's fight and its ways to play. Any other campaign is refused with 409 and left as it is, and so is one whose
- * courtyard was deleted.
+ * Put the practice campaign's fight back to its start, or to the moment a step of the tour needs where it does not
+ * stand so already (services/practiceCampaign.ts setPracticeMoment). Any other campaign is refused with 409 and left as
+ * it is, and so is one whose courtyard was deleted.
  * Requires: Campaign GM role
  */
 router.post('/:campaignId/practice/fight', campaignGM, gmActionLimiter, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId } = req.params;
-    const outcome = await restartPracticeFight(campaignId, req.session.userId!);
+    const parsed = PracticeFightSchema.safeParse(req.body ?? {});
+    if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: parsed.error.issues[0]?.message ?? 'Invalid moment' });
+    const outcome = await oneAtATime(practiceLock(campaignId), () => setPracticeMoment(getSocketInstance(), campaignId, req.session.userId!, parsed.data.moment));
     if (!outcome.reset) {
       if (outcome.reason === 'not-found') return res.status(404).json({ error: 'Not Found', message: 'Campaign not found' });
       return res.status(409).json({
@@ -460,7 +467,7 @@ router.post('/:campaignId/practice/fight', campaignGM, gmActionLimiter, async (r
           : 'The Practice courtyard is gone. Reset the practice campaign in Campaign Settings.',
       });
     }
-    await startPracticeFight(getSocketInstance(), campaignId, req.session.userId!);
+    if (!outcome.changed) return res.status(200).json({ message: 'Practice fight ready', mapId: outcome.mapId });
     // Best effort; the fight is back.
     currentMapChanged(campaignId);
     await bestEffort('the practice fight to the table', async () => {
