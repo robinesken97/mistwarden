@@ -87,4 +87,12 @@ it('reaches the members who may read the picture, and no one else', async () => 
   const toPlayer = waitForEvent(playerSocket, 'asset.framing.updated');
   expect((await agent.patch(`/api/assets/${asset.id}/framing`).send(second)).status).toBe(200);
   expect(await toPlayer).toEqual({ assetId: asset.id, ...second });
+
+  // The cut of its card goes along when that is what changed, and only then.
+  const card = { focusX: 0.5, focusY: 0, zoom: 1.5 };
+  for (const change of [card, null]) {
+    const cardToPlayer = waitForEvent(playerSocket, 'asset.framing.updated');
+    expect((await agent.patch(`/api/assets/${asset.id}/framing`).send({ card: change })).status).toBe(200);
+    expect(await cardToPlayer).toEqual({ assetId: asset.id, ...second, card: change });
+  }
 });
