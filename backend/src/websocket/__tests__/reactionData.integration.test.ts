@@ -912,9 +912,10 @@ describe('the time over, a restart, and by hand', () => {
     await until(() => getState(campaignId).currentTokenId !== 'orc', 'the turn passed');
     await until(() => offersTo('gm').length === 5, 'five cards');
     expect(offersTo('gm').map((o) => o.reactorTokenId)).toEqual(['pc', 'bob', 'pc', 'pc', 'pc']);
-    // A card's answer is told after the card, and the event goes on after the last of them.
-    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
-    expect(heard.gm.filter(([e]) => e === 'reaction.resolved')).toHaveLength(5);
+    // The last card, of an attack that is over, comes once the event is applied; its answer is told after it.
+    const answers = () => heard.gm.filter(([e]) => e === 'reaction.resolved');
+    await until(() => answers().length === 5, 'five answers');
+    expect(answers()).toHaveLength(5);
     expect(last('gm', eventId!)?.stage).toBe('applied');
     expect(await hpOf(aliceId)).toBe(280);
   });
