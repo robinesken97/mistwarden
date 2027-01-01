@@ -130,7 +130,7 @@ export interface RuleParams {
   longCasting?: boolean;
   longRestLimit?: boolean;
   healersKitForHitDice?: boolean;
-  healingSurges?: boolean;
+  hitDiceInFight?: boolean;
   instantDeath?: boolean;
   materialComponents?: 'off' | 'costly' | 'all';
   coinWeight?: boolean;

@@ -271,9 +271,9 @@
   ],
   "songOfRestHeard": true,
   "hitDiceTreated": true,
-  "healingSurge": {
+  "hitDiceAction": {
     "dice": 2,
-    "round": 3
+    "turn": "the turn it was spent"
   },
   "overchannelUsed": 1,
   "zeroHpSaves": {

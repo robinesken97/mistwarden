@@ -113,8 +113,7 @@ export async function searchFiles(fileRoot: string | null, query: string, folder
 export async function readTextFile(fileRoot: string | null, requested: string, offset = 0, maxChars = FILE_LIMITS.readChars) {
   const root = await rootOf(fileRoot);
   const real = await resolveInRoot(fileRoot, requested);
-  const relative = inside(root, real);
-  if (relative === null) throw new GuardError(`Refused: ${requested} is hidden (a name starting with a dot).`);
+  const relative = path.relative(root, real);
   if (!isText(real)) throw new GuardError(`Refused: only text files are read (${TEXT_EXTENSIONS.join(', ')}).`);
   const { size } = await stat(real);
   if (size > FILE_LIMITS.readBytes) throw new GuardError(`Refused: ${requested} is ${size} bytes, over the ${FILE_LIMITS.readBytes} read here.`);

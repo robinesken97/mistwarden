@@ -448,7 +448,7 @@ export default function RulesSettings() {
                   v ? 'Hit Dice need a healer\'s kit now.' : 'Hit Dice need nothing now.')} />
               </SettingsRow>
               <SettingsRow label="Hit Dice in a fight" hint="An action spends up to half of them, once between rests. A short rest gives back a quarter, a long rest all.">
-                <OnOff label="Hit Dice in a fight" checked={table.healingSurges} onChange={(v) => saveTable({ healingSurges: v },
+                <OnOff label="Hit Dice in a fight" checked={table.hitDiceInFight} onChange={(v) => saveTable({ hitDiceInFight: v },
                   v ? 'Hit Dice can be spent with an action now.' : 'Hit Dice follow the usual rest rules now.')} />
               </SettingsRow>
             </RowGroup>

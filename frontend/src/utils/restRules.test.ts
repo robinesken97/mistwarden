@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { setFeatureUsed, takeRest, type RestTable } from './featureUses';
 import { readFeatureUses } from './featureEntries';
-import { treatForHitDie, surgeDie, hitDiceTotal, NO_KIT } from './rules/hitDiceRules';
+import { treatForHitDie, fightHitDie, hitDiceTotal, NO_KIT } from './rules/hitDiceRules';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 type Sheet = FifthEditionCharacterData;
@@ -71,16 +71,16 @@ describe('Hit Dice under the optional rules', () => {
   const pools = (remaining: number) => sheet({ hitDice: [{ class: 'Fighter', die: 'd10', maximum: 8, remaining }] });
 
   it('a long rest gives all back and a short rest a quarter where they can be spent in a fight', () => {
-    expect(rest(pools(0), 'long', undefined, { healingSurges: true }).sheet.hitDice![0].remaining).toBe(8);
-    expect(rest(pools(0), 'short', undefined, { healingSurges: true }).sheet.hitDice![0].remaining).toBe(2);
+    expect(rest(pools(0), 'long', undefined, { hitDiceInFight: true }).sheet.hitDice![0].remaining).toBe(8);
+    expect(rest(pools(0), 'short', undefined, { hitDiceInFight: true }).sheet.hitDice![0].remaining).toBe(2);
     expect(rest(pools(0), 'long').sheet.hitDice![0].remaining).toBe(4);
     expect(rest(pools(0), 'short').sheet.hitDice![0].remaining).toBe(0);
   });
 
-  it('any rest ends a treatment and a surge', () => {
-    const rested = rest(sheet({ hitDiceTreated: true, healingSurge: { dice: 2, round: 1 } }), 'short').sheet;
+  it('any rest ends a treatment and the dice spent with an action', () => {
+    const rested = rest(sheet({ hitDiceTreated: true, hitDiceAction: { dice: 2, turn: 'a' } }), 'short').sheet;
     expect(rested.hitDiceTreated).toBeUndefined();
-    expect(rested.healingSurge).toBeUndefined();
+    expect(rested.hitDiceAction).toBeUndefined();
   });
 
   it('takes one use of a healer\'s kit, once', () => {
@@ -94,11 +94,11 @@ describe('Hit Dice under the optional rules', () => {
     expect(treatForHitDie({}, false)).toEqual({ ok: true, sheet: {} });
   });
 
-  it('a surge takes the action once, in one round, up to half the dice', () => {
+  it('dice spent with an action take it once, in one turn, up to half of them', () => {
     expect(hitDiceTotal({ hitDice: [{ total: '5d10' }, { maximum: 3 }] })).toBe(8);
-    expect(surgeDie({}, 8, 2)).toEqual({ first: true, surge: { dice: 1, round: 2 } });
-    expect(surgeDie({ healingSurge: { dice: 1, round: 2 } }, 8, 2)).toEqual({ first: false, surge: { dice: 2, round: 2 } });
-    expect(surgeDie({ healingSurge: { dice: 4, round: 2 } }, 8, 2).problem).toMatch(/half/);
-    expect(surgeDie({ healingSurge: { dice: 1, round: 2 } }, 8, 3).problem).toMatch(/rest comes first/);
+    expect(fightHitDie({}, 8, 'a')).toEqual({ first: true, spent: { dice: 1, turn: 'a' } });
+    expect(fightHitDie({ hitDiceAction: { dice: 1, turn: 'a' } }, 8, 'a')).toEqual({ first: false, spent: { dice: 2, turn: 'a' } });
+    expect(fightHitDie({ hitDiceAction: { dice: 4, turn: 'a' } }, 8, 'a').problem).toMatch(/half/);
+    expect(fightHitDie({ hitDiceAction: { dice: 1, turn: 'a' } }, 8, 'b').problem).toMatch(/rest comes first/);
   });
 });

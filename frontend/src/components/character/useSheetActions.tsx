@@ -943,6 +943,16 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         const die = dieForExpression(roll.expression);
         const total = await needed(roll.expression, roll.purpose, { title: 'Hit Die', icon: die ? <DieIcon face={die} size={20} /> : Heart });
         if (total === null) return;
+        // With real dice at its campaign's table the server counts the die down, under the table's Hit Die rules, and takes the healing.
+        if (askTotal && socket && character.campaignId && socket.isAtTable(character.campaignId)) {
+          if (!inForm && deadToHealing()) return;
+          setSheetProblem(null);
+          await saves.current;
+          const counted = await socket.emitHitDiceSpend({ characterId: character.id, index });
+          if (!counted.ok) { setSheetProblem(counted.error); return; }
+          await regain(hitDieHealing(sheetNow, Math.max(0, total)));
+          return;
+        }
         const treated = (sheet: FifthEditionCharacterData) => {
           const ready = treatForHitDie(sheet, table.healersKitForHitDice, isGm);
           if (!ready.ok) throw new Error(ready.error);

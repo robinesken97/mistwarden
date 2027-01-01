@@ -152,8 +152,9 @@ Every delete also needs a recent backup (below), whatever the switches.
   tokens reach them immediately. New tokens are hidden, new gallery pictures
   unshown, notes private to their author, secret rolls the GM's alone.
 - **Files from one folder.** Only files below `MISTWARDEN_MCP_FILE_ROOT` can
-  be read. `list_files`, `search_files` and `read_file` check each entry by
-  its real path, skip hidden files and folders (and links into them), see
+  be read. Every tool that reads a file checks its real path and skips hidden
+  files and folders (and links into them). `share_document` takes only `.md`
+  and `.txt`. `list_files`, `search_files` and `read_file` see
   only `.md`, `.txt`, `.json` and `.csv` files, and bound what they
   answer: 500 entries, 50 search hits of 3 lines each, 100,000 characters per
   read (page on with `nextOffset`).

@@ -1647,6 +1647,8 @@ Two optional rules in the Rules tab are off until you switch them on:
 - **Healer's kit for Hit Dice.** The first Hit Die a character spends after a rest takes one use of a healer's kit from their inventory. Without one a player is refused; you are not.
 - **Hit Dice in a fight.** On their turn a character may spend up to half of their Hit Dice with an action, once between rests. A short rest gives back a quarter of all Hit Dice, a long rest gives back all.
 
+Both rules hold at the table, with dice rolled on screen or by hand. A sheet used away from the table, or while the session is paused, still takes the healer's kit, but it knows of no fight, so no turn, action or limit of half is checked there.
+
 ### Days Between Adventures
 
 **Pass time** in a 5E campaign also has **Days of downtime**. Set the days, the lifestyle and what the characters do, and the window lists what each one pays.

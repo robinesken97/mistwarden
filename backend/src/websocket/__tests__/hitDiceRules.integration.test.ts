@@ -26,7 +26,7 @@ let aria: string;
 let p1: ClientSocket;
 let gm: ClientSocket;
 
-type Sheet = { hitDice: Array<{ remaining: number }>; hitDiceTreated?: true; healingSurge?: { dice: number; round: number }; inventory?: Array<{ charges?: { used: number } }> };
+type Sheet = { hitDice: Array<{ remaining: number }>; hitDiceTreated?: true; hitDiceAction?: { dice: number; turn: string }; inventory?: Array<{ charges?: { used: number } }> };
 const kit = { name: "Healer's Kit", quantity: 1 };
 const fighter = (extra: Record<string, unknown> = {}) => toJson({
   characterName: 'Aria', classes: [{ name: 'Fighter', level: 4 }], stats: { constitution: { score: 14 } },
@@ -34,9 +34,9 @@ const fighter = (extra: Record<string, unknown> = {}) => toJson({
 });
 const stored = async () => (await prisma.character.findUniqueOrThrow({ where: { id: aria } })).data as unknown as Sheet;
 const rules = (set: Record<string, unknown>) => prisma.campaign.update({ where: { id: campaignId }, data: { rules: toJson(set), automation: { standardActions: 'auto' } } });
-const spend = (socket: ClientSocket = p1) => new Promise<{ ok: boolean; error?: string }>((done) => socket.emit('character.hitdice.spend', { characterId: aria, index: 0, heal: true }, done));
-const fight = (round = 1) => setState(campaignId, {
-  active: true, round, currentTokenId: TOKEN,
+const spend = (socket: ClientSocket = p1, heal = true) => new Promise<{ ok: boolean; error?: string }>((done) => socket.emit('character.hitdice.spend', { characterId: aria, index: 0, heal }, done));
+const fight = (turnId = 'turn-1') => setState(campaignId, {
+  active: true, round: 1, turnId, currentTokenId: TOKEN,
   combatants: [{ tokenId: TOKEN, mapId, name: 'Aria', initiative: 10, isNpc: false }],
 } as unknown as ReturnType<typeof getState>);
 const economy = () => getState(campaignId).combatants[0].economy;
@@ -100,19 +100,33 @@ describe("a healer's kit for Hit Dice", () => {
 });
 
 describe('Hit Dice in a fight', () => {
-  beforeEach(() => rules({ healingSurges: true }));
+  beforeEach(() => rules({ hitDiceInFight: true }));
 
-  it('take the action with the first die, up to half of them, in that round only', async () => {
+  it('take the action with the first die, up to half of them, in that turn only', async () => {
     fight();
     expect(await spend()).toMatchObject({ ok: true });
     expect(economy()?.action).toBe(true);
     expect(await spend()).toMatchObject({ ok: true });
     expect(await spend()).toMatchObject({ ok: false, error: expect.stringMatching(/half/) });
-    expect((await stored()).healingSurge).toEqual({ dice: 2, round: 1 });
-    await prisma.character.update({ where: { id: aria }, data: { data: fighter({ healingSurge: { dice: 1, round: 1 } }) } });
-    fight(2);
+    expect((await stored()).hitDiceAction).toEqual({ dice: 2, turn: 'turn-1' });
+  });
+
+  it('stay spent in a later fight, in its first round too, until a rest', async () => {
+    fight();
+    expect(await spend()).toMatchObject({ ok: true });
+    clearState(campaignId);
+    fight('turn-of-the-next-fight');
     expect(await spend()).toMatchObject({ ok: false, error: expect.stringMatching(/rest comes first/) });
-    expect((await stored()).hitDice[0].remaining).toBe(4);
+    expect((await stored()).hitDice[0].remaining).toBe(3);
+    expect(economy()?.action).toBeFalsy();
+  });
+
+  it('are refused off the own turn for the second die too', async () => {
+    fight();
+    expect(await spend()).toMatchObject({ ok: true });
+    getState(campaignId).currentTokenId = 'someone-else';
+    expect(await spend()).toMatchObject({ ok: false, error: 'Not your turn' });
+    expect((await stored()).hitDice[0].remaining).toBe(3);
   });
 
   it('are refused to a player whose action is used', async () => {
@@ -129,8 +143,18 @@ describe('Hit Dice in a fight', () => {
     expect((await stored()).hitDice[0].remaining).toBe(4);
   });
 
+  it('hold for a die only counted down, as a sheet with real dice sends it', async () => {
+    fight();
+    getState(campaignId).currentTokenId = 'someone-else';
+    expect(await spend(p1, false)).toMatchObject({ ok: false, error: 'Not your turn' });
+    fight();
+    expect(await spend(p1, false)).toMatchObject({ ok: true });
+    expect(economy()?.action).toBe(true);
+    expect((await stored()).hitDiceAction).toEqual({ dice: 1, turn: 'turn-1' });
+  });
+
   it('are spent as ever outside a fight', async () => {
     expect(await spend()).toMatchObject({ ok: true });
-    expect((await stored()).healingSurge).toBeUndefined();
+    expect((await stored()).hitDiceAction).toBeUndefined();
   });
 });

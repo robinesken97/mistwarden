@@ -54,7 +54,7 @@ export const RulesSchema = z.object({
   longCasting: z.boolean({ error: 'longCasting must be true or false' }).optional(),
   longRestLimit: z.boolean({ error: 'longRestLimit must be true or false' }).optional(),
   healersKitForHitDice: z.boolean({ error: 'healersKitForHitDice must be true or false' }).optional(),
-  healingSurges: z.boolean({ error: 'healingSurges must be true or false' }).optional(),
+  hitDiceInFight: z.boolean({ error: 'hitDiceInFight must be true or false' }).optional(),
   instantDeath: z.boolean({ error: 'instantDeath must be true or false' }).optional(),
   materialComponents: z.enum(MATERIAL_COMPONENTS, { error: 'materialComponents must be off, costly or all' }).optional(),
   coinWeight: z.boolean({ error: 'coinWeight must be true or false' }).optional(),

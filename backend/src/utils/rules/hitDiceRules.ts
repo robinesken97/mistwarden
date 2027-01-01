@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2027-01-01.
 /**
- * The optional rules of spending Hit Dice (rules/tableRules.ts `healersKitForHitDice`, `healingSurges`), pure over the
+ * The optional rules of spending Hit Dice (rules/tableRules.ts `healersKitForHitDice`, `hitDiceInFight`), pure over the
  * sheet. Duplicated file: backend and frontend, byte for byte (keepInStep.test.ts).
  */
 
@@ -28,21 +28,22 @@ export function hitDiceTotal(sheet: unknown): number {
   }, 0);
 }
 
-/** The most Hit Dice one surge spends: half of all the sheet has, at least 1. */
-export const surgeLimit = (total: number): number => Math.max(1, Math.floor(total / 2));
+/** The most Hit Dice one action in a fight spends: half of all the sheet has, at least 1. */
+export const fightDiceLimit = (total: number): number => Math.max(1, Math.floor(total / 2));
 
-/** The Hit Dice a short rest gives back under healing surges: a quarter of all, at least 1. */
-export const surgeShortRestDice = (total: number): number => (total > 0 ? Math.max(1, Math.floor(total / 4)) : 0);
+/** The Hit Dice a short rest gives back where they may be spent in a fight: a quarter of all, at least 1. */
+export const fightShortRestDice = (total: number): number => (total > 0 ? Math.max(1, Math.floor(total / 4)) : 0);
 
 /**
- * One more Hit Die of a surge in round `round`: `first` takes the action. A surge is spent in one turn and comes back with
- * a rest, so a die in a later round, or one past half of `total`, is against the rule.
+ * One more Hit Die spent with an action, on the turn `turn` (the fight's turn id, its own for every turn of every fight):
+ * `first` takes the action. The dice are spent in one turn and that comes back with a rest, so a die on another turn, of
+ * this fight or a later one, or one past half of `total`, is against the rule.
  */
-export function surgeDie(sheet: unknown, total: number, round: number): { first: boolean; problem?: string; surge: { dice: number; round: number } } {
-  const held = (sheet as { healingSurge?: { dice?: unknown; round?: unknown } } | null)?.healingSurge;
+export function fightHitDie(sheet: unknown, total: number, turn: string): { first: boolean; problem?: string; spent: { dice: number; turn: string } } {
+  const held = (sheet as { hitDiceAction?: { dice?: unknown; turn?: unknown } } | null)?.hitDiceAction;
   const dice = typeof held?.dice === 'number' ? held.dice : 0;
-  const surge = { dice: dice + 1, round };
-  if (dice === 0) return { first: true, surge };
-  if (held?.round !== round) return { first: false, surge, problem: 'Hit Dice were already spent with an action: a short or long rest comes first' };
-  return { first: false, surge, ...(dice >= surgeLimit(total) && { problem: 'No more than half the Hit Dice can be spent with one action' }) };
+  const spent = { dice: dice + 1, turn };
+  if (dice === 0) return { first: true, spent };
+  if (held?.turn !== turn) return { first: false, spent, problem: 'Hit Dice were already spent with an action: a short or long rest comes first' };
+  return { first: false, spent, ...(dice >= fightDiceLimit(total) && { problem: 'No more than half the Hit Dice can be spent with one action' }) };
 }

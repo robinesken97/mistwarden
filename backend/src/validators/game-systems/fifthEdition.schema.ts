@@ -734,7 +734,7 @@ export const fifthEditionCharacterDataSchema = z.object({
   songOfRestHeard: z.literal(true).optional(),
   // A healer's kit was used for the Hit Dice since the last rest, and the ones spent with an action in a fight (rules/hitDiceRules.ts).
   hitDiceTreated: z.literal(true).optional(),
-  healingSurge: z.object({ dice: z.number().int().min(1).max(100), round: z.number().int().min(0) }).optional(),
+  hitDiceAction: z.object({ dice: z.number().int().min(1).max(100), turn: z.string().max(100) }).optional(),
   // Mistwarden (2026-12-18): Overchannel's uses since the last long rest (rules/effects/castingOptions.ts); the second and later hurt the caster.
   overchannelUsed: z.number().int().min(0).max(20).optional(),
   // Mistwarden (2026-12-25): the saves a feature made against 0 hit points since the last rest, by its name (rules/effects/relentless.ts): each raises the next one's DC.

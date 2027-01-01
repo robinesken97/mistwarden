@@ -40,7 +40,7 @@
  *   (SRD 5.1 "Long Rest", services/longRest.ts). On (SRD); under the normal rest length only.
  * - healersKitForHitDice: the first Hit Die spent since a rest takes one use of a healer's kit from the character's
  *   inventory (rules/hitDiceRules.ts). Off (SRD): Hit Dice need nothing.
- * - healingSurges: in a fight, Hit Dice are spent with an action, up to half of them, once between rests; a short rest
+ * - hitDiceInFight: in a fight, Hit Dice are spent with an action, up to half of them, once between rests; a short rest
  *   gives back a quarter of them and a long rest all (rules/hitDiceRules.ts). Off (SRD).
  * - instantDeath: damage that takes a character to 0 hit points with at least
  *   its hit point maximum left over, or as much at 0, kills it (SRD 5.1 "Instant
@@ -116,7 +116,7 @@ export interface TableRules {
   /** True: spending Hit Dice takes a use of a healer's kit first (optional; off is the SRD). */
   healersKitForHitDice: boolean;
   /** True: Hit Dice may be spent with an action in a fight, and rests give more of them back (optional; off is the SRD). */
-  healingSurges: boolean;
+  hitDiceInFight: boolean;
   /** True: damage with the hit point maximum left over at 0 kills a character (SRD). */
   instantDeath: boolean;
   /** Which material components a cast asks for. */
@@ -134,7 +134,7 @@ export interface TableRules {
 export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
   restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
   unseenKillFeatures: true, playersPushFreely: false, castInForm: false, waterCombat: true,
-  waterFire: true, longCasting: true, longRestLimit: true, healersKitForHitDice: false, healingSurges: false,
+  waterFire: true, longCasting: true, longRestLimit: true, healersKitForHitDice: false, hitDiceInFight: false,
   instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true,
 };
 export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (keyof TableRules)[];
@@ -158,7 +158,7 @@ export function tableRulesOf(stored: unknown): TableRules {
   if (typeof map.longCasting === 'boolean') out.longCasting = map.longCasting;
   if (typeof map.longRestLimit === 'boolean') out.longRestLimit = map.longRestLimit;
   if (typeof map.healersKitForHitDice === 'boolean') out.healersKitForHitDice = map.healersKitForHitDice;
-  if (typeof map.healingSurges === 'boolean') out.healingSurges = map.healingSurges;
+  if (typeof map.hitDiceInFight === 'boolean') out.hitDiceInFight = map.hitDiceInFight;
   if (typeof map.instantDeath === 'boolean') out.instantDeath = map.instantDeath;
   if ((MATERIAL_COMPONENTS as readonly unknown[]).includes(map.materialComponents)) out.materialComponents = map.materialComponents as ComponentMode;
   if (typeof map.coinWeight === 'boolean') out.coinWeight = map.coinWeight;

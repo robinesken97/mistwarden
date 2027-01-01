@@ -20,7 +20,7 @@ import { foretoldFeature } from '@/utils/foretold';
 import { changeFeaturePool, vanishCreatedSlots } from '@/utils/featureBlocks';
 import { restInnate } from '@/utils/innateSpells';
 import { longRestHeals, type LongRestHealing } from '@/utils/rules/tableRules';
-import { surgeShortRestDice } from '@/utils/rules/hitDiceRules';
+import { fightShortRestDice } from '@/utils/rules/hitDiceRules';
 import type { Effect } from '@/utils/rules/effects/model';
 import { withFeatureTempHp } from '@/utils/rules/effects/featureTempHp';
 
@@ -183,7 +183,7 @@ export interface RestTable {
   /** The table's effects in force on the character: temporary hit points may wait for a state one of them carries. */
   applied?: readonly Effect[];
   /** The campaign's optional rule (rules/hitDiceRules.ts): a short rest gives back a quarter of the Hit Dice, a long rest all. */
-  healingSurges?: boolean;
+  hitDiceInFight?: boolean;
   /** Roll what item charges regain ("1d6+1"); off, the changes name the roll to make. */
   rollCharges?: boolean;
   /** The rest is only shown: nothing is rolled that the taken rest rolls, it is named instead. */
@@ -263,9 +263,9 @@ export function takeRest(
   const changes: string[] = without ? [`${without} The DM overrules it.`] : [];
   // The Song of Rest die a spent Hit Die had belongs to the rest now over (character.hitdice.spend); the next one hears it again.
   delete out.songOfRestHeard;
-  // A healer's kit treats, and a surge counts, until the next rest.
+  // A healer's kit treats, and the dice spent with an action count, until the next rest.
   delete out.hitDiceTreated;
-  delete out.healingSurge;
+  delete out.hitDiceAction;
   const rolls: string[] = [];
   const waiting: string[] = [];
   // Half a flurry the sheet noted itself (real dice, damage by hand) does not outlast a rest.
@@ -412,7 +412,7 @@ export function takeRest(
       delete (out as unknown as Record<string, unknown>).features; // folded into featuresAndTraits, as the editor saves them
       changes.push(`${name}: ${features[at].name} back ${amount}`);
     }
-    if (table?.healingSurges) regainHitDice(sheet, out, changes, surgeShortRestDice);
+    if (table?.hitDiceInFight) regainHitDice(sheet, out, changes, fightShortRestDice);
     return { sheet: restTempHp(out, kind, automatic, changes, rollDie, table?.applied), changes, ...(rolls.length && { rolls }) };
   }
 
@@ -438,7 +438,7 @@ export function takeRest(
     out.hp = { ...hp, temporary: 0 };
   }
 
-  regainHitDice(sheet, out, changes, (total) => (total === 0 ? 0 : table?.healingSurges ? total : Math.max(1, Math.floor(total / 2))));
+  regainHitDice(sheet, out, changes, (total) => (total === 0 ? 0 : table?.hitDiceInFight ? total : Math.max(1, Math.floor(total / 2))));
 
   const slots = sheet.spellcasting?.slots;
   if (slots) {
