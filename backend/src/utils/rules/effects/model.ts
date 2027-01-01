@@ -738,6 +738,7 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  *   creature takes it without a save; or `attack`, as above (Retaliation), with `keptBy` only where the trait or feature of that name kept the holder at 1 hit point;
  * - `allyDamaged`, a creature damaged another: `save`, as above.
  * - `attackOver`, an attack on the holder is over, hit or miss: `attack`, as above, on who made it, with `minSize` only one of that size or larger;
+ *   with `afterMiss` only where the holder's reaction of that name, to this attack on it or on another, made it miss: the attack is part of that reaction, so it costs none;
  * - `foeHit`, somebody else hit a foe of the holder's: `attack`, on that foe;
  * - `savePassed`, the holder or a creature within `feet` made a save against being charmed or frightened: `save`, another creature
  *   within `feet` that the holder picks makes one, against the DC as above, or has the condition for a minute (one of `gives`, as the
@@ -766,7 +767,7 @@ export type ReactionHook = ReactionNeeds & (
   | { on: 'allyAttacked' | 'attacked'; do: 'disadvantage' }
   | { on: 'castSpell' | 'allyAttacked' | 'attacked' | 'foeHit'; do: 'attack' }
   | { on: 'damaged'; do: 'attack'; keptBy?: string }
-  | { on: 'attackOver'; do: 'attack'; minSize?: CreatureSize }
+  | { on: 'attackOver'; do: 'attack'; minSize?: CreatureSize; afterMiss?: string }
   | { on: 'savePassed'; do: 'save'; ability: AbilityKey; dc?: AbilityKey; gives: Array<'charmed' | 'frightened'>; atAsker?: true }
   | { on: 'savePassed'; do: 'damage'; abilities: AbilityKey[]; dice?: DiceFormula; amount?: Formula; type: DamageType }
   | { on: 'castSpell'; do: 'save'; ability: AbilityKey | 'casting'; dc?: AbilityKey; alone?: true; spares?: true }

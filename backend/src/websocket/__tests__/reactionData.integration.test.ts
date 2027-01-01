@@ -1605,6 +1605,38 @@ describe('an attack in answer to an attack that is over', () => {
     expect(cardsOf('alice')).toEqual([['pc', 'Orc damages you.']]);
   });
 
+  it('comes with a reaction that made the attack miss, for the holder or another, and costs none more', async () => {
+    const parry = (amount: number) => ward([reaction({ on: 'allyHit', self: true, do: 'ac', amount, feet: 10 }), reaction({ on: 'attackOver', do: 'attack', afterMiss: NAME })]);
+    await setSheet(aliceId, parry(20));
+    for (const target of ['pc', 'dog'] as const) {
+      clear();
+      mark('pc', { reaction: false });
+      const { eventId } = await orcAttack(target);
+      await until(() => offersTo('alice').length === 1, `the card for the hit on ${target}`);
+      expect(await use('alice')).toEqual({ ok: true });
+      await settled(eventId!);
+      expect(last('gm', eventId!)!.targets[0].outcome).toBe('miss');
+      await until(() => offersTo('alice').length === 2, 'the card for the strike');
+      expect(cardsOf('alice')[1]).toEqual(['pc', 'Orc\'s attack missed. You may attack it now.']);
+      expect(offersTo('bob')).toEqual([]);
+      expect(await use('alice')).toEqual({ ok: true });
+      expect(economy('pc')).toMatchObject({ reaction: true });
+    }
+    // None where the hit stands, nor after a miss of its own.
+    for (const [amount, expression] of [[1, undefined], [20, '1d1+1']] as const) {
+      await setSheet(aliceId, parry(amount));
+      clear();
+      mark('pc', { reaction: false });
+      const { eventId } = await orcAttack('pc', undefined, expression);
+      if (!expression) {
+        await until(() => offersTo('alice').length === 1, 'the card for the hit');
+        expect(await use('alice')).toEqual({ ok: true });
+      }
+      await settled(eventId!);
+      expect(offersTo('alice')).toHaveLength(expression ? 0 : 1);
+    }
+  });
+
   it('spends nothing once the attacker is gone', async () => {
     await attacked();
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().filter((t) => t.id !== 'orc')) } });

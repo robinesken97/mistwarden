@@ -288,7 +288,7 @@ const savePassedLine = (r: Reaction): string => {
 
 /** What a reaction answers, and what it asks for: the parts of its second line. */
 const reactionLine = (r: Reaction): Array<string | false | undefined> => [
-  { hit: 'when hit', allyHit: `when ${r.self ? 'you or another creature' : 'another creature'} is hit`, damaged: 'when damaged', allyDamaged: 'when another creature is damaged', attackOver: 'when a foe attacked you', foeHit: 'when another creature hits a foe', attacked: 'do' in r && r.do === 'divert' && 'when attacked', savePassed: savePassedLine(r), turnStart: 'when a foe starts its turn near you', turnEnd: 'when a foe ends its turn near you', comesNear: 'when a foe comes near you', saveFailed: 'when you fail a save', allySaveFailed: 'when another creature fails a save' }[r.on as string],
+  { hit: 'when hit', allyHit: `when ${r.self ? 'you or another creature' : 'another creature'} is hit`, damaged: 'when damaged', allyDamaged: 'when another creature is damaged', attackOver: 'afterMiss' in r && r.afterMiss ? `when ${r.afterMiss} makes an attack miss` : 'when a foe attacked you', foeHit: 'when another creature hits a foe', attacked: 'do' in r && r.do === 'divert' && 'when attacked', savePassed: savePassedLine(r), turnStart: 'when a foe starts its turn near you', turnEnd: 'when a foe ends its turn near you', comesNear: 'when a foe comes near you', saveFailed: 'when you fail a save', allySaveFailed: 'when another creature fails a save' }[r.on as string],
   r.saves && 'or a save lets damage through',
   'types' in r && !!r.types && `${r.types.join(', ')} damage only`,
   r.attack && `${r.attack} attacks only`,

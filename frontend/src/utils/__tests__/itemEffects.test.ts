@@ -70,6 +70,7 @@ describe('in words', () => {
     [{ kind: 'reaction', reaction: { on: 'allySaveFailed', do: 'reroll', natural1: true, feet: 30 } }, 'Reaction: the d20 of a failed save is rolled again', 'While in use, when another creature fails a save, on a rolled 1, within 30 ft'],
     [{ kind: 'reaction', reaction: { on: 'attacked', do: 'divert', to: 'cover' } }, 'Reaction: the attack is made on a creature that gives you cover', 'While in use, when attacked'],
     [{ kind: 'reaction', reaction: { on: 'attacked', do: 'divert', to: 'nearest', ability: 'wis', feet: 30 } }, 'Reaction: WIS save or the attack is made on the creature nearest to the attacker', 'While in use, when attacked, within 30 ft'],
+    [{ kind: 'reaction', reaction: { on: 'attackOver', do: 'attack', afterMiss: 'Test Ward' } }, 'Reaction: an attack on that creature', 'While in use, when Test Ward makes an attack miss'],
     [{ kind: 'reaction', reaction: { on: 'damaged', do: 'attack', keptBy: 'Relentless Endurance' } }, 'Reaction: an attack on that creature', 'While in use, when damaged, and kept at 1 hit point by Relentless Endurance'],
     [{ kind: 'reaction', reaction: { on: 'castSpell', do: 'save', ability: 'casting', spares: true } }, 'Reaction: a save with the spell\'s ability or the spell fails against you', 'While in use, when a spell targets you'],
     [{ kind: 'reaction', reaction: { on: 'castSpell', do: 'save', ability: 'cha', alone: true } }, 'Reaction: CHA save or the spell fails', 'While in use, when a spell targets you alone'],

@@ -2768,8 +2768,8 @@ function blockReactions(token: Token, on: ReactionMoment): ReactionOption[] {
   return parry ? [parry] : [];
 }
 
-/** Whether it costs a use alone and no reaction. */
-const isFree = ({ hook }: ReactionOption): boolean => 'free' in hook && hook.free === true;
+/** Whether it costs no reaction: a use alone, or it is part of one already taken. */
+const isFree = ({ hook }: ReactionOption): boolean => ('free' in hook && hook.free === true) || ('afterMiss' in hook && !!hook.afterMiss);
 
 /** The reactions a creature can take at this moment: none where it is out of the fight, its reaction is used, it is surprised, incapacitated, at 0 hit points or under an effect that takes its reactions. */
 async function reactionsOf(campaignId: string, token: Token, on: ReactionMoment, rules: Record<string, unknown>, rows: Awaited<ReturnType<typeof mappingRows>>): Promise<ReactionOption[]> {
@@ -3523,7 +3523,7 @@ async function outcomeTold(campaignId: string, event: CombatEvent, token: Token,
   return members.every((m) => projectCombatEvent(event, viewerOf(m))?.targets.some((t) => 'tokenId' in t.creature && t.creature.tokenId === tokenId && t.outcome === outcome) === true);
 }
 
-/** Who can answer an attack that is over (`attackOver` its target, `foeHit` each foe of a creature hit but the attacker). */
+/** Who can answer an attack that is over (`attackOver` its target, and who made it miss; `foeHit` each foe of a creature hit but the attacker). */
 async function answersToAttack(campaignId: string, event: CombatEvent, tokens: readonly Token[], rules: Record<string, unknown>, rows: Awaited<ReturnType<typeof mappingRows>>): Promise<AfterCard[]> {
   const [target] = event.targets;
   const [actor, struck] = [event.actor?.tokenId, target?.creature.tokenId].map((id) => tokens.find((t) => t.id === id));
@@ -3535,17 +3535,21 @@ async function answersToAttack(campaignId: string, event: CombatEvent, tokens: r
   for (const { tokenId } of getCombatState(campaignId).combatants.filter((c) => c.mapId === mapId && c.tokenId !== actor.id)) {
     const token = tokens.find((t) => t.id === tokenId);
     // A secret attack is the DM's and its actor's alone, and one reaction answers one event.
-    if (!token || (event.secret && token.controlledBy) || reactedTo(target, token.id)) continue;
-    const on = token.id === struck.id ? 'attackOver' as const : 'foeHit' as const;
+    if (!token || (event.secret && token.controlledBy)) continue;
+    const reacted = reactedTo(target, token.id);
+    if (reacted && target.outcome !== 'miss') continue;
+    const follows = ({ hook }: ReactionOption) => 'afterMiss' in hook && target.reactions!.some((r) => r.by.tokenId === token.id && !r.failed && r.name.toLowerCase() === hook.afterMiss?.toLowerCase());
+    const on = reacted || token.id === struck.id ? 'attackOver' as const : 'foeHit' as const;
     const trigger = on === 'attackOver' ? actor : struck;
     if (!foes(token, trigger) || (on === 'foeHit' && target.outcome !== 'hit')) continue;
-    const open = await neededHold(campaignId, event, on, token, await reactionsOf(campaignId, token, on, rules, rows), trigger);
+    const all = (await reactionsOf(campaignId, token, on, rules, rows)).filter((o) => (reacted ? follows(o) : !('afterMiss' in o.hook && o.hook.afterMiss)));
+    const open = await neededHold(campaignId, event, on, token, all, trigger);
     if (open.length === 0 || !(await sentToItsPlayers(campaignId, token, trigger.id)) || (await isDead(campaignId, trigger))) continue;
-    if (on === 'foeHit' && !(await outcomeTold(campaignId, event, token, trigger.id, 'hit'))) continue;
+    if ((reacted || on === 'foeHit') && !(await outcomeTold(campaignId, event, token, struck.id, reacted ? 'miss' : 'hit'))) continue;
     const map = open.some((o) => 'minSize' in o.hook && o.hook.minSize) ? await mapTokens(campaignId, mapId) : null;
     const size = map && await sizeOf(campaignId, trigger, token, map);
     const options = open.filter(({ hook }) => !('minSize' in hook) || !hook.minSize || (!!size && SIZE_ORDER.indexOf(size) >= SIZE_ORDER.indexOf(hook.minSize)));
-    if (options.length > 0) cards.push({ on, token, trigger, options: choicesOf(options), words: (name) => (on === 'attackOver' ? `${name} attacked you.` : `${name} was hit near you.`) });
+    if (options.length > 0) cards.push({ on, token, trigger, options: choicesOf(options), words: (name) => (reacted ? `${name}'s attack missed. You may attack it now.` : on === 'attackOver' ? `${name} attacked you.` : `${name} was hit near you.`) });
   }
   return cards;
 }
