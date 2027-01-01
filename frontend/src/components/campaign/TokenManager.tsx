@@ -624,7 +624,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
           <BlockHeader tone="sub" count={tokens.length > 0 ? tokens.length : undefined}>Tokens on map</BlockHeader>
 
           {!viewedMap ? (
-            <p className="text-sm text-stone-gray">No map loaded.</p>
+            <p className="text-sm text-stone-gray">No scene is open.</p>
           ) : tokens.length === 0 ? (
             <p className="text-sm text-stone-gray">
               No tokens on this map yet. Add one with New token.
