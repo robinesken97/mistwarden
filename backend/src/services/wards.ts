@@ -37,7 +37,7 @@ import { knownTypeOf } from './areaTriggers';
 // Cycles (combatEvents.ts and turnEconomy.ts import this file), used at call time only.
 import { harmful } from './bindingSources';
 import { sheetOf } from './combatEvents';
-import { rollRowSave, saveDc, saveTags } from './effectClock';
+import { hookReaders, rollRowSave, saveDc, saveTags } from './effectClock';
 import { campaignEffectsMode, inForce } from './effects';
 import { tellGms } from './falls';
 import { markSafe } from './oncePerTarget';
@@ -47,7 +47,7 @@ import { formOf } from './transform';
 import { endStates } from './unconsciousStates';
 
 type WardModifier = Extract<Modifier, { kind: 'ward' }>;
-interface Ward { name: string; ward: WardModifier; dc: number | null; spell: boolean; /** No player is to know of it. */ secret: boolean; holderId: string | null }
+interface Ward { name: string; ward: WardModifier; dc: number | null; spell: boolean; /** No player is to know of it. */ secret: boolean; holderId: string | null; /** Who put it on the creature, for one of the table's effects that names them. */ from: string[] }
 interface Asker { campaignId: string; userId: string; role?: string }
 
 /** How long an answer holds out of a fight: one round. */
@@ -78,7 +78,7 @@ async function wardsOn(campaignId: string, target: Token): Promise<Ward[]> {
     const from = rows.find((r) => r.effect.modifiers.includes(modifier));
     const dc = from ? await saveDc(campaignId, from.row, from.effect, modifier.dc === 'spellDC' ? 'sourceSpellDC' : modifier.dc, own?.data)
       : modifier.dc === 'spellDC' ? fifthEditionSpellSaveDC(withSpellAbility(own?.data, modifier.class ? { class: modifier.class } : {})) : formulaValue(modifier.dc, own?.data);
-    found.push({ name: source.name, ward: modifier, dc, spell: source.kind === 'spell', holderId: own?.id ?? null, secret: from ? from.row.hidden : !own || !(await sheetReadByAll(campaignId, own)) });
+    found.push({ name: source.name, ward: modifier, dc, spell: source.kind === 'spell', holderId: own?.id ?? null, secret: from ? from.row.hidden : !own || !(await sheetReadByAll(campaignId, own)), from: [from?.row.sourceTokenId, from?.row.sourceCharacterId].filter((id): id is string => !!id) });
   }
   return found;
 }
@@ -130,7 +130,9 @@ export async function againstWard(io: Server, asker: Asker, attacker: Token, tar
       let passed = holds(kept, turn) ? kept.passed : null;
       const again = passed !== null;
       if (passed === null) {
-        const saved = await rollRowSave(io, campaignId, { targetCharacterId: by?.id ?? null, targetTokenId: attacker.id, hidden: w.secret || opts.secret === true || attacker.visible === false }, ability, w.name, w.dc, undefined, { tags: saveTags({ spell: w.spell, named: w.name }) });
+        const row = { targetCharacterId: by?.id ?? null, targetTokenId: attacker.id, hidden: w.secret || opts.secret === true || attacker.visible === false };
+        // Against who cast the ward, where it names them, else against the creature itself.
+        const saved = await rollRowSave(io, campaignId, row, ability, w.name, w.dc, undefined, { tags: saveTags({ spell: w.spell, named: w.name }), askers: w.from.length ? w.from : [target.id, w.holderId], ...(await hookReaders(campaignId, row)) });
         if (!saved || saved.passed === null) {
           await tellGms(campaignId, w.name, `${w.name}: ${names}: ${due}. It could not be rolled: roll it by hand.`, target.id);
           continue;

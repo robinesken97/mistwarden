@@ -74,6 +74,7 @@ export default function InvitePlayerModal({
   // An administrator makes the account from here, over this window.
   const isAdmin = useContext(AuthContext)?.user?.platformRole === PlatformRole.ADMIN;
   const [creating, setCreating] = useState(false);
+  const [linkMakesAccounts, setLinkMakesAccounts] = useState(true);
 
   const { ref: bodyRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
   const { showToast } = useToast();
@@ -183,7 +184,7 @@ export default function InvitePlayerModal({
       <div ref={bodyRef} className={cn('-ml-3 -my-1 flex min-h-0 flex-1 flex-col scroll-py-12 overflow-y-auto pl-3 py-1', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
         <BlockStack className="shrink-0 gap-4!">
           {/* First, since somebody new has no account to search for. */}
-          <InvitationLink campaignId={campaignId} onMade={() => setLinkMade(true)} />
+          <InvitationLink campaignId={campaignId} onMade={() => setLinkMade(true)} onAccounts={setLinkMakesAccounts} />
 
           <RowGroup title="By name" icon={UserPlus}>
           {/* The note under the search field is 12 px from the block's first row, whose own 12 px of air make the 24 px of ink to the first ring. */}
@@ -268,7 +269,9 @@ export default function InvitePlayerModal({
             <SettingsRow
               bare
               label="No account yet?"
-              hint={isAdmin ? 'Send them the invitation link, or make the account for them here.' : 'Send them the invitation link, or ask the administrator for an account.'}
+              hint={linkMakesAccounts
+                ? (isAdmin ? 'Send them the invitation link, or make the account for them here.' : 'Send them the invitation link, or ask the administrator for an account.')
+                : (isAdmin ? 'The invitation link creates no accounts on this server. Make one for them here, or switch on "Invitation links may create accounts" in the Admin Panel.' : 'The invitation link creates no accounts on this server. Ask the administrator for one.')}
             >
               {isAdmin && <Button type="button" variant="soft" icon={UserPlus} onClick={() => setCreating(true)} disabled={sending}>Create an account</Button>}
             </SettingsRow>

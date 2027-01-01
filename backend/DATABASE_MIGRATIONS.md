@@ -347,10 +347,17 @@ about; the list is not exhaustive.
   members a DM removed, whether links may create accounts (on), and the mark of
   an invitation that came by a link. Nothing existing is changed. It runs by
   itself with the other migrations.
-- `20270101130000_srd_cleric_spell_list` - Takes the cleric off imported SRD
-  spells that are not on the SRD cleric list, such as the spells of a domain.
-  A campaign's own spells and the spells on characters are not touched. It runs
-  by itself with the other migrations.
+- `20270101130000_srd_cleric_spell_list` - **Changes rows:** the spells imported
+  from the SRD counted as cleric spells also where only one domain grants them
+  (Burning Hands, Charm Person). They no longer do, so a cleric is not offered
+  them; the cleric whose domain grants one still has it. A spell that names no
+  other class keeps the cleric, so none is left without a class. Spells a
+  campaign wrote or imported from a book, and the spells on characters, are not
+  touched. It runs by itself with the other migrations.
+- `20270101140000_invite_link_joined` - Adds `CampaignInviteLink.joined`, how many
+  joined with the link, and `joinedIds`, who they are. **Changes rows:** a link that is on starts from the places
+  taken less the people still on their way or who declined. It runs by itself with
+  the other migrations.
 
 ## Data migrations (one-off scripts)
 

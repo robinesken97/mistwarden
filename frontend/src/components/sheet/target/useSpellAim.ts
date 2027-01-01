@@ -2,7 +2,7 @@
 /**
  * "First the action, then the target" for the spells of the sheet: what useSpellCast hands over once its own questions
  * (level, material, Metamagic, slot, concentration) are answered. Null where a cast stays as it was: no map, no token,
- * damage by hand, a spectator, the sheet's own page. The slot goes through the sheet's cast, once, on an ok answer.
+ * damage by hand, a spectator, the sheet's own page; with real dice all but a spell that attacks (tab-spells/index.tsx). The slot goes through the sheet's cast, once, on an ok answer.
  */
 
 import { useMemo } from 'react';
@@ -62,7 +62,7 @@ const NOBODY = () => undefined;
 const NOT_HEIGHTENED = 'The creature with Disadvantage must be a target.';
 
 export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null {
-  const place = useAimPlace(props, core);
+  const place = useAimPlace(props, core, true);
   const mappings = useFeatureMappingsQuery().data;
   const client = useQueryClient();
   const campaignId = props.character.campaignId ?? null;
@@ -72,7 +72,7 @@ export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null
 
   return useMemo(() => {
     if (!place) return null;
-    const { ctx, decide, situationOf, ask } = place;
+    const { ctx, decide, situationOf, ask, thrown } = place;
 
     const start: SpellAim['start'] = (from, cast) => {
       const source = { ...from, sheet };
@@ -90,7 +90,7 @@ export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null
           if (decision.way === 'plain') return null;
           const { pressed } = decision;
           const send = sendPress({
-            pressed, ask, agreed: cast.agreed, turn: { ...(cast.castFrom && { castFrom: cast.castFrom }) },
+            pressed, ask, thrown, agreed: cast.agreed, turn: { ...(cast.castFrom && { castFrom: cast.castFrom }) },
             cast: { spell: (targets) => cast.request(level, targets.some((id) => id !== ctx.actorTokenId)), run: cast.run, problem: cast.problem },
           });
           return {
