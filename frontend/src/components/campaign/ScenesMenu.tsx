@@ -111,13 +111,14 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
       if (![toggle, list.current].some((el) => el?.contains(target))) close();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); close(true); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
     };
     document.addEventListener('pointerdown', onPress);
-    document.addEventListener('keydown', onKey);
+    // Before the window the menu stands in hears it, so Escape closes the menu alone.
+    document.addEventListener('keydown', onKey, true);
     return () => {
       document.removeEventListener('pointerdown', onPress);
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- bound once per opening; `close` changes with every render, and a caller of `opened` keys the menu by its opening
   }, [open, sheet]);
