@@ -2396,6 +2396,66 @@ describe('the senses of a character\'s form, on its token', () => {
 });
 
 /**
+ * The DM's creature list (routes/creatures.ts), with the filter menus' entries and without them (`menus=0`, as a typed search asks):
+ * the DM alone is answered, and neither the rows, their number nor a menu names a creature or book of another campaign or of a
+ * source this one does not list.
+ */
+describe('the creature list and what its filter menus offer', () => {
+  const tag = (what: string) => `custom:${what}-${runId}`.slice(0, 39);
+  const [OPEN, BARRED, FOREIGN] = [tag('open'), tag('barred'), tag('foreign')];
+  const name = (what: string) => `${what} Lurker ${runId}`;
+  const KINDS = { open: `Openkind${runId}`, barred: `Barredkind${runId}`, foreign: `Foreignkind${runId}` };
+  let otherCampaignId = '';
+  const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+  const list = (who: Who, query = '') => agents[who].get(`/api/campaigns/${campaignId}/creatures?limit=100${query}`);
+
+  beforeAll(async () => {
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    otherCampaignId = (await prisma.campaign.create({ data: { name: `Lurkers ${runId}`, ownerId: ids.carl, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
+    await prisma.librarySource.createMany({ data: [{ tag: OPEN, edition: '2014' }, { tag: BARRED, edition: '2014' }] });
+    await prisma.campaignSource.create({ data: { campaignId, tag: BARRED, allowed: false } });
+    await prisma.creatureTemplate.createMany({ data: [
+      { name: name('Open'), source: OPEN, statBlock: { creatureType: `Medium ${KINDS.open}` } },
+      { name: name('Barred'), source: BARRED, statBlock: { creatureType: `Medium ${KINDS.barred}` } },
+      { name: name('Foreign'), source: FOREIGN, campaignId: otherCampaignId, statBlock: { creatureType: `Medium ${KINDS.foreign}` } },
+    ] });
+  });
+  afterAll(async () => {
+    await prisma.creatureTemplate.deleteMany({ where: { name: { endsWith: ` Lurker ${runId}` } } });
+    await prisma.librarySource.deleteMany({ where: { tag: { in: [OPEN, BARRED] } } });
+    await prisma.campaign.deleteMany({ where: { id: otherCampaignId } });
+  });
+
+  it('answers the DM alone', async () => {
+    for (const who of ['alice', 'bob', 'carl', 'spec'] as const) {
+      for (const query of ['', '&menus=0', '&search=Lurker&menus=0']) {
+        const answer = await list(who, query);
+        expect(answer.status).toBe(403);
+        expect(JSON.stringify(answer.body)).not.toContain(runId);
+      }
+    }
+  });
+
+  it('names no other campaign\'s creature or book, and none of a source that is off', async () => {
+    const whole = await list('gm', `&search=${encodeURIComponent(`Lurker ${runId}`)}`);
+    expect(whole.body).toMatchObject({ total: 1, creatures: [{ name: name('Open') }] });
+    expect(whole.body.importedSources).toContain(OPEN);
+    expect(JSON.stringify(whole.body.creatureKinds).toLowerCase()).toContain(KINDS.open.toLowerCase());
+    const typed = await list('gm', `&search=${encodeURIComponent(`Lurker ${runId}`)}&menus=0`);
+    expect(typed.body).toMatchObject({ total: 1, creatures: [{ name: name('Open') }] });
+    expect(Object.keys(typed.body).sort()).toEqual(['creatures', 'limit', 'offset', 'total']);
+    for (const text of [JSON.stringify(whole.body), JSON.stringify(typed.body)].map((t) => t.toLowerCase())) {
+      for (const secret of [BARRED, FOREIGN, name('Barred'), name('Foreign'), KINDS.barred, KINDS.foreign]) expect(text).not.toContain(secret.toLowerCase());
+    }
+    // A type only such a creature has finds nothing either.
+    for (const kind of [KINDS.barred, KINDS.foreign]) expect((await list('gm', `&type=${kind}&menus=0`)).body.total).toBe(0);
+  });
+});
+
+/**
  * The beasts a druid may take (services/transform.ts formOptions, `character.form.options`): the character's player and the
  * GM alone are answered, each row with exactly five fields. Nothing of the stat block, no creature the feature refuses, none
  * of a source or campaign that is not theirs; the campaign's own creatures reach the GM only, since a name may give one away.
@@ -2482,66 +2542,6 @@ describe('the beasts a character may become', () => {
     await joined;
     expect(await listed()).toEqual({ ok: false, error: 'Character not found' });
     stranger.disconnect();
-  });
-});
-
-/**
- * The DM's creature list (routes/creatures.ts), with the filter menus' entries and without them (`menus=0`, as a typed search asks):
- * the DM alone is answered, and neither the rows, their number nor a menu names a creature or book of another campaign or of a
- * source this one does not list.
- */
-describe('the creature list and what its filter menus offer', () => {
-  const tag = (what: string) => `custom:${what}-${runId}`.slice(0, 39);
-  const [OPEN, BARRED, FOREIGN] = [tag('open'), tag('barred'), tag('foreign')];
-  const name = (what: string) => `${what} Lurker ${runId}`;
-  const KINDS = { open: `Openkind${runId}`, barred: `Barredkind${runId}`, foreign: `Foreignkind${runId}` };
-  let otherCampaignId = '';
-  const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
-  const list = (who: Who, query = '') => agents[who].get(`/api/campaigns/${campaignId}/creatures?limit=100${query}`);
-
-  beforeAll(async () => {
-    for (const who of WHO) {
-      agents[who] = request.agent(app);
-      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
-    }
-    otherCampaignId = (await prisma.campaign.create({ data: { name: `Lurkers ${runId}`, ownerId: ids.carl, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
-    await prisma.librarySource.createMany({ data: [{ tag: OPEN, edition: '2014' }, { tag: BARRED, edition: '2014' }] });
-    await prisma.campaignSource.create({ data: { campaignId, tag: BARRED, allowed: false } });
-    await prisma.creatureTemplate.createMany({ data: [
-      { name: name('Open'), source: OPEN, statBlock: { creatureType: `Medium ${KINDS.open}` } },
-      { name: name('Barred'), source: BARRED, statBlock: { creatureType: `Medium ${KINDS.barred}` } },
-      { name: name('Foreign'), source: FOREIGN, campaignId: otherCampaignId, statBlock: { creatureType: `Medium ${KINDS.foreign}` } },
-    ] });
-  });
-  afterAll(async () => {
-    await prisma.creatureTemplate.deleteMany({ where: { name: { endsWith: ` Lurker ${runId}` } } });
-    await prisma.librarySource.deleteMany({ where: { tag: { in: [OPEN, BARRED] } } });
-    await prisma.campaign.deleteMany({ where: { id: otherCampaignId } });
-  });
-
-  it('answers the DM alone', async () => {
-    for (const who of ['alice', 'bob', 'carl', 'spec'] as const) {
-      for (const query of ['', '&menus=0', '&search=Lurker&menus=0']) {
-        const answer = await list(who, query);
-        expect(answer.status).toBe(403);
-        expect(JSON.stringify(answer.body)).not.toContain(runId);
-      }
-    }
-  });
-
-  it('names no other campaign\'s creature or book, and none of a source that is off', async () => {
-    const whole = await list('gm', `&search=${encodeURIComponent(`Lurker ${runId}`)}`);
-    expect(whole.body).toMatchObject({ total: 1, creatures: [{ name: name('Open') }] });
-    expect(whole.body.importedSources).toContain(OPEN);
-    expect(JSON.stringify(whole.body.creatureKinds).toLowerCase()).toContain(KINDS.open.toLowerCase());
-    const typed = await list('gm', `&search=${encodeURIComponent(`Lurker ${runId}`)}&menus=0`);
-    expect(typed.body).toMatchObject({ total: 1, creatures: [{ name: name('Open') }] });
-    expect(Object.keys(typed.body).sort()).toEqual(['creatures', 'limit', 'offset', 'total']);
-    for (const text of [JSON.stringify(whole.body), JSON.stringify(typed.body)].map((t) => t.toLowerCase())) {
-      for (const secret of [BARRED, FOREIGN, name('Barred'), name('Foreign'), KINDS.barred, KINDS.foreign]) expect(text).not.toContain(secret.toLowerCase());
-    }
-    // A type only such a creature has finds nothing either.
-    for (const kind of [KINDS.barred, KINDS.foreign]) expect((await list('gm', `&type=${kind}&menus=0`)).body.total).toBe(0);
   });
 });
 

@@ -253,8 +253,6 @@ function OptionsLibraryContent() {
       && (typeFilter === '' || (typeFilter === 'half') === !!e.halfFeat));
   }, [entries, search, picks, typeFilter]);
 
-  const near = useRowsNear(Math.min(shown.length, SHOWN_MAX), JSON.stringify([segment, search, picks, typeFilter]));
-
   const srd = segment === 'conditions' || entries.some((e) => e.srdTexts) || [...entries.map((e) => e.from), ...entries.flatMap((e) => (e.subraces ?? []).map((r) => r.row))].some((from) => optionSource(from).label === 'SRD');
   const kind = NOUNS[segment].kind;
   const noun = segment === 'species' ? words.many : NOUNS[segment].noun;
@@ -281,6 +279,7 @@ function OptionsLibraryContent() {
     };
   };
   const sourceOf = (from: OptionEntry['from']) => (from.source === 'srd' && from.campaignId === null ? 'SRD 5.1' : itemSourceTitle(from, titles));
+  const near = useRowsNear(Math.min(shown.length, SHOWN_MAX), JSON.stringify([segment, search, picks, typeFilter]));
 
   return (
     <>
