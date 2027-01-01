@@ -1187,6 +1187,13 @@ it('a weapon whose dice are rolled twice does so once a turn, never its rider di
   turn('t2');
   expect(await again({ weapon: undefined, spell: { name: 'Test Thorns', slotLevel: 1 } })).toEqual([0, 0]);
   expect(await again()).toEqual([1, 0]);
+  // Damage thrown at the table: the app rolled nothing twice, so the use is still there for the turn's next hit.
+  turn('t3');
+  const typed = await strike('ghoul', 'Bite', { roll: { expression: '1d20+29', settled: true }, typed: [15], damage: { expression: '1d8', parts: [{ expression: '1d8', type: 'piercing' }], weapon: true } });
+  await until(() => last(typed)?.awaitsDamage, 'the typed hit waiting for its damage');
+  expect(await ask('combat.damage', { eventId: typed, additions: [], typed: [5] })).toEqual({ ok: true });
+  expect((await eventAt(typed, 'applied')).damage).toMatchObject({ total: 5 });
+  expect(await again()).toEqual([1, 0]);
 });
 
 describe('a rage whose bearer drops to 0 hit points', () => {

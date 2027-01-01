@@ -98,3 +98,23 @@ describe('a class row\'s school limit and starting wealth', () => {
     expect(ClassProgressionSchema.safeParse({ ...base, spellSchools: { schools: [] } }).success).toBe(false);
   });
 });
+
+// Mistwarden (2027-01-01): SRD 5.1, Divine Domain: an always prepared spell that is not on the class's list "is nonetheless a cleric spell for you".
+describe('a spell a feature of the class keeps always prepared', () => {
+  const oath = (level: number, other = {}) => sheet('Paladin', level, { classes: [{ name: 'Paladin', level, subclass: 'Oath of Devotion' }], featuresAndTraits: [{ name: 'Oath Spells', description: '', origin: { kind: 'subclass', owner: 'Oath of Devotion' } }], ...other });
+
+  it('is on that class\'s list from the level it comes at, and no other spell is', () => {
+    expect(spellLists(oath(3), { name: 'Sanctuary', classes: ['Cleric'] })).toEqual(['Cleric', 'Paladin']);
+    expect(spellLists(oath(2), { name: 'Sanctuary', classes: ['Cleric'] })).toEqual(['Cleric']);
+    expect(spellLists(oath(3), { name: 'Augury', classes: ['Cleric'] })).toEqual(['Cleric']);
+  });
+
+  it('is read off the sheet\'s row where a campaign\'s own domain or an option gave it, for the class the row names alone', () => {
+    const row = { name: 'Burning Hands', level: 1, prepared: false, alwaysPrepared: true, class: 'Cleric' };
+    const cleric = (spells: unknown[]) => sheet('Cleric', 1, { classes: [{ name: 'Cleric', level: 1, subclass: 'Ember Domain' }, { name: 'Druid', level: 1 }], spellcasting: { class: 'Cleric', ability: 'wisdom', spells } });
+    const burning = { name: 'Burning Hands', classes: ['Sorcerer', 'Wizard'] };
+    expect(spellLists(cleric([row]), burning)).toEqual(['Sorcerer', 'Wizard', 'Cleric']);
+    expect(spellLists(cleric([{ ...row, alwaysPrepared: undefined, prepared: true }]), burning)).toEqual(['Sorcerer', 'Wizard']);
+    expect(spellLists(cleric([{ ...row, class: undefined, ability: 'cha' }]), burning)).toEqual(['Sorcerer', 'Wizard']);
+  });
+});

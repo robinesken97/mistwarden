@@ -20,6 +20,10 @@ import { switchableStates } from '../../utils/rules/effects/evaluate';
 import { clearOffers } from '../../services/reactions';
 import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
 import { clearState, getState, setState } from '../initiativeState';
+import { getSocketInstance } from '../utils';
+import { appearSaves } from '../../services/areaZones';
+import { auraSaveOnEntry, coverGiven, rollRowSave, runHook } from '../../services/effectClock';
+import { clearWards } from '../../services/wards';
 
 jest.setTimeout(40000);
 
@@ -982,5 +986,178 @@ describe('a save another player reads too, against a creature that one is not se
     await setUp(false);
     expect(await rolledBy('event')).toMatch(/^1d20(?!.*1d6)/);
     await eventually(() => told.join('\n'), (t) => t.includes('adds dice to this save'));
+  });
+});
+
+describe('who reads a save or a check decides what counts in it', () => {
+  const told: string[] = [];
+  const listen = (e: { text: string }) => { told.push(e.text); };
+  let io: ReturnType<typeof getSocketInstance>;
+  let extra: string[];
+  const WARD = { name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: [{ kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 6 }, when: ['vsMarked'] }, { kind: 'bonus', target: 'check.all', dice: { count: 1, sides: 6 }, when: ['vsMarked'] }], inState: { key: 'test-ward', foe: true } };
+  const DREAD = { name: 'Test Dread', source: { kind: 'area', name: 'Test Dread', id: 'aura:orc:orc:x' }, modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'dis', when: ['vsAuraHolder'] }] };
+  const give = (effect: object, on: object, more: object = {}) => prisma.activeEffect.create({ data: { campaignId, appliedById: gmId, effect: toJson(effect), ...on, ...more } });
+  const friend = (more: Extra = {}) => tok('friend', 1, { characterId: friendId, controlledBy: extra[0], type: 'player', position: { x: 1, y: 3 }, ...more });
+  /** Everybody in light; `wall`: between the friend and the orc, and not between the friend and the hero. */
+  const light = (on: boolean, wall = false) => prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: on, globalIllumination: on, wallSegments: toJson(wall ? [{ id: 'w', x1: 150, y1: 95, x2: 150, y2: 500, type: 'wall' }] : []) } });
+  const lastRoll = (kind: string, who?: string) => eventually(() => prisma.diceRoll.findFirst({ where: { campaignId, kind, ...(who && { characterName: who }) }, orderBy: { rolledAt: 'desc' } }), (r) => !!r);
+
+  beforeAll(async () => {
+    io = getSocketInstance();
+    extra = [];
+    for (const name of ['two', 'spec']) extra.push((await createTestUser({ email: `fstates-${name}-${runId}@test.mistwarden.local` })).id);
+    await prisma.campaignMembership.createMany({ data: [{ userId: extra[0], campaignId, role: 'PLAYER', characterIds: [] }, { userId: extra[1], campaignId, role: 'SPECTATOR', characterIds: [] }] });
+    gm.on('effect.hook', listen);
+  });
+  beforeEach(async () => {
+    await begin(sheet('Ranger', 7));
+    told.length = 0;
+  });
+  afterEach(() => light(false));
+  afterAll(async () => {
+    gm.off('effect.hook', listen);
+    await prisma.campaignMembership.deleteMany({ where: { campaignId, userId: { in: extra } } });
+    await cleanupUsers(extra);
+  });
+
+  /** A save at a turn's end, and one an aura asks: both of the orc's. */
+  const hooks: Record<'hook' | 'aura', () => Promise<void>> = {
+    hook: () => runHook(io!, campaignId, {
+      row: { id: randomUUID(), targetCharacterId: heroId, targetTokenId: 'hero', sourceCharacterId: null, sourceTokenId: 'orc', hidden: false },
+      effect: { name: 'Test Hold', source: { kind: 'feature', name: 'Test Hold' }, modifiers: [] } as never,
+      hook: { at: 'turnEnd', of: 'target', action: { save: { ability: 'wis', dc: 12 }, onSuccess: 'none' } },
+    }),
+    aura: () => auraSaveOnEntry(io!, campaignId, { id: randomUUID(), targetCharacterId: heroId, targetTokenId: 'hero', sourceCharacterId: null, sourceTokenId: 'orc', hidden: false },
+      { ...DREAD, modifiers: [] } as never, { ability: 'wis', dc: 12, gives: 'frightened' }),
+  };
+
+  it.each(['hook', 'aura'] as const)('a spectator on a lit map, who is sent neither, takes nothing from the save; a player not sent the creature does (%s)', async (kind) => {
+    await place(hero(), friend(), foe('orc', 6));
+    const both = async () => {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.diceRoll.deleteMany({ where: { campaignId } });
+      await give({ ...WARD, markTargetId: 'orc' }, { targetCharacterId: heroId });
+      await give(DREAD, { targetCharacterId: heroId });
+      told.length = 0;
+      await hooks[kind]();
+      return (await lastRoll('save'))!;
+    };
+    await light(true);
+    const counted = await both();
+    expect(counted.expression).toMatch(/^2d20kl1.*1d6/);
+    // The players who are sent the hero read it, and the spectator, who is not, does not.
+    expect([...(counted.breakdown as { sentTo: string[] }).sentTo].sort()).toEqual([playerId, extra[0]].sort());
+    expect(told.join('\n')).not.toContain('left out');
+    await light(true, true);
+    const kept = await both();
+    expect(kept.expression).toMatch(/^1d20(?!.*1d6)/);
+    await eventually(() => told.join('\n'), (t) => t.includes('adds dice to this save') && /disadvantage on this save/.test(t));
+  });
+
+  it('a save stays public where everybody is sent the creature that makes it, and where it stands on no map', async () => {
+    await place(hero(), foe('orc', 6));
+    await hooks.hook();
+    expect((await lastRoll('save'))!.secret).toBe(false);
+    await prisma.diceRoll.deleteMany({ where: { campaignId } });
+    await place(foe('orc', 6));
+    await hooks.hook();
+    expect((await lastRoll('save'))!.secret).toBe(false);
+  });
+
+  it('half cover that stays out is told to the DM, for a save and for an Armor Class', async () => {
+    const bulwark = { name: 'Test Bulwark', source: { kind: 'area', name: 'Test Bulwark', id: 'aura:orc:orc:y' }, modifiers: [{ kind: 'cover', level: 'half' }] };
+    const row = { targetCharacterId: heroId, targetTokenId: 'hero', hidden: false };
+    await place(hero(), foe('rival', 3), foe('orc', 2, { obscured: true }));
+    await give(bulwark, { targetCharacterId: heroId });
+    const token = hero() as unknown as Parameters<typeof coverGiven>[2];
+    await rollRowSave(io!, campaignId, row, 'dex', 'Test', 12, undefined, { coverOn: token });
+    expect((await lastRoll('save'))!.purpose).not.toContain('cover');
+    await eventually(() => told.join('\n'), (t) => /Test Bulwark: hero has half cover.*left out/.test(t));
+    told.length = 0;
+    await call(gm, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'rival', targetTokenId: 'hero', weapon: { name: 'Claw' }, weaponAttack: { range: 5, properties: [] }, roll: { expression: '1d20+5' } });
+    await eventually(() => told.join('\n'), (t) => /Test Bulwark: hero has half cover.*left out/.test(t));
+    // Shown: it counts, and there is nothing to tell.
+    told.length = 0;
+    await place(hero(), foe('orc', 2));
+    expect(await coverGiven(campaignId, row, token, () => true)).toBe(true);
+    expect(told).toEqual([]);
+  });
+
+  it('a contest counts the dice of each side against the other, where who reads the check is sent that one', async () => {
+    const contest = async (orc: Extra) => {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.diceRoll.deleteMany({ where: { campaignId } });
+      await place(hero(), foe('orc', 2, { statBlock: { ac: 10, abilities: { str: 10, dex: 10 } }, ...orc }));
+      await give({ ...WARD, markTargetId: 'orc' }, { targetCharacterId: heroId });
+      await give({ ...WARD, markTargetId: 'hero' }, { targetTokenId: 'orc' });
+      told.length = 0;
+      const { contest: c } = await call(gm, 'contest.start', { tokenId: 'hero', targetTokenId: 'orc', mapId, kind: 'grapple' }) as Answer & { contest: { id: string } };
+      await call(gm, 'contest.roll', { contestId: c.id, side: 'attacker', skill: 'athletics', expression: '1d20' });
+      await call(gm, 'contest.roll', { contestId: c.id, side: 'target', skill: 'athletics', expression: '1d20' });
+      const rolls = await eventually(() => prisma.diceRoll.findMany({ where: { campaignId, kind: 'check' }, orderBy: { rolledAt: 'asc' } }), (r) => r.length === 2);
+      return rolls.map((r) => r.expression.includes('1d6'));
+    };
+    expect(await contest({})).toEqual([true, true]);
+    expect(told.join('\n')).not.toContain('left out');
+    // A shape to every player: who reads the hero's check is not sent it. Those who read the orc's are sent the hero.
+    expect(await contest({ obscured: true })).toEqual([false, true]);
+    await eventually(() => told.join('\n'), (t) => t.includes('Test Ward: hero adds dice to this check, which are left out'));
+  });
+
+  it('a save against a ward counts what the attacker has against the creature whose ward it is', async () => {
+    const ward = async (orc: Extra) => {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.diceRoll.deleteMany({ where: { campaignId } });
+      await place(hero(), foe('orc', 2, orc));
+      await give({ name: 'Sanctuary', source: { kind: 'spell', name: 'Sanctuary' }, modifiers: [{ kind: 'ward', ability: 'wis', dc: 12 }] }, { targetTokenId: 'orc' });
+      await give({ ...WARD, markTargetId: 'orc' }, { targetCharacterId: heroId });
+      await give(DREAD, { targetCharacterId: heroId });
+      told.length = 0;
+      clearWards(campaignId);
+      await call(gm, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'hero', targetTokenId: 'orc', weapon: { name: 'Greataxe' }, weaponAttack: { range: 5, properties: [], ability: 'str' }, roll: { expression: '1d20+5' } });
+      return (await lastRoll('save'))!.expression;
+    };
+    expect(await ward({})).toMatch(/^2d20kl1.*1d6/);
+    expect(told.join('\n')).not.toContain('left out');
+    expect(await ward({ obscured: true })).toMatch(/^1d20(?!.*1d6)/);
+    await eventually(() => told.join('\n'), (t) => t.includes('adds dice to this save') && /disadvantage on this save/.test(t));
+  });
+
+  it('the ability of a save players read is not picked by an effect the DM alone knows of', async () => {
+    const pick = async (secret: boolean) => {
+      await prisma.diceRoll.deleteMany({ where: { campaignId } });
+      const asked = await call(gm, 'combat.request', { kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds: ['hero'], ability: 'dex', abilities: ['dex', 'str'], dc: 12, spell: { name: 'Test Bolt' }, secret });
+      expect(asked).toMatchObject({ ok: true });
+      await call(gm, 'combat.resolve', { eventId: asked.eventId });
+      return (await lastRoll('save'))!.purpose;
+    };
+    await place(hero(), foe('orc', 2));
+    await give({ name: 'Test Poise', source: { kind: 'feature', name: 'Test Poise' }, modifiers: [{ kind: 'bonus', target: 'save.dex', amount: 5 }] }, { targetCharacterId: heroId });
+    await give({ name: 'Test Boon', source: { kind: 'feature', name: 'Test Boon' }, modifiers: [{ kind: 'bonus', target: 'save.str', amount: 20 }] }, { targetCharacterId: heroId }, { hidden: true });
+    expect(await pick(false)).toMatch(/^Dexterity Save/);
+    expect(await pick(true)).toMatch(/^Strength Save/);
+  });
+
+  it('a zone over 30 creatures reads the map once for each save, and again only for a creature that has something against who asks it', async () => {
+    const ORCS = 30;
+    await place(...Array.from({ length: ORCS }, (_, i) => foe(`orc${i}`, 0, { position: { x: 1 + (i % 10), y: 1 + Math.floor(i / 10) }, statBlock: { ac: 10, abilities: { wis: 10 } } })), hero(20));
+    await automation({ effects: 'suggest' });
+    /** The queries for every map's tokens, by which a save finds its creature and who asks it. */
+    const reads = async () => {
+      await prisma.diceRoll.deleteMany({ where: { campaignId } });
+      const { id } = await prisma.mapArea.create({ data: { mapId, authorId: gmId, shape: 'sphere', anchorX: 300, anchorY: 125, sizeFt: 60, exact: true, label: 'Blaze', effect: 'damage', damage: '7', damageType: 'fire', damageWhen: 'appear', saveAbility: 'wis', saveDc: 12, concentrationOf: heroId } });
+      const maps = jest.spyOn(prisma.map, 'findMany');
+      await appearSaves(io!, campaignId, id);
+      const count = maps.mock.calls.filter(([a]) => a?.select?.tokens).length;
+      maps.mockRestore();
+      await prisma.mapArea.delete({ where: { id } });
+      expect(await prisma.diceRoll.count({ where: { campaignId, kind: 'save' } })).toBe(ORCS);
+      return count;
+    };
+    expect(await reads()).toBe(ORCS);
+    // One of them stands in an aura of the caster's: who asks is looked up, and its save worked out again with that.
+    await give({ ...DREAD, source: { ...DREAD.source, id: 'aura:hero:hero:x' } }, { targetTokenId: 'orc0' });
+    expect(await reads()).toBe(ORCS + 2);
+    expect((await prisma.diceRoll.findMany({ where: { campaignId, kind: 'save', expression: { startsWith: '2d20kl1' } } }))).toHaveLength(1);
   });
 });

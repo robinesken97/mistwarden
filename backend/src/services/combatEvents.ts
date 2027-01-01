@@ -132,7 +132,7 @@ import { attackIgnores, spellIgnores, critDiceOf, critExpression, critRangeOf, i
 import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
-import { damageByType, MAX_PARTS, signedTerms } from '../utils/rules/effects/damageParts';
+import { damageByType, MAX_PARTS, signedTerms, type DamageRollPart } from '../utils/rules/effects/damageParts';
 import { termLabel, type RollTerm } from '../utils/rules/effects/rollTerms';
 import { COVER_BONUS, coverFrom, coverLabel, optionalRulesOf } from '../utils/rules/optionalRules';
 import { attackDamageMode, HEAVY_FOR_SMALL } from '../utils/rules/attackAutomation';
@@ -150,7 +150,7 @@ import { parryOption, reactionDice, reactionEffect, reactionOptions, reboundDice
 import { featuresOf, slotsOnCastMode, spellcastingAfterSlot, spendRefusal, takeNamedCost, takeSpellSlot } from '../utils/featureSpend';
 import { conditionsOnRollsMode, formatModifier, rollModeFor, spellCostKind, rerollReason, rerollsFor, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
 import type {
-  CombatAnnounced, CombatAreaMoment, CombatAttackRequest, CombatAutomatic, CombatConsequence, CombatCreature, CombatDamageAddition, CombatDamageAnswer, CombatEvent, CombatEventSent, CombatHit,
+  CombatAnnounced, CombatAreaMoment, CombatAttackRequest, CombatAutomatic, CombatConsequence, CombatCreature, CombatDamageAddition, CombatDamageAnswer, CombatDamageAsked, CombatEvent, CombatEventSent, CombatHit,
   CombatOnSuccess, CombatReaction, CombatRequest, CombatRollDice, CombatSaveAnswer, CombatSavePrompt, CombatSaveRequest, CombatTarget,
 } from '../utils/rules/effects/combatEvent';
 import { ANNOUNCED_MOMENTS, NOT_CONFIRMED, shapeStands, TURN_CARDS_OPEN } from '../utils/rules/effects/combatEvent';
@@ -173,7 +173,7 @@ import { immersedNow } from './immersion';
 import { coveredFrame, frameOf } from './areaZones';
 import { creatureTypeOf, knownTypeOf } from './areaTriggers';
 import { answeredOnce, type Repeated } from './answeredOnce';
-import { typedRefusal } from './typedRolls';
+import { damageThrows, typedD20Words, typedDamage, typedRefusal } from './typedRolls';
 import type { TypedRoll } from '../validators/typedRoll';
 import { asHidden, FOG_SELECT } from './fogCover';
 import { NO_COVER } from '../utils/spirit-layer';
@@ -182,7 +182,7 @@ import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaxi
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
 import { memberSent } from './forcedMove';
-import { againstSent, bestSaveAbility, coverGiven, d20Ruling, effectsOn, holdersSavedAgainst, playerController, rollRowSave, saveRoller, saveTags, skillCheck, tellDiceKept, tellModeKept, type SaveTags } from './effectClock';
+import { againstSent, anyReads, bestSaveAbility, coverGiven, d20Ruling, effectsOn, holdersSavedAgainst, playerController, rollRowSave, saveRoller, saveTags, skillCheck, tellDiceKept, tellModeKept, type SaveTags } from './effectClock';
 import { promptBluntedCritical } from './eventPrompts';
 import { markUsedOn, tellMarks, usedOnBefore } from './oncePerTarget';
 import { attackerModifiers, hitBefore, isDead, isMeleeAttack, noteHit, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, saveReaders, withPlainDamage } from './hitFollowUps';
@@ -918,7 +918,7 @@ function turnOf(campaignId: string, tokens: readonly Token[], mapId: string): { 
 }
 
 /** Roll an event's own dice (its attack, its damage) as the asker, stored with it and sent to its audience; `reroll` before the cast's own (Empowered Spell). */
-async function rollFor(io: Server, asked: EventRoller, eventId: string, audience: CombatRoll['audience'], data: Record<string, unknown>, cast?: CastDice | null, reroll?: CombatRoll['reroll'], more?: Pick<CombatRoll, 'spellOf' | 'twice'>) {
+async function rollFor(io: Server, asked: EventRoller, eventId: string, audience: CombatRoll['audience'], data: Record<string, unknown>, cast?: CastDice | null, reroll?: CombatRoll['reroll'], more?: Pick<CombatRoll, 'spellOf' | 'twice' | 'given'>) {
   // Named as a roll from the sheet or token is (dice.roll): services/dice.ts sends a sheet's name only to who reads it whole, the token's to the rest.
   const sheetName = asked.actor?.characterId
     ? (await prisma.character.findFirst({ where: { id: asked.actor.characterId, campaignId: asked.member.campaignId }, select: { name: true } }))?.name
@@ -937,10 +937,10 @@ async function rollFor(io: Server, asked: EventRoller, eventId: string, audience
  * The damage the request names, rolled once for every target (doubled dice on a critical hit, `extra` more of the
  * first die: critDiceOf), by type.
  */
-async function rollDamage(io: Server, asked: EventRoller, eventId: string, audience: CombatRoll['audience'], damage: NonNullable<ReturnType<typeof damageOf>>, name: string, critical: boolean, secret: boolean, traits: HitTraits, extra = 0, cast?: CastDice | null, reroll?: CombatRoll['reroll'], again?: string) {
+async function rollDamage(io: Server, asked: EventRoller, eventId: string, audience: CombatRoll['audience'], damage: NonNullable<ReturnType<typeof damageOf>> & { typed?: true }, name: string, critical: boolean, secret: boolean, traits: HitTraits, extra = 0, cast?: CastDice | null, reroll?: CombatRoll['reroll'], again?: string) {
   const twice = (e: string, more = 0) => (critical ? critExpression(e, more) : e);
   const roll = await rollFor(io, asked, eventId, audience, {
-    expression: twice(damage.expression, extra), kind: 'damage', purpose: `${name} damage${critical ? ' (Critical)' : ''}${cast?.overchannel ? ` (${OVERCHANNEL}: most damage)` : ''}`, label: name,
+    expression: twice(damage.expression, extra), kind: 'damage', purpose: `${name} damage${critical ? ' (Critical)' : ''}${cast?.overchannel ? ` (${OVERCHANNEL}: most damage)` : ''}${damage.typed ? ' (typed)' : ''}`, label: name,
     // The extra dice are the weapon's, so on its part (the first) only, as attacks.ts attackDamage puts them.
     ...(damage.parts && { damageParts: damage.parts.map((p, i) => ({ ...p, expression: twice(p.expression, i === 0 ? extra : 0) })) }),
     ...(damage.terms && { terms: damage.terms.map((t) => (t.dice ? { ...t, dice: twice(t.dice) } : t)) }),
@@ -1679,8 +1679,8 @@ async function resolveAttack(
   }
   const terms = request.roll.terms && [...own, ...dice.filter((d) => d.from !== 'dm' || asked.member.role === 'GM').map((d) => ({ label: d.name, amount: 0, kind: 'effect' as const, dice: d.dice }))];
   const roll = await rollFor(io, asked, event.id, audience.event, {
-    expression: withEffectDice(d20s, dice.map((d) => d.dice)), terms, kind: 'attack', purpose: named ? `${named} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
-  });
+    expression: withEffectDice(d20s, dice.map((d) => d.dice)), terms, kind: 'attack', purpose: `${named ? `${named} ` : ''}Attack${request.typed ? typedD20Words(request.typed, d20s) : ''}`, label: name, ...(event.secret && { secret: true }),
+  }, null, undefined, request.typed && { given: request.typed });
   if (!roll) return false;
   const counted = [...unseen, ...(byTrait?.traits ?? []), ...(heavy ? [HEAVY_FOR_SMALL] : []), ...(escapes ? ["The target's feature: disadvantage on opportunity attacks"] : []), ...(close ? [LANCE_TOO_CLOSE] : []), ...(warded ? ['Protected against creatures of its type'] : []), ...(givenUp ? [`${givenUp}: advantage given up for one more attack`] : [])];
   if (counted.length > 0) target.byTraits = [...(target.byTraits ?? []), ...counted];
@@ -1725,15 +1725,17 @@ async function resolveAttack(
     const hit: CombatHit = {
       by: asked.member.userId, damage, traits, ...(request.weaponAttack && { weaponAttack: request.weaponAttack }), ...(request.knockOut && { knockOut: true as const }),
       ...(cast?.empowered && { empowered: cast.empowered }), ...(cast?.overchannel && { overchannel: true as const }),
-      ...at,
+      ...(request.typed && { typed: true as const }), ...at,
     };
+    // Real dice throw the damage too, where there is a die to throw.
+    const stops = request.stopAfterHit || asksDamage(hit);
     if (target.critical && actorSheet) setCritDice(hit, mods, actorSheet.data);
     if (mayHit) event.missed = hit;
     // One whose d20, critical hit or target a reaction can change stops too: its damage follows what stands.
-    else if (!atOnce && (request.stopAfterHit || (await canChangeHit(campaignId, event, token)))) {
-      event.hit = { ...hit, ...(!request.stopAfterHit && { goesOn: true as const }) };
+    else if (!atOnce && (stops || (await canChangeHit(campaignId, event, token)))) {
+      event.hit = { ...hit, ...(!stops && { goesOn: true as const }) };
       if (await openReactionWindow(io, campaignId, event, at, 'ac')) return true;
-      if (request.stopAfterHit) {
+      if (stops) {
         await waitForDamage(io, campaignId, event);
         return true;
       }
@@ -1914,14 +1916,14 @@ function lanceTooClose({ actor, table }: Asked, target: Token, request: CombatAt
 }
 
 /** Roll a hit's damage, with `riders` after the attack's own in its name, and fill what the target takes of it; false where it could not be rolled. */
-async function rollHit(io: Server, asked: EventRoller, event: CombatEvent, hit: CombatHit, token: Token, audience: CombatRoll['audience'], damage = hit.damage, riders: readonly string[] = []): Promise<boolean> {
+async function rollHit(io: Server, asked: EventRoller, event: CombatEvent, hit: CombatHit, token: Token, audience: CombatRoll['audience'], damage: CombatHit['damage'] & { typed?: true } = hit.damage, riders: readonly string[] = []): Promise<boolean> {
   const { campaignId } = asked.member;
   const [target] = event.targets;
   const own = labelOf(event.spell?.name ?? event.weapon?.name) ?? 'Attack';
   const all = [own, ...riders].join(' + ');
   // A roll's purpose has a limit (validators/diceLimits.ts): too many riders for it go unnamed.
   const name = all.length <= MAX_ROLL_CHARACTER_NAME_LENGTH ? all : own;
-  const rolled = await rollDamage(io, asked, event.id, audience, damage, name, target.critical === true, event.secret, hit.traits, hit.critDice, hit, eitherReroll(await gripReroll(asked.actor, event, hit), await lowDieAgain(campaignId, asked.actor, hit)), await diceTwice(campaignId, asked.actor, event, hit));
+  const rolled = await rollDamage(io, asked, event.id, audience, damage, name, target.critical === true, event.secret, hit.traits, hit.critDice, hit, eitherReroll(await gripReroll(asked.actor, event, hit), await lowDieAgain(campaignId, asked.actor, hit)), damage.typed ? undefined : await diceTwice(campaignId, asked.actor, event, hit));
   if (!rolled) return false;
   event.damage = rolled;
   if (hit.knockOut) target.knockOut = true;
@@ -1968,6 +1970,9 @@ async function lowDieAgain(campaignId: string, actor: Token | null, { damage, tu
 
 /** The first of two rerolls that has a reason; undefined for none. */
 const eitherReroll = (a: CombatRoll['reroll'], b: CombatRoll['reroll']): CombatRoll['reroll'] => (a && b ? (sides, value, at) => a(sides, value, at) ?? b(sides, value, at) : a ?? b);
+
+/** Whether a hit made with a typed d20 has damage dice its player throws too. Overchannel's most damage is thrown by nobody. */
+const asksDamage = ({ typed, overchannel, damage }: CombatHit): boolean => typed === true && !overchannel && /d\d/i.test(damage.expression);
 
 /** The hit stands and its damage is asked for: the event waits for `combat.damage` or the GM's `combat.resolve`. */
 async function waitForDamage(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
@@ -2082,7 +2087,7 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
   const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id, hidden: event.secret };
   const tags = await saveTagsFor(campaignId, event, token, audience.actorTold, true);
   // A choice of ability: the pick (checked by answerSave), else the best bonus.
-  const ability = abilities ? answer?.ability ?? await bestSaveAbility(campaignId, row, abilities, target.disadvantage, tags) : event.against.ability;
+  const ability = abilities ? answer?.ability ?? await bestSaveAbility(campaignId, row, abilities, target.disadvantage, tags, answer?.roller?.role !== 'PLAYER' && !(await anyReads(campaignId, audience))) : event.against.ability;
   if (abilities) target.ability = ability;
   // The DC stays out of the roll's label: the log is sent to people the DC is kept from (rollRowSave is given none). So
   // does the spell where someone who reads the roll is not sent who cast it.
@@ -2991,7 +2996,7 @@ const SENT_FOR_FIRST = 'The d20 is as it was rolled against the first target';
 async function redirectAttack(io: Server, campaignId: string, { redirect, id }: CombatEvent, name: string, targetTokenId: string): Promise<void> {
   const parsed = CombatRequestSchema.safeParse(redirect!.request);
   if (!parsed.success || parsed.data.kind !== 'attack') return;
-  const { cover: _cover, autoCrit: _crit, requestId: _id, groupId: _group, reaction: _reaction, bonus: _bonus, feature: _feature, haste: _haste, ...request } = parsed.data as CombatAttackRequest & TurnFields;
+  const { cover: _cover, autoCrit: _crit, requestId: _id, groupId: _group, reaction: _reaction, bonus: _bonus, feature: _feature, haste: _haste, typed: _typed, ...request } = parsed.data as CombatAttackRequest & TurnFields;
   const { userId, role } = redirect!.by;
   const again = await rollAgainst(campaignId, { ...request, targetTokenId }, role === 'GM' ? null : userId);
   const done = await resolveRequest(io, { campaignId, userId, role }, { ...request, targetTokenId, roll: again.roll, ...(again.autoCrit && { autoCrit: true }) }, { pay: async () => ({ ok: true }), onSuccess: 'none', redirected: { ...(again.note && { note: again.note }) } });
@@ -4556,20 +4561,28 @@ async function afterAnswer(io: Server, campaignId: string, event: CombatEvent, a
   if (atOnce || !(await openSavedWindow(io, campaignId, event))) await settle(io, campaignId, event);
 }
 
+/** A waiting hit's damage with what is added to it, an addition without a type of the attack's own. */
+function hitWith({ damage }: CombatHit, additions: readonly CombatDamageAddition[]): { expression: string; parts?: DamageRollPart[] } {
+  const own = damage.parts ?? [{ expression: damage.expression, type: null }];
+  return additions.length === 0 ? { expression: damage.expression, ...(damage.parts && { parts: damage.parts }) } : {
+    expression: [damage.expression, ...additions.map((a) => a.expression)].join('+'),
+    parts: [...own, ...additions.map(({ expression, type }) => ({ expression, type: type ?? own[0].type }))],
+  };
+}
+
 const TARGET_GONE = 'The target is gone: no damage was rolled';
 
 /**
  * Roll the damage of a hit that stopped before it: the stored damage, then `additions`. Null once rolled and stored, else why not
  * (nothing of the event changed). The target's defenses, form and hit points are read now, its Armor Class was the hit's.
  */
-async function damageWaitingHit(io: Server, member: CombatMember, event: CombatEvent, additions: readonly CombatDamageAddition[] = [], slots?: { characterId: string | null; levels: number[] }): Promise<string | null> {
+async function damageWaitingHit(io: Server, member: CombatMember, event: CombatEvent, additions: readonly CombatDamageAddition[] = [], slots?: { characterId: string | null; levels: number[] }, totals?: readonly number[]): Promise<string | null> {
   const { campaignId } = member;
   const hit = event.hit;
   const target = event.targets[0];
   const table = await tableMap(campaignId, target.creature.mapId);
   const token = table?.tokens.find((t) => t.id === target.creature.tokenId);
   if (!hit || !table || !token) return TARGET_GONE;
-  const own = hit.damage.parts ?? [{ expression: hit.damage.expression, type: null }];
   // The asker's page made the terms: a player who rolls the damage of another's attack (a GM's from the player's sheet) is told none.
   const { terms: made, ...plain } = hit.damage;
   const terms = member.role === 'GM' || hit.by === member.userId ? made : undefined;
@@ -4583,12 +4596,13 @@ async function damageWaitingHit(io: Server, member: CombatMember, event: CombatE
   const damage = {
     ...plain,
     ...(terms && { terms: [...terms, ...additions.flatMap((a) => riderTerms(a.name, a.expression))] }),
-    expression: [hit.damage.expression, ...additions.map((a) => a.expression)].join('+'),
-    ...(additions.length > 0 && { parts: [...own, ...additions.map(({ expression, type }) => ({ expression, type: type ?? own[0].type }))] }),
+    ...hitWith(hit, additions),
   };
   if (additions.length > 0 && damage.parts!.length > MAX_PARTS) return `A damage roll has at most ${MAX_PARTS} parts`;
   const bad = badDice([damage.expression, ...(target.critical ? [critExpression(damage.expression, hit.critDice)] : [])]);
   if (bad) return bad;
+  const thrown = totals ? typedDamage(damageThrows(damage, target.critical === true, hit.critDice), totals) : null;
+  if (typeof thrown === 'string') return thrown;
   // Asked before the dice, so that a slot that is gone rolls nothing; taken with the damage below.
   if (slots) {
     const sheet = slots.characterId ? await prisma.character.findFirst({ where: { id: slots.characterId, campaignId }, select: { data: true } }) : null;
@@ -4604,7 +4618,7 @@ async function damageWaitingHit(io: Server, member: CombatMember, event: CombatE
   const alsoNames = [event.weapon?.name, event.spell?.name, ...(event.options ?? []), ...riders].filter((w): w is string => !!w);
   const asked: EventRoller = { member, table, actor: table.tokens.find((t) => t.id === event.actor?.tokenId) ?? null, ...(alsoNames.length > 0 && { alsoNames }) };
   const audience = (await audiences(campaignId, event)).event;
-  if (!(await rollHit(io, asked, event, hit, token, audience, damage, riders))) return 'The damage could not be rolled';
+  if (!(await rollHit(io, asked, event, hit, token, audience, thrown ?? damage, riders))) return 'The damage could not be rolled';
   delete event.awaitsDamage;
   delete event.hit;
   if (additions.length > 0) {
@@ -4640,20 +4654,25 @@ async function damageWaitingHit(io: Server, member: CombatMember, event: CombatE
  * answered: a wrong word is no refusal, the GMs' copy says so. A hit still in its reaction window is refused as any event
  * that does not wait: "a reaction is open" would tell what the event's copy keeps (combatEventView.ts `maskStage`).
  */
-export async function answerDamage(io: Server, member: CombatMember, answer: CombatDamageAnswer): Promise<CombatOutcomeOf> {
+export async function answerDamage(io: Server, member: CombatMember, answer: CombatDamageAnswer): Promise<CombatOutcomeOf<Partial<CombatDamageAsked>>> {
   const { campaignId } = member;
   return oneAtATime(answer.eventId, async () => {
     const event = await readEvent(campaignId, answer.eventId);
     const actor = event ? (await eventTokens(campaignId, event)).find((t) => t.id === event.actor?.tokenId) : undefined;
     if (!event || !canControlToken(member.role, actor, member.userId)) return refuse('That damage is not yours to roll');
     if (!event.awaitsDamage || !event.hit) return refuse('That attack is not waiting for its damage');
+    if (answer.ask) {
+      const critical = event.targets[0].critical === true;
+      const parts = event.hit.overchannel ? null : damageThrows(hitWith(event.hit, answer.additions), critical, event.hit.critDice);
+      return { ok: true, ...(critical && { critical: true as const }), parts: parts?.some((p) => p.dice) ? parts : [] };
+    }
     const at = momentOf(event.hit);
     // A player's word on the damage waits for the GM's `combat.apply`, whoever asked for the attack.
     if (member.role !== 'GM') event.byPlayer = true;
     // The slot an addition takes (Divine Smite) is the attacker's, by slotsOnCast; on `manual` it is counted by hand.
     const levels = answer.additions.flatMap((a) => a.spend ?? []);
     const spends = levels.length > 0 && slotsOnCastMode((await campaignSettings(campaignId)).automation) !== 'manual';
-    const problem = await damageWaitingHit(io, member, event, answer.additions, spends ? { characterId: actor?.characterId ?? null, levels } : undefined);
+    const problem = await damageWaitingHit(io, member, event, answer.additions, spends ? { characterId: actor?.characterId ?? null, levels } : undefined, answer.typed);
     // Closed without damage, and refused: nothing is spent for it.
     if (problem === TARGET_GONE) await settle(io, campaignId, event);
     if (problem) return refuse(problem);
@@ -4695,6 +4714,7 @@ export async function turnToHit(io: Server, member: CombatMember, event: CombatE
   if (member.role !== 'GM') event.byPlayer = true;
   if (missed) {
     event.hit = missed;
+    if (asksDamage(missed)) return waitForDamage(io, campaignId, event);
     const problem = await damageWaitingHit(io, member, event);
     if (problem) logger.warn('a miss turned into a hit without damage', { campaignId, eventId: event.id, problem });
     if (!problem && (await openReactionWindow(io, campaignId, event, momentOf(missed), 'damage'))) return;

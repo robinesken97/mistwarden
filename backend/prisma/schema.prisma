@@ -522,7 +522,12 @@ model CampaignInviteLink {
   createdAt  DateTime @default(now())
   expiresAt  DateTime
   maxUses    Int
+  // Places taken. An account made with the link takes one before it has joined.
   uses       Int      @default(0)
+  // Those who joined with it, also where they left since.
+  joined     Int      @default(0)
+  // Who they are, so that one who left and comes back counts once. Ids, kept until the link ends.
+  joinedIds  String[] @default([])
 }
 
 // Mistwarden, 2027-01-01: a member the DM removed, whom an invitation link
