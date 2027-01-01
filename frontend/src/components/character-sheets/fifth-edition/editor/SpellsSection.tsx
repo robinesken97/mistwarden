@@ -13,7 +13,7 @@ import { EditorField, EditorHead } from '@/components/campaign/EditorWindow';
 import { AREA_BOX, NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { ringOf, SpellSymbol } from '@/components/sheet/tab-spells/SpellLine';
 import {
-  ABILITY_LABELS, MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE, formatModifier, type fifthEditionPreparedMax,
+  ABILITY_LABELS, MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE, type fifthEditionPreparedMax,
 } from '@/utils/rules/fifthEdition';
 import { castingClasses, classSpellAbility } from '@/utils/rules/spellAbility';
 import { resolveMapping } from '@/utils/rules/effects';
@@ -29,7 +29,7 @@ import type { FifthEditionSpell } from '@/types/game-systems';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { nameSymbol } from '@/components/ui/nameSymbol';
 import { classSymbol } from '@/utils/libraryRowContent';
-import { classIcon, AddRow, ListRow, NoRows, NumberEntry, TextEntry, Worked, type EditorForm } from './shared';
+import { classIcon, AddRow, ListRow, NoRows, NumberEntry, signed, TextEntry, Worked, type EditorForm } from './shared';
 
 const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
@@ -69,7 +69,7 @@ export default function SpellsSection({
     .find(Boolean);
   const spells = data.spellcasting?.spells ?? [];
   const pact = data.spellcasting?.pactSlots;
-  const abilitySum = `proficiency ${formatModifier(data.proficiencyBonus ?? 0)} + ability ${formatModifier(spellAbilityModifier)}`;
+  const abilitySum = `proficiency ${signed(data.proficiencyBonus ?? 0)} + ability ${signed(spellAbilityModifier)}`;
 
   const slotGrid = (levels: readonly (typeof LEVELS)[number][]) => (
     <div className="grid grid-cols-[2.75rem_repeat(5,minmax(0,1fr))] items-center gap-x-1 gap-y-2">
@@ -173,9 +173,7 @@ export default function SpellsSection({
           </ListRow>
         );
       })}
-      <AddRow disabled={listIsFull(data.spellcasting?.spells)} onClick={onAddFromLibrary}>
-        <span className="inline-flex items-center gap-1.5"><BookOpen aria-hidden="true" className="size-4" />Add from library</span>
-      </AddRow>
+      <AddRow icon={BookOpen} disabled={listIsFull(data.spellcasting?.spells)} onClick={onAddFromLibrary}>Add from library</AddRow>
       <AddRow disabled={listIsFull(data.spellcasting?.spells)}
         onClick={() => { setOpen(spells.length); update('spellcasting.spells', [...spells, newRow({ level: 1, name: '', prepared: false, ritual: false, concentration: false })]); }}>
         Add a spell
@@ -206,7 +204,7 @@ export default function SpellsSection({
         </NumberEntry>
       </div>
       <div className="field-row grid grid-cols-2 gap-x-2">
-        <Worked label="Spell Attack Bonus" id="fifth-edition-spell-attack-label" value={formatModifier(spellAttackBonus)} title={abilitySum} />
+        <Worked label="Spell Attack Bonus" id="fifth-edition-spell-attack-label" value={signed(spellAttackBonus)} title={abilitySum} />
         <NumberEntry label="Other bonus" id="spell-attack-other" aria-label="Spell attack other bonus" min={MIN_BONUS_OVERRIDE} max={MAX_BONUS_OVERRIDE} fallback={0}
           value={data.spellcasting?.spellAttackOtherBonus} onChange={(v) => update('spellcasting.spellAttackOtherBonus', v)}>
           {!!data.spellcasting?.spellAttackOtherBonus && <BackTo to={0} label="Spell attack other bonus" onClick={() => update('spellcasting.spellAttackOtherBonus', 0)} />}

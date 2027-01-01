@@ -14,11 +14,10 @@ import { NUMBER_BOX } from '@/components/campaign/npcEditor/shared';
 import { cn } from '@/utils/cn';
 import type { Ability } from '@/utils/levelUp';
 import { abilityCode } from '@/utils/libraryRowMeta';
-import { formatModifier } from '@/utils/rules/fifthEdition';
 import { bonusSum } from '@/utils/rules/scoreParts';
 import EditedScore from './EditedScore';
 import { HIGHEST, LOWEST, storedScores } from './storedScores';
-import type { EditorForm } from './shared';
+import { signed, type EditorForm } from './shared';
 
 const ABILITIES: readonly Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
@@ -55,7 +54,7 @@ export default function AbilityScores({ form, bonusesToo }: { form: EditorForm; 
                   className={cn(NUMBER_BOX, 'w-full px-1!', wrong && 'border-danger-ink!')} />
               )}
               {!bonusesToo && <p data-total={ability} className={cn(TRIM, 'mt-3 font-bold')}><span className="sr-only">Total </span>{totalOf(ability)}</p>}
-              <p data-modifier={ability} className={cn(TRIM, 'mt-3 text-sm text-ink-muted')}>{formatModifier(data.stats?.[ability]?.modifier ?? 0)}</p>
+              <p data-modifier={ability} className={cn(TRIM, 'mt-3 text-sm text-ink-muted')}>{signed(data.stats?.[ability]?.modifier ?? 0)}</p>
             </div>
           );
         })}

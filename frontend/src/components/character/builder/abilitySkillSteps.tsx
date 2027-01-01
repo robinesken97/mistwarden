@@ -69,7 +69,7 @@ export const methodPatch = (m: AbilityMethod): Partial<BuilderState> =>
 export function StoredAbilities({ totals, details }: { totals: Record<Ability, number>; details: (ability: Ability) => ReactNode }) {
   const [shown, setShown] = useState<Ability | null>(null);
   return (
-    <StepColumns aside={shown ? details(shown) : undefined}>
+    <StepColumns wide aside={shown ? details(shown) : undefined}>
       <p className={PROSE}>Press a score to see what it is made of.</p>
       <div className="mt-6 grid grid-cols-3 gap-2 lg:grid-cols-6">
         {ABILITIES.map((a) => (

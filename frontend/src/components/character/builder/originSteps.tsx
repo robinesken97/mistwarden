@@ -22,7 +22,6 @@ import { EditorField } from '@/components/campaign/EditorWindow';
 import { SearchBox } from '@/components/ui/SearchBox';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { Fact, FactList, PART_ICON, RULED_ICON } from '@/components/character-sheets/fifth-edition/components/FactList';
-import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import VersionSelect, { SourceLine } from './VersionSelect';
 import { sourceName } from './NewCharacterChooser';
@@ -41,7 +40,7 @@ import type { BackgroundData, BackgroundRow, SpeciesNumbers, SpeciesRow } from '
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import { CHOICE_RING, originSymbol, type OriginRow } from '@/utils/optionIcons';
 import { plainLine } from '@/utils/plainText';
-import { AROUND_OPEN, ChoiceList, ChoiceRow, DetailHead, LibraryText, Marks, OwnEntry, TwoUp, PROSE } from './lists';
+import { AROUND_OPEN, ChoiceList, ChoiceRow, DetailHead, grantIcon, LibraryText, Marks, OwnEntry, TwoUp, PROSE } from './lists';
 import { choosesVersion, pickedRow, sameName, type OnePerName } from '@/utils/onePerName';
 import { withoutPicksOf } from '@/utils/featureChoices';
 import RuleText from '@/components/ui/RuleText';
@@ -193,11 +192,12 @@ export function SpeciesStep({ state, set, stored, species }: OriginStepProps & {
     numbers.abilityChoices ? `+1 to ${numbers.abilityChoices} of your choice` : null,
     numbers.flexibleAbilities ? '+2 and +1, or +1 to three, of your choice' : null,
   ].filter(Boolean);
-  const facts = row && (
-    <FactList ruled={phone ? 'closed' : true}>
-      <Fact label="Size" icon={factIcon(Ruler)}>{row.data.size ?? '—'}</Fact>
-      <Fact label="Speed" icon={factIcon(Footprints)}>{row.data.speed ? `${row.data.speed} ft` : '—'}</Fact>
-      <Fact label="Darkvision" icon={<StateIcon name="eye" size={14} className={RULED_ICON} />}>{numbers.darkvision ? `${numbers.darkvision} ft` : '—'}</Fact>
+  // What the library does not say has no row.
+  const facts = row && !!(row.data.size || row.data.speed || numbers.darkvision) && (
+    <FactList ruled="closed">
+      {row.data.size && <Fact label="Size" icon={factIcon(Ruler)}>{row.data.size}</Fact>}
+      {!!row.data.speed && <Fact label="Speed" icon={factIcon(Footprints)}>{`${row.data.speed} ft`}</Fact>}
+      {!!numbers.darkvision && <Fact label="Darkvision" icon={<StateIcon name="eye" size={14} className={RULED_ICON} />}>{`${numbers.darkvision} ft`}</Fact>}
     </FactList>
   );
   const version = !stored && choosesVersion(entry) && <VersionSelect id="builder-species-version" entry={entry} value={row?.id} onChange={choose} />;
@@ -441,8 +441,8 @@ export function ClassStep({ state, set, classes, subclasses, detail, Ring = Clas
 const skillChoiceText = (d: BackgroundData) => (d.skillChoices ? `${d.skillChoices.count} skill${d.skillChoices.count === 1 ? '' : 's'} of your choice` : '');
 
 const skillWord = (name: string) => {
-  const Icon = SKILL_ICONS[name];
-  return <span className={cn('whitespace-nowrap', !!Icon && VALUE_WORD)}>{Icon && <Icon className={PART_ICON} aria-hidden="true" />}{name}</span>;
+  const Icon = grantIcon('skill', name);
+  return <span className={cn('whitespace-nowrap', VALUE_WORD)}><Icon className={PART_ICON} aria-hidden="true" />{name}</span>;
 };
 
 export function BackgroundStep({ state, set, stored, backgrounds, numbers }: OriginStepProps & { backgrounds: BackgroundRow[]; numbers: SpeciesNumbers }) {
@@ -456,11 +456,12 @@ export function BackgroundStep({ state, set, stored, backgrounds, numbers }: Ori
   const choose = (b: BackgroundRow) => set({ background: { name: b.name, id: b.id, source: b.source }, gold: null, backgroundSkills: [] });
   const version = !stored && choosesVersion(entry) && <VersionSelect id="builder-background-version" entry={entry} value={row?.id} onChange={choose} />;
 
-  const facts = d && (
-    <FactList ruled={phone ? 'closed' : true}>
-      <Fact label="Languages" icon={factIcon(ELEMENT_LUCIDE.languages)}>{d.languageChoices ? `${d.languageChoices} of your choice` : d.languages.join(', ') || '—'}</Fact>
+  const languages = d && (d.languageChoices ? `${d.languageChoices} of your choice` : d.languages.join(', '));
+  const facts = d && !!(languages || d.feat || d.gold) && (
+    <FactList ruled="closed">
+      {languages && <Fact label="Languages" icon={factIcon(ELEMENT_LUCIDE.languages)}>{languages}</Fact>}
       {d.feat && <Fact label="Feat" icon={factIcon(Award)}>{d.feat}</Fact>}
-      <Fact label="Gold" icon={factIcon(Coins)}>{d.gold ? <Price costCp={d.gold * 100} exact around={24} /> : '—'}</Fact>
+      {!!d.gold && <Fact label="Gold" icon={factIcon(Coins)}><Price costCp={d.gold * 100} exact around={24} /></Fact>}
     </FactList>
   );
   const proficient = d && [...d.skills.map(skillWord), skillChoiceText(d) || null, d.tools.join(', ') || null].filter(Boolean);

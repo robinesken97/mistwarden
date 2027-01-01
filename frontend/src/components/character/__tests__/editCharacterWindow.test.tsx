@@ -12,6 +12,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems';
 import type { EditHost } from '@/components/character-sheets/fifth-edition/editor/EditWindow';
 import { fifthEditionCharacter } from '@/components/character-sheets/fifth-edition/__tests__/fifthEditionFixture';
 import { AuthContext } from '@/contexts/AuthContext';
+import { chooseOption } from '@/test/select';
 import { useStandIns } from '@/utils/standIns';
 import CharacterSheetEditorModal from '../CharacterSheetEditorModal';
 
@@ -59,7 +60,8 @@ const press = (name: string | RegExp) => fireEvent.click(within(window_()).getBy
 const step = (name: string) => press(new RegExp(`^${name}`));
 /** The name field of the background, there once the library is read. */
 const background = () => screen.findByRole('textbox', { name: 'Name of the background' });
-const section = (name: string) => fireEvent.click(within(window_()).getByRole('radio', { name }));
+const sections = () => within(window_()).getByRole('combobox', { name: 'Sheet sections' });
+const section = (name: string) => chooseOption(sections(), name);
 const sent = () => mocks.updateCharacter.mock.calls[0][1].data as FifthEditionCharacterData & { notOfThisPage?: unknown };
 
 describe('nothing changed', () => {
@@ -200,7 +202,7 @@ describe('the old sections', () => {
     open();
     step('All fields');
     section(name);
-    expect(within(window_()).getByRole('radio', { name })).toBeChecked();
+    expect(sections()).toHaveTextContent(name);
   });
 
   it('opens the one with a refused box, and saves nothing', async () => {
@@ -220,7 +222,7 @@ describe('the old sections', () => {
     press('Save');
     expect(mocks.updateCharacter).not.toHaveBeenCalled();
     expect(screen.getByRole('textbox', { name: 'Name of the race' })).toBeInvalid();
-    expect(screen.queryByRole('radio', { name: 'Stats' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Sheet sections' })).toBeNull();
   });
 });
 
@@ -257,6 +259,15 @@ it('shows what the opened background gives, not what a name typed over it would'
   expect(await background()).toHaveValue('Acolyte');
 });
 
+it('shows each skill of the background with its symbol, and no row for what the library does not say', async () => {
+  open();
+  step('Background');
+  expect((await screen.findAllByText('Insight')).some((word) => word.querySelector('svg'))).toBe(true);
+  expect(screen.getByText('2 of your choice')).toBeInTheDocument();
+  expect(screen.queryByText('Gold')).toBeNull();
+  expect(screen.queryByText('—')).toBeNull();
+});
+
 describe('the class and its level', () => {
   afterEach(() => useStandIns.setState({ held: {} }));
 
@@ -272,7 +283,7 @@ describe('the class and its level', () => {
     open({ ...WIZARD, experiencePoints: 0 }, { campaignId: 'c1', levelUpOff: (sheet) => ((sheet.experiencePoints ?? 0) >= 6500 ? undefined : 'Needs 6500 XP') });
     step('Class');
     expect(within(window_()).getByRole('button', { name: 'Level up' })).toBeDisabled();
-    step('All fields');
+    step('Details');
     fireEvent.change(screen.getByLabelText(/^Experience/i), { target: { value: '6500' } });
     step('Class');
     expect(within(window_()).getByRole('button', { name: 'Level up' })).toBeEnabled();

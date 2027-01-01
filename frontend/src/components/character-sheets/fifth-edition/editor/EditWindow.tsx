@@ -85,7 +85,7 @@ function OriginStep({ form, kind }: { form: EditorForm; kind: 'race' | 'backgrou
   const field = (
     <Block className="not-first:mt-6 max-sm:mb-2">
       <TextEntry label={`Name of the ${word}`} id={`edit-${kind}`} maxLength={SHEET_SHORT_TEXT_MAX} value={now} error={form.errors[kind]} onChange={(value) => form.update(kind, value)}
-        hint={`What a ${word} gives stays as it is and is changed under All fields.`} />
+        hint={"The name alone changes here. What it gives is changed in All fields."} />
       {!!was && now !== was && <BackTo to={was} label={label} onClick={() => form.update(kind, was)} />}
     </Block>
   );
@@ -235,7 +235,7 @@ export default function EditWindow({ form, host, bonusesToo, step, onStep, detai
         {at === 'background' && <OriginStep key="background" form={form} kind="background" />}
         {at === 'abilities' && <AbilitiesStep form={form} bonusesToo={bonusesToo} />}
         {at === 'details' && (
-          <StepColumns><div className="mx-auto w-full max-w-[22rem]" style={accent}><BlockStack>{details}</BlockStack></div></StepColumns>
+          <StepColumns><div className="mx-auto w-full sm:max-w-[22rem]" style={accent}><BlockStack>{details}</BlockStack></div></StepColumns>
         )}
         {at === 'all' && (
           // The sections bring their own 16 px at the sides: on a phone they take the window's whole width.

@@ -3,7 +3,7 @@
 
 import { originWords } from '@/utils/originWords';
 import { useId, type Dispatch, type SetStateAction } from 'react';
-import { Palette, User, X } from 'lucide-react';
+import { ChevronDown, Palette, User, X } from 'lucide-react';
 import NumberField from '@/components/ui/NumberField';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Block } from '@/components/ui/Block';
@@ -84,8 +84,8 @@ function Picture({ label, input, onChange, title, src, alt, children, notes }: {
         <input id={input} type="file" accept="image/*" aria-label={title} onChange={onChange} className="peer sr-only" />
         <Circle htmlFor={input} title={title} src={src} alt={alt} />
         {children}
-        {notes}
       </div>
+      {notes}
     </Block>
   );
 }
@@ -112,7 +112,7 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
             {pictures.portrait && <RemovePicture onClick={pictures.onRemovePortrait}>Remove portrait</RemovePicture>}
           </Picture>
           <Picture label="Token picture" input="token-upload" onChange={pictures.onToken} title="Choose a token picture" src={pictures.token} alt={data.characterName || 'Character'}
-            notes={<PortraitNotes error={errors.tokenImage} personal={pictures.personal} errorClassName="mt-2 text-center text-sm leading-5" noteClassName="-mx-4 mt-2 text-center text-sm! leading-5 text-ink-muted" />}>
+            notes={<PortraitNotes error={errors.tokenImage} personal={pictures.personal} errorClassName="mt-2 text-center text-sm leading-5" noteClassName="hint text-center text-sm! text-ink-muted" />}>
             {pictures.token && <RemovePicture onClick={pictures.onRemoveToken}>Remove picture</RemovePicture>}
           </Picture>
         </div>
@@ -161,9 +161,11 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
 
       <EditorField label="Theme color">
         <button type="button" title="Change theme color" aria-label={`Theme color: ${colour.has ? current : 'Default'}`} aria-expanded={colour.open} onClick={() => colour.setOpen((open) => !open)}
-          className={cn(FIELD_BOX, 'flex w-full items-center justify-center gap-2')}>
+          className={cn(FIELD_BOX, 'grid w-full grid-cols-[1fr_auto_1fr] items-center gap-2')}>
           <Palette aria-hidden="true" className="size-4.5 text-ink-secondary" />
           <span className="[text-box:trim-both_cap_alphabetic]">{colour.has ? current : 'Default'}</span>
+          {/* As a closed select shows it (fields-mid): the word on the box's own middle. */}
+          <ChevronDown aria-hidden="true" className="-mr-1 size-4.5 justify-self-end text-ink-muted" />
         </button>
         {colour.has && <BackTo to="Default" label="Theme color" onClick={colour.clear} />}
         {colour.open && (
