@@ -58,7 +58,7 @@ export default function TokenPortraits() {
   return (
     <Table tokens={tokens}>
       <ToastProvider>
-        <main className="grid min-h-dvh grid-cols-[repeat(auto-fill,minmax(min(100%,25rem),1fr))] items-start gap-4 p-4">
+        <main className="grid min-h-page grid-cols-[repeat(auto-fill,minmax(min(100%,25rem),1fr))] items-start gap-4 p-4">
           <h1 className="sr-only">The token&apos;s picture in its card</h1>
           {CARDS !== 'block' && tokens.map((t) => (
             <div key={t.id} data-sample={t.id} className="relative [&>[data-token-card]]:relative [&>[data-token-card]]:inset-auto">
