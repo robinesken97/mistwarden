@@ -30,7 +30,7 @@ describe('a proficiency gained twice', () => {
     expect(offers.map((o) => [o.what, o.instead, o.count])).toEqual([['skill', 'Intimidation', 1]]);
     expect(offers[0].from).not.toContain('Intimidation');
     const built = buildCharacter(STARTER, { ...chosen, grantPicks: { [offers[0].id]: ['Survival'] } }, ctx);
-    expect([built.skills.intimidation.proficient, built.skills.survival.proficient]).toEqual([true, true]);
+    expect([built.skills!.intimidation.proficient, built.skills!.survival.proficient]).toEqual([true, true]);
   });
 
   const source: GrantSource = { id: 'feat:x:x#0', feature: 'X', grants: [{ what: 'tool', give: ["Thieves' tools"] }] };
