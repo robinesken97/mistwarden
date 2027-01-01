@@ -57,6 +57,12 @@ function useUnreadChatCount() {
   }, [socket, user]);
 }
 
+// Made once: another tab shows another panel and renders none of them, whatever each holds.
+const LOG = <LogPanel />;
+const INITIATIVE = <InitiativeTracker />;
+const NOTES = <PersonalNotes />;
+const SESSION = <SessionControls />;
+
 export default function SessionPanels() {
   const activeTab = useGameStore((s) => s.sessionTab);
   // The panel head's place for Handouts' list toggle, while its tab is the one shown.
@@ -83,7 +89,7 @@ export default function SessionPanels() {
         // No padding of its own: the list and the foot bring theirs, and the foot's rule runs from edge to edge.
         className={cn('absolute inset-0', clipped, activeTab === 'log' ? 'animate-fade-in' : 'invisible')}
       >
-        <LogPanel />
+        {LOG}
       </div>
 
       <div
@@ -96,7 +102,7 @@ export default function SessionPanels() {
           activeTab === 'initiative' ? 'animate-fade-in' : 'invisible'
         )}
       >
-        <InitiativeTracker />
+        {INITIATIVE}
       </div>
 
       <div
@@ -105,7 +111,7 @@ export default function SessionPanels() {
         // No padding of its own: the tabs' band runs from edge to edge, and each tab brings its own.
         className={cn('absolute inset-0', clipped, activeTab === 'notes' ? 'animate-fade-in' : 'invisible')}
       >
-        <PersonalNotes />
+        {NOTES}
       </div>
 
       <div
@@ -126,7 +132,7 @@ export default function SessionPanels() {
           // No top padding: the first group head brings its own air.
           className={cn('absolute inset-0 px-4 pb-4 overflow-y-auto scroll-py-u8', activeTab === 'session' ? 'animate-fade-in' : 'invisible')}
         >
-          <SessionControls />
+          {SESSION}
         </div>
       )}
     </>

@@ -83,7 +83,7 @@ export type RollTargetProps = ReturnType<typeof rollTarget>;
  * damage the dice cannot read: a title of its own giving the dice parser's
  * reason, in place of the row's, and the mark the row's hover classes look
  * for (`hover:not-has-[[data-not-a-roll]:hover]:…`, and its dice icon's
- * `group-hover:not-group-has-[[data-not-a-roll]:hover]:…`), so the row does
+ * `group-has-[[data-not-a-roll]:hover]:…`), so the row does
  * not light up while the pointer is on the value. The value adds
  * `cursor-default` to its classes.
  */

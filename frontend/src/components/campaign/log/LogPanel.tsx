@@ -40,8 +40,7 @@ export default function LogPanel() {
   const reroll = useLogReroll({ rolls: stream.rolls, user, campaign, socket, off, waiting: flood || status !== 'connected' });
   const summon = useLogSummon({ blocks: stream.blocks, campaign, role: userRole });
   const under = useCallback((key: string) => <>{reroll(key) ?? summon(key)}<OpenHitButton entryKey={key} /></>, [reroll, summon]);
-  const panelHeader = useTableChrome((st) => st.panelHeader);
-  const head = panelHeader?.tab === 'log' ? panelHeader.el : null;
+  const head = useTableChrome((st) => (st.panelHeader?.tab === 'log' ? st.panelHeader.el : null));
   const compact = useCompactLayout();
   const composer = useRef<LogComposerHandle>(null);
 
