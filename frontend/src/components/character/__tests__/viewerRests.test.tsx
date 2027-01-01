@@ -11,7 +11,7 @@ import { fifthEditionCharacter } from '../../character-sheets/fifth-edition/__te
 const api = vi.hoisted(() => ({ getUser: vi.fn(), getCharacter: vi.fn(), updateCharacter: vi.fn() }));
 // The new sheet's Attacks group asks the Item Library for its items: these renders have no query client.
 vi.mock('@/components/character-sheets/fifth-edition/components/LibraryLink', async (original) => ({ ...(await original<object>()), useLinkedItems: () => ({ linked: [] }) }));
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }), useOptionalToast: () => undefined }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'user-1', platformRole: 'USER' } }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => null }));
 vi.mock('@/services/api', () => ({ api, default: api }));

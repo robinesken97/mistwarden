@@ -106,13 +106,12 @@ describe('PointerText', () => {
 });
 
 describe('OriginLink', () => {
-  const link = (campaignId: string | null) => render(<OriginLink campaignId={campaignId} library="class library" owner="Wizard" kind="Class" open={false} onToggle={vi.fn()} panelId="p" />);
-  it('is a chip that says what it opens, and the kind in plain words where the library cannot be read', () => {
+  const link = (campaignId: string | null) => render(<OriginLink campaignId={campaignId} library="class library" owner="Wizard" open={false} onToggle={vi.fn()} panelId="p" />);
+  it('is an info sign, no chevron, that says what it opens, and nothing where the library cannot be read', () => {
     const { unmount } = link('c1');
-    expect(screen.getByRole('button', { name: 'Wizard: description in the class library' })).toHaveTextContent('Class');
+    expect(screen.getByRole('button', { name: 'Wizard: description in the class library' }).querySelector('.lucide-info')).not.toBeNull();
     unmount();
     link(null);
     expect(screen.queryByRole('button')).toBeNull();
-    expect(screen.getByText('Class')).toBeInTheDocument();
   });
 });
