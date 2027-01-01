@@ -1266,7 +1266,7 @@ export async function previousTurn(io: Server, actor: InitiativeActor, data: { t
     return { ok: true, advanced: true };
   }
   if (state.round > 1 && state.combatants[0]?.tokenId === state.currentTokenId && await initiativeVariantOf(actor.campaignId) === 'speedFactor') {
-    return refuse(409, 'Each round has its own order under speed factor: the turn cannot go back into the round before');
+    return refuse(409, 'Each round has its own order under Weapon speed: the turn cannot go back into the round before');
   }
   if (!stepBackSecondTurn(state) && !stepBack(state)) return refuse(409, 'This is the first turn of the fight');
   setCombatState(actor.campaignId, state);

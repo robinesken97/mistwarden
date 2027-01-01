@@ -44,7 +44,7 @@ const FREE_CHANGES = [['0', 'None'], ['1', '1'], ['2', '2']] as const;
 const LEVELING_OPTIONS = [['milestone', 'Milestone'], ['xp', 'XP']] as const;
 
 // The table rules (utils/rules/tableRules.ts): the first choice of each is the SRD 5.1 rule. A one-line explanation of the chosen one sits under each label.
-const INITIATIVE_OPTIONS = [['standard', 'Standard'], ['fixed', 'Fixed score'], ['side', 'Sides'], ['speedFactor', 'Speed factor']] as const;
+const INITIATIVE_OPTIONS = [['standard', 'Standard'], ['fixed', 'Fixed score'], ['side', 'Sides'], ['speedFactor', 'Weapon speed']] as const;
 const INITIATIVE_HINTS: Record<InitiativeVariant, string> = {
   standard: 'Each creature rolls a d20, as in the SRD.',
   fixed: 'Nothing is rolled: 10 plus the modifier.',

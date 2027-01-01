@@ -21,7 +21,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Stabilizing takes one press: with another character's fallen token selected, **Medicine** on the sheet's **Sheet** tab rolls the check and, on 10 or more within 5 feet, makes a dying character stable.
 - In 5E on a square map with **Movement** on **Automatic**, a diagonal step past a wall corner counts two squares, as the two steps round it would, and the ruler shows it. Open doors and walls that only run past do not count, and creatures that fly or move through walls pay nothing.
 - A spell cast at a creature on the map is checked against its range (5E). Past it, **Effects** on **Automatic** refuses a player's cast and asks the DM, **Suggest** asks whoever casts, who may **Cast anyway**, and **Manual** only warns. Nothing is judged without a map, nor for areas and reactions.
-- **Initiative** in the campaign's **Rules** settings: the SRD's d20, a fixed score, one roll for each side, or speed factor.
+- **Initiative** in the campaign's **Rules** settings: the SRD's d20, a fixed score, one roll for each side, or weapon speed.
 - A combatant with Thief's Reflexes takes its second turn in the first round by itself, at its initiative minus 10, unless surprised.
 - A weapon counts as magical while every piece of ammunition carried for it is magic, and so do the weapon attacks of a creature or form whose stat block says they are magical.
 - In a fight, Help with a task ends after one ability check, and a healer's kit, antitoxin, a drunk potion and a failed Spell Scroll take the action they cost. Points spent on a feature's action open a bonus attack that waits on them.
