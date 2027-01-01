@@ -83,10 +83,10 @@ it('shows a player the details of the DM\'s own map the table is showing', async
   expect(res.body.asset).toMatchObject({ id: ids.gmMap, name: 'The ravine' });
 });
 
-it('shows a player another campaign\'s picture their table uses, without that campaign\'s name', async () => {
+it('shows a player another campaign\'s picture their table uses, without its name or that campaign\'s', async () => {
   const res = await details('player', ids.otherCampaignArt);
   expect(res.status).toBe(200);
-  expect(res.body.asset).toMatchObject({ id: ids.otherCampaignArt, name: 'Borrowed goblin', campaign: null, campaignId: null });
+  expect(res.body.asset).toMatchObject({ id: ids.otherCampaignArt, name: 'Token', campaign: null, campaignId: null });
   expect(JSON.stringify(res.body)).not.toContain('The Other Table');
   expect(JSON.stringify(res.body)).not.toContain(otherCampaign);
 });

@@ -118,8 +118,9 @@ it('leaves a creature of the table out of its library, for a player', async () =
   expect(await listed('dm', { campaignId: table })).toEqual(['table']);
 });
 
-it.each(['dm', 'dmElsewhere', 'admin'] as const)('lists them all to a %s', async (who) => {
-  expect(await listed(who)).toEqual([...CREATURES, ...FREE, 'own'].sort());
+// The DM of another table is no DM of this one, whose own pictures stay out (assetNamesByRole).
+it.each([['dm', CREATURES], ['dmElsewhere', CREATURES.filter((name) => name !== 'table')], ['admin', CREATURES]] as const)('lists them all to a %s', async (who, seen) => {
+  expect(await listed(who)).toEqual([...seen, ...FREE, 'own'].sort());
 });
 
 it('serves the picture to a player, without its name', async () => {

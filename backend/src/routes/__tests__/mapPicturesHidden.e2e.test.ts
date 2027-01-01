@@ -217,13 +217,13 @@ async function setCurrent(mapId: string) {
   expect(res.status).toBe(200);
 }
 
-const ON_THE_VILLAGE: Fixture[] = ['villagePic', 'villageSpirit', 'tokenArt', 'unusedTokenArt'];
-const IN_THE_CRYPT: Fixture[] = ['cryptPic', 'cryptSpirit', 'tokenArt', 'unusedTokenArt'];
+const ON_THE_VILLAGE: Fixture[] = ['villagePic', 'villageSpirit'];
+const IN_THE_CRYPT: Fixture[] = ['cryptPic', 'cryptSpirit'];
 
 describe('while the table is on the village', () => {
   beforeAll(async () => setCurrent(maps.village));
 
-  it("lists for a player only the village's pictures, the token art and their own upload", async () => {
+  it("lists for a player only the village's pictures and their own upload, no token art", async () => {
     expect([...(await listings(player))].sort()).toEqual([...ON_THE_VILLAGE, 'ownMapPic'].sort());
   });
 
@@ -292,17 +292,18 @@ describe('once the table goes to the crypt', () => {
     expect(await listings(player)).toContain('towerBase');
     await filesAnswer(player, 'towerBase', 200);
     await setCurrent(maps.oldHall);
-    expect(await listings(player)).toContain('tokenAsMapPic');
+    // Served as the map's picture, but token art is not listed (assetNamesByRole).
+    expect(await listings(player)).not.toContain('tokenAsMapPic');
     await filesAnswer(player, 'tokenAsMapPic', 200);
   });
 });
 
-describe('a player is listed a picture exactly when it opens for them', () => {
+describe('a player is listed a picture exactly when it opens for them, token art aside', () => {
   for (const [label, mapKey] of [['village', 'village'], ['crypt', 'crypt'], ['tower', 'tower'], ['old hall', 'oldHall']] as const) {
     it(`with the table on the ${label}`, async () => {
       await setCurrent(maps[mapKey]);
       for (const agent of [player, spectator]) {
-        expect([...(await listings(agent))].sort()).toEqual([...(await readable(agent))].sort());
+        expect([...(await listings(agent))].sort()).toEqual([...(await readable(agent))].filter((name) => !name.startsWith('token') && name !== 'unusedTokenArt').sort());
       }
     });
   }
