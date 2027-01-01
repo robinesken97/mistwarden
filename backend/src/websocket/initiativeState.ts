@@ -46,6 +46,8 @@ export interface CombatantEntry {
    * turn, and no reaction until that turn ends. Set by the DM (economy.set), taken off when its first turn ends (nextTurn).
    */
   surprised?: true;
+  /** Two turns in the first round (rules/initiative.ts SecondTurnEntry). Never sent to a player. */
+  secondTurn?: { first: number; now?: true };
 }
 
 /**
@@ -864,8 +866,9 @@ export function projectCombatState(
       if (isGM) combatants.push({ ...entry, economy: told() });
       continue;
     }
+    const { secondTurn: _secondTurn, ...sent } = entry;
     combatants.push({
-      ...entry,
+      ...(isGM ? entry : sent),
       name: token.name,
       imageUrl: token.imageUrl || '',
       hp: token.hp ?? null,

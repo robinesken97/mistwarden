@@ -117,6 +117,7 @@ export interface RuleParams {
   armorInCombat?: boolean;
   // Table rules, house settings as well; left out, utils/rules/tableRules.ts has the SRD value.
   restVariant?: 'normal' | 'gritty' | 'epic';
+  initiativeVariant?: 'standard' | 'fixed' | 'side' | 'speedFactor';
   longRestHealing?: 'full' | 'slow' | 'none';
   levelUpHp?: 'choose' | 'average' | 'roll' | 'rerollOnes';
   freeFeatAtLevel1?: boolean;

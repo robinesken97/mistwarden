@@ -3875,6 +3875,26 @@ describe('the turn of one hidden creature after another\'s', () => {
   });
 });
 
+describe('a combatant with a second turn in the first round', () => {
+  let fight: ReturnType<typeof getState>;
+  beforeAll(() => {
+    fight = getState(campaignId);
+    clearState(campaignId);
+    setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [
+      { tokenId: 'orc', mapId, name: 'orc', imageUrl: '', initiative: 20, hp: null, type: 'npc', disposition: null, characterId: null, secondTurn: { first: 20 } },
+    ] });
+    for (const who of WHO) { heard[who] = []; sockets[who].emit('initiative.request_state'); }
+  });
+  afterAll(() => setState(campaignId, fight));
+
+  it('the DM is sent the mark, no one else', async () => {
+    await until(() => WHO.every((who) => of(who, 'initiative.state').length > 0), 'every answer');
+    const marked = (who: Who) => JSON.stringify(of(who, 'initiative.state')).includes('secondTurn');
+    expect(marked('gm')).toBe(true);
+    for (const who of MEMBERS) expect(marked(who)).toBe(false);
+  });
+});
+
 /**
  * A lair's turn at count 20 (services/lairTurn.ts): the same round watched twice, once with a hidden creature in its lair
  * in the order and once without the lair. The DM presses Next once more; every member's events, their answers included,

@@ -274,6 +274,8 @@ function CombatantRow({
     // Not readable, or in another form: the whole total is typed.
     const sheet = await api.getCharacter(entry.characterId!).then((r) => r.character.data as { hp?: { form?: unknown } }, () => null);
     const known = sheet && !sheet.hp?.form ? resolveCharacterInitiative(campaign?.gameSystem, sheet, campaign ? { automation: campaign.automation, rules: campaign.rules, tokenConditions: token?.conditions, trackEncumbrance: campaign.trackEncumbrance } : undefined) : null;
+    // A fixed score rolls nothing, so there is nothing to type.
+    if (known?.kind === 'fixed') return onRoll(entry.tokenId);
     const typed = await asked.typedRoll(known && 'expression' in known ? known.expression : null, 'Initiative', { icon: Zap });
     if (typed) onTyped(entry.tokenId, typed);
   };

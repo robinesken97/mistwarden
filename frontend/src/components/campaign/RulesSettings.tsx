@@ -28,7 +28,7 @@ import { sourceName } from '@/components/character/builder/NewCharacterChooser';
 import { equipRulesOf, type EquipRules, type EquipSlotCost } from '@/utils/rules/equipCosts';
 import { optionalRulesOf, type OptionalRule } from '@/utils/rules/optionalRules';
 import type { ComponentMode } from '@/utils/rules/spellComponents';
-import { durationWords, restMinutes, tableRulesOf, type AreaHitRule, type Encumbrance, type LineHitRule, type LevelUpHp, type LongRestHealing, type RestVariant } from '@/utils/rules/tableRules';
+import { durationWords, restMinutes, tableRulesOf, type AreaHitRule, type Encumbrance, type InitiativeVariant, type LineHitRule, type LevelUpHp, type LongRestHealing, type RestVariant } from '@/utils/rules/tableRules';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { GameSystem, type AbilityMethod, type UpdateCampaignRequest } from '@/types';
@@ -44,6 +44,13 @@ const FREE_CHANGES = [['0', 'None'], ['1', '1'], ['2', '2']] as const;
 const LEVELING_OPTIONS = [['milestone', 'Milestone'], ['xp', 'XP']] as const;
 
 // The table rules (utils/rules/tableRules.ts): the first choice of each is the SRD 5.1 rule. A one-line explanation of the chosen one sits under each label.
+const INITIATIVE_OPTIONS = [['standard', 'Standard'], ['fixed', 'Fixed score'], ['side', 'Sides'], ['speedFactor', 'Speed factor']] as const;
+const INITIATIVE_HINTS: Record<InitiativeVariant, string> = {
+  standard: 'Each creature rolls a d20, as in the SRD.',
+  fixed: 'Nothing is rolled: 10 plus the modifier.',
+  side: 'One d20 for the party and its friends, one for the others.',
+  speedFactor: 'Rolled anew each round, with size and the held weapon.',
+};
 const REST_OPTIONS = [['normal', 'Normal'], ['gritty', 'Gritty'], ['epic', 'Epic']] as const;
 const HEALING_OPTIONS = [['full', 'All hit points'], ['slow', 'Slow natural healing']] as const;
 const HEALING_HINTS: Record<'full' | 'slow', string> = {
@@ -419,6 +426,20 @@ export default function RulesSettings() {
                 <OnOff label="Coins have weight" checked={table.coinWeight && carry !== 'off'} disabled={carry === 'off'} onChange={(v) => saveTable({ coinWeight: v },
                   v ? 'Coins count as weight now.' : 'Coins weigh nothing now.')} />
               </SettingsRow>
+            </RowGroup>
+          )}
+          {is5e && (
+            <RowGroup as="div" role="group" aria-label="Combat order" title="Combat order">
+              <SettingsSegRow label="Initiative" hint={INITIATIVE_HINTS[table.initiativeVariant]}>
+                <ChoiceSegments
+                  label="Initiative"
+                  hideLabel
+                  value={table.initiativeVariant}
+                  onChange={(v: InitiativeVariant) => saveTable({ initiativeVariant: v }, 'Initiative works that way now.')}
+                  options={INITIATIVE_OPTIONS}
+                  className={SEG}
+                />
+              </SettingsSegRow>
             </RowGroup>
           )}
           {is5e && (

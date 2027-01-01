@@ -362,6 +362,6 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   },
   // Thief's Reflexes (Thief, 17th level): two turns in the first round, "your second turn at your initiative minus 10", not while surprised. Said where the combat starts.
   "subclass:thief:thief's reflexes": {
-    effects: [{ name: "Thief's Reflexes", source: { kind: 'feature', name: "Thief's Reflexes" }, modifiers: [{ kind: 'turn', hook: { at: 'combatStart', do: 'prompt', text: 'take a second turn in the first round, at your initiative minus 10, unless you are surprised' } }] }],
+    effects: [{ name: "Thief's Reflexes", source: { kind: 'feature', name: "Thief's Reflexes" }, modifiers: [{ kind: 'turn', hook: { at: 'combatStart', do: 'prompt', text: 'take a second turn in the first round, at your initiative minus 10, unless you are surprised. The initiative order does this' } }] }],
   },
 };

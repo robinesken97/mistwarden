@@ -2392,6 +2392,8 @@ export interface CombatantEntry {
   economy?: TurnEconomy;
   /** Surprised: no move or action on its first turn, no reaction until it ends (backend services/surprise.ts). */
   surprised?: true;
+  /** Two turns in the first round (utils/rules/initiative.ts SecondTurnEntry): sent to the GM alone. */
+  secondTurn?: { first: number; now?: true };
 }
 
 export interface CombatState {

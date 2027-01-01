@@ -1,0 +1,189 @@
+// Added for Mistwarden on 2027-01-01.
+/**
+ * The initiative variants and the second turn of the first round over the
+ * initiative events (services/initiative.ts).
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma } from '../../config/database';
+import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { toJson } from '../../utils/prisma-json';
+import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
+
+jest.setTimeout(30000);
+
+const runId = randomUUID().slice(0, 8);
+let server: WsTestServer;
+let gmId: string;
+let campaignId: string;
+let mapId: string;
+let charId: string;
+let gm: ClientSocket;
+
+const ask = (event: string, payload: Record<string, unknown> = {}) => gm.timeout(8000).emitWithAck(event, payload) as Promise<{ ok: boolean; error?: string }>;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const until = async (ok: () => boolean) => {
+  const end = Date.now() + 8000;
+  while (!ok() && Date.now() < end) await sleep(50);
+};
+const variant = (initiativeVariant: string) => prisma.campaign.update({ where: { id: campaignId }, data: { rules: { initiativeVariant } } });
+const entry = (tokenId: string, initiative: number | null): CombatantEntry => ({
+  tokenId, mapId, name: tokenId, imageUrl: '', initiative, hp: null, type: tokenId === 'thief' ? 'player' : 'npc', disposition: null, characterId: tokenId === 'thief' ? charId : null,
+});
+const order = (...entries: Array<[string, number | null]>) => setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: entries.map(([id, n]) => entry(id, n)) });
+const now = () => {
+  const state = getState(campaignId);
+  return `${state.round} ${state.currentTokenId}`;
+};
+const values = () => Object.fromEntries(getState(campaignId).combatants.map((c) => [c.tokenId, c.initiative]));
+/** Sends an initiative event and waits for the order to change. */
+const step = async (event: 'initiative.next' | 'initiative.previous') => {
+  const before = getState(campaignId).turnId;
+  gm.emit(event, { turnId: before });
+  await until(() => getState(campaignId).turnId !== before);
+  await sleep(100);
+  return now();
+};
+const roll = async (tokenId: string) => {
+  gm.emit('initiative.roll', { tokenId, mapId });
+  await until(() => getState(campaignId).combatants.some((c) => c.tokenId === tokenId && c.initiative !== null));
+  await sleep(200);
+};
+const start = async () => {
+  gm.emit('initiative.start');
+  await until(() => getState(campaignId).active);
+  await sleep(200);
+};
+
+beforeAll(async () => {
+  gmId = (await prisma.user.create({ data: { email: `ivar-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Ivar' } })).id;
+  campaignId = (await prisma.campaign.create({ data: { name: `Ivar ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
+  await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });
+  charId = (await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Wren', gameSystem: 'FIFTH_EDITION', data: toJson({
+    classes: [{ name: 'Rogue', level: 17 }], featuresAndTraits: [{ name: "Thief's Reflexes" }], stats: { dexterity: { score: 18 } }, hp: { current: 60, maximum: 60, temporary: 0 },
+  }) } })).id;
+  const tok = (id: string, extra: Record<string, unknown> = {}) => ({
+    id, name: id, imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0,
+    conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', statBlock: { abilities: { dex: 12 } }, ...extra,
+  });
+  mapId = (await prisma.map.create({ data: {
+    campaignId, name: 'Yard', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
+    tokens: toJson([tok('thief', { characterId: charId, type: 'player', statBlock: null }), tok('orc'), tok('ogre')]),
+  } })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  server = await createWsTestServer();
+  gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+});
+
+beforeEach(async () => {
+  clearState(campaignId);
+  await variant('standard');
+});
+
+afterAll(async () => {
+  gm?.disconnect();
+  await server?.close();
+  clearState(campaignId);
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+  await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
+  await prisma.campaign.deleteMany({ where: { id: campaignId } });
+  await prisma.user.deleteMany({ where: { id: gmId } });
+});
+
+describe('Thief\'s Reflexes', () => {
+  it('takes a second turn in the first round at initiative minus 10, and only there', async () => {
+    order(['thief', 18], ['orc', 12], ['ogre', 5]);
+    await start();
+    expect(now()).toBe('1 thief');
+    expect(await step('initiative.next')).toBe('1 orc');
+    expect(values().thief).toBe(8);
+    expect(await step('initiative.next')).toBe('1 thief');
+    expect(await step('initiative.next')).toBe('1 ogre');
+    expect(await step('initiative.next')).toBe('2 thief');
+    expect(values().thief).toBe(18);
+    expect(await step('initiative.next')).toBe('2 orc');
+    expect(await step('initiative.next')).toBe('2 ogre');
+    expect(await step('initiative.next')).toBe('3 thief');
+  });
+
+  it('goes back over both turns, and forward again', async () => {
+    order(['thief', 18], ['orc', 12], ['ogre', 5]);
+    await start();
+    for (let i = 0; i < 4; i += 1) await step('initiative.next');
+    expect(now()).toBe('2 thief');
+    expect(await step('initiative.previous')).toBe('1 ogre');
+    expect(await step('initiative.previous')).toBe('1 thief');
+    expect(values().thief).toBe(8);
+    expect(await step('initiative.previous')).toBe('1 orc');
+    expect(await step('initiative.previous')).toBe('1 thief');
+    expect(values().thief).toBe(18);
+    expect(await step('initiative.next')).toBe('1 orc');
+    expect(await step('initiative.next')).toBe('1 thief');
+    expect(await step('initiative.next')).toBe('1 ogre');
+  });
+
+  it('goes twice in a row where nobody stands between, and not while surprised', async () => {
+    order(['orc', 20], ['thief', 15], ['ogre', 2]);
+    await start();
+    expect(await step('initiative.next')).toBe('1 thief');
+    expect(await step('initiative.next')).toBe('1 thief');
+    expect(await step('initiative.next')).toBe('1 ogre');
+
+    clearState(campaignId);
+    order(['thief', 18], ['orc', 12]);
+    gm.emit('initiative.start', { surprised: ['thief'] });
+    await until(() => getState(campaignId).active);
+    await sleep(200);
+    expect(await step('initiative.next')).toBe('1 orc');
+    expect(await step('initiative.next')).toBe('2 thief');
+  });
+});
+
+describe('fixed score', () => {
+  it('places a creature by 10 plus its modifier', async () => {
+    await variant('fixed');
+    order(['orc', null]);
+    await roll('orc');
+    expect(values().orc).toBe(11);
+  });
+});
+
+describe('side initiative', () => {
+  it('rolls once for a side, and again only when the DM rolls one that has its value', async () => {
+    await variant('side');
+    order(['thief', null], ['orc', null], ['ogre', null]);
+    await roll('orc');
+    const others = values().orc!;
+    expect(values()).toEqual({ thief: null, orc: others, ogre: others });
+    await roll('thief');
+    expect(values().thief).not.toBe(others);
+    expect(values().ogre).toBe(others);
+  });
+
+  it('a group roll gives each side one value', async () => {
+    await variant('side');
+    order(['thief', null], ['orc', null], ['ogre', null]);
+    expect(await ask('initiative.rollGroup', { tokenIds: ['thief', 'orc', 'ogre'], mapId })).toMatchObject({ ok: true });
+    await until(() => Object.values(values()).every((v) => v !== null));
+    expect(values().orc).toBe(values().ogre);
+    expect(values().thief).not.toBe(values().orc);
+  });
+});
+
+describe('speed factor', () => {
+  it('rolls anew for everyone as a round begins, and does not go back into the round before', async () => {
+    await variant('speedFactor');
+    order(['orc', 100], ['ogre', 99]);
+    await start();
+    expect(await step('initiative.next')).toBe('1 ogre');
+    await step('initiative.next');
+    expect(getState(campaignId).round).toBe(2);
+    expect(Math.max(...Object.values(values()) as number[])).toBeLessThanOrEqual(21);
+    expect(getState(campaignId).currentTokenId).toBe(getState(campaignId).combatants[0].tokenId);
+    expect(await ask('initiative.previous', { turnId: getState(campaignId).turnId })).toMatchObject({ ok: false });
+  });
+});

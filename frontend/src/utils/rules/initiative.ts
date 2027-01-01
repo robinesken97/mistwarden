@@ -30,11 +30,14 @@
  *                 There is NO initiative roll. See the note on HORROR_D100.
  */
 
-import { abilityModifier, abilityTermOf, breakdown, formAbility, sheetAbilityScore, sheetAsStored, conditionsOnRollsMode, exhaustionLevel, exhaustionRuleOf, formatModifier, rollModeFor, ruledTerms, type Breakdown, type BreakdownTerm } from './fifthEdition';
+import { abilityModifier, equipPlaces, abilityTermOf, breakdown, formAbility, sheetAbilityScore, sheetAsStored, conditionsOnRollsMode, exhaustionLevel, exhaustionRuleOf, formatModifier, rollModeFor, ruledTerms, type Breakdown, type BreakdownTerm } from './fifthEdition';
 import { fantasyD20PerceptionTotal, fantasyD20SkillTotal } from './fantasyD20';
 import { checkTerms, collectModifiers, sheetModifiers, sheetRollReasons, type SourcedModifier } from './effects/evaluate';
 import { normaliseGameSystem } from '../../legacy/gameSystemAliases';
-import { heavyLoad, tableRulesOf } from './tableRules';
+import { heavyLoad, tableRulesOf, type InitiativeVariant } from './tableRules';
+import { rowWeaponStats, srdWeaponByName } from './effects/attacks';
+import { combatStartPrompts } from './effects/turn';
+import { speciesSize } from './targetContext';
 
 // ---------------------------------------------------------------------------
 // Result type
@@ -95,6 +98,96 @@ function d20In(mode: 'advantage' | 'disadvantage' | 'normal', modifier: number, 
 
 /** A d20 roll with the given total modifier, two d20s keeping the higher with advantage. */
 const d20With = (modifier: number, advantage = false, terms?: BreakdownTerm[]): InitiativeResolution => d20In(advantage ? 'advantage' : 'normal', modifier, terms);
+
+/** A d20 mode and modifier as the variant takes them: rolled, or under fixed score 10 plus the modifier, 5 more or less for the mode. */
+function d20As(variant: InitiativeVariant, mode: 'advantage' | 'disadvantage' | 'normal', modifier: number, terms?: BreakdownTerm[]): InitiativeResolution {
+  if (variant === 'side') return { kind: 'roll', expression: '1d20', label: '1d20' };
+  if (variant !== 'fixed') return d20In(mode, modifier, terms);
+  const value = 10 + modifier + (mode === 'advantage' ? 5 : mode === 'disadvantage' ? -5 : 0);
+  return { kind: 'fixed', value, label: `Score ${value}` };
+}
+
+// ---------------------------------------------------------------------------
+// Speed factor
+// ---------------------------------------------------------------------------
+
+/** What a creature's size adds to its speed factor initiative. */
+const SIZE_SPEED: Readonly<Record<string, number>> = { tiny: 5, small: 2, medium: 0, large: -2, huge: -5, gargantuan: -8 };
+
+/**
+ * What size and a weapon add under speed factor: Tiny +5, Small +2, Large -2, Huge -5, Gargantuan -8; a heavy or two-handed
+ * weapon -2 each, a light or finesse one +2, a loading one -5. A spell's level is not counted: what is cast is not declared.
+ */
+export function speedFactorTerms(size: string | null | undefined, properties: readonly string[] = []): BreakdownTerm[] {
+  const has = (p: string) => properties.some((x) => x.toLowerCase() === p);
+  const terms: Array<[string, number]> = [
+    ['Size', SIZE_SPEED[size?.trim().toLowerCase() ?? ''] ?? 0],
+    ['Heavy weapon', has('heavy') ? -2 : 0],
+    ['Light or finesse weapon', has('light') || has('finesse') ? 2 : 0],
+    ['Two-handed weapon', has('two-handed') ? -2 : 0],
+    ['Loading weapon', has('loading') ? -5 : 0],
+  ];
+  return terms.filter(([, amount]) => amount !== 0).map(([label, amount]) => ({ label, amount }));
+}
+
+/** The properties of the weapon in a sheet's main hand; none for an empty hand or a form. */
+function heldProperties(data: unknown): readonly string[] {
+  const d = rec(data);
+  if (typeof rec(rec(d?.hp)?.form)?.current === 'number') return [];
+  const inventory = Array.isArray(d?.inventory) ? d.inventory : [];
+  const main = equipPlaces(inventory).main;
+  const row = main === null ? null : rec(inventory[main]);
+  return (row && (rowWeaponStats(row) ?? srdWeaponByName(String(row.name ?? '')))?.properties) || [];
+}
+
+/** The size word that starts a stat block's type line ("Large dragon"). */
+const statBlockSize = (block: Record<string, unknown> | null): string | null => (typeof block?.creatureType === 'string' ? block.creatureType.trim().split(/\s+/)[0] : null);
+
+// ---------------------------------------------------------------------------
+// Side initiative
+// ---------------------------------------------------------------------------
+
+/** Which of the two sides a combatant rolls with: the players' characters and their friends, or everyone else. */
+export const initiativeSide = (combatant: { type?: string | null; disposition?: string | null }): 'party' | 'others' =>
+  (combatant.type === 'player' || combatant.disposition === 'friendly' ? 'party' : 'others');
+
+// ---------------------------------------------------------------------------
+// A second turn in the first round
+// ---------------------------------------------------------------------------
+
+/** Thief's Reflexes (SRD 5.1, Rogue, Thief): two turns in the first round of a fight, the second at initiative minus 10. */
+export const hasSecondTurn = (data: unknown): boolean => combatStartPrompts(data).some((p) => p.name === "Thief's Reflexes");
+
+/** An entry of the order as the second turn reads it. `first`: the initiative of the first turn; `now`: it stands at the second one. */
+export interface SecondTurnEntry {
+  tokenId: string;
+  initiative: number | null;
+  secondTurn?: { first: number; now?: true };
+}
+
+/** The order with this combatant moved on to its second turn: at initiative minus 10, after whoever has that much or more. Changes the entry. */
+export function toSecondTurn<T extends SecondTurnEntry>(order: readonly T[], tokenId: string): T[] {
+  const entry = order.find((c) => c.tokenId === tokenId);
+  if (!entry?.secondTurn || entry.secondTurn.now) return [...order];
+  entry.secondTurn.now = true;
+  entry.initiative = entry.secondTurn.first - 10;
+  const rest = order.filter((c) => c !== entry);
+  const at = rest.findIndex((c) => c.initiative === null || c.initiative < entry.initiative!);
+  rest.splice(at < 0 ? rest.length : at, 0, entry);
+  return rest;
+}
+
+/** The order with this combatant back at its first turn. Changes the entry. */
+export function toFirstTurn<T extends SecondTurnEntry>(order: readonly T[], tokenId: string): T[] {
+  const entry = order.find((c) => c.tokenId === tokenId);
+  if (!entry?.secondTurn?.now) return [...order];
+  delete entry.secondTurn.now;
+  entry.initiative = entry.secondTurn.first;
+  const rest = order.filter((c) => c !== entry);
+  const at = rest.findIndex((c) => c.initiative === null || c.initiative <= entry.secondTurn!.first);
+  rest.splice(at < 0 ? rest.length : at, 0, entry);
+  return rest;
+}
 
 // ---------------------------------------------------------------------------
 // 5E
@@ -343,9 +436,12 @@ export function resolveCharacterInitiative(
       // In a form the gear is out, and a form that takes the mind leaves no feature either (collectModifiers `mind`).
       const form = rec(rec(d?.hp)?.form);
       const mods = collectModifiers({ sheet, mind: typeof form?.current !== 'number' ? undefined : form.mind === 'form' ? 'form' : 'own' });
-      const worked = fifthEditionInitiativeBreakdown(sheet, mods);
+      const variant = tableRulesOf(table?.rules).initiativeVariant;
+      const plain = fifthEditionInitiativeBreakdown(sheet, mods);
+      const speed = variant === 'speedFactor' ? speedFactorTerms(speciesSize(d?.race), heldProperties(sheet)) : [];
+      const worked = { total: speed.reduce((sum, t) => sum + t.amount, plain.total), terms: [...plain.terms, ...speed] };
       if (!table || conditionsOnRollsMode(table.automation) !== 'auto') {
-        return d20With(worked.total, fifthEditionInitiativeAdvantage(sheet) === 'advantage', worked.terms);
+        return d20As(variant, fifthEditionInitiativeAdvantage(sheet) === 'advantage' ? 'advantage' : 'normal', worked.total, worked.terms);
       }
       const ruled = rollModeFor({
         kind: 'check',
@@ -358,7 +454,7 @@ export function resolveCharacterInitiative(
         chosenMode: d?.initiativeAdvantage === true ? 'advantage' : undefined,
         extra: sheetRollReasons(sheet, INITIATIVE_ROLL, mods),
       });
-      return d20In(ruled.mode, worked.total + ruled.modifier, [...worked.terms, ...ruledTerms(ruled)]);
+      return d20As(variant, ruled.mode, worked.total + ruled.modifier, [...worked.terms, ...ruledTerms(ruled)]);
     }
 
     case 'FANTASY_D20':
@@ -409,16 +505,19 @@ export function resolveStatBlockInitiative(
   }
   const abilities = rec(block?.abilities);
   if (!abilities || typeof abilities.dex !== 'number') return null;
-  const modifier = abilityModifier(abilities.dex);
-  const terms = [abilityTermOf('dexterity', modifier)];
-  if (!table || conditionsOnRollsMode(table.automation) !== 'auto') return d20With(modifier, false, terms);
+  const variant = tableRulesOf(table?.rules).initiativeVariant;
+  const speed = variant === 'speedFactor' ? speedFactorTerms(statBlockSize(block)) : [];
+  const dex = abilityModifier(abilities.dex);
+  const modifier = speed.reduce((sum, t) => sum + t.amount, dex);
+  const terms = [abilityTermOf('dexterity', dex), ...speed];
+  if (!table || conditionsOnRollsMode(table.automation) !== 'auto') return d20As(variant, 'normal', modifier, terms);
   const ruled = rollModeFor({
     kind: 'check',
     ability: 'dexterity',
     conditions: [...(table.tokenConditions ?? [])],
     exhaustionRule: exhaustionRuleOf(table.rules),
   });
-  return d20In(ruled.mode, modifier + ruled.modifier, [...terms, ...ruledTerms(ruled)]);
+  return d20As(variant, ruled.mode, modifier + ruled.modifier, [...terms, ...ruledTerms(ruled)]);
 }
 
 /** A token as a group's roll reads it: its character, its library creature, and what it rolls. */

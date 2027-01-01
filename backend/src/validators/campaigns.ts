@@ -13,7 +13,7 @@ import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { EditionSchema } from './librarySources';
 import { OPTIONAL_RULES, type OptionalRule } from '../utils/rules/optionalRules';
 import { EQUIP_RULE_DEFAULTS } from '../utils/rules/equipCosts';
-import { AREA_HITS, ENCUMBRANCES, LINE_HITS, LEVEL_UP_HPS, LONG_REST_HEALINGS, MATERIAL_COMPONENTS, REST_VARIANTS, TABLE_RULE_DEFAULTS } from '../utils/rules/tableRules';
+import { AREA_HITS, ENCUMBRANCES, LINE_HITS, LEVEL_UP_HPS, LONG_REST_HEALINGS, MATERIAL_COMPONENTS, INITIATIVE_VARIANTS, REST_VARIANTS, TABLE_RULE_DEFAULTS } from '../utils/rules/tableRules';
 
 /**
  * The rule parameters of a campaign's ruleset (Campaign.rules). A parameter
@@ -39,6 +39,7 @@ export const RulesSchema = z.object({
   equipCostWorn: equipCost('equipCostWorn').optional(),
   freeWeaponChanges: z.union([z.literal(0), z.literal(1), z.literal(2)], { error: 'freeWeaponChanges must be 0, 1 or 2' }).optional(),
   armorInCombat: z.boolean({ error: 'armorInCombat must be true or false' }).optional(),
+  initiativeVariant: z.enum(INITIATIVE_VARIANTS, { error: 'initiativeVariant must be standard, fixed, side or speedFactor' }).optional(),
   restVariant: z.enum(REST_VARIANTS, { error: 'restVariant must be normal, gritty or epic' }).optional(),
   // `none` is accepted as the earlier name of `slow`.
   longRestHealing: z.enum([...LONG_REST_HEALINGS, 'none'], { error: 'longRestHealing must be full or slow' }).optional(),
