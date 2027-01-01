@@ -7,7 +7,7 @@ through the `pg` driver (`src/config/prismaClient.ts`).
 
 ## Models
 
-The schema is in [`schema.prisma`](./schema.prisma) — 53 models grouped by domain:
+The schema is in [`schema.prisma`](./schema.prisma) — 54 models grouped by domain:
 
 **User & auth**
 - `User` — accounts with optional MFA, which an administrator must turn on within 7 days
@@ -39,6 +39,7 @@ The schema is in [`schema.prisma`](./schema.prisma) — 53 models grouped by dom
 - `ClassTemplate`, `SubclassTemplate` — the class library (Mistwarden), scoped as `SpellTemplate` is: the SRD 5.1 classes an administrator imports (`source` `srd`, one SRD subclass each), the server's own and a campaign's own. `progression` holds the numbers and feature names (`validators/classes.ts`), `description` and `featureTexts` the texts, which an imported row (`custom:<tag>`) shows only to the GM and an administrator unless the campaign lets players read imported texts. A subclass names its class by `className`
 - `SpeciesTemplate`, `BackgroundTemplate`, `FeatTemplate` — the character options for the builder (Mistwarden), scoped and split as `ClassTemplate`: `data` the numbers and names (`validators/characterOptions.ts`), `description` and `featureTexts` the texts; a species' subspecies sit in its `data`
 - `LibrarySource`, `CampaignSource` — the library's sources (Mistwarden): one per imported book and the SRD (`tag`, the rows' `source`), with its `edition` (`2014` or `2024`), an optional title and when it was imported; a campaign's choice for a source where it differs from the default, which is its edition's sources (`services/librarySources.ts`)
+- `ShownVersion` — the book an administrator picked for a name that several books print differently (Mistwarden): `key` is kind, class, name and edition, `source` the book's tag, or `players` where the players choose; no row shows the fullest book (`services/librarySources.ts`)
 - `ItemTemplate` — the Item Library: the server's items (`campaignId` null; imported from Markdown as `custom:<tag>`, or an administrator's `custom`) and a campaign's own. `kind` is what it is made as, `rarity` set makes it magic (`varies` for several); `costCp` is copper. A campaign row with `baseItemId` overrides that instance row in its campaign (set null when the base is deleted, one per base and campaign); a `hidden` campaign row is shown to players only once a character of theirs links to it (`services/itemLinks.ts`). No unique index on the name, for the reason given for spells: the import finds an item by tag and name under a lock
 - `FeatureMapping` — what a library feature or item does on this instance (Mistwarden): book data in the SRD table's shape (`utils/rules/effects/srdFeatures.ts`), keyed by `kind`, `owner` and `name` (lower case, `*` for any owner) rather than by a template row, so it outlasts a book's delete-by-tag, its re-import and an SRD re-seed. Read before the SRD table by a character's feature re-sync (`services/featureMappings.ts`), written by an administrator
 - `EncounterTable` — the numbers an encounter is rated by (Mistwarden), stored by an administrator (`validators/encounter.ts`). One row or none: the app ships no table, and a check on `id` keeps it to one

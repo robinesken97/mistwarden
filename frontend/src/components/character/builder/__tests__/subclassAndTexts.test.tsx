@@ -3,9 +3,11 @@
  * The builder's class step and the level-up's features step list the subclass's features, and a library's Markdown is
  * shown as formatted text. Every name beyond the SRD's is invented.
  */
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { chooseOption, optionLabels } from '@/test/select';
 import { emptyBuilderState, previewBuild } from '@/utils/characterBuilder';
 import { levelUp, subclassFeaturesGained } from '@/utils/levelUp';
 import { classPickerIds } from '@/utils/spells';
@@ -41,6 +43,36 @@ describe("the builder's class step", () => {
     show();
     expect(screen.getByText('Disciple of Life')).toBeInTheDocument();
     expect(screen.queryByText('Channel Divinity: Preserve Life')).toBeNull();
+  });
+
+  it('tells two editions of a subclass apart, which both stand in the list without a campaign', () => {
+    const late = { ...LIFE, id: 'l24', source: 'custom:late', edition: '2024' };
+    const set = vi.fn();
+    const cls = { name: 'Cleric', id: 'c', level: 1, hitDie: 8, subclass: 'Life Domain', subclassSource: 'custom:late' };
+    render(<ClassStep state={{ ...emptyBuilderState(), cls }} set={set} classes={[CLERIC]} subclasses={[LIFE, late] as never} detail={DETAIL} />);
+    const select = screen.getByLabelText('Subclass');
+    expect(select).toHaveValue('l24');
+    expect(optionLabels(select)).toEqual(['Choose later', 'Life Domain (SRD 5.1)', 'Life Domain (LATE)']);
+    chooseOption(select, 'l');
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ cls: expect.objectContaining({ subclass: 'Life Domain', subclassSource: 'srd' }) }));
+  });
+
+  it("holds the version of a subclass the player chose, and lists that book's features", () => {
+    const other = { ...LIFE, id: 'l-other', source: 'custom:other', progression: { features: [{ level: 1, name: 'Lantern Oath' }] }, description: null, featureTexts: {} };
+    const shown = { ...LIFE, playersChoose: true, versions: [{ ...other, playersChoose: true }] };
+    const detail = { ...DETAIL, subclasses: [{ ...DETAIL.subclasses[0], versions: [other] }] } as unknown as ClassDetail;
+    function Step() {
+      const [state, setState] = useState({ ...emptyBuilderState(), cls: { name: 'Cleric', id: 'c', level: 1, hitDie: 8, subclass: 'Life Domain' } });
+      return <ClassStep state={state} set={(patch) => setState((s) => ({ ...s, ...patch }) as typeof s)} classes={[CLERIC]} subclasses={[shown] as never} detail={detail} />;
+    }
+    render(<Step />);
+    expect(screen.getByText('Disciple of Life')).toBeInTheDocument();
+    chooseOption(screen.getByLabelText('Version'), 'l-other');
+    expect(screen.getByLabelText('Version')).toHaveValue('l-other');
+    expect(screen.getByLabelText('Subclass')).toHaveValue('l');
+    expect(screen.getByText('Lantern Oath')).toBeInTheDocument();
+    expect(screen.queryByText('Disciple of Life')).toBeNull();
+    expect(screen.getByText('Source:').parentElement).toHaveTextContent('Source: SRD 5.1, OTHER');
   });
 
   it("shows the class's description formatted, its table too", () => {

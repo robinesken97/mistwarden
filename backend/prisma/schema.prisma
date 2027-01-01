@@ -1702,6 +1702,16 @@ model LibrarySource {
   campaignOverrides CampaignSource[]
 }
 
+/// Mistwarden, 2027-01-01: the book an administrator shows for a name several
+/// books tell differently (services/librarySources.ts setShownVersion), or
+/// "players" where they choose; no row means the fullest. No relation to the source: the choice outlives
+/// the book's deletion and holds again once it is imported anew.
+model ShownVersion {
+  /// kind|class|name|edition (utils/onePerName.ts shownKey)
+  key    String @id
+  source String
+}
+
 /// A campaign's choice for one source where it differs from the default
 /// (services/librarySources.ts sourceAllowed); no row means the default.
 model CampaignSource {
