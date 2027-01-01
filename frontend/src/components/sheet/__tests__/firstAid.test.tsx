@@ -15,7 +15,7 @@ vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ s
 vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => ({ viewedMap: { id: 'm' } }) }));
 
 const showToast = vi.fn();
-vi.mock('@/contexts/ToastContext', () => ({ useOptionalToast: () => showToast }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 
 const token = (id: string, characterId: string, more: object = {}) => ({ id, name: id, characterId, layer: 'token', position: { x: 0, y: 0 }, conditions: [], ...more }) as unknown as Token;
 const roll = { rollCheck: vi.fn() };

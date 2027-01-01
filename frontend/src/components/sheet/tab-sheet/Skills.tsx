@@ -13,7 +13,7 @@ import { classPicture } from '@/utils/libraryRowContent';
 import { formatModifier } from '@/utils/rules/fifthEdition';
 import { isTokenDowned } from '@/components/campaign/map/tokenHitTest';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
-import { useOptionalToast } from '@/contexts/ToastContext';
+import { useOptionalToast } from '@/components/character/useSheetActions';
 import { useCharacterHp, useGameStore } from '@/stores/gameStore';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import type { RollMode } from '@/utils/rollModes';
