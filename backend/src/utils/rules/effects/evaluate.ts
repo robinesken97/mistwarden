@@ -783,6 +783,12 @@ export function situationOffers(data: unknown, sel: RollSelector, mods: readonly
   return [...out.values()];
 }
 
+/** The roll with what the switches that are on add to its bonus; of two that double the proficiency bonus one counts. Their names go into its purpose. */
+export function withTold(expression: string, purpose: string, told: readonly SituationOffer[]): { expression: string; purpose: string; plus: number } {
+  const best = told.reduce<SituationOffer | null>((top, o) => (o.plus > (top?.plus ?? 0) ? o : top), null);
+  return best ? { expression: `${expression}+${best.plus}`, purpose: `${purpose} (${best.name}: double proficiency)`, plus: best.plus } : { expression, purpose, plus: 0 };
+}
+
 /**
  * What effects add to a plain ability check, or to initiative with Dexterity
  * (`also: ['initiative']`): bonuses to this ability's checks and to all, and

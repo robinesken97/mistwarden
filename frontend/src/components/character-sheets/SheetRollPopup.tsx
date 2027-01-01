@@ -37,7 +37,7 @@ import { nameSymbol } from '@/components/ui/nameSymbol';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { SAVE_ICON } from './fifth-edition/components/skillIcons';
 import { attackSymbol } from './fifth-edition/components/AttacksList';
-import { applyRollMode, getModeLabels, systemSupportsAdvantage, withTold, type RolledInMode, type RollMode } from '@/utils/rollModes';
+import { applyRollMode, getModeLabels, systemSupportsAdvantage, type RolledInMode, type RollMode } from '@/utils/rollModes';
 import { DieIcon } from '@/components/ui/DieButton';
 import RollEntry from '@/components/ui/RollEntry';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
@@ -57,7 +57,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { CampaignRole } from '@/types';
 import { OPTIONAL_RULE_DEFAULTS, type CoverLevel } from '@/utils/rules/optionalRules';
 import type { AttackReach } from '@/utils/rules/effects/attacks';
-import type { SituationOffer } from '@/utils/rules/effects/evaluate';
+import { withTold, type SituationOffer } from '@/utils/rules/effects/evaluate';
 import RollSituationRows, { SituationRow } from './RollSituationRows';
 import { RollAppliesBlock, RollTargetBlock, targetOptions, useHeldTarget, useRollTable, type RollTable } from './RollTarget';
 import { RollWorkingsView, type RollWorkings } from './RollWorkings';
@@ -306,7 +306,7 @@ export function RollPanel({ expression, purpose, breakdown, workings, mode: base
       ...(placed?.reasons.length && { situation: placed.reasons }),
     }
     : undefined;
-  // The roll with what the switches of its features add (rollModes.ts withTold), whatever mode it is made in.
+  // The roll with what the switches of its features add (rules/effects/evaluate.ts withTold), whatever mode it is made in.
   const on = counting ? (rules.offers ?? []).filter((o) => told.told?.includes(o.key)) : [];
   const own = withTold(expression, purpose, on);
   const ruled = rules ? rules.roll(base, situation, attackTarget) : null;

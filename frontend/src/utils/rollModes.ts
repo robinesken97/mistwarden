@@ -11,7 +11,7 @@
 import { withAdvantage, withDisadvantage } from './characterRolls';
 import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, type AbilityKey } from './rules/fifthEdition';
 import { HEAVY_FOR_SMALL, heavyReason } from './rules/attackAutomation';
-import { sheetRollReasons, situationOffers, type SituationOffer, type SourcedModifier } from './rules/effects/evaluate';
+import { sheetRollReasons, situationOffers, withTold, type SourcedModifier } from './rules/effects/evaluate';
 import { againstFoe } from './rules/effects/states';
 import type { RollSelector } from './rules/effects/model';
 import { targetReasons, type AttackTarget, type TargetContext } from './rules/targetContext';
@@ -98,12 +98,6 @@ export interface RolledInMode {
 export function selectorOf({ kind, ability, skill }: Pick<RollConditions, 'kind' | 'ability' | 'skill'>): RollSelector {
   const key = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.findIndex((name) => name === ability)] as AbilityKey | undefined;
   return { kind, ...(key && { ability: key }), ...(skill && { skill }) };
-}
-
-/** The roll with what the switches that are on add to its bonus; of two that double the proficiency bonus one counts. Their names go into its purpose. */
-export function withTold(expression: string, purpose: string, told: readonly SituationOffer[]): { expression: string; purpose: string } {
-  const best = told.reduce<SituationOffer | null>((top, o) => (o.plus > (top?.plus ?? 0) ? o : top), null);
-  return best ? { expression: `${expression}+${best.plus}`, purpose: `${purpose} (${best.name}: double proficiency)` } : { expression, purpose };
 }
 
 /**

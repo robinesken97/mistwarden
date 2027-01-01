@@ -7,6 +7,7 @@
 
 import type { TypedRoll } from '.';
 import type { AbilityKey } from '@/utils/rules/effects/model';
+import type { SituationOffer } from '@/utils/rules/effects/evaluate';
 import type { CreatureRef } from './effects';
 
 /** What a request asks: `skill` with a skill check. */
@@ -28,6 +29,10 @@ export interface CheckPrompt {
   label: string;
   dc?: number;
   d20?: D20Ruling;
+  /** What the creature's features do in a situation the app cannot know: a switch each. */
+  offers?: SituationOffer[];
+  /** `d20` with one that gives advantage switched on; absent for a plain d20. */
+  d20Told?: D20Ruling;
 }
 
 /** `total` null: a condition decided a save without a roll (`automatic`). `success` null: no DC. */
@@ -50,7 +55,7 @@ export interface CheckState {
 }
 
 /** `check.answer`. `bonus` is the DM's alone, for a creature whose bonus the server cannot read. */
-export interface CheckAnswer { requestId: string; creatureId: string; face?: number; /** Rolled with real dice (the sheet's switch). */ typed?: TypedRoll; bonus?: number }
+export interface CheckAnswer { requestId: string; creatureId: string; face?: number; /** Rolled with real dice (the sheet's switch). */ typed?: TypedRoll; bonus?: number; /** The keys of the `offers` switched on. */ told?: string[] }
 /** A player is told `success` only with the DC shown, or where a condition decided the save. */
 export type CheckAnswerAck = { ok: true; creatureId: string; total: number | null; success?: boolean | null; automatic?: true; rollId?: string } | { ok: false; error: string };
 /** `check.request`: the DM asks up to 20 creatures for one roll each. */

@@ -8357,6 +8357,36 @@ describe('the Stealth of a hidden creature near the players', () => {
   });
 });
 
+/** The switches a prompt offers (model.ts `situation`) are the asked player's own, and one of an effect the DM hid is in nobody's. */
+describe('a check the DM asks for, with a switch of a feature and one of a hidden effect', () => {
+  const offered: Record<Who, string> = {} as Record<Who, string>;
+  const gives = (name: string) => ({ name, source: { kind: 'feature' as const, name }, modifiers: [{ kind: 'situation' as const, on: { kind: 'check' as const, ability: 'int' as const, skill: 'history' }, does: 'adv' as const, text: 'about old stonework' }] });
+
+  beforeAll(async () => {
+    const put = (name: string, hidden: boolean) => prisma.activeEffect.create({ data: { campaignId, targetCharacterId: wizardId, effect: toJson(gives(name)), hidden } });
+    const rows = [await put('Open Lore', false), await put('Kept Lore', true)];
+    try {
+      await barrier();
+      for (const who of WHO) heard[who] = [];
+      const reply = await ask('gm', 'check.request', { targets: [{ characterId: wizardId }, { characterId: bobPcId }], check: { kind: 'skill', skill: 'history' } }) as Reply & { request: { requestId: string } };
+      expect(reply).toMatchObject({ ok: true });
+      await barrier();
+      for (const who of WHO) offered[who] = JSON.stringify(heard[who].filter(([e]) => e === 'check.prompt'));
+      await ask('gm', 'check.close', { requestId: reply.request.requestId, withdraw: true });
+      await barrier();
+    } finally {
+      await prisma.activeEffect.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
+    }
+  });
+
+  it('offers her player the open one alone', () => {
+    expect(offered.alice).toContain('Open Lore');
+    expect(offered.alice).not.toContain('Kept Lore');
+  });
+
+  it.each(MEMBERS.filter((who) => who !== 'alice'))('%s is offered neither', (who) => { expect(offered[who]).not.toMatch(/Lore|offers|d20Told/); });
+});
+
 /**
  * The DM asks for a check (services/rollRequests.ts): the same requests of Aldra and Brannoc three times, the
  * hidden creature and the orc among those asked the second time, missing the DC, and the third, reaching it; Aldra always
