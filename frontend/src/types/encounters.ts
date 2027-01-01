@@ -28,7 +28,7 @@ export interface EncounterSpottedEvent {
 }
 
 /** `encounter.closed`. */
-export interface EncounterClosedEvent { encounterId: string; reason: 'dismissed' | 'reset' | 'started' | 'ended' | 'map' | 'off' }
+export interface EncounterClosedEvent { encounterId: string; reason: 'dismissed' | 'reset' | 'started' | 'ended' | 'map' | 'session' | 'off' }
 
 /** `encounter.dismiss`; `dismissed` false: it was not open any more. */
 export interface EncounterDismissEvent { encounterId: string }

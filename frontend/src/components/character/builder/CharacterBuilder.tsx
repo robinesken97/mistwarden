@@ -180,7 +180,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
     ...chosenImprovements(state, prog).map(({ level, asi, feat }) => ({ key: `asi${level}`, lead: classRing(), title: `Level ${level}`, text: feat ? featText(feat) : scores(asi).join(', ') })),
     ...chosenSpeciesFeats(state, numbers).map((f, i) => ({ key: `sf${i}`, lead: speciesRing(), title: 'Species feat', text: featText(f) })),
     ...chosenExtraFeats(state).map((f, i) => ({ key: `f${i}`, lead: disc(Sparkles), title: 'Feat', text: featText(f) })),
-    ...(state.background ? [{ key: 'b', lead: backgroundDisc(), title: state.background.name, text: backgroundRow?.data.feature || undefined }] : []),
+    ...(state.background ? [{ key: 'b', lead: backgroundDisc(), title: state.background.name, text: [backgroundRow?.data.feature, backgroundRow?.data.feat].filter(Boolean).join(', ') || undefined }] : []),
     ...(items ? [{ key: 'i', lead: disc(Backpack), title: 'Equipment', text: items === 1 ? '1 item' : `${items} items` }] : []),
     ...(state.spells.length ? [{ key: 'sp', lead: disc(Sparkles), title: 'Spells', text: state.spells.length === 1 ? '1 spell' : `${state.spells.length} spells` }] : []),
   ];

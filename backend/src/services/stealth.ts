@@ -35,7 +35,10 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { filterTokensByRole, getSpiritVisibility, playerSightOnLitMap, TIME_OF_DAY_SELECT, tokenSightOnLitMap, type PlaceSeen } from '../utils/spirit-layer';
 import { shortOf } from '../utils/raycasting';
-import { cellAt, cellCentre, tokenCentre } from '../utils/tokenCentre';
+import { cellAt, cellCentre, tokenCentre, type GridType } from '../utils/tokenCentre';
+import { tokenDistanceFt } from '../utils/rules/targetContext';
+import { GRID_FRAME_SELECT } from '../validators/maps';
+import { firstAid, type FirstAid } from './unconsciousStates';
 import { sceneWith } from '../utils/sceneConditions';
 import { formSensed, perceivesInvisible, sensesOf, sightSquares, type Viewer } from '../utils/visibilityRule';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
@@ -64,7 +67,7 @@ import { inForce, mayName, termsReadBy } from './effects';
 import { canControlToken } from './permissions';
 import { typedExpression, typedWords, type Asked } from './typedRolls';
 import { formCreatureOf, formOf, formViewOf } from './transform';
-import { campaignSettings, modeOf, surpriseSkipsTurn, type CampaignSettings, type EconomyActor, type Outcome } from './turnEconomy';
+import { campaignSettings, incapacitatedRefusal, modeOf, surpriseSkipsTurn, type CampaignSettings, type EconomyActor, type Outcome } from './turnEconomy';
 import { playsToken } from '../utils/standIns';
 
 const refuse = (error: string) => ({ ok: false as const, error });
@@ -647,13 +650,23 @@ async function rollSkill(
 
 const skillOf = (key: string): SkillDefinition => FIFTH_EDITION_SKILLS.find((s) => s.key === key)!;
 
+/** A Medicine check on another character's token (unconsciousStates.ts firstAid): within 5 feet, by a creature that can act. */
+async function aidOf(io: Server, actor: EconomyActor, { token, mapId }: { token: Token; mapId: string }, targetId: string, total: number): Promise<FirstAid | null> {
+  const map = await prisma.map.findFirst({ where: { id: mapId, campaignId: actor.campaignId }, select: { ...GRID_FRAME_SELECT, tokens: true, feetPerSquare: true, diagonalRule: true } });
+  const target = map && readTokens(map.tokens).find((t) => t.id === targetId);
+  if (!map || !target?.characterId || target.id === token.id || target.characterId === token.characterId) return null;
+  if ((await incapacitatedRefusal(actor.campaignId, actor.role, token)).refusal) return null;
+  const frame = { ...map, feetPerSquare: map.feetPerSquare ?? 5, diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' as const : 'flat' as const, gridType: map.gridType as GridType, tokens: [] };
+  return firstAid(io, actor.campaignId, actor.userId, target.characterId, total, tokenDistanceFt(token, target, frame) <= 5);
+}
+
 /**
  * Roll a token's check with any skill. A `targetTokenId` is what a Perception check looks at: the light on its square, as this token
  * sees it, and the scene's conditions count (the head of this file); a social check names the advantage of a charmer on the creature it charmed (bindingSources.ts). A target a player is not sent is no target, with the same answer. The roll goes to the
  * table as any other and names neither target nor reason; a player is told only what the light and the shown conditions give, for an effect's name may be
  * one they are not told (services/effects.ts projectEffects).
  */
-export async function rollCheck(io: Server, actor: EconomyActor, data: CheckRoll): Promise<Outcome<{ tokenId: string; skill: string; total: number; rollId: string; mode: PerceptionMode; reasons: RollModeReason[] }>> {
+export async function rollCheck(io: Server, actor: EconomyActor, data: CheckRoll): Promise<Outcome<{ tokenId: string; skill: string; total: number; rollId: string; mode: PerceptionMode; reasons: RollModeReason[]; firstAid?: FirstAid }>> {
   const gm = actor.role === 'GM';
   if (data.bonus !== undefined && !gm) return refuse('Only the DM can give the bonus');
   if (data.secret !== undefined && !gm) return refuse('Only the DM can roll a check in secret');
@@ -669,7 +682,8 @@ export async function rollCheck(io: Server, actor: EconomyActor, data: CheckRoll
     : target !== undefined ? await charmReason(actor, found.mapId, found.token, target, data.skill) : [];
   const rolled = await rollSkill(io, actor, found, skillOf(data.skill), data, { secret, hiddenToo: gm && secret === true, more });
   if (!rolled.ok) return rolled;
-  return { ok: true, tokenId: data.tokenId, skill: data.skill, total: rolled.total, rollId: rolled.rollId, mode: rolled.mode, reasons: gm ? rolled.reasons : more };
+  const aid = data.skill === 'medicine' && target ? await aidOf(io, actor, found, target, rolled.total) : null;
+  return { ok: true, tokenId: data.tokenId, skill: data.skill, total: rolled.total, rollId: rolled.rollId, mode: rolled.mode, reasons: gm ? rolled.reasons : more, ...(aid && { firstAid: aid }) };
 }
 
 /** Roll a token's Stealth and keep the total; answered with the total and the roll's id. */

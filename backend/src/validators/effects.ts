@@ -619,8 +619,8 @@ export function asOneValue<T>(schema: z.ZodType<T>) {
 
 const spellName = z.string().trim().min(1).max(100);
 /** Spells a feature adds to a class's spell list, by name, or in groups that join from a class level on (utils/featureEntries.ts ListSpell). */
-export const listSpellsSchema = z.array(z.union([spellName, z.object({ level: whole(1, 20), spells: z.array(spellName).min(1).max(LIST_SPELLS_MAX) }).strict()])).min(1).max(LIST_SPELLS_MAX)
-  .refine((all) => all.reduce((n, s) => n + (typeof s === 'string' ? 1 : s.spells.length), 0) <= LIST_SPELLS_MAX, { message: `At most ${LIST_SPELLS_MAX} spells` });
+export const listSpellsSchema = z.array(z.union([spellName, z.object({ level: whole(1, 20), spells: z.array(spellName).min(1).max(LIST_SPELLS_MAX) }).strict(), z.object({ list: spellName, level: whole(1, 20).optional() }).strict()])).min(1).max(LIST_SPELLS_MAX)
+  .refine((all) => all.reduce((n, s) => n + (typeof s === 'string' ? 1 : 'spells' in s ? s.spells.length : 0), 0) <= LIST_SPELLS_MAX, { message: `At most ${LIST_SPELLS_MAX} spells` });
 
 /** A line for the sheet with its number worked out, `{n}` in its place. */
 export const featureNoteSchema = z.object({ text: z.string().trim().min(1).max(300), amount: formulaSchema.optional() }).strict();

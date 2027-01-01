@@ -33,6 +33,7 @@ import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { namedLeft } from '../utils/rules/effects/dice';
 import { sheetStates, switchableStates } from '../utils/rules/effects/evaluate';
 import { RAGE_STATE } from '../utils/rules/effects/states';
+import { noteSpent } from './turnEvents';
 import { costPayerNames, type FeatureCost } from '../utils/rules/fifthEdition';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import type { EffectApply } from '../validators/effects';
@@ -185,6 +186,8 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
     if (changed.sheet) await emitCharacterUpdated(campaignId, changed.sheet, { characterId: holder.id, userId: member.userId, tokensChanged: false });
     if (changed.tempHp) await emitHitPoints(io, campaignId, holder.id);
     if ((turn as { undo: (() => boolean) | null } | null)?.undo) await resendInitiativeState(io, campaignId);
+    // Points spent as part of the action may open a bonus attack (services/turnEvents.ts).
+    if (changed.sheet && state.cost && state.action === 'action' && user?.ok && user.own) await noteSpent(io, campaignId, user.own.token, costPayerNames(state.cost));
     return { ...done, ...(warnings.length > 0 && { warning: warnings.map((w) => w.replace(/\.$/, '')).join('. ') }) };
   } catch (error) {
     // Counted before the write failed.

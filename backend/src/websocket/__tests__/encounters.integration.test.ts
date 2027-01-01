@@ -9,21 +9,26 @@
 
 import { randomUUID } from 'crypto';
 import type { Prisma } from '@prisma/client';
+import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
+import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { backgroundWork } from '../../utils/backgroundWork';
+import { withMapsLocked, writersWaitingFor } from '../../utils/mapTokens';
 import { readTokens, toJson } from '../../utils/prisma-json';
-import { clearEncounters, lookForEncounters, resetEncounters, type EncounterClosed, type EncounterSpotted, type EncounterStarted, type SpottedPair } from '../../services/encounters';
+import { clearEncounters, closeStaleEncounter, lookForEncounters, resetEncounters, type EncounterClosed, type EncounterSpotted, type EncounterStarted, type SpottedPair } from '../../services/encounters';
 import { addCombatants, endCombat, forgetSentOrders, startCombat } from '../../services/initiative';
 import type { InitiativeAsk, InitiativeMissing } from '../../services/initiativeAsks';
 import * as rolls from '../../services/initiative';
 import { clearStealth, rollStealth } from '../../services/stealth';
-import { clearState, getState, loadCombatStates } from '../initiativeState';
+import { clearState, getState, loadCombatStates, setState } from '../initiativeState';
 
 jest.setTimeout(20000);
 
 const runId = randomUUID().slice(0, 8);
+const email = (name: string) => `encounters-${name}-${runId}@test.mistwarden.local`;
 let server: WsTestServer;
 let gmId: string, playerId: string, otherId: string, specId: string, campaignId: string, mapId: string, otherMapId: string, charId: string, otherCharId: string;
 let gm: ClientSocket, player: ClientSocket, other: ClientSocket, spec: ClientSocket;
@@ -78,6 +83,16 @@ async function look(): Promise<string[]> {
   const arrow = (p: SpottedPair) => `${p.characterSees ? '<' : ''}${p.creatureSees ? '>' : ''}`;
   return sent.flatMap((e) => e.pairs.filter((p) => p.isNew).map((p) => `${p.creature.tokenId}${arrow(p)}${p.character.tokenId}`));
 }
+/** Keep every write to the map waiting, until the function returned is called, or the test is over. */
+let letGo = () => {};
+afterEach(() => letGo());
+async function holdMap(): Promise<() => void> {
+  let release = () => {};
+  const until = new Promise<void>((resolve) => { letGo = release = resolve; });
+  await new Promise<void>((taken) => { void withMapsLocked([mapId], async () => { taken(); await until; }); });
+  return release;
+}
+let began = new Date();
 const dm = () => ({ campaignId, userId: gmId, role: 'GM' });
 
 async function join(userId: string): Promise<ClientSocket> {
@@ -90,7 +105,7 @@ async function join(userId: string): Promise<ClientSocket> {
 
 beforeAll(async () => {
   const users = await Promise.all(['gm', 'p', 'q', 's'].map((name) =>
-    prisma.user.create({ data: { email: `encounters-${name}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: `Encounters ${name}` } })));
+    createTestUser({ email: email(name), displayName: `Encounters ${name}` })));
   [gmId, playerId, otherId, specId] = users.map((u) => u.id);
   campaignId = (await prisma.campaign.create({ data: { name: `Encounters ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
   const character = async (userId: string, name: string) => (await prisma.character.create({ data: { userId, campaignId, name, gameSystem: 'FIFTH_EDITION', npc: false, data: toJson(data()) } })).id;
@@ -117,6 +132,7 @@ beforeEach(async () => {
   clearState(campaignId);
   clearEncounters(campaignId);
   forgetSentOrders();
+  began = new Date();
   for (const list of heard.values()) list.length = 0;
 });
 
@@ -334,6 +350,39 @@ describe('told once', () => {
     expect(closed()).toEqual(['map']);
   });
 
+  it.each<[string, string, () => Promise<unknown>]>([
+    ['map', 'the table is on another map', () => campaign({ currentMapId: otherMapId })],
+    ['session', 'the session ended', () => campaign({ status: 'INACTIVE' })],
+    ['off', 'the setting is off', () => campaign({ automation: { encounters: 'off' } })],
+  ])('closes (%s) in place of coming back where %s', async (reason, _what, change) => {
+    await look();
+    await change();
+    gm.emit('initiative.request_state');
+    await until('closed', () => closed().length === 1);
+    await settled();
+    expect(closed()).toEqual([reason]);
+    expect(spotted()).toHaveLength(1);
+  });
+
+  it('closes as the setting is saved and as the map is switched, and stays through a pause', async () => {
+    const agent = request.agent(createTestApp());
+    expect((await agent.post('/api/auth/login').send({ email: email('gm'), password: TEST_PASSWORD })).status).toBe(200);
+    const put = (path: string, body: object) => agent.put(`/api/campaigns/${campaignId}${path}`).send(body);
+    await look();
+    await campaign({ status: 'PAUSED' });
+    await closeStaleEncounter(server.io, campaignId);
+    expect(closed()).toEqual([]);
+    await campaign({ status: 'ACTIVE' });
+    expect((await put('', { automation: { encounters: 'off' } })).status).toBe(200);
+    await settled();
+    expect(closed()).toEqual(['off']);
+    await campaign({ automation: {} });
+    expect(await look()).toHaveLength(1);
+    expect((await put(`/maps/${otherMapId}/set-current`, {})).status).toBe(200);
+    await settled();
+    expect(closed()).toEqual(['off', 'map']);
+  });
+
   it('says nothing of a pair the DM has put in the order already', async () => {
     await addCombatants(server.io, dm(), { tokenIds: ['brann', 'goblin'], mapId });
     expect(await look()).toEqual([]);
@@ -388,6 +437,45 @@ describe('encounter.start', () => {
     const started = await call(gm, 'encounter.start', { mapId, tokenIds: ['brann', 'goblin', 'gone'], surprised: ['brann'] }).finally(() => broken.mockRestore());
     expect(started).toMatchObject({ ok: true, added: ['brann', 'goblin'], surprised: [], rolls: [], asked: ['brann'] });
     expect(started.failed!.map((f) => [f.step, f.tokenIds])).toEqual([['add', ['gone']], ['surprise', ['brann']], ['roll', ['goblin']]]);
+  });
+
+  it('leaves the encounter open where nobody came into the order', async () => {
+    await look();
+    const broken = jest.spyOn(rolls, 'addCombatants').mockRejectedValue(new Error('down'));
+    const started = await call(gm, 'encounter.start', { mapId, tokenIds: ['brann', 'goblin'] }).finally(() => broken.mockRestore());
+    await settled();
+    expect(started).toMatchObject({ ok: true, added: [], rolls: [], asked: [], failed: [{ step: 'add', tokenIds: ['brann', 'goblin'] }] });
+    expect(closed()).toEqual([]);
+    expect(asks(player)).toEqual([]);
+    expect(await call(gm, 'encounter.start', { mapId, tokenIds: ['brann', 'goblin'] })).toMatchObject({ added: ['brann', 'goblin'], failed: [] });
+    expect(closed()).toEqual(['started']);
+  });
+
+  it('adds nobody to a fight that began while the creatures were shown', async () => {
+    await place(brann(), isra(), goblin({ visible: false }));
+    await addCombatants(server.io, dm(), { tokenIds: ['isra'], mapId });
+    const held = await holdMap();
+    const starting = call(gm, 'encounter.start', { mapId, tokenIds: ['goblin'], show: ['goblin'] });
+    await until('the token waits to be shown', () => writersWaitingFor(mapId) > 0);
+    // As Start combat leaves it: the start itself may write to the map held here.
+    setState(campaignId, { ...getState(campaignId), active: true, round: 1, currentTokenId: 'isra' });
+    held();
+    expect(await starting).toMatchObject({ ok: true, shown: ['goblin'], added: [], rolls: [], failed: [{ step: 'add', tokenIds: ['goblin'], error: 'The fight has started already' }] });
+    expect(getState(campaignId).combatants.map((c) => c.tokenId)).toEqual(['isra']);
+  });
+
+  it('lets a value stand that the DM gave while the group was rolled', async () => {
+    await place(brann(), goblin(), goblin({ id: 'second', position: { x: 7, y: 5 } }));
+    const held = await holdMap();
+    const starting = call(gm, 'encounter.start', { mapId, tokenIds: ['goblin', 'second'] });
+    await until('the dice wait to be stored', () => writersWaitingFor(mapId) > 0);
+    const state = getState(campaignId);
+    state.combatants.find((c) => c.tokenId === 'goblin')!.initiative = 99;
+    setState(campaignId, state);
+    held();
+    expect((await starting).rolls!.map((r) => r.tokenIds)).toEqual([['second']]);
+    expect(getState(campaignId).combatants.find((c) => c.tokenId === 'goblin')!.initiative).toBe(99);
+    expect(readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'goblin')!.initiative).toBe(99);
   });
 
   it('says so where a creature stays under the fog', async () => {
@@ -498,6 +586,29 @@ describe('initiative asked of the players', () => {
     expect(asks(player)).toEqual([['brann']]);
     roll(player, 'brann');
     await until('rolled again', () => asks(player).length === 2);
+  });
+
+  it('leaves a roll under way its one throw, asked for meanwhile or not', async () => {
+    const held = await holdMap();
+    roll(player, 'brann');
+    await until('the roll waits to be stored', () => writersWaitingFor(mapId) > 0);
+    await call(gm, 'initiative.ask.all');
+    roll(player, 'brann');
+    await until('the second is refused', () => of(player, 'error').length === 1);
+    held();
+    await until('the first has landed', () => getState(campaignId).combatants.some((c) => c.tokenId === 'brann' && c.initiative !== null));
+    await settled();
+    expect(of<{ message: string }>(player, 'error')[0].message).toMatch(/^You have rolled initiative for this fight already/);
+    expect(await prisma.diceRoll.count({ where: { campaignId, kind: 'initiative', userId: playerId, rolledAt: { gte: began } } })).toBe(1);
+    expect(asks(player)).toEqual([]);
+  });
+
+  it.each([['on screen', {}], ['with real dice', { typed: { total: 12 } }]])('refuses a roll %s over a value the DM gave', async (_how, extra) => {
+    gm.emit('initiative.set', { tokenId: 'brann', mapId, value: 5 });
+    await until('it has a value', () => getState(campaignId).combatants.some((c) => c.initiative === 5));
+    roll(player, 'brann', extra);
+    await until('refused', () => of(player, 'error').length === 1);
+    expect(getState(campaignId).combatants.find((c) => c.tokenId === 'brann')!.initiative).toBe(5);
   });
 
   it('does not name to a player their own creature the DM hides', async () => {

@@ -743,7 +743,8 @@ export function grantedProficiencyTerms(subject: ProficiencySubject, have: 'none
     const key = m.key.trim().toLowerCase();
     const hits = key === '*' || key === subject.ability || (subject.what === 'skill' && !!subject.skill && key === subject.skill.toLowerCase());
     const gain = hits ? proficiencyWorth(m.level, bonus) - held : 0;
-    if (gain > 0 && (!best || gain > best.amount)) best = sourceTerm(source, gain);
+    // A whole bonus or more is proficiency (`granted`), which the proficiency die and automatic success read; a half is a number.
+    if (gain > 0 && (!best || gain > best.amount)) best = { ...sourceTerm(source, gain), ...(gain >= bonus && { granted: true as const }) };
   }
   return best ? [best] : [];
 }
