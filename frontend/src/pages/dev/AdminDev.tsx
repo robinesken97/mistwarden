@@ -79,7 +79,7 @@ const counts = (creatures: number, spells: number, items: number, classes: numbe
   ({ creatures, spells, items, classes, subclasses, species, backgrounds, feats, tables: creatures === 14 ? 19 : 0 });
 const LIBRARY = {
   sources: EMPTY ? [] : [
-    { tag: 'srd', name: 'SRD', edition: '2014', builtIn: true, importedAt: ago(200 * DAY), counts: counts(320, 319, 362, 12, 12, 9, 1, 1) },
+    { tag: 'srd', name: 'SRD 5.1', edition: '2014', builtIn: true, importedAt: ago(200 * DAY), counts: counts(320, 319, 362, 12, 12, 9, 1, 1) },
     { tag: 'custom:hog', name: 'Harbour of Glass', edition: '2014', builtIn: false, importedAt: ago(19 * DAY), counts: counts(14, 6, 11, 1, 2, 0, 1, 0) },
     { tag: 'custom:ash', name: 'Ashes of the Old Road, the long second printing', edition: '2024', builtIn: false, importedAt: ago(3 * DAY), counts: counts(2, 0, 4, 0, 0, 1, 0, 2) },
   ],
