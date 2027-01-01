@@ -46,6 +46,11 @@ const level = () => { goTo('Character'); return screen.getByLabelText('Level'); 
 const bonus = () => { goTo('Stats'); return screen.getByLabelText('Proficiency Bonus'); };
 
 describe('raising a level', () => {
+  it('says under the box that the rest of a level comes with Level up', () => {
+    open(4, 2);
+    expect(level()).toHaveAccessibleDescription('A new level here changes only the proficiency bonus. Level up in the sheet menu does the rest.');
+  });
+
   it('raises the proficiency bonus with it, and what is worked out from it', async () => {
     const save = open(4, 2);
     fireEvent.change(level(), { target: { value: '5' } });

@@ -136,13 +136,14 @@ export function LibraryText({ text, className }: { text: string; className?: str
   return <div className={cn('prose-notes min-w-0 overflow-x-auto text-sm leading-5', className)} style={{ color: 'inherit' }}><Markdown terms>{text}</Markdown></div>;
 }
 
-export function DetailHead({ ring, title, intro }: { ring: ReactNode; title: string; intro?: string | null }) {
+export function DetailHead({ ring, title, intro, children }: { ring: ReactNode; title: string; intro?: string | null; /** What there is to choose, over the text, where it is seen without scrolling. */ children?: ReactNode }) {
   return (
     // On a phone it follows its list in one column: space parts the two.
-    <div className={cn('flex gap-3 max-sm:mt-5', intro ? 'items-start' : 'items-center')}>
+    <div className={cn('flex gap-3 max-sm:mt-5', intro || children ? 'items-start' : 'items-center')}>
       {ring}
-      <div className={cn('flex min-w-0 flex-1 flex-col gap-3', intro && 'pt-1.5')}>
+      <div className={cn('flex min-w-0 flex-1 flex-col gap-3', !!(intro || children) && 'pt-1.5')}>
         <h3 className={cn(CAP, 'font-body text-xl leading-5 font-bold text-ink break-words')}>{title}</h3>
+        {children && <div className={cn('flex flex-col gap-4 pt-3', intro && 'pb-1.5')}>{children}</div>}
         {intro && <LibraryText text={intro} className="text-ink-muted" />}
       </div>
     </div>

@@ -251,6 +251,10 @@ model Campaign {
   // from every read like combatState.
   combatChangedAt      DateTime?
 
+  // Mistwarden, 2027-01-01: the in-game date ({ day, minute }, utils/calendar.ts),
+  // moved on as time passes (services/calendar.ts). None: no calendar is kept.
+  calendar Json?
+
   // Drawing Settings
   // Players may draw on the map while the session is live; the GM always may.
   playersMayDraw Boolean @default(true)

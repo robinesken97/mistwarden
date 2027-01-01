@@ -29,6 +29,19 @@ describe('equipProficiency', () => {
     expect(equipProficiency({ name: '+1 Longsword' }, null, { armor: '', weapons: 'Longswords, rapiers' })).toMatchObject({ proficient: true });
     expect(equipProficiency({ name: 'Mace' }, null, cleric)).toMatchObject({ category: 'simple weapon', proficient: true });
   });
+  it.each([
+    ['All simple weapons', 'Mace', true], ['All simple weapons', 'Light crossbow', true], ['All simple weapons', 'Longsword', false],
+    ['All martial weapons', 'Longsword', true], ['All martial weapons', 'Mace', false],
+    ['All simple and martial weapons', 'Mace', true], ['All weapons', 'Longsword', true], ['Simple weapons', 'Mace', true],
+    ['Simple weapons, warhammers', 'Warhammer', true], ['All simple weapons, warhammers', 'Longsword', false],
+  ])('reads "%s" for a %s: %s', (weapons, name, proficient) => {
+    expect(equipProficiency({ name }, null, { armor: '', weapons })).toMatchObject({ proficient });
+  });
+  it.each([
+    ['All armor', 'heavy', true], ['All armor, shields', 'shield', true], ['All light and medium armor', 'medium', true], ['All light armor', 'heavy', false],
+  ] as const)('reads "%s" for %s: %s', (text, kind, proficient) => {
+    expect(armorProficient(kind, 'Some armor', text)).toBe(proficient);
+  });
   it('takes a weapon\'s category from the library subtype', () => {
     const item = { kind: 'weapon', subtype: 'Martial Ranged Weapons' } as never;
     expect(equipProficiency({ name: 'Warbow of Moths' }, item, cleric)).toMatchObject({ category: 'martial weapon', proficient: false });

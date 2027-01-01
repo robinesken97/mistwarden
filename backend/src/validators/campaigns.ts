@@ -11,9 +11,10 @@ import { GameSystemSchema } from './gameSystem';
 import { HEX_COLOR_PATTERN, SPIRIT_STYLE_PATTERN, isSafeVibeFilter } from '../utils/styleAllowlists';
 import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { EditionSchema } from './librarySources';
+import { DAY_MAX, MINUTES_PER_DAY } from '../utils/calendar';
 import { OPTIONAL_RULES, type OptionalRule } from '../utils/rules/optionalRules';
 import { EQUIP_RULE_DEFAULTS } from '../utils/rules/equipCosts';
-import { AREA_HITS, ENCUMBRANCES, LINE_HITS, LEVEL_UP_HPS, LONG_REST_HEALINGS, MATERIAL_COMPONENTS, INITIATIVE_VARIANTS, REST_VARIANTS, TABLE_RULE_DEFAULTS } from '../utils/rules/tableRules';
+import { AREA_HITS, ENCUMBRANCES, LINE_HITS, LEVEL_UP_HPS, LONG_REST_HEALINGS, MATERIAL_COMPONENTS, INITIATIVE_VARIANTS, OPTIONAL_TABLE_RULES, REST_VARIANTS, TABLE_RULE_DEFAULTS, type OptionalTableRule } from '../utils/rules/tableRules';
 
 /**
  * The rule parameters of a campaign's ruleset (Campaign.rules). A parameter
@@ -74,6 +75,7 @@ export const RulesSchema = z.object({
   skillOtherAbility: z.boolean({ error: 'skillOtherAbility must be true or false' }).optional(),
   containerCapacity: z.boolean({ error: 'containerCapacity must be true or false' }).optional(),
   moralePrompts: z.boolean({ error: 'moralePrompts must be true or false' }).optional(),
+  ...(Object.fromEntries(OPTIONAL_TABLE_RULES.map((key) => [key, z.boolean({ error: `${key} must be true or false` }).optional()])) as Record<OptionalTableRule, z.ZodOptional<z.ZodBoolean>>),
 }, { error: 'rules must be an object' }).strict();
 export type CampaignRules = z.infer<typeof RulesSchema>;
 
@@ -262,6 +264,11 @@ export const AbilityMethodsSchema = z.array(z.enum(ABILITY_METHODS, { error: ABI
 
 const SETTABLE_STATUSES = [CampaignStatus.PREPARATION, CampaignStatus.COMPLETED, CampaignStatus.ARCHIVED] as const;
 
+export const GameDateSchema = z.object({
+  day: z.number().int().min(0).max(DAY_MAX),
+  minute: z.number().int().min(0).max(MINUTES_PER_DAY - 1),
+}, { error: 'calendar must be { day, minute } or null' }).strict();
+
 /** PUT /api/campaigns/:campaignId. Every field optional; each is checked when present. */
 export const UpdateCampaignSchema = z.object({
   name: z.string().trim().min(1, 'Campaign name is required').max(CAMPAIGN_LIMITS.maxNameLength, `Campaign name must be ${CAMPAIGN_LIMITS.maxNameLength} characters or fewer`).optional(),
@@ -273,6 +280,8 @@ export const UpdateCampaignSchema = z.object({
   vibeSettings: VibeSettingsSchema.optional(),
   spiritLayerEnabled: z.boolean({ error: 'spiritLayerEnabled must be true or false' }).optional(),
   spiritLayerTool: z.boolean({ error: 'spiritLayerTool must be true or false' }).optional(),
+  /** The in-game date (utils/calendar.ts); null stops keeping one. */
+  calendar: GameDateSchema.nullable().optional(),
   spiritLayerStyle: z.string({ error: 'spiritLayerStyle must be a string' }).max(100, { abort: true })
     .regex(SPIRIT_STYLE_PATTERN, 'spiritLayerStyle must be wispy, ethereal, shadow, dream, or custom:#RRGGBB with an optional :<look>')
     .optional(),
