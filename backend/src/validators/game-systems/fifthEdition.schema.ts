@@ -666,6 +666,8 @@ export const fifthEditionCharacterDataSchema = z.object({
   experiencePoints: z.number().int().min(0).optional(),
   // A count since 2026-12-07; `true`/`false` from older sheets still read (as 1/0).
   inspiration: z.union([z.boolean(), z.number().int().min(0).max(99)]).optional(),
+  // Hero points left, and the level they were counted at (a house rule; frontend utils/heroPoints.ts).
+  heroPoints: z.object({ level: z.number().int().min(0).max(100), left: z.number().int().min(0).max(99) }).optional(),
   savingThrows: savingThrowsSchema.optional(),
   skills: skillsSchema.optional(),
   customSkills: z.array(customSkillSchema).max(FIFTH_EDITION_CUSTOM_SKILLS_MAX).optional(),

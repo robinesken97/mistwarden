@@ -7,7 +7,7 @@
 import { PREVIEW_OFF, useTableChrome } from '@/stores/tableChromeStore';
 import { useState, type FC, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Heart, Hourglass, PawPrint, Star } from 'lucide-react';
+import { Heart, Hourglass, PawPrint, Award, Star } from 'lucide-react';
 import { slotPart } from '@/components/ui/nameSymbol';
 import SlotGem from '@/components/ui/SlotGem';
 import { facts as parted } from '@/components/common/rowParts';
@@ -42,6 +42,8 @@ import type { EffectView } from '@/types/effects';
 import { CampaignRole } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
+import { heroPointsLeft, heroPointsMax } from '@/utils/heroPoints';
+import { tableRulesOf } from '@/utils/rules/tableRules';
 import { HiddenMark } from '@/components/ui/HiddenMark';
 import { conditionKey, keptConditions } from '@/utils/conditions';
 import { heldGrantedDice } from '@/utils/featureBlocks';
@@ -85,7 +87,7 @@ function Escaping({ characterId, say, children }: { characterId: string; say: (v
   return <>{children(escape)}{escape.dialog}</>;
 }
 
-const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) => {
+const EffectsTab: FC<TabProps> = ({ data, mods, roll, core, live, openRow, props }) => {
   const characterId = props.character.id;
   const points = !!props.inspirationAsPoints;
   const views = [...mods.applied, ...mods.heldBack];
@@ -320,6 +322,26 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
         : trailing(shownCount ? 'Take' : 'Give', 'Inspiration', () => gm(shownCount ? -1 : 1)))
         : props.onUseInspiration ? trailing('Use', 'Inspiration', props.onUseInspiration) : idle} />
   );
+  // Hero points, where the table plays them: a d6 rolled after the roll it helps, or a failed death save turned.
+  const plays = !!live?.setHeroPoints && tableRulesOf(props.rollRules?.rules).heroPoints;
+  const heroLeft = plays ? heroPointsLeft(data) : 0;
+  const failed = (data.deathSaves?.failures ?? 0) > 0;
+  const heroDetails: SheetDetails | undefined = plays && !gm && failed && heroLeft > 0
+    ? { actions: <Button type="button" variant="soft" size="sm" className="self-start" onClick={() => live!.turnDeathSave!()}>Turn a failed death save</Button> }
+    : undefined;
+  const hero = plays && (
+    <SheetRow {...opening('heroPoints', heroDetails)} tone={heroLeft > 0 ? 'helps' : undefined} title="Hero points" symbol={<Award aria-hidden="true" />}
+      parts={[`${heroLeft} of ${heroPointsMax(data)}`, '+1d6 on a roll']}
+      trailing={gm
+        ? (
+          <span className="flex h-11 items-center">
+            <Select aria-label="Hero points left" className={LEVEL} value={String(heroLeft)} display={String(heroLeft)} onChange={(e) => live!.setHeroPoints!(Number(e.target.value))}>
+              {Array.from({ length: heroPointsMax(data) + 1 }, (_, n) => <option key={n} value={n}>{n}</option>)}
+            </Select>
+          </span>
+        )
+        : trailing('Use', 'Hero point', () => { live!.spendHeroPoint!(); if (!props.realDice) void roll.roll('1d6', 'Hero point'); }, false, heroLeft < 1)} />
+  );
   // The server adds a held die only to a roll of the right kind (the roll's die menu), so it has no Use of its own.
   // With real dice the player rolls it, and says here that it is gone.
   const drop = props.realDice ? props.onDropDie : undefined;
@@ -328,7 +350,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
       parts={[<DiceTerm key="die" groups={[{ expression: `1d${held.die}` }]} tap />, `from ${held.from}`]} trailing={drop ? trailing('Used', held.featureName, () => drop(held)) : idle} />
   ));
 
-  const helpingCount = helping.length + handHelping.length + dice.length + (shownCount > 0 ? 1 : 0);
+  const helpingCount = helping.length + handHelping.length + dice.length + (shownCount > 0 ? 1 : 0) + (heroLeft > 0 ? 1 : 0);
   const againstCount = against.length + handAgainst.length + conditions.length + (level > 0 ? 1 : 0);
   const form = core.held;
   const formView = form?.effectId ? views.find((v) => v.id === form.effectId) : undefined;
@@ -338,7 +360,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
   const ownHp = core.stored.hp;
   const ownMax = ownHp ? effectiveMaxHitPoints(ownHp.maximum, hpMaxBonus(core.stored, core.mods.table, core.exhaustionRule)) : 0;
 
-  if (!spellName && !form && !live && !inspiration && helpingCount === 0 && againstCount === 0 && !showExhaustion) return <Hint className="pt-6">No effects.</Hint>;
+  if (!spellName && !form && !live && !inspiration && !hero && helpingCount === 0 && againstCount === 0 && !showExhaustion) return <Hint className="pt-6">No effects.</Hint>;
 
   return (
     <SpellSymbols campaignId={campaignId} data={data}>
@@ -378,10 +400,11 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
                 trailing={revert ? trailing('Revert', form.name, revert) : idle} />
             </RowGroup>
           )}
-          {(helpingCount > 0 || inspiration || live) && (
+          {(helpingCount > 0 || inspiration || hero || live) && (
             <RowGroup as="div" className={GROUP}>
               <BlockHeader tone="sub" size={16} count={helpingCount}>Helping you</BlockHeader>
               {inspiration}
+              {hero}
               {helping.map((row) => effectRow(symbolOf, row))}
               {handHelping.map((row) => handRow(symbolOf, row))}
               {dice}

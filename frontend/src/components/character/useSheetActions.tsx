@@ -39,6 +39,7 @@ import { setFeatureUsed, takeRest, type RestKind, type RestTable } from '@/utils
 import { foretoldFeature, foretoldRolled, spendForetold, withForetoldRolls } from '@/utils/foretold';
 import type { DieUse, HeldDie } from '@/utils/featureBlocks';
 import { adjustInspiration } from '@/utils/inspiration';
+import { setHeroPoints, spendHeroPoint, turnDeathSave } from '@/utils/heroPoints';
 import { exhaustionRuleOf, readGrantedDice, sameGrantedDie } from '@/utils/rules/fifthEdition';
 import { randomId } from '@/utils/uuid';
 import { lineText, rollText } from '@/utils/logLine';
@@ -912,6 +913,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     removeItem: (index, name, seen = rowSeen(index)) => move((sheet) => removeItem(sheet, index, name, { overrule: isGm, seen }), 'The item could not be removed.'),
     changeCoins: (coin, delta) => void move((sheet) => changeCoins(sheet, coin, delta), 'The coins could not be saved.'),
     exchangeCoins: (from, to, amount) => void move((sheet) => exchangeCoins(sheet, from, to, amount), 'The coins could not be saved.'),
+    spendHeroPoint: () => void move((sheet) => spendHeroPoint(sheet), 'The hero point could not be saved.'),
+    setHeroPoints: (left) => void move((sheet) => setHeroPoints(sheet, left), 'The hero points could not be saved.'),
+    turnDeathSave: () => void move((sheet) => turnDeathSave(sheet), 'The death save could not be saved.'),
     movementCounted: movementRule(automation) === 'auto',
     toggleCondition: (condition) => void move((sheet) => toggleCondition(sheet, condition), 'The condition could not be saved.'),
     changeExhaustion: (delta) => void move((sheet) => changeExhaustion(sheet, delta), 'The exhaustion could not be saved.'),

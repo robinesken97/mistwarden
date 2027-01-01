@@ -111,7 +111,8 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, runnin
   // Place area stands on the block beside a map only: the library's reads.
   const places = !!useContext(SpellAreaCampaign) && !!onRoll;
   const toggle = (key: string) => () => setOpen((now) => (now === key ? null : key));
-  const mobs = !!onRoll && tableRulesOf(useOptionalCampaign()?.campaign?.rules).mobAttacks;
+  const campaignRules = useOptionalCampaign()?.campaign?.rules;
+  const mobs = !!onRoll && tableRulesOf(campaignRules).mobAttacks;
 
   const entry = (list: EntryList | 'lairActions' | 'regionalEffects', item: Entry, index: number, kind = 'Action') => {
     const key = `${list}:${index}`;
