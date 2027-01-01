@@ -102,6 +102,8 @@ export interface DmOnlyRule {
   where: WithoutDmOnly | Record<string, never>;
   /** The same for a player, whoever reads. */
   without: WithoutDmOnly;
+  /** Finds the rows that may be DM only: every other is open. */
+  marked: { campaignId: null; OR: Array<{ dmOnly: true } | { source: { in: string[] } }> };
   /** Whether a row, read with its `dmOnly`, is DM only, shown in the campaign or not. */
   is(row: Markable): boolean;
   /** Whether it is kept from the campaign's players. */
@@ -137,6 +139,7 @@ export async function dmOnlyRule(campaignId: string | null, reader: LibraryReade
   return {
     sees,
     where: sees ? {} : without,
+    marked: { campaignId: null, OR: [{ dmOnly: true }, { source: { in: tags } }] },
     without,
     is,
     kept,

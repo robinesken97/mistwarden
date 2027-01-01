@@ -62,6 +62,9 @@ async function book(tag: string) {
   await prisma.classTemplate.create({ data: { ...made.class, progression } });
   await prisma.subclassTemplate.create({ data: { ...made.subclass, className: nameOf(OPEN, 'class'), progression: { features: [{ name: `Gift of ${tag}`, level: 3 }] } } });
   await prisma.speciesTemplate.create({ data: { ...made.species, data: { traits: ['Veil'], subspecies: [{ name: `Sub ${made.species.name}`, traits: [] }] } } });
+  // One species told by every book, each with a subspecies of its own: rows that a list may merge into one.
+  await prisma.speciesTemplate.create({ data: { ...row('x'), name: SHARED, data: { size: 'Medium', speed: 30, traits: [`Trait ${tag}`], subspecies: [{ name: `Branch ${tag}`, traits: [] }] }, description: `Told by ${tag}`, featureTexts: { [`Trait ${tag}`]: 'x' } } });
+  await prisma.subclassTemplate.create({ data: { ...row('x'), name: SHARED, className: nameOf(OPEN, 'class'), progression: { features: [{ name: `Path ${tag}`, level: 3 }] } } });
   await prisma.backgroundTemplate.create({ data: { ...made.background, data: {} } });
   await prisma.featTemplate.createMany({ data: [{ ...made.feat, data: {} }, { ...row('x'), name: SHARED, data: {} }] });
   rows[tag] = Object.fromEntries(Object.entries(made).map(([kind, r]) => [kind, r.id])) as Record<Kind, string>;
@@ -137,8 +140,8 @@ async function lists(who: Who, base: string) {
   };
   const [spells, items, classes, options] = [await get('spells'), await get('items'), await get('classes?all=1'), await get('character-options?all=1')];
   return {
-    spell: mine(spells.spells), item: mine(items.items), class: mine(classes.classes), subclass: mine(classes.subclasses),
-    species: mine(options.species), background: mine(options.backgrounds), feat: mine(options.feats).filter((n) => n !== SHARED),
+    spell: mine(spells.spells), item: mine(items.items), class: mine(classes.classes), subclass: mine(classes.subclasses).filter((n) => n !== SHARED),
+    species: mine(options.species).filter((n) => n !== SHARED), background: mine(options.backgrounds), feat: mine(options.feats).filter((n) => n !== SHARED),
     text: JSON.stringify([spells, items, classes, options]),
   };
 }
@@ -202,6 +205,12 @@ describe('the lists', () => {
     for (const all of ['', '?all=1']) {
       const res = await agents.player.get(`/api/campaigns/${table}/character-options${all}`);
       expect((res.body.feats as Array<{ name: string; source: string }>).filter((f) => f.name === SHARED).map((f) => f.source)).toEqual([OPEN]);
+      // Nor does anything of it come with a row that several books are merged into: no subspecies, trait, text or source.
+      const classes = await agents.player.get(`/api/campaigns/${table}/classes${all}`);
+      const shared = JSON.stringify([res.body.species, classes.body.subclasses].map((list) => list.filter((r: { name: string }) => r.name === SHARED)));
+      expect(shared).toContain(`Branch ${OPEN}`);
+      expect(shared).toContain(`Path ${OPEN}`);
+      for (const tag of [SECRET, SEALED]) expect(shared).not.toContain(tag);
     }
   });
 });
@@ -222,7 +231,7 @@ describe('one entry by its id', () => {
     for (const [, url] of byId(base, OPEN)) expect([url, (await agents[who].get(url)).status]).toEqual([url, 200]);
     // An open class is read without a DM only subclass of it.
     const cls = await agents[who].get(`${base}/classes/${rows[OPEN].class}`);
-    expect(mine(cls.body.subclasses)).toEqual(who === 'dm' ? openOnly(ALL('subclass')) : [nameOf(OPEN, 'subclass')]);
+    expect(mine(cls.body.subclasses).filter((n) => n !== SHARED)).toEqual(who === 'dm' ? openOnly(ALL('subclass')) : [nameOf(OPEN, 'subclass')]);
   });
 });
 

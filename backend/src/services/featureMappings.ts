@@ -73,6 +73,13 @@ export async function mappingRowsFor(campaignId: string | null, reader: LibraryR
   const rows = await mappingRows();
   const rule = await dmOnlyRule(campaignId, reader);
   if (rule.sees) return rows;
+  const { marked } = rule;
+  const first = { where: marked, select: { id: true } } as const;
+  const some = await Promise.all([
+    prisma.classTemplate.findFirst(first), prisma.subclassTemplate.findFirst(first), prisma.speciesTemplate.findFirst(first), prisma.backgroundTemplate.findFirst(first),
+    prisma.featTemplate.findFirst(first), prisma.itemTemplate.findFirst(first), prisma.spellTemplate.findFirst(first), prisma.librarySource.findFirst({ where: { dmOnly: true }, select: { tag: true } }),
+  ]);
+  if (!some.some(Boolean)) return rows;
   const [library, stored] = await Promise.all([mappedRows(), prisma.featureMapping.findMany({ select: { kind: true, owner: true, name: true, source: true } })]);
   const sourceOf = new Map(stored.map((m) => [`${m.kind}:${m.owner}:${m.name}`, m.source]));
   const kept = rows.filter((m) => {

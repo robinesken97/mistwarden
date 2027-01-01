@@ -5,7 +5,8 @@
  */
 
 import { Eye, EyeOff } from 'lucide-react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useContext } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import api from '@/services/api';
 import type { MenuItem } from '@/components/ui/menu';
 import type { DmOnlyMark, ShownEntryKind } from '@/types/dmOnly';
@@ -16,12 +17,13 @@ const LISTS = ['campaign-spells', 'campaign-spell', 'campaign-classes', 'campaig
 type Entry = DmOnlyMark & { id: string; name: string };
 
 export function useShownEntry(campaignId: string | null) {
-  const client = useQueryClient();
+  // None where a tab is drawn on its own: it then keeps its list itself.
+  const client = useContext(QueryClientContext);
   /** Writes the change; what to say of it. */
   const toggle = async (kind: ShownEntryKind, entry: Entry): Promise<string> => {
     const shown = !entry.shownToPlayers;
     await api.setShownEntry(campaignId!, kind, entry.id, shown);
-    await Promise.all(LISTS.map((key) => client.invalidateQueries({ queryKey: [key, campaignId] })));
+    await Promise.all(LISTS.map((key) => client?.invalidateQueries({ queryKey: [key, campaignId] })));
     return shown ? `Players can see ${entry.name}.` : `${entry.name} is hidden from players.`;
   };
   return { toggle };
