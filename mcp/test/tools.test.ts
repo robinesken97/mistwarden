@@ -1082,3 +1082,15 @@ describe('set_creature_picture', () => {
     }
   });
 });
+
+describe('add_walls', () => {
+  it('passes on a secret door with its DCs', async () => {
+    const batch = `POST /api/campaigns/${C}/maps/${MAP}/walls/batch`;
+    const h = harness({ playerVisible: true }, { [batch]: (b) => ({ added: b?.segments, skipped: [], total: 1 }) });
+    const door = { x1: 0, y1: 0, x2: 50, y2: 0, type: 'door-locked', secret: true, findDc: 15, lockDc: 12 };
+    const r = await h.call('add_walls', h.parsed('add_walls', { campaignId: C, mapId: MAP, walls: [door] }));
+    expect(r.isError).toBe(false);
+    expect(h.sent(batch)[0].body?.segments).toEqual([{ id: expect.any(String), ...door }]);
+    expect(() => h.parsed('add_walls', { campaignId: C, mapId: MAP, walls: [{ ...door, findDc: 31 }] })).toThrow();
+  });
+});

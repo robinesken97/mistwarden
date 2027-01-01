@@ -147,12 +147,12 @@ export function assertTableAction(s: Switches, what: string): void {
   throw new GuardError(`Refused: ${what} is seen by the whole table. Start the server with MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_PLAYER_VISIBLE=1.`);
 }
 
-/** Deleting needs a create_backup of the campaign from the last `maxAgeHours`. */
+/** Deleting, or applying a map plan, needs a create_backup of the campaign from the last `maxAgeHours`. */
 export function assertBackedUp(manifest: Manifest, maxAgeHours: number, now = Date.now()): void {
   const at = manifest.lastBackupAt ? Date.parse(manifest.lastBackupAt) : NaN;
   if (Number.isFinite(at) && now - at <= maxAgeHours * 3_600_000 && at <= now + 60_000) return;
   throw new GuardError(
-    `Refused: deleting needs a backup of this campaign from the last ${maxAgeHours} h ` +
+    `Refused: this needs a backup of this campaign from the last ${maxAgeHours} h ` +
       `(${manifest.lastBackupAt ? `the last was at ${manifest.lastBackupAt}` : 'none made from here yet'}). Call create_backup first.`,
   );
 }
@@ -162,7 +162,7 @@ export function assertBackedUp(manifest: Manifest, maxAgeHours: number, now = Da
  * unless it is a file below the root once symbolic links are followed, with no
  * part below the root starting with a dot.
  */
-export async function resolveInRoot(fileRoot: string | null, requested: string): Promise<string> {
+export async function resolveInRoot(fileRoot: string | null, requested: string, rootName = 'MISTWARDEN_MCP_FILE_ROOT'): Promise<string> {
   if (!fileRoot) {
     throw new GuardError('Reading local files is off: set MISTWARDEN_MCP_FILE_ROOT to the folder holding the maps and pictures.');
   }
@@ -175,7 +175,7 @@ export async function resolveInRoot(fileRoot: string | null, requested: string):
   }
   const relative = path.relative(root, real);
   if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) {
-    throw new GuardError(`Refused: ${requested} is outside MISTWARDEN_MCP_FILE_ROOT (${root}).`);
+    throw new GuardError(`Refused: ${requested} is outside ${rootName} (${root}).`);
   }
   if (relative.split(path.sep).some((part) => part.startsWith('.'))) {
     throw new GuardError(`Refused: ${requested} is hidden (a name starting with a dot).`);

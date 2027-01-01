@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- The MCP server has `apply_map_plan`: it applies a JSON file of walls, doors, windows, lights and the lighting, fog and exploration switches to one map, as a dry run first, and only if the map is exactly as the file expects. It saves an undo file before it writes and can put the map back from it. `add_walls` takes `secret`, `findDc` and `lockDc` for doors.
 - The practice campaign has a third scene, **Practice yard**, with three sheets and foes of two sizes to try the rules added since 2.0.0: moving the cheapest way, **Spike Growth** and **Moonbeam**, Colossus Slayer, Horde Breaker, Halfling Nimbleness, Mire the Mind and sample features for auras, reactions, teleport, turning, marks and more. Its note says where to look. **Reset campaign** adds the scene to a practice campaign you already have.
 - **Travel day** has **Travel by**: foot or wagon, mount (with an hour at a gallop at a fast pace), ship with its vessel's speed and no march, or swimming, where a character without a swimming speed saves after every hour (the app’s own addition, not an SRD rule).
 - Time you let pass does more by itself. A stable character at 0 hit points regains 1 after 1d4 hours. A candle, torch, lamp or lantern that a token of the current scene carries burns down and goes out. A random table named **Random encounters** is rolled for you alone, once for every 4 hours begun. Needs a database migration.
