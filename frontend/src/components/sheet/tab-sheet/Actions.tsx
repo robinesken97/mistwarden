@@ -48,13 +48,13 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { fifthEditionSkillBreakdown, formatModifier } from '@/utils/rules/fifthEdition';
 import type { SheetCore } from '../model/core';
 
-/** Out of a fight: each action as an inline part, its symbol and name, a short hairline between two, whole parts wrapping; the row's gist is the tooltip. */
+/** Out of a fight: each action as an inline part, its symbol and name, a short hairline between two, whole parts wrapping; the row's gist is the tooltip, under the word so it never lies on the group's head. */
 export function StandardActionParts({ dim }: { dim?: boolean }) {
   return (
     <p className="parts-line text-sm">
       <span data-plain="" className="library-row-parts">
         {TURN_ROWS.map(({ key, name, meta }) => (
-          <Tooltip key={key} content={meta} tap className={cn('whitespace-nowrap', dim ? 'text-ink-muted' : 'text-ink')}>
+          <Tooltip key={key} content={`${meta}.`} side="bottom" tap className={cn('cursor-default whitespace-nowrap', dim ? 'text-ink-muted' : 'text-ink')}>
             <ActionIcon name={key as ActionIconName} size={14} className={cn(PART_ICON, 'text-ink-secondary', dim && 'opacity-[.42]')} />{name}
           </Tooltip>
         ))}

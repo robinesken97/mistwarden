@@ -1,11 +1,8 @@
 // Added for Mistwarden on 2026-12-25.
 // The creature block's "Info" tab: what no turn needs. The DM's alone, as the whole block is.
 
-import { useEffect, useState } from 'react';
 import { Footprints, Scale, Shield } from 'lucide-react';
 import type { NpcStatBlock, Token } from '@/types';
-import { api } from '@/services/api';
-import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { RowGroup } from '@/components/ui/Row';
 import { DieIcon } from '@/components/ui/DieButton';
 import type { DieFace } from '@/utils/rollFormula';
@@ -17,25 +14,8 @@ import Markdown from '@/components/common/Markdown';
 import { xpText } from '@/utils/sheetMechanics';
 import { cn } from '@/utils/cn';
 import { said, hitDie } from './model';
+import { useLibraryCreature } from './useLibraryCreature';
 import { capitalWords } from '@/utils/capitalWords';
-
-/** The library's creature this token was placed from: its description and where it comes from. */
-function useLibraryCreature(token?: Token) {
-  const campaignId = useOptionalCampaign()?.campaign?.id;
-  const [found, setFound] = useState<{ id: string; description?: string; source?: string } | null>(null);
-  const id = token?.creatureTemplateId;
-  useEffect(() => {
-    if (!id || !campaignId) return;
-    let stale = false;
-    api.getCreature(campaignId, id).then(
-      (creature) => { if (!stale) setFound({ id, description: creature.statBlock?.description, source: creature.source }); },
-      // A creature that cannot be read leaves the group out.
-      () => {},
-    );
-    return () => { stale = true; };
-  }, [campaignId, id]);
-  return found && found.id === id ? found : null;
-}
 
 /** The sketch's line symbols keep 1.6 px of stroke at 14 px. */
 const SYMBOL = 'size-3.5 shrink-0 [stroke-width:1.6] [&_*]:[vector-effect:non-scaling-stroke]';
