@@ -384,11 +384,14 @@ describe('a spell cast with Ready', () => {
       return error ?? { slotLevel: (action === 'ready' ? e?.readied : e?.casting)?.spell?.slotLevel, spent: (await slotsUsed(1)) - before, mark: /Mark the use/.test(warning ?? ''), ...(/free use/.test(warning ?? '') && { warned: true }) };
     };
     await start();
-    // A long casting takes its slot, and says what is marked, when it is done.
+    // A long casting takes its slot or its use when it is done; a readied one takes it now.
     const now = action === 'ready';
-    const free = { slotLevel: null, spent: 0, mark: now }, slot = { slotLevel: 1, spent: now ? 1 : 0, mark: false };
+    const free = { slotLevel: null, spent: 0, mark: false }, slot = { slotLevel: 1, spent: now ? 1 : 0, mark: false };
+    const usedNow = async () => (await sheet()).spellcasting.innate?.[0]?.used ?? 0;
     expect(await take(gift(0))).toEqual(free);
+    expect(await usedNow()).toBe(now ? 1 : 0);
     expect(await take(gift(0), { slotLevel: 1 })).toEqual(slot);
+    expect(await usedNow()).toBe(0);
     expect(await take(gift(1), { slotLevel: 1 })).toEqual(slot);
     // On the list alone it is the slot, named or not; from the feature alone its use, though a level is named.
     expect(await take({ ...gift(0), featuresAndTraits: [] })).toEqual(slot);
@@ -419,6 +422,30 @@ describe('a spell cast with Ready', () => {
     expect(await take(empty)).toEqual(free);
     expect(await take(empty, { slotLevel: 1 })).toBe('No level 1 slot left');
     expect(await take({ ...empty, spellcasting: { ...empty.spellcasting, innate: gift(1).spellcasting.innate } })).toBe('No level 1 slot left');
+  });
+
+  it('ticks the feature\'s use or cost and the pact slot it takes, as the campaign spends slots', async () => {
+    await start();
+    const gift = (more: Record<string, unknown>) => ({ name: 'Test Gift', effects: [{ name: 'Test Gift', source: { kind: 'feature', name: 'Test Gift' }, modifiers: [{ kind: 'spell', spell: 'Test Rune', level: 1, noSlot: true, ...more }] }] });
+    const take = async (features: unknown[], more: Record<string, unknown> = {}, pact = 0) => {
+      await setSheet({ featuresAndTraits: features, concentration: null, spellcasting: { ...SHEET.spellcasting, pactSlots: { level: 1, total: 1, expended: pact } } });
+      await call(gm, 'economy.set', { tokenId: 'mira', patch: { action: false, readied: null } });
+      const { error, warning } = await call(player, 'economy.use', { tokenId: 'mira', action: 'ready', trigger: 'The door opens', spell: { name: 'Test Rune' }, endsConcentration: true, ...more });
+      const data = await sheet();
+      return { error, marked: /Mark the use/.test(warning ?? ''), used: data.spellcasting.innate?.[0]?.used ?? 0, pact: data.spellcasting.pactSlots.expended, pool: data.featuresAndTraits[1]?.uses.used };
+    };
+    const once = gift({ uses: { max: 1, recharge: 'long' }, pactSlot: true });
+    expect(await take([once])).toMatchObject({ used: 1, pact: 1, marked: false });
+    // No pact slot left: refused, and the use is not ticked.
+    expect(await take([once], {}, 1)).toMatchObject({ error: 'No pact slot left', used: 0 });
+    // Taken from a pool.
+    const pooled = [gift({ cost: { from: 'Test Pool', amount: 2 } }), { name: 'Test Pool', uses: { max: 3, used: 0, recharge: 'long' } }];
+    expect(await take(pooled)).toMatchObject({ pool: 2, used: 0 });
+    await settings({}, { slotsOnCast: 'suggest' });
+    expect(await take([once], { spendSlot: false })).toMatchObject({ used: 0, pact: 0, marked: false });
+    await settings({}, { slotsOnCast: 'manual' });
+    expect(await take([once])).toMatchObject({ used: 0, pact: 0, marked: true });
+    await settings({});
   });
 
   it('is spoken as it is readied: not by a caster that is gagged, and not again when it is let go', async () => {

@@ -10,11 +10,11 @@ import ActionIcon from '@/components/ui/ActionIcon';
 import type { ActionIconName } from '@/components/campaign/map/actionIconData';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import { collectSheetFeatures } from '@/utils/featureEntries';
-import { fifthEditionSkillBonus, formatModifier, sheetAbilityModifier, sheetAbilityScore, sheetProficiencyBonus } from '@/utils/rules/fifthEdition';
+import { fifthEditionSkillBonus, sheetAbilityModifier, sheetAbilityScore, sheetProficiencyBonus } from '@/utils/rules/fifthEdition';
 import { highJump, longJump } from '@/utils/rules/worldRules';
 import { MarkLegend, Mark } from './PrintFeatures';
 import type { ColumnsBlock } from './PrintPages';
-import { Ico, Parts } from './PrintSymbol';
+import { Ico, Parts, paperModifier } from './PrintSymbol';
 
 interface ActionRow {
   name: string;
@@ -46,7 +46,7 @@ function jumpFeet(data: FifthEditionCharacterData) {
 }
 
 export function actionRows(data: FifthEditionCharacterData, { extraAttack, casts, speed, twoWeapon, grappleSave, blank }: ActionFacts): ActionRow[] {
-  const skill = (key: string) => <span className="pp-one"><Ico>{createElement(SKILL_ICONS[key]!)}</Ico><strong>{formatModifier(fifthEditionSkillBonus(data, key))}</strong></span>;
+  const skill = (key: string) => <span className="pp-one"><Ico>{createElement(SKILL_ICONS[key]!)}</Ico><strong>{paperModifier(fifthEditionSkillBonus(data, key))}</strong></span>;
   const feet = (value: number) => <strong>{value} ft</strong>;
   const strength = data.stats?.strength ? sheetAbilityScore(data, 'strength', data.stats.strength.score) : undefined;
   const jumper = strength === undefined ? undefined : { strengthScore: strength, runUpFt: 10, movementLeftFt: Infinity };

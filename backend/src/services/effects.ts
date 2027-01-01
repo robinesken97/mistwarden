@@ -1123,7 +1123,11 @@ export async function setEffectHidden(io: Server, member: EffectMember, id: stri
   await resendEffects(member.campaignId, io);
   // The hit points a player is told leave out what a hidden effect gives (services/sheetHp.ts hitPointsSent).
   const row = await prisma.activeEffect.findUnique({ where: { id }, select: ENDED_ROW_SELECT });
-  if (row && !row.pending) await hideEffectConditions(row);
+  if (row && !row.pending) {
+    await hideEffectConditions(row);
+    // What another's aura goes by (whom it spares, whom its holder frightens) may be known to the DM alone now, or to all.
+    await bestEffort('areas.auras', () => aurasAfterEffects(io, member.campaignId, [row]));
+  }
   if (row?.targetCharacterId) await emitHitPoints(io, member.campaignId, row.targetCharacterId);
   return { ok: true };
 }

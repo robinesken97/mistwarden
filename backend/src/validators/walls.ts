@@ -81,11 +81,12 @@ const LightSourceBaseShape = z.object({
   dimRadius: z.number().min(0.5).max(100),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   enabled: z.boolean(),
+  flicker: z.boolean().optional(),
 });
 
 /** A light a token carries (types/walls.ts CarriedLight): a light source's limits, without a place. */
 export const CarriedLightSchema = LightSourceBaseShape
-  .pick({ brightRadius: true, dimRadius: true, color: true, enabled: true })
+  .pick({ brightRadius: true, dimRadius: true, color: true, enabled: true, flicker: true })
   .refine((obj) => obj.dimRadius >= obj.brightRadius, { message: 'dimRadius must be >= brightRadius' });
 
 export const LightSourceSchema = LightSourceBaseShape.refine(
@@ -117,6 +118,7 @@ export const LightSourceUpdateSchema = z.object({
   dimRadius: z.number().min(0.5).max(100).optional(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   enabled: z.boolean().optional(),
+  flicker: z.boolean().optional(),
 }).refine(obj => Object.keys(obj).length > 0, { message: 'At least one field must be provided' });
 
 // ── Fog Operations ───────────────────────────────────────────────────────────

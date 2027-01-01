@@ -419,7 +419,7 @@ export const AURA_WEAPON_DIE_SIDES = [4, 6, 8, 10, 12] as const;
  * - `attackedAdvantage`: attack rolls of the holder's side against it have advantage: with `melee` melee attacks alone, with `notOwn` not the holder's own;
  * - `attackOthersDisadvantage`: its attacks on others than the holder have disadvantage (with `reach` enemies);
  * - `saveDisadvantage`: disadvantage on every saving throw, or on those with the listed abilities; as an object also only
- *   against the holder's own spells and features (`ofHolder`) or against damage of these types (`damage`), all that is named holding;
+ *   against the holder's own spells and features (`ofHolder`), against spells (`spells`) or against damage of these types (`damage`), all that is named holding;
  * - `initiative`: this much more (or less) on its initiative rolls;
  * - `speed`: 0, or `turnStart`: a creature that starts its turn in the aura has this much more walking speed until that turn ends;
  * - `turns`: as its turn starts or ends in the aura, it gains temporary hit points or takes `damage` of `type`;
@@ -428,7 +428,10 @@ export const AURA_WEAPON_DIE_SIDES = [4, 6, 8, 10, 12] as const;
  *   `on`: `enter` asks it as a creature moves into the aura, once a turn, in place of as its turn starts; `both` asks at either;
  * - `cover`: it has half cover, wherever the attack comes from;
  * - `heard`: the save advantage is for a creature that can hear its holder: none while it is deafened (Countercharm);
- * - `onlyIf`: the whole aura acts only on a creature that has this condition, whoever gave it. What acts on every creature is an aura of an effect of its own.
+ * - `onlyIf`: the whole aura acts only on a creature that has this condition, whoever gave it; as an object only where the holder
+ *   is a source of it. What acts on every creature is an aura of an effect of its own;
+ * - `spares`: the whole aura does not act on a creature immune to the condition `immuneTo` just then (a rage's immunity counts only
+ *   during the rage), nor, with `unaware`, on one that can neither see nor hear. A hidden effect or trait spares nobody, as the missing row would tell it; a stat block's Condition Immunities line does spare, since a refused condition already says "Immune to" to players.
  */
 export interface AuraGrants {
   resist?: DamageType[];
@@ -442,13 +445,14 @@ export interface AuraGrants {
   cover?: 'half';
   attackedAdvantage?: true | { melee?: true; notOwn?: true };
   attackOthersDisadvantage?: true;
-  saveDisadvantage?: 'all' | AbilityKey[] | { abilities?: AbilityKey[]; ofHolder?: true; damage?: DamageType[] };
+  saveDisadvantage?: 'all' | AbilityKey[] | { abilities?: AbilityKey[]; ofHolder?: true; spells?: true; damage?: DamageType[] };
   initiative?: Formula;
   speed?: 0 | { turnStart: Formula };
   turns?: AuraTurnGrant[];
   save?: { ability: AbilityKey; dc: Formula | 'spellDC'; class?: string; gives: EffectCondition; immuneRounds?: number; on?: 'enter' | 'both' };
   heard?: true;
-  onlyIf?: EffectCondition;
+  onlyIf?: EffectCondition | { condition: 'charmed' | 'frightened'; ofHolder: true };
+  spares?: { immuneTo?: EffectCondition; unaware?: true };
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });

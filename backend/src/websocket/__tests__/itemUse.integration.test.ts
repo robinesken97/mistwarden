@@ -635,6 +635,14 @@ describe('gear used in play: a hunting trap, restraints, a climber\'s kit', () =
     expect(await prisma.mapArea.count({ where: { mapId } })).toBe(1);
   });
 
+  it('still knows its own light once it has burned out', async () => {
+    const leave = (mode: string) => call(player, 'item.use', { characterId: charId, itemIndex: 4, light: mode });
+    expect(await leave('lit')).toMatchObject({ ok: true });
+    const tokens = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Array<{ id: string; light?: object }>;
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens.map((t) => (t.light ? { ...t, light: { ...t.light, enabled: false } } : t))) } });
+    expect(await leave('out')).toMatchObject({ ok: true });
+  });
+
   it('leaves a light the lantern did not set, burning as it is', async () => {
     const torch = { brightRadius: 4, dimRadius: 8, color: '#ff9933', enabled: true };
     const tokens = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Array<{ id: string }>;

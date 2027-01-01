@@ -301,6 +301,8 @@ export function CardSelect({ label, hint, title, value, onChange, children }: { 
 export interface Swatch {
   name: string;
   value: string;
+  /** Who holds it: not to be had, marked with their initial. */
+  taken?: string;
 }
 
 const HEX = /^#?([0-9a-f]{6})$/i;
@@ -348,12 +350,14 @@ export function ColourGrid({ label, swatches, value, onChange, valueName, hex = 
               type="button"
               role="radio"
               aria-checked={on}
-              aria-label={s.name}
-              title={s.name}
+              aria-label={s.taken ? `${s.name}, taken by ${s.taken}` : s.name}
+              title={s.taken ? `${s.name}, taken by ${s.taken}.` : s.name}
+              disabled={!!s.taken}
               onClick={() => { setDraft(null); setWheel(false); onChange(s.value.toLowerCase()); }}
               className={cn(SWATCH, on && SWATCH_ON)}
               style={{ background: s.value }}
             >
+              {s.taken && <span aria-hidden="true" className="text-sm font-semibold text-black/75 [text-box:trim-both_cap_alphabetic]">{[...s.taken][0]}</span>}
             </button>
           );
         })}

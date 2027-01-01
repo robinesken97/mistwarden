@@ -1939,8 +1939,9 @@ describe('the dice effects add to an attack roll', () => {
   });
 
   it('a save inside an event has them already: Bless and Bane on the target', async () => {
-    await on({ targetTokenId: 'orc' }, 'Bless', [die('bonus', 'save.all')]);
+    // Stored the other way round than put on: the database's own order must not decide the dice's.
     await on({ targetTokenId: 'orc' }, 'Bane', [die('minusDice', 'save.all')]);
+    await on({ targetTokenId: 'orc' }, 'Bless', [die('bonus', 'save.all')], { createdAt: new Date(Date.now() - 1000) });
     const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc'], ability: 'dex', dc: 39 });
     await until(() => last('gm', eventId!)?.targets[0].roll !== undefined, 'the save');
     expect((await prisma.diceRoll.findUniqueOrThrow({ where: { id: last('gm', eventId!)!.targets[0].roll!.rollId! } })).expression).toBe('1d20+1d4-1d4+1');

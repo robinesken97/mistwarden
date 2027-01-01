@@ -6,7 +6,7 @@
 
 import { describe, it, expect, afterEach } from 'vitest';
 import { render, createEvent, fireEvent } from '@testing-library/react';
-import { keyBelongsToMap, mapKeyAction, createRepeatPacer, ARROW_REPEAT_MS, MAP_SHORTCUTS, type KeyPress } from '../keyboard';
+import { keyBelongsToMap, toolKeyBelongsToMap, mapKeyAction, RAIL_TOOL_KEYS, type RailTool, createRepeatPacer, ARROW_REPEAT_MS, MAP_SHORTCUTS, type KeyPress } from '../keyboard';
 import { PAINT_TOOL_KEYS } from '../paint/paintToolKeys';
 import type { PaintTool } from '../paint/usePaintSurface';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
@@ -204,7 +204,7 @@ describe('what a key asks the map for', () => {
   });
 
   it('asks for nothing on any other key', () => {
-    expect(mapKeyAction(key('a'))).toBeNull();
+    expect(mapKeyAction(key('q'))).toBeNull();
     expect(mapKeyAction(key('Tab'))).toBeNull();
     expect(mapKeyAction(key('Escape'))).toBeNull();
   });
@@ -224,6 +224,48 @@ describe('the pace of a held arrow key', () => {
     expect(pacer.allow(true, 1000 + ARROW_REPEAT_MS - 1)).toBe(false);
     expect(pacer.allow(true, 1000 + ARROW_REPEAT_MS)).toBe(true);
     expect(pacer.allow(true, 1000 + ARROW_REPEAT_MS + 60)).toBe(false);
+  });
+});
+
+describe("the rail tools' keys", () => {
+  const tools = Object.keys(RAIL_TOOL_KEYS) as RailTool[];
+
+  it('ask for their tool alone, with or without Shift, and leave Ctrl, Cmd and Alt to the browser', () => {
+    for (const tool of tools) {
+      const letter = RAIL_TOOL_KEYS[tool];
+      expect(mapKeyAction(key(letter.toLowerCase()))).toEqual({ kind: 'tool', tool });
+      expect(mapKeyAction(key(letter, { shiftKey: true }))).toEqual({ kind: 'tool', tool });
+      for (const held of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }]) expect(mapKeyAction(key(letter.toLowerCase(), held))).toBeNull();
+    }
+  });
+
+  it('are each listed once in the shortcuts window, and clash with no other map key', () => {
+    const outsideMapmaker = MAP_SHORTCUTS.filter((row) => !row.does.includes('Mapmaker'));
+    for (const tool of tools) {
+      expect(outsideMapmaker.filter((row) => row.keys.includes(RAIL_TOOL_KEYS[tool]))).toHaveLength(1);
+    }
+    expect(new Set([...Object.values(RAIL_TOOL_KEYS), 'H', 'W', 'V']).size).toBe(tools.length + 3);
+  });
+
+  it('count with nothing focused, on the map, and on the rail, but not in a field or on another control', () => {
+    const { map } = mapAndMenu();
+    const cell = element('div', { 'data-rail-cell': '' })();
+    const onRail = element('button', { type: 'button' }, 'Draw')();
+    const elsewhere = element('button', { type: 'button' }, 'Send')();
+    const box = element('textarea', {})();
+    cell.append(onRail);
+    document.body.append(cell, elsewhere, box);
+    const press = (target: Element) => toolKeyBelongsToMap(pressOn(target, 'd'), map);
+
+    expect(press(document.body)).toBe(true);
+    map.focus();
+    expect(press(map)).toBe(true);
+    onRail.focus();
+    expect(press(onRail)).toBe(true);
+    elsewhere.focus();
+    expect(press(elsewhere)).toBe(false);
+    box.focus();
+    expect(press(box)).toBe(false);
   });
 });
 

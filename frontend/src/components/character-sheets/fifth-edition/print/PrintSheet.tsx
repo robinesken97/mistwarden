@@ -12,7 +12,7 @@ import { Check, Circle, CircleCheckBig, Eye, Footprints, Heart, HeartCrack, Link
 import { optionIcon } from '@/components/campaign/OptionIcon';
 import { originSymbol } from '@/utils/optionIcons';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
-import { Ability, Circles, Damage, FactIcon, Ico, Legend, Parts, PrintPicture, symbolType } from './PrintSymbol';
+import { Ability, Circles, Damage, FactIcon, Ico, Legend, Parts, PrintPicture, symbolType, paperModifier } from './PrintSymbol';
 import { actionLists } from './PrintActions';
 import { FeatureSymbol, featureLists, useBeside } from './PrintFeatures';
 import { paperText, type Found } from '../components/FeaturePointer';
@@ -41,7 +41,6 @@ import {
   fifthEditionCustomSkillBonus,
   fifthEditionSaveBonus,
   fifthEditionSkillBonus,
-  formatModifier,
   passiveScore,
   readCustomSkills,
   fifthEditionArmorClass,
@@ -178,8 +177,8 @@ export function PrintSheet({ character, derived, linked, texts = [], rulesTexts 
   if (data.armorClass !== undefined) tiles.push(['Armor Class', Shield, String(fifthEditionArmorClass(data).value ?? data.armorClass)]);
   if (data.hp) tiles.push(['Hit Points', Heart, null, `of ${data.hp.maximum}`]);
   if (data.speed !== undefined) tiles.push(['Speed', Footprints, `${fifthEditionSpeed(data, undefined, mods).value ?? data.speed} ft`, speeds || undefined]);
-  if (stats?.dexterity) tiles.push(['Initiative', Zap, formatModifier(fifthEditionInitiativeModifier(data))]);
-  tiles.push(['Proficiency', CircleCheckBig, formatModifier(data.proficiencyBonus)]);
+  if (stats?.dexterity) tiles.push(['Initiative', Zap, paperModifier(fifthEditionInitiativeModifier(data))]);
+  tiles.push(['Proficiency', CircleCheckBig, paperModifier(data.proficiencyBonus)]);
   tiles.push(['Passive Perc.', SKILL_ICONS.perception!, String(passive)]);
   if ((data.darkvisionFeet ?? 0) > 0) tiles.push(['Darkvision', Eye, `${data.darkvisionFeet} ft`]);
 
@@ -242,9 +241,9 @@ export function PrintSheet({ character, derived, linked, texts = [], rulesTexts 
                   <div key={key} className="pp-ability">
                     <div className="pp-label"><AbilityIcon ability={key} />{label}</div>
                     <div className="pp-ability-score">{stat ? sheetAbilityScore(data, key, stat.score) : '—'}</div>
-                    <div>{stat ? formatModifier(sheetAbilityModifier(data, key)) : ''}</div>
+                    <div>{stat ? paperModifier(sheetAbilityModifier(data, key)) : ''}</div>
                     <div className="pp-muted pp-small">
-                      <Mark on={save?.proficient === true} /> <Ico><ShieldCheck /></Ico>Save {formatModifier(fifthEditionSaveBonus(data, key))}
+                      <Mark on={save?.proficient === true} /> <Ico><ShieldCheck /></Ico>Save {paperModifier(fifthEditionSaveBonus(data, key))}
                     </div>
                   </div>
                 );
@@ -266,7 +265,7 @@ export function PrintSheet({ character, derived, linked, texts = [], rulesTexts 
                     <Mark on={own?.proficient === true} expert={own?.expertise === true} />
                     <span><Ico><Glyph /></Ico>{skill.label}</span>
                     <span className="pp-muted pp-of"><Ability name={skill.ability} /></span>
-                    <span className="pp-num">{formatModifier(fifthEditionSkillBonus(data, skill.key))}</span>
+                    <span className="pp-num">{paperModifier(fifthEditionSkillBonus(data, skill.key))}</span>
                   </li>
                 );
               })}
@@ -274,7 +273,7 @@ export function PrintSheet({ character, derived, linked, texts = [], rulesTexts 
                 <li key={`custom-${idx}`} data-trained={custom.proficient === true || custom.expertise === true || undefined}>
                   <Mark on={custom.proficient === true} expert={custom.expertise === true} />
                   <span><PrintPicture src={classPicture({ name: classNames[0]! })} />{custom.name}</span>
-                  <span className="pp-num">{formatModifier(fifthEditionCustomSkillBonus(data, custom))}</span>
+                  <span className="pp-num">{paperModifier(fifthEditionCustomSkillBonus(data, custom))}</span>
                 </li>
               ))}
             </ul>
@@ -324,7 +323,7 @@ export function PrintSheet({ character, derived, linked, texts = [], rulesTexts 
                         {rest.length > 0 && <div className="pp-muted">{rest.join(', ')}</div>}
                         {note && <div className="pp-muted">{note}</div>}
                       </td>
-                      <td>{formatModifier(attack.attackBonus)}</td>
+                      <td>{paperModifier(attack.attackBonus)}</td>
                       <td>
                         {attack.damageRoll || attack.damageType ? <Damage roll={attack.damageRoll} type={attack.damageType} /> : '—'}
                         {(attack.additionalDamage ?? []).map((extra, i) => (

@@ -617,10 +617,10 @@ async function useInPlay(io: Server, actor: ItemActor, character: Character, dat
 
 export const OTHER_LIGHT = 'Your token carries another light: the DM takes it off first';
 
-/** A token's light as one string, whatever order its fields are stored in. */
+/** A token's light as one string, whatever order its fields are stored in, and whether it burns or not: burning down puts it out (services/timePassing.ts). */
 const lightKey = (light: unknown): string => {
-  const l = (light ?? {}) as { brightRadius?: unknown; dimRadius?: unknown; color?: unknown; enabled?: unknown };
-  return JSON.stringify([l.brightRadius, l.dimRadius, l.color, l.enabled]);
+  const l = (light ?? {}) as { brightRadius?: unknown; dimRadius?: unknown; color?: unknown };
+  return JSON.stringify([l.brightRadius, l.dimRadius, l.color]);
 };
 
 /**
