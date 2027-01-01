@@ -180,7 +180,7 @@ describe('the read-only sheet', () => {
     render(<WideSheet character={character} />);
 
     // Strength 10 and proficiency +2, plus 1: the stored 0 is out of date.
-    const row = screen.getByText('Athletics').closest('div')!.parentElement!;
+    const row = screen.getByText('Athletics', { selector: '[data-skill-row] span' }).closest('div')!.parentElement!;
     expect(row.textContent).toContain('+3');
   });
 });
