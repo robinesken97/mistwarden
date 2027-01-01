@@ -22,6 +22,7 @@ import type { Token } from '../websocket/shared';
 import { afterMaps } from './effectConditions';
 import { afterFogEdited, type FoggedTokens } from './fogChange';
 import { sheetOf } from './combatEvents';
+import { formOf } from './transform';
 
 type SizedRow = Pick<ActiveEffect, 'id' | 'campaignId' | 'targetCharacterId' | 'targetTokenId' | 'effect'>;
 type Size = Token['size'];
@@ -46,7 +47,9 @@ export async function settleSizes(campaignId: string, rows: readonly SizedRow[])
       const isOf = (t: Token) => (targetCharacterId ? t.characterId === targetCharacterId : t.id === targetTokenId);
       const mapIds = (await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } })).filter((m) => readTokens(m.tokens).some(isOf)).map((m) => m.id);
       if (mapIds.length === 0) return;
-      const race = targetCharacterId ? ((await sheetOf(campaignId, { characterId: targetCharacterId }))?.data as { race?: unknown } | null | undefined)?.race : undefined;
+      const sheet = targetCharacterId ? (await sheetOf(campaignId, { characterId: targetCharacterId }))?.data : undefined;
+      // In a form the token has the form's footprint, and the species says nothing.
+      const race = formOf(sheet) ? undefined : (sheet as { race?: unknown } | null | undefined)?.race;
       const before = new Map<string, FoggedTokens>();
       await withMapsLocked(mapIds, async (tx) => {
         const on = (await tx.activeEffect.findMany({ where: { campaignId, pending: false, ...(targetCharacterId ? { targetCharacterId } : { targetTokenId }) }, orderBy: { createdAt: 'asc' } })).filter(changesSize);
