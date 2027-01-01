@@ -2,7 +2,7 @@
 // The creature block's "Block" tab: what a turn needs, in groups of the sheet's own rows. A row opens to the entry's text.
 
 import { useContext, useState, type ReactNode } from 'react';
-import { ArrowRightFromLine, Ban, Eye, RotateCcw, Ruler } from 'lucide-react';
+import { ArrowRightFromLine, Ban, Eye, RotateCcw, Ruler, Sparkles } from 'lucide-react';
 import type { NpcStatBlock } from '@/types';
 import { cn } from '@/utils/cn';
 import { attackPressed, useCriticalDamage } from '@/utils/critDamage';
@@ -15,6 +15,7 @@ import type { RollOption } from '@/utils/characterRolls';
 import { formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
 import { dieForExpression } from '@/utils/rollFormula';
 import { readDamageType } from '@/utils/rules/effects/res';
+import { boonWords } from '@/utils/rules/effects/summonBuff';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { RowGroup } from '@/components/ui/Row';
 import { DieButton } from '@/components/ui/DieButton';
@@ -296,6 +297,11 @@ export default function BlockTab({ source = '', statBlock, creature, onRoll, sta
       )}
       {group('Lair actions', 'lairActions', statBlock.lairActions)}
       {group('Regional effects', 'regionalEffects', statBlock.regionalEffects)}
+      {!!statBlock.growth?.boons?.length && (
+        <RowGroup title="From its summoner">
+          {statBlock.growth.boons.map((boon, i) => <SheetRow key={i} symbol={<Sparkles aria-hidden="true" />} title={boon.name} parts={[boonWords(boon)]} />)}
+        </RowGroup>
+      )}
       {/* Spellcasting last, so that its spells stand right under it. */}
       {group('Traits', 'traits', spells ? [...(statBlock.traits ?? [])].sort((a, b) => Number(isCasting(a)) - Number(isCasting(b))) : statBlock.traits, 'Trait')}
       {spells}

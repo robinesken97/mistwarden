@@ -12,7 +12,7 @@ import { readEffects, type Modifier } from './model';
 
 type ItemGate = Extract<Modifier, { kind: 'itemGate' }>;
 const gatesOf = (row: Record<string, unknown>): ItemGate[] => (readEffects(row.effects) ?? []).flatMap((e) => (e.off ? [] : e.modifiers.filter((m): m is ItemGate => m.kind === 'itemGate')));
-const orList = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`);
+const orList = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`);
 
 /** Why this sheet cannot use the item in `row`, in words ("Ember Rod is for a Wizard"), or null where it can. */
 export function gateRefusal(sheet: unknown, row: object): string | null {

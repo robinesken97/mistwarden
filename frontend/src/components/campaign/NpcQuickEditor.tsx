@@ -21,6 +21,8 @@ import { useGameStore, useCharacterIcons } from '@/stores/gameStore';
 import { TokenType, TokenDisposition } from '@/types';
 import type { Token, UpdateTokenRequest, TokenHp, NpcStatBlock } from '@/types';
 import { printedStatBlock } from '@/utils/companionPrinted';
+import { boonsOn, boonWords } from '@/utils/rules/effects/summonBuff';
+import Switch from './npcEditor/Switch';
 import { conditionKey, conditionsOffered, effectsOffered } from '@/utils/conditions';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { applyHitPointChange } from '@/utils/rules/hitPoints';
@@ -536,6 +538,10 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   <StatBlockViewer statBlock={statBlock} tokenName={current.name} gameSystem={campaignSystem} />
                 ))}
               </StatBlockRow>
+              {statBlock && !current.characterId && (current.summon || current.statBlock?.growth?.owner) && (
+                <Switch title="Features of its summoner" checked={current.boons === 'on'} onChange={(on) => void saveUpdate({ boons: on ? 'on' : 'off' })}
+                  hint={boonsOn(current.statBlock).map((b) => `${b.name}: ${boonWords(b)}.`).join(' ') || 'What a feature or an item of its summoner or owner gives it, such as more hit points.'} />
+              )}
             </div>
           )}
         </div>

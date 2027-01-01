@@ -12,7 +12,7 @@ import { ackFrom, refuseRequest } from '../ack';
 import { withinCeiling } from '../shared';
 
 export function registerEventPromptHandlers(io: Server, socket: AuthenticatedSocket): void {
-  /** EVENT.PROMPT.CLOSE — the GM is done with a card, `{ id, apply? }`: it goes from every GM's page. With `apply` the creatures a card with `boons` names are first given what their summoner's features give. Answered `{ ok: true }` or `{ ok: false, error }`. */
+  /** EVENT.PROMPT.CLOSE — the GM is done with a card, `{ id }`: it goes from every GM's page; with `apply: true` the creatures its `boons` name first get what their summoner's features give. Answered `{ ok: true }` or `{ ok: false, error }`. */
   socket.on('event.prompt.close', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
     const refuse = (message: string) => refuseRequest(socket, ack, message);

@@ -154,6 +154,25 @@ describe('a companion whose numbers have grown', () => {
   });
 });
 
+describe('what a creature has from its summoner', () => {
+  const summon = { spell: 'Animate Dead', slotLevel: 3, concentration: false, casterCharacterId: 'c1' };
+  const show = (over: Partial<Token>) => render(<NpcQuickEditor token={{ ...goblin, ...over }} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />);
+  const named = { name: 'Features of its summoner' };
+
+  it('is named with what it gives, and switched off and on by hand', async () => {
+    show({ summon, boons: 'on', statBlock: { ...statBlock, growth: { boons: [{ name: 'Lantern Warden', hp: 8, toHit: 1 }] } } });
+    expect(screen.getByText('Lantern Warden: +8 hit points, +1 to hit.')).toBeInTheDocument();
+    expect(screen.getByRole('switch', named)).toBeChecked();
+    fireEvent.click(screen.getByRole('switch', named));
+    await waitFor(() => expect(updateToken).toHaveBeenCalledWith('campaign-1', 'map-1', 'goblin', { boons: 'off' }));
+  });
+
+  it('is not offered for a creature that is nobody\'s', () => {
+    show({});
+    expect(screen.queryByRole('switch', named)).toBeNull();
+  });
+});
+
 describe('a creature\'s description on the token', () => {
   /** Open the editor's stat block and its Details section, where the description is. */
   function openDescription(token: Token) {

@@ -1697,6 +1697,10 @@ User edits sheet → editor calls onSave(data, showToast?, tokenImageUrl?)
 What a feature, an item or a spell does is data: an `Effect` holding modifiers, each of one kind, and at most one trigger (`backend/src/utils/rules/effects/model.ts`, its twin in `frontend/src`, checked by `backend/src/validators/effects.ts`). The model file explains every kind. These act on a character's creatures, on a hit and on who may use an item:
 
 - `trigger: { on: 'hit', action: { healDealt: 'half', type: 'necrotic' } }`: the attacker regains half of the necrotic damage the hit dealt after the target's defenses. `'all'` is the whole of it, and without `type` every damage type counts.
+- `{ kind: 'summonBuff', hp: { class: 'wizard' }, hpPerHitDie: 1, toHit: 1, damage: { proficiency: true }, magical: true, saves: 1, tempHp: 5, spells: ['Animate Dead'], types: ['undead'] }`: what the holder gives the creatures it summons or that are bound to it (`growth.owner`), each number on the holder's sheet. Every field may be left out. `services/companions.ts` writes it into the creature's stat block and names it there (`growth.boons`), by `automation.effects`: switched on, asked of the DM with a card, or left to the switch in the token's editor (`boons` on the token).
+- A stat block's `growth: { owner, ac, hpMax, attack, saveDc, damage, saves }`: a companion's numbers as formulas on its owner's sheet (`utils/companionGrowth.ts`), worked out again at every change of that sheet. A hit point maximum the DM typed on the token is never lowered by it.
+- `{ kind: 'itemGate', classes: ['Cleric', 'Druid'], level: 5, attuned: true }` on an item: for anyone else its own effects do nothing and no spell is cast from it. Armor and weapons still work as such.
+- `check: { kind: 'skill', skill: 'perception', sight: true }` in `check.request`: no effect but a field of the check. A blinded creature fails it, by `automation.conditionsOnRolls`.
 
 <!-- end of effect blocks -->
 
