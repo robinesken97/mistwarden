@@ -6,7 +6,7 @@ import { bonusActionMoves, bonusHooks } from '../effects/bonusAttacks';
 import { collectModifiers, grantedProficiencyTerms, sheetRollReasons, sheetTags } from '../effects/evaluate';
 import type { Effect, Modifier } from '../effects/model';
 import { attackSpellRange, spellRangeOf } from '../effects/spellMods';
-import { fifthEditionArmorClassBreakdown, fifthEditionShieldBonus, readDamageRider, srdRider } from '../fifthEdition';
+import { fifthEditionArmorClassBreakdown, fifthEditionCustomSkillBonus, fifthEditionShieldBonus, readDamageRider, srdRider } from '../fifthEdition';
 import { defensesAgainst, hitAfterDefenses, leastDamageDie } from '../effects/res';
 import { rollDice } from '../../dice-parser';
 import { damageRiderSchema } from '../../../validators/game-systems/featureEntry.schema';
@@ -259,4 +259,15 @@ it('one named spell has a fixed longer range, never a shorter one, and no other 
   expect(of('Fire Bolt', '120 feet')).toBe('120 feet');
   expect(of('Eldritch Blast', '120 feet', 'ranged', collectModifiers({ sheet: sheet([], far, { kind: 'spellMod', mod: { do: 'doubleRange' } }) }))).toBe('600 feet');
   expect(modifierSchema.parse(far)).toEqual(far);
+});
+
+it('expertise with every tool doubles the bonus of those the character is proficient with, and of no other skill', () => {
+  const data = { ...sheet([], { kind: 'proficiency', what: 'tool', key: '*', level: 'expertise' }), proficiencyBonus: 3 };
+  const of = (name: string, more: object) => fifthEditionCustomSkillBonus(data, { name, ability: 'dexterity', ...more });
+  expect(of("Smith's tools", { proficient: true })).toBe(9);
+  expect(of("Smith's tools", {})).toBe(3);
+  expect(of("Smith's tools", { proficient: true, expertise: true })).toBe(9);
+  expect(of('Falconry', { proficient: true })).toBe(6);
+  const lute = { ...sheet([], { kind: 'proficiency', what: 'tool', key: 'lute', level: 'expertise' }), proficiencyBonus: 3 };
+  expect(['Lute', 'Flute'].map((name) => fifthEditionCustomSkillBonus(lute, { name, ability: 'charisma', proficient: true }))).toEqual([6, 3]);
 });

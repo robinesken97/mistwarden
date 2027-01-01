@@ -223,6 +223,7 @@ export type Modifier =
    * A proficiency the feature gives. A `skill` key is a skill ("stealth"), an ability ("dex": its skills and its
    * plain checks, initiative with Dexterity) or `*` (all); a `save` key is an ability or `*`. `half` rounds down
    * and `halfUp` up, and counts only where the creature is not proficient already.
+   * A `tool` key is a tool's name or `*`, and counts only for a tool the creature is proficient with: `expertise` doubles the bonus there.
    */
   | { kind: 'proficiency'; what: (typeof PROFICIENCY_WHATS)[number]; key: string; level: (typeof PROFICIENCY_LEVELS)[number]; when?: StateTag[] }
   /**

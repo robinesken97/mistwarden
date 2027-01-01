@@ -1705,6 +1705,7 @@ What a feature, an item or a spell does is data: an `Effect` holding modifiers, 
 - `{ kind: 'reach', feet: 5, ownTurn: true }`: melee attacks reach that much farther. Without `ownTurn` opportunity attacks do too.
 - `{ kind: 'spellMod', mod: { do: 'noConcentration', spell: 'bless' } }`: the holder casts that spell without concentration.
 - `{ kind: 'spellMod', mod: { do: 'range', spell: 'eldritch blast', feet: 300 } }`: that spell reaches so far where its own range is shorter.
+- `{ kind: 'proficiency', what: 'tool', key: '*', level: 'expertise' }`: double proficiency bonus with every tool the character is proficient with, or with the one named.
 
 <!-- end of effect blocks -->
 

@@ -729,13 +729,13 @@ const PROFICIENCY_WORTH = { none: () => 0, half: (p: number) => Math.floor(p / 2
 export const proficiencyWorth = (level: keyof typeof PROFICIENCY_WORTH, bonus: number): number => PROFICIENCY_WORTH[level](bonus);
 
 /** A roll the proficiency modifiers read: a save by its ability, or a skill (null for a plain ability check, initiative with Dexterity) by its ability. */
-export type ProficiencySubject = { what: 'save'; ability: AbilityKey } | { what: 'skill'; skill: string | null; ability: AbilityKey | null };
+export type ProficiencySubject = { what: 'save'; ability: AbilityKey } | { what: 'skill'; skill: string | null; ability: AbilityKey | null } | { what: 'tool'; name: string };
 
 /**
  * The term the proficiency modifiers add to a save or a skill: what the best
  * of them is worth beyond what the sheet already has (`have`), named after its
  * source ("Jack of All Trades +1"). One term at most: proficiencies do not stack.
- * A skill's key is a skill, its ability or `*`; a save's key is its ability or `*`.
+ * A skill's key is a skill, its ability or `*`; a save's key is its ability or `*`; a tool's key is its name or `*`.
  */
 export function grantedProficiencyTerms(subject: ProficiencySubject, have: 'none' | 'proficient' | 'expertise', mods: readonly SourcedModifier[], data: unknown): BreakdownTerm[] {
   const bonus = sheetProficiencyBonus(data);
@@ -744,7 +744,7 @@ export function grantedProficiencyTerms(subject: ProficiencySubject, have: 'none
   for (const { source, modifier: m } of mods) {
     if (m.kind !== 'proficiency' || m.what !== subject.what) continue;
     const key = m.key.trim().toLowerCase();
-    const hits = key === '*' || key === subject.ability || (subject.what === 'skill' && !!subject.skill && key === subject.skill.toLowerCase());
+    const hits = key === '*' || (subject.what === 'tool' ? key === subject.name.trim().toLowerCase() : key === subject.ability) || (subject.what === 'skill' && !!subject.skill && key === subject.skill.toLowerCase());
     const gain = hits ? proficiencyWorth(m.level, bonus) - held : 0;
     // A whole bonus or more is proficiency (`granted`), which the proficiency die and automatic success read; a half is a number.
     if (gain > 0 && (!best || gain > best.amount)) best = { ...sourceTerm(source, gain), ...(gain >= bonus && { granted: true as const }) };
