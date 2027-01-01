@@ -84,7 +84,7 @@ When the second limit locks an account, the Admin Panel's **Activity** tab gets 
 
 **Clearing a sign-in lock (admins).** In the **Users** tab of the Admin Panel, a locked account shows **Locked until** and the time the lock ends by itself. The lock counts wrong passwords, and on an account with two-factor sign-in wrong codes too (five in fifteen minutes); the time shown is whichever ends later. **Clear sign-in lock** in that row's **⋯** menu asks you to confirm with **Clear lock**, then lets the account sign in at once with its usual password, and writes a line to the **Activity** tab. If the owner did not make those attempts, someone may be guessing the password, so consider resetting it as well. The locks are kept in the backend's memory, so restarting it also clears them, and the list shows a lock as it stood when the tab was opened: **Refresh** reads it again. The same goes for the password you confirm when changing your password, your email address or deleting your account: ten wrong ones in fifteen minutes, and those three say "Too many wrong passwords, please try again later".
 
-**How long a sign-in lasts.** Switch on **Remember me** on the sign-in page to stay signed in between visits. Without it, a sign-in ends after an hour with no activity; with it, after 30 days with no activity. Those are the usual lengths; the person who runs your instance can change them. A campaign page that is open counts as activity, and so does a character sheet with unsaved changes, so neither drops you in the middle of a game. Whichever you choose, **a sign-in lasts at most 30 days**, however much you use it. Your administrator can change both lengths. When the 30 days run out you are taken to the sign-in page, which says "Your sign-in has reached its 30-day limit. Sign in again." Signing in again takes you back to the page you were on.
+**How long a sign-in lasts.** **Remember me** on the sign-in page is on, so you stay signed in between visits. Switch it off on a device that others use. Without it, a sign-in ends after an hour with no activity; with it, after 30 days with no activity. Those are the usual lengths; the person who runs your instance can change them. A campaign page that is open counts as activity, and so does a character sheet with unsaved changes, so neither drops you in the middle of a game. Whichever you choose, **a sign-in lasts at most 30 days**, however much you use it. Your administrator can change both lengths. When the 30 days run out you are taken to the sign-in page, which says "Your sign-in has reached its 30-day limit. Sign in again." Signing in again takes you back to the page you were on.
 
 *GIF pending — Login flow with MFA step.*
 
@@ -154,7 +154,7 @@ After logging in, the **Dashboard** is your home base. From here you can see eve
 
 ### What's on the Dashboard
 
-**Pending invitations** — If a DM has invited you to a campaign, it is listed here. **View** opens the invitation. You can accept (and choose which of your characters to bring) or decline.
+**Pending invitations** — If a DM has invited you to a campaign, it is listed here. **View** opens the invitation. You can accept (and choose which of your characters to bring), which opens the campaign, or decline. With no character to bring, **Accept and create character** takes you straight to a new one for it.
 
 *Screenshot pending — Pending invitation.*
 
@@ -355,7 +355,9 @@ Click **Create character**. A window asks how you want to start: **Guided** buil
 
 *Screenshot pending — New character dialog with game system selector.*
 
-Give the character a name and click **Create Character**. The dialog closes, **Character created successfully!** appears, and the new character is added to your My Characters page. Choose **Edit** from its **⋯** menu to fill in the sheet in the **Character Editor**.
+Give the character a name and click **Create Character**. The dialog closes and the new character's sheet opens. Choose **Edit** from its **⋯** menu to fill in the sheet in the **Character Editor**.
+
+The guided way ends with **Create character** too. **Create as it is** ends it early with what you have chosen so far: the rest is then filled in with **Edit**, as the steps do not come back.
 
 ### The Character Editor
 

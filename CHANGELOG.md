@@ -84,6 +84,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The backend log writes `[Hidden]` for values under keys such as `password` or `token`.
 - The setup docs run `chmod 600 .env` after copying the example file.
 - Update dependencies.
+- The way to a first character is shorter: accepting an invitation opens the campaign, or a new character for it, every **Create character** opens the window with the campaign chosen, also for a blank sheet, and the new character's sheet opens once it is made. Coming from the table, **Back to the table** leads back there.
+- In the character builder **Save as draft** is now **Create as it is**, and asks first: it made the character, and the steps did not come back. **Level up** is in the sheet's menu without a campaign too, with the reason it is off, and **Level** in the editor says what it does not change.
+- In the character builder the starting level, the subclass and the subspecies stand over the long text, where they are seen without scrolling.
+- **Remember me** on the sign-in page is on to begin with.
 - Players and spectators no longer find a campaign's token pictures and sounds in the asset library and its pickers, except those they uploaded: the names told them what is to come. The map still shows the pictures, and the music still plays.
 - The panels beside the table's tabs and the Library's sheet open and close with a short movement, and what a panel shows fades in from one tab to the next. With reduced motion on they change at once.
 - While nothing plays, the Atmosphere button in the table's top bar (**Music** for a player) is the music note alone, and thin lines part the bar's groups of buttons.
@@ -96,6 +100,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Painted difficult terrain stays on the picture when a square map's grid or size is changed.
 - A spell readied with a feature's free use ticks that use (or pays its cost, and takes the pact slot it needs), as the campaign's rule for spell slots says.
 - The dice effects add to a save, a check or a concentration save are listed in the order the effects were put on.
+- The sheet's "..." menu stays on the screen where the character's name is short: it opened past the left edge, with "Level up" and "Edit" cut off.
+- A class whose book writes "All simple weapons" or "All martial weapons" is proficient with them: the sheet left the proficiency bonus off their attacks. Sheets made before are right too.
+- **Create character** opens after a library list was shown in the same visit. It ended in "Something went wrong" there.
+- **Open** on a character of the dashboard opens that character, not the list. The window that creates an account no longer says its owner chooses the password where they are mailed a temporary one.
 - The printed pages for your things are headed **Inventory**, as the app's tab is, and are calmer: **Weapons and Armor**, **Potions and Scrolls**, **Magic Items** and **Gear**, one head to each group. Weapons and potions are tables with column heads (**Equipped**, **One-handed**, **Two-handed**, **Properties**, **AC**, **Value**, **Weight**; **Used**, **Effect**, **Value**, **Weight**), the columns parted by short lines: a die stands in the column of the hands that swing it, a versatile weapon's larger die under **Two-handed**, written and empty rows look alike, and a row with more to say grows. **Gear** stands three to a row under its own heads. The circles for what is used up stand in the first column, no longer beside the name.
 
 - A trait of a species that several books add to (a halfling's **Brave**, with three halfling entries) finds its text in the book that has it, where the sheet and its print said "The library has no text for this."

@@ -1,11 +1,11 @@
 /**
  * The window of a flow with steps (sketch nacht/skizzen/bauen): the rail of steps, the head with what is chosen, the
  * body in one or two columns and the footer with the step track. The character builder and the level-up share it.
- * A phone keeps the same blocks: the rail opens from "Steps", "Save as draft" stands behind "...".
+ * A phone keeps the same blocks: the rail opens from "Steps", "Create as it is" stands behind "...".
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ArrowRight, Check, List, Minus, MoreHorizontal, Save, X, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, List, Minus, MoreHorizontal, UserPlus, X, type LucideIcon } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import StepTrack from '@/components/ui/StepTrack';
@@ -57,8 +57,11 @@ export interface StepFrameProps {
   note?: ReactNode;
   /** The step is not complete: Next (or the last button) is off. */
   nextDisabled?: boolean;
-  onDraft?: () => void;
+  /** Ends the flow early with what is chosen. */
+  onCreateNow?: () => void;
   onClose: () => void;
+  /** Closing leads to the table one came from: the close button says so, and the first step's Back does it too. */
+  toTable?: boolean;
   /** A step's body: StepColumns. */
   children: ReactNode;
 }
@@ -117,7 +120,7 @@ function Badge({ count, mark }: { count?: number; mark?: 'done' | 'skipped' }) {
   );
 }
 
-export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onDraft, onClose, problem, note, children }: StepFrameProps) {
+export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onCreateNow, onClose, toTable = false, problem, note, children }: StepFrameProps) {
   const frame = useFocusTrap(true, onClose);
   const [stepsOpen, setStepsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -180,12 +183,12 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
               </p>}
             </div>
             <Button type="button" variant="soft" className="!px-2 sm:hidden" aria-expanded={stepsOpen} aria-label="Steps" onClick={() => setStepsOpen((o) => !o)}>
-              <List className="size-4" aria-hidden="true" />{/* With the draft menu beside it, a phone has no room for the word too. */}<span className={cn(CAP, onDraft && 'sr-only')}>Steps</span>
+              <List className="size-4" aria-hidden="true" />{/* With the menu beside it, a phone has no room for the word too. */}<span className={cn(CAP, onCreateNow && 'sr-only')}>Steps</span>
             </Button>
             <div className="sm:-my-0.5 flex shrink-0 items-center gap-3 sm:gap-3.5">
-              {onDraft && <Button type="button" variant="soft-ghost" className="max-sm:hidden" disabled={busy} onClick={onDraft}>Save as draft</Button>}
-              {onDraft && <IconButton ghost size="hit" icon={MoreHorizontal} label="More" aria-haspopup="menu" aria-expanded={menuOpen} className="sm:hidden [&>svg]:size-5" onClick={() => setMenuOpen((o) => !o)} />}
-              <IconButton ghost size="hit" icon={X} label="Close" disabled={busy} onClick={onClose} className="-mr-[2px] sm:-mr-[7px] [&>svg]:size-5" />
+              {onCreateNow && <Button type="button" variant="soft-ghost" className="max-sm:hidden" disabled={busy} onClick={onCreateNow}>Create as it is</Button>}
+              {onCreateNow && <IconButton ghost size="hit" icon={MoreHorizontal} label="More" aria-haspopup="menu" aria-expanded={menuOpen} className="sm:hidden [&>svg]:size-5" onClick={() => setMenuOpen((o) => !o)} />}
+              <IconButton ghost size="hit" icon={X} label={toTable ? 'Back to the table' : 'Close'} disabled={busy} onClick={onClose} className="-mr-[2px] sm:-mr-[7px] [&>svg]:size-5" />
             </div>
           </header>
 
@@ -193,8 +196,8 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
             <>
               <div className="absolute inset-0 z-10" data-menu-backdrop="" onClick={() => setMenuOpen(false)} />
               <div ref={menu} role="menu" aria-label="More" className="absolute right-2 top-16 z-20 min-w-48 rounded-xl border border-float-edge bg-surface p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]">
-                <button type="button" role="menuitem" disabled={busy} onClick={() => { setMenuOpen(false); onDraft?.(); }} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-base hover:bg-fill focus-visible:bg-fill">
-                  <Save className="size-[18px] shrink-0" aria-hidden="true" /><span className={CAP}>Save as draft</span>
+                <button type="button" role="menuitem" disabled={busy} onClick={() => { setMenuOpen(false); onCreateNow?.(); }} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-base hover:bg-fill focus-visible:bg-fill">
+                  <UserPlus className="size-[18px] shrink-0" aria-hidden="true" /><span className={CAP}>Create as it is</span>
                 </button>
               </div>
             </>
@@ -206,10 +209,10 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
           {problem && <p role="alert" className="shrink-0 border-t border-hairline px-4 py-3 text-sm leading-5 text-danger-ink">{problem}</p>}
           {note && <p role="status" className="shrink-0 border-t border-hairline px-4 py-3 text-sm leading-5 text-ink-muted">{note}</p>}
           <footer className="flex shrink-0 items-center gap-6 border-t border-hairline p-4 max-sm:flex-wrap max-sm:gap-2 sm:short:py-1.5">
-            <Button type="button" variant="soft" className="min-w-28 max-sm:min-w-0 disabled:opacity-100 disabled:text-ink-muted" disabled={!previous || busy}
-              aria-label={previous ? `Back: ${previous.label}` : 'Back'} onClick={() => onStep(index - 1)}>
+            <Button type="button" variant="soft" className="min-w-28 max-sm:min-w-0 disabled:opacity-100 disabled:text-ink-muted" disabled={(!previous && !toTable) || busy}
+              aria-label={previous ? `Back: ${previous.label}` : toTable ? 'Back to the table' : 'Back'} onClick={() => (previous ? onStep(index - 1) : onClose())}>
               <ArrowLeft className="size-[18px]" aria-hidden="true" />
-              <span className={cn(CAP, 'max-sm:hidden')}>{previous?.label ?? 'Back'}</span><span className={cn(CAP, 'sm:hidden')}>Back</span>
+              <span className={cn(CAP, 'max-sm:hidden')}>{previous?.label ?? (toTable ? 'Table' : 'Back')}</span><span className={cn(CAP, 'sm:hidden')}>Back</span>
             </Button>
             <StepTrack className="min-w-0 flex-1 max-sm:order-first max-sm:w-full max-sm:flex-none" labels={steps.map((s) => s.label)} current={index} onBack={onStep} disabled={busy} />
             <div className="flex shrink-0 items-center gap-3 max-sm:flex-1 max-sm:gap-2">

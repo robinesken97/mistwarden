@@ -28,6 +28,7 @@ const adminService = vi.hoisted(() => ({
   getUsers: vi.fn(),
   getConfig: vi.fn(),
   createUser: vi.fn(),
+  inviteUser: vi.fn(),
 }));
 vi.mock('@/services/admin.service', () => ({ adminService }));
 // The status card's check of live connections would open a real socket.
@@ -46,15 +47,15 @@ beforeEach(() => {
   });
 });
 
-async function openCreateUser() {
+async function openCreateUser(name = 'Create user') {
   render(
     <MemoryRouter>
       <AdminPage />
     </MemoryRouter>
   );
   await userEvent.click(screen.getByRole('tab', { name: /Users/ }));
-  await userEvent.click(await screen.findByRole('button', { name: /Create user/ }));
-  return waitForDialogFocus(await screen.findByRole('dialog', { name: 'Create user' }));
+  await userEvent.click(await screen.findByRole('button', { name }));
+  return waitForDialogFocus(await screen.findByRole('dialog', { name }));
 }
 
 describe('the Create User window', () => {
@@ -112,5 +113,22 @@ describe('the Create User window', () => {
     } finally {
       if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
     }
+  });
+});
+
+// Only an invited person chooses their own password from the start; the other is mailed a temporary one.
+describe('what the window says of the password once the mail is sent', () => {
+  it.each([
+    ['Create user', 'Create user', 'They are asked to replace the temporary password at their first sign-in.'],
+    ['Invite user', 'Send invitation', 'They choose their own password, so no one else ever sees it.'],
+  ])('%s', async (window, button, said) => {
+    adminService.getConfig.mockResolvedValue({ smtp: { configured: true } });
+    const user = { id: 'u-9', email: 'new@example.test', displayName: 'New', platformRole: 'USER' };
+    adminService.createUser.mockResolvedValue({ user, emailSent: true });
+    adminService.inviteUser.mockResolvedValue({ user, expiresInDays: 7 });
+    await openCreateUser(window);
+    await userEvent.type(screen.getByLabelText(/Email/), 'new@example.test');
+    await userEvent.click(screen.getAllByRole('button', { name: button }).slice(-1)[0]!);
+    expect(await screen.findByText(said)).toBeInTheDocument();
   });
 });
