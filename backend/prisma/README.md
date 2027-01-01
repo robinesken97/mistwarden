@@ -7,7 +7,7 @@ through the `pg` driver (`src/config/prismaClient.ts`).
 
 ## Models
 
-The schema is in [`schema.prisma`](./schema.prisma) — 50 models grouped by domain:
+The schema is in [`schema.prisma`](./schema.prisma) — 52 models grouped by domain:
 
 **User & auth**
 - `User` — accounts with optional MFA, which an administrator must turn on within 7 days
@@ -17,7 +17,9 @@ The schema is in [`schema.prisma`](./schema.prisma) — 50 models grouped by dom
 **Campaigns & membership**
 - `Campaign` — game-system, vibe settings, spirit-layer config, status, and whether players may draw on the map (`playersMayDraw`, default on)
 - `CampaignMembership` — join table with role (`GM`, `PLAYER` or `SPECTATOR`)
-- `CampaignInvitation` — pending/accepted/declined invites
+- `CampaignInvitation` — pending/accepted/declined invites; `viaLink` marks one made for an account that came by the invitation link and waits for approval
+- `CampaignInviteLink` — the campaign's one invitation link: the SHA-256 of its token, until when, for how many and how many used it (`services/inviteLinks.ts`)
+- `CampaignRemoval` — a member the GM removed, whom the link does not let back in; gone once they accept an invitation by name
 - `Session` — live game sessions with full state snapshots
 - `DeathSaveProposal` — a death save outcome the suggest mode proposes for a 5E character at 0 hit points, kept until the owner or the GM accepts or declines it, or 10 minutes pass (`services/deathSaveProposals.ts`); sent only to the owner and the GM
 - `ActiveEffect` — an effect on one character or one unbound token that ends by itself or involves a second creature: a round clock (`remainingRounds`, counted at the turn start of `clockTokenId`), a concentration link (`concentrationOf`), a source (`sourceCharacterId`, `sourceTokenId`), `hidden` (GM only) and `pending` (a player's proposal for the GM, neither evaluated nor counted). Never on the sheet, so a sheet save cannot touch it; it goes with its character or campaign, and with its token or map (`services/effects.ts`). Not in a campaign archive. Sent per recipient as `effects.state`
@@ -120,7 +122,7 @@ Note: `AssetType` includes `OTHER`, but the upload route rejects it — only MAP
 
 - **Email uniqueness** — `User.email` unique index, case-folded to lowercase before insert
 - **One GM per campaign** — enforced in `routes/campaigns.ts` (the hand-over and the role route) and `services/campaignMembers.ts` (a removal or a leave never takes the GM out), not by a constraint, because the GM role is a value in the membership row. The database enforces one membership per user per campaign (`@@unique([userId, campaignId])`)
-- **Cascade deletions** — deleting a campaign removes its memberships, invitations, maps (and their explored memory and drawings), sessions, messages, dice rolls, creature templates and favourites, token templates, personal notes, dice macros, playlists, moods and document links. Its campaign-scoped assets are kept: the delete route turns each into its uploader's USER asset first, and `Asset.campaignId` is `SetNull`
+- **Cascade deletions** — deleting a campaign removes its memberships, invitations, invitation link, maps (and their explored memory and drawings), sessions, messages, dice rolls, creature templates and favourites, token templates, personal notes, dice macros, playlists, moods and document links. Its campaign-scoped assets are kept: the delete route turns each into its uploader's USER asset first, and `Asset.campaignId` is `SetNull`
 - **Unbounded text is bounded by the validator, not the column** — `PersonalNote.content` is `TEXT`, which Postgres would let grow to a gigabyte. The 100,000-character limit lives in `validators/personalNotes.ts` so the column never has to change if it is revisited, and the list endpoint does not select the column at all
 - **Soft references** — `Character.campaignId` uses `SetNull` so deleting a campaign doesn't kill the player's character
 - **Deleting a user** keeps their chat messages, dice rolls, the uploads that stay (see `Asset` above), their published character templates and the creatures they made, with the user column set to null. Whispers sent to them stay too, with `Message.recipientId` set to null, and so does what they drew on maps, with `MapDrawing.authorId` set to null. `Campaign.ownerId` still refuses the deletion: `services/accountDeletion.ts` passes a campaign they own to its sitting GM first, and refuses while they hold the GM seat of any campaign, owned or not, or own one with nobody in the seat. It also refuses the instance's only admin

@@ -14,7 +14,7 @@ import { render, screen, within } from '@testing-library/react';
 // The page subscribes to many socket events; each method is a harmless stub.
 const anySocket = vi.hoisted(() => new Proxy({}, { get: () => () => undefined }));
 
-vi.mock('react-router', () => ({ useNavigate: () => vi.fn() }));
+vi.mock('react-router', () => ({ useLocation: () => ({ pathname: '/campaigns/c1', state: null }), useNavigate: () => vi.fn() }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'dm', displayName: 'GM' } }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined, dismissToast: () => undefined }) }));
 vi.mock('@/contexts/CampaignContext', () => ({

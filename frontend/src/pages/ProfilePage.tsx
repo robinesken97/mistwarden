@@ -7,7 +7,7 @@
 // ============================================
 
 import { useState, useRef, useCallback, useEffect, useId } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { profileService } from '@/services/profile.service';
@@ -316,6 +316,9 @@ export default function ProfilePage() {
   const { data: serverConfig } = useServerConfigQuery();
   const { appearance: systemAppearance, applyUserPreferences } = useTheme();
   const navigate = useNavigate();
+  // Opened from a table's ⋯, the way back leads to that table.
+  const table: unknown = (useLocation().state as { table?: unknown } | null)?.table;
+  const back = typeof table === 'string' && table.startsWith('/campaigns/') ? { label: 'Campaign', to: table } : { label: 'Dashboard', to: '/dashboard' };
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // ── Profile info edit ──
@@ -682,8 +685,8 @@ export default function ProfilePage() {
       icon={UserRound}
       title="Profile & Settings"
       subtitle="Manage your account and preferences."
-      name="Dashboard"
-      back={{ label: 'Dashboard', onClick: () => navigate('/dashboard') }}
+      name={back.label}
+      back={{ label: back.label, onClick: () => navigate(back.to) }}
     >
       <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
         <div className="min-w-0">
@@ -758,7 +761,7 @@ export default function ProfilePage() {
                     onOpenChange={setEmailOpen}
                   />
                 )}
-                {!emailOpen && <Row title="Platform role" trailing={<span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{role}</span>} />}
+                {!emailOpen && <Row title="Role" trailing={<span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{role}</span>} />}
               </>
             )}
             {avatarError && <p role="alert" className="pt-3 text-sm text-danger-ink">{avatarError}</p>}
@@ -768,7 +771,7 @@ export default function ProfilePage() {
           <MFASection>
             <Row
               title={<span role="heading" aria-level={3}>Sign out</span>}
-              line="End your current session."
+              line="On this device."
               trailing={<Button onClick={handleLogout} variant="soft" className="touch-hit h-10!">Sign out</Button>}
             />
           </MFASection>
@@ -887,7 +890,7 @@ export default function ProfilePage() {
                     <Row lead={<RingSymbol><MessageSquare /></RingSymbol>} title="Chat messages and dice rolls" line="They stay where they are. A whisper is still read by the other person in it." />
                     <Row lead={<RingSymbol><FileText /></RingSymbol>} title="Files and documents in campaigns" line="Files you uploaded into a campaign and documents you shared into one stay there." />
                     <Row lead={<RingSymbol><HardDrive /></RingSymbol>} title="Personal files a campaign uses" line="They stay on the server with no owner. The campaign cannot show them again until an administrator moves them there." />
-                    <Row lead={<RingSymbol><LibraryBig /></RingSymbol>} title="Templates and creatures" line="Character templates you published stay in the shared library, and token templates and creatures you made stay in their campaigns. Delete any you want gone first." />
+                    <Row lead={<RingSymbol><LibraryBig /></RingSymbol>} title="Templates and creatures" line="Character templates you published stay in the shared library, and saved tokens and creatures you made stay in their campaigns. Delete any you want gone first." />
                     <Row lead={<RingSymbol><Crown /></RingSymbol>} title="Campaigns you own" line="They pass to whoever runs them as DM. One you run yourself has to be handed to another DM, or deleted, first." />
                   </div>
                 </RowGroup>

@@ -30,6 +30,8 @@ export default function ResetPasswordPage({ invite = false }: ResetPasswordPageP
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  /** An invited account's email, for the sign-in page. */
+  const [email, setEmail] = useState<string | undefined>();
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{ password?: string; confirm?: string }>({});
 
@@ -70,7 +72,7 @@ export default function ResetPasswordPage({ invite = false }: ResetPasswordPageP
     setError('');
     setLoading(true);
     try {
-      await authService.resetPassword(token, password);
+      setEmail(await authService.resetPassword(token, password));
       setSuccess(true);
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string } } }).response?.data?.message;
@@ -94,7 +96,7 @@ export default function ResetPasswordPage({ invite = false }: ResetPasswordPageP
               ? 'Your account is ready. Sign in with the password you just chose.'
               : 'Your password has been reset successfully. You can now sign in with your new password.'}
           </AuthLead>
-          <Link to="/auth/login" className={AUTH_LINK_BUTTON}>Sign in</Link>
+          <Link to="/auth/login" state={email ? { email } : undefined} className={AUTH_LINK_BUTTON}>Sign in</Link>
         </div>
       </AuthPage>
     );

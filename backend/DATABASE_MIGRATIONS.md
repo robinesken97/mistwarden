@@ -343,6 +343,14 @@ about; the list is not exhaustive.
   It runs by itself with the other migrations. An older version on the migrated
   database runs, but shows no weather, and moods that had `wind` stay `leaves`;
   restore the backup to get both back.
+- `20270101120000_invite_link` - Adds the campaign's invitation link, the
+  members a DM removed, whether links may create accounts (on), and the mark of
+  an invitation that came by a link. Nothing existing is changed. It runs by
+  itself with the other migrations.
+- `20270101130000_srd_cleric_spell_list` - Takes the cleric off imported SRD
+  spells that are not on the SRD cleric list, such as the spells of a domain.
+  A campaign's own spells and the spells on characters are not touched. It runs
+  by itself with the other migrations.
 
 ## Data migrations (one-off scripts)
 

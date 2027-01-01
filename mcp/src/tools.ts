@@ -991,7 +991,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return ctx.api.json('GET', `/api/campaigns/${campaignId}/creatures/${creatureId}`);
   }, true);
 
-  tool('place_creature', `Put a creature on a map as a token, as the creature library does: its picture, stat block, full hit points and hit point bar, and its size when the campaign's useCreatureSize is on (its footprint in feet over the map's feetPerSquare; else 1x1, the default); the symbol comes from the stat block. Hidden from players by default. ${COORDS} Not on the map players currently see unless MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_PLAYER_VISIBLE=1.`, {
+  tool('place_creature', `Put a creature on a map as a token, as the creature library does: its picture, stat block, full hit points and hit point bar, and its size when the campaign's useCreatureSize is on (its footprint in feet over the map's feetPerSquare; else 1x1); the symbol comes from the stat block. Hidden from players by default. ${COORDS} Not on the map players currently see unless MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_PLAYER_VISIBLE=1.`, {
     campaignId: campaignIdArg, mapId: mapIdArg, creatureId: id('Creature id (from search_creatures).'),
     ...tokenPosition,
     name: z.string().min(1).max(200).optional().describe('Default: the creature\'s name.'),

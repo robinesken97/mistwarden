@@ -262,7 +262,7 @@ export default function CharactersPage() {
           buttonClassName={FRAME_BUTTON}
           items={[
             { kind: 'command', id: 'refresh', label: 'Refresh', disabled: refreshing, busy: { active: refreshing, label: 'Refreshing' }, run: loadData },
-            { kind: 'command', id: 'logout', label: 'Log out', run: () => void handleLogout() },
+            { kind: 'command', id: 'logout', label: 'Sign out', run: () => void handleLogout() },
           ]}
         >
           <Ellipsis className="size-5" aria-hidden="true" />

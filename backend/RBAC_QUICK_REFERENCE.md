@@ -919,6 +919,14 @@ as none everywhere (`standingInvitation` in `utils/invitationState.ts`).
 Withdrawing an invitation of another campaign answers 404, as an unknown one
 does.
 
+The campaign's invitation link (`GET`, `POST` and `DELETE .../invite-link`,
+`services/inviteLinks.ts`) is behind `campaignGM` as well. Anyone may open one
+(`POST /api/invitations/link`), a signed-in user joins with it
+(`POST /api/invitations/link/join`), and registration takes one. Each throws
+`BadInviteLinkError` for every reason a link does not work, and the routes
+answer it with one 404 (`middleware/inviteLinkLimiter.ts`). A member the GM
+removed (`CampaignRemoval`) gets it too, until they accept an invitation by name.
+
 ---
 
 ## Ownership is not the GM role

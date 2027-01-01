@@ -173,6 +173,10 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   // The creature whose Delete button was clicked, until it is confirmed or cancelled.
   const [creatureToDelete, setCreatureToDelete] = useState<CreatureTemplate | null>(null);
 
+  // What the last copy made; one is made at a time.
+  const [notice, setNotice] = useState<string | null>(null);
+  const duplicating = useRef(false);
+
   // ── Favorites state ──
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
   const [favoriteCreatures, setFavoriteCreatures] = useState<CreatureTemplate[]>([]);
@@ -356,13 +360,19 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
 
   // ── Duplicate creature ──
   const handleDuplicate = useCallback(async (creatureId: string) => {
-    if (!campaign) return;
+    if (!campaign || duplicating.current) return;
+    duplicating.current = true;
+    setNotice(null);
+    setError(null);
     try {
       const duplicate = await api.duplicateCreature(campaign.id, creatureId);
       setCreatures((prev) => [duplicate, ...prev]);
       setTotal((prev) => prev + 1);
+      setNotice(`Made ${duplicate.name}, a copy for this campaign.`);
     } catch (err) {
       setError(apiErrorMessage(err) || 'Failed to duplicate creature.');
+    } finally {
+      duplicating.current = false;
     }
   }, [campaign]);
 
@@ -476,7 +486,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   const filtered = !!(searchQuery || crFilter || typeFilter || sources.length);
   const menuCreature = menu ? [...creatures, ...favoriteCreatures].find((c) => c.id === menu.key) : undefined;
   // The campaign's own: the SRD's and the server's imported ones are shared, so the server refuses changing them.
-  const own = (c: CreatureTemplate) => c.source !== 'srd' && c.campaignId !== null;
+  const own = ownCreature;
 
   const row = (creature: CreatureTemplate, key: string) => (
     <CreatureRow
@@ -511,6 +521,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       <SlideOverHeader icon={Skull} title="Creature Library" />
 
       <LibraryStatus message={seedResult ? { ok: true, text: seedResult } : null} />
+      <LibraryStatus message={notice ? { ok: true, text: notice } : null} />
       {[error, seedError].map((message) => message && <LibraryStatus key={message} message={{ ok: false, text: message }} />)}
 
       {/* ── Search & Filters ── */}
@@ -607,6 +618,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         onCreated={(creature) => {
           setCreatures((prev) => [creature, ...prev]);
           setTotal((prev) => prev + 1);
+          setNotice(editingCreature ? `Saved ${creature.name}, a copy for this campaign.` : null);
           closeForm();
         }}
         onEdited={handleEdited}
@@ -623,7 +635,10 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         align={menu.align}
         onClose={() => setMenu(null)}
         items={[
-          ...(own(menuCreature) ? [{ kind: 'command' as const, id: 'edit', label: 'Edit', icon: Pencil, run: () => handleEdit(menuCreature) }] : []),
+          own(menuCreature)
+            ? { kind: 'command' as const, id: 'edit', label: 'Edit', icon: Pencil, run: () => handleEdit(menuCreature) }
+            // The shared ones are not the campaign's to change: what is saved is a copy, and nothing is made before.
+            : { kind: 'command' as const, id: 'edit', label: 'Edit', note: 'Saving makes a copy for this campaign.', icon: Pencil, run: () => handleEdit(menuCreature) },
           { kind: 'command' as const, id: 'duplicate', label: 'Duplicate', icon: Copy, run: () => void handleDuplicate(menuCreature.id) },
           favoriteIds.has(menuCreature.id)
             ? { kind: 'command' as const, id: 'favorite', label: 'Remove from favorites', icon: StarOff, run: () => void handleToggleFavorite(menuCreature.id) }
@@ -755,6 +770,11 @@ function NameDescriptionList({
 // Creature Form — Create & Edit
 // ============================================
 
+/** What the server's Duplicate adds to a copy's name, and a shared creature's saved copy too. */
+const COPY_MARK = ' (Custom)';
+
+const ownCreature = (c: CreatureTemplate) => c.source !== 'srd' && c.campaignId !== null;
+
 interface CreatureFormProps {
   campaignId: string;
   gameSystem: GameSystem | null;
@@ -770,11 +790,13 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
   const id = useId();
   const nameFocus = useAutofocusMark();
   const isEdit = !!editingCreature;
+  // An SRD or server creature is every campaign's: saving makes this campaign's own copy, and the original stays.
+  const asCopy = isEdit && !ownCreature(editingCreature);
   // As printed: one made from a grown companion's token is edited as the token is.
   const sb = printedStatBlock(editingCreature?.statBlock);
 
   // ── Basic fields ──
-  const [name, setName] = useState(editingCreature?.name ?? '');
+  const [name, setName] = useState(asCopy ? editingCreature.name.slice(0, STAT_BLOCK_LIMITS.maxNameLength - COPY_MARK.length) + COPY_MARK : editingCreature?.name ?? '');
   const [creatureType, setCreatureType] = useState(editingCreature?.creatureType ?? sb?.creatureType ?? '');
   const [alignment, setAlignment] = useState(editingCreature?.alignment ?? sb?.alignment ?? '');
   const [cr, setCr] = useState(editingCreature?.challengeRating ?? sb?.challengeRating ?? '');
@@ -927,7 +949,7 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
     };
 
     try {
-      if (isEdit && editingCreature) {
+      if (editingCreature && !asCopy) {
         const updated = await api.updateCreature(campaignId, editingCreature.id, payload);
         onEdited(updated);
       } else {
@@ -1065,7 +1087,7 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
         </FoldHead>
       )}
 
-      <FoldHead title="Advanced stats" className="[--sub-above:1.5rem] [--sub-has:1.5rem]" value={entries ? `${entries} ${entries === 1 ? 'entry' : 'entries'}` : ''}>
+      <FoldHead title="Traits, actions and more" startOpen={!isEdit} className="[--sub-above:1.5rem] [--sub-has:1.5rem]" value={entries ? `${entries} ${entries === 1 ? 'entry' : 'entries'}` : ''}>
         {/* Saves & skills: in 5E derived from the ability scores and CR
             above, elsewhere typed as printed. */}
         <Block className="min-w-0">

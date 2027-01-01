@@ -95,7 +95,7 @@ export default function NewDocumentDialog({
   const scopes = [
     { value: AssetScope.USER, help: 'Yours alone until a DM shares it.' },
     ...(campaignId ? [{ value: AssetScope.CAMPAIGN, help: 'Members of this campaign.' }] : []),
-    ...(canUploadGlobal ? [{ value: AssetScope.GLOBAL, help: 'Everyone on this instance.' }] : []),
+    ...(canUploadGlobal ? [{ value: AssetScope.GLOBAL, help: 'Everyone on this server.' }] : []),
   ];
 
   return (
