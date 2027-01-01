@@ -1,0 +1,111 @@
+// Added for Mistwarden on 2027-01-01.
+/** What an ability score is made of, as the builder and the level-up write it and undo takes it back, with every total as it was without it. */
+import { describe, expect, it } from 'vitest';
+import type { Character } from '@/types';
+import type { FifthEditionCharacterData, LevelUpEntry } from '@/types/game-systems';
+import type { FeatRow, SpeciesRow } from '@/types/characterOptions';
+import { buildCharacter, emptyBuilderState, finalScores, speciesNumbers, type BuilderState } from '@/utils/characterBuilder';
+import { exportCharacterToJSON, validateImportedCharacter } from '@/utils/character-export';
+import { ASI_FEATURE, applyLevelUp, levelUp, prepareLevelUp, undoLastLevelUp, type LevelUpChoices, type LibraryClass } from '@/utils/levelUp';
+import { bonusSum } from '@/utils/rules/scoreParts';
+
+const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
+const WIZARD: LibraryClass = {
+  name: 'Wizard', source: 'srd', featureTexts: {},
+  progression: { hitDie: 6, savingThrows: [], casterKind: 'none', subclassLevel: 21, levels: Array.from({ length: 20 }, (_, i) => ({ features: [4, 8, 12].includes(i + 1) ? [ASI_FEATURE] : [] })) },
+};
+const BARBARIAN: LibraryClass = { name: 'Barbarian', source: 'srd', featureTexts: {}, progression: { ...WIZARD.progression, hitDie: 12, levels: Array.from({ length: 20 }, (_, i) => ({ features: i === 19 ? ['Primal Champion'] : [] })) } };
+const at = (level: number, over: Partial<FifthEditionCharacterData> = {}, name = 'Wizard') => ({
+  characterName: 'Elowen', race: 'High Elf', class: name, level, classes: [{ name, level }], proficiencyBonus: 2,
+  stats: { strength: score(10), dexterity: score(14), constitution: score(14), intelligence: score(17), wisdom: score(12), charisma: score(8) },
+  hp: { maximum: 20, current: 20, temporary: 0 }, hitDice: [{ class: name, die: 'd6', maximum: level, remaining: level }], featuresAndTraits: [], ...over,
+}) as FifthEditionCharacterData;
+const choices = (over: Partial<LevelUpChoices> = {}): LevelUpChoices => ({ cls: WIZARD, hp: 'average', at: new Date('2027-01-01T00:00:00Z'), ...over });
+const ELF = { kind: 'race' as const, source: 'High Elf', what: 'Ability Score Increase', amount: 2 };
+const PARTS = { intelligence: { base: 15, bonuses: [ELF] } };
+const IMPROVED = { kind: 'improvement', source: 'Wizard 4', what: ASI_FEATURE, amount: 2, level: 4 };
+/** As the server stores and sends it. */
+const stored = <T,>(value: T) => JSON.parse(JSON.stringify(value)) as T;
+
+describe('a level-up', () => {
+  it('notes its improvement with the class and level, and undo takes it back', () => {
+    const before = at(3, { scoreParts: PARTS });
+    const { sheet } = levelUp(before, choices({ asi: { intelligence: 2 } }));
+    expect(sheet.stats.intelligence).toEqual(score(19));
+    expect(sheet.scoreParts).toEqual({ intelligence: { base: 15, bonuses: [ELF, IMPROVED] } });
+    expect(undoLastLevelUp(stored(sheet))).toEqual({ sheet: before, kept: [] });
+  });
+
+  it('begins the parts of a sheet without any: the total before it is the base; undone, there are none again', () => {
+    const before = at(3);
+    const { sheet } = levelUp(before, choices({ asi: { intelligence: 1, wisdom: 1 } }));
+    expect(sheet.scoreParts).toEqual({ intelligence: { base: 17, bonuses: [{ ...IMPROVED, amount: 1 }] }, wisdom: { base: 12, bonuses: [{ ...IMPROVED, amount: 1 }] } });
+    expect(undoLastLevelUp(stored(sheet))).toEqual({ sheet: before, kept: [] });
+  });
+
+  it('notes a feat by its name, and only what the cap of 20 leaves', () => {
+    const { sheet } = levelUp(at(3, { stats: { ...at(3).stats, intelligence: score(19) } }), choices({ asi: { intelligence: 2 } }));
+    expect(sheet.scoreParts?.intelligence?.bonuses).toEqual([{ ...IMPROVED, amount: 1 }]);
+    const feat = levelUp(at(3), choices({ feat: { name: 'Hearty Supper', asi: { constitution: 1 } } })).sheet;
+    expect(feat.scoreParts).toEqual({ constitution: { base: 14, bonuses: [{ kind: 'feat', source: 'Hearty Supper', what: 'Feat', amount: 1, level: 4 }] } });
+  });
+
+  it('notes what a class feature raises by the feature', () => {
+    const { sheet } = levelUp(at(19, {}, 'Barbarian'), choices({ cls: BARBARIAN }));
+    expect(sheet.stats.strength.score).toBe(14);
+    expect(sheet.scoreParts?.strength).toEqual({ base: 10, bonuses: [{ kind: 'feature', source: 'Barbarian 20', what: 'Primal Champion', amount: 4, level: 20 }] });
+  });
+
+  it('writes none where no score is raised', () => {
+    expect(levelUp(at(1), choices()).sheet).not.toHaveProperty('scoreParts');
+    expect(levelUp(at(1, { scoreParts: PARTS }), choices()).sheet.scoreParts).toBe(PARTS);
+  });
+
+  it('undone after the base was changed by hand, its bonus is gone and the total stays the hand\'s', () => {
+    const { sheet } = levelUp(at(3, { scoreParts: PARTS }), choices({ asi: { intelligence: 2 } }));
+    const edited = stored({ ...sheet, stats: { ...sheet.stats, intelligence: score(20) }, scoreParts: { intelligence: { ...sheet.scoreParts!.intelligence!, base: 16 } } });
+    const undone = undoLastLevelUp(edited)!;
+    expect(undone.sheet.stats.intelligence.score).toBe(20);
+    expect(undone.sheet.scoreParts?.intelligence?.bonuses).toEqual([ELF]);
+  });
+
+  it('prepared and applied later is the same, and one prepared before the field is applied as it is', () => {
+    const before = at(3, { scoreParts: PARTS });
+    const entry = prepareLevelUp(before, choices({ asi: { intelligence: 2 } }));
+    expect(applyLevelUp(before, stored(entry))).toEqual(stored(applyLevelUp(before, entry)));
+    const older: LevelUpEntry = { ...entry, changes: entry.changes.filter((c) => !c.path.startsWith('scoreParts')) };
+    expect(applyLevelUp(before, older)).toMatchObject({ stats: { intelligence: score(19) }, scoreParts: PARTS });
+  });
+});
+
+describe('the builder', () => {
+  const ELF_ROW = {
+    id: 'elf', kind: 'species', name: 'Elf', source: 'srd', description: null, featureTexts: null,
+    data: { abilityBonuses: [{ ability: 'dexterity', value: 2 }], speed: 30, languages: [], skills: [], proficiencies: [], traits: [], subspecies: [] },
+  } as unknown as SpeciesRow;
+  const HEARTY = { id: 'hearty', kind: 'feat', name: 'Hearty Supper', source: 'srd', description: '', featureTexts: null, data: { abilityBonus: { value: 1, from: ['constitution'] } } } as unknown as FeatRow;
+  const state: BuilderState = {
+    ...emptyBuilderState(), species: { name: 'Elf', id: 'elf' }, cls: { name: 'Wizard', level: 8, hitDie: 6 },
+    base: { strength: 8, dexterity: 14, constitution: 13, intelligence: 15, wisdom: 12, charisma: 10 },
+    abilityExtras: [{ ability: 'charisma', value: 1, source: 'House rule' }], extraFeats: [{ id: 'hearty', name: 'Hearty Supper' }],
+    improvements: { 4: { mode: 'one', abilities: ['intelligence'], feat: null }, 8: { mode: 'feat', abilities: [], feat: { id: 'hearty', name: 'Hearty Supper' } } },
+  };
+  const built = buildCharacter(at(1, { spellcasting: undefined }), state, { cls: WIZARD, species: ELF_ROW, feats: [HEARTY] });
+
+  it('writes what every score is made of, with totals as before', () => {
+    expect(Object.fromEntries(Object.entries(built.stats).map(([a, s]) => [a, s.score]))).toEqual(finalScores(state, speciesNumbers(ELF_ROW, undefined), WIZARD.progression, [HEARTY]));
+    expect(built.scoreParts).toEqual({
+      strength: { base: 8, bonuses: [] }, wisdom: { base: 12, bonuses: [] },
+      dexterity: { base: 14, bonuses: [{ kind: 'race', source: 'Elf', what: 'Ability Score Increase', amount: 2 }] },
+      constitution: { base: 13, bonuses: [{ kind: 'feat', source: 'Hearty Supper', what: 'Feat', amount: 1 }, { kind: 'feat', source: 'Hearty Supper', what: 'Feat', amount: 1, level: 8 }] },
+      intelligence: { base: 15, bonuses: [IMPROVED] },
+      charisma: { base: 10, bonuses: [{ kind: 'own', source: 'House rule', amount: 1 }] },
+    });
+    for (const [a, { base, bonuses }] of Object.entries(built.scoreParts!)) expect(base + bonusSum(bonuses)).toBe(built.stats[a as keyof typeof built.stats].score);
+  });
+
+  it('an exported character read again has them', () => {
+    const file = stored(exportCharacterToJSON({ name: 'Elowen', gameSystem: 'FIFTH_EDITION', data: built } as Character));
+    expect((validateImportedCharacter(file).character!.data as FifthEditionCharacterData).scoreParts).toEqual(built.scoreParts);
+  });
+});

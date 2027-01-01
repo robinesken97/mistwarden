@@ -14,6 +14,7 @@ import type { AbilityKey, ClassCasting, GrantedDie } from '@/utils/rules/fifthEd
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
 import type { DamageType, Effect, EffectCondition, Modifier } from '@/utils/rules/effects/model';
 import type { ChoicePick, ChoiceSpellSource } from '@/utils/rules/effects/choices';
+import type { ScorePartsField } from '@/utils/rules/scoreParts';
 import type { LastingMark } from '@/utils/rules/effects/lasting';
 import type { Imbued } from '@/utils/rules/effects/imbue';
 import type { ItemSpellList, RowCurse } from '@/utils/rules/itemUse';
@@ -461,6 +462,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   stats: FifthEditionStats;
 
   // Optional: Additional details
+  /** What each score in `stats` is made of (utils/rules/scoreParts.ts); a score without an entry is all base. */
+  scoreParts?: ScorePartsField;
   playerName?: string;
   background?: string;
   alignment?: string;

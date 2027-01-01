@@ -132,6 +132,9 @@ export const FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX = 60;
  */
 export const FIFTH_EDITION_ACTIVE_EFFECTS_MAX = 50;
 
+/** 5E: bonuses noted on one ability score (Mistwarden, 2027-01-01): a race's, a level's, a feat's, an item's, a DM's own. */
+export const SCORE_BONUSES_MAX = 60;
+
 /** 5E: magic items attuned at once (SRD 5.1, "Attunement"). */
 export const FIFTH_EDITION_ATTUNEMENT_MAX = 3;
 

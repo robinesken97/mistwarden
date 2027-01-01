@@ -39,6 +39,7 @@ import { withStoredTotals } from '@/utils/rules/storedTotals';
 import { abilityScoreBonus, hpMaxPerLevelBonus, sheetModifiers, unarmoredDefenseClass } from '@/utils/rules/effects/evaluate';
 import { classMinimums, mayMulticlassInto, type MulticlassMinimum, type TableRules } from '@/utils/rules/tableRules';
 import { sheetIsDead } from '@/utils/rules/hitPoints';
+import { withScoreBonus, type ScoreBonus } from '@/utils/rules/scoreParts';
 import { ROW_PATH, equal, isObject, rowKey, sheetChanges } from '@/utils/rules/sheetChanges';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { IMPORTED_SPELL_PREFIX, levelInWords } from '@/utils/spells';
@@ -683,13 +684,17 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
   if (asi.length > 0 && (points !== 2 || asi.length > 2 || asi.some(([, n]) => !Number.isInteger(n) || n! < 1))) {
     throw new Error('An ability score improvement is +2 to one score or +1 to two.');
   }
-  const raises = [...asi, ...Object.entries(choices.feat?.asi ?? {})];
-  if (raises.length > 0) {
-    out.stats = { ...sheet.stats };
-    for (const [ability, n] of raises) {
-      const score = raisedScore(out.stats[ability as Ability].score, n!);
-      out.stats[ability as Ability] = { score, modifier: abilityModifier(score) };
-    }
+  // Each raise is noted among the score's parts with what gives it (rules/scoreParts.ts).
+  const raise = (ability: Ability, score: number, from: Omit<ScoreBonus, 'amount' | 'level'>) => {
+    const was = out.stats[ability].score;
+    if (score === was) return;
+    out.scoreParts = withScoreBonus(out.scoreParts, ability, was, { ...from, amount: score - was, level: preview.level });
+    out.stats = { ...out.stats, [ability]: { score, modifier: abilityModifier(score) } };
+  };
+  const source = `${levelled.name} ${preview.classLevel}`;
+  for (const [ability, n] of asi as Array<[Ability, number]>) raise(ability, raisedScore(out.stats[ability].score, n), { kind: 'improvement', source, what: ASI_FEATURE });
+  for (const [ability, n] of Object.entries(choices.feat?.asi ?? {}) as Array<[Ability, number]>) {
+    raise(ability, raisedScore(out.stats[ability].score, n), { kind: 'feat', source: choices.feat!.name.trim(), what: 'Feat' });
   }
 
   // What a feature the new level gives raises, once, as the level is taken (Primal Champion): the sheet's scores
@@ -700,14 +705,12 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
   const [modsNow, modsBefore] = [sheetModifiers(taken), sheetModifiers(sheet)];
   const featureRaises = (Object.keys(ABILITY_LABELS) as AbilityKey[]).flatMap((key) => {
     const gain = abilityScoreBonus(taken, key, modsNow) - abilityScoreBonus(sheet, key, modsBefore);
-    return gain > 0 ? [[ABILITY_LABELS[key].toLowerCase() as Ability, gain] as const] : [];
+    const by = modsNow.find((mod) => abilityScoreBonus(taken, key, [mod]) > 0)?.source.name;
+    return gain > 0 ? [[ABILITY_LABELS[key].toLowerCase() as Ability, gain, by] as const] : [];
   });
-  if (featureRaises.length > 0) {
-    out.stats = { ...out.stats };
-    for (const [ability, gain] of featureRaises) {
-      const score = Math.max(out.stats[ability].score, Math.min(24, out.stats[ability].score + gain));
-      out.stats[ability] = { score, modifier: abilityModifier(score) };
-    }
+  for (const [ability, gain, by] of featureRaises) {
+    const { score } = out.stats[ability];
+    raise(ability, Math.max(score, Math.min(24, score + gain)), { kind: 'feature', source, ...(by && { what: by }) });
   }
 
   // Hit points: the die or its average plus Constitution, and the whole level
@@ -882,9 +885,27 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
       ...(swap ? { replacedSpell: { from: swap.name, to: swap.spell.name.trim() } } : {}),
       ...(optional.length > 0 ? { optionalFeatures: optional.map((f) => f.name) } : {}),
     },
-    changes: [...(removed.length > 0 ? [{ path: 'featuresAndTraits', removed }] : []), ...sheetChanges(sheet, result)],
+    changes: [...(removed.length > 0 ? [{ path: 'featuresAndTraits', removed }] : []), ...partsOpened(sheet, result), ...sheetChanges(withPartsOpened(sheet, result), result)],
   };
   return { entry, offers, hpParts };
+}
+
+/**
+ * The sheet with an entry, all base, for every score the level gives its first part. Made as changes of their own (partsOpened),
+ * so that the increase itself is always an entry added to a list: undo finds it wherever it stands, and the server what a level gave.
+ */
+function withPartsOpened(sheet: FifthEditionCharacterData, result: FifthEditionCharacterData): FifthEditionCharacterData {
+  if (!result.scoreParts) return sheet;
+  const opened = Object.entries(result.scoreParts).map(([ability, { base }]) => [ability, sheet.scoreParts?.[ability as Ability] ?? { base, bonuses: [] }]);
+  return { ...sheet, scoreParts: Object.fromEntries(opened) as FifthEditionCharacterData['scoreParts'] };
+}
+
+function partsOpened(sheet: FifthEditionCharacterData, result: FifthEditionCharacterData): LevelUpChange[] {
+  const opened = Object.entries(withPartsOpened(sheet, result).scoreParts ?? {}).filter(([ability]) => !sheet.scoreParts?.[ability as Ability]);
+  return [
+    ...(result.scoreParts && !sheet.scoreParts ? [{ path: 'scoreParts', before: undefined, after: {} }] : []),
+    ...opened.map(([ability, entry]) => ({ path: `scoreParts.${ability}`, before: undefined, after: entry })),
+  ];
 }
 
 /** An entry with its spent uses and pool points left out, for matching a feature however many are spent. */

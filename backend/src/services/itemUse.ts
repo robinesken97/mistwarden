@@ -89,6 +89,7 @@ import {
   type AmmoRecovered, type ItemCast, type KitHelp, type ScrollReading, type UsedGear, type UseRow,
 } from '../utils/rules/itemUse';
 import type { AmmoSpend, ChargesCast, ItemUse, ScrollRead } from '../validators/itemUse';
+import { SHEET_SHORT_TEXT_MAX } from '../validators/game-systems/sheetLimits';
 import { playedBy, playsToken } from '../utils/standIns';
 
 export type Outcome<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -488,7 +489,7 @@ const readBook = (actor: ItemActor, character: Character, data: ItemUse): Promis
   const ability = abilityBookOf(at.row)!;
   const spent = spendGear(inventory, data.itemIndex);
   if (!spent.ok) return spent;
-  const read = readAbilityBook(sheet, ability);
+  const read = readAbilityBook(sheet, ability, at.row.name?.trim().slice(0, SHEET_SHORT_TEXT_MAX));
   if (!read.ok) return read;
   const used = afterUse(sheet, spent.inventory, data.itemIndex);
   return { ok: true, inventory: used.inventory, sheet: { ...used.sheet, ...read.sheet }, item: 'abilityBook', done: true, spent: true, left: spent.left, ability, score: read.score };

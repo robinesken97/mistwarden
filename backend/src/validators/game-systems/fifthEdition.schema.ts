@@ -28,6 +28,7 @@ import {
   FIFTH_EDITION_PROFICIENCY_BOX_MAX,
   FIFTH_EDITION_WEAPON_PROPERTIES_MAX,
   FIFTH_EDITION_WEAPON_PROPERTY_LENGTH_MAX,
+  SCORE_BONUSES_MAX,
   SHEET_ID_MAX,
   SHEET_LIST_MAX,
   SPELL_SLOTS_MAX,
@@ -38,6 +39,7 @@ import { asOneValue, featureEffectFields, modifierSchema } from '../effects';
 import { DAMAGE_TYPES, EFFECT_CONDITIONS, MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
 import { CHOICE_PICKS_MAX, CHOICE_SPELLS_MAX, CHOICE_TEXT_MAX } from '../../utils/rules/effects/choices';
 import { LASTING_DICE, LASTING_ENDS } from '../../utils/rules/effects/lasting';
+import { SCORE_BONUS_KINDS } from '../../utils/rules/scoreParts';
 import { MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE } from '../../utils/rules/fifthEdition';
 
 /**
@@ -598,6 +600,21 @@ const activeEffectSchema = z.object({
   gaveCondition: z.enum(EFFECT_CONDITIONS).optional(),
 });
 
+/** What one ability score is made of (utils/rules/scoreParts.ts). The base follows from the total, so it may lie outside what a score may be. */
+const scoreAmount = z.number().int().min(-30).max(30);
+const scorePartsEntrySchema = z.object({
+  base: z.number().int().min(-2000).max(2000),
+  bonuses: z.array(z.object({
+    kind: z.enum(SCORE_BONUS_KINDS),
+    source: shortText.min(1),
+    what: shortText.optional(),
+    amount: scoreAmount,
+    level: z.number().int().min(1).max(20).optional(),
+    standard: scoreAmount.optional(),
+    removed: z.literal(true).optional(),
+  })).max(SCORE_BONUSES_MAX),
+});
+
 /** One class and its level (Mistwarden, 2026-12-06). */
 const classLevelSchema = z.object({
   name: shortText.min(1),
@@ -662,6 +679,11 @@ export const fifthEditionCharacterDataSchema = z.object({
   stats: statsSchema,
 
   // Optional: Additional details
+  // Mistwarden (2027-01-01): what each score in `stats` is made of, by ability. The total in `stats` counts; a player's save in a campaign changes the base alone (utils/scoreParts.ts).
+  scoreParts: z.object({
+    strength: scorePartsEntrySchema.optional(), dexterity: scorePartsEntrySchema.optional(), constitution: scorePartsEntrySchema.optional(),
+    intelligence: scorePartsEntrySchema.optional(), wisdom: scorePartsEntrySchema.optional(), charisma: scorePartsEntrySchema.optional(),
+  }).optional(),
   playerName: shortText.min(1).optional(),
   // Empty is allowed: these are text boxes on the sheet, and clearing one
   // writes an empty string, which `min(1)` refused along with the whole save.

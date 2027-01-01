@@ -42,6 +42,7 @@ import Button from '@/components/ui/Button';
 import { SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { CHOICE_RING } from '@/utils/optionIcons';
 import RaiseTiles from '@/components/character/RaiseTiles';
+import { partRows } from '@/components/character/scorePartRows';
 import ScoreParts, { partsSum, type ScorePart } from '@/components/character/ScoreParts';
 import { Select } from '@/components/ui/Input';
 import api from '@/services/api';
@@ -220,7 +221,7 @@ export interface LevelUpWizardProps {
   onApplied: (character: Character) => void;
   /** The campaign's edition, for the slot rules; 2014 where absent. */
   edition?: string;
-  /** What each score is made of (ScoreParts): the improvement then shows it before and after. Nothing on the sheet holds it yet, only the edit character mock gives it. */
+  /** What each score is made of (ScoreParts): the improvement then shows it before and after. The sheet's own where left out. */
   parts?: ScorePartsOf;
   /** Draws a class's ring on the class step in place of the builder's own marks. */
   Ring?: typeof ClassRing;
@@ -228,8 +229,9 @@ export interface LevelUpWizardProps {
 
 type ScorePartsOf = Partial<Record<Ability, ScorePart[]>>;
 
-export default function LevelUpWizard({ character, onClose, onApplied, edition, parts, Ring }: LevelUpWizardProps) {
+export default function LevelUpWizard({ character, onClose, onApplied, edition, parts: given, Ring }: LevelUpWizardProps) {
   const sheet = character.data as FifthEditionCharacterData;
+  const parts: ScorePartsOf | undefined = given ?? (sheet.scoreParts && Object.fromEntries(Object.entries(sheet.scoreParts).map(([a, { bonuses }]) => [a, partRows(bonuses)])));
   const campaignId = character.campaignId;
   const listQuery = useQuery({
     queryKey: ['campaign-classes', campaignId],

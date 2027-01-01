@@ -73,6 +73,19 @@ exports[`what the level-up saves > a feat with a choice 1`] = `
         "at": "2026-12-25T12:00:00.350Z",
         "changes": [
           {
+            "after": {},
+            "before": undefined,
+            "path": "scoreParts",
+          },
+          {
+            "after": {
+              "base": 10,
+              "bonuses": [],
+            },
+            "before": undefined,
+            "path": "scoreParts.wisdom",
+          },
+          {
             "after": 4,
             "before": 3,
             "path": "level",
@@ -138,6 +151,18 @@ exports[`what the level-up saves > a feat with a choice 1`] = `
             "before": 3,
             "path": "classes.0.level",
           },
+          {
+            "added": [
+              {
+                "amount": 1,
+                "kind": "feat",
+                "level": 4,
+                "source": "Test Nerves",
+                "what": "Feat",
+              },
+            ],
+            "path": "scoreParts.wisdom.bonuses",
+          },
         ],
         "choices": {
           "feat": "Test Nerves",
@@ -183,6 +208,20 @@ exports[`what the level-up saves > a feat with a choice 1`] = `
       "wisdom": {
         "bonus": 0,
         "proficient": false,
+      },
+    },
+    "scoreParts": {
+      "wisdom": {
+        "base": 10,
+        "bonuses": [
+          {
+            "amount": 1,
+            "kind": "feat",
+            "level": 4,
+            "source": "Test Nerves",
+            "what": "Feat",
+          },
+        ],
       },
     },
     "skills": {
