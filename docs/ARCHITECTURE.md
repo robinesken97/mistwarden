@@ -601,6 +601,8 @@ erDiagram
         bool lightingEnabled
         bool fogEnabled
         bool explorationEnabled
+        json travel
+        json travelFrom
     }
 
     TriggerCard {
@@ -721,6 +723,15 @@ erDiagram
         string assetId FK
         int position
         float durationSeconds
+    }
+
+    TravelWalk {
+        string campaignId PK
+        string dayId PK
+        string mapId FK
+        json day
+        json undo
+        datetime createdAt
     }
 
     TimeClock {
@@ -1127,6 +1138,8 @@ erDiagram
     Campaign ||--o{ AtmosphereMood : "sets"
     Campaign ||--o{ CampaignTable : "keeps"
     Campaign ||--o{ TimeClock : "counts"
+    Campaign ||--o{ TravelWalk : "walks"
+    Map ||--o{ TravelWalk : "walked on"
     Campaign ||--o{ ItemSecret : "keeps"
     Character ||--o{ ItemSecret : "carries"
     User ||--o{ AtmosphereMood : "keeps"
@@ -1139,6 +1152,7 @@ erDiagram
 - **Walls, lights and fog are JSON on the map row too** (`Map.wallSegments`, `Map.lights`, `Map.fogData`). A write to any of these columns, or to `Map.tokens`, reads the whole value, changes it and writes it back, so it runs inside `withMapsLocked` (`utils/mapTokens.ts`): a transaction holding a PostgreSQL advisory lock on the map, which reads the value through the transaction after taking the lock. Edits sent together, from the socket or the REST routes, then apply one after another instead of the later write dropping the earlier change. Writers to the same map in the backend wait their turn in the process before opening the transaction, so only one of them holds a pooled connection at a time; the advisory lock still covers any other process on the same database. Every other edit of the map waits while the lock is held, so slow work belongs before it is taken, and so does any read through the global `prisma` client, which would hold a second connection while the transaction holds one. A player's door toggle, for instance, works out their line of sight first (`doorSightFor` in `websocket/handlers/walls.ts`), then judges the door as it reads it under the lock.
 - **Character sheet data is stored as JSON in `Character.data`** — the schema is validated at the API layer by game-system-specific Zod schemas (a Flexible sheet, with no game system, by `flexible.schema.ts`) but stored untyped in Postgres. This allows flexible incremental saves. Every text field a sheet stores has a length limit, from `validators/game-systems/sheetLimits.ts`, which the frontend keeps an identical copy of for its editors. Counts are limited where a list could grow without bound in play: Flexible sections, stats, list entries, table rows, columns and cells; 5E spell slots (0 to 20 a level); the 5E manual bonuses (-30 to +30); every list on a 5E, Fantasy d20 or Horror d100 sheet (500 entries, `SHEET_LIST_MAX`, through `sheetList` in `sheetLists.ts`; the editors turn an add button off at the limit), with lower limits for a 5E sheet's own skills (30) and one attack's further damage lines (10); Fantasy d20 spell slots (0 to 20 a rank, no more used than the total) and item bonuses (-30 to +30); and a Horror d100 sheet's ratings, its characteristics, skills, MOV and armour values (0 to 999, `HORROR_D100_VALUE_MAX`). A Horror d100 sheet converted from the shape before 1.7.0 can hold three firearms and four skills of its own more than other lists take, so its Firearm and own skills lists take 503 and 504; its conversion record (`converted`) has no limit of its own: a conversion writes it, a request may carry one only when it creates a character, within the body limit, and an update keeps the stored one (legacy/sheetConversion.ts).
 - **A Horror d100 sheet's GM's Notes are its campaign GM's alone.** They are the sheet's top-level `notes`, kept inside `Character.data`, so the schema, exports and imports are unchanged. `utils/gmNotes.ts` holds the rule: every route and event that sends a sheet passes it through `characterForReader`, which leaves the field out for anyone but the GM of the character's campaign; a save by anyone else keeps the stored notes (`sheetKeepingGmNotes`); and a character that enters another campaign has them cleared, since they were the last campaign's GM's.
+- **The journey on a travel map is `Map.travel`** (JSON, null on every other map; `utils/travelMap.ts`). A map is a travel map by its scale alone: `feetPerSquare` over `MAP_LIMITS.maxBattleFeetPerSquare`. `travelSentTo` builds what each reader is sent field by field: the trail for everyone, the rest for the DM. `services/travelMap.ts` walks the route in one transaction and then hands the hours to the day of travel (`services/travelDay.ts`) as a part of a day. `TravelWalk` keeps each walk by its `dayId`, so a repeat walks nothing, and for the last one what it changed (`services/travelUndo.ts`): the campaign's state read before and after, and put back only while it is still as the walk left it. That row is in no answer, no export and no log. `utils/travelSteps.ts` is the same file on both sides.
 - **`vibeSettings` and `Session.savedState` are JSON columns** — used to persist complex nested state that changes frequently.
 - **`CreatureTemplate` uses two scopes** — SRD creatures have `campaignId = null` (global, read-only) while custom creatures have a campaign FK. The `source` field distinguishes them (`'srd'` vs `'custom'`).
 - **`SpellTemplate` uses three scopes** — SRD spells and the server's own have `campaignId = null` (`source` `'srd'` or `'custom'`), a campaign's own has its FK. Every member of a campaign reads the three, never another campaign's; where several share a name the frontend's `resolveSpellByName` picks the campaign's, then the server's, then the SRD's. Each SRD spell's area is read from its own text (`services/spellAreaText.ts`), since Open5e has no reliable area fields.

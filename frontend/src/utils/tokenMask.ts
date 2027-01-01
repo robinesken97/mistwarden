@@ -73,6 +73,8 @@ export interface MaskableToken {
   hiddenConditions?: string[];
   /** Mistwarden, 2026-12-13: how high the token flies, in feet; absent or 0 on the ground. */
   elevation?: number;
+  /** Mistwarden, 2027-01-01: the whole party's one token on a travel map. A place's `sceneId` and `hiddenGround` are the DM's alone: in neither list. */
+  party?: boolean;
   /** Worked out by tokenSentTo, never stored: at 0 hit points or fewer, sent where `hp` is not. */
   down?: boolean;
   /** Worked out by tokenSentTo, never stored: the stat block's actions, bonus actions and reactions, for the controller alone. */
@@ -208,6 +210,7 @@ export const PLAYER_TOKEN_FIELDS = [
   'icon',
   'visionEnabled',
   'elevation',
+  'party',
 ] as const satisfies readonly (keyof MaskableToken)[];
 
 /**

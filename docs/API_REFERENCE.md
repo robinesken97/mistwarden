@@ -563,6 +563,38 @@ The sheet keeps `daysWithoutFood`, `needsExhaustion` and `lastTravelDay`. Only i
 owner and the DM are sent them, and a save that leaves one out keeps it. A level
 lowered by hand takes `needsExhaustion` down with it.
 
+### `POST /api/campaigns/:campaignId/maps/:mapId/travel`, `POST …/travel/scene` and `POST …/travel/undo`
+
+The journey on a travel map: a map with `feetPerSquare` over 100. **DM only**; anyone else gets `403`.
+
+`travel` takes what `/travel/apply` takes, in a 5E campaign, with a `route`: the cells from the party's token on,
+`{ x, y, hard? }`, each beside the one before it. `hard` is difficult terrain on the way to that cell.
+A gap, another start or a map without the party is `400` and nothing moves. The campaign's table named
+"Random encounters" is rolled for each four hours of the day begun, before anyone walks. The party walks to the
+first thing that comes, to the end of the day's march (`hours`, 8 where it is 0) or to the end of the way.
+Named `hours` that fit into what is left of eight are walked as named; past eight they are those of the whole day.
+Food and water are asked once a calendar day for each character, and the saves of a forced march for the
+hours of the whole day. `rest: "long"` lets the night pass first: they set out at 08:00, or once the rest is over. Without a calendar
+only such a rest ends a day. The same `dayId` again walks nothing and answers the day again. One walk runs at a time in a campaign. It answers
+as `apply` does, with the `miles` walked. The time passes with the walk in every `effects` mode, and a later
+`confirm` of that day passes none.
+
+`scene` takes `{ sceneId | templateId, characterIds, creatures? }`, `creatures` as `{ name, count }`. It puts the characters
+into that scene, or into a new one made from the template, and the creatures hidden from the players, and answers
+`{ map }`. A character who stands there already is not put in twice, and a repeat at the same stop makes no second
+setup. The table does not switch. A scene of another campaign is `404`.
+When the table goes back to the travel map from another one (`set-current`), an open encounter is marked as fought.
+
+`undo` takes back the last walk: the party, the trail, the fog, the calendar, the sheets, and the effects, areas and lights whose time
+ran on. It is `409`, and nothing changes, once anything else has happened since: a sheet, the map, its fog, the time or an effect
+changed, a scene was set up, or the day was confirmed by hand. Chat lines and rolls stay in the log.
+
+The map then carries `travel`. Players and spectators are sent `{ trail }` and nothing else. The DM's has
+`trail`, `route`, `stop` (`encounter`, `placeTokenId` or `night`), `today` (`hours`, `miles`, `began`), `lastSceneId` and `canTakeBack`. A
+scene the party was put into carries `travelFrom` (`{ mapId, name }`) for the DM. Tokens take `party` (one
+a map), `sceneId` (the scene a place opens, emptied when that is deleted) and `hiddenGround` (1 to 3 cells round a hidden place that
+stay under the fog). The last two are sent to the DM alone.
+
 ### `POST /api/campaigns/:campaignId/downtime/preview` and `POST /api/campaigns/:campaignId/downtime/apply`
 
 The days between adventures by SRD 5.1: lifestyle, downtime activities,
@@ -1258,7 +1290,7 @@ Create a new map (GM only).
 }
 ```
 
-`width` and `height` are in grid squares, each a whole number from 1 to 500; anything else answers `400`. `name` may be at most 200 characters once trimmed, or the request answers `400`. `gridSize` (pixels per square, 10 to 500) and `feetPerSquare` (1 to 100) are optional, and a value outside those ranges is replaced with the default (50 and 5). `PUT /api/campaigns/:id/maps/:mapId` applies the same limits but answers `400` instead of using a default; a name or size equal to the one already stored is accepted as it is.
+`width` and `height` are in grid squares, each a whole number from 1 to 500; anything else answers `400`. `name` may be at most 200 characters once trimmed, or the request answers `400`. `gridSize` (pixels per square, 10 to 500) and `feetPerSquare` (1 to 158400, which is 30 miles) are optional, and a value outside those ranges is replaced with the default (50 and 5). `PUT /api/campaigns/:id/maps/:mapId` applies the same limits but answers `400` instead of using a default; a name or size equal to the one already stored is accepted as it is.
 
 The grid's look is the map's, the same for everyone: `PUT /api/campaigns/:id/maps/:mapId` takes `gridColor` (`#rrggbb`), `gridOpacity` (0.1 to 1) and `gridLineWidth` (1, 2 or 3 on-screen pixels: thin, medium, thick), each answering `400` when outside that. A map starts black at 0.4 and 2 pixels, the look the grid had before it could be set, and so does one from an archive that does not name a look. `gridLinesHidden` (a boolean, default `false`) hides the drawn lines for everyone, for a picture that has a grid of its own: snapping, measuring and fog squares go on using the grid, and `gridOpacity` keeps its value for when the lines come back (it cannot be 0: the floor is 0.1). Every change of one of them, or of a per-map flag, is sent to whoever may read the map as one `map:settings:updated` carrying the four flags and the four look fields.
 

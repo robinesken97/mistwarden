@@ -12,6 +12,7 @@ import { tokenSentTo, hiddenByInvisibility } from './tokenMask';
 import type { CharacterHpInfo } from './characterHp';
 import { sceneConditionsSentTo, type SceneConditionShown } from './sceneConditions';
 import { readShelteredAreas, type ShelteredArea } from './weather';
+import { readTravelFrom, travelSentTo, type TravelFrom, type TravelSent } from './travelMap';
 import type { SceneCondition } from '../validators/maps';
 import logger from './logger';
 import type { Token } from '../websocket/shared';
@@ -1021,7 +1022,7 @@ export const MAP_FIELDS_SENT_TO_EVERYONE = [
 /** Decided for each recipient by filterMapData; MapFieldsDecided says what each may be. */
 export const MAP_FIELDS_DECIDED_PER_RECIPIENT = [
   'tokens', 'wallSegments', 'lights', 'fogData', 'spiritLayerUrl', 'annotations', 'folder', 'sortIndex', 'pinnedAt',
-  'sceneConditions', 'shelteredAreas',
+  'sceneConditions', 'shelteredAreas', 'travel', 'travelFrom',
 ] as const satisfies readonly (keyof MapRow)[];
 
 /**
@@ -1070,6 +1071,10 @@ interface MapFieldsDecided {
   sceneConditions: SceneCondition[] | SceneConditionShown[];
   /** The GM's; empty for anyone else, who is sent what they see of them by weather:state (services/sceneWeather.ts). */
   shelteredAreas: ShelteredArea[];
+  /** A travel map's journey: the DM's whole, for anyone else the trail alone (utils/travelMap.ts). Null on any other map. */
+  travel: TravelSent | null;
+  /** The travel map the scene was opened from; left out for anyone but the DM. */
+  travelFrom: TravelFrom | null | undefined;
 }
 
 /** The fields decided for one recipient, every one of the list's and nothing else. */
@@ -1202,6 +1207,8 @@ export function filterMapData(
     pinnedAt: userRole === 'GM' ? mapData.pinnedAt : null,
     sceneConditions: sceneConditionsSentTo(userRole, mapData.sceneConditions),
     shelteredAreas: userRole === 'GM' ? readShelteredAreas(mapData.shelteredAreas) : [],
+    travel: travelSentTo(userRole, mapData.travel, (Array.isArray(mapData.tokens) ? mapData.tokens : []) as unknown as Token[]),
+    travelFrom: userRole === 'GM' ? readTravelFrom(mapData.travelFrom) : undefined,
   };
   return { ...mapFieldsSentToEveryone(mapData), ...decided };
 }

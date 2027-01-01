@@ -203,6 +203,8 @@ const TokenNameSchema = z.string().max(200);
 const TokenNotesSchema = z.string().max(5000);
 const TokenImageUrlSchema = z.string().max(500);
 const IdSchema = z.uuid();
+/** The cells round a hidden place of a travel map that stay under the fog. */
+export const HiddenGroundSchema = z.number().int().min(1).max(3);
 
 /**
  * Check the fields of a token payload.
@@ -259,6 +261,10 @@ export type TokenShapes = {
   summon?: SummonInput | null;
   object?: TokenObject | null;
   attitude?: (typeof TOKEN_ATTITUDES)[number] | null;
+  // Mistwarden, 2027-01-01: the party's marker on a travel map, a place's scene and its ground kept under the fog.
+  party?: boolean;
+  sceneId?: string | null;
+  hiddenGround?: number;
 };
 
 export function validateTokenShapes(
@@ -408,6 +414,19 @@ export function validateTokenShapes(
   const object = check('object', TokenObjectSchema, true);
   if ('failed' in object) return { ok: false, message: object.failed };
   if (object.parsed !== undefined) value.object = object.parsed;
+
+  const party = check('party', z.boolean());
+  if ('failed' in party) return { ok: false, message: party.failed };
+  if (party.parsed !== undefined) value.party = party.parsed ?? undefined;
+
+  // Whether it is a scene of the campaign is decided by the route.
+  const sceneId = check('sceneId', IdSchema, true);
+  if ('failed' in sceneId) return { ok: false, message: sceneId.failed };
+  if (sceneId.parsed !== undefined) value.sceneId = sceneId.parsed;
+
+  const hiddenGround = check('hiddenGround', HiddenGroundSchema);
+  if ('failed' in hiddenGround) return { ok: false, message: hiddenGround.failed };
+  if (hiddenGround.parsed !== undefined) value.hiddenGround = hiddenGround.parsed ?? undefined;
 
   return { ok: true, value };
 }

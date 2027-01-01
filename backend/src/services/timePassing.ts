@@ -109,14 +109,21 @@ export const ENCOUNTER_TABLE_NAME = 'Random encounters';
 /** One check for every 4 hours begun. None under an hour, and none over a day: that much passes between adventures. */
 export const encounterChecks = (minutes: number): number => (minutes < 60 || minutes > 1440 ? 0 : Math.ceil(minutes / 240));
 
+/** The campaign's own encounter table, with the tables its rows can go on to; null where it has none. */
+export async function encounterTable(campaignId: string): Promise<{ table: StoredTable; tables: Map<string, StoredTable> } | null> {
+  const tables = new Map((await prisma.campaignTable.findMany({ where: { campaignId }, orderBy: { createdAt: 'asc' } }))
+    .map((t): [string, StoredTable] => [t.id, { id: t.id, name: t.name, die: t.die, rows: t.rows as unknown as TableRow[] }]));
+  const table = [...tables.values()].find((t) => t.name.trim().toLowerCase() === ENCOUNTER_TABLE_NAME.toLowerCase());
+  return table ? { table, tables } : null;
+}
+
 export async function checkEncounters(campaignId: string, userId: string, minutes: number): Promise<void> {
   await bestEffort('time.encounters', async () => {
     const checks = encounterChecks(minutes);
     if (checks === 0) return;
-    const tables = new Map((await prisma.campaignTable.findMany({ where: { campaignId }, orderBy: { createdAt: 'asc' } }))
-      .map((t): [string, StoredTable] => [t.id, { id: t.id, name: t.name, die: t.die, rows: t.rows as unknown as TableRow[] }]));
-    const table = [...tables.values()].find((t) => t.name.trim().toLowerCase() === ENCOUNTER_TABLE_NAME.toLowerCase());
-    if (!table) return;
+    const own = await encounterTable(campaignId);
+    if (!own) return;
+    const { table, tables } = own;
     const lines: string[] = [];
     for (let n = 1; n <= checks; n++) {
       const { steps, creatures } = await rollForGm(campaignId, userId, table, tables, false);

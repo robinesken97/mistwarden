@@ -1,0 +1,184 @@
+// Added for Mistwarden on 2027-01-01.
+/**
+ * The journey on a travel map (Map.travel), as pure functions: what of it each reader is sent, whether a route can be walked,
+ * how far a day goes along it, when the day is over, and which fog the trail opens. The walk itself: services/travelMap.ts.
+ *
+ * A player is sent the trail and nothing else. Every other field is the DM's: where they are going, what has come to them, how
+ * far they have marched, and the scene the last fight was played in each tell of what is still to come.
+ */
+
+import { MAP_LIMITS } from '../validators/mapLimits';
+import { MINUTES_PER_DAY, advanceDate, type GameDate } from './calendar';
+import { cellCentre, cellOnMap, squareOrigin, type GridFrame } from './tokenCentre';
+import { FEET_PER_MILE, openedAround, routeSteps, sightCells, type RoutePoint } from './travelSteps';
+
+type Cell = { x: number; y: number };
+
+/** What the campaign's encounter table gave. */
+export interface TravelEncounter {
+  name: string; table: string; roll: number; icon?: string;
+  creatures?: Array<{ name: string; count: number }>;
+  /** The table has been to the fight's scene and is back. */
+  fought?: boolean;
+}
+export interface TravelStop { encounter?: TravelEncounter; placeTokenId?: string; night?: boolean }
+/** What is walked of the calendar day they are on. `fed`: the characters who have had its food and water, the server's own note. */
+export interface TravelToday { hours: number; miles: number; began?: GameDate; fed?: string[] }
+
+/** `Map.travel` as stored. */
+export interface MapTravel {
+  trail: Cell[];
+  route?: RoutePoint[];
+  stop?: TravelStop | null;
+  today?: TravelToday;
+  canTakeBack?: boolean;
+  lastSceneId?: string;
+  /** The scenes the party was put into at this stop, so a second press sets up nothing twice. The server's own note. */
+  setups?: Array<{ sceneId: string; templateId?: string; creatures: boolean }>;
+}
+/** `Map.travelFrom` as stored. */
+export interface TravelFrom { mapId: string; name: string }
+
+/** The most cells of a route in one request, and of the trail that is kept: the oldest go first. */
+export const ROUTE_CELLS_MAX = 5000;
+/** SRD 5.1, Travel Pace: a day's march. Past it each hour is a forced march. */
+export const MARCH_HOURS = 8;
+/** An encounter is rolled for each of these begun. */
+export const ENCOUNTER_HOURS = 4;
+const EPS = 1e-9;
+
+/** A square wider than any battle map's is a travel map's. */
+export const isTravelMap = (map: { feetPerSquare: number }): boolean => map.feetPerSquare > MAP_LIMITS.maxBattleFeetPerSquare;
+export const milesPerCell = (map: { feetPerSquare: number }): number => map.feetPerSquare / FEET_PER_MILE;
+
+export const sameCell = (a: Cell | null | undefined, b: Cell | null | undefined): boolean => !!a && !!b && a.x === b.x && a.y === b.y;
+
+export function readTravel(stored: unknown): MapTravel | null {
+  return stored && typeof stored === 'object' && Array.isArray((stored as MapTravel).trail) ? (stored as MapTravel) : null;
+}
+export function readTravelFrom(stored: unknown): TravelFrom | null {
+  const from = stored as Partial<TravelFrom> | null;
+  return from && typeof from === 'object' && typeof from.mapId === 'string' ? { mapId: from.mapId, name: String(from.name ?? '') } : null;
+}
+
+/** What the DM is sent of the journey, built field by field: a field added later reaches nobody until it is named here. */
+export type TravelSent = Pick<MapTravel, 'trail'> & Partial<Omit<MapTravel, 'setups'>>;
+
+/**
+ * `Map.travel` as one reader is sent it: for anyone but the DM the trail alone. A party the DM has put somewhere else by hand has left
+ * its route, its stop and the walk that could be taken back behind.
+ */
+export function travelSentTo(role: string | undefined, stored: unknown, tokens: ReadonlyArray<{ party?: boolean; position: Cell }>): TravelSent | null {
+  const travel = readTravel(stored);
+  if (!travel) return null;
+  const trail = travel.trail.map(({ x, y }) => ({ x, y }));
+  if (role !== 'GM') return { trail };
+  const at = tokens.find((t) => t.party)?.position;
+  const { route, stop, today, lastSceneId, canTakeBack } = travel;
+  const there = trail.length === 0 || sameCell(at, trail[trail.length - 1]);
+  return {
+    trail,
+    ...(route && sameCell(at, route[0]) && { route }),
+    stop: there ? stop ?? null : null,
+    ...(today && { today: { hours: today.hours, miles: today.miles, ...(today.began && { began: today.began }) } }),
+    canTakeBack: there && canTakeBack === true,
+    ...(lastSceneId && { lastSceneId }),
+  };
+}
+
+// ── The route ──
+
+/** Why this route cannot be walked from where the party stands, or null. */
+export function routeProblem(route: readonly RoutePoint[], party: Cell, frame: GridFrame): string | null {
+  if (!sameCell(route[0], party)) return 'The route must begin where the party stands';
+  if (!route.every((cell) => cellOnMap(cell, frame))) return 'The route leaves the map';
+  for (let i = 1; i < route.length; i++) if (routeSteps(route[i - 1]!, route[i]!, frame) !== 1) return 'The route has a gap: each cell must lie beside the one before it';
+  return null;
+}
+
+/** The hours into the walk at which each cell of the route is reached, the first at 0. `hard`: how often an hour of difficult ground counts. */
+export function hoursAt(route: readonly RoutePoint[], perCell: number, milesPerHour: number, hard: number): number[] {
+  const at = [0];
+  for (let i = 1; i < route.length; i++) at.push(at[i - 1]! + (perCell * (route[i]!.hard ? hard : 1)) / milesPerHour);
+  // Without the hair a long sum is off by.
+  return at.map((hour) => Math.round(hour * 1e6) / 1e6);
+}
+
+/** The last cell reached within `hours`. */
+export const reached = (at: readonly number[], hours: number): number => {
+  let end = 0;
+  while (end + 1 < at.length && at[end + 1]! <= hours + EPS) end++;
+  return end;
+};
+
+/**
+ * How many more hours they walk. `named` is the day's length the DM chose, `walked` what is behind them today. Within an ordinary
+ * day the hours named are walked as named (the day window names those of the way ahead); past it they count the whole day. A march that had ended for
+ * the night and goes on without a rest begins them anew.
+ */
+export const hoursOpen = (named: number, walked: number, nightFell: boolean): number =>
+  (nightFell ? named : Math.max(named - walked, Math.min(named, Math.max(0, MARCH_HOURS - walked))));
+
+/**
+ * The cells an encounter of each four hours begun may come at, one list for each, in order. Counted over the day, not the walk: going on after one does
+ * not roll for the same four hours again. The route's own end is left out where another cell is to be had, so a place is arrived at.
+ */
+export function encounterCells(at: readonly number[], end: number, walked: number): number[][] {
+  const blocks: number[][] = [];
+  for (let block = Math.ceil(walked / ENCOUNTER_HOURS - EPS); block * ENCOUNTER_HOURS < walked + at[end]! - EPS; block++) {
+    const from = block * ENCOUNTER_HOURS - walked, to = from + ENCOUNTER_HOURS;
+    const cells: number[] = [];
+    for (let i = 1; i <= end; i++) if (at[i - 1]! >= from - EPS && at[i - 1]! < to - EPS) cells.push(i);
+    // A cell that takes longer than four hours to cross: on the way through it.
+    if (cells.length === 0) cells.push(at.findIndex((hour) => hour > from + EPS));
+    blocks.push(cells.length > 1 ? cells.filter((i) => i < at.length - 1) : cells);
+  }
+  return blocks;
+}
+
+const NOTHING = /^(?:nothing|none|no|quiet)\b/i;
+/** Whether a row of the encounter table lets them walk on: it gives no creature, and is blank or begins as "No encounter" or "Nothing" does. */
+export const walksOn = (text: string, creatures: readonly unknown[] | undefined): boolean => !creatures?.length && (!/[\p{L}\p{N}]/u.test(text) || NOTHING.test(text.trim()));
+
+// ── The day ──
+
+const MORNING = 8 * 60;
+/** When they set out after a long rest: at eight the next morning, or as soon after it as the rest is over. */
+export function morningAfter(now: GameDate, restMinutes: number): { date: GameDate; minutes: number } {
+  // Past midnight the next morning is this day's.
+  const toEight = (now.minute < MORNING ? MORNING : MINUTES_PER_DAY + MORNING) - now.minute;
+  const minutes = Math.max(restMinutes, toEight);
+  return { date: advanceDate(now, minutes), minutes };
+}
+
+/** What is walked today: nothing yet after a rest and on a new calendar day. Where no calendar is kept only the rest ends a day. */
+export function todayOn(today: TravelToday | undefined, now: GameDate | null, rested: boolean): TravelToday & { fed: string[] } {
+  const goesOn = today && !rested && (!now || !today.began || today.began.day === now.day);
+  return goesOn ? { ...today, fed: today.fed ?? [] } : { hours: 0, miles: 0, ...(now && { began: now }), fed: [] };
+}
+
+// ── The fog ──
+
+interface PlaceToken { type?: string; visible: boolean; position: Cell; hiddenGround?: number; party?: boolean }
+/** The places whose ground stays under the fog. */
+export const hiddenPlaces = (tokens: readonly PlaceToken[]): Array<Cell & { ground: number }> =>
+  tokens.filter((t) => t.type === 'object' && t.visible === false && !t.party).map((t) => ({ x: t.position.x, y: t.position.y, ground: t.hiddenGround ?? 1 }));
+
+/** The fog squares the trail opens, by their index in the map's fog (utils/tokenFog.ts). */
+export function openedCells(trail: readonly Cell[], hidden: ReadonlyArray<Cell & { ground: number }>, map: GridFrame & { feetPerSquare: number }): Set<number> {
+  const sight = sightCells(map.feetPerSquare), from = squareOrigin(map), g = map.gridSize;
+  const open = new Set<number>();
+  for (const cell of trail) {
+    const far = openedAround(cell, hidden, sight, map) * g;
+    // In the midst of a hidden place's ground nothing opens, the square they stand in neither: the party's token is seen over the fog.
+    if (far <= 0) continue;
+    const c = cellCentre(cell, map);
+    const [x, y] = [c.x - from.x, c.y - from.y];
+    for (let row = Math.max(0, Math.floor((y - far) / g)); row < map.height && row * g <= y + far; row++) {
+      for (let col = Math.max(0, Math.floor((x - far) / g)); col < map.width && col * g <= x + far; col++) {
+        if (Math.hypot((col + 0.5) * g - x, (row + 0.5) * g - y) <= far) open.add(row * map.width + col);
+      }
+    }
+  }
+  return open;
+}

@@ -1,0 +1,443 @@
+// Added for Mistwarden on 2027-01-01.
+/**
+ * The journey on a travel map over the real routes and sockets (routes/mapTravel.ts, services/travelMap.ts): the route checked, what comes
+ * on the way, the day's march and its food, the night, the fog round hidden places, the fight's scene and the way back, and the last walk taken
+ * back. What a player may hear of it is checked in roleLeakSweep.integration.test.ts.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import request from 'supertest';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { Prisma } from '@prisma/client';
+import { prisma } from '../../config/database';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { cleanupCampaigns, cleanupUsers, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import * as libraryTables from '../../services/libraryTables';
+import { readTokens, toJson } from '../../utils/prisma-json';
+import type { MapTravel } from '../../utils/travelMap';
+import type { FogState } from '../../types/walls';
+import type { Token } from '../shared';
+
+jest.setTimeout(60000);
+
+const app = createTestApp();
+type Who = 'gm' | 'alice';
+const WHO: Who[] = ['gm', 'alice'];
+const ids = {} as Record<Who, string>;
+const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+let server: WsTestServer, socket: ClientSocket;
+let campaignId: string, otherId: string, valley: string, pond: string, template: string, foreign: string, aldra: string, brin: string;
+
+type Body = Record<string, unknown>;
+const sheet = (more: Body = {}) => ({
+  characterName: 'Aldra', class: 'Fighter', level: 3, race: 'Human', proficiencyBonus: 2, armorClass: 12,
+  stats: Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((a) => [a, { score: 10, modifier: 0 }])),
+  hp: { maximum: 30, current: 30, temporary: 0 }, deathSaves: { successes: 0, failures: 0 }, ...more,
+});
+const MORNING = { day: 100, minute: 480 };
+const SIDE = 60;
+const START = { x: 5, y: 30 };
+const token = (id: string, more: Partial<Token>): Token => ({ id, name: id, imageUrl: '', position: START, size: { width: 1, height: 1 }, layer: 'token', rotation: 0, conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'object', hp: null, ...more });
+/** A quarter mile to the square: 12 squares an hour, 96 a day. */
+const PLACE = { x: 29, y: 30 };
+const valleyTokens = () => [token('party', { party: true, type: 'player' }), token('castle', { position: PLACE, visible: false, sceneId: pond }), token('stones', { position: { x: 15, y: 33 }, visible: false, hiddenGround: 2 })];
+const fogState = (): FogState => ({ fogCols: SIDE, fogRows: SIDE, cellPx: 50, revealed: new Array(SIDE * SIDE).fill(false) });
+
+/** East along the row from where they stand, or back and forth where it must be longer than the map. */
+const east = (cells: number, from = START, hard = false) => Array.from({ length: cells + 1 }, (_, i) => ({ x: from.x + i, y: from.y, ...(hard && { hard: true }) }));
+const winding = (cells: number) => Array.from({ length: cells + 1 }, (_, i) => { const row = Math.floor(i / 50), at = i % 50; return { x: START.x + (row % 2 ? 49 - at : at), y: START.y + row }; });
+const url = (rest = '', map = valley) => `/api/campaigns/${campaignId}/maps/${map}/travel${rest}`;
+const day = (more: Body = {}): Body => ({ characterIds: [aldra], pace: 'normal', hours: 8, perCharacter: { pounds: 1, gallons: 1 }, passTime: true, dayId: randomUUID(), ...more });
+const walk = (route: unknown, more: Body = {}) => agents.gm.post(url()).send(day({ route, ...more }));
+const undo = () => agents.gm.post(url('/undo')).send({});
+const scene = (body: Body) => agents.gm.post(url('/scene')).send({ characterIds: [aldra], ...body });
+const setCurrent = (id: string) => agents.gm.put(`/api/campaigns/${campaignId}/maps/${id}/set-current`).send({});
+
+const mapRow = (id = valley) => prisma.map.findUniqueOrThrow({ where: { id } });
+const travel = async () => (await mapRow()).travel as unknown as MapTravel;
+const partyAt = async () => readTokens((await mapRow()).tokens).find((t) => t.party)!.position;
+const calendar = async () => (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).calendar;
+const stored = async (id = aldra) => (await prisma.character.findUniqueOrThrow({ where: { id } })).data as Body;
+const sentTo = async (who: Who, id = valley) => (await agents[who].get(`/api/campaigns/${campaignId}/maps/${id}`)).body.map;
+const openAt = async (x: number, y: number) => ((await mapRow()).fogData as unknown as FogState).revealed[(SIDE - 1 - y) * SIDE + x];
+const table = (rows: object[], die = 'd6') => prisma.campaignTable.create({ data: { campaignId, name: 'Random encounters', die, rows: toJson(rows) } });
+const WOLVES = { from: 1, to: 6, text: 'Wolves', gives: { creatures: [{ name: 'Wolf', count: 2 }] } };
+
+/** All of it, as the database holds it: for what must stay untouched. */
+const everything = async () => JSON.stringify([
+  await prisma.map.findMany({ where: { campaignId }, orderBy: { id: 'asc' }, select: { id: true, tokens: true, fogData: true, travel: true, travelFrom: true } }),
+  await prisma.character.findMany({ where: { campaignId }, orderBy: { id: 'asc' }, select: { id: true, data: true } }), await calendar(),
+  await prisma.$queryRaw`SELECT to_jsonb(t) AS row FROM "ActiveEffect" t WHERE "campaignId" = ${campaignId} ORDER BY id`,
+  await prisma.timeClock.findMany({ where: { campaignId }, orderBy: { key: 'asc' } }),
+]);
+
+beforeAll(async () => {
+  const run = randomUUID().slice(0, 8);
+  for (const who of WHO) ids[who] = (await createTestUser({ email: `travelmap-${who}-${run}@test.mistwarden.local`, displayName: `Valley ${who}` })).id;
+  const campaign = async (name: string) => (await prisma.campaign.create({ data: { name, ownerId: ids.gm, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION' } })).id;
+  campaignId = await campaign(`Valley ${run}`);
+  otherId = await campaign(`Elsewhere ${run}`);
+  const character = async (name: string) => (await prisma.character.create({ data: { userId: ids.alice, campaignId, name, gameSystem: 'FIFTH_EDITION', data: toJson(sheet()) } })).id;
+  aldra = await character('Aldra');
+  brin = await character('Brin');
+  await prisma.campaignMembership.createMany({ data: [
+    { userId: ids.gm, campaignId, role: 'GM', characterIds: [] }, { userId: ids.gm, campaignId: otherId, role: 'GM', characterIds: [] },
+    { userId: ids.alice, campaignId, role: 'PLAYER', characterIds: [aldra, brin] },
+  ] });
+  const map = async (name: string, more: object = {}, inside = campaignId) => (await prisma.map.create({ data: { campaignId: inside, name, imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 20, height: 20, gridSize: 50, annotations: [], tokens: [], ...more } })).id;
+  pond = await map('Pond');
+  template = await map('Clearing', { isTemplate: true });
+  foreign = await map('Far scene', {}, otherId);
+  valley = await map('Valley', { width: SIDE, height: SIDE, feetPerSquare: 1320 });
+  server = await createWsTestServer();
+  for (const who of WHO) {
+    agents[who] = request.agent(app);
+    expect((await agents[who].post('/api/auth/login').send({ email: (await prisma.user.findUniqueOrThrow({ where: { id: ids[who] } })).email, password: TEST_PASSWORD })).status).toBe(200);
+  }
+  socket = await server.connectAndAuth(await server.loginAs(ids.gm), campaignId);
+});
+
+beforeEach(async () => {
+  await prisma.travelWalk.deleteMany({ where: { campaignId } });
+  await prisma.campaignTable.deleteMany({ where: { campaignId } });
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.timeClock.deleteMany({ where: { campaignId } });
+  await prisma.map.deleteMany({ where: { campaignId, id: { notIn: [valley, pond, template] }, isTemplate: false } });
+  for (const id of [aldra, brin]) await prisma.character.update({ where: { id }, data: { data: toJson(sheet()) } });
+  await prisma.map.update({ where: { id: valley }, data: { tokens: toJson(valleyTokens()), travel: Prisma.DbNull, fogEnabled: true, fogData: toJson(fogState()) } });
+  await prisma.map.update({ where: { id: pond }, data: { tokens: [], travelFrom: Prisma.DbNull } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: valley, calendar: toJson(MORNING), automation: { effects: 'auto' } } });
+});
+
+afterAll(async () => {
+  socket?.disconnect();
+  await server?.close();
+  await prisma.campaign.updateMany({ where: { id: campaignId }, data: { currentMapId: null } });
+  await prisma.character.deleteMany({ where: { campaignId } });
+  await cleanupCampaigns([campaignId, otherId]);
+  await cleanupUsers(Object.values(ids));
+});
+
+describe('who may', () => {
+  it('is the DM alone, on every route', async () => {
+    const before = await everything();
+    for (const [path, body] of [['', day({ route: east(4) })], ['/undo', {}], ['/scene', { sceneId: pond, characterIds: [aldra] }]] as const) {
+      const res = await agents.alice.post(url(path)).send(body);
+      expect([path, res.status]).toEqual([path, 403]);
+    }
+    expect(await everything()).toBe(before);
+  });
+});
+
+describe('the route', () => {
+  it.each([
+    ['a gap', [START, { x: 7, y: 30 }]], ['another start', east(4, { x: 6, y: 30 })], ['a way off the map', [{ x: 5, y: 30 }, { x: 4, y: 30 }, { x: 3, y: 30 }, { x: 2, y: 30 }, { x: 1, y: 30 }, { x: 0, y: 30 }, { x: -1, y: 30 }]], ['a single cell', [START]],
+  ])('with %s is refused and nothing moves', async (_what, route) => {
+    const before = await everything();
+    expect((await walk(route)).status).toBe(400);
+    expect(await everything()).toBe(before);
+  });
+  it('needs a travel map with a party on it, of this campaign', async () => {
+    expect((await agents.gm.post(url('', pond)).send(day({ route: east(2) }))).status).toBe(400);
+    expect((await agents.gm.post(url('', foreign)).send(day({ route: east(2) }))).status).toBe(404);
+    await prisma.map.update({ where: { id: valley }, data: { tokens: [] } });
+    expect((await walk(east(2))).status).toBe(400);
+  });
+});
+
+describe('a walk', () => {
+  it('moves the party, writes trail, day and time, and arrives at the place', async () => {
+    const res = await walk(east(24));
+    expect(res.body).toMatchObject({ miles: 6, timePassed: true, mode: 'auto', characters: [{ characterId: aldra, status: 'applied', food: { daysWithoutFood: 0 } }] });
+    expect(await partyAt()).toEqual(PLACE);
+    expect(await calendar()).toEqual({ day: 100, minute: 600 });
+    expect(await sentTo('gm')).toMatchObject({ travel: { trail: east(24), stop: { placeTokenId: 'castle' }, today: { hours: 2, miles: 6, began: MORNING }, canTakeBack: true } });
+    expect((await travel()).route).toBeUndefined();
+  });
+  it('takes twice as long over difficult ground', async () => {
+    await walk(east(12, START, true));
+    expect(await calendar()).toEqual({ day: 100, minute: 600 });
+  });
+  it('ends with the day\'s march, the way ahead kept', async () => {
+    const route = winding(120);
+    await walk(route);
+    expect(await partyAt()).toEqual(route[96]);
+    expect(await travel()).toMatchObject({ stop: { night: true }, route: route.slice(96), today: { hours: 8, miles: 24 } });
+    expect(await calendar()).toEqual({ day: 100, minute: 960 });
+  });
+  it('lets no time pass where the DM does not ask for it', async () => {
+    expect((await walk(east(12), { passTime: false })).body.timePassed).toBe(false);
+    expect(await calendar()).toEqual(MORNING);
+    expect((await travel()).today!.hours).toBeCloseTo(1);
+  });
+  it('sent twice under one dayId is one day, at once or later', async () => {
+    const body = day({ route: east(12) });
+    const both = await Promise.all([agents.gm.post(url()).send(body), agents.gm.post(url()).send(body)]);
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    const after = await everything();
+    const third = await agents.gm.post(url()).send(body);
+    expect(third.body).toMatchObject({ miles: 3, timePassed: true, characters: [{ status: 'already-applied' }] });
+    expect(await everything()).toBe(after);
+    expect(await partyAt()).toEqual({ x: 17, y: 30 });
+  });
+  it('is one at a time: the second of two sets out from where the party no longer is', async () => {
+    const both = await Promise.all([walk(east(12)), walk(east(12))]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 400]);
+    expect((await travel()).trail).toHaveLength(13);
+  });
+  it('passes its time in every mode of the effects, and a later confirm passes none', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'suggest' } } });
+    const body = day({ route: east(12), perCharacter: { pounds: 0, gallons: 0 } });
+    const res = await agents.gm.post(url()).send(body);
+    expect(res.body).toMatchObject({ timePassed: true, characters: [{ status: 'waiting' }] });
+    expect(await calendar()).toEqual({ day: 100, minute: 540 });
+    const { after } = res.body.characters[0];
+    const confirmed = await agents.gm.post(`/api/campaigns/${campaignId}/travel/confirm`).send({ dayId: body.dayId, characters: [{ characterId: aldra, ...after }], passTime: true, hours: 1, pace: 'normal' });
+    expect(confirmed.body).toMatchObject({ timePassed: true, characters: [{ status: 'applied' }] });
+    expect(await calendar()).toEqual({ day: 100, minute: 540 });
+    expect((await undo()).status).toBe(409);
+  });
+});
+
+describe('the day', () => {
+  it('has its food and water once, however often they set out', async () => {
+    await walk(east(12), { perCharacter: { pounds: 0, gallons: 1 } });
+    expect((await stored()).daysWithoutFood).toBe(1);
+    const second = await walk(east(12, { x: 17, y: 30 }), { characterIds: [aldra, brin], perCharacter: { pounds: 0, gallons: 1 } });
+    expect((await stored()).daysWithoutFood).toBe(1);
+    // Who joined them on the way has not eaten yet.
+    expect((await stored(brin)).daysWithoutFood).toBe(1);
+    expect(second.body.characters[0]).toMatchObject({ food: null, water: null });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { calendar: toJson({ day: 101, minute: 480 }) } });
+    await walk(east(5, { x: 29, y: 30 }), { perCharacter: { pounds: 0, gallons: 1 } });
+    expect((await stored()).daysWithoutFood).toBe(2);
+    expect((await travel()).today).toMatchObject({ miles: 1.25, began: { day: 101, minute: 480 } });
+  });
+  it('asks the saves of a forced march for the hours of the whole day, each once', async () => {
+    const route = winding(130);
+    await walk(route);
+    const on = await walk(route.slice(96), { hours: 2 });
+    expect(on.body.characters[0].saves).toMatchObject([{ for: 'march', hour: 9, dc: 11 }, { for: 'march', hour: 10, dc: 12 }]);
+    expect((await travel()).today!.hours).toBeCloseTo(10);
+  });
+  it('goes on with what is left of it', async () => {
+    await walk(east(24));
+    // Three hours named with two behind them: the three are walked, as the day window says of the way ahead.
+    const north = Array.from({ length: 30 }, (_, i) => ({ x: PLACE.x, y: PLACE.y + i }));
+    await walk(north, { hours: 3 });
+    expect((await travel()).today!.hours).toBeCloseTo(2 + 29 / 12);
+    const south = Array.from({ length: 59 }, (_, i) => ({ x: PLACE.x, y: PLACE.y + 29 - i }));
+    await walk([...south, ...Array.from({ length: 20 }, (_, i) => ({ x: PLACE.x + 1 + i, y: PLACE.y - 29 }))]);
+    expect((await travel()).today!.hours).toBeCloseTo(8);
+  });
+  it('is over at eight hours: nobody walks, and night falls', async () => {
+    const route = winding(120);
+    await walk(route.slice(0, 97));
+    const res = await walk(route.slice(96));
+    expect(res.body).toMatchObject({ miles: 0, characters: [] });
+    expect(await partyAt()).toEqual(route[96]);
+    expect(await travel()).toMatchObject({ stop: { night: true }, route: route.slice(96) });
+  });
+  it('begins anew after a long rest, at eight the next morning', async () => {
+    const route = winding(120);
+    await walk(route);
+    const res = await walk(route.slice(96), { rest: 'long', perCharacter: { pounds: 0, gallons: 1 } });
+    expect(res.body.characters[0].saves).toEqual([]);
+    expect((await stored()).daysWithoutFood).toBe(1);
+    expect(await travel()).toMatchObject({ today: { miles: 6, began: { day: 101, minute: 480 } }, stop: null });
+    expect(await calendar()).toEqual({ day: 101, minute: 600 });
+  });
+});
+
+describe('an encounter', () => {
+  it('is rolled before they walk and stops them on the way, hidden creatures and all', async () => {
+    await table([WOLVES]);
+    await walk(winding(96));
+    const now = await travel();
+    expect(now.stop).toMatchObject({ encounter: { name: 'Wolves', table: 'Random encounters', creatures: [{ name: 'Wolf', count: 2 }] } });
+    expect(now.trail.length).toBeGreaterThan(1);
+    expect(now.trail.length).toBeLessThanOrEqual(49);
+    expect(now.route![0]).toEqual(now.trail.at(-1));
+    expect(await calendar()).toEqual({ day: 100, minute: 480 + Math.round(now.today!.hours * 12) * 5 });
+  });
+  it('lets them walk on where the row says nothing comes, one roll for each four hours', async () => {
+    const roll = jest.spyOn(libraryTables, 'rollForGm');
+    await table([{ from: 1, to: 6, text: 'No encounter' }]);
+    await walk(winding(96));
+    expect((await travel()).stop).toBeNull();
+    expect(roll).toHaveBeenCalledTimes(2);
+    roll.mockRestore();
+  });
+  it('comes once in four hours begun, not again on going on', async () => {
+    await table([WOLVES]);
+    await walk(winding(40));
+    const { route, today } = await travel();
+    await walk(route);
+    expect((await travel()).stop).toBeNull();
+    expect((await travel()).today!.hours).toBeGreaterThan(today!.hours);
+  });
+});
+
+describe('the fog', () => {
+  it('opens round the trail and stays shut round a hidden place until it is shown', async () => {
+    await walk(east(12));
+    expect([await openAt(10, 30), await openAt(10, 35), await openAt(10, 40)]).toEqual([true, true, false]);
+    // Two squares round the stones at (15, 33).
+    for (const [x, y] of [[15, 33], [14, 32], [15, 31], [17, 33]]) expect([x, y, await openAt(x!, y!)]).toEqual([x, y, false]);
+    await agents.gm.put(`/api/campaigns/${campaignId}/maps/${valley}/tokens/stones`).send({ visible: true });
+    for (const [x, y] of [[15, 33], [14, 32], [15, 31], [17, 33]]) expect([x, y, await openAt(x!, y!)]).toEqual([x, y, true]);
+  });
+  it('never covers the party', async () => {
+    await prisma.map.update({ where: { id: valley }, data: { tokens: toJson([...valleyTokens(), token('hut', { position: { x: 50, y: 50 } })]) } });
+    expect((await sentTo('alice')).tokens.map((t: Token) => t.id)).toEqual(['party']);
+  });
+});
+
+describe('the scene', () => {
+  const creatures = [{ name: 'Wolf', count: 2 }];
+
+  it('takes the characters in once and the creatures hidden; the table stays', async () => {
+    await table([WOLVES]);
+    await walk(east(24));
+    const res = await scene({ sceneId: pond, characterIds: [aldra, brin], creatures });
+    expect(res.status).toBe(200);
+    expect(res.body.map).toMatchObject({ id: pond, travelFrom: { mapId: valley, name: 'Valley' } });
+    const tokens = res.body.map.tokens as Token[];
+    expect(tokens.filter((t) => t.characterId).map((t) => [t.characterId, t.visible, t.controlledBy])).toEqual([[aldra, true, ids.alice], [brin, true, ids.alice]]);
+    expect(tokens.filter((t) => !t.characterId).map((t) => [t.name, t.visible])).toEqual([['Wolf 1', false], ['Wolf 2', false]]);
+    expect(new Set(tokens.map((t) => `${t.position.x},${t.position.y}`)).size).toBe(4);
+    expect((await travel()).lastSceneId).toBe(pond);
+    expect((await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).currentMapId).toBe(valley);
+    expect((await undo()).status).toBe(409);
+
+    const again = await scene({ sceneId: pond, characterIds: [aldra, brin], creatures });
+    expect(again.body.map.tokens).toHaveLength(4);
+  });
+  it('made from a template is one scene, pressed twice at once', async () => {
+    await walk(east(4));
+    const both = await Promise.all([scene({ templateId: template, creatures }), scene({ templateId: template, creatures })]);
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    expect(both[0]!.body.map.id).toBe(both[1]!.body.map.id);
+    expect(both[1]!.body.map).toMatchObject({ isTemplate: false });
+    expect(both[1]!.body.map.tokens).toHaveLength(3);
+    expect(readTokens((await mapRow(template)).tokens)).toEqual([]);
+    // At the next stop a new one is made.
+    await walk(east(4, { x: 9, y: 30 }));
+    expect((await scene({ templateId: template, creatures })).body.map.id).not.toBe(both[0]!.body.map.id);
+  });
+  it('offers no town they only walked into for the next fight', async () => {
+    await scene({ sceneId: pond });
+    expect((await travel()).lastSceneId).toBeUndefined();
+  });
+  it('of another campaign is not found, and nothing is made where one is refused', async () => {
+    const before = await everything();
+    expect((await scene({ sceneId: foreign })).status).toBe(404);
+    expect((await scene({ templateId: foreign })).status).toBe(404);
+    expect((await scene({ templateId: pond })).status).toBe(409);
+    expect((await scene({ sceneId: pond, templateId: template })).status).toBe(400);
+    expect((await scene({ sceneId: pond, characterIds: [randomUUID()] })).status).toBe(400);
+    expect((await scene({ sceneId: valley })).status).toBe(400);
+    expect(await everything()).toBe(before);
+  });
+  it('marks the encounter fought once the table is back', async () => {
+    await table([WOLVES]);
+    await walk(east(24));
+    await setCurrent(valley);
+    expect((await travel()).stop!.encounter!.fought).toBeUndefined();
+    await scene({ sceneId: pond, creatures });
+    await setCurrent(pond);
+    expect((await travel()).stop!.encounter!.fought).toBeUndefined();
+    await setCurrent(valley);
+    expect((await travel()).stop).toMatchObject({ encounter: { name: 'Wolves', fought: true } });
+    expect((await sentTo('gm')).travel.canTakeBack).toBe(false);
+  });
+  it('deleted, is the place\'s no more and is offered no more', async () => {
+    const made = (await scene({ templateId: template, creatures })).body.map.id as string;
+    await prisma.map.update({ where: { id: valley }, data: { tokens: toJson(valleyTokens().map((t) => (t.id === 'castle' ? { ...t, sceneId: made } : t))) } });
+    expect((await agents.gm.delete(`/api/campaigns/${campaignId}/maps/${made}`)).status).toBe(200);
+    expect(readTokens((await mapRow()).tokens).find((t) => t.id === 'castle')!.sceneId).toBeNull();
+    expect((await travel()).lastSceneId).toBeUndefined();
+  });
+});
+
+describe('taking back', () => {
+  const effect = (more: object = {}) => prisma.activeEffect.create({ data: { campaignId, targetCharacterId: aldra, remainingRounds: 100, effect: { name: 'Bless', duration: {}, modifiers: [] }, ...more } });
+
+  it('puts all of it back: the party, the fog, the sheets, the clock and what the time ended', async () => {
+    await effect();
+    const before = await everything();
+    await walk(east(24), { perCharacter: { pounds: 0, gallons: 0 }, announce: true });
+    expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(0);
+    expect((await undo()).status).toBe(200);
+    const was = JSON.parse(before), is = JSON.parse(await everything());
+    expect(is).toEqual(was);
+    expect((await undo()).status).toBe(409);
+  });
+  it('takes the night before it back too', async () => {
+    await walk(winding(120));
+    await effect({ remainingRounds: null, effect: { name: 'Ward', duration: { until: 'long' }, modifiers: [] } });
+    const before = JSON.parse(await everything());
+    await walk(winding(120).slice(96), { rest: 'long' });
+    expect((await undo()).status).toBe(200);
+    const is = JSON.parse(await everything());
+    const valleyOf = (all: typeof is) => all[0].find((m: { id: string }) => m.id === valley);
+    // The walk before it is no longer kept, so that one cannot be taken back after it.
+    expect(valleyOf(is).travel).toMatchObject({ canTakeBack: false });
+    valleyOf(before).travel.canTakeBack = false;
+    expect(is).toEqual(before);
+    expect((await undo()).status).toBe(409);
+  });
+  it.each<[string, () => Promise<unknown>]>([
+    ['a sheet was changed', () => prisma.character.update({ where: { id: aldra }, data: { data: toJson(sheet({ hp: { maximum: 30, current: 7, temporary: 0 } })) } })],
+    ['time has passed', () => prisma.campaign.update({ where: { id: campaignId }, data: { calendar: toJson({ day: 100, minute: 700 }) } })],
+    ['an effect was put on', () => effect()],
+    ['the party was moved', () => prisma.map.update({ where: { id: valley }, data: { tokens: toJson(valleyTokens()) } })],
+    ['the fog was painted', () => prisma.map.update({ where: { id: valley }, data: { fogData: toJson(fogState()) } })],
+  ])('is refused where %s since, and changes nothing', async (_what, since) => {
+    await walk(east(12));
+    await since();
+    const before = JSON.parse(await everything());
+    expect((await undo()).status).toBe(409);
+    const is = JSON.parse(await everything());
+    const valleyOf = (all: typeof is) => all[0].find((m: { id: string }) => m.id === valley);
+    expect(valleyOf(is).travel.canTakeBack).toBe(false);
+    valleyOf(before).travel.canTakeBack = true;
+    valleyOf(is).travel.canTakeBack = true;
+    expect(is).toEqual(before);
+  });
+});
+
+describe('the map itself', () => {
+  const BASE = `/api/campaigns/`;
+  const put = (path: string, body: object, who: Who = 'gm') => agents[who].put(`${BASE}${campaignId}/maps/${valley}${path}`).send(body);
+
+  it('has one party at most, and only the DM says what a place opens', async () => {
+    const at = `${BASE}${campaignId}/maps/${valley}/tokens`;
+    expect((await agents.gm.post(at).send({ name: 'Second', position: { x: 1, y: 1 }, party: true })).status).toBe(400);
+    expect((await put('/tokens/castle', { party: true })).status).toBe(400);
+    expect((await put('/tokens/party', { party: true })).status).toBe(200);
+    expect((await put('/tokens/castle', { sceneId: foreign })).status).toBe(400);
+    expect((await put('/tokens/castle', { sceneId: template })).status).toBe(400);
+    expect((await put('/tokens/castle', { hiddenGround: 4 })).status).toBe(400);
+    expect((await put('/tokens/castle', { sceneId: null, hiddenGround: 3 })).status).toBe(200);
+    expect(readTokens((await mapRow()).tokens).find((t) => t.id === 'castle')).toMatchObject({ sceneId: null, hiddenGround: 3 });
+    await prisma.map.update({ where: { id: valley }, data: { tokens: toJson([...valleyTokens(), token('own', { type: 'player', controlledBy: ids.alice })]), fogEnabled: false } });
+    for (const body of [{ party: true }, { sceneId: pond }, { hiddenGround: 1 }]) expect((await put('/tokens/own', body, 'alice')).status).toBe(403);
+  });
+  it('gets its party as it becomes a travel map, and the trail stays on the picture with the grid', async () => {
+    await prisma.map.update({ where: { id: pond }, data: { tokens: toJson([token('hut', { size: { width: 2, height: 2 } })]), feetPerSquare: 5 } });
+    const res = await agents.gm.put(`${BASE}${campaignId}/maps/${pond}`).send({ feetPerSquare: 1320 });
+    expect((res.body.map.tokens as Token[]).map((t) => [t.name, t.party === true, t.size.width])).toEqual([['hut', false, 2], ['The party', true, 1]]);
+    await agents.gm.put(`${BASE}${campaignId}/maps/${pond}`).send({ feetPerSquare: 5 });
+
+    await walk(east(12));
+    await put('', { gridSize: 25, width: 2 * SIDE, height: 2 * SIDE, pictureWidth: SIDE * 50, pictureHeight: SIDE * 50 });
+    const { trail } = await travel();
+    expect(trail).toHaveLength(13);
+    expect(Math.abs(trail[0]!.x - 2 * START.x)).toBeLessThanOrEqual(1);
+    await put('', { gridSize: 50, width: SIDE, height: SIDE, pictureWidth: null, pictureHeight: null });
+  });
+});

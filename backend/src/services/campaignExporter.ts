@@ -17,6 +17,7 @@
 import type { Writable } from 'stream';
 import path from 'path';
 import fs from 'fs';
+import { mapRef, travelForArchive, travelFromForArchive } from './travelArchive';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { writeZipTo, type ZipEntrySource } from '../utils/zipWriter';
@@ -223,6 +224,8 @@ export async function prepareCampaignExport(
   const mapDataArray: Array<Record<string, unknown>> = [];
   let totalTokenCount = 0;
 
+  // A scene another map names goes by its file in the archive, as ids mean nothing where it is imported.
+  const fileOf = new Map(campaign.maps.map((map, i) => [map.id, mapRef(i)]));
   for (const map of campaign.maps) {
     const imageRef = await registerAsset(map.imageUrl);
     const baseLayerRef = await registerAsset(map.baseLayerUrl);
@@ -244,6 +247,7 @@ export async function prepareCampaignExport(
       delete token.revealedTo;
       // The importer gives every token a new id, so a rider would name nothing.
       delete token.mountedOn;
+      if (token.sceneId) token.sceneId = fileOf.get(token.sceneId) ?? null;
     }
     totalTokenCount += tokens.length;
 
@@ -293,6 +297,8 @@ export async function prepareCampaignExport(
       sceneConditions: map.sceneConditions || [],
       weather: map.weather,
       shelteredAreas: map.shelteredAreas,
+      travel: travelForArchive(map.travel, fileOf),
+      travelFrom: travelFromForArchive(map.travelFrom, fileOf),
       lights: map.lights || [],
     });
   }

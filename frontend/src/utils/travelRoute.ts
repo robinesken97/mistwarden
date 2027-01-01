@@ -4,22 +4,18 @@
  * each day ends. The day itself (rations, saves, weather) is the server's (travelDay); this only says how long the way is.
  */
 import { MAP_LIMITS } from '@/constants/mapLimits';
-import { calcGridDistance, cellAt, cellCentre, hexDistance, isHexGrid, type GridFrame } from '@/utils/tokenCentre';
+import { cellAt, cellCentre, type GridFrame } from '@/utils/tokenCentre';
+import { FEET_PER_MILE, fiveMinutes, routeSteps as steps, type RoutePoint } from '@/utils/travelSteps';
 import type { TravelPace } from '@/types/travel';
 import type { GameDate } from '@/utils/calendar';
 
-export const FEET_PER_MILE = 5280;
+// What the server counts with too, the same file there.
+export { FEET_PER_MILE, fiveMinutes, openedAround, type RoutePoint } from '@/utils/travelSteps';
 /** As the travel day's pace (backend utils/travelDay.ts). */
 export const MILES_PER_HOUR: Record<TravelPace, number> = { fast: 4, normal: 3, slow: 2 };
 
 /** A square wider than any battle map's is a travel map's: no second setting that could say otherwise. */
-export const isTravelMap = (map: { feetPerSquare?: number } | null | undefined): boolean => (map?.feetPerSquare ?? 0) > MAP_LIMITS.maxFeetPerSquare;
-
-/** One place on the route. `hard`: the way from the place before it is difficult terrain. */
-export interface RoutePoint { x: number; y: number; hard?: boolean }
-
-const steps = (a: RoutePoint, b: RoutePoint, frame: GridFrame): number =>
-  (isHexGrid(frame) ? hexDistance(a, b, frame) : calcGridDistance(Math.abs(a.x - b.x), Math.abs(a.y - b.y), 1, 'flat'));
+export const isTravelMap = (map: { feetPerSquare?: number } | null | undefined): boolean => (map?.feetPerSquare ?? 0) > MAP_LIMITS.maxBattleFeetPerSquare;
 
 /** Every cell of the way, the first point included: the straight line of cells between two bends. */
 export function routeCells(points: readonly RoutePoint[], frame: GridFrame): RoutePoint[] {
@@ -72,19 +68,6 @@ export function waySide(place: { x: number; y: number }, way: readonly { x: numb
   return long < 1e-6 ? null : { x: x / long, y: y / long };
 }
 
-/**
- * How far round one cell of the trail the fog opens, in cells. Names and castles are often printed in the map's picture, so the
- * ground of a place still hidden (`ground` cells round it) stays covered: each cell of the trail opens only up to it. The edge
- * bends past it over the whole sight, so no round hole stands in the open ground and points to it.
- */
-export function openedAround(cell: { x: number; y: number }, hidden: ReadonlyArray<{ x: number; y: number; ground: number }>, sight: number, frame: GridFrame): number {
-  const at = cellCentre(cell, frame);
-  return hidden.reduce((open, place) => {
-    const p = cellCentre(place, frame);
-    return Math.max(0, Math.min(open, Math.hypot(p.x - at.x, p.y - at.y) / frame.gridSize - place.ground - 0.5));
-  }, sight);
-}
-
 export interface RoutePlan {
   miles: number;
   /** Of them in difficult terrain, where a mile counts as two. */
@@ -127,7 +110,6 @@ export const stepsWords = (feet: readonly number[], feetPerSquare: number): stri
   isTravelMap({ feetPerSquare }) ? `${feet.map((step) => two(step / FEET_PER_MILE)).join('/')} mile` : `${feet.join('/')} ft`;
 
 /** To the next five minutes: "4 h 40 min", "35 min", "6 h". */
-export const fiveMinutes = (hours: number): number => Math.round((hours * 60) / 5) * 5;
 export function hoursWords(hours: number): string {
   const minutes = fiveMinutes(hours);
   const [h, m] = [Math.floor(minutes / 60), minutes % 60];

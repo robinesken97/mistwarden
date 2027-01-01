@@ -100,6 +100,9 @@ import { ShelteredAreasSchema, WeatherChangeSchema, readShelteredAreas, readWeat
 import { weatherChanged } from '../services/sceneWeather';
 import { fromZero, keptMinutes, readSceneConditions, sceneChangeReachesPlayers } from '../utils/sceneConditions';
 import { playsSheet } from '../utils/standIns';
+import type { z } from 'zod';
+import { isTravelMap, readTravel, sameCell } from '../utils/travelMap';
+import { backFromFight, forgetScene, openPlace, partyToken } from '../services/travelMap';
 
 /**
  * The largest UVTT file accepted. The picture travels as base64 text, about
@@ -546,7 +549,8 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
         drawnBackground: mapDrawnBackground,
         spiritLayerUrl: normalizedSpiritLayerUrl,
         nightImageUrl: normalizedNightImageUrl,
-        tokens: [], // Initialize empty tokens array
+        // A travel map begins with the party's one token, in its middle.
+        tokens: isTravelMap({ feetPerSquare: mapFeetPerSquare }) ? toJson([partyToken({ width, height, gridSize: mapGridSize, gridType: gridType ?? 'square', gridOffsetX: gridOffsetX ?? 0, gridOffsetY: gridOffsetY ?? 0 })]) : [],
         annotations: [], // Initialize empty annotations array
         // New maps start with manual fog off and lights that matter; the GM
         // turns either on when a map needs it. The columns default to on so
@@ -1084,10 +1088,10 @@ router.get(
 );
 
 /** A map with the time of day that decides its Global light. */
-const mapWithTimeOfDay = (id: string) => prisma.map.findUnique({ where: { id }, include: { campaign: { select: TIME_OF_DAY_SELECT } } });
+export const mapWithTimeOfDay = (id: string) => prisma.map.findUnique({ where: { id }, include: { campaign: { select: TIME_OF_DAY_SELECT } } });
 
 /** A map as one member is sent it: what GET /:id answers, and the GM's player view. */
-async function mapAsSent(campaignId: string, map: NonNullable<Awaited<ReturnType<typeof mapWithTimeOfDay>>>, userId: string, role: string) {
+export async function mapAsSent(campaignId: string, map: NonNullable<Awaited<ReturnType<typeof mapWithTimeOfDay>>>, userId: string, role: string) {
   // Get spirit layer visibility for this user
   const spiritVisible = await getSpiritVisibility(campaignId, userId);
 
@@ -1591,10 +1595,24 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         let tokens = gridChanged
           ? regridTokens(readTokens(stored), current, grid, snap, { kx, ky })
           : readTokens(stored).map((t) => ({ ...t, position: clampTokenPosition(t.position, t.size, grid) }));
-        if (feetChanged) inForms = await rescaleSizes(tx, campaignId, tokens, current.feetPerSquare, feetNow);
-        if (feetChanged) tokens = tokens.map((t) => rescaledForm(rescaleTokenAround(t, current.feetPerSquare, feetNow, grid), current.feetPerSquare, feetNow));
+        // On a travel map a token is a marker, not a footprint in feet: its size stays.
+        const footprints = feetChanged && !isTravelMap({ feetPerSquare: feetNow }) && !isTravelMap(current);
+        if (footprints) inForms = await rescaleSizes(tx, campaignId, tokens, current.feetPerSquare, feetNow);
+        if (feetChanged && !footprints) tokens = tokens.map((t) => rescaleSenses(t, current.feetPerSquare, feetNow));
+        if (footprints) tokens = tokens.map((t) => rescaledForm(rescaleTokenAround(t, current.feetPerSquare, feetNow, grid), current.feetPerSquare, feetNow));
         if ((snapTurnedOn || feetChanged) && snap && !isHexGrid(grid)) tokens = snapTokenPositions(tokens, grid);
         updateData.tokens = toJson(tokens);
+        // The trail stays on the picture as the tokens do. The way ahead is drawn anew: its cells may no longer lie side by side.
+        const travel = gridChanged ? readTravel((await tx.map.findUniqueOrThrow({ where: { id }, select: { travel: true } })).travel) : null;
+        if (travel) {
+          const marks = regridTokens(travel.trail.map((position, i) => ({ id: String(i), position, size: { width: 1, height: 1 } })), current, grid, true, { kx, ky });
+          updateData.travel = toJson({ ...travel, route: undefined, trail: marks.map((m) => m.position).filter((p, i, all) => !sameCell(p, all[i - 1])) });
+        }
+      }
+      // A map made a travel map needs the party's one token.
+      if (typeof updateData.feetPerSquare === 'number' && isTravelMap({ feetPerSquare: feetNow })) {
+        const tokens = readTokens((updateData.tokens as Prisma.JsonValue | undefined) ?? (await tx.map.findUniqueOrThrow({ where: { id }, select: { tokens: true } })).tokens);
+        if (!tokens.some((t) => t.party) && tokens.length < MAP_LIMITS.maxTokens) updateData.tokens = toJson([...tokens, partyToken(grid)]);
       }
       // Fog is one flag per square, each player's explored ground one per
       // part of a square: where a change moves them over the picture, each
@@ -1768,6 +1786,9 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
       });
     }
 
+    // No place of a travel map opens it any more, and no journey offers it.
+    await forgetScene(campaignId, id);
+
     // The effects on its tokens go with them.
     const ended: EndedRow[] = [];
     await afterLifecycle(campaignId, 'map deleted', await endEffectsOfTokens(campaignId, readTokens(map.tokens), undefined, ended));
@@ -1862,6 +1883,92 @@ export const NOT_A_TEMPLATE_MESSAGE = 'This map is not a scene template; copy it
 /** The answer to making a template the current map, on every path that would. */
 export const TEMPLATE_NOT_CURRENT_MESSAGE = 'A scene template cannot be the current map; create a scene from it first';
 
+/** The copy the three routes below make, under the source's lock. A journey stays with its map: the copy of a travel map begins none, and a scene's copy leads back to none. */
+export async function copyMapLocked(tx: Prisma.TransactionClient, campaignId: string, id: string, kind: CopyKind, options: z.infer<typeof DuplicateMapSchema>): Promise<LockedEdit<MapRow>> {
+  const source = await tx.map.findUnique({ where: { id } });
+  if (!source || source.campaignId !== campaignId) return MAP_GONE;
+  if (kind === 'fromTemplate' && !source.isTemplate) return { status: 409, error: 'Conflict', message: NOT_A_TEMPLATE_MESSAGE };
+  // A plain copy is what its source is: a template's copy is a template.
+  const isTemplate = kind === 'saveAsTemplate' || (kind === 'duplicate' && source.isTemplate);
+  const tokens = options.tokens ? await withFormSight(tx, campaignId, copiedTokens(await withoutSizes(tx, campaignId, readTokens(source.tokens)), kind === 'duplicate', source), source.feetPerSquare) : [];
+  const walls = Array.isArray(source.wallSegments) ? source.wallSegments : [];
+  const lights = Array.isArray(source.lights) ? source.lights : [];
+  // A map stored over a cap before it existed is not copied past it.
+  if (tokens.length > MAP_LIMITS.maxTokens) return { status: 400, error: 'Limit Exceeded', message: tooManyTokensMessage(tokens.length) };
+  if (walls.length > MAX_WALL_SEGMENTS) return { status: 400, error: 'Limit Exceeded', message: TOO_MANY_WALLS_MESSAGE };
+  if (lights.length > MAX_LIGHT_SOURCES) return { status: 400, error: 'Limit Exceeded', message: TOO_MANY_LIGHTS_MESSAGE };
+
+  const name = options.name ?? (kind === 'duplicate'
+    ? copyName(source.name, (await tx.map.findMany({ where: { campaignId }, select: { name: true } })).map((m) => m.name))
+    : nameOrCopyName(source.name, (await tx.map.findMany({ where: { campaignId, isTemplate }, select: { name: true } })).map((m) => m.name)));
+  const map = await tx.map.create({
+    data: {
+      campaignId,
+      name,
+      // The same pictures, by reference: the GM could already use them.
+      imageUrl: source.imageUrl,
+      baseLayerUrl: source.baseLayerUrl,
+      spiritLayerUrl: source.spiritLayerUrl,
+      nightImageUrl: source.nightImageUrl,
+      width: source.width,
+      height: source.height,
+      gridSize: source.gridSize,
+      gridType: source.gridType,
+      gridOffsetX: source.gridOffsetX,
+      gridOffsetY: source.gridOffsetY,
+      pictureWidth: source.pictureWidth,
+      pictureHeight: source.pictureHeight,
+      gridLinesHidden: source.gridLinesHidden,
+      feetPerSquare: source.feetPerSquare,
+      diagonalRule: source.diagonalRule,
+      snapTokens: source.snapTokens,
+      drawnBackground: source.drawnBackground,
+      gridColor: source.gridColor,
+      gridOpacity: source.gridOpacity,
+      gridLineWidth: source.gridLineWidth,
+      tokens: toJson(tokens),
+      // Read by nothing (filterMapData sends it to nobody).
+      annotations: [],
+      // Wall and light ids are the map's own, so they are kept.
+      wallSegments: toJson(walls),
+      lights: toJson(lights),
+      // Without the fog, the copy starts with fog not yet laid, which is all hidden once fog is on.
+      fogData: options.fog && source.fogData !== null ? toJson(source.fogData) : Prisma.JsonNull,
+      lightingEnabled: source.lightingEnabled,
+      fogEnabled: source.fogEnabled,
+      globalIllumination: source.globalIllumination,
+      explorationEnabled: source.explorationEnabled,
+      difficultCells: toJson(source.difficultCells),
+      sceneConditions: toJson(fromZero(readSceneConditions(source.sceneConditions))),
+      ...(source.weather !== null && { weather: toJson(source.weather) }),
+      shelteredAreas: toJson(source.shelteredAreas),
+      isTemplate,
+      // The source's folder, unless the request names one.
+      folder: source.folder,
+    },
+  });
+  const at = await placement(map, { folder: options.folder, position: options.position }, (to) => mapSiblings(tx, map, to));
+  const placed = at ? await tx.map.update({ where: { id: map.id }, data: at }) : map;
+
+  // Drawings and areas keep their author, audience and time, which their order goes by.
+  if (options.drawings) {
+    const drawings = await tx.mapDrawing.findMany({ where: { mapId: id } });
+    await tx.mapDrawing.createMany({
+      data: drawings.map(({ id: _id, mapId: _mapId, points, ...rest }) => ({ ...rest, mapId: map.id, points: toJson(points) })),
+    });
+  }
+  const areas = await tx.mapArea.findMany({ where: { mapId: id } });
+  // The copy's tokens have ids of their own, in the same order: an area follows the copy of its token, or nobody.
+  const sourceTokens = readTokens(source.tokens);
+  const copyOf = new Map(tokens.map((t, i) => [sourceTokens[i]?.id, t.id]));
+  await tx.mapArea.createMany({ data: areas.map(({ id: _id, mapId: _mapId, ...rest }) => ({
+    ...areaStored(rest), mapId: map.id,
+    // A creature's concentration stays with the creature it was copied from (copiedTokens); its end must not reach into the copy.
+    concentrationOf: rest.concentrationOf && copyOf.has(rest.concentrationOf) ? null : rest.concentrationOf,
+    followTokenId: (rest.followTokenId && copyOf.get(rest.followTokenId)) || null })) });
+  return { done: placed };
+}
+
 /**
  * POST /api/campaigns/:campaignId/maps/:id/duplicate
  * Copy a map within its campaign: picture, grid and its look, settings,
@@ -1886,94 +1993,9 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
     if (!parsed.success) {
       return res.status(400).json({ error: 'Validation Error', message: parsed.error.issues[0]?.message ?? 'Invalid request' });
     }
-    const options = parsed.data;
-
     // Read and copied under the source's lock, so a token, drawing or area
     // added meanwhile is either in the copy whole or not at all.
-    const copied = await withMapsLocked([id], async (tx): Promise<LockedEdit<MapRow>> => {
-      const source = await tx.map.findUnique({ where: { id } });
-      if (!source || source.campaignId !== campaignId) return MAP_GONE;
-      if (kind === 'fromTemplate' && !source.isTemplate) return { status: 409, error: 'Conflict', message: NOT_A_TEMPLATE_MESSAGE };
-      // A plain copy is what its source is: a template's copy is a template.
-      const isTemplate = kind === 'saveAsTemplate' || (kind === 'duplicate' && source.isTemplate);
-      const tokens = options.tokens ? await withFormSight(tx, campaignId, copiedTokens(await withoutSizes(tx, campaignId, readTokens(source.tokens)), kind === 'duplicate', source), source.feetPerSquare) : [];
-      const walls = Array.isArray(source.wallSegments) ? source.wallSegments : [];
-      const lights = Array.isArray(source.lights) ? source.lights : [];
-      // A map stored over a cap before it existed is not copied past it.
-      if (tokens.length > MAP_LIMITS.maxTokens) return { status: 400, error: 'Limit Exceeded', message: tooManyTokensMessage(tokens.length) };
-      if (walls.length > MAX_WALL_SEGMENTS) return { status: 400, error: 'Limit Exceeded', message: TOO_MANY_WALLS_MESSAGE };
-      if (lights.length > MAX_LIGHT_SOURCES) return { status: 400, error: 'Limit Exceeded', message: TOO_MANY_LIGHTS_MESSAGE };
-
-      const name = options.name ?? (kind === 'duplicate'
-        ? copyName(source.name, (await tx.map.findMany({ where: { campaignId }, select: { name: true } })).map((m) => m.name))
-        : nameOrCopyName(source.name, (await tx.map.findMany({ where: { campaignId, isTemplate }, select: { name: true } })).map((m) => m.name)));
-      const map = await tx.map.create({
-        data: {
-          campaignId,
-          name,
-          // The same pictures, by reference: the GM could already use them.
-          imageUrl: source.imageUrl,
-          baseLayerUrl: source.baseLayerUrl,
-          spiritLayerUrl: source.spiritLayerUrl,
-          nightImageUrl: source.nightImageUrl,
-          width: source.width,
-          height: source.height,
-          gridSize: source.gridSize,
-          gridType: source.gridType,
-          gridOffsetX: source.gridOffsetX,
-          gridOffsetY: source.gridOffsetY,
-          pictureWidth: source.pictureWidth,
-          pictureHeight: source.pictureHeight,
-          gridLinesHidden: source.gridLinesHidden,
-          feetPerSquare: source.feetPerSquare,
-          diagonalRule: source.diagonalRule,
-          snapTokens: source.snapTokens,
-          drawnBackground: source.drawnBackground,
-          gridColor: source.gridColor,
-          gridOpacity: source.gridOpacity,
-          gridLineWidth: source.gridLineWidth,
-          tokens: toJson(tokens),
-          // Read by nothing (filterMapData sends it to nobody).
-          annotations: [],
-          // Wall and light ids are the map's own, so they are kept.
-          wallSegments: toJson(walls),
-          lights: toJson(lights),
-          // Without the fog, the copy starts with fog not yet laid, which is all hidden once fog is on.
-          fogData: options.fog && source.fogData !== null ? toJson(source.fogData) : Prisma.JsonNull,
-          lightingEnabled: source.lightingEnabled,
-          fogEnabled: source.fogEnabled,
-          globalIllumination: source.globalIllumination,
-          explorationEnabled: source.explorationEnabled,
-          difficultCells: toJson(source.difficultCells),
-          sceneConditions: toJson(fromZero(readSceneConditions(source.sceneConditions))),
-          ...(source.weather !== null && { weather: toJson(source.weather) }),
-          shelteredAreas: toJson(source.shelteredAreas),
-          isTemplate,
-          // The source's folder, unless the request names one.
-          folder: source.folder,
-        },
-      });
-      const at = await placement(map, { folder: options.folder, position: options.position }, (to) => mapSiblings(tx, map, to));
-      const placed = at ? await tx.map.update({ where: { id: map.id }, data: at }) : map;
-
-      // Drawings and areas keep their author, audience and time, which their order goes by.
-      if (options.drawings) {
-        const drawings = await tx.mapDrawing.findMany({ where: { mapId: id } });
-        await tx.mapDrawing.createMany({
-          data: drawings.map(({ id: _id, mapId: _mapId, points, ...rest }) => ({ ...rest, mapId: map.id, points: toJson(points) })),
-        });
-      }
-      const areas = await tx.mapArea.findMany({ where: { mapId: id } });
-      // The copy's tokens have ids of their own, in the same order: an area follows the copy of its token, or nobody.
-      const sourceTokens = readTokens(source.tokens);
-      const copyOf = new Map(tokens.map((t, i) => [sourceTokens[i]?.id, t.id]));
-      await tx.mapArea.createMany({ data: areas.map(({ id: _id, mapId: _mapId, ...rest }) => ({
-        ...areaStored(rest), mapId: map.id,
-        // A creature's concentration stays with the creature it was copied from (copiedTokens); its end must not reach into the copy.
-        concentrationOf: rest.concentrationOf && copyOf.has(rest.concentrationOf) ? null : rest.concentrationOf,
-        followTokenId: (rest.followTokenId && copyOf.get(rest.followTokenId)) || null })) });
-      return { done: placed };
-    });
+    const copied = await withMapsLocked([id], (tx) => copyMapLocked(tx, campaignId, id, kind, parsed.data));
     if (!('done' in copied)) return sendRefusal(res, copied);
     return res.status(201).json({ map: copied.done });
   } catch (error) {
@@ -2025,6 +2047,8 @@ router.put('/:id/set-current', campaignGM, async (req: AuthenticatedRequest, res
       const locked = await tx.map.findUnique({ where: { id }, select: { isTemplate: true } });
       if (!locked) return null;
       if (locked.isTemplate) return 'template' as const;
+      // Back on the travel map from the scene of what stopped the party there: it is fought (services/travelMap.ts).
+      if (leftMapId && leftMapId !== id) await backFromFight(tx, campaignId, id);
       return tx.campaign.update({
         where: { id: campaignId },
         data: { currentMapId: id },
@@ -2098,11 +2122,18 @@ router.put('/:id/set-current', campaignGM, async (req: AuthenticatedRequest, res
 type Refusal = { status: number; error: string; message: string };
 const refusal = (status: number, error: string, message: string): Refusal => ({ status, error, message });
 
+/** A map's party is one token (Token.party). */
+export const SECOND_PARTY_MESSAGE = 'This map has the party\'s token already';
+export const NOT_A_SCENE_MESSAGE = 'Token sceneId must name a scene of this campaign';
+/** Whether a place may open this: none, or a scene of the campaign that is no template. */
+const isPlacesScene = async (campaignId: string, sceneId: string | null | undefined): Promise<boolean> =>
+  !sceneId || (await prisma.map.count({ where: { id: sceneId, campaignId, isTemplate: false } })) > 0;
+
 /**
  * A new token as a request's body has it, checked and with its defaults: every check that needs no lock. For the route that adds
  * one and the one that places a spell's creatures.
  */
-async function tokenToAdd(campaignId: string, userId: string, tokenData: Record<string, any>) { // eslint-disable-line @typescript-eslint/no-explicit-any
+export async function tokenToAdd(campaignId: string, userId: string, tokenData: Record<string, any>) { // eslint-disable-line @typescript-eslint/no-explicit-any
   // Validate required token fields
   if (!tokenData.name || typeof tokenData.name !== 'string') {
     return refusal(400, 'Validation Error', 'Token name is required');
@@ -2194,6 +2225,8 @@ async function tokenToAdd(campaignId: string, userId: string, tokenData: Record<
     }
   }
 
+  if (!(await isPlacesScene(campaignId, shapes.value.sceneId))) return refusal(400, 'Validation Error', NOT_A_SCENE_MESSAGE);
+
   const newHidden = keptHiddenConditions(shapes.value.hiddenConditions, shapes.value.conditions ?? [], characterId);
   // The linked creature's description is read from it, not copied, so the library's corrections reach the token. One
   // that differs was typed on the token (Duplicate posts it again) and stays.
@@ -2254,6 +2287,9 @@ async function tokenToAdd(campaignId: string, userId: string, tokenData: Record<
     ...(shapes.value.ignoresMagicalDarkness && { ignoresMagicalDarkness: true }),
     ...(newHidden.length > 0 && { hiddenConditions: newHidden }),
     ...(shapes.value.object && { object: shapes.value.object }),
+    ...(shapes.value.party && { party: true }),
+    ...(shapes.value.sceneId && { sceneId: shapes.value.sceneId }),
+    ...(shapes.value.hiddenGround && { hiddenGround: shapes.value.hiddenGround }),
   };
 
   // A token coupled to its character's sheet carries the sheet's
@@ -2261,9 +2297,9 @@ async function tokenToAdd(campaignId: string, userId: string, tokenData: Record<
   const coupled = await coupledCharacter(characterId, campaignId);
   return { newToken, requested, size, coupled, summon: shapes.value.summon ?? null };
 }
-type TokenToAdd = Exclude<Awaited<ReturnType<typeof tokenToAdd>>, Refusal>;
-type AddedToken = { token: TokenToAdd['newToken'] & Pick<Token, 'summon'>; sheet: Character | null; summoned: SummonPlan | null };
-const ADD_TOKEN_READ = { tokens: true, snapTokens: true, feetPerSquare: true, ...GRID_FRAME_SELECT } as const satisfies Prisma.MapSelect;
+export type TokenToAdd = Exclude<Awaited<ReturnType<typeof tokenToAdd>>, Refusal>;
+export type AddedToken = { token: TokenToAdd['newToken'] & Pick<Token, 'summon'>; sheet: Character | null; summoned: SummonPlan | null };
+export const ADD_TOKEN_READ = { tokens: true, snapTokens: true, feetPerSquare: true, ...GRID_FRAME_SELECT } as const satisfies Prisma.MapSelect;
 
 /**
  * Appended under the map's lock, to the list as it is then: another
@@ -2276,7 +2312,7 @@ const ADD_TOKEN_READ = { tokens: true, snapTokens: true, feetPerSquare: true, ..
  * creature on a small map would otherwise hang off the far edge.
  * `tokens` are the map's so far; the caller writes them with the new one, or nothing at all after a refusal.
  */
-async function addTokenLocked(
+export async function addTokenLocked(
   tx: Prisma.TransactionClient, { campaignId, userId }: { campaignId: string; userId: string },
   fresh: Prisma.MapGetPayload<{ select: typeof ADD_TOKEN_READ }>, tokens: readonly Token[], { newToken, requested, size, coupled, summon }: TokenToAdd,
 ): Promise<LockedEdit<AddedToken>> {
@@ -2295,6 +2331,7 @@ async function addTokenLocked(
   if (tokens.length >= MAP_LIMITS.maxTokens) {
     return { status: 400, error: 'Limit Exceeded', message: tooManyTokensMessage(tokens.length + 1) };
   }
+  if (newToken.party && tokens.some((t) => t.party)) return { status: 400, error: 'Validation Error', message: SECOND_PARTY_MESSAGE };
   // The spell that summoned it, judged before anything is written (services/summons.ts).
   const marked = summon ? await planSummon(tx, { campaignId, userId }, newToken.id, summon) : { plan: null };
   if ('refused' in marked) return { status: 400, error: 'Validation Error', message: marked.refused };
@@ -2315,7 +2352,7 @@ async function addTokenLocked(
 }
 
 /** What the table is told once tokens were added. Of a spell's creatures the caster is one, so one plan speaks for all. */
-async function afterTokensAdded(campaignId: string, mapId: string, userId: string, added: readonly AddedToken[]): Promise<void> {
+export async function afterTokensAdded(campaignId: string, mapId: string, userId: string, added: readonly AddedToken[]): Promise<void> {
   resendSoonIfCurrent(campaignId, mapId);
   const summoned = added.find((a) => a.summoned)?.summoned;
   if (summoned) await afterSummonMarked(campaignId, summoned);
@@ -2461,7 +2498,7 @@ router.post('/:id/summons', campaignGM, gmActionLimiter, async (req: Authenticat
   }
 });
 
-class SummonRefused extends Error {
+export class SummonRefused extends Error {
   constructor(readonly refusal: Refusal) { super(refusal.message); }
 }
 
@@ -2603,7 +2640,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // `size`, `sightRadius` and `light` are here because each decides what
       // the server sends this player: a token always sees half its own footprint, so a
       // player who could enlarge their token would enlarge their sight.
-      const restrictedFields = ['hp', 'hpChange', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'summon', 'object', 'attitude'];
+      const restrictedFields = ['hp', 'hpChange', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'summon', 'object', 'attitude', 'party', 'sceneId', 'hiddenGround'];
       for (const field of restrictedFields) {
         if (updates[field] !== undefined) {
           return res.status(403).json({ error: 'Forbidden', message: `Only the DM can update token field: ${field}` });
@@ -2641,6 +2678,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         message: 'Token controlledBy must name a player of this campaign',
       });
     }
+
+    if (!(await isPlacesScene(campaignId, shapes.value.sceneId))) return res.status(400).json({ error: 'Validation Error', message: NOT_A_SCENE_MESSAGE });
 
     // Revealed only to players of this campaign; anyone else named is dropped.
     const revealedTo = shapes.value.revealedTo === undefined ? undefined : await playersAmong(campaignId, shapes.value.revealedTo);
@@ -2719,6 +2758,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       ...(shapes.value.seesInvisible !== undefined && { seesInvisible: shapes.value.seesInvisible }),
       ...(shapes.value.ignoresMagicalDarkness !== undefined && { ignoresMagicalDarkness: shapes.value.ignoresMagicalDarkness }),
       ...(shapes.value.object !== undefined && { object: shapes.value.object }),
+      ...(shapes.value.party !== undefined && { party: shapes.value.party }),
+      ...(shapes.value.sceneId !== undefined && { sceneId: shapes.value.sceneId }),
+      ...(shapes.value.hiddenGround !== undefined && { hiddenGround: shapes.value.hiddenGround }),
     };
 
     // Merged into the token as it is under the map's lock, so a move that
@@ -2757,6 +2799,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       const current = tokens[index];
       const before = [...tokens];
       // Judged before anything is written.
+      if (shapes.value.party && tokens.some((t) => t.party && t.id !== tokenId)) return { status: 400, error: 'Validation Error', message: SECOND_PARTY_MESSAGE };
       if (summon) {
         const marked = await planSummon(tx, { campaignId, userId }, tokenId, summon);
         if ('refused' in marked) return { status: 400, error: 'Validation Error', message: marked.refused };
@@ -2929,6 +2972,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     else resendSoonIfCurrent(campaignId, mapId);
     // Judged here for a move as well: a move's own follower would judge the old square with the size the token has now.
     if (across.length > 0) await bestEffort('what follows a token across the fog', async () => afterFogEdited(getSocketInstance(), campaignId, mapId, was, updatedMap));
+    // A place of a travel map shown to the players: the ground kept under the fog round it opens (services/travelMap.ts).
+    if (updatedToken.type === 'object' && existingToken.visible === false && updatedToken.visible !== false) await bestEffort('the ground of a place', () => openPlace(campaignId, mapId, tokenId));
     if (summon !== undefined) await afterSummonMarked(campaignId, summoned);
     if (broken) await creatureFormBroken(getSocketInstance(), campaignId, mapId, tokenId, broken);
     if (atZero) await creatureAtZero(getSocketInstance(), campaignId, mapId, updatedToken, formEnded);
@@ -3074,6 +3119,7 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
       if (targetTokens.length > MAP_LIMITS.maxTokens) {
         return { full: targetTokens.length };
       }
+      if (targetTokens.filter((t) => t.party).length > 1) return { second: true as const };
       const updatedSource = await tx.map.update({
         where: { id: sourceId },
         data: { tokens: toJson(untangleMounts(sourceTokens.filter((t) => !wanted.has(t.id)))) },
@@ -3090,6 +3136,7 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
     if (outcome.full !== undefined) {
       return res.status(400).json({ error: 'Limit Exceeded', message: tooManyTokensMessage(outcome.full) });
     }
+    if (outcome.second) return res.status(400).json({ error: 'Validation Error', message: SECOND_PARTY_MESSAGE });
     const { moved, updatedSource, updatedTarget } = outcome;
 
     // What left this map has left its zones (a condition held only while inside).

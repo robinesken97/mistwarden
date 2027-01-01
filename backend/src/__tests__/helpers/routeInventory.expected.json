@@ -2166,6 +2166,39 @@
     },
     {
       "method": "POST",
+      "path": "/api/campaigns/:campaignId/maps/:mapId/travel",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/maps/:mapId/travel/undo",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/maps/:mapId/travel/scene",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/api/campaigns/:campaignId/maps",
       "handlers": [
         "requireAuth",
@@ -3519,6 +3552,11 @@
     {
       "name": "router",
       "path": "/api/assets",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns/:campaignId/maps/:mapId/travel",
       "route": false
     },
     {

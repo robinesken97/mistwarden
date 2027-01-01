@@ -44,6 +44,7 @@ import { prisma } from '../../config/database';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { cleanupUsers, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import logger from '../../utils/logger';
 import { backgroundWork } from '../../utils/backgroundWork';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
@@ -176,6 +177,8 @@ const SHARED: Record<string, string[]> = {
     'mapData.gridSize', 'mapData.gridType', 'mapData.height', 'mapData.id', 'mapData.imageUrl', 'mapData.isTemplate',
     'mapData.lightingEnabled', 'mapData.lights', 'mapData.name', 'mapData.nightImageUrl', 'mapData.pictureHeight',
     'mapData.pictureWidth', 'mapData.pinnedAt', 'mapData.sceneConditions', 'mapData.shelteredAreas', 'mapData.snapTokens', 'mapData.sortIndex', 'mapData.spiritLayerUrl',
+    // Null on any map but a travel map, where it holds the trail alone (the journey's own block below).
+    'mapData.travel',
     'mapData.tokens[].characterId', 'mapData.tokens[].conditions', 'mapData.tokens[].controlledBy',
     'mapData.tokens[].disposition', 'mapData.tokens[].hp', 'mapData.tokens[].id',
     'mapData.tokens[].imageUrl', 'mapData.tokens[].initiative', 'mapData.tokens[].layer', 'mapData.tokens[].metadata',
@@ -346,6 +349,9 @@ const tokens = () => [
   { ...base, id: HIDDEN_TOKEN, name: HIDDEN_NAME, visible: false, position: { x: 4, y: 2 }, characterId: hiddenSheetId, controlledBy: null, type: 'npc', disposition: 'hostile', hp: null },
 ];
 const NPC_TOKENS = new Set(['orc', 'warden', HIDDEN_TOKEN]);
+
+/** The copies of one map a socket was sent. */
+const heardMaps = (list: Array<[string, unknown]>, id: string) => list.filter(([e, p]) => e === 'map.changed' && (p as { mapId: string }).mapId === id).map(([, p]) => (p as { mapData: Record<string, unknown> }).mapData);
 
 type Reply = { ok: boolean; error?: string; eventId?: string; id?: string };
 /** A request with an answer: the answer is captured too, as `ack:<event>`, and checked as any emit is. */
@@ -1964,6 +1970,128 @@ describe('encounter checks and a hidden creature\'s torch as time passes', () =>
   it.each(MEMBERS)('%s is sent no line, nothing of the creature and nothing of the table', (who) => {
     expect(live[who].filter(([e]) => e === 'effect.hook')).toEqual([]);
     expect(JSON.stringify(live[who])).not.toMatch(new RegExp([ENCOUNTER, 'Random encounters', 'burned out', HIDDEN_NAME, HIDDEN_TOKEN].join('|')));
+  });
+});
+
+/**
+ * The journey on a travel map (services/travelMap.ts): a player is sent the trail, the party's token and the fog, and nothing of where they are
+ * bound, what stopped them, which places are hidden and what they open, or how many creatures wait in the fight's scene.
+ */
+describe('a journey on a travel map: the way, a stop, the fight\'s scene, the way back and the walk taken back', () => {
+  const CASTLE = `castle-${runId}`, CASTLE_NAME = `Greywatch ${runId}`, MET = `Gnashers ${runId}`, WOLF = `Gnasher${runId}`, FIGHT = `Pond ${runId}`;
+  const SECRETS = [CASTLE, CASTLE_NAME, MET, WOLF, FIGHT, 'Random encounters', '"route"', '"stop"', '"today"', '"canTakeBack"', '"lastSceneId"', '"setups"', '"travelFrom"', '"sceneId"', '"hiddenGround"', '"fed"', '"fought"', '"night"'];
+  const SIDE = 30;
+  const got = {} as Record<Who, string>;
+  const beforeScene = {} as Record<Who, Array<[string, unknown]>>;
+  const atScene = {} as Record<Who, Array<[string, unknown]>>;
+  const opened = {} as Record<Who, { tokens: Array<{ name: string; visible: boolean }> }>;
+  const refused: Record<string, number> = {};
+  const logged: string[] = [];
+  let valley: string, pond: string, trailSeen: unknown;
+
+  beforeAll(async () => {
+    const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    const map = { campaignId, imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', annotations: [], gridSize: 50 };
+    pond = (await prisma.map.create({ data: { ...map, name: FIGHT, width: 20, height: 20, tokens: [], fogEnabled: false } })).id;
+    valley = (await prisma.map.create({ data: {
+      ...map, name: 'Valley', width: SIDE, height: SIDE, feetPerSquare: 1320, fogEnabled: true, fogData: toJson({ fogCols: SIDE, fogRows: SIDE, cellPx: 50, revealed: new Array(SIDE * SIDE).fill(false) }),
+      tokens: toJson([
+        { ...base, id: 'party', name: 'The party', party: true, type: 'player', position: { x: 2, y: 10 }, controlledBy: null, characterId: null, hp: null },
+        { ...base, id: CASTLE, name: CASTLE_NAME, type: 'object', visible: false, position: { x: 14, y: 12 }, sceneId: pond, hiddenGround: 2, controlledBy: null, characterId: null, hp: null },
+      ]),
+    } })).id;
+    await prisma.campaignTable.create({ data: { campaignId, name: 'Random encounters', die: 'd6', rows: toJson([{ from: 1, to: 6, text: MET, gives: { creatures: [{ name: WOLF, count: 3 }] } }]) } });
+    const answers: Record<Who, unknown[]> = { gm: [], alice: [], bob: [], carl: [], spec: [] };
+    const read = async () => {
+      await backgroundWork.finished();
+      await barrier();
+      for (const who of WHO) {
+        for (const path of ['', '/maps', `/maps/${valley}`, `/maps/${pond}`]) answers[who].push((await agents[who].get(`/api/campaigns/${campaignId}${path}`)).body);
+      }
+    };
+    const url = `/api/campaigns/${campaignId}/maps/${valley}/travel`;
+    const route = (n: number, x = 2) => Array.from({ length: n + 1 }, (_, i) => ({ x: x + i, y: 10 }));
+    const day = (way: object[]) => ({ route: way, characterIds: [wizardId, bobPcId], pace: 'normal', hours: 8, perCharacter: { pounds: 1, gallons: 1 }, passTime: true, announce: true, dayId: randomUUID() });
+    const current = async (id: string) => expect((await agents.gm.put(`/api/campaigns/${campaignId}/maps/${id}/set-current`).send({})).status).toBe(200);
+    const lines = jest.spyOn(logger, 'info').mockImplementation((...args: unknown[]) => { logged.push(JSON.stringify(args)); return logger; });
+    await current(valley);
+    await read();
+    for (const who of WHO) { heard[who] = []; answers[who] = []; }
+
+    const sent = day(route(20));
+    for (const who of MEMBERS) for (const [path, body] of [['', sent], ['/undo', {}], ['/scene', { sceneId: pond, characterIds: [wizardId] }]] as const) refused[`${who}${path}`] = (await agents[who].post(`${url}${path}`).send(body)).status;
+    expect((await agents.gm.post(url).send(sent)).status).toBe(200);
+    await read();
+    trailSeen = ((await prisma.map.findUniqueOrThrow({ where: { id: valley } })).travel as { trail: unknown }).trail;
+    expect((await agents.gm.put(`/api/campaigns/${campaignId}/maps/${valley}/tokens/${CASTLE}`).send({ hiddenGround: 3 })).status).toBe(200);
+    for (const who of WHO) { await barrier(); beforeScene[who] = [...heard[who]]; }
+    const from = heard.alice.length;
+    expect((await agents.gm.post(`${url}/scene`).send({ sceneId: pond, characterIds: [wizardId, bobPcId], creatures: [{ name: WOLF, count: 3 }] })).status).toBe(200);
+    await backgroundWork.finished();
+    await barrier();
+    atScene.alice = heard.alice.slice(from);
+    await current(pond);
+    await read();
+    for (const who of WHO) opened[who] = (answers[who].at(-1) as { map: (typeof opened)[Who] }).map;
+    await current(valley);
+    await read();
+    // On without a further stop, and the last walk taken back.
+    const { travel } = (answers.gm.at(-2) as { map: { travel: { route: object[] } } }).map;
+    expect((await agents.gm.post(url).send(day(travel.route))).status).toBe(200);
+    await read();
+    expect((await agents.gm.post(`${url}/undo`).send({})).status).toBe(200);
+    await read();
+    for (const who of WHO) got[who] = JSON.stringify([heard[who], answers[who]]);
+    lines.mockRestore();
+  });
+  afterAll(async () => {
+    await prisma.campaignTable.deleteMany({ where: { campaignId } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+    await prisma.map.deleteMany({ where: { id: { in: [valley, pond] } } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+  });
+
+  it('reaches the GM whole, so its absence below is meaningful', () => {
+    expect(SECRETS.filter((secret) => !got.gm.includes(secret))).toEqual(['"setups"', '"fed"', '"night"'].filter((s) => !got.gm.includes(s)));
+    expect(opened.gm.tokens.filter((t) => t.name.startsWith(WOLF))).toHaveLength(3);
+  });
+
+  it.each(MEMBERS)('%s is sent the trail and the party, and none of the rest', (who) => {
+    // The fight's scene is the table's for a while, and its name theirs to read then.
+    expect(SECRETS.filter((secret) => secret !== FIGHT && got[who].includes(secret))).toEqual([]);
+    expect(JSON.stringify(beforeScene[who])).not.toContain(FIGHT);
+    const maps = heardMaps(beforeScene[who], valley);
+    expect(maps.length).toBeGreaterThan(0);
+    for (const { travel } of maps) expect(travel === null || Object.keys(travel as object).join() === 'trail').toBe(true);
+    expect(maps.at(-1)).toMatchObject({ travel: { trail: trailSeen } });
+    expect((maps.at(-1)!.tokens as Array<{ id: string }>).map((t) => t.id)).toEqual(['party']);
+  });
+
+  it.each(MEMBERS)('%s is not told how many creatures wait on the scene they come to', (who) => {
+    expect(opened[who].tokens.map((t) => t.name).sort()).toEqual(['Aldra', 'Brannoc']);
+  });
+
+  it('tells nobody that a scene is being set up', () => {
+    expect(atScene.alice.map(([event]) => event).filter((event) => !event.startsWith('dice.') && !event.startsWith('ack:'))).toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s is refused each of its routes', (who) => {
+    expect(['', '/undo', '/scene'].map((path) => refused[`${who}${path}`])).toEqual([403, 403, 403]);
+  });
+
+  it('writes nothing of it to the log', () => {
+    expect(SECRETS.filter((secret) => logged.some((line) => line.includes(secret)))).toEqual([]);
+  });
+
+  it('leaves the hidden place\'s ground out of the squares the players are told are open', () => {
+    const cells = new Set(beforeScene.bob.filter(([e, p]) => e === 'fog:cells' && (p as { mapId: string }).mapId === valley).flatMap(([, p]) => (p as { revealedCells: number[] }).revealedCells));
+    expect(cells.size).toBeGreaterThan(0);
+    for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) if (Math.hypot(dx, dy) <= 2) expect(cells.has((SIDE - 1 - (12 + dy)) * SIDE + 14 + dx)).toBe(false);
   });
 });
 

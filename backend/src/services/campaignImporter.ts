@@ -35,6 +35,8 @@ import path from 'path';
 import { shortenFileName, MAX_ORIGINAL_NAME_LENGTH } from '../validators/assets';
 import { ASSET_LIMITS } from '../validators/assetLimits';
 import { MAX_PINNED_SCENES } from '../validators/maps';
+import { mapRef } from './travelArchive';
+import { forgetSceneIn } from './travelScenes';
 import { MAX_TABLES } from '../validators/randomTables';
 import { importedEventPrompts } from './eventPrompts';
 import { toJson } from '../utils/prisma-json';
@@ -955,6 +957,10 @@ export async function importCampaign(
           let tokenCount = 0;
           let firstMapId: string | null = null;
           let pinCount = 0;
+          // Each map's id beforehand: a place of a travel map may open a scene that comes after it.
+          const mapIds = Array.from({ length: manifestData.mapCount }, () => randomUUID());
+          const written = new Set<string>();
+          const sceneOf = (file: string | null | undefined) => mapIds.find((_, i) => file === mapRef(i)) ?? null;
           for (let i = 0; i < manifestData.mapCount; i++) {
             const mapEntry = directory.files.find((f) => f.path === `maps/map-${i}.json`);
             if (!mapEntry) {
@@ -976,12 +982,13 @@ export async function importCampaign(
               report.skip('map', `Map ${i + 1}`, NESTED_TOO_DEEP_REASON);
               continue;
             }
-            const prepared = prepareMap(mapRaw, { index: i, importTokens, remapAsset, isMapPicture, isTokenPicture, report });
+            const prepared = prepareMap(mapRaw, { index: i, importTokens, remapAsset, isMapPicture, isTokenPicture, sceneOf, report });
             if (!prepared) continue;
             // At most MAX_PINNED_SCENES pins, as the Scenes panel allows: the first ones the archive holds.
             if (prepared.data.pinnedAt && ++pinCount > MAX_PINNED_SCENES) prepared.data.pinnedAt = null;
 
-            const mapId = randomUUID();
+            const mapId = mapIds[i]!;
+            written.add(mapId);
             // An archive from before the weather belonged to the scene: the campaign's goes onto the one it opens on.
             const oldWeather = firstMapId || prepared.data.isTemplate || (mapRaw as { weather?: unknown }).weather !== undefined
               ? undefined : weatherOfOldSettings(campaignSettings.vibeSettings);
@@ -1012,6 +1019,8 @@ export async function importCampaign(
             mapCount++;
             tokenCount += prepared.tokenCount;
           }
+          // A map left out is no scene a place could open, nor one a journey could go back to.
+          for (const missing of mapIds.filter((id) => !written.has(id))) await forgetSceneIn(tx, newCampaignId, missing);
           // The first scene imported is the one the campaign opens on.
           if (firstMapId) {
             await tx.campaign.update({ where: { id: newCampaignId }, data: { currentMapId: firstMapId } });

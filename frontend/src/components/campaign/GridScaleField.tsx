@@ -40,7 +40,7 @@ export default function GridScaleField({ feet, onFeet, hex }: { feet: number; on
         <ChoiceSegments label="Grid scale" hideLabel value={choice} options={CHOICES} onChange={pick} className={cn(SCENE_SEG, 'flex-[1_1_17rem]')} />
         {choice === 'custom' && (
           <input type="number" aria-label={`Feet per ${one}`} value={feet} onChange={(e) => onFeet(feetPerSquareWithinLimits(e.target.value))}
-            min={MAP_LIMITS.minFeetPerSquare} max={MAP_LIMITS.maxFeetPerSquare} className={cn(NUMBER_BOX, 'w-18!')} placeholder="ft" />
+            min={MAP_LIMITS.minFeetPerSquare} max={MAP_LIMITS.maxBattleFeetPerSquare} className={cn(NUMBER_BOX, 'w-18!')} placeholder="ft" />
         )}
         {choice === 'miles' && (
           <input type="number" aria-label={`Miles per ${one}`} value={typed ?? feet / FEET_PER_MILE} step="any" min={MILES.min} max={MILES.max}
