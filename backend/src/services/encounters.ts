@@ -1,0 +1,405 @@
+// Added for Mistwarden on 2027-01-01.
+/**
+ * A hostile creature and the party come into each other's sight outside a fight: the DM is told, and can open the fight in one step.
+ * The campaign's `automation.encounters`: `suggest` (the default) or `off`; 5E campaigns alone.
+ *
+ * When it looks: after anything was written to the map the table is on (utils/mapTokens.ts onMapWritten: a token put down, shown or hidden, a
+ * door, a wall, a light, an area), while a session runs, no fight is active and the map has dynamic lighting. LOOK_DELAY_MS after
+ * the first write, so the write is answered by then and those that follow it quickly are judged together; one look at a time
+ * for each campaign, and one more after it where something was written meanwhile.
+ *
+ * Who meets whom: a creature of the hostile side (services/sides.ts), hidden by the DM or not, and a character: a player's, or a creature
+ * a player controls. Never an object, a neutral or a friendly creature. Sight both ways is services/stealth.ts whoSeesWhom.
+ *
+ * What is told (`encounter.spotted`, to the GMs alone): one open encounter a campaign, which grows while it is open. A pair is told once, and
+ * again only after neither saw the other at a look, after a fight started or ended, after the table went to another map, or after `encounter.reset`.
+ * The open one goes again to a GM's page that asks for the order (`initiative.request_state`, on load and after a reconnect).
+ *
+ * No player is sent anything, and nothing a player is sent waits for it: a look only reads, and every emit here goes through tellDms.
+ *
+ * Kept in memory: after a restart those in sight are told once more.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Server } from 'socket.io';
+import { prisma } from '../config/database';
+import { inBackgroundAfter } from '../utils/backgroundWork';
+import logger from '../utils/logger';
+import { onMapWritten, withMapsLocked } from '../utils/mapTokens';
+import { readTokens, toJson } from '../utils/prisma-json';
+import { tokenDistanceFt } from '../utils/rules/targetContext';
+import type { EncounterStart } from '../validators/encounters';
+import type { AuthenticatedFields } from '../websocket/auth';
+import { getState } from '../websocket/initiativeState';
+import { broadcastMapData, type Token } from '../websocket/shared';
+import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
+import { aurasAfterShown } from './areaZones';
+import { addCombatants, askInitiative, FIGHT_RUNS, resendInitiativeState, rollInitiativeGroup } from './initiative';
+import { playedTokens } from './initiativeAsks';
+import { resendSheetHp } from './sheetHp';
+import { sidesOf } from './sides';
+import { surpriseAmong, whoSeesWhom, type SurpriseSuggestion } from './stealth';
+import { campaignSettings, mapTokens, surpriseSkipsTurn, type EconomyActor, type Outcome } from './turnEconomy';
+
+/** How long after the first write a look begins: after the answer to it, and with what follows at once. */
+export const LOOK_DELAY_MS = 250;
+
+export const ENCOUNTER_DM_ONLY = 'Only the DM can do that with an encounter';
+const refuse = (error: string): { ok: false; error: string } => ({ ok: false, error });
+
+/** A hostile creature and a character that met. */
+export interface SpottedPair {
+  /** `hidden`: the DM keeps its token from the players. `underFog`: the painted fog does, whatever the token says. */
+  creature: { tokenId: string; name: string; hidden: boolean; underFog?: true };
+  character: { tokenId: string; name: string };
+  creatureSees: boolean;
+  characterSees: boolean;
+  /** As between two creatures on the map (rules/targetContext.ts tokenDistanceFt), when they met. */
+  distanceFt: number;
+  /** Told for the first time in this event; false for those of the encounter told before, and in an event sent again. */
+  isNew: boolean;
+}
+
+/** `encounter.spotted`: the whole open encounter each time, to the GMs alone. */
+export interface EncounterSpotted {
+  encounterId: string;
+  mapId: string;
+  pairs: SpottedPair[];
+  /** Of exactly the creatures and characters in `pairs`, as `surprise.suggest` answers for combatants. */
+  surprise: SurpriseSuggestion;
+}
+
+/** Why an encounter is open no longer. */
+export type EncounterCloseReason = 'dismissed' | 'reset' | 'started' | 'ended' | 'map' | 'session' | 'off';
+/** `encounter.closed`: to the GMs alone. */
+export interface EncounterClosed { encounterId: string; reason: EncounterCloseReason }
+
+interface Met { mapId: string; /** The pairs told and not out of sight since (pairKey). */ told: Set<string>; open: EncounterSpotted | null }
+const met = new Map<string, Met>();
+
+const pairKey = (creatureId: string, characterId: string): string => `${creatureId}|${characterId}`;
+
+/** The one way out for what is told of an encounter: the GMs' sockets, by the role each has now. */
+async function tellDms(io: Server, campaignId: string, tell: (gm: { emit(event: string, payload: unknown): unknown }) => void): Promise<void> {
+  await bestEffort('encounter', async () => {
+    for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
+      if ((s as unknown as AuthenticatedFields).role === 'GM') tell(s);
+    }
+  });
+}
+
+/** Close the open encounter, if there is one, and say so to the GMs. */
+async function closeOpen(io: Server, campaignId: string, reason: EncounterCloseReason): Promise<void> {
+  const now = met.get(campaignId);
+  if (!now?.open) return;
+  const closed: EncounterClosed = { encounterId: now.open.encounterId, reason };
+  now.open = null;
+  await tellDms(io, campaignId, (gm) => gm.emit('encounter.closed', closed));
+}
+
+/** Forget who met, and close the open encounter: a fight started or ended. */
+export async function forgetEncounters(io: Server, campaignId: string, reason: EncounterCloseReason): Promise<void> {
+  await closeOpen(io, campaignId, reason);
+  met.delete(campaignId);
+}
+
+/**
+ * The table went to another map, its session ended, or the setting was switched: the encounter of before is closed and forgotten, one
+ * not opened yet too. A paused session keeps it. Called where each of those is saved, and before an open one is sent again.
+ */
+export async function closeStaleEncounter(io: Server, campaignId: string): Promise<void> {
+  const now = met.get(campaignId);
+  if (!now) return;
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, status: true, automation: true } });
+  const reason: EncounterCloseReason | null = campaign?.currentMapId !== now.mapId ? 'map'
+    : campaign.status !== 'ACTIVE' && campaign.status !== 'PAUSED' ? 'session'
+    : isOff(campaign.automation) ? 'off' : null;
+  // Another look may have begun anew meanwhile.
+  if (reason && met.get(campaignId) === now) await forgetEncounters(io, campaignId, reason);
+}
+
+/** closeStaleEncounter for a route, which has no socket server in hand; the change it follows is saved whatever comes of it. */
+export async function afterEncounterSettings(campaignId: string): Promise<void> {
+  await bestEffort('the encounter of before', () => closeStaleEncounter(getSocketInstance(), campaignId));
+}
+
+/** The same without a word, for a campaign that is gone, or every one (a restore, tests). */
+export function clearEncounters(campaignId?: string): void {
+  if (campaignId === undefined) met.clear();
+  else met.delete(campaignId);
+}
+
+// ── Looking ──
+
+/** What a look needs of the campaign: the map its table is on. Null where nothing is to be looked at. */
+async function tableToLookAt(mapId: string): Promise<{ campaignId: string; on: boolean } | null> {
+  const map = await prisma.map.findUnique({ where: { id: mapId }, select: { campaignId: true, lightingEnabled: true, campaign: { select: { currentMapId: true, status: true, gameSystem: true, automation: true } } } });
+  if (!map || map.campaign.currentMapId !== mapId) return null;
+  const { status, gameSystem, automation } = map.campaign;
+  if (!map.lightingEnabled || status !== 'ACTIVE' || gameSystem !== 'FIFTH_EDITION') return null;
+  return { campaignId: map.campaignId, on: !isOff(automation) };
+}
+
+/** Whether the campaign switched the notice off. */
+function isOff(automation: unknown): boolean {
+  return (automation as { encounters?: unknown } | null)?.encounters === 'off';
+}
+
+/** The hostile creatures and the characters among these tokens. */
+async function partiesOf(campaignId: string, tokens: readonly Token[]): Promise<{ hostile: Token[]; characters: Token[] }> {
+  const creatures = tokens.filter((t) => t.type !== 'object');
+  // Without its disposition a token is the party's only as a character's or a player's: a friendly creature is not.
+  const [sides, own] = await Promise.all([sidesOf(campaignId, creatures), sidesOf(campaignId, creatures.map((t) => ({ ...t, disposition: undefined })))]);
+  return {
+    hostile: creatures.filter((t) => sides.get(t.id) === 'hostile'),
+    characters: creatures.filter((t) => sides.get(t.id) === 'party' && own.get(t.id) === 'party'),
+  };
+}
+
+/** Look at the map the table is on and tell the DMs who met since the look before. */
+export async function lookForEncounters(io: Server, mapId: string): Promise<void> {
+  const table = await tableToLookAt(mapId);
+  if (!table) return;
+  const { campaignId } = table;
+  if (getState(campaignId).active) return;
+  if (!table.on) return forgetEncounters(io, campaignId, 'off');
+  if (met.get(campaignId)?.mapId !== mapId) {
+    await closeOpen(io, campaignId, 'map');
+    met.set(campaignId, { mapId, told: new Set(), open: null });
+  }
+  // A fight, a reset or another map meanwhile puts another in its place: this look is then of no use.
+  const now = met.get(campaignId)!;
+  const before = now.open;
+
+  const [stored, read] = await Promise.all([mapTokens(campaignId, mapId, true), mapTokens(campaignId, mapId)]);
+  if (!stored || !read) return;
+  const { hostile, characters } = await partiesOf(campaignId, stored.tokens);
+  const seen = hostile.length > 0 && characters.length > 0
+    ? await whoSeesWhom(campaignId, mapId, [...hostile.map((viewer) => ({ viewer, targets: characters })), ...characters.map((viewer) => ({ viewer, targets: hostile }))], new Set(characters.map((t) => t.id)))
+    : new Map<string, Set<string>>();
+  if (!seen) return;
+
+  const inOrder = new Set(getState(campaignId).combatants.map((c) => c.tokenId));
+  const fogged = new Map(read.tokens.map((t) => [t.id, t.visible === false]));
+  const inSight = new Set<string>();
+  const fresh: SpottedPair[] = [];
+  for (const creature of hostile) {
+    for (const character of characters) {
+      const [creatureSees, characterSees] = [seen.get(creature.id)?.has(character.id) === true, seen.get(character.id)?.has(creature.id) === true];
+      if (!creatureSees && !characterSees) continue;
+      const key = pairKey(creature.id, character.id);
+      inSight.add(key);
+      // Both in the order already: the DM is setting up that fight.
+      if (now.told.has(key) || (inOrder.has(creature.id) && inOrder.has(character.id))) continue;
+      const hidden = creature.visible === false;
+      fresh.push({
+        creature: { tokenId: creature.id, name: creature.name, hidden, ...(!hidden && fogged.get(creature.id) && { underFog: true as const }) },
+        character: { tokenId: character.id, name: character.name },
+        creatureSees, characterSees, distanceFt: tokenDistanceFt(creature, character, stored), isNew: true,
+      });
+    }
+  }
+  const isFresh = new Set(fresh.map((p) => pairKey(p.creature.tokenId, p.character.tokenId)));
+  // One that comes into sight again while the encounter is open takes the place of what was told of it.
+  const kept = (before?.pairs ?? []).filter((p) => !isFresh.has(pairKey(p.creature.tokenId, p.character.tokenId)) && fogged.has(p.creature.tokenId) && fogged.has(p.character.tokenId));
+  const pairs = [...fresh, ...kept.map((p) => ({ ...p, isNew: false }))];
+  const among = [...new Set(pairs.flatMap((p) => [p.creature.tokenId, p.character.tokenId]))].map((tokenId) => ({ tokenId, mapId }));
+  const surprise = fresh.length > 0 ? await surpriseAmong(campaignId, among) : null;
+
+  // From here on nothing is awaited until it is stored.
+  if (met.get(campaignId) !== now || getState(campaignId).active) return;
+  // Dismissed meanwhile: what was told before must not come back with what is new.
+  if (now.open !== before) return lookSoon(mapId);
+  now.told = inSight;
+  if (!surprise) return;
+  now.open = { encounterId: before?.encounterId ?? randomUUID(), mapId, pairs, surprise };
+  const spotted = now.open;
+  await tellDms(io, campaignId, (gm) => gm.emit('encounter.spotted', spotted));
+}
+
+/** The maps to look at: `waiting` before its look begins, `looking` during it, `again` where it was written to meanwhile. */
+const looks = new Map<string, 'waiting' | 'looking' | 'again'>();
+
+/** Look at a map soon. */
+function lookSoon(mapId: string): void {
+  const state = looks.get(mapId);
+  if (state) {
+    if (state === 'looking') looks.set(mapId, 'again');
+    return;
+  }
+  looks.set(mapId, 'waiting');
+  inBackgroundAfter('a look for an encounter', LOOK_DELAY_MS, async () => {
+    looks.set(mapId, 'looking');
+    try {
+      await lookForEncounters(getSocketInstance(), mapId);
+    } catch (err) {
+      logger.warn('A look for an encounter failed; the next change looks again', { err, mapId });
+    } finally {
+      const again = looks.get(mapId) === 'again';
+      looks.delete(mapId);
+      if (again) lookSoon(mapId);
+    }
+  });
+}
+
+let unhook: (() => void) | null = null;
+/** Look after every write to a map, once per process. */
+export function registerEncounterHooks(): void {
+  unhook ??= onMapWritten(lookSoon);
+}
+
+/** Send the open encounter again to one socket of a GM, if it still holds; anybody else is sent nothing. */
+export async function resendEncounter(io: Server, campaignId: string, socket: { campaignId?: string; role?: string; emit(event: string, payload: unknown): unknown }): Promise<void> {
+  if (socket.role !== 'GM' || !met.get(campaignId)?.open) return;
+  await closeStaleEncounter(io, campaignId);
+  if (socket.campaignId !== campaignId) return;
+  const open = met.get(campaignId)?.open;
+  if (!open || socket.role !== 'GM') return;
+  const again: EncounterSpotted = { ...open, pairs: open.pairs.map((p) => ({ ...p, isNew: false })) };
+  socket.emit('encounter.spotted', again);
+}
+
+/** `encounter.dismiss`: the open encounter closes for every GM; its pairs are not told again while they stay in sight. */
+export async function dismissEncounter(io: Server, actor: EconomyActor, data: { encounterId: string }): Promise<Outcome<{ dismissed: boolean }>> {
+  if (actor.role !== 'GM') return refuse(ENCOUNTER_DM_ONLY);
+  if (met.get(actor.campaignId)?.open?.encounterId !== data.encounterId) return { ok: true, dismissed: false };
+  await closeOpen(io, actor.campaignId, 'dismissed');
+  return { ok: true, dismissed: true };
+}
+
+/** `encounter.reset`: everything told is forgotten, and the map the table is on looked at anew. */
+export async function resetEncounters(io: Server, actor: EconomyActor): Promise<Outcome> {
+  if (actor.role !== 'GM') return refuse(ENCOUNTER_DM_ONLY);
+  await forgetEncounters(io, actor.campaignId, 'reset');
+  const campaign = await prisma.campaign.findUnique({ where: { id: actor.campaignId }, select: { currentMapId: true } });
+  if (campaign?.currentMapId) lookSoon(campaign.currentMapId);
+  return { ok: true };
+}
+
+// ── Opening the fight ──
+
+/** A part of `encounter.start` that did not happen, for the creatures it names; the others did. */
+export interface EncounterFailure { step: 'show' | 'add' | 'surprise' | 'roll' | 'ask'; tokenIds: string[]; error: string }
+export interface EncounterStarted {
+  mapId: string;
+  shown: string[];
+  /** Those that came into the order; one that was in it already is in neither list. */
+  added: string[];
+  surprised: string[];
+  /** As `initiative.rollGroup` answers. */
+  rolls: Array<{ tokenIds: string[]; value: number }>;
+  /** Whose players were asked. */
+  asked: string[];
+  failed: EncounterFailure[];
+}
+
+const FAILED = 'That did not work. Try again.';
+const GONE = 'No longer on the map';
+/** Campaigns whose encounter is being started: a second press meanwhile would roll twice. */
+const starting = new Set<string>();
+
+/** Show these tokens to the players, in one write, and what follows it as where the DM shows one by hand (routes/maps.ts); answers those that were hidden. */
+async function showTokens(io: Server, campaignId: string, mapId: string, tokenIds: ReadonlySet<string>): Promise<string[]> {
+  const shown = await withMapsLocked([mapId], async (tx) => {
+    const tokens = readTokens((await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } })).tokens);
+    const hidden = tokens.filter((t) => tokenIds.has(t.id) && t.visible === false);
+    if (hidden.length > 0) await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens.map((t) => (hidden.includes(t) ? { ...t, visible: true } : t))) } });
+    return hidden;
+  });
+  if (shown.length === 0) return [];
+  const ids = shown.map((t) => t.id);
+  await bestEffort('the map after an encounter was shown', () => broadcastMapData(io, campaignId, { id: mapId }));
+  await resendInitiativeState(io, campaignId);
+  await bestEffort('auras after an encounter was shown', () => aurasAfterShown(io, campaignId, mapId, ids));
+  for (const sheet of new Set(shown.flatMap((t) => t.characterId ?? []))) await bestEffort('sheet hit points after an encounter was shown', () => resendSheetHp(io, campaignId, sheet));
+  return ids;
+}
+
+/**
+ * `encounter.start`: the fight is made ready in one step, each part by the function that does it alone. In this order: the hidden
+ * tokens named are shown, all join the order with the surprise marks Start combat keeps, those no player rolls for are rolled as a group
+ * (services/initiative.ts rollInitiativeGroup), and the players of the others are asked. The DM starts the combat itself (`initiative.start`).
+ *
+ * Refused as a whole before anything is done where it cannot be meant: a fight runs, the map is not the one the table is on, nobody
+ * named is there. After that a part that fails is named in `failed`, and the others go on.
+ */
+export async function startEncounter(io: Server, actor: EconomyActor, data: EncounterStart): Promise<Outcome<EncounterStarted>> {
+  if (actor.role !== 'GM') return refuse(ENCOUNTER_DM_ONLY);
+  const { campaignId } = actor;
+  const { mapId } = data;
+  if (starting.has(campaignId)) return refuse('The encounter is being started');
+  starting.add(campaignId);
+  try {
+    if (getState(campaignId).active) return refuse(FIGHT_RUNS);
+    const [campaign, map] = await Promise.all([prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }), mapTokens(campaignId, mapId, true)]);
+    if (!map || campaign?.currentMapId !== mapId) return refuse('An encounter starts on the map the table is on');
+    const there = new Set(map.tokens.map((t) => t.id));
+    const joining = [...new Set(data.tokenIds)].filter((id) => there.has(id));
+    if (joining.length === 0) return refuse('None of those creatures is on the map');
+
+    const out: EncounterStarted = { mapId, shown: [], added: [], surprised: [], rolls: [], asked: [], failed: [] };
+    const failed = (step: EncounterFailure['step'], tokenIds: string[], error: string) => { if (tokenIds.length > 0) out.failed.push({ step, tokenIds, error }); };
+    /** One part: what it throws is a failure of this part alone. */
+    const part = async (step: EncounterFailure['step'], tokenIds: string[], run: () => Promise<void>): Promise<void> => {
+      if (tokenIds.length === 0) return;
+      try {
+        await run();
+      } catch (err) {
+        logger.error('encounter.start: a part failed', { err, step, campaignId });
+        failed(step, tokenIds, FAILED);
+      }
+    };
+    const gone = [...new Set(data.tokenIds)].filter((id) => !there.has(id));
+    failed('add', gone, GONE);
+
+    const show = (data.show ?? []).filter((id) => there.has(id));
+    await part('show', show, async () => {
+      out.shown = await showTokens(io, campaignId, mapId, new Set(show));
+      const after = new Map((await mapTokens(campaignId, mapId))?.tokens.map((t) => [t.id, t]));
+      failed('show', show.filter((id) => after.get(id)?.visible === false), 'Still under the fog: reveal the fog there to show it');
+    });
+
+    const marked = (data.surprised ?? []).filter((id) => there.has(id));
+    const skips = surpriseSkipsTurn((await campaignSettings(campaignId)).rules);
+    if (!skips) failed('surprise', marked, 'Under this campaign\'s surprise rule nobody skips a turn: no mark was set');
+    await part('add', joining, async () => {
+      const outcome = await addCombatants(io, actor, { tokenIds: joining, mapId, surprised: new Set(skips ? marked : []), beforeFight: true });
+      if (!outcome.ok) return failed('add', joining, outcome.error);
+      out.added = outcome.added;
+      failed('add', outcome.missing, GONE);
+      out.surprised = getState(campaignId).combatants.filter((c) => c.surprised && marked.includes(c.tokenId)).map((c) => c.tokenId);
+    });
+
+    // Nobody came into the order: what was spotted stands, and the DM can try again.
+    const isIn = () => getState(campaignId).combatants.some((c) => joining.includes(c.tokenId));
+    // As they stand now: one shown above can be asked for.
+    const waiting = () => getState(campaignId).combatants.filter((c) => c.initiative === null && joining.includes(c.tokenId)).map((c) => c.tokenId);
+    if (!isIn()) return { ok: true, ...out };
+    if (getState(campaignId).active) {
+      if (!out.failed.some((f) => f.error === FIGHT_RUNS)) failed('ask', waiting(), FIGHT_RUNS);
+      return { ok: true, ...out };
+    }
+    let players: ReadonlySet<string> = new Set();
+    await part('ask', waiting(), async () => {
+      players = await playedTokens(campaignId, (await mapTokens(campaignId, mapId, true))?.tokens ?? []);
+      const ask = waiting().filter((id) => players.has(id));
+      if (ask.length === 0) return;
+      const outcome = await askInitiative(io, campaignId, ask);
+      if (outcome.ok) out.asked = outcome.asked;
+      else failed('ask', ask, outcome.error);
+    });
+    // Where it could not be told who plays what, nobody is rolled for: a player's roll would be taken from them.
+    if (!out.failed.some((f) => f.step === 'ask')) {
+      const roll = waiting().filter((id) => !players.has(id));
+      await part('roll', roll, async () => {
+        const outcome = await rollInitiativeGroup(io, actor, { tokenIds: roll, mapId, unsetOnly: true });
+        if (outcome.ok) out.rolls = outcome.rolls;
+        else failed('roll', roll, outcome.error);
+      });
+    }
+    if (isIn()) await closeOpen(io, campaignId, 'started');
+    return { ok: true, ...out };
+  } finally {
+    starting.delete(campaignId);
+  }
+}

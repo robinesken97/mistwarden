@@ -2845,6 +2845,16 @@ paths:
                     slotsOnCast: { type: string, enum: [auto, suggest, manual] }
                     ammoCharges: { type: string, enum: [auto, suggest, manual] }
                     effects: { type: string, enum: [auto, suggest, manual] }
+                    encounters:
+                      type: string
+                      enum: ['off', 'suggest']
+                      description: >-
+                        Whether the GM is told over the socket
+                        (`encounter.spotted`) when a hostile creature and the
+                        party come into each other's sight outside a fight.
+                        Read in 5E campaigns alone; left out, `suggest`.
+                        Anything else answers 400 with "automation.encounters
+                        must be off or suggest".
                 abilityMethods:
                   type: array
                   minItems: 1

@@ -337,5 +337,8 @@ export function shortOf(eye: Point, place: Point): Point {
 export function sightLineBlocked(a: Point, b: Point, walls: readonly WallSegment[]): boolean {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
-  return walls.some((w) => blocksSight(w) && raySegmentHit(a.x, a.y, dx, dy, { ax: w.x1, ay: w.y1, bx: w.x2, by: w.y2 }) <= 1);
+  const [left, right, top, bottom] = [Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.y, b.y), Math.max(a.y, b.y)];
+  // A wall wholly to one side of the line's box cannot cross it: most walls of a large map.
+  const aside = (w: WallSegment) => (w.x1 < left && w.x2 < left) || (w.x1 > right && w.x2 > right) || (w.y1 < top && w.y2 < top) || (w.y1 > bottom && w.y2 > bottom);
+  return walls.some((w) => !aside(w) && blocksSight(w) && raySegmentHit(a.x, a.y, dx, dy, { ax: w.x1, ay: w.y1, bx: w.x2, by: w.y2 }) <= 1);
 }
