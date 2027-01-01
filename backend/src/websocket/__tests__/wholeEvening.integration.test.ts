@@ -258,9 +258,7 @@ describe('3. talking, checks, and what the house hides', () => {
     await gm.must('effect.accept', { id: proposed.effects.find((x) => x.pending)!.id });
     await until(async () => (await stored(bram.tokenId)).conditions.includes('Prone'), 'Bram to lie in the pit');
     expect((await stored(bram.tokenId)).hp).toMatchObject({ current: 24, max: 28 });
-    // The trap was hidden as it went off, so what it does stays DM only until the DM shows it: Bram's player is not told of the fall before.
-    gm.say('effect.hide', { id: proposed.effects.find((x) => x.pending)!.id, hidden: false });
-    await bram.hears<{ effects: unknown[] }>('effects.state', (e) => e.effects.length === 1);
+    // All see the pit now, so Bram's player is told of the fall as it is accepted.
     const mine = () => mapOf(bram).then((m) => m.tokens.find((t) => t.id === bram.tokenId)!);
     await until(async () => (await mine()).conditions.includes('Prone'), 'Bram to be told he is prone');
     expect(await mine()).toMatchObject({ hp: { current: 24, max: 28 } });
