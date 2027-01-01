@@ -353,6 +353,12 @@ export default function RulesSettings() {
             </SettingsRow>
           )}
           {is5e && (
+            <SettingsRow label="Morale check prompts" hint="A card for you alone as a creature of yours drops to half its hit points or fewer. Nothing is rolled.">
+              <OnOff label="Morale check prompts" checked={table.moralePrompts} onChange={(v) => saveTable({ moralePrompts: v },
+                v ? 'You are prompted for morale checks now.' : 'No morale check prompts now.')} />
+            </SettingsRow>
+          )}
+          {is5e && (
             <SettingsSegRow label="Material components" hint={MATERIAL_HINTS[table.materialComponents]}>
               <ChoiceSegments label="Material components" hideLabel value={table.materialComponents} onChange={(v: ComponentMode) => saveTable({ materialComponents: v },
                 v === 'off' ? 'Spells ask for no materials now.' : v === 'costly' ? 'Spells need their costly materials now.' : 'Spells need all their materials now.')} options={MATERIAL_OPTIONS} className={SEG} />

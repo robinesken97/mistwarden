@@ -58,6 +58,8 @@
  * - lineHit: under `areaHit: touch`, which squares a line counts: those whose
  *   centre it covers (`centre`, the default), a third or a quarter of which it
  *   covers, or any part (`touch`). A creature as any square it stands on.
+ * - moralePrompts: the DM gets a morale check card as a creature of theirs drops to half its hit points or fewer
+ *   (services/eventPrompts.ts): a reminder, nothing rolled. Off by default: a house rule.
  * - wallsStopAreas: a spell's area does not reach a square with total cover from its
  *   point of origin (SRD 5.1 "Areas of Effect"), but for a spell that spreads around
  *   corners (utils/areaGeometry.ts areaPath). On (SRD).
@@ -129,13 +131,15 @@ export interface TableRules {
   lineHit: LineHitRule;
   /** True: walls and closed doors stop a spell's area (SRD). */
   wallsStopAreas: boolean;
+  /** True: the DM is prompted for a morale check at half hit points (a house rule). */
+  moralePrompts: boolean;
 }
 
 export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
   restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
   unseenKillFeatures: true, playersPushFreely: false, castInForm: false, waterCombat: true,
   waterFire: true, longCasting: true, longRestLimit: true, healersKitForHitDice: false, hitDiceInFight: false,
-  instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true,
+  instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true, moralePrompts: false,
 };
 export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (keyof TableRules)[];
 
@@ -165,6 +169,7 @@ export function tableRulesOf(stored: unknown): TableRules {
   if ((AREA_HITS as readonly unknown[]).includes(map.areaHit)) out.areaHit = map.areaHit as AreaHitRule;
   if ((LINE_HITS as readonly unknown[]).includes(map.lineHit)) out.lineHit = map.lineHit as LineHitRule;
   if (typeof map.wallsStopAreas === 'boolean') out.wallsStopAreas = map.wallsStopAreas;
+  if (typeof map.moralePrompts === 'boolean') out.moralePrompts = map.moralePrompts;
   return out;
 }
 

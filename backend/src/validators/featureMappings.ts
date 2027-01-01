@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { FEATURE_RECHARGES, type FeatureRecharge } from '../utils/featureEntries';
 import { FEATURE_KINDS, GRANT_WHATS, TRANSFORM_SPEEDS } from '../utils/rules/effects/srdFeatures';
 import { CHOICE_TEXT_MAX, CHOICE_WRITES } from '../utils/rules/effects/choices';
-import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
+import { ABILITY_KEYS, CREATURE_TYPES } from '../utils/rules/fifthEdition';
 import { mappingName } from '../utils/rules/effects/resync';
 import { spellKey } from '../utils/rules/effects/srdSpells';
 import { ITEM_KINDS } from './items';
@@ -109,7 +109,13 @@ export const featureMappingSchema = z.object({
     types: z.array(z.string().trim().min(1).max(40)).min(1).max(10).optional(),
     noSpeed: z.array(z.object({ speed: z.enum(TRANSFORM_SPEEDS), below: z.number().int().min(1).max(21) }).strict()).min(1).max(TRANSFORM_SPEEDS.length).optional(),
     hoursDivisor: z.number().int().min(1).max(20).optional(),
+    uses: z.number().int().min(1).max(4).optional(),
   }).strict().optional(),
+  turnsAlso: z.array(z.string().refine((t) => CREATURE_TYPES.includes(t), { message: 'A creature type' })).min(1).max(CREATURE_TYPES.length).optional(),
+  pulls: z.literal(true).optional(),
+  revives: z.object({ penalty: z.number().int().min(1).max(10).optional() }).strict().optional(),
+  keepsConcentration: z.object({ spells: z.array(z.string().trim().min(1).max(100)).min(1).max(10).optional() }).strict().optional(),
+  healsTransformedOnly: z.literal(true).optional(),
 }).strict() as unknown as z.ZodType<FeatureMapping>;
 
 /**

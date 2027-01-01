@@ -73,6 +73,8 @@ import { casterEffect, marksTarget } from '@/utils/castEffect';
 import { isDown } from '@/utils/rules/targetContext';
 import { withAutomationDefaults } from '@/constants/automation';
 import type { CampaignAutomation } from '@/types/librarySources';
+import { mappingsOnSheet } from '@/utils/rules/effects/mappingsOnSheet';
+import { mappingName } from '@/utils/rules/effects/resync';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { useAttackTarget } from '../character-sheets/fifth-edition/components/AttacksList';
 import { castsThisTurn, castTurnKey, DISPEL_MAGIC, noteCast, noteDispelCast, spellTurnWarning } from '@/utils/spellTurn';
@@ -752,7 +754,14 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     const entry = collectSheetFeatures(sheetNow)[index];
     const heal = entry && featureHealOf(sheetNow, entry);
     if (!heal?.dice || !askTotal || deadToHealing()) return;
-    if (inForm) return setSheetProblem('A creature in that form does not have its own features.');
+    // As the server judges a healing it rolls itself (services/featureHeal.ts).
+    if ((inForm as { mind?: string } | undefined)?.mind === 'form') return setSheetProblem('A creature in that form does not have its own features.');
+    const only = mappingsOnSheet(sheetNow, mappings ?? [], (m) => !!m.healsTransformedOnly).some((m) => m.name === mappingName(entry.name));
+    if (only && !inForm) {
+      setSheetProblem(`${entry.name} is used only while transformed`);
+      if (!isGm) return;
+    }
+    if (inForm && !atTable()) return;
     const expression = healExpression(heal, sheetNow)!;
     const total = await askTotal(expression, entry.name, { icon });
     if (total === null) return;
