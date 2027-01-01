@@ -59,7 +59,7 @@ import { issueMessages } from '../validators/issueMessages';
 import { transformBackground, speciesNumbers, LANGUAGES } from './characterOptionSeed';
 import { skillsNamed } from './classSeed';
 import { CLASS_LIMITS } from '../validators/classes';
-import { SPECIES_ICONS } from '../validators/characterOptions';
+import { MAX_SUBSPECIES, MAX_TRADED_TRAITS, SPECIES_ICONS } from '../validators/characterOptions';
 import { cutText } from '../utils/cutText';
 import { IN_SHORT } from './shortLine';
 import { HeadingNotFoundError, plainLatex } from './statblockMarkdown';
@@ -243,6 +243,10 @@ const readBackgrounds: Reader = (lines, headings, end, ownEnd, doc) => {
   return withSkipped(headings, entries, SKIPPED_NOT_BACKGROUND);
 };
 
+const FEAT_NAME = String.raw`[A-Z][\w'’-]*(?: (?:(?:of|the) )*[A-Z][\w'’-]*)*`;
+/** "… or the Testing Adept feat", "… or a feat of your choice". */
+const SECOND_FEAT = new RegExp(`\\b(?:or|and) (?:(?:the|an?|one|another) )?(?:${FEAT_NAME} )?feat\\b`);
+
 function background(lines: string[], h: Heading, headings: Heading[], end: (h: Heading) => number, doc: DocWords): OptionBlockRow {
   const name = h.text.replace(/^Background:\s*/i, '');
   const warnings: string[] = [];
@@ -316,8 +320,11 @@ function background(lines: string[], h: Heading, headings: Heading[], end: (h: H
       if (/^\W*(?:choose|your choice)\b|\bfrom among\b|,\s*or\b/i.test(bare)) entry.data.tools = [tools];
     }
     // "You gain the Testing Initiate feat …" in the feature: the background gives that feat.
-    const given = /\bYou gain the ([A-Z][\w'’-]*(?: (?:(?:of|the) )*[A-Z][\w'’-]*)*) feat\b/.exec(featureText.join(' ').replace(/[*_]/g, '').replace(/\s+/g, ' '))?.[1];
-    if (given) entry.data.feat = given;
+    const said = featureText.join(' ').replace(/[*_]/g, '').replace(/\s+/g, ' ');
+    const given = new RegExp(`\\bYou gain the (${FEAT_NAME}) feat\\b`).exec(said)?.[1];
+    const several = said.match(/\bgain [^.]{0,300}\bfeat\b/g)?.find((gain) => SECOND_FEAT.test(gain));
+    if (several) warnings.push(`Feat: more than one is named, none is stored: "${several}"`);
+    else if (given) entry.data.feat = given;
     const offered = languageOffer(fields.languages ?? '');
     if (offered === null) warnings.push(`Languages: not read as a choice: "${fields.languages}"`);
     else if (offered) {
@@ -395,7 +402,7 @@ const REPLACES_INCREASE = /\breplaces?(?<!(?:\bnot|n['’]t)\s+replaces?) (?:you
 const REPLACES_MORE = /\breplaces? [^.]*?(?:Ability Score Increase and |racial traits)/i;
 
 /** `above`: the words over a section folded into its species' entry, which stand for this subrace too. */
-type Subrace = { name: string; intro: string; traits: Array<[string, string]>; above?: string; replaces?: string[] };
+type Subrace = { name: string; intro: string; traits: Array<[string, string]>; above?: string; replaces?: string[]; /** Its words offer a pick, so they give no numbers. */ byHand?: boolean };
 
 const get = (list: Array<[string, string]>, ...names: string[]) => list.find(([n]) => names.includes(n.toLowerCase()))?.[1];
 const increases = (list: Array<[string, string]>) => get(list, 'ability score increase') !== undefined;
@@ -463,14 +470,32 @@ const NO_SPECIES = /^(?:following|same|these|those|above|usual|other|subrace|rac
 /** "### Sidebar: Testkin Variants": trades for a species' traits. */
 const VARIANTS_OF = /^(?:Sidebar:\s*)?(.+?)\s+Variants$/i;
 /**
- * The one whole trait a variant's words take the place of. "Replaces" needs "… trait"; "forgo" and "in place of" may
- * end at the name. A part of one ("Testing's rebuke", "the Testing trait's spell", "X of the Testing trait") is none.
+ * The whole traits a variant's words take the place of: one, or a list that ends in "and". "Replaces" needs "… trait";
+ * "forgo" and "in place of" may end at the name. A part of one ("Testing's rebuke", "the Testing trait's spell", "X of
+ * the Testing trait") is none.
  */
-const REPLACES_TRAIT = /\b(?:[Rr]eplaces (?:the |your )?(?=[^.]*? trait(?![\w'’]))|[Ff]orgo (?:the |your )?|[Ii]n place of (?:the |your )?)([A-Z][\w'’-]*(?: [A-Z][\w'’-]*)*)(?= trait(?![\w'’])|\s*(?:[.,;:)]|$)|\s+(?:and|to|for|instead|in favou?r)\b)/;
+const TRAIT_NAME = String.raw`[A-Z][\w'’-]*(?: [A-Z][\w'’-]*)*`;
+const TRAIT_WORD = String.raw` traits?(?![\w'’])`;
+const TRADED = `(?:the |your )?${TRAIT_NAME}(?:${TRAIT_WORD})?`;
+const REPLACES_TRAITS = new RegExp(String.raw`\b(?:[Rr]eplaces (?=[^.]*?${TRAIT_WORD})|[Ff]orgo |[Ii]n place of )(?:both )?(${TRADED}(?:(?:, ${TRADED})*,? and ${TRADED})?)(?=${TRAIT_WORD}|\s*(?:[.,;:)]|$)|\s+(?:and|to|for|instead|in favou?r)\b)`, 'g');
+/** After a trade that was read: one more, which was not ("… and Testing's rebuke"). */
+const TRADES_MORE = new RegExp(`^(?:${TRAIT_WORD})?,? and (?:the |your )?[A-Z]`);
+function tradedTraits(text: string, name: string, notes: string[]): string[] {
+  const read = [...text.matchAll(REPLACES_TRAITS)];
+  const all = [...new Set(read.flatMap((m) => m[1].split(/,? and |, /)).map((t) => t.replace(/^(?:the |your )| traits?$/g, '')))];
+  if (all.length > MAX_TRADED_TRAITS || read.some((m) => TRADES_MORE.test(text.slice(m.index + m[0].length)))) {
+    notes.push(`${name}: gives up more than is stored (${all.slice(0, MAX_TRADED_TRAITS).join(', ')}): the rest stays on the sheet`);
+  }
+  return all.slice(0, MAX_TRADED_TRAITS);
+}
 /** Words of a trade, whole or not. */
 const TRADES = /\b(?:replaces|forgo|in place of)\b/i;
 /** Said of a trade that takes no whole trait. */
-const PARTIAL = 'replaces only part of a trait: both are on the sheet';
+const PARTIAL = 'no whole trait read as given up: both are on the sheet';
+/** The words over a list: a trade in one of its items is that item's alone. */
+const overList = (text: string) => text.split(/^[ \t]*[-*+] /m)[0];
+/** A list to pick from: "take one of these:", then its items. */
+const isListedPick = (text: string) => overList(text) !== text && /\b(?:one|two) of\b|\bcho(?:ose|ice)\b/i.test(overList(text));
 
 /**
  * A variants box, each trade a subrace: "**Winged.** … replaces the Testing trait." is "Winged Testkin", and a box
@@ -485,7 +510,7 @@ function variantsOf(lines: string[], h: Heading, ownEnd: (h: Heading) => number,
   /** Inside text carried over a page, which ends at the box's next trade or list item. */
   let aside = false;
   for (const part of lines.slice(h.at + 1, ownEnd(h)).join('\n').split(/\n\s*\n/)) {
-    const p = part.trim().replace(/\s*\n\s*/g, ' ');
+    const p = part.trim().replace(/\s*\n\s*(?![-*+] |\s)/g, ' ');
     const last = paragraphsOf[paragraphsOf.length - 1];
     const ended = !!last && /[.!?:]\**$/.test(last);
     if (!p) continue;
@@ -497,23 +522,24 @@ function variantsOf(lines: string[], h: Heading, ownEnd: (h: Heading) => number,
     else paragraphsOf.push(p);
   }
   const notes: string[] = [];
-  const read = traitsIn(paragraphsOf.flatMap((p) => [p, '']), doc, notes);
+  const read = traitsIn(paragraphsOf.flatMap((p) => [...p.split('\n'), '']), doc, notes);
   const subs: Subrace[] = [];
   if (!read.traits.length) {
     const text = textOf(read.before, doc, notes);
-    const traded = REPLACES_TRAIT.exec(text)?.[1];
+    const replaces = tradedTraits(overList(text), `Variant ${of}`, notes);
     // Without a whole trade, only a species' box: "Resting Variants" may say "in place of" too.
-    if (traded || (TRADES.test(text) && SRD_SPECIES.has(core(of)))) subs.push({ name: `Variant ${of}`, intro: '', traits: [[`${of} Variant`, text]], replaces: traded ? [traded] : [] });
-    if (!traded && subs.length) notes.push(`Variant ${of}: ${PARTIAL}`);
+    if (replaces.length || (TRADES.test(text) && SRD_SPECIES.has(core(of)))) subs.push({ name: `Variant ${of}`, intro: '', traits: [[`${of} Variant`, text]], replaces, byHand: true });
+    if (!replaces.length && subs.length) notes.push(`Variant ${of}: ${PARTIAL}`);
   }
   for (const [name, text] of read.traits) {
     const sub = { name: `${name} ${of}`, intro: '' };
-    const traded = REPLACES_TRAIT.exec(text)?.[1];
+    const byHand = isListedPick(text);
+    const replaces = tradedTraits(byHand ? overList(text) : text, sub.name, notes);
     if (REPLACES_INCREASE.test(text) && abilityBonuses(text).length) subs.push({ ...sub, intro: text, traits: [['Ability Score Increase', text]] });
-    else if (traded) subs.push({ ...sub, traits: [[name, text]], replaces: [traded] });
+    else if (replaces.length) subs.push({ ...sub, traits: [[name, text]], replaces, byHand });
     else if (TRADES.test(text)) {
       // None whole, but still a trade: the builder never preselects a subrace that carries the field.
-      subs.push({ ...sub, traits: [[name, text]], replaces: [] });
+      subs.push({ ...sub, traits: [[name, text]], replaces, byHand });
       notes.push(`${sub.name}: ${PARTIAL}`);
     } else notes.push(`"${name}" of the ${of} variants replaces no trait: not stored`);
   }
@@ -804,7 +830,15 @@ function speciesParts(lines: string[], h: Heading, t: Heading, stop: number, hea
   description.push(...own.before);
   const traits = [...own.traits];
   const subspecies: Subrace[] = [];
+  /** The trades of a variants box below the traits: no subraces that make the species a container. */
+  const variants: Subrace[] = [];
   for (const sub of within(headings, t.at + 1, end(t))) {
+    const box = VARIANTS_OF.test(sub.text) && apart.get(sub);
+    if (box) {
+      variants.push(...box.subs);
+      warnings.push(...box.notes);
+      continue;
+    }
     // "### Wisp Names" below a list of traits under the species' own heading is on the species, not on its last trait.
     const isLore = h === t && !lines.slice(sub.at + 1, ownEnd(sub)).some((l) => l.trim().startsWith('|'));
     const read = traitsIn(lines.slice(sub.at + 1, ownEnd(sub)), doc, warnings);
@@ -835,12 +869,14 @@ function speciesParts(lines: string[], h: Heading, t: Heading, stop: number, hea
     pre: numbered.filter((l) => l.at < t.at).length,
     intro: own.before.join(' '),
     traits,
-    subspecies,
+    subspecies: [...subspecies, ...variants],
     container: /\sSubraces$/i.test(h.text) || subspecies.some((s) => increases(s.traits)),
     warnings,
   };
 }
 
+/** The SRD species' traits that give a proficiency, for a file that holds only their variants. */
+const SRD_PROFICIENT: ReadonlySet<string> = new Set(['keen senses', 'menacing', 'dwarven combat training', 'tool proficiency']);
 const OWN_TO_SPECIES = ['size', 'speed', 'age', 'alignment', 'creature type'];
 
 /**
@@ -874,7 +910,9 @@ function speciesDescription(species: Species, doc: DocWords): string {
 }
 
 function speciesRow(species: Species, at: number, ruled: boolean, spoken: boolean, doc: DocWords): OptionBlockRow {
-  const { name, traits, subspecies, warnings } = species;
+  const { name, traits, warnings } = species;
+  const subspecies = species.subspecies.slice(0, MAX_SUBSPECIES);
+  if (species.subspecies.length > MAX_SUBSPECIES) warnings.push(`${species.subspecies.length} subspecies, over the limit of ${MAX_SUBSPECIES}: not stored: ${species.subspecies.slice(MAX_SUBSPECIES).map((s) => s.name).join(', ')}`);
   if (!traits.length && !subspecies.length) return { status: 'error', line: at + 1, name, errors: [NO_TRAITS], warnings: [NO_TRAITS] };
   const kept = (list: Array<[string, string]>) => list.filter(([n]) => !NUMBER_TRAITS.includes(n.toLowerCase()));
   const flexible = (list: Array<[string, string]>) => FLEXIBLE_ABILITIES.test(get(list, 'ability score increase') ?? '') || undefined;
@@ -937,7 +975,12 @@ function speciesRow(species: Species, at: number, ruled: boolean, spoken: boolea
   if (onlySubraces(species)) warnings.push('Holds only subraces: import it under a source tag of its own.');
   const own = numbers(traits);
   const subs = subspecies.map((s) => {
-    const read = numbers(s.traits);
+    const read = numbers(s.byHand ? s.traits.map(([n]) => [n, '']) : s.traits);
+    if (s.byHand) warnings.push(`${s.name}: what is picked from its text is added to the sheet by hand`);
+    for (const t of s.replaces ?? []) {
+      // The builder takes off the sight and the half-elf's picks itself.
+      if (t.toLowerCase() !== 'skill versatility' && (/proficien/i.test(get(traits, t.toLowerCase()) ?? '') || SRD_PROFICIENT.has(t.toLowerCase()))) warnings.push(`${s.name}: gives up "${t}", but the proficiency it gives stays: take it off the sheet by hand`);
+    }
     // Said by the subrace, or once for all of them above, where the species gives no increase itself.
     const said = [s.intro, ...s.traits.map(([, text]) => text), s.above ?? (increases(traits) ? '' : species.intro)].join('\n');
     const replacing = REPLACES_INCREASE.test(said);
@@ -974,7 +1017,7 @@ function speciesRow(species: Species, at: number, ruled: boolean, spoken: boolea
       ...subspecies.flatMap((s) => {
         const [intro, traits] = [introOf(s), kept(s.traits)];
         // A variant whose words all stand in its trait has no text of its own.
-        return intro || !traits.length ? [[s.name, intro] as [string, string], ...traits] : traits;
+        return intro || !traits.length || !s.replaces ? [[s.name, intro] as [string, string], ...traits] : traits;
       }),
     ]),
   };

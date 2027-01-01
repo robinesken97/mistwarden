@@ -519,6 +519,13 @@ describe("a variant's traits and a background's feat", () => {
     ]);
   });
 
+  it("takes the species' sight where the variant gives up Darkvision, and keeps the variant's own", () => {
+    const trading = (over: object): SpeciesRow => ({ ...ELF, data: { ...ELF.data, subspecies: [{ name: 'Variant Elf', abilityBonuses: [], skills: [], languages: [], proficiencies: [], traits: [], ...over }] } });
+    expect(speciesNumbers(trading({ replacesTraits: ['Darkvision'] }), 'Variant Elf').darkvision).toBeUndefined();
+    expect(speciesNumbers(trading({ replacesTraits: ['Darkvision'], darkvision: 120 }), 'Variant Elf').darkvision).toBe(120);
+    expect(speciesNumbers(trading({ replacesTraits: ['Keen Senses'] }), 'Variant Elf').darkvision).toBe(60);
+  });
+
   it('gives the feat the background names, once', () => {
     const background: BackgroundRow = { ...ACOLYTE, data: { ...ACOLYTE.data, feature: undefined, feat: 'Reed Initiate' } };
     const feats = (over: Partial<BuilderState>) => buildCharacter(STARTER, state({ background: { name: 'Acolyte', id: 'acolyte' }, ...over }), { background })

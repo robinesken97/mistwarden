@@ -30,7 +30,7 @@ import { INSTRUMENTS } from '@/utils/rules/spellComponents';
 import { flattenProficiencyGroups, readProficiencyGroups, type ProficiencyGroups } from '@/utils/proficiencies';
 
 /** The SRD's languages, for a pick that names none. */
-export const SRD_LANGUAGES = ['Common', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc', 'Abyssal', 'Celestial', 'Draconic', 'Deep Speech', 'Infernal', 'Primordial', 'Sylvan', 'Undercommon'];
+export const SRD_LANGUAGES = ['Common', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc', 'Abyssal', 'Celestial', 'Draconic', 'Deep Speech', 'Infernal', 'Primordial', 'Sylvan', 'Undercommon', 'Aquan', 'Auran', 'Ignan', 'Terran'];
 
 /** A feature of the sheet, or a class's first level (`multiclass`), that may give proficiencies. */
 export interface GrantSource { id: string; feature: string; grants: ProfGrant[]; classList?: string[] }

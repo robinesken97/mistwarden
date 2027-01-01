@@ -42,12 +42,16 @@ const speciesNumbers = {
   featChoices: count(4),
 };
 
+/** The most subspecies of a species, and the most of its traits one may replace. */
+export const MAX_SUBSPECIES = 20;
+export const MAX_TRADED_TRAITS = 5;
+
 export const SpeciesDataSchema = z.object({
   size: z.string().trim().max(20).optional(),
   speed: z.number().int().min(0).max(200).optional(),
   ...speciesNumbers,
   /** Its subspecies, each added to the species, or with its ability bonuses (replacesAbilityBonuses) or named traits (replacesTraits) in place of the species'; a subspecies' own text is featureTexts[name]. */
-  subspecies: z.array(z.object({ name: shortName, replacesAbilityBonuses: z.boolean().optional(), replacesTraits: z.array(featureName).max(5).optional(), ...speciesNumbers })).max(20).default([]),
+  subspecies: z.array(z.object({ name: shortName, replacesAbilityBonuses: z.boolean().optional(), replacesTraits: z.array(featureName).max(MAX_TRADED_TRAITS).optional(), ...speciesNumbers })).max(MAX_SUBSPECIES).default([]),
 });
 
 export const BackgroundDataSchema = z.object({

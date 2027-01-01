@@ -826,7 +826,7 @@ describe('variants, granted languages and a background\'s feat', () => {
     expect(tiefling.featureTexts.Glider).toBe('You glide. This trait replaces the Infernal Legacy trait.');
     expect(tiefling.warnings).toEqual(expect.arrayContaining([
       '"Looks" of the Tiefling variants replaces no trait: not stored',
-      'Ember Tiefling: replaces only part of a trait: both are on the sheet',
+      'Ember Tiefling: no whole trait read as given up: both are on the sheet',
     ]));
     expect(tiefling.warnings.filter((w) => w.includes('No text'))).toEqual([]);
   });
@@ -841,6 +841,71 @@ describe('variants, granted languages and a background\'s feat', () => {
     expect(halfElf.featureTexts['Half-Elf Variant']).toContain('- A swimming speed of 30 feet.');
   });
 
+  it('grants nothing of a list to pick from, and says the pick is made by hand', () => {
+    const items = '- You have proficiency in the Stealth skill.\n- You have proficiency in Athletics, in place of Darkvision.\n- You have proficiency with the longbow.';
+    const [prose] = species('### Half-Elf Variants', 'Your half-elf can forgo Skill Versatility and instead take one of these:', items);
+    const [bold] = species('### Half-Elf Variants', `**Heritage.** Forgo Skill Versatility and choose one of these:\n${items}`);
+    for (const [row, name, trait] of [[prose, 'Variant Half-Elf', 'Half-Elf Variant'], [bold, 'Heritage Half-Elf', 'Heritage']] as const) {
+      expect(row.data.subspecies).toMatchObject([{ name, traits: [trait], skills: [], proficiencies: [], replacesTraits: ['Skill Versatility'] }]);
+      expect(row.featureTexts[trait]).toContain(items);
+      expect(row.warnings).toContain(`${name}: what is picked from its text is added to the sheet by hand`);
+    }
+  });
+
+  it('reads a variants box below the traits heading like one beside it', () => {
+    const traits = ['### Testkin Traits', '**Size.** Your size is Medium.', '**Speed.** 30 feet.', '**Night Eyes.** You see well.'];
+    const box = ['**Winged.** You fly. This trait replaces the Night Eyes trait.', '**Looks.** You look odd.'];
+    for (const title of ['Sidebar: Testkin Variants', 'Testkin Variants']) {
+      const [beside] = species('## Testkin', 'Lore.', ...traits, `### ${title}`, ...box);
+      const [below] = species('## Testkin', 'Lore.', ...traits, `#### ${title}`, ...box);
+      expect(below).toEqual(beside);
+      expect(below.data.subspecies).toMatchObject([{ name: 'Winged Testkin', traits: ['Winged'], replacesTraits: ['Night Eyes'] }]);
+      expect(below.warnings).toContain('"Looks" of the Testkin variants replaces no trait: not stored');
+    }
+  });
+
+  it.each([
+    ['You forgo Darkvision and Infernal Legacy.', ['Darkvision', 'Infernal Legacy']],
+    ['This trait replaces the Darkvision and Infernal Legacy traits.', ['Darkvision', 'Infernal Legacy']],
+    ['This trait replaces the Darkvision trait and the Infernal Legacy trait.', ['Darkvision', 'Infernal Legacy']],
+    ['You have this in place of your Darkvision, Hellish Resistance, and Infernal Legacy traits.', ['Darkvision', 'Hellish Resistance', 'Infernal Legacy']],
+    ['This trait replaces the Darkvision trait. It also replaces the Infernal Legacy trait.', ['Darkvision', 'Infernal Legacy']],
+  ])('takes every trait given up: %s', (said, traits) => {
+    const [row] = species('### Tiefling Variants', `**Spark.** ${said}`);
+    expect(row.data.subspecies[0].replacesTraits).toEqual(traits);
+    expect(row.warnings.filter((w) => w.startsWith('Spark'))).toEqual([]);
+  });
+
+  it('says which given-up traits are not stored', () => {
+    const [part] = species('### Tiefling Variants', "**Spark.** You forgo Darkvision and Infernal Legacy's rebuke.");
+    expect(part.data.subspecies[0].replacesTraits).toEqual(['Darkvision']);
+    expect(part.warnings).toContain('Spark Tiefling: gives up more than is stored (Darkvision): the rest stays on the sheet');
+    const [many] = species('### Tiefling Variants', '**Spark.** You forgo One, Two, Three, Four, Five, and Six.');
+    expect(many.data.subspecies[0].replacesTraits).toEqual(['One', 'Two', 'Three', 'Four', 'Five']);
+    expect(many.warnings).toContain('Spark Tiefling: gives up more than is stored (One, Two, Three, Four, Five): the rest stays on the sheet');
+  });
+
+  it('warns where a given-up trait leaves its proficiency on the sheet', () => {
+    const stays = (name: string, trait: string) => `${name}: gives up "${trait}", but the proficiency it gives stays: take it off the sheet by hand`;
+    const [elf] = species('### Elf Variants', '**Drift.** You float. This trait replaces the Keen Senses trait.');
+    expect(elf.warnings).toContain(stays('Drift Elf', 'Keen Senses'));
+    const [own] = species('## Testkin', '### Testkin Traits', '**Size.** Your size is Medium.', '**Speed.** 30 feet.', '**Soft Step.** You have proficiency in the Stealth skill.', '**Night Eyes.** You see well.',
+      '### Testkin Variants', '**Loud.** You roar. This trait replaces the Soft Step trait.', '**Blind.** You hear. This trait replaces the Night Eyes trait.');
+    expect(own.warnings.filter((w) => w.includes('gives up'))).toEqual([stays('Loud Testkin', 'Soft Step')]);
+  });
+
+  it('keeps the first 20 subspecies and names the rest', () => {
+    const [row] = species('### Tiefling Variants', ...Array.from({ length: 22 }, (_, i) => `**Spark ${String.fromCharCode(65 + i)}.** This trait replaces the Infernal Legacy trait.`));
+    expect(row.data.subspecies).toHaveLength(20);
+    expect(row.featureTexts['Spark U']).toBeUndefined();
+    expect(row.warnings).toContain('22 subspecies, over the limit of 20: not stored: Spark U Tiefling, Spark V Tiefling');
+  });
+
+  it('still says that an ordinary subrace has no text', () => {
+    const [row] = species('## Testkin', '### Testkin Traits', '**Size.** Your size is Medium.', '**Speed.** 30 feet.', '#### Reed Testkin', '**Reed Step.** You cross reeds.');
+    expect(row.warnings).toContain('"Reed Testkin": No text');
+  });
+
   it.each([
     "You may take this in place of Infernal Legacy's rebuke.",
     "This trait replaces the Infernal Legacy trait's rebuke.",
@@ -851,7 +916,7 @@ describe('variants, granted languages and a background\'s feat', () => {
     const [prose] = species('### Tiefling Variants', said);
     for (const [row, name] of [[bold, 'Spark Tiefling'], [prose, 'Variant Tiefling']] as const) {
       expect(row.data.subspecies.map((s) => [s.name, s.replacesTraits])).toEqual([[name, []]]);
-      expect(row.warnings).toContain(`${name}: replaces only part of a trait: both are on the sheet`);
+      expect(row.warnings).toContain(`${name}: no whole trait read as given up: both are on the sheet`);
     }
   });
 
@@ -888,5 +953,11 @@ describe('variants, granted languages and a background\'s feat', () => {
     expect(entries(readOptionMarkdown('background', file)).map((r) => CreateBackgroundSchema.parse(r.entry).data.feat)).toEqual(['Reed Initiate']);
     const long = file.replace('the Reed Initiate feat', 'the Keeper of the Reeds feat');
     expect(entries(readOptionMarkdown('background', long)).map((r) => CreateBackgroundSchema.parse(r.entry).data.feat)).toEqual(['Keeper of the Reeds']);
+  });
+
+  it.each(['the Reed Initiate feat or the Pond Adept feat', 'the Reed Initiate or Pond Adept feat', 'the Reed Initiate feat or another feat of your choice'])('gives no feat where the background offers several: %s', (said) => {
+    const [row] = entries(readOptionMarkdown('background', ['## Reed Student', '**Skill Proficiencies:** Nature, Survival', '### Feature: Reed Lore', `You gain ${said}.`].join('\n\n')));
+    expect(CreateBackgroundSchema.parse(row.entry).data.feat).toBeUndefined();
+    expect(row.warnings).toEqual([expect.stringMatching(/^Feat: more than one is named, none is stored: /)]);
   });
 });
