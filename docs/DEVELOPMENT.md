@@ -546,22 +546,25 @@ still catches a made-up break.
 
 ### Measuring the libraries
 
-Two scripts, run by hand, say how fast the Library is with about 660 items and
-2000 creatures. Compare a run before a change with one after it on the same
-machine.
+Two scripts, run by hand, say how fast the lists are: the Library's, and the
+scenes, pictures, notes, gallery and playlists. The first fills its database
+with one campaign of the size of a real, well-used server
+(`backend/src/scripts/measure-library-seed.ts` has the numbers), twice that
+with `--size double`, or a fresh install with `--size fresh`. Run it before a
+release, and before and after a change, on the same machine.
 
 ```bash
 cd backend    # each list route, as the DM and as a player: time, database statements, bytes
 DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
   npx ts-node -T src/scripts/measure-library.ts      # --only creatures for some, --sql for each statement's time
 
-cd frontend   # the tabs and the sheet's pickers while somebody types, on /dev/library
+cd frontend   # the tabs, scenes, notes and the sheet's pickers while somebody types, on the sample pages
 npx vite --port 5199 &
-node scripts/measure-library.mjs --base http://localhost:5199
+node scripts/measure-library.mjs --base http://localhost:5199 --many 667
 ```
 
-The first fills the database itself and empties it again, and refuses one
-without `test` in its name, as the suite does.
+The first empties the database of its rows again, and refuses one without
+`test` in its name, as the suite does.
 
 ### Checking sign-in by hand
 

@@ -3,7 +3,7 @@
 
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ROWS_AT_ONCE, useRowsNear } from '@/hooks/useRowsNear';
+import { ROWS_AT_ONCE, sharedRows, useRowsNear } from '@/hooks/useRowsNear';
 
 /** The observers still watching; `near` says to them that the end is close. */
 const watching = new Set<{ near: () => void; root: Element | null }>();
@@ -58,5 +58,22 @@ describe('useRowsNear', () => {
     vi.stubGlobal('IntersectionObserver', undefined);
     render(<List total={300} of="a" />);
     expect(rows()).toBe(300);
+  });
+});
+
+describe('sharedRows', () => {
+  it('gives the folders their rows in order until the count is used up, and says when rows are left out', () => {
+    const { take, more } = sharedRows(5);
+    expect(take([1, 2, 3])).toEqual([1, 2, 3]);
+    expect(more()).toBe(false);
+    expect(take([4, 5, 6])).toEqual([4, 5]);
+    expect(take([7])).toEqual([]);
+    expect(more()).toBe(true);
+  });
+
+  it('gives every row where all are drawn', () => {
+    const { take, more } = sharedRows(Infinity);
+    expect(take([1, 2])).toEqual([1, 2]);
+    expect(more()).toBe(false);
   });
 });

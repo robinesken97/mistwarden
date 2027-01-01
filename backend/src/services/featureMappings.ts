@@ -27,14 +27,24 @@ import { featureMappingSchema, riderWarnings, type FeatureMappingWrite } from '.
 
 // ── Mappings ──
 
+/** Each row's mapping as it was read last, null where it is no valid one. Checking hundreds of them costs more than reading them, and a fight asks at most of its steps. */
+let checked = new Map<string, { updatedAt: number; mapping: FeatureMapping | null }>();
+
 /** Every mapping of the instance, as the re-sync reads them; a row that no longer checks is left out. */
 export async function mappingRows(): Promise<MappingRow[]> {
-  // shortcut: the whole table per re-sync; it holds one row per mapped feature (hundreds at most). Filter by the sheet's names if it grows.
+  // shortcut: the whole table per re-sync; it holds one row per mapped feature (about a thousand with many books). Filter by the sheet's names if it grows.
   const rows = await prisma.featureMapping.findMany({ orderBy: [{ kind: 'asc' }, { owner: 'asc' }, { name: 'asc' }] });
-  return rows.flatMap((r) => {
-    const parsed = featureMappingSchema.safeParse(r.mapping);
-    return parsed.success ? [{ kind: r.kind, owner: r.owner, name: r.name, mapping: parsed.data as FeatureMapping }] : [];
+  const now: typeof checked = new Map();
+  const listed = rows.flatMap((r) => {
+    const updatedAt = r.updatedAt.getTime();
+    const before = checked.get(r.id);
+    const mapping = before?.updatedAt === updatedAt ? before.mapping : (featureMappingSchema.safeParse(r.mapping).data as FeatureMapping | undefined) ?? null;
+    now.set(r.id, { updatedAt, mapping });
+    // Shared by all who ask, as the SRD's own (SRD_FEATURES) are: nobody changes one.
+    return mapping ? [{ kind: r.kind, owner: r.owner, name: r.name, mapping }] : [];
   });
+  checked = now;
+  return listed;
 }
 
 /** The mappings as listed to an admin, with where each came from and when it last changed. */

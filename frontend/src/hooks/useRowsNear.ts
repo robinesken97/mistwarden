@@ -37,3 +37,20 @@ export function useRowsNear(total: number, of: string): { drawn: number; end: (e
   }, [of, drawn]);
   return { drawn, end };
 }
+
+/**
+ * One count of drawn rows shared by the folders of a list, whose rows are only known as they are drawn: `take` gives the part
+ * of a folder that is still within it, `more` says once all have taken whether rows are left out. Make one for each render,
+ * with the `drawn` of useRowsNear(Infinity, ...).
+ */
+export function sharedRows(drawn: number): { take: <T>(rows: T[]) => T[]; more: () => boolean } {
+  let asked = 0;
+  return {
+    take: (rows) => {
+      const part = rows.slice(0, Math.max(0, drawn - asked));
+      asked += rows.length;
+      return part;
+    },
+    more: () => asked > drawn,
+  };
+}

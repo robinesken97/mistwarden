@@ -96,7 +96,9 @@ const CONDITIONS: CampaignMap['sceneConditions'] = [
   { id: 'rain', label: 'Heavy rain', shown: true, effects: ['sightPerceptionDisadvantage', 'hearingPerceptionDisadvantage'] },
   { id: 'cold', label: 'Cold of the deep', shown: false, effects: [], save: { ability: 'con', dc: 10, everyMinutes: 60 } },
 ];
-const MAPS = sketch ? sketchMaps() : STATE === 'empty' ? [] : STATE === 'long' ? longMaps() : filledMaps();
+/** ?many=334: that many more scenes, for measuring (scripts/measure-library.mjs). */
+const manyMaps = (count: number) => Array.from({ length: count }, (_, i) => map(`many-${i}`, `Scene ${i}`, { folder: i % 3 === 0 ? 'Act I' : i % 3 === 1 ? 'Act II' : null }));
+const MAPS = query.has('many') ? [...filledMaps(), ...manyMaps(Number(query.get('many')))] : sketch ? sketchMaps() : STATE === 'empty' ? [] : STATE === 'long' ? longMaps() : filledMaps();
 export const FOLDERS = sketch ? ['Act I'] : STATE === 'empty' ? [] : ['Act I', 'Act I/Arc C', 'Act II'];
 export const ACTIVE_MAP = MAPS.find((m) => !m.isTemplate) ?? null;
 

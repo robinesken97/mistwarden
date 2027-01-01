@@ -72,6 +72,23 @@ describe('GET /api/feature-mappings', () => {
     expect((await request(app).get('/api/feature-mappings/origins')).status).toBe(401);
   });
 
+  it('answers a mapping as it stands now, changed, made invalid, put right and deleted', async () => {
+    const key = { kind: 'class', owner: className.toLowerCase(), name: 'steady flame' };
+    const listed = async () => (await member.agent.get('/api/feature-mappings')).body.mappings.find((m: { owner: string; name: string }) => m.owner === key.owner && m.name === key.name)?.mapping;
+    const uses = (max: number) => ({ uses: { max, recharge: 'long' } });
+    const { id } = await prisma.featureMapping.create({ data: { ...key, mapping: uses(1) } });
+    expect(await listed()).toEqual(uses(1));
+    expect(await listed()).toEqual(uses(1));
+    await prisma.featureMapping.update({ where: { id }, data: { mapping: uses(3) } });
+    expect(await listed()).toEqual(uses(3));
+    await prisma.featureMapping.update({ where: { id }, data: { mapping: { uses: 'many' } } });
+    expect(await listed()).toBeUndefined();
+    await prisma.featureMapping.update({ where: { id }, data: { mapping: uses(2) } });
+    expect(await listed()).toEqual(uses(2));
+    await prisma.featureMapping.delete({ where: { id } });
+    expect(await listed()).toBeUndefined();
+  });
+
   it('lists the mappings compactly for a player, and takes no write', async () => {
     const res = await member.agent.get('/api/feature-mappings');
     expect(res.status).toBe(200);

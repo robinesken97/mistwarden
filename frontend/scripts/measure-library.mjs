@@ -1,11 +1,11 @@
 // Added for Mistwarden on 2027-01-01.
 /**
- * Measures the Library's tabs while somebody types in their search field, on
+ * Measures the Library's tabs, the scenes and the notes while somebody types in their search field, on
  * the sample page (/dev/library?many=2000), which needs no backend:
  *
  *   npx vite --port 5199 &
  *   node scripts/measure-library.mjs --base http://localhost:5199 \
- *     [--many 2000] [--slow 4] [--tabs spells,items,creatures,options,templates,item-picker,spell-picker] [--json] [--chrome <path>]
+ *     [--many 2000] [--slow 4] [--tabs spells,items,creatures,options,templates,scenes,notes,item-picker,spell-picker] [--json] [--chrome <path>]
  *
  * --slow is how many times slower than this machine the page runs (an old
  * tablet is about 4 to 6). For each tab it types a word, a letter every
@@ -32,7 +32,7 @@ const argument = (name, otherwise) => {
 const base = argument('base', 'http://localhost:5199');
 const many = Number(argument('many', 2000));
 const slow = Number(argument('slow', 4));
-const tabs = argument('tabs', 'spells,items,creatures,options,templates,item-picker,spell-picker').split(',');
+const tabs = argument('tabs', 'spells,items,creatures,options,templates,scenes,notes,item-picker,spell-picker').split(',');
 
 /** What is typed, the api call that lists the rows, and for the sheet's pickers their page. */
 const TABS = {
@@ -41,18 +41,20 @@ const TABS = {
   creatures: { word: 'sample', list: 'listCreatures' },
   options: { word: 'folk', list: 'listCampaignCharacterOptions' },
   templates: { word: 'guard', list: 'listTokenTemplates' },
+  scenes: { word: 'scene', list: 'listMaps', url: (n) => `/dev/scenes?c=manager&many=${n}`, row: 'Row' },
+  notes: { word: 'note', list: 'listNotes', url: (n) => `/dev/notes?long=${n}`, row: 'Row' },
   'item-picker': { word: 'sword', list: 'listCampaignItems', query: 'picker=items' },
   'spell-picker': { word: 'ward', list: 'listCampaignSpells', query: 'picker=spells' },
 };
 
 /** In the page before React: counts the rows each commit worked out. A row that was has props of its own from that time, one left alone keeps its old ones. */
-function countRows() {
+function countRows([row, at]) {
   window.__rows = 0;
   window.__drawn = 0;
   const seen = new WeakSet();
   const walk = (fiber) => {
     for (let child = fiber.child; child; child = child.sibling) {
-      if (child.type?.name === 'SheetRow' && !seen.has(child.memoizedProps)) {
+      if (child.type?.name === row && !seen.has(child.memoizedProps)) {
         seen.add(child.memoizedProps);
         window.__rows += 1;
       }
@@ -65,8 +67,8 @@ function countRows() {
       const before = window.__rows;
       walk(root.current);
       // When the picture with these rows, or without the ones that went, is there.
-      if (window.__rows !== before || window.__count !== document.querySelectorAll('[data-row-item]').length) {
-        window.__count = document.querySelectorAll('[data-row-item]').length;
+      if (window.__rows !== before || window.__count !== document.querySelectorAll(at).length) {
+        window.__count = document.querySelectorAll(at).length;
         requestAnimationFrame(() => { setTimeout(() => { window.__drawn = performance.now(); }, 0); });
       }
     },
@@ -78,11 +80,12 @@ const browser = await chromium.launch({ executablePath: argument('chrome', undef
 const results = [];
 
 for (const tab of tabs) {
-  const { word, list, query = `tab=${tab}` } = TABS[tab];
+  const { word, list, query = `tab=${tab}`, url = (n) => `/dev/library?${query}&many=${n}`, row = 'SheetRow' } = TABS[tab];
+  const at = row === 'Row' ? '.row-title' : '[data-row-item]';
   const page = await browser.newPage({ viewport: { width: 1180, height: 820 } });
-  await page.addInitScript(countRows);
-  await page.goto(`${base}/dev/library?${query}&many=${many}`);
-  await page.locator('[data-row-item]').first().waitFor();
+  await page.addInitScript(countRows, [row, at]);
+  await page.goto(`${base}${url(many)}`);
+  await page.locator(at).first().waitFor();
   const field = page.getByRole('searchbox').or(page.getByRole('textbox')).first();
   await page.waitForTimeout(500);
   // Counted, and the first answer held back, so that it comes after the last.
@@ -159,7 +162,7 @@ for (const tab of tabs) {
     await page.waitForTimeout(700);
     await type('');
     await page.waitForTimeout(3000);
-    late = (await page.locator('[data-row-item]').count()) === 0 ? 'replaces the newer' : 'dropped';
+    late = (await page.locator(at).count()) === 0 ? 'replaces the newer' : 'dropped';
   }
   results.push({ tab, 'key ms': Math.round(middle(keys)), 'word ms': Math.round(listed), rows, 'draw ms': Math.round(draw), 'rows drawn': whole, requests, late });
   await page.close();
