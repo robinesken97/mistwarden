@@ -1605,7 +1605,7 @@ The SRD 5.1 weapons, armor and magic items. The status (any signed-in user) is `
 
 ### `GET /api/assets`
 
-List assets accessible to the authenticated user (Global + their own User scope + Campaign scope for their campaigns). In a campaign where you are a player or a spectator, its map pictures are left out except those you uploaded, those embedded in a plain text or Markdown handout the campaign's GM wrote or uploaded and shared with the campaign, and those the current map of a table you sit at shows you: this campaign's, or another of your campaigns' while the picture's uploader is a member of it too. The same pictures answer `404` when read.
+List assets accessible to the authenticated user (Global + their own User scope + Campaign scope for their campaigns). In a campaign where you are a player or a spectator, its map pictures are left out except those you uploaded, those embedded in a plain text or Markdown handout the campaign's GM wrote or uploaded and shared with the campaign, and those the current map of a table you sit at shows you: this campaign's, or another of your campaigns' while the picture's uploader is a member of it too. The same pictures answer `404` when read. Its token pictures and sounds are left out too, also of searches and of the total, except those you uploaded: their names say what the DM has in store.
 
 **Query params:**
 - `type` — filter by `MAP`, `TOKEN`, `AUDIO`, `AVATAR`, `DOCUMENT`. With no `type`, documents are left out: they have their own page in the app, and a rulebook does not belong among map thumbnails
@@ -1683,7 +1683,7 @@ A request may carry at most 100 text fields. A field name is at most 100 bytes, 
 
 ### `GET /api/assets/:id`
 
-Get a single asset's metadata, in the shape the list gives it, without `canChange`. `tags` is an empty list unless they are yours to read, as in the list.
+Get a single asset's metadata, in the shape the list gives it, without `canChange`. `tags` is an empty list unless they are yours to read, as in the list. A token picture or a sound the list leaves out that you may still load, such as one on the map, is named `Token` or `Audio`, without its description, and downloads as `token` or `audio`.
 
 ---
 
