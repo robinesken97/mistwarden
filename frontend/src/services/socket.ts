@@ -236,6 +236,22 @@ function isSignInRefusal(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as { message?: unknown }).message === 'Unauthorized';
 }
 
+/**
+ * Keeps the walls and lights each `map.changed` of one connection carries, and puts them into the next ones that come
+ * without: the server leaves out what it last sent this connection for the same map, unchanged (backend
+ * websocket/shared.ts withoutKept), which on a large map is nearly all of it. The same list goes in again, so what is
+ * worked out from the walls sees that they are the same.
+ */
+export function fillKeptWalls(): (data: { mapData: CampaignMap }) => void {
+  let kept: Pick<CampaignMap, 'id' | 'wallSegments' | 'lights'> | null = null;
+  return ({ mapData }) => {
+    const held = kept?.id === mapData.id ? kept : null;
+    mapData.wallSegments ??= held?.wallSegments;
+    mapData.lights ??= held?.lights;
+    kept = { id: mapData.id, wallSegments: mapData.wallSegments, lights: mapData.lights };
+  };
+}
+
 class SocketClient {
   private socket: Socket | null = null;
   private reconnectAttempts = 0;
@@ -391,6 +407,11 @@ class SocketClient {
         randomizationFactor: 0.5,
       });
 
+      // Before every listener: the walls and lights the server leaves out of
+      // a map because this page has them (`keepsWalls` below) are put back,
+      // so nothing else of the page knows of it.
+      this.socket.on('map.changed', fillKeptWalls());
+
       // Re-attach application listeners to the new socket. Without this every
       // component subscription registered before a reconnect is lost — see the
       // note on `listeners` above.
@@ -422,7 +443,7 @@ class SocketClient {
           return;
         }
 
-        this.socket.emit('authenticate', { campaignId });
+        this.socket.emit('authenticate', { campaignId, keepsWalls: true });
       });
 
       // Connection error

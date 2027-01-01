@@ -18,7 +18,8 @@
  * confirmation, `cpu` the server's processor time, the events sent and their
  * size, the database questions and the size of their answers. The server's
  * processor time is then shared out by the code it was spent in (a CPU
- * profile); `--top n` lists the n functions it was spent under as well.
+ * profile); `--top n` lists the n functions it was spent under
+ * and the n largest questions as well.
  */
 
 import { fork, type ChildProcess } from 'child_process';
@@ -63,7 +64,7 @@ async function pages(): Promise<void> {
             const name = /^2\["([^"]+)"/.exec(packet.data)?.[1] ?? '?';
             heard(name, packet.data.length, page, name === 'error' || name === 'token.move.refused' || name === 'token.moved' ? packet.data : null);
           });
-          await new Promise((done) => { socket.once('authenticated', done); socket.emit('authenticate', { campaignId }); });
+          await new Promise((done) => { socket.once('authenticated', done); socket.emit('authenticate', { campaignId, keepsWalls: true }); });
         }
         await new Promise((done) => setTimeout(done, 1000));
         tell({ joined: true });
@@ -154,20 +155,31 @@ const median = (list: number[]): number => [...list].sort((a, b) => a - b)[Math.
 const kb = (bytes: number): string => `${Math.round(bytes / 1024)} kB`;
 
 /** Every question to the database, and the size of the answers' values, counted while `on`. */
-const asked = { on: false, queries: 0, bytes: 0 };
+const asked = { on: false, queries: 0, bytes: 0, by: new Map<string, [number, number]>() };
 function countQueries(): void {
   const proto = Client.prototype as unknown as { query: (...args: unknown[]) => unknown };
   const real = proto.query;
   proto.query = function query(this: unknown, ...args: unknown[]) {
-    const result = real.apply(this, args);
-    if (asked.on) {
-      asked.queries += 1;
-      if (result instanceof Promise) {
-        void result.then((r: { rows?: unknown[][] }) => {
-          for (const row of r.rows ?? []) for (const value of Object.values(row)) asked.bytes += typeof value === 'string' ? value.length : 8;
-        }, () => {});
+    if (!asked.on) return real.apply(this, args);
+    asked.queries += 1;
+    const text = typeof args[0] === 'string' ? args[0] : (args[0] as { text?: string }).text ?? '?';
+    const sum = asked.by.get(text) ?? [0, 0];
+    asked.by.set(text, sum);
+    sum[0] += 1;
+    const weigh = (answer: { rows?: unknown[] } | undefined) => {
+      for (const row of answer?.rows ?? []) {
+        for (const value of Object.values(row as object)) {
+          const size = typeof value === 'string' ? value.length : 8;
+          asked.bytes += size;
+          sum[1] += size;
+        }
       }
-    }
+    };
+    // Through the pool an answer comes by callback, in a transaction by promise.
+    const back = args.at(-1);
+    if (typeof back === 'function') args[args.length - 1] = (err: unknown, answer: { rows?: unknown[] }) => { weigh(answer); (back as (...a: unknown[]) => void)(err, answer); };
+    const result = real.apply(this, args);
+    if (result instanceof Promise) void result.then(weigh, () => {});
     return result;
   };
 }
@@ -225,17 +237,19 @@ async function measure(pieces: number, moves: number, top: number) {
     child.send({ join: { url: server.url, cookies, campaignId } });
     await answer(child, 'joined');
 
+    /** A walk about the room, a new square each time: nothing kept from the move before is the answer. */
+    const step = (from: { x: number; y: number }, i: number) => ({ x: from.x + (i % 4), y: from.y + 1 + Math.floor(i / 4) });
     const home = tokens[0].position;
-    const beastRoom = tokens[5 + 27].position;
+    const beastRoom = { x: tokens[5 + 27].position.x - 4, y: tokens[5 + 27].position.y };
     const kinds: Array<{ name: string; move: (i: number) => Move; before?: () => Promise<void> }> = [
-      { name: 'a player moves their own token', move: (i) => ({ page: 1, tokenId: 'hero-0', mapId: map.id, x: home.x, y: home.y - 1 + (i % 2) }) },
-      { name: 'the DM moves a creature', move: (i) => ({ page: 0, tokenId: 'beast-27', mapId: map.id, x: beastRoom.x, y: beastRoom.y - 1 + (i % 2) }) },
+      { name: 'a player moves their own token', move: (i) => ({ page: 1, tokenId: 'hero-0', mapId: map.id, ...step(home, i) }) },
+      { name: 'the DM moves a creature', move: (i) => ({ page: 0, tokenId: 'beast-27', mapId: map.id, ...step(beastRoom, i) }) },
       {
         name: 'the acting character moves in a fight',
         before: () => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { movement: 'auto' } } }).then(() => {}),
         move: (i) => {
           setState(campaignId, { active: true, round: 1 + i, currentTokenId: 'hero-0', combatants: tokens.slice(0, 20).map((t) => ({ tokenId: t.id, mapId: map.id, name: t.name, imageUrl: '', initiative: 10, hp: null, type: t.type as 'npc', disposition: null, characterId: t.characterId as string | null })) });
-          return { page: 1, tokenId: 'hero-0', mapId: map.id, x: home.x, y: home.y - 1 + (i % 2) };
+          return { page: 1, tokenId: 'hero-0', mapId: map.id, ...step(home, i) };
         },
       },
     ];
@@ -254,7 +268,7 @@ async function measure(pieces: number, moves: number, top: number) {
           await session.post('Profiler.start');
         }
         const move = kind.move(i);
-        Object.assign(asked, { on: true, queries: 0, bytes: 0 });
+        Object.assign(asked, { on: true, queries: 0, bytes: 0, by: new Map() });
         const cpu = process.cpuUsage();
         child.send({ move });
         const measured = await answer<Measured>(child, 'measured');
@@ -270,6 +284,8 @@ async function measure(pieces: number, moves: number, top: number) {
       const row = {
         walls: pieces, move: kind.name, last: of((m) => m.last), own: of((m) => m.own), cpu: of((m) => m.cpu), events: of((m) => m.events), bytes: of((m) => m.bytes), queries: of((m) => m.queries), read: of((m) => m.read),
         byEvent: results.at(-1)!.byEvent,
+        // The last move's questions, the largest answers first, then the most asked.
+        byQuery: [...asked.by].sort((a, b) => b[1][1] - a[1][1] || b[1][0] - a[1][0]).slice(0, top),
         shares: Object.fromEntries(Object.entries(shares).map(([k, ms]) => [k, ms / moves] as const).sort((a, b) => b[1] - a[1])),
         functions: functions.map(([name, ms]) => [name, ms / moves] as const),
       };
@@ -303,6 +319,7 @@ async function main(): Promise<void> {
       console.log(`\n${row.walls} wall pieces, ${row.move}: last answer ${row.last.toFixed(0)} ms, own ${row.own.toFixed(0)} ms, cpu ${row.cpu.toFixed(0)} ms, ${row.events} events of ${kb(row.bytes)}, ${row.queries} questions of ${kb(row.read)}`);
       for (const [name, [count, bytes]] of Object.entries(row.byEvent)) console.log(`    sent ${name} ×${count} ${kb(bytes)}`);
       for (const [name, ms] of Object.entries(row.shares)) if (ms >= 0.5) console.log(`  ${ms.toFixed(1).padStart(8)} ms  ${name}`);
+      for (const [text, [count, bytes]] of row.byQuery) console.log(`    asked ×${count} ${kb(bytes)}  ${text.replace(/"public"\./g, '').replace(/"/g, '').replace(/\s+/g, ' ').slice(0, 230)}`);
       for (const [name, ms] of row.functions) console.log(`  ${ms.toFixed(1).padStart(8)} ms  under ${name}`);
     }
   }

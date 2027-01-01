@@ -193,12 +193,12 @@ export function registerEventHandlers(io: Server): void {
     // next.
     //
     // Counted before it is queued, so a flood cannot grow the chain.
-    socket.on('authenticate', (data: { campaignId: string }) => {
+    socket.on('authenticate', (data: { campaignId: string; keepsWalls?: unknown }) => {
       if (!withinCeiling(socket, 'authenticate')) return;
       socket.authenticating = (socket.authenticating ?? Promise.resolve()).then(() => authenticateInto(data));
     });
 
-    async function authenticateInto(data: { campaignId: string }): Promise<void> {
+    async function authenticateInto(data: { campaignId: string; keepsWalls?: unknown }): Promise<void> {
       try {
         logger.debug('authenticate', { campaignId: data.campaignId, userId: socket.userId });
 
@@ -216,6 +216,8 @@ export function registerEventHandlers(io: Server): void {
           return;
         }
 
+        // How the page reads `map.changed`, whichever campaign it joins. What it holds is kept either way: it is this connection's.
+        socket.keepsWalls = data.keepsWalls === true;
         const result = await authenticateCampaign(socket, data.campaignId);
 
         if (!result.success) {

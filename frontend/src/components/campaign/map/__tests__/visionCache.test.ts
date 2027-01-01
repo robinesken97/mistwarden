@@ -3,8 +3,8 @@
  *
  * The cache must (a) return byte-identical polygons to the uncached path,
  * (b) reuse a source's polygon when only OTHER sources move, and
- * (c) invalidate everything when the wall array reference changes (any
- * wall mutation). We assert cache hits/misses by object identity of the
+ * (c) after a wall change, work out again every line of sight and what has
+ * the changed wall within its radius, and nothing else. We assert cache hits/misses by object identity of the
  * returned VisionSource — a hit reuses the same reference, a miss makes
  * a new one.
  */
@@ -69,15 +69,61 @@ describe('createVisionCache', () => {
     expect(second.lightVision[0]).toBe(first.lightVision[0]);     // hit (unchanged)
   });
 
-  it('invalidates the whole cache when the wall array reference changes', () => {
+  it('works out a changed wall\'s neighbours again, and every line of sight', () => {
     const cache = createVisionCache();
     const walls1 = [wall];
     const first = cache.compute([token('a', 1, 1)], [light], walls1, viewport);
-    // A wall edit produces a NEW array (even with identical contents here)
-    const walls2 = [wall];
+    const walls2 = [{ ...wall, x1: 110, x2: 110 }];
     const second = cache.compute([token('a', 1, 1)], [light], walls2, viewport);
     expect(second.tokenVision[0]).not.toBe(first.tokenVision[0]);
     expect(second.lightVision[0]).not.toBe(first.lightVision[0]);
+  });
+
+  it('keeps what has a radius while the walls within it stay, in a new list too', () => {
+    const cache = createVisionCache();
+    const first = cache.compute([token('a', 1, 1)], [light], [wall], viewport);
+    const second = cache.compute([token('a', 1, 1)], [light], [{ ...wall }], viewport);
+    expect(second.tokenVision[0]).toBe(first.tokenVision[0]);
+    expect(second.lightVision[0]).toBe(first.lightVision[0]);
+  });
+
+  it('follows the size of the map', () => {
+    const cache = createVisionCache();
+    const walls = [wall];
+    cache.compute([token('a', 1, 1)], [light], walls, viewport);
+    const larger = { ...viewport, mapWidth: 20, mapHeight: 20 };
+    expect(cache.compute([token('a', 1, 1)], [light], walls, larger)).toEqual(computeVisionState([token('a', 1, 1)], [light], walls, larger));
+  });
+
+  it('gives the uncached answer through any run of edits, on maps of few and of many walls', () => {
+    let seed = 11;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const types: WallSegment['type'][] = ['wall', 'wall', 'wall', 'door-closed', 'door-open', 'door-locked', 'window'];
+    for (const count of [40, 900]) {
+      const big = { ...viewport, mapWidth: 80, mapHeight: 80 };
+      const at = () => Math.floor(random() * 80) * 50;
+      let walls = Array.from({ length: count }, (_, i): WallSegment => {
+        const [x1, y1, down] = [at(), at(), random() < 0.5];
+        return { id: `w${i}`, x1, y1, x2: x1 + (down ? 0 : 100), y2: y1 + (down ? 100 : 0), type: types[i % types.length] };
+      });
+      let lights = Array.from({ length: 25 }, (_, i): LightSource => ({ ...light, id: `l${i}`, x: random() * 4000, y: random() * 4000, dimRadius: i % 9 }));
+      let eyes = [token('a', 20, 20), token('b', 60, 41)];
+      const cache = createVisionCache();
+      let kept = 0;
+      for (let step = 0; step < 25; step++) {
+        const before = cache.compute(eyes, lights, walls, big);
+        const n = Math.floor(random() * count);
+        const what = step % 5;
+        if (what === 0) lights = lights.map((l, i) => (i === step ? { ...l, x: l.x + 30 } : l));
+        else if (what === 1) eyes = [token('a', 20 + step, 20), eyes[1]];
+        else if (what === 2) walls = walls.filter((_, i) => i !== n);
+        else walls = walls.map((w, i) => (i === n ? { ...w, type: types[Math.floor(random() * types.length)] } : w));
+        const after = cache.compute(eyes, lights, walls, big);
+        expect(after).toEqual(computeVisionState(eyes, lights, walls.map((w) => ({ ...w })), big));
+        kept += after.lightVision.filter((l, i) => l === before.lightVision[i]).length;
+      }
+      if (count > 200) expect(kept).toBeGreaterThan(25 * 15);
+    }
   });
 
   it('drops cache entries for removed sources', () => {

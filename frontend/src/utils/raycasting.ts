@@ -72,12 +72,11 @@ function castRay(
 }
 
 /**
- * Up to this many blocking segments, every ray tests every one. Past it,
- * sight files the segments in a RayGrid, and each ray tests only the cells it
- * crosses: on a map of thousands of walls, testing every wall from each of
- * thousands of rays took seconds.
+ * Up to this many blocking segments, every ray tests every one. Past it, each
+ * ray tests only the cells of a RayGrid it crosses: on a map of thousands of
+ * walls, testing every wall from each of thousands of rays took seconds.
  */
-const RAY_GRID_FROM = 200;
+const RAY_GRID_FROM = 32;
 
 /** The ray grid's smallest cell, in pixels, and the most cells along either side. */
 const RAY_GRID_MIN_CELL = 64;
@@ -90,8 +89,6 @@ interface RayGrid {
   rows: number;
   /** By column * rows + row; a cell no segment crosses holds nothing. */
   cells: Array<Seg[] | undefined>;
-  /** Every segment, for a ray that leaves the grid. */
-  segments: Seg[];
 }
 
 /**
@@ -136,7 +133,7 @@ function buildRayGrid(segments: Seg[], mapWidth: number, mapHeight: number): Ray
       }
     }
   }
-  return { cellSize, cols, rows, cells, segments };
+  return { cellSize, cols, rows, cells };
 }
 
 /**
@@ -145,14 +142,15 @@ function buildRayGrid(segments: Seg[], mapWidth: number, mapHeight: number): Ray
  * leaves it. Every segment met before that point lies in a cell already
  * walked, so the nearest hit, and the point, are exactly castRay's. The
  * viewer must be on the map. A ray that leaves the grid unstopped (one from
- * the map's edge, grazing it) tests every segment, as castRay does, because
- * what it meets lies off the map.
+ * the map's edge, grazing it) tests `segments`, every one there is within its
+ * reach, as castRay does, because what it meets lies off the map.
  */
 function castRayThroughGrid(
   ox: number, oy: number,
   angle: number,
   grid: RayGrid,
-  maxDist: number
+  maxDist: number,
+  segments: Seg[]
 ): Point {
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
@@ -180,12 +178,12 @@ function castRayThroughGrid(
     if (tMaxX < tMaxY) {
       if (minT <= tMaxX) break;
       cx += stepX;
-      if (cx < 0 || cx >= cols) return castRay(ox, oy, angle, grid.segments, maxDist);
+      if (cx < 0 || cx >= cols) return castRay(ox, oy, angle, segments, maxDist);
       tMaxX += tDeltaX;
     } else {
       if (minT <= tMaxY) break;
       cy += stepY;
-      if (cy < 0 || cy >= rows) return castRay(ox, oy, angle, grid.segments, maxDist);
+      if (cy < 0 || cy >= rows) return castRay(ox, oy, angle, segments, maxDist);
       tMaxY += tDeltaY;
     }
   }
@@ -193,11 +191,84 @@ function castRayThroughGrid(
   return { x: ox + dx * minT, y: oy + dy * minT };
 }
 
+/** From more walls than this on, only those near enough to matter are looked at. */
+const NEAR_FROM = 200;
+
+/** What sight needs of one list of walls on a map of one size, worked out once for all who look. */
+interface SightWalls {
+  walls: number;
+  width: number;
+  height: number;
+  /** Every wall by its place, where there are more than NEAR_FROM. */
+  near: WallGrid | null;
+  /** The map's four edges, then every wall that blocks sight. */
+  blocking: Seg[];
+  /** All of `blocking` by its place; null where there is little of it, or coordinates that are no numbers. */
+  rays: RayGrid | null;
+}
+
+/**
+ * Kept with the list itself, so it goes when the list does. A list of walls is
+ * replaced, never changed in place, by everyone who asks for sight.
+ */
+const sightWalls = new WeakMap<readonly WallSegment[], SightWalls>();
+
+const segOf = (w: WallSegment): Seg => ({ ax: w.x1, ay: w.y1, bx: w.x2, by: w.y2 });
+
+function sightWallsOf(walls: readonly WallSegment[], width: number, height: number): SightWalls {
+  const kept = sightWalls.get(walls);
+  if (kept && kept.width === width && kept.height === height && kept.walls === walls.length) return kept;
+  const blocking: Seg[] = [
+    { ax: 0, ay: 0, bx: width, by: 0 },          // top
+    { ax: width, ay: 0, bx: width, by: height }, // right
+    { ax: width, ay: height, bx: 0, by: height }, // bottom
+    { ax: 0, ay: height, bx: 0, by: 0 },          // left
+  ];
+  for (const w of walls) if (blocksSight(w)) blocking.push(segOf(w));
+  const gridded = blocking.length - 4 > RAY_GRID_FROM
+    && Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0
+    && blocking.every((s) => Number.isFinite(s.ax) && Number.isFinite(s.ay) && Number.isFinite(s.bx) && Number.isFinite(s.by));
+  const made: SightWalls = {
+    walls: walls.length, width, height, blocking,
+    near: walls.length > NEAR_FROM ? new WallGrid(walls, 256, width, height) : null,
+    rays: gridded ? buildRayGrid(blocking, width, height) : null,
+  };
+  sightWalls.set(walls, made);
+  return made;
+}
+
+/** The map's edges and the walls that block sight and may lie within `radius` of a place: all that a look from there depends on. */
+function blockingNear({ near, blocking }: SightWalls, { x, y }: Point, radius: number): Seg[] {
+  if (!near) return blocking;
+  return [...blocking.slice(0, 4), ...near.query(x, y, radius).filter(blocksSight).map(segOf)];
+}
+
+/**
+ * The ends of every wall a look of this radius (in px, above 0) from a place
+ * depends on, in order. While they, the place, the radius and the map's size
+ * stay the same, so does its polygon, whatever else changed on the map: a
+ * light's reach is kept when a door opens at the other end of a castle.
+ */
+export function wallsInReach(from: Point, walls: readonly WallSegment[], mapWidth: number, mapHeight: number, radius: number): Float64Array {
+  const near = blockingNear(sightWallsOf(walls, mapWidth, mapHeight), from, radius);
+  const ends = new Float64Array((near.length - 4) * 4);
+  for (let i = 4; i < near.length; i++) {
+    const at = (i - 4) * 4;
+    ends[at] = near[i].ax; ends[at + 1] = near[i].ay; ends[at + 2] = near[i].bx; ends[at + 3] = near[i].by;
+  }
+  return ends;
+}
+
+/** Whether two lists of numbers hold the same ones in the same order. */
+export function sameNumbers(a: Float64Array, b: Float64Array): boolean {
+  return a.length === b.length && a.every((n, i) => n === b[i]);
+}
+
 /**
  * Compute the visibility polygon from `viewerPos` given `walls`.
  *
  * @param viewerPos   Token center in map-space pixels
- * @param walls       All wall segments on the map
+ * @param walls       All wall segments on the map; the same list asked again costs no more preparing
  * @param mapWidth    Map image width in pixels (bounding box)
  * @param mapHeight   Map image height in pixels
  * @param sightRadius How far the viewer can see in pixels (0 = full map)
@@ -212,88 +283,49 @@ export function computeVisibility(
 ): VisibilityPolygon {
   const { x: ox, y: oy } = viewerPos;
   const maxDist = sightRadius > 0 ? sightRadius : Math.hypot(mapWidth, mapHeight) * 1.1;
-
-  // Build blocking segment list
-  const blockingSegs: Seg[] = [];
-
-  // 1. Bounding walls (map border)
-  blockingSegs.push(
-    { ax: 0, ay: 0, bx: mapWidth, by: 0 },          // top
-    { ax: mapWidth, ay: 0, bx: mapWidth, by: mapHeight }, // right
-    { ax: mapWidth, ay: mapHeight, bx: 0, by: mapHeight }, // bottom
-    { ax: 0, ay: mapHeight, bx: 0, by: 0 },          // left
-  );
-
-  // 2. Map walls (only blocking types)
-  // For large maps (>200 segments) use the spatial grid to pre-filter candidates
-  // to only those within the viewer's sight range, skipping distant walls entirely.
-  const candidateWalls = walls.length > 200
-    ? new WallGrid(walls, 256, mapWidth, mapHeight).query(ox, oy, maxDist)
-    : walls;
-  for (const w of candidateWalls) {
-    if (blocksSight(w)) {
-      blockingSegs.push({ ax: w.x1, ay: w.y1, bx: w.x2, by: w.y2 });
-    }
-  }
-
-  // 3. Collect candidate angles from all segment endpoints
-  const endpoints: [number, number][] = [];
-  for (const seg of blockingSegs) {
-    endpoints.push([seg.ax, seg.ay]);
-    endpoints.push([seg.bx, seg.by]);
-  }
-
-  const angles: number[] = [];
-  for (const [px, py] of endpoints) {
-    const angle = Math.atan2(py - oy, px - ox);
-    angles.push(angle - 0.0001, angle, angle + 0.0001);
-  }
+  const prepared = sightWallsOf(walls, mapWidth, mapHeight);
+  // The map's edges, and the walls within range that block sight.
+  const segments = sightRadius > 0 ? blockingNear(prepared, viewerPos, maxDist) : prepared.blocking;
 
   // When the view is range-limited (e.g. a light source or a token's sight
   // radius), wall endpoints alone aren't enough to approximate a circular
   // boundary in open areas — with no nearby walls only the 4 map corners
   // contribute angles, producing a quadrilateral fan instead of a disc.
   // Add evenly-spaced perimeter samples so the capped polygon is round.
-  if (sightRadius > 0) {
-    const PERIMETER_SAMPLES = 64;
-    const step = (Math.PI * 2) / PERIMETER_SAMPLES;
-    for (let i = 0; i < PERIMETER_SAMPLES; i++) {
-      angles.push(-Math.PI + i * step);
-    }
+  const PERIMETER_SAMPLES = sightRadius > 0 ? 64 : 0;
+
+  // An angle at each segment's ends, and a hair to either side.
+  const angles = new Float64Array(segments.length * 6 + PERIMETER_SAMPLES);
+  let n = 0;
+  for (const { ax, ay, bx, by } of segments) {
+    const a = Math.atan2(ay - oy, ax - ox);
+    const b = Math.atan2(by - oy, bx - ox);
+    angles[n++] = a - 0.0001; angles[n++] = a; angles[n++] = a + 0.0001;
+    angles[n++] = b - 0.0001; angles[n++] = b; angles[n++] = b + 0.0001;
   }
+  const step = (Math.PI * 2) / PERIMETER_SAMPLES;
+  for (let i = 0; i < PERIMETER_SAMPLES; i++) angles[n++] = -Math.PI + i * step;
+  // Sorted before they are cast, so one that several walls share (pieces that
+  // meet, which is most of a castle) is cast once: its point is the same.
+  angles.sort();
 
-  // 4. Cast a ray for each angle and collect intersection points. Through a
-  // grid when many walls block (the four map edges aside), built once for all
-  // the rays, and only from a viewer on the map, inside the grid, among walls
-  // with real coordinates; otherwise every ray tests every segment.
-  const grid = blockingSegs.length - 4 > RAY_GRID_FROM
-    && Number.isFinite(mapWidth) && Number.isFinite(mapHeight) && mapWidth > 0 && mapHeight > 0
-    && ox >= 0 && oy >= 0 && ox <= mapWidth && oy <= mapHeight
-    && blockingSegs.every((s) => Number.isFinite(s.ax) && Number.isFinite(s.ay) && Number.isFinite(s.bx) && Number.isFinite(s.by))
-    ? buildRayGrid(blockingSegs, mapWidth, mapHeight)
-    : null;
-  const points: Array<{ angle: number; point: Point }> = [];
-  for (const angle of angles) {
-    const pt = grid
-      ? castRayThroughGrid(ox, oy, angle, grid, maxDist)
-      : castRay(ox, oy, angle, blockingSegs, maxDist);
-    points.push({ angle, point: pt });
+  // Through the grid where there is one, and only from a viewer on the map,
+  // inside it; otherwise every ray tests every segment.
+  const grid = ox >= 0 && oy >= 0 && ox <= mapWidth && oy <= mapHeight && segments.length - 4 > RAY_GRID_FROM ? prepared.rays : null;
+  const points: Point[] = [];
+  let last: Point | undefined;
+  for (let i = 0; i < n; i++) {
+    const angle = angles[i];
+    if (i > 0 && angle === angles[i - 1]) continue;
+    const point = grid
+      ? castRayThroughGrid(ox, oy, angle, grid, maxDist, segments)
+      : castRay(ox, oy, angle, segments, maxDist);
+    // Deduplicate nearly identical points (within 0.5px)
+    if (last && Math.abs(point.x - last.x) < 0.5 && Math.abs(point.y - last.y) < 0.5) continue;
+    points.push(point);
+    last = point;
   }
-
-  // 5. Sort by angle
-  points.sort((a, b) => a.angle - b.angle);
-
-  // 6. Deduplicate nearly identical points (within 0.5px)
-  const deduped: Point[] = [];
-  for (const { point } of points) {
-    if (deduped.length > 0) {
-      const prev = deduped[deduped.length - 1];
-      if (Math.abs(point.x - prev.x) < 0.5 && Math.abs(point.y - prev.y) < 0.5) continue;
-    }
-    deduped.push(point);
-  }
-
-  return { points: deduped };
+  return { points };
 }
 
 /**
@@ -317,6 +349,51 @@ export function isPointVisible(point: Point, visibilityPolygon: VisibilityPolygo
     j = i;
   }
   return inside;
+}
+
+/** From this many questions on, a polygon's edges are filed by height: what a player sees of every sheltered square asks tens of thousands. */
+const FILE_EDGES_FROM = 64;
+const MOST_BANDS = 256;
+interface Asked { times: number; left: number; right: number; top: number; bottom: number; test?: (p: Point) => boolean }
+const asked = new WeakMap<VisibilityPolygon, Asked>();
+
+/** isPointVisible, the same answer, quicker for a polygon asked about often: outside its box at once, and by its edges at that height. */
+export function insidePolygon(p: Point, poly: VisibilityPolygon): boolean {
+  let known = asked.get(poly);
+  if (!known) {
+    known = { times: 0, left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    for (const { x, y } of poly.points) {
+      if (x < known.left) known.left = x;
+      if (x > known.right) known.right = x;
+      if (y < known.top) known.top = y;
+      if (y > known.bottom) known.bottom = y;
+    }
+    asked.set(poly, known);
+  }
+  // A hair of room, for an edge whose crossing rounds past its end.
+  if (!(p.x >= known.left - 1e-6 && p.x <= known.right + 1e-6 && p.y >= known.top && p.y <= known.bottom)) return false;
+  if (known.test) return known.test(p);
+  if (++known.times >= FILE_EDGES_FROM) known.test = testByBands(poly, known);
+  return isPointVisible(p, poly);
+}
+
+/** isPointVisible for one polygon, asking only the edges that reach the point's height. */
+function testByBands({ points }: VisibilityPolygon, { top, bottom }: Asked): (p: Point) => boolean {
+  if (points.length < 3 || !(bottom > top)) return () => false;
+  const bands: Array<Array<[Point, Point]>> = Array.from({ length: Math.min(MOST_BANDS, points.length) }, () => []);
+  const bandOf = (y: number) => Math.min(bands.length - 1, Math.floor(((y - top) / (bottom - top)) * bands.length));
+  points.forEach((a, i) => {
+    const b = points[i === 0 ? points.length - 1 : i - 1];
+    if (a.y === b.y) return;
+    for (let band = bandOf(Math.min(a.y, b.y)); band <= bandOf(Math.max(a.y, b.y)); band++) bands[band].push([a, b]);
+  });
+  return ({ x, y }) => {
+    let inside = false;
+    for (const [a, b] of bands[bandOf(y)]) {
+      if ((a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+    }
+    return inside;
+  };
 }
 
 /** How far short of a place a look at it ends, in px: a place on a wall's or a door's own line is seen from either side of it. */

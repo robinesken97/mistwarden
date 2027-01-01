@@ -168,7 +168,7 @@ import { burningSideArea, isBurningSide } from './map/spellWalls';
 import { trapDoors } from './map/trapRules';
 import { tokenLightAreas } from './map/spellLights';
 import type { NewArea } from '@/types/areas';
-import { blocksSight, isPointVisible } from '@/utils/raycasting';
+import { blocksSight, insidePolygon } from '@/utils/raycasting';
 
 /** A player's revealed set before the server has answered: nothing revealed. */
 const EMPTY_REVEALED: ReadonlySet<number> & Set<number> = new Set<number>();
@@ -2556,7 +2556,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    */
   const ruleFor = useCallback((myTokens: readonly Token[], viewport: Viewport, held: ReadonlyMap<string, Position> | null = null, seesAll = false) => {
     const globalIllumination = globalLightNow;
-    const inside: InsideFn = (p, poly) => poly.points.length >= 3 && isPointVisible(p, poly);
+    const inside: InsideFn = (p, poly) => poly.points.length >= 3 && insidePolygon(p, poly);
     // Lights tokens carry, at their centres. Like sight, a light moves when
     // its token is put down, unless `held` places it where a hand carries it
     // (the lighting layer's drag preview). A player holds only
