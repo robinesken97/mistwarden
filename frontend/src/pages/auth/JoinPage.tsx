@@ -1,0 +1,170 @@
+// Added for Mistwarden on 2027-01-01.
+// ============================================
+// Join Page
+// What a campaign's invitation link opens (/join#<token>): the campaign and
+// its DM, and one press to join. Without a sign-in, the way to sign in or to
+// create an account, on this page, which then ends in the campaign too.
+// ============================================
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
+import { Link2Off, Loader2, Users } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
+import { api } from '@/services/api';
+import { queryClient } from '@/lib/queryClient';
+import { queryKeys } from '@/hooks/queries';
+import { CampaignRole, type OpenedInviteLink } from '@/types';
+import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
+import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
+import { forgetInvite, heldInvite, holdInvite, inviteTokenIn, JOIN_PATH } from '@/utils/inviteLink';
+import Button from '@/components/ui/Button';
+import AuthPage, { AUTH_BODY, AUTH_BUTTON, AUTH_LINK_BUTTON, AuthLead } from '@/components/common/AuthCard';
+import ServerUnreachablePanel from '@/components/ServerUnreachablePanel';
+import LoginPage from './LoginPage';
+import RegisterPage from './RegisterPage';
+
+const BAD_LINK = 'This invitation link does not work. Ask your DM for a new one.';
+
+export default function JoinPage() {
+  const { user, authenticated, loading, serverUnreachable, retryAuthCheck, mfaPending, mustChangePassword } = useAuth();
+  const navigate = useNavigate();
+  const { hash } = useLocation();
+
+  // The token leaves the address bar as soon as it is read.
+  const inAddress = inviteTokenIn(hash);
+  const [token, setToken] = useState(() => inAddress ?? heldInvite()?.token ?? null);
+  useEffect(() => {
+    if (!inAddress) return;
+    holdInvite({ token: inAddress, joining: false });
+    setToken(inAddress);
+    navigate(JOIN_PATH, { replace: true });
+  }, [inAddress, navigate]);
+
+  const [opened, setOpened] = useState<OpenedInviteLink | null>(null);
+  const [refusal, setRefusal] = useState<{ message: string; final: boolean } | null>(null);
+  const [view, setView] = useState<'welcome' | 'sign-in' | 'create'>('welcome');
+  const [joining, setJoining] = useState(false);
+
+  const refuse = useCallback((error: unknown, otherwise: string) => {
+    // 404 is the server's one answer for a link that does not work; anything else may pass.
+    const final = apiErrorStatus(error) === 404;
+    if (final) forgetInvite();
+    setRefusal({ message: apiErrorMessage(error) || otherwise, final });
+  }, []);
+
+  const join = useCallback(async () => {
+    if (!token) return;
+    setJoining(true);
+    setRefusal(null);
+    try {
+      const { campaignId } = await api.joinByInviteLink(token);
+      forgetInvite();
+      void queryClient.invalidateQueries({ queryKey: queryKeys.campaigns });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.pendingInvitations });
+      navigate(`/campaigns/${campaignId}`, { replace: true, state: { chooseCharacter: true } });
+    } catch (error) {
+      holdInvite({ token, joining: false });
+      refuse(error, 'Could not join the campaign. Please try again.');
+      setJoining(false);
+    }
+  }, [token, navigate, refuse]);
+
+  // What the link opens, asked again once somebody signs in: a member is taken to their campaign.
+  const userId = user?.id ?? null;
+  const ready = !loading && !mfaPending && !(authenticated && mustChangePassword);
+  const open = useCallback(async () => {
+    if (!token) return;
+    setRefusal(null);
+    try {
+      setOpened(await api.openInviteLink(token));
+    } catch (error) {
+      refuse(error, 'Could not open the invitation. Please try again.');
+    }
+  }, [token, refuse]);
+
+  const joinedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ready || !token || inAddress) return;
+    // Signed in or registered from this page: that press was the yes.
+    if (userId && heldInvite()?.joining) {
+      if (joinedFor.current === userId) return;
+      joinedFor.current = userId;
+      void join();
+      return;
+    }
+    void open();
+  }, [ready, token, inAddress, userId, join, open]);
+
+  if (loading && serverUnreachable) return <ServerUnreachablePanel onRetry={retryAuthCheck} />;
+  if (mfaPending) return <Navigate to={`/auth/mfa-verify?next=${encodeURIComponent(JOIN_PATH)}`} replace />;
+  if (authenticated && mustChangePassword) {
+    if (token) holdInvite({ token, joining: heldInvite()?.joining ?? false });
+    return <Navigate to="/auth/change-password" replace />;
+  }
+
+  if (!token || refusal?.final) {
+    return (
+      <AuthPage icon={Link2Off} title="Invitation">
+        <div className={AUTH_BODY}>
+          <AuthLead tone="ink" role="alert">{refusal?.message ?? BAD_LINK}</AuthLead>
+          <Link to={authenticated ? '/dashboard' : '/'} className={AUTH_LINK_BUTTON}>{authenticated ? 'Go to dashboard' : 'Go to start page'}</Link>
+        </div>
+      </AuthPage>
+    );
+  }
+
+  if (!opened) {
+    return (
+      <AuthPage icon={Users} title="Invitation">
+        <div className={AUTH_BODY}>
+          {refusal ? (
+            <>
+              <AuthLead tone="bad" role="alert">{refusal.message}</AuthLead>
+              <Button variant="soft-accent" className={AUTH_BUTTON} loading={joining} onClick={() => void open()}>Try again</Button>
+            </>
+          ) : (
+            <p role="status" className="flex justify-center py-4">
+              <Loader2 className="size-8 animate-spin text-brand-ink" aria-hidden="true" />
+              <span className="sr-only">Opening the invitation</span>
+            </p>
+          )}
+        </div>
+      </AuthPage>
+    );
+  }
+
+  const { campaignName, gmName, memberOf, canCreateAccount, needsApproval } = opened;
+  const show = (next: 'sign-in' | 'create') => {
+    holdInvite({ token, joining: true });
+    setView(next);
+  };
+  if (!authenticated && view === 'sign-in') return <LoginPage invite={{ campaignName, onOther: canCreateAccount ? () => show('create') : undefined }} />;
+  if (!authenticated && view === 'create') return <RegisterPage invite={{ campaignName, token, onOther: () => show('sign-in') }} />;
+
+  return (
+    <AuthPage icon={Users} title="You are invited" subtitle={gmName ? `${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: ${gmName}` : undefined}>
+      <div className={AUTH_BODY}>
+        <h2 className="mt-4 font-body text-xl font-bold text-ink [overflow-wrap:anywhere]">{campaignName}</h2>
+        {refusal && <AuthLead tone="bad" role="alert">{refusal.message}</AuthLead>}
+        {authenticated ? (
+          <>
+            <AuthLead>{memberOf ? 'You are already in this campaign.' : <>You join as <strong>{user?.displayName}</strong>.</>}</AuthLead>
+            <Button variant="soft-accent" className={AUTH_BUTTON} loading={joining} onClick={() => void join()}>
+              {memberOf ? 'Open campaign' : joining ? 'Joining' : 'Join campaign'}
+            </Button>
+          </>
+        ) : (
+          <>
+            <AuthLead>
+              {canCreateAccount
+                ? `Sign in, or create an account if you have none here.${needsApproval ? ' An administrator approves new accounts first.' : ''}`
+                : 'Sign in to join. New accounts on this server come from its administrator.'}
+            </AuthLead>
+            {canCreateAccount && <Button variant="soft-accent" className={AUTH_BUTTON} onClick={() => show('create')}>Create account</Button>}
+            <Button variant={canCreateAccount ? 'soft' : 'soft-accent'} className={canCreateAccount ? 'mt-2 w-full' : AUTH_BUTTON} onClick={() => show('sign-in')}>Sign in</Button>
+          </>
+        )}
+      </div>
+    </AuthPage>
+  );
+}

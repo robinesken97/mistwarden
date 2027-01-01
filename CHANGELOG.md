@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- **Invitation link** in the **Invite player** window: one link for a campaign, with **Copy** and a QR code, valid for 1, 7 or 30 days and for up to 20 people. Whoever opens it signs in or creates an account there and is in the campaign, where choosing a character comes next. It works while registration is closed, unless an administrator switches off **Invitation links may create accounts** in the Admin Panel's **Settings**. A player the DM removed cannot come back with it. Needs a database migration.
 - A player's token beside a shut door can force it or pick its lock from the door menu (**Force it**, **Pick the lock**): the server rolls Strength, or Dexterity with thieves' tools, against the door's DC and opens or unlocks it. A crowbar gives advantage and a portable ram +4. The DC is never told; a door without one is the DM's to decide.
 - Gear used from the inventory in play: a **Hunting Trap** is set on your square (a DC 13 save, 1d4 piercing, held until freed, 1 more at each failed try), **Manacles**, **Rope** and **Chain** restrain a creature until it gets free (a player's only one that is grappled or helpless, within 5 feet), and a **Climber's Kit** anchors you, so the DM's fall notice counts no more than 25 feet.
 - A **Hooded Lantern** is used from the inventory as **Lit**, **Hood down** (dim light 5 feet) or **Put out**, and its light goes with your token. The light presets have **Lantern, hooded**.

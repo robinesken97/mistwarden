@@ -16,6 +16,7 @@ const FIELD_LABELS: Record<string, string> = {
   timezone: 'Timezone',
   allowRegistration: 'Allow Public Registration',
   requireAdminApproval: 'Require Admin Approval',
+  inviteLinksCreateAccounts: 'Invitation links may create accounts',
   usersReadImportedTexts: 'Users read imported texts',
   themeId: 'Theme',
   fontId: 'Font',

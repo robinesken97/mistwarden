@@ -75,6 +75,9 @@ import type {
   NoteKind,
   CampaignInvitation,
   CampaignInvitationSummary,
+  InviteLinkState,
+  MadeInviteLink,
+  OpenedInviteLink,
   ApiError,
   SystemStats,
   AdminHealth,
@@ -682,6 +685,23 @@ class ApiClient {
     return response.data;
   }
 
+  /** The campaign's invitation link, or null without one (GM only). */
+  async getInviteLink(campaignId: string): Promise<InviteLinkState | null> {
+    const response = await this.client.get<{ link: InviteLinkState | null }>(`/api/campaigns/${campaignId}/invite-link`);
+    return response.data.link;
+  }
+
+  /** Make the campaign's invitation link, which ends the one before (GM only). */
+  async createInviteLink(campaignId: string, expiresInDays: number, maxUses: number): Promise<MadeInviteLink> {
+    const response = await this.client.post<MadeInviteLink>(`/api/campaigns/${campaignId}/invite-link`, { expiresInDays, maxUses });
+    return response.data;
+  }
+
+  /** Turn the campaign's invitation link off (GM only). */
+  async endInviteLink(campaignId: string): Promise<void> {
+    await this.client.delete(`/api/campaigns/${campaignId}/invite-link`);
+  }
+
   async removeCampaignMember(campaignId: string, userId: string): Promise<{ message: string }> {
     const response = await this.client.delete(`/api/campaigns/${campaignId}/members/${userId}`);
     return response.data;
@@ -778,6 +798,18 @@ class ApiClient {
 
   async acceptInvitation(invitationId: string, characterIds: string[]): Promise<{ message: string; membership: CampaignMembership }> {
     const response = await this.client.post(`/api/invitations/${invitationId}/accept`, { characterIds });
+    return response.data;
+  }
+
+  /** What an invitation link opens; no sign-in needed. The token goes in the body, never in an address. */
+  async openInviteLink(inviteToken: string): Promise<OpenedInviteLink> {
+    const response = await this.client.post<OpenedInviteLink>('/api/invitations/link', { inviteToken });
+    return response.data;
+  }
+
+  /** Join the link's campaign. A member is answered the campaign too, with `joined` false. */
+  async joinByInviteLink(inviteToken: string): Promise<{ campaignId: string; joined: boolean }> {
+    const response = await this.client.post<{ campaignId: string; joined: boolean }>('/api/invitations/link/join', { inviteToken });
     return response.data;
   }
 

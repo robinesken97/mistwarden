@@ -19,7 +19,7 @@ import { TableTurnPrompts } from '@/components/campaign/TurnPrompts';
 import { TableTriggerPrompts } from '@/components/campaign/map/TriggerPrompts';
 import { isCampaignOwner } from '@/utils/campaignRoles';
 import { useAuth } from '@/contexts/AuthContext';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { COMPACT_LAYOUT_QUERY, PHONE_QUERY, SIDEWAYS_QUERY, type TableLayout } from '@/constants/layout';
 import { CampaignProvider, useCampaign } from '@/contexts/CampaignContext';
@@ -72,6 +72,7 @@ import { useOnRejoin } from '@/hooks/useOnRejoin';
 import { useAccessRevoked } from '@/hooks/useAccessRevoked';
 import CampaignSettingsLayer from '@/components/campaign/CampaignSettingsLayer';
 import { useStandInMenu } from '@/components/campaign/useStandInMenu';
+import FirstCharacter from '@/components/campaign/FirstCharacter';
 import { playsSheet, useStandIns } from '@/utils/standIns';
 
 // ============================================
@@ -97,6 +98,9 @@ function CampaignPageContent() {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- playsSheet reads them
   const myCharacterIds = useMemo(() => new Set((campaign?.characters ?? []).filter((c) => playsSheet(user?.id, c)).map((c) => c.id)), [campaign?.characters, user?.id, standIns]);
   const { socket, joinedEpoch, status } = useWebSocket();
+  // Joined by an invitation link a moment ago (JoinPage): the character chooser opens over the table.
+  const location = useLocation();
+  const choosesCharacter = (location.state as { chooseCharacter?: boolean } | null)?.chooseCharacter === true;
 
   // Mirror combat/initiative state into the game store. Owned here rather than
   // by the initiative panel so both the tracker and the map's active-token
@@ -372,6 +376,10 @@ function CampaignPageContent() {
       <GalleryPopup />
       <DiceOverlay />
       {standInMenu.dialog}
+      {choosesCharacter && userRole === 'PLAYER' && (
+        // Done or put off, the entry in the history forgets it, so a reload does not ask again.
+        <FirstCharacter campaign={campaign} onDone={() => navigate(location.pathname, { replace: true, state: null })} />
+      )}
 
       {/* What the server refuses, shown as a message */}
       <TableRefusals />
