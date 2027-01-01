@@ -439,7 +439,7 @@ describe('the combat state the server sends and the client reads', () => {
 
   // Fields the server keeps and never sends (projectCombatState names the sent ones one by one): the client type has none of them.
   // Only of CombatState: projectCombatState spreads a CombatantEntry to every player, so a server-only line there would be sent.
-  const serverOnly = new Set(['turnsBegun?: Record<string, number>;', 'stirred?: string[];', "dice?: Record<string, 'screen' | 'hand'>;", "elsewhere?: Record<string, Array<'action' | 'bonus'>>;", 'turns?: BegunTurn[];', 'lairRolls?: Record<string, number>;', 'lairRound?: number;', 'asked?: string[];']);
+  const serverOnly = new Set(['turnsBegun?: Record<string, number>;', 'stirred?: string[];', "dice?: Record<string, 'screen' | 'hand'>;", "elsewhere?: Record<string, Array<'action' | 'bonus'>>;", 'turns?: BegunTurn[];', 'lairRolls?: Record<string, number>;', 'lairRound?: number;', 'trapRounds?: Record<string, number>;', 'asked?: string[];']);
 
   it.each(['CombatantEntry', 'CombatState'])('%s has the same fields on both sides', (name) => {
     expect(interfaceFields(client, name)).toEqual(interfaceFields(server, name).filter((line) => name !== 'CombatState' || !serverOnly.has(line)));
@@ -1586,8 +1586,8 @@ describe('the spell areas', () => {
 
   it('are sent with the fields area:add takes, and the id, author and time the server sets', () => {
     const sent = fieldsOf(read('backend/src/services/mapAreas.ts'), 'AreaSent');
-    // A condition's four are sent only where the area gives one, a caster only to the GM, a trap's fourteen only to the GM.
-    expect(sent.map((f) => f.replace(/^(condition\w*|casterCharacterId|detectDc|disableDc|magical|dispelDc|disabled|attack|extraDamage\w*|damageOnSave|escapeDc|escapeAbility|fallFt)\?$/, '$1')).sort()).toEqual([...Object.keys(NewAreaSchema.shape), 'authorId', 'createdAt', 'id'].sort());
+    // A condition's four are sent only where the area gives one, a caster only to the GM, a trap's fifteen only to the GM.
+    expect(sent.map((f) => f.replace(/^(condition\w*|casterCharacterId|detectDc|disableDc|magical|dispelDc|disabled|turnOrder|attack|extraDamage\w*|damageOnSave|escapeDc|escapeAbility|fallFt)\?$/, '$1')).sort()).toEqual([...Object.keys(NewAreaSchema.shape), 'authorId', 'createdAt', 'id'].sort());
     expect(fieldsOf(types, 'MapArea')).toEqual(sent);
   });
 
