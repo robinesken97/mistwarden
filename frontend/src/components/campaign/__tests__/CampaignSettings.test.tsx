@@ -27,7 +27,7 @@ const pick = (name: string, item: string) => {
 const viewer = vi.hoisted(() => ({ role: 'GM', user: { id: 'dm', platformRole: 'USER' } }));
 const updateCampaign = vi.hoisted(() => vi.fn());
 const invitationsApi = vi.hoisted(() => ({
-  listCampaignInvitations: vi.fn(), withdrawCampaignInvitation: vi.fn(), removeCampaignMember: vi.fn(), changeCampaignMemberRole: vi.fn(),
+  getInviteLink: vi.fn().mockResolvedValue({ link: null, waiting: 0 }), listCampaignInvitations: vi.fn(), withdrawCampaignInvitation: vi.fn(), removeCampaignMember: vi.fn(), changeCampaignMemberRole: vi.fn(),
   resetPracticeCampaign: vi.fn(), getCampaignSources: vi.fn(), setCampaignSource: vi.fn(), changeCampaignMemberColor: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ default: invitationsApi, api: invitationsApi }));
@@ -52,6 +52,7 @@ beforeEach(() => {
   viewer.user = { id: 'dm', platformRole: 'USER' };
   updateCampaign.mockReset().mockResolvedValue({});
   invitationsApi.listCampaignInvitations.mockReset().mockResolvedValue({ invitations: [] });
+  invitationsApi.getInviteLink.mockReset().mockResolvedValue({ link: null, waiting: 0 });
   invitationsApi.withdrawCampaignInvitation.mockReset().mockResolvedValue({ message: 'Invitation withdrawn' });
   invitationsApi.removeCampaignMember.mockReset().mockResolvedValue({ message: 'Member removed' });
   invitationsApi.changeCampaignMemberRole.mockReset().mockResolvedValue({ message: 'Member role updated successfully' });
@@ -194,6 +195,33 @@ describe('pending invitations', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Withdraw the invitation to Gwen' }));
     await waitFor(() => expect(invitationsApi.withdrawCampaignInvitation).toHaveBeenCalledWith('c1', 'inv-1'));
     await waitFor(() => expect(screen.queryByText('Gwen')).toBeNull());
+  });
+
+  it('shows an open link in place of "No open invitations.", and not one that is used up', async () => {
+    const LINK = { createdAt: '2027-01-01T10:00:00.000Z', expiresAt: '2027-01-08T10:00:00.000Z', maxUses: 6, uses: 2, joined: 1 };
+    invitationsApi.getInviteLink.mockResolvedValue({ link: LINK, waiting: 1 });
+    current = campaign();
+    const view = render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
+    expect(await screen.findByRole('button', { name: 'Invitation link, open Invite player' })).toBeTruthy();
+    expect(screen.getByText('1 of 6 joined')).toBeTruthy();
+    expect(screen.queryByText('No open invitations.')).toBeNull();
+    view.unmount();
+
+    invitationsApi.getInviteLink.mockResolvedValue({ link: { ...LINK, uses: 6, joined: 6 }, waiting: 0 });
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
+    expect(await screen.findByText('No open invitations.')).toBeTruthy();
+    expect(screen.queryByText('Invitation link')).toBeNull();
+  });
+
+  it('says so when the invitation link went off with it', async () => {
+    invitationsApi.listCampaignInvitations.mockResolvedValue({
+      invitations: [{ id: 'inv-1', userId: 'u-gwen', createdAt: '2026-10-18T00:00:00.000Z', expiresAt: null, user: { displayName: 'Gwen' } }],
+    });
+    invitationsApi.withdrawCampaignInvitation.mockResolvedValue({ message: 'Invitation withdrawn', inviteLinkEnded: true });
+    current = campaign();
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Withdraw the invitation to Gwen' }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Withdrew the invitation to Gwen. The invitation link is off now.', 'success'));
   });
 });
 
@@ -450,6 +478,14 @@ describe("Remove's question and its toast", () => {
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Spectator removed from campaign', 'success'));
     expect(invitationsApi.removeCampaignMember).toHaveBeenCalledWith('c1', 'sam');
+  });
+
+  it('say so when the invitation link went off with it', async () => {
+    invitationsApi.removeCampaignMember.mockResolvedValue({ message: 'Member removed', inviteLinkEnded: true });
+    current = members();
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
+    await remove('Pia', 'Remove player');
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Player removed from campaign. The invitation link is off now.', 'success'));
   });
 
   it('name a player a player, as before', async () => {

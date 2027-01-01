@@ -1,14 +1,28 @@
 // Added for Mistwarden on 2026-12-13.
 /** A spell's class lists as the SRD seed reads them from Open5e (spellSeed.ts). */
-import { spellClassesFromOpen5e, transformSpell } from '../spellSeed';
+import { SRD_CLERIC_SPELLS, spellClassesFromOpen5e, transformSpell } from '../spellSeed';
+import fixture from './fixtures/open5eSrdSpells.json';
 import { CreateSpellSchema } from '../../validators/spells';
 
 describe('spellClassesFromOpen5e', () => {
+  it('leaves the cleric out for a spell only a domain grants', () => {
+    expect(spellClassesFromOpen5e('Cleric, Sorcerer, Wizard', 'Burning Hands')).toEqual(['Sorcerer', 'Wizard']);
+    expect(spellClassesFromOpen5e('Bard, Cleric, Druid', 'Charm Person')).toEqual(['Bard', 'Druid']);
+    expect(spellClassesFromOpen5e('Cleric, Paladin', 'Bless')).toEqual(['Cleric', 'Paladin']);
+  });
+
+  it('knows the cleric\'s list by names the import has, each once', () => {
+    const names = (fixture as { names: string[] }).names.map((n) => n.toLowerCase());
+    const list = SRD_CLERIC_SPELLS.map((n) => n.toLowerCase());
+    expect(list.filter((n) => !names.includes(n))).toEqual([]);
+    expect(new Set(list).size).toBe(list.length);
+  });
+
   it('keeps the SRD classes, in alphabetical order, and leaves out what is no class', () => {
-    expect(spellClassesFromOpen5e('Wizard, Ritual Caster, Cleric, bard')).toEqual(['Bard', 'Cleric', 'Wizard']);
-    expect(spellClassesFromOpen5e('Ritual Caster')).toEqual([]);
-    expect(spellClassesFromOpen5e(undefined)).toEqual([]);
-    expect(spellClassesFromOpen5e('')).toEqual([]);
+    expect(spellClassesFromOpen5e('Wizard, Ritual Caster, Cleric, bard', 'Detect Magic')).toEqual(['Bard', 'Cleric', 'Wizard']);
+    expect(spellClassesFromOpen5e('Ritual Caster', 'Detect Magic')).toEqual([]);
+    expect(spellClassesFromOpen5e(undefined, 'Detect Magic')).toEqual([]);
+    expect(spellClassesFromOpen5e('', 'Detect Magic')).toEqual([]);
   });
 });
 

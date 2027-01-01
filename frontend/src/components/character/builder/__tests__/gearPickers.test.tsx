@@ -57,6 +57,24 @@ describe("a caster's spell picker", () => {
   });
 });
 
+// Mistwarden (2027-01-01): a spell the character has says so in place of "Add".
+describe('a spell the character has already', () => {
+  it('reads Chosen where it was picked and Given where the subclass gives it', async () => {
+    api.listCampaignSpells.mockResolvedValue(['Hush Bell', 'Sleet Lance', 'Moth Choir'].map((name) => ({ id: name, name, source: 'custom', level: 1, school: 'Evocation', castingTime: '1 action', range: '60 feet', classes: ['Cleric'], updatedAt: '1' })));
+    const prog = { hitDie: 8, savingThrows: [], casterKind: 'full' as const, subclassLevel: 1, levels: [{ features: [], cantripsKnown: 3 }] };
+    const sheet = {
+      classes: [{ name: 'Cleric', level: 1, subclass: 'Life Domain' }], level: 1, stats: { wisdom: { score: 16, modifier: 3 } },
+      spellcasting: { class: 'Cleric', ability: 'wisdom', cantrips: [], slots: {}, spells: [{ name: 'Sleet Lance', level: 1, prepared: true, alwaysPrepared: true }] },
+    } as unknown as React.ComponentProps<typeof SpellsStep>['sheet'];
+    const state = { ...emptyBuilderState(), cls: { name: 'Cleric', level: 1, hitDie: 8, subclass: 'Life Domain' }, spells: [{ name: 'Hush Bell', level: 1, ritual: false, concentration: false }] };
+    render(<QueryClientProvider client={new QueryClient()}><SpellsStep state={state} set={() => {}} campaignId={null} prog={prog} className="Cleric" sheet={sheet} /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'From the Spell Library' }));
+    expect(await screen.findByRole('button', { name: 'Add Moth Choir' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Chosen Hush Bell' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Given Sleet Lance' })).toBeDisabled();
+  });
+});
+
 describe("a caster's spells in two columns", () => {
   it('keeps the room of the first column\'s note under the second column\'s head', () => {
     const prog = { hitDie: 6, savingThrows: [], casterKind: 'full' as const, subclassLevel: 2, levels: [{ features: [], cantripsKnown: 3 }] };

@@ -9,6 +9,8 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+// Its own tests: InvitationLink.test.tsx.
+vi.mock('../InvitationLink', () => ({ default: () => <p>The link part</p> }));
 import InvitePlayerModal from '../InvitePlayerModal';
 import { AuthContext } from '@/contexts/AuthContext';
 
@@ -46,11 +48,16 @@ describe('InvitePlayerModal', () => {
   it('says what to type, and searches nothing until something is typed', async () => {
     open();
     expect(
-      screen.getByText('Type at least 2 letters of their display name, or the whole name if it is one letter long.')
+      screen.getByText('Finds people who have an account on this server. Type at least 2 letters, or the whole name if it is one letter long.')
     ).toBeTruthy();
     fireEvent.change(searchBox(), { target: { value: '   ' } });
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(listInvitableUsers).not.toHaveBeenCalled();
+  });
+
+  it('has the link first and the search by name under it', () => {
+    open();
+    expect(screen.getByText('The link part').compareDocumentPosition(searchBox()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('finds someone whose whole name is one letter', async () => {
@@ -188,7 +195,7 @@ describe('someone with no account yet', () => {
 
   it('is sent to the administrator by a DM who is not one', () => {
     openAs('USER');
-    expect(screen.getByText('Ask the administrator for an account.')).toBeTruthy();
+    expect(screen.getByText('Send them the invitation link, or ask the administrator for an account.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Create an account' })).toBeNull();
   });
 

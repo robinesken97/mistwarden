@@ -883,6 +883,62 @@ describe('the REST reads a page makes on load', () => {
 });
 
 /**
+ * The campaign's invitation link: made by the GM, used by somebody new, turned off. The table hears that somebody joined,
+ * with the fields every join has, and nobody but the GM can read that there is a link, until when or for how many.
+ */
+describe('the invitation link, made, used and turned off', () => {
+  const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+  const stretch = {} as Record<Who, Array<[string, unknown]>>;
+  const link = () => `/api/campaigns/${campaignId}/invite-link`;
+  let guestId: string, token: string, hash: string;
+
+  beforeAll(async () => {
+    const guest = request.agent(app);
+    guestId = (await createTestUser({ email: email('guest'), displayName: 'Sweep guest' })).id;
+    expect((await guest.post('/api/auth/login').send({ email: email('guest'), password: TEST_PASSWORD })).status).toBe(200);
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const made = await agents.gm.post(link()).send({});
+    expect(made.status).toBe(201);
+    token = made.body.url.split('#')[1];
+    hash = (await prisma.campaignInviteLink.findUniqueOrThrow({ where: { campaignId } })).tokenHash;
+    expect((await guest.post('/api/invitations/link/join').send({ inviteToken: token })).status).toBe(200);
+    await barrier();
+    for (const who of WHO) stretch[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    await agents.gm.delete(link());
+    await cleanupUsers([guestId]);
+  });
+
+  it('tells everyone who joined, and no one of the link', () => {
+    for (const who of WHO) {
+      expect(stretch[who].filter(([event]) => event === 'roster.updated').map(([, payload]) => payload)).toEqual([
+        { action: 'member.joined', userId: guestId, campaignId, characterIds: [] },
+      ]);
+      expect(JSON.stringify(stretch[who])).not.toMatch(new RegExp(`${token}|${hash}|maxUses|inviteLink`));
+    }
+  });
+
+  it.each(MEMBERS)('%s can neither read, make nor end it, and no page they load tells of it', async (who) => {
+    expect([(await agents[who].get(link())).status, (await agents[who].post(link()).send({})).status, (await agents[who].delete(link())).status]).toEqual([403, 403, 403]);
+    for (const url of ['', '/characters', '/members', '/log?limit=100']) {
+      expect(JSON.stringify((await agents[who].get(`/api/campaigns/${campaignId}${url}`)).body)).not.toMatch(new RegExp(`${token}|${hash}|maxUses|inviteLink`));
+    }
+  });
+
+  it('reads to the GM without the link itself', async () => {
+    const read = await agents.gm.get(link());
+    expect(read.body.link).toMatchObject({ uses: 1, maxUses: 6 });
+    expect(JSON.stringify(read.body)).not.toMatch(new RegExp(`${token}|${hash}`));
+  });
+});
+
+/**
  * A document the GM shows to Alice alone, written in the campaign, with a map picture in it: the list, the read, the asset
  * list and the picture are the GM's and hers. Then it is shown to Bob in her place. `documents.changed` reaches those whose
  * own list changed, with the campaign's id alone; the rest hear nothing, and nobody is told who else sees it.

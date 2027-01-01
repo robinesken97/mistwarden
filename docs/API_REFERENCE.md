@@ -176,7 +176,7 @@ dropped with it; another sign-in of the same account (another device) is untouch
 
 ### `POST /api/auth/register`
 
-Create a new user account. Only available when `allowRegistration` is enabled in system settings.
+Create a new user account. Only available when `allowRegistration` is enabled in system settings, or with a campaign's invitation link (below).
 
 **Request:**
 ```json
@@ -204,6 +204,8 @@ Create a new user account. Only available when `allowRegistration` is enabled in
 ```
 
 `displayName` is cleaned before it is stored: control and invisible formatting characters are removed (bar the joiners and flag tags that emoji and some scripts need), it is put in Unicode NFC, and angle brackets and surrounding spaces are removed. It must then be 1 to 50 characters; one left empty is refused with `400` "Display name is required".
+
+With `inviteToken`, the token of a live [invitation link](#post-apicampaignscampaignidinvite-link), the account is made although `allowRegistration` is off, as long as `inviteLinksCreateAccounts` is on (`403` otherwise), and joins the campaign; the answer also carries `campaignId`. Where approval is required, the account waits as any other, and an invitation to the campaign stands on its dashboard once approved. A link that does not work answers `404` and makes no account.
 
 ---
 
@@ -709,6 +711,26 @@ The invitation is created whether or not an email goes out — it is what the in
 
 On an instance with SMTP configured, each GM may make 20 invitations an hour that ask for an email, counted whether or not the email then goes out. A request with `sendEmail: true` past that answers `429` and creates no invitation; the same request without `sendEmail` goes through. Requests without an email, every request on an instance without SMTP, and requests answered with an error (`400`, `404` or `500`) are not counted.
 
+### `POST /api/campaigns/:campaignId/invite-link`
+
+Make the campaign's invitation link. **Requires GM role.** A campaign has one; a new link ends the one before.
+
+**Body:**
+- `expiresInDays` *(optional, default `7`)* — `1`, `7` or `30`
+- `maxUses` *(optional, default `6`)* — how many people may join with it, `1` to `20`
+
+**Response `201`:** `{ link, url, qrCode }`, where `link` is `{ createdAt, expiresAt, maxUses, uses, joined }` (`uses` counts the places taken, `joined` those of them who are in the campaign), `url` the address to share and `qrCode` a PNG of it as a data URL. Only a hash of the token is stored, so no other answer carries the address.
+
+### `GET /api/campaigns/:campaignId/invite-link`
+
+**Requires GM role.** `{ link, waiting }`: `link` as above, or `null` when there is none or its time has run out, and how many accounts made with a link wait for approval.
+
+### `DELETE /api/campaigns/:campaignId/invite-link`
+
+Turn the link off. **Requires GM role.** Answers the same when there is none.
+
+Removing a member turns it off too, and so does withdrawing the invitation of an account made through the link that had to wait for approval, approved meanwhile or not. Both answers carry `inviteLinkEnded`.
+
 ### `PUT /api/campaigns/:campaignId/gm`
 
 Hand the GM role to another member of the campaign. **Requires the
@@ -769,7 +791,7 @@ and saved rolls stay with the campaign, and the notes and saved rolls are
 listed under `GET /api/campaigns/left`. Each of the caller's live connections
 to the campaign is sent `campaign.access.revoked` with reason `left` and the
 same message, and leaves it; the campaign is sent `presence.state` and
-`roster.updated` (`member.left`). Only the GM can invite them back.
+`roster.updated` (`member.left`). They come back by an invitation or the campaign's invitation link.
 
 Rejected with `409` for the campaign's owner, whatever their role ("You own
 this campaign, so you cannot leave it. If you no longer want it, delete it in
@@ -1847,6 +1869,24 @@ run, and the rest is counted without names.
 ### `GET /api/invitations`
 
 List pending invitations for the authenticated user.
+
+---
+
+### `POST /api/invitations/link`
+
+What an invitation link leads to. No sign-in needed. The token is the part of the address behind `#` and goes in the body.
+
+**Request:** `{ "inviteToken": "…" }`
+
+**Response:** `{ campaignName, gmName, memberOf, canCreateAccount, needsApproval }`. `memberOf` is the campaign's id for a signed-in member, `null` for everyone else.
+
+A link that is wrong, past its time, used up or turned off, and one opened by somebody the GM removed, all answer the same `404`. 20 of those in 15 minutes from one address, here, at `/join` and at registration together, answer `429` after that; links that work are not counted.
+
+---
+
+### `POST /api/invitations/link/join`
+
+Join the link's campaign as a player. **Request:** `{ "inviteToken": "…" }`. **Response:** `{ campaignId, joined }`; `joined` is `false` for somebody already in it, who takes no place. The campaign is sent `roster.updated` (`member.joined`).
 
 ---
 

@@ -444,6 +444,8 @@ export interface AdminSystemSettings {
   timezone: string;
   allowRegistration: boolean;
   requireAdminApproval: boolean;
+  /** Whether a campaign's invitation link may create an account while registration is closed (Mistwarden). */
+  inviteLinksCreateAccounts: boolean;
   /** Whether every signed-in user reads imported texts in the instance library outside a campaign (Mistwarden). */
   usersReadImportedTexts: boolean;
   themeId: string;
@@ -801,6 +803,41 @@ export interface CampaignInvitation {
       displayName: string;
     } | null;
   };
+}
+
+/** A campaign's invitation link as its GM reads it: never the link itself. */
+export interface InviteLinkState {
+  createdAt: string;
+  expiresAt: string;
+  maxUses: number;
+  /** The places taken. */
+  uses: number;
+  /** Those of them who are in the campaign; the others created an account with it and have not come in yet. */
+  joined: number;
+}
+
+/** What the Invite player window reads: the link, or null without one, and how many accounts made with one wait for approval. */
+export interface InviteLinkOverview {
+  link: InviteLinkState | null;
+  waiting: number;
+}
+
+/** A link just made: the only answer that carries its address and QR code (an image as a data URL). */
+export interface MadeInviteLink {
+  link: InviteLinkState;
+  url: string;
+  qrCode: string;
+}
+
+/** What an invitation link opens. */
+export interface OpenedInviteLink {
+  campaignName: string;
+  gmName: string | null;
+  /** The campaign's id for somebody already in it. */
+  memberOf: string | null;
+  canCreateAccount: boolean;
+  /** Whether an account made here waits for an administrator first. */
+  needsApproval: boolean;
 }
 
 /** An invitation as the campaign's GM lists them. */
@@ -1538,6 +1575,8 @@ export interface RegisterRequest {
   email: string;
   password: string;
   displayName: string;
+  /** The token of a campaign's invitation link the account is made with. */
+  inviteToken?: string;
 }
 
 // MFA Verify

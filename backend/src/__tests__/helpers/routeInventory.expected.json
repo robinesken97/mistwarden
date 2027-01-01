@@ -74,6 +74,8 @@
       "method": "POST",
       "path": "/api/auth/register",
       "handlers": [
+        "limiter",
+        "refuseDeadInviteLink",
         "hashingPerAddress",
         "<anonymous>",
         "<anonymous>"
@@ -844,6 +846,36 @@
     {
       "method": "DELETE",
       "path": "/api/campaigns/:campaignId/invitations/:invitationId",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/campaigns/:campaignId/invite-link",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/invite-link",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/campaigns/:campaignId/invite-link",
       "handlers": [
         "requireAuth",
         "loadCampaignMembership",
@@ -1905,6 +1937,23 @@
       "path": "/api/character-templates/:id",
       "handlers": [
         "requireAuth",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/invitations/link",
+      "handlers": [
+        "limiter",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/invitations/link/join",
+      "handlers": [
+        "requireAuth",
+        "limiter",
         "<anonymous>"
       ]
     },

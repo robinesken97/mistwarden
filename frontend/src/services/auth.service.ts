@@ -51,9 +51,10 @@ class AuthService {
   async register(
     email: string,
     password: string,
-    displayName: string
+    displayName: string,
+    inviteToken?: string
   ): Promise<AuthResponse> {
-    const registerData: RegisterRequest = { email, password, displayName };
+    const registerData: RegisterRequest = { email, password, displayName, ...(inviteToken && { inviteToken }) };
     return await api.register(registerData);
   }
 

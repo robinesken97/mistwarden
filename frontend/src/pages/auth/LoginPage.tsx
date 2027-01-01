@@ -20,7 +20,15 @@ import { LogIn } from 'lucide-react';
 import { Row } from '@/components/ui/Row';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 
-export default function LoginPage() {
+/** On an invitation link's page (JoinPage): what is joined, and the way to making an account instead, where there is one. */
+export interface SignInInvite {
+  campaignName: string;
+  onOther?: () => void;
+  /** What was typed before on this page, kept when Back is pressed. Never a password. */
+  draft: { email: string; displayName: string };
+}
+
+export default function LoginPage({ invite }: { invite?: SignInInvite }) {
   const { login, authenticated, mfaPending } = useAuth();
   // The page that sent the visitor here, to go back to once signed in.
   const { search, state } = useLocation();
@@ -28,7 +36,7 @@ export default function LoginPage() {
   // Form state
   // Filled in after a password was chosen from an invitation.
   const invited: unknown = (state as { email?: unknown } | null)?.email;
-  const [email, setEmail] = useState(typeof invited === 'string' ? invited : '');
+  const [email, setEmail] = useState(invite?.draft.email ?? (typeof invited === 'string' ? invited : ''));
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
 
@@ -129,8 +137,8 @@ export default function LoginPage() {
   return (
     <AuthPage
       icon={LogIn}
-      title="Welcome back"
-      subtitle="Sign in to your Mistwarden account."
+      title={invite ? 'Sign in to join' : 'Welcome back'}
+      subtitle={invite ? invite.campaignName : 'Sign in to your Mistwarden account.'}
       foot={<AboutButton className="mt-3 min-h-11 gap-1.5 text-ink-muted [&>svg]:size-4.5" />}
     >
       <form onSubmit={handleSubmit} className={AUTH_BODY}>
@@ -146,6 +154,7 @@ export default function LoginPage() {
           value={email}
           onChange={(e) => {
             setEmail(e.target.value);
+            if (invite) invite.draft.email = e.target.value;
             setFieldErrors((prev) => ({ ...prev, email: undefined }));
           }}
           error={fieldErrors.email}
@@ -178,13 +187,14 @@ export default function LoginPage() {
         </div>
 
         <Button type="submit" variant="soft-accent" loading={loading} className="mt-1 w-full">
-          {loading ? 'Signing in' : 'Sign in'}
+          {loading ? 'Signing in' : invite ? 'Sign in and join' : 'Sign in'}
         </Button>
 
         <AuthLinks>
           <Link to="/auth/forgot-password" className={AUTH_LINK}>Forgot password?</Link>
           {/* Only shown when public registration is enabled */}
-          {registrationAllowed && <Link to={keepingReturnPath('/auth/register', search)} className={AUTH_LINK}>Create account</Link>}
+          {invite?.onOther && <button type="button" className={AUTH_LINK} onClick={invite.onOther}>Create account</button>}
+          {!invite && registrationAllowed && <Link to={keepingReturnPath('/auth/register', search)} className={AUTH_LINK}>Create account</Link>}
         </AuthLinks>
       </form>
     </AuthPage>

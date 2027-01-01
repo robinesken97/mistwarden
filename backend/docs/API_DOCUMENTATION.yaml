@@ -731,6 +731,13 @@ paths:
         ADMIN, approved and signed in, and the registration and approval
         settings are not consulted. Rate limited to 10 requests per hour per
         address, counted whether or not they succeed.
+        With `inviteToken`, a campaign's invitation link, the account is made
+        although registration is disabled, as long as
+        `inviteLinksCreateAccounts` is on, and joins the campaign as a player
+        in the same transaction; the answer carries `campaignId`. Where
+        approval is required the account waits, and a pending invitation to the
+        campaign stands on its dashboard once approved. A link that does not
+        work answers 404, makes no account and is not counted here.
       operationId: registerUser
       security: []
       requestBody:
@@ -769,7 +776,12 @@ paths:
                     brackets are removed and the name is trimmed. A name left
                     empty is refused with 400 `Display name is required`. Anything else, including a value that is not a
                     string, is refused with 400.
+                inviteToken:
+                  type: string
+                  description: The token of a campaign's invitation link, the part behind `#`.
       responses:
+        '404':
+          $ref: '#/components/responses/BadInviteLink'
         '201':
           description: Registered, or submitted pending admin approval.
           content:
@@ -782,6 +794,10 @@ paths:
                         type: string
                       user:
                         $ref: '#/components/schemas/User'
+                      campaignId:
+                        type: string
+                        format: uuid
+                        description: With `inviteToken`, the campaign joined.
                   - type: object
                     description: When the instance requires admin approval. No session is created.
                     properties:
@@ -3333,6 +3349,98 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/campaigns/{campaignId}/invite-link:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    get:
+      tags:
+        - Campaigns
+      summary: Read the campaign's invitation link
+      description: >-
+        Until when the campaign's invitation link is valid, for how many people,
+        and how many have used it (GM only); `null` when there is none or its
+        time has run out. The link itself is not part of it: only a hash is
+        stored, so it is sent once, by the POST that makes it. An account made
+        with the link that still waits for approval counts as a use.
+      operationId: getInviteLink
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: The link's state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  link:
+                    nullable: true
+                    allOf:
+                      - $ref: '#/components/schemas/CampaignInviteLink'
+                  waiting:
+                    type: integer
+                    description: How many accounts made with a link wait for an administrator's approval.
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags:
+        - Campaigns
+      summary: Make the campaign's invitation link
+      description: >-
+        Makes the one invitation link a campaign has (GM only). A link made
+        before stops working, and the count starts again at 0. The address is
+        the instance's (`APP_URL`) with the token behind `#`, which browsers
+        send to no server.
+      operationId: createInviteLink
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expiresInDays: { type: integer, enum: [1, 7, 30], default: 7 }
+                maxUses: { type: integer, minimum: 1, maximum: 20, default: 6 }
+      responses:
+        '201':
+          description: Made. The only answer that carries the link.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  link:
+                    $ref: '#/components/schemas/CampaignInviteLink'
+                  url: { type: string, example: 'https://table.example/join#<token>' }
+                  qrCode:
+                    type: string
+                    description: A QR code of `url`, a PNG as a data URL.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      tags:
+        - Campaigns
+      summary: Turn the campaign's invitation link off
+      description: The link stops working at once (GM only). Answers the same when there is none.
+      operationId: endInviteLink
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Turned off
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Invitation link turned off }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/campaigns/{campaignId}/invitations/{invitationId}:
     delete:
       tags:
@@ -3343,6 +3451,10 @@ paths:
         user no longer has it and can be invited again. An invitation of
         another campaign, one already accepted or declined, or an unknown id
         answers 404 (`Invitation not found`).
+        The invitation of an account made through the invitation link, which
+        had to wait for approval, counts as that person's place: withdrawing it
+        counts as removing them, approved meanwhile or not, so the link is
+        turned off and does not let them in again.
       operationId: withdrawCampaignInvitation
       security:
         - cookieAuth: []
@@ -3361,6 +3473,7 @@ paths:
                 type: object
                 properties:
                   message: { type: string, example: Invitation withdrawn }
+                  inviteLinkEnded: { type: boolean, description: Whether a working invitation link was turned off with it. }
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -3384,7 +3497,10 @@ paths:
         'You were removed from this campaign.' }`), a token one of them is
         carrying is sent back to its square, and the campaign receives
         `presence.state` (who is online now) and `roster.updated` (`{ action:
-        'member.left', userId, campaignId }`).
+        'member.left', userId, campaignId }`). The campaign's invitation link
+        is turned off, and no later one lets them back in until they accept an
+        invitation by name; `inviteLinkEnded` says whether a working link went
+        off.
       operationId: removeMember
       security:
         - cookieAuth: []
@@ -3404,6 +3520,7 @@ paths:
               schema:
                 type: object
                 properties:
+                  inviteLinkEnded: { type: boolean }
                   message:
                     type: string
         '400':
@@ -5341,6 +5458,86 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 message: Failed to fetch invitations
+
+  /api/invitations/link:
+    post:
+      tags:
+        - Invitations
+      summary: Open a campaign's invitation link
+      description: >-
+        What a live invitation link leads to. No sign-in needed. A link that is
+        wrong, past its time, used up or turned off, and one opened by somebody
+        its GM removed from the campaign, all answer the same 404. A member
+        gets their campaign's id, even from a link that is used up or past its
+        time. Somebody who created their account with the link and waited for
+        approval holds their place, so they can still use it then, too. Links that do not work are limited to 20 in 15 minutes per
+        address, shared with `/join` and a registration with a link; working
+        ones are not counted.
+      operationId: openInviteLink
+      security: []
+      requestBody:
+        $ref: '#/components/requestBodies/InviteToken'
+      responses:
+        '200':
+          description: The link works.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  campaignName: { type: string }
+                  gmName: { type: string, nullable: true }
+                  memberOf:
+                    type: string
+                    format: uuid
+                    nullable: true
+                    description: The campaign's id for a signed-in member of it, null for everyone else.
+                  canCreateAccount:
+                    type: boolean
+                    description: Whether `POST /api/auth/register` takes this link.
+                  needsApproval:
+                    type: boolean
+                    description: Whether an account made with it waits for an administrator.
+        '404':
+          $ref: '#/components/responses/BadInviteLink'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/invitations/link/join:
+    post:
+      tags:
+        - Invitations
+      summary: Join a campaign by its invitation link
+      description: >-
+        Joins as a `PLAYER` without a character, and takes one of the link's
+        places. Age, count and the person are checked in the transaction that
+        adds the member, so the last place is given once. A member is answered
+        `joined: false` and takes no place. Somebody who created their account
+        with the link and waited for approval takes no second one. A pending invitation by name is
+        answered with it. Somebody the GM removed gets the 404 of a link that
+        does not work until they accept an invitation by name. Broadcasts
+        `roster.updated` (`member.joined`) as accepting an invitation does.
+      operationId: joinByInviteLink
+      security:
+        - cookieAuth: []
+      requestBody:
+        $ref: '#/components/requestBodies/InviteToken'
+      responses:
+        '200':
+          description: In the campaign.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  campaignId: { type: string, format: uuid }
+                  joined: { type: boolean }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/BadInviteLink'
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /api/invitations/{id}/accept:
     post:
@@ -18523,6 +18720,9 @@ paths:
                         type: boolean
                       requireAdminApproval:
                         type: boolean
+                      inviteLinksCreateAccounts:
+                        type: boolean
+                        description: Whether a campaign's invitation link may create an account while `allowRegistration` is off. On by default.
                       themeId:
                         type: string
                       customThemeColors:
@@ -18610,6 +18810,8 @@ paths:
                 allowRegistration:
                   type: boolean
                 requireAdminApproval:
+                  type: boolean
+                inviteLinksCreateAccounts:
                   type: boolean
                 themeId:
                   type: string
@@ -21372,6 +21574,16 @@ components:
       description: Items per page (max 100)
 
   schemas:
+    CampaignInviteLink:
+      type: object
+      description: The state of a campaign's invitation link, without the link.
+      properties:
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        maxUses: { type: integer }
+        uses: { type: integer, description: The places taken. }
+        joined: { type: integer, description: 'Those of `uses` who are in the campaign; the others created an account with the link and have not come in yet.' }
+
     AtmospherePlaylist:
       type: object
       properties:
@@ -24076,7 +24288,30 @@ components:
           description: A path this instance serves. Same rule as customLogoUrl.
           example: /default-mascot.png
 
+  requestBodies:
+    InviteToken:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [inviteToken]
+            properties:
+              inviteToken:
+                type: string
+                description: The token of the link, the part behind `#`. Sent in the body, so it is in no address a server logs.
+
   responses:
+    BadInviteLink:
+      description: The invitation link does not work. The same for every reason.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Not Found
+            message: This invitation link does not work. Ask your DM for a new one.
+
     BadRequest:
       description: Bad Request - Invalid input or validation failure.
       content:
