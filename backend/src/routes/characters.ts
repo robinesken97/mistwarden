@@ -86,11 +86,7 @@ import { playsSheet } from '../utils/standIns';
 
 const router = Router();
 
-/**
- * Whether an incoming 5E character sheet save increases the character's level
- * or appends a new level-up entry. Used to enforce Campaign.requireLevelUpApproval
- * and clear Character.levelUpApproved once applied.
- */
+/** The level a save's sheet says for the approval and training rules: its `level`, or its classes' together where that is more. */
 function totalLevel(sheet: ReturnType<typeof readJsonObject>): number {
   const level = typeof sheet?.level === 'number' ? sheet.level : 1;
   const classes = Array.isArray(sheet?.classes) ? sheet.classes : [];
@@ -113,6 +109,11 @@ function fifthEditionLevelsGained(storedData: Prisma.JsonValue, nextData: unknow
   return gained > 0 ? gained : addsLevelUp(storedData, nextData) ? 1 : 0;
 }
 
+/**
+ * Whether an incoming 5E character sheet save increases the character's level
+ * or appends a new level-up entry. Used to enforce Campaign.requireLevelUpApproval
+ * (and clear Character.levelUpApproved once applied) and the level-up training rule.
+ */
 function isFifthEditionLevelUp(storedData: Prisma.JsonValue, nextData: unknown): boolean {
   return fifthEditionLevelsGained(storedData, nextData) > 0;
 }
@@ -877,8 +878,16 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       if (!isGm && character.campaignId !== null) {
         const campaignSettings = await prisma.campaign.findUnique({
           where: { id: character.campaignId },
-          select: { requireLevelUpApproval: true },
+          select: { requireLevelUpApproval: true, rules: true },
         });
+        // The table rule: a level only once it is trained, at a price (services/downtime.ts). Nothing is used up, so a level undone may be taken again.
+        if (tableRulesOf(campaignSettings?.rules).levelUpTraining && totalLevel(readJsonObject(sheetData as Prisma.JsonValue)) > (character.trainedForLevel ?? 0)) {
+          return res.status(403).json({
+            error: 'Forbidden',
+            code: 'LEVEL_UP_TRAINING_REQUIRED',
+            message: 'This level needs training first. Your DM enters it under Days of downtime.',
+          });
+        }
         if (campaignSettings?.requireLevelUpApproval) {
           if (!character.levelUpApproved) {
             return res.status(403).json({
@@ -1886,7 +1895,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
         const effects = await endEffectsLeaving(tx, { id });
         const updatedCharacter = await tx.character.update({
           where: { id },
-          data: { campaignId: null, levelUpApproved: false },
+          data: { campaignId: null, levelUpApproved: false, trainedForLevel: null },
           include: {
             campaign: {
               select: {

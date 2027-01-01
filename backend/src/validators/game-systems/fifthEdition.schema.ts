@@ -727,7 +727,7 @@ export const fifthEditionCharacterDataSchema = z.object({
   // The days between adventures (services/downtime.ts): the ids of the last few applied, and what is learned or made so far.
   downtime: z.object({
     applied: z.array(z.string().max(64)).max(10).optional(),
-    projects: z.array(z.object({ kind: z.enum(['training', 'crafting']), name: z.string().min(1).max(100), days: z.number().int().min(0).max(100000), of: z.number().int().min(1).max(100000) }).strict()).max(20).optional(),
+    projects: z.array(z.object({ kind: z.enum(['training', 'crafting', 'magicItem', 'level']), name: z.string().min(1).max(100), days: z.number().int().min(0).max(100000), of: z.number().int().min(1).max(100000) }).strict()).max(20).optional(),
   }).strict().optional(),
   hitDice: sheetList(hitDiceSchema).optional(),
   // Mistwarden (2026-12-13): a Hit Die spent since the last rest already had the party's Song of Rest die; the next rest clears it.

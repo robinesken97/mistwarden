@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- Days of downtime also copy a spell into a spellbook (half price and time with Evocation Savant), craft a magic item at your price, and train for a level. The new table rule **Level-ups need training** (off by default) asks players for that training.
 - The map's rail folds away: its top cell hides the tools and shows them again, for the DM and players, and the choice is kept on the device. A tool that is on and an open card keep their cell. Folding is animated, and the rail’s cards and popovers slide in and out (at once with reduced motion).
 - The zoom in percent is gone from the map's rail; on a phone and a tablet **Fit map** has its own symbol.
 - The square under the pointer is no longer shown. On a screen 1,024 pixels wide or more, how far a held token has come stands under the tabs on the left.

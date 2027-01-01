@@ -1,12 +1,15 @@
 // Added for Mistwarden on 2026-12-25.
 // The days between adventures as the server takes and answers them (backend validators/downtime.ts, services/downtime.ts). The DM only. Money in copper pieces.
-import type { Lifestyle } from '@/utils/rules/dayRules';
+import type { Lifestyle, SpellSchool } from '@/utils/rules/dayRules';
 
 export type DowntimeActivity =
   | { kind: 'none' | 'recuperating' | 'researching' }
   | { kind: 'crafting'; name: string; valueCp: number; crafters?: number }
   | { kind: 'profession'; organization?: boolean; performance?: boolean }
-  | { kind: 'training'; name: string };
+  | { kind: 'training'; name: string }
+  | { kind: 'copying'; name: string; level: number; school: SpellSchool; own?: boolean }
+  | { kind: 'magicItem'; name: string; costCp: number; daysNeeded: number }
+  | { kind: 'levelTraining'; costCp: number; daysNeeded: number };
 
 export interface DowntimePlan {
   characterId: string;

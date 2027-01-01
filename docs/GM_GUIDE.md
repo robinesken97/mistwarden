@@ -1643,9 +1643,11 @@ A character's sheet keeps how much of the campaign's time has passed since its l
 **Pass time** in a 5E campaign also has **Days of downtime**. Set the days, the lifestyle and what the characters do, and the window lists what each one pays.
 
 1. **Craft an item** asks for its market value: half of it goes into materials when it is begun, and each crafter makes 5 gp of it a day. **Train a language or tool** takes 250 days at 1 gp a day. Both go on under the same name where they stopped.
-2. **Practice a profession** pays for the lifestyle, **Research** costs 1 gp a day more, and after three days of **Recuperate** the save is rolled for the player and you. What a success ends is yours to do.
-3. **Services** adds hirelings for all the days, and a spell cast for the character at your price.
-4. **Characters** says for whom. If they do different things, apply the days for one after the other and let the time pass only once, under **Afterwards**.
+2. **Copy a spell into a spellbook** costs 50 gp and 2 hours for each level of the spell (10 gp and 1 hour for one of their own into another book), half of both where the character has the savant feature of its school, such as Evocation Savant. Add the spell to the sheet from the library.
+3. **Craft a magic item** and **Train for a level** take the price and days you set; the coins are taken when the work begins. The SRD names none. **Train for a level** is offered while **Level-ups need training** is on in the Rules tab (off to begin with): a player can then level up only once their training is done. You can always level them up.
+4. **Practice a profession** pays for the lifestyle, **Research** costs 1 gp a day more, and after three days of **Recuperate** the save is rolled for the player and you. What a success ends is yours to do.
+5. **Services** adds hirelings for all the days, and a spell cast for the character at your price.
+6. **Characters** says for whom. If they do different things, apply the days for one after the other and let the time pass only once, under **Afterwards**.
 
 **Apply** takes the coins. A purse that holds too little pays nothing and gets nothing. The days end with a long rest for the effects on the table; the sheets' own rests are the players'.
 

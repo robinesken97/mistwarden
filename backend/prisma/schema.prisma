@@ -712,6 +712,8 @@ model Character {
   // Mistwarden, 2026-12-06: per-character GM approval flag for Campaign.requireLevelUpApproval.
   // Cleared automatically when a level-up is applied.
   levelUpApproved Boolean @default(false)
+  /// The level the character has trained for (the table rule levelUpTraining, services/downtime.ts).
+  trainedForLevel Int?
 
   // Mistwarden, 2026-12-18: an NPC sheet (true) or a player's character (false) in its campaign, kept when the GM
   // seat moves (services/sheetHp.ts). Set by the server when the sheet enters a campaign, or by its GM; never in `data`.

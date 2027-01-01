@@ -8,6 +8,8 @@
  *   that holds too little pays nothing and gets nothing: the DM picks another lifestyle. After three days of recuperating the
  *   save is rolled here, for the character's player and the DM to read, and what a success ends is the DM's to do.
  *
+ * Finished level training is kept on the character's row (`trainedForLevel`), which no sheet save writes (routes/characters.ts).
+ *
  * The request's id on each sheet (`downtime.applied`, the last few) says that the days were written there: a repeat takes nothing twice.
  * The campaign's time passes with the first request of an id that writes a sheet, the last hours of it as a long rest, so
  * that nothing that lasts until one outlives the days.
@@ -109,7 +111,7 @@ export async function applyDowntime(campaignId: string, userId: string, request:
       if (outcome.shortCp) { results.set(characterId, { ...told, ...outcome, status: 'short' }); continue; }
       const projects = projectsAfter(kept, outcome.project);
       const data = { ...sheet, currency: outcome.purse, downtime: { applied: [downtimeId, ...(kept.applied ?? [])].slice(0, APPLIED_MAX), ...(projects.length > 0 && { projects }) } };
-      written.push(await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } }));
+      written.push(await tx.character.update({ where: { id: characterId }, data: { data: toJson(data), ...(outcome.trainedFor && { trainedForLevel: outcome.trainedFor }) } }));
       results.set(characterId, { ...told, ...outcome, status: 'applied' });
     }
     return before === 0 && written.length > 0;

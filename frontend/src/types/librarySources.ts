@@ -119,6 +119,7 @@ export interface RuleParams {
   restVariant?: 'normal' | 'gritty' | 'epic';
   longRestHealing?: 'full' | 'slow' | 'none';
   levelUpHp?: 'choose' | 'average' | 'roll' | 'rerollOnes';
+  levelUpTraining?: boolean;
   freeFeatAtLevel1?: boolean;
   multiclassMinimums?: boolean;
   encumbrance?: 'simple' | 'variant';

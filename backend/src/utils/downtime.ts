@@ -7,11 +7,13 @@
 import type { DowntimePlan } from '../validators/downtime';
 import {
   coinWords, crafting, craftingLifestyleCost, hirelingCost, lifestyleCost, payFrom, professionLifestyle, purseCp, purseOf, recuperating,
-  RESEARCH_CP_PER_DAY, spellcastingServiceCost, TRAINING_CP_PER_DAY, TRAINING_DAYS, type Cost, type Lifestyle, type Purse,
+  RESEARCH_CP_PER_DAY, spellcastingServiceCost, spellCopying, TRAINING_CP_PER_DAY, TRAINING_DAYS, type Cost, type Lifestyle, type Purse,
 } from './rules/dayRules';
+import { hasFeature } from './rules/effects/castingOptions';
+import { totalLevel } from './rules/fifthEdition';
 
 /** Something learned or made over more than one stretch of days: `days` done `of` those it takes. */
-export interface DowntimeProject { kind: 'training' | 'crafting'; name: string; days: number; of: number }
+export interface DowntimeProject { kind: 'training' | 'crafting' | 'magicItem' | 'level'; name: string; days: number; of: number }
 export interface DowntimeKept { /** The ids of the last stretches of days applied, the latest first. */ applied?: string[]; projects?: DowntimeProject[] }
 
 export interface DowntimeOutcome {
@@ -25,6 +27,8 @@ export interface DowntimeOutcome {
   purse: Purse;
   /** The project the days go into, as it stands after them. */
   project?: DowntimeProject & { done?: true };
+  /** The level the character has now trained for (level training, finished). */
+  trainedFor?: number;
   /** The save after recuperating. */
   save?: { ability: 'con'; dc: number };
   notes: string[];
@@ -34,6 +38,16 @@ export interface DowntimeOutcome {
 export const APPLIED_MAX = 10;
 /** The most projects a sheet keeps. */
 export const PROJECTS_MAX = 20;
+
+const LEVEL_MAX = 20;
+
+/** Whether a feature of the sheet halves copying spells of this school: a "<School> Savant", or the wizard's School of Evocation from its 2nd level (SRD 5.1). */
+function savantOf(sheet: unknown, school: string): boolean {
+  if (hasFeature(sheet, `${school} savant`)) return true;
+  const classes = (sheet as { classes?: unknown } | null | undefined)?.classes;
+  return school === 'evocation' && Array.isArray(classes) && classes.some((c: { name?: unknown; subclass?: unknown; level?: unknown } | null) =>
+    String(c?.name).toLowerCase() === 'wizard' && String(c?.subclass).toLowerCase() === 'school of evocation' && Number(c?.level) >= 2);
+}
 
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 const daysWord = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
@@ -54,7 +68,7 @@ export const projectsAfter = (kept: DowntimeKept, project: DowntimeOutcome['proj
 
 /** The lifestyle's price with what the activity does to it. */
 function living(lifestyle: Lifestyle, activity: DowntimePlan['activity'], days: number, notes: string[]): Cost {
-  if (activity.kind === 'crafting') return craftingLifestyleCost(lifestyle, days);
+  if (activity.kind === 'crafting' || activity.kind === 'magicItem') return craftingLifestyleCost(lifestyle, days);
   if (activity.kind !== 'profession') return lifestyleCost(lifestyle, days);
   const earned = professionLifestyle(activity);
   notes.push(`${earned.reason}: a ${earned.lifestyle} lifestyle is free`);
@@ -72,11 +86,12 @@ export function downtimeOf(sheet: unknown, days: number, plan: Omit<DowntimePlan
   const { projects = [] } = keptDowntime(sheet);
   let project: DowntimeOutcome['project'];
   let save: DowntimeOutcome['save'];
+  let trainedFor: number | undefined;
   /** So many of the days go into it; what is left of them is free. */
   const work = (base: DowntimeProject) => {
     const spent = Math.min(days, Math.max(0, base.of - base.days));
     project = { ...base, days: base.days + spent, ...(base.days + spent >= base.of && { done: true as const }) };
-    notes.push(project.done ? `${project.name} is ${base.kind === 'training' ? 'learned' : 'finished'}${spent < days ? ` after ${daysWord(spent)}` : ''}` : `${project.name}: ${project.days} of ${daysWord(project.of)}`);
+    notes.push(project.done ? `${project.name} is ${base.kind === 'crafting' || base.kind === 'magicItem' ? 'finished' : base.kind === 'level' ? 'done' : 'learned'}${spent < days ? ` after ${daysWord(spent)}` : ''}` : `${project.name}: ${project.days} of ${daysWord(project.of)}`);
     return spent;
   };
   if (activity.kind === 'crafting') {
@@ -85,6 +100,25 @@ export function downtimeOf(sheet: unknown, days: number, plan: Omit<DowntimePlan
     if (!begun) add('Raw materials', exact(made.materialCp));
     work(begun ?? { kind: 'crafting', name: activity.name, days: 0, of: made.days! });
     notes.push('Needs proficiency with the tools it is made with');
+  } else if (activity.kind === 'magicItem') {
+    const begun = projects.find((p) => same(p, { kind: 'magicItem', name: activity.name }));
+    if (!begun) add('Materials', exact(activity.costCp));
+    work(begun ?? { kind: 'magicItem', name: activity.name, days: 0, of: activity.daysNeeded });
+  } else if (activity.kind === 'levelTraining') {
+    const level = totalLevel(sheet) + 1;
+    if (level > LEVEL_MAX) notes.push(`Level ${LEVEL_MAX}: nothing left to train for`);
+    else {
+      const name = `Level ${level} training`;
+      const begun = projects.find((p) => same(p, { kind: 'level', name }));
+      if (!begun) add('Level training', exact(activity.costCp));
+      work(begun ?? { kind: 'level', name, days: 0, of: activity.daysNeeded });
+      if (project?.done) trainedFor = level;
+    }
+  } else if (activity.kind === 'copying') {
+    const savant = savantOf(sheet, activity.school);
+    const copied = spellCopying(activity.level, { own: activity.own, savant });
+    add(`Copying ${activity.name}`, exact(copied.costCp));
+    notes.push(`${copied.hours} ${copied.hours === 1 ? 'hour' : 'hours'} of the days${savant ? `, halved by ${capital(activity.school)} Savant` : ''}`);
   } else if (activity.kind === 'training') {
     const spent = work(projects.find((p) => same(p, { kind: 'training', name: activity.name })) ?? { kind: 'training', name: activity.name, days: 0, of: TRAINING_DAYS });
     add('Instructor', exact(spent * TRAINING_CP_PER_DAY));
@@ -111,6 +145,6 @@ export function downtimeOf(sheet: unknown, days: number, plan: Omit<DowntimePlan
   const after = payFrom(before, totalCp);
   return {
     costs, totalCp, purseCp: purseCp(before), purse: after ?? before, ...(!after && { shortCp: totalCp - purseCp(before) }),
-    ...(project && { project }), ...(save && { save }), notes,
+    ...(project && { project }), ...(trainedFor && { trainedFor }), ...(save && { save }), notes,
   };
 }

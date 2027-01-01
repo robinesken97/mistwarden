@@ -568,7 +568,12 @@ Both take `days` (1 to 365) and up to 20 `characters`, each with `characterId`,
 `lifestyle` (`wretched` to `aristocratic`) and an `activity`: `{ kind: "none" }`,
 `{ kind: "crafting", name, valueCp, crafters? }`, `{ kind: "profession",
 organization?, performance? }`, `{ kind: "recuperating" }`, `{ kind:
-"researching" }` or `{ kind: "training", name }`. Optional are `hirelings`
+"researching" }`, `{ kind: "training", name }`, `{ kind: "copying", name, level,
+school, own? }`, `{ kind: "magicItem", name, costCp, daysNeeded }` or `{ kind:
+"levelTraining", costCp, daysNeeded }`. Finished level training is kept as the
+character's `trainedForLevel`; with the table rule `levelUpTraining` a player's
+`PUT /api/characters/:id` that levels above it is `403`
+`LEVEL_UP_TRAINING_REQUIRED`. Optional are `hirelings`
 (`skilled`, `untrained`: how many, for all the days) and `spellService` (`level`,
 `costCp`: the DM's price). Money is in copper pieces.
 

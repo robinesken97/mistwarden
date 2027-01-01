@@ -197,3 +197,28 @@ describe('one long rest in 24 hours', () => {
     expect(JSON.stringify((await read('bob')).data)).not.toMatch(/longRest|Elvish/);
   });
 });
+
+describe('the table rule that a level-up needs training with a price', () => {
+  const levelUp = (more: Body = {}) => agents.alice.put(`/api/characters/${aldra}`).send({ data: sheet({ level: 4, ...more }) });
+  const row = () => prisma.character.findUniqueOrThrow({ where: { id: aldra }, select: { trainedForLevel: true } });
+  const train = (id: string) => send('apply', days({ downtimeId: id }, { activity: { kind: 'levelTraining', costCp: 1000, daysNeeded: 10 } }));
+
+  afterEach(async () => { await prisma.character.update({ where: { id: aldra }, data: { trainedForLevel: null } }); });
+
+  it('is off to begin with', async () => {
+    expect((await levelUp()).status).toBe(200);
+  });
+
+  it('refuses the player until the training is done, which a sheet cannot claim itself', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { levelUpTraining: true } } });
+    const refused = await levelUp({ trainedForLevel: 4 });
+    expect(refused.status).toBe(403);
+    expect(refused.body.code).toBe('LEVEL_UP_TRAINING_REQUIRED');
+    expect((await row()).trainedForLevel).toBeNull();
+    expect((await train(randomUUID())).status).toBe(200);
+    expect((await row()).trainedForLevel).toBe(4);
+    expect((await levelUp()).status).toBe(200);
+    // One level was trained for, not the next.
+    expect((await levelUp({ level: 5 })).status).toBe(403);
+  });
+});

@@ -487,6 +487,10 @@ export default function RulesSettings() {
                   className={SEG}
                 />
               </SettingsSegRow>
+              <SettingsRow label="Level-ups need training" hint="Players level up after training with a price, entered under Days of downtime.">
+                <OnOff label="Level-ups need training" checked={table.levelUpTraining} onChange={(v) => saveTable({ levelUpTraining: v },
+                  v ? 'Players train before a level-up now.' : 'Players level up without training now.')} />
+              </SettingsRow>
               <SettingsRow label="Free feat at level 1" hint={optionalRules.feats ? 'One feat in the builder.' : 'Needs Feats on.'}>
                 <OnOff label="Free feat at level 1" checked={table.freeFeatAtLevel1 && optionalRules.feats} disabled={!optionalRules.feats} onChange={(v) => saveTable({ freeFeatAtLevel1: v },
                   v ? 'New characters get a free feat now.' : 'New characters get no free feat now.')} />
