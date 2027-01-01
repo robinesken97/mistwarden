@@ -27,6 +27,8 @@ import { campaignSettings, type EconomyActor } from '../../services/turnEconomy'
 import { restMinutes, tableRulesOf } from '../../utils/rules/tableRules';
 import { claimsServerSource, setConditionSource } from '../../services/bindingSources';
 import { passLongRests, tooSoonToRest } from '../../services/longRest';
+import { declineRest, forgetTakenRests, offerRests } from '../../services/restOffers';
+import { RestDeclineSchema } from '../../validators/rests';
 import { ackFrom, refuseRequest } from '../ack';
 import { stateRequestAllowed, withinCeiling } from '../shared';
 
@@ -236,7 +238,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
 
   /**
    * TIME.PASS — the GM lets time pass outside a fight.
-   * Takes `{ minutes }` (1 to 1440) or `{ rest }`, short or long. A long rest within 24 hours of a character's last one is refused with `anyway: true` and goes on when the request says `anyway`. Round-counted effects lose ten rounds a minute, and a rest ends what lasts until it. Saves of the current map's scene conditions that come due are told to the DM as `effect.hook`, as are a stable creature that regains 1 hit point, a carried torch or lamp that burns out and the rolls on a table named "Random encounters".
+   * Takes `{ minutes }` (1 to 1440) or `{ rest }`, short or long. A long rest within 24 hours of a character's last one is refused with `anyway: true` and goes on when the request says `anyway`. Round-counted effects lose ten rounds a minute, and a rest ends what lasts until it. A rest is also offered to each player's 5E character (`rest.offer`); the answer's `offered` counts the cards. Saves of the current map's scene conditions that come due are told to the DM as `effect.hook`, as are a stable creature that regains 1 hit point, a carried torch or lamp that burns out and the rolls on a table named "Random encounters".
    */
   socket.on('time.pass', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
@@ -260,10 +262,32 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       await passControlTime(socket.campaignId, minutes);
       await passCalendar(socket.campaignId, minutes);
       await checkEncounters(socket.campaignId, socket.userId!, minutes);
-      ack?.({ ok: true, ended });
+      // What the rest gives back on a sheet is its player's to take (services/restOffers.ts).
+      let offered: number | undefined;
+      if (rest) offered = await offerRests(io, socket.campaignId, rest.rest);
+      else forgetTakenRests(socket.campaignId);
+      ack?.({ ok: true, ended, ...(offered !== undefined && { offered }) });
     } catch (error) {
       logger.error('time.pass failed', { err: error });
       refuse('Failed to pass the time');
+    }
+  });
+
+  /** REST.DECLINE — "Not now" on the card the DM's rest sent (`{ offerId }`), by who plays the character. The card closes on all their devices (`rest.over`); the character can still rest from its sheet. */
+  socket.on('rest.decline', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId || !socket.userId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, 'rest.decline', ack)) return;
+      const parsed = RestDeclineSchema.safeParse(data);
+      if (!parsed.success) return refuse('offerId is required');
+      const done = await declineRest(io, { campaignId: socket.campaignId, userId: socket.userId, role: socket.role }, parsed.data.offerId);
+      if (!done.ok) return refuse(done.error);
+      ack?.(done);
+    } catch (error) {
+      logger.error('rest.decline failed', { err: error });
+      refuse('That did not work. Try again.');
     }
   });
 }

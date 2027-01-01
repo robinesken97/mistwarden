@@ -65,15 +65,15 @@ export type BuilderItem = { name: string; quantity: number; libraryItemId?: stri
 export interface BuilderExtra { name: string; kind: 'skill' | 'tool' | 'language'; source: string }
 
 /** A feat of the campaign's options (`id`), or the player's own; `ability` is the pick where the feat raises one of several. */
-export interface BuilderFeat { id?: string; name: string; description?: string; ability?: Ability }
+export interface BuilderFeat { id?: string; name: string; source?: string; description?: string; ability?: Ability }
 /** What an Ability Score Improvement goes to: +2 to one score, +1 to two, or a feat. */
 export interface Improvement { mode: 'one' | 'two' | 'feat'; abilities: Array<Ability | ''>; feat: BuilderFeat | null }
 
 export interface BuilderState {
   /** Null when skipped; a name without a row is the player's own. */
-  species: { name: string; id?: string; subspecies?: string } | null;
+  species: { name: string; id?: string; /** The book of its version (utils/onePerName.ts): a draft finds it again after a re-import. */ source?: string; subspecies?: string } | null;
   cls: { name: string; id?: string; level: number; subclass?: string; /** The book of its version, where several say different things (utils/onePerName.ts). */ subclassSource?: string; hitDie: number } | null;
-  background: { name: string; id?: string } | null;
+  background: { name: string; id?: string; source?: string } | null;
   method: AbilityMethod;
   base: Record<Ability, number>;
   /** The abilities the species' free +1s go to; for flexible bonuses, the +2's then the +1's (or the three +1s'). */
@@ -239,6 +239,24 @@ export function finalScores(state: BuilderState, numbers: SpeciesNumbers, prog: 
   const out = startingScores(state, numbers, feats);
   for (const { asi, feat: chosen } of chosenImprovements(state, prog)) raise(out, chosen ? featBonus(chosen, feats) : asi);
   return out;
+}
+
+/** What finalScores adds to each base score, by where it comes from. */
+export function scoreParts(state: BuilderState, numbers: SpeciesNumbers, prog: ClassProgression | undefined, feats: FeatRow[] | undefined): Record<Ability, Array<{ from: string; value: number }>> {
+  const species = speciesBonus(state, numbers);
+  const stages: Array<[string, Record<Ability, number>]> = [
+    ['species', Object.fromEntries(ABILITIES.map((a) => [a, state.base[a] + species[a]])) as Record<Ability, number>],
+    ['extra', abilityTotals(state, numbers)],
+    ['feat', startingScores(state, numbers, feats)],
+  ];
+  for (const { level, asi, feat: chosen } of chosenImprovements(state, prog)) {
+    const next = { ...stages[stages.length - 1][1] };
+    raise(next, chosen ? featBonus(chosen, feats) : asi);
+    stages.push([`level ${level}`, next]);
+  }
+  return Object.fromEntries(ABILITIES.map((a) => [a, stages
+    .map(([from, scores], i) => ({ from, value: scores[a] - (i ? stages[i - 1][1][a] : state.base[a]) }))
+    .filter((p) => p.value !== 0)])) as Record<Ability, Array<{ from: string; value: number }>>;
 }
 
 /** The chosen spells by level, cantrips first, alphabetical inside. */

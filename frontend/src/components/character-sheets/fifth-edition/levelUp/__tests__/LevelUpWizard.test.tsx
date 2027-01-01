@@ -425,6 +425,7 @@ describe('the level-up under the table rules', () => {
     await screen.findByRole('heading', { name: 'Class' });
     await nextUntil('Hit points');
     // Nothing is rolled yet: no number, and no way on until the die is rolled, once.
+    expect(screen.getByText('Roll the hit die or enter a roll first.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Next/ })).toBeDisabled();
     fireEvent.click(rollButton());
     await waitFor(() => expect(screen.getByRole('button', { name: /^Next/ })).toBeEnabled());
@@ -824,5 +825,30 @@ describe('what the steps before hold', () => {
     fireEvent.click(screen.getByRole('button', { name: /Spell Library/ }));
     for (const name of ['Shield', 'Fireball', 'Flame Strike']) expect(await screen.findByRole('button', { name: `Add ${name}` })).toBeInTheDocument();
     for (const name of ['Light', 'Heal']) expect(screen.queryByRole('button', { name: `Add ${name}` })).not.toBeInTheDocument();
+  });
+});
+
+// Mistwarden (2027-01-01): on a phone the chosen class opens in its row, and a grey Next says why.
+describe('the class step for a newcomer', () => {
+  it('opens the chosen class above "Another class" on a phone', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+    api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER, row('c-monk', 'Monk', 'srd', {})], subclasses: [] });
+    try {
+      open(character({ classes: [{ name: 'Fighter', level: 1 }] }));
+      const features = await screen.findByRole('heading', { name: 'New features' });
+      const another = screen.getByRole('heading', { name: /^Another class/ });
+      expect(features.compareDocumentPosition(another) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.queryByRole('complementary', { name: 'Selected class' })).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('names the subclass that Next waits for', async () => {
+    const champion = { id: 'sc', className: 'Fighter', name: 'Champion', source: 'srd' };
+    api.listCampaignClasses.mockResolvedValue({ classes: [{ ...FIGHTER, progression: { ...FIGHTER.progression, subclassTitle: 'Martial Archetype' } }], subclasses: [champion] });
+    open(character({ level: 2, classes: [{ name: 'Fighter', level: 2 }] }));
+    expect(await screen.findByText('Choose the Martial Archetype first.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Next/ })).toBeDisabled();
   });
 });

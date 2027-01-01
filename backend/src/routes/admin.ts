@@ -68,6 +68,7 @@ import logger from '../utils/logger';
 import { clearAllStealth } from '../services/stealth';
 import { markConditionsHiddenBefore } from '../services/effectConditions';
 import { clearRollRequests } from '../services/rollRequests';
+import { clearRestOffers } from '../services/restOffers';
 import { clearEventPrompts } from '../services/eventPrompts';
 import { loadStandIns } from '../services/standIn';
 import { forgetReported } from '../services/trapDetection';
@@ -1598,6 +1599,7 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
     clearAllCombatState();
     clearAllStealth();
     clearRollRequests();
+    clearRestOffers();
     clearEventPrompts();
     forgetReported();
     clearEncounters();

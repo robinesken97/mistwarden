@@ -95,7 +95,7 @@ import type {
 } from '@/types/areas';
 import type { DoorKnockAck, DoorKnockEvent, DoorNoticeAck, DoorNoticedEvent } from '@/types/walls';
 import type {
-  CharacterDiedEvent, CheckAnswer, CheckAnswerAck, CheckPrompt, CheckRequest, CheckRequestAck, CheckState, CurseNoticeEvent, CurseRevealedEvent, EventPromptCard,
+  CharacterDiedEvent, CheckAnswer, CheckAnswerAck, CheckPrompt, CheckRequest, CheckRequestAck, CheckState, RestOffer, CurseNoticeEvent, CurseRevealedEvent, EventPromptCard,
   IdentifyAskedEvent, LairNotice, LairUseAck, LegendaryNotice, UndeadTurnCard, UndeadTurned,
 } from '@/types/tableCards';
 
@@ -810,7 +810,7 @@ class SocketClient {
     this.addListener('gallery.changed', callback);
   }
 
-  /** The GM, and each member whose own list changed: read the campaign's documents again. */
+  /** The GM, and each member whose own list changed: read the campaign's documents again. Also sent to everyone when the GM shares, hides or deletes lore. */
   onDocumentsChanged(callback: EventCallback<{ campaignId: string }>) {
     this.addListener('documents.changed', callback);
   }
@@ -1071,8 +1071,8 @@ class SocketClient {
   }
 
     /** The GM lets time pass: minutes, or a rest. */
-  async emitTimePass(request: TimePassRequest): Promise<DoneAck | { ok: false; error: string; /** It asks whether to go on: say it again with `anyway`. */ anyway?: true }> {
-    const answer = await this.askFor<DoneAck | { ok: false; error: string; anyway?: true }>('time.pass', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  async emitTimePass(request: TimePassRequest): Promise<{ ok: true; /** With a rest: how many characters were sent a rest card. */ offered?: number } | { ok: false; error: string; /** It asks whether to go on: say it again with `anyway`. */ anyway?: true }> {
+    const answer = await this.askFor<{ ok: true; offered?: number } | { ok: false; error: string; anyway?: true }>('time.pass', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
     // A question is the window's to ask, not an error.
     if (!answer.ok && !('anyway' in answer)) for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: (answer as { error: string }).error });
     return answer;
@@ -1362,6 +1362,21 @@ class SocketClient {
   /** The request is over for this player. */
   onCheckOver(callback: EventCallback<{ requestId: string; withdrawn?: true }>) {
     this.addListener('check.over', callback);
+  }
+
+  /** The DM's rest, for a character of this player: one card a character, its sheet takes the rest. */
+  onRestOffer(callback: EventCallback<RestOffer>) {
+    this.addListener('rest.offer', callback);
+  }
+
+  /** The card is closed: taken, or put off. */
+  onRestOver(callback: EventCallback<{ offerId: string; characterId: string }>) {
+    this.addListener('rest.over', callback);
+  }
+
+  /** "Not now" on a rest card. */
+  async declineRest(offerId: string): Promise<DoneAck> {
+    return this.askFor<DoneAck>('rest.decline', { offerId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   onCheckState(callback: EventCallback<CheckState>) {

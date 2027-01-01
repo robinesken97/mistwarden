@@ -55,13 +55,14 @@ import Markdown from '@/components/common/Markdown';
 import { ArrowDown, ArrowLeftRight, ArrowUp, CalendarDays, ChevronLeft, Ellipsis, Eye, FolderInput, Loader2, NotebookPen, Pencil, Plus, ScrollText, Sparkles, Trash2 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
+import { useChangeReload } from '@/hooks/useChangeReload';
 import { useOnRejoin } from '@/hooks/useOnRejoin';
-import { useGameStore } from '@/stores/gameStore';
+import { useGameStore, type NotesTab } from '@/stores/gameStore';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
-import { Input, Textarea } from '@/components/ui';
+import { Hint, Input, Textarea } from '@/components/ui';
 import FormatBar from '@/components/common/FormatBar';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Row, RowGroup } from '@/components/ui/Row';
@@ -94,7 +95,7 @@ const SAVE_DEBOUNCE_MS = 1200;
 /** What the list shows: everything, the notes, or the session notes. */
 type Filter = 'all' | 'note' | 'session';
 const FILTERS = [['all', 'All'], ['note', 'Notes'], ['session', 'Session notes']] as const;
-type Tab = 'mine' | 'sessions' | 'drafts';
+type Tab = NotesTab;
 const TABS: HeadTab<Tab>[] = [{ id: 'mine', label: 'My notes', icon: NotebookPen }, { id: 'sessions', label: 'Sessions', icon: CalendarDays }];
 const DM_TABS: HeadTab<Tab>[] = [...TABS, { id: 'drafts', label: 'Drafts', icon: Sparkles }];
 
@@ -139,7 +140,7 @@ function isUnsaved(draft: NoteSnapshot | null, saved: NoteSnapshot | null): bool
  * Opens one note and nothing else, as Handouts does: `edit` starts in the editor, `onClose` is "back", and a change of
  * `stamp` (the row as the last read of the lists made it) reads the open note again.
  */
-export interface OnlyNote { noteId: string; edit?: boolean; back?: string; stamp?: object | null; onClose: () => void }
+export interface OnlyNote { noteId: string; edit?: boolean; back?: string; /** Who reads it, said under the field. */ readers?: string; stamp?: object | null; onClose: () => void }
 
 export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   const { campaign, userRole } = useCampaign();
@@ -147,7 +148,9 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   const isGm = userRole === 'GM';
   const inOnly = only !== undefined;
   const onlyEdit = only?.edit === true;
-  const [tab, setTab] = useState<Tab>('mine');
+  // In the store: the Session tab's "Past sessions" opens Sessions here.
+  const tab = useGameStore((s) => s.notesTab);
+  const setTab = useGameStore((s) => s.setNotesTab);
   const [filter, setFilter] = useState<Filter>(() => storedFilter(campaignId));
   useEffect(() => { setFilter(storedFilter(campaignId)); }, [campaignId]);
 
@@ -242,6 +245,8 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   }, [onScreen, loadList]);
   const { joinedEpoch } = useWebSocket();
   useOnRejoin(joinedEpoch, readAgain);
+  // The DM shared, hid or deleted lore.
+  useChangeReload('documents.changed', campaignId, readAgain);
 
   /**
    * Write one note's text to the server.
@@ -661,7 +666,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
     const count = path ? listed.filter((n) => n.folder === path || n.folder?.startsWith(`${path}/`)).length : here.length;
     return (
       <RowGroup as="div" key={path || 'none'}>
-        <FolderHead title={path ? path.split('/').join(' / ') : 'No folder'} count={count} unit="note" open={open} menuKey={path ? `f:${path}` : undefined} menuOpen={!!path && menuFolder === path} onToggle={() => toggleFolder(path)} />
+        <FolderHead title={path ? path.split('/').join(' / ') : 'No folder'} count={count} unit="note" open={open} menuKey={path ? `f:${path}` : undefined} menuOpen={!!path && menuFolder === path} onMenu={toggleMenu} onToggle={() => toggleFolder(path)} />
         <Unfold open={open}>{open && <div className="row-list">{here.filter((n) => !n.fromGm).concat(here.filter((n) => n.fromGm)).map((n) => noteRow(n))}</div>}</Unfold>
       </RowGroup>
     );
@@ -786,6 +791,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
               />
             </label>
             <FormatBar field={fieldRef} className="mt-2" />
+            <Hint className="mt-4">{only?.readers ?? 'Only you can read this note.'}</Hint>
           </>
         ) : (
           <>

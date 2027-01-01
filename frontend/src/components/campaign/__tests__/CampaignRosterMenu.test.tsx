@@ -101,6 +101,27 @@ const EVERY_ITEM = [
 ];
 
 describe("a roster character's menu", () => {
+  it('opens from the row\'s own button too, with the same entries, and not the sheet', async () => {
+    render(<CampaignRoster />);
+    const more = await screen.findByRole('button', { name: "More for Ash's hero" });
+    expect(more).toHaveAttribute('aria-haspopup', 'menu');
+    fireEvent.click(more);
+    expect(characterMenuRows()).toEqual(EVERY_ITEM);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    expect(useOpenSheet.getState().asked).toBeNull();
+  });
+
+  it('leaves leaving the campaign to Campaign info, and names the overview', async () => {
+    const dm = render(<CampaignRoster />);
+    expect(await screen.findByRole('button', { name: 'Party overview' })).toHaveTextContent('Overview');
+    dm.unmount();
+    h.seat.role = 'PLAYER';
+    h.seat.userId = 'p1';
+    render(<CampaignRoster />);
+    await rowNamed("Ash's hero");
+    expect(screen.queryByRole('button', { name: 'Leave campaign' })).toBeNull();
+  });
+
   it("offers the DM everything on a player's character", async () => {
     render(<CampaignRoster />);
     await rightClick("Ash's hero");

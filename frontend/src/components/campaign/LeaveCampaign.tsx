@@ -92,8 +92,8 @@ export default function LeaveCampaign({ campaign, userRole, onLeft }: LeaveCampa
   if (userRole === CampaignRole.GM) {
     return (
       <Hint className="[&_strong]:text-ink-secondary">
-        To leave, hand the DM seat to another member first: in <strong>Campaign settings</strong>, on the{' '}
-        <strong>Members</strong> tab, click the crown beside them.
+        To leave, hand the DM seat to another member first: in <strong>Campaign settings</strong>, under{' '}
+        <strong>Members</strong>, choose <strong>⋯ › Make DM</strong> beside them.
       </Hint>
     );
   }

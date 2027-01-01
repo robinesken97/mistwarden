@@ -84,7 +84,7 @@ export function FeatSelect({ feat, feats, onChange, className, facts, subtitle }
               details: hasFeatText(f) ? <div className="flex flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted"><FeatText row={f} /></div> : undefined,
             };
           })}
-          onPick={(id) => { onChange({ id, name: feats.find((f) => f.id === id)!.name }); setPicking(false); return ''; }}
+          onPick={(id) => { const f = feats.find((x) => x.id === id)!; onChange({ id, name: f.name, source: f.source }); setPicking(false); return ''; }}
           onClose={() => setPicking(false)} />
       )}
     </div>
@@ -106,7 +106,7 @@ export function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | nul
   if (!row || (!hasFeatText(row) && !entry?.versions)) return null;
   return (
     <div className="flex max-w-[75ch] flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted [&>:last-child]:[text-box:trim-end_cap_text]">
-      <VersionSelect id={`feat-version-${entry?.id}`} entry={entry} value={row.id} onChange={(v) => onChange({ id: v.id, name: v.name })} />
+      <VersionSelect id={`feat-version-${entry?.id}`} entry={entry} value={row.id} onChange={(v) => onChange({ id: v.id, name: v.name, source: v.source })} />
       <FeatText row={row} />
     </div>
   );
