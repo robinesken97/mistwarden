@@ -21,6 +21,29 @@ describe('placeByAnchor where neither side holds the panel', () => {
   it('a window that covers stays whole, 16 px above the screen\'s foot', () => expect(place(true)).toEqual({ top: '462px', maxHeight: '868px' }));
 });
 
+describe('placeByAnchor where the menu does not fit from the left edge of its trigger', () => {
+  /** A menu of `width` on a 96 px button that ends 16 px before the edge of a 384 px box. */
+  const edges = (width: number) => {
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true });
+    const clip = document.createElement('div');
+    clip.style.overflowY = 'auto';
+    clip.getBoundingClientRect = () => ({ left: 500, right: 884 }) as DOMRect;
+    const anchor = document.createElement('button');
+    clip.append(anchor);
+    document.body.append(clip);
+    anchor.getBoundingClientRect = () => ({ top: 20, bottom: 64, left: 772, right: 868, width: 96, height: 44 }) as DOMRect;
+    const panel = document.createElement('div');
+    Object.defineProperty(panel, 'offsetWidth', { value: width });
+    placeByAnchor(anchor, panel);
+    clip.remove();
+    const left = parseFloat(panel.style.left);
+    return [left, left + width];
+  };
+  it('starts with it where it fits', () => expect(edges(110)).toEqual([772, 882]));
+  it('ends with it where it does not', () => expect(edges(124)).toEqual([744, 868]));
+  it('stays in the box where it fits from neither edge', () => expect(edges(376)).toEqual([508, 884]));
+});
+
 describe('placeByAnchor from the right edge of its trigger', () => {
   /** A 240 px menu on a 44 px button whose left edge is at `x`, on a 1180 px screen. */
   const left = (x: number) => {

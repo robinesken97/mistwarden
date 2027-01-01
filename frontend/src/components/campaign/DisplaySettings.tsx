@@ -156,7 +156,7 @@ export function DisplaySettingsButton() {
           data-tour="display-panel"
           role="group"
           aria-label={DISPLAY_SETTINGS_LABEL}
-          className="absolute right-0 top-full z-80 mt-2 flex max-h-[calc(100dvh-5rem)] flex-col shadow-xl"
+          className="absolute right-0 top-full z-80 mt-2 flex max-h-[calc(100dvh-var(--notice-h,0px)-5rem)] flex-col shadow-xl"
         >
           <RailCard title={DISPLAY_SETTINGS_LABEL} icon={ScanEye} onClose={() => { setOpen(false); button.current?.focus(); }}>
             <DisplaySettings />

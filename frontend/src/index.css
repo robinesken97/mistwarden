@@ -1549,7 +1549,7 @@ body:has([data-hides-panel]) #wide-panel { visibility: hidden; }
    values (ROWS above): name 16/20 and line 2 14/20, 12 px of ink apart, 12 px of
    ink above and below; circle and pill are centred on the two, and on a row of
    three lines or more. The pill's
-   column and line 2's are as wide as useLibraryColumns measures. The text sizes are LibraryRow's
+   column is as wide as its words. The text sizes are LibraryRow's
    classes, which the touch rules can read (touchFormControls.test.ts). */
 .library-row {
   display: grid;
@@ -1597,11 +1597,7 @@ body:has([data-hides-panel]) #wide-panel { visibility: hidden; }
     border-color: oklch(from var(--type) min(l, 0.6) c h);
   }
 }
-/* Line 2: grey, regular weight, the columns useLibraryColumns measures, one row of cells until then. The cells are
-   flex items on one line (--library-l2-0, -1, ...: a flex each; a cell after the first carries
-   its gap (8 px, the hairline, 8 px) as left padding, the hairline in it). A cell that does not fit wraps onto a
-   second line the row clips, so trailing columns drop whole and never run under the pills; a
-   cell alone on the line truncates with an ellipsis. */
+/* Line 2 of a static row that gives one text and no parts: grey, regular weight. */
 .library-row-l2 {
   grid-column: 2;
   grid-row: 3;
@@ -1621,35 +1617,10 @@ body:has([data-hides-panel]) #wide-panel { visibility: hidden; }
   row-gap: var(--row-l2-lh);
   min-width: 0;
 }
-/* Clipped to one line; Options' one free-text cell may wrap instead (below). */
-.library-row > .library-row-l2:not(:has(> :only-child)) { max-height: var(--row-l2-lh); overflow: hidden; padding-block: .125rem .25rem; margin-block: calc(var(--row-l2) - .125rem) -.25rem; }
 .library-row > .library-row-l2 > * { box-sizing: border-box; flex: 0 0 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* In px, as the measured column widths are (LibraryRow CELL_GAP). */
-.library-row > .library-row-l2 > :not(:first-child) { padding-left: 17px; }
-.library-row > .library-row-l2 > :nth-child(1) { flex: var(--library-l2-0, 0 0 auto); }
-.library-row > .library-row-l2 > :nth-child(2) { flex: var(--library-l2-1, 0 0 auto); }
-.library-row > .library-row-l2 > :nth-child(3) { flex: var(--library-l2-2, 0 0 auto); }
-.library-row > .library-row-l2 > :nth-child(4) { flex: var(--library-l2-3, 0 0 auto); }
-.library-row > .library-row-l2 > :nth-child(5) { flex: var(--library-l2-4, 0 0 auto); }
-.library-row > .library-row-l2 > :nth-child(6) { flex: var(--library-l2-5, 0 0 auto); }
 /* No line 2: the name centred on the symbol. */
 .library-row:has(> .library-row-l2 > :only-child:empty) > .library-row-name { grid-row: 1 / -1; align-self: center; }
 .library-row > .library-row-l2:has(> :only-child:empty) { display: none; }
-/* Options: one line of free text (a prerequisite, skills) may wrap rather than run past the pills. */
-.library-rows-wrap .library-row > .library-row-l2 > :only-child { white-space: normal; overflow: visible; }
-.library-rows-wrap .library-row > .library-row-l2 { row-gap: 0; }
-/* A hairline, as tall as the capitals, in the middle of the gap in front of a cell (LibraryRow marks it with data-sep, see separators). The cell's box starts 2 px over its capitals where it is trimmed. */
-.library-row-l2 > [data-sep] { position: relative; }
-.library-row-l2 > [data-sep]::before {
-  content: '';
-  position: absolute;
-  left: 8px;
-  top: .4375rem;
-  width: 1px;
-  height: .625rem;
-  background: var(--color-hairline);
-}
-@supports (text-box: trim-both cap alphabetic) { .library-row-l2 > [data-sep]::before { top: .125rem; height: 1cap; } }
 /* An Items row (ItemRow): ring (its colour the rarity) | name over meta | price. The price column is fixed, 5.75rem = 92 px, room for "1.25k gp".
    Sizes are in rem, so the row scales with the root font size from 1920 px as the rest of the UI does. The meta line: every part carries its hairline in its left pad (8 px on each side of the
    line, as .library-row-l2 draws it); the line is pulled left by the same and clipped at the text edge, so a part that starts a line shows no hairline, and whole
@@ -1786,9 +1757,6 @@ body:has([data-hides-panel]) #wide-panel { visibility: hidden; }
 :is(.sheet-rows:last-child:not(p + *) > [data-row-item]:only-child, .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child)):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent):not(.-my-2)) > * { align-self: end; }
 .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent):not(.-my-2)) { border-top: 1px solid var(--row-rule); }
 .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent):not(.-my-2)) > :first-child { border-top: 0; }
-/* useLibraryColumns' hidden copy of the cells it measures. */
-.library-row-probe { position: absolute; visibility: hidden; pointer-events: none; display: flex; flex-direction: column; align-items: flex-start; }
-.library-row-probe > .library-row-l2 { display: flex; }
 
 /* The map's flickering fire light (map/layers/fireGlow.ts): brightness and a hair of radius, on the compositor alone.
    Laid in map pixels, moved with the view. Under reduced motion none are made (drawLights.ts). */

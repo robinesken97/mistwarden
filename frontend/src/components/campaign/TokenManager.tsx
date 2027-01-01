@@ -42,9 +42,9 @@ import { spotOnScreen } from './map/placeSpot';
 import { setTokenFlag, showHpBarByDefault } from '@/utils/tokenFlags';
 import { tokenControllerStanding } from '@/utils/tokenCopy';
 import FramedPicture from '@/components/assets/FramedPicture';
-import LibraryRow, { useLibraryColumns } from './LibraryRow';
+import LibraryRow from './LibraryRow';
 import { TokenSymbolAvatar } from './TokenSymbol';
-import { TOKEN_PLANES, tokenLine } from '@/utils/libraryRowContent';
+import { tokenLine } from '@/utils/libraryRowContent';
 import { OnOff, SettingsRow, FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import Modal from '@/components/ui/Modal';
@@ -127,7 +127,6 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
   // The form for a new token, behind its button so the list stands at the top.
   const [showAdd, setShowAdd] = useState(false);
   const [openTokenId, setOpenTokenId] = useState<string | null>(null);
-  const rowsRef = useLibraryColumns<HTMLUListElement>({ line2: [TOKEN_PLANES] });
   const closeAdd = useCallback(() => { setShowAdd(false); if (addOnly) onClose(); }, [addOnly, onClose]);
 
   // Cleared each time the manager opens, as it was when it fetched itself.
@@ -630,7 +629,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
               No tokens on this map yet. Add one with New token.
             </p>
           ) : (
-            <ul ref={rowsRef} className="-mx-u16">
+            <ul className="-mx-u16">
               {tokens.map((token) => {
                 const isSpirit = token.layer === TokenLayer.SPIRIT;
                 const controller = tokenControllerStanding(token.controlledBy, campaign?.memberships);

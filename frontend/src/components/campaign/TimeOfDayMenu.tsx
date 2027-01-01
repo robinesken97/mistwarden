@@ -135,7 +135,7 @@ function Card({ wide, toFoot, onClose, children }: { wide?: boolean; /** Nothing
         icon={Cloud}
         onClose={onClose}
         // Under the title card, as wide as it and the panel below it; on a tablet it ends above the tab bar.
-        className={cn('pointer-events-auto left-0 flex flex-col', wide ? 'w-[29.375rem]' : 'w-[25rem]', toFoot ? 'max-h-[calc(100dvh-4.75rem)]' : 'max-h-[calc(100dvh-8.875rem)]')}
+        className={cn('pointer-events-auto left-0 flex flex-col', wide ? 'w-[29.375rem]' : 'w-[25rem]', toFoot ? 'max-h-[calc(100dvh-var(--notice-h,0px)-4.75rem)]' : 'max-h-[calc(100dvh-var(--notice-h,0px)-8.875rem)]')}
       >
         {/* The body's own 16 px count towards the first head's 28. */}
         <div className="[&>:first-child>:first-child]:[--sub-above:1rem]">{children}</div>

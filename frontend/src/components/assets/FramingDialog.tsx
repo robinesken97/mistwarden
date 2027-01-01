@@ -15,6 +15,7 @@ import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import { Block, Hint } from '@/components/ui/Block';
+import { ROW_CHEVRON_FLUSH } from '@/components/common/OpenRow';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { RingSymbol } from '@/components/common/ChangeList';
 import { BannerPicture, useNameBox, usePictureCut } from '@/components/campaign/TokenPortrait';
@@ -27,7 +28,7 @@ import { MIN_CUT_ZOOM, movedCut } from '@/utils/pictureCut';
 import { cn } from '@/utils/cn';
 import { ASSET_LIMITS } from '@/constants/assetLimits';
 import { apiErrorMessage } from '@/utils/errors';
-import { ChevronRight, Crop, Image, RotateCcw, ZoomIn, ZoomOut, type LucideIcon } from 'lucide-react';
+import { Crop, Image, RotateCcw, ZoomIn, ZoomOut, type LucideIcon } from 'lucide-react';
 
 /** The preview circle's side, in CSS pixels. */
 const PREVIEW = 240;
@@ -266,7 +267,7 @@ export function FramingRows({ onOpen }: { onOpen: (window: 'circle' | 'card') =>
     <RowGroup title="Framing">
       {([['circle', Crop, 'Adjust framing', 'The round token on the map.'], ['card', Image, 'Picture in the card', 'The picture at the top of the card.']] as const).map(([window, Icon, title, line]) => (
         <Row key={window} as="button" className="w-full text-left" onClick={() => onOpen(window)} lead={<RingSymbol><Icon aria-hidden="true" /></RingSymbol>}
-          title={title} line={line} trailing={<ChevronRight className="size-5 text-ink-muted" aria-hidden="true" />} />
+          title={title} line={line} trailing={ROW_CHEVRON_FLUSH} />
       ))}
     </RowGroup>
   );

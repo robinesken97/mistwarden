@@ -83,11 +83,25 @@ export default function ProtectedRoute({
 
   return (
     <>
-      {user.adminMfaDeadline && <AdminMfaBanner deadline={user.adminMfaDeadline} />}
-      {typeof backupCodesLeft === 'number' && <BackupCodesLeftBanner left={backupCodesLeft} onDismiss={dismissBackupCodesLeft} />}
+      {(user.adminMfaDeadline || typeof backupCodesLeft === 'number') && (
+        <div ref={noticeHeight} className="shrink-0">
+          {user.adminMfaDeadline && <AdminMfaBanner deadline={user.adminMfaDeadline} />}
+          {typeof backupCodesLeft === 'number' && <BackupCodesLeftBanner left={backupCodesLeft} onDismiss={dismissBackupCodesLeft} />}
+        </div>
+      )}
       {children}
     </>
   );
+}
+
+/** Says in --notice-h how much of the screen the lines over the page take, for what hangs from its top and is as tall as the rest. */
+function noticeHeight(el: HTMLDivElement) {
+  const root = document.documentElement;
+  const measure = () => root.style.setProperty('--notice-h', `${el.offsetHeight}px`);
+  measure();
+  const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+  watch?.observe(el);
+  return () => { watch?.disconnect(); root.style.removeProperty('--notice-h'); };
 }
 
 /** A line over every signed-in page: what to know, and the one thing to do about it. */

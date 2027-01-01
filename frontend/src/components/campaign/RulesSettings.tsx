@@ -53,7 +53,7 @@ const INSPIRATION_OPTIONS = [['advantage', 'Advantage'], ['reroll', 'Reroll'], [
 const INSPIRATION_HINTS = { advantage: 'Spent before a roll, for advantage.', reroll: 'Spent after a roll, to roll again.', both: 'Spent before a roll for advantage, or after it to roll again.' } as const;
 
 // The table rules (utils/rules/tableRules.ts): the first choice of each is the SRD 5.1 rule. A one-line explanation of the chosen one sits under each label.
-const INITIATIVE_OPTIONS = [['standard', 'Standard'], ['fixed', 'Fixed score'], ['side', 'Sides'], ['speedFactor', 'Weapon speed']] as const;
+const INITIATIVE_OPTIONS = [['standard', 'Standard'], ['fixed', 'Fixed'], ['side', 'Sides'], ['speedFactor', 'Speed']] as const;
 const INITIATIVE_HINTS: Record<InitiativeVariant, string> = {
   standard: 'Each creature rolls a d20, as in the SRD.',
   fixed: 'Nothing is rolled: 10 plus the modifier.',
@@ -473,7 +473,7 @@ export default function RulesSettings({ rule: wanted }: { rule?: string } = {}) 
   // ---- combat: the single rules first, so that none reads as part of a group ----
   if (is5e) {
     choice<InitiativeVariant>('initiativeVariant', 'combat', 'Initiative', INITIATIVE_HINTS[table.initiativeVariant], table.initiativeVariant, INITIATIVE_OPTIONS,
-      (v) => saveTable({ initiativeVariant: v }, 'Initiative works that way now.'), { changed: table.initiativeVariant !== TABLE_RULE_DEFAULTS.initiativeVariant });
+      (v) => saveTable({ initiativeVariant: v }, 'Initiative works that way now.'), { fit: true, changed: table.initiativeVariant !== TABLE_RULE_DEFAULTS.initiativeVariant });
     tableSwitch('moralePrompts', 'combat', 'Morale check prompts', 'A card for you alone as a creature of yours drops to half its hit points or fewer. Nothing is rolled.',
       'You are prompted for morale checks now.', 'No morale check prompts now.');
     tableSwitch('unseenKillFeatures', 'combat', 'Kill features on unseen creatures', "Features such as Dark One's Blessing work even when the player cannot see the creature.",

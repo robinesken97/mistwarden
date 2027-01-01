@@ -82,14 +82,14 @@ export function MenuRow({ icon: Icon, label, onSelect, more, pressed, keepOpen, 
       aria-expanded={expanded}
       title={title}
       className={cn(
-        'flex w-full items-center gap-3 min-h-8 pointer-coarse:min-h-11 px-4 text-left text-sm',
+        'flex w-full items-center gap-3 min-h-8 pointer-coarse:min-h-11 px-4 py-2 text-left text-sm',
         'hover:bg-brand/10 focus-visible:bg-brand/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
         tone === 'danger' ? 'text-danger-ink' : tone === 'brand' || pressed ? 'text-brand-ink' : 'text-ink',
         pressed && 'font-semibold',
       )}
     >
       {Icon && <Icon className={cn('w-4 h-4 shrink-0', tone === 'danger' ? 'text-danger-ink' : tone === 'brand' || pressed ? 'text-brand-ink' : 'text-ink-muted')} aria-hidden="true" />}
-      <span className="-my-1 flex-1 truncate py-1 [text-box:trim-both_cap_alphabetic]">{label}</span>
+      <span className="min-w-0 flex-1 break-words [text-box:trim-both_cap_alphabetic]">{label}</span>
       {more && <ChevronRight className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />}
     </button>
   );
@@ -264,7 +264,7 @@ export default function TopBarMenu({
           className={cn(
             sheet
               ? `fixed inset-x-0 top-auto! z-80 ${SHEET_MAX_HEIGHT_CLASS} overflow-y-auto overscroll-contain rounded-t-2xl border-t border-float-edge bg-surface pb-2 shadow-[0_-10px_25px_var(--color-canvas)] [&_[data-menu-row]]:min-h-13`
-              : 'absolute top-[calc(100%+6px)] z-80 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-4rem)] overflow-y-auto py-1 rounded-xl border border-float-edge bg-surface shadow-[0_10px_25px_var(--color-canvas)]',
+              : 'absolute top-[calc(100%+6px)] z-80 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-var(--notice-h,0px)-4rem)] overflow-y-auto py-1 rounded-xl border border-float-edge bg-surface shadow-[0_10px_25px_var(--color-canvas)]',
             !sheet && (align === 'right' ? 'right-0' : 'left-0'),
             listClassName ?? (sheet ? undefined : 'w-60'),
           )}

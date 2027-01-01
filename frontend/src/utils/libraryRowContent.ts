@@ -4,8 +4,7 @@
 // the source's word, the type pill (a spell's school, an item's rarity), line
 // 2's bold value and facts, and the symbol with its ring. Creatures: CR |
 // size and type. Spells: level | range. Items: kind | price. Tokens: plane |
-// who controls it, hidden. Plus every value a column may show, so its width
-// does not change with a search (LibraryRow's useLibraryColumns).
+// who controls it, hidden.
 // ============================================
 
 import spear from '@/assets/library-icons/choice-barbed-spear.svg?url';
@@ -598,11 +597,10 @@ export function optionSymbol(kind: OptionKind): { src: string } {
   return { src: ICON_URLS[`option-${kind}`] ?? ICON_URLS.item };
 }
 
-// ── Every value a column may show, measured once for the tab (useLibraryColumns) ──
+// ── Every value a column may show ──
 
 export const CR_WORDS = [...CHALLENGE_RATINGS.map((cr) => `CR ${cr}`), NO_CR];
 export const LEVEL_WORDS = Array.from({ length: 10 }, (_, level) => levelInWords(level));
 export const KIND_WORDS = ITEM_KINDS.map(itemKindWord);
-export const TOKEN_PLANES = ['Material', 'Spirit'];
 export const SCHOOL_WORDS = Object.keys(SCHOOL_COLOURS).map(capital);
 export const RARITY_WORDS = Object.keys(RARITY_COLOURS).map((r) => itemType(r).label);

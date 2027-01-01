@@ -45,7 +45,8 @@ export default function HitPointRow({ onDamage, onHeal, items, needsAmount = fal
 
   return (
     <div className="@container">
-      <div className="grid grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] gap-2 @max-[18.125rem]:grid-cols-[4rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem]">
+      {/* On touch the words are 16 px: the number gives way sooner, so "Damage" keeps 8 px to its box. */}
+      <div className="grid grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] gap-2 @max-[18.125rem]:grid-cols-[4rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] pointer-coarse:@max-[19.75rem]:grid-cols-[4rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem]">
         <input
           inputMode="numeric"
           value={typed}
