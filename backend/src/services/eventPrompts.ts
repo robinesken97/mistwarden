@@ -197,6 +197,9 @@ export const promptCharacterHit = (io: Server, campaignId: string, sheet: Sheet,
   await remind(io, campaignId, called, { characterId: sheet.id, name: sheet.name });
 });
 
+/** A card of a house rule about one character (services/optionalPrompts.ts), the DMs' alone. */
+export const promptAbout = (io: Server, campaignId: string, prompt: EventPrompt, sheet: Pick<Character, 'id' | 'name'>): Promise<void> => remind(io, campaignId, [prompt], { characterId: sheet.id, name: sheet.name });
+
 /** The hit points of a token without a sheet changed. */
 export const promptTokenHit = (io: Server, campaignId: string, mapId: string, token: Pick<Token, 'id' | 'name' | 'controlledBy'>, change: HitPointChange): Promise<void> => bestEffort('event.prompt', async () => {
   await remind(io, campaignId, afterHit(await hitPromptsOf(campaignId), 'creature', change, !!token.controlledBy?.length), { tokenId: token.id, mapId, name: tokenDisplayName(token as Token) });

@@ -13,13 +13,14 @@ import { api } from '@/services/api';
 import { socketClient } from '@/services/socket';
 import { extractAssetId } from '@/utils/assetUrl';
 import type { Framing } from '@/utils/framing';
+import type { CardFraming } from '@/utils/pictureCut';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The most ids one request asks for, as the server allows. */
 const BATCH = 100;
 
 /** A picture's framing, and how the DM cut it for the card's banner, where they did (utils/pictureCut.ts). */
-export type AssetFraming = Framing & { card?: Framing | null };
+export type AssetFraming = Framing & { card?: CardFraming | null };
 
 /** Each picture asked about: its framing, null while asked, undefined when the server gave none. */
 const known = new Map<string, AssetFraming | null | undefined>();

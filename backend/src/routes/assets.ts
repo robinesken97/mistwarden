@@ -39,7 +39,7 @@ import { mayRemoveAsset } from '../services/assetRemoval';
 import { recordDocumentPictures, assetIdsNamedInBytes, assetIdsNamedInFile } from '../services/sharedDocumentPictures';
 import { maySeeDocument } from '../utils/documentViewers';
 import { UpdateAssetScopeSchema } from '../validators/assetScope';
-import { AssetFramingSchema, CardFramingBodySchema, cardFramingOf, type AssetFraming } from '../validators/assetFraming';
+import { AssetFramingSchema, CardFramingBodySchema, cardFramingOf, type AssetFraming, type CardFraming } from '../validators/assetFraming';
 import { campaignSockets, getSocketInstance } from '../websocket/utils';
 import { playlistChanged, trackNameHidden } from '../services/nowPlaying';
 import type { AuthenticatedFields } from '../websocket/auth';
@@ -887,7 +887,7 @@ router.get('/framing', authenticated, async (req: AuthenticatedRequest, res: Res
       where: { id: { in: ids } },
       select: { id: true, scope: true, campaignId: true, uploadedById: true, type: true, focusX: true, focusY: true, zoom: true, cardFraming: true },
     });
-    const framings: Record<string, AssetFraming & { card?: AssetFraming }> = {};
+    const framings: Record<string, AssetFraming & { card?: CardFraming }> = {};
     for (const row of rows) {
       if (!(await canReadAssetFile(row, req))) continue;
       const card = cardFramingOf(row.cardFraming);

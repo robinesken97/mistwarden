@@ -6,8 +6,9 @@
  */
 
 import type { z } from 'zod';
+import type { DamageType } from '../utils/rules/effects/model';
 import { DiceParserError, parseDiceExpression, rollDice, type DiceRoll } from '../utils/dice-parser';
-import { MAX_ROW_BOUND, type Amount, type Coin, type LibraryRef, type RowGives, type TableRowSchema } from '../validators/randomTables';
+import { MAX_RESULT_EFFECTS, MAX_ROW_BOUND, type Amount, type Coin, type LibraryRef, type RowGives, type TableEffect, type TableRowSchema } from '../validators/randomTables';
 
 export interface TableRow {
   from: number;
@@ -132,8 +133,8 @@ const amountError = (amount: Amount | undefined): string | null => {
 
 /** Why what a row gives cannot be rolled, or null. */
 function givesError(row: Pick<TableRowInput, 'text' | 'gives'>): string | null {
-  const { coins = [], rolls = [], items = [], creatures = [] } = row.gives ?? {};
-  const error = [...coins.map((c) => c.dice), ...[...rolls, ...items, ...creatures].map((part) => part.count)].map(amountError).find((e) => e !== null);
+  const { coins = [], rolls = [], items = [], creatures = [], damage = [], healing = [] } = row.gives ?? {};
+  const error = [...[...coins, ...damage, ...healing].map((c) => c.dice), ...[...rolls, ...items, ...creatures].map((part) => part.count)].map(amountError).find((e) => e !== null);
   return error ? `The row "${row.text}": ${error}` : null;
 }
 
@@ -255,10 +256,14 @@ export interface TableStep {
     items?: RolledItem[];
     creatures?: RolledCreature[];
     rolls?: Array<{ count: number; tableId?: string; libraryTable?: LibraryRef }>;
+    damage?: RolledDamage[];
+    healing?: number;
+    effects?: TableEffect[];
   };
 }
 
 export interface RolledItem { name: string; count: number; /** In gold pieces, of an item that is not the library's. */ value?: number }
+export interface RolledDamage { amount: number; type: DamageType | null }
 export interface RolledCreature { name: string; count: number }
 
 export interface TableResult {
@@ -269,6 +274,10 @@ export interface TableResult {
   coins?: Partial<Record<Coin, number>>;
   items?: RolledItem[];
   creatures?: RolledCreature[];
+  /** What it does to each creature the DM applies it to (services/tableResults.ts). */
+  damage?: RolledDamage[];
+  healing?: number;
+  effects?: TableEffect[];
   /** Library tables a row named that are not stored: nothing was rolled there. */
   missing?: LibraryRef[];
 }
@@ -300,6 +309,9 @@ export function rollFrom(start: StoredTable, tables: ReadonlyMap<string, StoredT
   const coins = new Map<Coin, number>();
   const items = new Map<string, RolledItem>();
   const creatures = new Map<string, RolledCreature>();
+  const damage = new Map<DamageType | null, number>();
+  let healing = 0;
+  const effects = new Map<string, TableEffect>();
   const missing = new Map<string, LibraryRef>();
   const add = <T extends { count: number }>(to: Map<string, T>, key: string, part: T, what: string) => {
     if (part.count === 0) return;
@@ -331,11 +343,19 @@ export function rollFrom(start: StoredTable, tables: ReadonlyMap<string, StoredT
         ...(gives.coins && { coins: gives.coins.map((c) => ({ coin: c.coin, amount: rollAmount(c.dice, random) * (c.times ?? 1) })) }),
         ...(gives.items && { items: gives.items.map((i) => ({ name: i.name, count: rollAmount(i.count, random), ...(i.value !== undefined && { value: i.value }) })) }),
         ...(gives.creatures && { creatures: gives.creatures.map((c) => ({ name: c.name, count: rollAmount(c.count, random) })) }),
+        ...(gives.damage && { damage: gives.damage.map((d) => ({ amount: rollAmount(d.dice, random), type: d.type ?? null })) }),
+        ...(gives.healing && { healing: gives.healing.reduce((sum, h) => sum + rollAmount(h.dice, random), 0) }),
+        ...(gives.effects && { effects: gives.effects }),
         ...(gives.rolls && { rolls: gives.rolls.map((r) => ({ ...r, count: rollAmount(r.count, random) })) }),
       };
       for (const c of step.given.coins ?? []) if (c.amount > 0) coins.set(c.coin, (coins.get(c.coin) ?? 0) + c.amount);
       for (const i of step.given.items ?? []) add(items, `${i.name.toLowerCase()}\n${i.value ?? ''}`, i, 'items');
       for (const c of step.given.creatures ?? []) add(creatures, c.name.toLowerCase(), c, 'creatures');
+      for (const d of step.given.damage ?? []) if (d.amount > 0) damage.set(d.type, (damage.get(d.type) ?? 0) + d.amount);
+      healing += step.given.healing ?? 0;
+      // The same effect twice is one: a creature has one of a name.
+      for (const e of step.given.effects ?? []) effects.set(e.name.toLowerCase(), e);
+      if (effects.size > MAX_RESULT_EFFECTS) throw new TableLimitError(`The result would hold more than ${MAX_RESULT_EFFECTS} different effects`);
       for (const r of step.given.rolls ?? []) {
         const next = r.libraryTable ? inLibrary(r.libraryTable) : tables.get(r.tableId!);
         if (next) for (let n = 0; n < r.count; n++) roll(next, deeper(depth));
@@ -356,6 +376,9 @@ export function rollFrom(start: StoredTable, tables: ReadonlyMap<string, StoredT
     ...(coins.size && { coins: Object.fromEntries(coins) }),
     ...(items.size && { items: [...items.values()] }),
     ...(creatures.size && { creatures: [...creatures.values()] }),
+    ...(damage.size && { damage: [...damage].map(([type, amount]) => ({ amount, type })) }),
+    ...(healing > 0 && { healing }),
+    ...(effects.size && { effects: [...effects.values()] }),
     ...(missing.size && { missing: [...missing.values()] }),
   };
 }
