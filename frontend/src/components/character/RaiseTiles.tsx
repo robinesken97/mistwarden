@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /**
  * An ability score improvement's scores: six tiles that are pressed, as on the sheet with the modifier large and the
- * score under it; a picked one shows both as they become and what it adds. The builder's improvements and the level-up use the same one.
+ * score under it; a picked one shows the modifier it gets and the score before and after. The builder's improvements and the level-up use the same one.
  */
 import AbilityWord from '@/components/ui/AbilityWord';
 import { cn } from '@/utils/cn';
@@ -49,7 +49,7 @@ export default function RaiseTiles({ scores, picked, places, label, onPick, whol
               <AbilityWord ability={a} size={16} className={cn(CAP, 'text-ink!')} />
               <span key={modifier} ref={centreOnInk} className={cn(CAP, 'text-[2rem] leading-8 font-bold')}>{modifier}</span>
               <span className={cn(CAP, 'text-base font-bold whitespace-nowrap text-ink-secondary')}>
-                {score}{on && <span className="ml-1 text-brand-ink">+{score - scores[a]}</span>}{full && <span className="ml-1 font-normal text-ink-muted">Max</span>}
+                {on ? <><span className="font-normal text-ink-muted">{scores[a]} → </span><span className="text-ink">{score}</span></> : score}{full && <span className="ml-1 font-normal text-ink-muted">Max</span>}
               </span>
             </button>
           );

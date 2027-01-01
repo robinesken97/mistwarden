@@ -49,9 +49,9 @@ describe('ScoreParts', () => {
     expect(onParts.mock.lastCall![0]).toHaveLength(2);
   });
 
-  it('names the default in the second line for a finger, which has no tooltip, and only what differs', () => {
+  it('names the default in the second line for a finger, which has no tooltip, and a removed bonus says it once', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
-    render(<ScoreParts ability="intelligence" base={14} standardBase={15} parts={[ELF, { ...WIZARD, amount: 1 }]} onBase={vi.fn()} onParts={vi.fn()} />);
+    render(<ScoreParts ability="intelligence" base={14} standardBase={15} parts={[{ ...ELF, removed: true }, { ...WIZARD, amount: 1 }]} onBase={vi.fn()} onParts={vi.fn()} />);
     expect(screen.getAllByText(/^Default/).map((e) => e.textContent)).toEqual(['Default 15.', 'Default +2.']);
   });
 

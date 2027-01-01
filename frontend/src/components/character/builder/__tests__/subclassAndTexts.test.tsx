@@ -13,7 +13,7 @@ import LevelUpWizard from '@/components/character-sheets/fifth-edition/levelUp/L
 import blank from '@/utils/__tests__/fixtures/blankSheet.json';
 import type { Character } from '@/types';
 import type { ClassDetail, ClassListRow } from '@/types/classes';
-import { ClassStep } from '../originSteps';
+import { ClassDetails, ClassStep } from '../originSteps';
 
 const api = vi.hoisted(() => ({
   listCampaignClasses: vi.fn(), getCampaignClass: vi.fn(), listFeatureMappings: vi.fn(), listCampaignSpells: vi.fn(), listCampaignCharacterOptions: vi.fn(),
@@ -47,6 +47,36 @@ describe("the builder's class step", () => {
     const { container } = show();
     expect(screen.getByRole('table')).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/\*\*|\|---/);
+  });
+});
+
+describe("a class's details", () => {
+  const ROGUE = {
+    ...CLERIC, id: 'r', name: 'Rogue', featureTexts: { 'Sneak Attack': 'You know how to strike subtly. Once per turn, you deal 1d6 more.' }, subclasses: [],
+    progression: { hitDie: 8, savingThrows: ['dexterity', 'intelligence'], casterKind: 'none', subclassLevel: 3, levels: levels({ 1: ['Sneak Attack'] }),
+      proficiencies: { armor: 'Light armor', weapons: 'simple weapons' }, skillChoices: { count: 2, from: ['stealth', 'acrobatics', 'perception'] } },
+  } as unknown as ClassDetail;
+  const show = (second?: []) => render(<ClassDetails name="Rogue" hitDie={8} row={ROGUE} detail={ROGUE} level={1} picks={null} second={second} />);
+  const plain = () => document.body.textContent!.replace(/\u00a0/g, ' ');
+
+  it('a first class gives its starting list and its saving throws', () => {
+    show();
+    expect(plain()).toContain('Light armor, simple weapons. Choose 2 of 3 skills.');
+    expect(screen.getByText('Saving Throws').closest('div')).toHaveTextContent(/DEX.*INT/);
+  });
+
+  it('a later class gives what multiclassing gives, and no saving throws', () => {
+    show([]);
+    expect(plain()).toContain("Light armor, thieves' tools. Choose 1 of 3 skills.");
+    expect(plain()).not.toContain('simple weapons');
+    expect(screen.getByText('Saving Throws').closest('div')).toHaveTextContent('None');
+  });
+
+  it("a feature's row opens to its whole text", () => {
+    show();
+    expect(plain()).not.toContain('Once per turn');
+    fireEvent.click(screen.getByRole('button', { name: /Sneak Attack/ }));
+    expect(plain()).toContain('You know how to strike subtly. Once per turn, you deal 1d6 more.');
   });
 });
 

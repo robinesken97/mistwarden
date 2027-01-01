@@ -2,7 +2,8 @@
 /**
  * What one ability score is made of: Base, a row for every bonus with where it is from, and the sum. Editing a character
  * and the level-up's improvement show the same one. − and + change Base; a bonus only where `onParts` is given (the DM).
- * What differs from its default has the way back to it; where a finger has no tooltip, the second line names the default.
+ * What differs from its default has the way back to it; where a finger has no tooltip, the second line names the default
+ * (a removed bonus's struck figure is it).
  */
 import type { ReactNode } from 'react';
 import { Minus, Plus, RotateCcw, X } from 'lucide-react';
@@ -86,7 +87,7 @@ export default function ScoreParts({ ability, base, standardBase, parts, onBase,
           const { standard, removed } = p;
           const back = onParts && standard !== undefined && (removed || standard !== p.amount) ? { to: signed(standard), go: () => patch({ amount: standard, removed: undefined }) } : undefined;
           return (
-            <Row key={p.id} lead={p.symbol} title={p.source} line={touch && back ? <Marks>{[p.what, `Default ${back.to}.`]}</Marks> : p.what} off={removed}
+            <Row key={p.id} lead={p.symbol} title={p.source} line={touch && back && !removed ? <Marks>{[p.what, `Default ${back.to}.`]}</Marks> : p.what} off={removed}
               trailing={figure(p.source,
                 <Value>{removed ? inked(signed(standard ?? p.amount), 'font-normal text-ink-muted', 's') : inked(signed(p.amount), p.added ? 'text-brand-ink' : undefined)}</Value>,
                 onParts && !removed ? (by) => patch({ amount: p.amount + by }) : undefined,

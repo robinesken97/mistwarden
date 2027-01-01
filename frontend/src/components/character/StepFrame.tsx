@@ -200,7 +200,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
             </div>
             {editing ? <IconButton ghost size="hit" icon={List} label="Steps" aria-expanded={stepsOpen} className="sm:hidden [&>svg]:size-5" onClick={() => setStepsOpen((o) => !o)} />
               : <Button type="button" variant="soft-ghost" className="!px-2 sm:hidden" aria-expanded={stepsOpen} aria-label="Steps" onClick={() => setStepsOpen((o) => !o)}>
-              <List className="size-4" aria-hidden="true" />{/* With the draft menu beside it, a phone has no room for the word too. */}<span className={cn(CAP, onDraft && 'sr-only')}>Steps</span>
+              <List className={cn('size-4 shrink-0', !onDraft && 'ink-gap')} aria-hidden="true" />{/* With the draft menu beside it, a phone has no room for the word too. */}<span className={cn(CAP, onDraft && 'sr-only')}>Steps</span>
             </Button>}
             <div className="sm:-my-0.5 flex shrink-0 items-center gap-3 sm:gap-3.5">
               {!phone && extraButton}
@@ -230,7 +230,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
           <footer className="flex shrink-0 items-center gap-6 border-t border-hairline p-4 max-sm:flex-wrap max-sm:gap-2 sm:short:py-1.5">
             <Button type="button" variant="soft" className="min-w-28 max-sm:min-w-0 disabled:opacity-100 disabled:text-ink-muted" disabled={!previous || busy}
               aria-label={previous ? `Back: ${previous.label}` : 'Back'} onClick={() => onStep(index - 1)}>
-              <ArrowLeft className="size-[18px]" aria-hidden="true" />
+              <ArrowLeft className="ink-gap -ml-[.1875rem] size-[1.125rem] shrink-0" aria-hidden="true" />
               <span className={cn(CAP, 'max-sm:hidden')}>{previous?.label ?? 'Back'}</span><span className={cn(CAP, 'sm:hidden')}>Back</span>
             </Button>
             {step.apart ? <span className="flex-1 max-sm:hidden" />
@@ -238,8 +238,8 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
             <div className="flex shrink-0 items-center gap-2 max-sm:flex-1">
               {onSkip && !last && <Button type="button" variant="soft-ghost" className="sm:-ml-3 !px-3" disabled={busy} onClick={onSkip}>Skip</Button>}
               {!(editing && last) && <Button type="button" variant={editing ? 'soft' : 'soft-accent'} className="max-sm:flex-1" disabled={busy || nextDisabled} aria-label={last ? undefined : `Next: ${steps[index + 1].label}`} onClick={onNext}>
-                {last ? <><Check className="size-[18px]" aria-hidden="true" /><span className={CAP}>{busy ? finishing : finish}</span></>
-                  : <><span className={CAP}>{steps[index + 1].label}</span><ArrowRight className="size-[18px]" aria-hidden="true" /></>}
+                {last ? <><Check className="ink-gap size-[1.125rem] shrink-0" aria-hidden="true" /><span className={CAP}>{busy ? finishing : finish}</span></>
+                  : <><span className={CAP}>{steps[index + 1].label}</span><ArrowRight className="-mr-[.1875rem] -ml-1.5 size-[1.125rem] shrink-0" aria-hidden="true" /></>}
               </Button>}
               {onSave && <Button type="button" variant="soft-accent" className={cn(last && 'max-sm:flex-1')} disabled={busy} onClick={onSave}>{busy ? finishing : finish}</Button>}
             </div>

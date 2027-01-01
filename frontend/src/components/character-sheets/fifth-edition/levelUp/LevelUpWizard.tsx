@@ -27,7 +27,7 @@ import StepFrame, { StepColumns } from '@/components/character/StepFrame';
 import { AbilitiesSymbol, ClassSymbol, SpellsSymbol } from '@/components/character/stepSymbols';
 import { AddRow, ChoiceRow, DetailHead, grantIcon, LibraryText, Marks, OwnEntry, PROSE, Ruled, TwoUp, ChoiceList } from '@/components/character/builder/lists';
 import { Entry, SpellEntry } from '@/components/character/builder/libraryEntries';
-import { abilityWords, CASTER, ClassGlyph, ClassRing, factIcon, Detail, FACTS, FeatureRows, firstSentence, primary, WHOLE_ROW } from '@/components/character/builder/originSteps';
+import { abilityWords, CASTER, ClassGlyph, ClassRing, factIcon, Detail, FACTS, FeatureRows, firstSentence, primary, SavesFact, WHOLE_ROW } from '@/components/character/builder/originSteps';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { Fact, FactList } from '../components/FactList';
@@ -753,7 +753,7 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
     <FactList className={FACTS}>
       <Fact label="Hit Die" icon={factIcon(Dices)}>d{selected.progression.hitDie}</Fact>
       <Fact label="Primary Ability" icon={factIcon(Target)}>{primary(selected).length ? abilityWords(primary(selected)) : '—'}</Fact>
-      <Fact label="Saving Throws" icon={factIcon(ShieldCheck)}>{selected.progression.savingThrows.length ? abilityWords(selected.progression.savingThrows) : '—'}</Fact>
+      <SavesFact saves={selected.progression.savingThrows} second={classes.length > 0 && !sameName(classes[0].name, selected.name)} />
       <Fact label="Spellcasting" icon={factIcon(WandSparkles)}>{CASTER[selected.progression.casterKind]}</Fact>
     </FactList>
   );
@@ -771,14 +771,14 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
     ) : <p className={PROSE}>The library has no subclass for this class. Write it on the sheet afterwards.</p>
   );
   const prerequisites = needs.length > 0 && (
-    <RowGroup title="Multiclass prerequisites" icon={ShieldCheck} className={phone ? WHOLE_ROW : undefined}>
+    <RowGroup title="Multiclass prerequisites" icon={ShieldCheck} className={phone ? WHOLE_ROW : undefined}
+      note={enforced ? 'This campaign asks for these.' : 'SRD 5.1 asks for these. This campaign ignores them.'}>
       <BlockRows>
         {needs.map(({ name, need }) => (
           <Row key={name} title={name} line={prereqText(need)}
             lead={ring(prereqMet(need) ? Check : X)} />
         ))}
       </BlockRows>
-      <p className={cn(PROSE, 'mt-3')}>{enforced ? 'This campaign asks for these.' : 'SRD 5.1 asks for these. This campaign ignores them.'}</p>
     </RowGroup>
   );
   // The level stands in the class's row and is said once.

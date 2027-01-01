@@ -6,7 +6,7 @@
 //   ?v=1a  the window on open, "All fields" in the head      ?v=1b  "All fields" last in the rail, opened (1c: not yet)
 //   ?v=1d  1a with every field open: the head button leads back
 //   ?v=2a  the sheet's classes, each opens (?open=Rogue)     ?v=2b  the creator's class list and level
-//   ?v=2c  the class step of "Level up"
+//   ?v=2c  the class step of "Level up", a new class taken (?take=Rogue: one held)
 //   ?v=3a  what a score is made of, for the player           ?v=3c  the same for the DM, who corrects a bonus
 //   ?v=3b  the creator's base plus species bonus             ?v=3d  the level-up's improvement with its parts
 //   ?v=4a  what a changed background adds and removes        ?v=4b  only adds, removes nothing
@@ -41,7 +41,8 @@ import { classSymbol, optionSymbol } from '@/utils/libraryRowContent';
 import { CHOICE_RING, originSymbol } from '@/utils/optionIcons';
 import { cn } from '@/utils/cn';
 import type { Ability } from '@/utils/levelUp';
-import type { ClassListRow, SubclassListRow } from '@/types/classes';
+import library from '@/utils/__tests__/fixtures/srdLibrary.json';
+import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import type { Character } from '@/types';
 import { sheet } from './sheet/aldric';
 
@@ -70,27 +71,17 @@ const WIZARD_3 = {
   name: 'Elowen Vance', campaignId: 'c1',
 } as Character;
 
-// Builder's classes hold what its own pictures need: the Rogue in full, and the tradition's own texts.
-const TRADITION = 'You choose an arcane tradition, shaping your practice of magic through one of eight schools.';
-const ROGUE_TEXTS = {
-  Expertise: 'Choose two of your skill proficiencies. Your proficiency bonus is doubled for any ability check you make that uses either of them.',
-  'Sneak Attack': 'Once per turn, you can deal an extra 1d6 damage to one creature you hit with an attack if you have advantage on the attack roll.',
-  'Thieves’ Cant': 'A secret mix of dialect, jargon and code that hides messages in seemingly normal conversation.',
-  'Cunning Action': 'You can take a bonus action on each of your turns in combat, only to Dash, Disengage or Hide.',
-};
-const ROGUE: Partial<ClassListRow['progression']> = {
-  savingThrows: ['dexterity', 'intelligence'], subclassTitle: 'Roguish Archetype',
-  proficiencies: { armor: 'Light armor', weapons: 'simple weapons, hand crossbows, longswords, rapiers, shortswords' },
-  levels: Array.from({ length: 20 }, (_, i) => ({ features: i === 0 ? ['Expertise', 'Sneak Attack', 'Thieves’ Cant'] : i === 1 ? ['Cunning Action'] : [] })),
-};
+// Builder's classes hold what its own pictures need; here their levels, proficiencies and texts are the seeded SRD library's own.
+const SRD = library as unknown as { classes: ClassDetail[]; subclasses: Array<SubclassListRow & Pick<ClassDetail, 'featureTexts'>> };
+const INTROS: Record<string, string> = { Rogue: 'A quick and careful fighter who wins by skill, stealth and the right moment.' };
 const { listCampaignClasses, getCampaignClass } = api;
-const full = <T extends ClassListRow>(c: T): T => (c.name === 'Rogue' ? { ...c, progression: { ...c.progression, ...ROGUE } } : c);
+const full = <T extends ClassListRow>(c: T): T => ({ ...c, progression: { ...c.progression, ...SRD.classes.find((x) => x.name === c.name)?.progression } });
 Object.assign(api, {
   listCampaignClasses: async () => { const all = await listCampaignClasses(null); return { ...all, classes: all.classes.map(full) }; },
   getCampaignClass: async (_campaign: string | null, id: string) => {
     const c = full(await getCampaignClass(null, id));
-    return c.name === 'Rogue' ? { ...c, description: 'A scoundrel who uses stealth and trickery to overcome obstacles and enemies.', featureTexts: ROGUE_TEXTS }
-      : { ...c, featureTexts: { ...c.featureTexts, 'Arcane Tradition': TRADITION }, subclasses: c.subclasses.map((x) => ({ ...x, featureTexts: c.featureTexts })) };
+    const texts = (rows: ReadonlyArray<{ name: string; featureTexts?: Record<string, string> | null }>, name: string) => rows.find((x) => x.name === name)?.featureTexts ?? {};
+    return { ...c, description: INTROS[c.name] ?? c.description, featureTexts: texts(SRD.classes, c.name), subclasses: c.subclasses.map((x) => ({ ...x, featureTexts: texts(SRD.subclasses, x.name) })) };
   },
   getCampaignSources: async () => ({ edition: '2014', sources: [] }),
   getCharacter: async () => ({ character: V === '3d' ? WIZARD_3 : CHARACTER }),
@@ -145,13 +136,13 @@ function StoredClasses({ classes, subclasses }: { classes: ClassListRow[]; subcl
   const detail = useQuery({ queryKey: ['class', row?.id], queryFn: () => api.getCampaignClass(null, row!.id), enabled: !!row }).data;
   const held = [{ name: 'Wizard', level: 4, hitDie: 6, subclass: 'School of Evocation' }, { name: 'Rogue', level: 1, hitDie: 8, subclass: undefined }];
   const details = (c: (typeof held)[number], inRow: boolean) => (
-    <ClassDetails inRow={inRow} Ring={StoredRing} name={c.name} hitDie={c.hitDie} row={row} detail={detail && withClassFields(detail)} level={c.level} subclassName={c.subclass} intro={detail?.description}
+    <ClassDetails inRow={inRow} Ring={StoredRing} name={c.name} hitDie={c.hitDie} row={row} detail={detail && withClassFields(detail)} level={c.level} subclassName={c.subclass} intro={detail?.description} second={c.name === held[0].name ? undefined : []}
       picks={row && (
         <>
-          {/* 8 px more than the column's gap: 24 px of ink from the facts to the field's label. */}
-          <div className={cn(c.subclass && 'mt-2')}><SubclassField id="edit-subclass" prog={row.progression} level={c.level} options={subclasses.filter((x) => x.className === c.name)} value={c.subclass} onChange={noop} /></div>
+          {/* 8 px more than the column's gap: 24 px of ink from the facts to the field's label, or to the line in its place. */}
+          <div className="mt-2"><SubclassField id="edit-subclass" prog={row.progression} level={c.level} options={subclasses.filter((x) => x.className === c.name)} value={c.subclass} onChange={noop} /></div>
           {c.name === 'Rogue' && (
-            <GrantPicker title="Expertise" className="[&>.group-head]:[--sub-above:1.25rem]!" onPick={setExpertise}
+            <GrantPicker title="Expertise" className="[&>.group-head]:[--sub-above:1rem]!" onPick={setExpertise}
               offer={{ id: 'expertise', feature: 'Expertise', what: 'skill', expertise: true, count: 2, from: ['Arcana', 'History', 'Insight', 'Investigation', 'Stealth'], chosen: expertise }} />
           )}
           {/* On the opened row's lighter ground a button is ink at 10 %, as in the sheet's opened rows. */}
@@ -195,8 +186,9 @@ const until = async (get: () => Element | null | undefined) => {
 const button = (starts: string) => Array.from(document.querySelectorAll('[role="dialog"] button:not(:disabled)')).find((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim().startsWith(starts));
 async function driveLevelUp() {
   if (V === '2c') {
-    (await until(() => button('Rogue'))).click();
-    await until(() => (document.body.textContent?.includes('only to Dash') ? document.body : null));
+    const name = q.get('take') ?? 'Fighter';
+    (await until(() => button(name))).click();
+    await until(() => button(name === 'Rogue' ? 'Cunning Action' : 'Second Wind'));
     return;
   }
   const ways = () => document.querySelector('[aria-label="+2 to one score"]') ?? button('+2 to one score');
