@@ -130,10 +130,13 @@ export interface RuleParams {
   waterFire?: boolean;
   longCasting?: boolean;
   longRestLimit?: boolean;
+  healersKitForHitDice?: boolean;
+  hitDiceInFight?: boolean;
   instantDeath?: boolean;
   materialComponents?: 'off' | 'costly' | 'all';
   coinWeight?: boolean;
   areaHit?: 'touch' | 'centre';
   lineHit?: 'centre' | 'third' | 'quarter' | 'touch';
   wallsStopAreas?: boolean;
+  moralePrompts?: boolean;
 }

@@ -276,6 +276,30 @@ describe('a character in a campaign', () => {
     expect(stored().hitDice[0].remaining).toBe(3);
   });
 
+  it('with real dice at the table, has the server count the hit die, under the table\'s rules, and take the typed healing', async () => {
+    localStorage.setItem('sheet-view:char-1', JSON.stringify({ realDice: true }));
+    server(inCampaign());
+    mocks.getCampaign.mockResolvedValue({ id: 'camp-1', name: 'The Fen', status: 'ACTIVE', userRole: 'PLAYER' });
+    const emitHitDiceSpend = vi.fn().mockResolvedValueOnce({ ok: false, error: 'Not your turn' }).mockResolvedValue({ ok: true });
+    const changeCharacterHp = vi.fn().mockResolvedValue({ ok: true, regained: 4 });
+    mocks.ws.current = { socket: { ...socket(), emitHitDiceSpend, changeCharacterHp, isAtTable: () => true }, status: 'connected', joinedEpoch: 1 };
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    const spendFour = async () => {
+      await user.click(screen.getByRole('button', { name: /^Spend one hit die/ }));
+      await user.type(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Total rolled' }), '4{Enter}');
+    };
+    await spendFour();
+    expect(await screen.findByText(/Not your turn/)).toBeInTheDocument();
+    expect(changeCharacterHp).not.toHaveBeenCalled();
+    await spendFour();
+    await waitFor(() => expect(changeCharacterHp).toHaveBeenCalledWith({ characterId: inCampaign().id, delta: 4 }));
+    expect(emitHitDiceSpend).toHaveBeenLastCalledWith({ characterId: inCampaign().id, index: 0 });
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
+    localStorage.removeItem('sheet-view:char-1');
+  });
+
   it('while the session is paused, rolls the hit die on the page and saves the spend, with no table event', async () => {
     const stored = server(inCampaign());
     mocks.getCampaign.mockResolvedValue({ id: 'camp-1', name: 'The Fen', status: 'PAUSED', userRole: 'PLAYER' });

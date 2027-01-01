@@ -5615,6 +5615,28 @@ describe('an aura that waits for a condition only the DM sees', () => {
     expect(await ask('gm', 'effect.hide', { id: secret.applied![0], hidden: false })).toMatchObject({ ok: true });
     await until(() => MEMBERS.every((who) => zoneOn(who).length === 1), 'the row shown to all');
   });
+
+  it('sends nobody but the DM the row of a fear whose source only the DM knows, and keeps the row of a creature secretly blind and deaf', async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    const set = (orc: object) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, ...orc } : t))) } });
+    const zones = (who: Who, name: string) => (of(who, 'effects.state').at(-1) as { effects: Array<{ targetTokenId?: string | null; effect: { name: string; source: { kind: string } } }> } | undefined)
+      ?.effects.filter((e) => e.effect.source.kind === 'area' && e.effect.name === name && e.targetTokenId === 'orc') ?? [];
+    await set({ conditions: ['Frightened'] });
+    for (const who of WHO) heard[who] = [];
+    const given = (name: string, grants: object) => ask('gm', 'effect.apply', { targets: [{ tokenId: 'warden' }], effect: { name, source: { kind: 'feature', name }, modifiers: [{ kind: 'aura', feet: 600, reach: 'all', grants }] } });
+    expect(await given('Leaden Fear', { speed: 0, onlyIf: { condition: 'frightened', ofHolder: true } })).toMatchObject({ ok: true });
+    expect(await ask('gm', 'effect.apply', { targets: [{ tokenId: 'orc' }], effect: fear, sourceTokenId: 'warden', hidden: true })).toMatchObject({ ok: true });
+    await until(() => zones('gm', 'Leaden Fear').length === 1, 'the row of the fear with a secret source');
+    await barrier();
+    for (const who of MEMBERS) {
+      expect(zones(who, 'Leaden Fear')).toEqual([]);
+      expect(JSON.stringify(heard[who])).not.toMatch(/Quiet Terror|speedScale/);
+    }
+    // Were the row missing, it would say that the orc neither sees nor hears.
+    await set({ conditions: ['Blinded', 'Deafened'], hiddenConditions: ['Blinded', 'Deafened'] });
+    expect(await given('Snarl', { attackOthersDisadvantage: true, spares: { unaware: true } })).toMatchObject({ ok: true });
+    await until(() => WHO.every((who) => zones(who, 'Snarl').length === 1), 'the row sent to all');
+  });
 });
 
 /**

@@ -246,6 +246,8 @@ export interface CombatFollowUp {
   hidden?: true;
   /** Feet it is pushed straight away from the attacker as the event is applied. */
   push?: number;
+  /** The push goes toward the attacker instead: it is pulled. */
+  pull?: true;
   /** What applying the event keeps on the character's sheet until a rest or a spell ends it. */
   lasting?: FollowUpLasting;
   /** Hit points the attacker gets as the event is applied, `temp`orary ones or healing. */
