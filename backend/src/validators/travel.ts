@@ -5,7 +5,8 @@
 
 import { z } from 'zod';
 import { MAX_EXHAUSTION_LEVEL } from '../utils/rules/fifthEdition';
-import { DAYS_WITHOUT_FOOD_MAX } from '../utils/travelDay';
+import { DAYS_WITHOUT_FOOD_MAX, TRAVEL_BY } from '../utils/travelDay';
+import { WATER_VEHICLES, type WaterVehicle } from '../utils/rules/dayRules';
 import { EFFECT_TARGETS_MAX } from './effects';
 import { CHECK_DC_MAX } from './rollRequests';
 
@@ -21,6 +22,14 @@ const hours = z.number({ error: 'hours must be a number from 0 to 24' }).min(0, 
 const amount = z.number().min(0).max(RATION_MAX);
 /** The miles follow the most exhausted traveller; without it exhaustion is only named. */
 const slowedByExhaustion = z.boolean().optional();
+const how = {
+  /** On foot or in a land vehicle where left out. */
+  by: z.enum(TRAVEL_BY).optional(),
+  /** The ship, where `by` is ship; a sailing ship where left out. */
+  vessel: z.enum(Object.keys(WATER_VEHICLES) as [WaterVehicle, ...WaterVehicle[]]).optional(),
+  /** Mounted at a fast pace: one hour of the day at a gallop. */
+  gallop: z.boolean().optional(),
+};
 const numbers = {
   exhaustionLevel: z.number().int().min(0).max(MAX_EXHAUSTION_LEVEL),
   needsExhaustion: z.number().int().min(0).max(MAX_EXHAUSTION_LEVEL),
@@ -34,6 +43,7 @@ const day = {
   characterIds: z.array(id).min(1, 'Name at least one character').max(EFFECT_TARGETS_MAX, `At most ${EFFECT_TARGETS_MAX} characters at once`),
   pace,
   hours,
+  ...how,
   difficultTerrain: z.boolean().optional(),
   hotWeather: z.boolean().optional(),
   slowedByExhaustion,
@@ -78,6 +88,7 @@ export const TravelConfirmSchema = z.object({
   ...after,
   pace: pace.optional(),
   hours: hours.optional(),
+  ...how,
   difficultTerrain: z.boolean().optional(),
   slowedByExhaustion,
 }).strict()

@@ -123,6 +123,34 @@ describe('email addresses', () => {
   });
 });
 
+describe('a credential logged by its key', () => {
+  it('is not written, at the top, nested or on an error', async () => {
+    const logs = captureLogs();
+    const error = Object.assign(new Error('refused'), { headers: { Authorization: 'Bearer v1', Cookie: 'sid=v2' } });
+    logger.warn('Request failed', {
+      password: 'v3',
+      body: [{ newPassword: 'v4', passwordHash: 'v5', api_key: 'v6', 'x-api-key': 'v7', 'set-cookie': ['v8'] }],
+      setupToken: 'v9',
+      clientSecret: { value: 'v10' },
+      err: error,
+    });
+    const [entry] = await logs.stop();
+
+    expect(entry.password).toBe('[Hidden]');
+    expect(entry.setupToken).toBe('[Hidden]');
+    expect(logs.lines.join('')).not.toMatch(/v\d/);
+  });
+
+  it('leaves token ids, counts, flags and the setup token line readable', async () => {
+    const logs = captureLogs();
+    const line = 'Setup is not complete. The setup wizard asks for this setup token: 0123abcd';
+    logger.warn(line, { tokenId: 't1', tokens: 3, secret: false });
+    const [entry] = await logs.stop();
+
+    expect(entry).toMatchObject({ message: line, tokenId: 't1', tokens: 3, secret: false });
+  });
+});
+
 describe('a value of absurd length', () => {
   it('keeps its start and its end, so the line stays readable and small', async () => {
     const logs = captureLogs();
