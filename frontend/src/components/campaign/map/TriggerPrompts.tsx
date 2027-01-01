@@ -129,7 +129,7 @@ function SaveParts({ save }: { save: NonNullable<AreaDamageEvent['save']> }) {
   const rolled = save.total !== undefined && save.total !== null;
   const parts = [
     save.dc !== null ? <DcPart save dc={save.dc} ability={ability} /> : <AbilityWord ability={ability} />,
-    rolled && <span className="whitespace-nowrap"><DieIcon face={20} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />{save.total}</span>,
+    rolled && <span data-plain="" className="whitespace-nowrap"><DieIcon face={20} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />{save.total}</span>,
     rolled && <span className={cn('font-bold', save.passed ? 'text-success-ink' : 'text-danger-ink')}>{save.passed ? 'Success' : 'Fail'}</span>,
   ].filter(Boolean);
   return <span className="library-row-parts" data-save-parts="">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>;
@@ -177,14 +177,14 @@ function trapRows({ fired, attacks, outcomes }: TriggerCardState): TrapRow[] {
 }
 
 const Amount = ({ amount, type }: { amount: ReactNode; type: DamageType | null }) => (
-  <span className="whitespace-nowrap text-ink">{type && <DamageTypeIcon type={type} size={14} named className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />}{amount}</span>
+  <span data-plain="" className="whitespace-nowrap text-ink">{type && <DamageTypeIcon type={type} size={14} named className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />}{amount}</span>
 );
 
 /** The numbers of a row, in the order they came about: the roll, whether it hit, the save, the damage. */
 function rowParts({ attack, outcome, share }: TrapRow, fired: TriggerFiredEvent, state: ShareState | undefined): ReactNode[] {
   const dealt = share?.parts ?? (outcome?.parts?.length ? outcome.parts : outcome ? [{ type: outcome.damageType, amount: outcome.amount, dice: outcome.dice }] : []);
   return [
-    attack && <span className="whitespace-nowrap"><DieIcon face={20} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />{attack.total}{attack.ac !== null && ` against AC ${attack.ac}`}</span>,
+    attack && <span data-plain="" className="whitespace-nowrap"><DieIcon face={20} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />{attack.total}{attack.ac !== null && ` against AC ${attack.ac}`}</span>,
     attack && (attack.outcome === null ? 'AC not known' : <span className={cn('font-bold', attack.outcome === 'hit' ? 'text-danger-ink' : 'text-ink')}>{attack.outcome === 'miss' ? 'Miss' : outcome?.critical ? 'Critical hit' : 'Hit'}</span>),
     outcome?.save && <SaveParts save={outcome.save} />,
     fired.fallFt && (outcome || !attack) && `Falls ${fired.fallFt} ft`,
