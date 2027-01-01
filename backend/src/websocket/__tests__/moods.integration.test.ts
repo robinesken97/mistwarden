@@ -228,8 +228,8 @@ describe('putting a mood in force', () => {
       const told = waitForEvent<{ message: string }>(gm, 'error');
       const { state } = await activate(mood.id);
       expect(state).toMatchObject({ mood: { id: mood.id, hue: '#445566' }, assetId: null });
-      expect(await weather()).toBe('snow');
       expect((await told).message).toBe('Borrowed is in force without its music: its playlist is another DM\'s own.');
+      expect(await weather()).toBe('snow');
     } finally {
       await prisma.atmosphereMood.delete({ where: { id: mood.id } });
       await prisma.atmospherePlaylist.delete({ where: { id: theirs.id } });
