@@ -235,6 +235,11 @@ describe('a room behind a secret door', () => {
     expect(inSquares(plan(cut, map(), first.added, LIMIT, { secret: true }).added)).toEqual([[8.5, 4, 2.5, 2]]);
   });
 
+  it('is one area when added, with a pillar in it too', () => {
+    const hall = [...house(10, 2, 8, 8, 'secret door-closed'), ...room(13.25, 5.25, 1.5, 1.5)];
+    expect(inSquares(plan(hall, map(), [], LIMIT, { secret: true }).added)).toEqual([[10, 2, 8, 8]]);
+  });
+
   it('is the only one left out on a storey without a way outside', () => {
     // Three rooms in a row: a door between the first two, a secret one to the third.
     const row: Line[] = [...path([2, 2], [14, 2], [14, 6], [2, 6], [2, 2]), [6, 2, 6, 3], [6, 3, 6, 4, 'door-closed'], [6, 4, 6, 6], [10, 2, 10, 3], [10, 3, 10, 4, 'secret door-closed'], [10, 4, 10, 6]];

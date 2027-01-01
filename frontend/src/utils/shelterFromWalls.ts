@@ -438,7 +438,10 @@ function* sortRegions(map: RoomMap, walls: readonly RoomWall[], raster: Raster, 
     }
   }
   for (const r of hidden) room[r] = r;
-  for (const [r, around] of pillars) room[r] = room[around];
+  for (const [r, around] of pillars) {
+    room[r] = room[around];
+    if (hidden.has(around)) hidden.add(r);
+  }
   return { room, hidden, asked: new Set(too.yards ? yards : []), leftOut, wholeMap };
 }
 
