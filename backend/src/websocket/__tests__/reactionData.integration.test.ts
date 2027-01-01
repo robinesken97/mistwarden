@@ -1791,6 +1791,76 @@ describe('a save answered at who asked for it', () => {
   });
 });
 
+describe('damage refused, a blow survived and a spell that spares one', () => {
+  const light = (where: object) => prisma.activeEffect.create({ data: { campaignId, ...where, effect: { name: 'Test Light', source: { kind: 'feature', name: 'Test Light' }, inState: { key: 'test-light' }, duration: { rounds: 10 }, modifiers: [] } } });
+  const refuses = () => ward([{ ...reaction({ on: 'hit', do: 'none', ends: 'test-light', saves: true }), when: ['state:test-light'] }]);
+
+  it('takes none of a hit\'s damage or of a failed save\'s, and ends its state with it', async () => {
+    await automation({ effects: 'auto', attackDamage: 'auto' });
+    await setSheet(aliceId, refuses());
+    const none = await ask('gm', 'combat.request', orcAttack('pc'));
+    await settled(none.eventId!);
+    expect(offersTo('alice')).toEqual([]);
+    const before = await hpOf(aliceId);
+    expect(before).toBeLessThan(300);
+    await light({ targetCharacterId: aliceId });
+    await light({ targetCharacterId: bobId });
+    const { eventId } = await ask('gm', 'combat.request', orcAttack('pc'));
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await use('alice')).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(await hpOf(aliceId)).toBe(before);
+    expect(economy('pc')).toMatchObject({ reaction: true });
+    // The state of another stays.
+    expect((await prisma.activeEffect.findMany({ where: { campaignId } })).map((r) => r.targetCharacterId)).toEqual([bobId]);
+  });
+
+  it('answers only a blow that the named trait survived', async () => {
+    await automation({ effects: 'auto', attackDamage: 'auto' });
+    const orcish = (hp: number) => {
+      const sheet = ward([reaction({ on: 'damaged', do: 'attack', keptBy: 'Relentless Endurance' })]);
+      return { ...sheet, race: 'Half-Orc', hp: { maximum: 300, current: hp, temporary: 0 }, featuresAndTraits: [...sheet.featuresAndTraits, { name: 'Relentless Endurance', uses: { max: 1, used: 0, recharge: 'long' } }] };
+    };
+    await setTokens(at('orc', 2, 2));
+    await setSheet(aliceId, orcish(300));
+    await settled((await ask('gm', 'combat.request', orcAttack('pc'))).eventId!);
+    await quiet();
+    expect(offersTo('alice')).toEqual([]);
+    await setSheet(aliceId, orcish(10));
+    const { eventId } = await ask('gm', 'combat.request', orcAttack('pc'));
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await hpOf(aliceId)).toBe(1);
+    expect(last('gm', eventId!)!.targets[0].byTraits).toContain('Relentless Endurance');
+    expect(await use('alice')).toEqual({ ok: true });
+  });
+
+  it('spares its holder alone from a spell its caster fails to hold, by the caster\'s own ability', async () => {
+    await automation({ effects: 'auto' });
+    const caster = (cha: number) => ({ ac: 13, savingThrows: { cha, int: 40 }, traits: [{ name: 'Spellcasting', description: 'The orc is a 5th-level spellcaster. Its spellcasting ability is Charisma (spell save DC 15, +7 to hit with spell attacks). The orc has the following wizard spells prepared:\n\n3rd level (2 slots): fireball' }] });
+    await setSheet(aliceId, ward([reaction({ on: 'castSpell', do: 'save', ability: 'casting', dc: 'int', spares: true })]));
+    await setTokens(at('orc', 5, 1, { statBlock: caster(-40) }));
+    // Not among its targets: not asked.
+    await fireball({ targetTokenIds: ['dog'] });
+    await quiet();
+    expect(offersTo('alice')).toEqual([]);
+    const { eventId } = await fireball({ targetTokenIds: ['pc', 'dog'] });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await use('alice')).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(last('gm', eventId!)!.targets.map((t) => (t.creature as { tokenId: string }).tokenId)).toEqual(['dog']);
+    expect(last('gm', eventId!)!.reactions).toMatchObject([{ name: NAME }]);
+    expect(last('gm', eventId!)!.reactions![0]).not.toHaveProperty('cancels');
+    expect(await hpOf(aliceId)).toBe(300);
+    // At its holder alone the whole spell fails.
+    changeEconomy(campaignId, 'pc', (e) => ({ ...e, reaction: false }));
+    const alone = await fireball({ targetTokenIds: ['pc'] });
+    await until(() => offersTo('alice').length === 2, 'the second card');
+    expect(await use('alice')).toEqual({ ok: true });
+    await settled(alone.eventId!);
+    expect(last('gm', alone.eventId!)!.reactions).toMatchObject([{ cancels: true }]);
+  });
+});
+
 describe('a save asked of the caster, or the spell fails', () => {
   const words = (more: object = {}) => ward([reaction({ on: 'castSpell', do: 'save', ability: 'cha', dc: 'cha', feet: 30, sees: true, alone: true, ...more })]);
   const orcSaves = (cha: number, more: object = {}) => setTokens(at('orc', 5, 1, { statBlock: { ac: 13, savingThrows: { dex: 0, cha } }, ...more }));

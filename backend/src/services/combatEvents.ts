@@ -140,6 +140,7 @@ import { ABOUT_TARGET, allyNearTarget, attackSituation, autoCritReason, isAwkwar
 import { traitModifiers, traitReasons } from '../utils/rules/creatureTraits';
 import { objectArmorClass, objectFailsSave, objectHit, objectOf } from '../utils/rules/worldRules';
 import { formDefenses } from '../utils/creatureForms';
+import { spellcastingOf } from '../utils/creatureSpells';
 import { formOfToken } from '../utils/creatureState';
 import { attackResult, d20Mode, damageForOutcome, defenseLevels, halveParts, keptD20, partsAfterReactions, saveResult, withDisadvantage, withModes, withRerolledD20, withEffectDice, withExtraD20, zeroConsequence, type ZeroRule } from '../utils/rules/combatResolve';
 import { DEAD_HEALS_NOTHING, effectiveMaxHitPoints, type HitPoints } from '../utils/rules/hitPoints';
@@ -215,6 +216,7 @@ import { formCreatureOf, formOf, formSheetModifiers, formViewOf, sheetHitAfterDe
 import { visibleFrom } from './spellLibrary';
 import { campaignLibrary } from './librarySources';
 import { castingSheet } from './spellAbility';
+import { endStates } from './unconsciousStates';
 import { sheetSpellAbility, sheetSpellsNamed } from '../utils/rules/spellAbility';
 import { endConcentrationOf } from './concentration';
 import { castConcentration, concentrationModeOf } from './creatureConcentration';
@@ -2950,7 +2952,7 @@ const choicesOf = (options: readonly ReactionOption[]) => options.map((o) => ({ 
 const CHANGES_HIT: ReadonlySet<ReactionOption['hook']['do']> = new Set(['reroll', 'normal', 'elsewhere']);
 
 /** An option that changes the damage: it needs damage the server rolled, so with attack damage by hand there is no card for it. */
-const onDamage = ({ hook }: ReactionOption) => hook.do === 'halve' || hook.do === 'reduce' || hook.do === 'instead';
+const onDamage = ({ hook }: ReactionOption) => hook.do === 'halve' || hook.do === 'reduce' || hook.do === 'instead' || hook.do === 'none';
 
 /** Whether a creature took a reaction to this target's hit or damage already: one each. One more d20 may cost no reaction; where it did, `reactionsOf` finds it used. */
 const reactedTo = (target: CombatTarget, tokenId: string): boolean => target.reactions?.some((r) => r.by.tokenId === tokenId && !r.d20) === true;
@@ -3130,7 +3132,8 @@ async function answerersOf(campaignId: string, event: CombatEvent, on: (typeof A
     if (!token || (event.secret && token.controlledBy) || (!own && (together(token, actor) || (attacked && apart(token, attacked))))) continue;
     const all = await reactionsOf(campaignId, token, on, rules, rows);
     const alone = all.some(({ hook }) => 'alone' in hook) && event.targets[0]?.creature.tokenId === token.id && (await aimedAtOne(campaignId, event));
-    const mine = alone ? all : all.filter(({ hook }) => !('alone' in hook));
+    const among = event.targets.some((t) => t.creature.tokenId === token.id);
+    const mine = all.filter(({ hook }) => (alone || !('alone' in hook)) && (among || !('spares' in hook)));
     const open = attacked && mine.some((o) => o.hook.unlessShared) ? await unshared(campaignId, attacked, mine) : mine;
     // A disadvantage already given to the attack is none to give again.
     const left = open.filter((o) => o.hook.do !== 'disadvantage' || !event.targets[0]?.reactions?.some((r) => r.disadvantage));
@@ -3404,7 +3407,8 @@ async function offerToDamaged(io: Server, campaignId: string, event: CombatEvent
       const token = tokens.find((t) => t.id === target.creature.tokenId);
       // One reaction to one event, as in the window of the hit.
       if (!actor || !token || (event.secret && token.controlledBy) || reactedTo(target, token.id)) continue;
-      const open = await reactionsOf(campaignId, token, 'damaged', rules, rows);
+      const open = (await reactionsOf(campaignId, token, 'damaged', rules, rows))
+        .filter(({ hook }) => !('keptBy' in hook) || target.byTraits?.some((name) => name.toLowerCase() === hook.keptBy!.toLowerCase()));
       const options = open.length > 0 ? await neededHold(campaignId, event, 'damaged', token, open, actor) : [];
       if (options.length > 0) cards.push({ token, options, near: [] });
     }
@@ -3966,6 +3970,13 @@ async function counterBonus(campaignId: string, sheet: unknown, option: Reaction
   return { ability, bonus: terms.reduce((sum, term) => sum + term.amount, 0), terms };
 }
 
+/** The spellcasting ability a creature casts this spell with: its sheet's for it, or its stat block's; null where neither names one. */
+async function castingAbilityOf(campaignId: string, caster: Token, spell: CombatEvent['spell']): Promise<AbilityKey | null> {
+  const sheet = await sheetOf(campaignId, caster);
+  if (!sheet) return spellcastingOf(caster.statBlock).casting[0]?.ability ?? null;
+  return sheetSpellAbility(await castingSheet(campaignId, sheet.data, spell && { name: spell.name, ...(spell.id && { id: spell.id }) })) ?? null;
+}
+
 /** Take the reaction a card names: checked, spent, and what it does written into the event. */
 async function useReaction(io: Server, campaignId: string, event: CombatEvent, card: ReactionOffer, answer: ReactionAnswer, actor?: EconomyActor): Promise<CombatOutcomeOf> {
   const answered = event.announced || event.redirect ? null : answeredFor(event, card, answer);
@@ -3990,7 +4001,8 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
   const caster = on === 'castSpell' && hook.do === 'save' ? (await eventTokens(campaignId, event)).find((t) => t.id === event.actor!.tokenId) : undefined;
   const casterRow = { targetCharacterId: caster?.characterId ?? null, targetTokenId: caster?.id ?? null, hidden: event.secret };
   // A caster the server rolls no save for (its block names none, another system's sheet): asked before anything is spent, and not said why.
-  if (on === 'castSpell' && hook.do === 'save' && (!dc || !caster || !(await saveRoller(campaignId, casterRow, hook.ability)))) return refuse('That reaction cannot be taken now');
+  const asked = hook.on !== 'castSpell' || hook.do !== 'save' ? null : hook.ability !== 'casting' ? hook.ability : caster ? await castingAbilityOf(campaignId, caster, event.spell) : null;
+  if (on === 'castSpell' && hook.do === 'save' && (!dc || !caster || !asked || !(await saveRoller(campaignId, casterRow, asked)))) return refuse('That reaction cannot be taken now');
   const spent = await payReaction(io, campaignId, card, ready, actor);
   if (!spent.ok) return spent;
 
@@ -4009,8 +4021,12 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
     }
   } else if (hook.on === 'castSpell' && hook.do === 'save') {
     // The caster saves, or the spell fails. The roll's label names neither the reaction nor who took it: all who read it are not sent both.
-    const saved = await rollRowSave(io, campaignId, casterRow, hook.ability, 'Save', dc, undefined, { tags: await auraHolderTag(campaignId, casterRow, [token.id]), ...(await saveReaders(campaignId, event, caster!)) });
-    add(event, { ...(saved?.passed === false ? { cancels: true } : { failed: true }), ...(saved?.rollId && !saved.secret && { rollId: saved.rollId }) });
+    const saved = await rollRowSave(io, campaignId, casterRow, asked!, 'Save', dc, undefined, { tags: await auraHolderTag(campaignId, casterRow, [token.id]), ...(await saveReaders(campaignId, event, caster!)) });
+    const failed = saved?.passed === false;
+    // shortcut: of a spell of several attacks the later ones at the same creature still count; read the group here if a table misses it.
+    const spared = failed && hook.spares && event.targets.length > 1;
+    if (spared) event.targets = event.targets.filter((t) => t.creature.tokenId !== token.id);
+    add(event, { ...(!failed ? { failed: true as const } : !spared && { cancels: true as const }), ...(saved?.rollId && !saved.secret && { rollId: saved.rollId }) });
   } else if (hook.do === 'attack') {
     // The holder's attack is its own, asked for as any attack is, as an opportunity attack's; what set it off goes on.
   } else if (hook.do === 'd20') {
@@ -4019,9 +4035,10 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
   } else if (hook.do === 'redirect') {
     // The attack is repeated once this one is over (redirectAttack).
     add(target!, {});
-  } else if (hook.do === 'evade') {
+  } else if (hook.do === 'evade' || hook.do === 'none') {
     add(target!, { damage: 'none' });
     if (event.damage && target!.damage) await redamageAfterReactions(campaignId, event, target!, token);
+    if (hook.do === 'none' && hook.ends) await endStates(io, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id }, { spent: hook.ends });
   } else if (hook.do === 'disadvantage') {
     add(target!, { disadvantage: true });
   } else if (hook.do === 'reroll' && target) {

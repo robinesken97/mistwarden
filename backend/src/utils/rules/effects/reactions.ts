@@ -91,7 +91,7 @@ const answers = ({ on: own, self, saves }: ReactionHook, on: ReactionMoment): bo
   own === on || (on === 'hit' && own === 'allyHit' && self === true) || (on === 'saved' && saves === true && (own === 'hit' || (own === 'allyHit' && self === true)));
 
 /** What tells the reactions of one feature apart, by what they do where they deal no damage. */
-const DOES: Partial<Record<ReactionHook['do'], string>> = { ac: 'Armor Class', halve: 'half the damage', reduce: 'less damage', miss: 'a miss', instead: 'take the damage', reroll: 'a new d20', attack: 'attack', normal: 'a normal hit', elsewhere: 'another target' };
+const DOES: Partial<Record<ReactionHook['do'], string>> = { ac: 'Armor Class', halve: 'half the damage', none: 'no damage', reduce: 'less damage', miss: 'a miss', instead: 'take the damage', reroll: 'a new d20', attack: 'attack', normal: 'a normal hit', elsewhere: 'another target' };
 const apart = (hook: ReactionHook): string => ('type' in hook ? hook.type : DOES[hook.do] ?? hook.do);
 
 /** The reactions the sheet can take when `on` happens to its holder, each once; `mods` are the modifiers it counts (the sheet's own by default). */

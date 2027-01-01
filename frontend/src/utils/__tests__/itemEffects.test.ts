@@ -62,6 +62,9 @@ describe('in words', () => {
     [{ kind: 'reaction', reaction: { on: 'attackOver', do: 'attack', feet: 5, minSize: 'Large' } }, 'Reaction: an attack on that creature', 'While in use, when a foe attacked you, Large or larger, within 5 ft'],
     [{ kind: 'reaction', reaction: { on: 'foeHit', do: 'attack', feet: 5 } }, 'Reaction: an attack on that creature', 'While in use, when another creature hits a foe, within 5 ft'],
     [{ kind: 'reaction', reaction: { on: 'savePassed', do: 'save', ability: 'wis', gives: ['charmed', 'frightened'], feet: 60 } }, 'Reaction: WIS save or charmed or frightened', 'While in use, when you or another creature saves against being charmed or frightened, within 60 ft'],
+    [{ kind: 'reaction', reaction: { on: 'hit', do: 'none', ends: 'test-light', saves: true } }, 'Reaction: no damage', 'While in use, when hit, or a save lets damage through, test light ends with it'],
+    [{ kind: 'reaction', reaction: { on: 'damaged', do: 'attack', keptBy: 'Relentless Endurance' } }, 'Reaction: an attack on that creature', 'While in use, when damaged, and kept at 1 hit point by Relentless Endurance'],
+    [{ kind: 'reaction', reaction: { on: 'castSpell', do: 'save', ability: 'casting', spares: true } }, 'Reaction: a save with the spell\'s ability or the spell fails against you', 'While in use, when a spell targets you'],
     [{ kind: 'reaction', reaction: { on: 'castSpell', do: 'save', ability: 'cha', alone: true } }, 'Reaction: CHA save or the spell fails', 'While in use, when a spell targets you alone'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 

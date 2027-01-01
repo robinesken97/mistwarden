@@ -706,6 +706,7 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  *     `perSlotLevel` for each level of a slot spent on it; `types` as above. `die` gives the dice their sides by level. With `back`
  *     the attacker takes what it took off, as damage of that type, where the sheet lists the feature `with`;
  *   - `miss`: the attack misses, a critical hit too; with `die` only where one of `sides` shows `min` or more;
+ *   - `none`: it takes none of the damage, and with `ends` the holder's state of that key (FeatureState) is over;
  * - `allyHit`, another creature near the holder is hit, or damaged by a save (`saves`), before the damage lands: `ac`, `halve` and
  *   `reduce` as above, for that creature (`ac` also by `dice`, and with `orHalve` a hit all the same does half its damage); or
  *   `instead`, the holder takes the damage in its place, as that creature would have taken it with `whole`, else by its own
@@ -726,7 +727,7 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  * - `damaged`, a creature damaged the holder: `save`, that creature makes one or takes `dice`, `perSlot` more of them for each
  *   slot level above the spell's own, `half` of it on a success (Hellish Rebuke), `amount` more or in place of the dice ('same': as much
  *   as was just taken), against 8 + proficiency + the ability `dc` where it names one, else the spell save DC; or `damage`, that
- *   creature takes it without a save; or `attack`, as above (Retaliation);
+ *   creature takes it without a save; or `attack`, as above (Retaliation), with `keptBy` only where the trait or feature of that name kept the holder at 1 hit point;
  * - `allyDamaged`, a creature damaged another: `save`, as above.
  * - `attackOver`, an attack on the holder is over, hit or miss: `attack`, as above, on who made it, with `minSize` only one of that size or larger;
  * - `foeHit`, somebody else hit a foe of the holder's: `attack`, on that foe;
@@ -735,7 +736,8 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  *   holder picks), and saves again as each of its turns ends; with `atAsker` it is who asked the holder itself for that save that makes one,
  *   once, and however the holder's came out, as one immune to the condition answers, too; or `damage`, who asked for a save with one of
  *   `abilities` that the holder or that creature made takes it;
- * - `castSpell` too: `save`, its caster makes one against the DC as above or the spell fails, with `alone` only a spell that targets the holder alone.
+ * - `castSpell` too: `save`, its caster makes one against the DC as above or the spell fails, with `alone` only a spell that targets the holder alone;
+ *   with `spares` the spell only fails for the holder, and is asked of a spell with the holder among its targets; `casting`, with the caster's own spellcasting ability.
  * An amount is a formula on the holder's sheet. A spell's reaction costs a slot of the spell's level (the spell's row on the sheet).
  */
 export type ReactionHook = ReactionNeeds & (
@@ -743,16 +745,18 @@ export type ReactionHook = ReactionNeeds & (
   | { on: 'hit' | 'allyHit'; do: 'halve'; types?: DamageType[] }
   | { on: 'hit' | 'allyHit'; do: 'reduce'; amount?: Formula; dice?: DiceFormula; die?: LevelFormula; perSlotLevel?: number; types?: DamageType[]; back?: { type: DamageType; with: string } }
   | { on: 'hit'; do: 'reroll' }
+  | { on: 'hit'; do: 'none'; ends?: string }
   | { on: 'hit'; do: 'miss'; die?: { sides: DiceFormula['sides']; min: number } }
   | { on: 'allyHit'; do: 'instead'; whole?: true; half?: true }
   | { on: 'allyHit'; do: 'normal' | 'elsewhere' }
   | { on: 'castSpell'; do: 'counter'; level: number }
   | { on: 'allyAttacked' | 'attacked'; do: 'disadvantage' }
-  | { on: 'castSpell' | 'allyAttacked' | 'attacked' | 'damaged' | 'foeHit'; do: 'attack' }
+  | { on: 'castSpell' | 'allyAttacked' | 'attacked' | 'foeHit'; do: 'attack' }
+  | { on: 'damaged'; do: 'attack'; keptBy?: string }
   | { on: 'attackOver'; do: 'attack'; minSize?: CreatureSize }
   | { on: 'savePassed'; do: 'save'; ability: AbilityKey; dc?: AbilityKey; gives: Array<'charmed' | 'frightened'>; atAsker?: true }
   | { on: 'savePassed'; do: 'damage'; abilities: AbilityKey[]; dice?: DiceFormula; amount?: Formula; type: DamageType }
-  | { on: 'castSpell'; do: 'save'; ability: AbilityKey; dc?: AbilityKey; alone?: true }
+  | { on: 'castSpell'; do: 'save'; ability: AbilityKey | 'casting'; dc?: AbilityKey; alone?: true; spares?: true }
   | { on: 'attacked'; do: 'd20'; free?: true }
   | { on: 'missed'; do: 'redirect' }
   | { on: 'saved'; do: 'evade' }

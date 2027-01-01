@@ -254,20 +254,21 @@ function reactionTitle(r: Reaction): string | null {
   const dice = 'dice' in r && r.dice && count(r.dice.count) ? `${r.dice.count}d${r.dice.sides}` : null;
   const fixed = 'amount' in r && whole(r.amount) ? r.amount : null;
   const much = [dice, fixed].filter(Boolean).join(' + ');
-  if (r.do === 'attack' && (r.on === 'attackOver' || r.on === 'foeHit')) return 'an attack on that creature';
+  if (r.do === 'attack' && (r.on === 'attackOver' || r.on === 'foeHit' || (r.on === 'damaged' && r.keptBy))) return 'an attack on that creature';
   if (r.do === 'save' && r.on === 'savePassed') return `${SHORT(r.ability)} save or ${r.gives.join(' or ')}${r.atAsker ? ' for who asked' : ''}`;
-  if (r.do === 'save' && r.on === 'castSpell') return `${SHORT(r.ability)} save or the spell fails`;
+  if (r.do === 'save' && r.on === 'castSpell') return `${r.ability === 'casting' ? 'a save with the spell\'s ability' : `${SHORT(r.ability)} save`} or the spell fails${r.spares ? ' against you' : ''}`;
   const typed = 'type' in r && ('amount' in r && r.amount === 'same' ? `the damage taken as ${r.type}` : `${much && `${much} `}${r.type} damage`);
   switch (r.do) {
     case 'ac': return dice || fixed !== null ? `+${dice ?? fixed} to Armor Class` : 'more Armor Class';
     case 'halve': return 'half the damage';
+    case 'none': return 'no damage';
     case 'reduce': return much && !r.die ? `${much} less damage` : 'less damage';
     case 'miss': return r.die ? `the attack misses on ${r.die.min} or more on a d${r.die.sides}` : 'the attack misses';
     case 'instead': return r.half ? 'take half of the damage in its place' : 'take the damage in its place';
     case 'normal': return 'a critical hit is a normal one';
     case 'elsewhere': return 'the attack hits another creature in its place';
     case 'damage': return r.on === 'savePassed' ? `${typed} to who asked for the save` : `${typed} back`;
-    case 'save': return `${SHORT(r.ability)} save against ${typed}`;
+    case 'save': return r.on === 'damaged' || r.on === 'allyDamaged' ? `${SHORT(r.ability)} save against ${typed}` : null;
     default: return null;
   }
 }
@@ -284,6 +285,9 @@ const reactionLine = (r: Reaction): Array<string | false | undefined> => [
   'types' in r && !!r.types && `${r.types.join(', ')} damage only`,
   r.attack && `${r.attack} attacks only`,
   'alone' in r && !!r.alone && 'when a spell targets you alone',
+  'spares' in r && !!r.spares && !r.alone && 'when a spell targets you',
+  'keptBy' in r && !!r.keptBy && `and kept at 1 hit point by ${r.keptBy}`,
+  'ends' in r && !!r.ends && `${r.ends.replace(/-/g, ' ')} ends with it`,
   'minSize' in r && !!r.minSize && `${r.minSize} or larger`,
   r.feet !== undefined && `within ${r.feet} ft`,
   r.marked && 'from the creature the state names',
