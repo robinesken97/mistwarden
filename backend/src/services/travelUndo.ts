@@ -57,6 +57,14 @@ const hashOf = (text: string): string => createHash('md5').update(text).digest('
 const TABLES = ['Character', 'Map', 'ActiveEffect', 'MapArea', 'TimeClock'] as const;
 type Table = (typeof TABLES)[number];
 const tableOf = (sql: string): Table | undefined => TABLES.find((table) => new RegExp(`^\\s*(?:INSERT\\s+INTO|UPDATE|DELETE\\s+FROM)\\s+(?:"[^"]+"\\.)?"${table}"`, 'i').test(sql));
+/**
+ * Whether a statement picks its rows one by one: by ids it wants, and by nothing that widens that. Prisma writes an id to be left out as `NOT IN`,
+ * `<>` or `NOT "id" =`, with the id among the values as any other: such a statement may write every row but that one.
+ */
+const picksRows = (sql: string): boolean => {
+  const where = (/\bWHERE\b([\s\S]*)$/i.exec(sql)?.[1] ?? '').replace(/\bIS\s+NOT\s+NULL\b/gi, '');
+  return where !== '' && !/\bNOT\b|<>|!=|\bOR\b/i.test(where);
+};
 const keyOf = (table: Table, id: string) => (table === 'Character' ? `character:${id}` : table === 'Map' ? `map:${id}` : `row:${table}:${id}`);
 
 /** Who wrote each row last: one line a row of the campaign, `mine` where it is this very transaction. */
@@ -129,8 +137,9 @@ export class WalkWrites {
     const ids = [...found.keys()].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length));
     const named = new Set((write.args as unknown[]).flat().filter((arg): arg is string => typeof arg === 'string'));
     const hit = ids.filter((id) => named.has(id));
-    // A change that names no row may write any of them; a new row is known by being there afterwards.
-    const wanted = hit.length > 0 || /^\s*INSERT/i.test(write.sql) ? hit : ids;
+    const inserts = /^\s*INSERT/i.test(write.sql);
+    // A change that does not pick its rows may write any of them; a new row is known by being there afterwards.
+    const wanted = inserts || (hit.length > 0 && picksRows(write.sql)) ? hit : ids;
     if (wanted.length === 0) return;
     const list = JSON.stringify(wanted);
     if (table === 'Map') {
@@ -149,21 +158,28 @@ export class WalkWrites {
   }
 
   private async afterWrite(db: Queryable, write: Sql): Promise<void> {
-    if (!tableOf(write.sql)) return;
+    const table = tableOf(write.sql);
+    if (!table) return;
     const found = await this.look(db, /^\s*DELETE/i.test(write.sql));
-    // A row that was not there before is the walk's own.
-    for (const [key, mine] of found) if (mine && !this.there.has(key) && !this.rows.has(key)) this.keep(key, key, null);
+    const counts = table !== 'Map' || MAP_COLUMNS.some((column) => write.sql.includes(`"${column}"`));
+    for (const [key, mine] of found) {
+      if (!mine || this.rows.has(key) || !key.startsWith(keyOf(table, ''))) continue;
+      // A row that was not there before is the walk's own. One that was, and was not foreseen, cannot be given back: better no undo than half of one.
+      if (!this.there.has(key)) this.keep(key, key, null);
+      else if (counts) this.disturbed = true;
+    }
     this.there = new Set(found.keys());
   }
 
   /** The walk is over: what takes it back, or null where it was not alone. `calendar`: as it was, and as the walk left it. Under the map's lock. */
   async undo(tx: Prisma.TransactionClient, calendar: { was: unknown; left: unknown }): Promise<Undo | null> {
-    await this.look({ queryRaw: async ({ sql, args }) => ({ columnNames: [], columnTypes: [], rows: (await tx.$queryRawUnsafe<Array<Record<string, unknown>>>(sql, ...args)).map((row) => Object.values(row)) }) }, false);
     this.over = true;
-    const own = `map:${this.mapId}:travel`;
-    if (this.disturbed || !this.kept.has(own)) return null;
+    if (!this.kept.has(`map:${this.mapId}:travel`)) return null;
     const maps = [...new Set([...OWN_COLUMNS.map((column) => `map:${this.mapId}:${column}`), ...[...this.kept.keys()].filter((key) => key.startsWith('map:'))])];
     const after = await fingerprints(tx, this.campaignId, maps);
+    // Asked after the hashes are read: what somebody else wrote until then is in them, and is seen here.
+    await this.look({ queryRaw: async ({ sql, args }) => ({ columnNames: [], columnTypes: [], rows: (await tx.$queryRawUnsafe<Array<Record<string, unknown>>>(sql, ...args)).map((row) => Object.values(row)) }) }, false);
+    if (this.disturbed) return null;
     if (after.calendar !== await hashInDb(tx, calendar.left)) return null;
     const changed = [...this.kept].filter(([key, text]) => (text === null ? key in after : after[key] !== hashOf(text)));
     return {

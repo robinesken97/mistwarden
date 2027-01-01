@@ -19,6 +19,8 @@ import { cleanupCampaigns, cleanupUsers, createTestUser, TEST_PASSWORD } from '.
 import * as effectClock from '../../services/effectClock';
 import * as libraryTables from '../../services/libraryTables';
 import { readTokens, toJson } from '../../utils/prisma-json';
+import { afflictionById, afflictionEffect, startState } from '../../utils/afflictions';
+import { WalkWrites } from '../../services/travelUndo';
 import type { MapTravel } from '../../utils/travelMap';
 import type { FogState } from '../../types/walls';
 import type { Token } from '../shared';
@@ -397,6 +399,21 @@ describe('taking back', () => {
     expect(is).toEqual(was);
     expect((await undo()).status).toBe(409);
   });
+  it.each([1, 2])('gives every other effect its rounds back where the time passed %s of them by', async (spared) => {
+    // A poison waits while its bearer is stone (services/afflictions.ts suspendedRows): the count names it, to leave it out.
+    await prisma.character.update({ where: { id: brin }, data: { data: toJson(sheet({ conditions: ['Petrified'] })) } });
+    const blood = afflictionById('assassins-blood')!;
+    const poison = { remainingRounds: 7000, targetCharacterId: brin, effect: toJson(afflictionEffect(blood, startState(blood)).effect) };
+    for (let i = 0; i < spared; i++) await effect(poison);
+    await effect({ remainingRounds: 9000 });
+    await effect({ remainingRounds: 8000 });
+    const rounds = async () => (await prisma.activeEffect.findMany({ where: { campaignId }, orderBy: { remainingRounds: 'desc' } })).map((r) => r.remainingRounds);
+    const before = JSON.parse(await everything());
+    await walk(east(24));
+    expect(await rounds()).toEqual([7800, 6800].flatMap((n, i) => (i === 0 ? [n, ...Array<number>(spared).fill(7000)] : [n])));
+    expect((await undo()).status).toBe(200);
+    expect(JSON.parse(await everything())).toEqual(before);
+  });
   it('takes the night before it back too', async () => {
     await walk(winding(120));
     await effect({ remainingRounds: null, effect: { name: 'Ward', duration: { until: 'long' }, modifiers: [] } });
@@ -528,6 +545,27 @@ describe('somebody else writes while they walk', () => {
     expect(await hp(brin)).toBe(7);
     expect(await partyAt()).toEqual(START);
   });
+  it('in the moment the walk is closed: that is not taken for the walk\'s either', async () => {
+    await walk(east(4));
+    const writes = new WalkWrites(campaignId, valley);
+    await writes.run(async () => {
+      await prisma.map.update({ where: { id: valley }, data: { travel: toJson(await travel()) } });
+      await prisma.character.update({ where: { id: aldra }, data: { data: toJson(sheet({ level: 4 })) } });
+    });
+    const { calendar: now } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { calendar: true } });
+    const kept = await prisma.$transaction(async (tx) => {
+      let meant = false;
+      // Another's change lands just before the sheets are read for the hash of what the walk left.
+      const late = new Proxy(tx, { get: (of, name) => (name !== '$queryRaw' ? Reflect.get(of, name) as unknown : async (sql: TemplateStringsArray, ...values: unknown[]) => {
+        if (!meant && sql.join('').includes('FROM "Character"')) { meant = true; await hurt(aldra); }
+        return of.$queryRaw(sql, ...values);
+      }) });
+      const undoing = await writes.undo(late, { was: now, left: now });
+      expect(meant).toBe(true);
+      return undoing;
+    });
+    expect(kept).toBeNull();
+  });
   it('takes no lock in the other order than an effect does: the sheet, then its campaign', async () => {
     await walk(east(12));
     await other.query('BEGIN');
@@ -543,22 +581,45 @@ describe('somebody else writes while they walk', () => {
 });
 
 describe('a campaign of many maps', () => {
+  /** What a walk asks of the database, and how much it is answered. */
+  const costOfWalk = async () => {
+    const from = await partyAt();
+    const real = Client.prototype.query as unknown as (...args: unknown[]) => unknown;
+    const answers: Array<Promise<string>> = [];
+    const text = (r: { rows?: unknown } | undefined) => JSON.stringify(r?.rows ?? []);
+    const spy = jest.spyOn(Client.prototype, 'query').mockImplementation(function (this: Client, ...args: unknown[]) {
+      // The pool asks with a callback, a transaction's own client is awaited.
+      const last = args[args.length - 1];
+      if (typeof last === 'function') {
+        answers.push(new Promise((resolve) => { args[args.length - 1] = (err: unknown, r: { rows?: unknown } | undefined) => { resolve(text(r)); (last as (...of: unknown[]) => void)(err, r); }; }));
+        return real.apply(this, args);
+      }
+      const asked = real.apply(this, args);
+      if (asked instanceof Promise) answers.push(asked.then((r: { rows?: unknown }) => text(r), () => ''));
+      return asked;
+    } as never);
+    try {
+      expect((await walk(east(4, from))).status).toBe(200);
+    } finally { spy.mockRestore(); }
+    const texts = (await Promise.all(answers)).join('');
+    return { queries: answers.length, bytes: texts.length, texts };
+  };
+
   it('is not read whole for a walk: only what the walk writes is kept', async () => {
+    await costOfWalk();
+    const few = await costOfWalk();
+    expect(few.queries).toBeGreaterThan(20);
     const wall = Array.from({ length: 1400 }, (_, i) => ({ id: `w${i}`, x1: i, y1: 0, x2: i, y2: 40, type: 'wall' }));
     const crowd = Array.from({ length: 48 }, (_, i) => token(`t${i}`, { type: 'npc', position: { x: i % 20, y: 1 }, statBlock: { description: 'x'.repeat(1500) } }));
     await prisma.$executeRaw`INSERT INTO "Map" (id, "campaignId", name, "imageUrl", "baseLayerUrl", width, height, tokens, annotations, "wallSegments", "updatedAt")
       SELECT gen_random_uuid()::text, ${campaignId}, 'Scene ' || n, '', '', 20, 20, ${JSON.stringify(crowd)}::jsonb, '[]'::jsonb, ${JSON.stringify(wall)}::jsonb, now() FROM generate_series(1, 333) n`;
-    const took: number[] = [];
-    for (let i = 0; i < 5; i++) {
-      const from = await partyAt();
-      const at = performance.now();
-      expect((await walk(east(4, from))).status).toBe(200);
-      took.push(performance.now() - at);
-    }
+    const many = await costOfWalk();
+    // Counted, not timed: about as many questions as in a campaign of three maps (work in the background may ask a few), and what comes back grows by a short line a map, no token and no wall of it.
+    expect(many.queries - few.queries).toBeLessThan(50);
+    expect(many.bytes - few.bytes).toBeLessThan(333 * 2000);
+    expect(many.texts).not.toMatch(/xxxxxxxxxx|"w1399"/);
     const { undo: kept } = await prisma.travelWalk.findFirstOrThrow({ where: { campaignId, undo: { not: Prisma.DbNull } } });
     expect(Object.keys((kept as { after: object }).after).filter((key) => key.startsWith('map:')).every((key) => key.startsWith(`map:${valley}:`))).toBe(true);
-    // About 180 ms on the machine this was written on, where it was 1,870 while every map was read; a busy one gets room.
-    expect([...took].sort((a, b) => a - b)[2]).toBeLessThan(600);
   });
 });
 
