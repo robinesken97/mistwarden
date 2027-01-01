@@ -9,13 +9,13 @@
 
 import { randomUUID } from 'crypto';
 import type { Prisma } from '@prisma/client';
-import { prisma } from '../config/database';
-import { hashPassword } from '../services/auth';
-import { transformClass, transformSubclasses, type Open5eClass } from '../services/classSeed';
-import { transformBackground, transformFeat, transformSpecies, type Open5eBackground, type Open5eFeat, type Open5eRace } from '../services/characterOptionSeed';
-import { SRD_FEATURES } from '../utils/rules/effects/srdFeatures';
-import classFixture from '../services/__tests__/fixtures/open5eSrdClasses.json';
-import optionFixture from '../services/__tests__/fixtures/open5eSrdCharacterOptions.json';
+import { prisma } from '../../config/database';
+import { hashPassword } from '../../services/auth';
+import { transformClass, transformSubclasses, type Open5eClass } from '../../services/classSeed';
+import { transformBackground, transformFeat, transformSpecies, type Open5eBackground, type Open5eFeat, type Open5eRace } from '../../services/characterOptionSeed';
+import { SRD_FEATURES } from '../../utils/rules/effects/srdFeatures';
+import classFixture from '../../services/__tests__/fixtures/open5eSrdClasses.json';
+import optionFixture from '../../services/__tests__/fixtures/open5eSrdCharacterOptions.json';
 
 /** How many of each. Counted on the owner's server on 2027-01-01, but for the saved tokens. */
 const OWNER = {

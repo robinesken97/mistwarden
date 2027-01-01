@@ -14,7 +14,10 @@
  * Usage, with a database whose name has `test` in it as a word, laid out by
  * `npx prisma db push`:
  *   DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
- *     npx ts-node -T src/scripts/measure-library.ts [--size owner|double|fresh] [--runs 20] [--only items] [--json] [--sql]
+ *     npx ts-node -T src/__tests__/helpers/measure-library.ts [--size owner|double|fresh] [--runs 20] [--only items] [--json] [--sql]
+ *
+ * It stands with the test helpers, as it starts the tests' app: the production
+ * image is built without them.
  *
  * The times are this machine's: compare two runs on one machine, never a run
  * with another machine's.
@@ -26,9 +29,9 @@ import type { AddressInfo } from 'net';
 import http from 'http';
 import { gzipSync } from 'zlib';
 import { Client } from 'pg';
-import { createTestApp } from '../__tests__/helpers/test-app';
-import { testDatabaseRefusal } from '../__tests__/helpers/testDatabaseGuard';
-import { prisma } from '../config/database';
+import { createTestApp } from './test-app';
+import { testDatabaseRefusal } from './testDatabaseGuard';
+import { prisma } from '../../config/database';
 import { BOOKS, empty, fill, SIZES, SYSTEM, type Filled } from './measure-library-seed';
 
 const argument = (name: string): string | undefined => {

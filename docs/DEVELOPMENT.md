@@ -43,7 +43,7 @@ cozyvtt/
 │   │   ├── game-systems/  The GameSystem enum, re-exported from Prisma
 │   │   ├── middleware/     Auth and role guards, the sign-in and other limiters, upload checks
 │   │   ├── routes/        Express route handlers
-│   │   ├── scripts/       Scripts run by hand: data migrations, checks, the SRD creature seed, the starter music import, the library's speed
+│   │   ├── scripts/       Scripts run by hand: data migrations, checks, the SRD creature seed, the starter music import
 │   │   ├── services/      Business logic layer
 │   │   ├── types/         Shared TypeScript types
 │   │   ├── utils/         Helpers (dice parser, asset URLs, etc.)
@@ -549,14 +549,14 @@ still catches a made-up break.
 Two scripts, run by hand, say how fast the lists are: the Library's, and the
 scenes, pictures, notes, gallery and playlists. The first fills its database
 with one campaign of the size of a real, well-used server
-(`backend/src/scripts/measure-library-seed.ts` has the numbers), twice that
+(`backend/src/__tests__/helpers/measure-library-seed.ts` has the numbers), twice that
 with `--size double`, or a fresh install with `--size fresh`. Run it before a
 release, and before and after a change, on the same machine.
 
 ```bash
 cd backend    # each list route, as the DM and as a player: time, database statements, bytes
 DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
-  npx ts-node -T src/scripts/measure-library.ts      # --only creatures for some, --sql for each statement's time
+  npx ts-node -T src/__tests__/helpers/measure-library.ts      # --only creatures for some, --sql for each statement's time
 
 cd frontend   # the tabs, scenes, notes and the sheet's pickers while somebody types, on the sample pages
 npx vite --port 5199 &
