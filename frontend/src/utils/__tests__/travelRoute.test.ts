@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addToRoute, hoursWords, isTravelMap, milesWords, planRoute, routeCells, stepsWords } from '../travelRoute';
+import { addToRoute, cutLastStretch, hoursWords, isTravelMap, milesWords, openedAround, planRoute, routeCells, stepsWords, stoppedHours, waySide } from '../travelRoute';
 import { hexDistance } from '../tokenCentre';
 
 const HEX = { width: 40, height: 30, gridSize: 50, gridType: 'hexPointy', gridOffsetX: 0, gridOffsetY: 0 } as const;
@@ -45,6 +45,34 @@ describe('travelRoute', () => {
     expect(planRoute(way(0), by).days).toEqual([]);
     // No hours left today, and a cell longer than a day: it still gets there.
     expect(planRoute(way(2), { ...by, milesPerCell: 30, hoursToday: 0 }).days).toEqual([0, 1, 2]);
+  });
+
+  it('cuts the last stretch of one ground', () => {
+    const mixed = [...way(3), { x: 4, y: 0, hard: true }, { x: 5, y: 0, hard: true }];
+    expect(cutLastStretch(mixed)).toEqual(way(3));
+    expect(cutLastStretch(way(3))).toEqual(way(0));
+    expect(cutLastStretch(way(0))).toEqual(way(0));
+  });
+
+  it('says on which side of a place the way runs', () => {
+    const side = waySide({ x: 5, y: 5 }, [{ x: 5, y: 5 }, { x: 6, y: 5 }, { x: 7, y: 5 }], SQUARE)!;
+    expect([side.x, side.y]).toEqual([1, 0]);
+    expect(waySide({ x: 5, y: 5 }, [{ x: 30, y: 5 }], SQUARE)).toBeNull();
+  });
+
+  it('opens the fog only up to the ground of a hidden place', () => {
+    const cell = { x: 10, y: 5 };
+    expect(openedAround(cell, [], 4, SQUARE)).toBe(4);
+    expect(openedAround(cell, [{ x: 30, y: 5, ground: 1 }], 4, SQUARE)).toBe(4);
+    expect(openedAround(cell, [{ x: 13, y: 5, ground: 1 }], 4, SQUARE)).toBe(1.5);
+    expect(openedAround(cell, [{ x: 10, y: 5, ground: 3 }], 4, SQUARE)).toBe(0);
+  });
+
+  it('counts the hours that were not walked, over midnight too', () => {
+    const date = (day: number, minute: number) => ({ day, minute }) as Parameters<typeof stoppedHours>[0];
+    expect(stoppedHours(date(1, 600), date(1, 960), 29 / 6)).toBeCloseTo(7 / 6);
+    expect(stoppedHours(date(1, 1380), date(2, 60), 1)).toBe(1);
+    expect(stoppedHours(date(1, 600), date(1, 600), 1)).toBe(0);
   });
 
   it('writes what steps cost in feet or miles', () => {

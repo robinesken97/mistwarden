@@ -22,13 +22,17 @@ import { isInvisibleToken } from '@/utils/tokenMask';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import { fillSymbolDisc, SYMBOL_INK, tokenIcon, tokenLetter } from '../tokenSymbols';
 import { mapRgb } from '../themeRgb';
+import { waySide } from '@/utils/travelRoute';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import { drawTargetBadge, drawTargetShade, TARGET_DIM_ALPHA, type TargetLook } from './drawTargets';
-import { AIM_RING_REACH, drawHpBar, drawNamePlate, furnitureScale, hpBarHeight, hpFillColour, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, PLATE_INK, type NamePlateMarks, type TokenNameMode } from '../namePlates';
+import { AIM_RING_REACH, drawHpBar, drawNamePlate, NAME_PLATE_HEIGHT, furnitureScale, hpBarHeight, hpFillColour, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, PLATE_INK, type NamePlateMarks, type TokenNameMode } from '../namePlates';
 import { framingSourceRect, isDefaultFraming, type Framing } from '@/utils/framing';
 
 /** How much of its opacity a token at zero hit points keeps. */
 export const DOWNED_TOKEN_ALPHA = 0.45;
+
+/** How far the party's marker stands from the middle of a place it has reached, in its own widths. */
+const PARTY_ASIDE = 0.7;
 
 /** The held token's picture is drawn this faded, on its square or carried. */
 const HELD_TOKEN_ALPHA = 0.6;
@@ -39,8 +43,11 @@ function heldOnOwnSquare(token: Token, drawnAt: { x: number; y: number } | null)
 }
 
 export interface TokenDrawState {
-  /** A travel map has a handful of places on many cells: their names stay readable however far the map is zoomed out. */
-  fullPlates?: boolean;
+  /**
+   * A travel map, and the cells of the ways on it. It has a handful of places on many cells: their names stay readable however
+   * far the map is zoomed out, on the side away from the way, and the party's marker stands beside the place it has reached.
+   */
+  travelWay?: readonly { x: number; y: number }[];
   tokens: readonly Token[];
   tokenImages: ReadonlyMap<string, HTMLImageElement>;
   animatingTokens: ReadonlyMap<string, TokenAnimation>;
@@ -538,7 +545,7 @@ export function drawTokens(
   const frame = viewportFrame(viewport);
   const { isGM } = state;
   /** The bar, plate and badges' size: the mock's at a full-size cell, smaller zoomed out. */
-  const scale = state.fullPlates ? 1 : furnitureScale(gridSize * zoom);
+  const scale = state.travelWay ? 1 : furnitureScale(gridSize * zoom);
   const effects = state.effects ?? [];
 
   // Who can see what — shared with hit testing, so the lower-left panel can no
@@ -603,7 +610,13 @@ export function drawTokens(
     // Grid coordinates → world coordinates: the centre of its box, or of its
     // hex (utils/tokenCentre.ts). A tween runs between the two centres, so on
     // a hex map it slides rather than passing between rows.
-    const centre = animation ? glideCentre(animation, token.size, state.now, frame) : tokenCentre({ position: at, size: token.size }, frame);
+    const stands = animation ? glideCentre(animation, token.size, state.now, frame) : tokenCentre({ position: at, size: token.size }, frame);
+
+    const side = state.travelWay ? waySide(token.position, state.travelWay, frame) : null;
+    // On the way out of the place, or over its corner before there is one.
+    const aside = state.travelWay && token.party && state.tokens.some((t) => !t.party && t.position.x === token.position.x && t.position.y === token.position.y);
+    const off = aside ? side ?? { x: Math.SQRT1_2, y: -Math.SQRT1_2 } : { x: 0, y: 0 };
+    const centre = { x: stands.x + off.x * PARTY_ASIDE * token.size.width * gridSize, y: stands.y + off.y * PARTY_ASIDE * token.size.height * gridSize };
 
     const tokenWidth = token.size.width * gridSize;
     const tokenHeight = token.size.height * gridSize;
@@ -775,11 +788,24 @@ export function drawTokens(
       ctx.restore();
     }
 
+    // Name plate. A masked token's name arrives blank: it gets a question
+    // mark. A name the GM hides arrives blank too, and gets none; the GM sees
+    // it marked.
+    const masked = token.obscured === true && !isGM && !state.isOwnToken(token);
+    // While targets are chosen a nameless one is said in words, as in the bar.
+    const plateName = targets ? (masked ? UNKNOWN_CREATURE : token.name.trim() || UNKNOWN_CREATURE) : masked ? '?' : token.name.trim();
+    // The primary selected token only: names under a whole selection would crowd each other.
+    const named = state.hoverTokenId === token.id || selectedTokenId === token.id;
+    // The one party marker needs no name, which would lie over the place's it has reached.
+    const nameShown = !!plateName && !token.party && (state.nameMode === 'always' || (state.nameMode === 'hover' && named));
+
     // What the GM's screen and the tracker add to a token, small discs at its upper left and not rings: hidden from the
     // players, on the spirit layer, shown to the table as a shape only, pointed at from the tracker. Inside the loop, so a
     // token this viewer cannot see shows nothing.
     const marks: TokenMark[] = [];
-    if (isGM && isHiddenFromPlayers) marks.push('hidden');
+    // On a travel map a hidden place says so on its plate: a badge would cover it.
+    const saidOnPlate = !!state.travelWay && nameShown;
+    if (isGM && isHiddenFromPlayers && !saidOnPlate) marks.push('hidden');
     if (isGM && token.layer === TokenLayer.SPIRIT) marks.push('spirit');
     if (isGM && token.obscured) marks.push('obscured');
     if (isPeeked) marks.push('pointer');
@@ -851,24 +877,14 @@ export function drawTokens(
       ctx.stroke();
     }
 
-    // Name plate. A masked token's name arrives blank: it gets a question
-    // mark. A name the GM hides arrives blank too, and gets none; the GM sees
-    // it marked.
-    const masked = token.obscured === true && !isGM && !state.isOwnToken(token);
-    // While targets are chosen a nameless one is said in words, as in the bar.
-    const plateName = targets ? (masked ? UNKNOWN_CREATURE : token.name.trim() || UNKNOWN_CREATURE) : masked ? '?' : token.name.trim();
-    // The primary selected token only: names under a whole selection would crowd each other.
-    const named = state.hoverTokenId === token.id || selectedTokenId === token.id;
-    // The one party marker needs no name, which would lie over the place's it has reached.
-    const nameShown = !!plateName && !token.party && (state.nameMode === 'always' || (state.nameMode === 'hover' && named));
     // The disposition cue rides on the plate; where the name is not shown the plate is the disc alone.
     const cue = state.dispositionCue ? dispositionCue(effectiveType, token.disposition) : null;
     if (target === 'picked') targetBadges.push({ x: centerX, y: centerY, r: radius * zoom, rays: targets?.rays?.get(token.id) ?? null });
     if (!compact && (nameShown || cue || target === 'dim')) {
       plates.push({
-        x: centerX, y: underneath, name: nameShown ? plateName : '',
+        x: centerX, y: side && side.y > 0.2 ? 2 * centerY - underneath - (NAME_PLATE_HEIGHT * scale) / zoom : underneath, name: nameShown ? plateName : '',
         marks: {
-          nameHidden: nameShown && isGM && token.nameHidden === true, tokenHidden: isGM && isHiddenFromPlayers,
+          nameHidden: nameShown && isGM && token.nameHidden === true, tokenHidden: isGM && isHiddenFromPlayers, eye: saidOnPlate && isGM && isHiddenFromPlayers,
           elevation: nameShown && !masked ? token.elevation : undefined, active, disposition: cue ?? undefined, outOfReach: target === 'dim',
         },
       });

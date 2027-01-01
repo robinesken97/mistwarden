@@ -36,7 +36,7 @@ export default function GridScaleField({ feet, onFeet, hex }: { feet: number; on
   return (
     <Block>
       <FieldLabel as="div">Grid scale</FieldLabel>
-      <div className="flex flex-wrap justify-center gap-2 items-center">
+      <div className="flex flex-wrap justify-center gap-u12 items-center">
         <ChoiceSegments label="Grid scale" hideLabel value={choice} options={CHOICES} onChange={pick} className={cn(SCENE_SEG, 'flex-[1_1_17rem]')} />
         {choice === 'custom' && (
           <input type="number" aria-label={`Feet per ${one}`} value={feet} onChange={(e) => onFeet(feetPerSquareWithinLimits(e.target.value))}

@@ -2645,10 +2645,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const doorNotices = useDoorNotices({ socket, isGM, mapId: currentMap?.id, walls: wallSegments, away: previewing, say: showToast });
 
   // A travel map (a square or hex miles wide): the party's route and the trail it has walked.
-  const travel = useTravelRoute({ campaignId: campaign?.id, map: currentMap, tokens, isGM });
+  const travel = useTravelRoute({ campaignId: campaign?.id, map: currentMap, tokens, isGM, opensAlone: !compact });
   const onTravelMap = isTravelMap(currentMap);
   /** The road ahead lies in unseen land: the fog tint rests while the route is planned. */
   const travelSight = travel.open || travel.drawing;
+  /** The ways to and from the places, as this page draws them: names and the party's marker keep off them. */
+  const travelWay = useMemo(() => [...(currentMap?.travel?.trail ?? []), ...(isGM && !previewing ? travel.cells : [])], [currentMap?.travel, isGM, previewing, travel.cells]);
   const travelOverlay = useMemo(() => (currentMap?.travel ? {
     trail: currentMap.travel.trail,
     ...(isGM && !previewing && { route: travel.cells, days: travel.plan.days, tip: travel.drawing ? `${milesWords(travel.plan.miles)}, ${hoursWords(travel.plan.hours)}` : undefined }),
@@ -2884,7 +2886,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         ? { ...tokenCentre({ position: heldPos, size: held.size }, gridFrame(currentMap)), r: (Math.max(held.size?.width ?? 1, held.size?.height ?? 1) * currentMap.gridSize) / 2, mine: true }
         : null;
       drawTokens(ctx, {
-        fullPlates: isTravelMap(currentMap),
+        travelWay: onTravelMap ? travelWay : undefined,
         tokens: drawn,
         tokenImages,
         framingFor,
@@ -2921,7 +2923,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         effects: previewing ? previewEffects : tableEffects,
       }, viewport);
     });
-  }, [symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, previewEffects, currentMap, mapShown, paintView, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, previewRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, shownHp, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, choosing, carriedFaded, isGM, previewControls, previewReveals, previewSheets]);
+  }, [symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, previewEffects, currentMap, mapShown, paintView, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, onTravelMap, travelWay, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, previewRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, shownHp, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, choosing, carriedFaded, isGM, previewControls, previewReveals, previewSheets]);
 
   /**
    * Draw the OVERLAY layer (top canvas): dynamic-lighting darkness, GM light
@@ -3240,6 +3242,19 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             revealOpacity: revealOpacityRef.current,
             mistTime: mist === 'flat' ? undefined : mistOnScreen ? performance.now() : null,
           }, viewport);
+          // The party's own marker, over the ground of a place still hidden too: the disc alone, so nothing around it shows.
+          const marker = tokenCanvasRef.current && tokens.find((t) => t.party);
+          if (marker) {
+            const glide = animatingTokens.get(marker.id);
+            const at = glide ? glideCentre(glide, marker.size, Date.now(), gridFrame(currentMap)) : tokenCentre(marker, gridFrame(currentMap));
+            drawSaved(ctx, () => {
+              ctx.beginPath();
+              ctx.arc(at.x, at.y, (Math.max(marker.size?.width ?? 1, marker.size?.height ?? 1) * currentMap.gridSize) / 2 + TOKEN_RINGS_CLEARANCE / zoom, 0, Math.PI * 2);
+              ctx.clip();
+              ctx.setTransform(1, 0, 0, 1, 0, 0);
+              ctx.drawImage(tokenCanvasRef.current!, 0, 0);
+            });
+          }
         }
       }
 
@@ -4902,8 +4917,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
 
   // The Travel card lies over the map: the way it speaks of comes out from under it.
+  const mapFitted = mapShown && canvasSize.width > 0 && canvasSize.height > 0;
   useEffect(() => {
-    if (!travel.open || !currentMap || travel.cells.length === 0) return undefined;
+    if (!travel.open || !mapFitted || !currentMap || travel.cells.length === 0) return undefined;
     const at = travel.cells.map((cell) => cellCentre(cell, gridFrame(currentMap)));
     const [x, y] = [Math.min(...at.map((p) => p.x)), Math.min(...at.map((p) => p.y))];
     const part = { x, y, width: Math.max(...at.map((p) => p.x)) - x, height: Math.max(...at.map((p) => p.y)) - y };
@@ -4921,7 +4937,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     }, 250);
     return () => clearTimeout(settled);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- when the card opens or the way changes, not when the DM then moves the map
-  }, [travel.open, travel.cells]);
+  }, [travel.open, travel.cells, mapFitted]);
 
   /**
    * Pan just enough to bring a token's centre two squares inside the view (at
@@ -6299,7 +6315,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           </RailCard>
         );
       case 'travel':
-        return <TravelCard travel={travel} tokens={tokens} strip={strip} onShowPlace={(place) => void showPlace(place)} onOpenScene={(mapId) => void openToPrepare(mapId).catch(() => showToast('Could not open the scene.', 'error'))} />;
+        return <TravelCard travel={travel} tokens={tokens} strip={strip} onShowPlace={(place) => void showPlace(place)} onOpenScene={(map) => { upsertCampaignMap(map); void openToPrepare(map.id).catch(() => showToast('Could not open the scene.', 'error')); }} />;
       case 'draw':
         return drawPanel && (
           <RailCard title="Draw" icon={Pencil} label="Drawing tools" closeLabel="Put the drawing tools away" onClose={drawPanel.onClose} strip={strip}>

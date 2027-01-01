@@ -20,7 +20,7 @@ import GridDetected from './GridDetected';
 import SceneConditions from './SceneConditions';
 import type { GridType } from '@/utils/tokenCentre';
 import { diagonalStepCosts } from '@/utils/geometry';
-import { stepsWords } from '@/utils/travelRoute';
+import { isTravelMap, stepsWords } from '@/utils/travelRoute';
 import { Button, Modal } from '@/components/ui';
 import { ScrollBody } from '@/components/ui/Modal';
 import { extractAssetId } from '@/utils/assetUrl';
@@ -590,7 +590,7 @@ export default function EditMapModal({
                       <BlockRow label="Remember explored areas" hint="Places a player has seen stay on their map, greyed, until they see them again." hintId="edit-map-explored-help">
                         <OnOff label="Remember explored areas" checked={explorationEnabled} disabled={!lightingEnabled} onChange={setExplorationEnabled} describedBy="edit-map-explored-help" />
                       </BlockRow>
-                      <BlockRow label="Fog of war" hint="Cover the map and reveal it by hand from the Fog panel. Off, players see the whole map (dynamic lighting still applies)." hintId="edit-map-fog-help">
+                      <BlockRow label="Fog of war" hint={isTravelMap({ feetPerSquare }) ? 'Opens along the party’s trail. Off, players see the whole map.' : 'Cover the map and reveal it by hand from the Fog panel. Off, players see the whole map (dynamic lighting still applies).'} hintId="edit-map-fog-help">
                         <OnOff label="Fog of war" checked={fogEnabled} onChange={setFogEnabled} describedBy="edit-map-fog-help" />
                       </BlockRow>
                     </BlockRows>

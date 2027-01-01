@@ -1,16 +1,17 @@
 // Added for Mistwarden on 2027-01-01.
 // ============================================
 // The DM's route on a travel map (TravelCard.tsx): one stroke from the party's token along the road draws it and opens the
-// card, a tap further on adds a straight stretch, going back over the line takes it back. Only the way is kept here: how far
+// card, a tap further on adds a straight stretch, going back over the line takes it back, and a stroke from any point of it
+// draws it anew from there. Only the way is kept here: how far
 // a day goes, what it costs and what happens on it is the travel day's (TravelDay.tsx), which the route hands its hours to.
 // ============================================
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import api from '@/services/api';
 import type { CampaignMap, Token } from '@/types';
-import type { MapTravelRequest, TravelPreview } from '@/types/travel';
+import type { MapTravelRequest, TravelPreview, TravelSceneRequest } from '@/types/travel';
 import { newTravelDay, type TravelDayState } from '@/components/campaign/TravelDay';
-import { addToRoute, FEET_PER_MILE, isTravelMap, MILES_PER_HOUR, planRoute, routeCells, type RoutePoint } from '@/utils/travelRoute';
+import { addToRoute, cutLastStretch, FEET_PER_MILE, isTravelMap, MILES_PER_HOUR, planRoute, routeCells, type RoutePoint } from '@/utils/travelRoute';
 import { apiErrorMessage } from '@/utils/errors';
 import { gridFrame } from './layers/types';
 import type { MapTool, PointerAt } from './tools/types';
@@ -18,41 +19,55 @@ import type { MapTool, PointerAt } from './tools/types';
 /** Past these a day is a forced march (SRD): the day window can go further. */
 const HOURS_A_DAY = 8;
 
-export function useTravelRoute({ campaignId, map, tokens, isGM }: { campaignId: string | undefined; map: CampaignMap | null; tokens: readonly Token[]; isGM: boolean }) {
+export function useTravelRoute({ campaignId, map, tokens, isGM, opensAlone = false }: {
+  campaignId: string | undefined; map: CampaignMap | null; tokens: readonly Token[]; isGM: boolean;
+  /** The card is there as the map opens, where it leaves room for the map. */
+  opensAlone?: boolean;
+}) {
   const party = isGM && isTravelMap(map) ? tokens.find((t) => t.party) ?? null : null;
   const mapId = map?.id;
   const journey = map?.travel;
-  const [open, setOpen] = useState(false);
+  const startsOpen = opensAlone && isTravelMap(map);
+  const [open, setOpen] = useState(startsOpen);
   /** The points as drawn; null follows the map's own route. */
   const [drawn, setDrawn] = useState<RoutePoint[] | null>(null);
-  const before = useRef<Array<RoutePoint[] | null>>([]);
-  const [hard, setHard] = useState(false);
+  const [before, setBefore] = useState<Array<RoutePoint[] | null>>([]);
+  /** The ground the DM chose for the next stroke; null goes on as the line ends. */
+  const [ground, setGround] = useState<boolean | null>(null);
   const [day, setDay] = useState<TravelDayState>(() => newTravelDay());
   const [dayOpen, setDayOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const stroke = useRef<{ line: RoutePoint[]; moved: boolean } | null>(null);
+  const stroke = useRef<{ line: RoutePoint[]; moved: boolean; was: RoutePoint[] | null } | null>(null);
   /** A line is being drawn: the card stands aside, so the whole map is free, and the miles run along at the line's end. */
   const [drawing, setDrawing] = useState(false);
 
   // Another map, or the party has moved on: what was drawn was for where it stood.
-  useEffect(() => { setDrawn(null); before.current = []; setHard(false); setProblem(null); }, [mapId, journey]);
-  useEffect(() => { setOpen(false); }, [mapId]);
+  useEffect(() => { setDrawn(null); setBefore([]); setGround(null); setProblem(null); }, [mapId, journey]);
+  useEffect(() => { setOpen(startsOpen); }, [mapId, startsOpen]);
   const close = useCallback(() => setOpen(false), []);
 
   const frame = useMemo(() => (map ? gridFrame(map) : null), [map]);
   const points = useMemo<RoutePoint[]>(() => drawn ?? journey?.route ?? (party ? [{ x: party.position.x, y: party.position.y }] : []), [drawn, journey, party]);
   const cells = useMemo(() => (frame ? routeCells(points, frame) : []), [points, frame]);
   const { draft } = day;
+  // A march that has ended for the day goes on with a new one.
+  const hoursToday = Math.max(0, (draft.hours || HOURS_A_DAY) - (journey?.stop?.night ? 0 : journey?.today?.hours ?? 0));
   const plan = useMemo(() => planRoute(cells, {
     milesPerCell: (map?.feetPerSquare ?? 0) / FEET_PER_MILE,
     milesPerHour: MILES_PER_HOUR[draft.pace],
-    hoursToday: Math.max(0, (draft.hours || HOURS_A_DAY) - (journey?.today?.hours ?? 0)),
+    hoursToday,
     hoursADay: HOURS_A_DAY,
-  }), [cells, map?.feetPerSquare, draft.pace, draft.hours, journey?.today?.hours]);
+  }), [cells, map?.feetPerSquare, draft.pace, hoursToday]);
 
-  const change = (next: RoutePoint[] | null) => { before.current.push(drawn); setDrawn(next); setProblem(null); };
-  const undo = () => { if (before.current.length > 0) setDrawn(before.current.pop() ?? null); };
+  const hardAfter = (line: readonly RoutePoint[]) => ground ?? !!line[line.length - 1]?.hard;
+  const change = (next: RoutePoint[] | null) => { setBefore((was) => [...was, drawn]); setDrawn(next); setProblem(null); };
+  /** The last stroke; past those drawn here, the last stretch of the way the map already held. */
+  const undo = () => {
+    if (before.length === 0) { setDrawn(cutLastStretch(cells)); return; }
+    setDrawn(before[before.length - 1]!);
+    setBefore(before.slice(0, -1));
+  };
   const clear = () => { if (party) change([{ x: party.position.x, y: party.position.y }]); };
 
   /** The day as the travel window or the card's button sends it, along the route drawn. */
@@ -65,39 +80,54 @@ export function useTravelRoute({ campaignId, map, tokens, isGM }: { campaignId: 
     return end * milesPerCell;
   };
 
-  /** Walks it; `everyone` travels unless the day names who does. */
-  const go = async (everyone: string[]) => {
-    if (!campaignId || !mapId || plan.hours === 0 || busy) return;
+  /** One request at a time; what it failed with stands in the card. */
+  const ask = async (request: () => Promise<void>, unanswered: string) => {
+    if (!campaignId || !mapId || busy) return;
     setBusy(true);
     setProblem(null);
     try {
-      await send({
-        characterIds: draft.going ?? everyone, pace: draft.pace, hours: draft.hours, perCharacter: draft.each,
-        passTime: draft.passTime, announce: draft.announce, dayId: day.id,
-      });
-      setDay((was) => newTravelDay(was.draft));
+      await request();
     } catch (err) {
-      setProblem(apiErrorMessage(err) ?? 'No answer from the server. Press Travel again, the day counts once.');
+      setProblem(apiErrorMessage(err) ?? unanswered);
     } finally {
       setBusy(false);
     }
   };
 
+  /** Walks it; `everyone` travels unless the day names who does. With `rest` they sleep first. */
+  const go = async (everyone: string[], rest?: 'long') => {
+    if (plan.hours === 0) return;
+    await ask(async () => {
+      await send({
+        characterIds: draft.going ?? everyone, pace: draft.pace, hours: draft.hours, perCharacter: draft.each,
+        passTime: draft.passTime, announce: draft.announce, dayId: day.id, ...(rest && { rest }),
+      });
+      setDay((was) => newTravelDay(was.draft));
+    }, 'No answer from the server. Press Travel again, the day counts once.');
+  };
+
+  /** Puts the party, and what has come to it, into a scene and opens that for the DM alone. */
+  const enter = (request: TravelSceneRequest, then: (map: CampaignMap) => void) =>
+    ask(async () => then((await api.openTravelScene(campaignId!, mapId!, request)).map), 'No answer from the server. Try again.');
+  const takeBack = () => ask(() => api.takeBackTravel(campaignId!, mapId!), 'No answer from the server. Try again.');
+
   /** Within a fingertip of a cell: where a stroke may begin; anywhere else a finger pans the map. */
-  const near = (at: PointerAt, cell: RoutePoint | undefined) => !!cell && !!frame && routeCells([cell, at.gridCoords], frame).length <= 3;
+  const near = (at: PointerAt, cell: RoutePoint | undefined, within = 2) => !!cell && !!frame && routeCells([cell, at.gridCoords], frame).length <= within + 1;
   const tool: MapTool = {
     down(at) {
       if (!party || !frame) return false;
       const onParty = near(at, party.position);
-      if (onParty || (open && near(at, points[points.length - 1]))) {
-        // From the party the way begins anew, from its end it goes on.
-        stroke.current = { line: onParty ? [{ x: party.position.x, y: party.position.y }] : points, moved: false };
+      const from = onParty ? 0 : !open ? -1 : near(at, cells[cells.length - 1]) ? cells.length - 1
+        : [0, 1].reduce((found, within) => (found >= 0 ? found : cells.findIndex((c) => near(at, c, within))), -1);
+      if (from >= 0) {
+        // From the party the way begins anew, from its end it goes on, from any point between it is drawn anew from there.
+        stroke.current = { line: from === 0 ? [{ x: party.position.x, y: party.position.y }] : from === cells.length - 1 ? points : cells.slice(0, from + 1), moved: false, was: drawn };
         return true;
       }
       if (!open || at.via === 'drag') return false;
-      const line = addToRoute(points, { ...at.gridCoords, ...(hard && { hard }) }, frame);
+      const line = addToRoute(points, { ...at.gridCoords, ...(hardAfter(points) && { hard: true }) }, frame);
       change(line);
-      stroke.current = at.via === 'mouse' ? { line, moved: true } : null;
+      stroke.current = at.via === 'mouse' ? { line, moved: true, was: drawn } : null;
       return true;
     },
     move(at) {
@@ -105,9 +135,9 @@ export function useTravelRoute({ campaignId, map, tokens, isGM }: { campaignId: 
       if (!own || !frame) return false;
       const last = own.line[own.line.length - 1]!;
       if (last.x === at.gridCoords.x && last.y === at.gridCoords.y) return true;
-      const line = addToRoute(own.line, { ...at.gridCoords, ...(hard && { hard }) }, frame);
+      const line = addToRoute(own.line, { ...at.gridCoords, ...(hardAfter(own.line) && { hard: true }) }, frame);
       if (own.moved) setDrawn(line); else change(line);
-      stroke.current = { line, moved: true };
+      stroke.current = { ...own, line, moved: true };
       setDrawing(true);
       return true;
     },
@@ -117,7 +147,7 @@ export function useTravelRoute({ campaignId, map, tokens, isGM }: { campaignId: 
       setDrawing(false);
     },
     cancel() {
-      if (stroke.current?.moved) undo();
+      if (stroke.current?.moved) { setDrawn(stroke.current.was); setBefore((was) => was.slice(0, -1)); }
       stroke.current = null;
       setDrawing(false);
     },
@@ -130,8 +160,8 @@ export function useTravelRoute({ campaignId, map, tokens, isGM }: { campaignId: 
 
   return {
     party, open: open && party !== null && !drawing, drawing, show: () => setOpen(true), close, tool,
-    cells, plan, hard, setHard, changed: drawn !== null, undo, clear,
-    day, setDay, dayOpen, setDayOpen, busy, problem, go, send, miles, journey,
+    cells, plan, hard: hardAfter(points), setHard: setGround, changed: drawn !== null, canUndo: before.length > 0 || cells.length > 1, undo, clear,
+    day, setDay, dayOpen, setDayOpen, busy, problem, go, enter, takeBack, send, miles, journey,
   };
 }
 

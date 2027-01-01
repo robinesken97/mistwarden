@@ -190,6 +190,8 @@ export interface NamePlateMarks {
   nameHidden?: boolean;
   /** The token is hidden from the players (GM's screen): a bright edge. */
   tokenHidden?: boolean;
+  /** The crossed eye without the amber edge: a hidden place of a travel map, which carries no badge. */
+  eye?: boolean;
   /** How high it flies, in feet: wings and the height after the name. */
   elevation?: number;
   /** It is this token's turn: the plate is filled in the palette's gold, its name in the map's dark. */
@@ -214,7 +216,7 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   const flying = (marks.elevation ?? 0) > 0;
   const height = flying ? String(marks.elevation) : '';
   const heightW = flying ? ctx.measureText(height).width : 0;
-  const mark = marks.nameHidden ? MARK : 0;
+  const mark = marks.nameHidden || marks.eye ? MARK : 0;
   const said = marks.outOfReach ? ctx.measureText(OUT_OF_REACH).width : 0;
   /** No name to set it apart from. */
   const saidAlone = said > 0 && text === '';
@@ -250,6 +252,8 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
     ctx.strokeStyle = 'rgba(217, 180, 74, 0.95)';
     ctx.stroke();
     ctx.setLineDash([]);
+  }
+  if (mark > 0) {
     // A crossed eye: an almond, its pupil, and a stroke through both.
     const ex = left + PAD_X + cue + 5;
     ctx.strokeStyle = 'rgba(244, 241, 234, 0.85)';

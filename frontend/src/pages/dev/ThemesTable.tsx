@@ -82,7 +82,7 @@ import { GALLERY_VIEW_KEY, handoutFoldedKey } from '@/utils/handouts';
 import dungeonUrl from './themes/dungeon.svg?url';
 import meadowUrl from './themes/meadow.svg?url';
 import { castSheet, INN_DOOR, readmeScene, SCENE_SPELLS } from './themes/readmeScenes';
-import { answerTravel, seenOnTheWay, TRAVEL_SCENE, travelMap, useJourney } from './themes/travelScene';
+import { answerTravel, campaignScenes, sceneOf, sceneSwitch, seenOnTheWay, startOnScene, TRAVEL_SCENE, travelMap, useJourney } from './themes/travelScene';
 
 const Q = new URLSearchParams(window.location.search);
 /** ?many=200: that many spells in the Library, for measuring how the panel opens and closes. */
@@ -378,12 +378,15 @@ function Inner() {
   const { campaign } = table;
   const bus = useContext(WebSocketContext);
   const layout = useTableLayout();
-  const { date } = useJourney();
+  const { date, table: tableScene, prepared } = useJourney();
   // The fog opens along the trail.
   useEffect(() => (TRAVEL ? useJourney.subscribe(() => rawSocket.emit('fog:request_state')) : undefined), []);
   const [ready, setReady] = useState(false);
+  const shownScene = useMemo(() => sceneOf(prepared ?? tableScene), [prepared, tableScene]);
+  const scene = useMemo(() => sceneOf(tableScene), [tableScene]);
   useEffect(() => {
     seed();
+    if (TRAVEL) startOnScene();
     if (SKETCH && campaign) campaign.vibeSettings = sketchVibe(CASE) as typeof campaign.vibeSettings;
     const pressed = Q.get('press') ? pressThrough(Q.get('press')!.split(',')) : noop;
     // Handouts names who sees what: the sketch's people, set before the panels mount.
@@ -457,7 +460,10 @@ function Inner() {
     </div>
   );
   return TRAVEL ? (
-    <CampaignContext.Provider value={{ ...table, campaign: { ...campaign, calendar: date } }}>{page}</CampaignContext.Provider>
+    <CampaignContext.Provider value={{
+      ...table, ...sceneSwitch, campaign: { ...campaign, calendar: date, maps: campaignScenes, currentMapId: tableScene ?? 'keep' },
+      currentMap: scene ?? table.currentMap, viewedMap: shownScene ?? table.currentMap, isPreparing: prepared !== null,
+    }}>{page}</CampaignContext.Provider>
   ) : SHEET ? (
     <CampaignContext.Provider value={{ ...table, campaign: { ...campaign, characters: (SHEET === 'empty' ? [] : SHEETS) as typeof campaign.characters }, ...(SHEET === 'spectator' && { userRole: CampaignRole.SPECTATOR }) }}>{page}</CampaignContext.Provider>
   ) : page;

@@ -7,6 +7,9 @@
 // again; Bring everyone here moves the table to the map being prepared, as
 // the Map Library's Set Active does, asking which tokens go along.
 //
+// A fight on the way of a travel map (TravelCard.tsx) is played on a scene of its own. Once it is over, or before it began,
+// the same place holds the one way back: the table goes to the travel map again.
+//
 // Drawn once, in the page's map part, so both arrangements show it. On the
 // compact layout the map's slot gives its buttons a finger's size; upright
 // the names and the buttons take two rows, and on a phone on its side one,
@@ -26,6 +29,8 @@ import { Info } from 'lucide-react';
 import { useCampaign, TableKeptMovingError, type PreparingEnded } from '@/contexts/CampaignContext';
 import { isPhoneLayout, useCompactLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { TABLE_CARD } from '@/constants/layout';
+import { useCombatState } from '@/stores/gameStore';
+import { CampaignRole } from '@/types';
 import { floatingBanner, useTableChrome } from '@/stores/tableChromeStore';
 import { useToast } from '@/contexts/ToastContext';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -54,19 +59,22 @@ export function preparingHoldsBack(compact: boolean, isPreparing: boolean): bool
   return compact && isPreparing;
 }
 
+const BAR_BUTTON = 'min-h-10 pointer-coarse:min-h-11 px-4! py-0! rounded-xl! text-sm';
+
 /** Put the keyboard on the map, which takes its keys. */
 function focusTheMap() {
   document.querySelector<HTMLElement>('[role="application"][aria-label="Map"]')?.focus({ preventScroll: true });
 }
 
 export default function PreparingBanner() {
-  const { isPreparing, viewedMap, currentMap, backToTable, preparingEnded, clearPreparingEnded } = useCampaign();
+  const { campaign, userRole, isPreparing, viewedMap, currentMap, backToTable, preparingEnded, clearPreparingEnded } = useCampaign();
   const compact = useCompactLayout();
   const phone = isPhoneLayout(useTableLayout());
   const coverLeft = useTableChrome((st) => st.mapCover.left);
   const sideways = useMediaQuery(SIDEWAYS_QUERY);
   const { showToast } = useToast();
   const tableSwitch = useTableSwitch();
+  const fighting = useCombatState().active;
   const [leaving, setLeaving] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
 
@@ -129,6 +137,18 @@ export default function PreparingBanner() {
   }, [switchError, clearError, showToast]);
 
   const live = <p role="status" className="sr-only">{announcement}</p>;
+  const travelMap = !isPreparing && userRole === CampaignRole.GM && !fighting ? campaign?.maps?.find((m) => m.id === viewedMap?.travelFrom?.mapId) : undefined;
+  if (travelMap) return (
+    <>
+      {live}
+      <div ref={floatingBanner} role="region" aria-label="On the way" data-table-card="" className={cn('flex items-center gap-x-4 pl-4 pr-2 py-2 text-sm text-ink', TABLE_CARD, 'absolute right-[max(0.5rem,env(safe-area-inset-right))] top-17 z-[31] max-w-[calc(100%-1rem)]')}>
+        <p className="min-w-0 leading-5 [overflow-wrap:anywhere]">On the way through <b className="font-semibold">{travelMap.name}</b>.</p>
+        <Button type="button" variant="secondary" className={cn(BAR_BUTTON, 'shrink-0 whitespace-nowrap')} onClick={() => { void tableSwitch.requestSwitch(travelMap); }} loading={tableSwitch.switching} title="The whole table goes back to the travel map, where the party stopped.">
+          Back to the travel map
+        </Button>
+      </div>
+    </>
+  );
   if (!isPreparing || !viewedMap) return live;
   const short = compact && sideways;
 
@@ -153,7 +173,6 @@ export default function PreparingBanner() {
   // A floating card under the top cards, over the map only: the words, What reaches the table?, then the two
   // ways out. On a phone upright the two ways out
   // are a row of their own, two equal buttons; on its side they are short.
-  const bar = 'min-h-10 pointer-coarse:min-h-11 px-4! py-0! rounded-xl! text-sm';
   return (
     <>
       {live}
@@ -194,7 +213,7 @@ export default function PreparingBanner() {
           <Button
             type="button"
             variant="secondary"
-            className={bar}
+            className={BAR_BUTTON}
             onClick={() => { void goBack(); }}
             loading={leaving}
             aria-label="Back to the table"
@@ -204,7 +223,7 @@ export default function PreparingBanner() {
           </Button>
           <Button
             type="button"
-            className={bar}
+            className={BAR_BUTTON}
             onClick={() => { void tableSwitch.requestSwitch(viewedMap); }}
             loading={tableSwitch.switching && !tableSwitch.pending}
             aria-label="Bring everyone here"

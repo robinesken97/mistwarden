@@ -11,7 +11,7 @@ const MAP = { id: 'm1', width: 40, height: 30, gridSize: 70, gridType: 'square',
 const PARTY = { id: 'p', mapId: 'm1', party: true, position: { x: 2, y: 2 } } as unknown as Token;
 const at = (x: number, y: number, via = 'mouse') => ({ via, gridCoords: { x, y } }) as unknown as PointerAt;
 
-const start = (isGM = true) => renderHook(() => useTravelRoute({ campaignId: 'c1', map: MAP, tokens: [PARTY], isGM }));
+const start = (isGM = true, map = MAP) => renderHook(() => useTravelRoute({ campaignId: 'c1', map, tokens: [PARTY], isGM }));
 type Hook = ReturnType<typeof start>['result'];
 /** One stroke from the party, `miles` squares to the east. */
 const stroke = (hook: Hook, miles: number) => {
@@ -76,6 +76,53 @@ describe('useTravelRoute', () => {
     await act(() => result.current.go(['a']));
     expect(result.current.problem).toContain('the day counts once');
     expect(sent.mock.calls[1]![2].dayId).toBe(sent.mock.calls[0]![2].dayId);
+  });
+
+  it('takes back a way the map already held, stretch by stretch, at a stop too', () => {
+    const held = { ...MAP, travel: { trail: [], route: [{ x: 2, y: 2 }, { x: 6, y: 2 }, { x: 8, y: 2, hard: true }], stop: {} } } as unknown as CampaignMap;
+    const { result } = start(true, held);
+    expect(result.current).toMatchObject({ canUndo: true, changed: false, hard: true });
+    act(() => result.current.undo());
+    expect(result.current.plan).toMatchObject({ miles: 4, hardMiles: 0 });
+    expect(result.current).toMatchObject({ changed: true, hard: false });
+    act(() => result.current.undo());
+    expect(result.current).toMatchObject({ canUndo: false, plan: { miles: 0 } });
+  });
+
+  it('draws the way anew from a point in its middle', () => {
+    const { result } = start();
+    stroke(result, 9);
+    act(() => result.current.tool.up!(at(11, 2)));
+    act(() => { result.current.tool.down!(at(6, 2)); });
+    for (let y = 3; y <= 5; y++) act(() => { result.current.tool.move!(at(6, y)); });
+    act(() => result.current.tool.up!(at(6, 5)));
+    expect(result.current.cells.slice(-1)[0]).toMatchObject({ x: 6, y: 5 });
+    // The square it turned off in was only brushed: 3 on, then 3 up, the first of them slanting.
+    expect(result.current.plan.miles).toBe(6);
+    act(() => result.current.undo());
+    expect(result.current.plan.miles).toBe(9);
+  });
+
+  it('rests only where the day has ended, and begins the next one with its full hours', async () => {
+    const sent = vi.spyOn(api, 'travelOnMap').mockResolvedValue({} as TravelApplied);
+    const night = { ...MAP, travel: { trail: [], route: [{ x: 2, y: 2 }, { x: 14, y: 2 }], stop: { night: true }, today: { miles: 24, hours: 8 } } } as unknown as CampaignMap;
+    const { result } = start(true, night);
+    expect(result.current.plan.days).toEqual([12]);
+    await act(() => result.current.go(['a'], 'long'));
+    expect(sent.mock.calls[0]![2].rest).toBe('long');
+  });
+
+  it('opens the scene the party was put into, and says so where that failed', async () => {
+    const scene = { id: 'pond' } as CampaignMap;
+    const asked = vi.spyOn(api, 'openTravelScene').mockResolvedValueOnce({ map: scene }).mockRejectedValueOnce(new Error('offline'));
+    const { result } = start();
+    const opened = vi.fn();
+    const request = { sceneId: 'pond', characterIds: ['a'], creatures: [] };
+    await act(() => result.current.enter(request, opened));
+    expect(asked).toHaveBeenCalledWith('c1', 'm1', request);
+    await act(() => result.current.enter(request, opened));
+    expect(opened.mock.calls).toEqual([[scene]]);
+    expect(result.current.problem).toContain('Try again');
   });
 
   it('gives a player no route to draw', () => {

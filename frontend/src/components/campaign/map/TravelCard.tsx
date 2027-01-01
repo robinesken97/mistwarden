@@ -1,11 +1,12 @@
 // Added for Mistwarden on 2027-01-01.
 // ============================================
-// The DM's Travel card beside the map's rail on a travel map. One card, three moments: the route ahead (miles, hours, arrival),
-// stopped on the way (what has come, the rest of the route waits), and arrived at a place. Pace, food, checks and who travels are
-// the travel day's own window (TravelDay.tsx), opened from its row: nothing of a day is set twice.
+// The DM's Travel card beside the map's rail on a travel map. One card for every moment of a day: the route ahead (miles, hours,
+// arrival), stopped on the way (what has come, the scene it is fought in), night fallen on the road, and arrived at a place.
+// Pace, food, checks and who travels are the travel day's own window (TravelDay.tsx), opened from its row: nothing of a day is set
+// twice. A stroke on the map turns any of them back into the route ahead.
 // ============================================
 
-import { useRef } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ChevronRight, Footprints } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useCampaignCharacters } from '@/hooks/useCampaignCharacters';
@@ -15,29 +16,44 @@ import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import TravelDay, { newTravelDay } from '@/components/campaign/TravelDay';
 import { BlockRows, Hint } from '@/components/ui/Block';
 import { Row } from '@/components/ui/Row';
-import { TokenDisposition, TokenType, type Token } from '@/types';
+import { Select } from '@/components/ui/Select';
+import { TokenDisposition, TokenType, type CampaignMap, type Token } from '@/types';
+import type { TravelSceneRequest } from '@/types/travel';
 import { advanceDate, clockOf, dateWords, gameDateOf } from '@/utils/calendar';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
-import { fiveMinutes, hoursWords, milesWords } from '@/utils/travelRoute';
-import { ButtonRow, CardButton, CardMore, GroupHeading, RailCard, Seg } from './cardParts';
+import { fiveMinutes, hoursWords, isTravelMap, milesWords, stoppedHours } from '@/utils/travelRoute';
+import { ButtonRow, Caption, CardButton, CardMore, GroupHeading, RailCard, Seg } from './cardParts';
 import type { TravelRoute } from './useTravelRoute';
 
 const PACE = { fast: 'Fast pace', normal: 'Normal pace', slow: 'Slow pace' } as const;
 const BY = { foot: 'On foot', mount: 'Mounted', ship: 'By ship', swim: 'Swimming' } as const;
 const MINUTES_A_DAY = 1440;
 
+/** As the map draws it: the road solid, difficult ground dashed. */
+const LINE = 'mr-1.5 inline-flex h-[3px] w-4 align-middle -my-1 *:h-full *:rounded-full *:bg-accent-ink';
+const roadLine = <span aria-hidden="true" className={LINE}><span className="w-full" /></span>;
+const hardLine = <span aria-hidden="true" className={`${LINE} justify-between`}><span className="w-1.5" /><span className="w-1.5" /></span>;
+
 const Figure = ({ children }: { children: string }) => <span className="block text-base font-semibold whitespace-nowrap tabular-nums [text-box:trim-both_cap_alphabetic]">{children}</span>;
+
+/** A row's value: every figure ends on one line, the arrow of a row that opens stands behind it in a slot of its own. */
+const Value = ({ children, opens = false }: { children?: string; opens?: boolean }) => (
+  <span className="flex items-center gap-1.5">{children && <Figure>{children}</Figure>}<span className="grid size-4 shrink-0 place-items-center text-ink-muted">{opens && <ChevronRight className="size-4" aria-hidden="true" />}</span></span>
+);
+
+const TEMPLATE = 'template:';
 
 export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenScene }: {
   travel: TravelRoute; tokens: readonly Token[]; strip: boolean;
   /** Shows the players the place they have reached. */
   onShowPlace: (token: Token) => void;
-  /** Opens the place's own scene. */
-  onOpenScene: (mapId: string) => void;
+  /** Opens a scene the party has been put into, for the DM alone. */
+  onOpenScene: (map: CampaignMap) => void;
 }) {
   const { campaign } = useCampaign();
   const people = useCampaignCharacters(campaign?.id ?? '');
   const { plan, cells, journey } = travel;
+  const { draft } = travel.day;
   const now = gameDateOf(campaign?.calendar);
   const end = cells[cells.length - 1];
   const placeAt = (cell: { x: number; y: number } | undefined) => (cell ? tokens.find((t) => !t.party && t.type === TokenType.OBJECT && t.position.x === cell.x && t.position.y === cell.y) : undefined);
@@ -45,10 +61,22 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
   // Every day but the last ends where it began on the clock: they leave at the same hour.
   const days = plan.days.length;
   const arrival = now && plan.hours > 0 ? advanceDate(now, (days - 1) * MINUTES_A_DAY + fiveMinutes(plan.lastHours)) : null;
-  const encounter = journey?.stop?.encounter;
-  const reached = tokens.find((t) => t.id === journey?.stop?.placeTokenId);
+  const everyone = people.characters.map((c) => c.id);
+  // A stroke from here on is a new way: the stop waits until it is taken back.
+  const stop = travel.changed ? null : journey?.stop;
+  const encounter = stop?.encounter;
+  const reached = tokens.find((t) => t.id === stop?.placeTokenId);
+
+  // Where a fight is played: the scene of the last one first, and a template makes a fresh one.
+  const maps = campaign?.maps ?? [];
+  const scenes = maps.filter((m) => !m.isTemplate && !isTravelMap(m)).sort((a, b) => Number(b.id === journey?.lastSceneId) - Number(a.id === journey?.lastSceneId));
+  const templates = maps.filter((m) => m.isTemplate);
+  const [picked, setPicked] = useState<string | null>(null);
+  const ground = picked ?? scenes[0]?.id ?? (templates[0] && `${TEMPLATE}${templates[0].id}`) ?? '';
+  const enter = (where: Pick<TravelSceneRequest, 'sceneId' | 'templateId'>, creatures?: TravelSceneRequest['creatures']) =>
+    void travel.enter({ ...where, characterIds: draft.going ?? everyone, ...(creatures && { creatures }) }, onOpenScene);
+  const fight = () => enter(ground.startsWith(TEMPLATE) ? { templateId: ground.slice(TEMPLATE.length) } : { sceneId: ground }, encounter?.creatures ?? []);
   const today = journey?.today;
-  const { draft } = travel.day;
   /** The hours the window opens with, those of the way, and the day's own they stand in for. */
   const filled = useRef<{ hours: number; own: number } | null>(null);
   const openDay = () => {
@@ -67,59 +95,110 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
     <>
       <GroupHeading>{goal ? `To ${tokenDisplayName(goal)}` : 'The way'}</GroupHeading>
       <BlockRows>
-        <Row title="Distance" line={plan.hardMiles > 0 && facts(plan.miles > plan.hardMiles && `${plan.miles - plan.hardMiles} road`, `${plan.hardMiles} difficult`)}
-          trailing={<Figure>{milesWords(plan.miles)}</Figure>} />
+        <Row title="Distance" line={plan.hardMiles > 0 && facts(plan.miles > plan.hardMiles && <>{roadLine}{`${plan.miles - plan.hardMiles} road`}</>, <>{hardLine}{`${plan.hardMiles} difficult`}</>)}
+          trailing={<Value>{milesWords(plan.miles)}</Value>} />
         <Row as="button" className="w-full text-left" aria-haspopup="dialog" onClick={openDay} title="Travel time" line={facts(BY[draft.by], PACE[draft.pace])}
-          trailing={<span className="flex items-center gap-1.5"><Figure>{days > 1 ? `${days} days` : hoursWords(plan.hours)}</Figure><ChevronRight className="size-4 shrink-0 text-ink-muted" aria-hidden="true" /></span>} />
+          trailing={<Value opens>{days > 1 ? `${days} days` : hoursWords(plan.hours)}</Value>} />
         {arrival && (
-          <Row title="Arrival" line={dateWords(arrival).split(',')[0]} trailing={<Figure>{clockOf(arrival.minute)}</Figure>} />
+          <Row title="Arrival" line={facts(`From ${clockOf(now!.minute)}`, days > 1 && dateWords(arrival).split(',')[0])} trailing={<Value>{clockOf(arrival.minute)}</Value>} />
         )}
       </BlockRows>
     </>
   );
-  const buttons = (
-    <ButtonRow more={plan.hours > 0 && <CardMore actions={[{ id: 'clear', label: 'Clear the route', run: travel.clear }]} />}>
-      <CardButton onClick={travel.undo} disabled={!travel.changed}>Undo</CardButton>
-      <CardButton primary onClick={() => void travel.go(people.characters.map((c) => c.id))} disabled={plan.hours === 0 || travel.busy || !people.isSuccess}>{encounter ? 'Go on' : 'Travel'}</CardButton>
-    </ButtonRow>
+  /** The rest of the way in one row: at a stop it only waits. */
+  const wayOn = plan.hours > 0 && (
+    <Row as="button" className="w-full text-left" aria-haspopup="dialog" onClick={openDay} title={goal ? `To ${tokenDisplayName(goal)}` : 'The way on'}
+      line={facts(milesWords(plan.miles), days > 1 ? `${days} days` : hoursWords(plan.hours))} trailing={<Value opens />} />
   );
+  const walked = today && now && (
+    <Row title={`${milesWords(today.miles)} today`}
+      line={facts(`Walked ${hoursWords(today.hours)}`, today.began && stoppedHours(today.began, now, today.hours) > 0 && `Stopped ${hoursWords(stoppedHours(today.began, now, today.hours))}`)} />
+  );
+  const more = (
+    <CardMore actions={[
+      ...(!stop && plan.hours > 0 ? [{ id: 'clear', label: 'Clear the route', run: travel.clear }] : []),
+      ...(journey?.canTakeBack ? [{ id: 'take-back', label: 'Take back the last walk', ask: 'Press again: hours and rations go back too', run: () => void travel.takeBack() }] : []),
+    ]} />
+  );
+  const walks = plan.hours > 0 && !travel.busy && people.isSuccess;
+  const goOn = (primary: boolean) => <CardButton primary={primary} onClick={() => void travel.go(everyone)} disabled={!walks}>{encounter ? 'Go on' : 'Travel'}</CardButton>;
+  const stopped = (head: string, rows: ReactNode, buttons: ReactNode, field?: ReactNode) => ({
+    body: (
+      <>
+        <GroupHeading>{head}</GroupHeading>
+        <BlockRows>{rows}</BlockRows>
+        {field}
+      </>
+    ),
+    buttons,
+  });
+  const clock = now && clockOf(now.minute);
+
+  const moment = () => {
+    if (reached) return stopped(clock ? `Arrived at ${clock}` : 'Arrived', (
+      <>
+        <Row lead={<TokenSheetPicture token={reached} imageSrc={reached.imageUrl ?? undefined} />} title={tokenDisplayName(reached)} line={reached.visible === false && 'Hidden from the players'} />
+        {walked}
+      </>
+    ), (reached.visible === false || reached.sceneId) && (
+      <>
+        {reached.visible === false && <CardButton onClick={() => onShowPlace(reached)}>Show place</CardButton>}
+        {reached.sceneId && <CardButton primary onClick={() => enter({ sceneId: reached.sceneId! })} disabled={travel.busy || !people.isSuccess}>Open scene</CardButton>}
+      </>
+    ));
+    if (stop?.night) return stopped(clock ? `Night falls at ${clock}` : 'Night falls', <>{walked}{wayOn}</>, (
+      <>
+        <CardButton onClick={openDay}>March on</CardButton>
+        <CardButton primary onClick={() => void travel.go(everyone, 'long')} disabled={!walks}>Rest, go on</CardButton>
+      </>
+    ));
+    if (encounter) {
+      const chooses = !encounter.fought && ground !== '';
+      return stopped(clock ? `Stopped at ${clock}` : 'Stopped', (
+        <>
+          <Row lead={<TokenSymbolAvatar token={{ name: encounter.name, icon: encounter.icon ?? null, characterId: null }} type={TokenType.NPC} disposition={TokenDisposition.HOSTILE} className="size-10" />}
+            title={encounter.name} line={encounter.fought ? 'Fought' : facts(encounter.table, `Rolled ${encounter.roll}`)} />
+          {wayOn}
+        </>
+      ), (
+        <>
+          {goOn(!chooses)}
+          {chooses && <CardButton primary onClick={fight} disabled={travel.busy || !people.isSuccess}>Fight</CardButton>}
+        </>
+      ), chooses && (
+        <>
+          <Caption>Scene for the fight</Caption>
+          <Select aria-label="Scene for the fight" value={ground} onChange={(e) => setPicked(e.target.value)} menuLook={{ search: { label: 'Search scenes', air: 12 } }}>
+            {scenes.map((m) => <option key={m.id} value={m.id} data-hint={m.id === journey?.lastSceneId ? 'Last used' : undefined}>{m.name}</option>)}
+            {templates.length > 0 && <optgroup label="New from a template">{templates.map((m) => <option key={m.id} value={`${TEMPLATE}${m.id}`}>{m.name}</option>)}</optgroup>}
+          </Select>
+        </>
+      ));
+    }
+    return {
+      body: (
+        <>
+          {way || <Hint>Draw from the party along the road, or tap where it bends. Only you see the route.</Hint>}
+          <Seg<boolean> label="Ground for the next stroke" options={[{ value: false, label: 'Road' }, { value: true, label: 'Difficult' }]} value={travel.hard} onChange={(v) => travel.setHard(v === true)} size="field" />
+          <Hint>Difficult ground takes twice as long.</Hint>
+        </>
+      ),
+      buttons: (
+        <>
+          <CardButton onClick={travel.undo} disabled={!travel.canUndo}>Undo</CardButton>
+          {goOn(true)}
+        </>
+      ),
+    };
+  };
+  const { body, buttons } = moment();
 
   return (
-    <RailCard title="Travel" icon={Footprints} closeLabel="Close Travel" onClose={travel.close} strip={strip}>
-      {reached && !travel.changed ? (
-        <>
-          <GroupHeading>{now ? `Arrived at ${clockOf(now.minute)}` : 'Arrived'}</GroupHeading>
-          <BlockRows>
-            <Row lead={<TokenSheetPicture token={reached} imageSrc={reached.imageUrl ?? undefined} />} title={tokenDisplayName(reached)}
-              line={facts(...[today && `${milesWords(today.miles)} today`, today && hoursWords(today.hours), reached.visible === false && 'Hidden'].filter(Boolean))} />
-          </BlockRows>
-          <ButtonRow>
-            {reached.visible === false && <CardButton onClick={() => onShowPlace(reached)}>Show on map</CardButton>}
-            {reached.sceneId && <CardButton primary onClick={() => onOpenScene(reached.sceneId!)}>Open scene</CardButton>}
-          </ButtonRow>
-        </>
-      ) : (
-        <>
-          {encounter && (
-            <>
-              <GroupHeading>{now ? `Stopped at ${clockOf(now.minute)}` : 'Stopped'}</GroupHeading>
-              <BlockRows>
-                <Row lead={<TokenSymbolAvatar token={{ name: encounter.name, icon: encounter.icon ?? null, characterId: null }} type={TokenType.NPC} disposition={TokenDisposition.HOSTILE} className="size-10" />}
-                  title={encounter.name} line={facts(encounter.table, `Rolled ${encounter.roll}`)} />
-              </BlockRows>
-            </>
-          )}
-          {!encounter && (
-            <>
-              <Seg<boolean> label="Next stretch" options={[{ value: false, label: 'Road' }, { value: true, label: 'Difficult' }]} value={travel.hard} onChange={(v) => travel.setHard(v === true)} size="field" />
-              <Hint>Difficult ground takes twice as long.</Hint>
-            </>
-          )}
-          {way || <Hint>Draw from the party along the road, or tap where it bends. Only you see the route.</Hint>}
-          {travel.problem && <Hint role="alert" className="text-danger-ink">{travel.problem}</Hint>}
-          {buttons}
-        </>
-      )}
+    <RailCard title="Travel" icon={Footprints} closeLabel="Close Travel" onClose={travel.close} strip={strip}
+      // Always in reach: on a phone the card is half a screen and its rows scroll under them.
+      foot={(buttons || journey?.canTakeBack) && <ButtonRow more={more}>{buttons}</ButtonRow>}>
+      {body}
+      {travel.problem && <Hint role="alert" className="text-danger-ink">{travel.problem}</Hint>}
       {travel.dayOpen && <TravelDay day={travel.day} onDay={travel.setDay} onClose={closeDay} way={travel} />}
     </RailCard>
   );

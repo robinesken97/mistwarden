@@ -4,7 +4,7 @@ import type { CampaignScore, MemberScores } from '@/types/scores';
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
 import type { DowntimeApplied, DowntimeApplyRequest, DowntimePreview, DowntimeRequest } from '@/types/downtime';
 import type { CampaignTable, GiveLootRequest, LibraryTable, LibraryTableHead, TableRef, TableRoll } from '@/types/rollTables';
-import type { MapTravelRequest, TravelApplied, TravelApplyRequest, TravelConfirmed, TravelConfirmRequest, TravelPreview, TravelRequest } from '@/types/travel';
+import type { MapTravelRequest, TravelApplied, TravelApplyRequest, TravelConfirmed, TravelConfirmRequest, TravelPreview, TravelRequest, TravelSceneRequest } from '@/types/travel';
 import type { CurseRef, IdentifyRequest, IdentifyResult, ItemCurse, ItemSecretEntry, RowRef } from '@/types/itemSecrets';
 import { handleUnauthorized } from '@/services/unsavedWork';
 import { loadPage } from '@/services/pageLoad';
@@ -1973,6 +1973,17 @@ class ApiClient {
   async previewTravel(campaignId: string, request: TravelRequest): Promise<TravelPreview> {
     const response = await this.client.post<TravelPreview>(`/api/campaigns/${campaignId}/travel/preview`, request);
     return response.data;
+  }
+
+  /** The party and what it has met put into a scene, which the DM then opens alone. */
+  async openTravelScene(campaignId: string, mapId: string, request: TravelSceneRequest): Promise<{ map: CampaignMap }> {
+    const response = await this.client.post<{ map: CampaignMap }>(`/api/campaigns/${campaignId}/maps/${mapId}/travel/scene`, request);
+    return response.data;
+  }
+
+  /** The last walk taken back, all of it or none. */
+  async takeBackTravel(campaignId: string, mapId: string): Promise<void> {
+    await this.client.post(`/api/campaigns/${campaignId}/maps/${mapId}/travel/undo`);
   }
 
   /** The party walks its route on a travel map: the same day, as far as the route, the hours or an encounter lets it. */

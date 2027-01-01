@@ -6,6 +6,7 @@
 import { MAP_LIMITS } from '@/constants/mapLimits';
 import { calcGridDistance, cellAt, cellCentre, hexDistance, isHexGrid, type GridFrame } from '@/utils/tokenCentre';
 import type { TravelPace } from '@/types/travel';
+import type { GameDate } from '@/utils/calendar';
 
 export const FEET_PER_MILE = 5280;
 /** As the travel day's pace (backend utils/travelDay.ts). */
@@ -46,6 +47,42 @@ export function addToRoute(points: readonly RoutePoint[], cell: RoutePoint, fram
   const [before, last] = points.slice(-2);
   const brushed = !!before && !!last && steps(before, cell, frame) === 1 && steps(last, cell, frame) === 1;
   return [...(brushed ? points.slice(0, -1) : points), cell];
+}
+
+/** The route without its last stretch of one ground: what Undo takes back of a way that was there before the card was opened. */
+export function cutLastStretch(points: readonly RoutePoint[]): RoutePoint[] {
+  let end = points.length - 1;
+  const hard = !!points[end]?.hard;
+  while (end > 0 && !!points[end]!.hard === hard) end--;
+  return points.slice(0, end + 1);
+}
+
+/** Where the way runs as seen from a place on it, one long: its name stands on the other side, the party's marker on this one. Null where none comes near. */
+export function waySide(place: { x: number; y: number }, way: readonly { x: number; y: number }[], frame: GridFrame): { x: number; y: number } | null {
+  const at = cellCentre(place, frame);
+  let [x, y] = [0, 0];
+  for (const cell of way) {
+    const p = cellCentre(cell, frame);
+    const far = Math.hypot(p.x - at.x, p.y - at.y);
+    if (far === 0 || far > 4 * frame.gridSize) continue;
+    x += (p.x - at.x) / far;
+    y += (p.y - at.y) / far;
+  }
+  const long = Math.hypot(x, y);
+  return long < 1e-6 ? null : { x: x / long, y: y / long };
+}
+
+/**
+ * How far round one cell of the trail the fog opens, in cells. Names and castles are often printed in the map's picture, so the
+ * ground of a place still hidden (`ground` cells round it) stays covered: each cell of the trail opens only up to it. The edge
+ * bends past it over the whole sight, so no round hole stands in the open ground and points to it.
+ */
+export function openedAround(cell: { x: number; y: number }, hidden: ReadonlyArray<{ x: number; y: number; ground: number }>, sight: number, frame: GridFrame): number {
+  const at = cellCentre(cell, frame);
+  return hidden.reduce((open, place) => {
+    const p = cellCentre(place, frame);
+    return Math.max(0, Math.min(open, Math.hypot(p.x - at.x, p.y - at.y) / frame.gridSize - place.ground - 0.5));
+  }, sight);
 }
 
 export interface RoutePlan {
@@ -96,3 +133,7 @@ export function hoursWords(hours: number): string {
   const [h, m] = [Math.floor(minutes / 60), minutes % 60];
   return [h > 0 && `${h} h`, (m > 0 || h === 0) && `${m} min`].filter(Boolean).join(' ');
 }
+
+/** What a day has come to on the clock: the hours on foot, and the rest since they set out (a fight, a short rest). */
+export const stoppedHours = (began: GameDate, now: GameDate, walked: number): number =>
+  Math.max(0, ((now.day - began.day) * 1440 + now.minute - began.minute - fiveMinutes(walked)) / 60);
