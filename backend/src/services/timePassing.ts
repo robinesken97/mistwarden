@@ -56,8 +56,8 @@ export async function passWaking(io: Server, campaignId: string, minutes: number
         if (!isStableSheet(sheetAsRead('FIFTH_EDITION', row.data)) || !(await ownerStillIn(row.userId, campaignId))) return;
         const key = stableKey(row.id);
         const held = await prisma.timeClock.findUnique({ where: at(campaignId, key) });
-        // Said already, at a table that wakes it by hand.
-        if (held && held.minutes <= 0) return;
+        // Said already, at a table that wakes it by hand. One that has turned automatic since wakes it now.
+        if (held && held.minutes <= 0 && !auto) return;
         const left = (held?.minutes ?? rollDice('1d4').total * 60) - minutes;
         if (left > 0 || !auto) {
           await prisma.timeClock.upsert({ where: at(campaignId, key), create: { campaignId, key, minutes: Math.max(0, left) }, update: { minutes: Math.max(0, left) } });

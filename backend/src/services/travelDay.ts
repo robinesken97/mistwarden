@@ -106,13 +106,18 @@ async function slowest(campaignId: string, group: ReadonlyArray<{ name: string; 
 
 interface Route { pace?: TravelPace; hours?: number; difficultTerrain?: boolean; by?: TravelBy; vessel?: WaterVehicle; gallop?: boolean }
 
-/** The day's miles. `allSwim`: everyone has a swimming speed; without it swimming costs 2 feet a foot (SRD 5.1, Climbing, Swimming). */
+/**
+ * The day's miles. `allSwim`: everyone has a swimming speed. Without it each foot swum costs 1 extra foot, and 2 extra in
+ * difficult terrain: half the distance, a third of it there (SRD 5.1, Difficult Terrain; Climbing, Swimming, and Crawling).
+ */
 function milesOf(day: Route & { pace: TravelPace; hours: number; slowedByExhaustion?: boolean }, slowed: Slowed | null, allSwim = false): number {
   if (day.by === 'ship') return round(day.hours * WATER_VEHICLES[day.vessel ?? 'sailingShip'].speedMph);
-  const { miles } = travelDistance(day.pace, day.hours, day.difficultTerrain);
+  const slowSwim = day.by === 'swim' && !allSwim;
+  // The swimmer's extra foot adds to the difficult terrain's, not on top of the halved distance.
+  const { miles } = travelDistance(day.pace, day.hours, day.difficultTerrain && !slowSwim);
   // The riders' exhaustion does not slow their mounts. A gallop: an hour at twice the fast pace (SRD 5.1, Mounts and Vehicles).
   if (day.by === 'mount') return round(miles + (day.gallop && day.pace === 'fast' ? travelDistance('fast', Math.min(1, day.hours), day.difficultTerrain).miles : 0));
-  return round(miles * (day.by === 'swim' && !allSwim ? 0.5 : 1) * (day.slowedByExhaustion && slowed ? slowed.share : 1));
+  return round((slowSwim ? miles / (day.difficultTerrain ? 3 : 2) : miles) * (day.slowedByExhaustion && slowed ? slowed.share : 1));
 }
 
 /** What holds for the whole group: the distance and the pace's side rules, and the DM's check as `check.request` takes it. */
@@ -137,8 +142,8 @@ async function journey(campaignId: string, request: TravelPreview, ready: readon
       reasons: [
         ...(passivePerceptionModifier ? [`${passivePerceptionModifier} to passive Wisdom (Perception) scores`] : []),
         ...(canUseStealth ? ['Able to use Stealth'] : []),
-        ...(request.difficultTerrain && !ship ? ['Difficult terrain: half the distance'] : []),
-        ...(request.by === 'swim' && !allSwim ? ['Swimming without a swimming speed: half the distance'] : []),
+        ...(request.difficultTerrain && !ship && !(request.by === 'swim' && !allSwim) ? ['Difficult terrain: half the distance'] : []),
+        ...(request.by === 'swim' && !allSwim ? [request.difficultTerrain ? 'Swimming without a swimming speed in difficult terrain: a third of the distance' : 'Swimming without a swimming speed: half the distance'] : []),
         ...(slowed ? [`${slowed.name}, exhaustion ${slowed.level}: ${slowed.share === 0 ? 'speed 0, the group stops or leaves them' : 'speed halved'}. At the slowest one's speed ${milesOf({ ...request, slowedByExhaustion: true }, slowed, allSwim)} miles`] : []),
       ],
     },

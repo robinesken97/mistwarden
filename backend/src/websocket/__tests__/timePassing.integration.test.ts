@@ -90,6 +90,15 @@ describe('a stable creature', () => {
     expect(await pass(240)).toEqual([]);
     expect((await stored()).hp.current).toBe(0);
   });
+
+  it('still wakes once death saves are automatic, after it was only said', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { deathSaves: 'manual' } } });
+    await down();
+    await pass(240);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { deathSaves: 'auto' } } });
+    expect(await pass(1)).toEqual(['Aldra was stable long enough and regains 1 hit point.']);
+    expect((await stored()).hp.current).toBe(1);
+  });
 });
 
 describe('a carried torch', () => {
@@ -129,6 +138,12 @@ describe('random encounters', () => {
 
 describe('the journey', () => {
   const preview = async (more: object) => (await agent.post(`/api/campaigns/${campaignId}/travel/preview`).send({ characterIds: [aldra], pace: 'normal', hours: 8, perCharacter: { pounds: 1, gallons: 1 }, ...more }).expect(200)).body;
+
+  it('counts swimming in difficult terrain as a third of the distance in all', async () => {
+    const swim = await preview({ by: 'swim', difficultTerrain: true });
+    expect(swim.miles).toBe(8);
+    expect(swim.pace.reasons).toEqual(['Swimming without a swimming speed in difficult terrain: a third of the distance']);
+  });
 
   it('counts the miles and saves of mounts, ships and swimming', async () => {
     expect((await preview({})).miles).toBe(24);
