@@ -773,6 +773,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       if (typed === null) return;
       const done = spend ? await move(change, 'The item could not be saved.') : true;
       if (!done || !row) return;
+      // Nothing is said of it here: what two potions do together is the DM's.
+      if (verb === 'drinks' && socket && character.campaignId && table.potionMixing) void socket.potionDrunk({ characterId: character.id, itemName: name });
       // Drinking takes the action of one's own turn (SRD 5.1, Use a magic item); the server marks it by the campaign's rule.
       if (verb === 'drinks' && socket && combatant && ownTurn && campaign?.automation?.standardActions !== 'manual') {
         const taken = await socket.takeStandardAction({ tokenId: combatant.tokenId, action: 'useObject' });

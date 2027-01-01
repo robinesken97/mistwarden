@@ -126,6 +126,9 @@ export const AREA_LIMITS = {
   maxAttacks: 10,
   /** Feet a trap drops a creature: up to what deals the most falling damage. */
   minFallFt: 10,
+  minTrapInitiative: -10,
+  maxTrapInitiative: 50,
+  maxTrapActions: 5,
   maxFallFt: 200,
   /** Feet of movement one foot inside an area may cost: difficult terrain's 2 up to Plant Growth's 4. */
   minMovementCost: 2,

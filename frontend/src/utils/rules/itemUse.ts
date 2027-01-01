@@ -46,7 +46,8 @@
 import { srdWeaponByName } from './effects/attacks';
 import { srdChargedItem } from './effects/chargedItems';
 import { sheetTotalLevel } from './effects/formula';
-import type { Effect } from './effects/model';
+import { readEffects, type Effect } from './effects/model';
+import { SRD_FEATURES, itemMappingKey } from './effects/srdFeatures';
 import { SRD_SPELL_NAMES } from './effects/srdSpellNames';
 import { ANTITOXIN, CLIMBERS_KIT_FT, GEAR_BONDS, GEAR_LIGHTS, gearKey, GEAR_VIALS, HEALERS_KIT_USES, isBasicPoison, lightSquares } from './gearRules';
 import { abilityModifier, sheetAbilityScore, type FifthEditionAbilityName } from './fifthEdition';
@@ -74,6 +75,8 @@ export interface UseRow {
   itemSpells?: ItemSpellList;
   /** A Spell Scroll's spell, where its row names it. */
   scroll?: { spell: string; level?: number };
+  /** What the item does, as its row holds it; an injury poison's is what it does on a weapon. */
+  effects?: unknown;
 }
 
 export type UseOutcome<T extends object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -445,7 +448,7 @@ export function onClassList(spellClasses: readonly string[], readerClasses: read
 // ---------------------------------------------------------------------------
 
 /** The gear `item.use` knows. */
-export type UsedGear = 'healersKit' | 'antitoxin' | 'basicPoison' | 'huntingTrap' | 'climbersKit' | 'hoodedLantern' | GearRestraint;
+export type UsedGear = 'healersKit' | 'antitoxin' | 'poison' | 'huntingTrap' | 'climbersKit' | 'hoodedLantern' | GearRestraint;
 /** The gear that binds a creature. */
 export type GearRestraint = 'manacles' | 'rope' | 'chain';
 export const isRestraint = (gear: UsedGear | null): gear is GearRestraint => gear === 'manacles' || gear === 'rope' || gear === 'chain';
@@ -491,8 +494,8 @@ export const CLIMBERS_KIT_EFFECT = {
   tone: 'beneficial',
 } satisfies Effect;
 
-/** Which of them a row is, by its name ("Healer's Kit", "Antitoxin (vial)"); null for any other. */
-export const usedGearOf = (row: Pick<UseRow, 'name'>): UsedGear | null => USED_GEAR.get(gearKey(row.name)) ?? (isBasicPoison(row.name) ? 'basicPoison' : null);
+/** Which of them a row is, by its name ("Healer's Kit", "Antitoxin (vial)"), a poison by what it does; null for any other. */
+export const usedGearOf = (row: Pick<UseRow, 'name' | 'effects'>): UsedGear | null => USED_GEAR.get(gearKey(row.name)) ?? (poisonOf(row) ? 'poison' : null);
 
 /** The ability each of the SRD's Manuals and Tomes raises. */
 const ABILITY_BOOKS: ReadonlyMap<string, FifthEditionAbilityName> = new Map([
@@ -610,26 +613,42 @@ export const OILED_EFFECT = {
   tone: 'harmful',
 } satisfies Effect;
 
+/** The injury poison a row is: the effect it has, or the SRD's its name is built in with. Null for any other item. */
+export function poisonOf(row: Pick<UseRow, 'name' | 'effects'>): Effect | null {
+  const key = isBasicPoison(row.name) ? 'item:*:basic poison' : itemMappingKey(row.name);
+  const effects = readEffects(row.effects) ?? SRD_FEATURES[key]?.effects;
+  return effects?.find((e) => !e.off && !!e.trigger?.coats) ?? null;
+}
+
+/** What a coat is called: with the pieces of ammunition left where it is on some. */
+export const coatName = (poison: string, weapon: string, pieces?: number): string => (pieces === undefined ? `${poison}: ${weapon}` : `${poison}: ${pieces} of ${weapon}`).slice(0, 200);
+
 /**
- * What basic poison puts on who coats `row` with it: a hit with that weapon, or with one that fires that ammunition, asks a
- * save or deals the poison's damage. Why not, for an item it does not go on: only a slashing or piercing weapon, or ammunition of
- * any kind. A weapon that shoots is none: its ammunition is coated, three pieces of it.
+ * What the poison of `vial` puts on who coats `row` with it: a hit with that weapon, or with one that fires that ammunition, asks a
+ * save or does what the poison does. Why not, for an item it does not go on: only a slashing or piercing weapon, or ammunition of
+ * any kind. A weapon that shoots is none: its ammunition is coated, as many pieces as a dose covers.
  */
-export function basicPoisonEffect(row: UseRow, damageType: string | undefined): UseOutcome<{ effect: Effect }> {
+export function coatEffect(vial: Pick<UseRow, 'name' | 'effects'>, row: UseRow, damageType: string | undefined): UseOutcome<{ effect: Effect }> {
+  const poison = poisonOf(vial);
+  const basic = isBasicPoison(vial.name);
+  const says = basic ? 'Basic poison' : vial.name;
+  if (!poison) return { ok: false, error: `${vial.name} is no poison for a weapon` };
   const ammo = ammoKindOf(row);
-  if (!ammo && (weaponAmmoKind(row) || usesAmmunition(row))) return { ok: false, error: `Basic poison goes on the ammunition, not on ${row.name}` };
-  if (!ammo && damageType !== 'slashing' && damageType !== 'piercing') return { ok: false, error: `Basic poison coats a slashing or piercing weapon or ammunition, not ${row.name}` };
-  const { save, damage, minutes, ammunition } = VIALS.basicPoison;
-  const pieces = Math.min(ammunition, quantityOf(row));
-  const [count, sides] = damage.dice.split('d').map(Number);
+  if (!ammo && (weaponAmmoKind(row) || usesAmmunition(row))) return { ok: false, error: `${says} goes on the ammunition, not on ${row.name}` };
+  if (!ammo && damageType !== 'slashing' && damageType !== 'piercing') return { ok: false, error: `${says} coats a slashing or piercing weapon or ammunition, not ${row.name}` };
+  const { coats, ...does } = poison.trigger!;
+  const { minutes, pieces } = coats!;
+  const covered = ammo ? Math.min(pieces, quantityOf(row)) : undefined;
+  const uses = covered ?? (minutes === undefined ? 1 : undefined);
+  const name = basic ? 'Basic Poison' : vial.name.slice(0, 150);
   return {
     ok: true,
     effect: {
-      name: (ammo ? `Basic Poison: ${pieces} of ${row.name} (end it once ${pieces === 1 ? 'it is' : 'they are'} shot)` : `Basic Poison: ${row.name}`).slice(0, 200),
-      source: { kind: 'item', name: 'Basic Poison' },
+      name: coatName(name, row.name, covered),
+      source: { kind: 'item', name },
       modifiers: [],
-      duration: { rounds: minutes * 10 },
-      trigger: { on: 'hit', weapon: row.name, save: { ability: save.ability, dc: save.dc }, action: { damage: { count, sides: sides as 4 }, type: damage.type } },
+      duration: minutes === undefined ? { until: 'manual' } : { rounds: minutes * 10 },
+      trigger: { ...does, weapon: row.name, ...(uses !== undefined && { uses }) },
       tone: 'beneficial',
     },
   };
