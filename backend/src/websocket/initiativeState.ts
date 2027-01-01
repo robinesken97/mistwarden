@@ -353,6 +353,8 @@ export interface CombatState {
   lairStop?: { turnId: string; round: number; ofTurn?: string };
   /** The last round whose count 20 has passed; absent for none. Server only. */
   lairRound?: number;
+  /** The combatants whose players were asked to roll initiative, by tokenId (services/initiativeAsks.ts). Gone as the fight starts. Server only, as `turnsBegun`. */
+  asked?: string[];
 }
 
 export interface LairMark { used?: Array<{ round: number; action: string }> }
@@ -414,6 +416,8 @@ export function getState(campaignId: string): CombatState {
 }
 
 export function setState(campaignId: string, state: CombatState): void {
+  // One that left the order is not asked for when it comes back.
+  if (state.asked) state.asked = state.asked.filter((id) => state.combatants.some((c) => c.tokenId === id));
   campaignStates.set(campaignId, state);
   bump(campaignId);
   scheduleWrite(campaignId);
@@ -687,6 +691,7 @@ function isStoredCombat(value: unknown): value is StoredCombat {
     && (v.elsewhere === undefined || (typeof v.elsewhere === 'object' && v.elsewhere !== null && Object.values(v.elsewhere).every((slots) => Array.isArray(slots) && slots.every((slot) => slot === 'action' || slot === 'bonus'))))
     && (v.turns === undefined || (Array.isArray(v.turns) && v.turns.every((t) => typeof t?.turnId === 'string' && typeof t.tokenId === 'string' && typeof t.round === 'number')))
     && (v.lairRound === undefined || typeof v.lairRound === 'number')
+    && (v.asked === undefined || (Array.isArray(v.asked) && v.asked.every((id) => typeof id === 'string')))
     && (v.lairStop === undefined || (typeof v.lairStop?.turnId === 'string' && typeof v.lairStop.round === 'number'))
     && (v.lairs === undefined || (typeof v.lairs === 'object' && v.lairs !== null && Object.values(v.lairs).every((l) => typeof l === 'object' && l !== null
       && (l.used === undefined || (Array.isArray(l.used) && l.used.every((u) => typeof u?.round === 'number' && typeof u.action === 'string'))))));

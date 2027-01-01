@@ -37,6 +37,7 @@ import {
   type InitiativeOutcome,
   type Recipient,
 } from '../../services/initiative';
+import { resendEncounter } from '../../services/encounters';
 import { markLairAction, setInLair } from '../../services/lairTurn';
 import { stateRequestAllowed, withinCeiling } from '../shared';
 import { ackFrom, refuseRequest } from '../ack';
@@ -376,13 +377,14 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
   });
 
   /**
-   * INITIATIVE.REQUEST_STATE — Client requests current state on (re)connect.
+   * INITIATIVE.REQUEST_STATE — Client requests current state on (re)connect; with it come the open asks for initiative and, to a GM, the open encounter.
    */
   socket.on('initiative.request_state', async () => {
     try {
       if (!socket.campaignId) return;
       if (!stateRequestAllowed(socket, 'initiative.request_state')) return;
       await sendInitiativeState(io, socket.campaignId, [socket as unknown as Recipient]);
+      if (socket.campaignId) resendEncounter(socket.campaignId, socket);
     } catch (error) {
       logger.error('initiative.request_state failed', { err: error });
     }
