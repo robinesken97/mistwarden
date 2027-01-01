@@ -2,13 +2,13 @@
 /**
  * "New character: how do you want to start?" (sketch nacht/skizzen/bauen, the chooser):
  * Guided (the builder, with a 5E campaign's sources or, with no campaign,
- * the instance library's), Blank sheet (the dialog that was there before) or
- * Import file, as rows to choose one of.
+ * the instance library's) or Blank sheet (the dialog that was there before),
+ * as rows to choose one of. Importing a file has its own button on the page.
  */
 
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, FileText, History, Upload, User, WandSparkles, type LucideIcon } from 'lucide-react';
+import { BookOpen, FileText, History, User, WandSparkles, type LucideIcon } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
 import Modal from '@/components/ui/Modal';
@@ -27,12 +27,11 @@ import { PartsLine } from '@/components/ui/TermParts';
 import { ChoiceList, ChoiceRow } from './lists';
 
 /** `guided` goes on with a draft where there is one, `over` drops it first. */
-export type StartWay = 'guided' | 'over' | 'blank' | 'import';
+export type StartWay = 'guided' | 'over' | 'blank';
 
 const WAYS: Array<{ id: StartWay; title: string; text: ReactNode; icon: LucideIcon }> = [
   { id: 'guided', title: 'Guided', text: 'A new character or one from paper, at any level, step by step.', icon: WandSparkles },
   { id: 'blank', title: 'Blank sheet', text: 'An empty sheet you fill in by hand.', icon: FileText },
-  { id: 'import', title: 'Import file', text: 'A Mistwarden character file (JSON) from a backup or another instance.', icon: Upload },
 ];
 
 /** A source as the campaign's pills name it. */

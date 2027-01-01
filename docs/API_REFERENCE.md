@@ -1150,7 +1150,7 @@ Save a character. Every field is optional, but `data` is the **whole sheet**: it
 
 A character that had the value of an unreleased game system before 1.7.0 now has no game system, so it saves as a Flexible sheet like any other with none.
 
-A level-up's save may send `choiceChanges` as `POST` does: they are applied to the sheet of this save, and what they write is added to the level-up's entry, so that **Undo last level-up** takes it back. `choiceChanges` without a level-up answers `400`.
+A level-up's save may send `choiceChanges` as `POST` does: they are applied to the sheet of this save, and what they write is added to the level-up's entry, so that **Undo level-up** takes it back. `choiceChanges` without a level-up answers `400`.
 
 Send `updatedAt` exactly as `GET /api/characters/:id` gave it, and the save is refused with **409 Conflict** if the character has changed since (another save, or hit points changed at the table). Nothing is written; load the character again and make the change on the new version. Leave `updatedAt` out and the save is made whatever changed in between, for clients from before the check; the server logs the first such save per route while it runs, and the web client always sends it. A successful save returns the character with its new `updatedAt`.
 

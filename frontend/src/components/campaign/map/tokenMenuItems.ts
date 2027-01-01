@@ -207,7 +207,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
     play.push(command('place-creatures', 'Place creatures', PawPrint, () => placeCreatures(token)));
   }
   // A character's temporary hit points by whoever may grant them; a creature's own only the GM changes.
-  if ((token.characterId || isGM) && ctx.mayGrantTemporaryHp) play.push(command('temporary-hp', 'Temporary HP', HeartPlus, () => act.grantTemporaryHp(token)));
+  if ((token.characterId || isGM) && ctx.mayGrantTemporaryHp) play.push(command('temporary-hp', 'Temporary hit points', HeartPlus, () => act.grantTemporaryHp(token)));
 
   // The rare actions on a creature, each only where it applies (map/creatureMenu.ts).
   if (isGM) {

@@ -1622,7 +1622,8 @@ export interface CreateCharacterRequest {
 export interface UpdateCharacterRequest {
   name?: string;
   data?: CharacterData;
-  tokenImageUrl?: string;
+  /** Null takes the stored picture off. */
+  tokenImageUrl?: string | null;
   /**
    * The character's `updatedAt` as the sheet was loaded. The server refuses the
    * save with 409 if the character has changed since. Required here so no

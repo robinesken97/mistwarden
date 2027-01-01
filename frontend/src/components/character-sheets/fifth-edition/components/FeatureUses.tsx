@@ -12,7 +12,7 @@ import { cn } from '@/utils/cn';
 import type { FeatureUses } from '@/utils/featureEntries';
 import { CAP } from '../sheetStyle';
 
-const RECHARGE: Record<FeatureUses['recharge'], string> = { short: 'Short rest', long: 'Long rest', dawn: 'Dawn', none: '' };
+const RECHARGE: Record<FeatureUses['recharge'], string> = { short: 'Short rest', long: 'Long rest', dawn: 'At dawn', none: '' };
 const STEP_BUTTON = 'grid size-11 shrink-0 place-items-center rounded-[10px] border border-ink/12 bg-surface-light text-ink hover:bg-ink/10 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
 
 /** A use: 22 px, filled in the accent while it is available, a ring once it is spent. */

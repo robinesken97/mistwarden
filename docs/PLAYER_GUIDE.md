@@ -87,7 +87,7 @@ Before you can fully participate in a campaign, you'll want a character. On your
 
 ### Step 1: Start a New Character
 
-Click **Create character** and choose how to start: **Guided** builds a 5E character step by step (species, class, background, abilities, skills, equipment and spells), **Blank sheet** lets you fill in everything yourself for any system, and **Import file** loads a character file. Press **Let's go**.
+Click **Create character** and choose how to start: **Guided** builds a 5E character step by step (race, class, background, abilities, skills, equipment and spells) and **Blank sheet** lets you fill in everything yourself for any system. Press **Let's go**. The app says **Race** and **Subrace** where the campaign plays by the 2014 rules, or where there is no campaign, and **Species** under the 2024 rules. A character file is loaded with **Import** on the same page.
 
 In **Guided**, the equipment you choose arrives as one inventory row for each thing, with the armor and shield worn. A Cleric, Druid or Wizard who picks no more spells than can be prepared has them prepared; with more, you choose on the sheet. **Blank sheet** asks you to choose a **Game System**, which determines which character sheet you'll fill out.
 
@@ -146,7 +146,7 @@ On a computer, or a tablet held sideways, the page has three main areas, describ
 - All players and their characters, under **Dungeon Master**, **Players** and **Spectators**. The campaign's name and description are in **⋯ › Campaign info** in the top bar
 - A small dot beside each person shows whether they're **in session** right now — green if they're connected, grey if not. Handy for telling "thinking" apart from "their internet fell over"
 - A character with hit points on its sheet shows a bar on its row, with the current and maximum at the end. On your own character you can also change them: press the numbers, type an amount and press **Damage** (or Enter) or **Heal**. The **...** beside them has **Half damage**, **Temporary hit points** and **Set hit points**. Your DM can do this on every character. **Set hit points** makes the typed number your hit points, and your temporary hit points stay as they are. **Damage** takes your temporary hit points first in 5E and Fantasy d20, and your hit points stop at 0. A Horror d100 character's hit points go below 0 when the damage is more than is left, since its rules keep track of the number
-- Click a character to read its sheet, which opens in the panel beside the map (in a window for a system other than 5E). Another player's is for reading only. Right-click one for a menu (on a touch screen, press and hold it): **View character sheet** for anyone's character, and for your own **Roll**, **Temporary HP** (see [Temporary hit points](#temporary-hit-points)), **Edit character sheet** and **Remove from campaign**, which takes the character out of the campaign and keeps it in your library
+- Click a character to read its sheet, which opens in the panel beside the map (in a window for a system other than 5E). Another player's is for reading only. Right-click one for a menu (on a touch screen, press and hold it): **View character sheet** for anyone's character, and for your own **Roll**, **Temporary hit points** (see [Temporary hit points](#temporary-hit-points)), **Edit character sheet** and **Remove from campaign**, which takes the character out of the campaign and keeps it in your library
 - If you're curious about your fellow adventurers, it's all here
 - **⋯** at the end of a character's row: its menu, with what you may do with it. **About Mistwarden**, which shows the credits for the game rules the sheets use, is in **⋯ › Campaign info** (see [Credits](USER_GUIDE.md#credits))
 
@@ -159,7 +159,7 @@ A tabbed panel — click a tab to switch between:
 - **Initiative** — See the turn order during combat
 - **Notes** — Your own private notes (see [Your Own Notes](#your-own-notes)) and, on its **Sessions** tab, the past sessions
 - **Handouts** — Pictures, documents and lore your DM shows you (see [Handouts](#handouts))
-- **Library** — The campaign's spells and, under **Options**, its species, classes, backgrounds, feats and conditions
+- **Library** — The campaign's spells and, under **Options**, its races (**Species** under the 2024 rules), classes, backgrounds, feats and conditions
 - **Sheet** — Your character's sheet, first in the column, in a 5E campaign (see [Rolling from your sheet](#rolling-from-your-sheet))
 
 ### The Top Bar
@@ -356,7 +356,7 @@ The sheet rolls at the table. Click an ability, a saving throw, a skill or an at
 
 On a Fantasy d20 sheet it reads **Misfortune**, **Normal** and **Fortune**, which roll the same way. Click or tap anywhere else, or press **Esc**, to close the window; the sheet stays open. Damage and hit dice have none, since the rules give advantage to ability checks, saving throws and attack rolls only. A Horror d100 sheet rolls `1d100` and has none. Its characteristics roll at five times their value, each under its roll's name (Effort for STR, Luck for POW and so on), and the log shows the chance to roll under.
 
-**Roll mode, for a run of rolls.** When several rolls in a row have advantage, choose **Roll mode** in the sheet's **...** menu and set it to **Advantage** (or **Disadvantage**). In a campaign of another system it's in the sheet's header. Every ability, saving throw, skill and attack you click or tap after that rolls that way, and the log says so on each one. It stays set until you change it back to **Normal**, open another character's sheet or reload the page. While it's set to anything else, the sheet's head says so beside the name, and pressing that goes back to **Normal**. Damage and hit dice still roll as written, and a choice in the roll's window goes for that one roll whatever **Roll mode** says. On a Fantasy d20 sheet it reads **Normal**, **Fortune** and **Misfortune**. A Horror d100 sheet has no **Roll mode**, and neither has a sheet you can't roll from, such as another player's character.
+**Roll mode, for a run of rolls.** When several rolls in a row have advantage, choose **Roll mode** in the sheet's **...** menu and set it to **Advantage** (or **Disadvantage**). In a campaign of another system it's in the sheet's header. Every ability, saving throw, skill and attack you click or tap after that rolls that way, and the log says so on each one. It stays set until you change it back to **Normal**, open another character's sheet or reload the page. While it's set to anything else, the sheet's head says so beside the name, and pressing that goes back to **Normal**. For one roll only, press and hold its number instead and choose there. Damage and hit dice still roll as written, and a choice in the roll's window goes for that one roll whatever **Roll mode** says. On a Fantasy d20 sheet it reads **Normal**, **Fortune** and **Misfortune**. A Horror d100 sheet has no **Roll mode**, and neither has a sheet you can't roll from, such as another player's character.
 
 **Giving Inspiration away.** While your character holds Inspiration, open the **Inspiration** row on the sheet's **Effects** tab and press the name of another player's character to hand it over.
 
@@ -438,9 +438,11 @@ You will only ever see what you are meant to. Another player's hit points come f
 
 ### Temporary hit points
 
-When a spell or a feature gives your character temporary hit points, right-click your token (on a touch screen, press and hold it), or your character in the **Party** tab, and choose **Temporary HP**. Type how many and press **Grant**.
+When a spell or a feature gives your character temporary hit points, right-click your token (on a touch screen, press and hold it), or your character in the **Party** tab, and choose **Temporary hit points**. Type how many and press **Grant**.
 
 Temporary hit points don't add together. If your character already has some, the window asks which to keep: **Keep 10** leaves the ones you have, **Take 12** swaps them for the new ones. Damage takes them first, healing never brings them back, and everyone at the table sees them in the **Party** tab and on your token's bar.
+
+On a 5E sheet you can also press the hit points in its head, type the number and press **Temporary** beside **Damage** and **Heal**.
 
 It's offered in 5E and Fantasy d20, on your own character, while your sheet has hit points. A Horror d100 sheet keeps no temporary hit points (its rules give a character none), so it isn't there. You can't give them to another player's character, or to a creature you control; ask your DM.
 
@@ -650,13 +652,14 @@ The **My Characters** page shows all your characters across every campaign and s
 
 **Things you can do from the My Characters page:**
 
-- **Click a character** — Open its sheet. A 5E sheet opens on a page of its own, ready to play from, as **Play** beside it does. Another system's opens in a window to read. **Edit** is on the sheet itself (in the 5E sheet's **...** menu) when you want to change something
+- **Click a character** — Open its sheet. A 5E sheet opens on a page of its own, ready to play from. Another system's opens in a window to read. **Edit** is on the sheet itself (in the 5E sheet's **...** menu) when you want to change something
 
 The row's menu (**...**) holds the rest:
 
 - **Edit** — Skip straight to the character editor
 - **Duplicate** — Copy a character (handy for making variants or backups)
 - **Assign to campaign** — Add a character to a campaign. For a character already in one it reads **Change campaign**, which moves it to another or unassigns it
+- **Print** — Print a 5E sheet
 - **Export as JSON** — Download your character as a JSON file (great for backups or sharing builds)
 - **Delete character** — Remove a character permanently (you'll be asked to confirm)
 
@@ -678,7 +681,21 @@ Renaming a character on its sheet renames it everywhere: your library, the edito
 
 For a character in a campaign, choose **Level up** in the sheet's **...** menu. It goes through what the new level brings, one step at a time: the class, hit points (the average or a roll), new features, ability scores or a feat, and spells, with a summary before **Advance to level** saves it. **Undo level-up** in the same menu takes the last level back. The button is greyed out only while experience points or your DM's approval are missing, and says what it is waiting for.
 
-You can also set the numbers by hand. Change **Level** under **Character** in the editor and **Proficiency Bonus** under **Stats** moves with it: +2 at levels 1 to 4, +3 at 5 to 8, +4 at 9 to 12, +5 at 13 to 16 and +6 at 17 to 20. Every save, skill and spell number worked out from it follows. If your table uses a different bonus, type it in the box and it stays as you set it; the sheet shows what your level gives under the box, with a button to switch back to it.
+You can also set the numbers by hand. Change **Level** under **Character** in the editor and **Proficiency Bonus** under **Stats** moves with it: +2 at levels 1 to 4, +3 at 5 to 8, +4 at 9 to 12, +5 at 13 to 16 and +6 at 17 to 20. Every save, skill and spell number worked out from it follows. If your table uses a different bonus, type it in the box and it stays as you set it; the sheet shows what your level gives under the box, with a button to go back to it.
+
+### Going back to the worked-out value (5E)
+
+Most numbers on the sheet can be typed over. While one differs from what the sheet works out or the library says, a button with a round arrow stands under it, such as **Back to 16**. It brings that value back, and you still press **Save**.
+
+- **Armor Class and Speed** — press the number in the sheet's head, or use **Stats** in the editor. A typed one no longer follows what you wear until you go back.
+- **Hit point maximum** — press the hit points in the head, then **...** and **Hit point maximum**. You type the total you want to see. The button brings what your classes give: the first Hit Die in full, then the average or what you rolled at each level-up, and Constitution.
+- **Base walking speed, Darkvision, Hit Dice, spellcasting class and ability, spell slots, prepared spells** — back to what your race and classes give.
+- **Other bonus** boxes — back to 0.
+- **An item or spell from the library** — back to the library's numbers. Your own name for an item, its quantity and its notes stay.
+- **A feature's uses and recharge** — back to what the library counts, and **Update features** keeps them up to date again.
+- **An attack you changed with Own values** — back to the numbers worked out from your gear. Its name, its notes and what you added to it stay. An attack you wrote yourself has no such button.
+- **Race, background, level, experience points, names and descriptions of features** — nothing works these out, so they go back to what was there when you opened the editor.
+- **Theme color** — back to the default. **Remove picture** takes the token picture off.
 
 ### Bonuses the sheet can't work out (5E)
 
@@ -769,7 +786,7 @@ Once the pool is empty **Use** goes pale and can't be pressed. Your DM can also 
 
 **Getting them back.** A short rest is when you *spend* hit dice — it doesn't give any back. A **long rest** does: you regain all your lost hit points, plus spent hit dice up to **half your total, rounded down, and always at least one**. So a level 5 Fighter with `5d10` gets two back, not five, and a level 1 character gets their single die back.
 
-Press **Long rest** under **Rest** on your sheet and Mistwarden applies that for you. The window first lists what **Comes back** and what **Ends**. **Short rest** beside it does the same for what a short rest gives back. A character gets one long rest in 24 hours: if your last one is too recent, the window says so. You can rest anyway, and your DM is told.
+Press **Long rest** under **Rest** on your sheet, or in its **...** menu, and Mistwarden applies that for you. The window first lists what **Comes back** and what **Ends**. **Short rest** beside it does the same for what a short rest gives back. A character gets one long rest in 24 hours: if your last one is too recent, the window says so. You can rest anyway, and your DM is told.
 
 When your DM lets a rest pass for the party, a card asks whether your character rests too. **Short rest** or **Long rest** on the card opens the same window, and nothing changes until you confirm there. **Not now** closes the card; you can still rest from your sheet. The card counts once, on whichever device you answer it, and the log says who rested.
 
