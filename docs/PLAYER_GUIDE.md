@@ -593,6 +593,8 @@ When you're done, click **End turn** under **Your turn** at the panel's foot and
 
 If your DM marked your character **surprised** when the fight started, you can't move or act on your first turn and can't take reactions until it ends; just click **End turn**.
 
+**Days between adventures.** Tell your DM how your character spends them, such as crafting, training, working for pay, gambling or a night out. Your DM enters it, the coins leave or reach your purse, and you see the checks that were rolled for you in the dice log.
+
 **Potions and scrolls.** Your DM may play with optional rules for a potion drunk while another still works, or for a Spell Scroll that fails. Your sheet works as before and your DM tells you what happens.
 
 **Gear on others.** Open a healer's kit or an antitoxin in your sheet's Inventory and press **Use on** to pick whom it is for. For a creature that is not yours, select it on the map first. **Coat a weapon** puts an injury poison, such as basic poison or Serpent Venom, on a weapon or ammunition you carry. When you then hit a target with it, the creature makes its save and the poison does its work by itself. Basic poison lasts a minute. Any other is gone with the hit that delivers it, and coated ammunition is gone once it is shot. Mistwarden counts the use. To find out what an item is, choose **Ask DM** in its **...**.

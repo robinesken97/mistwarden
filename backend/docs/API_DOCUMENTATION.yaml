@@ -7282,7 +7282,7 @@ paths:
                 passTime: { type: boolean }
       responses:
         '200':
-          description: "`downtimeId`, `days`, `characters` (each with its `status`, and `saved` after recuperating) and `timePassed`"
+          description: "`downtimeId`, `days`, `characters` (each with its `status`, `saved` after recuperating, and `ventured` after an activity with checks: `checks`, `gainCp` and `complication`) and `timePassed`"
         '400':
           description: Invalid body, or not a 5E campaign
         '401':

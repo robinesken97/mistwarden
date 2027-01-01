@@ -159,6 +159,17 @@ export const purseOf = (currency: unknown): Purse =>
 /** What the coins are worth together. */
 export const purseCp = (purse: Purse): number => COINS.reduce((sum, coin) => sum + purse[coin] * COIN_CP[coin], 0);
 
+/** The purse with `gainCp` more, in gold, silver and copper. */
+export const purseWith = (purse: Purse, gainCp: number): Purse => {
+  const more = { ...purse };
+  let left = Math.floor(amount(gainCp));
+  for (const coin of ['gp', 'sp', 'cp'] as const) {
+    more[coin] += Math.floor(left / COIN_CP[coin]);
+    left %= COIN_CP[coin];
+  }
+  return more;
+};
+
 /** The purse after paying `costCp`: the small coins first, then one larger coin broken, its change in gold, silver and copper; null where it holds too little. */
 export function payFrom(purse: Purse, costCp: number): Purse | null {
   if (purseCp(purse) < costCp) return null;

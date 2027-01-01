@@ -54,6 +54,34 @@ describe('Downtime', () => {
     await waitFor(() => expect(api.previewDowntime).toHaveBeenLastCalledWith('c1', expect.objectContaining({ characters: expect.arrayContaining([expect.objectContaining({ activity: { kind: 'training', name: 'Elvish' } })]) })));
   });
 
+  it('starts an activity with checks on plain numbers to change, and says what came of it', async () => {
+    open();
+    await screen.findByText(/^7 days/);
+    await choose('Activity', 'Gamble');
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'DC of check 1' }), { target: { value: '12' } });
+    await choose('Check 2', 'None');
+    const activity = { kind: 'gambling', checks: [{ skill: 'deception', dc: 12 }], costCp: 1000, daysNeeded: 5, gainCp: 1000, complication: 10 };
+    await waitFor(() => expect(api.previewDowntime).toHaveBeenLastCalledWith('c1', expect.objectContaining({ characters: expect.arrayContaining([expect.objectContaining({ activity })]) })));
+    api.applyDowntime.mockResolvedValue({ downtimeId: 'd', days: 7, timePassed: true, characters: [
+      worked('a', 'Maren', { status: 'applied', ventured: { checks: [{ skill: 'deception', dc: 12, total: 17, passed: true }], gainCp: 1000, complication: { text: 'A rival takes note' } } }),
+      worked('b', 'Tovi', { status: 'applied', ventured: { checks: [{ skill: 'deception', dc: 12, total: null, passed: null }], gainCp: 0 } }),
+    ] });
+    await press();
+    for (const words of ['Deception 17, passed', 'Brings 10 gp', 'Complication: A rival takes note', 'Deception is yours to roll']) expect(await screen.findByText(words)).toBeInTheDocument();
+  });
+
+  it('asks for the item to sell, and research for a check only where one is chosen', async () => {
+    open();
+    await screen.findByText(/^7 days/);
+    await choose('Activity', 'Sell a magic item');
+    expect(screen.getByRole('status')).toHaveTextContent('Name the item.');
+    await choose('Activity', 'Research');
+    const asked = (activity: object) => waitFor(() => expect(api.previewDowntime).toHaveBeenLastCalledWith('c1', expect.objectContaining({ characters: expect.arrayContaining([expect.objectContaining({ activity })]) })));
+    await asked({ kind: 'researching' });
+    await choose('Check 1', 'History');
+    await asked({ kind: 'researching', checks: [{ skill: 'history', dc: 10 }], complication: 0 });
+  });
+
   it('sends a spell to copy with its level and school', async () => {
     open();
     await screen.findByText(/^7 days/);

@@ -572,14 +572,18 @@ Both take `days` (1 to 365) and up to 20 `characters`, each with `characterId`,
 `lifestyle` (`wretched` to `aristocratic`) and an `activity`: `{ kind: "none" }`,
 `{ kind: "crafting", name, valueCp, crafters? }`, `{ kind: "profession",
 organization?, performance? }`, `{ kind: "recuperating" }`, `{ kind:
-"researching" }`, `{ kind: "training", name }`, `{ kind: "copying", name, level,
+"researching", checks?, complication? }`, `{ kind, checks, costCp, daysNeeded,
+gainCp, complication, name? }` with the kind `carousing`, `sellingItem` (`name`
+needed), `gambling`, `work` or `religiousService`, `{ kind: "training", name }`, `{ kind: "copying", name, level,
 school, own? }`, `{ kind: "magicItem", name, costCp, daysNeeded }` or `{ kind:
 "levelTraining", costCp, daysNeeded }`. Finished level training is kept as the
 character's `trainedForLevel`; with the table rule `levelUpTraining` a player's
 `PUT /api/characters/:id` that levels above it is `403`
 `LEVEL_UP_TRAINING_REQUIRED`, and only the DM moves a character out of such a
 campaign (`403` `LEVEL_UP_TRAINING_LOCKED`). Leaving the campaign or moving to
-another clears `trainedForLevel`. Optional are `hirelings`
+another clears `trainedForLevel`. `checks` are one to three `{ skill, dc }`,
+`gainCp` what each passed one brings (an item sold: its price, where all are
+passed) and `complication` a chance in percent. Optional are `hirelings`
 (`skilled`, `untrained`: how many, for all the days) and `spellService` (`level`,
 `costCp`: the DM's price). Money is in copper pieces.
 
@@ -594,7 +598,10 @@ the coins and keeps the project on the sheet (`downtime`, sent to the owner and
 the DM alone, with the last ten `downtimeId`s). A purse that is `short` pays nothing and gets nothing. The same
 `downtimeId` takes nothing twice (`already-applied`). After recuperating the save
 is rolled for the character's player and the DM, and `saved` says the result; what
-a success ends is the DM's to do. With `passTime` the days pass for the campaign
+a success ends is the DM's to do. An activity with `checks` has them rolled the
+same way: `ventured` holds `checks` (each with `total`, null where the DM rolls
+it, and `passed`), the `gainCp` added to the purse, and `complication` where one
+came of it, with the `text` of the campaign's table `Downtime complications`. With `passTime` the days pass for the campaign
 as `time.pass` does, ending with a long rest, in the request that is the first to
 store the `downtimeId`; `timePassed` says whether they did.
 
