@@ -6126,7 +6126,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
   const gridLook = currentMap ? gridLookOf(currentMap) : null;
   const gridPopover = (
-    <div data-card-body="" className="flex flex-col p-4">
+    <div data-card-body="" className="@container flex flex-col p-4">
       <GroupHeading>Only on your screen</GroupHeading>
       <Binary label="Grid" hint="The square lines over the map." off="Hidden" on="Shown" value={showGrid} onChange={setShowGrid} />
       {isGM && (<>
@@ -6139,8 +6139,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <Binary label="Place freely" hint="Tokens stop between squares." value={placeFreely} onChange={setPlaceFreely} />
       </>)}
       {isGM && currentMap && gridLook && (<>
-        {/* One line on a phone too, where this popover is narrower. */}
-        <GroupHeading>For everyone<span className="max-[26rem]:hidden"> on this scene</span></GroupHeading>
+        {/* One line where a phone's two-column rail leaves this popover narrower than the words. */}
+        <GroupHeading>For everyone<span className="@max-[15.75rem]:hidden"> on this scene</span></GroupHeading>
         <ColourGrid label="Line colour" swatches={GRID_SWATCHES} value={gridLook.color} onChange={(gridColor) => setSceneGrid({ gridColor })} hex={false} />
         <Slider label="Opacity" valueText={`${Math.round(gridLook.opacity * 100)} %`} min={10} max={100} step={5} value={Math.round(gridLook.opacity * 100)} onChange={(pct) => setSceneGridOpacity(pct / 100)} />
         <Seg label="Line width" options={GRID_WIDTHS.map((w) => ({ value: w.value, label: w.label }))} value={gridLook.lineWidth} onChange={(v) => v && setSceneGrid({ gridLineWidth: v as 1 | 2 | 3 })} />
