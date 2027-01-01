@@ -6,11 +6,17 @@
  */
 import { optionalStorage } from '@/utils/optionalStorage';
 import { withoutPicksOf } from '@/utils/featureChoices';
-import { emptyBuilderState, type BuilderState } from '@/utils/characterBuilder';
+import { emptyBuilderState, type BuilderFeat, type BuilderState } from '@/utils/characterBuilder';
 import type { ClassListRow, SubclassListRow } from '@/types/classes';
-import type { BackgroundRow, SpeciesRow } from '@/types/characterOptions';
+import type { BackgroundRow, FeatRow, SpeciesRow } from '@/types/characterOptions';
 
-export interface BuilderDraft { state: BuilderState; step: number; rolls: number[]; skipped: string[] }
+export interface BuilderDraft {
+  state: BuilderState; step: number; rolls: number[]; skipped: string[];
+  /** Whether the character is to belong to the campaign, or only takes its books. */
+  join?: boolean;
+  /** Sent to the server, and no answer came back: the character may exist already. */
+  creating?: boolean;
+}
 
 /** Raised when BuilderState changes so that an older draft no longer fits. */
 const VERSION = 1;
@@ -21,7 +27,7 @@ export function readDraft(key: string): BuilderDraft | null {
   try {
     const kept = JSON.parse(optionalStorage.getItem(key) ?? 'null') as (Partial<BuilderDraft> & { v?: number }) | null;
     if (kept?.v !== VERSION || !kept.state) return null;
-    return { state: { ...emptyBuilderState(), ...kept.state }, step: kept.step ?? 0, rolls: kept.rolls ?? [], skipped: kept.skipped ?? [] };
+    return { state: { ...emptyBuilderState(), ...kept.state }, step: kept.step ?? 0, rolls: kept.rolls ?? [], skipped: kept.skipped ?? [], join: kept.join, creating: kept.creating };
   } catch {
     return null;
   }
@@ -39,9 +45,13 @@ export const dropDraft = (key: string) => optionalStorage.removeItem(key);
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** A choice taken back, and by which the builder sees that it was made anew. */
-export interface Gone { what: 'species' | 'subspecies' | 'background' | 'class' | 'subclass'; name: string }
-export const stillGone = (gone: Gone[], { species, background, cls }: BuilderState) => gone.filter(({ what }) => (
-  what === 'species' ? !species : what === 'subspecies' ? !species?.subspecies : what === 'background' ? !background : what === 'class' ? !cls : !cls?.subclass));
+export type Gone = { what: 'species' | 'subspecies' | 'background' | 'class' | 'subclass'; name: string } | { what: 'feat'; name: string; list: 'species' | 'extra' | 'level'; at: number };
+export const stillGone = (gone: Gone[], { species, background, cls, speciesFeats, extraFeats, improvements }: BuilderState) => gone.filter((g) => {
+  // A feat's slot that is gone itself asks for none any more.
+  if (g.what === 'feat') return (g.list === 'species' ? speciesFeats[g.at] : g.list === 'extra' ? extraFeats[g.at] : improvements[g.at]?.mode === 'feat' ? improvements[g.at].feat : undefined) === null;
+  const { what } = g;
+  return what === 'species' ? !species : what === 'subspecies' ? !species?.subspecies : what === 'background' ? !background : what === 'class' ? !cls : !cls?.subclass;
+});
 
 /**
  * A draft's choices on the library as it is today: a row that was written
@@ -51,12 +61,13 @@ export const stillGone = (gone: Gone[], { species, background, cls }: BuilderSta
  */
 export function settleDraft(
   state: BuilderState,
-  library: { species: SpeciesRow[]; backgrounds: BackgroundRow[]; classes: ClassListRow[]; subclasses: SubclassListRow[] },
+  library: { species: SpeciesRow[]; backgrounds: BackgroundRow[]; classes: ClassListRow[]; subclasses: SubclassListRow[]; feats: FeatRow[] },
 ): { state: BuilderState; gone: Gone[] } {
   const gone: Gone[] = [];
   const next = { ...state };
-  const find = <T extends { id: string; name: string }>(what: Gone['what'], rows: T[], chosen: { id?: string; name: string }) => {
-    const row = rows.find((r) => r.id === chosen.id) ?? rows.find((r) => same(r.name, chosen.name));
+  const rowOf = <T extends { id: string; name: string }>(rows: T[], chosen: { id?: string; name: string }) => rows.find((r) => r.id === chosen.id) ?? rows.find((r) => same(r.name, chosen.name));
+  const find = <T extends { id: string; name: string }>(what: Exclude<Gone['what'], 'feat'>, rows: T[], chosen: { id?: string; name: string }) => {
+    const row = rowOf(rows, chosen);
     if (!row) gone.push({ what, name: chosen.name });
     return row;
   };
@@ -84,5 +95,14 @@ export function settleDraft(
       next.choicePicks = withoutPicksOf(next.choicePicks, 'subclass');
     }
   }
+  const feat = (f: BuilderFeat | null, list: 'species' | 'extra' | 'level', at: number): BuilderFeat | null => {
+    if (!f?.id) return f;
+    const row = rowOf(library.feats, f);
+    if (!row) gone.push({ what: 'feat', name: f.name, list, at });
+    return row ? { ...f, id: row.id } : null;
+  };
+  next.speciesFeats = next.speciesFeats.map((f, i) => feat(f, 'species', i));
+  next.extraFeats = next.extraFeats.map((f, i) => feat(f, 'extra', i));
+  next.improvements = Object.fromEntries(Object.entries(next.improvements).map(([level, x]) => [level, { ...x, feat: feat(x.feat, 'level', Number(level)) }]));
   return { state: next, gone };
 }

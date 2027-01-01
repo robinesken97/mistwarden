@@ -131,7 +131,15 @@ describe("a caster's note", () => {
     } as unknown as React.ComponentProps<typeof SpellsStep>['sheet'];
     const state = { ...emptyBuilderState(), cls: { name: 'Cleric', level: 1, hitDie: 8, subclass: 'Life Domain' } };
     render(<QueryClientProvider client={new QueryClient()}><SpellsStep state={state} set={() => {}} campaignId={null} prog={prog} className="Cleric" sheet={sheet} /></QueryClientProvider>);
-    expect(screen.getByText('4 spells prepared')).toBeInTheDocument();
+    expect(screen.getByText('You can prepare 4')).toBeInTheDocument();
     expect(screen.getByText('Given by Life Domain, without a pick: Bless.')).toBeInTheDocument();
+    expect(screen.queryByText(/spellbook/)).toBeNull();
+  });
+
+  it("says how many a wizard's spellbook holds", () => {
+    const prog = { hitDie: 6, savingThrows: [], casterKind: 'full' as const, subclassLevel: 2, levels: Array.from({ length: 4 }, () => ({ features: [], cantripsKnown: 3 })) };
+    const state = { ...emptyBuilderState(), cls: { name: 'Wizard', level: 4, hitDie: 6 } };
+    render(<QueryClientProvider client={new QueryClient()}><SpellsStep state={state} set={() => {}} campaignId={null} prog={prog} className="Wizard" /></QueryClientProvider>);
+    expect(screen.getByText(/^Your spellbook holds 12 spells of 1st level and higher/)).toBeInTheDocument();
   });
 });

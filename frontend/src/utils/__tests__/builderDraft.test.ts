@@ -11,7 +11,7 @@ beforeEach(() => localStorage.clear());
 
 describe('a draft on this device', () => {
   it('comes back as it was kept, for its user and campaign only, until it is dropped', () => {
-    const draft = { state: state(), step: 3, rolls: [12, 9], skipped: ['gear'] };
+    const draft = { state: state(), step: 3, rolls: [12, 9], skipped: ['gear'], join: false, creating: true };
     expect(keepDraft(KEY, draft)).toBe(true);
     expect(readDraft(KEY)).toEqual(draft);
     expect(readDraft(draftKey('u2', 'c1'))).toBeNull();
@@ -36,6 +36,7 @@ describe('a draft on a library that changed', () => {
     backgrounds: [{ id: 'b1', name: 'Acolyte' }],
     classes: [{ id: 'k1', name: 'Cleric' }],
     subclasses: [{ id: 'd1', className: 'Cleric', name: 'Life Domain' }],
+    feats: [{ id: 'f2', name: 'Grappler' }],
   } as unknown as Parameters<typeof settleDraft>[1];
   const full = () => state({
     species: { id: 's1', name: 'Elf', subspecies: 'High Elf' },
@@ -58,6 +59,21 @@ describe('a draft on a library that changed', () => {
 
     const own = state({ species: { name: 'Mothfolk' }, cls: { name: 'Lamplighter', level: 1, hitDie: 8 } });
     expect(settleDraft(own, library)).toEqual({ state: own, gone: [] });
+  });
+
+  it('names a feat that is gone until its slot is filled or gone itself', () => {
+    const lost = { id: 'x', name: 'Whistler' };
+    const held = state({
+      extraFeats: [{ id: 'f1', name: 'Grappler' }, lost, { name: 'Candle Friend' }],
+      improvements: { 4: { mode: 'feat', abilities: [], feat: lost }, 8: { mode: 'one', abilities: ['wisdom'], feat: null } },
+    });
+    const settled = settleDraft(held, library);
+    expect(settled.state.extraFeats).toEqual([{ id: 'f2', name: 'Grappler' }, null, { name: 'Candle Friend' }]);
+    expect(settled.state.improvements[4]).toEqual({ mode: 'feat', abilities: [], feat: null });
+    expect(settled.gone.map((g) => g.name)).toEqual(['Whistler', 'Whistler']);
+    const filled = { ...settled.state, extraFeats: settled.state.extraFeats.map((f) => f ?? { name: 'Own' }) };
+    expect(stillGone(settled.gone, filled)).toHaveLength(1);
+    expect(stillGone(settled.gone, { ...filled, improvements: { 4: { mode: 'one', abilities: [], feat: null } } })).toEqual([]);
   });
 
   it('keeps the class where only its subclass is gone', () => {
