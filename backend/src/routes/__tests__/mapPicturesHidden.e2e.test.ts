@@ -323,6 +323,30 @@ describe('the asset list of a player in a campaign of many maps', () => {
     await prisma.map.deleteMany({ where: { id: { in: extra } } });
   });
 
+  it('keeps a file that is no map picture from a player, whichever layer of a map names it', async () => {
+    const made: string[] = [];
+    const files: string[] = [];
+    try {
+      for (const layer of ['imageUrl', 'baseLayerUrl', 'spiritLayerUrl', 'nightImageUrl'] as const) {
+        const file = await makeAsset('TOKEN', gmId, `layer-${layer}`);
+        await prisma.asset.update({ where: { id: file }, data: { type: 'AVATAR' } });
+        files.push(file);
+        const map = await makeMap(`Layer ${layer}`, {});
+        await prisma.map.update({ where: { id: map }, data: { [layer]: mapPath(file) } });
+        made.push(map);
+      }
+      const shown = async (agent: Agent) => ((await agent.get('/api/assets').query({ campaignId, limit: '100' })).body.assets as Array<{ id: string }>).map((a) => a.id).filter((id) => files.includes(id));
+      expect((await shown(gm)).sort()).toEqual([...files].sort());
+      for (const agent of [player, spectator]) expect(await shown(agent)).toEqual([]);
+      // No map names them any more: the rule keeps none.
+      await prisma.map.deleteMany({ where: { id: { in: made } } });
+      expect((await shown(player)).sort()).toEqual([...files].sort());
+    } finally {
+      await prisma.map.deleteMany({ where: { id: { in: made } } });
+      await prisma.asset.deleteMany({ where: { id: { in: files } } });
+    }
+  });
+
   it('reads only the current map and the maps naming a file that is not a map picture', async () => {
     const mapRows: number[] = [];
     const realQuery = Client.prototype.query;

@@ -15,7 +15,7 @@ import { MAX_EMAIL_LENGTH } from '../utils/validation';
  * The key the per-account sign-in limit counts an email under: trimmed and
  * lowercased, as the account table stores it, so the count cannot be dodged
  * with capitals or spaces. The routes that set a password pass the account's
- * email here to `accountLoginLimiter.forget`.
+ * email here to `forgetWrongPasswords`.
  */
 export function accountLoginKey(email: string): string {
   return `account:${email.trim().toLowerCase()}`;
@@ -89,7 +89,11 @@ export const mfaAccountLimiter = failureLimiter({
   windowMs: 15 * 60 * 1000,
   max: 5,
   message: 'Too many MFA login attempts for this account, please try again later',
-  key: (req) => (req.session?.mfaPendingUserId ? mfaAccountKey(req.session.mfaPendingUserId) : null),
+  // Signed in, the one code asked for is the one that turns two-factor off.
+  key: (req) => {
+    const userId = req.session?.mfaPendingUserId ?? req.session?.userId;
+    return userId ? mfaAccountKey(userId) : null;
+  },
   // It runs after the per-address code limiter, whose headers describe the
   // allowance of the address the request came from.
   headers: false,
@@ -108,15 +112,31 @@ export function signInLockedUntil(account: { id: string; email: string }): Date 
   return ends.length === 0 ? null : new Date(Math.max(...ends.map((end) => end.getTime())));
 }
 
+/**
+ * Forget an account's wrong passwords, at the sign-in and from a session:
+ * they were guesses at a password that has just been replaced. Its wrong
+ * codes stay counted, or whoever knows the password could change it for more
+ * guesses at the code.
+ */
+export function forgetWrongPasswords(account: { id: string; email: string }): void {
+  accountLoginLimiter.forget(accountLoginKey(account.email));
+  passwordCheckLimiter.forget(passwordCheckKey(account.id));
+}
+
 /** Forget an account's wrong passwords and wrong codes, which opens its sign-in at once. */
 export function clearSignInLock(account: { id: string; email: string }): void {
-  accountLoginLimiter.forget(accountLoginKey(account.email));
+  forgetWrongPasswords(account);
   mfaAccountLimiter.forget(mfaAccountKey(account.id));
 }
 
+/** The key an account's wrong passwords from a session are counted under. */
+const passwordCheckKey = (userId: string): string => `password-check:${userId}`;
+
 /**
  * Password checks made from a signed-in session: changing the password,
- * deleting the account, changing one's own email address. Each asks for the
+ * deleting the account, changing one's own email address, and setting up
+ * two-factor sign-in, turning it off or making new backup codes, which are
+ * limited per address as well. Each asks for the
  * current password, and a wrong one counted only against the general request
  * limit, so a stolen session could guess the password through them. One
  * allowance of 10 wrong passwords per 15 minutes for the account, from every
@@ -132,7 +152,7 @@ export const passwordCheckLimiter = failureLimiter({
   message: 'Too many wrong passwords, please try again later',
   key: (req: Request) => {
     if (!req.session?.userId) return null;
-    return asksForPassword(req) ? `password-check:${req.session.userId}` : null;
+    return asksForPassword(req) ? passwordCheckKey(req.session.userId) : null;
   },
 });
 

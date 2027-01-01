@@ -64,9 +64,9 @@ export function totalCounts(sources: LibrarySource[]): LibrarySourceCounts {
   return total;
 }
 
-/** The totals as the lists show them: each name shared by several books counted once. */
+/** The totals as the lists show them: each name shared by several books counted once, and its DM only entries beside it. */
 export function afterDuplicates(total: LibrarySourceCounts, duplicates: LibraryDuplicate[]): LibrarySourceCounts {
-  const hidden = (kind: string) => duplicates.filter((d) => d.kind === kind).reduce((n, d) => n + d.sources.length - d.shown.length, 0);
+  const hidden = (kind: string) => duplicates.filter((d) => d.kind === kind).reduce((n, d) => n + d.sources.filter((s) => !d.shown.includes(s) && !d.dmOnly?.includes(s)).length, 0);
   return Object.fromEntries(Object.entries(total).map(([kind, n]) => [kind, n - hidden(kind)])) as unknown as LibrarySourceCounts;
 }
 

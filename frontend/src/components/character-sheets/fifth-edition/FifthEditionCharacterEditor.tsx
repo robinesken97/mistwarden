@@ -71,6 +71,7 @@ import InventorySection from './editor/InventorySection';
 import FeaturesSection from './editor/FeaturesSection';
 import StorySection from './editor/StorySection';
 import type { EditorForm } from './editor/shared';
+import { SheetCharacterContext } from '@/hooks/useHeldEntries';
 import { useSheetLibrary } from '@/hooks/useSheetLibrary';
 import { readFeatureEntriesForEditing } from '@/utils/featureEntries';
 
@@ -98,6 +99,8 @@ interface FifthEditionCharacterEditorProps {
   onCancel: () => void;
   /** Whether to offer a token picture to upload; see CharacterSheetProps. */
   allowTokenPicture?: boolean;
+  /** A template's sheet: its id is no character's. */
+  isTemplate?: boolean;
   /** Whether the viewer is the DM of the character's campaign; asked of the campaign page where left out. */
   isDm?: boolean;
   /** The open section, held by the sheet so that it is still open when the editor is opened again. */
@@ -323,7 +326,11 @@ function withEveryEntry<T>(stored: unknown, keys: readonly string[], blank: () =
 /**
  * FifthEditionCharacterEditor - Editable 5E character sheet
  */
-export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorProps> = ({
+export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorProps> = (props) => (
+  <SheetCharacterContext.Provider value={props.isTemplate ? null : props.character.id}><Editor {...props} /></SheetCharacterContext.Provider>
+);
+
+const Editor: React.FC<FifthEditionCharacterEditorProps> = ({
   character,
   onSave,
   onCancel,

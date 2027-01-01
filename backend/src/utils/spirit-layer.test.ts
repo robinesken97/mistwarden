@@ -6,8 +6,8 @@
  * raycasting visibility polygon (or tokens controlled by the player themselves).
  */
 
-import { NO_COVER, filterTokensByLighting, filterMapData, filterTokensByRole, insidePolygon, playerSightOnLitMap, tokenSightOnLitMap } from './spirit-layer';
-import { computeVisibility, isPointVisible } from './raycasting';
+import { NO_COVER, filterTokensByLighting, filterMapData, filterTokensByRole, playerSightOnLitMap, tokenSightOnLitMap } from './spirit-layer';
+import { computeVisibility, isPointVisible, insidePolygon } from './raycasting';
 import { darknessOutlines } from './areaGeometry';
 import type { WallSegment } from '../types/walls';
 import type { Map as MapRow } from '@prisma/client';

@@ -18,6 +18,7 @@ export const UpdateSystemSettingsSchema = z.object({
   allowRegistration: z.boolean().optional(),
   requireAdminApproval: z.boolean().optional(),
   inviteLinksCreateAccounts: z.boolean().optional(),
+  usersCreateCampaigns: z.boolean().optional(),
   usersReadImportedTexts: z.boolean().optional(),
   themeId: ThemeIdSchema.optional(),
   fontId: z.enum(FONT_IDS).optional(),
