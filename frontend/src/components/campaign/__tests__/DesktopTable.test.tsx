@@ -801,9 +801,9 @@ describe('the Library tabs', () => {
 });
 
 describe('the top bar buttons', () => {
-  it("gives the DM Atmosphere, Settings and Shortcuts in the bar on the wide layout, and none of them in ⋯", () => {
+  it("gives the DM Music, Settings and Shortcuts in the bar on the wide layout, and none of them in ⋯", () => {
     const props = renderTable();
-    fireEvent.click(screen.getByRole('button', { name: 'Atmosphere' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }));
     expect(props.onOpenTool).toHaveBeenCalledWith('atmosphere');
     fireEvent.click(screen.getByRole('button', { name: 'Campaign settings' }));
     expect(props.onOpenTool).toHaveBeenCalledWith('settings');
@@ -814,9 +814,9 @@ describe('the top bar buttons', () => {
 
   it('names the table\'s track in the pill, with its level while it plays, and is the note alone while nothing plays', () => {
     renderTable();
-    const pill = screen.getByRole('button', { name: 'Atmosphere' });
+    const pill = screen.getByRole('button', { name: 'Music' });
     expect(pill.textContent).toBe('');
-    expect(pill).toHaveAttribute('title', 'Atmosphere');
+    expect(pill).toHaveAttribute('title', 'Music');
     expect(screen.queryByTestId('atmosphere-level')).toBeNull();
 
     const track: NowPlaying = {
@@ -839,8 +839,8 @@ describe('the top bar buttons', () => {
     .map((el) => el.getAttribute('aria-label') ?? '|').join(' ');
 
   it.each([
-    ['GM', 'wide', 'Atmosphere | Keyboard shortcuts Campaign settings | More'],
-    ['GM', 'tablet', 'Atmosphere | Campaign settings | More'],
+    ['GM', 'wide', 'Music | Keyboard shortcuts Campaign settings | More'],
+    ['GM', 'tablet', 'Music | Campaign settings | More'],
     ['PLAYER', 'wide', 'Music | Keyboard shortcuts | More'],
     ['PLAYER', 'tablet', 'Music | More'],
     ['GM', 'phone', 'More'],
@@ -857,7 +857,7 @@ describe('the top bar buttons', () => {
     const slot = useTableChrome.getState().asPlayerSlot!;
     expect(slot.matches(':empty')).toBe(true);
     expect(slot.className.includes('[&:not(:empty)]:before:w-px')).toBe(line);
-    const note = screen.queryByRole('button', { name: 'Atmosphere' });
+    const note = screen.queryByRole('button', { name: 'Music' });
     if (note) expect(note.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const after = screen.queryByRole('button', { name: 'Campaign settings' });
     if (after) expect(slot.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -868,7 +868,7 @@ describe('the top bar buttons', () => {
     state.role = 'PLAYER';
     render(<DesktopTable layout="wide" campaign={{ ...campaign, currentVibe: 'dusk' } as Campaign} isOwner={false} onOpenTool={vi.fn()} onOpenShortcuts={vi.fn()} onLeft={vi.fn()} />);
     const group = document.querySelector('[data-table-state]')!;
-    expect(group).toHaveTextContent('dusk');
+    expect(group).toHaveTextContent('Dusk');
     expect(group.querySelector('button')).toBeNull();
     expect(group.className).toContain('[&:not(:empty)]:before:w-px');
     expect(group.previousElementSibling?.tagName).toBe('H1');
@@ -878,7 +878,6 @@ describe('the top bar buttons', () => {
     state.role = 'PLAYER';
     renderTable();
     expect(screen.getByRole('button', { name: 'Keyboard shortcuts' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Atmosphere' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Campaign settings' })).toBeNull();
   });
 });
@@ -988,16 +987,16 @@ describe('the top bar', () => {
     expect(screen.queryByText('Connection status') !== null).toBe(shown);
   });
 
-  it.each([['PLAYER', false], ['GM', true]])('keeps the time of day on the narrowest card for a %s', (role, dm) => {
+  // It is the only way to the moods and the weather, so no width hides it.
+  it.each([['PLAYER'], ['GM']])('keeps the time of day on a phone for a %s', (role) => {
     state.role = role;
     render(
       <TableHosts parts={{ map: <div />, session: <div />, party: <div /> }}>
         <DesktopTable layout="phone" campaign={{ ...campaign, currentVibe: 'dusk' } as Campaign} isOwner={false} onOpenTool={vi.fn()} onOpenShortcuts={vi.fn()} onLeft={vi.fn()} />
       </TableHosts>,
     );
-    // The DM's is the button, in its tooltip's wrapper.
-    const time = dm ? screen.getByRole('combobox', { name: 'Time of day: Dusk' }).parentElement! : screen.getByText('Time of day:').parentElement!;
-    expect(time.className).not.toMatch(/hidden/);
+    const time = role === 'GM' ? screen.getByRole('button', { name: 'Dusk, no weather.' }) : screen.getByText('Dusk, no weather.');
+    expect(time.closest('[class*=":hidden"]')).toBeNull();
   });
 
   it('asks the page to leave for the dashboard', () => {
