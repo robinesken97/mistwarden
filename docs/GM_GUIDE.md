@@ -108,12 +108,29 @@ On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a deskto
 
 ### Inviting Players
 
-To invite a player to your campaign:
+Click **Invite player**, the last row under **Players** in the **Party** tab, or under **Members** in **Campaign settings**. The window has two ways in: the invitation link first, and under it the search by name.
 
-1. Click **Invite player**, the last row under **Players** in the **Party** tab, or under **Members** in **Campaign settings**
-2. Type at least 2 letters of their display name in **Search by display name**, then pick them from the people who match. The search finds anyone on your instance whose name contains what you typed, and who isn't already a member, already invited, or waiting for an administrator to approve their account. If their whole name is one letter, type that letter: a single letter finds only people whose name is exactly that letter. It shows at most 20 people; if there are more, it says so, and typing more of the name narrows them down. They must have an account first
-3. Optionally switch on **Also email them an invitation**, then click **Invite**
-4. The player sees the invitation under **Pending invitations** on their dashboard. It runs out after 14 days if they have not answered; after that, or once you withdraw it from **Campaign settings → Invitations**, you can invite them again
+#### The invitation link
+
+For a player without an account, or several at once, make a link:
+
+1. Choose how long it is valid (**1 day**, **7 days** or **30 days**) and for how many people (6 unless you change it, 20 at most), then press **Create link**
+2. Press **Copy** and send it to your players, or let them scan the **QR code**
+3. Whoever opens it sees the campaign's name and yours, signs in or creates an account on the same page, and is in the campaign as a player. The window to choose or make a character opens next
+
+The window says how many have joined; somebody whose account waits for approval is named beside that ("1 waits"). **Campaign settings → Invitations** lists a link that is on, and pressing it opens this window. **Turn off** ends the link at once. A campaign has one link at a time: **New link** ends the one before. The link is shown only when you make it, since the server does not keep it in a readable form, so copy it then; later you can only turn it off or make a new one.
+
+Treat the link like a key: anyone who has it can join until it runs out or is used up. When you remove a player, the link goes off by itself and the app says so; make a new one for the others. The player you removed cannot come back with that one either, only by an invitation by name. Somebody who left on their own can.
+
+Creating an account this way works even when registration is closed on your instance, unless the administrator switched that off. If the administrator approves new accounts, the player waits for that first. Their place is kept, and the invitation is on their dashboard when they can sign in. Until then the window says how many wait for approval. If you are an administrator too, **Open Users** beside it leads to where you approve them. Once approved they can also open your link again; that takes no second place. To turn them away, withdraw their invitation under **Campaign settings → Invitations**, before or after the approval: that turns the link off as well.
+
+#### By name
+
+Somebody who has an account on this server can be invited by name:
+
+1. Type at least 2 letters of their display name in **Search by display name**, then pick them from the people who match. The search finds anyone on your instance whose name contains what you typed, and who isn't already a member, already invited, or waiting for an administrator to approve their account. If their whole name is one letter, type that letter: a single letter finds only people whose name is exactly that letter. It shows at most 20 people; if there are more, it says so, and typing more of the name narrows them down. They must have an account first
+2. Optionally switch on **Also email them an invitation**, then click **Invite**
+3. The player sees the invitation under **Pending invitations** on their dashboard. It runs out after 14 days if they have not answered; after that, or once you withdraw it from **Campaign settings → Invitations**, you can invite them again
 
 *Screenshot pending — Invite player flow.*
 
@@ -124,20 +141,6 @@ The email's subject line names your instance and nothing else ("You have a new c
 The search deliberately shows display names and profile pictures and not email addresses, and lists nobody until you type, so running a campaign doesn't become a way to collect everyone's address or a list of everyone on the instance. Two people can have the same display name; their profile pictures are how to tell them apart, and if neither has one, ask your player which they are.
 
 When a player accepts, they'll choose which of their characters to bring. Once they've joined, their character appears in the campaign roster in the **Party** tab.
-
-#### The invitation link
-
-For a player without an account, or several at once, **Invite player** also has an **Invitation link**:
-
-1. Choose how long it is valid (**1 day**, **7 days** or **30 days**) and for how many people (6 unless you change it, 20 at most), then press **Create link**
-2. Press **Copy** and send it to your players, or let them scan the **QR code**
-3. Whoever opens it sees the campaign's name and yours, signs in or creates an account on the same page, and is in the campaign as a player. The window to choose or make a character opens next
-
-The window says how many have joined. **Turn off** ends the link at once. A campaign has one link at a time: **New link** ends the one before. The link is shown only when you make it, since the server does not keep it in a readable form, so copy it then; later you can only turn it off or make a new one.
-
-Treat the link like a key: anyone who has it can join until it runs out or is used up. When you remove a player, the link goes off by itself and the app says so; make a new one for the others. The player you removed cannot come back with that one either, only by an invitation by name. Somebody who left on their own can.
-
-Creating an account this way works even when registration is closed on your instance, unless the administrator switched that off. If the administrator approves new accounts, the player waits for that first. Their place is kept and counts as joined, and the invitation is on their dashboard when they can sign in. Until then **Invite player** says how many wait for approval. If you are an administrator too, **Open Users** beside it leads to where you approve them. Once approved they can also open your link again; that takes no second place. To turn them away, withdraw their invitation under **Campaign settings → Invitations**, before or after the approval: that turns the link off as well.
 
 **Spectators.** A member can also be a spectator: someone watching the game without a character in it. A spectator sees the map as a player with no token does, without the line telling a player they have no token to see through, can read and write in the log and ping the map, and keeps private notes and dice macros of their own, but cannot roll dice or initiative, move or edit tokens, or edit a character sheet at the table, not even through a token that still names them from when they were a player: such a token is treated as nobody's, so they see it as any other player would and it gives them no sight on a lit map. A character they brought while a player stays in the roster, but they cannot edit it while they are a spectator; you can. They can still add one of their own characters to the roster, take one out, or delete it. **Edit Token** and the **Add token** window offer only players as a token's controller. A token still naming someone who has since become a spectator, or left the campaign, says so in both (*not a player* in the Token Manager's list, *no longer a player here* under **Controlled by** in **Edit Token**), and they cannot move it; choose a player or **Nobody (DM controls)**. Everyone you invite joins as a player; to make someone a spectator, or a spectator a player, see [Changing a member's role](#changing-a-members-role).
 
@@ -1190,7 +1193,7 @@ The picker is beside everyone but you, the campaign's owner included. An owner y
 
 ### Removing a Player
 
-To remove a player from your campaign, open **Campaign settings**, choose **Remove** in the **⋯** menu beside them under **Members**, and confirm with **Remove**. For a spectator the question is **Remove spectator** and the message "Spectator removed from campaign". The keyboard focus then moves to the next member in the list (the one above when you removed the last), or to **Invite player** when no other member can be changed.
+To remove a player from your campaign, open **Campaign settings**, choose **Remove** in the **⋯** menu beside them under **Members**, and confirm with **Remove**. For somebody without a character, the **⋯** menu in the **Party** tab has **Remove from campaign**, which asks the same. For a spectator the question is **Remove spectator** and the message "Spectator removed from campaign". The keyboard focus then moves to the next member in the list (the one above when you removed the last), or to **Invite player** when no other member can be changed.
 
 **It takes effect at once**, even if they are in the session at that moment.
 They stop being able to chat, roll or move anything, and stop seeing what the

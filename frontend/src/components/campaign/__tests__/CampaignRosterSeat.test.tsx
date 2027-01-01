@@ -7,7 +7,7 @@ import { characterMenuRows } from '@/test/characterMenuRows';
 
 const h = vi.hoisted(() => ({
   seat: { role: 'GM', userId: 'dm' }, ownerId: 'dm', refreshCampaign: vi.fn(async () => {}),
-  api: { getCampaignCharacters: vi.fn(), transferGM: vi.fn() },
+  api: { getCampaignCharacters: vi.fn(), transferGM: vi.fn(), removeCampaignMember: vi.fn() },
 }));
 const PEOPLE = [['dm', 'Mara', 'GM'], ['p1', 'Ash', 'PLAYER'], ['p2', 'Bea', 'PLAYER'], ['s1', 'Kai', 'SPECTATOR']] as const;
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
@@ -45,7 +45,7 @@ it("stands over the red entry in a character's menu, and in the menu of a member
   render(<CampaignRoster />);
   expect((await heroMenu()).slice(-4)).toEqual(['---', '[crown] Make DM', '---', '[x] Remove from campaign (danger)']);
   fireEvent.click(screen.getByRole('button', { name: 'More for Kai' }));
-  expect(characterMenuRows()).toEqual(['[crown] Make DM']);
+  expect(characterMenuRows()).toEqual(['[crown] Make DM', '---', '[user-minus] Remove from campaign (danger)']);
   // The DM's own row has nothing to offer.
   expect(screen.queryByRole('button', { name: 'More for Mara' })).toBeNull();
 });
@@ -92,4 +92,29 @@ it('is absent for a player, but for one who owns the campaign', async () => {
   h.ownerId = 'p2';
   render(<CampaignRoster />);
   expect((await heroMenu()).slice(-1)).toEqual(['[crown] Make DM']);
+});
+
+it('takes a member without a character out with the question Campaign settings ask, and says when the link went off', async () => {
+  h.api.removeCampaignMember.mockResolvedValue({ message: 'ok', inviteLinkEnded: true });
+  render(<CampaignRoster />);
+  fireEvent.click(await screen.findByRole('button', { name: 'More for Bea' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove from campaign' }));
+  const question = await screen.findByRole('dialog', { name: 'Remove player' });
+  expect(question).toHaveTextContent('Remove Bea from "Lantern Road"? They will lose access to the campaign immediately.');
+  expect(h.api.removeCampaignMember).not.toHaveBeenCalled();
+  fireEvent.click(within(question).getByRole('button', { name: 'Remove' }));
+  expect(await screen.findByText('Player removed from campaign. The invitation link is off now.')).toBeInTheDocument();
+  expect(h.api.removeCampaignMember).toHaveBeenCalledWith('c1', 'p2');
+});
+
+it('offers no removal of the owner, and none to an owner who is not the DM', async () => {
+  h.ownerId = 'p2';
+  const view = render(<CampaignRoster />);
+  fireEvent.click(await screen.findByRole('button', { name: 'More for Bea' }));
+  expect(characterMenuRows()).toEqual(['[crown] Make DM']);
+  view.unmount();
+  h.seat = { role: 'PLAYER', userId: 'p2' };
+  render(<CampaignRoster />);
+  fireEvent.click(await screen.findByRole('button', { name: 'More for Kai' }));
+  expect(characterMenuRows()).toEqual(['[crown] Make DM']);
 });

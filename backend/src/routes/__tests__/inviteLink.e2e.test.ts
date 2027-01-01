@@ -100,7 +100,7 @@ describe('making, reading and ending the link', () => {
     const { token, body } = await makeLink(id);
     expect(body.url).toMatch(/\/join#[\w-]{43}$/);
     expect(body.qrCode).toMatch(/^data:image\/png;base64,/);
-    expect(body.link).toMatchObject({ maxUses: 6, uses: 0 });
+    expect(body.link).toMatchObject({ maxUses: 6, uses: 0, joined: 0 });
     expect(new Date(body.link.expiresAt).getTime() - new Date(body.link.createdAt).getTime()).toBe(7 * 86_400_000);
 
     const read = await gm.agent.get(`/api/campaigns/${id}/invite-link`);
@@ -256,7 +256,9 @@ describe('a removal and the link', () => {
     expect((await register(token)).status).toBe(201);
     const waiting = await prisma.user.findUniqueOrThrow({ where: { email: emails[emails.length - 1] } });
     const named = await gm.agent.post(`/api/campaigns/${id}/invite`).send({ userId: ann.id });
-    expect((await gm.agent.get(`/api/campaigns/${id}/invite-link`)).body.waiting).toBe(1);
+    await join(token, ben.agent);
+    // Who waits has a place and has not joined.
+    expect((await gm.agent.get(`/api/campaigns/${id}/invite-link`)).body).toMatchObject({ waiting: 1, link: { uses: 2, joined: 1 } });
 
     const withdraw = (invitationId: string) => gm.agent.delete(`/api/campaigns/${id}/invitations/${invitationId}`);
     expect((await withdraw(named.body.invitation.id)).body.inviteLinkEnded).toBe(false);

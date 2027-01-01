@@ -287,12 +287,9 @@ Click **Campaign settings** (the gear icon) in the top bar (on a phone, in **⋯
 
 Players join your campaign by accepting an invitation. Once they're in, they appear in the campaign roster in the **Party** tab. You can see all current members and their characters, with the hit points of each (see [The Campaign Roster](GM_GUIDE.md#the-campaign-roster)).
 
-To invite someone:
-1. Click **Invite player** in the **Party** tab, or under **Members** in **Campaign settings**
-2. Type at least 2 letters of their display name in **Search by display name**, or the whole name if it is one letter long, and pick them from the people who match (they need an account first). See [Inviting Players](GM_GUIDE.md#inviting-players)
-3. They'll see a pending invitation on their dashboard
-
-For somebody without an account, make an **Invitation link** in the same window and send it to them, or show them its QR code. See [The invitation link](GM_GUIDE.md#the-invitation-link).
+To invite someone, click **Invite player** in the **Party** tab, or under **Members** in **Campaign settings**:
+- **Invitation link**: make a link and send it to your players, or show them its QR code. They need no account yet. See [The invitation link](GM_GUIDE.md#the-invitation-link)
+- **By name**: type at least 2 letters of their display name in **Search by display name**, or the whole name if it is one letter long, and pick them from the people who match. This finds only people who have an account; they see a pending invitation on their dashboard. See [By name](GM_GUIDE.md#by-name)
 
 **Handing the campaign to someone else.** A campaign has one DM, and that seat
 can be passed to another member — useful when you are handing off to a co-DM or

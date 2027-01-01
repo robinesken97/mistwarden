@@ -102,7 +102,7 @@ export default function InvitationLink({ campaignId, onMade }: { campaignId: str
   const usedUp = !!link && link.uses >= link.maxUses;
 
   return (
-    <div ref={boxRef} className="-mt-4">
+    <div ref={boxRef} className="shrink-0">
       <RowGroup title="Invitation link" icon={Link2} note={made
         ? "Send the link to your players, or let them scan the code with their phone's camera. Neither is shown again once this window closes."
         : 'Anyone with the link can join as a player, with an account or by creating one. A campaign has one link at a time.'}>
@@ -123,7 +123,7 @@ export default function InvitationLink({ campaignId, onMade }: { campaignId: str
               </>
             )}
             <p role="status" className="text-base text-ink [text-box:trim-both_cap_alphabetic]">
-              {link.uses} of {link.maxUses} joined, {usedUp ? 'so the link is used up' : `valid until ${dayText(link.expiresAt)}`}
+              {link.joined} of {link.maxUses} joined{waiting > 0 && `, ${waiting} ${waiting === 1 ? 'waits' : 'wait'}`}, {usedUp ? 'so the link is used up' : `valid until ${dayText(link.expiresAt)}`}
             </p>
             {!made && !usedUp && <Hint>A link is on. Its address is shown only when it is made. To copy one, make a new link.</Hint>}
           </div>

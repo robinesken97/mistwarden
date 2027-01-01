@@ -1,7 +1,9 @@
 /**
  * Invite Player Modal
  *
- * Finds the person to invite by searching for their display name. The server
+ * The campaign's invitation link (InvitationLink) first, which also brings in
+ * somebody without an account; under it a person with one is found by
+ * searching for their display name. The server
  * answers at most INVITE_SEARCH_MAX_RESULTS matches: INVITE_SEARCH_MIN_LENGTH
  * or more characters find names that contain them, and fewer find only names
  * that are exactly them, so running a campaign is not a way to list everyone
@@ -169,16 +171,20 @@ export default function InvitePlayerModal({
         </>
       }
     >
-      {/* The list of matches scrolls in itself (RadioList `scrolls`) at four rows, so the note about more matches, the email switch and the invitation link under it stay near; the outer box scrolls where the window is lower than all of it, as on a phone once a link is made, and nothing in it shrinks; 12 px of room each side for a row's fill, 4 above and below. */}
+      {/* The list of matches scrolls in itself (RadioList `scrolls`) at four rows, so the note about more matches and the email switch under it stay near; the outer box scrolls where the window is lower than all of it, as on a phone once a link is made, and nothing in it shrinks; 12 px of room each side for a row's fill, 4 above and below. */}
       <Block className="min-h-0 flex-1">
       <div ref={bodyRef} className={cn('-ml-3 -my-1 flex min-h-0 flex-1 flex-col scroll-py-12 overflow-y-auto pl-3 py-1', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
         <BlockStack className="shrink-0 gap-4!">
+          {/* First, since somebody new has no account to search for. */}
+          <InvitationLink campaignId={campaignId} onMade={() => setLinkMade(true)} />
+
+          <RowGroup title="By name" icon={UserPlus}>
           {/* The note under the search field is 12 px from the block's first row, whose own 12 px of air make the 24 px of ink to the first ring. */}
           <Block>
             <Field
               className="shrink-0"
               label="Search by display name"
-              hint="Type at least 2 letters of their display name, or the whole name if it is one letter long."
+              hint="Finds people who have an account on this server. Type at least 2 letters, or the whole name if it is one letter long."
             >
               {(field) => (
                 <div className="relative">
@@ -190,7 +196,6 @@ export default function InvitePlayerModal({
                     onChange={(e) => setSearch(e.target.value)}
                     maxLength={50}
                     autoComplete="off"
-                    data-autofocus
                     disabled={sending}
                     placeholder="Display name"
                     className="h-11 rounded-[10px]! bg-canvas! pl-10! text-base"
@@ -231,6 +236,7 @@ export default function InvitePlayerModal({
               </Hint>
             )}
           </Block>
+          </RowGroup>
 
           {searching && (
             <div className="flex shrink-0 items-center justify-center py-4" aria-live="polite">
@@ -276,9 +282,6 @@ export default function InvitePlayerModal({
               />
             </SettingsRow>
           </div>
-
-          {/* The other way in, for somebody without an account too. */}
-          <InvitationLink campaignId={campaignId} onMade={() => setLinkMade(true)} />
         </BlockStack>
       </div>
 

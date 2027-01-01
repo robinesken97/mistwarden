@@ -21408,7 +21408,8 @@ components:
         createdAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
         maxUses: { type: integer }
-        uses: { type: integer }
+        uses: { type: integer, description: The places taken. }
+        joined: { type: integer, description: 'Those of `uses` who are in the campaign; the others created an account with the link and have not come in yet.' }
 
     AtmospherePlaylist:
       type: object

@@ -19,7 +19,7 @@ import { api } from '@/services/api';
 import InvitationLink from '../InvitationLink';
 
 const mocked = vi.mocked(api);
-const LINK = { createdAt: '2027-01-01T10:00:00.000Z', expiresAt: '2027-01-08T10:00:00.000Z', maxUses: 6, uses: 0 };
+const LINK = { createdAt: '2027-01-01T10:00:00.000Z', expiresAt: '2027-01-08T10:00:00.000Z', maxUses: 6, uses: 0, joined: 0 };
 const of = (link: typeof LINK | null, waiting = 0) => ({ link, waiting });
 const URL = 'https://table.example/join#abc';
 
@@ -59,7 +59,7 @@ describe('InvitationLink', () => {
   });
 
   it('a link made before shows its count without an address, and can be turned off', async () => {
-    mocked.getInviteLink.mockResolvedValueOnce(of({ ...LINK, uses: 2 })).mockResolvedValue(of(null));
+    mocked.getInviteLink.mockResolvedValueOnce(of({ ...LINK, uses: 2, joined: 2 })).mockResolvedValue(of(null));
     render(<InvitationLink campaignId="c1" />);
     expect(await screen.findByText(/2 of 6 joined/)).toBeTruthy();
     expect(screen.queryByLabelText('Link address')).toBeNull();
@@ -70,7 +70,7 @@ describe('InvitationLink', () => {
   });
 
   it('says a used-up link is used up', async () => {
-    mocked.getInviteLink.mockResolvedValue(of({ ...LINK, uses: 6 }));
+    mocked.getInviteLink.mockResolvedValue(of({ ...LINK, uses: 6, joined: 6 }));
     render(<InvitationLink campaignId="c1" />);
     expect(await screen.findByText(/6 of 6 joined, so the link is used up/)).toBeTruthy();
   });
@@ -79,7 +79,7 @@ describe('InvitationLink', () => {
     mocked.getInviteLink.mockResolvedValueOnce(of(null)).mockResolvedValue(of(LINK));
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await make();
-    mocked.getInviteLink.mockResolvedValue(of({ ...LINK, uses: 3 }));
+    mocked.getInviteLink.mockResolvedValue(of({ ...LINK, uses: 3, joined: 3 }));
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     expect(screen.getByText(/3 of 6 joined/)).toBeTruthy();
     expect(screen.getByLabelText('Link address')).toBeTruthy();
@@ -97,10 +97,12 @@ describe('InvitationLink', () => {
   });
 
   it('says how many wait for approval, and leads a DM who is an administrator to Users', async () => {
-    mocked.getInviteLink.mockResolvedValue(of(LINK, 1));
+    mocked.getInviteLink.mockResolvedValue(of({ ...LINK, uses: 2, joined: 1 }, 1));
     platformRole = 'USER';
     const view = render(<InvitationLink campaignId="c1" />);
     expect(await screen.findByText('1 waits for approval')).toBeTruthy();
+    // Who waits holds a place and has not joined.
+    expect(screen.getByText(/^1 of 6 joined, 1 waits, valid until/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Open Users' })).toBeNull();
     view.unmount();
 

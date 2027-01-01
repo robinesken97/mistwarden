@@ -807,8 +807,10 @@ export interface InviteLinkState {
   createdAt: string;
   expiresAt: string;
   maxUses: number;
-  /** How many have joined with it. */
+  /** The places taken. */
   uses: number;
+  /** Those of them who are in the campaign; the others created an account with it and have not come in yet. */
+  joined: number;
 }
 
 /** What the Invite player window reads: the link, or null without one, and how many accounts made with one wait for approval. */

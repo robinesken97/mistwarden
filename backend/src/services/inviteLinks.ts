@@ -44,16 +44,24 @@ export type InviteLinkState = Prisma.CampaignInviteLinkGetPayload<{ select: type
 
 type LinkRow = { campaignId: string; tokenHash: string; expiresAt: Date; maxUses: number; uses: number };
 
-/** The campaign's link while its time runs, used up or not; null without one. */
-export async function readInviteLink(campaignId: string): Promise<InviteLinkState | null> {
-  return prisma.campaignInviteLink.findFirst({ where: { campaignId, expiresAt: { gt: new Date() } }, select: LINK_SELECT });
+/**
+ * The campaign's link while its time runs, used up or not; null without one.
+ * `joined`: of those who used it, the ones in the campaign. Somebody who
+ * created an account with it and has not come in since holds a place, which
+ * counts as used, and has not joined.
+ */
+export async function readInviteLink(campaignId: string): Promise<(InviteLinkState & { joined: number }) | null> {
+  const link = await prisma.campaignInviteLink.findFirst({ where: { campaignId, expiresAt: { gt: new Date() } }, select: LINK_SELECT });
+  if (!link) return null;
+  const held = await prisma.campaignInvitation.count({ where: { campaignId, status: 'PENDING', viaLink: true, createdAt: { gte: link.createdAt } } });
+  return { ...link, joined: Math.max(0, link.uses - held) };
 }
 
 /** Make the campaign's link, ending the one before. The address and its QR code are in this answer alone. */
 export async function createInviteLink(
   campaignId: string,
   { expiresInDays, maxUses }: { expiresInDays: number; maxUses: number }
-): Promise<{ link: InviteLinkState; url: string; qrCode: string }> {
+): Promise<{ link: InviteLinkState & { joined: number }; url: string; qrCode: string }> {
   const token = crypto.randomBytes(32).toString('base64url');
   const url = `${getAppUrl()}/join#${token}`;
   const qrCode = await qrcode.toDataURL(url, { width: 480, margin: 2 });
@@ -71,7 +79,7 @@ export async function createInviteLink(
     update: fields,
     select: LINK_SELECT,
   });
-  return { link, url, qrCode };
+  return { link: { ...link, joined: 0 }, url, qrCode };
 }
 
 /** Turn the campaign's link off, if it has one. */

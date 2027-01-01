@@ -239,7 +239,7 @@ export default function DashboardPage() {
                     lead={<RingSymbol grey><Mail /></RingSymbol>}
                     title={name}
                     line={facts(gm && `${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: ${gm}`, 'A campaign invitation')}
-                    trailing={<Button variant="soft" className="touch-hit h-10!" aria-label={`View the invitation to ${name}`} onClick={() => setSelectedInvitation(invitation)}>View</Button>}
+                    trailing={<Button variant="soft-accent" className="touch-hit h-10!" aria-label={`View the invitation to ${name}`} onClick={() => setSelectedInvitation(invitation)}>View</Button>}
                   />
                 );
               })}
@@ -270,7 +270,8 @@ export default function DashboardPage() {
             {emptyCampaigns && (
               <EmptyState
                 title="Create a campaign to be its Dungeon Master (DM)."
-                action={<Button variant="soft-accent" icon={Plus} onClick={() => setShowCreateModal(true)}>Create campaign</Button>}
+                // Somebody invited is here for that: the invitation above is the lit button.
+                action={<Button variant={invitations.length > 0 ? 'soft' : 'soft-accent'} icon={Plus} onClick={() => setShowCreateModal(true)}>Create campaign</Button>}
               />
             )}
             {latest && (() => {
