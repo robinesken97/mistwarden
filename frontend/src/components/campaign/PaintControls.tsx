@@ -163,7 +163,7 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
       {signedOut && unsaved && <SignedOutNotice />}
       <GroupHeading>Tool</GroupHeading>
       {/* Rows of five, five and three wide ones, then Undo and Redo apart; the chosen one says its name. */}
-      <div role="group" aria-label="Tools" className={cn('grid shrink-0 grid-cols-15', SEGMENT_TRACK)}>
+      <div role="group" aria-label="Tools" data-box="" className={cn('grid shrink-0 grid-cols-15', SEGMENT_TRACK)}>
         {(Object.keys(TOOLS) as PaintTool[]).map((value, i) => {
           const { label, key, icon: Icon } = TOOLS[value];
           const on = tool === value;

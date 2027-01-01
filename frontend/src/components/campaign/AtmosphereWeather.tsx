@@ -78,14 +78,14 @@ export default function AtmosphereWeather({ campaignId, onEditShelters }: { camp
       <ChoiceSegments
         label="Weather"
         hideLabel
-        className={cn(SEGMENTS, CARD_SEGMENTS, 'mt-0 [&>[role=radiogroup]]:grid-flow-row [&>[role=radiogroup]]:grid-cols-3 [&_[aria-checked=true]_svg]:text-brand-ink')}
+        className={cn(SEGMENTS, CARD_SEGMENTS, '[&>[role=radiogroup]]:grid-flow-row [&>[role=radiogroup]]:grid-cols-3 [&_[aria-checked=true]_svg]:text-brand-ink')}
         disabled={!scene}
         value={off ? 'none' : weather.kind}
         options={KINDS}
         chosenClass={KIND_LOOK}
         onChange={(kind) => change({ kind })}
       />
-      <div className="row-list-ruled mt-3">
+      <div className="row-list-ruled mt-4">
         {!off && (
           <div data-row="" className="row-pair row-pair-segments">
             {steps('wind', 'Wind', ['Calm', 'Breezy', 'Gale'])}
