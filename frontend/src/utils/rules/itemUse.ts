@@ -48,7 +48,7 @@ import { srdChargedItem } from './effects/chargedItems';
 import { sheetTotalLevel } from './effects/formula';
 import type { Effect } from './effects/model';
 import { SRD_SPELL_NAMES } from './effects/srdSpellNames';
-import { ANTITOXIN, CLIMBERS_KIT_FT, GEAR_BONDS, gearKey, GEAR_VIALS, HEALERS_KIT_USES, isBasicPoison } from './gearRules';
+import { ANTITOXIN, CLIMBERS_KIT_FT, GEAR_BONDS, GEAR_LIGHTS, gearKey, GEAR_VIALS, HEALERS_KIT_USES, isBasicPoison, lightSquares } from './gearRules';
 import { abilityModifier, sheetAbilityScore, type FifthEditionAbilityName } from './fifthEdition';
 import { withStoredTotals } from './storedTotals';
 import { deathSaveStatus, makesDeathSave, sheetIsDead, stabilize, type DeathSaves } from './hitPoints';
@@ -442,13 +442,13 @@ export function onClassList(spellClasses: readonly string[], readerClasses: read
 // ---------------------------------------------------------------------------
 
 /** The gear `item.use` knows. */
-export type UsedGear = 'healersKit' | 'antitoxin' | 'basicPoison' | 'huntingTrap' | 'climbersKit' | GearRestraint;
+export type UsedGear = 'healersKit' | 'antitoxin' | 'basicPoison' | 'huntingTrap' | 'climbersKit' | 'hoodedLantern' | GearRestraint;
 /** The gear that binds a creature. */
 export type GearRestraint = 'manacles' | 'rope' | 'chain';
 export const isRestraint = (gear: UsedGear | null): gear is GearRestraint => gear === 'manacles' || gear === 'rope' || gear === 'chain';
 const USED_GEAR: ReadonlyMap<string, UsedGear> = new Map([
   ["healer's kit", 'healersKit'], ['antitoxin', 'antitoxin'], ['hunting trap', 'huntingTrap'], ["climber's kit", 'climbersKit'],
-  ['manacles', 'manacles'], ['chain', 'chain'], ['rope', 'rope'], ['hempen rope', 'rope'], ['silk rope', 'rope'], ['rope, hempen', 'rope'], ['rope, silk', 'rope'],
+  ['hooded lantern', 'hoodedLantern'], ['lantern, hooded', 'hoodedLantern'], ['manacles', 'manacles'], ['chain', 'chain'], ['rope', 'rope'], ['hempen rope', 'rope'], ['silk rope', 'rope'], ['rope, hempen', 'rope'], ['rope, silk', 'rope'],
 ]);
 
 /**
@@ -465,6 +465,17 @@ export function restraintEffect(gear: GearRestraint): Effect {
     escape: gear === 'manacles' ? { dc: GEAR_BONDS.manacles.escape.dc, ofSave: true } : { dc: GEAR_BONDS[gear].burst.dc, ability: 'str', ofSave: true },
     tone: 'harmful',
   };
+}
+
+/** How a hooded lantern is left: burning, its hood down (dim light 5 feet), or out. */
+export const LANTERN_MODES = ['lit', 'hooded', 'out'] as const;
+export type LanternMode = (typeof LANTERN_MODES)[number];
+
+/** The light the token of who holds a hooded lantern carries, in grid squares as the map keeps it. */
+export function lanternLight(mode: LanternMode, feetPerSquare: number): { brightRadius: number; dimRadius: number; color: string; enabled: boolean } {
+  const lantern = GEAR_LIGHTS.hoodedLantern;
+  const { bright, dim } = lightSquares(mode === 'hooded' ? lantern.hoodDown : lantern, feetPerSquare > 0 ? feetPerSquare : 5);
+  return { brightRadius: bright, dimRadius: Math.max(0.5, dim), color: '#ffcc66', enabled: mode !== 'out' };
 }
 
 /** What an anchored climber's kit puts on who wears it. */

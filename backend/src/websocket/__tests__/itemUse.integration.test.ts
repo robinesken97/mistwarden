@@ -559,7 +559,7 @@ describe('a Manual or Tome read (item.use)', () => {
 });
 
 describe('gear used in play: a hunting trap, restraints, a climber\'s kit', () => {
-  const GEAR: Row[] = [{ name: 'Hunting Trap', quantity: 1 }, { name: 'Manacles', quantity: 1 }, { name: "Climber's Kit", quantity: 1 }, { name: 'Rope, hempen (50 feet)', quantity: 1 }];
+  const GEAR: Row[] = [{ name: 'Hunting Trap', quantity: 1 }, { name: 'Manacles', quantity: 1 }, { name: "Climber's Kit", quantity: 1 }, { name: 'Rope, hempen (50 feet)', quantity: 1 }, { name: 'Lantern, hooded', quantity: 1 }];
   let mapId: string;
   const token = (id: string, x: number, y: number, extra: Record<string, unknown> = {}) => ({
     id, name: id, imageUrl: '', position: { x, y }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0, conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', ...extra,
@@ -617,5 +617,15 @@ describe('gear used in play: a hunting trap, restraints, a climber\'s kit', () =
     expect(await use(player, 2)).toMatchObject({ ok: true, item: 'climbersKit', spent: false });
     expect(await effects()).toMatchObject([{ name: "Climber's Kit" }]);
     expect(await inventory()).toContainEqual({ name: "Climber's Kit", quantity: 1 });
+  });
+
+  it('leaves a hooded lantern lit, hooded or out on the user\'s token', async () => {
+    const light = async () => ((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Array<{ id: string; light?: unknown }>).find((t) => t.id === 'mirela')!.light;
+    const leave = (mode?: string) => call(player, 'item.use', { characterId: charId, itemIndex: 4, ...(mode && { light: mode }) });
+    expect(await leave()).toMatchObject({ ok: false });
+    for (const [mode, brightRadius, dimRadius, enabled] of [['lit', 6, 12, true], ['hooded', 0, 1, true], ['out', 6, 12, false]] as const) {
+      expect(await leave(mode)).toMatchObject({ ok: true, item: 'hoodedLantern', spent: false });
+      expect(await light()).toEqual({ brightRadius, dimRadius, color: '#ffcc66', enabled });
+    }
   });
 });

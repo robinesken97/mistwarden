@@ -24,7 +24,8 @@
  *   so a character that cannot act uses neither. A Manual or Tome raises its
  *   score by 2, once, and is used up; its 48 hours of study are the table's.
  *   A hunting trap is set as a trigger on the user's square; manacles, rope
- *   or chain restrain a creature until it gets free; a climber's kit anchors.
+ *   or chain restrain a creature until it gets free; a climber's kit anchors;
+ *   a hooded lantern lights the user's token, hooded or out.
  *
  * The campaign's `automation.ammoCharges` decides for ammunition and charges
  * as it does for the sheet's Use (frontend sheetMechanics chargeSpendChoice):
@@ -55,7 +56,7 @@ import { typedExpression, typedWords } from './typedRolls';
 import { applyEffect, endEffect, resolveTargets, termsReadBy } from './effects';
 import { resendInitiativeState } from './initiative';
 import { canControlToken } from './permissions';
-import { sheetReadByAll } from './sheetHp';
+import { emitTokensChanged, sheetReadByAll } from './sheetHp';
 import { visibleFrom } from './spellLibrary';
 import { formOf } from './transform';
 import { campaignSettings, emitToTokenPeople, incapacitatedRefusal, surpriseRefusal } from './turnEconomy';
@@ -70,6 +71,8 @@ import { tokenCentre } from '../utils/tokenCentre';
 import { NewAreaSchema } from '../validators/areas';
 import { GRID_FRAME_SELECT } from '../validators/maps';
 import { addArea, removeArea } from './mapAreas';
+import { withMapsLocked } from '../utils/mapTokens';
+import { resendSightAfterChange } from '../websocket/shared';
 import { abilityTermOf, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier, slotChips, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
 import { sheetSpellAbility } from '../utils/rules/spellAbility';
 import { spellLists, withBestSpellAbility } from '../utils/rules/spellAbility';
@@ -77,7 +80,7 @@ import {
   ammoWeapon, itemSpellCast, onClassList, readScroll, recoverAmmunition, scrollSpellOf, scrollUsedUp, spendAmmunition, spendItemCharges, chargesOf, useUpOne,
   ANTITOXIN_EFFECT, attacksWithoutRow, gearLeft, healersKitOn, spendGear, usedGearOf,
   abilityBookOf, basicPoisonEffect, quantityOf, readAbilityBook, isMagic,
-  CLIMBERS_KIT_EFFECT, isRestraint, restraintEffect,
+  CLIMBERS_KIT_EFFECT, isRestraint, restraintEffect, lanternLight, type LanternMode,
   type AmmoRecovered, type ItemCast, type KitHelp, type ScrollReading, type UsedGear, type UseRow,
 } from '../utils/rules/itemUse';
 import type { AmmoSpend, ChargesCast, ItemUse, ScrollRead } from '../validators/itemUse';
@@ -564,13 +567,14 @@ async function onCurrentMap(campaignId: string, characterId: string, inFight: st
  * character's turn where a fight counts it. The climber's kit is not used up.
  */
 async function useInPlay(io: Server, actor: ItemActor, character: Character, data: ItemUse, gear: Exclude<UsedGear, 'healersKit' | 'antitoxin' | 'basicPoison'>, spending: boolean, tokenId: string | undefined): Promise<Outcome<GearAnswer>> {
-  const uses = gear !== 'climbersKit' && spending;
+  const uses = gear !== 'climbersKit' && gear !== 'hoodedLantern' && spending;
   const before = takeGear(actor, sheetOf(character.data), data, false);
   if (!before.ok) return before;
   if (!isRestraint(gear) && data.targetTokenId) return refuse(`${data.itemName} is used on your own creature`);
   if (isRestraint(gear) && !data.targetTokenId) return refuse('Choose the creature to bind');
   const here = await onCurrentMap(actor.campaignId, character.id, tokenId);
   if (gear !== 'climbersKit' && !here) return refuse(GEAR_NEEDS_TOKEN);
+  if (gear === 'hoodedLantern' && !data.light) return refuse('Say whether it burns, its hood is down or it is out');
 
   // Whom a restraint goes on: checked before anything is spent, on what this member is sent of the creature alone.
   let bound: GearTarget | null = null;
@@ -603,11 +607,24 @@ async function useInPlay(io: Server, actor: ItemActor, character: Character, dat
   const byRules: ItemActor = { ...actor, role: 'GM' };
   const done = gear === 'huntingTrap'
     ? await setTrap(byRules, character, data, here!, told, uses)
-    : await putOnAndTake(io, byRules, character, data, bound ?? { characterId: character.id }, isRestraint(gear) ? restraintEffect(gear) : CLIMBERS_KIT_EFFECT, told, uses);
+    : gear === 'hoodedLantern' ? await setLantern(io, actor, character, here!, data.light!, told)
+      : await putOnAndTake(io, byRules, character, data, bound ?? { characterId: character.id }, isRestraint(gear) ? restraintEffect(gear) : CLIMBERS_KIT_EFFECT, told, uses);
   if (!done.ok) action.undo?.();
   if (action.undo) await resendInitiativeState(io, actor.campaignId);
   const said = done.ok ? [...action.warnings, tooLarge, done.warning].filter(Boolean) : [];
   return said.length > 0 ? { ...done, warning: said.join('. ') } as typeof done : done;
+}
+
+/** The lantern's light on the token of who holds it; what each player then sees is the map's rules' to say. */
+async function setLantern(io: Server, actor: ItemActor, character: Character, here: NonNullable<Awaited<ReturnType<typeof onCurrentMap>>>, mode: LanternMode, told: Omit<GearAnswer, 'done'>): Promise<Outcome<GearAnswer>> {
+  await withMapsLocked([here.map.id], async (tx) => {
+    const map = await tx.map.findUnique({ where: { id: here.map.id }, select: { tokens: true } });
+    const tokens = readTokens(map?.tokens).map((t) => (t.id === here.own.id ? { ...t, light: lanternLight(mode, here.map.feetPerSquare) } : t));
+    await tx.map.update({ where: { id: here.map.id }, data: { tokens: toJson(tokens) } });
+  });
+  await emitTokensChanged(io, actor.campaignId, character);
+  resendSightAfterChange(io, actor.campaignId, here.map.id);
+  return { ok: true, ...told, done: true };
 }
 
 /** The hunting trap on the square the user stands on: the trap's numbers, shown to the players, gone once it has shut. */
