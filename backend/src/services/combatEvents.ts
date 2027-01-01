@@ -234,6 +234,7 @@ import type { SpellFacts } from '../utils/rules/effects/moments';
 import { economyOf, getState as getCombatState, toldTurnId } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, onCharacterUpdated, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
+import { tellAttackOutsideFight } from './encounters';
 import type { Token } from '../websocket/shared';
 import { playedBy, playsSheet, playsToken, tokenPlayers } from '../utils/standIns';
 
@@ -1506,8 +1507,9 @@ async function afterAttack(io: Server, { member, actor, table }: Pick<Asked, 'me
   const { campaignId } = member;
   await bestEffort('stealth.attack', async () => {
     const missed = !event.spell && event.targets[0]?.outcome === 'miss' && (event.attackKind ?? await attackKindOf(campaignId, table, request, actor, target, null)) === 'ranged';
-    if (!missed || !hasKnack(await attackerModifiers(campaignId, actor), 'missKeepsHidden')) await endHiding(campaignId, actor, 'attack');
+    if (!missed || !hasKnack(await attackerModifiers(campaignId, actor), 'missKeepsHidden')) await endHiding(campaignId, actor, 'attack', target);
   });
+  await tellAttackOutsideFight(io, campaignId, table.map.id, actor, target);
   if (event.attackKind === 'melee') await bestEffort('combat.struck', () => noteStruck(campaignId, actor, target));
   const once = async () => ({ kind: 'attack' as const, melee: (event.attackKind ?? await attackKindOf(campaignId, table, request, actor, target, null)) === 'melee' });
   const roller = { characterId: actor.characterId, tokenId: actor.id };

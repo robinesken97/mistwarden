@@ -75,6 +75,7 @@ import { resendSheetHp, sheetHpReaders, sheetControlChanged, tokenSheetIdsSentTo
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { afterEncounterSettings } from '../services/encounters';
+import { endStealthElsewhere } from '../services/stealth';
 import { closerToFear, fearOnMove, tellFear, type FearTold } from '../services/bindingSources';
 import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type WalkedWay, type ReservedMove } from '../services/movement';
 import { aurasAfterShown, endOrphanedConditions, syncZones, withAreaWalls, zonesAfterConditions, zonesAfterWalls } from '../services/areaZones';
@@ -2052,6 +2053,7 @@ router.put('/:id/set-current', campaignGM, async (req: AuthenticatedRequest, res
     // Strokes under way on the map the table has left are decided again.
     currentMapChanged(campaignId);
     await afterEncounterSettings(campaignId);
+    await endStealthElsewhere(campaignId);
 
     // Every page goes onto the new map, each member's as they may see it,
     // whoever asked: the GM's page, another tab or a script.
