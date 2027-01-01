@@ -7,7 +7,6 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added
 
 - A feature of your own books can let its holder cast the cantrips, or the spells of one school, as a bonus action: in a fight such a spell takes the bonus action where the action is already used. It can also have healing dice rolled again. The printed spell cards show the longer range of attack spells where a feature gives one.
-- Update `ws` for its security advisories.
 - The map's rail folds away: its top cell hides the tools and shows them again, for the DM and players, and the choice is kept on the device. A tool that is on and an open card keep their cell. Folding is animated, and the rail’s cards and popovers slide in and out (at once with reduced motion).
 - The zoom in percent is gone from the map's rail; on a phone and a tablet **Fit map** has its own symbol.
 - The square under the pointer is no longer shown. On a screen 1,024 pixels wide or more, how far a held token has come stands under the tabs on the left.
@@ -47,6 +46,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- The MCP server's file reading skips hidden files and folders, and `share_document` reads only `.md` and `.txt` files.
+- The backend log writes `[Hidden]` for values under keys such as `password` or `token`.
+- The setup docs run `chmod 600 .env` after copying the example file.
+- Update dependencies.
 - The panels beside the table's tabs and the Library's sheet open and close with a short movement, and what a panel shows fades in from one tab to the next. With reduced motion on they change at once.
 - While nothing plays, the Atmosphere button in the table's top bar (**Music** for a player) is the music note alone, and thin lines part the bar's groups of buttons.
 
