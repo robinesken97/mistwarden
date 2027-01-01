@@ -478,13 +478,15 @@ export const TRIGGER_FIRE_TOKEN_NOT_FOUND = 'That creature is not on this map';
  */
 export async function fireTrigger(io: Server, actor: Pick<AreaActor, 'campaignId' | 'role'>, mapId: string, areaId: string, tokenId: string | null): Promise<AreaOutcome> {
   if (actor.role !== 'GM') return { ok: false, error: TRIGGER_GM_ONLY_FIRE };
-  let refused: string | null = null;
+  // Stays so where the map is not this campaign's: setOff asks nothing then.
+  let refused: string | null = TRIGGER_NOT_FOUND;
   await setOff(io, actor.campaignId, mapId, (triggers, tokens) => {
     const area = triggers.find((a) => a.id === areaId);
-    if (!area) { refused = TRIGGER_NOT_FOUND; return []; }
+    if (!area) return [];
     if (area.disabled) { refused = TRIGGER_DISABLED; return []; }
     const setter = tokenId ? tokens.find((t) => t.id === tokenId) ?? null : null;
     if (tokenId && !setter) { refused = TRIGGER_FIRE_TOKEN_NOT_FOUND; return []; }
+    refused = null;
     // The card says the DM set it off, not what the trigger waits for.
     return [{ area: { ...area, triggerOn: 'manual' }, setter }];
   });

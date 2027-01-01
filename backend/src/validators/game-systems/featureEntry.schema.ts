@@ -24,6 +24,7 @@ import {
   GRANTED_DIE_TEXT_MAX,
   LEVEL_FORMULA_MAX_LEVEL,
   REROLL_ROLL_KINDS,
+  REROLL_RULE_KINDS,
   RIDER_BONUS_MIN_MAX,
   RIDER_DICE_MAX,
   RIDER_DIE_SIDES,
@@ -31,6 +32,7 @@ import {
   dieRollsNone,
   isStateWhen,
   type RerollRollKind,
+  type RerollRuleKind,
 } from '../../utils/rules/fifthEdition';
 import { asOneValue, featureEffectFields, formulaSchema } from '../effects';
 import { DAMAGE_TYPES, SHEET_TAGS, WEAPON_MARKS, type StateTag } from '../../utils/rules/effects/model';
@@ -100,18 +102,20 @@ export const featureGrantSchema = z.object({ die: z.union([oneOf(GRANT_DIE_SIDES
 
 const rollKinds = z.array(z.enum(REROLL_ROLL_KINDS as [RerollRollKind, ...RerollRollKind[]])).min(1).max(REROLL_ROLL_KINDS.length);
 
+const ruleKinds = z.array(z.enum(REROLL_RULE_KINDS as [RerollRuleKind, ...RerollRuleKind[]])).min(1).max(REROLL_RULE_KINDS.length);
+
 /** A reroll rule: reroll dice at or below `atMost` once, or spend a use for an extra d20 (attack, check or save only). */
 export const rerollRuleSchema = z
   .object({
     type: z.enum(['reroll', 'extraD20']),
-    on: rollKinds,
+    on: ruleKinds,
     atMost: whole(1, 19).optional(),
     weaponOnly: z.boolean().optional(),
     spellOnly: z.literal(true).optional(),
     // Mistwarden (2026-12-25): on damage, only the dice of this type.
     damageType: z.enum(DAMAGE_TYPES).optional(),
   })
-  .refine((r) => (r.type === 'reroll' ? r.atMost !== undefined : !r.on.includes('damage')), { message: 'A reroll needs atMost; an extra d20 is for attacks, checks and saves' });
+  .refine((r) => (r.type === 'reroll' ? r.atMost !== undefined : !r.on.includes('damage') && !r.on.includes('heal')), { message: 'A reroll needs atMost; an extra d20 is for attacks, checks and saves' });
 
 /**
  * A feature's dice action (rules/fifthEdition.ts DieAction): a die added to or taken off a roll, or a d20 that counts as 20.
