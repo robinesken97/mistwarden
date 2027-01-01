@@ -145,6 +145,23 @@ beforeEach(async () => {
   for (const who of WHO) heard[who] = [];
 });
 
+describe('a creature whose stat block makes its attacks magical', () => {
+  const MAGIC = { name: 'Magic Weapons', description: 'The wolf\'s weapon attacks are magical.' };
+  const hit = { damage: { expression: '10', parts: [{ expression: '10', type: 'piercing' }] } };
+  const took = async (block: object, over: object = {}, who: Who = 'alice') => {
+    await place({ wolf: { controlledBy: ids.alice, statBlock: { ac: 12, actions: WOLF, ...block } }, guard: { statBlock: { ...WEAK, damageResistances: 'bludgeoning, piercing, and slashing from nonmagical attacks' } } });
+    await automation({ playerResults: 'apply' });
+    return (await eventAt(await strike('wolf', 'Bite', { ...hit, ...over }, who), 'applied')).targets[0].damage!.amount;
+  };
+
+  it('hits with them as its player sends the attack, who is not sent the stat block', async () => {
+    expect(await took({})).toBe(5);
+    expect(await took({ traits: [MAGIC] })).toBe(10);
+    expect(await took({ growth: { boons: [{ name: 'Test Warden', magical: true }] } })).toBe(10);
+    expect(await took({ traits: [MAGIC] }, {}, 'gm')).toBe(10);
+  });
+});
+
 describe('a stat block action that hits', () => {
   it('knocks prone on a failed save (wolf), and not on a passed one', async () => {
     const event = await eventAt(await strike('wolf', 'Bite'), 'applied');
@@ -690,6 +707,36 @@ describe('a feature that heals its attacker on a hit', () => {
     expect((await hpNow()).current).toBe(27);
     expect(said('alice')).toEqual(['Test Drain: regains 7 hit points']);
     expect(said('bob')).toEqual([]);
+  });
+
+  it('gives what the hit dealt, whole, half or of one type alone, after the target\'s defenses', async () => {
+    const hit = { damage: { expression: '9+6', parts: [{ expression: '9', type: 'slashing' }, { expression: '6', type: 'necrotic' }] } };
+    for (const [action, statBlock, gained] of [
+      [{ healDealt: 'all' }, WEAK, 15], [{ healDealt: 'half' }, WEAK, 7], [{ healDealt: 'half', type: 'necrotic' }, WEAK, 3],
+      [{ healDealt: 'all', type: 'necrotic' }, { ...WEAK, damageResistances: 'necrotic' }, 3], [{ healDealt: 'all', type: 'necrotic' }, { ...WEAK, damageImmunities: 'necrotic' }, 0],
+    ] as const) {
+      await place({ guard: { statBlock, hp: hp(50, 50) } });
+      await drain(action);
+      const event = await eventAt(await strike('hero', 'Club', hit), 'applied');
+      expect((await hpNow()).current).toBe(20 + gained);
+      expect(followUps(event)[0]).toMatchObject({ gains: { amount: gained }, gained: true });
+    }
+  });
+
+  it('leaves what it dealt to the DM where only the DM knows why it was less', async () => {
+    await place({ guard: { statBlock: WEAK, hp: hp(50, 50) } });
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'guard', appliedById: ids.gm, hidden: true, effect: toJson({ name: 'Test Shell', source: { kind: 'manual', name: 'Test Shell' }, modifiers: [{ kind: 'resist', damage: ['slashing'], level: 'resistance' }] }) } });
+    await drain({ healDealt: 'all' });
+    await eventAt(await strike('hero', 'Club', { damage: { expression: '10', parts: [{ expression: '10', type: 'slashing' }] } }), 'applied');
+    expect([(await hpNow()).current, said('alice'), said('gm')]).toEqual([20, [], ['Test Drain: regains 5 hit points (apply it by hand)']]);
+  });
+
+  it.each([['a plain one', undefined], ['one with a substance', { substance: 'wood', sturdiness: 'resilient' }]])('gives nothing for what an object took: %s', async (_, object) => {
+    await place({ guard: { type: 'object', hp: hp(50, 50), ...(object && { object }) } });
+    await drain({ healDealt: 'all' });
+    await eventAt(await strike('hero', 'Club', { damage: { expression: '10', parts: [{ expression: '10', type: 'slashing' }] } }), 'applied');
+    expect((await tokenNow('guard')).hp).toMatchObject({ current: 40 });
+    expect([(await hpNow()).current, said('alice'), said('gm')]).toEqual([20, [], []]);
   });
 
   it('gives temporary hit points, the higher of the two, and rolls dice', async () => {

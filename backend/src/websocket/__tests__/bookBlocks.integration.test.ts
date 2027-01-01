@@ -16,6 +16,9 @@ import { TEST_PASSWORD, createTestUser } from '../../__tests__/helpers/db';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { identifyItem, makeUnidentified } from '../../services/itemSecrets';
+import { grownToken } from '../../services/companions';
+import { grownStatBlock } from '../../utils/companionGrowth';
+import { clearEventPrompts } from '../../services/eventPrompts';
 import { clearState } from '../initiativeState';
 import { changeCharacterHitPoints } from '../handlers/characters';
 import { emitCharacterUpdated, getSocketInstance } from '../utils';
@@ -373,6 +376,13 @@ describe('a companion whose numbers grow with its owner', () => {
     await eventually(id, { ac: 15, hp: [26, 54], hit: '+6 to hit' });
   });
 
+  it('never has fewer hit points at most than the DM set by hand', async () => {
+    const id = await add();
+    await gmAgent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${id}`).send({ hp: { current: 80, max: 80, temp: 0 } });
+    await levelled(9, 4);
+    await eventually(id, { ac: 15, hp: [80, 80], hit: '+4 to hit' });
+  });
+
   it('that is hidden grows without a word to the players', async () => {
     const id = await add({ visible: false, controlledBy: null, statBlock: { ...MOTH, growth: { ...MOTH.growth, owner: heroId } } });
     await quiet();
@@ -382,6 +392,169 @@ describe('a companion whose numbers grow with its owner', () => {
     await quiet();
     const maps = (who: Who) => heard[who].filter(([e]) => e === 'map.changed').length;
     expect([maps('gm'), maps('alice'), maps('bob')]).toEqual([1, 0, 0]);
+  });
+});
+
+describe('creatures a feature of their summoner changes', () => {
+  const WARDEN = `Lantern Warden ${runId}`;
+  const buff = (over: object = {}) => ({ name: WARDEN, effects: [{ name: WARDEN, source: { kind: 'feature', name: WARDEN }, modifiers: [{ kind: 'summonBuff', hp: { totalLevel: true }, hpPerHitDie: 1, toHit: 1, magical: true, saves: 2, tempHp: 4, ...over }] }] });
+  const HOUND = {
+    ac: 11, hpMax: 10, hitDice: '3d6', speed: '30 ft.', abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+    actions: [{ name: 'Bite', description: 'Melee Weapon Attack: +2 to hit, reach 5 ft., one target. Hit: 4 (1d8) piercing damage.' }],
+  };
+  const at = (id = '') => `/api/campaigns/${campaignId}/maps/${mapId}/tokens${id && `/${id}`}`;
+  const summon = (spell = 'Animate Dead') => ({ casterCharacterId: heroId, spell, concentration: false });
+  const add = async (over: object = {}) => {
+    const res = await gmAgent.post(at()).send({ name: 'Ash Hound', imageUrl: '', position: { x: 6, y: 6 }, size: { width: 1, height: 1 }, type: 'npc', hp: { current: 10, max: 10, temp: 0 }, statBlock: HOUND, summon: summon(), ...over });
+    expect([res.status, res.body.message]).toEqual([201, 'Token added successfully']);
+    return (res.body as { token: { id: string } }).token.id;
+  };
+  const tokenOf = async (id: string) => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === id)!;
+  const read = async (id: string) => {
+    const { hp, statBlock } = await tokenOf(id);
+    const block = statBlock as typeof HOUND & { growth?: { boons?: Array<{ name: string }> }; savingThrows?: { dex: number } };
+    return { hp: [hp!.current, hp!.max, hp!.temp], hit: /\S+ to hit/.exec(block.actions[0].description)![0], dex: block.savingThrows?.dex ?? 0, from: (block.growth?.boons ?? []).map((b) => b.name) };
+  };
+  const PLAIN = { hp: [10, 10, 0], hit: '+2 to hit', dex: 0, from: [] };
+  const GIVEN = { hp: [18, 18, 4], hit: '+3 to hit', dex: 2, from: [WARDEN] };
+  const cards = (who: Who) => heard[who].flatMap(([e, p]) => (e === 'event.prompt' ? [p as { id: string; boons?: { mapId: string; tokenIds: string[] } }] : []));
+  let before: unknown;
+  beforeAll(async () => { before = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens; });
+  beforeEach(async () => { await sheet({ featuresAndTraits: [buff()] }); });
+  afterEach(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(before) } });
+    clearEventPrompts(campaignId);
+  });
+
+  it('have it as they are placed, named on their stat block, and not without their summoner', async () => {
+    expect(await read(await add())).toEqual(GIVEN);
+    expect(await read(await add({ summon: undefined, controlledBy: ids.alice }))).toEqual(PLAIN);
+    await sheet();
+    expect(await read(await add())).toEqual(PLAIN);
+  });
+
+  it('have it as a token is marked as summoned, and lose it as the DM keeps the creature', async () => {
+    const id = await add({ summon: undefined });
+    expect((await gmAgent.put(at(id)).send({ summon: summon() })).status).toBe(200);
+    expect(await read(id)).toEqual(GIVEN);
+    expect((await gmAgent.put(at(id)).send({ summon: null })).status).toBe(200);
+    expect(await read(id)).toEqual({ ...PLAIN, hp: [10, 10, 4] });
+    expect((await tokenOf(id)).statBlock).toEqual(HOUND);
+  });
+
+  it('keep hit points that were rolled, and the more on top', async () => {
+    expect((await read(await add({ hp: { current: 14, max: 14, temp: 9 } }))).hp).toEqual([22, 22, 9]);
+  });
+
+  it('follow their summoner\'s level, with no new temporary hit points', async () => {
+    const id = await add();
+    await gmAgent.put(at(id)).send({ hp: { current: 12, max: 18, temp: 0 } });
+    const character = await sheet({ featuresAndTraits: [buff()], level: 9, classes: [{ name: 'Cleric', level: 9 }] });
+    await emitCharacterUpdated(campaignId, character, { characterId: heroId, tokensChanged: false });
+    for (let i = 0; i < 60 && (await read(id)).hp[1] !== 22; i++) await new Promise((r) => setTimeout(r, 50));
+    expect((await read(id)).hp).toEqual([16, 22, 0]);
+  });
+
+  it('are those of the spells it names, or a companion bound to the character', async () => {
+    await sheet({ featuresAndTraits: [buff({ spells: ['Animate Dead'] })] });
+    expect(await read(await add())).toEqual(GIVEN);
+    expect(await read(await add({ summon: summon('Find Familiar') }))).toEqual(PLAIN);
+    await sheet({ featuresAndTraits: [buff()] });
+    expect(await read(await add({ summon: undefined, statBlock: { ...HOUND, growth: { owner: heroId } } }))).toEqual(GIVEN);
+  });
+
+  it('are asked about where effects are suggested: one card for the DM alone, and its yes gives it', async () => {
+    await automation({ effects: 'suggest' });
+    const id = await add();
+    await quiet();
+    expect(await read(id)).toEqual(PLAIN);
+    expect([cards('gm').length, cards('alice'), cards('bob')]).toEqual([1, [], []]);
+    const [card] = cards('gm');
+    expect(card).toMatchObject({ labels: [WARDEN], who: { name: 'Ash Hound', tokenId: id }, boons: { mapId, tokenIds: [id] }, note: '+8 hit points, +1 to hit, attacks count as magical, +2 to saving throws, 4 temporary hit points' });
+    expect(await ask('event.prompt.close', { id: card.id, apply: true }, 'alice')).toMatchObject({ ok: false });
+    expect(await ask('event.prompt.close', { id: card.id, apply: true })).toEqual({ ok: true });
+    expect(await read(id)).toEqual(GIVEN);
+    expect(heard.alice.filter(([e]) => e.startsWith('event.prompt'))).toEqual([]);
+  });
+
+  it('are left alone by a card that is closed, and by hand the DM switches it on and off', async () => {
+    for (const mode of ['suggest', 'manual']) {
+      await automation({ effects: mode });
+      heard.gm = [];
+      const id = await add();
+      await quiet();
+      expect(cards('gm').length).toBe(mode === 'suggest' ? 1 : 0);
+      if (mode === 'suggest') expect(await ask('event.prompt.close', { id: cards('gm')[0].id })).toEqual({ ok: true });
+      expect(await read(id)).toEqual(PLAIN);
+      expect((await gmAgent.put(at(id)).send({ boons: 'on' })).status).toBe(200);
+      expect(await read(id)).toEqual(GIVEN);
+      expect((await gmAgent.put(at(id)).send({ boons: 'off' })).status).toBe(200);
+      expect(await read(id)).toEqual({ ...PLAIN, hp: [10, 10, 4] });
+    }
+  });
+
+  it('switched off by hand stay so where effects are automatic', async () => {
+    const id = await add();
+    expect((await gmAgent.put(at(id)).send({ boons: 'off' })).status).toBe(200);
+    await emitCharacterUpdated(campaignId, await prisma.character.findUniqueOrThrow({ where: { id: heroId } }), { characterId: heroId, tokensChanged: false });
+    await quiet();
+    expect((await read(id)).from).toEqual([]);
+  });
+
+  const GROWING = { ...HOUND, growth: { hpMax: { totalLevel: true, times: 5 }, attack: { add: { proficiency: true } } } };
+  const GROWN = { hp: [25, 25, 4], hit: '+5 to hit', dex: 0, from: [] };
+
+  it('that grow too keep what grew as the summon mark goes, and lose the rest', async () => {
+    const id = await add({ statBlock: GROWING });
+    expect(await read(id)).toEqual({ hp: [33, 33, 4], hit: '+6 to hit', dex: 2, from: [WARDEN] });
+    expect((await gmAgent.put(at(id)).send({ summon: null })).status).toBe(200);
+    expect(await read(id)).toEqual(GROWN);
+    // As one that never had it: an owner found later goes on from the printed numbers.
+    expect((await tokenOf(id)).statBlock).toEqual(grownStatBlock(GROWING, hero()));
+  });
+
+  it('that grow too are copied with what grew alone', async () => {
+    await add({ statBlock: GROWING });
+    expect((await gmAgent.post(`/api/campaigns/${campaignId}/maps/${mapId}/duplicate`).send({})).status).toBe(201);
+    const maps = await prisma.map.findMany({ where: { campaignId, id: { not: mapId } } });
+    const copy = maps.flatMap((m) => readTokens(m.tokens)).find((t) => t.name.startsWith('Ash Hound'))!;
+    await prisma.map.deleteMany({ where: { campaignId, id: { not: mapId } } });
+    expect([copy.hp, copy.statBlock]).toEqual([{ current: 25, max: 25, temp: 4 }, grownStatBlock(GROWING, hero())]);
+  });
+
+  it.each([['edits', HOUND], ['clears', null]])('have their own hit points again as the DM %s the stat block, their summoner gone', async (_, statBlock) => {
+    const gone = await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Passing', gameSystem: 'FIFTH_EDITION', data: toJson(hero({ featuresAndTraits: [buff()] })) } });
+    const id = await add({ summon: { ...summon(), casterCharacterId: gone.id } });
+    expect(await read(id)).toEqual(GIVEN);
+    await prisma.character.delete({ where: { id: gone.id } });
+    expect((await gmAgent.put(at(id)).send({ statBlock })).status).toBe(200);
+    expect((await tokenOf(id)).hp).toEqual({ current: 10, max: 10, temp: 4 });
+  });
+
+  it('have their own hit points again as the stat block is cleared, their summoner there', async () => {
+    const id = await add();
+    expect((await gmAgent.put(at(id)).send({ statBlock: null })).status).toBe(200);
+    expect((await tokenOf(id)).hp).toEqual({ current: 10, max: 10, temp: 4 });
+  });
+
+  it('read the campaign\'s setting on the connection that holds the map', async () => {
+    const asked = jest.fn();
+    await prisma.$transaction(async (tx) => {
+      const db = { character: tx.character, campaign: { findUnique: (args: Parameters<typeof tx.campaign.findUnique>[0]) => { asked(args.select); return tx.campaign.findUnique(args); } } } as unknown as typeof tx;
+      const token = { ...base, id: 'x', name: 'x', position: { x: 1, y: 1 }, hp: null, statBlock: HOUND, summon: { ...summon(), casterTokenId: null, slotLevel: null, effectId: null, castAt: null } };
+      expect(await grownToken(db, campaignId, token as never)).toMatchObject({ boons: 'on' });
+    });
+    expect(asked.mock.calls).toEqual([[{ automation: true }]]);
+  });
+
+  it('copied with their map are plain creatures again', async () => {
+    await add();
+    const res = await gmAgent.post(`/api/campaigns/${campaignId}/maps/${mapId}/duplicate`).send({});
+    expect(res.status).toBe(201);
+    const maps = await prisma.map.findMany({ where: { campaignId, id: { not: mapId } } });
+    const copy = maps.flatMap((m) => readTokens(m.tokens)).find((t) => t.name.startsWith('Ash Hound'))!;
+    await prisma.map.deleteMany({ where: { campaignId, id: { not: mapId } } });
+    expect([copy.hp, copy.statBlock]).toEqual([{ current: 10, max: 10, temp: 4 }, HOUND]);
   });
 });
 
