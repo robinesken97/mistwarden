@@ -4,7 +4,7 @@ import { it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 
 const page = vi.hoisted(() => ({ retryLoad: vi.fn(), navigate: vi.fn() }));
-vi.mock('react-router', () => ({ useNavigate: () => page.navigate }));
+vi.mock('react-router', () => ({ useNavigate: () => page.navigate, useLocation: () => ({ pathname: '/campaigns/c1', state: null }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'p1', displayName: 'Mara' } }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/CampaignContext', () => ({

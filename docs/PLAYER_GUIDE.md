@@ -939,7 +939,7 @@ In the message box:
 
 **Someone edited my character.** Only you and your campaign's DM can edit your characters. If you have concerns, speak with your platform administrator.
 
-**I want to stop playing in a campaign.** Pick **Leave campaign** in **⋯ › Campaign info**: see [Leaving a campaign](#leaving-a-campaign).
+**I want to stop playing in a campaign.** Pick **Leave campaign** in **⋯** or in **⋯ › Campaign info**: see [Leaving a campaign](#leaving-a-campaign).
 
 **I need to switch characters.** From the My Characters page, unassign your current character from the campaign (**Change campaign**, then **Unassigned**) and assign the new one. Let your DM know so they can update the token.
 

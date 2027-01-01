@@ -12,6 +12,8 @@
  * sheet, never added to what it has; said only, for the GM to apply by hand,
  * on a token with no sheet or where the campaign's `effects` setting is manual.
  *
+ * A gift that gives its giver some too (`userTempHp`, services/featureHeal.ts) gives them here, so never before the DM accepted it.
+ *
  * Reckless Attack put on by its holder gives what the holder's own features give then (`on: 'reckless'`, utils/rules/effects/featureTempHp.ts);
  * these go as its rage ends. In a fight only on its own turn, and once a turn: Reckless put off and on again gives none.
  */
@@ -24,6 +26,7 @@ import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { RECKLESS } from '../utils/rules/effects/attacks';
 import { bestFeatureTempHp } from '../utils/rules/effects/featureTempHp';
 import { RAGE_STATE } from '../utils/rules/effects/states';
+import { grantCharacterTemporaryHp } from '../websocket/handlers/characters';
 import { getState } from '../websocket/initiativeState';
 import { bestEffort } from '../websocket/utils';
 import { giveTempHp, rollOneDie } from './effectClock';
@@ -34,9 +37,11 @@ export async function grantEffectTempHp(io: Server, campaignId: string, rowIds: 
   await bestEffort('effects.tempHp', async () => {
     const rows = await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), id: { in: [...rowIds] } } });
     const groups = new Map<string, { effect: Effect; rows: ActiveEffect[] }>();
+    const givers = new Map<string, { characterId: string; each: number; now: number }>();
     for (const row of rows) {
       const effect = readEffects([row.effect])?.[0];
       if (effect && !effect.off && effect.name === RECKLESS) await grantRecklessTempHp(io, campaignId, row, effect);
+      if (effect?.userTempHp && effect.source.id && row.sourceCharacterId) givers.set(effect.source.id, { characterId: row.sourceCharacterId, each: effect.userTempHp, now: (givers.get(effect.source.id)?.now ?? 0) + 1 });
       if (!effect || effect.off || !givesTempHp(effect)) continue;
       const key = JSON.stringify([row.effect, row.sourceCharacterId]);
       groups.set(key, { effect, rows: [...(groups.get(key)?.rows ?? []), row] });
@@ -47,6 +52,11 @@ export async function grantEffectTempHp(io: Server, campaignId: string, rowIds: 
       const amount = effectTempHp(effect, sheet?.data, rollOneDie);
       if (amount <= 0) continue;
       for (const row of group) await giveTempHp(io, campaignId, row, effect, amount);
+    }
+    // For every creature of that use it is in force on by now. Those the DM accepts one by one raise the number by their own share, so points spent in between do not come back.
+    for (const [id, { characterId, each, now }] of givers) {
+      const on = await prisma.activeEffect.count({ where: { ...inForce(campaignId), sourceCharacterId: characterId, effect: { path: ['source', 'id'], equals: id } } });
+      await grantCharacterTemporaryHp(io, campaignId, characterId, (held) => Math.min(held + each * now, each * on));
     }
   });
 }
