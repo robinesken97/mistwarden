@@ -9,6 +9,7 @@
 //   ?ground=dungeon|meadow
 //   ?tab=<rail word>  which tab is open on the left (default party); handouts has the sketch's own content
 //   ?scene=fight|night         the README's scenes (themes/readmeScenes.ts): their cast, map, areas and lights
+//   ?scene=travel&s=empty|route|stopped|arrived   a day's journey on a travel map (themes/travelScene.ts)
 //   ?player          the table as a player sees it
 //   ?rail=effects|gm|none   the map's right-rail card that is open (default effects)
 //   ?reaction=0      without the reaction card
@@ -79,6 +80,7 @@ import { GALLERY_VIEW_KEY, handoutFoldedKey } from '@/utils/handouts';
 import dungeonUrl from './themes/dungeon.svg?url';
 import meadowUrl from './themes/meadow.svg?url';
 import { castSheet, INN_DOOR, readmeScene, SCENE_SPELLS } from './themes/readmeScenes';
+import { answerTravel, seenOnTheWay, TRAVEL_SCENE, travelMap, useJourney } from './themes/travelScene';
 
 const Q = new URLSearchParams(window.location.search);
 /** ?many=200: that many spells in the Library, for measuring how the panel opens and closes. */
@@ -93,7 +95,10 @@ const GROUND = Q.get('ground') === 'meadow' ? 'meadow' : 'dungeon';
 const TAB = Q.get('tab') ?? 'party';
 const CROWD = Q.has('crowd');
 const RAIL = CROWD ? 'none' : Q.get('rail') ?? 'effects';
-const SCENE = readmeScene(Q.get('scene'));
+/** ?scene=travel: no fight, no areas, and the calendar and the map's journey change as it is walked. */
+const TRAVEL = Q.get('scene') === 'travel';
+if (TRAVEL) answerTravel();
+const SCENE = TRAVEL ? TRAVEL_SCENE : readmeScene(Q.get('scene'));
 const TURN = SCENE?.turn ?? 'aria';
 const [COLUMNS, ROWS] = SCENE ? [SCENE.map.width, SCENE.map.height] : [16, 12];
 const CELL = 70;
@@ -156,7 +161,7 @@ const FOG_COLS = Math.ceil((COLUMNS * CELL) / 32), FOG_ROWS = Math.ceil((ROWS * 
 /** The lower right corner and the edge are still hidden. */
 const fogState = () => ({
   fogCols: FOG_COLS, fogRows: FOG_ROWS, cellPx: 32,
-  revealed: Array.from({ length: FOG_COLS * FOG_ROWS }, (_, i) => { const x = i % FOG_COLS, y = Math.floor(i / FOG_COLS); if (SCENE) return true; return x >= 1 && y >= 1 && !(x >= 27 && y >= 15); }),
+  revealed: Array.from({ length: FOG_COLS * FOG_ROWS }, (_, i) => { const x = i % FOG_COLS, y = Math.floor(i / FOG_COLS); if (TRAVEL) return seenOnTheWay((x + 0.5) * 32, (y + 0.5) * 32); if (SCENE) return true; return x >= 1 && y >= 1 && !(x >= 27 && y >= 15); }),
 });
 const rawSocket = {
   on: (ev: string, cb: (data: unknown) => void) => listen(ev, cb),
@@ -330,6 +335,7 @@ const seed = () => {
   // ?track=name plays a track, for the top bar's widest look.
   if (Q.get('track')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: 'song', title: Q.get('track'), source: 'track', startedAt: Date.now(), pausedAt: null } as never, Date.now());
   useGameStore.getState().setTokens(CROWD || Q.has('block') ? TOKENS.map((t) => (t.id === 'ogre' ? { ...t, statBlock: OGRE_BLOCK } as Token : t)) : TOKENS, 'keep');
+  if (TRAVEL) return;
   useGameStore.setState({
     selectedTokenId: TURN, selectedTokenIds: [TURN],
     combat: {
@@ -365,6 +371,9 @@ function Inner() {
   const { campaign } = table;
   const bus = useContext(WebSocketContext);
   const layout = useTableLayout();
+  const { date } = useJourney();
+  // The fog opens along the trail.
+  useEffect(() => (TRAVEL ? useJourney.subscribe(() => rawSocket.emit('fog:request_state')) : undefined), []);
   const [ready, setReady] = useState(false);
   useEffect(() => {
     seed();
@@ -382,7 +391,7 @@ function Inner() {
       useCombatEvents.setState((s) => ({ offers: { ...s.offers, r3: SECOND() } }));
     }, 1200) : 0;
     // The sample rolls (as the server sends them) and the areas, once the panels listen.
-    const id = window.setTimeout(() => {
+    const id = TRAVEL ? 0 : window.setTimeout(() => {
       for (const roll of sampleRolls('gm')) fire('onDiceRolled', roll);
       fire('onAreasState', { mapId: 'keep', areas: AREAS });
       // Selecting an own token brings its sheet forward: another player's stays only without that.
@@ -440,7 +449,9 @@ function Inner() {
       {Q.has('video') && <WebSocketContext.Provider value={bus as never}><AtmosphereYouTube fromGM={false} /></WebSocketContext.Provider>}
     </div>
   );
-  return SHEET ? (
+  return TRAVEL ? (
+    <CampaignContext.Provider value={{ ...table, campaign: { ...campaign, calendar: date } }}>{page}</CampaignContext.Provider>
+  ) : SHEET ? (
     <CampaignContext.Provider value={{ ...table, campaign: { ...campaign, characters: (SHEET === 'empty' ? [] : SHEETS) as typeof campaign.characters }, ...(SHEET === 'spectator' && { userRole: CampaignRole.SPECTATOR }) }}>{page}</CampaignContext.Provider>
   ) : page;
 }
@@ -460,8 +471,9 @@ export default function ThemesTable() {
   // A turned iPad changes the arrangement, as at the table.
   const picked = useSyncExternalStore(onResize, pageLayout);
   const layout = LAYOUTS.find((l) => l === Q.get('layout')) ?? picked;
+  const { travel } = useJourney();
   return (
-    <Table tokens={Q.get('spirit') ? [...TOKENS, { ...TOKENS[0], id: 'ghost', layer: TokenLayer.SPIRIT }] : TOKENS} {...(SESSION && { activeSession: SESSION, status: Q.get('session') === 'paused' ? CampaignStatus.PAUSED : CampaignStatus.ACTIVE })} mapOverrides={{ id: 'keep', width: 16, height: 12, name: 'Lantern Road', imageUrl: GROUND === 'meadow' ? meadowUrl : dungeonUrl, fogEnabled: true, explorationEnabled: false, lightingEnabled: false, ...SCENE?.map }} socket={SOCKET}>
+    <Table tokens={Q.get('spirit') ? [...TOKENS, { ...TOKENS[0], id: 'ghost', layer: TokenLayer.SPIRIT }] : TOKENS} {...(SESSION && { activeSession: SESSION, status: Q.get('session') === 'paused' ? CampaignStatus.PAUSED : CampaignStatus.ACTIVE })} mapOverrides={{ id: 'keep', width: 16, height: 12, name: 'Lantern Road', imageUrl: GROUND === 'meadow' ? meadowUrl : dungeonUrl, fogEnabled: true, explorationEnabled: false, lightingEnabled: false, ...SCENE?.map, ...(TRAVEL && travelMap(travel)) }} socket={SOCKET}>
       <LayoutProvider compact={layout !== 'wide'} layout={layout}>
         <Inner />
       </LayoutProvider>

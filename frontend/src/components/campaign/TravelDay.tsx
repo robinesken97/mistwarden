@@ -31,7 +31,7 @@ import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import { listed } from '@/components/campaign/combat/CombatCards';
 import { Change, ListBody, ListGroup, type ListRow } from '@/components/common/ChangeList';
 import { CampaignRole } from '@/types';
-import type { Ration, TravelAfter, TravelApplied, TravelBy, TravelForecast, TravelPace, TravelPreview, TravelRequest, TravelResult, TravelSave } from '@/types/travel';
+import type { Ration, TravelAfter, TravelApplied, TravelApplyRequest, TravelBy, TravelForecast, TravelPace, TravelPreview, TravelRequest, TravelResult, TravelSave } from '@/types/travel';
 import type { WaterVehicle } from '@/utils/rules/dayRules';
 import { Select } from '@/components/ui/Select';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
@@ -95,7 +95,11 @@ export function keptTravelDay(owner: TravelDayOwner): TravelDayState | null {
     return null;
   }
 }
-interface DayProps { day: TravelDayState; onDay: (change: (was: TravelDayState) => TravelDayState) => void; onClose: () => void }
+interface DayProps {
+  day: TravelDayState; onDay: (change: (was: TravelDayState) => TravelDayState) => void; onClose: () => void;
+  /** A travel map's route: it is sent with the day and says how far that goes and what is difficult, so the day does not ask. */
+  way?: { send: (request: TravelApplyRequest) => Promise<TravelApplied>; miles: (preview: TravelPreview, hours: number) => number };
+}
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const isReady = (c: TravelPreview['characters'][number]): c is TravelForecast => c.status === 'ready';
@@ -176,7 +180,7 @@ export default function TravelDay(props: DayProps) {
   return <TravelWindow campaignId={campaign.id} {...props} />;
 }
 
-function TravelWindow({ campaignId, day, onDay, onClose }: DayProps & { campaignId: string }) {
+function TravelWindow({ campaignId, day, onDay, onClose, way }: DayProps & { campaignId: string }) {
   const { socket } = useWebSocket();
   const people = useCampaignCharacters(campaignId);
   const { draft } = day;
@@ -233,12 +237,14 @@ function TravelWindow({ campaignId, day, onDay, onClose }: DayProps & { campaign
     setUnsure(true);
     try {
       // What was previewed, the weather it was counted with included.
-      applied = await api.applyTravel(campaignId, { ...request, hotWeather: preview.hotWeather, dayId: day.id, passTime: draft.passTime, announce: draft.announce });
+      applied = await (way?.send ?? ((sent) => api.applyTravel(campaignId, sent)))({ ...request, hotWeather: preview.hotWeather, dayId: day.id, passTime: draft.passTime, announce: draft.announce });
     } catch (err) {
       setProblem((apiErrorStatus(err) === 409 ? 'This day is already rolled. Start a new one for other hours.' : apiErrorMessage(err)) ?? 'No answer from the server. Press Travel again, the day counts once.');
       return;
     }
     setUnsure(partlyWritten(applied.characters));
+    // The map's card says how far it went: this window stays only for what is still to confirm.
+    if (way && !request.check && applied.timePassed && applied.characters.every((c) => WRITTEN.includes(c.status))) return onClose();
     setDone({ applied, request, preview, checkRefused: await ask(applied) });
   });
 
@@ -246,7 +252,7 @@ function TravelWindow({ campaignId, day, onDay, onClose }: DayProps & { campaign
 
   const refused = query.isError && settled === now ? apiErrorMessage(query.error) ?? 'The day could not be worked out.' : null;
   const changes = shown ? forecastRows(shown.preview, shown.request) : null;
-  const lead = shown && changes ? forecastLead(shown.preview, changes.exhaustion.length + changes.food.length > 0, shown.request.by)
+  const lead = shown && changes ? forecastLead(way ? { ...shown.preview, miles: way.miles(shown.preview, shown.request.hours) } : shown.preview, changes.exhaustion.length + changes.food.length > 0, shown.request.by)
     : people.isError ? 'The characters could not be loaded.'
       : people.isSuccess && people.characters.length === 0 ? 'No 5E character in this campaign yet.'
         : people.isSuccess && going.length === 0 ? 'Choose who travels.'
@@ -293,7 +299,7 @@ function TravelWindow({ campaignId, day, onDay, onClose }: DayProps & { campaign
         <div className="mt-3">
           <SettingsRow label="Hours"><UnitNumber label="Hours of travel" value={draft.hours} onChange={(hours) => set({ hours })} max={24} step={0.5} integer={false} /></SettingsRow>
           <div className="flex flex-wrap gap-2 py-3">
-            {draft.by !== 'ship' && <TogglePill on={draft.terrain} onToggle={() => set({ terrain: !draft.terrain })}>Difficult terrain</TogglePill>}
+            {draft.by !== 'ship' && !way && <TogglePill on={draft.terrain} onToggle={() => set({ terrain: !draft.terrain })}>Difficult terrain</TogglePill>}
             {draft.by === 'mount' && draft.pace === 'fast' && <TogglePill on={draft.gallop} onToggle={() => set({ gallop: !draft.gallop })}>Gallop for an hour</TogglePill>}
             <TogglePill on={draft.hot ?? !!shown?.preview.hotWeather} onToggle={() => set({ hot: !(draft.hot ?? !!shown?.preview.hotWeather) })}>Hot weather</TogglePill>
           </div>

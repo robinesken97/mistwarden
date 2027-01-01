@@ -9,7 +9,7 @@ import Button from '@/components/ui/Button';
 import type { TypedRoll } from '@/types';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useCallback, useMemo, type ReactNode } from 'react';
-import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Target, MapPin, Pencil, Paintbrush, Eye, EyeOff, Layers, ScanEye, ChevronRight, Dices, RotateCcw, RotateCw, Trash2, Ellipsis, SquareDashedMousePointer, Sparkles, type LucideIcon, ChevronLeft, CloudFog, House, BrickWall, Lightbulb, Mountain } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Target, MapPin, Pencil, Paintbrush, Eye, EyeOff, Layers, ScanEye, ChevronRight, Dices, RotateCcw, RotateCw, Trash2, Ellipsis, SquareDashedMousePointer, Sparkles, type LucideIcon, ChevronLeft, CloudFog, House, BrickWall, Lightbulb, Mountain, Footprints } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
@@ -155,7 +155,7 @@ import { tokenFogCell } from '@/utils/tokenFog';
 import { isTypingInto } from './map/typingTarget';
 import { keyBelongsToMap, mapKeyAction, createRepeatPacer, ARROW_REPEAT_MS, MAP_KEYS_HINT, RAIL_TOOL_KEYS, toolKeyBelongsToMap, type RailTool } from './map/keyboard';
 import { selectableTokens, nextSelectedId, squareFromArrow, panToKeepInView, keepInViewMargin, settleArrowEcho, type ArrowKey, type StepDirection } from './map/selection';
-import { isHexGrid, tokenCentre, type GridFrame } from '@/utils/tokenCentre';
+import { cellCentre, isHexGrid, tokenCentre, type GridFrame } from '@/utils/tokenCentre';
 import { wallSteps, difficultCellSet, movementRule } from '@/utils/movementCost';
 import { createOwnEdits } from './map/ownEdits';
 import mapService from '@/services/map.service';
@@ -243,6 +243,10 @@ import { drawMovePath, pastBudget, planMovePath } from './map/layers/drawMovePat
 import { drawBrushSquare, drawDifficult } from './map/layers/drawDifficult';
 import { drawTeleport } from './map/layers/drawTeleport';
 import { useTeleport } from './map/useTeleport';
+import { useTravelRoute } from './map/useTravelRoute';
+import TravelCard from './map/TravelCard';
+import { drawTravel, drawTravelTip } from './map/layers/drawTravel';
+import { hoursWords, isTravelMap, milesWords } from '@/utils/travelRoute';
 import TeleportCard from './map/TeleportCard';
 import { useSummon } from './map/useSummon';
 import { drawSummon } from './map/layers/drawSummon';
@@ -370,7 +374,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // `currentMap` here is the map this page shows (viewedMap): the table's,
   // or one the GM is preparing. Every emit, request and filter below is for
   // it; the table's own map is the context's to follow (receiveTableMap).
-  const { viewedMap: currentMap, isPreparing, receiveTableMap, updateMap, upsertCampaignMap, registerViewedMapGuard, userRole, campaign, updateCampaignSpiritLayer, gmViewBothPlanes, playerSpiritVisible, setPlayerSpiritVisible, activeVibeEffect, updateVibe } = useCampaign();
+  const { viewedMap: currentMap, isPreparing, receiveTableMap, updateMap, upsertCampaignMap, registerViewedMapGuard, openToPrepare, userRole, campaign, updateCampaignSpiritLayer, gmViewBothPlanes, playerSpiritVisible, setPlayerSpiritVisible, activeVibeEffect, updateVibe } = useCampaign();
   // A mood in force (the server's now-playing state) brings its own tint, drawn instead of the vibe's.
   const moodHue = useAtmosphereStore((s) => s.nowPlaying?.mood?.hue ?? null);
   const characterHpCache = useCharacterHp();
@@ -2433,7 +2437,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // quietly close the template instead.
       // The targets come before the Select tool: what was said, an area's pinned template (below), the marks, the choice.
       if (inputOwner === 'target' && (!aoeAnchor || useTargets.getState().refusal) && escapeTargets()) return;
-      for (const tool of [paint.tool, teleport.tool, ...(inputOwner === 'summon' ? [summon.tool] : []), areaMove.tool, difficultTool.tool, shelterTool.tool, fogTool, wallTool, lightTool, drawTool.tool, measuring]) {
+      for (const tool of [paint.tool, teleport.tool, travel.tool, ...(inputOwner === 'summon' ? [summon.tool] : []), areaMove.tool, difficultTool.tool, shelterTool.tool, fogTool, wallTool, lightTool, drawTool.tool, measuring]) {
         if (tool.escape?.()) return;
       }
       // The result of the last action, with no choice open any more.
@@ -2640,6 +2644,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Who notices a secret door, for the DM (map/DoorNotices.tsx).
   const doorNotices = useDoorNotices({ socket, isGM, mapId: currentMap?.id, walls: wallSegments, away: previewing, say: showToast });
 
+  // A travel map (a square or hex miles wide): the party's route and the trail it has walked.
+  const travel = useTravelRoute({ campaignId: campaign?.id, map: currentMap, tokens, isGM });
+  const onTravelMap = isTravelMap(currentMap);
+  /** The road ahead lies in unseen land: the fog tint rests while the route is planned. */
+  const travelSight = travel.open || travel.drawing;
+  const travelOverlay = useMemo(() => (currentMap?.travel ? {
+    trail: currentMap.travel.trail,
+    ...(isGM && !previewing && { route: travel.cells, days: travel.plan.days, tip: travel.drawing ? `${milesWords(travel.plan.miles)}, ${hoursWords(travel.plan.hours)}` : undefined }),
+  } : null), [currentMap?.travel, isGM, previewing, travel.cells, travel.plan, travel.drawing]);
   // p08: the DM's paint for difficult squares, and the Teleport card (opened from a token's menu).
   // Its paint is up while GM tools shows the Terrain tab (terrain mock 3), no other GM tool armed.
   const shelterTool = useShelterTool({
@@ -2710,6 +2723,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     }
     // 2b. The squares of difficult terrain (p08), for everyone.
     drawDifficult(ctx, currentMap.difficultCells, viewport);
+    if (travelOverlay && (!isGM || previewing)) drawTravel(ctx, travelOverlay, viewport);
 
     underSpirit?.();
 
@@ -2724,7 +2738,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         gmViewBothPlanes,
       }, viewport);
     }
-  }, [campaign?.spiritLayerEnabled, currentMap, drawingCache, gmViewBothPlanes, isGM, mapDrawings.drawings, paint.on, playerSpiritVisible, previewedPlane, previewing, showGrid, spiritLayerImage, spiritLayerOpacity, terrainSource, userRole]);
+  }, [campaign?.spiritLayerEnabled, currentMap, drawingCache, gmViewBothPlanes, isGM, mapDrawings.drawings, paint.on, playerSpiritVisible, previewedPlane, previewing, showGrid, spiritLayerImage, spiritLayerOpacity, terrainSource, travelOverlay, userRole]);
   // The overlay holds that copy.
   useEffect(() => {
     if (exploredPicture) markDirty('overlay');
@@ -2766,7 +2780,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         //    walls, doors and light glows too, so it is drawn on the overlay.
         //    Mistwarden: shown by the View menu's Fog tint, over the lighting
         //    preview too, and always while the fog tool is up.
-        if (isGM && !previewing && !paint.on && (gmFogTintOn || fogMode !== null)) {
+        if (isGM && !previewing && !paint.on && !travelSight && (gmFogTintOn || fogMode !== null)) {
           drawFog(ctx, {
             isGM: true,
             fogState: effectiveFogState,
@@ -2775,6 +2789,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             mistTime: mist === 'flat' ? undefined : null,
           }, viewport);
         }
+        // Over the GM's fog tint: the route runs where nobody has been yet.
+        if (travelOverlay && isGM && !previewing) drawTravel(ctx, travelOverlay, viewport);
       });
 
       // 4b. The GM's lighting preview: the map as its lights fall, looking
@@ -2811,7 +2827,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         placeFlames(flamesRef.current, []);
       }
     });
-  }, [lightPreview, gmFogTintOn, fogMode, ruleFor, wholeMapSights, mist, currentMap, terrainSource, paint.on, paintView, dpr, paintGround, effectiveFogState, previewing, isGM, revealOpacityRef, drawAgainSoon, prefersReducedMotion]);
+  }, [lightPreview, gmFogTintOn, fogMode, ruleFor, wholeMapSights, mist, currentMap, terrainSource, paint.on, paintView, dpr, paintGround, effectiveFogState, previewing, isGM, revealOpacityRef, drawAgainSoon, prefersReducedMotion, travelOverlay, travelSight]);
 
   // What the token layer draws of a choice of targets, set below once its tool is.
   const targetDrawnRef = useRef<React.RefObject<TargetDrawn> | null>(null);
@@ -2868,6 +2884,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         ? { ...tokenCentre({ position: heldPos, size: held.size }, gridFrame(currentMap)), r: (Math.max(held.size?.width ?? 1, held.size?.height ?? 1) * currentMap.gridSize) / 2, mine: true }
         : null;
       drawTokens(ctx, {
+        fullPlates: isTravelMap(currentMap),
         tokens: drawn,
         tokenImages,
         framingFor,
@@ -3160,6 +3177,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           }, viewport);
         }
         if (teleportOverlay) drawTeleport(ctx, teleportOverlay, viewport);
+        if (travelOverlay) drawTravelTip(ctx, travelOverlay, viewport);
         if (summonOverlay) drawSummon(ctx, summonOverlay, viewport);
         // 11. Fog selection box — world space, so the snapped rectangle stays
         //     locked to the grid through pan and zoom.
@@ -3280,7 +3298,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // The square under the terrain brush (terrain mock 1).
       if (difficultTool.painting && hoverCoords) drawBrushSquare(ctx, { x: Math.floor(hoverCoords.x), y: Math.floor(hoverCoords.y) }, viewport);
     });
-  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, paintView, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, playersWalls, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, auraPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, explored, exploredPicture, drawAgainSoon, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, drawTool, paintStrokes, coneRule, drawnAreas, viewerId, ownsToken, casts, areasShown, animatingTokens, areasMoving, areasMoveHere, selectedAreaId, areaFxCache, movePath, teleportOverlay, summonOverlay, areaTargetOverlay, aimRgb, areaSpells, doorViewer, draggedToken, markDirty, areaChoices.spellId, areaChoices.label, castAimed, reachFrame, paintGround, mapControls.movingRef]);
+  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, paintView, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, playersWalls, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, auraPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, explored, exploredPicture, drawAgainSoon, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, drawTool, paintStrokes, coneRule, drawnAreas, viewerId, ownsToken, casts, areasShown, animatingTokens, areasMoving, areasMoveHere, selectedAreaId, areaFxCache, movePath, teleportOverlay, summonOverlay, travelOverlay, areaTargetOverlay, aimRgb, areaSpells, doorViewer, draggedToken, markDirty, areaChoices.spellId, areaChoices.label, castAimed, reachFrame, paintGround, mapControls.movingRef]);
 
   // The lines of text being written and the area's card; the token bar and the corner handle add themselves below, while they show.
   anchoredRef.current = drawTool.textBox !== null || paint.textBox !== null || selectedArea !== null;
@@ -3301,6 +3319,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     }
   }, [willDraw, drawTerrain, drawTokensLayer, checkOverlay, overlayDrawn, drawOverlay]);
   drawLayerRef.current = drawLayer;
+
+  // A travel map's route and trail, and the DM's fog tint that rests while the route is drawn.
+  useEffect(() => { markDirty('terrain', 'overlay'); }, [travelOverlay, travelSight, markDirty]);
 
   // Structural changes (map identity; the view and the canvases' size are
   // useMovingView's) repaint every layer; so does this device's fog look (mist), which the GM's fog
@@ -4145,7 +4166,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * when two tools are up at once. When the button lifts each finishes what
    * it holds, in the same order.
    */
-  const pointerTools: MapTool[] = [paint.tool, pingTool, teleport.tool, areaMove.tool, difficultTool.tool, shelterTool.tool, drawTool.tool, wallTool, lightTool, ...(inputOwner === 'summon' ? [summon.tool] : []), targets.tool, doorTool, fogTool, measuring, tokenTool];
+  const pointerTools: MapTool[] = [paint.tool, pingTool, teleport.tool, ...(travel.open || travel.drawing || (inputOwner === null && !showRuler) ? [travel.tool] : []), areaMove.tool, difficultTool.tool, shelterTool.tool, drawTool.tool, wallTool, lightTool, ...(inputOwner === 'summon' ? [summon.tool] : []), targets.tool, doorTool, fogTool, measuring, tokenTool];
 
   // A mouse and a pen reach the tools as they happen. The mouse is never
   // captured, so a press that leaves the canvas behaves as it always has: a
@@ -4880,6 +4901,28 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     setSelecting(true);
   };
 
+  // The Travel card lies over the map: the way it speaks of comes out from under it.
+  useEffect(() => {
+    if (!travel.open || !currentMap || travel.cells.length === 0) return undefined;
+    const at = travel.cells.map((cell) => cellCentre(cell, gridFrame(currentMap)));
+    const [x, y] = [Math.min(...at.map((p) => p.x)), Math.min(...at.map((p) => p.y))];
+    const part = { x, y, width: Math.max(...at.map((p) => p.x)) - x, height: Math.max(...at.map((p) => p.y)) - y };
+    // Once the card has slid in and, on a phone, the rail has made room for it.
+    const settled = setTimeout(() => {
+      const layers = layersRef.current?.getBoundingClientRect();
+      const card = document.querySelector('section[aria-label="Travel"]')?.getBoundingClientRect();
+      if (!layers || !card) return;
+      const [left, top] = [card.left - layers.left - openArea.x, card.top - layers.top - openArea.y];
+      // On a phone the card is a sheet below, and the rail stands over the map.
+      const rail = Math.min(...Array.from(document.querySelectorAll('[data-rail-cell]'), (cell) => cell.getBoundingClientRect().left)) - layers.left - openArea.x;
+      const free = { ...openArea, ...(left > openArea.width / 3 ? { width: left } : { height: top, width: Math.min(openArea.width, rail) }) };
+      // Room for the names of the places at both ends.
+      mapControls.bringIntoView(part, { x: free.x + 72, y: free.y + 48, width: free.width - 144, height: free.height - 96 });
+    }, 250);
+    return () => clearTimeout(settled);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when the card opens or the way changes, not when the DM then moves the map
+  }, [travel.open, travel.cells]);
+
   /**
    * Pan just enough to bring a token's centre two squares inside the view (at
    * least 48 px, `keepInViewMargin`), and
@@ -5198,6 +5241,19 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     } catch (err) {
       useGameStore.getState().patchToken(token.id, { size: token.size, position: token.position }, mapId);
       showToast(apiErrorMessage(err) || 'Could not resize the token.', 'error');
+    }
+  };
+
+  /** The party has reached a hidden place: the players see its token from now on. */
+  const showPlace = async (place: Token) => {
+    if (!campaign?.id || !currentMap?.id) return;
+    const mapId = currentMap.id;
+    useGameStore.getState().patchToken(place.id, { visible: true }, mapId);
+    try {
+      await api.updateToken(campaign.id, mapId, place.id, { visible: true });
+    } catch (err) {
+      useGameStore.getState().patchToken(place.id, { visible: false }, mapId);
+      showToast(apiErrorMessage(err) || 'Could not show the place.', 'error');
     }
   };
 
@@ -5670,6 +5726,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     if (keep !== 'gm' && stackShown) hideTools();
     if (keep !== 'ping') setPingArmed(false);
     if (keep !== 'teleport') teleport.close();
+    if (keep !== 'travel') travel.close();
     setRailPopover((open) => (open === keep ? open : null));
   };
   // What the rail's cells do.
@@ -6199,6 +6256,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // ── The cards beside the rail (on a phone, strips at the map's foot); one at a time.
   const railCard = currentMap ? shownRailCard({
     teleport: teleportToken !== null,
+    travel: travel.open,
     draw: drawPanel !== null,
     measure: showRuler,
     aoe: showAoE && choosing !== 'area',
@@ -6240,6 +6298,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             <TeleportCard campaignId={campaign?.id} isGM={isGM} token={teleportToken} tokens={tokens} inFight={teleportInFight} teleport={teleport} />
           </RailCard>
         );
+      case 'travel':
+        return <TravelCard travel={travel} tokens={tokens} strip={strip} onShowPlace={(place) => void showPlace(place)} onOpenScene={(mapId) => void openToPrepare(mapId).catch(() => showToast('Could not open the scene.', 'error'))} />;
       case 'draw':
         return drawPanel && (
           <RailCard title="Draw" icon={Pencil} label="Drawing tools" closeLabel="Put the drawing tools away" onClose={drawPanel.onClose} strip={strip}>
@@ -6288,8 +6348,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
                 onChange={(tab) => { if (tab !== gmTabShown) { putGmToolAway(); setGmTab(tab); } }}
                 tabs={[
                   { value: 'fog', label: 'Fog', icon: CloudFog, tour: 'fog' },
-                  { value: 'walls', label: 'Walls', icon: BrickWall, count: wallPanel.wallCount, tour: 'walls' },
-                  { value: 'lights', label: 'Lights', icon: Lightbulb, count: lightSources.length, tour: 'lights' },
+                  // Nobody stands behind a wall or beside a torch in a hex that is miles wide; what the map already holds stays in reach.
+                  ...(!onTravelMap || wallPanel.wallCount > 0 ? [{ value: 'walls' as const, label: 'Walls', icon: BrickWall, count: wallPanel.wallCount, tour: 'walls' }] : []),
+                  ...(!onTravelMap || lightSources.length > 0 ? [{ value: 'lights' as const, label: 'Lights', icon: Lightbulb, count: lightSources.length, tour: 'lights' }] : []),
                   // Difficult terrain is counted on square grids only (terrain mock 4).
                   ...(difficultTool.offered ? [{ value: 'terrain' as const, label: 'Terrain', icon: Mountain, count: difficultTool.count }] : []),
                   ...(spiritOffered ? [{ value: 'spirit' as const, label: 'Spirit', icon: Ghost }] : []),
@@ -6378,7 +6439,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         {/* The Teleport card (p08) stands beside Measure: it has no cell of its own. One child, so the cell's name still shows when neither is up. */}
         {besideCell('measure') || besideCell('teleport')}
       </RailCell>,
-      <RailCell key="aoe" label="Spell area" shortcut={keyOf('area')} icon={Target} tour="aoe" pressed={showAoE} onNameHeld={railHint.dismiss} onClick={mapControlActions.toggleAoE}>
+      // Feet mean nothing where a hex is miles wide.
+      onTravelMap ? travel.party && (
+        <RailCell key="travel" label="Travel" icon={Footprints} pressed={travel.open} onNameHeld={railHint.dismiss} onClick={() => { if (travel.open) travel.close(); else { putRailCardsAway('travel'); travel.show(); } }}>
+          {besideCell('travel')}
+        </RailCell>
+      ) : <RailCell key="aoe" label="Spell area" shortcut={keyOf('area')} icon={Target} tour="aoe" pressed={showAoE} onNameHeld={railHint.dismiss} onClick={mapControlActions.toggleAoE}>
         {besideCell('aoe')}
       </RailCell>,
       <RailCell key="ping" label="Ping" shortcut={keyOf('ping')} icon={MapPin} pressed={pingArmed} onNameHeld={railHint.dismiss} onClick={togglePing} />,

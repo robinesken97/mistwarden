@@ -78,3 +78,24 @@ export interface TravelResult {
 }
 export type TravelApplied = TravelJourney & { dayId: string; mode: 'auto' | 'suggest' | 'manual'; characters: TravelResult[]; timePassed: boolean };
 export interface TravelConfirmed { dayId: string; characters: TravelResult[]; timePassed: boolean }
+
+// ── The journey on a travel map (a map measured in miles; the party's token carries it) ──
+type Place = { x: number; y: number };
+/** What the party has stopped at. The DM's alone: a player is never sent it. */
+export interface TravelStop {
+  /** What the campaign's encounter table gave, in its words. `roll` is the table's own die. */
+  encounter?: { name: string; table: string; roll: number; icon?: import('@/utils/tokenIcons').TokenIcon };
+  /** The token of the place they have reached. */
+  placeTokenId?: string;
+}
+export interface MapTravel {
+  /** Every cell they have walked, oldest first: everyone who sees the map sees it. */
+  trail: Place[];
+  /** The way still ahead, from where the party stands. The DM's alone, as is `stop`. */
+  route?: Array<Place & { hard?: boolean }>;
+  stop?: TravelStop | null;
+  /** What is walked of the calendar day they are on. */
+  today?: { hours: number; miles: number };
+}
+/** Walk the route as far as today goes, or until something stops them; the day is the travel day's own. */
+export type MapTravelRequest = Omit<TravelRequest, 'difficultTerrain'> & TravelAfter & { dayId: string; route: NonNullable<MapTravel['route']> };

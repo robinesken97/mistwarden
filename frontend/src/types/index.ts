@@ -1166,6 +1166,8 @@ export interface CampaignMap {
   /** Boxes no weather falls inside. The DM's alone: a player is always sent an empty list here. */
   shelteredAreas?: ShelteredArea[];
   lights?: import('./walls').LightSource[];
+  /** A travel map's journey (types/travel.ts). Absent on any other map and on older payloads. */
+  travel?: import('./travel').MapTravel;
   createdAt: string;
   updatedAt: string;
 }
@@ -1182,6 +1184,10 @@ export interface Token {
   icon?: TokenIcon | null;
   /** The GM keeps the name from the table: a player is sent it blank, and never this flag. GM only. */
   nameHidden?: boolean;
+  /** The whole party's one token on a travel map: everyone sees from it, and its route is drawn from it. GM only on write. */
+  party?: boolean;
+  /** A place's own scene, opened from the Travel card. The DM's alone. */
+  sceneId?: string | null;
   characterId: string | null;
   name: string;
   imageUrl: string;

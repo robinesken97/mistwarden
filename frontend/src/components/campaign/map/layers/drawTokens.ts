@@ -39,6 +39,8 @@ function heldOnOwnSquare(token: Token, drawnAt: { x: number; y: number } | null)
 }
 
 export interface TokenDrawState {
+  /** A travel map has a handful of places on many cells: their names stay readable however far the map is zoomed out. */
+  fullPlates?: boolean;
   tokens: readonly Token[];
   tokenImages: ReadonlyMap<string, HTMLImageElement>;
   animatingTokens: ReadonlyMap<string, TokenAnimation>;
@@ -536,7 +538,7 @@ export function drawTokens(
   const frame = viewportFrame(viewport);
   const { isGM } = state;
   /** The bar, plate and badges' size: the mock's at a full-size cell, smaller zoomed out. */
-  const scale = furnitureScale(gridSize * zoom);
+  const scale = state.fullPlates ? 1 : furnitureScale(gridSize * zoom);
   const effects = state.effects ?? [];
 
   // Who can see what — shared with hit testing, so the lower-left panel can no
@@ -857,7 +859,8 @@ export function drawTokens(
     const plateName = targets ? (masked ? UNKNOWN_CREATURE : token.name.trim() || UNKNOWN_CREATURE) : masked ? '?' : token.name.trim();
     // The primary selected token only: names under a whole selection would crowd each other.
     const named = state.hoverTokenId === token.id || selectedTokenId === token.id;
-    const nameShown = !!plateName && (state.nameMode === 'always' || (state.nameMode === 'hover' && named));
+    // The one party marker needs no name, which would lie over the place's it has reached.
+    const nameShown = !!plateName && !token.party && (state.nameMode === 'always' || (state.nameMode === 'hover' && named));
     // The disposition cue rides on the plate; where the name is not shown the plate is the disc alone.
     const cue = state.dispositionCue ? dispositionCue(effectiveType, token.disposition) : null;
     if (target === 'picked') targetBadges.push({ x: centerX, y: centerY, r: radius * zoom, rays: targets?.rays?.get(token.id) ?? null });
