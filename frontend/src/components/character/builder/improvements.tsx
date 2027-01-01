@@ -171,7 +171,8 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
     <RowGroup title="Improvements and feats" count={state.cls ? `${state.cls.name} ${state.cls.level}` : undefined}>
       {note && <p className={PROSE}>{note}</p>}
       {!numbers.featChoices && numbers.traits.some((t) => /(^|: )feat$/i.test(t)) && <p className={cn(PROSE, 'mt-4')}>Your {words.one} gives a feat: add it as an extra feat.</p>}
-      <div className="flex flex-col gap-6 [&:not(:first-child,.group-head+*)]:mt-6">
+      {/* The one slot's segments stand right under the head. */}
+      <div data-box={!numbers.featChoices && levels.length === 1 ? '' : undefined} className="flex flex-col gap-6 [&:not(:first-child,.group-head+*)]:mt-6">
         {Array.from({ length: numbers.featChoices ?? 0 }, (_, i) => (
           <div key={`s${i}`} role="group" aria-label={`${words.One} feat ${i + 1}`} className="flex flex-col gap-3">
             {featField(`${words.One} feat`, state.speciesFeats[i] ?? null, (f) => setSpecies(i, f))}
@@ -187,9 +188,9 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
           </div>
         ))}
       </div>
-      {/* The list's action row under a hairline: 12 from a feat's words, 16 from a box. */}
+      {/* The list's action row under a hairline: 12 from a feat's words, 16 from a box. Its own 12 below do not widen the next head's 28. */}
       {featsAllowed && (
-        <div className={cn(count > 0 && 'mt-4 border-t border-hairline [:has(>:last-child_[data-feat-text]:last-child)+&]:mt-3')}>
+        <div className={cn('-mb-3', count > 0 && 'mt-4 border-t border-hairline [:has(>:last-child_[data-feat-text]:last-child)+&]:mt-3')}>
           <AddRow label="Extra feat" onClick={() => set({ extraFeats: [...state.extraFeats, null] })} />
         </div>
       )}
