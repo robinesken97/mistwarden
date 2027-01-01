@@ -474,6 +474,20 @@ describe('the level-up under the table rules', () => {
       await waitFor(() => expect(next).toBeEnabled());
     });
 
+    it('says in the row which score a new class lacks, and the level a held class reaches', async () => {
+      await pickWizard(inCampaign({}, ability(12)));
+      expect(screen.getByRole('button', { name: /^Wizard/ })).toHaveTextContent(/d10.*INT.*Requirement: INT\s13/);
+      expect(screen.getByRole('button', { name: /^Fighter/ })).toHaveTextContent(/Level (\d+) → (?!\1)\d+/);
+    });
+
+    it('names no requirement with the scores met, nor where the table ignores the minimums', async () => {
+      await pickWizard(inCampaign({}, ability(13)));
+      expect(screen.queryByText(/^Requirement/)).toBeNull();
+      cleanup();
+      await pickWizard(inCampaign({ multiclassMinimums: false }, ability(8, 8)));
+      expect(screen.queryByText(/^Requirement/)).toBeNull();
+    });
+
     it('asks for the held class\'s score too', async () => {
       const next = await pickWizard(inCampaign({}, ability(15, 8)));
       await waitFor(() => expect(next).toBeDisabled());

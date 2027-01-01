@@ -18,14 +18,15 @@ import type { LucideIcon } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeftRight, Award, BookOpen, ChartColumn, Check, ChevronsUp, CircleCheckBig, ClipboardList, Dices, Gem, Heart,
-  Minus, Plus, Shield, ShieldCheck, Sparkles, Star, Users, WandSparkles, X,
+  Minus, Plus, Shield, ShieldCheck, Sparkles, Star, Target, Users, WandSparkles, X,
 } from 'lucide-react';
 import AbilityIcon from '@/components/ui/AbilityIcon';
+import AbilityWord from '@/components/ui/AbilityWord';
 import Modal from '@/components/ui/Modal';
 import StepFrame, { StepColumns } from '@/components/character/StepFrame';
 import { AddRow, ChoiceRow, DetailHead, grantIcon, LibraryText, Marks, OwnEntry, PROSE, Ruled, TwoUp, ChoiceList } from '@/components/character/builder/lists';
 import { Entry, SpellEntry } from '@/components/character/builder/libraryEntries';
-import { abilityWords, CASTER, ClassGlyph, ClassRing, factIcon, FACTS, FeatureLine, firstSentence } from '@/components/character/builder/originSteps';
+import { abilityWords, CASTER, ClassGlyph, ClassRing, factIcon, FACTS, FeatureLine, firstSentence, primary } from '@/components/character/builder/originSteps';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { Fact, FactList } from '../components/FactList';
@@ -47,7 +48,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { optionalRulesOf } from '@/utils/rules/optionalRules';
-import { MULTICLASS_PREREQUISITES, levelUpHpDie, levelUpHpWays, mayMulticlassInto, tableRulesOf, type LevelUpHp } from '@/utils/rules/tableRules';
+import { MULTICLASS_MINIMUM, MULTICLASS_PREREQUISITES, levelUpHpDie, levelUpHpWays, mayMulticlassInto, tableRulesOf, type LevelUpHp } from '@/utils/rules/tableRules';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { classPickerIds, levelInWords } from '@/utils/spells';
@@ -725,6 +726,12 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   const prereq = selected ? PREREQUISITES[selected.name.toLowerCase()] : undefined;
   const prereqText = (p: NonNullable<typeof prereq>) => (p.all ?? p.any ?? []).map((a) => `${SHORT[a]} 13 (${score(a)})`).join(p.any ? ' or ' : ' and ');
   const prereqMet = (p: NonNullable<typeof prereq>) => (p.any ? p.any.some((a) => score(a) >= 13) : (p.all ?? []).every((a) => score(a) >= 13));
+  /** What a new class still lacks: each ability under the minimum, or the choice of them; nothing where the table ignores the minimums. */
+  const lacks = (c: ClassListRow) => {
+    const p = PREREQUISITES[c.name.toLowerCase()];
+    if (!enforced || !classes.length || !p || prereqMet(p)) return null;
+    return `Requirement: ${(p.any ?? (p.all ?? []).filter((a) => score(a) < MULTICLASS_MINIMUM)).map((a) => `${SHORT[a]}\u00a0${MULTICLASS_MINIMUM}`).join(p.any ? ' or ' : ' and ')}`;
+  };
   const needs = selected && multiclass && prereq
     ? [{ name: selected.name, need: prereq }, ...classes.flatMap((c) => { const need = PREREQUISITES[c.name.toLowerCase()]; return need ? [{ name: c.name, need }] : []; })]
     : [];
@@ -738,8 +745,9 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   const loading = !detail && <p className={PROSE}>Loading the class.</p>;
   const facts = selected && (
     <FactList className={FACTS}>
-      <Fact label="Hit die" icon={factIcon(Dices)}>d{selected.progression.hitDie}</Fact>
-      <Fact label="Saves" icon={factIcon(ShieldCheck)}>{selected.progression.savingThrows.length ? abilityWords(selected.progression.savingThrows) : '—'}</Fact>
+      <Fact label="Hit Die" icon={factIcon(Dices)}>d{selected.progression.hitDie}</Fact>
+      <Fact label="Primary Ability" icon={factIcon(Target)}>{primary(selected).length ? abilityWords(primary(selected)) : '—'}</Fact>
+      <Fact label="Saving Throws" icon={factIcon(ShieldCheck)}>{selected.progression.savingThrows.length ? abilityWords(selected.progression.savingThrows) : '—'}</Fact>
       <Fact label="Spellcasting" icon={factIcon(WandSparkles)}>{CASTER[selected.progression.casterKind]}</Fact>
     </FactList>
   );
@@ -775,17 +783,24 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
       {loading}
     </>
   );
-  const choice = (c: ClassListRow) => (
-    <ChoiceRow
+  const choice = (c: ClassListRow) => {
+    const at = has(c)?.level;
+    const chosen = selected?.id === c.id;
+    const inRow = phone && chosen && !!opened;
+    const gain = at !== undefined && `Level ${at} → ${at + 1}`;
+    // Opened, the facts below say the rest.
+    const line = inRow ? [gain] : [`d${c.progression.hitDie}`, ...(gain ? [gain] : [...primary(c).map((a) => <AbilityWord key={a} ability={a} inherit />), lacks(c)])];
+    return <ChoiceRow
       key={c.id}
       lead={<Ring name={c.name} />}
       title={c.name}
-      line={<Marks className="text-ink-muted">{[`d${c.progression.hitDie}`, has(c) ? `Level ${has(c)!.level + 1}` : 'New class']}</Marks>}
-      selected={selected?.id === c.id}
+      line={line.some(Boolean) ? <Marks className="text-ink-muted">{line}</Marks> : undefined}
+      selected={chosen}
       onClick={() => onSelect(c.id)}
-      open={phone && selected?.id === c.id ? opened : undefined}
-    />
-  );
+      open={inRow ? opened : undefined}
+      lit={chosen}
+    />;
+  };
   return (
     <StepColumns aside={selected && preview && !phone ? (
       <aside aria-label="Selected class" className="flex flex-col gap-5 pt-1.5 [&>.row-group>.group-head]:[--sub-above:1.25rem]">
@@ -804,9 +819,9 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
         {loading}
       </aside>
     ) : undefined}>
-      {held.length > 0 && <RowGroup title={held.length > 1 ? 'Your classes' : 'Your class'} icon={Shield}><ChoiceList>{held.map(choice)}</ChoiceList></RowGroup>}
+      {held.length > 0 && <RowGroup title={held.length > 1 ? 'Your classes' : 'Your class'}><ChoiceList>{held.map(choice)}</ChoiceList></RowGroup>}
       {others.length > 0 && (
-        <RowGroup title={held.length ? 'Another class' : 'Classes'} icon={Users} count={others.length}>
+        <RowGroup title={held.length ? 'Another class' : 'Classes'} count={others.length}>
           <TwoUp items={others} render={choice} />
         </RowGroup>
       )}
@@ -993,7 +1008,7 @@ function AsiStep({ sheet, after, mode, onMode, points, onPoints, placed, feat, o
     const held = parts?.[a] ?? [];
     return (
       <ScoreParts key={a} ability={a} base={score(a) - partsSum(0, held)}
-        parts={[...held, { id: 'gained', source: gained?.source ?? '', symbol: gained?.symbol, what: 'New improvement', amount: after!.stats[a].score - score(a), added: true }]} />
+        parts={[...held, { id: 'gained', source: gained?.source ?? '', symbol: gained?.symbol, what: ASI_FEATURE, amount: after!.stats[a].score - score(a), added: true }]} />
     );
   };
   return (

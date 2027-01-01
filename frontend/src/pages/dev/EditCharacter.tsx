@@ -105,7 +105,8 @@ const STORED: BuilderState = {
   // 4: the background just changed, not yet saved.
   background: V.startsWith('4') ? { name: 'Acolyte', id: 'b-acolyte' } : { name: 'Harbour Clerk', id: 'b-harbour-clerk' },
   method: 'manual',
-  base: BASE,
+  // 3a: changed by hand, so the way back shows.
+  base: V === '3a' ? { ...BASE, intelligence: 14 } : BASE,
 };
 
 const railGlyph = (src: string) => <SymbolGlyph src={src} className="size-[1.0625rem]" />;
@@ -131,12 +132,12 @@ const CAP = '[text-box:trim-both_cap_alphabetic]';
 /** 2b: the creator's list with the sheet's class symbols, so that only the question differs between A and B. */
 const StoredRing = ({ name, className = 'size-10' }: { name: string; className?: string }) => <SymbolDisc src={classSymbol({ name }).src} ring={CHOICE_RING} className={className} />;
 
-/** What each score has on top of its Base. */
+/** What each score has on top of its Base. 3c: the DM has changed one bonus and taken one away. */
 const PARTS: Partial<Record<Ability, ScorePart[]>> = {
-  dexterity: [{ id: 'elf', source: 'Elf', what: 'Species', amount: 2, symbol: <SymbolDisc src={originSymbol('species', { name: 'Elf' }).src} ring={CHOICE_RING} className="size-10" /> }],
+  dexterity: [{ id: 'elf', source: 'Elf', what: 'Ability Score Increase', amount: 2, standard: 2, symbol: <SymbolDisc src={originSymbol('species', { name: 'Elf' }).src} ring={CHOICE_RING} className="size-10" /> }],
   intelligence: [
-    { id: 'high-elf', source: 'High Elf', what: 'Species', amount: 1, symbol: <SymbolDisc src={originSymbol('species', { name: 'High Elf' }).src} ring={CHOICE_RING} className="size-10" /> },
-    ...(V === '3d' ? [] : [{ id: 'wizard-4', source: 'Wizard 4', what: 'Improvement', amount: 2, symbol: <StoredRing name="Wizard" /> }]),
+    { id: 'high-elf', source: 'High Elf', what: 'Ability Score Increase', amount: 1, standard: 1, removed: V === '3c', symbol: <SymbolDisc src={originSymbol('species', { name: 'High Elf' }).src} ring={CHOICE_RING} className="size-10" /> },
+    ...(V === '3d' ? [] : [{ id: 'wizard-4', source: 'Wizard 4', what: 'Ability Score Improvement', amount: V === '3c' ? 1 : 2, standard: 2, symbol: <StoredRing name="Wizard" /> }]),
   ],
 };
 
@@ -163,7 +164,7 @@ function StoredClasses({ classes, subclasses }: { classes: ClassListRow[]; subcl
         <>
           <SubclassField id="edit-subclass" prog={row.progression} level={c.level} options={subclasses.filter((x) => x.className === c.name)} value={c.subclass} onChange={noop} />
           {c.name === 'Rogue' && (
-            <GrantPicker className="[&>.group-head]:[--sub-above:1.25rem]!" onPick={setExpertise}
+            <GrantPicker title="Expertise" className="[&>.group-head]:[--sub-above:1.25rem]!" onPick={setExpertise}
               offer={{ id: 'expertise', feature: 'Expertise', what: 'skill', expertise: true, count: 2, from: ['Arcana', 'History', 'Insight', 'Investigation', 'Stealth'], chosen: expertise }} />
           )}
           {/* On the opened row's lighter ground a button is ink at 10 %, as in the sheet's opened rows. */}
@@ -181,12 +182,13 @@ function StoredClasses({ classes, subclasses }: { classes: ClassListRow[]; subcl
         <ChoiceList>
           {held.map((c) => (
             <ChoiceRow key={c.name} opens selected={c.name === open} lead={<StoredRing name={c.name} />} title={`${c.name} ${c.level}`}
-              line={<Marks className="text-ink-muted">{[`d${c.hitDie}`, ...(c.subclass ? [c.subclass] : [])]}</Marks>}
-              onClick={() => setOpen(c.name === open ? null : c.name)} open={phone && c.name === open ? details(c, true) : undefined} />
+              // Opened in the list, its facts and its subclass field say both.
+              line={phone && c.name === open ? undefined : <Marks className="text-ink-muted">{[`d${c.hitDie}`, ...(c.subclass ? [c.subclass] : [])]}</Marks>}
+              onClick={() => setOpen(c.name === open ? null : c.name)} open={phone && c.name === open ? details(c, true) : undefined} lit={c.name === open} />
           ))}
         </ChoiceList>
       </RowGroup>
-      <div className="mt-3 grid grid-cols-2 gap-2 border-t border-hairline pt-3">
+      <div className={cn('mt-3 grid grid-cols-2 gap-2 border-t pt-3', open === held[held.length - 1].name ? 'border-transparent' : 'border-hairline')}>
         <SymbolButton icon={ArrowUp}>Level up</SymbolButton>
         <SymbolButton icon={RotateCcw}>Undo Rogue 1</SymbolButton>
       </div>
@@ -275,7 +277,7 @@ function Mock() {
   const species = mergeSpecies(options?.species ?? []);
   const numbers = speciesNumbers(species.find((s) => s.id === state.species?.id), state.species?.subspecies);
   const abilities = V === '3a' || V === '3c'
-    ? { state, numbers, stored: { parts, ...(V === '3c' && { onParts: (a: Ability, next: ScorePart[]) => setParts((p) => ({ ...p, [a]: next })), onAdd: noop }) } }
+    ? { state, numbers, stored: { standardBase: BASE, parts, ...(V === '3c' && { onParts: (a: Ability, next: ScorePart[]) => setParts((p) => ({ ...p, [a]: next })), onAdd: noop }) } }
     // The creator as it is: the species' bonus taken off the stored score, the rest called "Base".
     : { state: { ...state, base: { ...SCORES, dexterity: SCORES.dexterity - 2, intelligence: SCORES.intelligence - 1 } }, numbers };
 

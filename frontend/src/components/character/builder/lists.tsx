@@ -24,8 +24,8 @@ const CAP = '[text-box:trim-both_cap_alphabetic]';
 /** A running line of a step: 14/20 in the second ink, 16 px of ink under what stands above it. */
 export const PROSE = 'text-sm leading-5 text-ink-secondary [text-box:trim-both_cap_alphabetic]';
 
-/** No hairline on an opened row, nor under it. */
-export const AROUND_OPEN = '[&>[data-open]>:first-child]:border-t-0 [&>[data-open]+*>:first-child]:border-t-0';
+/** No hairline on an opened row, nor under it; nor round one whose details stand beside the list. `!`: index.css draws the line outside the layers; see-through, so no row changes its height. */
+export const AROUND_OPEN = '[&>[data-open]>:first-child]:border-t-transparent! [&>[data-open]+*>:first-child]:border-t-transparent! [&>[data-lit]>:first-child]:border-t-transparent! [&>[data-lit]+*>:first-child]:border-t-transparent!';
 
 /** The opened row and what stands under it: the lighter surface with the lilac edge, past the text line. */
 // A list takes its rows' outer air back; a surface at an end needs it again (16 under a head, 28 over the next).
@@ -56,14 +56,14 @@ export function TwoUp<T>({ items, render }: { items: T[]; render: (item: T) => R
 export const BARE_ROW = '[--row-ring:1.25rem]! min-h-11! py-2! [&>.row-text]:min-h-0! [&_.row-title]:font-normal!';
 export const bareSymbol = (Icon: LucideIcon) => <Icon className="size-5 text-ink-secondary" aria-hidden="true" />;
 
-export function ChoiceRow({ lead, bare, title, line, selected, onClick, onDoubleClick, open, radio, opens }: {
-  lead?: ReactNode; /** A bare symbol instead of a lead. */ bare?: LucideIcon; title: string; line?: ReactNode; selected: boolean; onClick: () => void; onDoubleClick?: () => void; open?: ReactNode; /** One of a group that holds exactly one. */ radio?: boolean; /** The row only opens, nothing is chosen with it: a chevron, no check. */ opens?: boolean;
+export function ChoiceRow({ lead, bare, title, line, selected, onClick, onDoubleClick, open, lit, radio, opens }: {
+  lead?: ReactNode; /** A bare symbol instead of a lead. */ bare?: LucideIcon; title: string; line?: ReactNode; selected: boolean; onClick: () => void; onDoubleClick?: () => void; open?: ReactNode; /** What it opens stands beside the list: the row alone takes the selected fill. */ lit?: boolean; /** One of a group that holds exactly one. */ radio?: boolean; /** The row only opens, nothing is chosen with it: a chevron, no check. */ opens?: boolean;
 }) {
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
-    <div data-row-item data-open={open ? '' : undefined}
+    <div data-row-item data-open={open ? '' : undefined} data-lit={lit && !open ? '' : undefined}
       className={open ? OPENED : undefined}>
-      <Row {...BUTTON_ROW} {...(radio ? { role: 'radio', 'aria-checked': selected } : opens ? { 'aria-expanded': selected } : { 'aria-pressed': selected })} onClick={onClick} onDoubleClick={onDoubleClick} lead={bare ? bareSymbol(bare) : lead} title={title} line={line}
+      <Row {...BUTTON_ROW} {...(radio ? { role: 'radio', 'aria-checked': selected } : opens ? { 'aria-expanded': selected } : { 'aria-pressed': selected })} onClick={onClick} onDoubleClick={onDoubleClick} lead={bare ? bareSymbol(bare) : lead} title={title} line={line} fill={lit && !open ? 'before:bg-fill-on' : undefined}
         className={cn('w-full text-left focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', bare && BARE_ROW)}
         trailing={<span className={cn('grid w-5 place-items-center', opens && !selected ? 'text-ink-secondary' : 'text-brand-ink')}>{opens ? <Chevron className="size-5" aria-hidden="true" /> : selected && <Check className="size-5" aria-hidden="true" />}</span>} />
       <Unfold open={!!open}><div className="ml-13 flex flex-col gap-4">{open}</div></Unfold>

@@ -85,7 +85,7 @@ export const speciesDisc = (row: OriginRow, className = 'size-10') => <SymbolDis
 export const backgroundDisc = (className = 'size-10') => <SymbolDisc icon={BookOpen} ring={CHOICE_RING} className={className} />;
 
 /** A class's main abilities: the SRD's multiclass prerequisites, else its spellcasting ability. */
-function primary(row: ClassListRow): Ability[] {
+export function primary(row: ClassListRow): Ability[] {
   const p = MULTICLASS_PREREQUISITES[row.name.toLowerCase()];
   if (p?.any) return [...p.any];
   if (p?.all) return [...p.all];
@@ -256,9 +256,9 @@ export function ClassDetails({ name, hitDie, row, detail, level, subclassName, i
   const prog = (full ?? row)?.progression;
   const facts = (
     <FactList className={FACTS}>
-      <Fact label="Hit die" icon={factIcon(Dices)}>d{hitDie}</Fact>
-      {row && <Fact label="Primary" icon={factIcon(Target)}>{primary(row).length ? abilityWords(primary(row)) : '—'}</Fact>}
-      {prog && <Fact label="Saves" icon={factIcon(ShieldCheck)}>{prog.savingThrows.length ? abilityWords(prog.savingThrows) : '—'}</Fact>}
+      <Fact label="Hit Die" icon={factIcon(Dices)}>d{hitDie}</Fact>
+      {row && <Fact label="Primary Ability" icon={factIcon(Target)}>{primary(row).length ? abilityWords(primary(row)) : '—'}</Fact>}
+      {prog && <Fact label="Saving Throws" icon={factIcon(ShieldCheck)}>{prog.savingThrows.length ? abilityWords(prog.savingThrows) : '—'}</Fact>}
       {prog && <Fact label="Spellcasting" icon={factIcon(WandSparkles)}>{CASTER[prog.casterKind]}</Fact>}
     </FactList>
   );
@@ -272,7 +272,7 @@ export function ClassDetails({ name, hitDie, row, detail, level, subclassName, i
     ],
   })).filter((l) => l.rows.length > 0);
   const skills = prog?.skillChoices;
-  const proficient = prog && [prog.proficiencies?.armor, prog.proficiencies?.weapons, skills ? `${skills.count} skills from ${skills.from.length || 'any'}` : ''].filter(Boolean).join(', ');
+  const proficient = prog && [prog.proficiencies?.armor, prog.proficiencies?.weapons, skills ? `${skills.count}\u00a0skills\u00a0from\u00a0${skills.from.length || 'any'}` : ''].filter(Boolean).join(', ');
 
   if (inRow) return (
     <>
@@ -280,7 +280,7 @@ export function ClassDetails({ name, hitDie, row, detail, level, subclassName, i
       {facts}
       {picks}
       {features.flatMap((l) => l.rows.map((f) => <FeatureLine key={`${l.level}${f.name}`} name={f.name} text={f.text} />))}
-      {proficient && <p className={PROSE}><b className="font-semibold text-ink">Proficient with:</b> {proficient}</p>}
+      {proficient && <p className={PROSE}><b className="font-semibold text-ink">Proficiencies:</b> {proficient}</p>}
     </>
   );
   return (
@@ -295,7 +295,7 @@ export function ClassDetails({ name, hitDie, row, detail, level, subclassName, i
           </BlockRows>
         </RowGroup>
       ))}
-      {proficient && <RowGroup title="Proficient with" as="div"><p className={PROSE}>{proficient}</p></RowGroup>}
+      {proficient && <RowGroup title="Proficiencies" as="div"><p className={PROSE}>{proficient}</p></RowGroup>}
     </>
   );
 }
@@ -412,7 +412,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
               <>
                 {facts}
                 {proficient && proficient.length > 0 && (
-                  <RowGroup title="Proficient with" as="div">
+                  <RowGroup title="Proficiencies" as="div">
                     <Marks>{proficient}</Marks>
                     {selects && <div className="mt-3 flex flex-col gap-2">{selects}</div>}
                   </RowGroup>

@@ -4,8 +4,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ScoreParts, { type ScorePart } from '../ScoreParts';
 
-const ELF: ScorePart = { id: 'elf', source: 'High Elf', what: 'Species', amount: 1, symbol: null };
-const WIZARD: ScorePart = { id: 'wizard', source: 'Wizard 4', what: 'Improvement', amount: 2, symbol: null };
+const ELF: ScorePart = { id: 'elf', source: 'High Elf', what: 'Ability Score Increase', amount: 1, standard: 1, symbol: null };
+const WIZARD: ScorePart = { id: 'wizard', source: 'Wizard 4', what: 'Ability Score Improvement', amount: 2, standard: 2, symbol: null };
 const names = () => screen.queryAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
 
 describe('ScoreParts', () => {
@@ -25,9 +25,31 @@ describe('ScoreParts', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Wizard 4 lower' }));
     expect(onParts).toHaveBeenLastCalledWith([ELF, { ...WIZARD, amount: 1 }]);
     await userEvent.click(screen.getByRole('button', { name: 'Remove High Elf' }));
-    expect(onParts).toHaveBeenLastCalledWith([WIZARD]);
+    expect(onParts).toHaveBeenLastCalledWith([{ ...ELF, removed: true }, WIZARD]);
     await userEvent.click(screen.getByRole('button', { name: 'Bonus with a custom source' }));
     expect(onAdd).toHaveBeenCalledOnce();
+  });
+
+  it('leads back to the default, and only what differs from it', async () => {
+    const onBase = vi.fn(), onParts = vi.fn();
+    const OWN: ScorePart = { id: 'own', source: 'Blessing', what: 'Custom', amount: 1, symbol: null };
+    render(<ScoreParts ability="intelligence" base={14} standardBase={15} parts={[{ ...ELF, removed: true }, { ...WIZARD, amount: 1 }, OWN]} onBase={onBase} onParts={onParts} />);
+    // 14 + 1 + 1: what is removed counts for nothing and can only come back.
+    expect(screen.getByText('16')).toBeInTheDocument();
+    expect(names().filter((n) => /back to|Remove/.test(n!))).toEqual(['Base back to 15', 'High Elf back to +1', 'Wizard 4 back to +2', 'Remove Wizard 4', 'Remove Blessing']);
+    await userEvent.click(screen.getByTitle('Back to 15.'));
+    expect(onBase).toHaveBeenCalledWith(15);
+    await userEvent.click(screen.getByTitle('Back to +1.'));
+    expect(onParts.mock.lastCall![0][0]).toEqual(ELF);
+    await userEvent.click(screen.getByTitle('Back to +2.'));
+    expect(onParts.mock.lastCall![0][1]).toEqual(WIZARD);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Blessing' }));
+    expect(onParts.mock.lastCall![0]).toHaveLength(2);
+  });
+
+  it('gives a player the way back for Base only', () => {
+    render(<ScoreParts ability="intelligence" base={14} standardBase={15} parts={[{ ...WIZARD, amount: 1 }]} onBase={vi.fn()} />);
+    expect(names()).toEqual(['Base lower', 'Base raise', 'Base back to 15']);
   });
 
   it('shows the sum before and after a level’s improvement', () => {

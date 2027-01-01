@@ -70,8 +70,8 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   featsAllowed?: boolean;
   /** The campaign's free feat at level 1 (Rules tab, tableRules.ts); only with Feats on. */
   freeFeat?: boolean;
-  /** Editing a character: `state.base` and what the sheet has on top of it, per score; nothing is worked out (no method, no improvements). `onParts`: the DM, who corrects a bonus. */
-  stored?: { parts: Partial<Record<Ability, ScorePart[]>>; onParts?: (ability: Ability, parts: ScorePart[]) => void; onAdd?: (ability: Ability) => void };
+  /** Editing a character: `state.base` and what the sheet has on top of it, per score; nothing is worked out (no method, no improvements). `standardBase`: what was set at creation. `onParts`: the DM, who corrects a bonus. */
+  stored?: { standardBase?: Partial<Record<Ability, number>>; parts: Partial<Record<Ability, ScorePart[]>>; onParts?: (ability: Ability, parts: ScorePart[]) => void; onAdd?: (ability: Ability) => void };
 }) {
   const totals = finalScores(state, numbers, prog, feats);
   const spent = pointBuySpent(state.base);
@@ -102,8 +102,8 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
 
   if (stored) return (
     <StepColumns aside={shown ? (
-      <ScoreParts ability={shown} base={state.base[shown]} parts={stored.parts[shown] ?? []}
-        note={stored.onParts ? 'As the DM you can correct the bonuses too.' : 'You change Base. Your DM corrects a bonus.'}
+      <ScoreParts ability={shown} base={state.base[shown]} standardBase={stored.standardBase?.[shown]} parts={stored.parts[shown] ?? []}
+        note={stored.onParts ? 'As the DM you can correct the bonuses too.' : 'You can change Base. Only your DM can correct a bonus.'}
         onBase={(n) => set({ base: { ...state.base, [shown]: n } })}
         onParts={stored.onParts && ((parts) => stored.onParts!(shown, parts))} onAdd={stored.onAdd && (() => stored.onAdd!(shown))} />
     ) : undefined}>

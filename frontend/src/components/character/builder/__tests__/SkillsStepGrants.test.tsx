@@ -24,7 +24,7 @@ describe('the skills step', () => {
     const set = show([offer]);
     // The level-up's form: the feature's row, then a head naming what is chosen.
     expect(screen.getByText('Expertise')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /Skills to double.*1 of 2/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Skills.*1 of 2/ })).toBeInTheDocument();
     const group = screen.getByRole('group', { name: 'Expertise: choose two skills to double' });
     expect(within(group).getByRole('button', { name: 'Stealth' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(within(group).getByRole('button', { name: 'Insight' }));
