@@ -24,6 +24,8 @@ import { OnOff } from '@/components/ui/SettingsBlocks';
 export interface SignInInvite {
   campaignName: string;
   onOther?: () => void;
+  /** What was typed before on this page, kept when Back is pressed. Never a password. */
+  draft: { email: string; displayName: string };
 }
 
 export default function LoginPage({ invite }: { invite?: SignInInvite }) {
@@ -32,7 +34,7 @@ export default function LoginPage({ invite }: { invite?: SignInInvite }) {
   const { search } = useLocation();
 
   // Form state
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(invite?.draft.email ?? '');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
 
@@ -150,6 +152,7 @@ export default function LoginPage({ invite }: { invite?: SignInInvite }) {
           value={email}
           onChange={(e) => {
             setEmail(e.target.value);
+            if (invite) invite.draft.email = e.target.value;
             setFieldErrors((prev) => ({ ...prev, email: undefined }));
           }}
           error={fieldErrors.email}

@@ -166,10 +166,15 @@ export const emailDispatchLimiter = rateLimit({
  */
 export const accountCreationLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
-  max: 10, // 10 accounts per hour per address, successful or not
+  max: 10, // 10 per hour per address, successful or not, but for a dead invitation link
   message: { error: 'Rate Limited', message: 'Too many accounts created from this address, please try again later' },
   standardHeaders: true,
   legacyHeaders: false,
+  // An invitation link that does not work (the only 404 here) has a count of
+  // its own (inviteLinkLimiter) and made nothing. Every other refusal counts:
+  // "Email already registered" tells who has an account.
+  skipFailedRequests: true,
+  requestWasSuccessful: (_req, res) => res.statusCode !== 404,
 });
 
 /**

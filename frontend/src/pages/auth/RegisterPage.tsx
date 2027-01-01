@@ -26,8 +26,8 @@ export default function RegisterPage({ invite }: { invite?: SignInInvite & { tok
   const { register, authenticated } = useAuth();
 
   // Form state
-  const [displayName, setDisplayName] = useState('');
-  const [email, setEmail] = useState('');
+  const [displayName, setDisplayName] = useState(invite?.draft.displayName ?? '');
+  const [email, setEmail] = useState(invite?.draft.email ?? '');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
@@ -143,12 +143,18 @@ export default function RegisterPage({ invite }: { invite?: SignInInvite & { tok
 
   if (pendingApproval) {
     return (
-      <AuthPage icon={Hourglass} title="Registration submitted">
+      <AuthPage icon={Hourglass} title={invite ? 'Almost there' : 'Registration submitted'}>
         <div className={AUTH_BODY}>
-          <AuthLead>
-            Your account has been created and is <strong>pending admin approval</strong>. You will be able to sign in once an administrator approves your account.
-          </AuthLead>
-          {invite && <AuthLead>Your place in <strong>{invite.campaignName}</strong> is kept: the invitation is on your dashboard when you sign in.</AuthLead>}
+          {invite ? (
+            <>
+              <AuthLead tone="ink">Your DM or an administrator has to approve your account. Then sign in here.</AuthLead>
+              <AuthLead>Your place in <strong>{invite.campaignName}</strong> is kept: the invitation is on your dashboard when you sign in.</AuthLead>
+            </>
+          ) : (
+            <AuthLead>
+              Your account has been created and is <strong>pending admin approval</strong>. You will be able to sign in once an administrator approves your account.
+            </AuthLead>
+          )}
           <Link to="/auth/login" className={AUTH_LINK_BUTTON}>
             Back to sign in
           </Link>
@@ -173,6 +179,7 @@ export default function RegisterPage({ invite }: { invite?: SignInInvite & { tok
           value={displayName}
           onChange={(e) => {
             setDisplayName(e.target.value);
+            if (invite) invite.draft.displayName = e.target.value;
             setFieldErrors((prev) => ({ ...prev, displayName: undefined }));
           }}
           error={fieldErrors.displayName}
@@ -189,6 +196,7 @@ export default function RegisterPage({ invite }: { invite?: SignInInvite & { tok
           value={email}
           onChange={(e) => {
             setEmail(e.target.value);
+            if (invite) invite.draft.email = e.target.value;
             setFieldErrors((prev) => ({ ...prev, email: undefined }));
           }}
           error={fieldErrors.email}

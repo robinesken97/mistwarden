@@ -75,7 +75,7 @@ import type {
   NoteKind,
   CampaignInvitation,
   CampaignInvitationSummary,
-  InviteLinkState,
+  InviteLinkOverview,
   MadeInviteLink,
   OpenedInviteLink,
   ApiError,
@@ -680,15 +680,15 @@ class ApiClient {
   }
 
   /** Withdraw a pending invitation (GM only); the player no longer has it. */
-  async withdrawCampaignInvitation(campaignId: string, invitationId: string): Promise<{ message: string }> {
+  async withdrawCampaignInvitation(campaignId: string, invitationId: string): Promise<{ message: string; inviteLinkEnded?: boolean }> {
     const response = await this.client.delete(`/api/campaigns/${campaignId}/invitations/${invitationId}`);
     return response.data;
   }
 
-  /** The campaign's invitation link, or null without one (GM only). */
-  async getInviteLink(campaignId: string): Promise<InviteLinkState | null> {
-    const response = await this.client.get<{ link: InviteLinkState | null }>(`/api/campaigns/${campaignId}/invite-link`);
-    return response.data.link;
+  /** The campaign's invitation link and who waits for approval (GM only). */
+  async getInviteLink(campaignId: string): Promise<InviteLinkOverview> {
+    const response = await this.client.get<InviteLinkOverview>(`/api/campaigns/${campaignId}/invite-link`);
+    return response.data;
   }
 
   /** Make the campaign's invitation link, which ends the one before (GM only). */
@@ -702,7 +702,8 @@ class ApiClient {
     await this.client.delete(`/api/campaigns/${campaignId}/invite-link`);
   }
 
-  async removeCampaignMember(campaignId: string, userId: string): Promise<{ message: string }> {
+  /** Remove a member (GM only). `inviteLinkEnded`: a working invitation link went off with it. */
+  async removeCampaignMember(campaignId: string, userId: string): Promise<{ message: string; inviteLinkEnded?: boolean }> {
     const response = await this.client.delete(`/api/campaigns/${campaignId}/members/${userId}`);
     return response.data;
   }

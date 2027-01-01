@@ -26,6 +26,7 @@ import { getAppUrl } from './email';
 import { lockMemberColors, nextMemberColor } from './memberColor';
 import { hashResetToken } from './passwordResetTokens';
 import { getSystemSettings } from './systemSettings';
+import { standingInvitation } from '../utils/invitationState';
 
 /** A link that is wrong, old, used up, turned off, or not for the person using it. Says nothing of which. */
 export class BadInviteLinkError extends Error {
@@ -78,12 +79,50 @@ export async function endInviteLink(campaignId: string): Promise<void> {
   await prisma.campaignInviteLink.deleteMany({ where: { campaignId } });
 }
 
+/**
+ * Somebody the GM does not want in: remember it, and turn the link off, which
+ * they may still have or pass on. Yields whether a link that worked was ended,
+ * for the GM to be told. Part of the removal's own transaction.
+ */
+export async function shutOut(tx: Prisma.TransactionClient, campaignId: string, userId: string): Promise<boolean> {
+  await tx.campaignRemoval.upsert({
+    where: { campaignId_userId: { campaignId, userId } },
+    create: { campaignId, userId },
+    update: { removedAt: new Date() },
+  });
+  const link = await tx.campaignInviteLink.findUnique({ where: { campaignId } });
+  await tx.campaignInviteLink.deleteMany({ where: { campaignId } });
+  return !!link && isLive(link);
+}
+
+/**
+ * Withdraw a pending invitation by name; null when there is none. One held by
+ * an account that still waits for approval came from the link, so taking it
+ * back shuts that person out of the link as a removal does.
+ */
+export async function withdrawInvitation(campaignId: string, invitationId: string): Promise<{ inviteLinkEnded: boolean } | null> {
+  return prisma.$transaction(async (tx) => {
+    const invitation = await tx.campaignInvitation.findFirst({
+      where: { id: invitationId, campaignId, status: 'PENDING' },
+      select: { userId: true, user: { select: { isApproved: true } } },
+    });
+    const { count } = await tx.campaignInvitation.deleteMany({ where: { id: invitationId, campaignId, status: 'PENDING' } });
+    if (!invitation || count === 0) return null;
+    return { inviteLinkEnded: invitation.user.isApproved ? false : await shutOut(tx, campaignId, invitation.userId) };
+  });
+}
+
+/** How many accounts made with a link wait for an administrator before they can join. */
+export async function countWaiting(campaignId: string): Promise<number> {
+  return prisma.campaignInvitation.count({ where: { campaignId, ...standingInvitation(), user: { isApproved: false } } });
+}
+
 /** Whether `row` is the link `hash` names, compared in constant time. */
 function isNamed(row: LinkRow | null | undefined, hash: string): row is LinkRow {
   return !!row && crypto.timingSafeEqual(Buffer.from(row.tokenHash), Buffer.from(hash));
 }
 
-const isLive = (row: LinkRow) => row.expiresAt.getTime() > Date.now() && row.uses < row.maxUses;
+const isLive = (row: Pick<LinkRow, 'expiresAt' | 'uses' | 'maxUses'>) => row.expiresAt.getTime() > Date.now() && row.uses < row.maxUses;
 
 const isMember = async (db: Prisma.TransactionClient, campaignId: string, userId: string) =>
   (await db.campaignMembership.count({ where: { campaignId, userId } })) > 0;
