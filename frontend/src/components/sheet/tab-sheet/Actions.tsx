@@ -2,14 +2,16 @@
 /**
  * The sheet tab's Actions group (sketch bogen-final): Dash, Disengage, Dodge and More as buttons; More opens the other actions as rows.
  * What is left of the turn stands in the sheet's turn line.
- * Out of a fight, or view only, each action is a row as the Skills have them, with the sheet's own number, and opens to its rule;
- * Hide alone can be used there too, for who waits in ambush. A creature's block reads them as one line (StandardActionParts).
+ * Out of a fight, or view only, the head's chevron opens a list: each action a row as the Skills have them, with the sheet's own
+ * number, that opens to its rule. Shut they stand as names in one line, as in a creature's block (StandardActionParts). Hide alone
+ * can be used there too, for who waits in ambush.
  */
 
 import Unfold from '@/components/ui/Unfold';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { reachFt } from '@/components/campaign/map/grapples';
-import { Fragment, useState, type FC, type HTMLAttributes, type ReactNode } from 'react';
+import { Fragment, useId, useState, type FC, type HTMLAttributes, type ReactNode } from 'react';
 import { Ellipsis, Footprints, Hourglass } from 'lucide-react';
 import { RowGroup } from '@/components/ui/Row';
 import Button from '@/components/ui/Button';
@@ -23,6 +25,7 @@ import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { itemSymbol } from '@/utils/libraryRowContent';
 import type { ActionIconName } from '@/components/campaign/map/actionIconData';
+import { HeadToggle } from '@/components/character-sheets/fifth-edition/components/FeaturePointer';
 import { PART_ICON } from '@/components/character-sheets/fifth-edition/components/FactList';
 import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
@@ -49,12 +52,12 @@ import type { SheetCore } from '../model/core';
 import { walkSpeed } from '../model/head';
 import { combatActions } from '@/components/character-sheets/fifth-edition/combatActions';
 import { nameSymbol } from '@/components/ui/nameSymbol';
-import { SYMBOL } from '@/components/ui/RuleText';
+import RuleText, { SYMBOL } from '@/components/ui/RuleText';
 import { skillViews } from './rest/model';
 
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
 
-/** A creature's block out of a fight: each action as an inline part, its symbol and name, a short hairline between two, whole parts wrapping; the row's gist is the tooltip. */
+/** A creature's block and the shut list out of a fight: each action as an inline part, its symbol and name, a short hairline between two, whole parts wrapping; the row's gist is the tooltip. */
 export function StandardActionParts({ dim }: { dim?: boolean }) {
   return (
     <p className="parts-line text-sm">
@@ -76,10 +79,10 @@ interface ActionSaid {
 }
 type Said = Partial<Record<TurnRowKey, ActionSaid>>;
 
-/** The abilities and skills a rule names, each with its symbol before it. */
+/** The abilities and skills a rule names, each with its symbol before it; conditions, distances and the rest as in every rules text. */
 const NAMED = /\b(STR|DEX|Stealth|Perception|Investigation|Athletics|Acrobatics)\b/;
 const ruleWords = (line: string, figures: Record<string, string>) => line.split(NAMED).map((word, i) => {
-  if (i % 2 === 0) return word;
+  if (i % 2 === 0) return <RuleText key={i} text={word} />;
   const ability = word === word.toUpperCase();
   return (
     <span key={i} className="whitespace-nowrap">
@@ -105,7 +108,7 @@ function useActionSaid(core: SheetCore): Said {
     // Two skills can do it and the row shows one: the opened text says both.
     const text = ruleWords(line, symbol === 'search' ? { Perception: total('perception'), Investigation: total('investigation') } : {});
     if (skill) return [symbol, { text, value: { symbol: nameSymbol(skill, { what: 'skill', size: 18 }), word: skill[0]!.toUpperCase() + skill.slice(1), figure: total(skill), strong: ['proficient', 'expertise'].includes(skills.find((s) => s.key === skill)?.mark ?? '') } }];
-    return [symbol, { text, ...(feet && { value: { symbol: <Footprints aria-hidden="true" strokeWidth={1.6} className="size-4.5" />, word: 'Speed', figure: String(feet[0]) } }) }];
+    return [symbol, { text, ...(feet && { value: { symbol: <Footprints aria-hidden="true" strokeWidth={1.6} className="size-4.5" />, word: 'Speed', figure: `${feet[0]} ft` } }) }];
   }));
 }
 
@@ -114,7 +117,7 @@ function ActionValue({ symbol, word, figure, strong }: NonNullable<ActionSaid['v
   return (
     <>
       <span className="flex w-24 items-center gap-1.5 text-sm text-ink-muted">{symbol}<span className={TRIM}>{word}</span></span>
-      <span className={cn(TRIM, 'w-10 text-center text-base leading-5 whitespace-nowrap', strong ? 'font-bold text-brand-ink' : 'font-medium text-ink-secondary')}>{figure}</span>
+      <span className={cn(TRIM, 'w-13 text-center text-base leading-5 whitespace-nowrap', strong ? 'font-bold text-brand-ink' : 'font-medium text-ink-secondary')}>{figure}</span>
     </>
   );
 }
@@ -126,10 +129,10 @@ const opening = (key: TurnRowKey, said: ActionSaid | undefined, openRow: TabProp
 });
 
 /** Out of a fight or view only: every action a row that opens to its rule. `hide` takes Hide's place where it can be used. */
-function ActionRows({ said, dim, hide, openRow }: { said: Said; dim: boolean; hide?: ReactNode; openRow: TabProps['openRow'] }) {
+function ActionRows({ id, said, dim, hide, openRow }: { id: string; said: Said; dim: boolean; hide?: ReactNode; openRow: TabProps['openRow'] }) {
   // Pulled up to its head and into the next one as the Skills are: the same rows. Opened, the first and the last keep an opened row's air to the heads.
   return (
-    <div className="-mt-[2.25px] -mb-[1.25px] has-[>[data-open]:first-child]:mt-0 [&>[data-open]:first-child]:mt-4 [&>[data-open]:last-child]:mb-7">
+    <div id={id} className="-mt-[2.25px] -mb-[1.25px] has-[>[data-open]:first-child]:mt-0 [&>[data-open]:first-child]:mt-4 [&>[data-open]:last-child]:mb-7">
       {TURN_ROWS.map(({ key, name }) => (key === 'hide' && hide ? <Fragment key={key}>{hide}</Fragment>
         : <SheetRow key={key} slim symbol={<ActionIcon name={key as ActionIconName} size={18} />} title={name} dim={dim} {...opening(key, said[key], openRow)}
             trailing={said[key]?.value && <ActionValue {...said[key].value} />} />))}
@@ -168,12 +171,28 @@ const Actions: FC<TabProps> = ({ props, core, openRow }) => {
   const socket = useOptionalWebSocket()?.socket;
   const own = useOwnToken(characterId);
   const said = useActionSaid(core);
+  const list = useId();
+  const fights = combatant && socket && props.onRoll;
+  // The list stands open where the page has the room: on four columns and on a phone. Three columns or one on a tablet would run
+  // longer than with the names alone. Opened or shut by hand it stays so.
+  const four = useMediaQuery('(min-width: 1360px)');
+  const phone = useMediaQuery('(max-width: 639px)');
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = chosen ?? (phone || (!!props.wide && four));
+  const hide = own && socket && props.onRoll && <HideRow key={own.tokenId} {...own} socket={socket} dim={!!core.down} rollMode={props.rollMode} idle={inLine(said.hide?.value)} row={opening('hide', said.hide, openRow)} />;
   return (
-    <RowGroup title="Actions" data-sheet-actions="">
-      {combatant && socket && props.onRoll
+    <RowGroup title="Actions" data-sheet-actions="" data-toggled={fights || chosen === null ? undefined : ''}
+      end={!fights && <HeadToggle open={open} onToggle={() => setChosen(!open)} panelId={list} label="Actions: what each one does" />}>
+      {fights
         ? <Turn characterId={characterId} combatant={combatant} socket={socket} dim={!!core.down} rollMode={props.rollMode} byHand={props.realDice ? contestTerm(core) : undefined} sheet={core.data} campaignId={props.character.campaignId} said={said} openRow={openRow} />
-        : <ActionRows said={said} openRow={openRow} dim={!!core.down}
-            hide={own && socket && props.onRoll && <HideRow key={own.tokenId} {...own} socket={socket} dim={!!core.down} rollMode={props.rollMode} idle={inLine(said.hide?.value)} row={opening('hide', said.hide, openRow)} />} />}
+        : open ? <ActionRows id={list} said={said} openRow={openRow} dim={!!core.down} hide={hide} />
+          : (
+            <>
+              {/* A row as the last of every group: what stands under it keeps the same air. */}
+              <div data-row-item=""><div className="py-3"><StandardActionParts dim={!!core.down} /></div></div>
+              {hide}
+            </>
+          )}
     </RowGroup>
   );
 };

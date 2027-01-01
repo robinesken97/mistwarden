@@ -526,18 +526,21 @@ describe('Actions', () => {
     expect(screen.queryByRole('button', { name: 'Go on casting Slow Rite' })).toBeNull();
   });
 
-  it('dims the rows out of a fight too', () => {
+  it('dims the rows out of a fight too', async () => {
     draw({ start: sheetOf({ hp: { current: 0, maximum: 20, temporary: 0 } }), part: Actions });
+    await userEvent.click(button('Actions: what each one does'));
     expect(screen.getByText('Use an Object').closest('.row')!.className).toContain('text-ink-muted');
   });
 
   it('gives every action its own row out of a fight, with the sheet’s number named, and its rule on a press', async () => {
     draw({ start: fighter, part: Actions });
+    expect(document.querySelector('.row-title')).toBeNull();
+    await userEvent.click(button('Actions: what each one does'));
     const titles = [...document.querySelectorAll('.row-title')].map((t) => t.textContent);
     expect(titles).toEqual(['Dash', 'Disengage', 'Dodge', 'Help', 'Hide', 'Ready', 'Search', 'Use an Object', 'Grapple', 'Shove']);
     const row = (title: string) => button(title).closest('[data-row-item]')!;
     const value = (title: string) => row(title).querySelector('.row-trail')?.textContent;
-    expect(value('Dash')).toMatch(/^Speed\+\d+$/);
+    expect(value('Dash')).toMatch(/^Speed\+\d+ ft$/);
     expect(value('Hide')).toMatch(/^Stealth[+\u2212]\d+$/);
     expect(value('Grapple')).toMatch(/^Athletics[+\u2212]\d+$/);
     expect(value('Dodge')).toBeUndefined();
@@ -546,6 +549,8 @@ describe('Actions', () => {
     // Two skills can search: the opened row says both numbers.
     await userEvent.click(button('Search'));
     expect(row('Search').textContent).toMatch(/Roll Perception \([+\u2212]\d+\) or Investigation \([+\u2212]\d+\) to find something\./);
+    await userEvent.click(button('Actions: what each one does'));
+    expect(document.querySelector('.row-title')).toBeNull();
   });
 
   it('starts no contest without a creature selected', async () => {

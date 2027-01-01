@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2027-01-01.
 /**
  * The Sheet tab's wide columns (brief 88): the groups stay in one order and none is cut; they fill the columns one after the
- * other. No group moves in the DOM (index.css places it in its column, this sets which and how far down), so focus and
+ * other, the Skills alone (data-fills) go where they leave the longest column shortest. No group moves in the DOM (index.css places it in its column, this sets which and how far down), so focus and
  * opened rows stay. shortcut: CSS columns would do it without this, but WebKit loses positioned rows after the first one.
  */
 import { useLayoutEffect, type RefObject } from 'react';
@@ -23,6 +23,27 @@ export function splitRuns(heights: readonly number[], count: number): number[] {
   return best.starts;
 }
 
+/** Each group's column. Those in `fillers` go together to the place among the others where the longest column is the shortest; their own, if it is as good. */
+export function columnsOf(heights: readonly number[], count: number, fillers: readonly number[] = []): number[] {
+  const all = heights.map((_, i) => i);
+  const rest = all.filter((i) => !fillers.includes(i));
+  const orders = fillers.length ? [all, ...rest.map((_, at) => [...rest.slice(0, at + 1), ...fillers, ...rest.slice(at + 1)])] : [all];
+  let best = { tallest: Infinity, columns: [] as number[] };
+  for (const order of orders) {
+    const starts = splitRuns(order.map((i) => heights[i]!), count);
+    const columns: number[] = [];
+    const sums: number[] = [];
+    order.forEach((group, at) => {
+      const column = starts.filter((start) => start <= at).length;
+      columns[group] = column;
+      sums[column] = (sums[column] ?? 0) + heights[group]!;
+    });
+    const tallest = Math.max(0, ...sums);
+    if (tallest < best.tallest) best = { tallest, columns };
+  }
+  return best.columns;
+}
+
 /**
  * A group's height with what is opened in it left out (opening a row moves no group to another column), and with the same
  * air over every head: a head's own margin goes by what stands before it and would tip a close split.
@@ -33,8 +54,8 @@ const closedHeight = (group: HTMLElement) => {
     - [...group.querySelectorAll<HTMLElement>('[data-unfold]')].filter((u) => !u.parentElement!.closest('[data-unfold]')).reduce((sum, u) => sum + u.offsetHeight, 0);
 };
 
-/** The groups: what stands in the boxes, dialogs and other things out of the flow left aside. */
-const groupsOf = (grid: HTMLElement) => [...grid.querySelectorAll<HTMLElement>(':scope > [data-sheet-col] > *')]
+/** The groups: dialogs and other things out of the flow left aside. */
+const groupsOf = (grid: HTMLElement) => ([...grid.children] as HTMLElement[])
   .filter((g) => g.dataset.column !== undefined || !['absolute', 'fixed'].includes(getComputedStyle(g).position));
 
 const put = (group: HTMLElement, column: number) => {
@@ -48,10 +69,10 @@ function assign(groups: HTMLElement[], count: number) {
   groups.forEach((g) => { if (g.dataset.column === undefined) put(g, 0); });
   // Without the last columns' starts, whose heads stand otherwise: the same content gives the same columns.
   groups.forEach((g) => g.removeAttribute('data-column-start'));
-  const starts = splitRuns(groups.map(closedHeight), count);
+  const columns = columnsOf(groups.map(closedHeight), count, groups.flatMap((g, i) => (g.dataset.fills === undefined ? [] : [i])));
   groups.forEach((g, i) => {
-    put(g, starts.filter((start) => start <= i).length);
-    g.toggleAttribute('data-column-start', starts.includes(i));
+    put(g, columns[i]!);
+    g.toggleAttribute('data-column-start', columns.indexOf(columns[i]!) === i);
   });
 }
 
@@ -84,10 +105,10 @@ export function useColumns(ref: RefObject<HTMLElement | null>, count: number) {
     const update = () => {
       const groups = groupsOf(grid);
       const now = `${grid.clientWidth},${groups.length}`;
-      // Nothing goes to another column while a row stands open, or is on its way: its margins still move when its content is gone.
+      // Nothing goes to another column while a row stands open, once the list of actions was opened or shut by hand (data-toggled), or is on its way: its margins still move when its content is gone.
       const moving = grid.getAnimations?.({ subtree: true }).some((a) => 'transitionProperty' in a && a.playState === 'running') ?? false;
       if (moving) later();
-      if (now !== shape || (!moving && !grid.querySelector('[data-open]') && measure(groups) !== heights)) {
+      if (now !== shape || (!moving && !grid.querySelector('[data-open], [data-toggled]') && measure(groups) !== heights)) {
         shape = now;
         assign(groups, count);
         heights = measure(groups);

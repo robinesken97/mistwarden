@@ -1,11 +1,11 @@
 // Added for Mistwarden on 2026-12-23.
 /**
- * The Sheet tab: its groups in the sketch's order, each in its own file. On the sheet's wide page they flow through three
- * or four columns, read down then across (columns.ts): what one rolls, what one does, what one has. In the panel and wide alike
- * the boxes are `contents`, so that a turned screen keeps every group as it was.
+ * The Sheet tab: its groups, each in its own file, in one order at every size: what one rolls and does first (the short
+ * reactions before the list of actions, the features with their uses before the skills), then what one knows and the rest.
+ * On the sheet's wide page they fill three or four columns (columns.ts); the panel has them under each other.
  */
 
-import { Fragment, useRef, type FC, type ReactNode } from 'react';
+import { useRef, type FC } from 'react';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { cn } from '@/utils/cn';
 import { NotesContent } from '../SheetWindows';
@@ -21,34 +21,22 @@ import Senses from './Senses';
 import Skills from './Skills';
 
 const SheetTab: FC<TabProps> = (props) => {
-  const wide = !!props.props.wide;
-  const column = !!props.props.column;
+  const { wide, column, onRoll, live } = props.props;
   const roomForFour = useMediaQuery('(min-width: 1360px)');
   const grid = useRef<HTMLDivElement>(null);
   useColumns(grid, wide ? (roomForFour ? 4 : 3) : 0);
-  // Keyed: where it changes its place, React moves it and the focus stays. Wide, the short reactions stand before the long list of actions: the two fill one column.
-  const reactions = <Fragment key="reactions"><Reactions {...props} /><FormTraits {...props} /></Fragment>;
-  // The boxes order the panel's form; wide, the groups flow through the columns as if there were none.
-  const box = (children: ReactNode) => <div data-sheet-col={wide ? 'wide' : 'flat'} className="contents">{children}</div>;
   return (
     <div ref={grid} data-sheet-columns={wide ? '' : undefined} className={wide ? cn('relative mt-6', roomForFour ? '[--columns:4]' : '[--columns:3]') : 'contents'}>
-      {box(<>
-        <Attacks {...props} />
-        {wide && <Skills {...props} />}
-        {wide && reactions}
-        <Actions {...props} />
-        {!wide && reactions}
-      </>)}
-      {box(<>
-        {column && <Features {...props} />}
-        {!wide && <Skills {...props} />}
-      </>)}
-      {box(<>
-        {!column && <Features {...props} />}
-        <Rest {...props} />
-        <Senses {...props} />
-        {!column && !props.props.onRoll && !props.props.live && <NotesContent props={props.props} core={props.core} title="Notes" />}
-      </>)}
+      <Attacks {...props} />
+      <Reactions {...props} />
+      <FormTraits {...props} />
+      <Actions {...props} />
+      <Features {...props} />
+      <Skills {...props} />
+      <Senses {...props} />
+      <Rest {...props} />
+      {/* A viewer's sheet has no "..." and so no Notes window: its content is the last group. */}
+      {!column && !onRoll && !live && <NotesContent props={props.props} core={props.core} title="Notes" />}
     </div>
   );
 };
