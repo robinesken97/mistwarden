@@ -2,7 +2,7 @@
 // A 5E creature's block in the sheet's look: the sheet's own head, the turn line during a fight and three tabs.
 // The GM's alone (StatBlockCards).
 
-import { useState, type HTMLAttributes, type ReactNode } from 'react';
+import { useContext, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { FormPages, FormState } from '@/components/sheet/states/FormSwitch';
 import { creatureNameOf, sourceNameOf } from '@/utils/effectView';
 import { roundsInWords } from '@/utils/spells';
@@ -37,6 +37,7 @@ import type socketClient from '@/services/socket';
 import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
 import { STEP_ICON, useMoveMenu } from '@/components/campaign/tokenCard/moveModes';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
+import PortraitHead, { PortraitFormContext } from '@/components/campaign/TokenPortrait';
 import ConditionsSection from '@/components/campaign/tokenCard/ConditionsSection';
 import EffectsSection from '@/components/campaign/tokenCard/EffectsSection';
 import { proficiencyWorkings, rolledRows } from '@/components/campaign/npc-stat-blocks/statBlockProficiency';
@@ -47,6 +48,7 @@ import { useCreatureAim } from './useCreatureAim';
 import BlockTab from './BlockTab';
 import SpellGroups from './SpellGroups';
 import InfoTab from './InfoTab';
+import { useLibraryCreature } from './useLibraryCreature';
 import { ABILITY_OF, immuneTypes, initiativeBonus, speedFacts, typeParts } from './model';
 
 type Tab = 'block' | 'effects' | 'info';
@@ -153,6 +155,10 @@ export default function CreatureSheet({ token, statBlock: current, gameSystem, o
   const { tip, props: tipProps } = usePartsTipByHand();
 
   const name = tokenDisplayName(token);
+  // The picture the map draws for the block shown (a turned creature's own page: its own), else the library creature's, which the DM alone is shown.
+  const form = useContext(PortraitFormContext);
+  const library = useLibraryCreature(form && !shownToken.imageUrl ? shownToken : undefined);
+  const picture = form && (shownToken.imageUrl || library?.imageUrl);
   const id = `creature-${token.id}`;
   const bonus = initiativeBonus(statBlock);
   const facts = acAndSpeedFacts(statBlock);
@@ -191,6 +197,7 @@ export default function CreatureSheet({ token, statBlock: current, gameSystem, o
     { id: 'info' as const, label: 'Info', icon: Info },
   ];
   const max = hp?.max ?? statBlock.hpMax;
+  const type = [...typeParts(statBlock), ...(square ? [square] : [])];
   const immune = immuneTypes(statBlock.damageImmunities);
 
   return (
@@ -199,14 +206,20 @@ export default function CreatureSheet({ token, statBlock: current, gameSystem, o
       className={cn('flex min-h-0 flex-col select-text', !!grip && 'overflow-y-auto overscroll-contain')}
       {...tipProps}
     >
-      <div {...grip} title={grip ? 'Drag to move' : undefined} className={cn('shrink-0 px-4 pt-3', grip && 'cursor-grab touch-none select-none active:cursor-grabbing', !combatant && 'pb-1')}>
-        <HeadName
-          creature
-          name={name}
-          type={[...typeParts(statBlock), ...(square ? [square] : [])]}
-          leading={<TokenSymbolAvatar token={shownToken} type={token.type} disposition={token.disposition} className="size-10 bg-transparent! shadow-none! [&>:empty]:size-5!" />}
-          buttons={buttons}
-        />
+      <div {...grip} title={grip ? 'Drag to move' : undefined} className={cn('shrink-0 px-4', form && picture ? 'pt-4' : 'pt-3', grip && 'cursor-grab touch-none select-none active:cursor-grabbing', !combatant && 'pb-1')}>
+        {form && picture ? (
+          <PortraitHead form={form} src={picture} name={name} token={token} buttons={buttons}>
+            <HeadName creature name={name} type={type} />
+          </PortraitHead>
+        ) : (
+          <HeadName
+            creature
+            name={name}
+            type={type}
+            leading={<TokenSymbolAvatar token={shownToken} type={token.type} disposition={token.disposition} className="size-10 bg-transparent! shadow-none! [&>:empty]:size-5!" />}
+            buttons={buttons}
+          />
+        )}
         {turned && <TurnedForm token={token} turned={turned} onOwnPage={onOwnPage} onPage={(own) => setOwnPage(own ? turned.effectId : null)} />}
         {max != null && (
           <HeadHitPoints

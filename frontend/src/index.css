@@ -896,6 +896,37 @@ select:not([multiple], [size]) {
   }
 }
 
+/* A token's picture in the head of its card (campaign/TokenPortrait.tsx). The banner's foot fades into the card, whatever its theme: the
+   mask lets the surface through, three parts of four gone where the name's capitals begin. The picture grows out of the head, in a
+   dialog's time; with reduced motion the rule above shows it at once. */
+.portrait-banner {
+  mask-image: linear-gradient(to bottom, #000 38%, rgb(0 0 0 / 0.72) 54%, rgb(0 0 0 / 0.24) 70%, rgb(0 0 0 / 0.07) 84%, transparent);
+  animation: portrait-fade 0.3s ease-out;
+}
+/* Its sides run out into its own colours behind it. */
+.portrait-banner-picture {
+  mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent);
+}
+.portrait-round {
+  transform-origin: top left;
+  animation: portrait-grow 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes portrait-fade {
+  from { opacity: 0; }
+}
+@keyframes portrait-grow {
+  from { transform: scale(0.42); opacity: 0.4; }
+}
+/* Pin and Close over a picture stand on the card's own ground, so they read on a light one and a dark one. */
+.portrait-buttons > button {
+  /* 32 px wide like any head button's fill, whatever the hit area around it. */
+  background: radial-gradient(circle, rgb(var(--rgb-bg-surface) / 0.78) 0.96875rem, transparent 1rem);
+  color: rgb(var(--rgb-ink));
+}
+.portrait-buttons > button:hover {
+  background: radial-gradient(circle, var(--color-fill) 0.96875rem, transparent 1rem);
+}
+
 /* The rail cards' slider (map/cardParts.tsx): a 4 px track filled in the
    brand colour up to the thumb (--fill), a 20 px thumb, the whole 40 or 44 px
    row its hit area. Drawn by us, as Safari 17 draws no filled part itself. */
