@@ -82,7 +82,7 @@ export interface DrawControlsProps {
   members: MemberDrawings[];
   onClearMember: (authorId: string) => void;
   onClose: () => void;
-  /** The user's player colour (utils/playerColor.ts), the first swatch and where new drawings and the laser start. */
+  /** The user's player colour (utils/playerColor.ts), the first swatch and where new drawings start; the laser always has it. */
   playerColour: string;
 }
 

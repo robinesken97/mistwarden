@@ -527,6 +527,10 @@ export interface FifthEditionCharacterData extends SheetChrome {
   hitDice?: FifthEditionHitDice[];
   /** A Hit Die spent since the last rest already had the party's Song of Rest die; the next rest clears it. Server-written. */
   songOfRestHeard?: true;
+  /** A healer's kit was used for the Hit Dice since the last rest (rules/hitDiceRules.ts). */
+  hitDiceTreated?: true;
+  /** The Hit Dice spent with an action in a fight since the last rest, and the turn it was (rules/hitDiceRules.ts). */
+  hitDiceAction?: { dice: number; turn: string };
   /** Overchannel's uses since the last long rest (rules/effects/castingOptions.ts): the second and later hurt the caster. */
   overchannelUsed?: number;
   /** The saves a feature made against 0 hit points since the last rest, by its name (rules/effects/relentless.ts). Server-written. */

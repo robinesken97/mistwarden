@@ -29,7 +29,10 @@ import { applyEffect } from '../../services/effects';
 import { Server } from 'socket.io';
 import { getState, setState } from '../../websocket/initiativeState';
 import { setSocketInstance } from '../../websocket/utils';
-import { PRACTICE_CHARACTER_NAME, PRACTICE_NOTE_TITLE, PRACTICE_COURTYARD_NAME, PRACTICE_SCOUT_NAME, PRACTICE_ZONE_LABEL, PRACTICE_CONCENTRATION } from '../../services/practiceCampaign';
+import { PRACTICE_CHARACTER_NAME, PRACTICE_NOTE_TITLE, PRACTICE_COURTYARD_NAME, PRACTICE_SCOUT_NAME, PRACTICE_ZONE_LABEL, PRACTICE_CONCENTRATION, PRACTICE_YARD_NAME } from '../../services/practiceCampaign';
+import { PRACTICE_YARD_SHEETS } from '../../services/practiceSheets';
+import type { Token } from '../../websocket/shared';
+import { sheetModifiers } from '../../utils/rules/effects/evaluate';
 
 jest.setTimeout(60000);
 
@@ -106,7 +109,7 @@ describe('POST /api/campaigns/practice', () => {
     const campaign = await contentOf(res.body.campaign.id);
 
     // The courtyard, the wilds and a scene template; the courtyard is current.
-    expect(campaign.maps).toHaveLength(3);
+    expect(campaign.maps).toHaveLength(4);
     const map = courtyardOf(campaign);
     expect(campaign.currentMapId).toBe(map.id);
     // The wilds have a spirit, so the DM tools show its tab.
@@ -150,13 +153,31 @@ describe('POST /api/campaigns/practice', () => {
     ]);
     expect(campaign.personalNotes).toEqual([expect.objectContaining({ userId: gm.id, title: PRACTICE_NOTE_TITLE })]);
 
-    expect(campaign.characters).toHaveLength(2);
+    expect(campaign.characters).toHaveLength(5);
+    // The yard: each practice sheet stands there as the GM's, and Spike Growth and Moonbeam lie on it.
+    const yard = campaign.maps.find((m) => m.name === PRACTICE_YARD_NAME)!;
+    const onYard = yard.tokens as unknown as Token[];
+    const yardSheets = PRACTICE_YARD_SHEETS.map(({ name }) => campaign.characters.find((c) => c.name === name)!);
+    expect(onYard.filter((t) => t.characterId).map((t) => t.characterId)).toEqual(yardSheets.map((c) => c.id));
+    expect(onYard.find((t) => t.name === 'Ogre')!.size).toEqual({ width: 2, height: 2 });
+    expect(yard.areas.map((a) => [a.label, a.remainingRounds]).sort()).toEqual([['Moonbeam', 10], ['Spike Growth', 100]]);
+    // A hand-written feature the sheet checks would drop silently is a feature nobody can try.
+    for (const [i, { sheet }] of PRACTICE_YARD_SHEETS.entries()) {
+      const stored = (yardSheets[i].data as { featuresAndTraits: unknown[] }).featuresAndTraits;
+      expect(stored).toEqual(sheet.featuresAndTraits.map((f) => expect.objectContaining(f)));
+    }
+    const spellsOf = (i: number) => (yardSheets[i].data as { spellcasting: { spells: Array<{ name: string; concentration: boolean }> } }).spellcasting.spells.map((s) => [s.name, s.concentration]);
+    expect([spellsOf(1), spellsOf(2)]).toEqual([[['Eldritch Blast', false], ['Hypnotic Pattern', true]], [['Hunter\'s Mark', true]]]);
+    // The SRD features carry no effects of their own: the rules find them by name and origin.
+    const readOf = (name: string) => sheetModifiers(campaign.characters.find((c) => c.name === name)!.data).map(({ modifier }) => modifier);
+    expect(readOf('Practice Adept')).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'knack', does: 'nimble' }), expect.objectContaining({ kind: 'spell', spell: 'Slow' })]));
+    expect(readOf('Practice Hunter')).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'extraAttack', after: 'nearTarget' })]));
     const hero = campaign.characters.find((c) => c.name === PRACTICE_CHARACTER_NAME)!;
     const scout = campaign.characters.find((c) => c.name === PRACTICE_SCOUT_NAME)!;
     expect(hero).toMatchObject({ name: PRACTICE_CHARACTER_NAME, userId: gm.id, gameSystem: 'FIFTH_EDITION' });
     expect(validateCharacterData('FIFTH_EDITION', hero.data)).toMatchObject({ success: true });
     expect(hero.data).toMatchObject({ darkvisionFeet: 60 });
-    expect(campaign.memberships).toEqual([expect.objectContaining({ userId: gm.id, role: 'GM', characterIds: [hero.id, scout.id] })]);
+    expect(campaign.memberships).toEqual([expect.objectContaining({ userId: gm.id, role: 'GM', characterIds: [hero.id, ...yardSheets.map((c) => c.id), scout.id] })]);
 
     // And the routes read it back as any campaign.
     expect((await gm.agent.get(`/api/campaigns/${campaign.id}`)).body.campaign.isPractice).toBe(true);
@@ -206,6 +227,7 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
     const before = await contentOf(campaignId);
     const heroId = before.characters.find((c) => c.name === PRACTICE_CHARACTER_NAME)!.id;
     const scoutId = before.characters.find((c) => c.name === PRACTICE_SCOUT_NAME)!.id;
+    const yardIds = PRACTICE_YARD_SHEETS.map(({ name }) => before.characters.find((c) => c.name === name)!.id);
 
     // A player with a character of their own, a spell area, a note of theirs, a second map, an initiative order.
     await prisma.campaignMembership.create({ data: { userId: player.id, campaignId, role: 'PLAYER', characterIds: [] } });
@@ -225,7 +247,7 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
     expect(res.status).toBe(200);
 
     const after = await contentOf(campaignId);
-    expect(after.maps).toHaveLength(3);
+    expect(after.maps).toHaveLength(4);
     expect(courtyardOf(after).id).toBe(res.body.mapId);
     // The picture shown to the player is dated, as one a DM shows.
     const sketch = await prisma.galleryPicture.findFirstOrThrow({ where: { campaignId, shownTo: { has: player.id } }, omit: { shownAt: false } });
@@ -247,7 +269,7 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
 
     // Members and their characters stay; the sample character is put back, not made twice.
     expect(after.memberships.map((m) => m.userId).sort()).toEqual([gm.id, player.id].sort());
-    expect(after.characters.map((c) => c.id).sort()).toEqual([heroId, scoutId, own.id].sort());
+    expect(after.characters.map((c) => c.id).sort()).toEqual([heroId, scoutId, own.id, ...yardIds].sort());
     expect(after.characters.find((c) => c.id === own.id)!.data).toEqual({ mine: true });
     expect(after.characters.find((c) => c.id === heroId)!.data).toMatchObject({ darkvisionFeet: 60 });
     // The pictures are used again, not stored anew.
