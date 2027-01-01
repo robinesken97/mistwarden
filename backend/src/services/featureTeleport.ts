@@ -123,7 +123,7 @@ export async function featureTeleport(io: Server, actor: EconomyActor, token: To
     if ((await campaignEffectsMode(campaignId)) === 'manual') { warnings.push(`${label}: put its effect on by hand`); return; }
     const put = await applyEffect(io, { campaignId, userId, role: 'GM' }, {
       targets: [{ characterId }], sourceCharacterId: characterId, clockTokenId: token.id,
-      effect: { name: label, source: { kind: 'feature', name: label }, modifiers: after.modifiers, duration: { rounds: 1 }, tone: 'beneficial' },
+      effect: { name: label, source: { kind: 'feature', name: label }, modifiers: after.modifiers, duration: { rounds: 1 }, tone: 'beneficial', ...(after.once && { once: after.once }), ...(after.turnEnd && { hooks: [{ at: 'turnEnd', of: 'target', action: { end: true } }] }) },
     });
     if (!put.ok) warnings.push(`${label}: its effect could not be put on: ${put.error}`);
   };

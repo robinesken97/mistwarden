@@ -8,7 +8,7 @@
 // Platform administration — Admin role only.
 // Protected by ProtectedRoute requireRole={PlatformRole.ADMIN} in App.tsx.
 //
-// Tabs: Dashboard | Users | Library | Assets | Settings | Appearance | Backups | Activity
+// Tabs: Overview | Users | Library | Assets | Settings | Appearance | Backups | Activity
 // Every tab stays mounted and keeps what it loaded; it loads when first opened
 // and draws nothing while another tab is open.
 //
@@ -18,7 +18,7 @@
 // ============================================
 
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { Activity, BarChart3, BookOpen, HardDrive, Layers, Palette, Settings, Shield, Users } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { adminService } from '@/services/admin.service';
@@ -40,7 +40,7 @@ import ActivityTab from '@/components/admin/ActivityTab';
 type Tab = 'dashboard' | 'users' | 'library' | 'assets' | 'settings' | 'appearance' | 'backups' | 'activity';
 
 const TABS: HeadTab<Tab>[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
+  { id: 'dashboard', label: 'Overview', icon: BarChart3 },
   { id: 'users', label: 'Users', icon: Users },
   { id: 'library', label: 'Library', icon: BookOpen },
   { id: 'assets', label: 'Assets', icon: Layers },
@@ -55,7 +55,11 @@ const GROUPS_FIRST: Tab[] = ['dashboard', 'settings', 'appearance', 'activity'];
 export default function AdminPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<Tab>('dashboard');
+  // A page that sends an administrator here can name the tab in the route's state (the Invite player window: Users).
+  const asked = (useLocation().state as { tab?: unknown } | null)?.tab;
+  const [activeTab, setActiveTab] = useState<Tab>(() => TABS.find((t) => t.id === asked)?.id ?? 'dashboard');
+  // Accounts that wait for approval, on the Users tab.
+  const [waiting, setWaiting] = useState(0);
   // Where the open tab draws its Refresh in the board's head.
   const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
 
@@ -102,16 +106,16 @@ export default function AdminPage() {
     <PageFrame
       icon={Shield}
       title="Admin"
-      subtitle="Platform administration"
+      subtitle="Server administration"
       name="Dashboard"
       back={{ label: 'Dashboard', onClick: () => navigate('/dashboard') }}
       headActions={<span ref={setHeadSlot} className="contents" />}
-      tabs={<HeadTabs id="admin" label="Admin tabs" flush wrap tabs={TABS} active={activeTab} onSelect={setActiveTab} />}
+      tabs={<HeadTabs id="admin" label="Admin tabs" flush wrap tabs={TABS.map((tab) => (tab.id === 'users' ? { ...tab, badge: waiting } : tab))} active={activeTab} onSelect={setActiveTab} />}
     >
       {/* A tab that opens with a group head takes its 28 px from the head alone; search and note rows get 16. */}
       <div {...sheetTabPanel('admin', activeTab)} className={cn('pb-4', !GROUPS_FIRST.includes(activeTab) && 'pt-4')}>
-        <DashboardTab active={activeTab === 'dashboard'} {...shared} />
-        <UsersTab active={activeTab === 'users'} {...shared} userId={user?.id} serverConfig={serverConfig} onOpenAssets={() => setActiveTab('assets')} />
+        <DashboardTab active={activeTab === 'dashboard'} {...shared} onWaiting={setWaiting} />
+        <UsersTab active={activeTab === 'users'} {...shared} userId={user?.id} serverConfig={serverConfig} onOpenAssets={() => setActiveTab('assets')} onOpenSettings={() => setActiveTab('settings')} onWaiting={setWaiting} />
         {activeTab === 'library' && <AdminLibraryTab />}
         <AssetsTab active={activeTab === 'assets'} {...shared} />
         <SettingsTab

@@ -1067,12 +1067,14 @@ Test it after deploying with **Send Test Email** on the **Settings** tab of the 
 
 | Feature | With SMTP | Without SMTP |
 |---|---|---|
-| **Adding a user** | **Invite User** — they get an email with a link and choose their own password. Nobody else ever sees it. | **Create User** — a temporary password is generated and shown to you once, to hand over yourself |
+| **Adding a user** | **Invite User** — they get an email with a link and choose their own password. Nobody else ever sees it. | **Create User** — a temporary password is generated and shown to you once, to hand over yourself, with the address to open. **Invite user** stands disabled and says it needs email |
 | Password resets (self-service) | User clicks **Forgot password?** on the sign-in page and gets a reset link | Unavailable — the user has to ask an admin |
 | Password resets (admin) | Email the user a reset link, or generate a temporary password | Generate a temporary password from the Users tab |
 | Campaign invitations | Appear on the player's dashboard. The game master (GM) may *optionally* tick a box to email them as well | Appear on the player's dashboard; the email option is disabled and says why |
 
 **Campaign invitations do not depend on SMTP.** A GM invites someone who already has an account, and the invitation shows up on that player's dashboard for them to accept — no link is involved and nothing needs to be shared by hand. As of 1.2.2 the accompanying email is opt-in per invitation and off by default, so a campaign runs perfectly well on an instance with no mail server. This is the opposite of the *account* invitations in the row above, which are an email or nothing.
+
+For players without an account, a DM makes an [invitation link](GM_GUIDE.md#the-invitation-link), which needs no mail server either. Its address is built from `APP_URL`, as email links are, and the part after `#` never reaches your proxy's logs. Whether it may create accounts while registration is closed is **Invitation links may create accounts** under **Admin → Settings**.
 
 Either way, an account created by an admin **must set its own password on first sign-in** — the
 temporary password works for nothing else, so an admin never keeps usable access to someone's
@@ -1219,7 +1221,7 @@ Back up `backend/uploads/` alongside your database dumps. See [Database Backups]
 df -h backend/uploads
 ```
 
-The `Use%` column is the same number the Admin Panel's **Dashboard** tab shows. If it is high, delete files nobody needs from the **Assets** tab (including **Leftover Files**), delete old backups from **Backups**, or move `backend/uploads/` to a larger disk.
+The `Use%` column is the same number the Admin Panel's **Overview** tab shows. If it is high, delete files nobody needs from the **Assets** tab (including **Leftover Files**), delete old backups from **Backups**, or move `backend/uploads/` to a larger disk.
 
 A file can be left in `backend/uploads/` with no asset naming it, for example when a restored backup brings back files its database does not know. The **Assets** tab of the Admin Panel lists these under **Leftover Files** and can delete them after asking; see [Files with no owner, and leftover files](USER_GUIDE.md#files-with-no-owner-and-leftover-files-admins) in the user guide.
 
@@ -1662,7 +1664,7 @@ docker compose exec -u appuser backend wget -qO- http://localhost:4000/health
 
 Docker already runs this check for you every 30 seconds; `docker compose ps` shows the backend as `healthy` or `unhealthy` based on it.
 
-The **Status** card on the Admin Panel's **Dashboard** tab shows three parts, each in words, and a count of the live connections open at that moment:
+The **Status** card on the Admin Panel's **Overview** tab shows three parts, each in words, and a count of the live connections open at that moment:
 
 | Part | Shows | What it checks |
 |---|---|---|
@@ -1974,7 +1976,7 @@ Before going live:
 - [ ] **Proxies listed** — If a tunnel or proxy passes visitors to the bundled nginx, `NGINX_TRUSTED_PROXIES` in `.env` lists it, and `docker compose logs --tail 5 nginx` shows visitors' own addresses (see [Visitor addresses and sign-in limits](#visitor-addresses-and-sign-in-limits)). With a tunnel on the same server, `HTTP_PORT` and `HTTPS_PORT` start with `127.0.0.1:`
 - [ ] **CORS_ORIGIN** — Set to your specific domain, not a wildcard
 - [ ] **Setup finished** — The setup wizard has been completed, so `curl -s https://your-domain.com/api/setup/status` prints `"setupCompleted":true`. Until then the wizard, protected by the setup token, is the only thing the instance offers
-- [ ] **Registration** — **Enable Public Registration** is **off** for private instances. You choose this in the setup wizard, and can change it later with **Allow Public Registration** in **Admin → Settings**
+- [ ] **Registration** — **Enable Public Registration** is **off** for private instances. You choose this in the setup wizard, and can change it later with **Allow Public Registration** in **Admin → Settings**. **Invitation links may create accounts** there is on by default: turn it off if only you should add people
 - [ ] **Admin MFA** — Every administrator account has two-factor authentication on. Mistwarden requires it: an administrator without it sees a banner for 7 days, then can only set it up, change their password or sign out
 - [ ] **Backups tested** — Automated backups configured and a restore drill completed successfully
 - [ ] **Upload isolation** — `backend/uploads/` is served only through authenticated backend endpoints, not directly by the web server
@@ -2087,7 +2089,7 @@ There is no need to serve it from your instance. The bundled nginx only sees its
 The routes are the same whether the file is published or not, since the web client's own code shows them to anyone who loads the page. What protects an instance is:
 
 - every request is checked on the server: that the caller is signed in, their role in the campaign, and that they may touch what they ask for (`backend/src/middleware/` and `backend/src/services/permissions.ts`)
-- rate limits: 5 failed sign-ins per 15 minutes and 10 new accounts per hour from one address, 5 changes of one's own email address an hour per account, 300 requests a minute from one address, 30 uploads a minute per user, 20 campaign imports, 20 import previews and 20 campaign exports an hour per user, one at a time, 20 campaign invitation emails an hour per GM, and a limit per account on every kind of event sent to the live table (chat, dice, token moves, the GM's controls), set far above what a game sends
+- rate limits: 5 failed sign-ins per 15 minutes and 10 new accounts per hour from one address, 20 invitation links that do not work per 15 minutes from one address, 5 changes of one's own email address an hour per account, 300 requests a minute from one address, 30 uploads a minute per user, 20 campaign imports, 20 import previews and 20 campaign exports an hour per user, one at a time, 20 campaign invitation emails an hour per GM, and a limit per account on every kind of event sent to the live table (chat, dice, token moves, the GM's controls), set far above what a game sends
 - uploads checked by what the file contains, not by its name or the type it claims
 - Argon2id password hashing and a strong `SESSION_SECRET`
 - security headers on every response: from helmet on the API, and from the frontend container on the app page (the manual install's Nginx example sets them itself)

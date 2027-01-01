@@ -95,6 +95,7 @@ import { economyOf, getState } from '../websocket/initiativeState';
 import { bestEffort, getSocketInstance } from '../websocket/utils';
 import type { Token } from '../websocket/shared';
 import { tokenPlayers } from '../utils/standIns';
+import { offerAsItComes } from './combatEvents';
 
 /** A reaction card, as `reaction.offer` sends it. */
 export interface ReactionOffer {
@@ -136,10 +137,10 @@ export type OfferWords = Pick<ReactionOffer, 'triggerTokenId' | 'triggerName' | 
 /** `turnId`: an event card's, the turn its window opened in (initiativeState.ts `turnId`): that turn does not pass while it is open (cardsOfTurn). */
 /** The creature the card is for, as far as who plays it goes; null: the DM's alone. */
 type OfferHolder = Pick<Token, 'controlledBy' | 'characterId' | 'summon'>;
-interface HeldOffer { offer: ReactionOffer; forGm?: OfferWords; campaignId: string; holder: OfferHolder | null; timer: NodeJS.Timeout | null; close?: EventCardClose; turnId?: string; turnsBegun?: number; free?: true; attack?: true; on?: string; from?: Stood }
+interface HeldOffer { offer: ReactionOffer; forGm?: OfferWords; campaignId: string; holder: OfferHolder | null; timer: NodeJS.Timeout | null; close?: EventCardClose; turnId?: string; turnsBegun?: number; free?: true; attack?: true; critical?: true; on?: string; from?: Stood }
 
 /** The moment an event card answers, read with the request (services/combatEvents.ts), not when the card goes out: the turn, and how many turns of its own the reactor had begun. */
-export interface CardMoment { turnId?: string; turnsBegun: number; /** The same of every creature in the fight, by token id: a creature that acts for another counts its own. */ begun?: Record<string, number>; /** The card costs no reaction. */ free?: true; /** One of its options is an attack in answer: it stays worth taking whatever another card decided. */ attack?: true; /** What it answers, where one event has cards for more than one thing. */ on?: string }
+export interface CardMoment { turnId?: string; turnsBegun: number; /** The same of every creature in the fight, by token id: a creature that acts for another counts its own. */ begun?: Record<string, number>; /** One of its options costs no reaction. */ free?: true; /** One of its options is an attack in answer: it stays worth taking whatever another card decided. */ attack?: true; /** It does no more than make a critical hit a normal one. */ critical?: true; /** What it answers, where one event has cards for more than one thing. */ on?: string }
 
 const offers = new Map<string, HeldOffer>();
 
@@ -207,6 +208,16 @@ export const endOpportunity = (campaignId: string, tokenId: string): boolean => 
 /** The attack or the spell that took it could not be rolled: it is still to make. */
 export const giveOpportunityBack = (campaignId: string, tokenId: string, chance: Opportunity): void => { opportunities.set(opportunityKey(campaignId, tokenId), chance); };
 
+/** The creatures a reaction lets move once in the turn now without provoking (model.ts ReactionHook `move`), and that turn. In memory, as the cards are. */
+const freeMoves = new Map<string, string | undefined>();
+export const giveFreeMove = (campaignId: string, tokenId: string): void => { freeMoves.set(opportunityKey(campaignId, tokenId), getState(campaignId).turnId); };
+function takeFreeMove(campaignId: string, tokenId: string): boolean {
+  const key = opportunityKey(campaignId, tokenId);
+  const free = freeMoves.has(key) && freeMoves.get(key) === getState(campaignId).turnId;
+  freeMoves.delete(key);
+  return free;
+}
+
 /** What an opportunity attack's card lists where its holder may cast instead. */
 const ATTACK_OPTION = 'attack';
 const SPELL_OPTION = 'spell';
@@ -273,6 +284,9 @@ export async function resolveReaction(io: Server, actor: EconomyActor, id: strin
 /** Whether an open card offers an attack in answer (CardMoment `attack`). */
 export const offersAttack = (id: string): boolean => offers.get(id)?.attack === true;
 
+/** Whether an open card is of no use once the hit is no critical one (CardMoment `critical`). */
+export const asksCritical = (id: string): boolean => offers.get(id)?.critical === true;
+
 /** Whether a card is still open. */
 export const offerOpen = (id: string): boolean => offers.has(id);
 
@@ -289,9 +303,15 @@ export const offerLate = (id: string): boolean => cardLate(offers.get(id));
 export const eventOffers = (campaignId: string, eventId: string): ReactionOffer[] =>
   [...offers.values()].filter((h) => h.campaignId === campaignId && h.offer.eventId === eventId).map((h) => h.offer);
 
-/** The open combat event cards whose window opened in the turn `turnId` (without one: all of the campaign's). Synchronous: read in the same step as a turn pass checks its turn. */
+/** The open combat event cards whose window opened in the turn `turnId`, without those of a turn's moment, which no event waits for (without `turnId`: all of the campaign's, those too). Synchronous: read in the same step as a turn pass checks its turn. */
 export const cardsOfTurn = (campaignId: string, turnId?: string): ReactionOffer[] =>
-  [...offers.values()].filter((h) => h.campaignId === campaignId && !!h.close && (turnId === undefined || h.turnId === turnId)).map((h) => h.offer);
+  [...offers.values()].filter((h) => h.campaignId === campaignId && !!h.close && (turnId === undefined || (h.turnId === turnId && !!h.offer.eventId))).map((h) => h.offer);
+
+/** The cards of a turn's moment (services/combatEvents.ts offerAtMoment) that outlived their turn go as skipped. */
+export async function skipPastTurnCards(io: Server, campaignId: string): Promise<void> {
+  const { turnId } = getState(campaignId);
+  for (const { offer } of [...offers.values()].filter((h) => h.campaignId === campaignId && !!h.close && !h.offer.eventId && h.turnId !== turnId)) await endOffer(io, offer.id, 'skip', 'dm');
+}
 
 /**
  * A creature's reaction is spent: its open combat event cards go on as Skip, so no event waits for a reaction it can no
@@ -550,7 +570,7 @@ async function hasFlyby(campaignId: string, token: Token): Promise<boolean> {
 // ── Cards whose cause is gone ──
 
 /** Whether a creature is at 0 hit points: its sheet's in play, else its token's. */
-async function isDown(campaignId: string, token: Token): Promise<boolean> {
+export async function isDown(campaignId: string, token: Token): Promise<boolean> {
   const sheet = await tokenSheet(campaignId, token);
   return sheet ? sheetAtZero(sheet) : !!token.hp && token.hp.max > 0 && token.hp.current <= 0;
 }
@@ -579,6 +599,7 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   if (!state.active || event.kind === 'drop' || event.kind === 'teleport' || event.kind === 'push') return 0;
   // The DM putting its height right by hand is no movement of the creature's.
   if (event.kind === 'put' && event.from.x === event.to.x && event.from.y === event.to.y) return 0;
+  if (takeFreeMove(event.campaignId, event.tokenId)) return 0;
   const moverEntry = state.combatants.find((c) => c.tokenId === event.tokenId);
   const disengaged = !!moverEntry && economyOf(moverEntry).disengaged === true;
   const { automation, rules } = await campaignSettings(event.campaignId);
@@ -712,5 +733,6 @@ export function registerReactionHooks(): void {
     const io = getSocketInstance();
     await grapplesAfterMove(io, event);
     await opportunityAttacksAfterMove(io, event);
+    await offerAsItComes(io, event);
   });
 }

@@ -55,3 +55,9 @@ it('opens the campaign once accepted, or a new character for it', () => {
   press('Accept and create');
   expect(navigate).toHaveBeenLastCalledWith('/characters', { state: { create: true, table: 'camp-1' } });
 });
+
+it('lights the invitation and not "Create campaign"', () => {
+  render(<DashboardPage />);
+  const lit = (name: string) => screen.getByRole('button', { name }).className.includes('bg-accent');
+  expect([lit('View the invitation to Handed over'), lit('Create campaign')]).toEqual([true, false]);
+});

@@ -58,7 +58,7 @@ export interface PreparedExport {
 function dataFileLabel(name: string): string {
   if (name.startsWith('maps/')) return 'map data';
   if (name.startsWith('creatures/')) return 'creatures';
-  if (name.startsWith('token-templates/')) return 'token templates';
+  if (name.startsWith('token-templates/')) return 'saved tokens';
   if (name.startsWith('spells/')) return 'spells';
   if (name.startsWith('items/')) return 'items';
   if (name.startsWith('classes/')) return 'classes';
@@ -486,6 +486,12 @@ export async function prepareCampaignExport(
     rules: campaign.rules,
     contentPolicy: campaign.contentPolicy,
     optionalRules: campaign.optionalRules,
+    automation: campaign.automation,
+    abilityMethods: campaign.abilityMethods,
+    chatCooldownEnabled: campaign.chatCooldownEnabled,
+    chatCooldownSeconds: campaign.chatCooldownSeconds,
+    playersMayUseAi: campaign.playersMayUseAi,
+    aiDraftsPerDay: campaign.aiDraftsPerDay,
     sceneFolderOrder: campaign.sceneFolderOrder,
     galleryFolderOrder: campaign.galleryFolderOrder,
     // A table is named by its id in tables/tables.json.
@@ -553,7 +559,7 @@ export async function prepareCampaignExport(
   // than it takes.
   for (const [count, max, many] of [
     [creaturesData.length, IMPORT_LIMITS.MAX_CREATURES, 'custom creatures'],
-    [tokenTemplatesData.length, IMPORT_LIMITS.MAX_TOKEN_TEMPLATES, 'token templates'],
+    [tokenTemplatesData.length, IMPORT_LIMITS.MAX_TOKEN_TEMPLATES, 'saved tokens'],
     [spellsData.length, IMPORT_LIMITS.MAX_SPELLS, 'spells'],
     [tablesData.length, MAX_TABLES, 'random tables'],
     [itemsData.length, IMPORT_LIMITS.MAX_ITEMS, 'items'],

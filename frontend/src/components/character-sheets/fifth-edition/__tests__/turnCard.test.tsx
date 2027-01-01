@@ -17,6 +17,7 @@ import { ToastProvider } from '@/contexts/ToastContext';
 import ToastContainer from '@/components/common/ToastContainer';
 import { useState } from 'react';
 import { useGameStore } from '@/stores/gameStore';
+import { useCombatEvents } from '@/stores/combatEventsStore';
 import type { Token } from '@/types';
 import type { Contest, ReactionOffer, TurnEconomy } from '@/types/economy';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -385,6 +386,28 @@ describe('a reaction with a choice', () => {
     id: 'r3', kind: 'event', eventId: 'ev', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic',
     text: 'Cult Fanatic\'s attack hits you.', mode: 'auto', expiresAt: null, options: [{ key: 'dodge', name: 'Uncanny Dodge' }, { key: 'shield', name: 'Shield', slotLevels: [1, 3] }],
   };
+
+  it('comes up at the table and is answered where no event stands behind it: a turn that starts near the reactor', async () => {
+    fight({ action: false, bonus: false, reaction: false, movementFt: 0 });
+    const { eventId: _event, ...moment } = { ...offer, id: 'r4', text: 'Cult Fanatic starts its turn near you.', options: [{ key: 'ward', name: 'Test Ward' }] };
+    for (const isGm of [false, true]) {
+      socket.resolveReaction.mockClear();
+      const { unmount } = wrap(<><TableNoticeHost /><TableTurnPrompts userId={isGm ? 'gm' : 'u1'} isGm={isGm} /></>);
+      act(() => useCombatEvents.getState().offerArrived(moment));
+      if (isGm) {
+        const folded = screen.getByRole('button', { name: 'Open the reaction card of Brann' });
+        expect(folded).toHaveTextContent('Cult Fanatic starts its turn near Brann');
+        await userEvent.click(folded);
+      } else expect(screen.getByText('Cult Fanatic starts its turn near you.')).toBeTruthy();
+      expect(screen.getByText('Test Ward')).toBeTruthy();
+      await userEvent.click(screen.getByRole('button', { name: 'Use' }));
+      expect(socket.resolveReaction).toHaveBeenLastCalledWith('r4', 'use', { option: 'ward' });
+      await userEvent.click(screen.getByRole('button', { name: 'Skip' }));
+      expect(socket.resolveReaction).toHaveBeenLastCalledWith('r4', 'skip');
+      act(() => useCombatEvents.getState().reset());
+      unmount();
+    }
+  });
 
   it('waits for the pick, then sends it with the slot chosen, and none where the pick has none', async () => {
     fight({ action: false, bonus: false, reaction: false, movementFt: 0 });

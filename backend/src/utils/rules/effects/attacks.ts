@@ -424,8 +424,9 @@ const abilityTerm = (data: unknown, key: AbilityKey): BreakdownTerm => abilityTe
 const bestAbility = (data: unknown, keys: readonly AbilityKey[]): AbilityKey =>
   keys.reduce((best, key) => (abilityKeyModifier(data, key) > abilityKeyModifier(data, best) ? key : best));
 
-/** The dice effects add to or take off the targets (Bless: 1d4, Bane: -1d4), labelled by source (evaluate.ts rollDiceTerms). */
-const bonusDice = (targets: readonly StatTarget[], mods: readonly SourcedModifier[], data: unknown): Array<{ label: string; dice: string }> => rollDiceTerms(targets, mods, data);
+/** The dice effects add to or take off an attack roll's targets (Bless: 1d4, Bane: -1d4), labelled by source; those against a named creature only where `target` is that one. */
+export const attackDice = (targets: readonly StatTarget[], mods: readonly SourcedModifier[], data: unknown, target?: AttackTarget): Array<{ label: string; dice: string }> =>
+  rollDiceTerms(targets, againstFoe(mods, [target?.tokenId, target?.characterId]), data, true);
 
 export const RIDER_OFF_NOT_MARKED = 'Off: not the marked target';
 export const RIDER_OFF_NO_TARGET = 'No target selected';
@@ -768,7 +769,7 @@ interface Build {
   offHand?: { ability: boolean };
 }
 
-function build(b: Build, all: readonly SourcedModifier[], data: unknown, riders: AttackRider[]): DerivedAttack {
+function build(b: Build, all: readonly SourcedModifier[], data: unknown, riders: AttackRider[], target?: AttackTarget): DerivedAttack {
   const mods = modsForWeapon(all, data, b.origin.inventoryIndex);
   const crit = critRangeOf(mods);
   const perAction = attacksPerActionOf(mods, data);
@@ -798,7 +799,7 @@ function build(b: Build, all: readonly SourcedModifier[], data: unknown, riders:
     ...(b.dieFrom && { dieFrom: b.dieFrom }),
     attackBonus: toHit.total,
     toHit,
-    toHitDice: bonusDice([`attack.${kind}`, 'attack.all'], mods, data),
+    toHitDice: attackDice([`attack.${kind}`, 'attack.all'], mods, data, target),
     damageRoll: flatBase.length ? String(Math.max(0, damage.total)) : damageExpression(b.dice, damage.total),
     damageType: b.damageType,
     damage,
@@ -824,7 +825,7 @@ const holdsSome = (row: Record<string, unknown>): boolean => typeof row.quantity
  * weapon): Dexterity without proficiency (a feature may give it: `proficiency` of a weapon, `improvised`), no modifier on its damage and no weapon's riders; bonuses to every attack roll
  * count, those of ranged weapons do not. No damage line for one whose hit deals none at once.
  */
-function flaskAttack(name: string, flask: ThrownFlask, origin: AttackOrigin, mods: readonly SourcedModifier[], data: unknown): DerivedAttack {
+function flaskAttack(name: string, flask: ThrownFlask, origin: AttackOrigin, mods: readonly SourcedModifier[], data: unknown, target?: AttackTarget): DerivedAttack {
   const proficient = mods.some(({ modifier: m }) => m.kind === 'proficiency' && m.what === 'weapon' && m.key.trim().toLowerCase() === 'improvised');
   const toHit = breakdown([
     abilityTerm(data, 'dex'), ...(proficient ? [{ label: 'Proficiency', amount: sheetProficiencyBonus(data), kind: 'proficiency' as const }] : []), ...statTerms(['attack.all'], mods, data),
@@ -833,7 +834,7 @@ function flaskAttack(name: string, flask: ThrownFlask, origin: AttackOrigin, mod
   const hurts = flask === 'acid' || flask === 'holyWater' ? GEAR_VIALS[flask].damage : null;
   return {
     name, derivedFrom: origin, mode: 'computed', source: 'srd',
-    attackBonus: toHit.total, toHit, toHitDice: bonusDice(['attack.all'], mods, data),
+    attackBonus: toHit.total, toHit, toHitDice: attackDice(['attack.all'], mods, data, target),
     damageRoll: hurts?.dice ?? '', damageType: hurts?.type ?? '', damage: breakdown([]),
     range: GEAR_VIALS[flask].throwFt, properties: ['improvised'], ability: 'dex', proficient, riders: [],
     ...(crit && { critRange: crit }),
@@ -841,9 +842,9 @@ function flaskAttack(name: string, flask: ThrownFlask, origin: AttackOrigin, mod
 }
 
 /** The net (SRD 5.1, "Weapons" table): a martial ranged weapon that deals no damage; a hit restrains (services/hitFollowUps.ts). */
-function netAttack(name: string, origin: AttackOrigin, proficient: boolean, magic: number, mods: readonly SourcedModifier[], data: unknown): DerivedAttack {
+function netAttack(name: string, origin: AttackOrigin, proficient: boolean, magic: number, mods: readonly SourcedModifier[], data: unknown, target?: AttackTarget): DerivedAttack {
   const { normal, long } = NET.rangeFt;
-  const built = build({ name, origin, source: 'srd', ranged: true, ability: 'dex', proficient, magic, dice: '', damageType: 'piercing', range: long, properties: ['special', 'thrown', `range ${normal}/${long}`] }, mods, data, []);
+  const built = build({ name, origin, source: 'srd', ranged: true, ability: 'dex', proficient, magic, dice: '', damageType: 'piercing', range: long, properties: ['special', 'thrown', `range ${normal}/${long}`] }, mods, data, [], target);
   // One attack with it however many the character has (NET): no "2 per action" on its row.
   delete built.attacksPerAction;
   return { ...built, damageRoll: '', damageType: '', damage: breakdown([]) };
@@ -966,13 +967,13 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
       ...(bothHands && { oneHanded: higher(stats.damage) }),
       ...more,
     });
-    if (!storedFor(stored, name, origin)) out.push(build(of(name, origin), mods, sheet, riders));
+    if (!storedFor(stored, name, origin)) out.push(build(of(name, origin), mods, sheet, riders, options.target));
     if (index !== offHand) return;
     const offName = `${name} (${OFF_HAND})`;
     const offOrigin: AttackOrigin = { ...origin, feature: OFF_HAND };
     if (storedFor(stored, offName, offOrigin)) return;
     const off = of(offName, offOrigin, { offHand: { ability: twoWeapon }, versatile: undefined });
-    out.push(build({ ...off, properties: [...off.properties, 'bonus action'] }, mods, sheet, riders));
+    out.push(build({ ...off, properties: [...off.properties, 'bonus action'] }, mods, sheet, riders, options.target));
   });
 
   list(data.inventory).forEach((raw, index) => {
@@ -981,11 +982,11 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
     const origin: AttackOrigin = { inventoryIndex: index, ...(typeof row.libraryItemId === 'string' && row.libraryItemId && { libraryItemId: row.libraryItemId }) };
     if (name && isNet(name) && row.equipped && !(row.requiresAttunement && !row.attuned) && !storedFor(stored, name, origin)) {
       const magic = weaponBonus(name, library?.[index] ?? { bonus: typeof row.bonus === 'number' ? row.bonus : null });
-      out.push(netAttack(name, origin, options.proficient?.(row, index) !== false, magic, mods, sheet));
+      out.push(netAttack(name, origin, options.proficient?.(row, index) !== false, magic, mods, sheet, options.target));
     }
     const flask = name && holdsSome(row) ? thrownFlaskOf(name) : null;
     if (!flask || out.some((o) => sameName(o.name, name)) || carriedFlask(sheet, name)?.index !== index) return;
-    out.push(flaskAttack(name, flask, origin, mods, sheet));
+    out.push(flaskAttack(name, flask, origin, mods, sheet, options.target));
   });
 
   for (const { source, modifier: m } of mods) {
@@ -1014,7 +1015,7 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
       properties: [...(attack.properties ?? []), ...(attack.bonusAction ? ['bonus action'] : [])],
       // shortcut: every attack a spell gives counts as a spell attack, as the SRD's only one does; give the modifier a flag once a mapped spell grants a weapon.
       spellAttack: source.kind === 'spell',
-    }, mods, sheet, riders);
+    }, mods, sheet, riders, options.target);
     if (attack.wholeAction || attack.bonusAction) delete row.attacksPerAction;
     out.push(row);
   }
@@ -1022,7 +1023,7 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
   // Everyone can strike unarmed (a feature's Unarmed Strike, or a stored row of that name, stands in its place).
   const unarmed: AttackOrigin = { feature: UNARMED_STRIKE };
   if (!out.some((o) => sameName(o.name, UNARMED_STRIKE)) && !storedFor(stored, UNARMED_STRIKE, unarmed)) {
-    out.push(build({ name: UNARMED_STRIKE, origin: unarmed, source: 'srd', ranged: false, ability: 'str', proficient: true, magic: 0, dice: '1', damageType: 'bludgeoning', range: 5, properties: [] }, mods, sheet, riders));
+    out.push(build({ name: UNARMED_STRIKE, origin: unarmed, source: 'srd', ranged: false, ability: 'str', proficient: true, magic: 0, dice: '1', damageType: 'bludgeoning', range: 5, properties: [] }, mods, sheet, riders, options.target));
   }
   return out;
 }

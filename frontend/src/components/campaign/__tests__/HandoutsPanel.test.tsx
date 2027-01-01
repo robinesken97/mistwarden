@@ -91,6 +91,14 @@ describe('the DM', () => {
     expect(menuOpen()).toBeNull();
   });
 
+  it('opens a folder menu by the "..." on its head, without folding it', async () => {
+    await shown();
+    fireEvent.click(screen.getByRole('button', { name: 'More for Secret Cult' }));
+    expect(menuOpen()).toBeTruthy();
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: 'More for Crypt' })).toBeTruthy();
+  });
+
   it('has lore under a filter of its own, apart from the documents', async () => {
     await shown();
     const rows = () => screen.getAllByRole('button', { name: /^Open / }).map((b) => b.getAttribute('aria-label'));

@@ -235,6 +235,24 @@ describe('Library › Options', () => {
     expect(await screen.findByText(/No races yet/)).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Type' })).toBeNull();
   });
+
+  it('tells the DM where more come from, in every list but the conditions, and no player', async () => {
+    const words = /An administrator imports books, under Administration/;
+    const { unmount } = renderLibrary();
+    await screen.findByRole('button', { name: /^Dwarf/ });
+    expect(screen.queryByText(words)).toBeNull();
+    unmount();
+    campaign.role = 'GM';
+    try {
+      renderLibrary();
+      await screen.findByRole('button', { name: /^Dwarf/ });
+      expect(screen.getByText(words)).toBeInTheDocument();
+      chooseOption(screen.getByRole('combobox', { name: 'Category' }), 'conditions');
+      expect(screen.queryByText(words)).toBeNull();
+    } finally {
+      campaign.role = 'PLAYER';
+    }
+  });
 });
 
 describe('the condition texts', () => {

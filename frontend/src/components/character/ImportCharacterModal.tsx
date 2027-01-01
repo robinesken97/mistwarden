@@ -201,7 +201,7 @@ export default function ImportCharacterModal({
         {isTemplate && !previewData && (
           <ModalLead>
             Any character JSON works here, including one exported from another Mistwarden
-            instance. Publishing it as a template makes it available for everyone here to
+            server. Publishing it as a template makes it available for everyone here to
             copy. The original character is not affected.
           </ModalLead>
         )}

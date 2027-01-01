@@ -1,7 +1,9 @@
 /**
  * Invite Player Modal
  *
- * Finds the person to invite by searching for their display name. The server
+ * The campaign's invitation link (InvitationLink) first, which also brings in
+ * somebody without an account; under it a person with one is found by
+ * searching for their display name. The server
  * answers at most INVITE_SEARCH_MAX_RESULTS matches: INVITE_SEARCH_MIN_LENGTH
  * or more characters find names that contain them, and fewer find only names
  * that are exactly them, so running a campaign is not a way to list everyone
@@ -9,12 +11,14 @@
  * the shared Modal's portal, so the sidebar does not clip it.
  */
 
-import { useState, useEffect } from 'react';
+import { useContext, useState, useEffect } from 'react';
 import { Loader2, UserPlus } from 'lucide-react';
 import { api } from '@/services/api';
 import { useServerConfigQuery } from '@/hooks/queries';
+import { AuthContext } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
-import type { InvitableUser } from '@/types';
+import { PlatformRole, type InvitableUser } from '@/types';
+import CreateUserDialog from '@/components/admin/CreateUserDialog';
 import { Block, BlockStack, Button, Hint, Modal, SCROLL_TO_EDGE, Field } from '@/components/ui';
 import { SearchBox } from '@/components/ui/SearchBox';
 import { RowGroup } from '@/components/ui/Row';
@@ -24,6 +28,7 @@ import { cn } from '@/utils/cn';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { INVITE_SEARCH_MIN_LENGTH, INVITE_SEARCH_MAX_RESULTS } from '@/constants/inviteSearchLimits';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import InvitationLink from './InvitationLink';
 
 /** How long typing has to pause before a search goes out. */
 const SEARCH_DELAY_MS = 300;
@@ -60,10 +65,15 @@ export default function InvitePlayerModal({
   const [selectedUserId, setSelectedUserId] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  // A link made here stays on, so there is nothing left for "Cancel" to take back.
+  const [linkMade, setLinkMade] = useState(false);
   // Opt-in, and deliberately not remembered between invitations: emailing
   // someone is a decision worth making each time rather than a setting that
   // quietly stays on.
   const [sendEmail, setSendEmail] = useState(false);
+  // An administrator makes the account from here, over this window.
+  const isAdmin = useContext(AuthContext)?.user?.platformRole === PlatformRole.ADMIN;
+  const [creating, setCreating] = useState(false);
 
   const { ref: bodyRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
   const { showToast } = useToast();
@@ -142,6 +152,7 @@ export default function InvitePlayerModal({
   const wholeNameOnly = term.length < INVITE_SEARCH_MIN_LENGTH;
 
   return (
+    <>
     <Modal
       open={open}
       onClose={onClose}
@@ -153,7 +164,7 @@ export default function InvitePlayerModal({
       footer={
         <>
           <Button type="button" onClick={onClose} disabled={sending} variant="secondary">
-            Cancel
+            {linkMade ? 'Close' : 'Cancel'}
           </Button>
           {/* [C] From sm 8rem: as wide as "Sending", so Cancel stays where it is while it sends. Below sm the two share the row. */}
           <Button
@@ -167,16 +178,20 @@ export default function InvitePlayerModal({
         </>
       }
     >
-      {/* Only the list of matches scrolls (RadioList `scrolls`, as the transfer dialog's): the search field, the note about more matches and the email switch stay in sight. The outer box scrolls only where even the list at its smallest does not fit (a window a few lines high), so nothing is out of reach; 12 px of room each side for a row's fill, 4 above and below. */}
+      {/* The list of matches scrolls in itself (RadioList `scrolls`) at four rows, so the note about more matches and the email switch under it stay near; the outer box scrolls where the window is lower than all of it, as on a phone once a link is made, and nothing in it shrinks; 12 px of room each side for a row's fill, 4 above and below. */}
       <Block className="min-h-0 flex-1">
       <div ref={bodyRef} className={cn('-ml-3 -my-1 flex min-h-0 flex-1 flex-col scroll-py-12 overflow-y-auto pl-3 py-1', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
-        <BlockStack className="min-h-0 flex-1 gap-4!">
+        <BlockStack className="shrink-0 gap-4!">
+          {/* First, since somebody new has no account to search for. */}
+          <InvitationLink campaignId={campaignId} onMade={() => setLinkMade(true)} />
+
+          <RowGroup title="By name" icon={UserPlus}>
           {/* The note under the search field is 12 px from the block's first row, whose own 12 px of air make the 24 px of ink to the first ring. */}
-          <Block className="min-h-0">
+          <Block>
             <Field
               className="shrink-0"
               label="Search by display name"
-              hint="Type at least 2 letters of their display name, or the whole name if it is one letter long."
+              hint="Finds people who have an account on this server. Type at least 2 letters, or the whole name if it is one letter long."
             >
               {(field) => (
                 <SearchBox
@@ -186,7 +201,6 @@ export default function InvitePlayerModal({
                   onChange={setSearch}
                   maxLength={50}
                   autoComplete="off"
-                  data-autofocus
                   disabled={sending}
                   placeholder="Display name"
                 />
@@ -194,8 +208,8 @@ export default function InvitePlayerModal({
             </Field>
 
             {!searching && users.length > 0 && (
-              <RowGroup title="People who match" count={users.length} className="flex min-h-0 flex-col">
-                <RadioList label="People who match" scrolls="min-h-33">
+              <RowGroup title="People who match" count={users.length}>
+                <RadioList label="People who match" scrolls="max-h-66">
                   {users.map((user) => (
                     <RadioRow
                       key={user.id}
@@ -225,6 +239,7 @@ export default function InvitePlayerModal({
               </Hint>
             )}
           </Block>
+          </RowGroup>
 
           {searching && (
             <div className="flex shrink-0 items-center justify-center py-4" aria-live="polite">
@@ -249,6 +264,16 @@ export default function InvitePlayerModal({
               regardless, so most of the time telling them yourself is enough.
               Note the label cannot name their email address — the invitable-users
               endpoint withholds addresses so a DM cannot harvest them. */}
+          <div className="shrink-0">
+            <SettingsRow
+              bare
+              label="No account yet?"
+              hint={isAdmin ? 'Send them the invitation link, or make the account for them here.' : 'Send them the invitation link, or ask the administrator for an account.'}
+            >
+              {isAdmin && <Button type="button" variant="soft" icon={UserPlus} onClick={() => setCreating(true)} disabled={sending}>Create an account</Button>}
+            </SettingsRow>
+          </div>
+
           <div
             // Under the matches the line stands right at the last row's foot, under a text 16 px below it.
             className={cn('shrink-0 border-t border-hairline pt-3', !searching && users.length > 0 && !hasMore && '-mt-4')}
@@ -281,5 +306,17 @@ export default function InvitePlayerModal({
       )}
       </Block>
     </Modal>
+    {isAdmin && (
+      <CreateUserDialog
+        open={open && creating}
+        mode="create"
+        smtp={emailAvailable}
+        onClose={() => setCreating(false)}
+        // The new account is looked up at once, so it stands in the list behind the window.
+        onCreated={(user) => setSearch(user.displayName)}
+        next="Next: pick them in the list and press Invite."
+      />
+    )}
+    </>
   );
 }

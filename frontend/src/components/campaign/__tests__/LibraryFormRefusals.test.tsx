@@ -1,5 +1,5 @@
 /**
- * The Creature Library and Token Templates say why the server refused, and
+ * The Creature Library and saved tokens say why the server refused, and
  * their boxes stop where the server's limits are.
  *
  * Every refusal showed a fixed sentence, such as "Failed to create creature.",
@@ -146,7 +146,7 @@ describe('the Creature Library', () => {
     expect(maxLength(screen.getByPlaceholderText('Neutral Evil'))).toBe(STAT_BLOCK_LIMITS.maxAlignmentLength);
     expect(maxLength(screen.getByDisplayValue('30 ft.'))).toBe(STAT_BLOCK_LIMITS.maxSpeedLength);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Advanced stats' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Traits, actions and more' }));
     for (const placeholder of ['fire', 'cold, bludgeoning', 'poison', 'charmed, frightened', 'darkvision 60 ft.', 'Common, Goblin']) {
       expect(maxLength(screen.getByPlaceholderText(placeholder))).toBe(STAT_BLOCK_LIMITS.maxDetailLength);
     }
@@ -159,7 +159,7 @@ describe('the Creature Library', () => {
   it('saves by no button but Save: adding or removing a trait keeps the window open', async () => {
     await openBat();
     await pickCreature('Edit');
-    await userEvent.click(screen.getByRole('button', { name: 'Advanced stats' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Traits, actions and more' }));
     const dialog = screen.getByRole('dialog', { name: /Edit creature/ });
     const traits = within(dialog).getByText('Traits').parentElement!.parentElement!;
     await userEvent.click(within(traits).getByRole('button', { name: /Add/ }));
@@ -175,13 +175,13 @@ describe('the Creature Library', () => {
     });
     await openBat();
     await pickCreature('Edit');
-    await userEvent.click(screen.getByRole('button', { name: /Advanced stats/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Traits, actions and more/ }));
     const traits = within(screen.getByRole('dialog', { name: /Edit creature/ })).getByText('Traits').parentElement!.parentElement!;
     expect((within(traits).getByRole('button', { name: /Add/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 
-describe('the Token Templates', () => {
+describe('the saved tokens', () => {
   async function editGoblin() {
   await userEvent.click(screen.getByRole('button', { name: 'More for Goblin' }));
   await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
@@ -197,8 +197,8 @@ async function openGoblin() {
     api.createTokenTemplate.mockRejectedValue(refusal(TOO_LARGE));
     render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
     await waitForDialogFocus();
-    await userEvent.click(await screen.findByRole('button', { name: /New template/ }));
-    await waitForDialogFocus(screen.getByRole('dialog', { name: 'New token template' }));
+    await userEvent.click(await screen.findByRole('button', { name: /New saved token/ }));
+    await waitForDialogFocus(screen.getByRole('dialog', { name: 'New saved token' }));
     await userEvent.type(screen.getByPlaceholderText('e.g. Treasure Chest'), 'Chest');
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
     expect(await screen.findByText(TOO_LARGE)).toBeTruthy();
@@ -208,7 +208,7 @@ async function openGoblin() {
     api.updateTokenTemplate.mockRejectedValue(refusal(TOO_LARGE));
     await openGoblin();
     await editGoblin();
-    await waitForDialogFocus(screen.getByRole('dialog', { name: 'Edit template' }));
+    await waitForDialogFocus(screen.getByRole('dialog', { name: 'Edit saved token' }));
     await userEvent.type(screen.getByPlaceholderText('e.g. Treasure Chest'), ' Boss');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(TOO_LARGE)).toBeTruthy();
@@ -219,7 +219,7 @@ async function openGoblin() {
     await openGoblin();
     await userEvent.click(screen.getByRole('button', { name: 'More for Goblin' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
-    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Delete token template' })).getByRole('button', { name: 'Delete' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Delete saved token' })).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('Token template belongs to another campaign')).toBeTruthy();
   });
 
@@ -264,14 +264,14 @@ describe('the stat block editor', () => {
   });
 });
 
-describe('the Token Templates form', () => {
+describe('the saved tokens form', () => {
   it('saves by no button but Save: the stat block has its own', async () => {
     render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
     await waitForDialogFocus();
     await userEvent.click(await screen.findByText('Goblin'));
     await userEvent.click(screen.getByRole('button', { name: 'More for Goblin' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
-    const dialog = screen.getByRole('dialog', { name: 'Edit template' });
+    const dialog = screen.getByRole('dialog', { name: 'Edit saved token' });
     await userEvent.click(within(dialog).getByRole('button', { name: /^Stat block/ }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Clear stat block' }));
     expect(api.updateTokenTemplate).not.toHaveBeenCalled();
