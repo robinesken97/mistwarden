@@ -1321,12 +1321,13 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
       onClickCapture={noteInteraction}
     >
       {edit ? (
-        <EditWindow form={form} host={edit} bonusesToo={bonusesToo} step={step} onStep={setStep} details={characterSection(true)} allFields={sections} accent={sheetAccentVariables(themeChoice)} saving={isSaving}
+        <EditWindow form={form} host={{ ...edit, standsIn }} bonusesToo={bonusesToo} step={step} onStep={setStep} details={characterSection(true)} allFields={sections} accent={sheetAccentVariables(themeChoice)} saving={isSaving}
           // A refused picture is said under it where the pictures are.
           problem={errors.submit || (step !== 'details' && !(step === 'all' && activeTab === 'character') && (errors.tokenImage || errors.portrait)) || undefined}
           note={corrected && step !== 'all' ? 'Saving also corrects numbers a sheet cannot store. All fields lists them.' : undefined}
           // Nothing changed: nothing is sent.
           onSave={() => { if (dirtyRef.current || corrected) void handleSubmit(); else onDone?.(); }} onClose={onCancel}
+          onByHand={() => { setActiveTab('character'); setStep('all'); }}
           onLevelUp={edit.onLevelUp && ((className) => savedFirst(() => edit.onLevelUp!(className)))}
           onUndoLevelUp={edit.onUndoLevelUp && (() => savedFirst(edit.onUndoLevelUp!))} />
       ) : (

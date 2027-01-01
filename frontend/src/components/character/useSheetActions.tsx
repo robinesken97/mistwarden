@@ -165,6 +165,8 @@ export interface SheetActionProps {
   onLevelUp?: (className?: string) => void;
   levelUpDisabled: boolean;
   levelUpHint?: string;
+  /** Why no level can be gained with this sheet, which need not be saved yet; undefined where one can. */
+  levelUpOff: (sheet: FifthEditionCharacterData) => string | undefined;
   onUndoLevelUp?: () => void;
   /** The DM's yes to the next level, where the campaign asks for it (Campaign.requireLevelUpApproval), and whether it is given. */
   onAllowLevelUp?: (allow: boolean) => void;
@@ -296,10 +298,17 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const sheetNow = character.data as FifthEditionCharacterData;
   // Who may change the sheet's choices: as the server answers it.
   const builds = canEdit && !standsInFor(viewerId, character.id);
-  const levelUpWaitingForXp = advancement === 'xp' && !isGm && !xpReachesNextLevel(sheetNow);
-  const nextXp = nextLevelXp(sheetNow.level);
   // The table rule: the owner levels up once the level is trained (Days of downtime); the server checks it.
-  const levelUpWaitingForTraining = !isGm && !!character.campaignId && table.levelUpTraining && (character.trainedForLevel ?? 0) <= Math.max(sheetNow.level, (sheetNow.classes ?? []).reduce((sum, c) => sum + c.level, 0));
+  const levelUpWaitingForTraining = (sheet: FifthEditionCharacterData) => !isGm && !!character.campaignId && table.levelUpTraining && (character.trainedForLevel ?? 0) <= Math.max(sheet.level, (sheet.classes ?? []).reduce((sum, c) => sum + c.level, 0));
+  const levelUpOff = (sheet: FifthEditionCharacterData): string | undefined => {
+    if (!character.campaignId) return 'Add the character to a campaign first';
+    if (advancement === 'xp' && !isGm && !xpReachesNextLevel(sheet)) {
+      const next = nextLevelXp(sheet.level);
+      return `Needs ${next ? xpText(next) : 'more'} XP`;
+    }
+    if (levelUpWaitingForGm) return 'Waiting for your DM';
+    return levelUpWaitingForTraining(sheet) ? 'Needs training first' : undefined;
+  };
   // Death saves at the table: the turn's prompt worked out from the order, and the outcomes the server says back.
   const deathSaves = useDeathSaves({ socket, characterId: character.id, data: sheetNow, mayRoll: canEdit });
   useSheetShowsDeathSaves(character.id, visible && !!socket && canEdit);
@@ -1024,8 +1033,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       : undefined),
     // The level-up assistant reads the campaign's class library: for the owner and the GM, and off with its reason without a campaign. A stand-in plays the character and builds nothing.
     onLevelUp: builds ? (className) => setLevelUp({ className }) : undefined,
-    levelUpDisabled: !character.campaignId || levelUpWaitingForGm || levelUpWaitingForXp || levelUpWaitingForTraining,
-    levelUpHint: !character.campaignId ? 'Add the character to a campaign first' : levelUpWaitingForXp ? `Needs ${nextXp ? xpText(nextXp) : 'more'} XP` : levelUpWaitingForGm ? 'Waiting for your DM' : levelUpWaitingForTraining ? 'Needs training first' : undefined,
+    levelUpDisabled: !!levelUpOff(sheetNow),
+    levelUpHint: levelUpOff(sheetNow),
+    levelUpOff,
     onUndoLevelUp: builds ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined,
     // A player's character alone waits for it.
     onAllowLevelUp: isGm && requireLevelUpApproval && character.campaignId && character.userId !== viewerId ? (allow) => {

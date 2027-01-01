@@ -305,7 +305,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
         {actions.dialogs}
         {asked.dialog}
         {showEditor && <CharacterSheetEditorModal character={character} onClose={handleCloseEditor} onSaved={handleEditorSaved} sectionState={editorSection} isDm={isGmViewer}
-          edit={{ step: editorStep, onLevelUp: levels.onLevelUp, levelUpDisabled: levels.levelUpDisabled, levelUpHint: levels.levelUpHint, onUndoLevelUp: levels.onUndoLevelUp }} />}
+          edit={{ step: editorStep, onLevelUp: levels.onLevelUp, levelUpOff: levels.levelUpOff, onUndoLevelUp: levels.onUndoLevelUp }} />}
       </>
     ),
   };

@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import { X, AlertTriangle, ScrollText } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { useUnsavedWorkGuard } from '@/hooks/useUnsavedWorkGuard';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
@@ -43,7 +44,7 @@ interface CharacterSheetEditorModalProps {
   /** Whether the viewer is the DM of the character's campaign: a 5E sheet's ability score bonuses are theirs to change. Left out on the campaign page, which knows. */
   isDm?: boolean;
   /** What the 5E window takes from the sheet around it: its open step, and the level-up's windows. */
-  edit?: Omit<EditHost, 'notice'>;
+  edit?: Omit<EditHost, 'notice' | 'unsaved' | 'standsIn'>;
 }
 
 export default function CharacterSheetEditorModal({
@@ -161,6 +162,18 @@ export default function CharacterSheetEditorModal({
     setConfirmClose(true);
   };
 
+  // A reload, a closed tab, the browser's Back and the page's own ways out ask the same question.
+  const leaving = useRef<((leave: boolean) => void) | null>(null);
+  const askToLeave = () => new Promise<boolean>((resolve) => {
+    leaving.current = resolve;
+    setConfirmClose(true);
+  });
+  useLeaveGuard(hasUnsavedChanges, askToLeave, { holdBack: true });
+  const answerLeaving = (leave: boolean) => {
+    leaving.current?.(leave);
+    leaving.current = null;
+  };
+
   // The 5E editor is a window of its own (editor/EditWindow.tsx), with its own way out.
   const fifth = character.gameSystem === 'FIFTH_EDITION';
 
@@ -185,7 +198,7 @@ export default function CharacterSheetEditorModal({
             onDone={onClose}
             sectionState={sectionState}
             isDm={isDm}
-            edit={{ ...edit, notice: signedOut && <div className="shrink-0 pt-4"><SignedOutNotice /></div> }}
+            edit={{ ...edit, unsaved: hasUnsavedChanges, notice: signedOut && <div className="shrink-0 pt-4"><SignedOutNotice /></div> }}
           />
         );
       case 'FANTASY_D20':
@@ -284,8 +297,9 @@ export default function CharacterSheetEditorModal({
       confirmLabel="Discard"
       cancelLabel="Keep Editing"
       variant="warning"
-      onConfirm={onClose}
-      onCancel={() => setConfirmClose(false)}
+      // The guard hears the answer before the window goes: once it is gone nothing would leave the page.
+      onConfirm={() => { answerLeaving(true); queueMicrotask(onClose); }}
+      onCancel={() => { answerLeaving(false); setConfirmClose(false); }}
     />
     {staleSave.dialog}
     </>

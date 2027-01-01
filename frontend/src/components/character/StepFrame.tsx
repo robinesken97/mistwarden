@@ -126,7 +126,8 @@ function Badge({ count, mark }: { count?: number; mark?: 'done' | 'skipped' }) {
 }
 
 export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onCreateNow, onSave, onClose, toTable = false, problem, note, children }: StepFrameProps) {
-  const frame = useFocusTrap(true, onClose);
+  // Escape waits for a running save, as the X does.
+  const frame = useFocusTrap(true, busy ? undefined : onClose);
   const [stepsOpen, setStepsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const rail = useFocusTrap(stepsOpen, () => setStepsOpen(false)) as RefObject<HTMLElement | null>;

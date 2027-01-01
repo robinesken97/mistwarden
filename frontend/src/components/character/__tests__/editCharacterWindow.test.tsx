@@ -3,12 +3,16 @@
  * "Edit character" of a 5E sheet: the creator's window over the sheet's own form. What nobody touched is neither changed nor sent,
  * what the window does not know is kept, every old section is reachable, and a level is gained and taken back by the windows that exist.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
+import type { EditHost } from '@/components/character-sheets/fifth-edition/editor/EditWindow';
 import { fifthEditionCharacter } from '@/components/character-sheets/fifth-edition/__tests__/fifthEditionFixture';
+import { AuthContext } from '@/contexts/AuthContext';
+import { useStandIns } from '@/utils/standIns';
 import CharacterSheetEditorModal from '../CharacterSheetEditorModal';
 
 const mocks = vi.hoisted(() => ({ showToast: vi.fn(), updateCharacter: vi.fn() }));
@@ -38,13 +42,14 @@ beforeEach(() => {
   mocks.updateCharacter.mockImplementation(async (_id: string, body: { data: Character['data'] }) => ({ character: { ...fifthEditionCharacter(), data: body.data, updatedAt: 'v2' } }));
 });
 
-function open(over: Record<string, unknown> = WIZARD, as: { campaignId?: string | null; isDm?: boolean } = {}) {
+function open(over: Record<string, unknown> = WIZARD, as: { campaignId?: string | null; isDm?: boolean; standIn?: boolean; levelUpOff?: EditHost['levelUpOff'] } = {}) {
   const onClose = vi.fn();
   const onLevelUp = vi.fn();
   const onUndoLevelUp = vi.fn();
+  const modal = <CharacterSheetEditorModal character={{ ...fifthEditionCharacter(over), campaignId: as.campaignId ?? null }} isDm={as.isDm} onClose={onClose} edit={as.standIn ? {} : { onLevelUp, onUndoLevelUp, levelUpOff: as.levelUpOff }} />;
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <CharacterSheetEditorModal character={{ ...fifthEditionCharacter(over), campaignId: as.campaignId ?? null }} isDm={as.isDm} onClose={onClose} edit={{ onLevelUp, onUndoLevelUp }} />
+      <AuthContext.Provider value={{ user: { id: 'friend' } } as ComponentProps<typeof AuthContext.Provider>['value']}>{modal}</AuthContext.Provider>
     </QueryClientProvider>,
   );
   return { onClose, onLevelUp, onUndoLevelUp };
@@ -101,6 +106,58 @@ describe('a change', () => {
     step('Class');
     step('Background');
     expect(await background()).toHaveValue('Sailor');
+  });
+});
+
+describe('leaving with a change', () => {
+  const back = async () => { act(() => { window.history.back(); }); await act(() => new Promise((resolve) => setTimeout(resolve, 30))); };
+  const reload = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
+  const answer = async (name: string) => { fireEvent.click(screen.getByRole('button', { name })); await act(() => new Promise((resolve) => setTimeout(resolve, 30))); };
+  const rename = () => { step('Details'); fireEvent.change(screen.getByLabelText(/^Character Name/i), { target: { value: 'Elowen' } }); };
+  beforeEach(() => { window.history.pushState({}, '', '/before'); window.history.pushState({}, '', '/sheet'); });
+
+  it('asks as the page is reloaded or closed, only then', () => {
+    open();
+    expect(reload()).toBe(false);
+    rename();
+    expect(reload()).toBe(true);
+  });
+
+  it('asks at the browser\'s Back, stays on a no and leaves on a yes', async () => {
+    const { onClose } = open();
+    rename();
+    await back();
+    expect(screen.getByText('Discard changes?')).toBeInTheDocument();
+    await answer('Keep Editing');
+    expect(window.location.pathname).toBe('/sheet');
+    expect(screen.getByLabelText(/^Character Name/i)).toHaveValue('Elowen');
+    expect(onClose).not.toHaveBeenCalled();
+    await back();
+    await answer('Discard');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(window.location.pathname).toBe('/before');
+  });
+
+  it('stays on the page where the window alone is closed', async () => {
+    const { onClose } = open();
+    rename();
+    press('Close');
+    await answer('Discard');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(window.location.pathname).toBe('/sheet');
+  });
+
+  it('does nothing at Escape while a save runs', async () => {
+    let stored: (value: unknown) => void = () => {};
+    mocks.updateCharacter.mockReturnValue(new Promise((resolve) => { stored = resolve; }));
+    const { onClose } = open();
+    rename();
+    press('Save');
+    await waitFor(() => expect(mocks.updateCharacter).toHaveBeenCalled());
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByText('Discard changes?')).toBeNull();
+    await act(async () => { stored({ character: fifthEditionCharacter(WIZARD) }); });
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 });
 
@@ -198,4 +255,38 @@ it('shows what the opened background gives, not what a name typed over it would'
   expect(screen.queryAllByText('Shelter of the Faithful')).not.toHaveLength(0);
   press(/^Back to Acolyte|^Background: back to/i);
   expect(await background()).toHaveValue('Acolyte');
+});
+
+describe('the class and its level', () => {
+  afterEach(() => useStandIns.setState({ held: {} }));
+
+  it('are said to a stand-in to be someone else\'s to change', () => {
+    useStandIns.setState({ held: { [fifthEditionCharacter().id]: { ownerId: 'owner', userId: 'friend', until: 'manual' } } });
+    open(WIZARD, { standIn: true });
+    step('Class');
+    expect(screen.getByText('Only the character\'s own player or the DM can change the class and the level.')).toBeInTheDocument();
+    expect(screen.queryByText(/open the sheet|by hand/)).toBeNull();
+  });
+
+  it('count the experience typed here', () => {
+    open({ ...WIZARD, experiencePoints: 0 }, { campaignId: 'c1', levelUpOff: (sheet) => ((sheet.experiencePoints ?? 0) >= 6500 ? undefined : 'Needs 6500 XP') });
+    step('Class');
+    expect(within(window_()).getByRole('button', { name: 'Level up' })).toBeDisabled();
+    step('All fields');
+    fireEvent.change(screen.getByLabelText(/^Experience/i), { target: { value: '6500' } });
+    step('Class');
+    expect(within(window_()).getByRole('button', { name: 'Level up' })).toBeEnabled();
+    expect(screen.queryByText(/Level up is off/)).toBeNull();
+  });
+
+  it('lead to where they are written by hand, and say what is saved first only with a change', () => {
+    open();
+    step('Class');
+    expect(screen.getByText(/Remove level takes back Wizard 4, the last level gained\./)).toBeInTheDocument();
+    expect(screen.queryByText(/save your changes first/)).toBeNull();
+    fireEvent.click(within(screen.getByText(/can be written by hand in/)).getByRole('button', { name: 'All fields' }));
+    fireEvent.change(screen.getByLabelText(/^Character Name/i), { target: { value: 'Elowen' } });
+    step('Class');
+    expect(screen.getByText('Both save your changes first.')).toBeInTheDocument();
+  });
 });
