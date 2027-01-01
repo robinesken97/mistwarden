@@ -27,6 +27,8 @@ import { OBJECT_ARMOR_CLASS, OBJECT_STURDINESS, type ObjectSubstance, type Token
  */
 export const TOKEN_TYPES = ['player', 'npc', 'object'] as const;
 export const TOKEN_DISPOSITIONS = ['friendly', 'neutral', 'hostile'] as const;
+/** How an NPC takes to the party, for a conversation's DCs; the DM's alone (never in a player's list of token fields). */
+export const TOKEN_ATTITUDES = ['friendly', 'indifferent', 'hostile'] as const;
 export const TOKEN_DISPLAY_MODES = ['pog', 'top-down', 'full-art'] as const;
 
 /**
@@ -256,6 +258,7 @@ export type TokenShapes = {
   // Mistwarden, 2026-12-25: the spell that summoned it.
   summon?: SummonInput | null;
   object?: TokenObject | null;
+  attitude?: (typeof TOKEN_ATTITUDES)[number] | null;
 };
 
 export function validateTokenShapes(
@@ -349,6 +352,10 @@ export function validateTokenShapes(
   const name = check('name', TokenNameSchema);
   if ('failed' in name) return { ok: false, message: name.failed };
   if (name.parsed !== undefined) value.name = name.parsed ?? undefined;
+
+  const attitude = check('attitude', z.enum(TOKEN_ATTITUDES), true);
+  if ('failed' in attitude) return { ok: false, message: attitude.failed };
+  if (attitude.parsed !== undefined) value.attitude = attitude.parsed;
 
   const notes = check('notes', TokenNotesSchema, true);
   if ('failed' in notes) return { ok: false, message: notes.failed };
