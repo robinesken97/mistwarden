@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-12.
 import type { LastingSpell, LastingKind } from '@/utils/rules/effects/lasting';
 import type { TypedRoll } from '@/types';
+import type { CheckOutcome, CheckRequest } from './tableCards';
 import type { AbilityKey, DamageType, Effect } from '@/utils/rules/effects/model';
 import type { PartDefense } from '@/utils/rules/effects/res';
 
@@ -80,6 +81,10 @@ export interface EffectHookEvent {
   burning?: { characterId: string; gear: 'torch' | 'candle' | 'lamp' | 'lantern'; minutesLeft: number };
   /** `effect` "Save due", for the DM alone: the saves this creature's diseases and poisons ask for now. `effectId` is what `affliction.advance` takes; `hidden`: the players do not know of it. */
   saves?: Array<{ effectId: string; affliction: string; name: string; ability: AbilityKey; dc: number; count: number; hidden: boolean }>;
+  /** To the DM: what an asked check or the Search action came to. */
+  outcome?: CheckOutcome;
+  /** To the DM: a `check.request` ready to send, for a search the table does not roll by itself. */
+  ask?: CheckRequest;
 }
 
 /** What `time.pass` takes. */
