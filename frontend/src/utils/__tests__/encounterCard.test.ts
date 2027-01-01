@@ -38,9 +38,9 @@ describe('encounterCard', () => {
   it('names whom the press shows to the players, up to two, and who stays under the fog', () => {
     const c = (name: string, hidden = true, underFog = false) => ({ name, hidden, underFog });
     expect([[c('Wolf', false)], [c('Archer')], ['Archer', 'Spy', 'Ogre', 'Wolf'].map((n) => c(n))].map((all) => pressDoes(all).split(' to the players')[0])).toEqual([
-      'Asks the players to roll.', 'Shows Archer', 'Shows Archer, Spy and 2 more',
+      'Roll initiative asks the players to roll.', 'Roll initiative shows Archer', 'Roll initiative shows Archer, Spy and 2 more',
     ]);
-    expect(pressDoes([c('Ogre', false, true), c('Spy', true, true)])).toBe('Asks the players to roll. Ogre and Spy stay under the fog.');
+    expect(pressDoes([c('Ogre', false, true), c('Spy', true, true)])).toBe('Roll initiative asks the players to roll. Ogre and Spy stay under the fog.');
   });
 
   it('says on the button what is used and what is rolled', () => {

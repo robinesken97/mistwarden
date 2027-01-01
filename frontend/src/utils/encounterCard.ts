@@ -64,7 +64,7 @@ export function pressDoes(joining: ReadonlyArray<Pick<MetCreature, 'name' | 'hid
   const shown = few(joining.filter((c) => c.hidden && !c.underFog).map((c) => c.name));
   const fogged = joining.filter((c) => c.underFog).map((c) => c.name);
   return [
-    shown ? `Shows ${shown} to the players and asks them to roll.` : 'Asks the players to roll.',
+    shown ? `Roll initiative shows ${shown} to the players.` : 'Roll initiative asks the players to roll.',
     fogged.length > 0 && `${few(fogged)} ${fogged.length === 1 ? 'stays' : 'stay'} under the fog.`,
   ].filter(Boolean).join(' ');
 }

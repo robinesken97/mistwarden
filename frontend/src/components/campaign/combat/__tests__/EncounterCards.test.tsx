@@ -30,7 +30,7 @@ describe('SpottedStrip', () => {
   it('says what the press shows, starts with all as the server holds them, or opens the card', () => {
     const on = { onStart: vi.fn(), onDismiss: vi.fn(), onLook: vi.fn() };
     render(<SpottedStrip {...on} event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Aria', true)], surprise: { surprised: ['Wolf'], unknown: ['Aria'] } }} />);
-    expect(screen.getByText('Aria: you decide on surprise. Wolf would be surprised. Shows Ogre to the players and asks them to roll.')).toBeTruthy();
+    expect(screen.getByText('Aria: you decide on surprise. Wolf would be surprised. Roll initiative shows Ogre to the players.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Roll initiative' }));
     expect(on.onStart).toHaveBeenCalledWith({ mapId: 'm', tokenIds: ['Wolf', 'Ogre', 'Aria'], show: ['Ogre'], surprised: ['Wolf'] });
     fireEvent.click(screen.getByRole('button', { name: 'Look' }));

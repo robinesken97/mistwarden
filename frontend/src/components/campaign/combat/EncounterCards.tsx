@@ -109,7 +109,7 @@ export function SpottedCard({ event, busy = false, onStart, onDismiss }: Spotted
   const told = candidates.filter((c) => !undecided.includes(c) && surpriseReason(surprise, c.tokenId));
   const named = [...undecided, ...told, ...candidates.filter((c) => !surpriseReason(surprise, c.tokenId) && (everyone || byHand[c.tokenId] !== undefined))];
   const surprised = (
-    <RowGroup as="div" title="Surprise">
+    <RowGroup as="div" title="Surprised">
       {named.map((c) => (
         <Row key={c.tokenId} lead={<CreatureSymbol tokenId={c.tokenId} name={c.name} />} title={c.name} line={surpriseReason(surprise, c.tokenId)}
           trailing={<OnOff label={`${c.name} surprised`} checked={isSurprised(c.tokenId)} disabled={busy} onChange={(on) => setByHand((was) => ({ ...was, [c.tokenId]: on }))} />} />
