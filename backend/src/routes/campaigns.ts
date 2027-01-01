@@ -91,7 +91,7 @@ import { standInOf } from '../utils/standIns';
 import { PLAYER_COLORS } from '../utils/memberColors';
 import { lockMemberColors } from '../services/memberColor';
 import { resendAreas } from '../services/mapAreas';
-import { openPracticeCampaign, resetPracticeCampaign, seedPracticeTable, PRACTICE_WEATHER } from '../services/practiceCampaign';
+import { openPracticeCampaign, resetPracticeCampaign, restartPracticeFight, seedPracticeTable, startPracticeFight, PRACTICE_WEATHER } from '../services/practiceCampaign';
 import { practiceCampaignLimiter } from '../middleware/practiceCampaignLimiter';
 import { currentMapChanged } from '../websocket/handlers/drawings';
 import { zonesAfterAreaRule, zonesAfterMembers } from '../services/areaZones';
@@ -430,6 +430,42 @@ router.post('/:campaignId/practice/reset', campaignGM, practiceCampaignLimiter, 
   } catch (error) {
     logger.error('Error resetting the practice campaign', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to reset the practice campaign.' });
+  }
+});
+
+/**
+ * POST /api/campaigns/:campaignId/practice/fight
+ * Put the practice campaign's fight back to its start (services/practiceCampaign.ts restartPracticeFight), for the
+ * tour's fight and its ways to play. Any other campaign is refused with 409 and left as it is, and so is one whose
+ * courtyard was deleted.
+ * Requires: Campaign GM role
+ */
+router.post('/:campaignId/practice/fight', campaignGM, gmActionLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { campaignId } = req.params;
+    const outcome = await restartPracticeFight(campaignId, req.session.userId!);
+    if (!outcome.reset) {
+      if (outcome.reason === 'not-found') return res.status(404).json({ error: 'Not Found', message: 'Campaign not found' });
+      return res.status(409).json({
+        error: 'Conflict',
+        message: outcome.reason === 'not-practice'
+          ? 'Only a practice campaign has this fight'
+          : 'The Practice courtyard is gone. Reset the practice campaign in Campaign Settings.',
+      });
+    }
+    await startPracticeFight(getSocketInstance(), campaignId, req.session.userId!);
+    // Best effort; the fight is back.
+    currentMapChanged(campaignId);
+    await bestEffort('the practice fight to the table', async () => {
+      await syncStandIns(campaignId);
+      await broadcastMapData(getSocketInstance(), campaignId, { id: outcome.mapId });
+      broadcastToCampaign(campaignId, 'dice.historyCleared', undefined);
+      await resendInitiative(campaignId, { evenWhenEmpty: true });
+    });
+    return res.status(200).json({ message: 'Practice fight put back', mapId: outcome.mapId });
+  } catch (error) {
+    logger.error('Error putting the practice fight back', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to put the fight back.' });
   }
 });
 

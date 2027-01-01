@@ -562,6 +562,17 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/practice/fight",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/campaigns/:campaignId",
       "handlers": [
