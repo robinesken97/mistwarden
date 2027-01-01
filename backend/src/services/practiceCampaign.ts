@@ -74,6 +74,7 @@ import { applyEffect, endRows, resendEffects } from './effects';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { endConcentrationOf } from './concentration';
 import { inventoryRowFrom } from './itemGive';
+import { endOpportunity, skipCardsOf } from './reactions';
 import { spellAreaJson } from './spellSeed';
 import { PRACTICE_YARD_SHEETS } from './practiceSheets';
 import { withSpellMechanics } from './spellMechanics';
@@ -102,7 +103,7 @@ import { rollForMember } from './dice';
 import { addCombatant, setInitiative, startCombat } from './initiative';
 import { areaStored } from './mapAreas';
 import { clearState as clearCombatState } from '../websocket/initiativeState';
-import { emitCharacterUpdated, sendSystemMessage } from '../websocket/utils';
+import { emitCharacterUpdated, getSocketInstance, sendSystemMessage } from '../websocket/utils';
 
 /** Where the bundled pictures are: backend/assets/practice, beside src and dist alike. */
 export const PRACTICE_PICTURES_DIR = path.resolve(__dirname, '../../assets/practice');
@@ -1292,7 +1293,7 @@ export async function seedPracticeTable(io: Server, campaignId: string, gmId: st
 /**
  * Put the practice campaign's fight back to its start, and nothing else: the courtyard's own tokens (place, hit points,
  * conditions; each keeps its id, one deleted comes back, one added stays), Practice Scout's sheet, the effects on and by
- * them, and the log of the fight (its attacks, and the dice log as the panel's clear does). The courtyard is
+ * them, the reaction cards that wait, and the log of the fight (its attacks, and the dice log as the panel's clear does). The courtyard is
  * made the current map. Chat, notes, gallery, atmosphere and the other scenes stay as they are. The caller sends the map
  * and starts the order, with startPracticeFight.
  */
@@ -1309,7 +1310,11 @@ export async function restartPracticeFight(campaignId: string, gmId: string): Pr
 
   const fighters = new Set(TOKENS.map((t) => t.name));
   const inFight = readTokens(courtyard.tokens).filter((t) => fighters.has(t.name));
-  await endAllEffects(campaignId, { tokens: inFight.map((t) => t.id), characters: inFight.flatMap((t) => t.characterId ?? []) });
+  const ids = inFight.map((t) => t.id);
+  // First of all: a card that still waits goes on as Skip, and what that does is put back with the rest.
+  await skipCardsOf(getSocketInstance(), campaignId, new Set(ids));
+  for (const id of ids) endOpportunity(campaignId, id);
+  await endAllEffects(campaignId, { tokens: ids, characters: inFight.flatMap((t) => t.characterId ?? []) });
 
   const scout = await withMapsLocked([courtyard.id], async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
@@ -1321,10 +1326,10 @@ export async function restartPracticeFight(campaignId: string, gmId: string): Pr
     const { courtyard: fresh } = await scenesWithCreatures(tx, courtyard.id);
     const seeded = linkScout(fresh.data.tokens as unknown as Token[], scoutId, player?.userId ?? null)
       .map((t) => ({ ...t, id: stored.find((s) => s.name === t.name)?.id ?? t.id }));
-    const ids = new Set(seeded.map((t) => t.id));
+    const kept = new Set(seeded.map((t) => t.id));
     await tx.map.update({
       where: { id: courtyard.id },
-      data: { tokens: toJson([...seeded, ...stored.filter((t) => !ids.has(t.id))]) },
+      data: { tokens: toJson([...seeded, ...stored.filter((t) => !kept.has(t.id))]) },
     });
     await tx.deathSaveProposal.deleteMany({ where: { campaignId, characterId: scoutId } });
     await tx.combatEvent.deleteMany({ where: { campaignId } });

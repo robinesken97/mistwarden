@@ -26,6 +26,7 @@ import { deriveAttacks } from '../../utils/rules/effects/attacks';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { EffectApplySchema } from '../../validators/effects';
 import { applyEffect } from '../../services/effects';
+import { offerReaction, openFor } from '../../services/reactions';
 import { Server } from 'socket.io';
 import { getState, setState } from '../../websocket/initiativeState';
 import { setSocketInstance } from '../../websocket/utils';
@@ -377,6 +378,9 @@ describe('POST /api/campaigns/:campaignId/practice/fight', () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: other.id, automation: { effects: 'manual' } } });
     await prisma.combatEvent.create({ data: { campaignId, data: {} } });
     setState(campaignId, { active: true, round: 4, currentTokenId: 'gone', combatants: [] });
+    const reactor = startTokens.find((t) => t.name === 'Skeleton')!;
+    await offerReaction(io, campaignId, reactor, { kind: 'opportunityAttack', reactorTokenId: reactor.id, mapId, reactorName: 'Skeleton', triggerTokenId: scout.id, triggerName: 'Scout', text: 'leaves', mode: 'suggest' }, null);
+    expect(openFor(campaignId, 'GM', gm.id).offers).toHaveLength(1);
     const messages = await prisma.message.count({ where: { campaignId } });
 
     const res = await gm.agent.post(`/api/campaigns/${campaignId}/practice/fight`);
@@ -396,6 +400,7 @@ describe('POST /api/campaigns/:campaignId/practice/fight', () => {
     expect(order).toMatchObject({ active: true, round: 1, currentTokenId: tokens.find((t) => t.name === 'Wolf')!.id });
     expect(order.combatants.map((c) => c.name)).toEqual(['Wolf', 'Scout', 'Cellar Rat', 'Warden', 'Skeleton']);
     expect(await prisma.combatEvent.count({ where: { campaignId } })).toBe(0);
+    expect(openFor(campaignId, 'GM', gm.id).offers).toEqual([]);
     // The Scout's concentration on the Warden runs again; the effect outside the fight was left.
     const effects = await prisma.activeEffect.findMany({ where: { campaignId } });
     expect(effects.map((e) => e.targetCharacterId ?? tokens.find((t) => t.id === e.targetTokenId)?.name).sort()).toEqual([own.id, 'Warden'].sort());
