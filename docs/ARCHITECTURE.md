@@ -1707,7 +1707,7 @@ User edits sheet → editor calls onSave(data, showToast?, tokenImageUrl?)
 
 ### Effect blocks
 
-What a feature, an item or a spell does is data: an `Effect` holding modifiers, each of one kind (`backend/src/utils/rules/effects/model.ts`, its twin in `frontend/src`, checked by `backend/src/validators/effects.ts`). The model file explains every kind. These are the ones a feature of a DM's own book is most often missing, by the modifier's JSON:
+What a feature, an item or a spell does is data: an `Effect` holding modifiers, each of one kind, and at most one trigger (`backend/src/utils/rules/effects/model.ts`, its twin in `frontend/src`, checked by `backend/src/validators/effects.ts`). The model file explains every kind. These are the ones a feature of a DM's own book is most often missing, by the modifier's JSON:
 
 - `{ kind: 'conditionImmunity', conditions: ['charmed'], suspends: true, when: ['state:<key>'] }`: while the state is on, an effect that already charms the creature is suspended, and goes on afterwards.
 - `when: ['state:<key>']` on `bonusAction`, `opportunity` and `proficiency` as on most other kinds: it counts only while the state is on.
@@ -1722,6 +1722,11 @@ What a feature, an item or a spell does is data: an `Effect` holding modifiers, 
 - `{ kind: 'creatureType', type: 'fey' }`: a character is of that type, not a humanoid, for spells, features, items and traps that ask.
 - `state: { key: 'giant', duration: { rounds: 10 }, size: 1 }` on a feature's effect, or `{ kind: 'size', steps: 1 }` in an effect of the table's: one size category larger, or smaller with `-1`. The token changes with it, in a form too. A copy of the map and an export hold it at its own size, as effects stay behind.
 - `{ kind: 'terrain', ignores: 'named', named: ['ice'] }`: difficult terrain of an area with that word in its name costs nothing extra. Or `ignores: 'magical'` for what a spell makes, `'creatures'` for other creatures' spaces.
+- `trigger: { on: 'hit', action: { healDealt: 'half', type: 'necrotic' } }`: the attacker regains half of the necrotic damage the hit dealt a creature, after its defenses. An object gives nothing. `'all'` is the whole of it, and without `type` every damage type counts.
+- `{ kind: 'summonBuff', hp: { class: 'wizard' }, hpPerHitDie: 1, toHit: 1, damage: { proficiency: true }, magical: true, saves: 1, tempHp: 5, spells: ['Animate Dead'], types: ['undead'] }`: what the holder gives the creatures it summons or that are bound to it (`growth.owner`), each number on the holder's sheet. Every field may be left out. `services/companions.ts` writes it into the creature's stat block and names it there (`growth.boons`), by `automation.effects`: switched on, asked of the DM with a card, or left to the switch in the token's editor (`boons` on the token).
+- A stat block's `growth: { owner, ac, hpMax, attack, saveDc, damage, saves }`: a companion's numbers as formulas on its owner's sheet (`utils/companionGrowth.ts`), worked out again at every change of that sheet. A hit point maximum the DM typed on the token is never lowered by it.
+- `{ kind: 'itemGate', classes: ['Cleric', 'Druid'], level: 5, attuned: true }` on an item: for anyone else its own effects do nothing and no spell is cast from it. Armor and weapons still work as such.
+- `check: { kind: 'skill', skill: 'perception', sight: true }` in `check.request`: no effect but a field of the check. A blinded creature fails it, by `automation.conditionsOnRolls`.
 
 <!-- end of effect blocks -->
 

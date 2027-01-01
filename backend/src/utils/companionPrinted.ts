@@ -5,7 +5,7 @@
  * hit points (null: it had none), `printed` on a trait or an action for its text. Without either, what stands there is printed.
  *
  * An editor opens `printedStatBlock` and saves that: what the DM types is always the printed text, and no number is ever
- * looked up among the grown ones. Pure, and the same file in the browser and on the server.
+ * looked up among the grown ones. What its summoner's features gave it (`growth.boons`) goes with the grown numbers. Pure, and the same file in the browser and on the server.
  */
 
 export const GROWN_FIELDS = ['ac', 'hpMax'] as const;
@@ -82,11 +82,14 @@ export function printedStatBlock<T>(statBlock: T): T {
   const growth = rec(block.growth);
   const kept = rec(growth.printed);
   const next: Record<string, unknown> = { ...block };
-  let grown = growth.printed !== undefined;
+  let grown = growth.printed !== undefined || growth.boons !== undefined;
   if (grown) {
-    const { printed: _kept, ...rest } = growth;
-    next.growth = rest;
+    const { printed: _kept, boons: _given, ...rest } = growth;
+    if (Object.keys(rest).length > 0) next.growth = rest;
+    else delete next.growth;
   }
+  if (kept.savingThrows === null) delete next.savingThrows;
+  else if (kept.savingThrows !== undefined) next.savingThrows = kept.savingThrows;
   for (const key of GROWN_FIELDS) {
     if (kept[key] === undefined) continue;
     // A pair's 0 stands for no number.

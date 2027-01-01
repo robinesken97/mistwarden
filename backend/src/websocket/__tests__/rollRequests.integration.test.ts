@@ -549,6 +549,58 @@ describe('the optional check rules', () => {
   });
 });
 
+describe('a check that needs sight, of a blinded creature', () => {
+  const SEE = { kind: 'skill', skill: 'perception', sight: true };
+  const blind = { conditions: ['Blinded'] };
+  const hooks = async (who: Who) => { await told(who); return heard[who].flatMap(([e, p]) => (e === 'effect.hook' ? [p.text] : [])); };
+  const place = async (extra: object) => {
+    const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((tokens as Array<{ id: string }>).map((t) => (t.id === 'orc' ? { ...t, conditions: [], hiddenConditions: [], ...extra } : t))) } });
+  };
+  afterEach(async () => {
+    await place({});
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  });
+
+  it('fails with no roll, by its condition or an effect that gives it, with real dice too', async () => {
+    await sheet(aliceId, blind);
+    const request = await ask([{ characterId: aliceId }], SEE, { dc: 5 });
+    expect((await told('alice'))[0][1]).toMatchObject({ check: { kind: 'skill', skill: 'perception', ability: 'wis', sight: true } });
+    expect(await answer('alice', request, aliceId, { typed: { total: 25 } })).toEqual({ ok: true, creatureId: aliceId, total: null, success: false, automatic: true });
+    await sheet(aliceId);
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: aliceId, appliedById: ids.gm, effect: toJson({ name: 'Ash', source: { kind: 'manual', name: 'Ash' }, modifiers: [{ kind: 'condition', condition: 'blinded' }] }) } });
+    expect(await answer('alice', await ask([{ characterId: aliceId }], SEE), aliceId)).toMatchObject({ total: null, success: false });
+    await place(blind);
+    expect(await answer('gm', await ask([{ tokenId: 'orc' }], { kind: 'ability', ability: 'int', sight: true }), 'orc')).toMatchObject({ total: null, success: false });
+  });
+
+  it('is rolled where it sees, where the check needs no sight, and where the table says so by hand', async () => {
+    expect((await answer('alice', await ask([{ characterId: aliceId }], SEE), aliceId)).rollId).toBeDefined();
+    await sheet(aliceId, blind);
+    expect((await answer('alice', await ask([{ characterId: aliceId }], { kind: 'skill', skill: 'perception' }), aliceId)).rollId).toBeDefined();
+    await automation({ conditionsOnRolls: 'manual' });
+    expect((await answer('alice', await ask([{ characterId: aliceId }], SEE), aliceId)).rollId).toBeDefined();
+    expect(await hooks('gm')).toEqual([]);
+  });
+
+  it('is rolled and told to the DM alone where conditions are only suggested, or only the DM knows of it', async () => {
+    await sheet(aliceId, blind);
+    await automation({ conditionsOnRolls: 'suggest' });
+    expect((await answer('alice', await ask([{ characterId: aliceId }], SEE), aliceId)).rollId).toBeDefined();
+    expect(await hooks('gm')).toEqual(['Aldra is blinded: a check that needs sight fails.']);
+    await automation({ conditionsOnRolls: 'auto' });
+    await sheet(aliceId);
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: aliceId, appliedById: ids.gm, hidden: true, effect: toJson({ name: 'Ash', source: { kind: 'manual', name: 'Ash' }, modifiers: [{ kind: 'condition', condition: 'blinded' }] }) } });
+    expect((await answer('alice', await ask([{ characterId: aliceId }], SEE), aliceId)).rollId).toBeDefined();
+    expect(await hooks('gm')).toHaveLength(2);
+    expect(await hooks('alice')).toEqual([]);
+  });
+
+  it('is no saving throw', async () => {
+    expect((await call('gm', 'check.request', { targets: [{ characterId: aliceId }], check: { kind: 'save', ability: 'dex', sight: true } })).ok).toBe(false);
+  });
+});
+
 describe('automatic success with real dice', () => {
   const rules = (value: object) => prisma.campaign.update({ where: { id: campaignId }, data: { rules: value } });
   afterEach(() => rules({}));
