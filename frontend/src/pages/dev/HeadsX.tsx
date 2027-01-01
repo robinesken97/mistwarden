@@ -10,7 +10,7 @@
 //   aihelp     the AI help panel (backstory, session summary)
 //   tour       the table tour's step card
 //   rail       the map's rail cards as MapCanvas draws them (?old: the four that had no tile, without one)
-//   atmo       the Atmosphere panel with a sample queue and playlists (nothing is played); &empty: nothing on, &yt
+//   atmo       the Music panel with a sample queue and playlists (nothing is played); &empty: nothing on, &yt
 //   player     the small player: the Sound on pill and the YouTube card
 //   info       the Campaign info window
 //   summary    Summarize session on a session note
@@ -32,7 +32,7 @@ import TableTour from '@/components/campaign/TableTour';
 import { CardTabs, RailCard } from '@/components/campaign/map/cardParts';
 import { TOUR_START_EVENT } from '@/components/campaign/tour/tourSteps';
 import { LayoutProvider } from '@/contexts/LayoutContext';
-import { Table, noop } from './panelHarness';
+import { Table, noop, SAMPLE_MOODS } from './panelHarness';
 import { SymbolGlyph } from '@/components/campaign/OptionIcon';
 import teleportSymbol from '@/assets/library-icons/glyph-teleport.svg?url';
 
@@ -46,8 +46,7 @@ stub.writeWithAi = async () => ({ text: 'The mist lies flat on the water, and ev
 stub.summarizeSession = async () => ({ text: 'The party reached the harbour town after dark and found the lamps burning green. Oswin the ferryman refused to cross before dawn.', left: 7, limit: 10 });
 const Q = new URLSearchParams(window.location.search);
 const EMPTY = Q.has('empty');
-const mood = (id: string, name: string, hue: string, effect: string | null, playlistId: string | null) => ({ id, name, hue, effect, playlistId });
-stub.listMoods = async () => ({ moods: EMPTY ? [] : [mood('m1', 'Dusk harbour', '#8a5a3c', 'mist', 'pl1'), mood('m2', 'Sewer', '#3e5a47', null, 'pl2'), mood('m3', 'Storm at sea', '#3b4a6b', 'rain', null), mood('m4', 'Lantern night', '#6b5a2a', 'sparkles', null), mood('m5', 'Winter road', '#586a78', 'snow', 'pl3')] });
+stub.listMoods = async () => ({ moods: EMPTY ? [] : SAMPLE_MOODS });
 const list = (id: string, name: string, n: number, seconds: number) => ({ id, name, shuffle: false, tracks: Array.from({ length: n }, (_, i) => ({ id: `${id}-${i}`, assetId: `${id}-a${i}`, name: `Track ${i + 1}`, durationSeconds: seconds })) });
 stub.listPlaylists = async () => ({ playlists: EMPTY ? [] : [list('pl1', 'Tavern Evenings', 5, 228), list('pl2', 'Crypt', 4, 210)] });
 stub.listOwnPlaylists = async () => ({ playlists: EMPTY ? [] : [list('pl3', 'Road Songs', 7, 274)] });

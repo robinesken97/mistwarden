@@ -166,6 +166,26 @@ describe('TravelDay', () => {
     expect(api.applyTravel.mock.calls[1][1].dayId).toBe(api.applyTravel.mock.calls[0][1].dayId);
   });
 
+  it('starts anew in the tracker once the top bar had the answer', async () => {
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><PassTime open onClose={vi.fn()} /><PassTime open onClose={vi.fn()} /></QueryClientProvider>);
+    api.applyTravel.mockRejectedValueOnce(new Error('Network Error')).mockImplementation(async (_c: string, r: TravelRequest & { dayId: string }) => applied(r, []));
+    const openIn = async (i: number) => userEvent.click(screen.getAllByRole('button', { name: /^Travel day/, hidden: true })[i]);
+    await openIn(0);
+    await pressTravel();
+    await screen.findByRole('alert');
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Travel day' })).getByRole('button', { name: 'Cancel' }));
+    await openIn(1);
+    expect(screen.getByText('This day was sent before')).toBeInTheDocument();
+    await pressTravel();
+    await userEvent.click(await screen.findByRole('button', { name: 'Done' }));
+    await openIn(0);
+    expect(screen.queryByText('This day was sent before')).toBeNull();
+    await pressTravel();
+    const [first, second, third] = sentDays();
+    expect(second).toBe(first);
+    expect(third).not.toBe(first);
+  });
+
   it('keeps a day that got no answer through a reload of the page, until it is answered', async () => {
     const page = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Tracker /></QueryClientProvider>);
     api.applyTravel.mockRejectedValueOnce(new Error('Network Error')).mockImplementation(async (_c: string, r: TravelRequest & { dayId: string }) => applied(r, [{ characterId: 'a', name: 'Maren', status: 'already-applied', reasons: [] }], { mode: 'auto' }));
