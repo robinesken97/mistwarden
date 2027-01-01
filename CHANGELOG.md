@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- Stabilizing takes one press: with another character's fallen token selected, **Medicine** on the sheet's **Sheet** tab rolls the check and, on 10 or more within 5 feet, makes a dying character stable.
 - In 5E on a square map with **Movement** on **Automatic**, a diagonal step past a wall corner counts two squares, as the two steps round it would, and the ruler shows it. Open doors do not count.
 - A spell cast at a creature on the map is checked against its range (5E). Past it, **Effects** on **Automatic** refuses a player's cast and asks the DM, **Suggest** asks whoever casts, who may **Cast anyway**, and **Manual** only warns. Nothing is judged without a map, nor for areas and reactions.
 - The map's rail folds away: its top cell hides the tools and shows them again, for the DM and players, and the choice is kept on the device. A tool that is on and an open card keep their cell. Folding is animated, and the rail’s cards and popovers slide in and out (at once with reduced motion).

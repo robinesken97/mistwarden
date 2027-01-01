@@ -2924,6 +2924,45 @@ describe('a healer\'s kit used on creatures the players know little of', () => {
   });
 });
 
+describe('a Medicine check and a far spell on creatures the players know little of', () => {
+  type Aid = { ok: boolean; error?: string; firstAid?: string };
+  const answers = {} as Record<string, Aid>;
+
+  beforeAll(async () => {
+    const down = { hp: { maximum: 300, current: 0, temporary: 0 } };
+    const dead = { deathSaves: { successes: 0, failures: 3 } };
+    const npc = (more: Record<string, unknown>) => prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME, more)) } });
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson(sheet(HIDDEN_SHEET_NAME, down)) } });
+    const check = async (key: string, targetTokenId: string) => { answers[key] = (await ask('alice', 'check.roll', { tokenId: 'pc', skill: 'medicine', targetTokenId })) as Aid; };
+    // The Warden stands 40 feet from Aldra.
+    await npc(down);
+    await check('dying', 'warden');
+    await npc({ ...down, ...dead });
+    await check('dead', 'warden');
+    await check('hidden', HIDDEN_TOKEN);
+    await check('missing', 'no-such-token');
+    const cast = async (key: string, target: string) => { answers[key] = (await ask('alice', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'pc', targetTokenIds: [target], spell: { name: 'Cure Wounds' } })) as Aid; };
+    await cast('castHidden', HIDDEN_TOKEN);
+    await cast('castMissing', 'no-such-token');
+  });
+  afterAll(async () => {
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME)) } });
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson(sheet(HIDDEN_SHEET_NAME)) } });
+  });
+
+  it('tells a far player nothing of whether the creature is dying or dead', () => {
+    expect([answers.dying?.ok, answers.dying?.firstAid]).toEqual([true, 'outOfReach']);
+    expect([answers.dead?.ok, answers.dead?.firstAid]).toEqual([true, 'outOfReach']);
+  });
+
+  it('answers of a hidden creature as of one that is not there', () => {
+    expect(answers.hidden?.firstAid).toBeUndefined();
+    expect(answers.missing?.firstAid).toBeUndefined();
+    expect([answers.hidden?.ok, answers.hidden?.error]).toEqual([answers.missing?.ok, answers.missing?.error]);
+    expect(answers.castHidden).toEqual(answers.castMissing);
+  });
+});
+
 /**
  * The orc stands under the map's manual fog: Alice's page holds its token and does not draw it. Whatever she aims at it is
  * answered as a creature that is not there, and nobody but her hears of it. Her own character under the fog stays hers to name.

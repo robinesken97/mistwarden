@@ -1273,6 +1273,11 @@ class SocketClient {
     return this.askFor<Extract<AskedThrow, { ok: true }>>(event, { ...data, ask: true }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
+  /** A token's Medicine check on a fallen one, rolled on the server, which makes a dying character stable on a success (`firstAid`). */
+  rollFirstAid(data: { tokenId: string; targetTokenId: string; mode?: 'advantage' | 'disadvantage' }): Promise<{ ok: true; total: number; firstAid?: 'stable' | 'failed' | 'outOfReach' } | { ok: false; error: string }> {
+    return this.askFor<{ ok: true; total: number; firstAid?: 'stable' | 'failed' | 'outOfReach' }>('check.roll', { ...data, skill: 'medicine' }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
   /** Hide: a token's Dexterity (Stealth) check, rolled on the server, secret, its total kept there. */
   rollStealth(data: { tokenId: string; mode?: 'advantage' | 'disadvantage'; typed?: TypedRoll }): Promise<{ ok: true; tokenId: string; total: number; rollId: string } | { ok: false; error: string }> {
     return this.askFor<{ ok: true; tokenId: string; total: number; rollId: string }>('stealth.roll', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
