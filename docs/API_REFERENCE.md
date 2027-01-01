@@ -836,7 +836,7 @@ What the web client sends over the socket, for a script or the MCP bridge that h
 | `PUT /api/campaigns/:campaignId/vibe/current` | `{ period }` | `vibe.update` | `200 { period }`; the chat gets the system message; music and a mood in force are left alone |
 | `PUT /api/campaigns/:campaignId/atmosphere/effect` | `{ effect }`, one of `rain`, `mist`, `leaves`, `sparkles`, `snow`, `wind`, or `null` | `atmosphere.effect.set` | `200`; an unknown effect is a `400` here, where the socket clears the weather |
 | `PUT /api/campaigns/:campaignId/atmosphere/audio` | `{ assetId, volume?, loop? }`, `assetId` null to stop | `atmosphere.audio.set` | `200`; a track the GM may not read is a `404` |
-| `GET /api/campaigns/:campaignId/atmosphere/queue` | | `atmosphere.state.request` | `200 { state }`: what plays, the queue and the playlist it goes back to, as members are sent it (no file ids) |
+| `GET /api/campaigns/:campaignId/atmosphere/queue` | | `atmosphere.state.request` | `200 { state }`: what plays, the queue and the playlist it goes back to, as the GM is sent it (no file ids, every title) |
 | `POST /api/campaigns/:campaignId/atmosphere/queue` | `{ assetId }` or `{ videoId, title? }`, and `at`: `next` or `end` (default) | `atmosphere.queue` `add` | `201 { state }`; a track the GM may not read, a bad video id, YouTube off or a full queue (50) is a `400` |
 | `POST /api/campaigns/:campaignId/youtube/lookup` | `{ url }` | | `200 { videoId, title }`; the GM, or a player while **Players may add** is on (else `403`); a link that is not one video is a `400`, a video YouTube refuses a `422`, YouTube off a `404` |
 | `POST /api/campaigns/:campaignId/maps/:id/areas` | `{ area, anyway? }` as `area:add` carries it | `area:add` | `201 { id }`; refused with `anyway: true` where the creature it names concentrates on another spell: sent again with `anyway: true` it ends that one; an area for the GM alone reaches no player |
@@ -1631,6 +1631,8 @@ An asset's `tags` are sent to an administrator, to its uploader and to the DM
 of the campaign it is in, and to everyone for a `GLOBAL` asset. For anyone
 else `tags` is an empty list, and `search` does not find the asset by them.
 `GET /api/assets/:id` and `PATCH /api/assets/:id/scope` answer by the same rule.
+
+A token picture or sound of a campaign you do not run, unless you uploaded it, has a plain name (`Token`, `Audio`) in `GET /api/assets/:id` and its download. So has any other track the DM plays, or has next, from their own library or the server's, while the DM has **Players see titles** off (the default).
 
 **Response:** the assets, shortened here, and the page they are on.
 

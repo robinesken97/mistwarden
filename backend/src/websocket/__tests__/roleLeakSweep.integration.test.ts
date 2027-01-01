@@ -34,6 +34,9 @@
  */
 
 import { randomUUID } from 'crypto';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import type { Prisma } from '@prisma/client';
 import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
@@ -138,7 +141,7 @@ const SHARED: Record<string, string[]> = {
   'user.left': ['timestamp', 'userId'],
   'atmosphere.state': [
     'serverNow', 'state.assetId', 'state.crossfadeSeconds', 'state.duration', 'state.fromQueue', 'state.loop', 'state.mood',
-    'state.nextAssetId', 'state.order', 'state.pausedAt', 'state.playSince', 'state.playersMayQueue', 'state.playlistId',
+    'state.nextAssetId', 'state.order', 'state.pausedAt', 'state.playSince', 'state.playersMayQueue', 'state.playersSeeTitles', 'state.playlistId',
     'state.playlistName', 'state.queue', 'state.resume', 'state.setBy', 'state.shuffle', 'state.source', 'state.startedAt',
     'state.title', 'state.trackId', 'state.trackIndex', 'state.version', 'state.videoId', 'state.volume',
   ],
@@ -1238,6 +1241,146 @@ describe('the tags of the DM\'s asset', () => {
     const got = await reads(who);
     expect(got).toMatchObject({ listed: undefined, alone: { tags: [] }, found: 0 });
     expect(JSON.stringify(got)).not.toContain(TAG);
+  });
+});
+
+describe('the titles of the DM\'s music', () => {
+  const NAMES = { on: `Lich wakes ${runId}`, next: `Traitor's theme ${runId}`, queued: `Dragon lands ${runId}`, video: `Siege begins ${runId}`, list: `Betrayal ${runId}` };
+  const SECRETS = new RegExp(Object.values(NAMES).join('|'));
+  const ALICES = `Lute of Alice ${runId}`;
+  const VIDEO = 'abcdefghijk';
+  const was = process.env.YOUTUBE_ENABLED;
+  const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+  const files = {} as Record<'on' | 'next' | 'queued' | 'alices', string>;
+  let folder: string, playlistId: string, before: Prisma.JsonValue;
+
+  const track = async (name: string, owner: string, scope: 'CAMPAIGN' | 'USER') => {
+    const filePath = path.join(folder, `${randomUUID()}.mp3`);
+    fs.writeFileSync(filePath, Buffer.concat([Buffer.from('ID3\x04\x00\x00\x00\x00\x00\x00'), Buffer.alloc(64)]));
+    return (await prisma.asset.create({ data: {
+      type: 'AUDIO', scope, campaignId: scope === 'CAMPAIGN' ? campaignId : null, uploadedById: owner, filename: path.basename(filePath), originalName: `${name}.mp3`,
+      mimeType: 'audio/mpeg', fileSize: 74, filePath, name, description: `${name}, by nobody`, tags: [name],
+    } })).id;
+  };
+  /** Send a control as `who` and wait until every socket has the state it stored. */
+  const act = async (who: Who, event: string, payload: object) => {
+    const from = Object.fromEntries(WHO.map((w) => [w, of(w, 'atmosphere.state').length])) as Record<Who, number>;
+    sockets[who].emit(event, payload);
+    await until(() => WHO.every((w) => of(w, 'atmosphere.state').length > from[w]), `${event} on every socket`);
+  };
+  const last = (who: Who) => (of(who, 'atmosphere.state').at(-1) as { state: Record<string, unknown> }).state;
+
+  /** All that REST answers of the music: the campaign, the lists, a search, each file's facts, headers and download name. */
+  const reads = async (who: Who) => {
+    const urls = [
+      `/api/campaigns/${campaignId}`, '/api/campaigns', '/api/assets?type=AUDIO', `/api/assets?campaignId=${campaignId}`,
+      `/api/assets?search=${encodeURIComponent(NAMES.on)}`,
+      ...[files.on, files.next, files.queued].flatMap((id) => [`/api/assets/${id}`, `/api/assets/audio/${id}`, `/api/assets/${id}/download`]),
+      `/api/campaigns/${campaignId}/playlists`, `/api/campaigns/${campaignId}/moods`, `/api/campaigns/${campaignId}/atmosphere/queue`,
+    ];
+    return Promise.all(urls.map(async (url) => {
+      const res = await agents[who].get(url);
+      // A search repeats nothing of itself, so every name found below was the server's to give.
+      return { url: url.split('?')[0], status: res.status, headers: res.headers, body: Buffer.isBuffer(res.body) ? null : res.body };
+    }));
+  };
+  const facts = async (who: Who, id: string) => (await agents[who].get(`/api/assets/${id}`)).body.asset as { name: string; originalName: string };
+
+  beforeAll(async () => {
+    process.env.YOUTUBE_ENABLED = 'true';
+    folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mw-titles-'));
+    before = (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).vibeSettings;
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    files.on = await track(NAMES.on, ids.gm, 'CAMPAIGN');
+    files.next = await track(NAMES.next, ids.gm, 'CAMPAIGN');
+    files.queued = await track(NAMES.queued, ids.gm, 'USER');
+    files.alices = await track(ALICES, ids.alice, 'USER');
+    playlistId = (await prisma.atmospherePlaylist.create({
+      data: { campaignId, name: NAMES.list, tracks: { create: [files.on, files.next].map((assetId, position) => ({ assetId, position })) } },
+    })).id;
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    await act('gm', 'atmosphere.queue', { action: 'players', value: true });
+    await act('gm', 'atmosphere.control', { action: 'play', playlistId });
+  });
+  afterAll(async () => {
+    await act('gm', 'atmosphere.control', { action: 'stop' });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { vibeSettings: before ?? {} } });
+    await prisma.atmospherePlaylist.deleteMany({ where: { id: playlistId } });
+    await prisma.asset.deleteMany({ where: { id: { in: Object.values(files) } } });
+    fs.rmSync(folder, { recursive: true, force: true });
+    if (was === undefined) delete process.env.YOUTUBE_ENABLED; else process.env.YOUTUBE_ENABLED = was;
+  });
+
+  it('are in no answer to a member while the playlist plays, and in the DM\'s', async () => {
+    const dm = JSON.stringify(await reads('gm'));
+    for (const name of Object.values(NAMES).filter((n) => n !== NAMES.video)) expect(dm).toContain(name);
+    for (const who of MEMBERS) {
+      const got = await reads(who);
+      expect({ who, named: got.filter((r) => SECRETS.test(decodeURIComponent(JSON.stringify(r)))).map((r) => r.url) }).toEqual({ who, named: [] });
+      // The track and the next still load, under a name that says nothing.
+      const at = (url: string) => got.find((r) => r.url === url)!;
+      for (const id of [files.on, files.next]) {
+        expect({ who, audio: at(`/api/assets/audio/${id}`).status }).toEqual({ who, audio: 200 });
+        expect(at(`/api/assets/${id}/download`).headers['content-disposition']).toBe('attachment; filename=audio.mp3');
+      }
+      expect(await facts(who, files.on)).toMatchObject({ name: 'Audio', originalName: 'audio', description: null, tags: [] });
+    }
+  });
+
+  it('are in no answer to a member who tries to delete the track, nor are the places it is used in', async () => {
+    for (const who of MEMBERS) {
+      const res = await agents[who].delete(`/api/assets/${files.on}`);
+      expect({ who, status: res.status, usage: res.body.usage }).toEqual({ who, status: 403, usage: undefined });
+      expect(SECRETS.test(JSON.stringify(res.body))).toBe(false);
+    }
+    expect((await agents.gm.delete(`/api/assets/${files.on}`)).body.usage).toEqual([expect.objectContaining({ kind: 'campaignSetting' })]);
+  });
+
+  it('reach no member\'s socket through a queue, a one-shot, a video, a save of the times of day or a page that loads', async () => {
+    await act('gm', 'atmosphere.queue', { action: 'add', assetId: files.queued });
+    await act('gm', 'atmosphere.queue', { action: 'add', videoId: VIDEO, title: NAMES.video });
+    await act('alice', 'atmosphere.queue', { action: 'add', assetId: files.alices });
+    expect((await agents.gm.put(`/api/campaigns/${campaignId}/vibe`).send({ vibeSettings: { enabled: true, periods: [{ name: 'Day', hue: '#ffffff', filter: 'none', audio: null }] } })).status).toBe(200);
+    for (const who of WHO) sockets[who].emit('atmosphere.state.request');
+    await barrier();
+    for (const who of MEMBERS) {
+      // What the DM queued is there as an item of the DM's; what Alice added is read by all.
+      expect(last(who)).toMatchObject({ title: null, playlistName: null, queue: [{ title: null, videoId: null, addedBy: ids.gm }, { title: null, videoId: null }, { title: ALICES, addedBy: ids.alice }] });
+    }
+    expect(last('gm')).toMatchObject({ title: NAMES.on, playlistName: NAMES.list, queue: [{ title: NAMES.queued }, { title: NAMES.video, videoId: VIDEO }, { title: ALICES }] });
+    await act('gm', 'atmosphere.audio.set', { assetId: files.queued });
+    await act('gm', 'atmosphere.control', { action: 'youtube', videoId: VIDEO, title: NAMES.video });
+    await barrier();
+    for (const who of MEMBERS) {
+      expect({ who, events: heard[who].filter(([, p]) => SECRETS.test(JSON.stringify(p) ?? '')).map(([e]) => e) }).toEqual({ who, events: [] });
+      expect(last(who)).toMatchObject({ source: 'youtube', videoId: VIDEO, title: null, resume: { playlistId, playlistName: null } });
+      expect((await reads(who)).filter((r) => SECRETS.test(decodeURIComponent(JSON.stringify(r)))).map((r) => r.url)).toEqual([]);
+    }
+    expect(heard.alice.filter(([e]) => e === 'vibe.settings.updated')).toHaveLength(1);
+    expect(SECRETS.test(JSON.stringify(heard.gm))).toBe(true);
+  });
+
+  it('are everybody\'s once the DM shows them, and the DM\'s alone again once not', async () => {
+    await act('gm', 'atmosphere.audio.set', { assetId: files.queued });
+    await act('gm', 'atmosphere.queue', { action: 'titles', value: true });
+    for (const who of WHO) {
+      expect(last(who)).toMatchObject({ title: NAMES.queued, resume: { playlistName: NAMES.list } });
+      expect((await facts(who, files.queued)).name).toBe(NAMES.queued);
+      expect(JSON.stringify((await agents[who].get(`/api/campaigns/${campaignId}`)).body)).toContain(NAMES.queued);
+    }
+    // The campaign's own sounds stay out of a member's library, whatever the switch says.
+    for (const who of MEMBERS) expect(JSON.stringify((await agents[who].get('/api/assets?type=AUDIO')).body)).not.toMatch(SECRETS);
+    await act('gm', 'atmosphere.queue', { action: 'titles', value: false });
+    expect(last('gm')).toMatchObject({ title: NAMES.queued });
+    for (const who of MEMBERS) {
+      expect((await facts(who, files.queued)).name).toBe('Audio');
+      expect(SECRETS.test(JSON.stringify(last(who)))).toBe(false);
+      expect((await reads(who)).filter((r) => SECRETS.test(decodeURIComponent(JSON.stringify(r)))).map((r) => r.url)).toEqual([]);
+    }
   });
 });
 

@@ -2266,6 +2266,8 @@ While a video plays, every screen, yours and each player's, shows YouTube's own 
 
 **Players may add**, under **Up next**, lets players add to the queue: their own audio and YouTube links, five items each at most, six adds a minute. A player can take out what they added; only you reorder or take out anyone's. It is off by default, and the server refuses a player's add while it is off. The switch is kept in a campaign export; the queue itself is not.
 
+**Players see titles**, under it, decides whether players and spectators read the titles of what you play and queue, and the playlist's name. It is off by default, as a title can give away what comes: they read **Music from the DM** instead, and the server sends them no title, playlist name or file name. What a player added stays readable to everyone. Turning it on or off takes effect at once and leaves the music playing. A YouTube video always shows its own title in YouTube's player. Tracks of the server's global library are listed there by name for everyone, whatever plays. The switch is kept in a campaign export.
+
 *GIF pending — Starting a playlist and a player hearing it start.*
 
 ### Moods
