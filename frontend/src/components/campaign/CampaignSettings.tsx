@@ -250,8 +250,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
     const list = memberListRef.current;
     if (removingMemberId !== null || !removed || !list) return;
     removedMember.current = null;
-    // Not your own row: its ⋯ holds your color only.
-    const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-member-row]')).filter((row) => row.dataset.memberRow !== user?.id);
+    const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-member-row]'));
     const firstControl = (row: HTMLElement) =>
       row.querySelector<HTMLElement>('select:not([disabled]), button:not([disabled])');
     const stayed = rows.find((row) => row.dataset.memberRow === removed.userId);
@@ -259,9 +258,10 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       (stayed.querySelector<HTMLElement>('[aria-haspopup="menu"]') ?? firstControl(stayed))?.focus();
       return;
     }
-    const after = rows.slice(Math.max(removed.index, 0));
-    const before = rows.slice(0, Math.max(removed.index, 0)).reverse();
-    for (const row of [...after, ...before]) {
+    // The index counts every row, so your own is left out only after the cut (its ⋯ holds your color only).
+    const at = Math.max(removed.index, 0);
+    const near = [...rows.slice(at), ...rows.slice(0, at).reverse()].filter((row) => row.dataset.memberRow !== user?.id);
+    for (const row of near) {
       const control = firstControl(row);
       if (control) {
         control.focus();

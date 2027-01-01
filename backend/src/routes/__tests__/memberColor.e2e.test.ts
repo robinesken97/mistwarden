@@ -11,6 +11,7 @@ import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { PLAYER_COLORS } from '../../utils/memberColors';
+import { lockMemberColors } from '../../services/memberColor';
 
 jest.setTimeout(30000);
 
@@ -78,4 +79,17 @@ it('refuses another player, an outsider, a taken colour and anything off the pal
   await change(ann, ann, campaignId, PLAYER_COLORS[0]).expect(409);
   await change(ann, ann, campaignId, '#000000').expect(400);
   await change(ann, ann, campaignId, undefined).expect(400);
+});
+
+it('lets a change wait for a join in progress, which keeps the colour it picked', async () => {
+  let asked!: Promise<request.Response>;
+  await prisma.$transaction(async (tx) => {
+    await lockMemberColors(tx, campaignId);
+    asked = change(ann, ann, campaignId, PLAYER_COLORS[8]).then((r) => r);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    // The join's write, after the change was asked for: without the lock this one fails.
+    await tx.campaignMembership.update({ where: { userId_campaignId: { userId: ben.id, campaignId } }, data: { color: PLAYER_COLORS[8] } });
+  });
+  expect((await asked).status).toBe(409);
+  expect(await colorOf(ben, campaignId)).toBe(PLAYER_COLORS[8]);
 });

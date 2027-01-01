@@ -89,6 +89,7 @@ import fsp from 'fs/promises';
 import { nameStandIn, resendTable, standInView, syncStandIns, takeBackCharacter } from '../services/standIn';
 import { standInOf } from '../utils/standIns';
 import { PLAYER_COLORS } from '../utils/memberColors';
+import { lockMemberColors } from '../services/memberColor';
 import { resendAreas } from '../services/mapAreas';
 import { openPracticeCampaign, resetPracticeCampaign, seedPracticeTable, PRACTICE_WEATHER } from '../services/practiceCampaign';
 import { practiceCampaignLimiter } from '../middleware/practiceCampaignLimiter';
@@ -1939,8 +1940,12 @@ router.put('/:campaignId/members/:userId/color', campaignMember, async (req: Aut
     if (!color) {
       return res.status(400).json({ error: 'Validation Error', message: 'Choose one of the table colors' });
     }
-    // One write; the unique index refuses a colour someone else holds, two choosing it at once included.
-    const { count } = await prisma.campaignMembership.updateMany({ where: { campaignId, userId }, data: { color } });
+    // Under the joins' lock, or a join could be giving out this very colour and fail on it.
+    // The unique index refuses a colour someone else holds.
+    const { count } = await prisma.$transaction(async (tx) => {
+      await lockMemberColors(tx, campaignId);
+      return tx.campaignMembership.updateMany({ where: { campaignId, userId }, data: { color } });
+    });
     if (!count) {
       return res.status(404).json({ error: 'Not Found', message: 'User is not a member of this campaign' });
     }

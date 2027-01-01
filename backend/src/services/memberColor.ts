@@ -2,9 +2,14 @@
 import type { Prisma } from '@prisma/client';
 import { freeColor } from '../utils/memberColors';
 
-/** A colour no member of the campaign holds. Locks the campaign until the transaction ends, so two joins at once never take the same one. */
-export async function nextMemberColor(tx: Prisma.TransactionClient, campaignId: string): Promise<string> {
+/** Held by a join and a colour change until their transaction ends, so neither takes a colour the other is taking. */
+export async function lockMemberColors(tx: Prisma.TransactionClient, campaignId: string): Promise<void> {
   await tx.$queryRaw`SELECT 1 FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
+}
+
+/** A colour no member of the campaign holds, for a join in this transaction. */
+export async function nextMemberColor(tx: Prisma.TransactionClient, campaignId: string): Promise<string> {
+  await lockMemberColors(tx, campaignId);
   const members = await tx.campaignMembership.findMany({ where: { campaignId }, select: { color: true } });
   return freeColor(members.map((m) => m.color));
 }

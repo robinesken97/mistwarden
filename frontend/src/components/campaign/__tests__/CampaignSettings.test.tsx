@@ -605,7 +605,8 @@ describe('the Role picker under Members', () => {
     }
 
     it("goes to the next member's first control", async () => {
-      current = table();
+      // A member after the next one: your own row, before the removed one, must not shift the count.
+      current = { ...table(), memberships: [...table().memberships!, { userId: 'ola', role: 'PLAYER', user: { displayName: 'Ola' } }] } as unknown as Campaign;
       goesOnRemoval('pia');
       openMembers();
       await removeMember('Pia');
