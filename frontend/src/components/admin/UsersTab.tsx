@@ -425,7 +425,7 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
                 </button>
               )}
             </span>
-            <span className={MORE_SLOT}><span className="-mr-3.5"><RowMore name={u.displayName} menuKey={u.id} open={menu?.key === u.id} onPress={toggleMenu} /></span></span>
+            <span className={MORE_SLOT}><RowMore name={u.displayName} menuKey={u.id} open={menu?.key === u.id} onPress={toggleMenu} /></span>
           </>
         }
       />

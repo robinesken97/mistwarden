@@ -4,7 +4,7 @@
  * the save holds what it brought. The library is the one a sheet reads: classes, species, backgrounds, items, spells.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Character, CharacterData } from '@/types';
 import { chooseOption } from '@/test/select';
@@ -104,6 +104,27 @@ describe('Stats', () => {
     expect((await save()).data).toMatchObject({
       baseSpeed: 25, darkvisionFeet: 60, hp: { maximum: 34 }, hitDice: [{ class: 'Fighter', die: 'd10', maximum: 5, remaining: 3 }],
     });
+  });
+
+  it('goes back to the numbers of the book the character was made with, and to none where that is not known', async () => {
+    const row = (source: string, speed: number, darkvision: number, skills: string[]) => ({
+      id: source, name: 'Dwarf', source, data: { speed, darkvision, abilityBonuses: [], skills, languages: [], proficiencies: [], traits: ['Stonecraft'], subspecies: [] },
+    });
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [row('custom:one', 35, 120, ['Arcana']), { ...row('custom:two', 20, 30, ['Nature']), unlisted: true }], backgrounds: [], feats: [] });
+    const made = (source?: string) => ({ featuresAndTraits: [{ name: 'Stonecraft', origin: { kind: 'species', owner: 'Dwarf', ...(source && { source }) } }] });
+    await open(made('custom:two'));
+    goTo('Stats');
+    expect(await screen.findByRole('button', { name: 'Back to 20, Base walking speed' })).toBeInTheDocument();
+    expect(back('Back to 30, Darkvision')).toBeInTheDocument();
+    expect(api.listCampaignCharacterOptions).toHaveBeenCalledWith(null, 'numbers');
+    goTo('Skills');
+    expect(back('Back to proficient, Nature')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Back to .*Arcana/ })).toBeNull();
+    cleanup();
+    await open(made());
+    goTo('Stats');
+    await screen.findByRole('button', { name: 'Back to proficient, Strength save' });
+    expect(screen.queryByRole('button', { name: /^Back to .*(Base walking speed|Darkvision)/ })).toBeNull();
   });
 
   it('takes every other bonus back to 0', async () => {

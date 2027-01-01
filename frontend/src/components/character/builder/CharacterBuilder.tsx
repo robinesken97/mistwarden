@@ -31,9 +31,10 @@ import { cn } from '@/utils/cn';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { uploadTokenPicture } from '@/utils/tokenPicture';
 import { dropDraft, keepDraft, readDraft, settleDraft, stillGone, type BuilderDraft, type Gone } from '@/utils/builderDraft';
-import { buildCharacter, chosenExtraFeats, chosenImprovements, chosenSpeciesFeats, emptyBuilderState, featBonus, previewBuild, mergeSpecies, rollAbility, speciesNumbers, startingItems, traitUnder, withClassFields, type BuilderFeat, type BuilderState } from '@/utils/characterBuilder';
+import { buildCharacter, chosenExtraFeats, chosenImprovements, chosenSpeciesFeats, emptyBuilderState, featBonus, previewBuild, rollAbility, speciesNumbers, startingItems, traitUnder, withClassFields, type BuilderFeat, type BuilderState } from '@/utils/characterBuilder';
 import { GameSystem, type Campaign, type Character } from '@/types';
 import { optionalRulesOf } from '@/utils/rules/optionalRules';
+import { pickedRow } from '@/utils/onePerName';
 import { speciesNamesOf } from '@/utils/featPrerequisite';
 import { tableRulesOf } from '@/utils/rules/tableRules';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -46,6 +47,7 @@ import { sheetChoices } from '@/utils/rules/effects';
 import { Marks, PROSE } from './lists';
 import { AbilitiesSymbol, ClassSymbol, SpellsSymbol } from '../stepSymbols';
 import { showsItemWeight } from '@/utils/encumbrance';
+import { BooksOf } from '@/hooks/useBookTitle';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { withSubclassCasting } from '@/utils/levelUp';
 
@@ -129,20 +131,21 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
     queryFn: () => api.getCampaignClass(campaignId, state.cls!.id!),
     enabled: !!state.cls?.id,
   });
-  const speciesRows = useMemo(() => mergeSpecies(optionsQuery.data?.species ?? []), [optionsQuery.data]);
+  const speciesRows = optionsQuery.data?.species;
   const detail = useMemo(() => detailQuery.data && withClassFields(detailQuery.data), [detailQuery.data]);
   useEffect(() => {
     if (gone || !optionsQuery.data || !classesQuery.data) return;
-    const settled = settleDraft(state, { species: speciesRows, backgrounds: optionsQuery.data.backgrounds, classes: classRows, subclasses: classesQuery.data.subclasses, feats: optionsQuery.data.feats });
+    const settled = settleDraft(state, { species: optionsQuery.data.species, backgrounds: optionsQuery.data.backgrounds, classes: classRows, subclasses: classesQuery.data.subclasses, feats: optionsQuery.data.feats });
     setState(settled.state);
     setGone(settled.gone);
-  }, [gone, state, speciesRows, classRows, optionsQuery.data, classesQuery.data]);
-  const speciesRow = speciesRows.find((s) => s.id === state.species?.id);
-  const backgroundRow = optionsQuery.data?.backgrounds.find((b) => b.id === state.background?.id);
+  }, [gone, state, classRows, optionsQuery.data, classesQuery.data]);
+  const speciesRow = pickedRow(speciesRows, state.species?.id ? state.species : null);
+  const backgroundRow = pickedRow(optionsQuery.data?.backgrounds, state.background?.id ? state.background : null);
+  const subclass = pickedRow(detail?.subclasses, { name: state.cls?.subclass, source: state.cls?.subclassSource });
   const classRow = classRows.find((c) => c.id === state.cls?.id);
   const prog = (detail ?? classRow)?.progression;
   // A subclass that casts where its class does not (a third caster) makes the spell step a caster's.
-  const spellProg = detail ? withSubclassCasting(detail, detail.subclasses.find((s) => s.name === state.cls?.subclass)).progression : prog;
+  const spellProg = detail ? withSubclassCasting(detail, subclass).progression : prog;
   const numbers = speciesNumbers(speciesRow, state.species?.subspecies);
   const itemRows = useCampaignItemsQuery(campaignId, true).data;
   const itemNames = useMemo(() => itemRows?.map((i) => i.name), [itemRows]);
@@ -151,8 +154,8 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
 
   // The proficiencies and expertise the chosen features offer, worked out from the sheet the choices would build.
   const preview = useMemo(() => previewBuild(state, {
-    species: speciesRow, background: backgroundRow, cls: detail, subclass: detail?.subclasses.find((s) => s.name === state.cls?.subclass), library: classRows, feats: optionsQuery.data?.feats, edition: campaign?.edition, mappings: mappingsQuery.data, items: itemNames,
-  }), [state, speciesRow, backgroundRow, detail, classRows, optionsQuery.data?.feats, campaign?.edition, mappingsQuery.data, itemNames]);
+    species: speciesRow, background: backgroundRow, cls: detail, subclass, library: classRows, feats: optionsQuery.data?.feats, edition: campaign?.edition, mappings: mappingsQuery.data, items: itemNames,
+  }), [state, speciesRow, backgroundRow, detail, subclass, classRows, optionsQuery.data?.feats, campaign?.edition, mappingsQuery.data, itemNames]);
   const grantOffers = preview.offers;
   // The sheet's choices the features bring, on the sheet with the picks so far (utils/featureChoices).
   const mappingList = mappingsQuery.data ?? [];
@@ -205,7 +208,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
       const loaded = state.cls?.id && !detail ? (await detailQuery.refetch({ throwOnError: true })).data : undefined;
       const cls = loaded ? withClassFields(loaded) : detail;
       const context = {
-        species: speciesRow, background: backgroundRow, cls, subclass: cls?.subclasses.find((s) => s.name === state.cls?.subclass), library: classRows, feats: optionsQuery.data?.feats, edition: campaign?.edition, mappings, items: itemNames,
+        species: speciesRow, background: backgroundRow, cls, subclass: pickedRow(cls?.subclasses, { name: state.cls?.subclass, source: state.cls?.subclassSource }), library: classRows, feats: optionsQuery.data?.feats, edition: campaign?.edition, mappings, items: itemNames,
       };
       // The picks anew: those of a class just read are not in `made`.
       const { changes } = withPicks(previewBuild(state, context).sheet, mappings ?? [], state.choicePicks ?? {});
@@ -272,6 +275,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
 
   return (
     <EditionContext.Provider value={campaign?.edition}>
+    <BooksOf.Provider value={campaignId}>
       <StepFrame title="New character" icon={User} steps={named} index={index} marks={marks}
         open={{ 4: open.skills, 5: open.gear, 6: open.spells }} facts={facts} onStep={go} onNext={next} onSkip={skip}
         finish="Create character" finishing="Creating" busy={saving} onCreateNow={() => setLeaving(true)} toTable={toTable} onClose={close} note={[maybe && !problem && MAYBE, missing && `No longer in the library, choose again: ${missing}.`, leftOutNote(made.leftOut)].filter(Boolean).join(' ') || undefined}>
@@ -279,7 +283,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
           : loading ? <p className={cn(PROSE, 'mt-4')}>Loading the {campaign ? 'campaign' : 'library'}&apos;s options.</p>
             : (
               <>
-                {step.id === 'species' && <SpeciesStep state={state} set={set} species={speciesRows} />}
+                {step.id === 'species' && <SpeciesStep state={state} set={set} species={speciesRows ?? []} />}
                 {step.id === 'class' && <ClassStep state={state} set={set} classes={classRows} subclasses={classesQuery.data?.subclasses ?? []} detail={detail} />}
                 {step.id === 'background' && <BackgroundStep state={state} set={set} backgrounds={optionsQuery.data?.backgrounds ?? []} numbers={numbers} />}
                 {step.id === 'abilities' && (
@@ -310,6 +314,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
             : <p className={PROSE}>{state.name.trim() || 'This character'} is not saved yet. Create it as it is and fill in the rest on its sheet with Edit. You cannot come back to these steps.</p>}
         </Modal>
       )}
+    </BooksOf.Provider>
     </EditionContext.Provider>
   );
 }

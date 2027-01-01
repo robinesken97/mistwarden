@@ -952,6 +952,11 @@ erDiagram
         boolean builtIn
     }
 
+    ShownVersion {
+        string key PK
+        string source
+    }
+
     CampaignSource {
         string campaignId FK
         string tag FK
