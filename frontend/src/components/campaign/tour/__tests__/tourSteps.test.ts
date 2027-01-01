@@ -180,7 +180,7 @@ describe('what a step asks for', () => {
 
   it('has something to try in every way to play, at each step of the fight but the last, where one is kept', () => {
     for (const step of FIGHT_TOUR.slice(0, -1)) expect(Object.keys(step.ways!), step.id).toEqual(['digital', 'hybrid', 'table']);
-    expect(FIGHT_TOUR.at(-1)!.ways).toBeUndefined();
+    expect(FIGHT_TOUR[FIGHT_TOUR.length - 1].ways).toBeUndefined();
   });
 
   it('asks a player to press their token also while no session is live', () => {

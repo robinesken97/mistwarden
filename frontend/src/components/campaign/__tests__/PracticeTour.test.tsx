@@ -13,9 +13,9 @@ import type { Campaign } from '@/types';
 import PracticeTour, { wayChanges } from '../PracticeTour';
 import { FIGHT_TOUR, GM_TOUR, loadTour, saveDone, saveTour, SIDE_TOUR, startTour } from '../tour/tourSteps';
 
-const { save, fight, campaigns, update, toast } = vi.hoisted(() => ({ save: vi.fn(), fight: vi.fn(), campaigns: vi.fn(), update: vi.fn(), toast: vi.fn() }));
+const { save, fight, campaigns, update, toast } = vi.hoisted(() => ({ save: vi.fn(), fight: vi.fn(), campaigns: vi.fn(), update: vi.fn(), toast: { showToast: vi.fn(), dismissToast: vi.fn() } }));
 vi.mock('../useCampaignSave', () => ({ useCampaignSave: () => ({ shown: {}, save }) }));
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: toast }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => toast }));
 vi.mock('@/services/api', () => ({ api: { restartPracticeFight: fight }, default: { restartPracticeFight: fight } }));
 vi.mock('@/services/campaign.service', () => ({ default: { getCampaigns: campaigns, updateCampaign: update } }));
 
@@ -42,6 +42,17 @@ beforeEach(() => {
 afterEach(() => window.localStorage.clear());
 
 describe('the list', () => {
+  it('has the table’s one offer on a first visit, which opens it', async () => {
+    tour();
+    expect(toast.showToast).toHaveBeenCalledTimes(1);
+    act(() => toast.showToast.mock.lastCall![3].onClick());
+    await screen.findByRole('list', { name: 'Chapters' });
+    expect(toast.dismissToast).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'The map and tools' }));
+    await screen.findByRole('dialog', { name: GM_TOUR[0].title });
+    expect(toast.showToast).toHaveBeenCalledTimes(1);
+  });
+
   it('names the three tours with the steps they have, and ticks a finished one', async () => {
     saveDone('p1', 'side');
     tour();
@@ -72,7 +83,7 @@ describe('the list', () => {
   it('ticks a chapter at its last step', async () => {
     saveTour('p1', 'side', SIDE_TOUR.length - 1);
     tour();
-    await screen.findByRole('dialog', { name: SIDE_TOUR.at(-1)!.title });
+    await screen.findByRole('dialog', { name: SIDE_TOUR[SIDE_TOUR.length - 1].title });
     fireEvent.click(screen.getByRole('button', { name: /^(Done|Finish)$/ }));
     act(() => startTour());
     expect(within((await screen.findAllByRole('listitem'))[2]).getByText('Done')).toBeInTheDocument();
@@ -99,7 +110,7 @@ describe('the way to play', () => {
     await waitFor(() => expect(fight).toHaveBeenCalledTimes(1));
     fireEvent.click(await screen.findByRole('radio', { name }));
     await waitFor(() => expect(fight).toHaveBeenCalledTimes(2));
-    const sent = save.mock.calls.at(-1)![0].automation;
+    const sent = save.mock.lastCall![0].automation;
     expect(deriveAutomationPreset(sent)).toBe(preset);
     expect(sent.reactionTimeout).toBe(30);
     expect(readSheetView('scout').realDice).toBe(realDice);
@@ -115,7 +126,7 @@ describe('the way to play', () => {
     unmount();
     saveTour('p1', 'fight', FIGHT_TOUR.length - 1);
     tour();
-    await screen.findByRole('dialog', { name: FIGHT_TOUR.at(-1)!.title });
+    await screen.findByRole('dialog', { name: FIGHT_TOUR[FIGHT_TOUR.length - 1].title });
     fireEvent.click(way('Hybrid'));
     await waitFor(() => expect(fight).toHaveBeenCalledTimes(2));
     expect(loadTour('p1', 'fight')).toBe(FIGHT_TOUR.length - 1);
@@ -166,7 +177,7 @@ describe('taking the way to a campaign of one’s own', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     await waitFor(() => expect(update).toHaveBeenCalledWith('own', { automation: { ...withAutomationDefaults(AUTOMATION_PRESETS.digital), ...AUTOMATION_PRESETS.hybrid } }));
     // The tour is back at its last card.
-    expect(await screen.findByRole('dialog', { name: FIGHT_TOUR.at(-1)!.title })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: FIGHT_TOUR[FIGHT_TOUR.length - 1].title })).toBeInTheDocument();
     expect(save).not.toHaveBeenCalled();
   });
 

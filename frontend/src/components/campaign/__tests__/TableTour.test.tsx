@@ -16,6 +16,7 @@ const toast = vi.hoisted(() => ({ showToast: vi.fn(), dismissToast: vi.fn() }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => toast }));
 import { saveTour, SIDE_TOUR, startTour, TOUR_KEY } from '../tour/tourSteps';
 
+const SIDE_LOG = SIDE_TOUR.find(({ id }) => id === 'log')!;
 const tour = (practice = false) => <TableTour campaignId="c1" kind="gm" practice={practice} live={false} userId="u1" role="GM" />;
 
 beforeEach(() => { toast.showToast.mockClear(); toast.dismissToast.mockClear(); });
@@ -151,20 +152,20 @@ describe('TableTour', () => {
 
   it.each([[true, 0], [false, 1]])('closes an open creature before a step opens a panel over it (compact: %s)', async (compact, left) => {
     useStatBlockCards.setState({ cards: [{ tokenId: 'wolf', pinned: false, opened: 1 }] });
-    saveTour('c1', 'side', SIDE_TOUR.findIndex(({ id }) => id === 'log'));
+    saveTour('c1', 'side', SIDE_TOUR.indexOf(SIDE_LOG));
     render(<LayoutProvider compact={compact}><TableTour campaignId="c1" kind="side" practice live userId="u1" role="GM" /></LayoutProvider>);
-    await screen.findByRole('dialog', { name: 'Their log' });
+    await screen.findByRole('dialog', { name: SIDE_LOG.title });
     expect(useStatBlockCards.getState().cards).toHaveLength(left);
   });
 
   it.each([[true, 'folds itself'], [false, 'stays open']])('while something covers its target (compact: %s) %s, and is open again after', async (compact) => {
-    saveTour('c1', 'side', SIDE_TOUR.findIndex(({ id }) => id === 'log'));
+    saveTour('c1', 'side', SIDE_TOUR.indexOf(SIDE_LOG));
     const { container } = render(<LayoutProvider compact={compact}><div data-tour="panel-log" /><TableTour campaignId="c1" kind="side" practice live userId="u1" role="GM" /></LayoutProvider>);
     const panel = container.querySelector('[data-tour="panel-log"]')!;
     panel.getBoundingClientRect = () => ({ top: 20, bottom: 60, left: 20, right: 60, width: 40, height: 40, x: 20, y: 20, toJSON: () => ({}) });
     let over: Element = panel;
     document.elementFromPoint = () => over;
-    await screen.findByRole('dialog', { name: 'Their log' });
+    await screen.findByRole('dialog', { name: SIDE_LOG.title });
     const open = (is: boolean) => waitFor(() => expect(screen.queryByRole('button', { name: 'Done' }) !== null).toBe(is));
     await open(true);
     await waitFor(() => expect(document.querySelector('.outline-brand')).not.toBeNull());

@@ -115,8 +115,9 @@ export default function PracticeTour({ campaign, userId }: { campaign: Campaign;
     saveTour(id, kind, 0);
     // Their steps show the Sheet panel: the Scout's sheet stands in it, not the last one opened or none.
     if (scout && kind !== 'gm') {
-      const token = Object.values(useGameStore.getState().tokens).find((t) => t.characterId === scout);
-      openSheet({ characterId: scout, tokenId: token?.id, mapId: token?.mapId, quiet: true });
+      const { tokens, tokensMapId } = useGameStore.getState();
+      const token = Object.values(tokens).find((t) => t.characterId === scout);
+      openSheet({ characterId: scout, tokenId: token?.id, mapId: token && (tokensMapId ?? undefined), quiet: true });
     }
     setListed(false);
     setChapter(kind);
