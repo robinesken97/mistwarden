@@ -75,6 +75,7 @@ import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { endConcentrationOf } from './concentration';
 import { inventoryRowFrom } from './itemGive';
 import { endOpportunity, skipCardsOf } from './reactions';
+import { emitHitPoints } from './sheetHp';
 import { spellAreaJson } from './spellSeed';
 import { PRACTICE_YARD_SHEETS } from './practiceSheets';
 import { withSpellMechanics } from './spellMechanics';
@@ -1338,5 +1339,7 @@ export async function restartPracticeFight(campaignId: string, gmId: string): Pr
   });
   if (!scout) return { reset: false, reason: 'no-courtyard' };
   await emitCharacterUpdated(campaignId, scout, { characterId: scout.id, userId: scout.userId, tokensChanged: false });
+  // The bar over its token and the roster follow this one.
+  await emitHitPoints(getSocketInstance(), campaignId, scout.id);
   return { reset: true, mapId: courtyard.id };
 }

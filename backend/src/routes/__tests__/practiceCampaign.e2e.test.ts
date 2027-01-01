@@ -27,6 +27,7 @@ import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { EffectApplySchema } from '../../validators/effects';
 import { applyEffect } from '../../services/effects';
 import { offerReaction, openFor } from '../../services/reactions';
+import * as sheetHp from '../../services/sheetHp';
 import { Server } from 'socket.io';
 import { getState, setState } from '../../websocket/initiativeState';
 import { setSocketInstance } from '../../websocket/utils';
@@ -383,8 +384,11 @@ describe('POST /api/campaigns/:campaignId/practice/fight', () => {
     expect(openFor(campaignId, 'GM', gm.id).offers).toHaveLength(1);
     const messages = await prisma.message.count({ where: { campaignId } });
 
+    const told = jest.spyOn(sheetHp, 'emitHitPoints');
     const res = await gm.agent.post(`/api/campaigns/${campaignId}/practice/fight`);
     expect(res.status).toBe(200);
+    expect(told).toHaveBeenCalledWith(io, campaignId, scout.characterId);
+    told.mockRestore();
     expect(res.body.mapId).toBe(mapId);
 
     const after = await contentOf(campaignId);
