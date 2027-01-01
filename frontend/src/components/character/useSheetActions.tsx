@@ -946,10 +946,10 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         else if (await move((sheet) => countHitDie(sheet, index), 'The hit die could not be saved.')) await regain(hitDieHealing(sheetNow, Math.max(0, total)));
       }
       : undefined),
-    // The level-up assistant reads the campaign's class library: for the owner and the GM of a character in a campaign. A stand-in plays the character and builds nothing.
-    onLevelUp: builds && character.campaignId ? () => setShowLevelUp(true) : undefined,
-    levelUpDisabled: levelUpWaitingForGm || levelUpWaitingForXp,
-    levelUpHint: levelUpWaitingForXp ? `Needs ${nextXp ? xpText(nextXp) : 'more'} XP` : levelUpWaitingForGm ? 'Waiting for your DM' : undefined,
+    // The level-up assistant reads the campaign's class library: for the owner and the GM, and off with its reason without a campaign. A stand-in plays the character and builds nothing.
+    onLevelUp: builds ? () => setShowLevelUp(true) : undefined,
+    levelUpDisabled: !character.campaignId || levelUpWaitingForGm || levelUpWaitingForXp,
+    levelUpHint: !character.campaignId ? 'Add the character to a campaign first' : levelUpWaitingForXp ? `Needs ${nextXp ? xpText(nextXp) : 'more'} XP` : levelUpWaitingForGm ? 'Waiting for your DM' : undefined,
     onUndoLevelUp: builds ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined,
     onSetFeatureUses: canEdit ? setFeatureUses : undefined,
     onChoicesChanged: builds ? (saved) => { keepOwner(saved); onCharacterChanged?.(saved); } : undefined,

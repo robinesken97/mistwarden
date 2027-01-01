@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({ openPracticeCampaign: vi.fn(), listOwnPlaylists:
 const state = vi.hoisted(() => ({
   platformRole: 'USER',
   campaigns: [] as unknown[],
+  characters: [] as unknown[],
   failing: null as null | 'campaigns' | 'characters' | 'invitations',
   pending: null as null | 'campaigns' | 'characters' | 'invitations',
   refetch: vi.fn(),
@@ -27,7 +28,7 @@ const query = (name: 'campaigns' | 'characters' | 'invitations', data: unknown[]
 });
 vi.mock('@/hooks/queries', () => ({
   useCampaignsQuery: () => query('campaigns', state.campaigns),
-  useCharactersQuery: () => query('characters', []),
+  useCharactersQuery: () => query('characters', state.characters),
   usePendingInvitationsQuery: () => query('invitations', []),
   queryKeys: { campaigns: ['campaigns'], characters: ['characters'], pendingInvitations: ['invitations'] },
 }));
@@ -57,6 +58,7 @@ beforeEach(() => {
   state.platformRole = 'USER';
   state.failing = null;
   state.pending = null;
+  state.characters = [];
   state.campaigns = [campaign('mine', 'My Harbour', 'me', CampaignRole.GM), campaign('theirs', 'Their Winter', 'them', CampaignRole.PLAYER)];
 });
 
@@ -88,6 +90,23 @@ describe('a campaign row', () => {
     expect(api.deleteCampaign).toHaveBeenCalledWith('mine');
     const keep = state.setQueryData.mock.calls[0]![1] as (prev: Campaign[]) => Campaign[];
     expect(keep(state.campaigns as Campaign[]).map((c) => c.id)).toEqual(['theirs']);
+  });
+});
+
+describe('a character row', () => {
+  it('opens that character, or the list where its system has no page', () => {
+    state.characters = [{ id: 'mira', name: 'Mira', gameSystem: 'FIFTH_EDITION' }, { id: 'odo', name: 'Odo', gameSystem: null }];
+    render(<DashboardPage />);
+    press('Open Mira');
+    expect(state.navigate).toHaveBeenLastCalledWith('/characters/mira/play');
+    press('Open Odo');
+    expect(state.navigate).toHaveBeenLastCalledWith('/characters');
+  });
+
+  it('is replaced by the way to a new character where there is none', () => {
+    render(<DashboardPage />);
+    press('Create character');
+    expect(state.navigate).toHaveBeenLastCalledWith('/characters', { state: { create: true } });
   });
 });
 
