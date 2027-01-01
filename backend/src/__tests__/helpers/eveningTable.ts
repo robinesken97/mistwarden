@@ -127,6 +127,8 @@ export class Table {
 
   async open(): Promise<void> { this.server = await createWsTestServer(); }
 
+  /** The DM's page: the one that is open, where there are two. */
+  get gm(): Seat { return this.seats.find((s) => s.role === 'GM' && s.socket?.connected) ?? this.seats.find((s) => s.role === 'GM')!; }
   get players(): Seat[] { return this.seats.filter((s) => s.role === 'PLAYER'); }
 
   /** Somebody with an account, signed in. */
@@ -165,10 +167,9 @@ export class Table {
   /** Waits until everything sent so far has reached every page: a public roll made last is heard by all. */
   async barrier(): Promise<void> {
     await backgroundWork.finished();
-    const gm = this.seats.find((s) => s.role === 'GM' && s.socket?.connected)!;
     const purpose = `barrier ${randomUUID()}`;
     this.atBarrier = true;
-    try { await gm.must('dice.roll', { expression: '1d1', purpose }); } finally { this.atBarrier = false; }
+    try { await this.gm.must('dice.roll', { expression: '1d1', purpose }); } finally { this.atBarrier = false; }
     await Promise.all(this.seats.filter((s) => s.socket?.connected).map((s) => s.hears<{ purpose?: string }>('dice.rolled', (r) => r.purpose === purpose)));
   }
 
