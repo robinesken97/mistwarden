@@ -1697,8 +1697,8 @@ async function resolveAttack(
     };
     if (target.critical && actorSheet) setCritDice(hit, mods, actorSheet.data);
     if (mayHit) event.missed = hit;
-    // One whose target can have the d20 rolled again stops too: its damage follows the die that stands.
-    else if (!atOnce && (request.stopAfterHit || (await canReroll(campaignId, event, token)))) {
+    // One whose d20, critical hit or target a reaction can change stops too: its damage follows what stands.
+    else if (!atOnce && (request.stopAfterHit || (await canChangeHit(campaignId, event, token)))) {
       event.hit = { ...hit, ...(!request.stopAfterHit && { goesOn: true as const }) };
       if (await openReactionWindow(io, campaignId, event, at, 'ac')) return true;
       if (request.stopAfterHit) {
@@ -1733,9 +1733,15 @@ async function rollsThird({ actor, member: { campaignId }, table }: Asked, reque
   return (!!request.spell || (!!ability && ability !== 'str')) && hasKnack(await attackerModifiers(campaignId, actor), 'bestOfThree');
 }
 
-/** Whether the creature hit has a reaction left that rolls the attack's d20 again. */
-async function canReroll(campaignId: string, event: CombatEvent, token: Token): Promise<boolean> {
-  return typeof event.roll?.face === 'number' && (await reactionsOf(campaignId, token, 'hit', (await campaignSettings(campaignId)).rules, await mappingRows())).some((o) => o.hook.do === 'reroll');
+/** Whether a reaction can still change this hit before its damage is rolled: a new d20, a critical hit made a normal one, another creature hit. */
+const beforeDamage = (event: CombatEvent, { hook }: ReactionOption): boolean =>
+  (hook.do === 'reroll' ? typeof event.roll?.face === 'number' : !event.damage && (hook.do === 'elsewhere' || (hook.do === 'normal' && event.targets[0].critical === true)));
+
+/** Whether the creature hit, or one that acts for it, has such a reaction left. */
+async function canChangeHit(campaignId: string, event: CombatEvent, token: Token): Promise<boolean> {
+  const [{ rules }, rows] = [await campaignSettings(campaignId), await mappingRows()];
+  const fits = (o: ReactionOption) => beforeDamage(event, o);
+  return (await reactionsOf(campaignId, token, 'hit', rules, rows)).some(fits) || (await protectorsOf(campaignId, event, 'allyHit', event.targets, rules, rows, fits)).length > 0;
 }
 
 /**
@@ -2921,8 +2927,27 @@ async function redirectAttack(io: Server, campaignId: string, { redirect, id }: 
   logger.debug('an attack was turned on another creature', { campaignId, eventId: id });
 }
 
+/** The creatures a hit can be turned on (`elsewhere`): near enough to who turns it, standing, shown to everyone who may pick, and neither of the attack's two. */
+async function hitPicks(campaignId: string, event: CombatEvent, token: Token, feet: number): Promise<Token[]> {
+  const map = await mapTokens(campaignId, event.targets[0].creature.mapId);
+  if (!map) return [];
+  const shown = await shownToItsPlayers(campaignId, token, map.tokens.map((t) => t.id));
+  const near = map.tokens.filter((t) => ![token.id, event.actor?.tokenId, event.targets[0].creature.tokenId].includes(t.id) && t.type !== 'object' && shown.has(t.id) && withinReach(token, t, feet, map));
+  const dead = await Promise.all(near.map((t) => isDead(campaignId, t)));
+  return near.filter((_, i) => !dead[i]).slice(0, 20);
+}
+
+/** `options` with each that turns the hit on another creature once for every one it can name. */
+async function withPicks(campaignId: string, event: CombatEvent, token: Token, options: ReactionOption[]): Promise<ReactionOption[]> {
+  return (await Promise.all(options.map(async (o) => (o.hook.do !== 'elsewhere' ? [o]
+    : (await hitPicks(campaignId, event, token, o.hook.feet ?? 5)).map((t) => ({ ...o, key: namedKey(o, t), name: `${o.name} onto ${tokenPublicName(t)}` })))))).flat();
+}
+
 /** The reactions as a card lists them. */
 const choicesOf = (options: readonly ReactionOption[]) => options.map((o) => ({ key: o.key, name: o.name, ...(o.slotLevels && { slotLevels: o.slotLevels }) }));
+
+/** What changes the hit itself (beforeDamage). */
+const CHANGES_HIT: ReadonlySet<ReactionOption['hook']['do']> = new Set(['reroll', 'normal', 'elsewhere']);
 
 /** An option that changes the damage: it needs damage the server rolled, so with attack damage by hand there is no card for it. */
 const onDamage = ({ hook }: ReactionOption) => hook.do === 'halve' || hook.do === 'reduce' || hook.do === 'instead';
@@ -2932,6 +2957,9 @@ const reactedTo = (target: CombatTarget, tokenId: string): boolean => target.rea
 
 /** The key of a reaction that names the creature it is taken for: the reaction's, then the creature's. */
 const namedKey = (option: ReactionOption, token: Token) => `${option.key}>${token.id}`;
+
+/** What an answer names besides its reaction: the creature picked, a token's id. */
+const pickedOn = (card: ReactionOffer, answer: ReactionAnswer, { key }: ReactionOption): string => (answer.option ?? card.options![0].key).slice(key.length + 1).split('>')[0];
 
 /** A creature that may act for others an event harms: what it can do for each. */
 interface Protector { token: Token; near: Array<{ ally: Token; options: ReactionOption[] }> }
@@ -3018,7 +3046,7 @@ async function openReactionWindow(io: Server, campaignId: string, event: CombatE
   const tokens = await eventTokens(campaignId, event);
   const rows = await mappingRows();
   const cards: Array<EventCard & { target: CombatTarget }> = [];
-  const fits = (o: ReactionOption, target: CombatTarget) => (!only || onDamage(o) === (only === 'damage')) && (!onDamage(o) || (!!event.damage && !!target.damage)) && (o.hook.do !== 'reroll' || typeof event.roll?.face === 'number');
+  const fits = (o: ReactionOption, target: CombatTarget) => (!only || onDamage(o) === (only === 'damage')) && (!onDamage(o) || (!!event.damage && !!target.damage)) && (!CHANGES_HIT.has(o.hook.do) || beforeDamage(event, o));
   for (const target of hits) {
     const token = tokens.find((t) => t.id === target.creature.tokenId);
     // A secret attack is the GM's and its actor's alone: a player's creature is not asked (it would tell them).
@@ -3027,10 +3055,13 @@ async function openReactionWindow(io: Server, campaignId: string, event: CombatE
     // shortcut: any other reaction counts by the turn now, so one spent before that turn began is not known and one spent since bars it; keep the round's uses if a table meets it.
     if (reactedTo(target, token.id)) continue;
     const open = (await reactionsOf(campaignId, token, 'hit', rules, rows)).filter((o) => fits(o, target));
-    const options = open.length > 0 ? await neededHold(campaignId, event, 'hit', token, open, tokens.find((t) => t.id === event.actor?.tokenId)) : [];
+    const options = open.length > 0 ? await withPicks(campaignId, event, token, await neededHold(campaignId, event, 'hit', token, open, tokens.find((t) => t.id === event.actor?.tokenId))) : [];
     if (options.length > 0) cards.push({ target, token, options, near: [] });
   }
-  for (const { token, near } of await protectorsOf(campaignId, event, 'allyHit', hits, rules, rows, fits)) cards.push({ target: hits[0], token, options: [], near });
+  for (const { token, near: all } of await protectorsOf(campaignId, event, 'allyHit', hits, rules, rows, fits)) {
+    const near = (await Promise.all(all.map(async ({ ally, options }) => ({ ally, options: await withPicks(campaignId, event, token, options) })))).filter((n) => n.options.length > 0);
+    if (near.length > 0) cards.push({ target: hits[0], token, options: [], near });
+  }
   if (cards.length === 0) return false;
   event.stage = 'awaitingReaction';
   // A stat block's reaction is the GMs' to take, also where a player controls its creature.
@@ -3687,6 +3718,7 @@ async function closeCard(io: Server, campaignId: string, card: ReactionOffer, ch
     return refuse('That reaction is over');
   }
   let turned: { name: string; to: string } | null = null;
+  const struck = event.targets[0]?.creature.tokenId;
   if (choice === 'use') {
     // A refusal leaves the card open: the player may pick another reaction or skip.
     const used = await useReaction(io, campaignId, event, card, answer, actor);
@@ -3710,6 +3742,13 @@ async function closeCard(io: Server, campaignId: string, card: ReactionOffer, ch
   if (event.announced) {
     await afterAnnounced(io, campaignId, event);
     return { ok: true };
+  }
+  // The hit came to another creature: what the first one could do is over, and the new one is asked.
+  const now = event.targets[0]?.creature.tokenId;
+  if (now !== struck) {
+    for (const other of eventOffers(campaignId, event.id)) await endOffer(io, other.id, 'skip', 'dm');
+    const { turnId, turnsBegun } = getCombatState(campaignId);
+    if (await openReactionWindow(io, campaignId, event, event.hit ? momentOf(event.hit) : { turnId, turnsBegun: turnsBegun?.[now] ?? 0 }, event.hit && 'ac')) return { ok: true };
   }
   if (eventOffers(campaignId, event.id).length === 0) delete event.dmWindow;
   if (eventOffers(campaignId, event.id).length > 0) {
@@ -3755,7 +3794,7 @@ async function readyToReact(campaignId: string, card: ReactionOffer, on: Reactio
   if (!key || !card.options?.some((o) => o.key === key)) return refuse('Pick one of the reactions offered');
   const { rules } = await campaignSettings(campaignId);
   const sheet = await sheetOf(campaignId, token);
-  const option = (sheet ? await sheetReactions(campaignId, token, sheet.data, on, await mappingRows()) : blockReactions(token, on)).find((o) => o.key === key || ((o.hook.do === 'redirect' || on === 'allyHit' || on === 'allyDamaged' || on === 'savePassed') && key.startsWith(`${o.key}>`)));
+  const option = (sheet ? await sheetReactions(campaignId, token, sheet.data, on, await mappingRows()) : blockReactions(token, on)).find((o) => o.key === key || ((o.hook.do === 'redirect' || o.hook.do === 'elsewhere' || on === 'allyHit' || on === 'allyDamaged' || on === 'savePassed') && key.startsWith(`${o.key}>`)));
   if (option?.hook.do === 'redirect' && !(await eventStandsBeside(campaignId, card, key))) return refuse('That creature is out of reach now');
   if (!option || (await sayable(campaignId, card.mapId, token, sheet, [option])).length === 0) return refuse('That reaction cannot be taken now');
   const slotLevel = option.slotLevels ? answer.slotLevel ?? option.slotLevels[0] : undefined;
@@ -3844,11 +3883,16 @@ async function rerollHit(io: Server, campaignId: string, event: CombatEvent, tar
   if (!extra || !event.roll) return undefined;
   const first = event.roll.rollId ? await prisma.diceRoll.findUnique({ where: { id: event.roll.rollId }, select: { breakdown: true } }) : null;
   Object.assign(event.roll, withRerolledD20(event.roll, extra.face, first?.breakdown as Parameters<typeof withRerolledD20>[2]));
+  // shortcut: a natural critical hit on a creature whose state makes every hit one is an ordinary hit after this; keep the state on the event once a table meets it.
+  await judgeAgain(campaignId, event, target, token, target.critical === true && target.automatic?.some((a) => a.result === 'critical') === true);
+  return extra.id;
+}
+
+/** What the attack comes to against `token` by its roll as it now is. `byState`: every hit on that one is critical. */
+async function judgeAgain(campaignId: string, event: CombatEvent, target: CombatTarget, token: Token, byState = false): Promise<void> {
   const attacker = (await eventTokens(campaignId, event)).find((t) => t.id === event.actor?.tokenId);
   const critMin = attacker ? critRangeOf(await attackerModifiers(campaignId, attacker), { against: [token.id, token.characterId], spell: !!event.spell })?.min : undefined;
-  // shortcut: a natural critical hit on a creature whose state makes every hit one is an ordinary hit after this; keep the state on the event once a table meets it.
-  const byState = target.critical === true && target.automatic?.some((a) => a.result === 'critical') === true;
-  const { outcome, critical } = attackResult(event.roll, typeof target.ac === 'number' ? target.ac : null, critMin, byState);
+  const { outcome, critical } = attackResult(event.roll!, typeof target.ac === 'number' ? target.ac : null, critMin, byState);
   if (critical) target.critical = true;
   else delete target.critical;
   if (event.hit) delete event.hit.critDice;
@@ -3856,7 +3900,20 @@ async function rerollHit(io: Server, campaignId: string, event: CombatEvent, tar
   if (event.hit && sheet) setCritDice(event.hit, await attackerModifiers(campaignId, attacker!), sheet.data);
   if (outcome === 'miss') hitToMiss(event, target);
   else target.outcome = outcome;
-  return extra.id;
+}
+
+/**
+ * The same roll against another creature in the place of the one hit: by its own Armor Class, no cover counted. What was taken to cut the first one's damage goes with that one.
+ * shortcut: dice the attacker's page put in for the first creature alone (a mark on it) stay in the damage; drop them here once a table meets it.
+ */
+async function turnHitOn(campaignId: string, event: CombatEvent, token: Token): Promise<CombatTarget> {
+  const { creature, reactions } = event.targets[0];
+  const kept = reactions?.filter((r) => !r.damage);
+  const target: CombatTarget = { creature: creatureOf(token, creature.mapId), ac: await armorClassOf(campaignId, token), outcome: 'hit', ...(kept?.length && { reactions: kept }) };
+  event.targets = [target];
+  if (event.hit) event.hit.turnsBegun = (event.hit.begun ?? getCombatState(campaignId).turnsBegun)?.[token.id] ?? 0;
+  if (event.roll) await judgeAgain(campaignId, event, target, token);
+  return target;
 }
 
 /** A hit a reaction turned into a miss. The attacker may still turn it back (missToHit): with the damage waiting here, or with what is rolled already. */
@@ -3891,6 +3948,8 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
   if (!ready.ok) return ready;
   const { option, token, sheet, slotLevel } = ready;
   const { hook } = option;
+  const onto = hook.do === 'elsewhere' && (await hitPicks(campaignId, event, token, hook.feet ?? 5)).find((t) => t.id === pickedOn(card, answer, option));
+  if (hook.do === 'elsewhere' && !onto) return refuse('That creature is out of reach now');
   if (event.announced && hook.do !== 'attack' && isDecided(event)) return refuse('That is settled already: only the attack is left');
   // Asked before the level is looked at, so that the refusal tells nothing of it.
   const check = hook.do === 'counter' ? await counterBonus(campaignId, sheet?.data, option) : null;
@@ -3936,6 +3995,14 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
   } else if (hook.do === 'reroll' && target) {
     const rollId = await rerollHit(io, campaignId, event, target, token, option.name);
     add(target, { ...(rollId && { rollId }) });
+  } else if (hook.do === 'normal' && target) {
+    add(target, {});
+    delete target.critical;
+    delete target.automatic;
+    if (event.hit) delete event.hit.critDice;
+  } else if (onto) {
+    add(target!, {});
+    await turnHitOn(campaignId, event, onto);
   } else if (hook.do === 'miss' && target) {
     const roll = hook.die ? await rollReaction(io, campaignId, event, { token, name: option.name }, actor, { expression: `1d${hook.die.sides}`, kind: 'custom', purpose: option.name }) : null;
     const missed = !hook.die || (!!roll && roll.result >= hook.die.min);
@@ -3951,12 +4018,14 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
     const ac = typeof target.ac === 'number' ? target.ac + (hook.amount === undefined ? roll?.result ?? 0 : formulaValue(hook.amount, sheet?.data)) : null;
     if (ac !== null) target.ac = ac;
     // A hit all the same does half its damage (`orHalve`), where the server rolls it or has.
-    const stands = target.critical === true || ac === null || !event.roll || event.roll.total >= ac;
+    // A natural 20 hits whatever the AC, also where it is no critical hit any more.
+    const sure = target.critical === true || event.roll?.face === 20;
+    const stands = sure || ac === null || !event.roll || event.roll.total >= ac;
     const halves = hook.orHalve === true && stands && (!!event.damage || !!event.hit);
     add(target, { ...(ac !== null && { ac }), ...(roll && { rollId: roll.id }), ...(halves && { damage: 'half' as const }) });
     if (halves && target.damage) await redamageAfterReactions(campaignId, event, target, harmed ?? token);
-    // A critical hit (a natural 20, the attacker's crit range) hits whatever the AC; any other hit below the new AC misses.
-    if (ac !== null && !target.critical && event.roll && event.roll.total < ac) {
+    // A critical hit (the attacker's crit range too) hits whatever the AC; any other hit below the new AC misses.
+    if (ac !== null && !sure && event.roll && event.roll.total < ac) {
       hitToMiss(event, target);
       if (hook.onMiss && option.payer && sheet) {
         const taken = await prisma.$transaction((tx) => takeNamedCost(tx, sheet.id, { from: option.payer! }));

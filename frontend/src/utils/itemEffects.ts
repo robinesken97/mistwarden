@@ -264,6 +264,8 @@ function reactionTitle(r: Reaction): string | null {
     case 'reduce': return much && !r.die ? `${much} less damage` : 'less damage';
     case 'miss': return r.die ? `the attack misses on ${r.die.min} or more on a d${r.die.sides}` : 'the attack misses';
     case 'instead': return r.half ? 'take half of the damage in its place' : 'take the damage in its place';
+    case 'normal': return 'a critical hit is a normal one';
+    case 'elsewhere': return 'the attack hits another creature in its place';
     case 'damage': return `${typed} back`;
     case 'save': return `${SHORT(r.ability)} save against ${typed}`;
     default: return null;

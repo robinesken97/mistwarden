@@ -378,6 +378,8 @@ const modifierUnion = z.discriminatedUnion('kind', [
       z.object({ on: z.literal('hit'), do: z.literal('miss'), die: z.object({ sides: diceFormula.shape.sides, min: whole(2, 20) }).strict().refine((d) => d.min <= d.sides, { error: 'The die never shows that' }).optional(), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('allyHit'), do: z.literal('instead'), whole: z.literal(true).optional(), half: z.literal(true).optional(), ...reactionNeeds, ...savesToo }).strict()
         .refine((r) => !r.whole || !r.half, { error: 'All of the damage or half of it' }),
+      z.object({ on: z.literal('allyHit'), do: z.enum(['normal', 'elsewhere']), ...reactionNeeds, self: z.literal(true).optional() }).strict()
+        .refine((r) => r.do !== 'elsewhere' || r.feet !== undefined, { path: ['feet'], error: 'How near the creature hit in its place stands' }),
       z.object({ on: z.literal('damaged'), do: z.literal('damage'), amount: z.union([formulaSchema, z.literal('same')]), type: damageType, ...reactionNeeds }).strict(),
       z.object({ on: z.literal('castSpell'), do: z.literal('counter'), level: whole(0, 9), ...reactionNeeds }).strict(),
       z.object({ on: z.enum(['allyAttacked', 'attacked']), do: z.literal('disadvantage'), ...reactionNeeds, ...unlessShared, toAttacker: z.literal(true).optional() }).strict()

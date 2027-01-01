@@ -709,7 +709,8 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  * - `allyHit`, another creature near the holder is hit, or damaged by a save (`saves`), before the damage lands: `ac`, `halve` and
  *   `reduce` as above, for that creature (`ac` also by `dice`, and with `orHalve` a hit all the same does half its damage); or
  *   `instead`, the holder takes the damage in its place, as that creature would have taken it with `whole`, else by its own
- *   defenses, with `half` half of it;
+ *   defenses, with `half` half of it; or, before the damage is rolled, `normal`, a critical hit is an ordinary one, or `elsewhere`,
+ *   the same roll hits another creature within `feet` of the holder in its place, as the holder picks, never the attacker;
  * - `castSpell`, another creature casts a spell, before anything of it is rolled: `counter`, the spell fails where its level
  *   is no higher than `level` or the slot used, else on an ability check of the holder's (Counterspell: 3);
  * - `allyAttacked`, a creature near the holder is attacked, or `attacked`, the holder itself is, before the roll:
@@ -742,6 +743,7 @@ export type ReactionHook = ReactionNeeds & (
   | { on: 'hit'; do: 'reroll' }
   | { on: 'hit'; do: 'miss'; die?: { sides: DiceFormula['sides']; min: number } }
   | { on: 'allyHit'; do: 'instead'; whole?: true; half?: true }
+  | { on: 'allyHit'; do: 'normal' | 'elsewhere' }
   | { on: 'castSpell'; do: 'counter'; level: number }
   | { on: 'allyAttacked' | 'attacked'; do: 'disadvantage' }
   | { on: 'castSpell' | 'allyAttacked' | 'attacked' | 'damaged' | 'foeHit'; do: 'attack' }

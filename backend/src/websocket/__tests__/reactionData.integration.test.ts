@@ -1816,3 +1816,103 @@ describe('a save asked of the caster, or the spell fails', () => {
     await until(() => offersTo('alice').length === 1, 'the card');
   });
 });
+
+describe('a critical hit made a normal one', () => {
+  const calm = (more: object = {}) => ward([reaction({ on: 'allyHit', do: 'normal', feet: 30, self: true, costs: NAME, ...more })], plain(), { entry: { uses: { max: 1, used: 0, recharge: 'long' } } });
+  /** The orc beside the paralyzed dog: every hit on it is critical, 2 dice of 1 and 19. */
+  beforeEach(async () => {
+    await setTokens((t) => at('orc', 2, 2)(t.id === 'dog' ? { ...t, conditions: ['paralyzed'] } : t));
+    await setSheet(aliceId, calm());
+  });
+
+  it('is asked before the damage is rolled, for another and for oneself, and spends a use', async () => {
+    const { eventId } = await orcAttack('dog', { autoCrit: true });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(last('gm', eventId!)!.targets[0]).toMatchObject({ outcome: 'hit', critical: true });
+    expect(last('gm', eventId!)!.damage).toBeUndefined();
+    expect(await use('alice')).toEqual({ ok: true });
+    await settled(eventId!);
+    const event = last('gm', eventId!)!;
+    expect(event.targets[0]).toMatchObject({ outcome: 'hit', reactions: [{ name: NAME }], damage: { amount: 20 } });
+    expect(event.targets[0]).not.toHaveProperty('critical');
+    expect(event.targets[0]).not.toHaveProperty('automatic');
+    expect(economy('pc')).toMatchObject({ reaction: true });
+    // Its one use is gone.
+    clear();
+    changeEconomy(campaignId, 'pc', (e) => ({ ...e, reaction: false }));
+    const next = await orcAttack('dog', { autoCrit: true });
+    await settled(next.eventId!);
+    expect(offersTo('gm')).toEqual([]);
+    expect(last('gm', next.eventId!)!.targets[0]).toMatchObject({ critical: true, damage: { amount: 21 } });
+  });
+
+  it('is not offered for a hit that is no critical one, and a no leaves the critical hit', async () => {
+    const plainHit = await orcAttack('dog');
+    await settled(plainHit.eventId!);
+    expect(offersTo('gm')).toEqual([]);
+    const { eventId } = await orcAttack('dog', { autoCrit: true });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await use('alice', undefined, 'skip')).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(last('gm', eventId!)!.targets[0]).toMatchObject({ critical: true, damage: { amount: 21 } });
+    expect(economy('pc')?.reaction ?? false).toBe(false);
+  });
+});
+
+describe('a hit turned on another creature', () => {
+  const veil = ward([reaction({ on: 'allyHit', do: 'elsewhere', feet: 30, self: true })]);
+  const pick = (who: Who, name: string) => offersTo(who).at(-1)!.options!.find((o) => o.name.includes(`onto ${name}`))!.key;
+  beforeEach(async () => { await setSheet(aliceId, veil); });
+
+  it('takes the same roll to the one picked, which is hurt in its place', async () => {
+    const { eventId } = await orcAttack('pc');
+    await until(() => offersTo('alice').length === 1, 'the card');
+    // Neither the attacker nor the one hit.
+    expect(offersTo('alice')[0].options!.map((o) => o.name)).toEqual([`${NAME} onto Brannoc`, `${NAME} onto Mastiff`, `${NAME} onto Knight`]);
+    expect(await use('alice', pick('alice', 'Mastiff'))).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(last('gm', eventId!)!.targets).toMatchObject([{ creature: { tokenId: 'dog' }, ac: 12, outcome: 'hit', reactions: [{ name: NAME, by: { tokenId: 'pc' } }], damage: { amount: 20 } }]);
+    expect([await hpOf(aliceId), await dogHp()]).toEqual([300, 180]);
+    expect(economy('pc')).toMatchObject({ reaction: true });
+  });
+
+  it('misses an Armor Class it does not reach', async () => {
+    const { eventId } = await orcAttack('pc', {}, '1d1+15');
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await use('alice', pick('alice', 'Knight'))).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(last('gm', eventId!)!.targets).toMatchObject([{ creature: { tokenId: 'knight' }, ac: 18, outcome: 'miss' }]);
+    expect(last('gm', eventId!)!.targets[0].damage).toBeUndefined();
+    expect(await hpOf(aliceId)).toBe(300);
+  });
+
+  it('asks the one hit now what it can do, and closes the other cards of the first', async () => {
+    // Brannoc is hit; he and Aldra both have an answer. Aldra turns the hit on the knight, which parries.
+    await setSheet(bobId, ward([reaction({ on: 'hit', do: 'ac', amount: 5 })]));
+    await setTokens(at('orc', 3, 2));
+    const { eventId } = await orcAttack('bob', { weapon: { name: 'Greataxe' }, weaponAttack: { range: 5 } }, '1d1+18');
+    await until(() => offersTo('alice').length === 1 && offersTo('bob').length === 1, 'the cards');
+    expect(await use('alice', pick('alice', 'Knight'))).toEqual({ ok: true });
+    await until(() => offersTo('gm').some((o) => o.reactorTokenId === 'knight'), 'the knight\'s card');
+    expect(await use('bob')).toMatchObject({ ok: false });
+    expect(offersTo('alice').some((o) => o.reactorTokenId === 'knight')).toBe(false);
+    expect(await use('gm')).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(last('gm', eventId!)!.targets).toMatchObject([{ creature: { tokenId: 'knight' }, ac: 20, outcome: 'miss' }]);
+    expect(economy('bob')?.reaction ?? false).toBe(false);
+  });
+
+  it('names no creature its player is not sent, and refuses one that is gone', async () => {
+    await setTokens(at('knight', 4, 1, { visible: false }));
+    const { eventId } = await orcAttack('bob');
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(offersTo('alice')[0].options!.map((o) => o.name)).toEqual([`${NAME} onto Mastiff`]);
+    const option = pick('alice', 'Mastiff');
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().filter((t) => t.id !== 'dog')) } });
+    expect(await use('alice', option)).toMatchObject({ ok: false });
+    expect(economy('pc')?.reaction ?? false).toBe(false);
+    expect(await use('alice', undefined, 'skip')).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(await hpOf(bobId)).toBe(280);
+  });
+});
