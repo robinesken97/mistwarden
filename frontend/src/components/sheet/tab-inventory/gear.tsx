@@ -22,7 +22,7 @@ import type { Token } from '@/types';
 import type { FifthEditionInventoryItem as InventoryItem } from '@/types/game-systems';
 import { carriedGlyph, itemDisplayName } from '@/utils/libraryRowContent';
 import { rowWeaponStats, srdWeaponByName } from '@/utils/rules/effects/attacks';
-import { basicPoisonEffect, usedGearOf, type UsedGear } from '@/utils/rules/itemUse';
+import { basicPoisonEffect, isRestraint, usedGearOf, type UsedGear } from '@/utils/rules/itemUse';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 
 type Choice = readonly [value: string, label: string];
@@ -45,9 +45,12 @@ export function coatable(inventory: readonly InventoryItem[]): Choice[] {
  * draw for them (under fog), so no other is ever named here.
  */
 export function gearTargets(gear: UsedGear, self: { id: string; name: string }, tokens: readonly Token[], own: ReadonlySet<string> | null, marked?: string | null): Choice[] {
+  // A trap is set and a kit anchored by who carries it; a restraint goes on somebody else.
+  if (gear === 'huntingTrap' || gear === 'climbersKit') return [[SELF, self.name]];
+  const bond = isRestraint(gear);
   const others = tokens.filter((t) => t.type !== 'object' && t.characterId !== self.id
-    && (own === null || (!!t.characterId && own.has(t.characterId)) || (gear === 'healersKit' && t.id === marked)));
-  return [[SELF, self.name], ...others.map((t) => [t.id, tokenDisplayName(t)] as const)];
+    && (own === null || (!!t.characterId && own.has(t.characterId)) || ((gear === 'healersKit' || bond) && t.id === marked)));
+  return [...(bond ? [] : [[SELF, self.name] as const]), ...others.map((t) => [t.id, tokenDisplayName(t)] as const)];
 }
 
 export function useTableItems(socket: typeof socketClient | undefined, characterId: string) {
@@ -72,7 +75,7 @@ export function useTableItems(socket: typeof socketClient | undefined, character
       if (!answer.ok) { refused(sentence(answer.error)); return; }
       done = true;
       if (answer.repeated) showToast(`${EARLIER_COUNTED}: ${answer.left} left.`, 'success');
-      else if (answer.done) showToast(`${how.weapon ? `${onWhom} is coated with ${itemDisplayName(name)}` : `${itemDisplayName(name)} used on ${onWhom}`}.${answer.spent ? ` ${answer.left} left.` : ''}`, 'success');
+      else if (answer.done) showToast(`${how.weapon ? `${onWhom} is coated with ${itemDisplayName(name)}` : answer.item === 'huntingTrap' ? `${itemDisplayName(name)} is set` : answer.item === 'climbersKit' ? `${onWhom} is anchored` : `${itemDisplayName(name)} used on ${onWhom}`}.${answer.spent ? ` ${answer.left} left.` : ''}`, 'success');
       if (answer.warning) showToast(sentence(answer.warning), 'warning');
     });
     return done;
@@ -115,8 +118,8 @@ export function GearPanel({ row, inventory, character, own, suggest, busy, onBac
   return (
     <div role="group" aria-label={poison ? `Coat a weapon with ${name}` : `Use ${name} on`} className="fields-mid @container flex flex-col gap-3"
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onBack(); } }}>
-      {choices.length === 0 ? <Hint className="text-center">No slashing or piercing weapon and no ammunition to coat.</Hint> : (
-        <EditorField label={label} hint={gear === 'healersKit' && own && !marked ? 'Select the creature on the map first.' : undefined}>
+      {choices.length === 0 ? <Hint className="text-center">{poison ? 'No slashing or piercing weapon and no ammunition to coat.' : 'Select the creature on the map first.'}</Hint> : (
+        <EditorField label={label} hint={(gear === 'healersKit' || isRestraint(gear)) && own && !marked ? 'Select the creature on the map first.' : undefined}>
           <Select aria-label={label} className={SELECT_BOX} value={value} disabled={busy} onChange={(e) => setPicked(e.target.value)} autoFocus
             optionIcon={poison ? (v, closed) => { const weapon = inventory.find((i) => i.name === v); return weapon ? <SymbolGlyph src={carriedGlyph(weapon)} className={closed ? 'size-3.5' : 'size-4'} /> : null; } : undefined}>
             {choices.map(([v, words]) => <option key={v} value={v}>{words}</option>)}

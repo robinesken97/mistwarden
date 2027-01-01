@@ -32,6 +32,9 @@ import type { RollModeReason } from '../utils/rules/fifthEdition';
 import type { EffectEscape } from '../validators/effects';
 import type { Token } from '../websocket/shared';
 import { getState } from '../websocket/initiativeState';
+import { changeCharacterHitPoints } from '../websocket/handlers/characters';
+import { HUNTING_TRAP } from '../utils/rules/gearRules';
+import { tellGms } from './falls';
 import { gmRoller, rollForMember, type DiceRoller } from './dice';
 import { playerController, skillCheck } from './effectClock';
 import { endEffect, inForce, termsReadBy } from './effects';
@@ -147,7 +150,8 @@ async function tryEscape(io: Server, actor: EconomyActor, data: EffectEscape): P
   // Both sides' numbers before anything is spent.
   const ability = effect.escape?.ability;
   // A spell's area without one (Black Tentacles): the ability alone, no skill.
-  const either: readonly EscapeCheck[] = effect.source.kind === 'area' ? [{ ability: 'str' }, { ability: 'dex' }] : [ATHLETICS, ACROBATICS];
+  // Manacles: Dexterity to slip them or Strength to break them, no skill either.
+  const either: readonly EscapeCheck[] = effect.source.kind === 'area' || (effect.source.kind === 'item' && effect.source.name === 'Manacles') ? [{ ability: 'str' }, { ability: 'dex' }] : [ATHLETICS, ACROBATICS];
   const mine = await bestCheck(campaignId, own.token, ability ? [{ ability }] : either, row.hidden);
   const grappler = contest ? placed.find((p) => (row.sourceTokenId ? p.token.id === row.sourceTokenId : !!row.sourceCharacterId && p.token.characterId === row.sourceCharacterId)) : undefined;
   const theirs = grappler && await bestCheck(campaignId, grappler.token, [ATHLETICS], row.hidden);
@@ -186,9 +190,17 @@ async function tryEscape(io: Server, actor: EconomyActor, data: EffectEscape): P
   const free = against ? contestWinner(tried.total, against.total) === 'attacker' : tried.total >= dc!;
   // Over by itself while the dice fell (the area, the spell's end): free all the same. By the rules' own hand, as the DM's: a player may not end a hold themselves.
   if (free) await endEffect(io, { campaignId, userId: actor.userId, role: 'GM' }, row.id);
+  // A hunting trap's jaws hurt whoever is in them at every failed try (SRD 5.1).
+  else if (/^hunting trap/i.test(effect.source.name)) await trapBites(io, campaignId, own.token);
   // A save DC is not the player's to learn from their own try.
   const told = dc !== undefined && (gm || numbers || !effect.escape!.ofSave);
   return { ok: true, free, total: tried.total, ...(told && { dc }), ...(warning && { warning: `${warning}.` }) };
+}
+
+async function trapBites(io: Server, campaignId: string, token: Token): Promise<void> {
+  const { amount, type } = HUNTING_TRAP.freeFails;
+  if (token.characterId) await changeCharacterHitPoints(io, campaignId, token.characterId, -amount, undefined, undefined, false, undefined, false, [type]);
+  else await tellGms(campaignId, 'Hunting Trap', `${token.name} fails to get free of the hunting trap: ${amount} ${type} damage.`, token.id);
 }
 
 /** Whether the row is on this token, or on the character it is bound to. */

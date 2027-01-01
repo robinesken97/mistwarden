@@ -48,7 +48,7 @@ import { srdChargedItem } from './effects/chargedItems';
 import { sheetTotalLevel } from './effects/formula';
 import type { Effect } from './effects/model';
 import { SRD_SPELL_NAMES } from './effects/srdSpellNames';
-import { ANTITOXIN, gearKey, GEAR_VIALS, HEALERS_KIT_USES, isBasicPoison } from './gearRules';
+import { ANTITOXIN, CLIMBERS_KIT_FT, GEAR_BONDS, gearKey, GEAR_VIALS, HEALERS_KIT_USES, isBasicPoison } from './gearRules';
 import { abilityModifier, sheetAbilityScore, type FifthEditionAbilityName } from './fifthEdition';
 import { withStoredTotals } from './storedTotals';
 import { deathSaveStatus, makesDeathSave, sheetIsDead, stabilize, type DeathSaves } from './hitPoints';
@@ -442,8 +442,40 @@ export function onClassList(spellClasses: readonly string[], readerClasses: read
 // ---------------------------------------------------------------------------
 
 /** The gear `item.use` knows. */
-export type UsedGear = 'healersKit' | 'antitoxin' | 'basicPoison';
-const USED_GEAR: ReadonlyMap<string, UsedGear> = new Map([["healer's kit", 'healersKit'], ['antitoxin', 'antitoxin']]);
+export type UsedGear = 'healersKit' | 'antitoxin' | 'basicPoison' | 'huntingTrap' | 'climbersKit' | GearRestraint;
+/** The gear that binds a creature. */
+export type GearRestraint = 'manacles' | 'rope' | 'chain';
+export const isRestraint = (gear: UsedGear | null): gear is GearRestraint => gear === 'manacles' || gear === 'rope' || gear === 'chain';
+const USED_GEAR: ReadonlyMap<string, UsedGear> = new Map([
+  ["healer's kit", 'healersKit'], ['antitoxin', 'antitoxin'], ['hunting trap', 'huntingTrap'], ["climber's kit", 'climbersKit'],
+  ['manacles', 'manacles'], ['chain', 'chain'], ['rope', 'rope'], ['hempen rope', 'rope'], ['silk rope', 'rope'], ['rope, hempen', 'rope'], ['rope, silk', 'rope'],
+]);
+
+/**
+ * What binding a creature puts on it: restrained until it gets free (services/escape.ts), by the item's DC (rope and chain
+ * burst with Strength; manacles are slipped with Dexterity or broken with Strength, the better of the two).
+ */
+export function restraintEffect(gear: GearRestraint): Effect {
+  const name = { manacles: 'Manacles', rope: 'Rope', chain: 'Chain' }[gear];
+  return {
+    name,
+    source: { kind: 'item', name },
+    modifiers: [{ kind: 'condition', condition: 'restrained' }],
+    duration: { until: 'manual' },
+    escape: gear === 'manacles' ? { dc: GEAR_BONDS.manacles.escape.dc, ofSave: true } : { dc: GEAR_BONDS[gear].burst.dc, ability: 'str', ofSave: true },
+    tone: 'harmful',
+  };
+}
+
+/** What an anchored climber's kit puts on who wears it. */
+export const CLIMBERS_KIT_EFFECT = {
+  name: "Climber's Kit",
+  source: { kind: 'item', name: "Climber's Kit" },
+  modifiers: [],
+  duration: { until: 'manual' },
+  hooks: [{ at: 'turnStart', of: 'target', action: { prompt: `Anchored by a climber's kit: you fall no more than ${CLIMBERS_KIT_FT} feet, and climb no further than that from the anchor. End this to undo the anchor` } }],
+  tone: 'beneficial',
+} satisfies Effect;
 
 /** Which of them a row is, by its name ("Healer's Kit", "Antitoxin (vial)"); null for any other. */
 export const usedGearOf = (row: Pick<UseRow, 'name'>): UsedGear | null => USED_GEAR.get(gearKey(row.name)) ?? (isBasicPoison(row.name) ? 'basicPoison' : null);

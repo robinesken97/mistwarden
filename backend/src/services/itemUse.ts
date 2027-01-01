@@ -23,6 +23,8 @@
  *   antitoxin puts an hour's effect on who drinks it. Either takes an action,
  *   so a character that cannot act uses neither. A Manual or Tome raises its
  *   score by 2, once, and is used up; its 48 hours of study are the table's.
+ *   A hunting trap is set as a trigger on the user's square; manacles, rope
+ *   or chain restrain a creature until it gets free; a climber's kit anchors.
  *
  * The campaign's `automation.ammoCharges` decides for ammunition and charges
  * as it does for the sheet's Use (frontend sheetMechanics chargeSpendChoice):
@@ -62,7 +64,12 @@ import { carriedFlask, rowWeaponStats, srdWeaponByName } from '../utils/rules/ef
 import { hasFeature } from '../utils/rules/effects/castingOptions';
 import { collectModifiers, hasKnack } from '../utils/rules/effects/evaluate';
 import type { Effect } from '../utils/rules/effects/model';
-import { ANTITOXIN } from '../utils/rules/gearRules';
+import { ANTITOXIN, HUNTING_TRAP } from '../utils/rules/gearRules';
+import { tokenDistanceFt, type ContextMap } from '../utils/rules/targetContext';
+import { tokenCentre } from '../utils/tokenCentre';
+import { NewAreaSchema } from '../validators/areas';
+import { GRID_FRAME_SELECT } from '../validators/maps';
+import { addArea, removeArea } from './mapAreas';
 import { abilityTermOf, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier, slotChips, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
 import { sheetSpellAbility } from '../utils/rules/spellAbility';
 import { spellLists, withBestSpellAbility } from '../utils/rules/spellAbility';
@@ -70,10 +77,11 @@ import {
   ammoWeapon, itemSpellCast, onClassList, readScroll, recoverAmmunition, scrollSpellOf, scrollUsedUp, spendAmmunition, spendItemCharges, chargesOf, useUpOne,
   ANTITOXIN_EFFECT, attacksWithoutRow, gearLeft, healersKitOn, spendGear, usedGearOf,
   abilityBookOf, basicPoisonEffect, quantityOf, readAbilityBook, isMagic,
+  CLIMBERS_KIT_EFFECT, isRestraint, restraintEffect,
   type AmmoRecovered, type ItemCast, type KitHelp, type ScrollReading, type UsedGear, type UseRow,
 } from '../utils/rules/itemUse';
 import type { AmmoSpend, ChargesCast, ItemUse, ScrollRead } from '../validators/itemUse';
-import { playedBy } from '../utils/standIns';
+import { playedBy, playsToken } from '../utils/standIns';
 
 export type Outcome<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
 const lower = (name: string) => name.trim().toLowerCase();
@@ -403,7 +411,9 @@ async function useGearNow(io: Server, actor: ItemActor, character: Character, da
   // The row checked before its first use is the row spent from.
   const named = { ...data, itemName: at.row.name };
   const used = await (gear === 'healersKit' ? useHealersKit(io, actor, character, named, target, spending)
-    : gear === 'antitoxin' ? drinkAntitoxin(io, actor, character, named, target, spending) : coatWeapon(io, actor, character, named, spending, entry?.tokenId));
+    : gear === 'antitoxin' ? drinkAntitoxin(io, actor, character, named, target, spending)
+      : gear === 'basicPoison' ? coatWeapon(io, actor, character, named, spending, entry?.tokenId)
+        : useInPlay(io, actor, character, named, gear, spending, entry?.tokenId));
   const said = [surprised, unable, used.ok ? used.warning : null].filter(Boolean);
   return used.ok && said.length > 0 ? { ...used, warning: said.join('. ') } : used;
 }
@@ -528,4 +538,91 @@ async function coatWeapon(io: Server, actor: ItemActor, character: Character, da
   if (action.undo) await resendInitiativeState(io, actor.campaignId);
   const said = done.ok ? [...action.warnings, done.warning].filter(Boolean) : [];
   return said.length > 0 ? { ...done, warning: said.join('. ') } as typeof done : done;
+}
+
+// ── Gear used in play: the hunting trap, restraints, the climber's kit ──
+
+export const GEAR_NEEDS_TOKEN = 'Your creature is not on this map';
+export const BIND_TOO_FAR = 'Stand within 5 feet of the creature to bind it';
+export const BIND_NOT_HELD = 'It must be grappled or helpless first, or ask the DM to bind it';
+export const BIND_TOO_LARGE = 'Manacles bind a Small or Medium creature';
+const HELPLESS = ['grappled', 'incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
+
+/** The current map with the token the character has on it. */
+async function onCurrentMap(campaignId: string, characterId: string, inFight: string | undefined) {
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, gameSystem: true } });
+  const map = campaign?.currentMapId ? await prisma.map.findFirst({ where: { id: campaign.currentMapId, campaignId }, select: { ...GRID_FRAME_SELECT, id: true, feetPerSquare: true, tokens: true } }) : null;
+  if (!map) return null;
+  const tokens = readTokens(map.tokens);
+  const own = tokens.find((t) => t.id === inFight) ?? tokens.find((t) => t.characterId === characterId);
+  return own ? { map, tokens, own } : null;
+}
+
+/**
+ * The trap set on the user's square as a trigger (services/areaTriggers.ts), so whoever moves onto it saves, is hurt and
+ * is held as a trap's card says; a creature bound until it gets free; or the user anchored. Each takes the action of the
+ * character's turn where a fight counts it. The climber's kit is not used up.
+ */
+async function useInPlay(io: Server, actor: ItemActor, character: Character, data: ItemUse, gear: Exclude<UsedGear, 'healersKit' | 'antitoxin' | 'basicPoison'>, spending: boolean, tokenId: string | undefined): Promise<Outcome<GearAnswer>> {
+  const uses = gear !== 'climbersKit' && spending;
+  const before = takeGear(actor, sheetOf(character.data), data, false);
+  if (!before.ok) return before;
+  if (!isRestraint(gear) && data.targetTokenId) return refuse(`${data.itemName} is used on your own creature`);
+  if (isRestraint(gear) && !data.targetTokenId) return refuse('Choose the creature to bind');
+  const here = await onCurrentMap(actor.campaignId, character.id, tokenId);
+  if (gear !== 'climbersKit' && !here) return refuse(GEAR_NEEDS_TOKEN);
+
+  // Whom a restraint goes on: checked before anything is spent, on what this member is sent of the creature alone.
+  let bound: GearTarget | null = null;
+  let tooLarge: string | undefined;
+  if (isRestraint(gear)) {
+    const found = await resolveTargets(actor, [{ tokenId: data.targetTokenId! }], 'sent');
+    if (!found.ok) return found;
+    bound = found.targets[0]!;
+    const target = here!.tokens.find((t) => t.id === data.targetTokenId);
+    if (!target || target.type === 'object') return refuse('That creature is not on this map');
+    if (gear === 'manacles' && (target.size?.width ?? 1) > 1) tooLarge = BIND_TOO_LARGE;
+    if (actor.role !== 'GM') {
+      if (tooLarge) return refuse(tooLarge);
+      if (tokenDistanceFt(here!.own, target, here!.map as unknown as ContextMap) > 5) return refuse(BIND_TOO_FAR);
+      const secret = new Set((target.hiddenConditions ?? []).map((c) => c.toLowerCase()));
+      const held = (target.conditions ?? []).some((c) => typeof c === 'string' && !secret.has(c.toLowerCase()) && HELPLESS.includes(c.toLowerCase()));
+      if (!held && !playsToken(actor.userId, target)) return refuse(BIND_NOT_HELD);
+    }
+  }
+
+  const token = tokenId ? await campaignToken(actor.campaignId, tokenId) : undefined;
+  const slot = token ? await objectSlot(actor.campaignId, token, data.slot) : 'action';
+  if (typeof slot === 'object') return refuse(slot.error);
+  const claim = tokenId ? slotClaim(actor.role, character.gameSystem, await campaignSettings(actor.campaignId), slot, data.spend) : null;
+  const action = claim ? takeClaim(actor.campaignId, tokenId!, randomUUID(), claim) : { ok: true as const, warnings: [], undo: null };
+  if (!action.ok) return action;
+
+  const told = { item: gear, spent: false, left: before.left };
+  // The rules' own hand puts it on: a player may not put effects on others themselves.
+  const byRules: ItemActor = { ...actor, role: 'GM' };
+  const done = gear === 'huntingTrap'
+    ? await setTrap(byRules, character, data, here!, told, uses)
+    : await putOnAndTake(io, byRules, character, data, bound ?? { characterId: character.id }, isRestraint(gear) ? restraintEffect(gear) : CLIMBERS_KIT_EFFECT, told, uses);
+  if (!done.ok) action.undo?.();
+  if (action.undo) await resendInitiativeState(io, actor.campaignId);
+  const said = done.ok ? [...action.warnings, tooLarge, done.warning].filter(Boolean) : [];
+  return said.length > 0 ? { ...done, warning: said.join('. ') } as typeof done : done;
+}
+
+/** The hunting trap on the square the user stands on: the trap's numbers, shown to the players, gone once it has shut. */
+async function setTrap(actor: ItemActor, character: Character, data: ItemUse, here: NonNullable<Awaited<ReturnType<typeof onCurrentMap>>>, told: Omit<GearAnswer, 'done'>, spending: boolean): Promise<Outcome<GearAnswer>> {
+  const centre = tokenCentre(here.own, here.map);
+  const area = NewAreaSchema.parse({
+    shape: 'cube', sizeFt: 5, angle: 0, anchorX: centre.x, anchorY: centre.y, label: 'Hunting Trap', kind: 'trigger', onceOnly: true, hiddenFromPlayers: false,
+    saveAbility: HUNTING_TRAP.save.ability, saveDc: HUNTING_TRAP.save.dc, damage: HUNTING_TRAP.damage.dice, damageType: HUNTING_TRAP.damage.type, damageOnSave: 'none',
+    condition: 'grappled', conditionLasts: 'removed', escapeAbility: HUNTING_TRAP.free.ability, escapeDc: HUNTING_TRAP.free.dc,
+  });
+  const placed = await addArea(actor, here.map.id, area);
+  if (!placed.ok) return refuse(placed.error);
+  const taken = await changeInventory<Omit<GearAnswer, 'item' | 'done'>>(actor, character, (sheet) => takeGear(actor, sheet, data, spending));
+  if (taken.ok) return { ...taken, item: told.item, done: true };
+  // The last trap went elsewhere meanwhile: the one set goes too.
+  await removeArea(actor, here.map.id, placed.id!);
+  return taken;
 }
