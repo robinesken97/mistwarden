@@ -58,9 +58,10 @@ export async function withMapsLocked<T>(
 ): Promise<T> {
   const ids = [...new Set(mapIds)].sort();
   const releases: Array<() => void> = [];
+  let done: T;
   try {
     for (const mapId of ids) releases.push(await mapTurns.turnFor(mapId));
-    return await prisma.$transaction(async (tx) => {
+    done = await prisma.$transaction(async (tx) => {
       for (const mapId of ids) {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${mapId}))`;
       }
@@ -69,6 +70,24 @@ export async function withMapsLocked<T>(
   } finally {
     for (const release of releases.reverse()) release();
   }
+  for (const listener of writeListeners) {
+    for (const mapId of ids) {
+      try { listener(mapId); } catch (err) { logger.error('a map write listener failed', { err, mapId }); }
+    }
+  }
+  return done;
+}
+
+const writeListeners = new Set<(mapId: string) => void>();
+
+/**
+ * Hear of every map whose tokens, walls, lights or areas may have been written: each of those writes goes through
+ * withMapsLocked. Called once the write is stored, also where it changed nothing. The writer waits for the call, so a
+ * listener only notes the map and works later. The returned function stops it.
+ */
+export function onMapWritten(listener: (mapId: string) => void): () => void {
+  writeListeners.add(listener);
+  return () => { writeListeners.delete(listener); };
 }
 
 /** How long a send may hold the line of its map: one that never comes back must not keep every later one waiting. */
