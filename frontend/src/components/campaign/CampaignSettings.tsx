@@ -37,6 +37,7 @@ import {
   Mail,
   Scale,
   Settings,
+  Palette,
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -49,6 +50,9 @@ import { CampaignRole } from '@/types';
 import type { MenuItem } from '@/components/ui/menu';
 import type { AccessRevoked, AssignableCampaignRole, CampaignMembership, CampaignInvitationSummary, UpdateCampaignRequest } from '@/types';
 import Button from '@/components/ui/Button';
+import { ColourGrid } from './map/cardParts';
+import { PLAYER_COLOR_NAMES, PLAYER_COLORS } from '@/utils/memberColors';
+import { playerColor } from '@/utils/playerColor';
 import { RingSymbol } from '@/components/common/ChangeList';
 import { Row, RowGroup, RowText } from '@/components/ui/Row';
 import IconButton from '@/components/ui/IconButton';
@@ -99,6 +103,8 @@ export const NUMBER_BOX = 'min-h-11 w-16! shrink-0 bg-surface-dark! px-2! text-c
 const ROLE_SLOT = 64;
 const PILL_SLOT = 44;
 const ACTION_SLOT = 44;
+/** A member's colour as it stands in their row, and in the button that changes it. */
+const colourName = (colour: string) => PLAYER_COLOR_NAMES[(PLAYER_COLORS as readonly string[]).indexOf(colour)] ?? 'Custom';
 /** An icon slot's button: 44 px, no outline; 8 px of it given back above and below (an unfilled control never sets the row height). */
 const SLOT_BUTTON = '-my-2 -mr-3 size-11! pointer-coarse:size-11! border-transparent!';
 /** The role picker in its slot: a ghost select as wide as the slot, its words 8 px in (as a pill's beside it), 44 px high. */
@@ -182,6 +188,8 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
   // The role each Role picker shows while its change is on its way, by member;
   // the membership's own role otherwise.
   const [pendingRoles, setPendingRoles] = useState<Record<string, AssignableCampaignRole>>({});
+  // Whose colors are open, under their row.
+  const [colourOf, setColourOf] = useState<string | null>(null);
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [inviteKey, setInviteKey] = useState(0);
   // The invitations that still stand, for the GM to see and withdraw.
@@ -242,7 +250,8 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
     const list = memberListRef.current;
     if (removingMemberId !== null || !removed || !list) return;
     removedMember.current = null;
-    const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-member-row]'));
+    // Not your own row: its ⋯ holds your color only.
+    const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-member-row]')).filter((row) => row.dataset.memberRow !== user?.id);
     const firstControl = (row: HTMLElement) =>
       row.querySelector<HTMLElement>('select:not([disabled]), button:not([disabled])');
     const stayed = rows.find((row) => row.dataset.memberRow === removed.userId);
@@ -260,7 +269,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       }
     }
     inviteButtonRef.current?.focus();
-  }, [removingMemberId]);
+  }, [removingMemberId, user?.id]);
 
   // A name or description still being typed when the page closes (Escape does not leave the box) is saved too.
   const commitGeneralRef = useRef<() => void>(() => undefined);
@@ -397,6 +406,16 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
     }
   };
 
+  const handleColor = async (userId: string, color: string) => {
+    try {
+      await api.changeCampaignMemberColor(campaign.id, userId, color);
+      await refreshCampaign();
+      setColourOf(null);
+    } catch (err) {
+      showToast(apiErrorMessage(err) ?? 'Failed to change the color.', 'error');
+    }
+  };
+
   /**
    * Hand the game to someone else. One action on the server: they become GM and
    * you become a player. Ownership of the campaign does not move, so if you own
@@ -476,6 +495,9 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
   const menuItems = (membership: CampaignMembership): MenuItem[] => {
     const name = membership.user?.displayName ?? 'this player';
     const items: MenuItem[] = [];
+    if (isGmViewer || membership.userId === user?.id) {
+      items.push({ kind: 'command', id: 'color', label: 'Color', icon: Palette, run: () => setColourOf((open) => (open === membership.userId ? null : membership.userId)) });
+    }
     if (membership.role !== 'GM' && (isGmViewer || isOwner)) {
       items.push({
         kind: 'command', id: 'make-dm', label: 'Make DM', icon: Crown, title: `Make ${name} the DM`,
@@ -502,7 +524,6 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
   const tab: SettingsTabId = tabs.some((t) => t.id === activeTab) ? activeTab : 'campaign';
 
   // Whether the viewer may do anything with a member (the GM, or an owner who may take the seat back): else no action column.
-  const mayActOnMembers = isGmViewer || isOwner;
 
   return (
     <>
@@ -634,6 +655,9 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                   const memberName = membership.user?.displayName ?? 'this member';
                   const line = memberLine(membership, isSelf);
                   const items = menuItems(membership);
+                  // Their color at the table rings their picture; ⋯ › Color picks another.
+                  const colour = membership.color ?? playerColor(membership.userId);
+                  const mayColour = isSelf || isGmViewer;
                   // Role: a picker for the GM beside everyone but the GM, the campaign's owner included; otherwise the same words without a chevron.
                   const role = isGmViewer && !isGm ? (
                     // Left enabled while busy: a browser moves the focus off a
@@ -666,15 +690,15 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                     <StaticLibraryRow
                       key={membership.userId}
                       data-member-row={membership.userId}
-                      symbol={<Avatar name={membership.user?.displayName ?? '?'} />}
+                      symbol={<span className="size-10" title={`Color: ${colourName(colour)}.`}><Avatar name={membership.user?.displayName ?? '?'} ring={colour} /></span>}
                       name={membership.user?.displayName ?? 'Unknown'}
                       parts={line ? [line] : []}
                       slots={[
                         // A viewer with no picker anywhere sees pills only: the slot as wide as the widest pill, so they end at the row's edge.
                         { width: isGmViewer ? ROLE_SLOT : PILL_SLOT, node: role },
-                        // One ⋯ menu: Make DM (anyone who is not the DM yet, a spectator included, to the DM or the owner) and Remove (not yourself, the GM or the owner).
-                        // A viewer who may do nothing with anyone (a player) has no action column.
-                        ...(mayActOnMembers ? [{
+                        // One ⋯ menu: Color (your own, or anyone's to the DM), Make DM (anyone who is not the DM yet, a spectator included,
+                        // to the DM or the owner) and Remove (not yourself, the GM or the owner).
+                        {
                           width: ACTION_SLOT,
                           node: items.length > 0 && (
                             <ScenesMenu
@@ -687,9 +711,27 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                               <Ellipsis className="size-5" aria-hidden="true" />
                             </ScenesMenu>
                           ),
-                        }] : []),
+                        },
                       ]}
-                    />
+                    >
+                      {colourOf === membership.userId && mayColour && (
+                        // Under the name, except where six 44 px swatches would touch.
+                        <div data-card-body="" className="flex flex-col pb-3 pl-13 max-[389px]:pl-0">
+                          <ColourGrid
+                            label="Color"
+                            custom={false}
+                            valueName={colourName(colour)}
+                            swatches={PLAYER_COLORS.map((value, i) => ({
+                              name: PLAYER_COLOR_NAMES[i],
+                              value,
+                              taken: memberships.find((m) => m.color === value && m.userId !== membership.userId)?.user?.displayName,
+                            }))}
+                            value={colour}
+                            onChange={(next) => { if (next !== colour) void handleColor(membership.userId, next); }}
+                          />
+                        </div>
+                      )}
+                    </StaticLibraryRow>
                   );
                 })}
                 {/* Invite: the list's last row, so it sits in the rows' rhythm instead of beside the title. */}

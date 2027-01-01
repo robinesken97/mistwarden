@@ -51,7 +51,7 @@ Once inside the campaign, choose **Campaign settings** in the top bar (a gear, o
 
 - **General** — the **Name** and **Description**
 - **Chat and players** — **Message cooldown**, off by default, makes everyone, you included, wait between messages, for the **Seconds between messages** you set (1 to 300). While someone waits, a line above their message box counts down, such as "Wait 5 s before sending another message." **Players may use AI writing help** can be switched on when the server has an AI set up, with a limit of **Drafts per player per day**
-- **Members** — everyone in the campaign, with **Invite player** as the last row, the role picker that makes a member a **Player** or a **Spectator** (see [Changing a member's role](#changing-a-members-role)), and a **⋯** menu with **Make DM**, which hands the DM seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)), and **Remove** (see [Removing a Player](#removing-a-player))
+- **Members** — everyone in the campaign, with **Invite player** as the last row, the role picker that makes a member a **Player** or a **Spectator** (see [Changing a member's role](#changing-a-members-role)), and a **⋯** menu with **Make DM**, which hands the DM seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)), and **Remove** (see [Removing a Player](#removing-a-player)). The ring round each member's picture is their color (laser pointer, pings, new drawings): everyone gets one of their own on joining, and you can change any of them with **Color** in their **⋯** menu (a player changes their own under **⋯ › Members**)
 - **Invitations** — the players you have invited who have not answered yet, each with an **×** to withdraw the invitation. Point at a row for the date it runs out
 - **Export** — **Export campaign**, with or without the audio (see [Exporting a Campaign](#exporting-a-campaign))
 - **Delete campaign** — shown only to the campaign's owner (whether or not they are still its DM) and to administrators. The button works once the campaign's name is typed to confirm. It deletes the maps, tokens, chat history and session records. Characters stay with their owners, and each uploaded file moves to the personal library of whoever uploaded it
@@ -1289,7 +1289,7 @@ Draw is for marking up any map with a picture, and the whole table sees it live;
 | **Text label** | Click or tap where the label's top left corner goes, type up to 200 characters and press **Enter**. **Esc** drops it, and a click elsewhere on the map keeps it and starts another. Its letters are four times the width tall. |
 | **Eraser** | Click or tap a drawing to erase it. |
 
-- **Color**: **Your color** first (your player colour, the one your pings have, where the pen and the laser start), then eight named ones, or any other with the colour wheel or a typed hex code.
+- **Color**: **Your color** first (your player colour, the one your pings have and your laser pointer always takes, where the pen starts), then eight named ones, or any other with the colour wheel or a typed hex code.
 - **Width**: from 1 to 64, in the map's own pixels, so a stroke grows and shrinks with the zoom like the map does.
 - **Fill: Outline | Filled**: fills a rectangle, an ellipse or a polygon with its colour, which the map shows through.
 - **Snap to grid**, a switch: puts the ends of lines and arrows, and the corners of shapes and polygons, on the nearest corner or middle of a square.
