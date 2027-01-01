@@ -2808,6 +2808,12 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 300
+                showOlderMessages:
+                  type: boolean
+                  description: >-
+                    Show older messages to new players. Off, a member who is
+                    not the GM reads chat, rolls and combat events from when
+                    they joined on.
                 endSessionAfterHours:
                   type: integer
                   enum: [0, 12, 24, 48]
@@ -6098,7 +6104,9 @@ paths:
         - Messages
       summary: Get message history
       description: >
-        Chat history for a campaign, newest first, for a campaign member.
+        Chat history for a campaign, newest first, for a campaign member. One
+        who is not the GM reads it from when they joined on, unless the
+        campaign's `showOlderMessages` is on.
 
         Paging is by keyset, not offset: take `pagination.nextCursor` from one
         response and send it back as `cursor` to get the page before it. Repeat
@@ -20659,7 +20667,9 @@ paths:
         Everything is filtered server-side for the caller: rolls and messages
         by the rules of their own routes, an event as the caller stands now
         and never saying more than when it was made. An event kept from the
-        caller takes no place on the page, and neither `hasMore` nor
+        caller takes no place on the page (nor does anything from before a
+        member who is not the GM joined, while the campaign's
+        `showOlderMessages` is off), and neither `hasMore` nor
         `nextCursor` tells of it. Only where more than about 900 events in a
         row are kept from the caller can `items` be shorter than `limit`, or
         empty, while `hasMore` is true.
@@ -20738,7 +20748,9 @@ paths:
         sent: a player receives public rolls plus their own secret ones, a GM
         receives everything. Initiative rolls that threw dice are included,
         as a secret roll when the token was not sent to every player. Rolls
-        older than the last history clear are omitted; the rows themselves
+        older than the last history clear are omitted, and for a member who is
+        not the GM those from before they joined while the campaign's
+        `showOlderMessages` is off; the rows themselves
         are kept, so a GM can still audit them. `realName` is in a GM's copy
         only; a player's has no such key.
       operationId: getCampaignDiceRolls
@@ -22409,6 +22421,10 @@ components:
           type: integer
           default: 5
           description: 1 to 300 when written.
+        showOlderMessages:
+          type: boolean
+          default: false
+          description: Whether members who are not the GM read chat, rolls and combat events from before they joined.
         playersMayDraw:
           type: boolean
           default: true

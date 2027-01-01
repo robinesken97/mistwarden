@@ -481,6 +481,7 @@ export async function prepareCampaignExport(
     trackEncumbrance: campaign.trackEncumbrance,
     playersReadImportedTexts: campaign.playersReadImportedTexts,
     playersSeeDefenses: campaign.playersSeeDefenses,
+    showOlderMessages: campaign.showOlderMessages,
     playersSeeTargetNumbers: campaign.playersSeeTargetNumbers,
     requireLevelUpApproval: campaign.requireLevelUpApproval,
     inspirationAsPoints: campaign.inspirationAsPoints,

@@ -19,6 +19,18 @@ export const messagesVisibleTo = (userId: string, isGM = false): Prisma.MessageW
 });
 
 /**
+ * Since when this member reads the campaign's chat and rolls: from joining it, where the campaign does not show older
+ * messages to new players. Null for a GM, who reads everything.
+ */
+export const historyFrom = (member: { role?: string; joinedAt?: Date } | undefined, showOlderMessages: boolean): Date | null =>
+  (member?.role === 'GM' || showOlderMessages ? null : member?.joinedAt ?? null);
+
+/** The later of when the rolls were last cleared and since when the member reads (historyFrom), as a filter on `rolledAt`. */
+export function rolledSince(cleared: Date | null | undefined, from: Date | null): Prisma.DiceRollWhereInput {
+  return { ...((cleared || from) && { rolledAt: { ...(cleared && { gt: cleared }), ...(from && { gte: from }) } }) };
+}
+
+/**
  * A zone's damage roll on a creature only some players are sent (services/areaZones.ts zoneDamage) is stored secret with
  * the members it went to in its `breakdown`: `sentTo` (user ids) and, of those, `shapeOnly` (sent the creature as a shape,
  * so its name reads "Unknown creature"). No migration; the ids never leave the server (`withoutAudience`).

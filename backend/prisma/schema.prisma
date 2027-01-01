@@ -243,6 +243,10 @@ model Campaign {
   // Chat Settings
   chatCooldownEnabled Boolean @default(false)
   chatCooldownSeconds Int     @default(5)
+  // Mistwarden, 2027-01-01: show older messages to new players. Off, whoever is
+  // not the GM reads chat and rolls from their own joinedAt on
+  // (utils/logVisibility.ts historyFrom).
+  showOlderMessages   Boolean @default(false)
 
   // Mistwarden, 2026-12-26: hours without play after which an open session ends
   // by itself (services/sessionEnd.ts). 0: never.

@@ -174,6 +174,8 @@ export const CampaignSettingsSchema = z.object({
   // Absent before the setting existed: off, the default.
   playersSeeDefenses: z.boolean().optional().catch(undefined),
   // Absent before the setting existed: off, the default.
+  showOlderMessages: z.boolean().optional().catch(undefined),
+  // Absent before the setting existed: off, the default.
   playersSeeTargetNumbers: z.boolean().optional().catch(undefined),
   // Absent before the setting existed: off, the default.
   requireLevelUpApproval: z.boolean().optional().catch(undefined),

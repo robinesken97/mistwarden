@@ -153,7 +153,7 @@ beforeAll(async () => {
     agents[who] = request.agent(app);
     expect((await agents[who].post('/api/auth/login').send({ email, password: TEST_PASSWORD })).status).toBe(200);
   }
-  campaignId = (await createTestCampaign(ids.gm, { gameSystem: 'FIFTH_EDITION' })).id;
+  campaignId = (await createTestCampaign(ids.gm, { gameSystem: 'FIFTH_EDITION', showOlderMessages: true })).id;
   await prisma.campaignMembership.createMany({
     data: [
       { campaignId, userId: ids.gm, role: 'GM', characterIds: [] },
@@ -462,6 +462,28 @@ describe('whose turn it was', () => {
     expect(event.turn).toEqual({ masked: true, name: 'Aldra' });
     expect(await rollIdsOf('spec', id)).toEqual(rolls);
     expect((await eventOf('bob', id))?.event.turn).toMatchObject({ tokenId: 'pc', name: 'Aldra' });
+  });
+});
+
+describe('a member who joined later', () => {
+  it('is sent no event from before, nor its rolls, until the campaign shows older messages', async () => {
+    const pc = creature('pc', 'Aldra', { characterId: pcId });
+    const { id, rolls } = await addAttack({ actor: pc, target: creature('bob', 'Brannoc') });
+    const message = await addMessage(5);
+    const ofEvent: string[] = rolls;
+    const older: string[] = [id, message.id].sort();
+    const ofThese = async (who: Who) => (await read(who)).items.map(idOf).filter((i) => older.includes(i) || ofEvent.includes(i)).sort();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { showOlderMessages: false } });
+    await prisma.campaignMembership.updateMany({ where: { campaignId, userId: ids.alice }, data: { joinedAt: at(0) } });
+    try {
+      expect(await ofThese('alice')).toEqual(older);
+      expect(await ofThese('gm')).toEqual(older);
+      expect(await ofThese('bob')).toEqual([]);
+      expect((await diceOf('bob')).filter((r) => ofEvent.includes(r.id))).toEqual([]);
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { showOlderMessages: true } });
+    }
+    expect(await ofThese('bob')).toEqual(older);
   });
 });
 

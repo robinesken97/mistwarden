@@ -897,6 +897,7 @@ export async function importCampaign(
               trackEncumbrance: campaignSettings.trackEncumbrance ?? true,
               playersReadImportedTexts: campaignSettings.playersReadImportedTexts ?? false,
               playersSeeDefenses: campaignSettings.playersSeeDefenses ?? false,
+              showOlderMessages: campaignSettings.showOlderMessages ?? false,
               playersSeeTargetNumbers: campaignSettings.playersSeeTargetNumbers ?? false,
               requireLevelUpApproval: campaignSettings.requireLevelUpApproval ?? false,
               inspirationAsPoints: campaignSettings.inspirationAsPoints ?? false,

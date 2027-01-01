@@ -470,7 +470,7 @@ const DECIDES_INSIDE: InsideRow[] = [
   { route: 'POST /api/characters/:id/assign', what: 'to another campaign', ids: aCharacter, body: () => ({ campaignId: held.elsewhereId }), answers: answers(404, 403, 403, 403, 404) },
   { route: 'POST /api/characters/:id/copy', ids: aCharacter, answers: answers(404, 403, 403, 403, 201) },
 
-  { route: 'GET /api/assets/:id', ids: aPicture, answers: ANY_READER },
+  { route: 'GET /api/assets/:id', ids: aPicture, answers: answers(404, 404, 404, 200, 200) },
   { route: 'GET /api/assets/:id', what: 'a personal picture', ids: aPersonalPicture, answers: OWN_ALONE },
   { route: 'GET /api/assets/:id/download', what: 'a personal picture', ids: aPersonalPicture, answers: OWN_ALONE },
   { route: 'GET /api/assets/tokens/:id', ids: aPicture, answers: ANY_READER },

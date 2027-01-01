@@ -16,7 +16,7 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import type { CombatEventSent } from '../utils/rules/effects/combatEvent';
-import { messagesVisibleTo, rollAsSentTo, rollFactsSentTo, rollsVisibleTo, withoutAudience } from '../utils/logVisibility';
+import { historyFrom, messagesVisibleTo, rolledSince, rollAsSentTo, rollFactsSentTo, rollsVisibleTo, withoutAudience } from '../utils/logVisibility';
 import { encodeMessageCursor } from '../utils/messageCursor';
 import { gmLineFor } from '../websocket/utils';
 import { freeCastRolls, pastCombatEvents } from './combatEvents';
@@ -30,6 +30,8 @@ type MessageRow = Prisma.MessageGetPayload<{ include: typeof MESSAGE_INCLUDE }>;
 type RollRow = Prisma.DiceRollGetPayload<{ include: typeof ROLL_INCLUDE }>;
 
 interface LogReader { userId: string; role: string | undefined }
+/** `joinedAt`: since when they are a member. */
+type LogMember = LogReader & { joinedAt: Date | undefined }
 interface LogPosition { createdAt: Date; id: string }
 
 /** (createdAt, id) < the position, spelled out because Prisma cannot express a row-value comparison. */
@@ -104,11 +106,13 @@ const newestFirst = (a: LogPosition, b: LogPosition) => b.createdAt.getTime() - 
  * one round where nothing is kept from the reader. Where even the last round does not fill the page, it is short with
  * `hasMore` true: going on from its last entry, or, where it has none, from a position that names no row.
  */
-export async function campaignLogPage(campaignId: string, reader: LogReader, limit: number, cursor: LogPosition | null) {
+export async function campaignLogPage(campaignId: string, reader: LogMember, limit: number, cursor: LogPosition | null) {
   const { userId } = reader;
   const isGm = reader.role === 'GM';
-  const cleared = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rollHistoryClearedAt: true } }))?.rollHistoryClearedAt;
-  const rollWhere = { campaignId, ...(cleared && { rolledAt: { gt: cleared } }), ...rollsVisibleTo(userId, isGm) };
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rollHistoryClearedAt: true, showOlderMessages: true } });
+  const cleared = campaign?.rollHistoryClearedAt;
+  const from = historyFrom(reader, campaign?.showOlderMessages === true);
+  const rollWhere = { campaignId, ...rolledSince(cleared, from), ...rollsVisibleTo(userId, isGm) };
   // One more than the page of each kind: whichever is left over says that there is more.
   const take = limit + 1;
   const order = [{ createdAt: 'desc' as const }, { id: 'desc' as const }];
@@ -118,7 +122,7 @@ export async function campaignLogPage(campaignId: string, reader: LogReader, lim
       include: ROLL_INCLUDE, orderBy: [{ rolledAt: 'desc' }, { id: 'desc' }], take,
     }),
     prisma.message.findMany({
-      where: { campaignId, type: { not: 'DICE_ROLL' }, AND: [messagesVisibleTo(userId, isGm), ...(cursor ? [createdBefore(cursor)] : [])] },
+      where: { campaignId, type: { not: 'DICE_ROLL' }, AND: [messagesVisibleTo(userId, isGm), ...(from ? [{ createdAt: { gte: from } }] : []), ...(cursor ? [createdBefore(cursor)] : [])] },
       include: MESSAGE_INCLUDE, orderBy: order, take,
     }),
     isGm ? [] : freeCastRolls(campaignId, userId, take, cursor, cleared),
@@ -141,6 +145,7 @@ export async function campaignLogPage(campaignId: string, reader: LogReader, lim
         AND: [
           // One made before the history was cleared and changed after it stays, as on a reload (openCombatEvents).
           ...(cleared ? [{ OR: [{ createdAt: { gt: cleared } }, { updatedAt: { gt: cleared } }] }] : []),
+          ...(from ? [{ createdAt: { gte: from } }] : []),
           ...(read ? [createdBefore(read)] : []),
         ],
       },

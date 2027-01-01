@@ -69,7 +69,7 @@ import { hitPointsSent, membershipForReader, readableSheetIds, sheetReadRule } f
 import { isInspirationDie, readGrantedDice } from '../utils/rules/fifthEdition';
 import { classIcon } from '../utils/tokenIcons';
 import { classesOf } from '../utils/sheetClasses';
-import { messagesVisibleTo, rollsVisibleTo } from '../utils/logVisibility';
+import { historyFrom, messagesVisibleTo, rolledSince, rollsVisibleTo } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { extractAssetId, normalizeAssetUrl } from '../utils/asset-urls';
 import { encodeMessageCursor, decodeMessageCursor } from '../utils/messageCursor';
@@ -866,7 +866,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
         message: parsed.error.issues[0]?.message ?? 'Invalid campaign data',
       });
     }
-    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, spiritLayerTool, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, trackEncumbrance, endSessionAfterHours, playersReadImportedTexts, playersMayUseAi, aiDraftsPerDay, playersSeeDefenses, playersSeeTargetNumbers, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy, optionalRules, calendar } = parsed.data;
+    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, spiritLayerTool, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, trackEncumbrance, endSessionAfterHours, playersReadImportedTexts, playersMayUseAi, aiDraftsPerDay, playersSeeDefenses, showOlderMessages, playersSeeTargetNumbers, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy, optionalRules, calendar } = parsed.data;
 
     const updateData: Prisma.CampaignUpdateInput = {};
     if (name !== undefined) updateData.name = name;
@@ -893,6 +893,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (playersMayUseAi !== undefined) updateData.playersMayUseAi = playersMayUseAi;
     if (aiDraftsPerDay !== undefined) updateData.aiDraftsPerDay = aiDraftsPerDay;
     if (playersSeeDefenses !== undefined) updateData.playersSeeDefenses = playersSeeDefenses;
+    if (showOlderMessages !== undefined) updateData.showOlderMessages = showOlderMessages;
     if (playersSeeTargetNumbers !== undefined) updateData.playersSeeTargetNumbers = playersSeeTargetNumbers;
     if (requireLevelUpApproval !== undefined) updateData.requireLevelUpApproval = requireLevelUpApproval;
     if (inspirationAsPoints !== undefined) updateData.inspirationAsPoints = inspirationAsPoints;
@@ -2289,6 +2290,8 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
     const { limit: limitNum, cursor } = asked;
 
     const isGm = req.campaignMembership?.role === 'GM';
+    const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { showOlderMessages: true } });
+    const from = historyFrom(req.campaignMembership, campaign?.showOlderMessages === true);
     // One row beyond the page: its presence is what says there is more, exactly,
     // where a count of all messages cannot — the count would include the dice
     // rows this endpoint filters out.
@@ -2311,6 +2314,7 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
           // for. A whisper whose recipient's account was deleted has no
           // recipient left, and stays its sender's alone.
           messagesVisibleTo(userId, isGm),
+          ...(from ? [{ createdAt: { gte: from } }] : []),
           ...(cursor ? [createdBefore(cursor)] : []),
         ],
       },
@@ -2403,7 +2407,7 @@ router.get('/:campaignId/log', campaignMember, async (req: AuthenticatedRequest,
   try {
     const asked = pageAsked(req.query);
     if ('refusal' in asked) return res.status(400).json({ error: 'Validation Error', message: asked.refusal });
-    const reader = { userId: req.session.userId!, role: req.campaignMembership?.role };
+    const reader = { userId: req.session.userId!, role: req.campaignMembership?.role, joinedAt: req.campaignMembership?.joinedAt };
     return res.status(200).json(await campaignLogPage(req.params.campaignId, reader, asked.limit, asked.cursor));
   } catch (error) {
     logger.error('Error fetching the campaign log', { err: error });
@@ -2454,7 +2458,7 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
 
     const campaign = await prisma.campaign.findUnique({
       where: { id: campaignId },
-      select: { rollHistoryClearedAt: true },
+      select: { rollHistoryClearedAt: true, showOlderMessages: true },
     });
 
     if (!campaign) {
@@ -2472,10 +2476,8 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
     const where = {
       campaignId,
       // Rolls from before the GM last cleared the history stay in the table for
-      // audit, but are not served.
-      ...(campaign.rollHistoryClearedAt
-        ? { rolledAt: { gt: campaign.rollHistoryClearedAt } }
-        : {}),
+      // audit, but are not served; nor are those from before this member joined.
+      ...rolledSince(campaign.rollHistoryClearedAt, historyFrom(req.campaignMembership, campaign.showOlderMessages)),
       // A GM sees everything. Everyone else sees public rolls plus their own
       // secret ones — never someone else's.
       ...rollsVisibleTo(userId, isGM),
