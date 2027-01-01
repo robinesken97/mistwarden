@@ -9,6 +9,8 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GameSystem, type Campaign, type Character } from '@/types';
+import { emptyBuilderState } from '@/utils/characterBuilder';
+import { draftKey, keepDraft, readDraft } from '@/utils/builderDraft';
 import CharactersPage from '../CharactersPage';
 
 const state = vi.hoisted(() => ({ campaigns: [] as unknown[], created: {} as unknown }));
@@ -25,9 +27,9 @@ vi.mock('@/components/character/NewCharacterModal', () => ({
   ),
 }));
 vi.mock('@/components/character/builder/CharacterBuilder', () => ({
-  default: ({ campaign, onClose, onCreated }: { campaign: Campaign | null; onClose: () => void; onCreated: (c: unknown) => void }) => (
+  default: ({ campaign, join, onClose, onCreated }: { campaign: Campaign | null; join: boolean; onClose: () => void; onCreated: (c: unknown) => void }) => (
     <>
-      <button onClick={() => onCreated(state.created)}>Build for {campaign?.name ?? 'no campaign'}</button>
+      <button onClick={() => onCreated(state.created)}>Build for {campaign?.name ?? 'no campaign'}{join ? '' : ', books only'}</button>
       <button onClick={onClose}>Leave the builder</button>
     </>
   ),
@@ -50,6 +52,7 @@ const press = (name: string | RegExp) => userEvent.click(screen.getByRole('butto
 const pick = (name: RegExp) => userEvent.click(screen.getByRole('radio', { name }));
 
 beforeEach(() => {
+  localStorage.clear();
   state.campaigns = [campaign('practice', 'Practice', { isPractice: true }), campaign('first', 'First Table'), campaign('second', 'Second Table')];
   state.created = made(GameSystem.FIFTH_EDITION);
 });
@@ -61,6 +64,11 @@ describe('from a table', () => {
     await press(/Let's go/);
     await press('Build for Second Table');
     expect(where()).toEqual(['/characters/new/play', { table: 'second' }]);
+  });
+
+  it('opens the builder again after a reload', async () => {
+    open({ table: 'second', build: { campaignId: 'second', join: true } });
+    expect(await screen.findByRole('button', { name: 'Build for Second Table' })).toBeInTheDocument();
   });
 
   it('leads back to the table from the window, the builder and the page', async () => {
@@ -100,6 +108,37 @@ describe('from a table', () => {
     await press('Blank for Other Table');
     expect(await screen.findByText('Sheet window')).toBeInTheDocument();
     expect(where()[0]).toBe('/characters');
+  });
+});
+
+describe('a draft on this device', () => {
+  beforeEach(() => keepDraft(draftKey('u1', 'second'), { state: { ...emptyBuilderState(), name: 'Aldra' }, step: 2, rolls: [], skipped: [] }));
+
+  it('is offered first, on its campaign, and stays for the builder', async () => {
+    open({ create: true });
+    expect(await screen.findByRole('radio', { name: /Continue where you left off/ })).toBeChecked();
+    await press(/Let's go/);
+    expect(screen.getByRole('button', { name: 'Build for Second Table' })).toBeInTheDocument();
+    expect(readDraft(draftKey('u1', 'second'))).not.toBeNull();
+  });
+
+  it("keeps whether the character joins, and says when it may exist already", async () => {
+    const key = draftKey('u1', 'second');
+    keepDraft(key, { ...readDraft(key)!, join: false, creating: true });
+    open({ create: true });
+    expect(await screen.findByRole('radio', { name: /Continue where you left off.*may have been created already/ })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Add to this campaign' })).not.toBeChecked();
+    await press(/Let's go/);
+    expect(screen.getByRole('button', { name: 'Build for Second Table, books only' })).toBeInTheDocument();
+  });
+
+  it('is deleted by Start over', async () => {
+    open({ create: true });
+    await screen.findByRole('radio', { name: /Continue where you left off/ });
+    await pick(/Start over/);
+    await press(/Let's go/);
+    expect(screen.getByRole('button', { name: 'Build for Second Table' })).toBeInTheDocument();
+    expect(readDraft(draftKey('u1', 'second'))).toBeNull();
   });
 });
 
