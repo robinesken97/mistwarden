@@ -42,6 +42,8 @@ import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createTestApp } from '../../__tests__/helpers/test-app';
+import { mountedRoutes, routeKey, runs } from '../../__tests__/helpers/routeInventory';
+import { requireCampaignMember, requireGM } from '../../middleware/rbac';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { cleanupUsers, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { backgroundWork } from '../../utils/backgroundWork';
@@ -881,6 +883,60 @@ describe('the REST reads a page makes on load', () => {
       'advancement', 'automation', 'id', 'inspirationAsPoints', 'inspirationEffect', 'name', 'optionalRules', 'requireLevelUpApproval', 'rules', 'trackEncumbrance',
     ]);
     expect(JSON.stringify(res.body)).not.toMatch(/@test\.mistwarden\.local|"passwordHash"|"email"|"foretold"/);
+  });
+});
+
+/**
+ * Every address of the campaign that any member may read, from the routers, so a new one is read here without being
+ * listed. One that needs the id of something this table has none of is named in ELSEWHERE, with the file that reads it as
+ * a player: a new one fails until somebody has looked at what it tells.
+ */
+describe('every campaign address open to members', () => {
+  const ELSEWHERE: Record<string, string> = {
+    'GET /api/campaigns/:campaignId/classes/:classId': 'routes/__tests__/classes.e2e.test.ts',
+    'GET /api/campaigns/:campaignId/items/:itemId': 'routes/__tests__/items.e2e.test.ts',
+    'GET /api/campaigns/:campaignId/macros/:macroId': 'routes/__tests__/diceMacros.e2e.test.ts',
+    'GET /api/campaigns/:campaignId/notes/:noteId': 'routes/__tests__/personalNotes.e2e.test.ts',
+    'GET /api/campaigns/:campaignId/spells/:spellId': 'routes/__tests__/spells.e2e.test.ts',
+  };
+  const open = mountedRoutes(app).filter((r) => r.method === 'GET' && runs(r, requireCampaignMember) && !runs(r, requireGM));
+  const read = open.filter((r) => !(routeKey(r) in ELSEWHERE));
+  const signedIn = async (who: Who) => {
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    return agent;
+  };
+  const everything = async (who: Who) => {
+    const agent = await signedIn(who);
+    const told: Record<string, string> = {};
+    for (const route of read) {
+      const res = await agent.get(route.path.replace(':campaignId', campaignId).replace('/maps/:id', `/maps/${mapId}`));
+      // The AI's help is for who plays; a spectator is refused.
+      const refused = who === 'spec' && route.path.endsWith('/ai/player-help');
+      expect([routeKey(route), res.status]).toEqual([routeKey(route), refused ? 403 : 200]);
+      told[routeKey(route)] = `${res.text ?? ''}${JSON.stringify(res.body)}`;
+    }
+    return told;
+  };
+
+  it('is read here, or named with the file that reads it', () => {
+    expect(open.length).toBeGreaterThan(20);
+    expect(Object.keys(ELSEWHERE).filter((key) => !open.some((r) => routeKey(r) === key))).toEqual([]);
+    for (const file of Object.values(ELSEWHERE)) expect(fs.existsSync(path.resolve(__dirname, '../..', file))).toBe(true);
+    expect(read.filter((r) => /:(?!campaignId\b)/.test(r.path.replace('/maps/:id', ''))).map(routeKey)).toEqual([]);
+  });
+
+  it.each(MEMBERS)('tells %s nothing of an NPC sheet, a hidden creature, a secret roll or an account', async (who) => {
+    for (const [route, text] of Object.entries(await everything(who))) {
+      const leaked = [NPC_NAME, npcId, hiddenSheetId, made.gmSecretRoll, PROSE, '@test.mistwarden.local', '"passwordHash"', '"tokenHash"'].filter((t) => text.includes(t));
+      expect([route, leaked, found(text, HIDDEN_FORMS)]).toEqual([route, [], []]);
+    }
+  });
+
+  it('tells the GM each of them, so their absence above is meaningful', async () => {
+    const all = Object.values(await everything('gm')).join('\n');
+    for (const text of [NPC_NAME, npcId, hiddenSheetId, made.gmSecretRoll, PROSE]) expect(all).toContain(text);
+    expect(found(all, HIDDEN_FORMS)).toEqual(every(HIDDEN_FORMS));
   });
 });
 
