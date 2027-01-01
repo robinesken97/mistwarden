@@ -1,9 +1,13 @@
 -- Mistwarden, 2027-01-01: one invitation link for each campaign, the members a
 -- DM removed (whom a link does not let back in), and whether a link may create
--- an account while public registration is off.
+-- an account while public registration is off. An invitation made for an account
+-- that came by the link and waits for approval is marked, since it holds a place.
 
 -- AlterTable
 ALTER TABLE "SystemSettings" ADD COLUMN "inviteLinksCreateAccounts" BOOLEAN NOT NULL DEFAULT true;
+
+-- AlterTable
+ALTER TABLE "CampaignInvitation" ADD COLUMN "viaLink" BOOLEAN NOT NULL DEFAULT false;
 
 -- CreateTable
 CREATE TABLE "CampaignInviteLink" (

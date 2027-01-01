@@ -17,7 +17,7 @@ The schema is in [`schema.prisma`](./schema.prisma) — 52 models grouped by dom
 **Campaigns & membership**
 - `Campaign` — game-system, vibe settings, spirit-layer config, status, and whether players may draw on the map (`playersMayDraw`, default on)
 - `CampaignMembership` — join table with role (`GM`, `PLAYER` or `SPECTATOR`)
-- `CampaignInvitation` — pending/accepted/declined invites
+- `CampaignInvitation` — pending/accepted/declined invites; `viaLink` marks one made for an account that came by the invitation link and waits for approval
 - `CampaignInviteLink` — the campaign's one invitation link: the SHA-256 of its token, until when, for how many and how many used it (`services/inviteLinks.ts`)
 - `CampaignRemoval` — a member the GM removed, whom the link does not let back in; gone once they accept an invitation by name
 - `Session` — live game sessions with full state snapshots

@@ -503,6 +503,8 @@ model CampaignInvitation {
   status     InvitationStatus @default(PENDING)
   createdAt  DateTime         @default(now())
   expiresAt  DateTime?
+  // Mistwarden, 2027-01-01: made for an account created through the invitation link that waits for approval. It holds the place the account took.
+  viaLink    Boolean          @default(false)
 
   @@unique([userId, campaignId])
   @@index([userId, status])

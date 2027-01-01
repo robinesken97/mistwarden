@@ -1611,6 +1611,7 @@ router.post('/:campaignId/invite', campaignGM, invitationEmailLimiter, async (re
       update: {
         status: 'PENDING',
         expiresAt,
+        viaLink: false,
         createdAt: new Date(), // Reset creation time
       },
       include: {
@@ -1717,8 +1718,8 @@ router.get('/:campaignId/invitations', campaignGM, async (req: AuthenticatedRequ
  * DELETE /api/campaigns/:campaignId/invitations/:invitationId
  * Withdraw a pending invitation: it is deleted, so the player no longer has
  * it and can be invited again. One of another campaign, or one already
- * answered, is answered 404 as an unknown one is. That of an account still
- * waiting for approval counts as a removal: the invitation link goes off.
+ * answered, is answered 404 as an unknown one is. One that came
+ * from the invitation link counts as a removal: the link goes off.
  * Requires: Campaign GM role
  */
 router.delete('/:campaignId/invitations/:invitationId', campaignGM, async (req: AuthenticatedRequest, res: Response) => {

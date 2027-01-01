@@ -96,19 +96,21 @@ export async function shutOut(tx: Prisma.TransactionClient, campaignId: string, 
 }
 
 /**
- * Withdraw a pending invitation by name; null when there is none. One held by
- * an account that still waits for approval came from the link, so taking it
- * back shuts that person out of the link as a removal does.
+ * Withdraw a pending invitation; null when there is none. One that came from
+ * the link, for an account that had to wait for approval, shuts that person
+ * out of the link as a removal does, approved meanwhile or not.
  */
 export async function withdrawInvitation(campaignId: string, invitationId: string): Promise<{ inviteLinkEnded: boolean } | null> {
   return prisma.$transaction(async (tx) => {
+    // The order in which joining takes the three rows.
+    await tx.$queryRaw`SELECT 1 FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
     const invitation = await tx.campaignInvitation.findFirst({
       where: { id: invitationId, campaignId, status: 'PENDING' },
-      select: { userId: true, user: { select: { isApproved: true } } },
+      select: { userId: true, viaLink: true },
     });
     const { count } = await tx.campaignInvitation.deleteMany({ where: { id: invitationId, campaignId, status: 'PENDING' } });
     if (!invitation || count === 0) return null;
-    return { inviteLinkEnded: invitation.user.isApproved ? false : await shutOut(tx, campaignId, invitation.userId) };
+    return { inviteLinkEnded: invitation.viaLink && (await shutOut(tx, campaignId, invitation.userId)) };
   });
 }
 
@@ -130,6 +132,10 @@ const isMember = async (db: Prisma.TransactionClient, campaignId: string, userId
 const wasRemoved = async (db: Prisma.TransactionClient, campaignId: string, userId: string) =>
   (await db.campaignRemoval.count({ where: { campaignId, userId } })) > 0;
 
+/** Whether they created their account through the link and have not joined since: the place it took is theirs. */
+const holdsPlace = async (db: Prisma.TransactionClient, campaignId: string, userId: string) =>
+  (await db.campaignInvitation.count({ where: { campaignId, userId, status: 'PENDING', viaLink: true } })) > 0;
+
 /** Whether somebody with a live link may create an account. */
 export function linkMayCreateAccount(settings: { allowRegistration: boolean; inviteLinksCreateAccounts: boolean }): boolean {
   return settings.allowRegistration || settings.inviteLinksCreateAccounts;
@@ -146,15 +152,19 @@ export interface OpenedLink {
 }
 
 /**
- * What the link opens, for `userId` or somebody not signed in. A member gets
- * their own campaign even from a link that is used up or past its time.
+ * What the link opens, for `userId` or somebody not signed in. A member, and
+ * somebody whose place is held, get in even by a link that is used up or past
+ * its time.
  */
 export async function openInviteLink(token: string, userId: string | null): Promise<OpenedLink> {
   const hash = hashResetToken(token);
   const row = await prisma.campaignInviteLink.findUnique({ where: { tokenHash: hash } });
   if (!isNamed(row, hash)) throw new BadInviteLinkError();
   const member = userId !== null && (await isMember(prisma, row.campaignId, userId));
-  if (!member && (!isLive(row) || (userId !== null && (await wasRemoved(prisma, row.campaignId, userId))))) throw new BadInviteLinkError();
+  if (!member) {
+    if (userId !== null && (await wasRemoved(prisma, row.campaignId, userId))) throw new BadInviteLinkError();
+    if (!isLive(row) && !(userId !== null && (await holdsPlace(prisma, row.campaignId, userId)))) throw new BadInviteLinkError();
+  }
 
   const [campaign, settings] = await Promise.all([
     prisma.campaign.findUnique({
@@ -195,7 +205,7 @@ const addPlayer = async (tx: Prisma.TransactionClient, campaignId: string, userI
     data: { userId, campaignId, role: 'PLAYER', characterIds: [], color: await nextMemberColor(tx, campaignId) },
   });
 
-/** Join with an account that exists. A member takes no place, and is told the campaign even by a used-up link. */
+/** Join with an account that exists. A member, and somebody whose place is held, take none and get in even by a used-up link. */
 export async function joinByLink(token: string, userId: string): Promise<{ campaignId: string; joined: boolean }> {
   const hash = hashResetToken(token);
   return prisma.$transaction(async (tx) => {
@@ -203,8 +213,11 @@ export async function joinByLink(token: string, userId: string): Promise<{ campa
     if (!row) throw new BadInviteLinkError();
     const { campaignId } = row;
     if (await isMember(tx, campaignId, userId)) return { campaignId, joined: false };
-    if (!isLive(row) || (await wasRemoved(tx, campaignId, userId))) throw new BadInviteLinkError();
-    await takePlace(tx, campaignId);
+    if (await wasRemoved(tx, campaignId, userId)) throw new BadInviteLinkError();
+    if (!(await holdsPlace(tx, campaignId, userId))) {
+      if (!isLive(row)) throw new BadInviteLinkError();
+      await takePlace(tx, campaignId);
+    }
     // An invitation by name that was waiting is answered by this.
     await tx.campaignInvitation.updateMany({ where: { campaignId, userId, status: 'PENDING' }, data: { status: 'ACCEPTED' } });
     await addPlayer(tx, campaignId, userId);
@@ -232,7 +245,7 @@ export async function registerByLink(token: string, prepared: PreparedRegistrati
     const user = await createRegisteredUser(tx, prepared, isApproved);
     await takePlace(tx, campaignId);
     if (isApproved) await addPlayer(tx, campaignId, user.id);
-    else await tx.campaignInvitation.create({ data: { campaignId, userId: user.id, status: 'PENDING' } });
+    else await tx.campaignInvitation.create({ data: { campaignId, userId: user.id, status: 'PENDING', viaLink: true } });
     return { user, campaignId };
   });
 }
