@@ -17,6 +17,7 @@ import { switchOn, undoSwitch } from '../../services/featureStates';
 import { endSheetRage, SHEET_RAGE } from '../../services/unconsciousStates';
 import { acceptEffect, endEffect, markEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
 import { passTime } from '../../services/effectClock';
+import { checkEncounters } from '../../services/timePassing';
 import { dispelEffect } from '../../services/effectDispel';
 import { passSceneTime } from '../../services/sceneSaves';
 import { giveBackControl, passControlTime } from '../../services/effectControl';
@@ -234,7 +235,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
 
   /**
    * TIME.PASS — the GM lets time pass outside a fight.
-   * Takes `{ minutes }` (1 to 1440) or `{ rest }`, short or long. A long rest within 24 hours of a character's last one is refused with `anyway: true` and goes on when the request says `anyway`. Round-counted effects lose ten rounds a minute, and a rest ends what lasts until it. Saves of the current map's scene conditions that come due are told to the DM as `effect.hook`.
+   * Takes `{ minutes }` (1 to 1440) or `{ rest }`, short or long. A long rest within 24 hours of a character's last one is refused with `anyway: true` and goes on when the request says `anyway`. Round-counted effects lose ten rounds a minute, and a rest ends what lasts until it. Saves of the current map's scene conditions that come due are told to the DM as `effect.hook`, as are a stable creature that regains 1 hit point, a carried torch or lamp that burns out and the rolls on a table named "Random encounters".
    */
   socket.on('time.pass', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
@@ -256,6 +257,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       await passLongRests(socket.campaignId, socket.userId!, settings.rules, minutes, rest?.rest === 'long');
       // The control an effect hands over counts its own rounds (services/effectControl.ts).
       await passControlTime(socket.campaignId, minutes);
+      await checkEncounters(socket.campaignId, socket.userId!, minutes);
       ack?.({ ok: true, ended });
     } catch (error) {
       logger.error('time.pass failed', { err: error });

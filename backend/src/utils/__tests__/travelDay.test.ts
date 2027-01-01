@@ -96,3 +96,22 @@ describe('the requests', () => {
     expect(CheckRequestSchema.safeParse({ targets: [{ characterId: 'a' }], check: { kind: 'skill', skill: 'survival' }, dc: 17 }).success).toBe(true);
   });
 });
+
+describe('how the group travels', () => {
+  const never = () => ({ total: null, passed: false });
+
+  it('asks a DC 10 save after each full hour of swimming without a swimming speed', async () => {
+    const day = (await travelDay(who(), { hours: 3.5, pounds: 1, gallons: 1, by: 'swim' }, never))!;
+    expect(day.saves.map((s) => [s.for, s.hour, s.dc])).toEqual([['swim', 1, 10], ['swim', 2, 10], ['swim', 3, 10]]);
+    expect(day.after.exhaustionLevel).toBe(3);
+    expect(day.reasons).toContain('Long swimming: 3 of 3 saves failed');
+  });
+
+  it('marches a swimmer with a swimming speed, and nobody aboard a ship', async () => {
+    const swimmer = (await travelDay(who({ swimSpeed: true }), { hours: 9, pounds: 1, gallons: 1, by: 'swim' }, never))!;
+    expect(swimmer.saves.map((s) => [s.for, s.hour])).toEqual([['march', 9]]);
+    const aboard = (await travelDay(who(), { hours: 24, pounds: 1, gallons: 1, by: 'ship' }, never))!;
+    expect(aboard.saves).toEqual([]);
+    expect(aboard.after.exhaustionLevel).toBe(0);
+  });
+});
