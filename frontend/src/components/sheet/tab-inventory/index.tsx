@@ -12,7 +12,7 @@ import { PREVIEW_OFF, useTableChrome } from '@/stores/tableChromeStore';
 import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Coins, FlameKindling, Hash, Heart, Info, Plus, ShieldHalf, Skull, Sparkles, Sword, Trash2, Weight, type LucideIcon } from 'lucide-react';
+import { Coins, FlameKindling, Hash, Heart, Info, Plus, ShieldHalf, Skull, Sparkles, Sword, Trash2, WandSparkles, Weight, type LucideIcon } from 'lucide-react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency } from '@/types/game-systems';
 import type { ItemSummary } from '@/types/items';
 import { pickConflict, type SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -29,7 +29,7 @@ import ScenesMenu from '@/components/campaign/ScenesMenu';
 import { NEW_ITEM } from '@/components/character-sheets/fifth-edition/components/ItemFields';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import Markdown from '@/components/common/Markdown';
-import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
+import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import DcPart, { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import AutomationHint from '@/components/ui/AutomationHint';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -38,7 +38,7 @@ import { CastSymbol } from '@/components/ui/SpellAndLevel';
 import Button from '@/components/ui/Button';
 import type { MenuItem } from '@/components/ui/menu';
 import Price, { UnitCoin, type Coin } from '@/components/ui/Price';
-import { burstFires, reloadSize, shotsFired } from '@/utils/firearms';
+import { spraysFire, reloadSize, shotsFired } from '@/utils/firearms';
 import QuantitySelect from '@/components/ui/QuantitySelect';
 import { RowGroup } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Select';
@@ -51,7 +51,7 @@ import { equipProficiency } from '@/utils/equipProficiency';
 import { equipChangeOf, equipKindOf } from '@/utils/equipChange';
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
 import { effectiveSort, groupInventory, INVENTORY_SORTS, useInventorySort, type InventorySort } from '@/utils/inventorySort';
-import { libraryChanged, noSemicolons } from '@/utils/libraryRows';
+import { libraryChanged, noSemicolons, pickedScrollSpell } from '@/utils/libraryRows';
 import { carriedSymbol, itemDisplayName, itemSourceTitle, type MetaPart, carriedGlyph } from '@/utils/libraryRowContent';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { attackPurpose } from '@/utils/rollPurposes';
@@ -130,6 +130,13 @@ function imbuedPart(row: InventoryItem): ReactNode[] {
   const held = readImbued(row);
   if (!held) return [];
   return [<span key="imbued" className="whitespace-nowrap"><SymbolGlyph src={choiceDisc(/^class:([^:]+):/.exec(held.feature)?.[1], held.feature, held.option).src} className="mr-1.5 inline-block size-4.5 align-middle" />{held.name}</span>];
+}
+
+/** The spell picked onto a scroll, where the name does not say it: its symbol and name. */
+function scrollPart(row: InventoryItem): ReactNode[] {
+  const spell = pickedScrollSpell(row);
+  if (!spell) return [];
+  return [<span key="scroll" className="whitespace-nowrap"><CastSymbol name={spell} className={cn('mr-1.5 inline-block size-4.5', ICON_ON_CAPS_18)} />{spell}</span>];
 }
 
 /** A spell an item casts. One that grows with its charges has them to choose, as many as are left and its highest level takes. */
@@ -442,7 +449,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     const ammo = items && (ammoKindOf(row) || spent > 0);
     const attack = attackOf(name);
     const shownName = itemDisplayName(name);
-    // A weapon that is reloaded or fires in bursts (the campaign's `firearms` rule).
+    // A weapon that is reloaded or sprays fire (the campaign's `firearms` rule).
     const arms = !!kit && firearms && quantity >= 1;
     const at: RowRef = { inventoryIndex: index, expectedName: name };
     const acts: RowAct[] = [];
@@ -481,7 +488,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     if (ammo) acts.push({ id: 'spend', word: 'Spend', label: `Spend one of ${name}`, disabled: quantity < 1, run: () => items!.fire(index, name) });
     if (ammo && table) acts.push({ id: 'recover', word: 'Recover', label: `Recover ${name}`, loading: items!.busy === 'recover' && !!spent, disabled: !spent || !!table.noSearch || !!items!.busy, run: () => table.recover() });
     if (arms && reloadSize(row) !== null) acts.push({ id: 'reload', word: 'Reload', label: `Reload ${shownName}`, disabled: !shotsFired(row) || kit!.gear.busy, run: () => void kit!.gear.use(index, name, { fire: 'reload' }, shownName) });
-    if (arms && burstFires(row) && row.equipped) acts.push({ id: 'burst', word: 'Burst', label: `Burst fire with ${shownName} at the creature selected on the map`, disabled: !selected || kit!.gear.busy, run: () => void kit!.gear.use(index, name, { fire: 'burst', targetTokenId: selected! }, shownName) });
+    if (arms && spraysFire(row) && row.equipped) acts.push({ id: 'spray', word: 'Spray', label: `Spray fire with ${shownName} at the creature selected on the map`, disabled: !selected || kit!.gear.busy, run: () => void kit!.gear.use(index, name, { fire: 'spray', targetTokenId: selected! }, shownName) });
     const thrown = onAttack && thrownOf(index);
     if (thrown) acts.push({ id: 'throw', word: 'Throw', label: `Throw ${name}`, run: () => throwIt(index, thrown, () => onAttack(`1d20${thrown.attackBonus >= 0 ? '+' : ''}${thrown.attackBonus}`, attackPurpose(thrown.name))) });
     else if (onAttack && attack && row.equipped) acts.push({ id: 'attack', word: 'Attack', label: `Attack with ${name}`, run: () => onAttack(`1d20${attack.attackBonus >= 0 ? '+' : ''}${attack.attackBonus}`, attackPurpose(attack.name)) });
@@ -550,6 +557,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     const link = linked[index];
     const weapon = weaponFacts(row, link, attacks);
     const out: SheetFact[] = [];
+    const spell = pickedScrollSpell(row);
+    if (spell) out.push({ icon: <WandSparkles aria-hidden="true" />, label: 'Spell', value: <span><CastSymbol name={spell} className={cn('mr-1.5 inline-block size-3.5', ICON_ON_CAPS_14)} />{spell}</span> });
     const rarity = link?.rarity ?? row.rarity;
     if (rarity) out.push({ icon: <Sparkles aria-hidden="true" />, label: 'Rarity', value: <span className="capitalize">{rarity}</span> });
     if (weapon) {
@@ -732,7 +741,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
         tone={DRINKABLE.test(name) || link?.kind === 'potion' ? 'helps' : undefined}
         title={itemDisplayName(name)}
         warnings={warningsOf(group, index)}
-        parts={[...imbuedPart(row), ...partNodes(row, rowParts(group, inventory, index, link, { showWeight, open }))]}
+        parts={[...imbuedPart(row), ...(open ? [] : scrollPart(row)), ...partNodes(row, rowParts(group, inventory, index, link, { showWeight, open }))]}
         dim={core.onOwnPage && group !== 'carried'}
         trailing={trailing || undefined}
         open={open}

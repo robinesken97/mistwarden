@@ -3,14 +3,14 @@
  * The two properties the house rule `firearms` reads off a weapon's row, and what it counts on it. Pure.
  *
  * - "Reload (6)": after six shots the weapon is reloaded, with an action or a bonus action.
- * - "Burst fire": ten pieces of ammunition sprayed into a 10-foot cube in place of one shot.
+ * - "Spray fire": ten pieces of ammunition sprayed into a 10-foot cube in place of one shot.
  */
 
 import type { UseRow } from './rules/itemUse';
 
-export const BURST_SHOTS = 10;
-export const BURST_DC = 15;
-export const BURST_FEET = 10;
+export const SPRAY_SHOTS = 10;
+export const SPRAY_DC = 15;
+export const SPRAY_FEET = 10;
 
 const words = (row: { properties?: unknown } | null | undefined): string[] =>
   (Array.isArray(row?.properties) ? row.properties.filter((p): p is string => typeof p === 'string') : []);
@@ -24,7 +24,7 @@ export function reloadSize(row: { properties?: unknown } | null | undefined): nu
   return null;
 }
 
-export const burstFires = (row: { properties?: unknown } | null | undefined): boolean => words(row).some((p) => /^\s*burst(?:\s+fire)?\s*$/i.test(p));
+export const spraysFire = (row: { properties?: unknown } | null | undefined): boolean => words(row).some((p) => /^\s*spray(?:\s+fire)?\s*$/i.test(p));
 
 export const shotsFired = (row: { shotsFired?: unknown } | null | undefined): number =>
   (typeof row?.shotsFired === 'number' && row.shotsFired > 0 ? Math.floor(row.shotsFired) : 0);

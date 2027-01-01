@@ -14,6 +14,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import type { AccessRevoked } from '@/types';
 import CampaignSettings from './CampaignSettings';
+import { windowMotion } from '@/components/ui/slideAway';
 
 /** Whether the address is the settings page's. */
 export const isSettingsPath = (pathname: string) => /^\/campaigns\/[^/]+\/settings\/?$/.test(pathname);
@@ -52,8 +53,8 @@ export default function CampaignSettingsLayer({ onDeleted }: { onDeleted: (revok
 
   if (!open || !campaign) return null;
   return createPortal(
-    <div ref={layerRef} data-settings-layer="" className={SETTINGS_LAYER}>
-      <div className={SETTINGS_COLUMN}>
+    <div ref={windowMotion} data-settings-layer="" className={SETTINGS_LAYER}>
+      <div ref={layerRef} className={SETTINGS_COLUMN}>
         <CampaignSettings onDeleted={onDeleted} onClose={close} initialTab={tab} />
       </div>
     </div>,

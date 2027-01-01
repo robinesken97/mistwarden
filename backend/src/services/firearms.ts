@@ -4,7 +4,7 @@
  *
  * - `reload`: the weapon's count of shots starts over. In a fight it takes the bonus action, or the action once that is
  *   used, by `automation.standardActions` as any use does.
- * - `burst`: ten pieces of ammunition sprayed into a 10-foot cube around a creature the asker is sent, within the weapon's
+ * - `spray`: ten pieces of ammunition sprayed into a 10-foot cube around a creature the asker is sent, within the weapon's
  *   normal range. Every creature in it makes the DC 15 Dexterity save or takes the weapon's damage, resolved as any area
  *   save (services/combatEvents.ts). The ammunition and the shots are spent once the save is asked for.
  */
@@ -15,7 +15,7 @@ import { randomUUID } from 'crypto';
 import { prisma } from '../config/database';
 import { getState } from '../websocket/initiativeState';
 import type { ItemUse } from '../validators/itemUse';
-import { BURST_DC, BURST_FEET, BURST_SHOTS, burstFires, countShots, reloadSize, shotsFired } from '../utils/firearms';
+import { SPRAY_DC, SPRAY_FEET, SPRAY_SHOTS, spraysFire, countShots, reloadSize, shotsFired } from '../utils/firearms';
 import { deriveAttacks } from '../utils/rules/effects/attacks';
 import { collectModifiers } from '../utils/rules/effects/evaluate';
 import { readDamageType } from '../utils/rules/effects/res';
@@ -39,7 +39,7 @@ export async function useFirearm(io: Server, actor: ItemActor, character: Charac
   if (!tableRulesOf(settings.rules).firearms) return refuse('This campaign does not reload weapons');
   const sheet = (character.data ?? {}) as Record<string, unknown>;
   const row = (Array.isArray(sheet.inventory) ? (sheet.inventory as UseRow[]) : [])[data.itemIndex]!;
-  return data.fire === 'reload' ? reload(io, actor, character, data, row) : burst(io, actor, character, data, row);
+  return data.fire === 'reload' ? reload(io, actor, character, data, row) : spray(io, actor, character, data, row);
 }
 
 async function reload(io: Server, actor: ItemActor, character: Character, data: ItemUse, row: UseRow): Promise<Outcome<GearAnswer>> {
@@ -80,14 +80,14 @@ function spendRounds(inventory: readonly UseRow[], weapon: UseRow, count: number
   return left;
 }
 
-async function burst(io: Server, actor: ItemActor, character: Character, data: ItemUse, row: UseRow): Promise<Outcome<GearAnswer>> {
-  if (!burstFires(row)) return refuse(`${row.name} fires no burst`);
+async function spray(io: Server, actor: ItemActor, character: Character, data: ItemUse, row: UseRow): Promise<Outcome<GearAnswer>> {
+  if (!spraysFire(row)) return refuse(`${row.name} has no spray fire`);
   const size = reloadSize(row);
-  if (size !== null && shotsFired(row) + BURST_SHOTS > size) return refuse(`${row.name} has too few shots loaded: reload it`);
+  if (size !== null && shotsFired(row) + SPRAY_SHOTS > size) return refuse(`${row.name} has too few shots loaded: reload it`);
   const sheet = (character.data ?? {}) as Record<string, unknown>;
   const spends = (await prisma.campaign.findUnique({ where: { id: actor.campaignId }, select: { automation: true } }))?.automation;
   const counted = (spends as { ammoCharges?: unknown } | null)?.ammoCharges !== 'manual';
-  if (counted && !spendRounds((sheet.inventory ?? []) as UseRow[], row, BURST_SHOTS)) return refuse(`A burst takes ${BURST_SHOTS} pieces of ammunition`);
+  if (counted && !spendRounds((sheet.inventory ?? []) as UseRow[], row, SPRAY_SHOTS)) return refuse(`A spray takes ${SPRAY_SHOTS} pieces of ammunition`);
 
   const weapon = deriveAttacks(sheet, collectModifiers({ sheet })).find((a) => (a.derivedFrom as { inventoryIndex?: number }).inventoryIndex === data.itemIndex);
   const type = weapon && readDamageType(weapon.damageType);
@@ -106,22 +106,22 @@ async function burst(io: Server, actor: ItemActor, character: Character, data: I
   const frame = frameOf(table.map);
   const range = weapon.range;
   if (actor.role !== 'GM' && typeof range === 'number' && tokenDistanceFt(own, target, { ...frame, gridType: table.map.gridType as GridType, tokens: [] }) > range) {
-    return refuse(`That is beyond the ${range} ft of a burst`);
+    return refuse(`That is beyond the ${range} ft of a spray`);
   }
 
   const centre = tokenCentre(target, frame);
   // Asked as the DM asks: the DC is the rule's, which a player's own request may not carry. Who may was checked above.
   const asked = await requestCombat(io, { campaignId: actor.campaignId, userId: actor.userId, role: 'GM' }, {
-    kind: 'save', mapId: table.map.id, actorTokenId: own.id, targetTokenIds: [], area: { shape: 'cube', anchorX: centre.x, anchorY: centre.y, sizeFt: BURST_FEET },
-    ability: 'dex', dc: BURST_DC, damage: { expression: weapon.damageRoll, parts: [{ expression: weapon.damageRoll, type }] }, onSuccess: 'none',
+    kind: 'save', mapId: table.map.id, actorTokenId: own.id, targetTokenIds: [], area: { shape: 'cube', anchorX: centre.x, anchorY: centre.y, sizeFt: SPRAY_FEET },
+    ability: 'dex', dc: SPRAY_DC, damage: { expression: weapon.damageRoll, parts: [{ expression: weapon.damageRoll, type }] }, onSuccess: 'none',
     ...(own.visible === false && { secret: true }),
   });
   if (!asked.ok) return refuse(asked.error);
   return changeInventory<GearAnswer>(actor, character, (fresh) => {
     let inventory = fresh.inventory as UseRow[];
-    if (counted) inventory = spendRounds(inventory, row, BURST_SHOTS) ?? inventory;
+    if (counted) inventory = spendRounds(inventory, row, SPRAY_SHOTS) ?? inventory;
     const at = inventory.findIndex((r) => r.name === row.name);
-    if (size !== null && at >= 0) inventory = countShots(inventory, at, BURST_SHOTS);
+    if (size !== null && at >= 0) inventory = countShots(inventory, at, SPRAY_SHOTS);
     const left = size === null ? 0 : size - shotsFired(inventory[at]);
     return { ok: true, inventory, item: 'firearm', done: true, spent: counted, left };
   });

@@ -103,7 +103,9 @@ export function setCritViewer(userId: string | null): void {
  */
 export function useCriticalDamage(): <T extends { expression: string; purpose: string }>(roll: T) => T {
   const attack = useSyncExternalStore(subscribe, () => (critBy !== null && critBy === viewer ? critPurpose : null));
+  // Rolled with advantage or disadvantage the attack says so after its name: "Bite Attack (Advantage)".
+  const name = attack?.replace(/ \([^()]*\)$/, '') ?? null;
   return <T extends { expression: string; purpose: string }>(roll: T): T => (
-    attack !== null && / Damage( \d+)?$/.test(roll.purpose) && roll.purpose.replace(/ Damage( \d+)?$/, ' Attack') === attack
+    name !== null && / Damage( \d+)?$/.test(roll.purpose) && roll.purpose.replace(/ Damage( \d+)?$/, ' Attack') === name
       ? { ...roll, expression: doubleDice(roll.expression) } : roll);
 }

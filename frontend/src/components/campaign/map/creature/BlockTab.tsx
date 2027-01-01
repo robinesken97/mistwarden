@@ -8,7 +8,8 @@ import { cn } from '@/utils/cn';
 import { useCriticalDamage } from '@/utils/critDamage';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { tableRulesOf } from '@/utils/rules/tableRules';
-import MobAttack from './MobAttack';
+import CrowdAttack from './CrowdAttack';
+import { withoutOtherDamage } from '@/utils/crowdAttacks';
 import { actionRolls } from '@/utils/npcRolls';
 import type { RollOption } from '@/utils/characterRolls';
 import { formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
@@ -69,6 +70,12 @@ const DIE = 'size-10! rounded-lg! bg-fill! text-ink! ring-0! hover:bg-hover! [&_
 const TEXT = 'min-w-0 text-base font-bold [text-box:trim-both_cap_alphabetic]';
 const HAIR = 'relative before:absolute before:inset-y-0 before:-left-[0.5625rem] before:w-px before:bg-hairline';
 
+/** What one hit of the entry deals: its first damage with the riders, not the other damage of a versatile weapon. */
+const hitDamage = (item: Entry, kind: string): RollOption => {
+  const description = withoutOtherDamage(item.description);
+  return damageRolls(description, actionRolls({ ...item, description }, kind).damage)[0]!;
+};
+
 const isCasting = (trait: Entry) => /^(?:(?:Innate|Shared)\s+)?Spellcasting\b/i.test(trait.name);
 const capital = (text: string) => text.replace(/^[a-z]/, (letter) => letter.toUpperCase());
 /** An undo's name begins with its visible word: "Undo: Acid Breath". */
@@ -111,8 +118,9 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, runnin
   // Place area stands on the block beside a map only: the library's reads.
   const places = !!useContext(SpellAreaCampaign) && !!onRoll;
   const toggle = (key: string) => () => setOpen((now) => (now === key ? null : key));
-  const campaignRules = useOptionalCampaign()?.campaign?.rules;
-  const mobs = !!onRoll && tableRulesOf(campaignRules).mobAttacks;
+  const table = useOptionalCampaign();
+  // The DM's panel alone: a player who runs a companion has none.
+  const crowds = !!onRoll && table?.userRole === 'GM' && tableRulesOf(table.campaign?.rules).crowdAttacks;
 
   const entry = (list: EntryList | 'lairActions' | 'regionalEffects', item: Entry, index: number, kind = 'Action') => {
     const key = `${list}:${index}`;
@@ -212,8 +220,8 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, runnin
       details: { text: (
         <div className="break-words">
           <Markdown terms>{item.description}</Markdown>
-          {mobs && rolls.attack && rolls.damage.length > 0 && (
-            <MobAttack name={title} attackBonus={Number(rolls.attack.expression.slice(4)) || 0} damage={damageRolls(item.description, rolls.damage)}
+          {crowds && rolls.attack && rolls.damage.length > 0 && (
+            <CrowdAttack name={title} attackBonus={Number(rolls.attack.expression.slice(4)) || 0} damage={hitDamage(item, kind)}
               onRoll={(expression, purpose) => { onRoll?.(expression, purpose); used(); }} />
           )}
         </div>

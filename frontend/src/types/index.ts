@@ -772,6 +772,8 @@ export interface CampaignMembership {
   role: CampaignRole;
   characterIds: string[];
   joinedAt: string;
+  /** The member's colour at the table (utils/playerColor.ts). */
+  color?: string | null;
   user?: MemberUser;
 }
 

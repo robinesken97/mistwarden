@@ -668,8 +668,8 @@ export const fifthEditionCharacterDataSchema = z.object({
   experiencePoints: z.number().int().min(0).optional(),
   // A count since 2026-12-07; `true`/`false` from older sheets still read (as 1/0).
   inspiration: z.union([z.boolean(), z.number().int().min(0).max(99)]).optional(),
-  // Hero points left, and the level they were counted at (a house rule; frontend utils/heroPoints.ts).
-  heroPoints: z.object({ level: z.number().int().min(0).max(100), left: z.number().int().min(0).max(99) }).optional(),
+  // Fortune dice left, and the level they were counted at (a house rule; frontend utils/fortuneDice.ts).
+  fortuneDice: z.object({ level: z.number().int().min(0).max(100), left: z.number().int().min(0).max(99) }).optional(),
   savingThrows: savingThrowsSchema.optional(),
   skills: skillsSchema.optional(),
   customSkills: z.array(customSkillSchema).max(FIFTH_EDITION_CUSTOM_SKILLS_MAX).optional(),
@@ -736,6 +736,9 @@ export const fifthEditionCharacterDataSchema = z.object({
   hitDice: sheetList(hitDiceSchema).optional(),
   // Mistwarden (2026-12-13): a Hit Die spent since the last rest already had the party's Song of Rest die; the next rest clears it.
   songOfRestHeard: z.literal(true).optional(),
+  // A healer's kit was used for the Hit Dice since the last rest, and the ones spent with an action in a fight (rules/hitDiceRules.ts).
+  hitDiceTreated: z.literal(true).optional(),
+  hitDiceAction: z.object({ dice: z.number().int().min(1).max(100), turn: z.string().max(100) }).optional(),
   // Mistwarden (2026-12-18): Overchannel's uses since the last long rest (rules/effects/castingOptions.ts); the second and later hurt the caster.
   overchannelUsed: z.number().int().min(0).max(20).optional(),
   // Mistwarden (2026-12-25): the saves a feature made against 0 hit points since the last rest, by its name (rules/effects/relentless.ts): each raises the next one's DC.

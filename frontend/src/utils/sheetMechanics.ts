@@ -40,7 +40,7 @@ import {
   equipPlaces, equipSlotUse, fifthEditionArmorClass, fifthEditionAttunementMax, fifthEditionSpeed, handsFilled, rowName, rowWeapon, sheetClassLevel, takeOffRows, takenOffRow,
   type EffectiveStat, type EquipPlaces, type EquipTakeOff, type ExhaustionRule,
 } from '@/utils/rules/fifthEdition';
-import { baseFeatureName, formulaValue, hitDieHealing, restHooks, revival, revivalPenaltyModifiers, revivalPenaltyNote, revivalPenaltyOf, REVIVAL_PENALTY_NAME } from '@/utils/rules/effects';
+import { baseFeatureName, formulaValue, hitDieHealing, restHooks, revival, revivalPenaltyModifiers, revivalPenaltyNote, revivedSheet } from '@/utils/rules/effects';
 
 export { spellCostKind, type SpellCostKind, type EquipPlaces, equipConflicts, equipPlaces, equipSlotsMode, equipSlotUse, equipSlotWarnings, rowWeapon, unproficientArmor } from '@/utils/rules/fifthEdition';
 
@@ -1005,11 +1005,7 @@ export function reviveSheet(sheet: Sheet, spell: string, id: string, rule?: Exha
   if (!r) throw new Error(`${spell} does not bring a creature back from the dead.`);
   const { hp } = hpOf(sheet);
   const revived: Sheet = { ...sheet, hp: { ...hp, current: r.hp === 'full' ? effectiveMaxHitPoints(hp.maximum, hpMaxBonus(sheet, collectModifiers({ sheet }), rule)) : Math.min(1, hp.maximum) }, deathSaves: { successes: 0, failures: 0 } };
-  if (!r.penalty) return revived;
-  const held = (revived.activeEffects ?? []).find((e) => e.fades);
-  if (held && revivalPenaltyOf(held.modifiers) >= r.penalty) return revived;
-  const rest = (revived.activeEffects ?? []).filter((e) => e !== held);
-  return { ...revived, activeEffects: [...rest, { id, name: REVIVAL_PENALTY_NAME, source: spell, until: 'manual', note: revivalPenaltyNote(r.penalty), modifiers: revivalPenaltyModifiers(r.penalty), fades: true }] };
+  return revivedSheet(revived, spell, id, r.penalty);
 }
 
 /** The highest slot level Arcane Recovery gives back (SRD 5.1, Wizard); a slots hook (effects/rest.ts) sets its own. */

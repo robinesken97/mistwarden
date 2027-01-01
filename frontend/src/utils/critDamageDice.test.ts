@@ -26,6 +26,10 @@ describe('a critical hit of a stat block attack', () => {
     expect(result.current(bite).expression).toBe('2d8+2');
     expect(result.current({ expression: '1d6', purpose: 'Bite Damage 2' }).expression).toBe('2d6');
     expect(result.current({ expression: '1d6', purpose: 'Claw Damage' }).expression).toBe('1d6');
+    for (const mode of ['Advantage', 'Disadvantage: Poisoned']) {
+      act(() => noteRoll({ ...attack(20), purpose: `Bite Attack (${mode})` } as never));
+      expect(result.current(bite).expression).toBe('2d8+2');
+    }
     act(() => noteRoll(attack(12) as never));
     expect(result.current(bite)).toBe(bite);
   });

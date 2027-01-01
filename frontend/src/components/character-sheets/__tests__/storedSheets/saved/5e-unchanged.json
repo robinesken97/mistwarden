@@ -36,7 +36,7 @@
   "alignment": "alignment 3021",
   "experiencePoints": 19,
   "inspiration": true,
-  "heroPoints": {
+  "fortuneDice": {
     "level": 5,
     "left": 4
   },
@@ -274,6 +274,11 @@
     }
   ],
   "songOfRestHeard": true,
+  "hitDiceTreated": true,
+  "hitDiceAction": {
+    "dice": 2,
+    "turn": "the turn it was spent"
+  },
   "overchannelUsed": 1,
   "zeroHpSaves": {
     "Relentless Rage": 1
@@ -344,6 +349,8 @@
         "max": 7,
         "used": 2,
         "recharge": "dawn",
+        "refill": "empty",
+        "restsLeft": 1,
         "rechargeRoll": "1d6+1"
       },
       "useRoll": "2d4+2",
@@ -456,7 +463,9 @@
       "uses": {
         "max": 3,
         "used": 1,
-        "recharge": "long"
+        "recharge": "long",
+        "refill": "afterRests",
+        "restsLeft": 2
       },
       "foretold": {
         "count": 2

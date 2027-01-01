@@ -89,6 +89,8 @@ import path from 'path';
 import fsp from 'fs/promises';
 import { nameStandIn, resendTable, standInView, syncStandIns, takeBackCharacter } from '../services/standIn';
 import { standInOf } from '../utils/standIns';
+import { PLAYER_COLORS } from '../utils/memberColors';
+import { lockMemberColors } from '../services/memberColor';
 import { resendAreas } from '../services/mapAreas';
 import { openPracticeCampaign, resetPracticeCampaign, seedPracticeTable, PRACTICE_WEATHER } from '../services/practiceCampaign';
 import { practiceCampaignLimiter } from '../middleware/practiceCampaignLimiter';
@@ -319,6 +321,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
         campaignId: campaign.id,
         role: 'GM',
         characterIds: [],
+        color: PLAYER_COLORS[0],
       },
     });
 
@@ -1923,6 +1926,41 @@ router.put('/:campaignId/members/:userId/role', campaignGM, async (req: Authenti
       error: 'Internal Server Error',
       message: 'Failed to update member role.',
     });
+  }
+});
+
+/**
+ * PUT /api/campaigns/:campaignId/members/:userId/color
+ * A member's colour at the table: the member themselves or the GM, one of the
+ * palette colours no other member holds.
+ */
+router.put('/:campaignId/members/:userId/color', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { campaignId, userId } = req.params;
+    if (userId !== req.session.userId && req.campaignMembership!.role !== 'GM') {
+      return res.status(403).json({ error: 'Forbidden', message: "Only the GM can change another member's color" });
+    }
+    const color = PLAYER_COLORS.find((c) => c === req.body?.color);
+    if (!color) {
+      return res.status(400).json({ error: 'Validation Error', message: 'Choose one of the table colors' });
+    }
+    // Under the joins' lock, or a join could be giving out this very colour and fail on it.
+    // The unique index refuses a colour someone else holds.
+    const { count } = await prisma.$transaction(async (tx) => {
+      await lockMemberColors(tx, campaignId);
+      return tx.campaignMembership.updateMany({ where: { campaignId, userId }, data: { color } });
+    });
+    if (!count) {
+      return res.status(404).json({ error: 'Not Found', message: 'User is not a member of this campaign' });
+    }
+    announceRosterChange(userId, [campaignId], 'member.color');
+    return res.status(200).json({ color });
+  } catch (error) {
+    if ((error as { code?: string }).code === 'P2002') {
+      return res.status(409).json({ error: 'Conflict', message: 'Another member already has that color' });
+    }
+    logger.error('Error updating member color', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update the color.' });
   }
 });
 

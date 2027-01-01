@@ -129,17 +129,20 @@ export interface RuleParams {
   waterFire?: boolean;
   longCasting?: boolean;
   longRestLimit?: boolean;
+  healersKitForHitDice?: boolean;
+  hitDiceInFight?: boolean;
   instantDeath?: boolean;
   materialComponents?: 'off' | 'costly' | 'all';
   coinWeight?: boolean;
   areaHit?: 'touch' | 'centre';
   lineHit?: 'centre' | 'third' | 'quarter' | 'touch';
   wallsStopAreas?: boolean;
+  moralePrompts?: boolean;
   /** The house rules that are off by default (utils/rules/tableRules.ts OPTIONAL_TABLE_RULES). */
   lastingInjuries?: boolean;
   shockPrompts?: boolean;
-  heroPoints?: boolean;
-  mobAttacks?: boolean;
+  fortuneDice?: boolean;
+  crowdAttacks?: boolean;
   firearms?: boolean;
   rearAdvantage?: boolean;
 }

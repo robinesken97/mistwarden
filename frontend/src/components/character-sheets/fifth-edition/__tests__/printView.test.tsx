@@ -1075,6 +1075,12 @@ describe('the printed equipment', () => {
     expect(parts('Long. '.repeat(120))).toHaveLength(2);
   });
 
+  it('names the spell picked onto a scroll where its name does not', () => {
+    const scroll = { name: 'Spell Scroll', kind: 'scroll', scroll: { spell: 'Fireball', level: 3 } };
+    expect(nameIn(things(pagesOf(carrying([scroll])))[0]!)).toBe('Spell Scroll');
+    expect(things(pagesOf(carrying([scroll])))[0]!.textContent).toContain('Fireball');
+  });
+
   it('is headed Inventory, as the app\'s tab is, on a next page too', () => {
     const { blocks, heads } = equipmentSection(carrying([{ name: 'Rope' }]), undefined, undefined, true);
     const title = (node: unknown) => render(<>{node as ReactNode}</>).container.querySelector('h2')!.textContent;

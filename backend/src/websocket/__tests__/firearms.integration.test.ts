@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2027-01-01.
 /**
  * The house rule `firearms` over real sockets (services/firearms.ts): shots counted and refused when empty, a reload,
- * and a burst asked as an area save, which tells a player nothing of a creature they are not sent.
+ * and a spray asked as an area save, which tells a player nothing of a creature they are not sent.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -11,7 +11,7 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
 import { fireShot } from '../../services/itemUse';
-import { burstFires, reloadSize } from '../../utils/firearms';
+import { spraysFire, reloadSize } from '../../utils/firearms';
 
 jest.setTimeout(30000);
 
@@ -24,7 +24,7 @@ const heard: string[] = [];
 type Answer = Record<string, unknown> & { ok: boolean; error?: string };
 const use = (payload: object, socket = player) => new Promise<Answer>((resolve) => { socket.emit('item.use', { characterId: charId, itemIndex: 0, ...payload }, resolve); });
 type Row = Record<string, unknown> & { name: string; properties?: string[] };
-const PISTOL: Row = { name: 'Rifle', quantity: 1, equipped: true, kind: 'weapon', subtype: 'Martial ranged weapon', damage: '2d8 piercing', properties: ['Ammunition (range 40/120)', 'Reload (12)', 'Burst fire'] };
+const PISTOL: Row = { name: 'Rifle', quantity: 1, equipped: true, kind: 'weapon', subtype: 'Martial ranged weapon', damage: '2d8 piercing', properties: ['Ammunition (range 40/120)', 'Reload (12)', 'Spray fire'] };
 const sheet = (rifle: object = {}, rounds = 30) => toJson({
   characterName: 'Vex', classes: [{ name: 'Fighter', level: 3 }], level: 3, proficiencyBonus: 2,
   stats: Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((k) => [k, { score: 10, modifier: 0 }])),
@@ -73,7 +73,7 @@ const actor = () => ({ campaignId, userId: playerId, role: 'PLAYER' as const });
 it('reads the two properties off a row', () => {
   expect(reloadSize(PISTOL)).toBe(12);
   expect(reloadSize({ properties: ['Loading'] })).toBeNull();
-  expect(burstFires(PISTOL)).toBe(true);
+  expect(spraysFire(PISTOL)).toBe(true);
 });
 
 it('counts each shot, fires nothing when empty, and reloads', async () => {
@@ -94,9 +94,9 @@ it('counts nothing and refuses where the campaign does not play it', async () =>
   expect(await use({ fire: 'reload' })).toEqual({ ok: false, error: 'This campaign does not reload weapons' });
 });
 
-it('sprays a burst as a save for the area, and tells the player nothing of a creature they are not sent', async () => {
+it('sprays a spray as a save for the area, and tells the player nothing of a creature they are not sent', async () => {
   heard.length = 0;
-  const answer = await use({ fire: 'burst', targetTokenId: 'brigand' });
+  const answer = await use({ fire: 'spray', targetTokenId: 'brigand' });
   expect(answer.error).toBeUndefined();
   expect(answer).toMatchObject({ ok: true, done: true, spent: true, left: 2 });
   expect((await inventory())[1]!.quantity).toBe(20);
@@ -107,20 +107,20 @@ it('sprays a burst as a save for the area, and tells the player nothing of a cre
   expect(heard.filter((h) => h.includes('Lurker'))).toEqual([]);
 });
 
-it('refuses a burst by a player whose character cannot act', async () => {
+it('refuses a spray by a player whose character cannot act', async () => {
   const conditions = (held: string[]) => prisma.map.findUniqueOrThrow({ where: { id: mapId } }).then((map) => prisma.map.update({
     where: { id: mapId }, data: { tokens: toJson((map.tokens as Array<{ id: string }>).map((t) => (t.id === 'vex' ? { ...t, conditions: held } : t))) },
   }));
   await conditions(['Stunned']);
-  expect(await use({ fire: 'burst', targetTokenId: 'brigand' })).toMatchObject({ ok: false });
+  expect(await use({ fire: 'spray', targetTokenId: 'brigand' })).toMatchObject({ ok: false });
   expect((await inventory())[1]!.quantity).toBe(30);
   await conditions([]);
 });
 
-it('refuses a burst at a creature the player is not sent, with too few rounds, or with too few loaded', async () => {
-  expect(await use({ fire: 'burst', targetTokenId: 'Lurker' })).toEqual({ ok: false, error: 'Select the creature to spray on the map' });
+it('refuses a spray at a creature the player is not sent, with too few rounds, or with too few loaded', async () => {
+  expect(await use({ fire: 'spray', targetTokenId: 'Lurker' })).toEqual({ ok: false, error: 'Select the creature to spray on the map' });
   await prisma.character.update({ where: { id: charId }, data: { data: sheet({}, 9) } });
-  expect(await use({ fire: 'burst', targetTokenId: 'brigand' })).toEqual({ ok: false, error: 'A burst takes 10 pieces of ammunition' });
+  expect(await use({ fire: 'spray', targetTokenId: 'brigand' })).toEqual({ ok: false, error: 'A spray takes 10 pieces of ammunition' });
   await prisma.character.update({ where: { id: charId }, data: { data: sheet({ shotsFired: 5 }) } });
-  expect(await use({ fire: 'burst', targetTokenId: 'brigand' })).toMatchObject({ ok: false, error: 'Rifle has too few shots loaded: reload it' });
+  expect(await use({ fire: 'spray', targetTokenId: 'brigand' })).toMatchObject({ ok: false, error: 'Rifle has too few shots loaded: reload it' });
 });

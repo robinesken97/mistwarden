@@ -38,6 +38,10 @@
  *   services/heldSpells.ts). On (SRD). Off, such a spell is cast with one action.
  * - longRestLimit: a second long rest within 24 hours is named to the DM and may go on
  *   (SRD 5.1 "Long Rest", services/longRest.ts). On (SRD); under the normal rest length only.
+ * - healersKitForHitDice: the first Hit Die spent since a rest takes one use of a healer's kit from the character's
+ *   inventory (rules/hitDiceRules.ts). Off (SRD): Hit Dice need nothing.
+ * - hitDiceInFight: in a fight, Hit Dice are spent with an action, up to half of them, once between rests; a short rest
+ *   gives back a quarter of them and a long rest all (rules/hitDiceRules.ts). Off (SRD).
  * - instantDeath: damage that takes a character to 0 hit points with at least
  *   its hit point maximum left over, or as much at 0, kills it (SRD 5.1 "Instant
  *   Death", effects/relentless.ts killsOutright). Off, the DM decides.
@@ -54,15 +58,17 @@
  * - lineHit: under `areaHit: touch`, which squares a line counts: those whose
  *   centre it covers (`centre`, the default), a third or a quarter of which it
  *   covers, or any part (`touch`). A creature as any square it stands on.
+ * - moralePrompts: the DM gets a morale check card as a creature of theirs drops to half its hit points or fewer
+ *   (services/eventPrompts.ts): a reminder, nothing rolled. Off by default: a house rule.
  * - wallsStopAreas: a spell's area does not reach a square with total cover from its
  *   point of origin (SRD 5.1 "Areas of Effect"), but for a spell that spreads around
  *   corners (utils/areaGeometry.ts areaPath). On (SRD).
  * - lastingInjuries, shockPrompts: the DM gets a card as a character takes a critical hit or drops to 0 hit points
  *   (lastingInjuries), or takes half their hit point maximum or more at once (shockPrompts); services/optionalPrompts.ts.
- * - heroPoints: a character has 5 + half their level points, new at each level, each a d6 added to a roll or a failed
- *   death save turned (frontend utils/heroPoints.ts).
- * - mobAttacks: the DM's stat block attacks work out how many of a crowd hit (frontend utils/mobAttacks.ts).
- * - firearms: a weapon with the "Reload (n)" property is reloaded after n shots, one with "Burst fire" may spray an area
+ * - fortuneDice: a character has 5 + half their level points, new at each level, each a d6 added to a roll or a failed
+ *   death save turned (frontend utils/fortuneDice.ts).
+ * - crowdAttacks: the DM's stat block attacks work out how many of a crowd hit (frontend utils/crowdAttacks.ts).
+ * - firearms: a weapon with the "Reload (n)" property is reloaded after n shots, one with "Spray fire" may spray an area
  *   (services/firearms.ts).
  * - rearAdvantage: an attack from behind the way a token faces has advantage (rules/targetContext.ts fromBehind).
  *   All six are off by default: none is an SRD 5.1 rule.
@@ -118,6 +124,10 @@ export interface TableRules {
   longCasting: boolean;
   /** True: the DM is told of a second long rest within 24 hours (SRD). */
   longRestLimit: boolean;
+  /** True: spending Hit Dice takes a use of a healer's kit first (optional; off is the SRD). */
+  healersKitForHitDice: boolean;
+  /** True: Hit Dice may be spent with an action in a fight, and rests give more of them back (optional; off is the SRD). */
+  hitDiceInFight: boolean;
   /** True: damage with the hit point maximum left over at 0 kills a character (SRD). */
   instantDeath: boolean;
   /** Which material components a cast asks for. */
@@ -130,15 +140,17 @@ export interface TableRules {
   lineHit: LineHitRule;
   /** True: walls and closed doors stop a spell's area (SRD). */
   wallsStopAreas: boolean;
+  /** True: the DM is prompted for a morale check at half hit points (a house rule). */
+  moralePrompts: boolean;
   /** True: the DM is prompted for a lasting injury. */
   lastingInjuries: boolean;
   /** True: the DM is prompted for a shock save after heavy damage at once. */
   shockPrompts: boolean;
-  /** True: characters have hero points. */
-  heroPoints: boolean;
+  /** True: characters have fortune dice. */
+  fortuneDice: boolean;
   /** True: a crowd's hits are worked out for the DM. */
-  mobAttacks: boolean;
-  /** True: weapons reload and may fire in bursts. */
+  crowdAttacks: boolean;
+  /** True: weapons reload and may spray fire. */
   firearms: boolean;
   /** True: an attack from behind a creature has advantage. */
   rearAdvantage: boolean;
@@ -147,12 +159,12 @@ export interface TableRules {
 export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
   restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
   unseenKillFeatures: true, playersPushFreely: false, castInForm: false, waterCombat: true,
-  waterFire: true, longCasting: true, longRestLimit: true,
-  instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true,
-  lastingInjuries: false, shockPrompts: false, heroPoints: false, mobAttacks: false, firearms: false, rearAdvantage: false,
+  waterFire: true, longCasting: true, longRestLimit: true, healersKitForHitDice: false, hitDiceInFight: false,
+  instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true, moralePrompts: false,
+  lastingInjuries: false, shockPrompts: false, fortuneDice: false, crowdAttacks: false, firearms: false, rearAdvantage: false,
 };
 /** The house rules that are on or off and off by default (Campaign settings, Optional rules). */
-export const OPTIONAL_TABLE_RULES = ['lastingInjuries', 'shockPrompts', 'heroPoints', 'mobAttacks', 'firearms', 'rearAdvantage'] as const;
+export const OPTIONAL_TABLE_RULES = ['lastingInjuries', 'shockPrompts', 'fortuneDice', 'crowdAttacks', 'firearms', 'rearAdvantage'] as const;
 export type OptionalTableRule = (typeof OPTIONAL_TABLE_RULES)[number];
 
 export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (keyof TableRules)[];
@@ -175,12 +187,15 @@ export function tableRulesOf(stored: unknown): TableRules {
   if (typeof map.waterFire === 'boolean') out.waterFire = map.waterFire;
   if (typeof map.longCasting === 'boolean') out.longCasting = map.longCasting;
   if (typeof map.longRestLimit === 'boolean') out.longRestLimit = map.longRestLimit;
+  if (typeof map.healersKitForHitDice === 'boolean') out.healersKitForHitDice = map.healersKitForHitDice;
+  if (typeof map.hitDiceInFight === 'boolean') out.hitDiceInFight = map.hitDiceInFight;
   if (typeof map.instantDeath === 'boolean') out.instantDeath = map.instantDeath;
   if ((MATERIAL_COMPONENTS as readonly unknown[]).includes(map.materialComponents)) out.materialComponents = map.materialComponents as ComponentMode;
   if (typeof map.coinWeight === 'boolean') out.coinWeight = map.coinWeight;
   if ((AREA_HITS as readonly unknown[]).includes(map.areaHit)) out.areaHit = map.areaHit as AreaHitRule;
   if ((LINE_HITS as readonly unknown[]).includes(map.lineHit)) out.lineHit = map.lineHit as LineHitRule;
   if (typeof map.wallsStopAreas === 'boolean') out.wallsStopAreas = map.wallsStopAreas;
+  if (typeof map.moralePrompts === 'boolean') out.moralePrompts = map.moralePrompts;
   for (const key of OPTIONAL_TABLE_RULES) if (typeof map[key] === 'boolean') out[key] = map[key] as boolean;
   return out;
 }

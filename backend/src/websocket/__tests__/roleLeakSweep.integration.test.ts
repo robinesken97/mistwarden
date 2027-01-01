@@ -2956,8 +2956,8 @@ describe('a healer\'s kit used on creatures the players know little of', () => {
   });
 });
 
-describe('a weapon\'s burst that catches a hidden creature', () => {
-  const RIFLE = { name: 'Rifle', quantity: 1, equipped: true, kind: 'weapon', subtype: 'Martial ranged weapon', damage: '2d8 piercing', properties: ['Ammunition (range 40/120)', 'Burst fire'] };
+describe('a weapon\'s spray that catches a hidden creature', () => {
+  const RIFLE = { name: 'Rifle', quantity: 1, equipped: true, kind: 'weapon', subtype: 'Martial ranged weapon', damage: '2d8 piercing', properties: ['Ammunition (range 40/120)', 'Spray fire'] };
   const told = {} as Record<Who, string>;
   let before: string[] = [];
 
@@ -2969,7 +2969,7 @@ describe('a weapon\'s burst that catches a hidden creature', () => {
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === HIDDEN_TOKEN ? { ...t, position: { x: 3, y: 1 } } : t))) } });
     await barrier();
     for (const who of WHO) heard[who] = [];
-    expect((await ask('alice', 'item.use', { characterId: wizardId, itemIndex: 0, fire: 'burst', targetTokenId: 'bob' })).error).toBeUndefined();
+    expect((await ask('alice', 'item.use', { characterId: wizardId, itemIndex: 0, fire: 'spray', targetTokenId: 'bob' })).error).toBeUndefined();
     await barrier();
     for (const who of WHO) told[who] = JSON.stringify(heard[who]);
   });
@@ -5628,6 +5628,28 @@ describe('an aura that waits for a condition only the DM sees', () => {
     }
     expect(await ask('gm', 'effect.hide', { id: secret.applied![0], hidden: false })).toMatchObject({ ok: true });
     await until(() => MEMBERS.every((who) => zoneOn(who).length === 1), 'the row shown to all');
+  });
+
+  it('sends nobody but the DM the row of a fear whose source only the DM knows, and keeps the row of a creature secretly blind and deaf', async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    const set = (orc: object) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, ...orc } : t))) } });
+    const zones = (who: Who, name: string) => (of(who, 'effects.state').at(-1) as { effects: Array<{ targetTokenId?: string | null; effect: { name: string; source: { kind: string } } }> } | undefined)
+      ?.effects.filter((e) => e.effect.source.kind === 'area' && e.effect.name === name && e.targetTokenId === 'orc') ?? [];
+    await set({ conditions: ['Frightened'] });
+    for (const who of WHO) heard[who] = [];
+    const given = (name: string, grants: object) => ask('gm', 'effect.apply', { targets: [{ tokenId: 'warden' }], effect: { name, source: { kind: 'feature', name }, modifiers: [{ kind: 'aura', feet: 600, reach: 'all', grants }] } });
+    expect(await given('Leaden Fear', { speed: 0, onlyIf: { condition: 'frightened', ofHolder: true } })).toMatchObject({ ok: true });
+    expect(await ask('gm', 'effect.apply', { targets: [{ tokenId: 'orc' }], effect: fear, sourceTokenId: 'warden', hidden: true })).toMatchObject({ ok: true });
+    await until(() => zones('gm', 'Leaden Fear').length === 1, 'the row of the fear with a secret source');
+    await barrier();
+    for (const who of MEMBERS) {
+      expect(zones(who, 'Leaden Fear')).toEqual([]);
+      expect(JSON.stringify(heard[who])).not.toMatch(/Quiet Terror|speedScale/);
+    }
+    // Were the row missing, it would say that the orc neither sees nor hears.
+    await set({ conditions: ['Blinded', 'Deafened'], hiddenConditions: ['Blinded', 'Deafened'] });
+    expect(await given('Snarl', { attackOthersDisadvantage: true, spares: { unaware: true } })).toMatchObject({ ok: true });
+    await until(() => WHO.every((who) => zones(who, 'Snarl').length === 1), 'the row sent to all');
   });
 });
 

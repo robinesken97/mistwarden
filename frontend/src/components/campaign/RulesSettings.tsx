@@ -354,6 +354,12 @@ export default function RulesSettings() {
             </SettingsRow>
           )}
           {is5e && (
+            <SettingsRow label="Morale check prompts" hint="A card for you alone as a creature of yours drops to half its hit points or fewer. Nothing is rolled.">
+              <OnOff label="Morale check prompts" checked={table.moralePrompts} onChange={(v) => saveTable({ moralePrompts: v },
+                v ? 'You are prompted for morale checks now.' : 'No morale check prompts now.')} />
+            </SettingsRow>
+          )}
+          {is5e && (
             <SettingsSegRow label="Material components" hint={MATERIAL_HINTS[table.materialComponents]}>
               <ChoiceSegments label="Material components" hideLabel value={table.materialComponents} onChange={(v: ComponentMode) => saveTable({ materialComponents: v },
                 v === 'off' ? 'Spells ask for no materials now.' : v === 'costly' ? 'Spells need their costly materials now.' : 'Spells need all their materials now.')} options={MATERIAL_OPTIONS} className={SEG} />
@@ -444,6 +450,14 @@ export default function RulesSettings() {
                   className={SEG}
                 />
               </SettingsSegRow>
+              <SettingsRow label="Healer's kit for Hit Dice" hint="After a rest, the first Hit Die spent takes one use of a healer's kit from the character.">
+                <OnOff label="Healer's kit for Hit Dice" checked={table.healersKitForHitDice} onChange={(v) => saveTable({ healersKitForHitDice: v },
+                  v ? 'Hit Dice need a healer\'s kit now.' : 'Hit Dice need nothing now.')} />
+              </SettingsRow>
+              <SettingsRow label="Hit Dice in a fight" hint="An action spends up to half of them, once between rests. A short rest gives back a quarter, a long rest all.">
+                <OnOff label="Hit Dice in a fight" checked={table.hitDiceInFight} onChange={(v) => saveTable({ hitDiceInFight: v },
+                  v ? 'Hit Dice can be spent with an action now.' : 'Hit Dice follow the usual rest rules now.')} />
+              </SettingsRow>
             </RowGroup>
           )}
           {/* Last in its section: no row after it may read as its member. */}
