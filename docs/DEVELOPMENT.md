@@ -43,7 +43,7 @@ cozyvtt/
 │   │   ├── game-systems/  The GameSystem enum, re-exported from Prisma
 │   │   ├── middleware/     Auth and role guards, the sign-in and other limiters, upload checks
 │   │   ├── routes/        Express route handlers
-│   │   ├── scripts/       Scripts run by hand: data migrations, checks, the SRD creature seed, the starter music import
+│   │   ├── scripts/       Scripts run by hand: data migrations, checks, the SRD creature seed, the starter music import, what a large map costs
 │   │   ├── services/      Business logic layer
 │   │   ├── types/         Shared TypeScript types
 │   │   ├── utils/         Helpers (dice parser, asset URLs, etc.)
@@ -73,7 +73,7 @@ cozyvtt/
 │   │   ├── types/         TypeScript type definitions
 │   │   └── utils/         Client-side helpers
 │   ├── e2e/               Playwright smoke tests against a running instance
-│   ├── scripts/           The panel geometry sweep (Playwright, run by hand)
+│   ├── scripts/           The panel geometry sweep (Playwright), what a large map costs; run by hand
 │   └── public/            Static assets
 │
 ├── .github/               The CI workflow, Dependabot's settings and the issue templates
@@ -543,6 +543,23 @@ while there are any. CI does not run it yet: today's panels still have
 findings, which the primitives migration (`components/ui`) works through; CI runs
 only `node scripts/geometry-sweep.mjs --selftest`, which checks that each rule
 still catches a made-up break.
+
+### What a large map costs
+
+Two scripts measure it on castles they make themselves (500, 2000 and 5000
+wall pieces, 100 lights), each in about a minute. Run them before and after a
+change to sight, lights, walls or what a token move sends:
+
+```bash
+cd backend    # one token move, from the drop to the last answer, at a table of six
+LOG_LEVEL=error DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
+  npx ts-node -T src/scripts/measureMapSpeed.ts          # --top 30 names the functions
+cd frontend   # the page's polygons and what a move, a door, a light and a pan redo
+node scripts/measure-map-speed.mjs
+```
+
+The first needs a test database as the backend tests do, and removes what it
+made. Compare only numbers from the same machine.
 
 ### Checking sign-in by hand
 
