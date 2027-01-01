@@ -9,6 +9,7 @@ import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { TokenLayer, TokenType, type Token } from '@/types';
 import { rememberFraming, resetFramingsForTests } from '@/hooks/useAssetFraming';
 import { api } from '@/services/api';
+import { pictureCut } from '@/utils/pictureCut';
 import TokenDetailsCard from '../TokenDetailsCard';
 
 const owl = {
@@ -56,7 +57,7 @@ describe('the banner', () => {
   });
   describe('of a picture the DM framed', () => {
     const ID = '11111111-1111-4111-8111-111111111111';
-    beforeEach(() => vi.spyOn(api, 'getAssetFramings').mockResolvedValue({ framings: {} }));
+    beforeEach(() => { vi.spyOn(api, 'getAssetFramings').mockResolvedValue({ framings: {} }); });
     afterEach(() => { resetFramingsForTests(); vi.restoreAllMocks(); });
     const framed = (zoom: number, gmView: boolean) => {
       rememberFraming(ID, { focusX: 0.5, focusY: 0.2, zoom });
@@ -102,6 +103,22 @@ describe('the banner', () => {
 
       act(() => rememberFraming(ID, { focusX: 0.5, focusY: 0.2, zoom: 2, card: { focusX: 0.5, focusY: 0, zoom: 1 } }));
       expect(edges()).toEqual(['0%', '0%', '0%', '0%']);
+
+      // One past the picture's side stands there, and that side runs out.
+      act(() => rememberFraming(ID, { focusX: 0.5, focusY: 0.2, zoom: 2, card: { focusX: 0, focusY: 0, zoom: 4, shift: 0.5 } }));
+      expect(img.style.left).toBe('calc(0% + 50cqh)');
+      expect(img.style.getPropertyValue('--side')).toBe('26cqh');
+    });
+
+    it('is drawn for a player where the framing could not be asked for, but not opened whole', async () => {
+      vi.mocked(api.getAssetFramings).mockRejectedValue(new Error('offline'));
+      const { container } = card({ imageSrc: `/api/assets/${ID}`, onClose: vi.fn() });
+      const img = container.querySelector<HTMLImageElement>('.portrait-picture')!;
+      Object.defineProperties(img, { naturalWidth: { value: 300 }, naturalHeight: { value: 300 } });
+      fireEvent.load(img);
+      expect(container.querySelector('.portrait-ground')).toHaveClass('opacity-0');
+      await waitFor(() => expect(container.querySelector('.portrait-ground')).not.toHaveClass('opacity-0'));
+      expect(portrait()).toBeNull();
     });
   });
 
@@ -131,6 +148,45 @@ describe('the banner', () => {
       expect(container.querySelector('.portrait-ground')).toHaveAttribute('data-cut', 'plain');
       expect(container.querySelector('.portrait-ground')).not.toHaveClass('opacity-0');
       drawing.mockRestore();
+    });
+
+    it('draws a face smaller where the name would run over it, measured in the banner as it stands', () => {
+      // All its detail from 20 to 70 % of its height, in its middle.
+      const data = Uint8ClampedArray.from({ length: 96 * 96 * 4 }, (_, i) => {
+        const [x, y] = [(i >> 2) % 96, Math.floor((i >> 2) / 96)];
+        return (x > 33 && x < 63 && y > 19 && y < 67 ? [(x * 97 + y * 57) % 200, 90, 60, 255] : [x * 2, 60 + y, 40, 255])[i % 4];
+      });
+      const art = { width: 96, height: 96, data };
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn(), getImageData: () => art } as unknown as CanvasRenderingContext2D);
+      const resized: (() => void)[] = [];
+      vi.stubGlobal('ResizeObserver', class { constructor(measure: () => void) { resized.push(measure); } observe = vi.fn(); disconnect = vi.fn(); });
+      // A phone's banner, 144 px high where a desktop's is 176.
+      const scale = 176 / 144;
+      let right = -100;
+      const rect = (x: number, y: number, w: number, h: number) => new DOMRect(x, y, w, h);
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        return this.classList.contains('portrait-banner') ? rect(0, 0, 358, 144) : rect(16, 124 / scale, 326, 24);
+      });
+      Range.prototype.getBoundingClientRect = () => rect(16, 124 / scale, 179 + right / scale - 16, 24);
+      try {
+        const { container } = card({ imageSrc: 'blob:face', onClose: vi.fn() });
+        const img = shown(container);
+        Object.defineProperties(img, { naturalWidth: { value: 512 }, naturalHeight: { value: 512 } });
+        fireEvent.load(img);
+        const tall = () => parseFloat(img.style.height) / 100;
+        const short = pictureCut(art, 512, 512, null, { top: 124, right: -100 }).zoom;
+        const long = pictureCut(art, 512, 512, null, { top: 124, right: 120 }).zoom;
+        expect(long).toBeLessThan(short);
+        expect(tall()).toBeCloseTo(short, 4);
+
+        right = 120;
+        act(() => resized.forEach((measure) => measure()));
+        expect(tall()).toBeCloseTo(long, 4);
+      } finally {
+        delete (Range.prototype as Partial<Range>).getBoundingClientRect;
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+      }
     });
 
     it('goes back to the symbol when it does not load at all, and takes the next picture', () => {

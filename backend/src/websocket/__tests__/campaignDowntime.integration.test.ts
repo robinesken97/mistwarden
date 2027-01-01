@@ -128,6 +128,28 @@ describe('the days between adventures', () => {
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
   });
 
+  it('roll an activity\'s checks for the player and the DM, pay what they bring once, and tell the DM alone of a complication', async () => {
+    await prisma.campaignTable.create({ data: { campaignId, name: 'Downtime complications', die: 'd4', rows: [{ from: 1, to: 4, text: 'A rival takes note' }] } });
+    await setSheet({ skills: { athletics: { bonus: 20 }, insight: { bonus: -20 } } });
+    const work = { kind: 'work', checks: [{ skill: 'athletics', dc: 15 }, { skill: 'insight', dc: 15 }], costCp: 0, daysNeeded: 5, gainCp: 1250, complication: 100 };
+    const body = days({ downtimeId: randomUUID() }, { activity: work });
+    expect((await send('preview', body, 'gm')).status).toBe(400);
+    expect((await send('preview', days({}, { activity: work }))).body.characters[0]).not.toHaveProperty('ventured');
+    const first = (await send('apply', body)).body.characters[0];
+    expect(first).toMatchObject({ status: 'applied', ventured: { checks: [{ skill: 'athletics', passed: true }, { skill: 'insight', passed: false }], gainCp: 1250, complication: { text: 'A rival takes note' } } });
+    expect((await stored()).currency).toMatchObject({ gp: 52, sp: 5 });
+    // The answer was lost: the repeat does nothing more, and says what came of it.
+    expect((await send('apply', body)).body.characters[0]).toMatchObject({ status: 'already-applied', ventured: first.ventured });
+    expect((await stored()).currency).toMatchObject({ gp: 52, sp: 5 });
+    await settle();
+    const rolls = (who: Who) => heard[who].filter(([e, p]) => e.startsWith('dice.rolled') && / Check$/.test((p as { label?: string }).label ?? '')).length;
+    expect([rolls('gm'), rolls('alice'), rolls('bob')]).toEqual([2, 2, 0]);
+    for (const who of ['alice', 'bob'] as const) expect(JSON.stringify(heard[who])).not.toMatch(/rival|omplication/);
+    // A short purse rolls nothing.
+    expect((await send('apply', days({ downtimeId: randomUUID() }, { activity: { ...work, costCp: 900000 } }))).body.characters[0]).not.toHaveProperty('ventured');
+    await prisma.campaignTable.deleteMany({ where: { campaignId } });
+  });
+
   it('roll the save after recuperating for the player and the DM', async () => {
     const { body } = await send('apply', days({ downtimeId: randomUUID(), days: 3 }, { activity: { kind: 'recuperating' } }));
     expect(body.characters[0]).toMatchObject({ status: 'applied', saved: { total: expect.any(Number), passed: expect.any(Boolean) } });

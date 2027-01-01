@@ -30,7 +30,7 @@ import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { uploadTokenPicture } from '@/utils/tokenPicture';
-import { dropDraft, keepDraft, readDraft, settleDraft, stillGone, type BuilderDraft, type Gone } from '@/utils/builderDraft';
+import { dropDraft, keepDraft, readDraft, settleDraft, stillGone, stillMoved, type BuilderDraft, type Gone, type Moved } from '@/utils/builderDraft';
 import { buildCharacter, chosenExtraFeats, chosenImprovements, chosenSpeciesFeats, emptyBuilderState, featBonus, previewBuild, rollAbility, speciesNumbers, startingItems, traitUnder, withClassFields, type BuilderFeat, type BuilderState } from '@/utils/characterBuilder';
 import { GameSystem, type Campaign, type Character } from '@/types';
 import { optionalRulesOf } from '@/utils/rules/optionalRules';
@@ -47,7 +47,7 @@ import { sheetChoices } from '@/utils/rules/effects';
 import { Marks, PROSE } from './lists';
 import { AbilitiesSymbol, ClassSymbol, SpellsSymbol } from '../stepSymbols';
 import { showsItemWeight } from '@/utils/encumbrance';
-import { BooksOf } from '@/hooks/useBookTitle';
+import { BooksOf, useBookTitle } from '@/hooks/useBookTitle';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { withSubclassCasting } from '@/utils/levelUp';
 
@@ -113,6 +113,8 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   const [leaving, setLeaving] = useState(false);
   /** What the draft names and the library no longer has; null until both have been compared. */
   const [gone, setGone] = useState<Gone[] | null>(kept ? null : []);
+  /** What the draft had from a book that is gone, and has from another now. */
+  const [moved, setMoved] = useState<Moved[]>([]);
   /** Whether this device took the choices. */
   const [keeps, setKeeps] = useState(false);
   /** Sent to the server before, here or by the tab the draft is from, without an answer. */
@@ -138,6 +140,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
     const settled = settleDraft(state, { species: optionsQuery.data.species, backgrounds: optionsQuery.data.backgrounds, classes: classRows, subclasses: classesQuery.data.subclasses, feats: optionsQuery.data.feats });
     setState(settled.state);
     setGone(settled.gone);
+    setMoved(settled.moved);
   }, [gone, state, classRows, optionsQuery.data, classesQuery.data]);
   const speciesRow = pickedRow(speciesRows, state.species?.id ? state.species : null);
   const backgroundRow = pickedRow(optionsQuery.data?.backgrounds, state.background?.id ? state.background : null);
@@ -271,6 +274,8 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
     else { dropDraft(draft); setKeeps(false); }
   }, [draft, picked, current, maybe]);
   const missing = stillGone(gone ?? [], state).map((g) => g.name).join(', ');
+  const title = useBookTitle(campaignId);
+  const elsewhere = stillMoved(moved, state).map((m) => `${m.name} (${title(m.source)})`).join(', ');
   const close = () => { if (saving) return; if (chosen()) setLeaving(true); else onClose(); };
 
   return (
@@ -278,7 +283,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
     <BooksOf.Provider value={campaignId}>
       <StepFrame title="New character" icon={User} steps={named} index={index} marks={marks}
         open={{ 4: open.skills, 5: open.gear, 6: open.spells }} facts={facts} onStep={go} onNext={next} onSkip={skip}
-        finish="Create character" finishing="Creating" busy={saving} onCreateNow={() => setLeaving(true)} toTable={toTable} onClose={close} note={[maybe && !problem && MAYBE, missing && `No longer in the library, choose again: ${missing}.`, leftOutNote(made.leftOut)].filter(Boolean).join(' ') || undefined}>
+        finish="Create character" finishing="Creating" busy={saving} onCreateNow={() => setLeaving(true)} toTable={toTable} onClose={close} note={[maybe && !problem && MAYBE, missing && `No longer in the library, choose again: ${missing}.`, elsewhere && `Now from another book, check the choices: ${elsewhere}.`, leftOutNote(made.leftOut)].filter(Boolean).join(' ') || undefined}>
         {loadProblem ? <p role="alert" className="pt-4 text-sm text-danger-ink">{loadProblem}</p>
           : loading ? <p className={cn(PROSE, 'mt-4')}>Loading the {campaign ? 'campaign' : 'library'}&apos;s options.</p>
             : (

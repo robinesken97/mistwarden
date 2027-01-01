@@ -8,6 +8,7 @@
 
 import type { DiceGroup } from '@/components/ui/DiceTerm';
 import { DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, type DamageType, type Effect, type EffectCondition, type Knack, type Modifier, type RollSelector, type SENSES, type StatTarget, type Trigger, type When } from './rules/effects/model';
+import { poisonEffect } from './rules/effects/poisons';
 import type { BonusActionMove } from './rules/effects/bonusAttacks';
 import { CONTEXT_WORDS } from './rules/effects/evaluate';
 import { readFormulaText } from './formulaText';
@@ -18,11 +19,11 @@ import type { SpellKind } from './spellKinds';
 import { rollHelps } from './tokenStates';
 
 type Sense = (typeof SENSES)[number];
-export type EffectKind = 'bonus' | 'set' | 'roll' | 'resist' | 'conditionImmunity' | 'sense' | 'natural1' | 'healDealt' | 'summonBuff' | 'itemGate';
+export type EffectKind = 'bonus' | 'set' | 'roll' | 'resist' | 'conditionImmunity' | 'sense' | 'natural1' | 'healDealt' | 'summonBuff' | 'itemGate' | 'poison';
 /** What the window's first field offers, in the drawing's order. */
 export const EFFECT_KINDS: ReadonlyArray<[EffectKind, string]> = [
   ['bonus', 'Bonus'], ['set', 'Set a value'], ['roll', 'Advantage or disadvantage'], ['resist', 'Damage resistance'], ['conditionImmunity', 'Condition immunity'], ['sense', 'Sense'], ['natural1', 'On a Natural 1'],
-  ['healDealt', 'Healing on a hit'], ['summonBuff', 'Summoned creatures'], ['itemGate', 'Who can use it'],
+  ['healDealt', 'Healing on a hit'], ['summonBuff', 'Summoned creatures'], ['itemGate', 'Who can use it'], ['poison', 'Poison for a weapon'],
 ];
 
 export type Option = [value: string, label: string];
@@ -96,6 +97,15 @@ export interface EffectDraft {
   /** What a natural 1 does, and its text. */
   does: 'damage' | 'condition' | 'text';
   text: string;
+  /** A poison for a weapon: its save, what a success leaves of the damage, how long the conditions last, and how long it stays on the weapon (0: until it hits). */
+  dc: number;
+  half: boolean;
+  minutes: number;
+  again: boolean;
+  /** What a save failed by 5 or more adds; '' for nothing. */
+  deep: string;
+  onWeapon: number;
+  pieces: number;
   /** How much of the damage dealt a hit heals, and of which type alone ('' for every type). */
   share: 'all' | 'half';
   only: DamageType | '';
@@ -117,6 +127,7 @@ const namesOf = (text: string): string[] => [...new Set(text.split(',').map((n) 
 export const NEW_EFFECT: EffectDraft = {
   what: 'bonus', stat: 'ac', setStat: 'score.str', amount: 1, dice: '', die: '', value: 19, ifHigher: true, roll: rollKey({ kind: 'save' }), mode: 'adv', level: 'resistance', type: 'fire',
   conditions: [], sense: 'darkvision', feet: 60, when: IN_USE, does: 'damage', text: '',
+  dc: 10, half: true, minutes: 1, again: false, deep: '', onWeapon: 0, pieces: 1,
   share: 'half', only: '', gives: NO_GIVES, magical: false, spells: '', types: [], classes: '', minLevel: '', attuned: false,
 };
 export const DICE: readonly string[] = DICE_SIDES.filter((s) => s > 3 && s !== 20).map((s) => `d${s}`);
@@ -176,7 +187,7 @@ export function draftModifier(d: EffectDraft, was?: Modifier): Modifier | string
   const { when: _when, ...rest } = (kept ?? {}) as Record<string, unknown>;
   const tags = JSON.parse(d.when) as When;
   const when = tags.length > 0 ? { when: tags } : {};
-  if (d.what === 'natural1' || d.what === 'healDealt') return 'A trigger is no modifier.'; // draftNatural1, draftHealDealt
+  if (d.what === 'natural1' || d.what === 'healDealt' || d.what === 'poison') return 'A trigger is no modifier.'; // draftNatural1, draftHealDealt, draftPoison
   switch (d.what) {
     case 'bonus': {
       const dice = takesDice(d.stat) && d.die ? { count: Number(d.dice || 1), sides: Number(d.die.slice(1)) } : null;
@@ -246,6 +257,46 @@ export function draftNatural1(d: EffectDraft): Trigger | string {
   return count > 0 ? on({ damage: { count, sides: Number(d.die.slice(1)) as (typeof DICE_SIDES)[number] }, type: d.type }) : 'Give at least one die.';
 }
 
+// ── A poison for a weapon: an effect with a trigger that coats (rules/effects/poisons.ts) ──
+
+/** The fields a stored one fills, or null for one the window does not show whole. */
+export function poisonDraft({ modifiers, trigger, hooks }: Effect): EffectDraft | null {
+  const { save, action, coats } = trigger ?? {};
+  if (!coats || !save || !action || modifiers.length > 0 || hooks?.length || !whole(save.dc)) return null;
+  const gives = 'modifiers' in action ? action.modifiers : trigger!.also ?? [];
+  const rounds = trigger!.duration && 'rounds' in trigger!.duration ? trigger!.duration.rounds : 0;
+  const dice = 'damage' in action && typeof action.damage === 'object' && 'sides' in action.damage ? action.damage : null;
+  const d: EffectDraft = {
+    ...NEW_EFFECT, what: 'poison', dc: save.dc, half: save.half === true, dice: dice ? String(dice.count) : '', die: dice ? `d${dice.sides}` : '',
+    conditions: gives.flatMap((m) => (m.kind === 'condition' ? [m.condition] : [])), minutes: gives.length > 0 ? rounds / 10 : NEW_EFFECT.minutes, again: !!trigger!.hooks?.length, deep: trigger!.failedBy5 ?? '', onWeapon: coats.minutes ?? 0, pieces: coats.pieces,
+  };
+  // What the window would lose (some rounds, another ability) keeps the effect as it is stored.
+  const made = draftPoison(d);
+  const same = (a: unknown) => JSON.stringify(a, (_k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1))) : v));
+  return typeof made !== 'string' && same(made) === same(trigger) ? d : null;
+}
+
+/** The drafted poison, or what is still missing. */
+export function draftPoison(d: EffectDraft): Trigger | string {
+  if (d.dice !== '' && !d.die) return 'Choose the die.';
+  const count = d.die ? Number(d.dice || 1) : 0;
+  if (d.die && count < 1) return 'Give at least one die.';
+  if (!count && d.conditions.length === 0) return 'Give damage or a condition.';
+  return poisonEffect('', {
+    dc: d.dc, ...(count > 0 && { damage: { count, sides: Number(d.die.slice(1)), half: d.half } }), conditions: d.conditions as EffectCondition[],
+    ...(d.minutes > 0 && { rounds: d.minutes * 10 }), again: d.again, ...(d.deep && { failedBy5: d.deep as EffectCondition }), ...(d.onWeapon > 0 && { minutes: d.onWeapon }), pieces: d.pieces,
+  }).trigger!;
+}
+
+/** What a poison does, as its row says it. */
+function poisonWords({ trigger }: Effect): { title: string; line: string } {
+  const { save, action, also, coats } = trigger!;
+  const conditions = ('modifiers' in action ? action.modifiers : also ?? []).flatMap((m) => (m.kind === 'condition' ? [m.condition] : []));
+  const dice = 'damage' in action && typeof action.damage === 'object' && 'sides' in action.damage ? `${String(action.damage.count)}d${action.damage.sides} poison damage` : '';
+  const stays = coats!.minutes === undefined ? 'On a weapon until it hits' : `On a weapon for ${coats!.minutes} minute${coats!.minutes === 1 ? '' : 's'}`;
+  return { title: capital([dice, conditions.join(', ')].filter(Boolean).join(', ') || 'Poison'), line: `${stays}, DC ${String(save?.dc)} Constitution save` };
+}
+
 /** The fields a stored healing by the damage dealt fills, or null for another effect or one with more to it. */
 export function healDealtDraft({ modifiers, trigger, hooks }: Effect): EffectDraft | null {
   const action = trigger?.on === 'hit' && Object.keys(trigger).length === 2 ? trigger.action : null;
@@ -254,7 +305,7 @@ export function healDealtDraft({ modifiers, trigger, hooks }: Effect): EffectDra
 }
 export const draftHealDealt = (d: EffectDraft): Trigger => ({ on: 'hit', action: { healDealt: d.share, ...(d.only && { type: d.only }) } });
 
-/** A new effect of the item that waits for a natural 1, or for a hit. */
+/** A new effect of the item that waits for a natural 1, for a hit, or for a weapon to be coated. */
 export const newTrigger = (trigger: Trigger): Effect => ({ name: '', source: { kind: 'item', name: '' }, modifiers: [], trigger });
 
 // ── In words ──
@@ -268,6 +319,7 @@ const MODE: Partial<Record<string, string>> = { adv: 'Advantage on', dis: 'Disad
 const KNACK_WORDS: Partial<Record<Knack, string>> = {
   noCriticals: 'Critical hits against you are normal hits',
   critSurprised: 'Hits on a surprised creature are critical', sneakAlone: 'Sneak Attack while only the target is within 5 ft',
+  hidesInDim: 'Can hide where only lightly obscured', hidesBehind: 'Can hide behind a creature at least one size larger',
   nimble: 'Moves through the space of any larger creature', guardAfterHit: '+4 Armor Class against a creature that hit, for the rest of the turn', markMoves: 'Moves to another creature once its target falls',
 };
 const EXTRA_AFTER = {
@@ -435,7 +487,7 @@ export function modifierLine(m: Modifier): string {
 }
 
 /** One row of the group: a modifier, or a whole effect that has none (a trigger). */
-export interface EffectLine { effect: number; modifier: number | null; m: Modifier | null; natural1?: EffectDraft; healDealt?: EffectDraft; title: string; /** Damage a row deals: the row writes it as dice with the type's symbol, the title stays the words. */ damage?: DiceGroup; line: string; ring: SpellKind }
+export interface EffectLine { effect: number; modifier: number | null; m: Modifier | null; natural1?: EffectDraft; healDealt?: EffectDraft; poison?: EffectDraft; /** A poison, whether the window shows it whole or not. */ coats?: true; title: string; /** Damage a row deals: the row writes it as dice with the type's symbol, the title stays the words. */ damage?: DiceGroup; line: string; ring: SpellKind }
 
 /**
  * A row's ring: what the effect does to its holder (rules §5): helps green, harms red, else neither. `of` is the effect the row
@@ -466,6 +518,7 @@ export function effectRing(m: Modifier | null, of: Pick<Effect, 'tone' | 'trigge
 export const effectLines = (effects: readonly Effect[]): EffectLine[] => effects.flatMap((effect, i): EffectLine[] => {
   const other = { title: effect.name || 'Another effect', line: 'While in use, as it was set.' };
   if (effect.modifiers.length === 0) {
+    if (effect.trigger?.coats) return [{ effect: i, modifier: null, m: null, ring: effectRing(null, effect), coats: true, poison: poisonDraft(effect) ?? undefined, ...poisonWords(effect) }];
     const heals = healDealtDraft(effect);
     if (heals) return [{ effect: i, modifier: null, m: null, ring: effectRing(null, effect), healDealt: heals, title: `Regain ${heals.share === 'half' ? 'half ' : ''}the ${heals.only ? `${heals.only} ` : ''}damage dealt`, line: 'On a hit' }];
     const d = natural1Draft(effect);

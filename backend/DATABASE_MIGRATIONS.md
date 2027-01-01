@@ -358,6 +358,9 @@ about; the list is not exhaustive.
   joined with the link, and `joinedIds`, who they are. **Changes rows:** a link that is on starts from the places
   taken less the people still on their way or who declined. It runs by itself with
   the other migrations.
+- `20270101150000_trap_turn_order` - Adds `MapArea.turnOrder`, a trap's place in
+  the initiative order and its actions there. Empty for every trap there is, so
+  none acts by itself. It runs by itself with the other migrations.
 
 ## Data migrations (one-off scripts)
 

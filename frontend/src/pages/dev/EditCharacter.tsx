@@ -4,6 +4,7 @@
 // ui-check before it is built. A dev-only route (/dev/edit-character, App.tsx), nothing is saved; the server is played
 // from memory by ./Builder, whose options these are. Names are invented.
 //   ?v=1a  the window on open, "All fields" in the head      ?v=1b  "All fields" last in the rail, opened (1c: not yet)
+//          &player  its Stats section as a player in a campaign has it: the base alone
 //   ?v=1d  1a with every field open: the head button leads back
 //   ?v=2a  the sheet's classes, each opens (?open=Rogue)     ?v=2b  the creator's class list and level
 //   ?v=2c  the class step of "Level up", a new class taken (?take=Rogue: one held)
@@ -59,8 +60,12 @@ const CHARACTER = {
     // As a level-up into a second class writes it.
     class: 'Wizard 4 / Rogue 1',
     classes: [{ name: 'Wizard', level: 4, subclass: 'School of Evocation' }, { name: 'Rogue', level: 1 }],
+    scoreParts: {
+      dexterity: { base: SCORES.dexterity - 2, bonuses: [{ kind: 'race', source: 'Elf', what: 'Ability Score Increase', amount: 2 }] },
+      intelligence: { base: SCORES.intelligence - 3, bonuses: [{ kind: 'race', source: 'High Elf', what: 'Ability Score Increase', amount: 1 }, { kind: 'improvement', source: 'Wizard 4', what: 'Ability Score Improvement', amount: 2, level: 4 }] },
+    },
   }),
-  name: 'Elowen Vance', campaignId: null,
+  name: 'Elowen Vance', campaignId: q.has('player') ? 'c1' : null,
 } as Character;
 
 /** The same wizard a level earlier, before Rogue: 3d, the level that brings the improvement. */

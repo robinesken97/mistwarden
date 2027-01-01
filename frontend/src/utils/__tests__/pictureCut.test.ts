@@ -160,7 +160,36 @@ describe('movedCut', () => {
   });
 });
 
+describe('movedCut of a part framed at the picture\'s side', () => {
+  const window = { x: 0.75, y: 0, size: 0.25, top: 0 };
+  const automatic = { focusX: 1, focusY: 0, zoom: 4, window };
+  /** Where the square picture begins, in the banner's pixels. */
+  const start = (cut: { focusX: number; zoom: number; shift?: number }) => cut.focusX * (384 - cut.zoom * 176) + (cut.shift ?? 0) * 176;
+
+  it('begins where the card draws it, and again where the last drag left it', () => {
+    // 192 - 7/8 of 704.
+    const once = movedCut(automatic, 1, BANNER, { dx: 6 });
+    expect(start(once)).toBeCloseTo(-424 + 6);
+    expect(start(movedCut(once, 1, BANNER, { dx: 6 }))).toBeCloseTo(-424 + 12);
+  });
+
+  it('goes no further out than that, and has no shift within the picture', () => {
+    expect(start(movedCut(automatic, 1, BANNER, { dx: -50 }))).toBeCloseTo(-424);
+    expect(movedCut(automatic, 1, BANNER, { dx: 150 })).toEqual({ focusX: expect.closeTo(274 / 320), focusY: 0, zoom: 4 });
+  });
+
+  it('zooms round the framed part', () => {
+    expect(start(movedCut(automatic, 1, BANNER, { zoom: 2 }))).toBeCloseTo(192 - (7 / 8) * 352);
+  });
+});
+
 describe('tidyCut', () => {
+  it('keeps how far a cut stands past the picture\'s side, within two banners', () => {
+    expect(tidyCut({ focusX: 0, focusY: 0, zoom: 4, shift: 0.5 })).toEqual({ focusX: 0, focusY: 0, zoom: 4, shift: 0.5 });
+    expect(tidyCut({ focusX: 0, focusY: 0, zoom: 4, shift: 9 })?.shift).toBe(2);
+    expect(tidyCut({ focusX: 0, focusY: 0, zoom: 4, shift: NaN })).toEqual({ focusX: 0, focusY: 0, zoom: 4 });
+  });
+
   it('holds a cut to its limits and takes half of one for none', () => {
     expect(tidyCut({ focusX: 2, focusY: -1, zoom: 9 })).toEqual({ focusX: 1, focusY: 0, zoom: 4 });
     expect(tidyCut({ focusX: 0.5, focusY: 0.5 })).toBeNull();

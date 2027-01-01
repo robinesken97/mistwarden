@@ -15,8 +15,8 @@ import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import { Block, Hint } from '@/components/ui/Block';
-import { ROW_CHEVRON_FLUSH } from '@/components/common/OpenRow';
 import { Row, RowGroup } from '@/components/ui/Row';
+import { ROW_CHEVRON_FLUSH } from '@/components/common/OpenRow';
 import { RingSymbol } from '@/components/common/ChangeList';
 import { BannerPicture, useNameBox, usePictureCut } from '@/components/campaign/TokenPortrait';
 import { INK } from '@/components/sheet-head/types';
@@ -24,7 +24,7 @@ import FramedPicture from './FramedPicture';
 import { api } from '@/services/api';
 import { useAssetFraming, rememberFraming } from '@/hooks/useAssetFraming';
 import { DEFAULT_FRAMING, tidyFraming, type Framing } from '@/utils/framing';
-import { MIN_CUT_ZOOM, movedCut } from '@/utils/pictureCut';
+import { MIN_CUT_ZOOM, movedCut, type CardFraming } from '@/utils/pictureCut';
 import { cn } from '@/utils/cn';
 import { ASSET_LIMITS } from '@/constants/assetLimits';
 import { apiErrorMessage } from '@/utils/errors';
@@ -49,16 +49,16 @@ interface FramingDialogProps {
 }
 
 /** The window both share: the picture moved by a drag or the arrow keys, the zoom under it, Cancel and Save. */
-function PictureFrame({ open, close, icon, title, wide, name, draft, move, step, zoom, minZoom, save, failed, reset, hint, back, frame, children }: {
+function PictureFrame<Draft extends Framing>({ open, close, icon, title, wide, name, draft, move, step, zoom, minZoom, save, failed, reset, hint, back, frame, children }: {
   open: boolean;
   close: () => void;
   icon: LucideIcon;
   title: string;
   wide?: boolean;
   name?: string;
-  draft: Framing;
+  draft: Draft;
   /** The picture moved by (dx, dy) pixels of its frame, from `from`. */
-  move: (from: Framing, dx: number, dy: number, frame: HTMLElement) => void;
+  move: (from: Draft, dx: number, dy: number, frame: HTMLElement) => void;
   /** An arrow key: (x, y) each -1, 0 or 1, towards what comes into view. */
   step: (x: number, y: number, frame: HTMLElement) => void;
   zoom: (zoom: number) => void;
@@ -77,7 +77,7 @@ function PictureFrame({ open, close, icon, title, wide, name, draft, move, step,
 }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const drag = useRef<{ x: number; y: number; from: Framing } | null>(null);
+  const drag = useRef<{ x: number; y: number; from: Draft } | null>(null);
 
   const leave = () => {
     setError(null);
@@ -216,14 +216,13 @@ export default function FramingDialog({ open, onClose, assetId, src, name }: Fra
 export function CardPictureDialog({ open, onClose, assetId, src, name }: FramingDialogProps) {
   const framing = useAssetFraming(assetId);
   // Undefined until something is changed, null for the automatic cut.
-  const [edited, setEdited] = useState<Framing | null>();
+  const [edited, setEdited] = useState<CardFraming | null>();
   const [word, setWord] = useState<HTMLElement | null>(null);
   const picture = usePictureCut(src, useNameBox(word, name), edited === undefined ? framing?.card : edited);
   const byHand = !!(edited === undefined ? framing?.card : edited);
-  const { focusX, focusY, zoom } = picture.cut ?? { ...DEFAULT_FRAMING, focusY: 0 };
-  const draft = { focusX, focusY, zoom };
+  const draft: Parameters<typeof movedCut>[0] = picture.cut ?? { ...DEFAULT_FRAMING, focusY: 0 };
   const size = useRef({ width: 384, height: 176 });
-  const change = (from: Framing, by: Parameters<typeof movedCut>[3], frame?: HTMLElement) => {
+  const change = (from: typeof draft, by: Parameters<typeof movedCut>[3], frame?: HTMLElement) => {
     if (frame?.clientWidth) size.current = { width: frame.clientWidth, height: frame.clientHeight };
     if (picture.cut) setEdited(movedCut(from, picture.aspect, size.current, by));
   };
