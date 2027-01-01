@@ -428,6 +428,10 @@ describe('a plain roll', () => {
     expect(typed('save', 'Dexterity Save (Fireball) (typed)', 'Fireball · DC 15')).toEqual({ kind: 'text', text: 'typed' });
     expect(typed('initiative', 'Odo Initiative (typed, natural 20)', 'Odo')).toEqual({ kind: 'text', text: 'typed, natural 20' });
     expect(typed('initiative', 'Odo Initiative', 'Odo')).toBeUndefined();
+    // An attack at a target: a die the app rolled beside it, or rolled again after it.
+    expect(typed('attack', 'Longsword Attack (typed, the app rolled the other d20)', 'Longsword')).toEqual({ kind: 'text', text: 'typed, the app rolled the other d20' });
+    expect(typed('attack', 'Longsword Attack (typed) (Lucky: 1 rolled again)', 'Longsword')).toEqual({ kind: 'text', text: 'typed' });
+    expect(typed('damage', 'Longsword damage (Critical) (typed)', 'Longsword')).toEqual({ kind: 'text', text: 'typed' });
   });
 
   it('adds Bless to the bonus and takes Bane off in the equation', () => {

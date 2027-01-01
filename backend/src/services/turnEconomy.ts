@@ -104,7 +104,7 @@ import { diedOfExhaustion } from '../utils/rules/hitPoints';
 import { readMovers, turnSpeed, type CreatureSpeeds, type Mover } from './creatureSpeeds';
 import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal, standUpSpeedFt } from '../utils/movementCost';
 import { rollForMember } from './dice';
-import { d20Ruling, skillCheck, type D20Ruling } from './effectClock';
+import { checkFoe, checkReads, d20Ruling, skillCheck, type D20Ruling } from './effectClock';
 import { resendInitiativeState } from './initiative';
 import { getState, setState, economyOf, freshEconomy, type TakenMove, type TurnEconomy } from '../websocket/initiativeState';
 import { promptSurprise } from './surprise';
@@ -691,6 +691,7 @@ async function contestEdge(campaignId: string, contest: Contest, side: 'attacker
 }
 
 const SIDES = ['attacker', 'target'] as const;
+const otherSide = (side: (typeof SIDES)[number]) => (side === 'attacker' ? 'target' as const : 'attacker' as const);
 type Ruled = Partial<Record<(typeof SIDES)[number], Partial<Record<ContestSkill, D20Ruling>>>>;
 
 /** The d20 of each side still to roll, by skill, as the server would roll it: for real dice, which only a sheet's creature has. */
@@ -702,9 +703,13 @@ async function contestRulings({ campaignId, contest }: HeldContest): Promise<Rul
       const token = contest[side].total === null && !contest.result ? tokens.find((t) => t.id === contest[side].tokenId && t.characterId) : undefined;
       if (!token) continue;
       const edge = await contestEdge(campaignId, contest, side);
+      const other = tokens.find((t) => t.id === contest[otherSide(side)].tokenId);
       for (const skill of contestSkills(contest.kind, side)) {
         if (skill === 'attack') continue;
-        const d20 = d20Ruling((await skillCheck(campaignId, token, skill, skill === 'athletics' ? 'str' : 'dex', '1d20', false, edge, false)).ruled);
+        const ability = skill === 'athletics' ? 'str' : 'dex';
+        // By who would read it if its own player rolls, and nothing is told: the roll itself decides again (rollContest).
+        const foe = other ? await checkFoe(campaignId, token, other, { ability, skill }, () => checkReads(campaignId, token, { userId: token.controlledBy ?? '' }), false, false) : [];
+        const d20 = d20Ruling((await skillCheck(campaignId, token, skill, ability, '1d20', false, edge, false, foe)).ruled);
         if (d20) ruled[side] = { ...ruled[side], [skill]: d20 };
       }
     }
@@ -887,9 +892,11 @@ export async function rollContest(io: Server, actor: EconomyActor, data: Contest
   const side = contest[data.side];
   if (side.total !== null) return refuse('That side has rolled already');
   if (!contestSkills(contest.kind, data.side).includes(data.skill)) return refuse(`The ${data.side} rolls ${contestSkills(contest.kind, data.side).map(skillName).join(' or ')}`);
-  const token = (await mapTokens(actor.campaignId, contest.mapId))?.tokens.find((t) => t.id === side.tokenId);
+  const tokens = (await mapTokens(actor.campaignId, contest.mapId))?.tokens;
+  const token = tokens?.find((t) => t.id === side.tokenId);
   if (!token) return refuse('Token not found');
   if (!canControlToken(actor.role, token, actor.userId)) return refuse('You can only roll for your own token');
+  const other = tokens!.find((t) => t.id === contest[otherSide(data.side)].tokenId);
 
   // A roll names its creature to whoever it goes to: where some player is not sent the creature it is secret, and goes to the
   // players who are, by sight (utils/logVisibility.ts), as a zone's dice do (services/areaZones.ts zoneDamage).
@@ -901,7 +908,8 @@ export async function rollContest(io: Server, actor: EconomyActor, data: Contest
   const attack = data.skill === 'attack';
   const { expression, floor, terms: added = [] } = typed ? { expression: typedExpression(typed) }
     : attack ? { expression: data.expression! }
-    : await skillCheck(actor.campaignId, token, data.skill, ability, data.expression!, false, await contestEdge(actor.campaignId, contest, data.side));
+    : await skillCheck(actor.campaignId, token, data.skill, ability, data.expression!, false, await contestEdge(actor.campaignId, contest, data.side), true,
+      other ? await checkFoe(actor.campaignId, token, other, { ability, skill: data.skill }, () => checkReads(actor.campaignId, token, actor), false, true) : []);
   // What the page's bonus is made of, for the opened log row; dice.ts drops the list where it does not add up to the expression.
   const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id };
   const worked = typed || attack ? null : await checkBonus(actor.campaignId, await tokenSheet(actor.campaignId, token), token, row, { kind: 'skill', skill: data.skill, ability }, false);
