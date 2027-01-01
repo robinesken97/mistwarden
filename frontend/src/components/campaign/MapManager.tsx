@@ -3,7 +3,7 @@
 //
 // A campaign's maps are its scenes. Shown in the page's panel slot, or a
 // sheet on a compact layout (InPanelContext). The search with Create scene
-// (+) and Import UVTT beside it at the top (LibraryActions), a card per scene, and below them the scene templates, a section
+// (+) and the map file import beside it at the top (ListSearch), a card per scene, and below them the scene templates, a section
 // that folds (kept per device). Every scene but the active one has Show to players; ⋯ holds Duplicate…, Save as template…, Edit…,
 // Export as .uvtt file and Delete…. A template's: Use template, and ⋯ with
 // Edit…, Duplicate… and Delete…. A template is never active and never
@@ -466,7 +466,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           return;
         }
       }
-      setError(apiErrorMessage(err) || 'Failed to import UVTT file.');
+      setError(apiErrorMessage(err) || 'Failed to import the map file.');
     } finally {
       setIsImportingUVTT(false);
     }
@@ -663,7 +663,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         const open = !folded.has(foldKey(path, unit));
         return (
           <RowGroup as="div" key={`folder:${path}`}>
-            <FolderHead title={path.split('/').join(' / ')} count={count} unit={unit} open={open} menuKey={`f:${path}`} menuOpen={menu?.key === `f:${path}`} onToggle={() => toggleFolder(foldKey(path, unit))} />
+            <FolderHead title={path.split('/').join(' / ')} count={count} unit={unit} open={open} menuKey={`f:${path}`} menuOpen={menu?.key === `f:${path}`} onMenu={toggleMenu} onToggle={() => toggleFolder(foldKey(path, unit))} />
             <Unfold open={open}>{open && rows(list.filter((m) => m.folder === path))}</Unfold>
           </RowGroup>
         );
@@ -691,7 +691,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         ? byFolder(templates, 'template')
         : <p className={NONE}>No templates yet. Save as template in a scene’s menu keeps one for this campaign.</p>;
     }
-    if (!scenes.length) return <p className={NONE}>No scenes yet. New scene (+) or Import UVTT makes the first.</p>;
+    if (!scenes.length) return <p className={NONE}>No scenes yet. New scene or Import map file, in the + menu, makes the first.</p>;
     if (flat) return <RowGroup title="All scenes" count={scenes.length}>{rows(byName)}</RowGroup>;
     return [
       group('Preparing', prepared, { count: false }),
@@ -761,9 +761,9 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
                   <ScenesMenu label="New scene" title="New scene." asPanel items={[
                     { kind: 'command', id: 'new', label: 'New scene', icon: MapPin, run: () => setCreateStart('either') },
                     {
-                      kind: 'command', id: 'uvtt', label: 'Import UVTT', icon: Upload, run: () => uvttInputRef.current?.click(),
-                      title: 'Import UVTT: a .uvtt or .dd2vtt file (Dungeondraft, DunGen, Dungeon Alchemist, etc.)',
-                      busy: { active: isImportingUVTT, label: 'Importing UVTT' },
+                      kind: 'command', id: 'uvtt', label: 'Import map file (.uvtt)', icon: Upload, run: () => uvttInputRef.current?.click(),
+                      note: 'A map with its walls, doors and lights, saved by a map drawing program.',
+                      busy: { active: isImportingUVTT, label: 'Importing the map file' },
                     },
                   ]} buttonClassName={PLUS_BUTTON}>
                     <Plus className="size-5" aria-hidden="true" />

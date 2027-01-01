@@ -187,7 +187,7 @@ const NOTE_TEXT = [
   '',
   'To try things with a player, invite a second account, then reset the campaign: the reset gives that player the Scout on the courtyard with its character, Practice Scout, and Practice Hero and the Horse in the wilds, reveals the Masked Courier to them, shows them the Sketch of the wilds and whispers to them in the chat.',
   '',
-  'A reset keeps the members and their characters. Maps, notes, the gallery, sessions, token templates, the campaign\'s items and spells, the atmosphere, spell areas, effects, drawings, the chat, the dice log and the Initiative order start over. The Initiative order is stored: it is still there after a server restart.',
+  'A reset keeps the members and their characters. Maps, notes, the gallery, sessions, saved tokens, the campaign\'s items and spells, the atmosphere, spell areas, effects, drawings, the chat, the dice log and the Initiative order start over. The Initiative order is stored: it is still there after a server restart.',
 ].join('\n');
 
 /** A wall from one point to another, in squares. */
@@ -765,9 +765,9 @@ const SESSION_NOTES = [
   'Next time: the woods east of the river.',
 ].join('\n');
 
-/** Two token templates for Library › Tokens › Templates: a creature and an object. */
+/** Two token templates for Library › Tokens › Saved tokens: a creature and an object. */
 const TOKEN_TEMPLATES = [
-  { name: 'Bandit', type: 'npc', disposition: 'hostile', hp: { current: 11, max: 11, temp: 0 }, notes: 'A sample token template: place it from Library › Tokens › Templates.' },
+  { name: 'Bandit', type: 'npc', disposition: 'hostile', hp: { current: 11, max: 11, temp: 0 }, notes: 'A sample saved token: place it from Library › Tokens › Saved tokens.' },
   { name: 'Campfire', type: 'object', notes: 'An object template: no hit points, no initiative.' },
 ];
 

@@ -215,3 +215,18 @@ it('leaves the table standing while the settings open and close over it', async 
   expect(getCampaign.mock.calls).toHaveLength(reads);
   expect(mounts).toBe(1);
 });
+
+it('loads the campaign again after a failed load, and the earlier way out no longer counts', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  getCampaign.mockRejectedValueOnce({ response: { status: 404, data: {} } });
+  renderAt('/campaigns/c1');
+  await waitFor(() => expect(latest?.error).toBe('Campaign not found'));
+
+  getCampaign.mockResolvedValueOnce(campaign('c1', 'Back again'));
+  act(() => latest!.retryLoad());
+  await waitFor(() => expect(latest?.campaign?.name).toBe('Back again'));
+  expect(latest!.error).toBeNull();
+  await act(async () => { vi.advanceTimersByTime(2500); });
+  expect(screen.queryByText('Dashboard')).toBeNull();
+});

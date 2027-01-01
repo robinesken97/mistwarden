@@ -55,7 +55,7 @@ describe('the wide-screen scale', () => {
   it('has a rem rule for every size the components write in pixels', () => {
     const missing = new Set<string>();
     for (const text of Object.values(sources)) {
-      for (const [, cls] of text.matchAll(/(?<![\w-])((?:size|h|w|min-h|min-w|max-h|max-w|text)-\[[\d.]+px\])/g)) {
+      for (const [, cls] of text.matchAll(/(?<![\w-])((?:size|h|w|min-h|min-w|max-h|max-w|text|pl|pr)-\[[\d.]+px\])/g)) {
         if (!indexCss.includes(`[class~='${cls}']`)) missing.add(cls);
       }
     }

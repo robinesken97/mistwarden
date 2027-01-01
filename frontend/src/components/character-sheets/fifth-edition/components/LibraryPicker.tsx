@@ -34,7 +34,7 @@ import SheetRow, { type SheetDetails, type SheetRowProps } from '@/components/sh
 import { ringOf, SpellSymbol } from '@/components/sheet/tab-spells/SpellLine';
 import { markOf, type SpellsRow } from '@/components/sheet/tab-spells/model';
 import { useScrollMore } from '@/components/ui/ScrollCue';
-import { SearchBox } from '@/components/campaign/panelList';
+import { SearchBox } from '@/components/ui/SearchBox';
 import { itemDetailFacts, itemLine, itemSourceLine, ItemText } from '@/components/campaign/ItemLibrary';
 import { spellFacts, spellSourceLine, SpellText } from '@/components/campaign/SpellLibrary';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
@@ -231,13 +231,13 @@ function listsOf(spell: SpellSummary, classLists?: readonly string[]): string[] 
 /** `byClass`: the spells stand under the class lists they are on, each head with the class's symbol (a spell on several lists under each; chosen in one is chosen in all); true where the pick draws on several lists (Pact of the Tome: any class's), by default where `classLists` names more than one. One list, or none asked: by level. */
 /** `groupBy`: as `byClass`, but offering every spell, under each of the names it gives a spell (a character's casting classes), else "Other spells"; `onPick` hears the group. */
 /** `title`, `action`, `chosenId`: as PickerDialog's, for a field that takes one spell ("Use", Apply effect). `icon`: the title tile's. */
-/** `toggles` and `rowState`: a picker that takes several, each taken back by its check (a feature's spells to learn: Pact of the Tome's cantrips), as PickerDialog's `toggles`. */
+/** `toggles` and `rowState`: a picker that takes several, each taken back by its check (a feature's spells to learn: Pact of the Tome's cantrips), as PickerDialog's `toggles`. `rowState` alone: a word in place of "Add" on a spell the character has (the builder). */
 export function SpellPicker({ campaignId, onClose, onDone, onPick, maxLevel = 9, minLevel = 0, initialLevel, ritual, schools, names, classLists, only, byClass, groupBy, icon = Sparkles, title = 'Add spell from library', subtitle, action, chosenId, toggles, rowState, phoneSheetHandle }: PickerProps<SpellSummary> & {
   subtitle?: string | readonly string[]; maxLevel?: number; minLevel?: number; initialLevel?: number; ritual?: boolean; schools?: readonly string[]; names?: readonly string[]; classLists?: readonly string[]; only?: ReadonlySet<string>; byClass?: boolean; groupBy?: (spell: SpellSummary) => readonly string[]; icon?: ReactElement | LucideIcon; title?: string; action?: string; chosenId?: string;
   /** Off over a phone sheet (the level-up), as Modal's: that one already shows its grab handle. */
   phoneSheetHandle?: boolean;
   toggles?: Omit<PickerToggles, 'onUnpick'> & { onUnpick: (spell: SpellSummary) => void };
-  rowState?: (spell: SpellSummary) => Pick<Row, 'chosen' | 'disabled' | 'describedBy'>;
+  rowState?: (spell: SpellSummary) => Pick<Row, 'chosen' | 'disabled' | 'describedBy' | 'action'>;
 }) {
   const query = useCampaignSpellsQuery(campaignId, true);
   const { titles } = useLibrarySources(campaignId);

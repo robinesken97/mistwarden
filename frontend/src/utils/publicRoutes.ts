@@ -25,6 +25,7 @@ export const PUBLIC_PATHS = [
   '/setup',
   '/reset-password',
   '/accept-invite',
+  '/join',
 ] as const;
 
 /** True when a 401 on this path is expected rather than a lost session. */

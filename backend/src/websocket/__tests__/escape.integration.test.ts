@@ -204,6 +204,80 @@ describe('a grapple won in a contest', () => {
     expect(await stands(id)).toBe(true);
   });
 
+  it('adds the dice against a creature its state names, where that one holds it and the player is sent it', async () => {
+    const ward = { name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: [{ kind: 'bonus', target: 'check.all', dice: { count: 1, sides: 6 }, when: ['vsMarked'] }], inState: { key: 'test-ward', foe: true } };
+    const named = async (markTargetId: string, ogre: object = {}, socket = player) => {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.diceRoll.deleteMany({ where: { campaignId } });
+      await place({}, ogre);
+      await held({ ...ward, markTargetId });
+      await escape(socket, await grapple());
+      return (await rolls()).filter((r) => r.purpose?.startsWith('Escape')).map((r) => r.expression.includes('1d6'));
+    };
+    expect(await named('ogre')).toEqual([true]);
+    expect(await named('someone')).toEqual([false]);
+    const told: string[] = [];
+    const listen = (e: { text: string }) => { told.push(e.text); };
+    gm.on('effect.hook', listen);
+    expect(await named('ogre', { visible: false })).toEqual([false]);
+    for (let i = 0; i < 40 && told.length === 0; i += 1) await new Promise((r) => setTimeout(r, 50));
+    gm.off('effect.hook', listen);
+    expect(told.join('\n')).toContain('Test Ward: Brann adds dice to this check');
+    // Nor by the DM's own roll, which that player reads: the holder in fog, or a mere shape to them.
+    expect(await named('ogre', {}, gm)).toEqual([true]);
+    expect(await named('ogre', { obscured: true }, gm)).toEqual([false]);
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true, fogData: toJson({ fogCols: 20, fogRows: 10, cellPx: 50, revealed: Array.from({ length: 200 }, (_, i) => i % 20 !== 2) }) } });
+    try {
+      expect(await named('ogre', {}, gm)).toEqual([false]);
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
+    }
+  });
+
+  it('leaves them out where another player reads the check and is not sent who holds it, asked or made, and where its own player is a GM by now', async () => {
+    const ward = { name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: [{ kind: 'bonus', target: 'check.all', dice: { count: 1, sides: 6 }, when: ['vsMarked'] }], inState: { key: 'test-ward', foe: true }, markTargetId: 'ogre' };
+    const member = { userId_campaignId: { userId: otherId, campaignId } };
+    const both = async (ogre: object, socket = player) => {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.diceRoll.deleteMany({ where: { campaignId } });
+      await place({}, ogre);
+      await held(ward);
+      const id = await grapple();
+      const asked = await escape(socket, id, { ask: true }) as Answer & { expression?: string };
+      await escape(socket, id);
+      return [asked.expression, (await rolls()).find((r) => r.purpose?.startsWith('Escape'))?.expression].map((x) => x?.includes('1d6'));
+    };
+    // A shape to all but its own player.
+    const own = { obscured: true, controlledBy: playerId };
+    expect(await both(own)).toEqual([false, false]);
+    await prisma.campaignMembership.delete({ where: member });
+    try {
+      expect(await both(own)).toEqual([true, true]);
+    } finally {
+      await prisma.campaignMembership.create({ data: { userId: otherId, campaignId, role: 'PLAYER', characterIds: [] } });
+    }
+    await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: playerId, campaignId } }, data: { role: 'GM' } });
+    try {
+      expect(await both({ obscured: true }, gm)).toEqual([false, false]);
+    } finally {
+      await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: playerId, campaignId } }, data: { role: 'PLAYER' } });
+    }
+  });
+
+  it('of a creature no player has, adds them only where every player is sent who holds it', async () => {
+    const on = { targetCharacterId: null, targetTokenId: 'brann' };
+    const rolledWith = async (ogre: object) => {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.diceRoll.deleteMany({ where: { campaignId } });
+      await place({ controlledBy: null, characterId: null, type: 'npc', statBlock: block(3) }, ogre);
+      await held({ name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: [{ kind: 'bonus', target: 'check.all', dice: { count: 1, sides: 6 }, when: ['vsMarked'] }], inState: { key: 'test-ward', foe: true }, markTargetId: 'ogre' }, on);
+      expect(await escape(gm, await grapple({ ...on, sourceTokenId: 'ogre' }))).toMatchObject({ ok: true });
+      return (await rolls()).filter((r) => r.purpose?.startsWith('Escape')).map((r) => r.expression.includes('1d6'));
+    };
+    expect(await rolledWith({})).toEqual([true]);
+    expect(await rolledWith({ obscured: true })).toEqual([false]);
+  });
+
   it('spends and rolls nothing where who holds the creature, or its bonus, is not known', async () => {
     fight();
     for (const setUp of [() => grapple({}), async () => { await place({}, { statBlock: null }); return grapple(); }]) {

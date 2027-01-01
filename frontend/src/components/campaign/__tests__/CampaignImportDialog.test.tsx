@@ -111,7 +111,7 @@ describe('CampaignImportDialog done screen', () => {
     // The note stands under the head of the first group it explains, once.
     expect(leftOut.closest('section')).toContainElement(screen.getByText('Some of the archive could not be imported as it was.'));
     // The row: the name, then its kind and the reason as the second line's parts.
-    expect(leftOut.textContent).toBe('VastMapMap width must be a whole number from 1 to 500 squares');
+    expect(leftOut.textContent).toBe('VastSceneMap width must be a whole number from 1 to 500 squares');
     expect(screen.getByRole('list', { name: 'Changed to fit' }).textContent).toBe(
       'Map "Cellar": shortened the notes of 1 token to 5,000 characters.'
     );
@@ -174,7 +174,7 @@ describe('CampaignImportDialog done screen', () => {
   it('counts the maps that were made, not the ones the archive held', async () => {
     await importArchive({ warnings: [], skipped: [] });
 
-    expect(tile('Maps')).toBe('2Maps');
+    expect(tile('Scenes')).toBe('2Scenes');
     expect(screen.queryByText('Left out')).toBeNull();
     expect(screen.queryByText('Changed to fit')).toBeNull();
   });

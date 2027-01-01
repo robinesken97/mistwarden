@@ -106,6 +106,7 @@ export async function updateSystemSettings(data: {
   instanceName?: string;
   allowRegistration?: boolean;
   requireAdminApproval?: boolean;
+  inviteLinksCreateAccounts?: boolean;
   usersReadImportedTexts?: boolean;
   themeId?: string;
   /**

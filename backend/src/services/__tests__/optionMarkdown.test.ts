@@ -795,6 +795,7 @@ describe('shapes that were refused or misread', () => {
     ['thousands of marked feats', 'feat', Array.from({ length: 8_000 }, (_, i) => `## Heading ${i}\n**Feat: Ward ${i}**\n*Prerequisite: Wisdom 13*\nText.\n`).join('')],
     ['a variants box of spaces', 'species', `### Tiefling Variants\nYour tiefling can${' '.repeat(250_000)}forgo Darkvision.`],
     ['a variants box of trades', 'species', `### Tiefling Variants\n\n**Spark.** ${'replaces '.repeat(200_000)}\n\n**Ember.** ${'Forgo '.repeat(100_000)}\n\n**Glow.** ${'forgo One, '.repeat(50_000)}`],
+    ['a variants box of nested lists', 'species', `### Tiefling Variants\n\n${'- **Spark.** Forgo Darkvision and choose one of these:\n  - **Glow.** You glow.\n'.repeat(10_000)}`],
     ['a variants box of picks', 'species', `### Tiefling Variants\n\nForgo Darkvision and take ${'one of these '.repeat(100_000)}:\n${'- **Spark.** You glow.\n'.repeat(20_000)}`],
   ])('stays fast over %s', (_what, kind, file) => {
     const started = Date.now();
@@ -804,6 +805,16 @@ describe('shapes that were refused or misread', () => {
 });
 
 describe('variants, granted languages and a background\'s feat', () => {
+  // Each took about 3 s where the text put together so far was gone over again for every line, and takes under 0.1 s.
+  it.each<[string, string]>([
+    ['a variants box of wrapped numbered lines', `### Tiefling Variants\n\nForgo Darkvision and glow\n${'1. as the lanterns of the old road do\n'.repeat(24_000)}`],
+    ['a variants box of cut paragraphs', `### Tiefling Variants\n\nForgo Darkvision and glow\n\n${'as lanterns do\n\n'.repeat(50_000)}`],
+  ])('stays fast over %s', (_what, file) => {
+    const started = Date.now();
+    readOptionMarkdown('species', file);
+    expect(Date.now() - started).toBeLessThan(1_500);
+  });
+
   const species = (...parts: string[]) => entries(readOptionMarkdown('species', parts.join('\n\n'))).map((r) => ({ ...CreateSpeciesSchema.parse(r.entry), warnings: r.warnings }));
 
   it('reads a variants box as subraces that take the place of a trait', () => {
@@ -821,7 +832,7 @@ describe('variants, granted languages and a background\'s feat', () => {
     );
     expect(tiefling.name).toBe('Tiefling');
     expect(tiefling.data.subspecies.map((s) => [s.name, s.traits, s.replacesTraits, s.replacesAbilityBonuses])).toEqual([
-      ['Wild Tiefling', [], undefined, true],
+      ['Wild Tiefling', [], [], true],
       ['Lantern Tongue Tiefling', ['Lantern Tongue'], ['Infernal Legacy'], undefined],
       ['Ember Tiefling', ['Ember'], [], undefined],
       ['Glider Tiefling', ['Glider'], ['Infernal Legacy'], undefined],
@@ -929,6 +940,14 @@ describe('variants, granted languages and a background\'s feat', () => {
     expect(row.description).toContain('You look odd.');
   });
 
+  it.each(['###', '####'])('warns of a variants box of a species that yields no variant: %s', (level) => {
+    const traits = ['### Testkin Traits', '**Size.** Your size is Medium.', '**Speed.** 30 feet.', '**Night Eyes.** You see well.'];
+    const opening = 'Your testkin can forgo the ward of the Night Eyes trait and take one of these:';
+    const [row] = species('## Testkin', ...traits, `${level} Testkin Variants`, opening, '**Swim.** You swim.', '**Sneak.** You sneak.');
+    expect(row.data.subspecies).toEqual([]);
+    expect(row.warnings).toEqual([`"Testkin Variants": no variant read, add them by hand: "${opening} **Swim.** You swim. **Sneak.** You sneak."`]);
+  });
+
   it('gives a variants box below another species to its own', () => {
     const rows = species('## Testkin', '### Testkin Traits', '**Size.** Your size is Medium.', '**Speed.** 30 feet.',
       '#### Half-Elf Variants', '**Winged.** You fly. This trait replaces the Skill Versatility trait.', '#### Wild Variants', '**Loud.** You roar. This trait replaces the Night Eyes trait.');
@@ -1011,6 +1030,152 @@ describe('variants, granted languages and a background\'s feat', () => {
     }
   });
 
+  /** Each variant's name and the traits it gives up. */
+  const trades = (row: ReturnType<typeof species>[number]) => row.data.subspecies.map((s) => [s.name, s.replacesTraits]);
+  const LEAD = '**Heritage.** Forgo Skill Versatility and choose one of these:';
+  const WINGED = '**Winged.** You fly. This trait replaces the Fey Ancestry trait.';
+
+  it.each([
+    ['a nested list', `- ${LEAD}\n  ${OPTIONS.join('\n  ')}\n- ${WINGED}`],
+    ['a list that lost its indent', `- ${LEAD}\n${OPTIONS.join('\n')}\n- ${WINGED}`],
+    ['bold paragraphs', [LEAD, ...OPTIONS.map((o) => o.slice(2)), WINGED].join('\n\n')],
+    ['bold paragraphs after "the following."', [LEAD.replace('these:', 'the following. You keep it.'), ...OPTIONS.map((o) => o.slice(2)), WINGED].join('\n\n')],
+  ])('keeps the options below a bold trade in its text: %s', (_how, box) => {
+    const [row] = species('### Half-Elf Variants', box);
+    expect(trades(row)).toEqual([['Heritage Half-Elf', ['Skill Versatility']], ['Winged Half-Elf', ['Fey Ancestry']]]);
+    expect(row.data.subspecies[0]).toMatchObject(NOTHING);
+    expect(row.featureTexts.Heritage).toMatch(/\*\*Swim\.\*\*[^]*\*\*Sneak\.\*\*/);
+    expect(row.warnings).toEqual([ALONE, byHand('Heritage Half-Elf')]);
+  });
+
+  it('keeps the options below a trade of a part, and trades nested below words on all of them', () => {
+    const part = LEAD.replace('Skill Versatility', "Fey Ancestry's ward");
+    for (const box of [`- ${part}\n  ${OPTIONS.join('\n  ')}`, [part, ...OPTIONS.map((o) => o.slice(2))].join('\n\n')]) {
+      const [row] = species('### Half-Elf Variants', box);
+      expect(trades(row)).toEqual([['Heritage Half-Elf', []]]);
+      expect(row.featureTexts.Heritage).toContain('**Sneak.**');
+    }
+    const [nested] = species('### Half-Elf Variants', `- **Gifts.** Each is taken in place of a trait:\n  - ${WINGED}\n  - **Tail.** You have a tail. This trait replaces the Darkvision trait.`);
+    expect(trades(nested)).toEqual([['Gifts Half-Elf', []], ['Winged Half-Elf', ['Fey Ancestry']], ['Tail Half-Elf', ['Darkvision']]]);
+  });
+
+  it.each([
+    '**Heritage.** You forgo Skill Versatility. You swim.',
+    '**Heritage.** Forgo Skill Versatility and gain one of these: keen ears or a swimming speed.',
+    `${LEAD}\n- Keen ears.\n- A swimming speed.`,
+  ])('takes no trait after a finished trade for an option of it: %s', (trade) => {
+    const [row] = species('### Half-Elf Variants', trade, '**Looks.** You look odd.');
+    expect(row.featureTexts.Heritage).not.toContain('odd');
+    expect(row.warnings).toContain('"Looks" of the Half-Elf variants replaces no trait: not stored');
+  });
+
+  it('reads a trade said below its options', () => {
+    for (const list of [OPTIONS.join('\n'), OPTIONS.map((o) => o.slice(2)).join('\n\n')]) {
+      const [row] = species('### Half-Elf Variants', 'Take one of these:', list, 'Either is in place of Skill Versatility.');
+      expect(trades(row)).toEqual([['Variant Half-Elf', ['Skill Versatility']]]);
+      expect(row.featureTexts['Half-Elf Variant']).toContain('**Swim.**');
+    }
+  });
+
+  const INCREASE = 'This trait replaces the Ability Score Increase trait.';
+  it.each([
+    'Your Strength score increases by 2, or your Dexterity score increases by 2.',
+    'Your Strength or Dexterity score increases by 2.',
+    'Choose one of these:\n- Your Strength score increases by 2.\n- Your Dexterity score increases by 2.',
+    'Your Strength score increases by 2; or you gain a feat.',
+    'Your Strength score increases by 2. Or you gain a feat.',
+    'Your Strength score increases by 2, and you glow, or you gain a feat.',
+  ])('marks a variant whose increase is a pick, so that no builder takes it unasked: %s', (said) => {
+    const [row] = species('### Tiefling Variants', `**Wild.** ${said} ${INCREASE}`);
+    expect(row.data.subspecies).toMatchObject([{ ...NOTHING, name: 'Wild Tiefling', replacesTraits: [] }]);
+    expect(row.data.subspecies[0].replacesAbilityBonuses).toBeUndefined();
+    expect(row.featureTexts['Wild Tiefling']).toContain('Strength');
+    expect(row.warnings).toContain(byHand('Wild Tiefling'));
+  });
+
+  it.each([
+    'Your Dexterity score increases by 2. You glow in dim light or darkness.',
+    'Your Dexterity score increases by 2, and you glow in dim light or darkness.',
+    'Instead of the usual increase, your Dexterity score increases by 2.',
+    'Your Dexterity score increases by 2. You take half damage instead of full damage.',
+  ])('keeps an increase beside an "or" that is no pick: %s', (said) => {
+    const [row] = species('### Tiefling Variants', `**Wild.** ${said} ${INCREASE}`);
+    expect(row.data.subspecies).toMatchObject([{ abilityBonuses: [{ ability: 'dexterity', value: 2 }], replacesAbilityBonuses: true }]);
+    expect(row.warnings).toEqual([ALONE]);
+  });
+
+  it.each([
+    'gain 2 of these. You have proficiency in the Stealth skill.',
+    'gain four of the following. You have proficiency in the Stealth skill.',
+    'gain this. You have proficiency in the Stealth skill, whichever skills you have.',
+    'gain this. You have proficiency in the Stealth skill if you prefer it.',
+    'gain this. The game master decides whether you have proficiency in the Stealth skill. You have proficiency in the Stealth skill.',
+    'gain this. You have proficiency in the Stealth skill. You may have a swimming speed instead.',
+    'gain this. You have proficiency in the Stealth skill. Instead, you may have a swimming speed.',
+    'gain this. You have proficiency in the Stealth skill. You can gain a feat instead of this.',
+  ])('grants nothing of a pick in other words: %s', (said) => {
+    const [row] = species('### Half-Elf Variants', `**Heritage.** You forgo Skill Versatility and ${said}`);
+    expect(row.data.subspecies).toMatchObject([NOTHING]);
+    expect(row.warnings).toContain(byHand('Heritage Half-Elf'));
+  });
+
+  it.each([
+    'You forgo Skill Versatility and instead have proficiency in the Stealth skill.',
+    'You forgo Skill Versatility. Instead, you have proficiency in the Stealth skill.',
+    'You forgo Skill Versatility. Instead, you can breathe water. You have proficiency in the Stealth skill.',
+    'You forgo Skill Versatility. You have proficiency in the Stealth skill. You take half damage instead of full damage.',
+    'You forgo Skill Versatility. You have proficiency in the Stealth skill. You can breathe water instead of air.',
+  ])('still grants a skill beside an "instead" that is no pick: %s', (said) => {
+    const [row] = species('### Half-Elf Variants', `**Scout.** ${said}`);
+    expect(row.data.subspecies).toMatchObject([{ skills: ['Stealth'] }]);
+    expect(row.warnings).toEqual([ALONE]);
+  });
+
+  it('keeps variants apart whose names or traits are the same once cut', () => {
+    const long = `Keeper of the ${'Old '.repeat(40)}`;
+    const [row] = species('### Tiefling Variants', `**${long}Lanterns.** You glow. This trait replaces the Darkvision trait.`, `**${long}Bells.** You ring. This trait replaces the Infernal Legacy trait.`);
+    const [first, second] = row.data.subspecies;
+    expect(second.name).toBe(`${long.slice(0, 58).trim()} 2`);
+    expect(row.warnings).toContain(`"${first.name}" is the name of more than one subspecies: one is stored as "${second.name}"`);
+    expect([row.featureTexts[first.traits[0]], row.featureTexts[second.traits[0]]]).toEqual([expect.stringContaining('You glow.'), expect.stringContaining('You ring.')]);
+  });
+
+  it('keeps the text of a trait beside that of a variant of its name', () => {
+    const variant = 'You see 120 feet. This trait replaces the Night Eyes trait.';
+    const [row] = species('## Testkin', '### Testkin Traits', '**Size.** Your size is Medium.', '**Speed.** 30 feet.', '**Night Eyes.** You see well.', '### Testkin Variants', `**Night Eyes.** ${variant}`);
+    expect(row.data.subspecies[0].traits).toEqual(['Night Eyes Testkin: Night Eyes']);
+    expect(row.featureTexts).toMatchObject({ 'Night Eyes': 'You see well.', 'Night Eyes Testkin: Night Eyes': variant });
+    // The species' own text stands in the SRD's row, which the builder puts first.
+    const [alone] = species('### Tiefling Variants', '**Darkvision.** You see within 120 feet. This trait replaces the Darkvision trait.');
+    expect(alone.data.subspecies).toMatchObject([{ darkvision: 120, traits: ['Darkvision Tiefling: Darkvision'] }]);
+  });
+
+  it('warns of every text of a variants box that is not stored', () => {
+    const [row] = species('### Half-Elf Variants', 'Your half-elf can forgo Darkvision and glow.', WINGED, 'and so the lore goes on.', 'More lore.');
+    expect(trades(row)).toEqual([['Winged Half-Elf', ['Fey Ancestry']]]);
+    expect(row.warnings).toEqual([
+      'Beside the Half-Elf variants, not stored: "and so the lore goes on. More lore."',
+      'Above the Half-Elf variants, not stored: "Your half-elf can forgo Darkvision and glow."',
+      ALONE,
+    ]);
+  });
+
+  it('keeps lettered options', () => {
+    const [lettered] = species('### Half-Elf Variants', LEAD, 'a. **Swim.** You swim.', 'b. **Sneak.** You sneak.');
+    expect(lettered.featureTexts.Heritage).toMatch(/a\. \*\*Swim\.\*\*[^]*b\. \*\*Sneak/);
+  });
+
+  it('reads a list set with "•"', () => {
+    const [dots] = species('### Half-Elf Variants', `• ${WINGED}\n• **Tail.** You have a tail. This trait replaces the Darkvision trait.`);
+    expect(trades(dots)).toEqual([['Winged Half-Elf', ['Fey Ancestry']], ['Tail Half-Elf', ['Darkvision']]]);
+  });
+
+  it('keeps the rows of a table', () => {
+    const table = '| d4 | Gift |\n|---|---|\n| 1 | Ears |';
+    const [tabled] = species('### Half-Elf Variants', '**Heritage.** You forgo Skill Versatility and roll', table, 'The gift stays.');
+    expect(tabled.featureTexts.Heritage).toBe(`You forgo Skill Versatility and roll\n\n${table}\n\nThe gift stays.`);
+  });
+
   it('leaves a variants heading that trades nothing', () => {
     expect(species('## Weather Variants', 'It rains more in autumn.')).toEqual([]);
     expect(species('## Resting Variants', 'A nap in place of a long rest.')).toEqual([]);
@@ -1046,6 +1211,11 @@ describe('variants, granted languages and a background\'s feat', () => {
     expect(entries(readOptionMarkdown('background', twice)).map((r) => [CreateBackgroundSchema.parse(r.entry).data.feat, r.warnings])).toEqual([['Reed Initiate', []]]);
     const long = file.replace('the Reed Initiate feat', 'the Keeper of the Reeds feat');
     expect(entries(readOptionMarkdown('background', long)).map((r) => CreateBackgroundSchema.parse(r.entry).data.feat)).toEqual(['Keeper of the Reeds']);
+  });
+
+  it.each(['whichever pond you come from', 'and the DM decides which pond taught you', 'and prefer the quiet'])('keeps a background\'s one feat beside words that offer no other: %s', (said) => {
+    const file = ['## Reed Student', '**Skill Proficiencies:** Nature, Survival', '### Feature: Reed Initiate', `You gain the Reed Initiate feat, ${said}.`].join('\n\n');
+    expect(entries(readOptionMarkdown('background', file)).map((r) => [CreateBackgroundSchema.parse(r.entry).data.feat, r.warnings])).toEqual([['Reed Initiate', []]]);
   });
 
   it.each(['the Reed Initiate feat or the Pond Adept feat', 'the Reed Initiate or Pond Adept feat', 'the Reed Initiate feat or another feat of your choice',

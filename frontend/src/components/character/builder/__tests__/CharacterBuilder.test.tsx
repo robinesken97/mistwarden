@@ -87,14 +87,14 @@ describe('New character', () => {
     expect(await screen.findByText('SRD 5.1')).toBeInTheDocument();
   });
 
-  it("starts from the instance library when the user has no 5E campaign, with no campaign to join", async () => {
+  it("starts from the server library when the user has no 5E campaign, with no campaign to join", async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
     api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
     const onChoose = vi.fn();
     wrap(<NewCharacterChooser campaigns={[]} onClose={() => {}} onChoose={onChoose} />);
     const source = screen.getByRole('combobox');
     expect(source).toHaveValue('');
-    expect(optionLabels(source)).toEqual(['Instance library (no campaign)']);
+    expect(optionLabels(source)).toEqual(['Server library (no campaign)']);
     expect(await screen.findByText('SRD 5.1')).toBeInTheDocument();
     expect(api.listCampaignCharacterOptions).toHaveBeenLastCalledWith(null);
     expect(api.listCampaignClasses).toHaveBeenLastCalledWith(null);
@@ -103,21 +103,21 @@ describe('New character', () => {
     expect(onChoose).toHaveBeenCalledWith('guided', null, true);
   });
 
-  it('offers the instance library first beside the 5E campaigns, the campaign chosen by default', async () => {
+  it('offers the server library first beside the 5E campaigns, the campaign chosen by default', async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
     api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
     const onChoose = vi.fn();
     wrap(<NewCharacterChooser campaigns={[CAMPAIGN]} onClose={() => {}} onChoose={onChoose} />);
     const source = screen.getByRole('combobox');
     expect(source).toHaveValue('c1');
-    expect(optionLabels(source)).toEqual(['Instance library (no campaign)', 'Practice table']);
+    expect(optionLabels(source)).toEqual(['Server library (no campaign)', 'Practice table']);
     chooseOption(source, '');
     expect(screen.queryByRole('switch', { name: 'Add to this campaign' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
     expect(onChoose).toHaveBeenLastCalledWith('guided', null, true);
   });
 
-  it("builds an unassigned character from the instance library without a campaign", async () => {
+  it("builds an unassigned character from the server library without a campaign", async () => {
     api.listCampaignCharacterOptions.mockClear().mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
     api.listCampaignClasses.mockClear().mockResolvedValue({ classes: [], subclasses: [] });
     api.getStarterSheet.mockResolvedValue({ data: STARTER });

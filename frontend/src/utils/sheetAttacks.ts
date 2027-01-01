@@ -11,8 +11,8 @@ import type { ItemSummary } from '@/types/items';
 import { SHEET_LIST_MAX } from '@/constants/sheetLimits';
 import { equipProficiency } from '@/utils/equipProficiency';
 import { readProficiencyGroups } from '@/utils/proficiencies';
-import { attackDamage, attackFits, collectModifiers, critExpression, deriveAttacks, manualAttackRow, ridersOf, sheetModifiers, type AttackRider, type AttackTarget, type DamageRollPart, type DerivedAttack, type SweepReach } from '@/utils/rules/effects';
-import { rollDiceExpression, rollDiceTerms, type SourcedModifier } from '@/utils/rules/effects/evaluate';
+import { attackDamage, attackDice, attackFits, collectModifiers, critExpression, deriveAttacks, manualAttackRow, ridersOf, sheetModifiers, type AttackRider, type AttackTarget, type DamageRollPart, type DerivedAttack, type SweepReach } from '@/utils/rules/effects';
+import { rollDiceExpression, type SourcedModifier } from '@/utils/rules/effects/evaluate';
 import { spellKey } from '@/utils/rules/effects/srdSpells';
 import { damagePurpose } from '@/utils/rollPurposes';
 import type { EffectView } from '@/types/effects';
@@ -111,10 +111,12 @@ export function attackDamageRoll(
   return { expression, purpose: damagePurpose(attack.name, line || undefined), damageParts: parts.map(({ expression, type }) => ({ expression, type })), sources, spent };
 }
 
-/** The dice effects add to an attack's d20, by its reach, as they follow it: "+1d4" (Bless), "-1d4" (Bane), "" for none. */
-export function attackRollDice(attack: Pick<AttackRow, 'range' | 'properties'>, mods: readonly SourcedModifier[], data: unknown): string {
-  return rollDiceExpression(rollDiceTerms([`attack.${attackFits(attack, 'ranged') ? 'ranged' : 'melee'}`, 'attack.all'], mods, data));
-}
+/** The dice effects add to an attack's d20, by its reach, and against `target` where one is picked (attackDice). */
+export const attackRowDice = (attack: Pick<AttackRow, 'range' | 'properties'>, mods: readonly SourcedModifier[], data: unknown, target?: AttackTarget): Array<{ label: string; dice: string }> =>
+  attackDice([`attack.${attackFits(attack, 'ranged') ? 'ranged' : 'melee'}`, 'attack.all'], mods, data, target);
+
+/** The same as they follow the d20: "+1d4" (Bless), "-1d4" (Bane), "" for none. */
+export const attackRollDice = (...args: Parameters<typeof attackRowDice>): string => rollDiceExpression(attackRowDice(...args));
 
 /**
  * A spell's symbol by name as the Spells tab draws it (sheet/tab-spells): the sheet's row, with its library spell's school and damage where

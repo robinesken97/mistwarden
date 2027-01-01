@@ -1,10 +1,10 @@
 // Added for Mistwarden on 2026-12-25.
 /**
- * Library, Options, "Tables" (the approved drawing is /dev/flows?f=tables): the campaign's random tables and the library's, for the DM
+ * Library, "Tables" (the approved drawing is /dev/flows?f=tables): the campaign's random tables and the library's, for the DM
  * alone. The server sends nobody else a table or a roll. Rolled for the DM's eyes, or with "Roll and tell" for the table: which
  * one is decided before the roll. A table comes in and goes out as a JSON file { name, die, rows }; the server checks it.
  *
- * A hook, not a component: OptionsLibrary draws the header, the search and the filters of every category.
+ * A hook, not a component: TablesLibrary draws the header, the search and the filter.
  */
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
