@@ -8,8 +8,9 @@
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest';
-import { render, act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { render, act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { CampaignMap } from '@/types';
+import type { WallSegment } from '@/types/walls';
 import { mouse } from '@/test/pointer';
 
 const h = vi.hoisted(() => {
@@ -209,6 +210,55 @@ it('is put away by Escape and is a player\'s never', () => {
   edit();
   drag(square(0, 0), square(2, 1));
   expect(updateMap).not.toHaveBeenCalled();
+});
+
+describe('From walls', () => {
+  const house = (x: number): WallSegment[] => [[x, 50, x + 100, 50], [x + 100, 50, x + 100, 150], [x + 100, 150, x, 150], [x, 150, x, 50]]
+    .map(([x1, y1, x2, y2], i) => ({ id: `${x}-${i}`, x1, y1, x2, y2, type: i === 0 ? 'door-open' : 'wall' }));
+  const button = () => screen.getByRole('button', { name: 'From walls' });
+  const open = (wallSegments: WallSegment[]) => {
+    h.set({ currentMap: smallMap({ wallSegments }) });
+    render(<MapCanvas />);
+    edit();
+  };
+  const HUT = [300, 300, 100, 100];
+
+  it('adds every closed room, says so, and takes that one press back', async () => {
+    open([...house(50), ...house(250)]);
+    fireEvent.click(button());
+    expect(await screen.findByText('2 areas added.')).toBeInTheDocument();
+    await waitFor(() => expect(saved()).toEqual([[HUT, [50, 50, 100, 100], [250, 50, 100, 100]]]));
+    // An area tapped away since stays away.
+    drag(square(1, 1), square(1, 1));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(saved().slice(1)).toEqual([[HUT, [250, 50, 100, 100]], [HUT]]));
+    expect(screen.queryByText('2 areas added.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('adds nothing twice, and nothing where no room is closed', async () => {
+    open(house(300).map((w) => ({ ...w, y1: w.y1 + 250, y2: w.y2 + 250 })));
+    fireEvent.click(button());
+    expect(await screen.findByText('Every closed room is sheltered already.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    cleanup();
+    open(house(50).slice(1));
+    fireEvent.click(button());
+    expect(await screen.findByText('No closed rooms found.')).toBeInTheDocument();
+    expect(updateMap).not.toHaveBeenCalled();
+  });
+
+  it('is off without walls, and says why', () => {
+    open([]);
+    expect(button()).toBeDisabled();
+    expect(screen.getByText('This map has no walls to find rooms by.')).toBeInTheDocument();
+  });
+
+  it.each(['PLAYER', 'SPECTATOR'])('is not there for a %s', (userRole) => {
+    h.set({ userRole });
+    open(house(50));
+    expect(screen.queryByRole('button', { name: 'From walls' })).toBeNull();
+  });
 });
 
 describe('the drawn weather', () => {

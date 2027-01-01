@@ -2247,7 +2247,13 @@ Under **Weather**, in the panel:
 - **Wind**: **Calm**, **Breezy** or **Gale**.
 - **Direction**: where it blows to. North is the top of the map.
 - **Density**: **Light**, **Medium** or **Heavy**.
-- **Sheltered areas**: no weather falls inside them, such as under a roof or in a cave. **Edit** puts the panel away and takes up their tool on the map: drag a box, which snaps to whole squares, and tap an area to remove it. **Clear all** removes every one and asks once more. **Esc** or **×** puts the tool away.
+- **Sheltered areas**: no weather falls inside them, such as under a roof or in a cave. **Edit** puts the panel away and takes up their tool on the map: drag a box, which snaps to whole squares, and tap an area to remove it. **From walls** adds an area for every room the walls close in (below). **Clear all** removes every one and asks once more. **Esc** or **×** puts the tool away.
+
+**Sheltered areas from walls.** On a map with walls, **From walls** marks the inside of every building in one press. A room counts when walls, windows and doors close it in on every side, whether its doors are open, closed, locked or secret. Small gaps between hand-drawn walls, up to about a third of a square, do not matter; a real opening without a door leaves the room open, and so does the map's edge. A square belongs to a room when more than half of it lies inside. Each room has areas of its own, so tap away what has no roof, such as a courtyard.
+
+- On a map walled all round, the ground inside the outer wall stays open and the rooms within it are marked. Where there are none, as in a cave, the whole of it is marked. The line under the button says which.
+- Areas you already have stay, and no ground is covered twice. A scene holds at most 100: the largest rooms come first, and the line says how many were left out.
+- **Undo** beside that line takes away what this one press added. The button is off while the map has no walls.
 
 **What players learn of sheltered areas.** Never the boxes: a player is sent only the dry ground their tokens see or have seen, by the same sight, walls, light and fog that decide which tokens they see. On a scene without fog and without dynamic lighting they see the whole picture, and so all of the dry ground. **Player preview** shows your own view of them.
 

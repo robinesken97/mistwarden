@@ -18,6 +18,7 @@ import {
 } from './guards.ts';
 import { type Api, ApiError, callScope, newCallScope } from './http.ts';
 import { pictureInfo } from './image.ts';
+import { type RoomBox, sheltersFromWalls, shelterPlanText } from './shelterFromWalls.ts';
 
 // ---- Shapes the server answers with (only the fields used here) -----------
 
@@ -28,7 +29,7 @@ interface MapRow {
   gridType?: string; gridOffsetX?: number; gridOffsetY?: number; snapTokens?: boolean;
   lightingEnabled?: boolean; fogEnabled?: boolean; globalIllumination?: boolean; explorationEnabled?: boolean;
   gridColor?: string; gridOpacity?: number; gridLineWidth?: number; gridLinesHidden?: boolean; pictureWidth?: number | null; pictureHeight?: number | null; isTemplate?: boolean; folder?: string | null; pinnedAt?: string | null;
-  nightImageUrl?: string | null; difficultCells?: Cell[] | null; fogData?: FogState | null;
+  nightImageUrl?: string | null; difficultCells?: Cell[] | null; shelteredAreas?: Array<RoomBox & { id: string }>; fogData?: FogState | null;
   tokens?: TokenRow[]; wallSegments?: WallRow[]; lights?: LightRow[];
 }
 interface Campaign { id: string; name: string; userRole: string; currentMapId: string | null; useCreatureSize?: boolean; memberships: Member[]; maps: MapRow[] }
@@ -1304,6 +1305,34 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
   tool('clear_difficult_terrain', `Clear difficult terrain from cells of a map, or from all of it (all: true). ${CELLS} ${WHOLE_LIST} Same guards as update_map_settings.`, {
     ...terrainArgs, all: z.boolean().optional().describe('Clear the whole map; rects and cells are then not needed.'),
   }, async ({ all, ...a }) => editTerrain(all ? { campaignId: a.campaignId, mapId: a.mapId } : a, false, all === true));
+
+  // ---- Sheltered areas (Map.shelteredAreas: boxes in map pixels no weather falls inside) ----
+
+  /** The server takes at most this many on a map (backend utils/weather.ts MAX_SHELTERED_AREAS). */
+  const MAX_SHELTERED_AREAS = 100;
+
+  tool('shelter_rooms', `Mark every room that walls close in as sheltered, so that no weather falls into buildings: what From walls does in the app. Walls, windows and doors (open, closed, locked, secret) close a room; gaps under a third of a square do not open it, an opening without a door does. Areas already there stay, and nothing is covered twice; at most ${MAX_SHELTERED_AREAS} on one map, the largest rooms first. Courtyards without a roof are marked too: remove those in the app. dryRun: true changes nothing and answers what would be added. Same guards as update_map_settings, none of them for a dry run.`, {
+    campaignId: campaignIdArg, mapId: mapIdArg,
+    dryRun: z.boolean().optional().describe('Only say what would be added (default false).'),
+  }, async ({ campaignId, mapId, dryRun = false }) => {
+    const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
+    if (!dryRun) {
+      assertEditable(manifest, 'map', mapId, ctx.settings.allowAnyEdit);
+      assertNotLive(ctx.settings, campaign.currentMapId, mapId);
+    }
+    return oneAtATime(mapId, async () => {
+      const map = await getMap(ctx, campaignId, mapId);
+      const present = map.shelteredAreas ?? [];
+      const plan = sheltersFromWalls(map, map.wallSegments ?? [], present, MAX_SHELTERED_AREAS);
+      if (!dryRun && plan.added.length > 0) {
+        await ctx.api.json('PUT', `/api/campaigns/${campaignId}/maps/${mapId}`, { json: { shelteredAreas: [...present, ...plan.added.map((box) => ({ id: randomUUID(), ...box }))] } });
+      }
+      return {
+        mapId, dryRun, added: plan.added.length, areasBefore: present.length, rooms: plan.rooms, roomsLeftOut: plan.leftOut, roomsInPart: plan.inPart,
+        message: `${dryRun ? 'Dry run, nothing was changed. ' : ''}${shelterPlanText(plan, MAX_SHELTERED_AREAS)}`, areas: plan.added,
+      };
+    });
+  });
 
   // ---- Traps and triggers (map areas of kind 'trigger') ----
 
