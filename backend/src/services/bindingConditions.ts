@@ -25,6 +25,7 @@
  * Never throws: the change that led here stands.
  */
 
+import { dropStableClock, isStableSheet } from './timePassing';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
@@ -106,6 +107,8 @@ export async function settleHitPoints(campaignId: string, characterId: string, b
     const { hp, deathSaves, exhaustionLevel } = (sheet ?? {}) as SheetState;
     // Healed, stable or dead: a death save still waiting for its answer has nothing left to change.
     if (!makesDeathSave(hp, deathSaves, exhaustionLevel)) await closeRollProposals(campaignId, { characterId });
+    // No longer stable: the next time rolls its 1d4 hours anew (services/timePassing.ts).
+    if (!isStableSheet(sheet)) await dropStableClock(campaignId, characterId);
     if (!sheetAtZero(sheet)) await wake(campaignId, characterId);
     else if (before !== undefined && (before === null || before > 0) && !sheetIsDead(sheet)) await fall(campaignId, character);
     if (sheetAtZero(sheet) || unconscious(sheetConditions('FIFTH_EDITION', sheet))) {
