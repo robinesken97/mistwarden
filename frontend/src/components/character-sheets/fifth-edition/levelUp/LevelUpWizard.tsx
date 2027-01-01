@@ -1230,7 +1230,7 @@ function SummaryStep({ sheet, className, die, prepared, skipped, spellsKnown }: 
   ];
   return (
     <StepColumns halves aside={(
-      <RowGroup title="New on the sheet" icon={ClipboardList} note="Everything stays editable on the sheet. Undo last level-up takes it back while the fields are as it wrote them.">
+      <RowGroup title="New on the sheet" icon={ClipboardList} note="Everything stays editable on the sheet. Undo level-up takes it back while the fields are as it wrote them.">
         <BlockRows>{lines.map((l) => <Row key={l.title} lead={l.icon ? <SymbolDisc icon={l.icon} ring={CHOICE_RING} className="size-10" /> : <ClassRing name={className} plain />} title={l.title} line={l.line}
           // A line that ends in entries: their symbols hang 4 px under the last capitals, so the 12 px to the hairline count from there.
           className={typeof l.line === 'string' ? undefined : 'pb-4!'} />)}</BlockRows>

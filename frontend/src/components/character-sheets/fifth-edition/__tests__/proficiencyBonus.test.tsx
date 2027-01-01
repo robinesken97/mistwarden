@@ -104,7 +104,7 @@ describe('a bonus set by hand', () => {
     goTo('Stats');
     expect(screen.getByText('Level 5 gives +3.')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Use +3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to +3, Proficiency Bonus' }));
 
     expect(bonus()).toHaveValue(3);
     expect(screen.queryByText(/gives \+/)).toBeNull();

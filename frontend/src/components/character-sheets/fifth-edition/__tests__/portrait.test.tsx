@@ -27,7 +27,7 @@ const portraitInput = () => {
   return document.getElementById(label.getAttribute('for')!) as HTMLInputElement;
 };
 const pick = (file: File) => fireEvent.change(portraitInput(), { target: { files: [file] } });
-const saved = () => vi.fn<(data: CharacterData, toast?: boolean, url?: string) => Promise<void>>().mockResolvedValue(undefined);
+const saved = () => vi.fn<(data: CharacterData, toast?: boolean, url?: string | null) => Promise<void>>().mockResolvedValue(undefined);
 
 describe('the portrait in the editor', () => {
   it('is uploaded on save as a token picture and stored in the sheet', async () => {
@@ -77,12 +77,12 @@ describe('the portrait in the editor', () => {
   });
 });
 
-describe('the portrait in the Notes window', () => {
+describe('the portrait in the Biography window', () => {
   const picture = () => screen.queryByRole('img', { name: 'Portrait of Aldra' });
   const notes = async (data: Record<string, unknown> = {}, tokenImageUrl?: string) => {
     render(<WideSheet character={{ ...fifthEditionCharacter({ characterName: 'Aldra', ...data }), tokenImageUrl: tokenImageUrl ?? null }} onRoll={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Sheet menu' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Notes' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Biography' }));
     // The all-tabs sheet has the notes under its blocks as well: the window's own.
     const open = within(screen.getByRole('dialog')).queryByRole('button', { name: 'Portrait of Aldra' });
     if (open) fireEvent.click(open);

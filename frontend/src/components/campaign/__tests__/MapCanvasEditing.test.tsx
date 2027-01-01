@@ -96,7 +96,6 @@ vi.mock('@/contexts/CampaignContext', async () => {
         setPlayerSpiritVisible: h.setPlayerSpiritVisible,
         activeVibeEffect: null,
         updateVibe: noop,
-        activeAtmosphereEffect: null,
         characterHpCache: {},
       };
     },
@@ -538,7 +537,7 @@ describe("the token menu's Remove from Map", () => {
     render(<MapCanvas />);
     openTokenMenu();
 
-    expect(screen.getByText(/Remove "Goblin" from this map\?/)).toBeInTheDocument();
+    expect(screen.getByText(/Remove "Goblin" from this scene\?/)).toBeInTheDocument();
     expect(h.deleteToken).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 

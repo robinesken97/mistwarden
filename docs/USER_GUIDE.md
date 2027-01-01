@@ -271,7 +271,7 @@ As the DM, open the **Scenes** tab (on a phone, **⋯ › Scenes**). The panel o
 
 From here you can:
 - **+** beside the scene search **› New scene**, then **Use a picture** from an uploaded image in your asset library, or one you upload there with **Upload New**, which goes to your **Personal** library unless you choose **Campaign** (see [Adding Maps to Your Campaign](GM_GUIDE.md#adding-maps-to-your-campaign)), or **Draw a map**, which starts a blank map of the size and colour you choose (see [Drawing a map](GM_GUIDE.md#drawing-a-map)). **+ › Import UVTT** brings a map in from a mapping tool. **Use** beside a template on the Scenes panel's **Templates** tab starts from a scene template you saved (see [Scene templates](GM_GUIDE.md#scene-templates))
-- **Set active**, in a scene's **⋯** menu, to switch to a different scene — this updates the view for all connected players immediately
+- **Show to players**, on a scene's row, to switch to a different scene — this updates the view for all connected players immediately
 - **Open to prepare**, in the same menu or by clicking the scene, to open a scene on your own screen only, while the table stays where it is (see [Preparing a map while the table plays](GM_GUIDE.md#preparing-a-map-while-the-table-plays))
 - More in a scene's **⋯** menu: **Duplicate**, **Save as template**, **Edit**, **Export as .uvtt file** or **Delete**
 
@@ -344,14 +344,14 @@ The **My Characters** page (**All characters** under **Your characters** on the 
 From here you can:
 - **Create a new character**
 - **Click a character** to read its sheet — a 5E character opens on a page of its own, where you can also play it, and the others in a window. **Edit** is on the sheet when you want to change something (on a 5E sheet, in its **⋯** menu)
-- From a character's **⋯** menu: **Edit** directly, skipping the reading step, **Duplicate** it (great for variants or backup sheets), **Assign to campaign** (**Change campaign** once it is in one), which is also where you unassign it if they've hung up their boots, **Export as JSON** (for backups or sharing), or **Delete character** (with a confirmation prompt — we know how precious they are)
-- **Import** a character from a JSON file
+- From a character's **⋯** menu: **Edit** directly, skipping the reading step, **Duplicate** it (great for variants or backup sheets), **Assign to campaign** (**Change campaign** once it is in one), which is also where you unassign it if they've hung up their boots, **Print** a 5E sheet, **Export as JSON** (for backups or sharing), or **Delete character** (with a confirmation prompt — we know how precious they are)
+- **Import** a character from a JSON file with the button at the top
 
 One account can have up to 1,000 characters, copies included. Past that, creating, copying or importing another says so; deleting one you no longer need makes room. A copy's name is the original's with " (Copy)" added, shortened if needed so the whole name stays within 200 characters.
 
 ### Creating a Character
 
-Click **Create character**. A window asks how you want to start: **Guided** builds a 5E character step by step, **Blank sheet** is described here, and **Import file** takes a character file. Choose **Blank sheet** and press **Let's go** to open the character creation dialog. Choose your **Game System** first — this determines which character sheet you'll fill out.
+Click **Create character**. A window asks how you want to start: **Guided** builds a 5E character step by step, and **Blank sheet** is described here. Choose **Blank sheet** and press **Let's go** to open the character creation dialog. Choose your **Game System** first — this determines which character sheet you'll fill out.
 
 *Screenshot pending — New character dialog with game system selector.*
 
@@ -380,6 +380,8 @@ Click **Save** to save your progress. A timestamp in the header shows when your 
 **Lists on a sheet stop at 500 entries.** On a 5E, Fantasy d20 or Horror d100 sheet that covers inventory or possessions, attacks, strikes or weapons, spells, cantrips, features, feats and the other lists, and the boxes that take a list, such as languages, senses and possessions; the traits of one Fantasy d20 strike stop at 50, a 5E sheet's **Your own skills** at 30, and the extra damage rolls of one 5E attack at 10, while a Horror d100 sheet's Firearm specialties run to 503 and its **Own Skills** to 504, so that a character converted from before 1.7.0 keeps every one it had. At 500 the button that adds one is greyed out and a note under it says the list is full; remove an entry to add another. The Cantrips box and the boxes that take a list stop taking entries at the limit. On a Fantasy d20 sheet an item bonus is from -30 to +30 and a spell rank has at most 20 slots, no more of them used than there are; the boxes correct a number outside that when you leave them, and lowering a rank's total brings its used count down with it. A sheet saved with more entries opens with all of them, and cannot be saved until the list is shortened; the message after **Save** names the list.
 
 While a sheet has changes you haven't saved, you stay signed in however long you take. **If you are signed out anyway**, for example because your computer slept for over an hour or your password was changed on another device, your changes are not lost. Pressing **Save** shows "You've been signed out" above the sheet and keeps everything you typed. Click **Sign in in a new tab**, sign in there, come back to the editor and press **Save** again. This works the same in the editor that opens over a character sheet on the My Characters page or at the table.
+
+**A number typed over in the 5E editor has a way back.** While it differs from what the sheet works out or the library says, a button such as **Back to 16** stands under it. See [Going back to the worked-out value](PLAYER_GUIDE.md#going-back-to-the-worked-out-value-5e).
 
 You can also click **Export** in the editor header at any time to download a JSON backup copy.
 
@@ -871,7 +873,7 @@ If you are a player and the map has gone dark or your token has vanished, ask yo
 
 ### Ambient Atmosphere
 
-DMs can set ambient audio tracks and visual atmosphere effects from the **Atmosphere** panel. Six visual overlays are available — rain, mist, leaves, sparkles, snow, and wind. Players see the visual effects automatically, and hear the audio too. If the browser holds the sound back, they press **Sound on** once.
+DMs can set ambient audio tracks and the scene's weather from the **Atmosphere** panel: rain, storm, snow, mist, sand, ash, leaves or sparkles. Players see the weather automatically, and hear the audio too. With your device's reduced motion setting on, the weather stands still, is lighter, and a storm never flashes. If the browser holds the sound back, they press **Sound on** once.
 
 Players open **Music** (top bar; on a phone in **⋯**) to see what plays and the queue after it, and, when the DM allows it, to add to the queue.
 

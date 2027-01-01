@@ -30,6 +30,7 @@ const ALLOWED: Record<string, string> = {
   'character-sheets/horror-d100/components/SkillsList.tsx:skill to add': 'an old system without the rules',
   'campaign/RulesSettings.tsx:Inspiration effect': 'a settings row has no symbols (rules §5)',
   // Forwarded names (`aria-label={label}`), looked at one by one: none of these lists is a game value.
+  'campaign/AtmosphereWeather.tsx:label': 'how strong the wind and how dense the weather is',
   'campaign/AutomationTiles.tsx:label': 'a settings row: how the app does it',
   'campaign/EditorSections.tsx:label': 'the tabs of an editor',
   'campaign/RulesSettings.tsx:label': 'a settings row has no symbols (rules §5)',

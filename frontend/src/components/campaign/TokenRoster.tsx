@@ -178,7 +178,7 @@ function TokenRow({ token, spiritOffered, campaignId, mapId, onEditToken, menu, 
       await api.moveTokens(campaignId, mapId, [token.id], targetMapId);
       useGameStore.getState().removeToken(token.id, mapId);
     } catch (err) {
-      showToast(apiErrorMessage(err) || 'Failed to move token to map.', 'error');
+      showToast(apiErrorMessage(err) || 'Could not move that token to the scene.', 'error');
       setBusy(null);
     }
   };
@@ -206,7 +206,7 @@ function TokenRow({ token, spiritOffered, campaignId, mapId, onEditToken, menu, 
       : []),
     { kind: 'command', id: 'duplicate', label: 'Duplicate', icon: Copy, run: () => void handleDuplicate(), busy: { active: busy === 'duplicate', label: 'Duplicating.' } },
     ...(otherMaps.length > 0
-      ? [{ kind: 'command' as const, id: 'move', label: 'Move to another map', icon: LogOut, run: () => setMoving(true), busy: { active: busy === 'move', label: 'Moving.' } }]
+      ? [{ kind: 'command' as const, id: 'move', label: 'Move to another scene', icon: LogOut, run: () => setMoving(true), busy: { active: busy === 'move', label: 'Moving.' } }]
       : []),
     { kind: 'separator', id: 'sep' },
     { kind: 'command', id: 'remove', label: 'Remove from map', icon: Trash2, tone: 'danger', run: () => setConfirmingRemove(true), busy: { active: busy === 'remove', label: 'Removing.' } },
@@ -259,7 +259,7 @@ function TokenRow({ token, spiritOffered, campaignId, mapId, onEditToken, menu, 
         <ScenesMenu key={`${menu.rect.left}:${menu.rect.top}`} label={`More for ${token.name}`} sheetTitle={token.name} asPanel items={menuItems} opened={menu} align={menu.align} onClose={onMenuClose} />
       )}
       {moving && (
-        <Modal open onClose={() => setMoving(false)} size="sm" title="Move to another map" icon={LogOut} subtitle={token.name} footer={<Button variant="soft" onClick={() => setMoving(false)}>Cancel</Button>}>
+        <Modal open onClose={() => setMoving(false)} size="sm" title="Move to another scene" icon={LogOut} subtitle={token.name} footer={<Button variant="soft" onClick={() => setMoving(false)}>Cancel</Button>}>
           <div className="row-list">
             {otherMaps.map((m) => (
               <Row
@@ -309,7 +309,7 @@ export default function TokenRoster({ onEditToken, bare, query = '' }: TokenRost
   const { menu, setMenu, toggleMenu, handlers } = useRowMenu();
 
   if (!viewedMap || !campaign) return bare ? <p className={NONE}>No map on screen.</p> : null;
-  if (tokens.length === 0) return bare ? <p className={NONE}>No tokens on this map yet.</p> : null;
+  if (tokens.length === 0) return bare ? <p className={NONE}>No tokens on this scene yet.</p> : null;
 
   // Grouped as the map's rings colour them (utils/tokenColours.ts tokenKind), but for a
   // creature with no disposition yet (a grey ring), which stays with the neutral ones, not the folded Objects.

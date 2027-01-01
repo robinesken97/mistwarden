@@ -87,7 +87,7 @@ Before you can fully participate in a campaign, you'll want a character. On your
 
 ### Step 1: Start a New Character
 
-Click **Create character** and choose how to start: **Guided** builds a 5E character step by step (species, class, background, abilities, skills, equipment and spells), **Blank sheet** lets you fill in everything yourself for any system, and **Import file** loads a character file. Press **Let's go**.
+Click **Create character** and choose how to start: **Guided** builds a 5E character step by step (race, class, background, abilities, skills, equipment and spells) and **Blank sheet** lets you fill in everything yourself for any system. Press **Let's go**. The app says **Race** and **Subrace** where the campaign plays by the 2014 rules, or where there is no campaign, and **Species** under the 2024 rules. A character file is loaded with **Import** on the same page.
 
 In **Guided**, the equipment you choose arrives as one inventory row for each thing, with the armor and shield worn. A Cleric, Druid or Wizard who picks no more spells than can be prepared has them prepared; with more, you choose on the sheet. **Blank sheet** asks you to choose a **Game System**, which determines which character sheet you'll fill out.
 
@@ -146,7 +146,7 @@ On a computer, or a tablet held sideways, the page has three main areas, describ
 - All players and their characters, under **Dungeon Master**, **Players** and **Spectators**. The campaign's name and description are in **⋯ › Campaign info** in the top bar
 - A small dot beside each person shows whether they're **in session** right now — green if they're connected, grey if not. Handy for telling "thinking" apart from "their internet fell over"
 - A character with hit points on its sheet shows a bar on its row, with the current and maximum at the end. On your own character you can also change them: press the numbers, type an amount and press **Damage** (or Enter) or **Heal**. The **...** beside them has **Half damage**, **Temporary hit points** and **Set hit points**. Your DM can do this on every character. **Set hit points** makes the typed number your hit points, and your temporary hit points stay as they are. **Damage** takes your temporary hit points first in 5E and Fantasy d20, and your hit points stop at 0. A Horror d100 character's hit points go below 0 when the damage is more than is left, since its rules keep track of the number
-- Click a character to read its sheet, which opens in the panel beside the map (in a window for a system other than 5E). Another player's is for reading only. Right-click one for a menu (on a touch screen, press and hold it): **View character sheet** for anyone's character, and for your own **Roll**, **Temporary HP** (see [Temporary hit points](#temporary-hit-points)), **Edit character sheet** and **Remove from campaign**, which takes the character out of the campaign and keeps it in your library
+- Click a character to read its sheet, which opens in the panel beside the map (in a window for a system other than 5E). Another player's is for reading only. Right-click one for a menu (on a touch screen, press and hold it): **View character sheet** for anyone's character, and for your own **Roll**, **Temporary hit points** (see [Temporary hit points](#temporary-hit-points)), **Edit character sheet** and **Remove from campaign**, which takes the character out of the campaign and keeps it in your library
 - If you're curious about your fellow adventurers, it's all here
 - **⋯** at the end of a character's row: its menu, with what you may do with it. **About Mistwarden**, which shows the credits for the game rules the sheets use, is in **⋯ › Campaign info** (see [Credits](USER_GUIDE.md#credits))
 
@@ -159,7 +159,7 @@ A tabbed panel — click a tab to switch between:
 - **Initiative** — See the turn order during combat
 - **Notes** — Your own private notes (see [Your Own Notes](#your-own-notes)) and, on its **Sessions** tab, the past sessions
 - **Handouts** — Pictures, documents and lore your DM shows you (see [Handouts](#handouts))
-- **Library** — The campaign's spells and, under **Options**, its species, classes, backgrounds, feats and conditions
+- **Library** — The campaign's spells and, under **Options**, its races (**Species** under the 2024 rules), classes, backgrounds, feats and conditions
 - **Sheet** — Your character's sheet, first in the column, in a 5E campaign (see [Rolling from your sheet](#rolling-from-your-sheet))
 
 ### The Top Bar
@@ -180,7 +180,7 @@ On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a deskto
 - Press the open tab again, or the panel's **Fold panel** button, to fold the panel away and give the map the room. It starts folded under 1,280 pixels and open from 1,280; your device remembers your choice.
 - From top to bottom, the rail on the map's right edge has **Measure**, **Spell area**, **Ping**, **Draw**, **Laser pointer** and **Select tokens**, then **Grid**, **Zoom out**, **Zoom in** and **Fit map**. The top cell, **Hide tools** (an arrow up), folds the rail away; **Show tools** brings it back. Folded, only that cell stands there, plus the cell of a tool that is on or of a card or popover that is open. The choice is kept on this device. On a short screen it becomes two columns, the tools on the inside.
 - **Grid** opens a small panel beside the rail; **Measure**, **Spell area** and **Draw** open their tools in a card left of the rail.
-- With a mouse, point at a cell to see its name. On a touch screen, press and hold a cell for its name; the first time, a hint says "Press and hold for names.".
+- With a mouse, point at a cell to see its name. On a touch screen, press and hold a cell for its name; on your first three visits a hint says "Press and hold for names.".
 - Your token's card, with its picture, name, **HP** and conditions, sits at the map's bottom left while it is selected or hovered. Your own character's token opens its **Sheet** instead.
 
 ### On a phone
@@ -356,7 +356,7 @@ The sheet rolls at the table. Click an ability, a saving throw, a skill or an at
 
 On a Fantasy d20 sheet it reads **Misfortune**, **Normal** and **Fortune**, which roll the same way. Click or tap anywhere else, or press **Esc**, to close the window; the sheet stays open. Damage and hit dice have none, since the rules give advantage to ability checks, saving throws and attack rolls only. A Horror d100 sheet rolls `1d100` and has none. Its characteristics roll at five times their value, each under its roll's name (Effort for STR, Luck for POW and so on), and the log shows the chance to roll under.
 
-**Roll mode, for a run of rolls.** When several rolls in a row have advantage, choose **Roll mode** in the sheet's **...** menu and set it to **Advantage** (or **Disadvantage**). In a campaign of another system it's in the sheet's header. Every ability, saving throw, skill and attack you click or tap after that rolls that way, and the log says so on each one. It stays set until you change it back to **Normal**, open another character's sheet or reload the page. While it's set to anything else, the sheet's head says so beside the name, and pressing that goes back to **Normal**. Damage and hit dice still roll as written, and a choice in the roll's window goes for that one roll whatever **Roll mode** says. On a Fantasy d20 sheet it reads **Normal**, **Fortune** and **Misfortune**. A Horror d100 sheet has no **Roll mode**, and neither has a sheet you can't roll from, such as another player's character.
+**Roll mode, for a run of rolls.** When several rolls in a row have advantage, choose **Roll mode** in the sheet's **...** menu and set it to **Advantage** (or **Disadvantage**). In a campaign of another system it's in the sheet's header. Every ability, saving throw, skill and attack you click or tap after that rolls that way, and the log says so on each one. It stays set until you change it back to **Normal**, open another character's sheet or reload the page. While it's set to anything else, the sheet's head says so beside the name, and pressing that goes back to **Normal**. For one roll only, press and hold its number instead and choose there. Damage and hit dice still roll as written, and a choice in the roll's window goes for that one roll whatever **Roll mode** says. On a Fantasy d20 sheet it reads **Normal**, **Fortune** and **Misfortune**. A Horror d100 sheet has no **Roll mode**, and neither has a sheet you can't roll from, such as another player's character.
 
 **Giving Inspiration away.** While your character holds Inspiration, open the **Inspiration** row on the sheet's **Effects** tab and press the name of another player's character to hand it over.
 
@@ -408,7 +408,7 @@ On a tablet or a phone your finger does what the mouse does, and a little more:
 | Open a token's menu | Press and hold the token for half a second: the menu a right-click opens there opens, with the same items, and the token is selected. Lift your finger and tap an item. |
 | Open a character's or a combatant's menu | Press and hold its row in the **Party** tab or the initiative tracker for half a second: the menu a right-click opens there opens. A tap on a character still opens its sheet, and sliding your finger scrolls the panel. |
 | Roll from your sheet with advantage | Tap a stat to roll it. Press and hold it for half a second for **Normal**, **Advantage** and **Disadvantage** (**Fortune** and **Misfortune** in Fantasy d20), or set **Roll mode** for a run of rolls (in the 5E sheet's **...** menu). See [Rolling from your sheet](#rolling-from-your-sheet). |
-| Open or close a door | Tap it, as you would click it. Press and hold it for its menu. |
+| Open or close a door | Tap it, as you would click it. A locked one opens its menu. Press and hold any door for its menu. |
 | Measure a distance | With **Measure** up, tap the square, or slide one finger to it; the line stays after you lift (see [Measuring and Spell Areas](#measuring-and-spell-areas)). |
 | Aim a spell area | With **Spell area** up, slide your finger from the square it comes from towards the target (see [Measuring and Spell Areas](#measuring-and-spell-areas)). Set **Snap** to **Off** to place it off the grid, as **Alt** does with a mouse. |
 | Point at the map | Tap the spot twice, quickly, on empty ground: everyone sees your ping where the second tap lands, as with **Tab**. It works while no tool is up; two taps on a token select it, and ping nothing. Or press and hold the spot for half a second, on empty ground or on a token that has no menu for you. Or tap **Ping** on the map's rail, then tap the spot; you can move the map first. Tap **Ping** again to put it away. |
@@ -438,9 +438,11 @@ You will only ever see what you are meant to. Another player's hit points come f
 
 ### Temporary hit points
 
-When a spell or a feature gives your character temporary hit points, right-click your token (on a touch screen, press and hold it), or your character in the **Party** tab, and choose **Temporary HP**. Type how many and press **Grant**.
+When a spell or a feature gives your character temporary hit points, right-click your token (on a touch screen, press and hold it), or your character in the **Party** tab, and choose **Temporary hit points**. Type how many and press **Grant**.
 
 Temporary hit points don't add together. If your character already has some, the window asks which to keep: **Keep 10** leaves the ones you have, **Take 12** swaps them for the new ones. Damage takes them first, healing never brings them back, and everyone at the table sees them in the **Party** tab and on your token's bar.
+
+On a 5E sheet you can also press the hit points in its head, type the number and press **Temporary** beside **Damage** and **Heal**.
 
 It's offered in 5E and Fantasy d20, on your own character, while your sheet has hit points. A Horror d100 sheet keeps no temporary hit points (its rules give a character none), so it isn't there. You can't give them to another player's character, or to a creature you control; ask your DM.
 
@@ -456,15 +458,15 @@ Things worth knowing:
 - **You can't reveal fog yourself.** Only the DM can, so there's nothing you can accidentally break by moving around.
 - **With dynamic lighting on, you see through the tokens you control.** If you control none on the map, the whole map is black and a line at its foot says **You have no token on this map to see through. Ask your DM for one.** Your DM can give you control of a token, and the line goes. In the spirit realm only a token there counts, so the line says the same about the spirit realm.
 - **Walls stop your token.** With dynamic lighting on, you can't drop your token behind a wall, a window or a shut door: it goes back to where it stood, and you read **A wall or a shut door is in the way.** You need not follow every corner, a rough drag is enough where a short way round exists. For a longer way round, drag the token along it. Your DM can switch this off.
-- **You open and close the doors you can see.** Click a door to open or close it, or right-click it for **Open Door** or **Close Door**. With dynamic lighting on, that means a door your character can see: one in the dark, or behind a wall, can't be clicked until you can see it. With fog of war on, it means a door beside a square the DM has revealed to you. A locked door looks like any closed door until you try it, and then you are told it is locked. Nor can you move your token through a locked door: the move is refused. Drag it round the door through an open way and the move is taken. The refusal reads the same at every wall and door. A door your own character shut with Arcane Lock opens for you, and for the creatures you named, as an unlocked one does. To cast Knock on a door, tell the DM: they cast it for you.
+- **You open and close the doors you can see.** Click a door to open or close it, or right-click it for **Open Door** or **Close Door**. With dynamic lighting on, that means a door your character can see: one in the dark, or behind a wall, can't be clicked until you can see it. With fog of war on, it means a door beside a square the DM has revealed to you. A locked door looks like any closed door until you try it. Then you are told it is locked, and its menu opens with **Force it** and **Pick the lock**. Nor can you move your token through a locked door: the move is refused. Drag it round the door through an open way and the move is taken. The refusal reads the same at every wall and door. A door your own character shut with Arcane Lock opens for you, and for the creatures you named, as an unlocked one does. To cast Knock on a door, tell the DM: they cast it for you.
 
 ### Sound and weather on the map
 
-Your DM can start an ambient track, tint the map and lay weather over it: rain, mist, drifting leaves, sparkles, snow or wind. A mood does all three at once. Both arrive on their own when your DM sets them, and stop when your DM stops them; there is nothing for you to turn on.
+Your DM can start an ambient track, tint the map and give the scene weather: rain, a storm, snow, mist, sand, ash, leaves or sparkles. A mood does all three at once. Both arrive on their own when your DM sets them, and stop when your DM stops them; there is nothing for you to turn on. Under a roof you can see, no weather falls if your DM marked it. If your device is set to reduced motion, the weather stands still, is lighter, and a storm never flashes.
 
 Browsers, and Safari on an iPad above all, play no sound until you have tapped the page once. While yours waits, **Sound on** shows at the top of the table with "The DM is playing music.": tap it, or anywhere on the page, and the music starts where the table is. Your DM can see how many players have not tapped it yet. To make it quieter on your device alone, use your device's volume; the slider in the DM's panel is for the whole table. If you still hear nothing, check your device is not muted and your browser has not blocked sound for the site.
 
-**Music** at the top of the table (on a phone, in **⋯**) shows what plays and **Up next**, the queue that plays before the DM's playlist, with who added each item. If your DM turns on **Players may add**, you can add to it too: **Queue a track from your audio** (your own uploads and the server's tracks) on **Library**, or a link on **YouTube**, each with **Play next** or **Add to end**, up to five items at a time. You can take out what you added; the DM decides the order.
+**Music** at the top of the table (on a phone, in **⋯**) shows what plays and **Up next**, the queue that plays before the DM's playlist, with who added each item. For the DM's own music it says **Music from the DM** unless your DM lets players see the titles (**Players see titles**); what players added is always named. If your DM turns on **Players may add**, you can add to it too: **Queue a track from your audio** (your own uploads and the server's tracks) on **Library**, or a link on **YouTube**, each with **Play next** or **Add to end**, up to five items at a time. You can take out what you added; the DM decides the order.
 
 When the DM plays a YouTube video, a small card with YouTube's player shows at the top right of the map (on a phone, bottom left, above the tabs). The same **Sound on** tap starts it where the table is. It stays on the screen while the video plays, as YouTube requires, and it may show ads.
 
@@ -550,6 +552,8 @@ If you ping repeatedly in quick succession, some will be quietly ignored — tha
 Pick a **Color** (**Your color**, your player colour, comes first and is where the pen starts), a **Width**, and for shapes **Fill** and **Snap to grid**. **Clear mine** erases every drawing of yours on the map. You can erase only your own drawings; the DM can erase anyone's.
 
 While the tools are up, a press draws, so it does not move your token. Put them away to move it. With a mouse the right button moves the map; on a touch screen, two fingers do.
+
+**Undo** and **Redo**, at the foot of the card, take back your own last drawing or erasing and make it again. A clear cannot be taken back.
 
 You can draw while your DM lets players draw (**Players may draw**, on unless they turn it off), except while the session is paused or has ended. Then, while the map holds drawings of yours, **Draw** offers only the eraser and **Clear mine**, so you can still tidy up; with none, it is gone from the rail. A spectator has no **Draw**. A ping is different: anyone can ping, a spectator too, at any time.
 
@@ -650,13 +654,14 @@ The **My Characters** page shows all your characters across every campaign and s
 
 **Things you can do from the My Characters page:**
 
-- **Click a character** — Open its sheet. A 5E sheet opens on a page of its own, ready to play from, as **Play** beside it does. Another system's opens in a window to read. **Edit** is on the sheet itself (in the 5E sheet's **...** menu) when you want to change something
+- **Click a character** — Open its sheet. A 5E sheet opens on a page of its own, ready to play from. Another system's opens in a window to read. **Edit** is on the sheet itself (in the 5E sheet's **...** menu) when you want to change something
 
 The row's menu (**...**) holds the rest:
 
 - **Edit** — Skip straight to the character editor
 - **Duplicate** — Copy a character (handy for making variants or backups)
 - **Assign to campaign** — Add a character to a campaign. For a character already in one it reads **Change campaign**, which moves it to another or unassigns it
+- **Print** — Print a 5E sheet
 - **Export as JSON** — Download your character as a JSON file (great for backups or sharing builds)
 - **Delete character** — Remove a character permanently (you'll be asked to confirm)
 
@@ -678,7 +683,21 @@ Renaming a character on its sheet renames it everywhere: your library, the edito
 
 For a character in a campaign, choose **Level up** in the sheet's **...** menu. It goes through what the new level brings, one step at a time: the class, hit points (the average or a roll), new features, ability scores or a feat, and spells, with a summary before **Advance to level** saves it. **Undo level-up** in the same menu takes the last level back. The button is greyed out only while experience points or your DM's approval are missing, and says what it is waiting for.
 
-You can also set the numbers by hand. Change **Level** under **Character** in the editor and **Proficiency Bonus** under **Stats** moves with it: +2 at levels 1 to 4, +3 at 5 to 8, +4 at 9 to 12, +5 at 13 to 16 and +6 at 17 to 20. Every save, skill and spell number worked out from it follows. If your table uses a different bonus, type it in the box and it stays as you set it; the sheet shows what your level gives under the box, with a button to switch back to it.
+You can also set the numbers by hand. Change **Level** under **Character** in the editor and **Proficiency Bonus** under **Stats** moves with it: +2 at levels 1 to 4, +3 at 5 to 8, +4 at 9 to 12, +5 at 13 to 16 and +6 at 17 to 20. Every save, skill and spell number worked out from it follows. If your table uses a different bonus, type it in the box and it stays as you set it; the sheet shows what your level gives under the box, with a button to go back to it.
+
+### Going back to the worked-out value (5E)
+
+Most numbers on the sheet can be typed over. While one differs from what the sheet works out or the library says, a button with a round arrow stands under it, such as **Back to 16**. It brings that value back, and you still press **Save**.
+
+- **Armor Class and Speed** — press the number in the sheet's head, or use **Stats** in the editor. A typed one no longer follows what you wear until you go back.
+- **Hit point maximum** — press the hit points in the head, then **...** and **Hit point maximum**. You type the total you want to see. The button brings what your classes give: the first Hit Die in full, then the average or what you rolled at each level-up, and Constitution.
+- **Base walking speed, Darkvision, Hit Dice, spellcasting class and ability, spell slots, prepared spells** — back to what your race and classes give.
+- **Other bonus** boxes — back to 0.
+- **An item or spell from the library** — back to the library's numbers. Your own name for an item, its quantity and its notes stay.
+- **A feature's uses and recharge** — back to what the library counts, and **Update features** keeps them up to date again.
+- **An attack you changed with Own values** — back to the numbers worked out from your gear. Its name, its notes and what you added to it stay. An attack you wrote yourself has no such button.
+- **Race, background, level, experience points, names and descriptions of features** — nothing works these out, so they go back to what was there when you opened the editor.
+- **Theme color** — back to the default. **Remove picture** takes the token picture off.
 
 ### Bonuses the sheet can't work out (5E)
 
@@ -769,7 +788,7 @@ Once the pool is empty **Use** goes pale and can't be pressed. Your DM can also 
 
 **Getting them back.** A short rest is when you *spend* hit dice — it doesn't give any back. A **long rest** does: you regain all your lost hit points, plus spent hit dice up to **half your total, rounded down, and always at least one**. So a level 5 Fighter with `5d10` gets two back, not five, and a level 1 character gets their single die back.
 
-Press **Long rest** under **Rest** on your sheet and Mistwarden applies that for you. The window first lists what **Comes back** and what **Ends**. **Short rest** beside it does the same for what a short rest gives back. A character gets one long rest in 24 hours: if your last one is too recent, the window says so. You can rest anyway, and your DM is told.
+Press **Long rest** under **Rest** on your sheet, or in its **...** menu, and Mistwarden applies that for you. The window first lists what **Comes back** and what **Ends**. **Short rest** beside it does the same for what a short rest gives back. A character gets one long rest in 24 hours: if your last one is too recent, the window says so. You can rest anyway, and your DM is told.
 
 When your DM lets a rest pass for the party, a card asks whether your character rests too. **Short rest** or **Long rest** on the card opens the same window, and nothing changes until you confirm there. **Not now** closes the card; you can still rest from your sheet. The card counts once, on whichever device you answer it, and the log says who rested.
 
@@ -881,6 +900,8 @@ On the map, once you've clicked it. Press `?` on the map, or press the keyboard 
 | Turn **Spell area** on or off | `A` |
 | Ping the next spot you click, or put **Ping** away | `P` |
 | Open **Draw**, or put it away | `D` |
+| Undo your last drawing or erasing, while **Draw** is up | `Ctrl + Z` |
+| Redo a drawing or an erasing, while **Draw** is up | `Ctrl + Y` `Ctrl + Shift + Z` |
 | Turn the **Laser pointer** on or off | `L` |
 | Open or close the **Grid** card | `G` |
 

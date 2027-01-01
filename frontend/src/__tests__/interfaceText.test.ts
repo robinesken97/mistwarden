@@ -25,6 +25,7 @@ const TEXT_ALLOWED: Record<string, string> = {
   'components/campaign/log/sheetLines.ts': 'splits the sent line',
   'components/campaign/map/namePlates.ts': 'cuts a name that does not fit its plate on the map',
   'utils/reapplyEdits.ts': 'cuts a long value in a message',
+  'components/campaign/map/weather/weatherShader.ts': 'the code of a shader',
   'components/campaign/map/paint/savePaint.ts': 'a log line for the developer',
   'components/common/AboutDialog.tsx': 'the licence, as written',
   'components/character/NewCharacterModal.tsx': 'bullets before error lines, no separator',
