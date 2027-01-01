@@ -64,7 +64,7 @@ export default function InfoTab({ token, statBlock }: { token?: Token; statBlock
           <dl className="-mt-1 -mb-[3px] grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm leading-5">
             {facts.map((fact) => (
               <div key={fact.label} className="contents">
-                <dt className="flex h-5 items-center gap-1.5 whitespace-nowrap text-ink-muted">{fact.icon}{fact.label}</dt>
+                <dt className="flex h-5 items-center gap-1.5 whitespace-nowrap text-ink-muted"><span data-ink-gap="" className="flex shrink-0">{fact.icon}</span>{fact.label}</dt>
                 <dd className="min-w-0 break-words text-ink">{fact.value}</dd>
               </div>
             ))}

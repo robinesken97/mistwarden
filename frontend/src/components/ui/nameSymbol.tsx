@@ -59,7 +59,11 @@ export function nameSymbol(name: string, { what, size = 14, className }: { what?
   const word = name.trim();
   if (!word) return null;
   if (what === 'save') return lucide(SAVE_ICON);
-  if (!what && (word === 'Advantage' || word === 'Disadvantage')) return lucide(word === 'Advantage' ? ArrowBigUp : ArrowBigDown);
+  if (!what && (word === 'Advantage' || word === 'Disadvantage')) {
+    const Arrow = word === 'Advantage' ? ArrowBigUp : ArrowBigDown;
+    // Its drawing leaves more air than the others' (rules 5: one size to the eye), so its box is tighter.
+    return <Arrow aria-hidden="true" viewBox="1.8 1.8 20.4 20.4" strokeWidth={1.4} className={cn('shrink-0', className)} style={{ width: `${size / 16}rem`, height: `${size / 16}rem` }} />;
+  }
   const skill = !what || what === 'skill' || what === 'expertise' ? skillKey(word) : undefined;
   if (skill) return lucide(what === 'expertise' ? EXPERTISE_ICON : SKILL_ICONS[skill]);
   const ability = !what || what === 'ability' ? abilityOf(word) : undefined;

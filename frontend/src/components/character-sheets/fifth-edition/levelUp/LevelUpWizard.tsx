@@ -50,7 +50,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { optionalRulesOf } from '@/utils/rules/optionalRules';
-import { MULTICLASS_MINIMUM, MULTICLASS_PREREQUISITES, levelUpHpDie, levelUpHpWays, mayMulticlassInto, meetsMinimum, minimumOf, tableRulesOf, type LevelUpHp } from '@/utils/rules/tableRules';
+import { MULTICLASS_MINIMUM, MULTICLASS_PREREQUISITES, classMinimums, levelUpHpDie, levelUpHpWays, meetsMinimum, minimumOf, tableRulesOf, type ClassMinimums, type LevelUpHp, type MulticlassMinimum } from '@/utils/rules/tableRules';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { classPickerIds, levelInWords } from '@/utils/spells';
@@ -85,6 +85,7 @@ import {
   schoolRefusal,
   levelPreview, subclassFeaturesGained, type HpPart,
   pickedLesson,
+  mayTakeClass,
   prepareLevelUp,
   prepareLevelUpWithOffers,
   withSubclassCasting,
@@ -403,8 +404,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition, 
   const splitTotal = classes.reduce((sum, c) => sum + c.level, 0);
   const splitReady = classes.length > 0 && splitTotal === sheet.level && classes.every((c) => c.level > 0 && c.name.trim());
   // A new class asks for its ability scores and those of the classes held, where the campaign enforces them (SRD 5.1, Multiclassing).
-  const abilityScore = (a: Ability) => sheet.stats?.[a]?.score ?? 10;
-  const minimumsUnmet = !isGm && !!classRow && classes.length > 0 && !classes.some((c) => sameName(c.name, classRow.name)) && !mayMulticlassInto(table, classRow.name, classes.map((c) => c.name), abilityScore);
+  const minimumsUnmet = !isGm && !!classRow && !mayTakeClass(sheet, classRow.name, table, library, classes);
   const subclassMissing = !!preview?.subclassDue && subclassOptions.length > 0 && !subclassName;
   const canNext = step === 'split' ? splitReady
     : step === 'class' ? !!classRow && !!preview && !subclassMissing && !minimumsUnmet
@@ -521,6 +521,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition, 
           <ClassStep
             Ring={Ring}
             enforced={table.multiclassMinimums}
+            own={classMinimums(library)}
             bound={table.multiclassMinimums && !isGm}
             mappings={rows}
             sheet={sheet}
@@ -731,10 +732,12 @@ function SplitStep({ sheet, library, subclasses, classes, unmatched, total, onCh
   );
 }
 
-function ClassStep({ sheet, library, classes, selected, detail, preview, subclassOptions, subclassName, onSubclass, onSelect, enforced, bound, mappings, Ring = ClassRing }: {
+function ClassStep({ sheet, library, classes, selected, detail, preview, subclassOptions, subclassName, onSubclass, onSelect, enforced, own, bound, mappings, Ring = ClassRing }: {
   Ring?: typeof ClassRing;
   /** The campaign asks for the ability minimums of a new class. */
   enforced: boolean;
+  /** What the library's classes ask for themselves; the server judges the save by the same rows. */
+  own: ClassMinimums;
   /** And they bind this viewer: a class they rule out cannot be chosen. */
   bound: boolean;
   mappings: readonly MappingRow[];
@@ -752,19 +755,19 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   const score = (a: Ability) => sheet.stats?.[a]?.score ?? 10;
   const has = (c: ClassListRow) => classes.find((x) => sameName(x.name, c.name));
   const multiclass = !!selected && !has(selected);
-  const prereq = selected ? PREREQUISITES[selected.name.toLowerCase()] : undefined;
-  const prereqText = (p: NonNullable<typeof prereq>) => (p.all ?? p.any ?? []).map((a) => `${SHORT[a]} 13 (${score(a)})`).join(p.any ? ' or ' : ' and ');
-  const prereqMet = (p: NonNullable<typeof prereq>) => (p.any ? p.any.some((a) => score(a) >= 13) : (p.all ?? []).every((a) => score(a) >= 13));
+  const prereqText = ({ all = [], any = [], score: least = MULTICLASS_MINIMUM }: MulticlassMinimum) =>
+    [all, any].map((of, i) => of.map((a) => `${SHORT[a]} ${least} (${score(a)})`).join(i ? ' or ' : ' and ')).filter(Boolean).join(' and ');
   /** Why a new class cannot be chosen, in one line: its own minimums first, else those of a class held, which SRD 5.1 asks for too. */
   const lacks = (c: ClassListRow) => {
-    const name = bound && classes.length > 0 && [c.name, ...classes.map((x) => x.name)].find((n) => !meetsMinimum(n, score));
+    const name = bound && classes.length > 0 && [c.name, ...classes.map((x) => x.name)].find((n) => !meetsMinimum(n, score, own));
     if (!name) return undefined;
-    const { any, all = [], score: least = MULTICLASS_MINIMUM } = minimumOf(name)!;
-    const short = any ?? all.filter((a) => score(a) < least);
-    return `Needs ${short.map((a) => `${SHORT[a]}\u00a0${least}`).join(any ? ' or ' : ' and ')}${name === c.name ? '' : ` for ${name}`}, you have ${short.map(score).join('\u00a0and\u00a0')}.`;
+    const { any = [], all = [], score: least = MULTICLASS_MINIMUM } = minimumOf(name, own)!;
+    const missing = all.filter((a) => score(a) < least);
+    const short = missing.length > 0 ? missing : any;
+    return `Needs ${short.map((a) => `${SHORT[a]}\u00a0${least}`).join(missing.length > 0 ? ' and ' : ' or ')}${name === c.name ? '' : ` for ${name}`}, you have ${short.map(score).join('\u00a0and\u00a0')}.`;
   };
-  const needs = selected && multiclass && prereq
-    ? [{ name: selected.name, need: prereq }, ...classes.flatMap((c) => { const need = PREREQUISITES[c.name.toLowerCase()]; return need ? [{ name: c.name, need }] : []; })]
+  const needs = selected && multiclass && minimumOf(selected.name, own)
+    ? [selected, ...classes].flatMap(({ name }) => { const need = minimumOf(name, own); return need ? [{ name, need }] : []; })
     : [];
   // In the sheet's order, the first class first.
   const held = classes.flatMap((x) => library.filter((c) => sameName(x.name, c.name)));
@@ -801,7 +804,7 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
       <BlockRows>
         {needs.map(({ name, need }) => (
           <Row key={name} title={name} line={prereqText(need)}
-            lead={ring(prereqMet(need) ? Check : X)} />
+            lead={ring(meetsMinimum(name, score, own) ? Check : X)} />
         ))}
       </BlockRows>
     </RowGroup>

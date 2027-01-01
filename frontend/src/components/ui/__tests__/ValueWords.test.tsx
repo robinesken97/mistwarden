@@ -19,6 +19,13 @@ describe('values beside their symbol', () => {
     expect(look(render(<AbilityWord ability="intelligence" />).container.querySelector('[data-ability-text]'))).toBe(true);
   });
 
+  it('draws another die anew, so its gap to the word is fitted again', () => {
+    const { container, rerender } = render(<DieWord die={6} />);
+    const first = container.querySelector('svg');
+    rerender(<DieWord die={8} />);
+    expect(container.querySelector('svg')).not.toBe(first);
+  });
+
   it('writes a die without a drawing of its own as words alone', () => {
     const { container } = render(<DieWord die={7} />);
     expect(container.textContent).toBe('d7');

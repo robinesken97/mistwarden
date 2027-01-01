@@ -405,7 +405,7 @@ export function itemLine(i: ItemSummary, showWeight: boolean, open: boolean, /**
   return [
     ...metaNodes(meta).map((node, n) => healing(i, meta[n].text, node)),
     ...(price && priceForRow(i.costCp) ? [<span className={ICON_PART}><Price costCp={i.costCp} bare className="gap-1" /></span>] : []),
-    ...(i.hidden ? [marked(EyeOff, 'Hidden', 'size-3.5')] : []),
+    ...(i.hidden ? [marked(EyeOff, 'Hidden', 'size-3.5', null)] : []),
   ];
 }
 

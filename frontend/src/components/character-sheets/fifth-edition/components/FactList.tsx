@@ -15,6 +15,7 @@ import { npcSpeedOf, npcWalkSpeed } from '@/utils/rules/effects/npcStat';
 import { cn } from '@/utils/cn';
 import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
+import { EMPTY_SLOTS } from '@/components/ui/inkGap';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { SKILL_ICONS } from './skillIcons';
 
@@ -36,6 +37,7 @@ const RULED = [
   'gap-x-[1.5625rem] [&>[data-fact]]:border-t [&>[data-fact]]:py-[calc(.75rem+var(--ov))] [&>[data-fact]]:[--ov:.125rem] supports-[width:1cap]:[&>[data-fact]]:[--ov:calc((.8125rem-1cap)/2)]',
   "[&_dd]:relative [&_dd]:before:absolute [&_dd]:before:inset-y-0 [&_dd]:before:-left-[.8125rem] [&_dd]:before:w-px [&_dd]:before:bg-hairline [&_dd]:before:content-['']",
   'supports-[text-box:trim-both_cap_alphabetic]:[&_dd]:before:inset-y-[calc((1cap-1.25rem)/2)]',
+  EMPTY_SLOTS,
 ].join(' ');
 
 /** `ruled`: the ruled form; `closed` has a line under the last fact too, for a field or a button that follows without a head of its own. */

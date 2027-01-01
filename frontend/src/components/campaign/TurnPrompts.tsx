@@ -484,7 +484,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
           <>
             <Block>
               <BlockHeader tone="sub">{`Result on ${target.name}`}</BlockHeader>
-              <PartsLine spoken parts={facts} />
+              <PartsLine spoken plain parts={facts} />
             </Block>
             <div className={cn('grid gap-3', (release || breakFree) && 'grid-cols-2')}>
               {release && (

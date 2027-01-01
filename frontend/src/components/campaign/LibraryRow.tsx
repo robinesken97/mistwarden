@@ -143,9 +143,9 @@ const WORD = '[text-box:trim-both_cap_alphabetic]';
 // A part with a symbol or coin: as tall as the capitals, the symbol over both edges, so its word stands on the other parts' line
 // (an inline-flex takes the symbol's bottom edge as its baseline and rose 2 px).
 export const ICON_PART = 'flex h-[1cap] items-center whitespace-nowrap';
-/** A second line's part with a symbol before its word: 18 px as the sheet's (rules §5), 14 where the sketch draws it small. */
-export const marked = (Icon: LucideIcon, word: ReactNode, size: keyof typeof MARK_INK = 'size-4.5') => (
-  <span className={cn(ICON_PART, 'gap-1.5')}><Icon ref={inkRef} className={cn(size, 'shrink-0', MARK_INK[size])} aria-hidden="true" /><span className={cn(WORD, VALUE_WORD)}>{word}</span></span>
+/** A second line's part with a symbol before its word: 18 px as the sheet's (rules §5), 14 where the sketch draws it small. `look`: null for the name of a state, which is no value. */
+export const marked = (Icon: LucideIcon, word: ReactNode, size: keyof typeof MARK_INK = 'size-4.5', look: string | null = VALUE_WORD) => (
+  <span className={cn(ICON_PART, 'gap-1.5')}><Icon ref={inkRef} className={cn(size, 'shrink-0', MARK_INK[size])} aria-hidden="true" /><span className={cn(WORD, look)}>{word}</span></span>
 );
 /** The drawing's own empty sides come off, so that 6 px of ink stand before the word whatever the symbol (ui/inkInset). */
 const MARK_INK = {

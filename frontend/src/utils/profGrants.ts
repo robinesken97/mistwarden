@@ -261,9 +261,9 @@ export function offerLabel(o: GrantOffer): string {
   return `${words[o.count] ?? o.count} ${offerNoun(o)}${o.instead ? ` in place of ${o.instead}` : ''}`;
 }
 
-/** The group head over an offer's options, the count beside it saying how many: "Skills", "Tool". */
+/** The group head over an offer's options, the count beside it saying how many: "Skills to double", "Tool". */
 export function offerHead(o: GrantOffer): string {
-  return `${offerNoun({ ...o, expertise: false }).replace(/^./, (c) => c.toUpperCase())}${o.instead ? ` in place of ${o.instead}` : ''}`;
+  return `${offerNoun(o).replace(/^./, (c) => c.toUpperCase())}${o.instead ? ` in place of ${o.instead}` : ''}`;
 }
 
 function offerNoun(o: GrantOffer): string {

@@ -467,8 +467,8 @@ describe('the level-up under the table rules', () => {
     const ability = (intelligence: number, strength = 13) => ({ stats: { ...minimal.stats, intelligence: { score: intelligence, modifier: 0 }, strength: { score: strength, modifier: 0 } } }) as Partial<FifthEditionCharacterData>;
 
     /** The new class's row where the scores rule it out: nothing to press. */
-    const wizardRow = async (c: Character) => {
-      api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER, WIZARD], subclasses: [] });
+    const wizardRow = async (c: Character, wizard = WIZARD) => {
+      api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER, wizard], subclasses: [] });
       api.getCampaignClass.mockImplementation(async () => detail(FIGHTER, {}));
       open(c);
       return screen.findByRole('button', { name: /^Wizard/ });
@@ -479,6 +479,15 @@ describe('the level-up under the table rules', () => {
       expect(wizard).toBeDisabled();
       expect(wizard).toHaveTextContent(/^WizardNeeds INT\s13, you have 12\.$/);
       expect(screen.getByRole('button', { name: /^Fighter/ })).toBeEnabled();
+    });
+
+    it('asks for the scores the library\'s class states, higher or lower than the SRD\'s', async () => {
+      const asking = (score: number): ClassListRow => ({ ...WIZARD, progression: { ...WIZARD.progression, multiclass: { minimums: { all: ['intelligence'], score } } } } as ClassListRow);
+      const strict = await wizardRow(inCampaign({}, ability(13)), asking(15));
+      expect(strict).toBeDisabled();
+      expect(strict).toHaveTextContent(/^WizardNeeds INT\s15, you have 13\.$/);
+      cleanup();
+      expect(await wizardRow(inCampaign({}, ability(11)), asking(11))).toBeEnabled();
     });
 
     it('is open with the scores met', async () => {

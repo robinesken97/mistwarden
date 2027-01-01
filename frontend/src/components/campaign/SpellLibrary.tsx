@@ -430,7 +430,7 @@ export function SpellDetails({ campaignId, spell, children, withoutHigherLevelTe
             </Fragment>
           ) : null;
         })}
-        {also && <><dt className="text-ink-muted"><span className="mr-2 inline-block size-3.5" />Also</dt><dd className="text-ink">{also}</dd></>}
+        {also && <><dt className="text-ink-muted"><span className="mr-[.28125rem] inline-block size-3.5" />Also</dt><dd className="text-ink">{also}</dd></>}
         {/* The Library keeps the spell's map template (shape and look), the app's own setting, not a fact of the entry. */}
         {children && spell.area && <><dt className="text-ink-muted"><Target aria-hidden="true" strokeWidth={1.8} className={cn('mr-2 inline-block size-3.5 text-ink-secondary', ICON_ON_CAPS_14)} />Map area</dt><dd className="text-ink">{areaInWords(spell.area)}, {AREA_ELEMENT_STYLES[spell.element].name}</dd></>}
       </dl>
