@@ -57,6 +57,9 @@ const CLASSES = {
 let width = 1440;
 beforeEach(() => {
   vi.clearAllMocks();
+  // The dates below are written without their year, which holds within 2026.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-28T12:00:00Z'));
   width = 1440;
   vi.stubGlobal('matchMedia', (query: string) => ({
     // The compact layout's "(width < 64rem)", and "(min-width: 640px)".
@@ -72,7 +75,10 @@ beforeEach(() => {
   adminService.getSettings.mockResolvedValue({ usersReadImportedTexts: false });
   adminService.updateSettings.mockImplementation(async (body) => ({ usersReadImportedTexts: false, ...body }));
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 const renderTab = () => render(<QueryClientProvider client={new QueryClient()}><AdminLibraryTab /></QueryClientProvider>);
 
