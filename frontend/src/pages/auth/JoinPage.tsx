@@ -150,7 +150,8 @@ export default function JoinPage() {
         <div className={AUTH_BODY}>
           <AuthLead tone="ink" role="alert">{refusal?.message ?? BAD_LINK}</AuthLead>
           {invited && <AuthLead>An invitation is waiting for you on your dashboard.</AuthLead>}
-          <Link to={authenticated ? '/dashboard' : '/'} className={AUTH_LINK_BUTTON}>{authenticated ? 'Go to dashboard' : 'Go to start page'}</Link>
+          {!authenticated && <AuthLead>If you already made an account with it, sign in.</AuthLead>}
+          <Link to={authenticated ? '/dashboard' : '/auth/login'} className={AUTH_LINK_BUTTON}>{authenticated ? 'Go to dashboard' : 'Sign in'}</Link>
         </div>
       </AuthPage>
     );
