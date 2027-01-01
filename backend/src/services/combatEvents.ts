@@ -1491,7 +1491,7 @@ async function afterAttack(io: Server, { member, actor, table }: Pick<Asked, 'me
   const { campaignId } = member;
   await bestEffort('stealth.attack', async () => {
     const missed = !event.spell && event.targets[0]?.outcome === 'miss' && (event.attackKind ?? await attackKindOf(campaignId, table, request, actor, target, null)) === 'ranged';
-    if (!missed || !hasKnack(await attackerModifiers(campaignId, actor), 'missKeepsHidden')) await endHiding(campaignId, actor, 'attack');
+    if (!missed || !hasKnack(await attackerModifiers(campaignId, actor), 'missKeepsHidden')) await endHiding(campaignId, actor, 'attack', target);
   });
   await tellAttackOutsideFight(io, campaignId, table.map.id, actor, target);
   if (event.attackKind === 'melee') await bestEffort('combat.struck', () => noteStruck(campaignId, actor, target));

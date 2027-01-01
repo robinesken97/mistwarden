@@ -318,6 +318,42 @@ describe('the hint that hostile creatures are near', () => {
     expect(near()).toHaveLength(1);
   });
 
+  it('still comes for a group nobody was told of or saw, after another was met', async () => {
+    await place(brann(), goblin({ position: { x: 4, y: 5 } }), camp('second', 12));
+    expect(await look()).toEqual(['goblin<>brann']);
+    await call(gm, 'encounter.dismiss', { encounterId: spotted()[0].encounterId });
+    await place(brann(), camp('second', 12));
+    await look();
+    expect(near().map((n) => n.groups.map((g) => g.creatures.map((c) => c.tokenId)))).toEqual([[['second']]]);
+  });
+
+  it('drops who is deleted or dead, and closes with the last of them', async () => {
+    await look();
+    await place(brann(), isra(), goblin(BEHIND));
+    await look();
+    expect(near()).toHaveLength(2);
+    expect(near()[1]).toMatchObject({ encounterId: near()[0].encounterId, groups: [{ creatures: [{ tokenId: 'goblin' }], isNew: false }] });
+    await place(brann(), isra(), goblin({ ...BEHIND, hp: { current: 0, max: 7, temp: 0 } }));
+    await look();
+    expect(near()).toHaveLength(2);
+    expect(closed()).toEqual(['gone']);
+  });
+
+  it('stands until the group is farther than 90 feet, and is told again only after that', async () => {
+    const at = async (x: number) => { await place(brann({ position: { x, y: 5 } }), goblin({ position: { x: 19, y: 5 } })); await look(); };
+    await at(8);
+    expect(near()).toHaveLength(1);
+    await at(2);
+    await at(8);
+    expect([near().length, closed()]).toEqual([1, []]);
+    await at(0);
+    expect(closed()).toEqual(['gone']);
+    await at(2);
+    expect(near()).toHaveLength(1);
+    await at(8);
+    expect(near()).toHaveLength(2);
+  });
+
   it('goes as one of the party sneaks, and is not given while one does', async () => {
     await look();
     await call(player, 'stealth.roll', { tokenId: 'brann' });
@@ -452,6 +488,37 @@ describe('an attack out of hiding before the fight', () => {
       await end();
       expect(await suggested()).toEqual([]);
     }
+  });
+
+  it('counts for those alone who were there and did not notice: not for a room behind a wall, nor for who comes later', async () => {
+    const later = { ...goblin(), id: 'later', name: 'later', position: { x: 15, y: 5 } };
+    await place(brann(), goblin(), later);
+    await set({ wallSegments: toJson(across('wall')) });
+    await hide('brann', 20);
+    await strike();
+    await inOrder('brann', 'goblin', 'later');
+    expect(await suggested()).toEqual(['goblin']);
+    clearState(campaignId);
+    // In the open it was there.
+    await set({ wallSegments: toJson([]) });
+    await hide('brann', 20);
+    await strike();
+    await place(brann(), goblin(), later, { ...later, id: 'new', name: 'new', position: { x: 7, y: 5 } });
+    await inOrder('brann', 'goblin', 'later', 'new');
+    expect(await suggested()).toEqual(['goblin', 'later']);
+    clearEncounters(campaignId);
+    clearState(campaignId);
+    await look();
+    expect(spotted().at(-1)!.surprise.surprised.sort()).toEqual(['goblin', 'later']);
+    expect(spotted().at(-1)!.surpriseWhy.find((w) => w.tokenId === 'new')).toMatchObject({ surprised: false, reason: 'nobodySneaks' });
+  });
+
+  it('goes by what each noticed as the attack was made, whatever it would notice later', async () => {
+    await place(brann(), goblin(), { ...goblin({ statBlock: { senses: 'passive Perception 21', abilities: { dex: 14 } } }), id: 'keen', name: 'keen', position: { x: 7, y: 5 } });
+    await hide('brann', 20);
+    await strike();
+    await inOrder('brann', 'goblin', 'keen');
+    expect(await suggested()).toEqual(['goblin']);
   });
 
   it('a grapple is one too', async () => {

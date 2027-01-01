@@ -54,8 +54,8 @@ export interface EncounterNearEvent {
 /** `encounter.attack`: an attack was made while no fight runs. `encounter.start` takes the two as its `tokenIds`. */
 export interface EncounterAttackEvent { mapId: string; attacker: { tokenId: string; name: string }; target: { tokenId: string; name: string } }
 
-/** `encounter.closed`, for either. `spotted` and `sneaking`: a hint alone. */
-export interface EncounterClosedEvent { encounterId: string; reason: 'spotted' | 'sneaking' | 'dismissed' | 'reset' | 'started' | 'ended' | 'map' | 'session' | 'off' }
+/** `encounter.closed`, for either. `spotted`, `sneaking` and `gone` (its creatures are dead, deleted or more than 90 feet away): a hint alone. */
+export interface EncounterClosedEvent { encounterId: string; reason: 'spotted' | 'sneaking' | 'gone' | 'dismissed' | 'reset' | 'started' | 'ended' | 'map' | 'session' | 'off' }
 
 /** `encounter.dismiss`; `dismissed` false: it was not open any more. */
 export interface EncounterDismissEvent { encounterId: string }

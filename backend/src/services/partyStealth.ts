@@ -11,21 +11,34 @@ import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { sheetIsDead } from '../utils/rules/hitPoints';
 import type { StealthRollGroup } from '../validators/stealth';
-import { requestCheck, type CheckState } from './rollRequests';
+import { openPartyRequest, requestCheck, type CheckState } from './rollRequests';
 import { characterSheets } from './sides';
 import { rollStealth, shownMap } from './stealth';
 import type { EconomyActor, Outcome } from './turnEconomy';
 
-/** Ask every living player's character on the map shown. Those of the request's `unasked` have no player at the table: the DM rolls for them. */
+/** By campaign, the asking under way: a second press meanwhile waits for it. */
+const asking = new Map<string, ReturnType<typeof askNow>>();
+
+/** Ask every living player's character on the map shown, or give back the request that does so already, whichever DM made it. Those of the request's `unasked` have no player at the table: the DM rolls for them. */
 export async function askPartyStealth(io: Server, actor: EconomyActor): Promise<Outcome<{ request: CheckState }>> {
-  const tokens = ((await shownMap(actor.campaignId))?.tokens ?? []).filter((t) => t.characterId && t.type !== 'object');
+  const { campaignId } = actor;
+  const made = asking.get(campaignId) ?? askNow(io, actor).finally(() => { asking.delete(campaignId); });
+  asking.set(campaignId, made);
+  return made;
+}
+
+async function askNow(io: Server, actor: EconomyActor): Promise<Outcome<{ request: CheckState }>> {
+  const map = await shownMap(actor.campaignId);
+  const open = map && openPartyRequest(actor.campaignId, map.mapId);
+  if (open) return { ok: true, request: open };
+  const tokens = (map?.tokens ?? []).filter((t) => t.characterId && t.type !== 'object');
   const sheets = await prisma.character.findMany({
     where: { id: { in: tokens.map((t) => t.characterId!) }, campaignId: actor.campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, userId: true, npc: true, data: true },
   });
   const party = await characterSheets(actor.campaignId, sheets.filter((s) => !sheetIsDead(s.data)));
   const targets = tokens.filter((t) => party.has(t.characterId!)).map((t) => ({ tokenId: t.id }));
   if (targets.length === 0) return { ok: false, error: 'No player\'s character is on the map the table is on' };
-  return requestCheck(io, actor, { targets, check: { kind: 'skill', skill: 'stealth' } });
+  return requestCheck(io, actor, { targets, check: { kind: 'skill', skill: 'stealth' } }, map!.mapId);
 }
 
 /** Roll for each token by itself, one after the other: one that cannot be rolled for is named in `failed`, and the others go on. */

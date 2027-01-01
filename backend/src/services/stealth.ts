@@ -68,8 +68,10 @@ import { inForce, mayName, termsReadBy } from './effects';
 import { canControlToken } from './permissions';
 import { typedExpression, typedWords, type Asked } from './typedRolls';
 import { formCreatureOf, formOf, formViewOf } from './transform';
-import { campaignSettings, incapacitatedRefusal, modeOf, surpriseSkipsTurn, type CampaignSettings, type EconomyActor, type Outcome } from './turnEconomy';
+import { campaignSettings, incapacitatedRefusal, mapTokens, modeOf, surpriseSkipsTurn, type CampaignSettings, type EconomyActor, type Outcome } from './turnEconomy';
 import { playsToken } from '../utils/standIns';
+import { groupsOf } from '../utils/tokenGroups';
+import logger from '../utils/logger';
 
 const refuse = (error: string) => ({ ok: false as const, error });
 
@@ -86,7 +88,9 @@ export const notices = ({ score, unaware }: Pick<Passive, 'score' | 'unaware'>, 
 
 type Noticing = Pick<PassiveAgainst, 'score' | 'unaware' | 'byHearingOnly'>;
 /** One creature as the surprise rule reads it: its side, its Stealth total (null: it is not hiding) and its passive Perception; `against` one hiding opponent, by its token id, where the light on that one changes it. */
-export interface Watcher { /** Never surprised while it is aware, by a feature. */ alert?: boolean; tokenId: string; mapId: string; side: Side; stealth: number | null; passive: Noticing; against?: (hidingId: string) => Noticing }
+export interface Watcher { /** Never surprised while it is aware, by a feature. */ alert?: boolean; tokenId: string; mapId: string; side: Side; stealth: number | null; passive: Noticing; against?: (hidingId: string) => Noticing; /** What it was to those who did not notice it as it attacked before the fight; to anyone else it hides no more. */ ambush?: Ambush }
+/** An attack out of hiding while no fight ran: the total, and by token id each opponent there that did not notice the attacker, as it stood then. */
+export interface Ambush { total: number; missed: ReadonlyMap<string, Noticing> }
 
 /** `unaware`: unconscious or petrified; `alert`: never surprised, by a feature; `notAllSneak`: some on the other side sneak, and one that does not is noticed. */
 export type SurpriseReason = 'nobodySneaks' | 'notAllSneak' | 'noticed' | 'noneNoticed' | 'unaware' | 'alert' | 'unknown';
@@ -102,8 +106,10 @@ export interface SurpriseWhy {
 export function surpriseWhy(creatures: readonly Watcher[]): SurpriseWhy[] {
   return creatures.flatMap((c): SurpriseWhy[] => {
     const opponents = creatures.filter((o) => o.mapId === c.mapId && opposed(o.side, c.side)).map((o) => {
-      const { score, unaware, byHearingOnly } = o.stealth === null ? { ...c.passive, byHearingOnly: undefined } : c.against?.(o.tokenId) ?? c.passive;
-      return { tokenId: o.tokenId, total: o.stealth, passive: score, ...(unaware && { unaware }), ...(byHearingOnly && { byHearingOnly }), notices: o.stealth === null ? !unaware : notices({ score, unaware }, o.stealth) };
+      const then = o.stealth === null ? o.ambush?.missed.get(c.tokenId) : undefined;
+      const total = then ? o.ambush!.total : o.stealth;
+      const { score, unaware, byHearingOnly } = then ?? (total === null ? { ...c.passive, byHearingOnly: undefined } : c.against?.(o.tokenId) ?? c.passive);
+      return { tokenId: o.tokenId, total, passive: score, ...(unaware && { unaware }), ...(byHearingOnly && { byHearingOnly }), notices: total === null ? !unaware : notices({ score, unaware }, total) };
     });
     if (!opponents.length) return [];
     const because = (surprised: boolean | null, reason: SurpriseReason) => [{ tokenId: c.tokenId, surprised, reason, opponents }];
@@ -276,11 +282,11 @@ async function skillBonus({ token, character, applied }: Creature, skill: SkillD
 
 // ── The totals ──
 
-interface Kept { mapId: string; total: number; /** Who rolled it. */ by: string; /** Who rolled those it took the place of: their sheets show theirs until told of an end. */ before: string[] }
+interface Kept { mapId: string; total: number; /** Who rolled it. */ by: string; /** By who rolled those it took the place of, their own total: their sheets show theirs until told of an end. */ before: ReadonlyMap<string, number> }
 /** Campaign id → token id → its Stealth total and the map it was rolled on. */
 const totals = new Map<string, Map<string, Kept>>();
-/** Campaign id → token id → what the total was of a creature that attacked out of hiding while no fight ran: for who is surprised as one starts, and nothing else. */
-const ambushes = new Map<string, Map<string, { mapId: string; total: number }>>();
+/** Campaign id → token id → a creature's attack out of hiding while no fight ran: for who is surprised as one starts, and nothing else. `missed` is worked out after the attack is answered. */
+const ambushes = new Map<string, Map<string, { mapId: string; total: number; missed: Promise<Ambush['missed']> }>>();
 type Hiding = Pick<Token, 'id' | 'visible' | 'controlledBy' | 'characterId' | 'summon'>;
 
 /** Whether a member's sheet shows a total these users rolled: their own alone. A player whose token was hidden from them since, or given to another, is told nothing of it. */
@@ -324,7 +330,9 @@ export function keepStealth(campaignId: string, { token, mapId }: { token: Token
   const kept = totals.get(campaignId) ?? new Map<string, Kept>();
   const old = kept.get(token.id);
   ambushes.get(campaignId)?.delete(token.id);
-  totals.set(campaignId, kept.set(token.id, { mapId, total, by, before: old ? [...new Set([...old.before, old.by])] : [] }));
+  const before = new Map(old?.mapId === mapId ? [...old.before, [old.by, old.total] as const] : []);
+  before.delete(by);
+  totals.set(campaignId, kept.set(token.id, { mapId, total, by, before }));
   tellSheets(campaignId, token, [by], { tokenId: token.id, mapId, total });
   for (const listener of keptListeners) listener(campaignId, token);
 }
@@ -334,15 +342,18 @@ function endStealth(campaignId: string, token: Hiding): void {
   const old = totals.get(campaignId)?.get(token.id);
   if (!old) return;
   totals.get(campaignId)!.delete(token.id);
-  tellSheets(campaignId, token, [...old.before, old.by], null);
+  tellSheets(campaignId, token, [...old.before.keys(), old.by], null);
 }
 
-/** The totals a member rolled that still stand, for a page that opens (`reactions.request_state`). */
+/** The totals a member rolled, of each token that still hides: their own, also where another's roll took its place, which they are not told. For a page that opens (`reactions.request_state`). */
 export async function openStealth(campaignId: string, role: string | undefined, userId: string | undefined): Promise<StealthKept[]> {
   const map = await shownMap(campaignId);
   const stands = standing(campaignId, map);
-  return (map?.tokens ?? []).filter((t) => stands.has(t.id) && readsTotal({ role, userId }, t, [totals.get(campaignId)!.get(t.id)!.by]))
-    .map((t) => ({ tokenId: t.id, mapId: map!.mapId, total: stands.get(t.id)! }));
+  return (map?.tokens ?? []).flatMap((t) => {
+    const kept = stands.has(t.id) ? totals.get(campaignId)!.get(t.id)! : null;
+    const total = kept?.by === userId ? kept?.total : kept?.before.get(userId ?? '');
+    return total !== undefined && readsTotal({ role, userId }, t, [userId!]) ? [{ tokenId: t.id, mapId: map!.mapId, total }] : [];
+  });
 }
 
 /** Forget every total of a campaign, or with `party` those of the party's side on the map shown, and tell the sheets. */
@@ -386,7 +397,7 @@ export function clearAllStealth(): void {
  * told alone, for whether it was heard is theirs to say. Only the DMs read of it, and whoever rolled that total themselves has
  * `stealth.ended`, for the sheet that keeps it. The creature's player has not where the DM rolled it, in secret. No feature of SRD 5.1 lets a creature attack and stay hidden.
  */
-export async function endHiding(campaignId: string, token: Pick<Token, 'id' | 'name' | 'visible' | 'controlledBy' | 'characterId' | 'summon'>, by: 'attack' | 'spell'): Promise<void> {
+export async function endHiding(campaignId: string, token: Pick<Token, 'id' | 'name' | 'visible' | 'controlledBy' | 'characterId' | 'summon'>, by: 'attack' | 'spell', target?: Token): Promise<void> {
   // Read before it is known whether the creature hides, so that the time the answer takes does not tell.
   const mode = modeOf((await campaignSettings(campaignId)).automation, 'standardActions');
   const { total, mapId } = totals.get(campaignId)?.get(token.id) ?? {};
@@ -398,8 +409,33 @@ export async function endHiding(campaignId: string, token: Pick<Token, 'id' | 'n
   endStealth(campaignId, token);
   // An ambush: the fight it opens has not started, and who did not notice it coming is still surprised.
   const ambush = by === 'attack' && !getState(campaignId).active;
-  if (ambush) ambushes.set(campaignId, (ambushes.get(campaignId) ?? new Map<string, { mapId: string; total: number }>()).set(token.id, { mapId: mapId!, total }));
+  if (ambush) {
+    const missed = missedBy(campaignId, mapId!, token.id, target?.id, total).catch((err: unknown) => {
+      logger.error('Who did not notice an ambush could not be worked out', { err, campaignId });
+      return new Map<string, Noticing>();
+    });
+    ambushes.set(campaignId, (ambushes.get(campaignId) ?? new Map()).set(token.id, { mapId: mapId!, total, missed }));
+  }
   void tellGms(campaignId, 'Hiding', `${token.name} ${by === 'attack' ? 'attacked' : 'cast a spell aloud'} and is no longer hiding (Stealth ${total} cleared${ambush ? ', but it still counts for who is surprised as the fight starts' : ''}).${token.visible === false ? ' Its token is still hidden from the players.' : ''}`, token.id);
+}
+
+/**
+ * The opponents that did not notice a hiding creature as it attacked, or of which nothing says: of those it concerned, which are the target's
+ * group and whoever no wall keeps from seeing the attacker. A room further on learns of the attack or not as the fight goes.
+ */
+async function missedBy(campaignId: string, mapId: string, attackerId: string, targetId: string | undefined, total: number): Promise<Ambush['missed']> {
+  const [map, frame] = await Promise.all([litMap(campaignId, mapId, { evenUnlit: true }), mapTokens(campaignId, mapId, true)]);
+  const creatures = (frame?.tokens ?? []).filter((t) => t.type !== 'object');
+  const attacker = creatures.find((t) => t.id === attackerId);
+  if (!map || !attacker) return new Map();
+  const sides = await sidesOf(campaignId, creatures);
+  const opponents = creatures.filter((t) => opposed(sides.get(t.id)!, sides.get(attackerId)!));
+  const struck = new Set(groupsOf(opponents, frame!).find((g) => g.some((t) => t.id === targetId)));
+  const judged = new Set([attackerId]);
+  const at = tokenCentre(attacker, map);
+  const concerned = (await creaturesOf(campaignId, opponents, true)).filter((c) => struck.has(c.token) || placesForDm({ ...map, lines: true }, c, judged)(at) !== 'blocked').map((c) => c.token);
+  const { against } = await passivesOf(campaignId, concerned, await campaignSettings(campaignId), undefined, { mapId, hiding: [attackerId] });
+  return new Map(concerned.map((t) => [t.id, against(t.id, attackerId)] as const).filter(([, passive]) => notices(passive, total) !== true));
 }
 
 /** The map the table is on and its tokens, or null for none. */
@@ -976,8 +1012,9 @@ export async function surpriseAmong(campaignId: string, creatures: ReadonlyArray
   const table = await campaignSettings(campaignId);
   if (!surpriseSkipsTurn(table.rules)) return { suggestion: { surprised: [], unknown: [] }, why: [] };
   const map = await shownMap(campaignId);
-  const ambushers = [...(ambushes.get(campaignId) ?? [])].filter(([, a]) => a.mapId === map?.mapId).map(([tokenId, a]) => [tokenId, a.total] as const);
-  const stands = new Map([...ambushers, ...standing(campaignId, map)]);
+  const ambushers = new Map(await Promise.all([...(ambushes.get(campaignId) ?? [])].filter(([, a]) => a.mapId === map?.mapId)
+    .map(async ([tokenId, a]): Promise<[string, Ambush]> => [tokenId, { total: a.total, missed: await a.missed }])));
+  const stands = standing(campaignId, map);
   const maps = await prisma.map.findMany({ where: { id: { in: [...new Set(creatures.map((c) => c.mapId))] }, campaignId }, select: { id: true, tokens: true } });
   const byMap = new Map(maps.map((m) => [m.id, new Map(readTokens(m.tokens).map((t) => [t.id, t]))]));
   const fighting = creatures.flatMap(({ tokenId, mapId }) => {
@@ -987,7 +1024,7 @@ export async function surpriseAmong(campaignId: string, creatures: ReadonlyArray
   const all = fighting.map((f) => f.token);
   const [passives, sides] = await Promise.all([passivesOf(campaignId, all, table, modes, map && { mapId: map.mapId, hiding: [...stands.keys()] }), sidesOf(campaignId, all)]);
   const watchers = fighting.map(({ token, mapId }): Watcher => ({
-    tokenId: token.id, mapId, side: sides.get(token.id)!, stealth: stands.get(token.id) ?? null, passive: passives.plain(token.id), alert: passives.knack(token.id, 'neverSurprised'),
+    tokenId: token.id, mapId, side: sides.get(token.id)!, stealth: stands.get(token.id) ?? null, passive: passives.plain(token.id), alert: passives.knack(token.id, 'neverSurprised'), ambush: mapId === map?.mapId ? ambushers.get(token.id) : undefined,
     ...(mapId === map?.mapId && { against: (hidingId: string) => passives.against(token.id, hidingId) }),
   }));
   const [found, why] = [surprisedOf(watchers), surpriseWhy(watchers)];

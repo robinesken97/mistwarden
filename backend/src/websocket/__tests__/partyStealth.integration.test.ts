@@ -233,12 +233,24 @@ describe('the party sneaks', () => {
       const rest = [pc('cade', cadeId, 'carol'), tok('baron', { characterId: npc.id }), pc('alien', alien.id, 'bob'), ...creatures()];
       await place([pc('aldra', aldraId, 'alice'), ...rest]);
       expect((await call('gm', 'stealth.ask.party')).request!.missing).toEqual([aldraId]);
+      clearRollRequests();
       await place(rest);
       expect(await call('gm', 'stealth.ask.party')).toEqual({ ok: false, error: 'No player\'s character is on the map the table is on' });
     } finally {
       await prisma.character.update({ where: { id: cadeId }, data: { data: toJson(data()) } });
       await prisma.character.deleteMany({ where: { id: { in: [npc.id, alien.id] } } });
     }
+  });
+
+  it('gives back the request that is open at a second press, also one made at the same moment', async () => {
+    const [first, same] = await Promise.all([call('gm', 'stealth.ask.party'), call('gm', 'stealth.ask.party')]);
+    await answer('alice', first.request!, aldraId, typed(12));
+    const again = await call('gm', 'stealth.ask.party');
+    expect([same, again].map((a) => a.request!.requestId)).toEqual([first.request!.requestId, first.request!.requestId]);
+    expect(again.request!.missing).toEqual([brannocId, cadeId]);
+    expect(await told('bob', 'check.')).toHaveLength(1);
+    await call('gm', 'check.close', { requestId: first.request!.requestId });
+    expect((await call('gm', 'stealth.ask.party')).request!.requestId).not.toBe(first.request!.requestId);
   });
 
   it('is the DM\'s alone', async () => {
@@ -287,6 +299,15 @@ describe('what a sheet knows of its own total', () => {
     expect(sheets(await page('bob'))).toEqual([brannoc]);
     expect(sheets(await page('spec'))).toEqual([]);
     expect(sheets(await page('gm'))).toEqual([ghoul]);
+  });
+
+  it('is its own after a reload too, where the DM rolled that token anew', async () => {
+    await call('alice', 'stealth.roll', { tokenId: 'aldra', ...typed(16) });
+    await call('gm', 'stealth.roll', { tokenId: 'aldra', ...typed(5) });
+    expect(sheets(await page('alice'))).toEqual([['stealth.kept', { tokenId: 'aldra', mapId, total: 16 }]]);
+    expect(await kept()).toEqual({ aldra: 5 });
+    await call('alice', 'stealth.roll', { tokenId: 'aldra', ...typed(11) });
+    expect(sheets(await page('alice'))).toEqual([['stealth.kept', { tokenId: 'aldra', mapId, total: 11 }]]);
   });
 
   it('is not told of a token hidden from its player since', async () => {

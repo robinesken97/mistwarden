@@ -17,9 +17,10 @@
  *
  * Before that (`encounter.near`, `automation.encountersNear`, on wherever the above is): hostile creatures within NEAR_FT of a player's
  * character, while nobody of either side sees the other and nobody of the party has a Stealth total, so that the DM can ask for Stealth in time. Worked
- * out in the same look and open in the same place: one of the two at most. Creatures no more than GROUP_FT apart are one group, which is
- * told once, and again only after all of it was farther away, or by what tells a pair again. It closes as the sides see each other
- * (`spotted`, and encounter.spotted follows), as one of the party hides (`sneaking`), and as an encounter does.
+ * out in the same look and open in the same place: one of the two at most. Creatures no more than GROUP_FT apart are one group (utils/tokenGroups.ts), which
+ * is told once, and again only after all of it was farther than FAR_FT, or by what tells a pair again. Who is deleted, dead or that far leaves the
+ * open hint. It closes as the sides see each other (`spotted`, and encounter.spotted follows), as one of the party hides (`sneaking`), with
+ * the last of its creatures (`gone`), and as an encounter does.
  *
  * `encounter.attack`: an attack was made and no fight runs, for the DM to start one.
  *
@@ -36,6 +37,7 @@ import logger from '../utils/logger';
 import { onMapWritten, withMapsLocked } from '../utils/mapTokens';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
+import { groupsOf, within } from '../utils/tokenGroups';
 import type { EncounterStart } from '../validators/encounters';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { getState } from '../websocket/initiativeState';
@@ -81,8 +83,8 @@ export interface EncounterSpotted {
 
 /** How near a hostile creature is to a character as the DM is told of it. */
 export const NEAR_FT = 60;
-/** Creatures this near to one another are one group. */
-export const GROUP_FT = 30;
+/** Beyond this a group told of is gone, and news again once it is near: farther than NEAR_FT, so that a step back and forth tells nothing twice. */
+export const FAR_FT = 90;
 
 /** Hostile creatures that stand together. `nearestFt`: from the nearest of them to the nearest character, when told. */
 export interface NearGroup { creatures: SpottedPair['creature'][]; nearestFt: number; /** As SpottedPair's. */ isNew: boolean }
@@ -92,11 +94,11 @@ export interface EncounterNear { encounterId: string; mapId: string; groups: Nea
 export interface AttackOutsideFight { mapId: string; attacker: { tokenId: string; name: string }; target: { tokenId: string; name: string } }
 
 /** Why an encounter, or the hint before it, is open no longer. */
-export type EncounterCloseReason = 'spotted' | 'sneaking' | 'dismissed' | 'reset' | 'started' | 'ended' | 'map' | 'session' | 'off';
+export type EncounterCloseReason = 'spotted' | 'sneaking' | 'gone' | 'dismissed' | 'reset' | 'started' | 'ended' | 'map' | 'session' | 'off';
 /** `encounter.closed`: to the GMs alone. */
 export interface EncounterClosed { encounterId: string; reason: EncounterCloseReason }
 
-interface Met { mapId: string; /** The pairs told and not out of sight since (pairKey). */ told: Set<string>; /** The creatures near, as their group was told or seen. */ near: Set<string>; open: EncounterSpotted | EncounterNear | null }
+interface Met { mapId: string; /** The pairs told and not out of sight since (pairKey). */ told: Set<string>; /** The creatures of the groups told of or seen, until a group is farther than FAR_FT. */ near: Set<string>; open: EncounterSpotted | EncounterNear | null }
 const met = new Map<string, Met>();
 
 const isHint = (open: Met['open']): open is EncounterNear => !!open && 'groups' in open;
@@ -176,24 +178,17 @@ function isNearOff(automation: unknown): boolean {
   return (automation as { encountersNear?: unknown } | null)?.encountersNear === 'off';
 }
 
-/** The groups of hostile creatures with one within NEAR_FT of a player's character, the dead left out on both sides. */
+/** The groups of hostile creatures with one within FAR_FT of a player's character, the dead left out on both sides. */
 async function groupsNear(campaignId: string, map: NonNullable<Awaited<ReturnType<typeof mapTokens>>>, hostile: readonly Token[], characters: readonly Token[], fogged: ReadonlyMap<string, boolean>): Promise<NearGroup[]> {
   const sheeted = characters.filter((t) => t.characterId);
-  const near = (a: Token, b: Token, feet: number) => a.layer === b.layer && tokenDistanceFt(a, b, map) <= feet;
   // Mostly nobody is near, and nothing is read.
-  if (!hostile.some((h) => sheeted.some((c) => near(h, c, NEAR_FT)))) return [];
+  if (!hostile.some((h) => sheeted.some((c) => within(h, c, FAR_FT, map)))) return [];
   const living = new Set((await livingOf(campaignId, [...hostile, ...sheeted], new Set(sheeted.map((t) => t.id)))).map((t) => t.id));
-  const [party, rest] = [sheeted.filter((t) => living.has(t.id)), new Set(hostile.filter((t) => living.has(t.id)))];
-  const groups: NearGroup[] = [];
-  for (const first of rest) {
-    rest.delete(first);
-    const group = [first];
-    // Grows while it is gone through.
-    for (const member of group) for (const other of rest) if (near(member, other, GROUP_FT)) { rest.delete(other); group.push(other); }
-    const nearestFt = Math.min(...group.flatMap((h) => party.filter((c) => c.layer === h.layer).map((c) => tokenDistanceFt(h, c, map))));
-    if (nearestFt <= NEAR_FT) groups.push({ creatures: group.map((t) => creatureOf(t, fogged)), nearestFt, isNew: true });
-  }
-  return groups;
+  const party = sheeted.filter((t) => living.has(t.id));
+  return groupsOf(hostile.filter((t) => living.has(t.id)), map).map((group) => ({
+    creatures: group.map((t) => creatureOf(t, fogged)),
+    nearestFt: Math.min(...group.flatMap((h) => party.filter((c) => c.layer === h.layer).map((c) => tokenDistanceFt(h, c, map)))), isNew: true,
+  })).filter((g) => g.nearestFt <= FAR_FT);
 }
 
 /** A hostile creature as the DMs are told of it. */
@@ -239,6 +234,7 @@ export async function lookForEncounters(io: Server, mapId: string): Promise<void
   const inOrder = new Set(getState(campaignId).combatants.map((c) => c.tokenId));
   const fogged = new Map(read.tokens.map((t) => [t.id, t.visible === false]));
   const inSight = new Set<string>();
+  const seenNow = new Set<string>();
   const fresh: SpottedPair[] = [];
   for (const creature of hostile) {
     for (const character of characters) {
@@ -246,6 +242,7 @@ export async function lookForEncounters(io: Server, mapId: string): Promise<void
       if (!creatureSees && !characterSees) continue;
       const key = pairKey(creature.id, character.id);
       inSight.add(key);
+      seenNow.add(creature.id);
       // Both in the order already: the DM is setting up that fight.
       if (now.told.has(key) || (inOrder.has(creature.id) && inOrder.has(character.id))) continue;
       fresh.push({
@@ -270,21 +267,28 @@ export async function lookForEncounters(io: Server, mapId: string): Promise<void
   if (now.open !== before) return lookSoon(mapId);
   now.told = inSight;
   const hint = isHint(before) ? before : null;
-  const isNews = (g: NearGroup) => !g.creatures.some((c) => now.near.has(c.tokenId));
-  const nearNow = new Set(groups.flatMap((g) => g.creatures.map((c) => c.tokenId)));
+  const has = (ids: ReadonlySet<string>) => (g: NearGroup) => g.creatures.some((c) => ids.has(c.tokenId));
+  const idsOf = (list: readonly NearGroup[]) => new Set(list.flatMap((g) => g.creatures.map((c) => c.tokenId)));
+  // Known: told of before or seen now, and not farther than FAR_FT since. Whoever joined a known group is known with it.
+  const known = groups.filter((g) => has(now.near)(g) || has(seenNow)(g));
+  now.near = idsOf(known);
   if (!surprise) {
     const sneaks = anyHiding(campaignId, { mapId, tokens: stored.tokens }, characters);
-    const news = opened || inSight.size > 0 || sneaks ? [] : groups.filter(isNews);
-    // Those nobody was told of because the party sneaks are news once it does not; those seen are not.
-    now.near = sneaks && !opened && inSight.size === 0 ? new Set([...nearNow].filter((id) => now.near.has(id))) : nearNow;
     if (hint && (inSight.size > 0 || sneaks || !table.near)) return closeOpen(io, campaignId, inSight.size > 0 ? 'spotted' : sneaks ? 'sneaking' : 'off');
-    if (news.length === 0) return;
-    const again = new Set(news.flatMap((g) => g.creatures.map((c) => c.tokenId)));
-    const near: EncounterNear = { encounterId: hint?.encounterId ?? randomUUID(), mapId, groups: [...news, ...(hint?.groups ?? []).filter((g) => !g.creatures.some((c) => again.has(c.tokenId))).map((g) => ({ ...g, isNew: false }))] };
+    if (opened || inSight.size > 0 || sneaks) return;
+    const news = groups.filter((g) => g.nearestFt <= NEAR_FT && !known.includes(g));
+    const told = idsOf(hint?.groups ?? []);
+    const stay = known.filter(has(told)).map((g) => ({ ...g, isNew: false }));
+    const all = [...news, ...stay];
+    if (all.length === 0) return hint ? closeOpen(io, campaignId, 'gone') : undefined;
+    now.near = idsOf([...known, ...news]);
+    // Who came to a group told of is no news; who is gone from it is.
+    const left = idsOf(stay);
+    if (news.length === 0 && [...told].every((id) => left.has(id))) return;
+    const near: EncounterNear = { encounterId: hint?.encounterId ?? randomUUID(), mapId, groups: all };
     now.open = near;
     return tellDms(io, campaignId, (gm) => gm.emit('encounter.near', near));
   }
-  now.near = nearNow;
   if (hint) await closeOpen(io, campaignId, 'spotted');
   if (met.get(campaignId) !== now || getState(campaignId).active) return;
   now.open = { encounterId: opened?.encounterId ?? randomUUID(), mapId, pairs, surprise: surprise.suggestion, surpriseWhy: surprise.why };

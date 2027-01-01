@@ -72,6 +72,8 @@ interface HeldRequest {
   dc: number | null; showDc: boolean; creatures: AskedCreature[]; startedAt: number;
   /** Who was sent each creature's prompt, by its id: told of its end too where they are no longer its player (its token hidden since). */
   prompted: Map<string, Set<string>>;
+  /** The map whose whole party is asked for Stealth (services/partyStealth.ts). */
+  partyOn?: string;
 }
 
 /** The request as the GMs are sent it (`check.state`). */
@@ -122,6 +124,12 @@ export function clearRollRequests(campaignId?: string): void {
 
 /** Whether the roll is kept, and secret, as hiding. */
 const isStealth = ({ skill }: HeldRequest['check']): boolean => skill === 'stealth';
+
+/** The open request that asks the party on this map for Stealth, or null. */
+export function openPartyRequest(campaignId: string, mapId: string): CheckState | null {
+  const held = campaignRequests(campaignId).find((r) => r.partyOn === mapId);
+  return held ? stateOf(held, 'open') : null;
+}
 
 /** What the roll is called: "Strength (Intimidation) Check", "Wisdom Check", "Dexterity Save". */
 export function checkLabel({ kind, ability, skill }: HeldRequest['check']): string {
@@ -287,7 +295,7 @@ async function send(io: Server, r: HeldRequest, status: CheckState['status'], to
 // ── The events ──
 
 /** Ask for a check. The DM's alone (the handler refuses anyone else). */
-export async function requestCheck(io: Server, actor: EconomyActor, data: CheckRequest): Promise<Outcome<{ request: CheckState }>> {
+export async function requestCheck(io: Server, actor: EconomyActor, data: CheckRequest, partyOn?: string): Promise<Outcome<{ request: CheckState }>> {
   if (actor.role !== 'GM') return refuse('Only the DM can ask for a check');
   const { campaignId } = actor;
   const tokens = await tokensById(campaignId, data.targets.flatMap((t) => ('tokenId' in t ? t.tokenId : [])));
@@ -315,6 +323,7 @@ export async function requestCheck(io: Server, actor: EconomyActor, data: CheckR
   const held: HeldRequest = {
     id: randomUUID(), campaignId, check, label: checkLabel(check), dc: data.dc ?? null, showDc: data.showDc === true, creatures: [...creatures.values()], startedAt: Date.now(), prompted: new Map(),
   };
+  if (partyOn) held.partyOn = partyOn;
   const players = await playersOf(campaignId, held.creatures);
   // Nothing is awaited between the count and the request being kept.
   if (campaignRequests(campaignId).length >= OPEN_REQUESTS_MAX) return refuse('Too many requests are open. Close one first.');
