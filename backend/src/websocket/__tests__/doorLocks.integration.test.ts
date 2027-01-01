@@ -23,6 +23,7 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { passTime } from '../../services/effectClock';
+import { backgroundWork } from '../../utils/backgroundWork';
 import type { WallSegment } from '../../types/walls';
 
 jest.setTimeout(30000);
@@ -159,6 +160,10 @@ beforeEach(async () => {
 afterAll(async () => {
   for (const socket of open) socket.disconnect();
   await server?.close();
+  // What a changed door still looks up by itself (zones, sight), and the sockets' leaving, before the database closes:
+  // a query after the file's end opened a connection in a torn-down environment and failed the run.
+  await sleep(500);
+  await backgroundWork.finished();
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
   await prisma.map.deleteMany({ where: { campaignId } });
   await prisma.campaign.deleteMany({ where: { id: campaignId } });
