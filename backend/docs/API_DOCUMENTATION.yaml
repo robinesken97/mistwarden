@@ -9585,6 +9585,35 @@ paths:
         '404':
           description: No character with this id that the caller may change.
 
+  /api/characters/{id}/library:
+    get:
+      tags:
+        - Characters
+      summary: What a 5E sheet has of the library's DM only entries
+      description: |
+        The library's lists leave a DM only entry out for players. What a
+        sheet has of them stays readable with the sheet: its class,
+        subclass, species, background and feats, as those lists carry them,
+        and the feature mappings of what it has. An item and a spell a sheet
+        links to are read by their id. Nearly always empty. Whoever may read
+        the sheet whole; anyone else is answered 404.
+      operationId: readHeldLibraryEntries
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: '`{ classes, subclasses, species, backgrounds, feats, mappings }`'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /api/characters/{id}/choices:
     get:
       tags:
@@ -16150,7 +16179,9 @@ paths:
         campaign. Homebrew (`custom`) and the campaign's own rows are always
         listed. The campaign's library lists and searches (creatures, spells,
         items, classes, character options) leave out the sources not
-        allowed; a row read by its id still answers.
+        allowed; a row read by its id still answers. A DM only source
+        (`dmOnly`, told the DM and an administrator) is listed for a player
+        only while entries of it are left for them, and counts those alone.
       operationId: listCampaignSources
       security:
         - cookieAuth: []
@@ -16195,6 +16226,50 @@ paths:
       responses:
         '200':
           description: '`{ tag, edition, allowed, isDefault }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/campaigns/{campaignId}/sources/entries/shown:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    put:
+      tags: [Campaigns]
+      summary: Show a DM only entry to the campaign's players, or hide it again
+      description: >-
+        GM only (Mistwarden). An entry of the server's library that an
+        administrator marked DM only is hidden from the campaign's players
+        until its GM shows it here, for this campaign alone. An item is shown
+        by the campaign's own version of it instead
+        (`POST …/items/{itemId}/override`, whose `hidden` is true for a DM
+        only item unless given). An entry players may see anyway answers 400.
+      operationId: setShownEntry
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, id, shown]
+              properties:
+                kind:
+                  type: string
+                  enum: [creatures, spells, classes, subclasses, species, backgrounds, feats]
+                id:
+                  type: string
+                shown:
+                  type: boolean
+      responses:
+        '200':
+          description: '`{ kind, id, shown }`'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -19659,6 +19734,76 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/admin/library/entries:
+    get:
+      tags: [Admin]
+      summary: Entries of the server's library, with whether they are DM only
+      description: >-
+        **Platform admins only** (Mistwarden). The entries of every kind but
+        random tables whose name holds `search`, by name, at most 50; without
+        a search those with a mark of their own. `more` says that there are
+        others.
+      operationId: listAdminLibraryEntries
+      security:
+        - cookieAuth: []
+      parameters:
+        - { name: search, in: query, schema: { type: string, maxLength: 200 } }
+      responses:
+        '200':
+          description: '`{ entries: [{ kind, id, name, source, className?, dmOnly, ownMark }], more }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/admin/library/entries/{kind}/{id}:
+    parameters:
+      - name: kind
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [creatures, spells, items, classes, subclasses, species, backgrounds, feats]
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags: [Admin]
+      summary: Keep one entry from players, or let them see it
+      description: >-
+        **Platform admins only** (Mistwarden). The mark is the entry's own
+        and goes before its source's; one equal to what the source says is
+        not kept (`ownMark` false). Its `updatedAt` stays.
+      operationId: setLibraryEntryDmOnly
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [dmOnly]
+              properties:
+                dmOnly:
+                  type: boolean
+      responses:
+        '200':
+          description: '`{ kind, id, name, source, className?, dmOnly, ownMark }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /api/admin/library/{tag}:
     parameters:
       - name: tag
@@ -19672,7 +19817,9 @@ paths:
       summary: Set a library source's title and edition
       description: >-
         **Platform admins only** (Mistwarden). A source's display `name`
-        (null clears it) and `edition`.
+        (null clears it), its `edition`, and `dmOnly`: whether its entries,
+        those imported later included, are kept from players. An entry's own
+        mark goes before it.
       operationId: updateAdminLibrarySource
       security:
         - cookieAuth: []
@@ -19691,6 +19838,8 @@ paths:
                 edition:
                   type: string
                   enum: ['2014', '2024']
+                dmOnly:
+                  type: boolean
       responses:
         '200':
           description: The source as stored
@@ -19739,15 +19888,24 @@ paths:
         Any signed-in user (Mistwarden). The mappings as the feature re-sync
         reads them, for the level-up, the character builder and the sheet:
         `kind`, `owner`, `name` and `mapping`, without the admin fields.
-        Writing stays with `PUT /api/admin/feature-mappings`.
+        Writing stays with `PUT /api/admin/feature-mappings`. Those of DM
+        only entries are left out, but for what the reader's own sheets have;
+        an administrator, and with `campaignId` that campaign's GM, is sent
+        them. `campaignId` needs membership (403 otherwise).
       operationId: readFeatureMappings
       security:
         - cookieAuth: []
+      parameters:
+        - { name: campaignId, in: query, schema: { type: string, format: uuid } }
       responses:
         '200':
           description: '`{ mappings: [{ kind, owner, name, mapping }] }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /api/feature-mappings/origins:
     get:
@@ -19760,7 +19918,8 @@ paths:
         feature by it. The rows are those the library's own read routes list
         for the reader. `campaignId` adds that campaign's own rows and listed
         sources and needs membership (403 otherwise); without it, the
-        instance's rows alone.
+        instance's rows alone. `characterId`, a character whose sheet the
+        reader may read, adds what that sheet has of DM only entries.
       operationId: readFeatureOrigins
       security:
         - cookieAuth: []
@@ -19770,6 +19929,7 @@ paths:
         - { name: race, in: query, schema: { type: string } }
         - { name: background, in: query, schema: { type: string } }
         - { name: campaignId, in: query, schema: { type: string, format: uuid } }
+        - { name: characterId, in: query, schema: { type: string, format: uuid } }
       responses:
         '200':
           description: '`{ library: { classes, subclasses, species, backgrounds, feats } }`'

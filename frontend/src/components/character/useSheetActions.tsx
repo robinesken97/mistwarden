@@ -280,7 +280,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const equipFight = socket && combatant && (campaign ?? character.campaign ?? character.campaignId) ? { socket, tokenId: combatant.tokenId } : null;
   const showToast = useOptionalToast();
   // What a cast's effect on the caster reads (putInForce): the instance's own mappings, and the creature selected on the map for a mark.
-  const mappings = useFeatureMappingsQuery().data;
+  const mappings = useFeatureMappingsQuery(character.id).data;
   const attackTarget = useAttackTarget(character.id);
   // As this viewer is sent it: a player reads `down`, or hit points they may see, and nothing else tells them.
   const targetDown = useGameStore((s) => { const token = s.selectedTokenId ? s.tokens[s.selectedTokenId] : undefined; return !!token && token.type !== 'object' && isDown(token); });

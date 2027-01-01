@@ -9,6 +9,7 @@
 //   /dev/library?untitled     the books' titles and editions not loaded
 //   /dev/library?sketch       the items of the approved sketch (nacht/skizzen/bibliothek), weights on, for vergleich
 //   /dev/library?open=<name>  the row of that name opened and scrolled to
+//   /dev/library?dmonly       entries only the DM sees: The Drowned Bell is a DM only book, and one entry of it is shown to the players
 //   /dev/library?many=300     that many more spells, items and creatures, and each spell's description answered after 150 ms, for measuring how a row opens and how a search types
 //   /dev/library?tab=spells&phone   on a phone's sheet: the panel's tall header, which slides away over the list
 //   /dev/library?menus        no tab: a plain Select with groups, as Chat's "To" (the shared menu without the filter's look), and a menu of
@@ -59,11 +60,14 @@ const SOURCES = [['2014', FEW ? BOOKS_2014.slice(0, 3) : BOOKS_2014], ['2024', F
 const bookAt = (n: number) => SOURCES[n % SOURCES.length].tag;
 const AT = '2026-12-15T00:00:00.000Z';
 
+/** ?dmonly: the marks the server tells the DM of, for the rows of one book; `shown` the one the players see. */
+const dmOnly = (source: string, shown = false) => (STATE.has('dmonly') && source === 'custom:tdb' ? { dmOnly: true as const, shownToPlayers: shown } : {});
+
 // ── Spells ──
 
 const spell = (id: string, name: string, level: number, school: string, range: string, source: string, campaignId: string | null = null): SpellSummary => ({
   id, name, source, gameSystem: null, campaignId, level, school, castingTime: '1 action', range, components: 'V, S', duration: 'Instantaneous',
-  concentration: false, ritual: false, area: null, element: 'none', updatedAt: AT,
+  concentration: false, ritual: false, area: null, element: 'none', updatedAt: AT, ...dmOnly(source),
 } as unknown as SpellSummary);
 const SPELL_NAMES: Array<[string, number, string, string]> = [
   ['Fire Bolt', 0, 'evocation', '120 feet'], ['Mage Hand', 0, 'conjuration', '30 feet'], ['Magic Missile', 1, 'evocation', '120 feet'], ['Cure Wounds', 1, 'evocation', 'Touch'],
@@ -83,7 +87,7 @@ const MANY = Array.from({ length: Number(STATE.get('many') ?? 0) }, (_, i) => sp
 const item = (id: string, name: string, over: Partial<ItemSummary>): ItemSummary => ({
   ...EMPTY_STRUCTURE, id, name, source: 'srd', gameSystem: null, campaignId: null, kind: 'gear', subtype: null, rarity: null, requiresAttunement: false,
   attunementNote: null, costCp: null, weightLb: null, damage: null, properties: [], armorClass: null, strengthReq: null, bonus: null,
-  stealthDisadvantage: false, hidden: false, baseItemId: null, updatedAt: AT, ...over,
+  stealthDisadvantage: false, hidden: STATE.has('dmonly') && over.source === 'custom:tdb', baseItemId: null, updatedAt: AT, ...over, ...dmOnly(over.source ?? ''),
 });
 // ?sketch: the rows of the approved sketch (lib.js IT).
 const SKETCH_ITEMS: ItemSummary[] = [
@@ -121,7 +125,7 @@ const ITEMS = [...(STATE.has('sketch') ? SKETCH_ITEMS : SAMPLE_ITEMS), ...MANY.m
 
 const creature = (id: string, name: string, challengeRating: string, creatureType: string, source = 'srd', campaignId: string | null = null): CreatureTemplate => ({
   id, name, source, campaignId, challengeRating, creatureType, gameSystem: 'FIFTH_EDITION', alignment: 'unaligned', imageUrl: null, statBlock: { creatureType, ac: 13, hpMax: 11, speed: '30 ft.', abilities: { str: 10, dex: 12, con: 11, int: 8, wis: 10, cha: 8 } },
-  size: { width: 1, height: 1 }, disposition: TokenDisposition.HOSTILE, displayMode: 'pog', createdById: null, createdAt: AT, updatedAt: AT,
+  size: { width: 1, height: 1 }, disposition: TokenDisposition.HOSTILE, displayMode: 'pog', createdById: null, createdAt: AT, updatedAt: AT, ...dmOnly(source, true),
 } as unknown as CreatureTemplate);
 const SAMPLE_CREATURES: CreatureTemplate[] = [
   creature('goblin', 'Goblin', '1/4', 'Small humanoid (goblinoid)'), creature('wolf', 'Wolf', '1/4', 'Medium beast'), creature('owlbear', 'Owlbear', '3', 'Large monstrosity'),
@@ -147,7 +151,7 @@ const inSource = (c: { source: string; campaignId: string | null }, s: string) =
 // ── Options ──
 
 const option = (id: string, name: string, source: string, data: Record<string, unknown>, featureTexts: Record<string, string> = {}, campaignId: string | null = null) =>
-  ({ id, name, source, gameSystem: null, campaignId, description: `${name} in a line of sample text.`, featureTexts, data });
+  ({ id, name, source, gameSystem: null, campaignId, description: `${name} in a line of sample text.`, featureTexts, data, ...dmOnly(source) });
 const numbers = { abilityBonuses: [], traits: [], skills: [], languages: [], proficiencies: [] };
 const OPTIONS = {
   species: [
@@ -186,6 +190,7 @@ Object.assign(api, {
     const found = [...SPELLS, ...MANY].find((s) => s.id === id)!;
     return { ...found, description: RULE_TEXTS[found.name] ?? 'A mote of light hangs where you point: bright light in a 20-foot radius.' };
   },
+  setShownEntry: async () => {},
   getSpellSeedStatus: async () => ({ canSeed: false }),
   getClassSeedStatus: async () => ({ canSeed: false }),
   listCampaignItems: async () => ITEMS,

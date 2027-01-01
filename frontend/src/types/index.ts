@@ -2,6 +2,7 @@
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
 // Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 
+import type { DmOnlyMark } from '@/types/dmOnly';
 import type { FormSight } from '@/utils/visibilityRule';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import type { TokenIcon } from '@/utils/tokenIcons';
@@ -232,7 +233,7 @@ export interface NpcStatBlock {
 }
 
 /** Creature template from the library (DB model). */
-export interface CreatureTemplate {
+export interface CreatureTemplate extends DmOnlyMark {
   id: string;
   name: string;
   gameSystem: GameSystem | null;

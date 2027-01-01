@@ -35,6 +35,8 @@ export interface SheetDetails {
   /** What follows the facts (an item's place and text, a use), above the source. */
   actions?: ReactNode;
   source?: string;
+  /** One muted line under the source ("DM only"). */
+  note?: string;
   /** Fields of the row's own across the full width, in place of everything above (the period editor). */
   body?: ReactNode;
 }
@@ -174,8 +176,8 @@ export default function SheetRow({ symbol, bare, tone, mark, title, titleLabel, 
   );
 }
 
-/** The opened facts in the text column: school, buttons, the calm list, text, source. */
-function Details({ id, details: { school, first, facts, text, higher, actions, source, body } }: { id: string; details: SheetDetails }) {
+/** The opened facts in the text column: school, buttons, the calm list, text, source, note. */
+function Details({ id, details: { school, first, facts, text, higher, actions, source, note, body } }: { id: string; details: SheetDetails }) {
   if (body) return <div id={id} className="px-1 pt-4">{body}</div>;
   return (
     // The row's 12 px end under the last line's ink, whatever stands last (the surface brings them): no margin, no half leading.
@@ -196,6 +198,7 @@ function Details({ id, details: { school, first, facts, text, higher, actions, s
       {higher && <><h4 className="mt-3 mb-1 font-body font-bold text-ink">At Higher Levels</h4><p>{higher}</p></>}
       {actions && <div className="mt-3 first:mt-0">{actions}</div>}
       {source && <p className={cn(TRIM, actions ? 'mt-4' : 'mt-3', 'text-ink-muted')}><b className="font-bold text-ink">Source:</b> {source}</p>}
+      {note && <p className={cn(TRIM, 'mt-3 text-ink-muted')}>{note}</p>}
     </div>
   );
 }

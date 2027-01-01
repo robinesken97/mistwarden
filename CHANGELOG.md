@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- **DM only** in **Administration › Library**: an administrator keeps a whole book, or a single entry, from players, so that an adventure book gives nothing away in the library or the character builder. The DM sees these entries in their campaigns and can show one to the players there. What a character has stays readable on its sheet. Nothing is marked at first.
 - **Download my notes** in the **+** menu of the **Notes** tab: every member saves their own notes and saved rolls as one Markdown file while they are in the campaign. The DM also has **Download campaign notes**, with their lore, the lore a former DM had shared, and the recaps of past sessions. No file holds another member's personal notes.
 - **Tables**, a tab of its own in the **Library** for the DM's random tables, which were a category of **Options**.
 - A campaign export carries the **Automation** settings, the ability score methods, the message cooldown and the AI permissions. Older archives import as before, with these at their defaults.

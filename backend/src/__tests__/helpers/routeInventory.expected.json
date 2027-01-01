@@ -379,6 +379,20 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/admin/library/entries",
+      "handlers": [
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/library/entries/:kind/:id",
+      "handlers": [
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "DELETE",
       "path": "/api/admin/library/:tag",
       "handlers": [
@@ -1862,6 +1876,14 @@
     },
     {
       "method": "GET",
+      "path": "/api/characters/:id/library",
+      "handlers": [
+        "requireAuth",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/characters/:id/choices",
       "handlers": [
         "requireAuth",
@@ -2917,6 +2939,16 @@
     {
       "method": "PUT",
       "path": "/api/campaigns/:campaignId/sources/:tag",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/campaigns/:campaignId/sources/entries/shown",
       "handlers": [
         "requireAuth",
         "loadCampaignMembership",

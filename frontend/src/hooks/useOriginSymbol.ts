@@ -6,21 +6,24 @@
  * typed by hand, offline, no provider) the name alone decides.
  */
 
-import { useCallback, useContext } from 'react';
+import { useCallback, useContext, useMemo } from 'react';
 import { QueryClientContext, useQuery } from '@tanstack/react-query';
 import api from '@/services/api';
+import { useHeldEntries, withHeldOptions } from '@/hooks/useHeldEntries';
 import { NO_CLIENT } from '@/hooks/useFeatureMappings';
 import { originSymbol } from '@/utils/optionIcons';
 
 export function useOriginSymbol(campaignId: string | null) {
   const client = useContext(QueryClientContext);
-  const { data } = useQuery({
+  const held = useHeldEntries();
+  const { data: listed } = useQuery({
     queryKey: ['character-options', campaignId ?? 'instance'],
     queryFn: () => api.listCampaignCharacterOptions(campaignId),
     staleTime: 5 * 60_000,
     retry: 1,
     enabled: !!client,
   }, client ?? NO_CLIENT);
+  const data = useMemo(() => withHeldOptions(listed, held), [listed, held]);
   return useCallback((kind: 'species' | 'feat', name: string) => {
     const same = (other: string) => other.trim().toLowerCase() === name.trim().toLowerCase();
     const row = kind === 'feat'

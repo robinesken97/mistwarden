@@ -23,6 +23,8 @@ export interface LibrarySource {
   edition: LibraryEdition;
   builtIn: boolean;
   importedAt: string;
+  /** Kept from players, what is imported into it later too; told an administrator and the campaign's DM alone. */
+  dmOnly?: boolean;
   /** `tables`: the random tables an administrator stored; absent from an older server, which has none. */
   counts: LibrarySourceCounts & { tables?: number };
 }

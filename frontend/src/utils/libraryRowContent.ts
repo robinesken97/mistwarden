@@ -8,6 +8,7 @@
 // does not change with a search (LibraryRow's useLibraryColumns).
 // ============================================
 
+import type { DmOnlyMark } from '@/types/dmOnly';
 import spear from '@/assets/library-icons/choice-barbed-spear.svg?url';
 import sword from '@/components/sheet/tab-sheet/fight/sword.svg?url';
 import { sourceAbbreviation } from '@/utils/sourceAbbreviation';
@@ -303,6 +304,10 @@ export function itemSourceTitle(i: Pick<ItemSummary, 'source' | 'campaignId'> & 
   if (i.source === 'srd') return 'System Reference Document 5.1';
   return i.source.startsWith(IMPORTED) ? tagOf(i.source) : 'Server';
 }
+
+/** What an opened row tells the campaign's DM of a DM only entry; nothing for any other, and the server tells nobody else. */
+export const dmOnlyNote = (entry: DmOnlyMark): string | undefined =>
+  (entry.dmOnly ? `DM only. ${entry.shownToPlayers ? 'Shown to the players of this campaign.' : 'Players do not see it.'}` : undefined);
 
 /** Material or Spirit | who controls it ("Player: Ana"), and Hidden. */
 export function tokenLine(spirit: boolean, controller: { kind: string; name?: string | null }, visible: boolean): RowLine {

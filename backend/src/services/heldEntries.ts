@@ -16,7 +16,7 @@ import { prisma } from '../config/database';
 import { mappingName, type MappingRow } from '../utils/rules/effects/resync';
 import { mappingsOnSheet } from '../utils/rules/effects/mappingsOnSheet';
 import { ownerStillIn } from '../utils/characterCampaign';
-import { playedBy } from '../utils/standIns';
+import { playedBy, playsSheet } from '../utils/standIns';
 import { sheetOriginNames } from './featureMappings';
 import type { LibraryReader } from './librarySources';
 import { sheetReadRule } from './sheetHp';
@@ -41,6 +41,21 @@ export async function heldOnReadableSheet(campaignId: string | null, reader: Pic
   const { whole } = await sheetReadRule(campaignId, holding, [who]);
   for (const sheet of holding) if (whole(who, sheet) && (await ownerStillIn(sheet.userId, campaignId))) return true;
   return false;
+}
+
+/** A character's sheet as the reader may read it whole (GET /api/characters/:id), with the campaign it is read in and their place there; null where they may not. */
+export async function sheetForReader(characterId: string, reader: LibraryReader) {
+  const character = await prisma.character.findUnique({ where: { id: characterId }, select: { id: true, userId: true, npc: true, campaignId: true, gameSystem: true, data: true } });
+  if (!character) return null;
+  const { campaignId, gameSystem, data } = character;
+  const member = campaignId
+    ? await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId: reader.userId, campaignId } }, select: { role: true } })
+    : null;
+  const who = { userId: reader.userId, role: member?.role };
+  const reads = playsSheet(reader.userId, character)
+    || (!!campaignId && !!member && (await ownerStillIn(character.userId, campaignId)) && (await sheetReadRule(campaignId, [character], [who])).whole(who, character));
+  // One whose owner left its campaign is read as in none.
+  return reads ? { data, gameSystem, campaignId: member ? campaignId : null, isGm: member?.role === 'GM' } : null;
 }
 
 /** The names a sheet has of each kind it knows by name, lower case. */

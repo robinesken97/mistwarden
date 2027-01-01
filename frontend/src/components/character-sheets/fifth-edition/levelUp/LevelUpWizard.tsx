@@ -92,6 +92,7 @@ import type { Character } from '@/types';
 import type { FifthEditionCharacterData, FifthEditionClassLevel, FifthEditionSpell } from '@/types/game-systems/fifthEdition';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import { EXPERTISE_ICON, PROFICIENCY_ICON } from '../components/skillIcons';
+import { SheetCharacterContext, useHeldEntries, withHeld } from '@/hooks/useHeldEntries';
 import { pickerSubtitle, SpellPicker } from '../components/LibraryPicker';
 import ListChoice from '../components/ListChoice';
 import { FeatDetails, FeatSelect, type FeatFacts } from '@/components/character/builder/improvements';
@@ -215,7 +216,11 @@ export interface LevelUpWizardProps {
   edition?: string;
 }
 
-export default function LevelUpWizard({ character, onClose, onApplied, edition }: LevelUpWizardProps) {
+export default function LevelUpWizard(props: LevelUpWizardProps) {
+  return <SheetCharacterContext.Provider value={props.character.id}><Wizard {...props} /></SheetCharacterContext.Provider>;
+}
+
+function Wizard({ character, onClose, onApplied, edition }: LevelUpWizardProps) {
   const sheet = character.data as FifthEditionCharacterData;
   const campaignId = character.campaignId;
   const listQuery = useQuery({
@@ -223,7 +228,9 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     queryFn: () => api.listCampaignClasses(campaignId!),
     enabled: !!campaignId,
   });
-  const library: ClassListRow[] = useMemo(() => listQuery.data?.classes ?? [], [listQuery.data]);
+  // A class the sheet has stays its own to level in, also where the lists leave it out as DM only.
+  const dmOnly = useHeldEntries();
+  const library: ClassListRow[] = useMemo(() => withHeld(listQuery.data?.classes ?? [], dmOnly?.classes), [listQuery.data, dmOnly]);
   // The campaign's optional rules (Campaign.optionalRules): without Feats no feat in place of the improvement, without Multiclassing no new class.
   // shortcut: kept by the wizard and the builder only; the server saves a sheet with a feat or a second class all the same. Refuse it there if a player edits round it.
   const shownCampaign = useOptionalCampaign()?.campaign;
@@ -233,7 +240,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   // The DM can always level up (the server lets the DM through): the table's hit point and class rules bind the players.
   const isGm = useOptionalCampaign()?.userRole === 'GM';
   const hpWays = levelUpHpWays(isGm ? 'choose' : table.levelUpHp);
-  const subclassRows: SubclassListRow[] = useMemo(() => listQuery.data?.subclasses ?? [], [listQuery.data]);
+  const subclassRows: SubclassListRow[] = useMemo(() => withHeld(listQuery.data?.subclasses ?? [], dmOnly?.subclasses), [listQuery.data, dmOnly]);
 
   const needsSplit = !sheet.classes?.length;
   const [split, setSplit] = useState<FifthEditionClassLevel[] | null>(null);

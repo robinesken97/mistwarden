@@ -181,6 +181,8 @@ export const OriginsQuerySchema = z.object({
   race: z.string().trim().min(1).max(100).optional(),
   background: z.string().trim().min(1).max(100).optional(),
   campaignId: z.string().uuid().optional(),
+  /** The character whose sheet it is: what it has of DM only entries counts too (services/heldEntries.ts). */
+  characterId: z.string().uuid().optional(),
 });
 /** GET /api/feature-mappings: the campaign whose DM asks, for the mappings of its DM only entries. */
 export const MappingsQuerySchema = OriginsQuerySchema.pick({ campaignId: true });

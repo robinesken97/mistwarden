@@ -48,16 +48,7 @@ import { gmItem, ITEM_NOT_FOUND } from './itemLibrary';
 import { campaignItems } from './itemLinks';
 import { srdCurse } from './srdCurses';
 import { withStoredForm } from './storedForm';
-
-/** The most one gift adds, and the most a row it adds to may hold. */
-export const MAX_GIVE_QUANTITY = 10_000;
-
-export const GiveItemSchema = z.object({
-  itemId: z.uuid({ error: 'itemId is an item id' }),
-  quantity: z.number().int().min(1).max(MAX_GIVE_QUANTITY).default(1),
-  bonus: z.union([z.literal(1), z.literal(2), z.literal(3)], { error: 'bonus is 1, 2 or 3' }).optional(),
-  baseItemId: z.uuid({ error: 'baseItemId is an item id' }).optional(),
-}, { error: 'Give an itemId and a quantity' });
+import { GiveItemSchema, MAX_GIVE_QUANTITY } from '../validators/items';
 
 export const FAMILY_NEEDS_BASE = 'A family entry is given on a base item: send baseItemId and a bonus of 1, 2 or 3';
 export const NO_BONUS_HERE = 'Only an armor, shield, weapon or ammunition item takes a bonus';

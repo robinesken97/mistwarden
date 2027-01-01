@@ -43,8 +43,7 @@ let practice: string;
 const campaigns: string[] = [];
 
 const progression = { hitDie: 8, primaryAbilities: [], saves: [], casterKind: 'none', levels: [{ features: ['Veiled Start'] }] };
-const KINDS = ['creature', 'spell', 'item', 'class', 'subclass', 'species', 'background', 'feat'] as const;
-type Kind = (typeof KINDS)[number];
+type Kind = 'creature' | 'spell' | 'item' | 'class' | 'subclass' | 'species' | 'background' | 'feat';
 /** The ids of a book's rows, by kind. */
 const rows = {} as Record<string, Record<Kind, string>>;
 const nameOf = (tag: string, kind: string) => `${kind} ${tag.slice(7, 8)} ${run}`;
@@ -329,6 +328,11 @@ describe('what a sheet has', () => {
       expect(JSON.stringify(res.body)).not.toContain('Shared');
       if (who !== 'dm') expect(JSON.stringify(res.body)).not.toContain('"dmOnly"');
     }
+    const query = { class: nameOf(SECRET, 'class'), campaignId: table };
+    const features = async (who: Who, more: object) => JSON.stringify((await agents[who].get('/api/feature-mappings/origins').query({ ...query, ...more }).expect(200)).body);
+    expect(await features('player', { characterId: holder })).toContain('Veiled Start');
+    expect(await features('player', {})).not.toContain('Veiled Start');
+    expect(await features('player', { characterId: free })).not.toContain('Veiled Start');
     for (const [who, id] of [['practiceDm', holder], ['nobody', holder], ['player', free]] as const) expect((await agents[who].get(`/api/characters/${id}/library`)).status).toBe(404);
   });
 

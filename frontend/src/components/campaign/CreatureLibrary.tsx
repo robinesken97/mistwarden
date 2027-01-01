@@ -17,12 +17,13 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { creatureTypeIcon, statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
 import { FilterSelect, LibrarySortSelect, SourceFilter, useLibrarySort, useLibrarySources } from './LibraryRow';
-import { creatureKind, creatureLine, itemSourceTitle } from '@/utils/libraryRowContent';
+import { creatureKind, creatureLine, dmOnlyNote, itemSourceTitle } from '@/utils/libraryRowContent';
 import { RowGroup } from '@/components/ui/Row';
 import Unfold from '@/components/ui/Unfold';
 import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
 import LibraryBlock from './map/creature/LibraryBlock';
 import ScenesMenu from './ScenesMenu';
+import { shownCommand, useShownEntry } from './useShownEntry';
 import { useState, useEffect, useEffectEvent, useCallback, useId, useRef, type ReactNode } from 'react';
 import {
   BookOpen,
@@ -175,6 +176,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
 
   // What the last copy made; one is made at a time.
   const [notice, setNotice] = useState<string | null>(null);
+  const { toggle: toggleShown } = useShownEntry(campaign?.id ?? null);
   const duplicating = useRef(false);
 
   // ── Favorites state ──
@@ -416,6 +418,18 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   }, [closeForm]);
 
   // ── Toggle favorite ──
+  /** A DM only creature, which a player sees as a shape to take, shown to them or hidden again. */
+  const handleShown = async (creature: CreatureTemplate) => {
+    try {
+      setNotice(await toggleShown('creatures', creature));
+      const change = (list: CreatureTemplate[]) => list.map((c) => (c.id === creature.id ? { ...c, shownToPlayers: !creature.shownToPlayers } : c));
+      setCreatures(change);
+      setFavoriteCreatures(change);
+    } catch (err) {
+      setNotice(apiErrorMessage(err) ?? 'Could not change who sees the creature.');
+    }
+  };
+
   const handleToggleFavorite = useCallback(async (creatureId: string) => {
     if (!campaign) return;
     try {
@@ -643,6 +657,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
           favoriteIds.has(menuCreature.id)
             ? { kind: 'command' as const, id: 'favorite', label: 'Remove from favorites', icon: StarOff, run: () => void handleToggleFavorite(menuCreature.id) }
             : { kind: 'command' as const, id: 'favorite', label: 'Add to favorites', icon: Star, run: () => void handleToggleFavorite(menuCreature.id) },
+          ...shownCommand(menuCreature, () => void handleShown(menuCreature)),
           ...(own(menuCreature) ? [
             { kind: 'separator' as const, id: 'sep' },
             { kind: 'command' as const, id: 'delete', label: 'Delete', icon: Trash2, tone: 'danger' as const, run: () => setCreatureToDelete(menuCreature) },
@@ -711,7 +726,7 @@ function CreatureRow({ creature, open, onToggle, placing, onPlace, gameSystem, m
       ) : undefined}
       open={open}
       onToggle={onToggle}
-      details={{ source: creature.source === 'srd' ? 'SRD 5.1' : itemSourceTitle(creature, titles) }}
+      details={{ source: creature.source === 'srd' ? 'SRD 5.1' : itemSourceTitle(creature, titles), note: dmOnlyNote(creature) }}
     >
       <Unfold open={open}>
         {open && (

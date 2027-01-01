@@ -9,6 +9,7 @@ import { useContext, useMemo } from 'react';
 import { QueryClientContext, useQuery } from '@tanstack/react-query';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { NO_CLIENT, useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
+import { useHeldEntries, withHeld, withHeldOptions } from '@/hooks/useHeldEntries';
 import api from '@/services/api';
 import type { SheetLibrary } from '@/utils/sheetDefaults';
 
@@ -21,6 +22,8 @@ export function useSheetLibrary(campaignId: string | null): SheetLibrary {
   const classes = useQuery({ queryKey: ['campaign-classes', key], queryFn: () => api.listCampaignClasses(campaignId), ...KEPT, enabled: !!client }, from).data;
   const options = useQuery({ queryKey: ['character-options', key], queryFn: () => api.listCampaignCharacterOptions(campaignId), ...KEPT, enabled: !!client }, from).data;
   const mappings = useFeatureMappingsQuery().data;
+  // What the sheet has of DM only entries, which the lists leave out for a player.
+  const held = useHeldEntries();
   // On the editor's own page no campaign is at hand: its edition decides the slots of a half caster's first level.
   const here = useOptionalCampaign()?.campaign;
   const known = !!campaignId && here?.id === campaignId;
@@ -28,6 +31,6 @@ export function useSheetLibrary(campaignId: string | null): SheetLibrary {
   const edition = (known ? here?.edition : read.data) ?? undefined;
   const waiting = !!campaignId && !known && read.isPending;
   return useMemo(() => ({
-    classes: classes?.classes, subclasses: classes?.subclasses, options, mappings, edition, ...(waiting && { editionUnknown: true }),
-  }), [classes, options, mappings, edition, waiting]);
+    classes: withHeld(classes?.classes, held?.classes), subclasses: withHeld(classes?.subclasses, held?.subclasses), options: withHeldOptions(options, held), mappings, edition, ...(waiting && { editionUnknown: true }),
+  }), [classes, options, held, mappings, edition, waiting]);
 }

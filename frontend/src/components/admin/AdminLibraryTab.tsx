@@ -2,7 +2,7 @@
 // Modified for Mistwarden on 2026-12-25: on the shared rows.
 /**
  * Administration › Library: the server's books with their counts, who reads
- * the imported texts outside a campaign, the names two books share, the
+ * the imported texts outside a campaign, what is DM only (DmOnlyGroup.tsx), the names two books share, the
  * classes' icons, and importing a book, tables and rules (LibraryData.tsx). From 1024 px the books are a grid
  * of counts; below, a row per book with its counts under it.
  */
@@ -34,6 +34,7 @@ import type { LibraryEdition, LibrarySource } from '@/types/librarySources';
 import type { ClassListRow } from '@/types/classes';
 import ImportBookDialog from './ImportBookDialog';
 import ClassIconDialog from './ClassIconDialog';
+import DmOnlyGroup from './DmOnlyGroup';
 import LibraryData from './LibraryData';
 import { MORE_SLOT, facts, LoadError, LoadingRows } from './adminShared';
 import {
@@ -46,7 +47,7 @@ const INSTANCE_CLASSES = ['campaign-classes', 'instance'] as const;
 const INSTANCE_OPTIONS = ['character-options', 'instance'] as const;
 
 /** Every list a book's rows reach, by key prefix: the campaigns' and the instance's Library tabs and the builder's. The last two are this tab's own (LibraryData). */
-const LIBRARY_QUERIES = ['admin-library', 'campaign-classes', 'campaign-class', 'character-options', 'campaign-sources', 'campaign-spells', 'instance-spells', 'campaign-items', 'instance-items', 'admin-encounter-table', 'admin-feature-mappings'];
+const LIBRARY_QUERIES = ['admin-library', 'campaign-classes', 'campaign-class', 'character-options', 'campaign-sources', 'campaign-spells', 'instance-spells', 'campaign-items', 'instance-items', 'feature-mappings', 'admin-encounter-table', 'admin-feature-mappings'];
 
 /** How many shared names show before "Show all". */
 const DUPLICATES_SHOWN = 6;
@@ -236,6 +237,8 @@ export default function AdminLibraryTab() {
           </>
         ))}
       </RowGroup>
+
+      {library.data && sources.length > 0 && <DmOnlyGroup sources={sources} onChanged={() => void refresh()} />}
 
       {/* Side by side both heads keep 28 px; stacked, the air of the row above counts towards them. */}
       <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8 md:[&_.group-head]:mt-[var(--grp-head)]! max-md:[&>.row-group:first-child>.group-head]:[--sub-above:var(--row-air)]">

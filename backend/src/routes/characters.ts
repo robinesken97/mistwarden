@@ -7,6 +7,7 @@ import { removeForetold } from '../utils/foretold';
 import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie, passInspiration } from '../utils/featureSpend';
 import { mappingRowsFor, syncAccess, syncFeatures } from '../services/featureMappings';
 import { withEffectsOnSave } from '../services/itemEffects';
+import { sheetForReader } from '../services/heldEntries';
 import { libraryReader, readsInstanceText } from '../services/libraryText';
 import type { LibraryReader } from '../services/librarySources';
 import { FeatureSyncSchema } from '../validators/featureMappings';
@@ -1752,20 +1753,12 @@ router.post('/:id/feature-sync', authenticated, async (req: AuthenticatedRequest
  */
 router.get('/:id/library', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const character = await prisma.character.findUnique({ where: { id: req.params.id }, select: { id: true, userId: true, npc: true, campaignId: true, gameSystem: true, data: true } });
     const reader = libraryReader(req);
-    const membership = character?.campaignId
-      ? await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId: reader.userId, campaignId: character.campaignId } }, select: { role: true } })
-      : null;
-    const who = { userId: reader.userId, role: membership?.role };
-    const reads = !!character && (playsSheet(reader.userId, character) || (!!character.campaignId && !!membership && (await ownerStillIn(character.userId, character.campaignId))
-      && (await sheetReadRule(character.campaignId, [character], [who])).whole(who, character)));
-    if (!reads) return res.status(404).json({ error: 'Not Found', message: 'Character not found' });
-    if (character.gameSystem !== 'FIFTH_EDITION') return res.json({ classes: [], subclasses: [], species: [], backgrounds: [], feats: [], mappings: [] });
-    // A character whose owner left its campaign is read as one in none.
-    const { data } = character;
-    const campaignId = membership ? character.campaignId : null;
-    const here: LibraryReader = { ...reader, isGm: membership?.role === 'GM' };
+    const sheet = await sheetForReader(req.params.id, reader);
+    if (!sheet) return res.status(404).json({ error: 'Not Found', message: 'Character not found' });
+    if (sheet.gameSystem !== 'FIFTH_EDITION') return res.json({ classes: [], subclasses: [], species: [], backgrounds: [], feats: [], mappings: [] });
+    const { data, campaignId } = sheet;
+    const here: LibraryReader = { ...reader, isGm: sheet.isGm };
     const readsText = here.isGm || here.isAdmin === true || (campaignId
       ? (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { playersReadImportedTexts: true } }))?.playersReadImportedTexts === true
       : await readsInstanceText(req));

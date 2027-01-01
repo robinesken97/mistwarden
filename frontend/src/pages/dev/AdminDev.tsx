@@ -80,7 +80,7 @@ const counts = (creatures: number, spells: number, items: number, classes: numbe
 const LIBRARY = {
   sources: EMPTY ? [] : [
     { tag: 'srd', name: 'SRD', edition: '2014', builtIn: true, importedAt: ago(200 * DAY), counts: counts(320, 319, 362, 12, 12, 9, 1, 1) },
-    { tag: 'custom:hog', name: 'Harbour of Glass', edition: '2014', builtIn: false, importedAt: ago(19 * DAY), counts: counts(14, 6, 11, 1, 2, 0, 1, 0) },
+    { tag: 'custom:hog', name: 'Harbour of Glass', edition: '2014', builtIn: false, importedAt: ago(19 * DAY), dmOnly: true, counts: counts(14, 6, 11, 1, 2, 0, 1, 0) },
     { tag: 'custom:ash', name: 'Ashes of the Old Road, the long second printing', edition: '2024', builtIn: false, importedAt: ago(3 * DAY), counts: counts(2, 0, 4, 0, 0, 1, 0, 2) },
   ],
   duplicates: EMPTY ? [] : [
@@ -88,6 +88,12 @@ const LIBRARY = {
     { kind: 'creatures', name: 'Bandit', sources: ['srd', 'custom:hog'], shown: ['custom:hog'] },
   ],
 };
+/** DM only: what differs from its book, and what a search finds. */
+let entries = EMPTY ? [] : [
+  { kind: 'items', id: 'e1', name: 'Bell of the Deep', source: 'custom:ash', dmOnly: true, ownMark: true },
+  { kind: 'spells', id: 'e2', name: 'Harbour Light', source: 'custom:hog', dmOnly: false, ownMark: true },
+  { kind: 'creatures', id: 'e3', name: 'The Drowned Harbour Master', source: 'custom:hog', dmOnly: true, ownMark: false },
+];
 const CLASSES = EMPTY ? [] : ['Barbarian', 'Bard', 'Cleric', 'Druid', 'Fighter', 'Monk', 'Paladin', 'Ranger', 'Rogue', 'Sorcerer', 'Warlock', 'Wizard']
   .map((name, i) => ({ id: `c${i}`, name, index: name.toLowerCase(), source: 'srd', icon: null, hitDie: 8 }));
 
@@ -145,7 +151,10 @@ Object.assign(api as unknown as Record<string, unknown>, {
   adminResetUserPassword: answer({ temporaryPassword: 'ABCD-EFGH-IJKL-MNOP' }),
   inviteAdminUser: answer({ user: USERS[0], expiresInDays: 7 }),
   getAdminActivity: answer(ACTIVITY),
-  getAdminLibrary: answer(LIBRARY),
+  getAdminLibrary: async () => answer({ ...LIBRARY })(),
+  updateAdminLibrarySource: async (tag: string, data: object) => { LIBRARY.sources = LIBRARY.sources.map((s) => (s.tag === tag ? { ...s, ...data } : s)); return {}; },
+  listAdminLibraryEntries: async (search: string) => ({ entries: entries.filter((e) => (search ? e.name.toLowerCase().includes(search.toLowerCase()) : e.ownMark)), more: false }),
+  setLibraryEntryDmOnly: async (_kind: string, id: string, dmOnly: boolean) => { entries = entries.map((e) => (e.id === id ? { ...e, dmOnly, ownMark: dmOnly !== (e.source === 'custom:hog') } : e)); return {}; },
   getEncounterTable: () => answer(encounter)(),
   putEncounterTable: async () => (REFUSE ? refused('thresholds: Too small: expected array to have >=20 items; counts.2.to: The last range is open (null)') : (encounter = { table: {}, updatedAt: ago(0) })),
   deleteEncounterTable: async () => { encounter = { table: null, updatedAt: null }; },
