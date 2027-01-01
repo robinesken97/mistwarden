@@ -598,6 +598,14 @@ describe('a cast', () => {
     expect((await castSpell('Bolt')).ok).toBe(false);
     expect((await castSpell('Spark')).ok).toBe(true);
     expect(both()).toEqual([true, true]);
+    // A slot kept (`spend: false`) takes no bonus action and makes no bonus action spell.
+    await automation('suggest');
+    fight();
+    await swing();
+    expect((await castSpell('Spark', { spend: false })).ok).toBe(true);
+    expect(both()).toEqual([true, false]);
+    expect((await castSpell('Blast', { spend: false })).warning ?? '').not.toMatch(/bonus action spell/);
+    await automation('auto');
     await setSheet({});
     fight();
     await swing();

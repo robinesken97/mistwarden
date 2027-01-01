@@ -370,7 +370,8 @@ export async function turnClaim(
     if (inFight(getState(campaignId), actor.id) && !(request.kind === 'attack' && request.reaction)) {
       let cost = castCost(request, request.spell, sheet, row, groupId);
       // A spell a feature lets be cast as a bonus action takes that where the action is used, as an object does (objectSlot).
-      if (cost.kind === 'cast' && cost.slot === 'action' && sheet && row && request.castFrom !== 'item' && request.castFrom !== 'ritual') {
+      // Not where the slot is kept (`spend: false`): nothing takes the bonus action, and it is no bonus action spell.
+      if (cost.kind === 'cast' && cost.slot === 'action' && claim.spend && sheet && row && request.castFrom !== 'item' && request.castFrom !== 'ritual') {
         const economy = getState(campaignId).combatants.find((c) => c.tokenId === actor.id)?.economy;
         const fits = { level: row.level, school: row.school, castingTime: castingTimeOf(row, sheet, request.spell) };
         if (economy?.action && !economy.bonus && bonusCastFeature(modifiersOf(sheet, await effectsKnownOn(campaignId, actor)), fits)) cost = { ...cost, slot: 'bonus' };
