@@ -152,3 +152,15 @@ export const SKELETON = {
   senses: 'darkvision 60 ft., passive Perception 9', languages: 'understands all languages it knew in life but can\'t speak', challengeRating: '1/4', xp: 50, creatureType: 'undead', alignment: 'lawful evil',
   actions: [{ name: 'Shortsword', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) piercing damage.' }],
 };
+
+/** The spells the evening casts, as SRD 5.1 prints their figures: an instance seeds its library with them, the tests' database has none. */
+export const SPELLS: Array<{ name: string; level: number } & Record<string, unknown>> = [
+  { name: 'Fire Bolt', level: 0, school: 'Evocation', castingTime: '1 action', range: '120 feet', components: 'V, S', duration: 'Instantaneous', damage: '1d10 fire', attackType: 'ranged', classes: ['Sorcerer', 'Wizard'] },
+  { name: 'Sacred Flame', level: 0, school: 'Evocation', castingTime: '1 action', range: '60 feet', components: 'V, S', duration: 'Instantaneous', damage: '1d8 radiant', saveAbility: 'dexterity', saveEffect: 'none', classes: ['Cleric'] },
+  { name: 'Bless', level: 1, school: 'Enchantment', castingTime: '1 action', range: '30 feet', components: 'V, S, M (a sprinkling of holy water)', duration: 'Concentration, up to 1 minute', concentration: true, classes: ['Cleric', 'Paladin'] },
+  { name: 'Burning Hands', level: 1, school: 'Evocation', castingTime: '1 action', range: 'Self (15-foot cone)', components: 'V, S', duration: 'Instantaneous', damage: '3d6 fire', saveAbility: 'dexterity', saveEffect: 'half', area: { shape: 'cone', sizeFt: 15 }, element: 'fire', classes: ['Sorcerer', 'Wizard'] },
+  { name: 'Healing Word', level: 1, school: 'Evocation', castingTime: '1 bonus action', range: '60 feet', components: 'V', duration: 'Instantaneous', healing: '1d4+mod', classes: ['Bard', 'Cleric', 'Druid'] },
+  { name: 'Magic Missile', level: 1, school: 'Evocation', castingTime: '1 action', range: '120 feet', components: 'V, S', duration: 'Instantaneous', damage: '1d4+1 force', projectiles: 3, projectilesPerSlot: 1, classes: ['Sorcerer', 'Wizard'] },
+  { name: 'Shield', level: 1, school: 'Abjuration', castingTime: '1 reaction, which you take when you are hit by an attack or targeted by the magic missile spell', range: 'Self', components: 'V, S', duration: '1 round', classes: ['Sorcerer', 'Wizard'] },
+  { name: 'Hold Person', level: 2, school: 'Enchantment', castingTime: '1 action', range: '60 feet', components: 'V, S, M (a small, straight piece of iron)', duration: 'Concentration, up to 1 minute', concentration: true, saveAbility: 'wisdom', classes: ['Bard', 'Cleric', 'Druid', 'Sorcerer', 'Warlock', 'Wizard'] },
+];

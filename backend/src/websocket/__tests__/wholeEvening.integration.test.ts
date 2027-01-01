@@ -19,7 +19,7 @@ import { SRD_TRAPS } from '../../utils/rules/srdTraps';
 import { readTokens } from '../../utils/prisma-json';
 import { TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { Seat, Table, until } from '../../__tests__/helpers/eveningTable';
-import { CLERIC, GOBLIN, heroSheet, OGRE, ROGUE, SKELETON, WIZARD } from '../../__tests__/helpers/eveningParty';
+import { CLERIC, GOBLIN, heroSheet, OGRE, ROGUE, SKELETON, SPELLS, WIZARD } from '../../__tests__/helpers/eveningParty';
 import type { WallSegment } from '../../types/walls';
 
 jest.setTimeout(60_000);
@@ -39,6 +39,13 @@ const sheet = async (seat: Seat) => (await seat.http<{ character: { data: Record
 const SQUARE = 50;
 const wall = (x1: number, y1: number, x2: number, y2: number, more: Partial<WallSegment> = {}) => ({ x1: x1 * SQUARE, y1: y1 * SQUARE, x2: x2 * SQUARE, y2: y2 * SQUARE, type: 'wall' as const, ...more });
 
+/** One step of the evening. They build on one another: once one fails the rest are not played. */
+let broken = '';
+const step = (name: string, play: () => Promise<void>) => it(name, async () => {
+  if (broken) throw new Error(`Not played: an earlier step failed (${broken})`);
+  try { await play(); } catch (error) { broken = name; throw error; }
+});
+
 beforeAll(async () => {
   await table.open();
   // The DM runs the instance, as self-hosters do. The stored settings are every suite's: these are the defaults, for this file alone.
@@ -49,7 +56,7 @@ beforeAll(async () => {
 afterAll(() => table.close());
 
 describe('1. the table comes together', () => {
-  it('the DM makes the campaign and an invitation link; four people come in by it, one of them without an account', async () => {
+  step('the DM makes the campaign and an invitation link; four people come in by it, one of them without an account', async () => {
     const { campaign } = await gm.http<{ campaign: { id: string } }>('post', '/api/campaigns', { name: `The Old House ${table.run}`, gameSystem: 'FIFTH_EDITION' });
     table.campaignId = campaign.id;
     table.madeCampaigns.push(campaign.id);
@@ -84,7 +91,7 @@ describe('1. the table comes together', () => {
     expect([...online.onlineUserIds].sort()).toEqual(table.seats.map((s) => s.userId).sort());
   });
 
-  it('three build their characters and level them up to 3; the DM sees them in the roster', async () => {
+  step('three build their characters and level them up to 3; the DM sees them in the roster', async () => {
     for (const [seat, hero] of [[halda, CLERIC], [pip, ROGUE], [ilvane, WIZARD]] as const) {
       const { character } = await seat.http<{ character: { id: string } }>('post', '/api/characters', { name: hero.name, gameSystem: 'FIFTH_EDITION', campaignId: table.campaignId, data: heroSheet(hero, 1) });
       seat.characterId = character.id;
@@ -109,6 +116,11 @@ async function upload(type: 'MAP' | 'TOKEN', name: string): Promise<string> {
   return res.body.asset.id;
 }
 const creatures: Record<string, string> = {};
+const ids: Record<string, string> = {};
+const spells: Record<string, string> = {};
+/** A spell as the sheet names it in a request. */
+const spell = (name: string, slotLevel?: number) => ({ id: spells[name], name, ...(slotLevel && { slotLevel }) });
+let sessionId = '';
 async function place(name: string, position: { x: number; y: number }, more: object): Promise<string> {
   const { token } = await gm.campaign<{ token: { id: string } }>('post', `/maps/${table.mapId}/tokens`, { name, imageUrl: '', position, size: { width: 1, height: 1 }, conditions: [], notes: '', initiative: null, ...more });
   return token.id;
@@ -118,18 +130,26 @@ const placeCreature = (kind: string, statBlock: { hpMax: number }, name: string,
   place(name, position, { type: 'npc', displayMode: 'pog', disposition: 'hostile', hp: { current: statBlock.hpMax, max: statBlock.hpMax, temp: 0 }, showHpBar: false, visible, controlledBy: null, statBlock, creatureTemplateId: creatures[kind] });
 const doors = {} as Record<'front' | 'locked' | 'secret', string>;
 let pit = '';
-/** A drag as the map sends it: picked up, dragged, put down. */
-async function move(seat: Seat, tokenId: string, ...way: Array<[number, number]>): Promise<void> {
-  const at = { tokenId, mapId: table.mapId };
-  seat.say('token.move.start', at);
-  for (const [x, y] of way) { seat.say('token.move', { ...at, x, y }); await new Promise((r) => setTimeout(r, 60)); }
-  const [x, y] = way.at(-1)!;
-  seat.say('token.move.end', { ...at, x, y, drag: way.map(([dx, dy]) => `${dx},${dy}`) });
+/** A square by its column and its row from the top, as the walls count; tokens count their rows from the bottom of the map. */
+const ROWS = 16;
+const at = (column: number, row: number) => ({ x: column, y: ROWS - 1 - row });
+/** A drag as the map sends it: picked up, dragged square by square, put down. */
+function move(seat: Seat, tokenId: string, ...way: Array<[column: number, row: number]>): void {
+  const token = { tokenId, mapId: table.mapId };
+  const squares = way.map(([column, row]) => at(column, row));
+  seat.say('token.move.start', token);
+  for (const square of squares) seat.say('token.move', { ...token, ...square });
+  seat.say('token.move.end', { ...token, ...squares.at(-1)! });
 }
-const standsAt = (id: string, x: number, y: number) => until(async () => { const t = await stored(id); return t.position.x === x && t.position.y === y; }, `a token to stand at ${x},${y}`);
+const standsAt = (id: string, column: number, row: number) => until(async () => {
+  const { position } = await stored(id);
+  return position.x === at(column, row).x && position.y === at(column, row).y;
+}, `a token to stand in column ${column}, row ${row}`);
+/** What the server told this page no to, in words. */
+const refusals = (seat: Seat) => seat.of<{ message?: string }>('error').map((e) => e.message);
 
 describe('2. the dark house', () => {
-  it('the DM draws it: walls, doors, a lock, a secret door, a pit, and what waits inside', async () => {
+  step('the DM draws it: walls, doors, a lock, a secret door, a pit, and what waits inside', async () => {
     const picture = await upload('MAP', 'House');
     const { map } = await gm.campaign<{ map: { id: string } }>('post', '/maps', { name: 'The Old House', imageUrl: picture, width: 24, height: 16, gridSize: SQUARE });
     table.mapId = map.id;
@@ -143,4 +163,479 @@ describe('2. the dark house', () => {
     doors.locked = drawn.wallSegments.find((w) => w.type === 'door-locked')!.id;
     doors.secret = drawn.wallSegments.find((w) => w.secret)!.id;
   });
+
+  step('what waits inside is placed: goblins and an ogre out of sight, a skeleton behind the secret door, a pit under the floor', async () => {
+    for (const [name, statBlock, creatureType] of [['Goblin', GOBLIN, 'humanoid'], ['Ogre', OGRE, 'giant'], ['Skeleton', SKELETON, 'undead']] as const) {
+      const creature = await gm.campaign<{ id: string }>('post', '/creatures', { name, statBlock, creatureType, disposition: 'hostile', displayMode: 'pog' });
+      creatures[name] = creature.id;
+    }
+    for (const spell of SPELLS) spells[spell.name] = (await gm.campaign<{ id?: string; spell?: { id: string } }>('post', '/spells', spell)).id ?? '';
+    ids.goblin = await placeCreature('Goblin', GOBLIN, 'Goblin', at(14, 4), false);
+    ids.archer = await placeCreature('Goblin', GOBLIN, 'Goblin archer', at(16, 8), false);
+    ids.ogre = await placeCreature('Ogre', OGRE, 'Ogre', at(18, 6), false);
+    ids.skeleton = await placeCreature('Skeleton', SKELETON, 'Skeleton', at(6, 11), true);
+    const hidden = SRD_TRAPS.find((t) => t.id === 'hidden-pit')!;
+    // Ten feet on a side: the square pressed, the one beside it and the two below.
+    pit = (await gm.must('area:add', { mapId: table.mapId, area: { ...hidden.area, anchorX: 8.5 * SQUARE, anchorY: 5.5 * SQUARE } })).id as string;
+
+    table.hide('the goblin', new RegExp(ids.goblin));
+    table.hide('the archer', /Goblin archer/);
+    table.hide('the ogre', /Ogre/);
+    table.hide('the skeleton', /Skeleton/);
+    table.hide('the pit', /Hidden Pit/);
+    table.hide('the secret door', /findDc/);
+    table.hide("the lock's DC", /lockDc|breakDc/);
+    table.hide('a stat block', /"hpMax"|"challengeRating"/);
+  });
+
+  step('the party is put at the door and the session starts', async () => {
+    const hero = (seat: Seat, name: string, square: { x: number; y: number }, darkvisionFeet: number, more: object = {}) => place(name, square, {
+      type: 'player', layer: 'token', visible: true, controlledBy: seat.userId, characterId: seat.characterId || null, disposition: 'friendly', hp: null, showHpBar: true, sightRadius: darkvisionFeet / 5, ...more,
+    });
+    // No sheet in the app: the token carries the hit points of the paper one, and a torch (bright 20 feet, dim 20 more).
+    bram.tokenId = await hero(bram, 'Bram Oakfist', at(1, 5), 0, { hp: { current: 28, max: 28, temp: 0 }, light: { enabled: true, brightRadius: 4, dimRadius: 8, color: '#ffaa55', flicker: true } });
+    halda.tokenId = await hero(halda, CLERIC.name, at(1, 4), 60);
+    pip.tokenId = await hero(pip, ROGUE.name, at(0, 5), 0);
+    ilvane.tokenId = await hero(ilvane, WIZARD.name, at(0, 6), 60);
+    await gm.campaign('put', `/maps/${table.mapId}/set-current`);
+    for (const seat of table.players) await seat.hears<{ mapId: string }>('map.changed', (m) => m.mapId === table.mapId);
+
+    // While the campaign is in preparation nobody waits for anything: the players may try their tokens out.
+    move(pip, pip.tokenId, [0, 4]);
+    await standsAt(pip.tokenId, 0, 4);
+    const { session } = await gm.campaign<{ session: { id: string } }>('post', '/sessions');
+    sessionId = session.id;
+    for (const seat of table.players) await seat.hears('session.started');
+    await table.check('at the front door');
+    for (const seat of table.players) expect(await sees(seat)).toEqual(['Bram Oakfist', 'Ilvane', 'Pip Underhedge', 'Sister Halda']);
+    expect(await sees(gm)).toHaveLength(8);
+  });
+
+  step('each player sees by their own eyes: the torch lights the hall once the door is open', async () => {
+    move(bram, bram.tokenId, [2, 5]);
+    await until(() => refusals(bram).length > 0, 'the shut door to hold');
+    expect((await stored(bram.tokenId)).position).toEqual(at(1, 5));
+    // A player opens a door beside them, as the door tool sends it.
+    const front = (await mapOf(bram)).wallSegments!.find((w) => w.id === doors.front)!;
+    bram.say('wall:update', { mapId: table.mapId, segment: { ...front, type: 'door-open' } });
+    await halda.hears<{ segment: WallSegment }>('wall:updated', (w) => w.segment.id === doors.front && w.segment.type === 'door-open');
+    move(bram, bram.tokenId, [2, 5], [3, 5], [4, 5]);
+    await standsAt(bram.tokenId, 4, 5);
+    await table.check('the door is open');
+    // Bram stands in his own torchlight and sees no darkness outside; from beside the door Pip sees past the frame, not in.
+    expect([await sees(bram), await sees(pip)]).toEqual([['Bram Oakfist'], ['Pip Underhedge']]);
+    // Halda and Ilvane have darkvision 60 feet: they see one another and Pip out there, and Bram only through the open door.
+    expect(await sees(halda)).toEqual(['Ilvane', 'Pip Underhedge', 'Sister Halda']);
+    move(ilvane, ilvane.tokenId, [1, 5], [2, 5], [3, 6]);
+    move(halda, halda.tokenId, [1, 5], [2, 5], [3, 5]);
+    move(pip, pip.tokenId, [1, 5], [2, 5], [3, 4]);
+    await standsAt(ilvane.tokenId, 3, 6);
+    await standsAt(halda.tokenId, 3, 5);
+    await standsAt(pip.tokenId, 3, 4);
+    await table.check('in the hall');
+    for (const seat of table.players) expect(await sees(seat)).toEqual(['Bram Oakfist', 'Ilvane', 'Pip Underhedge', 'Sister Halda']);
+  });
 });
+
+/** What a page's `check.state` says of one creature. */
+type Asked = { requestId: string; creatures: Array<{ name: string; result: { total: number | null; success: boolean | null } | null }>; status: string };
+
+describe('3. talking, checks, and what the house hides', () => {
+  step('they talk: to all, and a player to the DM alone', async () => {
+    const say = async (seat: Seat, content: string, more: object = {}) => expect(await seat.ask('chat.message', { content, type: seat.role === 'GM' ? 'GM' : 'PLAYER', ...more })).toMatchObject({ ok: true });
+    await say(gm, 'The door creaks. Dust lies thick on the floor.');
+    await say(bram, 'I go first, torch in hand.');
+    table.hide("Pip's whisper", /I keep the silver to myself/);
+    table.reveal("Pip's whisper", pip);
+    await say(pip, 'I keep the silver to myself', { recipientId: gm.userId });
+    for (const seat of table.players) await seat.hears<{ content: string }>('chat.message', (m) => m.content.startsWith('I go first'));
+    await table.check('the talk');
+  });
+
+  step('the DM asks for Perception, DC 15: in the app, with real dice, and for the one without a sheet', async () => {
+    const { request: asked } = await gm.must('check.request', {
+      targets: [{ characterId: halda.characterId }, { characterId: pip.characterId }, { tokenId: bram.tokenId }], check: { kind: 'skill', skill: 'perception' }, dc: 15,
+    }) as unknown as { request: Asked };
+    const prompt = async (seat: Seat) => (await seat.hears<{ requestId: string; creatureId: string; label: string; dc?: number }>('check.prompt', (p) => p.requestId === asked.requestId));
+    expect((await prompt(halda)).label).toBe('Wisdom (Perception) Check');
+    expect(await prompt(halda)).not.toHaveProperty('dc');
+    // Halda: Wisdom 16 (+3), not proficient: 11 + 3.
+    table.dice([11, 20]);
+    const answer = async (seat: Seat, more: object = {}) => seat.ask('check.answer', { requestId: asked.requestId, creatureId: (await prompt(seat)).creatureId, ...more });
+    expect(await answer(halda)).toMatchObject({ ok: true, total: 14 });
+    table.noDice();
+    // Pip throws a 12: with Wisdom 14 and proficiency (+4) that is 16.
+    const pips = await answer(pip, { typed: { total: 16 } });
+    expect(pips).toMatchObject({ ok: true, total: 16 });
+    // No DC was shown, so nobody is told how it went.
+    expect(pips).not.toHaveProperty('success');
+    expect(await answer(bram, { typed: { total: 9 } })).toMatchObject({ ok: true, total: 9 });
+    const done = await gm.hears<Asked & { verdict: string }>('check.state', (c) => c.requestId === asked.requestId && c.status === 'done');
+    expect(done.creatures.map((c) => [c.name, c.result])).toEqual([
+      [CLERIC.name, { total: 14, success: false }], [ROGUE.name, { total: 16, success: true }], ['Bram Oakfist', { total: 9, success: false }],
+    ]);
+    // A group check succeeds when at least half of the group does (SRD 5.1): one of three is not half.
+    expect(done.verdict).toBe('failure');
+    await table.check('the first check');
+  });
+
+  step('nobody notices the pit in passing, and Bram falls in: 1d6 and prone', async () => {
+    const notice = await gm.must('trap.notice', { areaId: pit }) as unknown as { characters: Array<{ name: string; passive: number | null; notices: boolean | null }> };
+    // Passive Perception (10 + bonus): Halda 13, Pip 14, Ilvane 13; the DC is 15. Without a sheet the DM has to know it.
+    expect(Object.fromEntries(notice.characters.map((c) => [c.name, [c.passive, c.notices]]))).toEqual({ 'Bram Oakfist': [null, null], [CLERIC.name]: [13, false], [ROGUE.name]: [14, false], [WIZARD.name]: [13, false] });
+    table.dice([4, 6]);
+    move(bram, bram.tokenId, [5, 5], [6, 5], [7, 5], [8, 5]);
+    const card = await gm.hears<{ id: string; tokenName: string }>('trigger.fired');
+    expect(card).toMatchObject({ tokenName: 'Bram Oakfist', name: 'Hidden Pit', hidden: true, fallFt: 10 });
+    // The cover gives way for all to see: what it is, not how hard it was to find.
+    table.reveal('the pit');
+    table.hide("the pit's DC", /"detectDc":15/);
+    await table.check('the pit opens');
+    await gm.must('trigger.resolve', { id: card.id, choice: 'resolve' });
+    await table.barrier();
+    table.noDice();
+    // Suggested, not applied: the DM reads 1d6 = 4 for the ten feet, and accepts both the damage and the fall.
+    const fall = await gm.hears<{ amount: number; dice: string; applied: boolean; shareId: string }>('area.damage');
+    expect(fall).toMatchObject({ dice: '1d6', amount: 4, applied: false });
+    expect(await gm.must('token.damage', { mapId: table.mapId, tokenId: bram.tokenId, parts: [{ amount: 4, type: 'bludgeoning' }], attack: false, trap: true, shareId: fall.shareId })).toMatchObject({ ok: true });
+    const proposed = await gm.hears<{ effects: Array<{ id: string; pending?: boolean }> }>('effects.state', (e) => e.effects.some((x) => x.pending));
+    await gm.must('effect.accept', { id: proposed.effects.find((x) => x.pending)!.id });
+    await until(async () => (await stored(bram.tokenId)).conditions.includes('Prone'), 'Bram to lie in the pit');
+    expect((await stored(bram.tokenId)).hp).toMatchObject({ current: 24, max: 28 });
+    // The trap was hidden as it went off, so what it does stays DM only until the DM shows it: Bram's player is not told of the fall before.
+    gm.say('effect.hide', { id: proposed.effects.find((x) => x.pending)!.id, hidden: false });
+    await bram.hears<{ effects: unknown[] }>('effects.state', (e) => e.effects.length === 1);
+    const mine = () => mapOf(bram).then((m) => m.tokens.find((t) => t.id === bram.tokenId)!);
+    await until(async () => (await mine()).conditions.includes('Prone'), 'Bram to be told he is prone');
+    expect(await mine()).toMatchObject({ hp: { current: 24, max: 28 } });
+    await table.check('Bram in the pit');
+    // He climbs out and stands up; the DM marks the pit as known, so nobody sets it off again.
+    await gm.must('trap.state', { areaId: pit, disabled: true });
+    // Standing up is counted in a fight alone: outside one the DM ends what made him fall.
+    await gm.must('effect.end', { id: proposed.effects.find((x) => x.pending)!.id });
+    await until(async () => (await stored(bram.tokenId)).conditions.length === 0, 'Bram to stand');
+  });
+
+  step('Ilvane finds the secret door; until then it is a wall to all of them', async () => {
+    for (const seat of table.players) expect((await mapOf(seat)).wallSegments!.find((w) => w.id === doors.secret)).toMatchObject({ type: 'wall' });
+    move(ilvane, ilvane.tokenId, [4, 7], [5, 8]);
+    await standsAt(ilvane.tokenId, 5, 8);
+    // In passing nobody finds it either (DC 15). Pip stands in dim light: disadvantage on sight, so 5 less on a passive check.
+    const passing = await gm.must('door.notice', { mapId: table.mapId, wallId: doors.secret }) as unknown as { characters: Array<{ name: string; passive: number | null; notices: boolean | null }> };
+    expect(Object.fromEntries(passing.characters.map((c) => [c.name, [c.passive, c.notices]]))).toEqual({ 'Bram Oakfist': [null, null], [CLERIC.name]: [13, false], [ROGUE.name]: [9, false], [WIZARD.name]: [13, false] });
+    const { request: asked } = await gm.must('check.request', { targets: [{ characterId: ilvane.characterId }], check: { kind: 'skill', skill: 'investigation' } }) as unknown as { request: Asked };
+    await ilvane.hears('check.prompt', (p) => p.requestId === asked.requestId);
+    table.dice([13, 20]);
+    // Intelligence 16 and proficiency: 13 + 5.
+    expect(await ilvane.must('check.answer', { requestId: asked.requestId, creatureId: ilvane.characterId })).toMatchObject({ total: 18 });
+    table.noDice();
+    const door = (await mapOf(gm)).wallSegments!.find((w) => w.id === doors.secret)!;
+    const { secret: _secret, findDc: _findDc, ...found } = door;
+    gm.say('wall:update', { mapId: table.mapId, segment: found });
+    await ilvane.hears<{ segment: WallSegment }>('wall:updated', (w) => w.segment.id === doors.secret && w.segment.type === 'door-closed');
+    table.reveal('the secret door');
+    await table.check('the secret door is found');
+  });
+
+  step("Pip picks the lock: Dexterity and twice the proficiency with thieves' tools against DC 15", async () => {
+    move(pip, pip.tokenId, [4, 4], [5, 4], [6, 4], [7, 4], [8, 4], [9, 4], [10, 5], [11, 6]);
+    await standsAt(pip.tokenId, 11, 6);
+    table.dice([7, 20]);
+    // 7 + 3 + 4 is one short; 8 makes it. The door stays shut, its lock open.
+    expect(await pip.must('door.try', { doorId: doors.locked, how: 'pick', requestId: randomUUID() })).toMatchObject({ opened: false, total: 14 });
+    table.dice([8, 20]);
+    expect(await pip.must('door.try', { doorId: doors.locked, how: 'pick', requestId: randomUUID() })).toMatchObject({ opened: true, total: 15 });
+    table.noDice();
+    await table.check('the lock');
+    expect((await mapOf(pip)).wallSegments!.find((w) => w.id === doors.locked)).toMatchObject({ type: 'door-closed' });
+  });
+});
+
+describe('4. the fight', () => {
+  step('the goblins hide and wait; the DM reads who notices them', async () => {
+    table.dice([10, 20], [12, 20]);
+    // Stealth +6.
+    expect(await gm.must('stealth.roll', { tokenId: ids.goblin })).toMatchObject({ total: 16 });
+    expect(await gm.must('stealth.roll', { tokenId: ids.archer })).toMatchObject({ total: 18 });
+    table.noDice();
+    const compared = await gm.must('stealth.compare', {}) as unknown as { hidden: Array<{ opponents: Array<{ name: string; passive: number | null; notices: boolean | null }> }> };
+    for (const { opponents } of compared.hidden) expect(opponents.map((o) => [o.name, o.passive, o.notices])).toEqual([['Bram Oakfist', null, null], [CLERIC.name, 13, false], [ROGUE.name, 14, false], [WIZARD.name, 13, false]]);
+    const door = (await mapOf(pip)).wallSegments!.find((w) => w.id === doors.locked)!;
+    pip.say('wall:update', { mapId: table.mapId, segment: { ...door, type: 'door-open' } });
+    await gm.hears<{ segment: WallSegment }>('wall:updated', (w) => w.segment.id === doors.locked && w.segment.type === 'door-open');
+    await table.check('the study door is open');
+    // The DM alone is told who sees whom now: the creatures have darkvision, Pip sees nothing in the dark beyond the door.
+    const spotted = await gm.hears<{ pairs: Array<{ creature: { name: string }; character: { name: string }; creatureSees: boolean; characterSees: boolean }> }>('encounter.spotted');
+    expect(spotted.pairs.find((p) => p.creature.name === 'Goblin' && p.character.name === ROGUE.name)).toMatchObject({ creatureSees: true, characterSees: false });
+  });
+
+  step('initiative: the DM rolls for the creatures, each player their own way', async () => {
+    const all = [bram.tokenId, halda.tokenId, pip.tokenId, ilvane.tokenId, ids.goblin, ids.archer, ids.ogre];
+    for (const tokenId of all) gm.say('initiative.add', { tokenId, mapId: table.mapId });
+    await gm.hears<{ combatants: unknown[] }>('initiative.state', (s) => s.combatants.length === 7);
+    table.dice([14, 20], [9, 20]);
+    // One roll for the two goblins (Dexterity +2), one for the ogre (-1).
+    expect(await gm.must('initiative.rollGroup', { mapId: table.mapId, tokenIds: [ids.goblin, ids.archer, ids.ogre] })).toMatchObject({ rolls: [{ tokenIds: [ids.goblin, ids.archer], value: 16 }, { tokenIds: [ids.ogre], value: 8 }] });
+    table.dice([6, 20]);
+    halda.say('initiative.roll', { tokenId: halda.tokenId, mapId: table.mapId, expression: '1d20', characterName: CLERIC.name });
+    await gm.hears<{ combatants: Array<{ tokenId: string; initiative: number | null }> }>('initiative.state', (s) => s.combatants.some((c) => c.tokenId === halda.tokenId && c.initiative !== null));
+    table.dice([12, 20]);
+    ilvane.say('initiative.roll', { tokenId: ilvane.tokenId, mapId: table.mapId, expression: '1d20+3', characterName: WIZARD.name });
+    await gm.hears<{ combatants: Array<{ tokenId: string; initiative: number | null }> }>('initiative.state', (s) => s.combatants.some((c) => c.tokenId === ilvane.tokenId && c.initiative !== null));
+    table.noDice();
+    pip.say('initiative.roll', { tokenId: pip.tokenId, mapId: table.mapId, characterName: ROGUE.name, typed: { total: 21 } });
+    bram.say('initiative.roll', { tokenId: bram.tokenId, mapId: table.mapId, typed: { total: 10 } });
+    await until(() => (gm.last<{ combatants: Array<{ initiative: number | null }> }>('initiative.state')?.combatants ?? []).every((c) => c.initiative !== null), 'everybody in the order');
+    // The ogre makes no secret of itself: who could notice it is not surprised (SRD 5.1, Surprise).
+    expect(await gm.must('surprise.suggest', {})).toMatchObject({ surprised: [], unknown: [] });
+    const order = (seat: Seat) => (seat.last<Fight>('initiative.state') ?? seat.past.filter(([e]) => e === 'initiative.state').at(-1)![1] as Fight).combatants.map((c) => [c.name, c.initiative]);
+    await table.barrier();
+    expect(order(gm)).toEqual([[ROGUE.name, 21], ['Goblin', 16], ['Goblin archer', 16], [WIZARD.name, 15], ['Bram Oakfist', 10], ['Ogre', 8], [CLERIC.name, 6]]);
+    for (const seat of table.players) expect(order(seat)).toEqual([[ROGUE.name, 21], [WIZARD.name, 15], ['Bram Oakfist', 10], [CLERIC.name, 6]]);
+    await table.check('the order');
+  });
+
+  step('round 1: Pip hides with the bonus action, a goblin comes out and strikes him', async () => {
+    gm.say('initiative.start', { surprised: [] });
+    await turnOf(pip.tokenId);
+    // Cunning Action: Hide as a bonus action, the d20 thrown at the table: 9 + Dexterity 3 + twice the proficiency.
+    await pip.must('economy.use', { tokenId: pip.tokenId, action: 'hide', slot: 'bonus', dice: 'hand' });
+    expect(await pip.must('stealth.roll', { tokenId: pip.tokenId, typed: { total: 16 } })).toMatchObject({ total: 16 });
+    await endTurn(pip, pip.tokenId);
+    await turnOf(ids.goblin);
+    await show(ids.goblin, 'the goblin');
+    move(gm, ids.goblin, [13, 5], [12, 6]);
+    await standsAt(ids.goblin, 12, 6);
+    table.dice([15, 20], [4, 6]);
+    const strike = await creatureAttack(ids.goblin, pip.tokenId, 4, 'Scimitar', '1d6 + 2', 'slashing');
+    table.noDice();
+    // 15 + 4 against Armor Class 14; 4 + 2 slashing.
+    expect(strike).toMatchObject({ roll: { total: 19 }, targets: [{ outcome: 'hit', damage: { amount: 6, applied: false } }] });
+    await gm.must('combat.apply', { eventId: strike.id });
+    await hitPointsAre(pip, 15);
+
+    // Nimble Escape is not used: as it walks off, Pip may strike. He rolls it on the table: 11 + 5 against Armor Class 15.
+    move(gm, ids.goblin, [13, 5]);
+    await standsAt(ids.goblin, 13, 5);
+    const offer = await pip.hears<Offer>('reaction.offer');
+    expect(offer).toMatchObject({ kind: 'opportunityAttack', text: 'Goblin leaves your reach.' });
+    await pip.must('reaction.resolve', { id: offer.id, choice: 'use' });
+    const eventId = await throws(pip, attackOf(pip.tokenId, ids.goblin, 5, 'Shortsword', '1d6+3', 'piercing'), [11], [2]);
+    // 16 hits; a 2 on the d6 and Dexterity 3. The DM lets it count.
+    expect(eventOf(gm, eventId)).toMatchObject({ roll: { total: 16 }, targets: [{ outcome: 'hit', damage: { amount: 5 } }] });
+    await accept(eventId);
+    expect((await stored(ids.goblin)).hp).toMatchObject({ current: 2 });
+    await table.check('round 1: the goblin');
+    await endTurn(gm, ids.goblin);
+  });
+
+  step('round 1: the archer misses Bram, Ilvane burns the goblin down, Bram dodges', async () => {
+    await turnOf(ids.archer);
+    await show(ids.archer, 'the archer');
+    // Out of the dark, unseen by Bram: advantage (SRD 5.1, Unseen Attackers and Targets), 13 and 9.
+    table.dice([13, 20], [9, 20], [3, 6]);
+    const shot = await creatureAttack(ids.archer, bram.tokenId, 4, 'Shortbow', '1d6 + 2', 'piercing', { weaponAttack: { range: 80 } });
+    // 17 misses the 18 on Bram's paper sheet. The app has no Armor Class for him, says neither hit nor miss and leaves it to the DM.
+    expect(shot).toMatchObject({ roll: { total: 17, mode: 'advantage' }, targets: [{ ac: null, outcome: null, damage: { amount: 5, applied: false } }] });
+    expect((await stored(bram.tokenId)).hp).toMatchObject({ current: 24 });
+    await endTurn(gm, ids.archer);
+
+    await turnOf(ilvane.tokenId);
+    move(ilvane, ilvane.tokenId, [6, 7], [7, 7], [8, 7], [9, 7], [10, 7]);
+    await standsAt(ilvane.tokenId, 10, 7);
+    // Darkvision shows him the goblin beyond the door. Five squares of his thirty feet are walked.
+    expect(await sees(ilvane)).toEqual(['Bram Oakfist', 'Goblin', 'Ilvane', 'Pip Underhedge', 'Sister Halda']);
+    await gm.hears<Fight>('initiative.state', (f) => f.combatants.some((c) => c.tokenId === ilvane.tokenId && c.economy?.movementFt === 25));
+    // Intelligence 3 and proficiency 2: 12 + 5 hits Armor Class 15. Fire Bolt deals 1d10.
+    table.dice([12, 20], [6, 10]);
+    const bolt = await ilvane.must('combat.request', { kind: 'attack', mapId: table.mapId, actorTokenId: ilvane.tokenId, targetTokenId: ids.goblin, requestId: randomUUID(), roll: { expression: '1d20+5' }, damage: { expression: '1d10', parts: [{ expression: '1d10', type: 'fire' }] }, spell: spell('Fire Bolt') });
+    await table.barrier();
+    expect(eventOf(gm, bolt.eventId!)).toMatchObject({ roll: { total: 17 }, targets: [{ outcome: 'hit', damage: { amount: 6 } }] });
+    await accept(bolt.eventId!);
+    expect((await stored(ids.goblin)).hp).toMatchObject({ current: 0 });
+    await endTurn(ilvane, ilvane.tokenId);
+
+    await turnOf(bram.tokenId);
+    move(bram, bram.tokenId, [9, 5], [10, 5], [11, 5]);
+    await standsAt(bram.tokenId, 11, 5);
+    await bram.must('economy.use', { tokenId: bram.tokenId, action: 'dodge' });
+    await table.check('round 1: the players');
+    await endTurn(bram, bram.tokenId);
+  });
+
+  step('round 1: the ogre fells Pip; Halda blesses three', async () => {
+    await turnOf(ids.ogre);
+    await show(ids.ogre, 'the ogre');
+    move(gm, ids.ogre, [17, 6], [16, 6], [15, 6], [14, 6], [13, 6], [12, 6]);
+    await standsAt(ids.ogre, 12, 6);
+    table.dice([16, 20], [5, 8], [6, 8]);
+    const blow = await creatureAttack(ids.ogre, pip.tokenId, 6, 'Greatclub', '2d8 + 4', 'bludgeoning');
+    // 5 + 6 + 4 takes all of Pip's 15, and nothing is left over: he is dying, not dead.
+    expect(blow).toMatchObject({ roll: { total: 22 }, targets: [{ outcome: 'hit', damage: { amount: 15 } }] });
+    await accept(blow.id);
+    await hitPointsAre(pip, 0);
+    await until(async () => (await stored(pip.tokenId)).conditions.includes('Unconscious'), 'Pip to fall unconscious');
+    expect((await sheet(pip)).data).toMatchObject({ conditions: ['prone', 'unconscious'], deathSaves: { successes: 0, failures: 0 } });
+    await endTurn(gm, ids.ogre);
+
+    await turnOf(halda.tokenId);
+    move(halda, halda.tokenId, [4, 6], [5, 7], [6, 7], [7, 7], [8, 7]);
+    await standsAt(halda.tokenId, 8, 7);
+    const bless = await halda.must('combat.request', { kind: 'effect', mapId: table.mapId, actorTokenId: halda.tokenId, targetTokenIds: [halda.tokenId, ilvane.tokenId, bram.tokenId], requestId: randomUUID(), spell: spell('Bless', 1) });
+    await spendSlot(halda, 1, { spell: 'Bless', duration: 'Concentration, up to 1 minute' });
+    await accept(bless.eventId!);
+    const blessed = await halda.hears<{ effects: Array<{ pending: boolean; effect: { name: string } }> }>('effects.state', (e) => e.effects.filter((x) => x.effect.name === 'Bless' && !x.pending).length === 3);
+    expect(blessed).toBeDefined();
+    await table.check('round 1: the end');
+    await endTurn(halda, halda.tokenId);
+  });
+
+  step('round 2: Pip throws a death save; the archer hits Halda, who keeps Bless up', async () => {
+    await turnOf(pip.tokenId);
+    expect(gm.last<Fight>('initiative.state')!.round).toBe(2);
+    await pip.hears('deathSave.prompt', (p) => p.characterId === pip.characterId);
+    // 10 or higher is a success (SRD 5.1, Death Saving Throws).
+    pip.say('deathSave.roll', { characterId: pip.characterId, result: 12 });
+    await until(async () => (await sheet(pip)).data.deathSaves.successes === 1, 'one success');
+    await endTurn(pip, pip.tokenId);
+
+    // The dead goblin keeps its place in the order: the DM passes its turn by hand.
+    await turnOf(ids.goblin);
+    await endTurn(gm, ids.goblin);
+    await turnOf(ids.archer);
+    move(gm, ids.archer, [15, 7], [14, 6], [14, 5]);
+    await standsAt(ids.archer, 14, 5);
+    table.dice([18, 20], [3, 6]);
+    const shot = await creatureAttack(ids.archer, halda.tokenId, 4, 'Shortbow', '1d6 + 2', 'piercing', { weaponAttack: { range: 80 } });
+    expect(shot).toMatchObject({ roll: { total: 22 }, targets: [{ outcome: 'hit', damage: { amount: 5 } }] });
+    await accept(shot.id);
+    await hitPointsAre(halda, 22);
+    expect((await sheet(halda)).data.concentration).toMatchObject({ spell: 'Bless', pendingSaves: [{ dc: 10, damage: 5 }] });
+    // DC 10, for half of 5 is less. 6 + Constitution 2 + 3 from Bless is enough.
+    table.dice([6, 20], [3, 4]);
+    halda.say('concentration.roll', { characterId: halda.characterId, mode: 'normal', tokenId: halda.tokenId, mapId: table.mapId });
+    expect(await halda.hears('concentration.result')).toMatchObject({ total: 11, passed: true, ended: false });
+    expect((await sheet(halda)).data.concentration).toMatchObject({ spell: 'Bless' });
+    await table.check('round 2: the archer');
+    await endTurn(gm, ids.archer);
+  });
+
+  step('round 2: Ilvane loses the connection in the middle of his turn, comes back to it and burns the ogre past his friends', async () => {
+    await turnOf(ilvane.tokenId);
+    ilvane.socket.disconnect();
+    await gm.hears<{ onlineUserIds: string[] }>('presence.state', (p) => p === gm.last('presence.state') && !p.onlineUserIds.includes(ilvane.userId));
+    const from = ilvane.heard.length;
+    await ilvane.sitDown();
+    const back = await until(() => ilvane.heard.slice(from).filter(([e]) => e === 'initiative.state').at(-1)?.[1] as Fight | undefined, 'the fight as it stands');
+    expect(back).toMatchObject({ active: true, round: 2, currentTokenId: ilvane.tokenId });
+    // Burning Hands, a cone of 15 feet; Sculpt Spells keeps Bram and Pip out of it. 3d6: 4 + 5 + 6. The ogre's Dexterity save: 8 - 1 against DC 13.
+    table.dice([4, 6], [5, 6], [6, 6], [8, 20]);
+    const hands = await ilvane.must('combat.request', {
+      kind: 'save', mapId: table.mapId, actorTokenId: ilvane.tokenId, targetTokenIds: [ids.ogre, pip.tokenId, bram.tokenId], requestId: randomUUID(), ability: 'dex',
+      area: { shape: 'cone', anchorX: 10.5 * SQUARE, anchorY: 7.5 * SQUARE, angle: Math.atan2(-1, 2), sizeFt: 15 }, damage: { expression: '3d6', parts: [{ expression: '3d6', type: 'fire' }] },
+      spell: spell('Burning Hands', 1), casting: { sculpt: [pip.tokenId, bram.tokenId] },
+    });
+    await spendSlot(ilvane, 1);
+    await table.barrier();
+    const burnt = eventOf(gm, hands.eventId!)!;
+    expect(burnt.targets.map((t) => [t.creature?.name, t.outcome, t.damage?.amount])).toEqual([['Ogre', 'fail', 15], [ROGUE.name, 'success', undefined], ['Bram Oakfist', 'success', undefined]]);
+    await accept(hands.eventId!);
+    expect((await stored(ids.ogre)).hp).toMatchObject({ current: 44 });
+    await table.check('round 2: Ilvane');
+    await endTurn(ilvane, ilvane.tokenId);
+  });
+
+  step('round 2: Bram scores a critical hit by his own count, the ogre beats the fallen Pip, Halda calls him back', async () => {
+    await turnOf(bram.tokenId);
+    // A 19 is a critical hit for a Champion (Improved Critical). He throws everything on the table and says it; the DM enters 2d8 + 5 with the Dueling style, 7 + 4 + 5.
+    await bram.must('dice.roll', { expression: '24', purpose: 'Longsword Attack (typed)', kind: 'attack', characterName: 'Bram Oakfist', tokenId: bram.tokenId, mapId: table.mapId });
+    await bram.must('chat.message', { content: 'A 19 on the die, that is a critical: 16 slashing.', type: 'PLAYER' });
+    expect(await gm.must('token.damage', { mapId: table.mapId, tokenId: ids.ogre, parts: [{ amount: 16, type: 'slashing' }], attack: true })).toMatchObject({ ok: true });
+    expect((await stored(ids.ogre)).hp).toMatchObject({ current: 28 });
+    await table.check('round 2: Bram');
+    await endTurn(bram, bram.tokenId);
+
+    await turnOf(ids.ogre);
+    // An attack from within 5 feet on an unconscious creature has advantage and is a critical hit (SRD 5.1, Unconscious): 4d8 + 4 = 2 + 3 + 2 + 3 + 4.
+    table.dice([12, 20], [9, 20], [2, 8], [3, 8], [2, 8], [3, 8]);
+    const blow = await creatureAttack(ids.ogre, pip.tokenId, 6, 'Greatclub', '2d8 + 4', 'bludgeoning', { roll: { expression: '2d20kh1+6' }, autoCrit: true });
+    expect(blow).toMatchObject({ roll: { total: 18, mode: 'advantage' }, targets: [{ outcome: 'hit', critical: true, damage: { amount: 14 } }] });
+    await accept(blow.id);
+    // Damage at 0 hit points from a critical hit is two failures; 14 is less than Pip's maximum of 21, so he lives.
+    await until(async () => (await sheet(pip)).data.deathSaves.failures > 0, 'the failures');
+    expect((await sheet(pip)).data.deathSaves).toEqual({ successes: 1, failures: 2 });
+    await table.check('round 2: the ogre');
+    await endTurn(gm, ids.ogre);
+
+    await turnOf(halda.tokenId);
+    // 1d4 + Wisdom 3, and 2 + the slot's level from Disciple of Life: 4 + 3 + 3.
+    table.dice([4, 4]);
+    const word = await halda.must('combat.request', { kind: 'heal', mapId: table.mapId, actorTokenId: halda.tokenId, targetTokenIds: [pip.tokenId], requestId: randomUUID(), heal: { expression: '1d4+3+3' }, spell: spell('Healing Word', 1) });
+    await spendSlot(halda, 1);
+    await table.barrier();
+    console.log('WORD', JSON.stringify(eventOf(gm, word.eventId!)));
+    await accept(word.eventId!);
+    await hitPointsAre(pip, 10);
+    expect((await sheet(pip)).data).toMatchObject({ conditions: ['prone'], deathSaves: { successes: 0, failures: 0 } });
+    // After a spell cast as a bonus action only a cantrip with a casting time of 1 action (SRD 5.1, Bonus Action). Dexterity 5 - 1 against 13; 1d8 = 7.
+    table.dice([7, 8], [5, 20]);
+    const flame = await halda.must('combat.request', { kind: 'save', mapId: table.mapId, actorTokenId: halda.tokenId, targetTokenIds: [ids.ogre], requestId: randomUUID(), ability: 'dex', damage: { expression: '1d8', parts: [{ expression: '1d8', type: 'radiant' }] }, spell: spell('Sacred Flame') });
+    await table.barrier();
+    console.log('FLAME', JSON.stringify(flame), JSON.stringify(eventOf(gm, flame.eventId!)));
+    await accept(flame.eventId!);
+    await table.check('round 2: Halda');
+    await endTurn(halda, halda.tokenId);
+  });
+});
+
+type Fight = { active: boolean; round: number; currentTokenId: string | null; turnId?: string; combatants: Array<{ tokenId: string; name: string; initiative: number | null; economy?: { movementFt: number } }> };
+type Event = { id: string; stage: string; against?: unknown; roll?: { total: number; face: number | null }; targets: Array<{ creature?: { name: string }; outcome?: string | null; critical?: true; damage?: { amount: number; applied: boolean }; roll?: { total: number } }>; damage?: { total: number } };
+
+/** Waits for this creature's turn and answers the turn. */
+const turnOf = (tokenId: string) => gm.hears<Fight>('initiative.state', (s) => s.active && s.currentTokenId === tokenId && s === gm.last('initiative.state'), `with the turn of ${tokenId}`);
+async function endTurn(seat: Seat, tokenId: string): Promise<void> {
+  const { turnId } = gm.last<Fight>('initiative.state')!;
+  if (seat.role === 'GM') await seat.must('initiative.next', { turnId });
+  else await seat.must('initiative.endTurn', { tokenId, turnId });
+}
+/** The DM switches a hidden creature to visible, as its menu does. */
+async function show(tokenId: string, secret: string): Promise<void> {
+  table.reveal(secret);
+  await gm.campaign('put', `/maps/${table.mapId}/tokens/${tokenId}`, { visible: true });
+}
+const eventOf = (seat: Seat, id: string) => seat.last<Event>('combat.event', (e) => e.id === id);
+interface Offer { id: string; kind?: string; tokenId: string; name: string }
+const hitPointsAre = (seat: Seat, current: number) => until(async () => (await sheet(seat)).data.hp.current === current, `${seat.name} to have ${current} hit points`);
+/** An attack as the sheet or the stat block sends it. */
+const attackOf = (actorTokenId: string, targetTokenId: string, toHit: number, name: string, dice: string, type: string, more: object = {}) => ({
+  kind: 'attack', mapId: table.mapId, actorTokenId, targetTokenId, requestId: randomUUID(), roll: { expression: `1d20+${toHit}` }, damage: { expression: dice, parts: [{ expression: dice, type }], weapon: true }, weapon: { name }, weaponAttack: { range: 5 }, ...more,
+});
+/** What the sheet writes as a spell is cast from it: the slot, and the concentration it begins. */
+async function spendSlot(seat: Seat, level: number, concentration?: { spell: string; duration: string }): Promise<void> {
+  const { data, updatedAt } = await sheet(seat);
+  const { slots } = data.spellcasting;
+  await seat.http('put', `/api/characters/${seat.characterId}`, { updatedAt, data: {
+    ...data, spellcasting: { ...data.spellcasting, slots: { ...slots, [level]: { ...slots[level], expended: slots[level].expended + 1 } } },
+    ...(concentration && { concentration: { ...concentration, startedAt: new Date().toISOString() } }),
+  } });
+}
+/** The DM accepts what an event deals. */
+async function accept(eventId: string): Promise<void> {
+  await gm.must('combat.apply', { eventId });
+  await gm.hears<Event>('combat.event', (e) => e.id === eventId && e.stage === 'applied');
+}
+/** An attack with real dice: what the d20 showed, and after a hit what the damage dice showed, each typed as the page asks for it. */
+async function throws(seat: Seat, attack: object, d20: number[], damage: number[]): Promise<string> {
+  const { eventId } = await seat.must('combat.request', { ...attack, typed: d20, stopAfterHit: true });
+  await seat.hears<Event & { awaitsDamage?: true }>('combat.event', (e) => e.id === eventId && !!e.awaitsDamage);
+  const asked = await seat.must('combat.damage', { eventId, additions: [], ask: true });
+  expect(asked.parts).toHaveLength(damage.length);
+  await seat.must('combat.damage', { eventId, additions: [], typed: damage });
+  await gm.hears<Event>('combat.event', (e) => e.id === eventId && e.stage === 'resolved');
+  return eventId!;
+}
+/** A stat block's attack on one creature, as the DM presses it. */
+async function creatureAttack(actorTokenId: string, targetTokenId: string, toHit: number, name: string, dice: string, type: string, more: object = {}): Promise<Event> {
+  const { eventId } = await gm.must('combat.request', attackOf(actorTokenId, targetTokenId, toHit, name, dice, type, more));
+  return until(() => { const e = eventOf(gm, eventId!); return e && e.stage !== 'rolling' ? e : null; }, `${name} to be resolved`);
+}

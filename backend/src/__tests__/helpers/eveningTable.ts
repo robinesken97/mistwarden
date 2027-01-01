@@ -122,6 +122,7 @@ export class Table {
   readonly seats: Seat[] = [];
   readonly madeCampaigns: string[] = [];
   private readonly secrets = new Map<string, { form: RegExp; knownTo: Set<Seat> }>();
+  private atBarrier = false;
   private readonly spies: jest.SpyInstance[] = [];
 
   async open(): Promise<void> { this.server = await createWsTestServer(); }
@@ -141,11 +142,12 @@ export class Table {
 
   /** The next dice the server throws, each [face, sides]; after them dice fall as they will. Answers how many are left. */
   dice(...faces: Array<[face: number, sides: number]>): () => number {
+    this.noDice();
     const real = Math.random.bind(Math);
-    for (const spy of this.spies.splice(0)) spy.mockRestore();
     const queue = [...faces];
     this.spies.push(jest.spyOn(Math, 'random').mockImplementation(() => {
-      const next = queue.shift();
+      // Only a die thrown by the server's parser takes one: ids and delays are drawn elsewhere, the barrier's roll is nobody's.
+      const next = !this.atBarrier && new Error().stack?.includes('dice-parser') ? queue.shift() : undefined;
       return next ? (next[0] - 0.5) / next[1] : real();
     }));
     return () => queue.length;
@@ -165,7 +167,8 @@ export class Table {
     await backgroundWork.finished();
     const gm = this.seats.find((s) => s.role === 'GM' && s.socket?.connected)!;
     const purpose = `barrier ${randomUUID()}`;
-    await gm.must('dice.roll', { expression: '1d1', purpose });
+    this.atBarrier = true;
+    try { await gm.must('dice.roll', { expression: '1d1', purpose }); } finally { this.atBarrier = false; }
     await Promise.all(this.seats.filter((s) => s.socket?.connected).map((s) => s.hears<{ purpose?: string }>('dice.rolled', (r) => r.purpose === purpose)));
   }
 
