@@ -31,7 +31,7 @@ import { baseFeatureName } from '../utils/rules/effects/srdFeatures';
 import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { bonusActionMoves, bonusHooks, opensBonus, type AttackFacts, type BonusActionMove, type BonusAttackHook } from '../utils/rules/effects/bonusAttacks';
 import { attackIgnores, attackOptions, attacksPerActionOf, markedWeapons, modsForWeapon, OFF_HAND, srdWeaponByName, UNARMED_STRIKE, type AttackOptionOffer } from '../utils/rules/effects/attacks';
-import { hasFeature, ritualCastable } from '../utils/rules/effects/castingOptions';
+import { bonusCastFeature, hasFeature, ritualCastable } from '../utils/rules/effects/castingOptions';
 import type { CombatAttackRequest, CombatEvent, CombatRequest } from '../utils/rules/effects/combatEvent';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { RAGE_STATE, statesOn } from '../utils/rules/effects/states';
@@ -55,7 +55,7 @@ import { castAnyway, flurryGoesOn, giveBack, giveRayBack, NET_ALONE, NOT_OPEN, s
 import { campaignSettings, changeEconomy, HELPED_AGAINST, mapTokens, modeOf, spendsSlot, tokenSheet, type AutomationMode, type CampaignSettings } from './turnEconomy';
 
 /** What of a spell's library row a cost is read from. */
-export interface CostRow { id: string; name: string; level: number; castingTime: string | null; classes: string[]; ritual: boolean; projectiles: number | null; projectilesPerSlot: number | null }
+export interface CostRow { id: string; name: string; level: number; school?: string | null; castingTime: string | null; classes: string[]; ritual: boolean; projectiles: number | null; projectilesPerSlot: number | null }
 
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
@@ -368,7 +368,13 @@ export async function turnClaim(
     // What an item casts has the item's own time.
     if (inFight(getState(campaignId), actor.id) && request.castFrom !== 'item' && request.castFrom !== 'feature') problem(longCastProblem(campaignId, settings.rules, request.spell.name, castingTimeOf(row, sheet, request.spell), request.castFrom === 'ritual'));
     if (inFight(getState(campaignId), actor.id) && !(request.kind === 'attack' && request.reaction)) {
-      const cost = castCost(request, request.spell, sheet, row, groupId);
+      let cost = castCost(request, request.spell, sheet, row, groupId);
+      // A spell a feature lets be cast as a bonus action takes that where the action is used, as an object does (objectSlot).
+      if (cost.kind === 'cast' && cost.slot === 'action' && sheet && row && request.castFrom !== 'item' && request.castFrom !== 'ritual') {
+        const economy = getState(campaignId).combatants.find((c) => c.tokenId === actor.id)?.economy;
+        const fits = { level: row.level, school: row.school, castingTime: castingTimeOf(row, sheet, request.spell) };
+        if (economy?.action && !economy.bonus && bonusCastFeature(modifiersOf(sheet, await effectsKnownOn(campaignId, actor)), fits)) cost = { ...cost, slot: 'bonus' };
+      }
       claim.cost = cost;
       if (cost.kind === 'cast' && cost.slot === 'action' && request.castFrom !== 'item') {
         claim.opens = cost.cantrip ? ['cast', 'cantrip'] : ['cast'];
