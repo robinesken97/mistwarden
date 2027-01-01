@@ -24,8 +24,8 @@ import { countOf, KIND_ICONS, sourceName, tagLabel } from './adminLibrary';
 const ENTRIES = 'admin-library-entries';
 const capital = (word: string) => word.replace(/^./, (c) => c.toUpperCase());
 
-/** `onChanged`: every list of the library reads again. */
-export default function DmOnlyGroup({ sources, onChanged }: { sources: LibrarySource[]; onChanged: () => void }) {
+/** `onChanged`: every list of the library reads again. `everyoneCreates`: whether the server lets everyone create a campaign. */
+export default function DmOnlyGroup({ sources, everyoneCreates, onChanged }: { sources: LibrarySource[]; everyoneCreates: boolean; onChanged: () => void }) {
   const { showToast } = useToast();
   const client = useQueryClient();
   const [typed, setTyped] = useState('');
@@ -52,7 +52,8 @@ export default function DmOnlyGroup({ sources, onChanged }: { sources: LibrarySo
   const found = entries.data?.entries ?? [];
 
   return (
-    <RowGroup title="DM only" icon={EyeOff} headAs="h2" note="Players do not see these in any list. The DM of any campaign sees them there, also a user who starts a campaign of their own, and can show an entry to the players. A book's switch also covers what is imported into it later.">
+    <RowGroup title="DM only" icon={EyeOff} headAs="h2" note="Players do not see these in any list. The DM of a campaign sees them there and can show an entry to the players. A book's switch also covers what is imported into it later.">
+      {everyoneCreates && <p className="pb-3 text-sm text-ink-muted">Anyone who creates a campaign is its DM and sees these entries.</p>}
       {sources.map((s) => (
         <Row
           key={s.tag}

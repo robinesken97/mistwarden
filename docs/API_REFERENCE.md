@@ -354,7 +354,7 @@ shortened; the OpenAPI file has the full shapes.
 
 ### `POST /api/campaigns`
 
-Create a new campaign. The authenticated user becomes the GM.
+Create a new campaign. The authenticated user becomes the GM. `403` where the server lets only administrators create campaigns (`usersCreateCampaigns` in the admin settings; `mayCreateCampaigns` of `GET /api/auth/me` says so beforehand). `POST /api/campaigns/practice` is open to everyone.
 
 **Request:**
 ```json

@@ -33,7 +33,7 @@ import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/char
 import { effectsLeft, endEffectsLeaving } from '../services/characterLeaving';
 import { syncStandIns } from '../services/standIn';
 import { afterLifecycle, clearEffectConditions, endRows, type EndedRow } from '../services/effects';
-import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
+import { dropLinksOnMove, dropUnknownLinks, linkItemSpells, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { effectsOn } from '../services/effectClock';
 import { dropItemSecretsOfOthers, tellSecretsChanged } from '../services/itemSecrets';
 import { tellDeath } from '../services/deathNotice';
@@ -98,6 +98,12 @@ const addsLevelUp = (stored: unknown, next: unknown): boolean =>
 
 /** Who asks, for the library's DM only entries, where the route knows their place in the character's campaign. */
 const libraryReaderOf = (req: AuthenticatedRequest, isGm: boolean): LibraryReader => ({ ...libraryReader(req), isGm });
+
+/** A sheet as its DM saves it: the items they added that cast a DM only spell, linked to it (services/itemLinks.ts). Anybody else's as it is. */
+async function withItemSpellLinks(campaignId: string | null, editor: LibraryReader, stored: unknown, sheet: unknown): Promise<unknown> {
+  const rows = (data: unknown) => { const list = (data as { inventory?: unknown } | null | undefined)?.inventory; return Array.isArray(list) ? list : []; };
+  return rows(sheet).length > 0 ? { ...(sheet as object), inventory: await linkItemSpells(campaignId, editor, rows(stored), rows(sheet)) } : sheet;
+}
 
 /** How many levels the incoming sheet adds over the stored one (a new levelUps entry counts as 1). */
 function fifthEditionLevelsGained(storedData: Prisma.JsonValue, nextData: unknown): number {
@@ -346,6 +352,10 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
       sheetData = droppedForm(validationResult.data);
       if (finalGameSystem === 'FIFTH_EDITION') {
         sheetData = await withEffectsOnSave(null, sheetData, () => mappingRowsFor(campaignId ?? null, libraryReaderOf(req, membershipToJoin?.role === 'GM'), async () => []));
+        // Before anything is worked out from the sheet: it names no DM only entry's book its maker may not see.
+        const maker = libraryReaderOf(req, membershipToJoin?.role === 'GM');
+        sheetData = await withoutForeignSources(campaignId ?? null, maker, null, sheetData);
+        sheetData = await withItemSpellLinks(campaignId ?? null, maker, null, sheetData);
         // Its own lasting changes and items: an imported file is held to the maximum they leave, as a save is.
         sheetData = withinMaximum(sheetData, hpMaxBonus(sheetData));
       }
@@ -403,7 +413,6 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     // Library links only to rows the creator is shown where the character goes;
     // others (a character file from elsewhere) are dropped, the rows kept.
     sheetData = await dropUnknownLinks(finalGameSystem ?? null, campaignId || null, libraryReaderOf(req, isGm), sheetData) as typeof sheetData;
-    if (finalGameSystem === 'FIFTH_EDITION') sheetData = await withoutForeignSources(campaignId || null, libraryReaderOf(req, isGm), null, sheetData);
 
     // Both halves in one transaction. Written separately, a failure between
     // them would produce exactly the state this fixes: a character carrying a
@@ -832,7 +841,13 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         });
       }
       sheetData = validationResult.data;
-      if (sheetSystem === 'FIFTH_EDITION') sheetData = await withEffectsOnSave(character.data, sheetData, () => mappingRowsFor(character.campaignId, libraryReaderOf(req, isGm), async () => [character.data]));
+      if (sheetSystem === 'FIFTH_EDITION') {
+        const editor = libraryReaderOf(req, isGm);
+        sheetData = await withEffectsOnSave(character.data, sheetData, () => mappingRowsFor(character.campaignId, editor, async () => [character.data]));
+        // Before anything is worked out from the sheet, its choices first: a player's save names no DM only entry's book the stored sheet does not.
+        sheetData = await withoutForeignSources(character.campaignId, editor, character.data, sheetData);
+        sheetData = await withItemSpellLinks(character.campaignId, editor, character.data, sheetData);
+      }
     } else if (data !== undefined) {
       const flexible = validateFlexibleSheet(data);
       if (!flexible.success) {
@@ -1117,8 +1132,6 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     if (data !== undefined) {
       const linkRefusal = await refuseUnknownLinks(sheetSystem, character.campaignId, libraryReaderOf(req, isGm), sheetData, character.data);
       if (linkRefusal) return res.status(400).json({ error: 'Validation Error', message: linkRefusal });
-      // Nor may it name the book of a DM only entry as where a feature came from.
-      if (sheetSystem === 'FIFTH_EDITION') sheetData = await withoutForeignSources(character.campaignId, libraryReaderOf(req, isGm), character.data, sheetData);
     }
 
     const withCampaign = { campaign: { select: { id: true, name: true, requireLevelUpApproval: true, trackEncumbrance: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true, optionalRules: true } } } as const;

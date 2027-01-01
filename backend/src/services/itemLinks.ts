@@ -28,6 +28,7 @@ import { toJson } from '../utils/prisma-json';
 import { heldOnReadableSheet, ownSheets } from './heldEntries';
 import { campaignLibrary, dmOnlyRule, SERVER, type DmOnlyRule, type DmOnlyTold, type LibraryReader } from './librarySources';
 import { isItemFamily } from '../utils/rules/effects/itemVariants';
+import { itemSpellsOf, scrollSpellOf } from '../utils/rules/itemUse';
 import { playedBy } from '../utils/standIns';
 
 export type ItemReader = LibraryReader;
@@ -63,8 +64,45 @@ const idsIn = (rows: Record<string, unknown>[], keys: string[]): string[] =>
 const ITEM_LINK_KEYS = ['libraryItemId', 'libraryAppliedId', 'libraryBaseItemId'];
 /** The Item Library ids a sheet's inventory links to. */
 export const sheetItemLinks = (data: unknown): string[] => idsIn(rowsOf(data, 'inventory'), ITEM_LINK_KEYS);
-/** The Spell Library ids a sheet's spells link to. */
-export const sheetSpellLinks = (data: unknown): string[] => idsIn(rowsOf(data, 'spells'), ['librarySpellId', 'libraryAppliedId']);
+const spellIdsOf = (row: Record<string, unknown>): string[] => (Array.isArray(row.itemSpellIds) ? row.itemSpellIds.filter((id): id is string => typeof id === 'string') : []);
+/** The Spell Library ids a sheet links to: its spells', and those of DM only spells its items cast (linkItemSpells). */
+export const sheetSpellLinks = (data: unknown): string[] =>
+  [...idsIn(rowsOf(data, 'spells'), ['librarySpellId', 'libraryAppliedId']), ...rowsOf(data, 'inventory').flatMap(spellIdsOf)];
+
+/** The names of the spells an item casts, or is a scroll of. */
+const spellsOfItem = (row: Record<string, unknown>): string[] => {
+  const item = { ...row, name: typeof row.name === 'string' ? row.name : '' } as Parameters<typeof itemSpellsOf>[0] & Parameters<typeof scrollSpellOf>[0];
+  const scroll = scrollSpellOf(item)?.spell;
+  return [...(itemSpellsOf(item)?.spells ?? []).map((s) => s.name), ...(scroll ? [scroll] : [])].map((name) => name.trim().toLowerCase());
+};
+
+/**
+ * The inventory a DM leaves behind, each new item that casts a DM only spell linked to it (`itemSpellIds`): a name typed on a
+ * sheet finds no such spell (services/heldEntries.ts askedSpell), so the DM's gift says which is meant. What was on the sheet
+ * before (`had`) is not linked by it, or a player's own words would be. Only a spell no open one shares the name with: that
+ * one is meant else.
+ */
+export async function linkItemSpells<T>(campaignId: string | null, reader: ItemReader, had: readonly unknown[], inventory: readonly T[], db: Prisma.TransactionClient = prisma): Promise<T[]> {
+  const sign = (row: unknown) => (isObject(row) ? JSON.stringify([spellsOfItem(row), row.libraryItemId ?? null]) : '');
+  const before = new Set(had.map(sign));
+  const added = inventory.filter((row) => isObject(row) && spellsOfItem(row).length > 0 && !before.has(sign(row)));
+  if (added.length === 0) return [...inventory];
+  const rule = await dmOnlyRule(campaignId, reader, db);
+  if (!rule.sees) return [...inventory];
+  const names = [...new Set(added.flatMap((row) => spellsOfItem(row as Record<string, unknown>)))];
+  const rows = await db.spellTemplate.findMany({
+    where: { AND: [{ OR: [{ campaignId: null }, ...(campaignId ? [{ campaignId }] : [])] }, { OR: names.map((name) => ({ name: { equals: name, mode: 'insensitive' as const } })) }] },
+    select: { id: true, name: true, campaignId: true, source: true, dmOnly: true }, orderBy: [{ source: 'asc' }, { id: 'asc' }],
+  });
+  const idOf = (name: string) => {
+    const named = rows.filter((r) => r.name.toLowerCase() === name);
+    return named.length > 0 && named.every(rule.kept) ? [named[0].id] : [];
+  };
+  return inventory.map((row) => {
+    const ids = added.includes(row) ? [...new Set(spellsOfItem(row as Record<string, unknown>).flatMap(idOf))] : [];
+    return ids.length > 0 ? { ...row, itemSpellIds: ids } : row;
+  });
+}
 
 /** The ids the reader's own characters in the campaign link to. */
 async function heldItemIds(campaignId: string, userId: string): Promise<Set<string>> {
@@ -202,9 +240,16 @@ export async function dropUnknownLinks(gameSystem: GameSystem | null, campaignId
     dropped = true;
     return Object.fromEntries(Object.entries(row).filter(([k]) => !fields.includes(k)));
   };
+  const keepSpells = (row: unknown) => {
+    if (!isObject(row) || spellIdsOf(row).every((id) => spellsFound.has(id))) return row;
+    dropped = true;
+    const { itemSpellIds: _ids, ...rest } = row;
+    const kept = spellIdsOf(row).filter((id) => spellsFound.has(id));
+    return kept.length > 0 ? { ...rest, itemSpellIds: kept } : rest;
+  };
   const out: Record<string, unknown> = { ...data };
   if (Array.isArray(data.inventory)) {
-    out.inventory = data.inventory.map((r: unknown) => keep(r, ITEM_LINK_KEYS, linkable, [...ITEM_LINK_KEYS, 'librarySyncedAt', 'libraryBonus']));
+    out.inventory = data.inventory.map((r: unknown) => keepSpells(keep(r, ITEM_LINK_KEYS, linkable, [...ITEM_LINK_KEYS, 'librarySyncedAt', 'libraryBonus'])));
   }
   if (isObject(data.spellcasting) && Array.isArray(data.spellcasting.spells)) {
     out.spellcasting = {

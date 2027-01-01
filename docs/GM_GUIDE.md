@@ -36,7 +36,7 @@ This guide focuses on DM-specific features. For general platform features (chara
 
 ### Creating a Campaign
 
-From the **Dashboard**, click **Create campaign** under **Your campaigns**. Fill in:
+From the **Dashboard**, click **Create campaign** under **Your campaigns**. Where the page says **Ask your DM for an invitation.** instead, only administrators create campaigns on your server. Fill in:
 
 - **Campaign name** — The title your players will see
 - **Game system** — The rules you're playing under.
@@ -1038,12 +1038,12 @@ An adventure book spoils its own treasures and villains when players can read th
 - Players do not find a **DM only** entry anywhere: not in the library, not in the character builder, with or without a campaign.
 - In your own campaign you see it as before. Open its row: **DM only** stands under its source.
 - **Show** lets the players of this campaign see it, and **Hide** takes it back. It is in the **...** menu of an item, a spell or a creature, and a button in the open row of a class, race, background or feat. Other campaigns are not affected.
-- What a character already has stays readable on its sheet, for everybody who may read the sheet. So you can give a player a **DM only** item without showing it in the library.
+- What a character already has stays readable on its sheet, for everybody who may read the sheet. So you can give a player a **DM only** item without showing it in the library. A scroll or a staff you give casts its **DM only** spell too.
 - A name typed on a sheet does not open a **DM only** entry while an entry players may see has the same name. The sheet then shows the one players may see.
 - Where several books tell one name, players get a version that is not **DM only**, whatever book was picked before. You see that one too, and **Version** in the opened row, or in the character builder, has the **DM only** one beside it.
 - Your own version of an item that you made before the administrator hid it stays as you set it. Use **Hide** if the players should not see it.
 
-This is for keeping surprises, not for secrets: whoever runs a campaign of their own on the server sees these entries there.
+This is for keeping surprises, not for secrets: whoever runs a campaign of their own on the server sees these entries there. An administrator can close that with **Who can create campaigns** under **Administration › Settings**.
 
 ## The Item Library
 

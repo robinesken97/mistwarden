@@ -332,6 +332,8 @@ export interface User {
    * or absent for everyone else.
    */
   adminMfaDeadline?: string | null;
+  /** Whether the server lets this account create a campaign (Administration, Settings); absent counts as yes. */
+  mayCreateCampaigns?: boolean;
   /** How many MFA backup codes are left; null with MFA off. */
   mfaBackupCodesRemaining?: number | null;
 }
@@ -447,6 +449,8 @@ export interface AdminSystemSettings {
   requireAdminApproval: boolean;
   /** Whether a campaign's invitation link may create an account while registration is closed (Mistwarden). */
   inviteLinksCreateAccounts: boolean;
+  /** Whether everyone may create a campaign, and so be a DM; off, administrators only (Mistwarden). */
+  usersCreateCampaigns: boolean;
   /** Whether every signed-in user reads imported texts in the instance library outside a campaign (Mistwarden). */
   usersReadImportedTexts: boolean;
   themeId: string;

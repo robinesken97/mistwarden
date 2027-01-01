@@ -568,6 +568,7 @@
       "path": "/api/campaigns",
       "handlers": [
         "requireAuth",
+        "requireCampaignCreator",
         "<anonymous>"
       ]
     },
@@ -1179,6 +1180,7 @@
       "path": "/api/campaigns/import/preview",
       "handlers": [
         "requireAuth",
+        "requireCampaignCreator",
         "oneCampaignArchiveAtATime",
         "<anonymous>",
         "takeImportUpload",
@@ -1190,6 +1192,7 @@
       "path": "/api/campaigns/import",
       "handlers": [
         "requireAuth",
+        "requireCampaignCreator",
         "oneCampaignArchiveAtATime",
         "<anonymous>",
         "takeImportUpload",

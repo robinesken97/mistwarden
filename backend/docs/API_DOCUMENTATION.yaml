@@ -2567,6 +2567,8 @@ paths:
                               $ref: '#/components/schemas/CampaignMembership'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '403':
+          description: The server lets only administrators create campaigns (`usersCreateCampaigns`)
 
   /api/campaigns/{campaignId}:
     get:
@@ -15098,6 +15100,9 @@ paths:
                   type: string
                   maxLength: 200
                   description: A heading's text, with or without its `#`s.
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
                 replaceExisting:
@@ -15448,6 +15453,9 @@ paths:
                   type: string
                   pattern: '^[a-z0-9][a-z0-9-]{0,31}$'
                   description: Read in lower case.
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
       responses:
@@ -15948,6 +15956,9 @@ paths:
                 sourceTag:
                   type: string
                   description: 1 to 32 lower-case letters, digits and dashes
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
                 classes:
@@ -16421,6 +16432,9 @@ paths:
                 onlyUnderHeading:
                   type: string
                   maxLength: 200
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
       responses:
@@ -16502,6 +16516,9 @@ paths:
                 onlyUnderHeading:
                   type: string
                   maxLength: 200
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
       responses:
@@ -16583,6 +16600,9 @@ paths:
                 onlyUnderHeading:
                   type: string
                   maxLength: 200
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
       responses:
@@ -16806,6 +16826,9 @@ paths:
                   type: string
                   pattern: '^[a-z0-9][a-z0-9-]{0,31}$'
                   description: Read in lower case.
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
       responses:
@@ -18388,7 +18411,7 @@ paths:
       summary: Import campaign
       description: |
         Upload a .mistwarden (or older .cozyvtt) archive and create a new campaign from it. Any
-        signed-in user may call it; they become the new campaign's owner and
+        signed-in user who may create campaigns may call it (403 otherwise, as for `POST /api/campaigns`); they become the new campaign's owner and
         GM. The upload rules are those of the preview route, and the
         `campaignExportSizeLimit` setting bounds both the archive and the
         total size of the files read out of it. Each user may import 20
@@ -18843,6 +18866,9 @@ paths:
                       inviteLinksCreateAccounts:
                         type: boolean
                         description: Whether a campaign's invitation link may create an account while `allowRegistration` is off. On by default.
+                      usersCreateCampaigns:
+                        type: boolean
+                        description: Whether everyone may create a campaign, and so be its DM. On by default; off, administrators only.
                       themeId:
                         type: string
                       customThemeColors:
@@ -18930,6 +18956,8 @@ paths:
                 allowRegistration:
                   type: boolean
                 requireAdminApproval:
+                  type: boolean
+                usersCreateCampaigns:
                   type: boolean
                 inviteLinksCreateAccounts:
                   type: boolean
@@ -22453,6 +22481,12 @@ components:
             For an administrator without MFA, when it becomes required; null
             for everyone else. Present on the `user` of /api/auth/login,
             /api/auth/mfa/verify-login, /api/setup/init and /api/auth/me.
+        mayCreateCampaigns:
+          type: boolean
+          description: >-
+            Whether this account may create or import a campaign (the setting
+            `usersCreateCampaigns`; an administrator always may). Sent with
+            `adminMfaDeadline`.
         mfaBackupCodesRemaining:
           type: integer
           minimum: 0

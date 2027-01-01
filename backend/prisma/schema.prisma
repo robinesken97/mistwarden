@@ -1841,6 +1841,9 @@ model SystemSettings {
   // Mistwarden, 2027-01-01: whether a live invitation link may create an account while allowRegistration is off
   inviteLinksCreateAccounts Boolean @default(true)
 
+  // Mistwarden, 2027-01-01: whether every signed-in user may create a campaign, and so be a DM; off, only administrators
+  usersCreateCampaigns      Boolean @default(true)
+
   // Appearance
   themeId           String  @default("mistwarden")
   customThemeColors Json?

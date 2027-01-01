@@ -62,6 +62,7 @@ import { applyEffect, endEffect, resolveTargets, termsReadBy } from './effects';
 import { resendInitiativeState } from './initiative';
 import { canControlToken } from './permissions';
 import { emitTokensChanged, sheetReadByAll } from './sheetHp';
+import { spellRead } from './heldEntries';
 import { sheetSpellLinks } from './itemLinks';
 import { dmOnlyRule } from './librarySources';
 import { visibleFrom } from './spellLibrary';
@@ -327,7 +328,7 @@ export function readerClasses(sheet: Record<string, unknown>): string[] {
 export const highestSlotLevel = (sheet: unknown): number => slotChips(sheet).reduce((max, chip) => Math.max(max, chip.level), 0);
 
 /** A spell by its name as the campaign's members see the library: the campaign's own, then the instance's, then the SRD's. A DM only one where the reader's sheet links it, or for the DM where there is no other. */
-async function librarySpell(campaignId: string, name: string, gm: boolean, sheet: unknown): Promise<{ level: number; classes: string[]; castingTime: string | null } | null> {
+async function librarySpell(campaignId: string, name: string, gm: boolean, sheet: unknown): Promise<{ id: string; level: number; classes: string[]; castingTime: string | null } | null> {
   const rows = await prisma.spellTemplate.findMany({
     where: { AND: [visibleFrom(campaignId), { name: { equals: name.trim(), mode: 'insensitive' } }] },
     select: { level: true, classes: true, castingTime: true, campaignId: true, source: true, id: true, dmOnly: true },
@@ -391,6 +392,8 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
     if (!still.ok) return refuse('The scroll was used or moved meanwhile');
     return { ok: true, ...afterUse(fresh, useUpOne(inventory, data.itemIndex), data.itemIndex), ...base, usedUp: true };
   });
+  // The scroll that linked the spell is gone; the cast is asked for next (services/heldEntries.ts).
+  if (done.ok && reading.outcome !== 'failed' && library) spellRead(actor.campaignId, character.id, actor.userId, library.id);
   // A scroll that is cast takes its slot as the cast is told (combat.request); a failed one is told as no cast.
   if (done.ok && reading.outcome === 'failed') {
     const taken = await scrollTime(io, actor, character, library?.castingTime ?? null);

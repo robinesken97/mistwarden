@@ -68,7 +68,7 @@ const HEALTH = STATE === 'degraded'
 
 const SETTINGS = {
   id: 's', instanceName: 'Mistwarden', timezone: 'UTC', allowRegistration: true, requireAdminApproval: true,
-  inviteLinksCreateAccounts: true, usersReadImportedTexts: true, themeId: 'mistwarden', customThemeColors: null, fontId: 'mistwarden',
+  inviteLinksCreateAccounts: true, usersCreateCampaigns: true, usersReadImportedTexts: true, themeId: 'mistwarden', customThemeColors: null, fontId: 'mistwarden',
   customLogoUrl: null, customFaviconUrl: null, customMascotUrl: null,
 };
 const CONFIG = {

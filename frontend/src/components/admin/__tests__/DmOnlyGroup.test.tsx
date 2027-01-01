@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2027-01-01.
 /** Administration › Library › DM only: a switch for each book, the entries that differ from theirs, and any other by a search. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { LibrarySource } from '@/types/librarySources';
@@ -24,7 +24,7 @@ beforeEach(() => {
   api.listAdminLibraryEntries.mockImplementation(async (search: string) => ({ entries: search ? [found] : [open], more: false }));
   api.setLibraryEntryDmOnly.mockResolvedValue({});
   api.updateAdminLibrarySource.mockResolvedValue({});
-  render(<QueryClientProvider client={new QueryClient()}><DmOnlyGroup sources={SOURCES} onChanged={onChanged} /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><DmOnlyGroup everyoneCreates sources={SOURCES} onChanged={onChanged} /></QueryClientProvider>);
 });
 
 const sw = (name: string) => screen.findByRole('switch', { name: `${name}: DM only` });
@@ -35,6 +35,14 @@ describe('DM only', () => {
     expect(await sw('Zed Almanac')).toBeChecked();
     expect(await sw('Harbour Light')).not.toBeChecked();
     expect((await sw('Harbour Light')).closest('.row')).toHaveTextContent('Players may see it');
+  });
+
+  it('says that whoever creates a campaign sees them, while everyone may create one', async () => {
+    const line = 'Anyone who creates a campaign is its DM and sees these entries.';
+    expect(screen.getByText(line)).toBeInTheDocument();
+    cleanup();
+    render(<QueryClientProvider client={new QueryClient()}><DmOnlyGroup everyoneCreates={false} sources={SOURCES} onChanged={onChanged} /></QueryClientProvider>);
+    expect(screen.queryByText(line)).toBeNull();
   });
 
   it('marks a book, says so and has the library read again', async () => {

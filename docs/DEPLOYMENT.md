@@ -1291,9 +1291,9 @@ An instance always keeps at least one admin. While you are the only one, you can
 
 Every signed-in user can read the server's library. Before you import an adventure book, think of its treasures and villains: until a book is marked, players can read its entries.
 
-**Administration › Library › DM only** marks a whole book or a single entry. A book has its switch once something of it is imported, so import a small part first, switch **DM only** on, then import the rest. The switch covers later imports. The mark stays when a book's entries are deleted by kind, and goes with **Delete book**.
+**Administration › Library › DM only** marks a whole book or a single entry. Before a book's first import, switch **DM only** on in the result of **Check import**: no player then ever finds its entries. The switch covers later imports. The mark stays when a book's entries are deleted by kind, and goes with **Delete book**.
 
-Administrators see everything. So does whoever runs a campaign, in that campaign. Since every user can create a campaign, this keeps surprises rather than secrets.
+Administrators see everything. So does whoever runs a campaign, in that campaign. While every user can create a campaign, this keeps surprises rather than secrets. Set **Who can create campaigns** under **Administration › Settings** to **Admins only** to close that. Campaigns that exist keep their DMs.
 
 The marks are in the database, so every database backup carries them. A campaign export does not: on another server the book's mark there decides.
 

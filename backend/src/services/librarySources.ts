@@ -60,18 +60,18 @@ const SOURCE_NOT_FOUND: Outcome = { status: 404, body: { error: 'Not Found', mes
 /**
  * Record a source after an import or seed has written rows under it: its
  * edition (an import's say; a built-in source keeps the one it has) and the
- * time. A name is set only when one is given, never cleared.
+ * time. A name, and whether it is DM only, is set only when one is given.
  */
 export async function recordLibrarySource(
   db: Prisma.TransactionClient,
   tag: string,
   edition: Edition,
-  options: { builtIn?: boolean; name?: string } = {},
+  options: { builtIn?: boolean; name?: string; dmOnly?: boolean } = {},
 ): Promise<void> {
   await db.librarySource.upsert({
     where: { tag },
-    create: { tag, edition, builtIn: options.builtIn ?? false, name: options.name ?? null },
-    update: { importedAt: new Date(), ...(options.builtIn ? {} : { edition }), ...(options.name ? { name: options.name } : {}) },
+    create: { tag, edition, builtIn: options.builtIn ?? false, name: options.name ?? null, dmOnly: options.dmOnly ?? false },
+    update: { importedAt: new Date(), ...(options.builtIn ? {} : { edition }), ...(options.name ? { name: options.name } : {}), ...(options.dmOnly !== undefined && { dmOnly: options.dmOnly }) },
   });
 }
 
@@ -119,18 +119,18 @@ export interface DmOnlyRule {
  * Whether the reader sees the campaign's DM only rows: an administrator, or
  * its DM. The practice campaign does not count: everybody may have one.
  */
-async function seesDmOnly(campaignId: string | null, reader: LibraryReader | typeof SERVER): Promise<boolean> {
+async function seesDmOnly(campaignId: string | null, reader: LibraryReader | typeof SERVER, db: Prisma.TransactionClient): Promise<boolean> {
   if (reader === SERVER || reader.isAdmin) return true;
   if (!reader.isGm || !campaignId) return false;
-  return (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { isPractice: true } }))?.isPractice === false;
+  return (await db.campaign.findUnique({ where: { id: campaignId }, select: { isPractice: true } }))?.isPractice === false;
 }
 
 /** Which of the instance's rows are DM only, and which of them the campaign's DM shows (none without a campaign). */
-export async function dmOnlyRule(campaignId: string | null, reader: LibraryReader | typeof SERVER): Promise<DmOnlyRule> {
+export async function dmOnlyRule(campaignId: string | null, reader: LibraryReader | typeof SERVER, db: Prisma.TransactionClient = prisma): Promise<DmOnlyRule> {
   const [sees, sources, entries] = await Promise.all([
-    seesDmOnly(campaignId, reader),
-    prisma.librarySource.findMany({ where: { dmOnly: true }, select: { tag: true } }),
-    campaignId ? prisma.campaignShownEntry.findMany({ where: { campaignId }, select: { entryId: true } }) : [],
+    seesDmOnly(campaignId, reader, db),
+    db.librarySource.findMany({ where: { dmOnly: true }, select: { tag: true } }),
+    campaignId ? db.campaignShownEntry.findMany({ where: { campaignId }, select: { entryId: true } }) : [],
   ]);
   const tags = sources.map((s) => s.tag);
   const shown = new Set(entries.map((e) => e.entryId));
@@ -349,7 +349,7 @@ export async function listCampaignSources(campaignId: string, reader: LibraryRea
 const SetCampaignSourceSchema = z.object({ allowed: z.boolean({ error: 'allowed must be true or false' }) }).strict();
 
 /** PUT /api/campaigns/:campaignId/sources/:tag: the GM's choice, stored only where it differs from the default. */
-export async function setCampaignSource(campaignId: string, tag: string, input: unknown): Promise<Outcome> {
+export async function setCampaignSource(campaignId: string, reader: LibraryReader, tag: string, input: unknown): Promise<Outcome> {
   const parsed = SetCampaignSourceSchema.safeParse(input);
   if (!parsed.success) return refused(issueMessages(parsed.error));
   const { allowed } = parsed.data;
@@ -358,6 +358,9 @@ export async function setCampaignSource(campaignId: string, tag: string, input: 
     prisma.librarySource.findUnique({ where: { tag } }),
   ]);
   if (!campaign || !source) return SOURCE_NOT_FOUND;
+  // One the list does not tell this DM of (a practice campaign's) is answered as one that is not there.
+  const rule = await dmOnlyRule(campaignId, reader);
+  if (!rule.sees && !(await sourcesForPlayers(rule)).some((s) => s.tag === tag)) return SOURCE_NOT_FOUND;
   const policy = asPolicy(campaign.contentPolicy);
   const sourceEdition = asEdition(source.edition);
   if (allowed && sourceEdition === '2024' && policy === '2014-only') {
@@ -552,15 +555,16 @@ const ShownEntrySchema = z.object({
 }).strict();
 
 /** PUT /api/campaigns/:campaignId/sources/entries/shown: the DM shows a DM only entry to the campaign's players, or hides it again. */
-export async function setShownEntry(campaignId: string, input: unknown): Promise<Outcome> {
+export async function setShownEntry(campaignId: string, reader: LibraryReader, input: unknown): Promise<Outcome> {
   const parsed = ShownEntrySchema.safeParse(input);
   if (!parsed.success) return refused(issueMessages(parsed.error));
   const { kind, id, shown } = parsed.data;
   const [row, rule] = await Promise.all([
     entriesOf(kind).findFirst({ where: { id, campaignId: null }, select: entrySelect(kind) }),
-    dmOnlyRule(campaignId, SERVER),
+    dmOnlyRule(campaignId, reader),
   ]);
-  if (!row) return ENTRY_NOT_FOUND;
+  // One the caller may not see, as the DM of a practice campaign, is answered as one that is not there.
+  if (!row || (!rule.sees && rule.is(row))) return ENTRY_NOT_FOUND;
   if (shown && !rule.is(row)) return refused('Players may see this entry already');
   if (shown) await prisma.campaignShownEntry.createMany({ data: [{ campaignId, entryId: id }], skipDuplicates: true });
   else await prisma.campaignShownEntry.deleteMany({ where: { campaignId, entryId: id } });

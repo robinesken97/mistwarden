@@ -276,7 +276,7 @@ export default function AdminLibraryTab() {
         ))}
       </RowGroup>
 
-      {library.data && sources.length > 0 && <DmOnlyGroup sources={sources} onChanged={() => void refresh()} />}
+      {library.data && sources.length > 0 && <DmOnlyGroup everyoneCreates={settings.data?.usersCreateCampaigns === true} sources={sources} onChanged={() => void refresh()} />}
 
       <RowGroup title="Who reads book texts" icon={Eye} headAs="h2" note="Outside a campaign. In a campaign, its DM decides.">
         <Row title="Administrators" trailing={<span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">Always</span>} />
@@ -396,6 +396,7 @@ export default function AdminLibraryTab() {
       )}
 
       <ImportBookDialog
+        sources={sources}
         open={importOpen}
         onClose={() => setImportOpen(false)}
         onImported={(summary) => {

@@ -65,6 +65,8 @@ export interface ShownVersionBody {
 
 /** What every Markdown import of a book sends: the file, the tag without "custom:", the edition, optionally the title. */
 export interface BookImportBody {
+  /** Keeps the book from players from its first row on; left out, its mark stays. */
+  dmOnly?: boolean;
   markdown: string;
   sourceTag: string;
   edition: LibraryEdition;

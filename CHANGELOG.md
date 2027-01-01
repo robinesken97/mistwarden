@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- **Who can create campaigns** under **Administration › Settings**: everyone, as before, or administrators only. Then the dashboard says to ask a DM for an invitation. The practice campaign stays open to everyone.
 - **DM only** in **Administration › Library**: an administrator keeps a whole book, or a single entry, from players, so that an adventure book gives nothing away in the library or the character builder. The DM sees these entries in their campaigns and can show one to the players there. What a character has stays readable on its sheet. Nothing is marked at first.
 - More for features and items of a DM's own books: one can change the creatures its holder summons (hit points, attacks, saves, magical attacks), heal its holder by the damage a hit deals, or be for some classes, a level or attunement alone. A companion's saving throws grow with its owner too. **Ask for a check** has **Needs sight**, which a blinded creature fails.
 - More effect blocks for features of your own books, listed in ARCHITECTURE under **Effect blocks**: what a state suspends or switches on, thrown weapons, damage types, reach, spells, tools, difficult terrain, creature type and size. Mindless Rage suspends a charm or fright the barbarian already has, Enlarge/Reduce changes the token, and adamantine armor turns a critical hit rolled on the map into a normal one.

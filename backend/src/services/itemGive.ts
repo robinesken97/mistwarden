@@ -45,7 +45,7 @@ import { withItemEffects } from '../utils/rules/effects/resync';
 import { EFFECTS_PER_SOURCE_MAX, readEffects } from '../utils/rules/effects/model';
 import { mappingRows } from './featureMappings';
 import { gmItem, ITEM_NOT_FOUND } from './itemLibrary';
-import { campaignItems } from './itemLinks';
+import { campaignItems, linkItemSpells } from './itemLinks';
 import { srdCurse } from './srdCurses';
 import { withStoredForm } from './storedForm';
 import { GiveItemSchema, MAX_GIVE_QUANTITY } from '../validators/items';
@@ -222,9 +222,12 @@ export async function changeInventoryIn<B extends object>(tx: Prisma.Transaction
   if (held?.campaignId !== campaignId) throw new Refused(outcome(404, 'Not Found', 'Character not found'));
   const fresh = await tx.character.findUniqueOrThrow({ where: { id: characterId }, select: { data: true } });
   const { sheet, inventory } = sheetInventory(fresh.data);
+  const had = [...inventory];
   const done = await change(inventory, tx, sheet);
   if ('status' in done) throw new Refused(done);
-  const checked = validateCharacterData('FIFTH_EDITION', { ...sheet, inventory });
+  // Every caller is the campaign's DM.
+  const linked = await linkItemSpells(campaignId, { userId: '', isGm: true }, had, inventory, tx);
+  const checked = validateCharacterData('FIFTH_EDITION', { ...sheet, inventory: linked });
   if (!checked.success) throw new Refused(outcome(400, 'Validation Error', `The sheet cannot take the item: ${issueMessages(checked.errors)}`));
   const character = await tx.character.update({
     where: { id: characterId },

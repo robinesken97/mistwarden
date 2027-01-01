@@ -26,7 +26,7 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
 
 router.put('/:tag', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const outcome = await setCampaignSource(req.params.campaignId, req.params.tag, req.body);
+    const outcome = await setCampaignSource(req.params.campaignId, libraryReader(req), req.params.tag, req.body);
     return res.status(outcome.status).json(outcome.body);
   } catch (error) {
     logger.error('Error saving a campaign\'s library source:', error);
@@ -37,7 +37,7 @@ router.put('/:tag', campaignGM, async (req: AuthenticatedRequest, res: Response)
 // A DM only entry of the server's library shown to this campaign's players, or hidden again.
 router.put('/entries/shown', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const outcome = await setShownEntry(req.params.campaignId, req.body);
+    const outcome = await setShownEntry(req.params.campaignId, libraryReader(req), req.body);
     return res.status(outcome.status).json(outcome.body);
   } catch (error) {
     logger.error('Error showing a library entry to a campaign\'s players:', error);

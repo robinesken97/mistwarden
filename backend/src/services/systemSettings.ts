@@ -107,6 +107,7 @@ export async function updateSystemSettings(data: {
   allowRegistration?: boolean;
   requireAdminApproval?: boolean;
   inviteLinksCreateAccounts?: boolean;
+  usersCreateCampaigns?: boolean;
   usersReadImportedTexts?: boolean;
   themeId?: string;
   /**
@@ -132,3 +133,7 @@ export async function updateSystemSettings(data: {
   });
 }
 
+/** Whether this account may make a campaign of its own, and so be its DM. The practice campaign is everybody's. */
+export async function mayCreateCampaigns(user: { platformRole: string }): Promise<boolean> {
+  return user.platformRole === 'ADMIN' || (await getSystemSettings()).usersCreateCampaigns;
+}

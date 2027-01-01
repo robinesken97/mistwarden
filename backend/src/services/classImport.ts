@@ -31,7 +31,7 @@ import { prisma } from '../config/database';
 import { issueMessages } from '../validators/issueMessages';
 import { CreateClassSchema, CreateSubclassSchema } from '../validators/classes';
 import { CreateBackgroundSchema, CreateFeatSchema, CreateSpeciesSchema } from '../validators/characterOptions';
-import { ImportSourceFields, ReplaceExistingField, SourceTagSchema, importSource, storedUnder, type ImportOutcome } from './creatureImport';
+import { ImportSourceFields, ReplaceExistingField, DmOnlyField, SourceTagSchema, importSource, storedUnder, type ImportOutcome } from './creatureImport';
 import { cleanText, docWords } from './markdownText';
 import { withShorts } from './shortLine';
 import { storeMarks, type MarkedFeature } from './featureMarks';
@@ -50,6 +50,7 @@ const ImportClassesSchema = z.object({
   ...ImportSourceFields,
   dryRun: z.boolean().optional(),
   ...ReplaceExistingField,
+  ...DmOnlyField,
   classes: z.array(z.unknown()).max(MAX_ENTRIES).default([]),
   subclasses: z.array(z.unknown()).max(MAX_ENTRIES).default([]),
   species: z.array(z.unknown()).max(MAX_ENTRIES).default([]),
@@ -113,7 +114,7 @@ function markedIn(kind: 'species' | 'background' | 'feat', d: { name: string; de
 export async function importClasses(input: unknown): Promise<ImportOutcome> {
   const parsed = ImportClassesSchema.safeParse(input);
   if (!parsed.success) return refused(issueMessages(parsed.error));
-  const { sourceTag, edition, name, dryRun = false, replaceExisting = false, classes, subclasses } = parsed.data;
+  const { sourceTag, edition, name, dmOnly, dryRun = false, replaceExisting = false, classes, subclasses } = parsed.data;
   const lists = parsed.data;
   const source = importSource(sourceTag);
   const textWords = docWords(JSON.stringify([classes, subclasses]).replace(/\\n/g, '\n')).words;
@@ -204,7 +205,7 @@ export async function importClasses(input: unknown): Promise<ImportOutcome> {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CLASS_SEED_LOCK_KEY})`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${OPTION_SEED_LOCK_KEY})`;
       const rows = await run(tx);
-      if (rows.some(storedUnder)) await recordLibrarySource(tx, source, edition, { name });
+      if (rows.some(storedUnder)) await recordLibrarySource(tx, source, edition, { name, dmOnly });
       return rows;
     }, { timeout: IMPORT_WRITE_TIMEOUT_MS, maxWait: IMPORT_WRITE_TIMEOUT_MS });
 
