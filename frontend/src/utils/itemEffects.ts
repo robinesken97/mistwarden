@@ -8,6 +8,7 @@
 
 import type { DiceGroup } from '@/components/ui/DiceTerm';
 import { DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, type DamageType, type Effect, type EffectCondition, type Knack, type Modifier, type RollSelector, type SENSES, type StatTarget, type Trigger, type When } from './rules/effects/model';
+import type { BonusActionMove } from './rules/effects/bonusAttacks';
 import { CONTEXT_WORDS } from './rules/effects/evaluate';
 import { ABILITY_KEYS, FIFTH_EDITION_SKILLS } from './rules/fifthEdition';
 import { INITIATIVE_ROLL } from './rules/initiative';
@@ -221,6 +222,16 @@ const EXTRA_AFTER = {
 } as const;
 const count = (n: unknown): string | null => (whole(n) ? String(n) : null);
 
+const MOVE_WORDS: Partial<Record<BonusActionMove, string>> = { useObject: 'Use an Object', sleightOfHand: 'Sleight of Hand', thievesTools: 'Thieves\' tools', castCantrip: 'a cantrip' };
+const moveLabel = (move: BonusActionMove): string => MOVE_WORDS[move] ?? (move.startsWith('cast') ? `a spell of ${low(move.slice(4))}` : capital(move));
+const PROFICIENCY_LEVEL = { half: 'Half proficiency', halfUp: 'Half proficiency, rounded up,', proficient: 'Proficiency', expertise: 'Expertise' } as const;
+/** "Expertise in every tool", "Proficiency in WIS saves". */
+function proficiencyTitle({ what, key, level }: Extract<Modifier, { kind: 'proficiency' }>): string {
+  const ability = (ABILITY_KEYS as readonly string[]).includes(key) ? `${SHORT(key)} ` : '';
+  const on = key === '*' ? `every ${what}` : what === 'save' ? `${ability}saves` : what === 'skill' ? (ability ? `${ability}checks` : skillName(key)) : low(key);
+  return `${PROFICIENCY_LEVEL[level]} in ${on}`;
+}
+
 /** What a modifier does, as a row's title ("+1 to Armor Class"); null for one the app has no words for. */
 export function modifierTitle(m: Modifier): string | null {
   switch (m.kind) {
@@ -242,6 +253,8 @@ export function modifierTitle(m: Modifier): string | null {
     case 'turning': return `Turns ${m.one ? 'one of ' : ''}${m.types.join(', ')}`;
     case 'extraAttack': return m.after === 'flurry' ? `Up to ${m.attacks} more strikes with Flurry of Blows` : `One more weapon attack${m.dice ? `, +${m.dice.count}d${m.dice.sides} damage` : ''}`;
     case 'opportunity': return m.rule.do === 'onMove' ? 'Opportunity attack on a creature that moves within your reach' : null;
+    case 'bonusAction': return `Bonus action: ${m.does.map(moveLabel).join(', ')}`;
+    case 'proficiency': return proficiencyTitle(m);
     case 'knack': return KNACK_WORDS[m.does] ?? null;
     case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;

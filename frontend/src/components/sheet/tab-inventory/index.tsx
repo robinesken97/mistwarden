@@ -295,7 +295,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const previewing = useTableChrome((s) => s.playerPreview);
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === props.character.id) : undefined));
   const standardActions = useOptionalCampaign()?.campaign?.automation?.standardActions ?? 'suggest';
-  const fastHands = !!combatant && !core.form && bonusActions(data).some((a) => a.does.includes('useObject'));
+  const fastHands = !!combatant && !core.form && bonusActions(data, core.mods.applied).some((a) => a.does.includes('useObject'));
   const choices = useCharacterChoices(props.character.id, props.character.updatedAt, props.onChoicesChanged);
   const [imbuing, setImbuing] = useState<{ index: number; name: string } | null>(null);
   /** The choices whose picks go into items. */

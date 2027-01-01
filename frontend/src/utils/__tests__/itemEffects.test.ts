@@ -78,6 +78,8 @@ describe('in words', () => {
     [{ kind: 'reaction', reaction: { on: 'castSpell', do: 'save', ability: 'casting', spares: true } }, 'Reaction: a save with the spell\'s ability or the spell fails against you', 'While in use, when a spell targets you'],
     [{ kind: 'reaction', reaction: { on: 'castSpell', do: 'save', ability: 'cha', alone: true } }, 'Reaction: CHA save or the spell fails', 'While in use, when a spell targets you alone'],
     [{ kind: 'conditionImmunity', conditions: ['charmed', 'frightened'], suspends: true, when: ['state:rage'] }, 'Cannot be charmed, frightened', 'While in use, while rage, what already does so is suspended'],
+    [{ kind: 'bonusAction', does: ['dash', 'useObject'], when: ['state:rage'] }, 'Bonus action: Dash, Use an Object', 'While in use, while rage'],
+    [{ kind: 'proficiency', what: 'save', key: 'wis', level: 'proficient', when: ['state:rage'] }, 'Proficiency in WIS saves', 'While in use, while rage'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 
   it('has words for the SRD items that only change numbers, and goes by the name where it has none', () => {

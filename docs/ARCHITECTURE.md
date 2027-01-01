@@ -1697,6 +1697,7 @@ User edits sheet → editor calls onSave(data, showToast?, tokenImageUrl?)
 What a feature, an item or a spell does is data: an `Effect` holding modifiers, each of one kind (`backend/src/utils/rules/effects/model.ts`, its twin in `frontend/src`, checked by `backend/src/validators/effects.ts`). The model file explains every kind. These are the ones a feature of a DM's own book is most often missing, by the modifier's JSON:
 
 - `{ kind: 'conditionImmunity', conditions: ['charmed'], suspends: true, when: ['state:<key>'] }`: while the state is on, an effect that already charms the creature is suspended, and goes on afterwards.
+- `when: ['state:<key>']` on `bonusAction`, `opportunity` and `proficiency` as on most other kinds: it counts only while the state is on.
 
 <!-- end of effect blocks -->
 

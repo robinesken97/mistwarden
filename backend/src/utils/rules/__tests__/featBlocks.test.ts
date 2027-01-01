@@ -2,14 +2,15 @@
 /** Blocks that wait on what a creature wears and holds: the sheet tags for them, and a bonus attack settled by them. */
 import { deriveAttacks } from '../effects/attacks';
 import { appliesOnTarget, targetContext, type ContextEffect, type ContextToken } from '../targetContext';
-import { bonusHooks } from '../effects/bonusAttacks';
-import { collectModifiers, sheetRollReasons, sheetTags } from '../effects/evaluate';
-import type { Modifier } from '../effects/model';
+import { bonusActionMoves, bonusHooks } from '../effects/bonusAttacks';
+import { collectModifiers, grantedProficiencyTerms, sheetRollReasons, sheetTags } from '../effects/evaluate';
+import type { Effect, Modifier } from '../effects/model';
 import { attackSpellRange } from '../effects/spellMods';
 import { fifthEditionArmorClassBreakdown, fifthEditionShieldBonus, readDamageRider, srdRider } from '../fifthEdition';
 import { defensesAgainst, hitAfterDefenses, leastDamageDie } from '../effects/res';
 import { rollDice } from '../../dice-parser';
 import { damageRiderSchema } from '../../../validators/game-systems/featureEntry.schema';
+import { modifierSchema } from '../../../validators/effects';
 
 const shield = { name: 'Shield', quantity: 1, equipped: true, armor: { kind: 'shield', base: 2 } };
 const plate = { name: 'Plate', quantity: 1, equipped: true, armor: { kind: 'heavy', base: 18 } };
@@ -179,5 +180,27 @@ describe('what the target and the fight say of an attack', () => {
     expect(damageRiderSchema.parse(rider)).toEqual(rider);
     // A sheet's stored copy from before reads it from the SRD table.
     expect(srdRider('Colossus Slayer', { dice: { count: 1, sides: 8 }, oncePer: 'turn' })).toMatchObject({ needs: ['hurt'] });
+  });
+});
+
+describe('blocks that count only while a state is on', () => {
+  const stance: Effect = { name: 'Test Stance', source: { kind: 'feature', name: 'Test Stance' }, modifiers: [], duration: { rounds: 10 }, inState: { key: 'test-stance' } };
+  const wait = { when: ['state:test-stance' as const] };
+  const read = (modifier: Modifier, on: boolean) => collectModifiers({ sheet: sheet([], modifier), applied: on ? [stance] : [] });
+
+  it('a bonus action, an opportunity rule and a proficiency', () => {
+    const dash: Modifier = { kind: 'bonusAction', does: ['dash'], ...wait };
+    expect([true, false].map((on) => bonusActionMoves(read(dash, on)))).toEqual([[{ feature: 'Test Drill', does: ['dash'] }], []]);
+    const moving: Modifier = { kind: 'opportunity', rule: { do: 'onMove' }, ...wait };
+    expect([true, false].map((on) => read(moving, on).filter((m) => m.modifier.kind === 'opportunity').length)).toEqual([1, 0]);
+    const wise: Modifier = { kind: 'proficiency', what: 'save', key: 'wis', level: 'proficient', ...wait };
+    expect([true, false].map((on) => grantedProficiencyTerms({ what: 'save', ability: 'wis' }, 'none', read(wise, on), sheet([])).length)).toEqual([1, 0]);
+  });
+
+  it('are kept with their state on a sheet, and take nothing else to wait for', () => {
+    for (const modifier of [{ kind: 'bonusAction', does: ['dash'] }, { kind: 'opportunity', rule: { do: 'onMove' } }, { kind: 'proficiency', what: 'save', key: 'wis', level: 'proficient' }]) {
+      expect(modifierSchema.parse({ ...modifier, ...wait })).toEqual({ ...modifier, ...wait });
+      expect(modifierSchema.safeParse({ ...modifier, when: ['inDimLight'] }).success).toBe(false);
+    }
   });
 });
