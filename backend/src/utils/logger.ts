@@ -41,6 +41,19 @@ function clip(text: string): string {
   return `${head} ... [${text.length - MAX_STRING_LENGTH} characters left out] ... ${tail}`;
 }
 
+/**
+ * A key whose value is not written: one that ends in a credential's name, so
+ * `resetToken` and `x-api-key` count and `tokenId` and `tokens` do not.
+ */
+const HIDDEN_KEY = /(password(hash)?|secret|token|apikey|authorization|cookies?)$/;
+const HIDDEN = '[Hidden]';
+
+/** A flag such as a roll's `secret: true` is not a credential and stays. */
+function isHidden(key: string, value: unknown): boolean {
+  if (value === undefined || value === null || typeof value === 'boolean') return false;
+  return HIDDEN_KEY.test(key.toLowerCase().replace(/[-_]/g, ''));
+}
+
 /** Native errors from any realm, and anything built on Error. */
 function isError(value: unknown): value is Error {
   return types.isNativeError(value) || value instanceof Error;
@@ -69,7 +82,8 @@ function errorFields(error: Error): Record<string, unknown> {
 
 /**
  * A copy of a logged value that is safe to write: errors as their fields,
- * email addresses masked, long strings clipped. Objects are copied, never
+ * credentials left out by their key, email addresses masked, long strings
+ * clipped. Objects are copied, never
  * changed, because the caller still holds them.
  */
 function clean(value: unknown, depth: number, ancestors: Set<object>): unknown {
@@ -86,7 +100,9 @@ function clean(value: unknown, depth: number, ancestors: Set<object>): unknown {
     if (Array.isArray(value)) return value.map((item: unknown) => clean(item, depth + 1, ancestors));
     const source = error ? errorFields(value) : (value as Record<string, unknown>);
     const copy: Record<string, unknown> = {};
-    for (const key of Object.keys(source)) copy[key] = clean(source[key], depth + 1, ancestors);
+    for (const key of Object.keys(source)) {
+      copy[key] = isHidden(key, source[key]) ? HIDDEN : clean(source[key], depth + 1, ancestors);
+    }
     return copy;
   } finally {
     ancestors.delete(value);
@@ -101,7 +117,7 @@ function clean(value: unknown, depth: number, ancestors: Set<object>): unknown {
 const sanitize = winston.format((info) => {
   const ancestors = new Set<object>();
   for (const key of Object.keys(info)) {
-    info[key] = clean(info[key], 1, ancestors);
+    info[key] = isHidden(key, info[key]) ? HIDDEN : clean(info[key], 1, ancestors);
   }
   return info;
 });
