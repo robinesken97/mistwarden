@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ArrowRight, Check, List, Minus, MoreHorizontal, Save, X, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, List, Minus, MoreHorizontal, Save, ScrollText, X, type LucideIcon } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import StepTrack from '@/components/ui/StepTrack';
@@ -57,6 +57,10 @@ export interface StepFrameProps {
   /** The step is not complete: Next (or the last button) is off. */
   nextDisabled?: boolean;
   onDraft?: () => void;
+  /** The head's button for `onDraft`: editing a character saves from every step. */
+  draftLabel?: string;
+  /** A further head button before it (editing: the way to every field); a phone has both behind "...". */
+  extra?: { label: string; onClick: () => void };
   onClose: () => void;
   /** A step's body: StepColumns. */
   children: ReactNode;
@@ -116,7 +120,7 @@ function Badge({ count, mark }: { count?: number; mark?: 'done' | 'skipped' }) {
   );
 }
 
-export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onDraft, onClose, problem, note, children }: StepFrameProps) {
+export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onDraft, draftLabel = 'Save as draft', extra, onClose, problem, note, children }: StepFrameProps) {
   const frame = useFocusTrap(true, onClose);
   const [stepsOpen, setStepsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -179,11 +183,12 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
               </p>}
             </div>
             <Button type="button" variant="soft" className="!px-2 sm:hidden" aria-expanded={stepsOpen} aria-label="Steps" onClick={() => setStepsOpen((o) => !o)}>
-              <List className="size-4" aria-hidden="true" />{/* With the draft menu beside it, a phone has no room for the word too. */}<span className={cn(CAP, onDraft && 'sr-only')}>Steps</span>
+              <List className="size-4" aria-hidden="true" />{/* With the draft menu beside it, a phone has no room for the word too. */}<span className={cn(CAP, (onDraft || extra) && 'sr-only')}>Steps</span>
             </Button>
             <div className="sm:-my-0.5 flex shrink-0 items-center gap-3 sm:gap-3.5">
-              {onDraft && <Button type="button" variant="soft-ghost" className="max-sm:hidden" disabled={busy} onClick={onDraft}>Save as draft</Button>}
-              {onDraft && <IconButton ghost size="hit" icon={MoreHorizontal} label="More" aria-haspopup="menu" aria-expanded={menuOpen} className="sm:hidden [&>svg]:size-5" onClick={() => setMenuOpen((o) => !o)} />}
+              {extra && <Button type="button" variant="soft-ghost" className="max-sm:hidden" disabled={busy} onClick={extra.onClick}>{extra.label}</Button>}
+              {onDraft && <Button type="button" variant="soft-ghost" className="max-sm:hidden" disabled={busy} onClick={onDraft}>{draftLabel}</Button>}
+              {(onDraft || extra) && <IconButton ghost size="hit" icon={MoreHorizontal} label="More" aria-haspopup="menu" aria-expanded={menuOpen} className="sm:hidden [&>svg]:size-5" onClick={() => setMenuOpen((o) => !o)} />}
               <IconButton ghost size="hit" icon={X} label="Close" disabled={busy} onClick={onClose} className="-mr-[2px] sm:-mr-[7px] [&>svg]:size-5" />
             </div>
           </header>
@@ -192,9 +197,12 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
             <>
               <div className="absolute inset-0 z-10" data-menu-backdrop="" onClick={() => setMenuOpen(false)} />
               <div ref={menu} role="menu" aria-label="More" className="absolute right-2 top-16 z-20 min-w-48 rounded-xl border border-float-edge bg-surface p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]">
-                <button type="button" role="menuitem" disabled={busy} onClick={() => { setMenuOpen(false); onDraft?.(); }} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-base hover:bg-fill focus-visible:bg-fill">
-                  <Save className="size-[18px] shrink-0" aria-hidden="true" /><span className={CAP}>Save as draft</span>
-                </button>
+                {onDraft && <button type="button" role="menuitem" disabled={busy} onClick={() => { setMenuOpen(false); onDraft(); }} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-base hover:bg-fill focus-visible:bg-fill">
+                  <Save className="size-[18px] shrink-0" aria-hidden="true" /><span className={CAP}>{draftLabel}</span>
+                </button>}
+                {extra && <button type="button" role="menuitem" disabled={busy} onClick={() => { setMenuOpen(false); extra.onClick(); }} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-base hover:bg-fill focus-visible:bg-fill">
+                  <ScrollText className="size-[18px] shrink-0" aria-hidden="true" /><span className={CAP}>{extra.label}</span>
+                </button>}
               </div>
             </>
           )}

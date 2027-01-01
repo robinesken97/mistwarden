@@ -59,7 +59,7 @@ export const methodPatch = (m: AbilityMethod): Partial<BuilderState> =>
     : m === 'pointBuy' ? { method: m, base: { strength: 8, dexterity: 8, constitution: 8, intelligence: 8, wisdom: 8, charisma: 8 } }
       : { method: m };
 
-export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, subspecies, className: clsName, prog, feats, facts, rolls, onRoll, methods, featsAllowed = true, freeFeat = false }: StepProps & {
+export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, subspecies, className: clsName, prog, feats, facts, rolls, onRoll, methods, featsAllowed = true, freeFeat = false, stored = false }: StepProps & {
   /** How many of the bonuses are the species' own; the rest are its subspecies'. */
   speciesBase: number; subspecies?: string; className?: string; prog: ClassProgression | undefined; feats: FeatRow[]; facts?: FeatFacts; rolls: number[]; onRoll: () => void;
   /** The ways the campaign allows (Campaign settings, Rules); all four without a campaign. */
@@ -68,6 +68,8 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   featsAllowed?: boolean;
   /** The campaign's free feat at level 1 (Rules tab, tableRules.ts); only with Feats on. */
   freeFeat?: boolean;
+  /** Editing a character: the six scores as its sheet holds them, nothing worked out (no method, bonuses or improvements). */
+  stored?: boolean;
 }) {
   const totals = finalScores(state, numbers, prog, feats);
   const spent = pointBuySpent(state.base);
@@ -97,10 +99,11 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
 
   const top = (
     <>
-      <ChoiceSegments label="Method" hideLabel options={offered} value={state.method} onChange={method} />
+      {!stored && <ChoiceSegments label="Method" hideLabel options={offered} value={state.method} onChange={method} />}
+      {stored && <p className={PROSE}>The scores on the sheet. Species and level increases are already in them.</p>}
       {state.method === 'standard' && <p className={cn(PROSE, 'mt-3')}>Give each score one of 15, 14, 13, 12, 10 and 8.</p>}
       {state.method === 'pointBuy' && <p className={cn(PROSE, 'mt-3')}>Points left: {POINT_BUY_BUDGET - spent} of {POINT_BUY_BUDGET}.</p>}
-      {state.method === 'manual' && <p className={cn(PROSE, 'mt-3')}>Enter the scores your table agreed on.</p>}
+      {state.method === 'manual' && !stored && <p className={cn(PROSE, 'mt-3')}>Enter the scores your table agreed on.</p>}
       {state.method === 'roll' && (
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <p className={cn(PROSE, 'min-w-0 flex-1')}>Rolled: {rolls.join(', ')}. Give each score one of them.</p>
@@ -131,7 +134,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
                   <IconButton ghost size="hit" icon={Plus} label={`${capital(a)} raise`} disabled={!canStep(a, 1)} onClick={() => step(a, 1)} />
                 </div>
               )}
-              <span className={cn(CAP, 'text-sm whitespace-nowrap text-ink-muted')}>Base {state.base[a]}{bonus ? ` ${bonus > 0 ? '+' : '−'} ${Math.abs(bonus)}` : ''}</span>
+              {!stored && <span className={cn(CAP, 'text-sm whitespace-nowrap text-ink-muted')}>Base {state.base[a]}{bonus ? ` ${bonus > 0 ? '+' : '−'} ${Math.abs(bonus)}` : ''}</span>}
             </div>
           );
         })}
@@ -234,8 +237,8 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   );
 
   return (
-    <StepColumns top={top} aside={aside}>
-      <ImprovementsCard state={state} set={set} numbers={numbers} prog={prog} feats={feats} facts={facts} featsAllowed={featsAllowed} freeFeat={freeFeat} />
+    <StepColumns top={top} aside={stored ? undefined : aside}>
+      {!stored && <ImprovementsCard state={state} set={set} numbers={numbers} prog={prog} feats={feats} facts={facts} featsAllowed={featsAllowed} freeFeat={freeFeat} />}
     </StepColumns>
   );
 }
