@@ -40,6 +40,8 @@ afterEach(() => vi.useRealTimers());
 
 describe('the encounter budget', () => {
   it('stores the file as it is, and shows the new state', async () => {
+    // A date of the running year is written without it: the fixtures are of 2026.
+    vi.setSystemTime(new Date('2026-12-28T12:00:00Z'));
     show();
     expect(await screen.findByText(/None stored/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'More for encounter budget' })).toBeNull();
