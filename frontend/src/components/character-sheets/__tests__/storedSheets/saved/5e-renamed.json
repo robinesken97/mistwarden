@@ -789,7 +789,8 @@
       "origin": {
         "kind": "class",
         "owner": "owner 3307",
-        "level": 3
+        "level": 3,
+        "source": "source 3308a"
       },
       "blocksMode": {
         "rider": "manual",

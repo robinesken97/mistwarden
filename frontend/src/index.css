@@ -1085,6 +1085,8 @@ select:not([multiple], [size]) {
 @media not all and (min-width: 48rem) {
   .row.row-stack-phone { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
   .row.row-stack-phone > .row-trail { justify-content: flex-start; }
+  .row.row-lead.row-stack-phone { grid-template-columns: var(--row-ring) minmax(0, 1fr); }
+  .row.row-lead.row-stack-phone > .row-trail { grid-column: 2; }
   .row.row-stack-phone > .row-text:not(:has(> .row-line)) { min-height: 0; }
 }
 /* Stacked, a one-line text block has nothing beside it to line up with: its ink, so the row's 12 px of air hold (Inspiration effect). */
@@ -1322,6 +1324,8 @@ body:has([data-hides-panel]) #wide-panel { visibility: hidden; }
 .block-col > .row-sub, [data-card-body] > .row-sub { --sub-has: var(--row-in); margin-bottom: calc(var(--sub-gap) - var(--sub-has)); }
 /* [data-under-head]: a panel that opens between a head and its rows brings the air itself, so the head does not move. */
 .row-group > :is(.row-sub, .group-note):has(+ :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows), + :not(.row-list) > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child, + [data-under-head]) { --sub-has: var(--row-air); }
+/* A line of parts with a symbol: it rises 1.5 px over the capitals, and 16 are to the highest ink. */
+.row-group > .row-sub:has(+ .parts-line .ink-gap) { --sub-has: -.09375rem; }
 .block-col > .row-sub:has(+ :is(.row:not(.row-flush), [data-row], [data-row-item]), + :not(.row-list) > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child, + [data-under-head]) { --sub-has: calc(var(--row-in) + var(--row-air)); }
 /* A box that fills the width right under a head ([data-box]: segments, tiles, a text area): the eye measures from the head's line, so 16 px
    from it, as from the box to a hairline after it. Text, labels and rows keep 16 from the word, which is their neighbour. */

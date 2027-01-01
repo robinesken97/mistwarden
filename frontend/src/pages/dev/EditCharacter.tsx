@@ -38,7 +38,7 @@ import FifthEditionCharacterEditor from '@/components/character-sheets/fifth-edi
 import LevelUpWizard from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { AuthContext } from '@/contexts/AuthContext';
-import { emptyBuilderState, mergeSpecies, speciesNumbers, withClassFields, type BuilderState } from '@/utils/characterBuilder';
+import { emptyBuilderState, speciesNumbers, withClassFields, type BuilderState } from '@/utils/characterBuilder';
 import { classSymbol, optionSymbol } from '@/utils/libraryRowContent';
 import { CHOICE_RING, originSymbol } from '@/utils/optionIcons';
 import { cn } from '@/utils/cn';
@@ -257,7 +257,7 @@ function Mock() {
 
   const rail = V === '1a' || V === '1d' ? STEPS : [...STEPS, ALL_FIELDS];
   const at = V === '1b' ? 'all' : V.startsWith('2') ? 'class' : V.startsWith('3') ? 'abilities' : V.startsWith('4') ? 'background' : 'species';
-  const species = mergeSpecies(options?.species ?? []);
+  const species = options?.species ?? [];
   const numbers = speciesNumbers(species.find((s) => s.id === state.species?.id), state.species?.subspecies);
   const abilities = V === '3a' || V === '3c'
     ? { state, numbers, stored: { standardBase: BASE, parts, ...(V === '3c' && { onParts: (a: Ability, next: ScorePart[]) => setParts((p) => ({ ...p, [a]: next })), onAdd: noop }) } }

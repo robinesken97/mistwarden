@@ -34,6 +34,7 @@ import {
   type CasterKind,
   type SpellSlotPools,
 } from '@/utils/rules/fifthEdition';
+import { sameName } from './onePerName';
 import { classSpellAbility, isSpellOfClass, sheetSpellAbility } from '@/utils/rules/spellAbility';
 import { withStoredTotals } from '@/utils/rules/storedTotals';
 import { abilityScoreBonus, hpMaxPerLevelBonus, sheetModifiers, unarmoredDefenseClass } from '@/utils/rules/effects/evaluate';
@@ -44,7 +45,7 @@ import { ROW_PATH, equal, isObject, rowKey, sheetChanges } from '@/utils/rules/s
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { IMPORTED_SPELL_PREFIX, levelInWords } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
-import { readFeatureEntries, type FeatureEntry, type FeatureUses, type ListSpell } from '@/utils/featureEntries';
+import { collectSheetFeatures, readFeatureEntries, type FeatureEntry, type FeatureUses, type ListSpell } from '@/utils/featureEntries';
 import { applyGrants, grantOffers, grantSources, multiclassSource, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
 import { baseFeatureName, mappedEntry, mappingName, readFeatureOrigin, recountedUses, resolveMapping, withAlwaysPrepared, withoutLaterSpells, type FeatureOrigin, type LearnSpells, type MappingRow, type ProfGrant } from '@/utils/rules/effects';
 
@@ -142,7 +143,7 @@ export interface LevelUpChoices {
   /** An ability score improvement: +2 to one or +1 to two. */
   asi?: Partial<Record<Ability, number>>;
   /** A feat in place of the improvement, as a feature, and the score it raises. */
-  feat?: { name: string; description?: string; uses?: FeatureUses; asi?: Partial<Record<Ability, number>> };
+  feat?: { name: string; /** Its book, for the feature's origin. */ source?: string; description?: string; uses?: FeatureUses; asi?: Partial<Record<Ability, number>> };
   /** The campaign's Optional features rule (rules/optionalRules.ts); off where absent, and then nothing below counts. */
   optionalFeaturesOn?: boolean;
   /** The optional features taken now, by name (optionalFeatureOffers). */
@@ -189,8 +190,6 @@ export const raisedScore = (was: number, n: number) => Math.max(was, Math.min(20
 export const MAX_LEVEL = 20;
 /** The most level-ups the sheet keeps, one per level. */
 export const MAX_LEVEL_UPS = 20;
-
-const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
  * The slots the classes give, in their pools (rules/fifthEdition.ts
@@ -310,11 +309,33 @@ export function withSubclassCasting(cls: LibraryClass, subclass?: LibrarySubclas
 const subclassRow = (rows: readonly LibrarySubclass[] | undefined, className: string, name: string | undefined): LibrarySubclass | undefined =>
   (name ? rows?.find((s) => sameName(s.name, name) && (!s.className || sameName(s.className, className))) : undefined);
 
+/**
+ * Of the books' rows of a subclass a character holds, the one it was built with: the book its features name. An older sheet names
+ * none: then the row whose features up to `level` the sheet has, and no more. Of several alike the one whose texts the sheet has (a
+ * book's are pointers), then the first by source. A switched-off book's (`unlisted`) or another edition's only where the sheet has
+ * more of its features, since the level-up writes the book for good.
+ */
+export function heldSubclassRow<T extends LibrarySubclass & { unlisted?: boolean; otherEdition?: boolean }>(rows: readonly T[], sheet: FifthEditionCharacterData, name: string, level: number): T | undefined {
+  const features = collectSheetFeatures(sheet);
+  const source = features.find((f) => f.origin?.kind === 'subclass' && sameName(f.origin.owner, name) && f.origin.source)?.origin?.source;
+  const named = source ? rows.find((r) => r.source === source) : undefined;
+  if (named) return named;
+  const described = new Map(features.map((f) => [baseFeatureName(f.name), f.description]));
+  const ranked = rows.map((row) => {
+    const due = row.progression.features.filter((f) => f.level <= level).map((f) => baseFeatureName(f.name));
+    const found = due.filter((f) => described.has(f));
+    const texts = found.filter((f) => described.get(f)?.trim() && !!parseFeaturePointer(described.get(f)) === !!row.source.startsWith(IMPORTED_SPELL_PREFIX)).length;
+    return { row, late: (row.unlisted ? 2 : 0) + (row.otherEdition ? 1 : 0), found: found.length, fit: 2 * found.length - due.length, texts };
+  }).sort((a, b) => a.late - b.late || b.fit - a.fit || b.texts - a.texts || (a.row.source < b.row.source ? -1 : 1));
+  return ranked.reduce((best, r) => (r.late > best.late && (r.found > best.found || (r.found === best.found && r.texts > best.texts)) ? r : best), ranked[0])?.row;
+}
+
 /** The choices with the subclass the levelled class has already, by its row in `subclasses`, where none is chosen now: its features come at later levels too. */
 function withHeldSubclass(sheet: FifthEditionCharacterData, choices: LevelUpChoices): LevelUpChoices {
   const held = choices.subclass ? undefined : sheetClasses(sheet, choices.classes).find((c) => sameName(c.name, choices.cls.name))?.subclass;
   const subclass = subclassRow(choices.subclasses, choices.cls.name, held);
-  return subclass ? { ...choices, subclass } : choices;
+  // By the name the sheet has: its class's level is found by it.
+  return subclass ? { ...choices, subclass: { ...subclass, name: held! } } : choices;
 }
 
 /**
@@ -510,8 +531,8 @@ function gainedFeatures(sheet: FifthEditionCharacterData, choices: LevelUpChoice
     subclassFeatures,
     origins: [
       ...preview.features.map((name) => ({ name, origin: { kind: 'class' as const, owner: className, level: preview.classLevel } })),
-      ...subclassFeatures.map((f) => ({ name: f.name, origin: { kind: 'subclass' as const, owner: choices.subclass!.name, level: f.level } })),
-      ...(choices.feat ? [{ name: choices.feat.name.trim(), origin: { kind: 'feat' as const, owner: choices.feat.name.trim() } }] : []),
+      ...subclassFeatures.map((f) => ({ name: f.name, origin: { kind: 'subclass' as const, owner: choices.subclass!.name, level: f.level, source: choices.subclass!.source } })),
+      ...(choices.feat ? [{ name: choices.feat.name.trim(), origin: { kind: 'feat' as const, owner: choices.feat.name.trim(), ...(choices.feat.source && { source: choices.feat.source }) } }] : []),
     ] as Array<{ name: string; origin: FeatureOrigin }>,
   };
 }

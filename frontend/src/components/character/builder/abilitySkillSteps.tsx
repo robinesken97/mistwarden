@@ -139,7 +139,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
       <ChoiceSegments label="Method" hideLabel options={offered} value={state.method} onChange={method} />
       {state.method === 'standard' && <p className={cn(PROSE, 'mt-3')}>Give each score one of 15, 14, 13, 12, 10 and 8.</p>}
       {state.method === 'pointBuy' && <p className={cn(PROSE, 'mt-3')}>Points left: {POINT_BUY_BUDGET - spent} of {POINT_BUY_BUDGET}.</p>}
-      {state.method === 'manual' && <p className={cn(PROSE, 'mt-3')}>Enter each score without its species bonus{speciesName ? ` (${speciesName})` : ''} and level improvements. Both are added on top.</p>}
+      {state.method === 'manual' && <p className={cn(PROSE, 'mt-3')}>Enter each score without its {words.one} bonus{speciesName ? ` (${speciesName})` : ''} and level improvements. Both are added on top.</p>}
       {over && <p role="alert" className="mt-3 text-sm leading-5 text-danger-ink">{capital(over)} comes to {totals[over]} with what is added on top. A score is {HIGHEST} at most.</p>}
       {state.method === 'roll' && (
         <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -174,7 +174,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
                 </div>
               )}
               <span className={cn(CAP, 'text-sm whitespace-nowrap text-ink-muted')}>Base {state.base[a]}</span>
-              {parts[a].map((p) => <span key={p.from} className={cn(CAP, 'text-sm whitespace-nowrap text-ink-muted')}>{p.value > 0 ? '+' : '−'} {Math.abs(p.value)} {p.from}</span>)}
+              {parts[a].map((p) => <span key={p.from} className={cn(CAP, 'text-sm whitespace-nowrap text-ink-muted')}>{p.value > 0 ? '+' : '−'} {Math.abs(p.value)} {p.from === 'species' ? words.one : p.from}</span>)}
             </div>
           );
         })}

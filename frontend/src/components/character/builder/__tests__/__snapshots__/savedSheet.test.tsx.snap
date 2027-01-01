@@ -478,6 +478,7 @@ exports[`what the builder saves > a full guided build that joins its campaign 1`
         "origin": {
           "kind": "species",
           "owner": "Elf",
+          "source": "srd",
         },
       },
       {
@@ -486,6 +487,7 @@ exports[`what the builder saves > a full guided build that joins its campaign 1`
         "origin": {
           "kind": "species",
           "owner": "High Elf",
+          "source": "srd",
         },
       },
       {
@@ -494,6 +496,7 @@ exports[`what the builder saves > a full guided build that joins its campaign 1`
         "origin": {
           "kind": "background",
           "owner": "Acolyte",
+          "source": "srd",
         },
       },
       {
@@ -538,6 +541,7 @@ exports[`what the builder saves > a full guided build that joins its campaign 1`
           "kind": "subclass",
           "level": 2,
           "owner": "School of Evocation",
+          "source": "srd",
         },
       },
     ],
@@ -876,6 +880,7 @@ exports[`what the builder saves > the books of a campaign without joining it, ro
         "origin": {
           "kind": "species",
           "owner": "Elf",
+          "source": "srd",
         },
       },
       {
@@ -884,6 +889,7 @@ exports[`what the builder saves > the books of a campaign without joining it, ro
         "origin": {
           "kind": "species",
           "owner": "High Elf",
+          "source": "srd",
         },
       },
     ],
