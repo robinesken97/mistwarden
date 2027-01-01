@@ -43,7 +43,7 @@ cozyvtt/
 │   │   ├── game-systems/  The GameSystem enum, re-exported from Prisma
 │   │   ├── middleware/     Auth and role guards, the sign-in and other limiters, upload checks
 │   │   ├── routes/        Express route handlers
-│   │   ├── scripts/       Scripts run by hand: data migrations, checks, the SRD creature seed, the starter music import
+│   │   ├── scripts/       Scripts run by hand: data migrations, checks, the SRD creature seed, the starter music import, the library's speed
 │   │   ├── services/      Business logic layer
 │   │   ├── types/         Shared TypeScript types
 │   │   ├── utils/         Helpers (dice parser, asset URLs, etc.)
@@ -73,7 +73,7 @@ cozyvtt/
 │   │   ├── types/         TypeScript type definitions
 │   │   └── utils/         Client-side helpers
 │   ├── e2e/               Playwright smoke tests against a running instance
-│   ├── scripts/           The panel geometry sweep (Playwright, run by hand)
+│   ├── scripts/           The panel geometry sweep and the library's speed (Playwright, run by hand)
 │   └── public/            Static assets
 │
 ├── .github/               The CI workflow, Dependabot's settings and the issue templates
@@ -543,6 +543,25 @@ while there are any. CI does not run it yet: today's panels still have
 findings, which the primitives migration (`components/ui`) works through; CI runs
 only `node scripts/geometry-sweep.mjs --selftest`, which checks that each rule
 still catches a made-up break.
+
+### Measuring the libraries
+
+Two scripts, run by hand, say how fast the Library is with about 660 items and
+2000 creatures. Compare a run before a change with one after it on the same
+machine.
+
+```bash
+cd backend    # each list route, as the DM and as a player: time, database statements, bytes
+DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
+  npx ts-node -T src/scripts/measure-library.ts      # --only creatures for some, --sql for each statement's time
+
+cd frontend   # the tabs and the sheet's pickers while somebody types, on /dev/library
+npx vite --port 5199 &
+node scripts/measure-library.mjs --base http://localhost:5199
+```
+
+The first fills the database itself and empties it again, and refuses one
+without `test` in its name, as the suite does.
 
 ### Checking sign-in by hand
 

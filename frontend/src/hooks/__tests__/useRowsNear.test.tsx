@@ -1,0 +1,62 @@
+// Added for Mistwarden on 2027-01-01.
+/** A long list draws its first rows, more as its end comes near, and starts again when it becomes another list. */
+
+import { act, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ROWS_AT_ONCE, useRowsNear } from '@/hooks/useRowsNear';
+
+/** The observers still watching; `near` says to them that the end is close. */
+const watching = new Set<{ near: () => void; root: Element | null }>();
+class Observer {
+  private readonly entry: { near: () => void; root: Element | null };
+  constructor(tell: (entries: Array<{ isIntersecting: boolean }>) => void, options: { root: Element | null }) {
+    this.entry = { near: () => tell([{ isIntersecting: true }]), root: options.root };
+  }
+  observe() { watching.add(this.entry); }
+  disconnect() { watching.delete(this.entry); }
+}
+const reachEnd = () => act(async () => { for (const w of [...watching]) w.near(); });
+
+function List({ total, of }: { total: number; of: string }) {
+  const { drawn, end } = useRowsNear(total, of);
+  return (
+    <div data-testid="scroller" style={{ overflowY: 'auto' }}>
+      {Array.from({ length: drawn }, (_, i) => <p key={i}>row</p>)}
+      {drawn < total && <div ref={end} />}
+    </div>
+  );
+}
+const rows = () => screen.queryAllByText('row').length;
+
+describe('useRowsNear', () => {
+  beforeEach(() => vi.stubGlobal('IntersectionObserver', Observer));
+  afterEach(() => { vi.unstubAllGlobals(); watching.clear(); });
+
+  it('draws the first rows, and more each time the end comes near, until all are there', async () => {
+    render(<List total={ROWS_AT_ONCE * 2 + 10} of="a" />);
+    expect(rows()).toBe(ROWS_AT_ONCE);
+    expect([...watching].map((w) => w.root)).toEqual([screen.getByTestId('scroller')]);
+    await reachEnd();
+    expect(rows()).toBe(ROWS_AT_ONCE * 2);
+    await reachEnd();
+    expect(rows()).toBe(ROWS_AT_ONCE * 2 + 10);
+    expect(watching.size).toBe(0);
+  });
+
+  it('keeps its place when the same list is read again, and starts again as another one', async () => {
+    const { rerender } = render(<List total={500} of="a" />);
+    await reachEnd();
+    rerender(<List total={499} of="a" />);
+    expect(rows()).toBe(ROWS_AT_ONCE * 2);
+    rerender(<List total={400} of="b" />);
+    expect(rows()).toBe(ROWS_AT_ONCE);
+    rerender(<List total={3} of="c" />);
+    expect(rows()).toBe(3);
+  });
+
+  it('draws every row where the browser cannot tell what is on screen', () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    render(<List total={300} of="a" />);
+    expect(rows()).toBe(300);
+  });
+});

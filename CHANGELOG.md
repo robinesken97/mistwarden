@@ -117,6 +117,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- Searching a large **Library** and the sheet's **Add from library** is much quicker: a list draws the rows near the screen and the rest as you scroll, a creature search asks the server for less, and a slow answer no longer replaces a newer one under **Saved tokens**.
 - A species, background, feat or subclass that several of your books print stands in the lists once: the fullest book's, with the subspecies of the others under it, each with its book's name. Characters made before keep the book they were made with, in a level-up too. An opened entry in the character builder names its source at the end.
 - **Administration > Library > In several books**: for each name whose books differ, an administrator can pick another version than the fullest book's, the SRD's included, or let the players choose: the opened entry then has a **Version** list.
 - A value beside its symbol looks the same everywhere: bold, in the softer ink, as INT and WIS do. Hit dice and kinds of spellcasting (full, half, third, pact) have a symbol of their own, and a class's, species' and background's facts stand in ruled lines.
