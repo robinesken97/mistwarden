@@ -81,7 +81,7 @@ const ADEPT = {
   },
   featuresAndTraits: [
     { name: 'Halfling Nimbleness', description: 'Move through the space of any larger creature.', origin: { kind: 'species', owner: 'Halfling' } },
-    { name: 'Mire the Mind', description: 'Slow, once per long rest, with a warlock slot.', origin: { kind: 'class', owner: 'Warlock' }, ...uses(1) },
+    { name: 'Mire the Mind', description: 'Slow, once per long rest, with a Warlock slot.', origin: { kind: 'class', owner: 'Warlock' }, ...uses(1) },
     { name: RESERVE, description: 'The points the next features spend.', pool: { max: 6, used: 0, recharge: 'long' } },
     { name: 'Sample: Sure Strike', description: 'Add 2, 4 or 6 to an attack seen to miss.', die: { do: 'add', on: ['attack'], flat: 2, picks: 3, whose: 'own', from: RESERVE } },
     { name: 'Sample: Clear Aim', description: 'Take the disadvantage off an attack or save.', die: { do: 'straight', on: ['attack', 'save'], whose: 'own', from: RESERVE } },
