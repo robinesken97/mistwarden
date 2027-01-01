@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- Level-up and character choices apply more by themselves: a rest window offers to choose again what a rest lets you change (Fiendish Resilience); a class or subclass row can limit its spells to some schools and give starting wealth and extra gold and items from a level on; a feature of your own books can add another class's whole spell list, raise the picks of a choice, or keep picked spells always prepared; a skill, tool or language gained twice offers another one in its place.
 - The map's rail folds away: its top cell hides the tools and shows them again, for the DM and players, and the choice is kept on the device. A tool that is on and an open card keep their cell. Folding is animated, and the rail’s cards and popovers slide in and out (at once with reduced motion).
 - The zoom in percent is gone from the map's rail; on a phone and a tablet **Fit map** has its own symbol.
 - The square under the pointer is no longer shown. On a screen 1,024 pixels wide or more, how far a held token has come stands under the tabs on the left.

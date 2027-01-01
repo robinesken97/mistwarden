@@ -23,8 +23,8 @@ import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
 import { cn } from '@/utils/cn';
 import { classPickerIds, levelInWords } from '@/utils/spells';
 import { itemSymbol } from '@/utils/libraryRowContent';
-import { offerLine, spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
-import { lessonSpells, spellsByLevel, weaponSlots, type BuilderState, type Lesson, type WeaponSlot } from '@/utils/characterBuilder';
+import { offerLine, outsideSchools, schoolRefusal, spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
+import { lessonSpells, rollWealth, spellsByLevel, startingExtra, startingGold, weaponSlots, type BuilderState, type Lesson, type WeaponSlot } from '@/utils/characterBuilder';
 import { picksFor } from '@/utils/startingGear';
 import { armorOf } from '@/utils/rules/fifthEdition';
 import { libraryRowData } from '@/utils/libraryRows';
@@ -86,9 +86,12 @@ function WeaponPicks({ campaignId, state, set, slots }: StepProps & { slots: Wea
 export function EquipmentStep({ state, set, campaignId, prog, className, background, showWeight = true }: StepProps & { prog: ClassProgression | undefined; className: string; background: BackgroundRow | undefined; /** The campaign tracks encumbrance (p12). */ showWeight?: boolean }) {
   /** The items as the library picker opened over them, which its Cancel gives back; null while it is closed. */
   const [before, setBefore] = useState<BuilderState['items'] | null>(null);
-  const lines = prog?.startingEquipment ?? [];
+  const wealth = prog?.startingWealth;
+  const takesWealth = !!wealth && state.wealth !== undefined;
+  const lines = takesWealth ? [] : prog?.startingEquipment ?? [];
+  const extra = startingExtra(prog, state.cls?.level ?? 1);
   const fixed = lines.flatMap((options) => (options.length === 1 ? options : []));
-  const gold = state.gold ?? background?.data.gold ?? 0;
+  const gold = startingGold(state, prog, background) ?? 0;
   const slots = weaponSlots(lines, state.equipmentChoices);
   const picks = (line: number) => <WeaponPicks campaignId={campaignId} state={state} set={set} slots={slots.filter((s) => s.line === line)} />;
   const aside = (
@@ -114,7 +117,24 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
     <StepColumns aside={aside}>
       <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6 lg:[&>.row-group>.group-head]:[--sub-above:1rem]">
         <div>
-          {lines.length === 0 && <p className={PROSE}>{className ? `${className} lists no starting equipment here. Add what you carry under More equipment.` : 'Choose a class for its starting equipment, or add items under More equipment.'}</p>}
+          {wealth && (
+            <RowGroup title="Choose one" as="div">
+              <div role="radiogroup" aria-label="Starting equipment or wealth">
+                <ChoiceList>
+                  <ChoiceRow radio lead={<span className="grid size-10 place-items-center"><CoinIcon coin="gp" /></span>} title="Class equipment" selected={!takesWealth} onClick={() => set({ wealth: undefined })} />
+                  <ChoiceRow radio lead={<span className="grid size-10 place-items-center"><CoinIcon coin="gp" /></span>} title="Starting wealth instead"
+                    line={`${wealth.dice}${wealth.times ? ` × ${wealth.times}` : ''} gp${takesWealth ? `, rolled ${state.wealth}` : ''}`}
+                    selected={takesWealth} onClick={() => { if (!takesWealth) set({ wealth: rollWealth(wealth) }); }} />
+                </ChoiceList>
+              </div>
+            </RowGroup>
+          )}
+          {!!extra?.items?.length && (
+            <RowGroup title="From your level" as="div">
+              <BlockRows>{extra.items.map((item, i) => <ItemEntry key={i} campaignId={campaignId} name={item} showWeight={showWeight} />)}</BlockRows>
+            </RowGroup>
+          )}
+          {lines.length === 0 && !takesWealth && <p className={PROSE}>{className ? `${className} lists no starting equipment here. Add what you carry under More equipment.` : 'Choose a class for its starting equipment, or add items under More equipment.'}</p>}
           {lines.map((options, i) => {
             if (options.length === 1) return null;
             const chosen = Math.min(state.equipmentChoices[i] ?? 0, options.length - 1);
@@ -200,8 +220,17 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
   const caster = !!prog && prog.casterKind !== 'none' && (highest > 0 || !!row?.cantripsKnown);
   // A caster's picker offers its class's list; a class no spell names is offered everything.
   const only = caster && library ? classPickerIds(library, className, sheet) : undefined;
+  // A class of some schools only (`spellSchools`): one spell of another school for each level that gives one.
+  const schools = prog?.spellSchools;
+  const schoolOf = (name: string) => library?.find((x) => x.name.toLowerCase() === name.toLowerCase())?.school;
+  const freeSchool = schools?.freeAt?.filter((l) => l <= classLevel).length ?? 0;
   const add = (s: BuilderState['spells'][number]) => {
     if (state.spells.some((x) => x.name.toLowerCase() === s.name.toLowerCase())) return { refused: `${s.name} is chosen already.` };
+    // A spell of the player's own words has no library id and is theirs to add.
+    const school = s.librarySpellId ? schoolOf(s.name) : undefined;
+    if (outsideSchools(schools, { level: s.level, school }) && state.spells.filter((x) => x.librarySpellId && outsideSchools(schools, { level: x.level, school: schoolOf(x.name) })).length >= freeSchool) {
+      return { refused: schoolRefusal(schools!, { name: s.name, school }) };
+    }
     set({ spells: [...state.spells, s] });
     return `Added ${s.name}.`;
   };

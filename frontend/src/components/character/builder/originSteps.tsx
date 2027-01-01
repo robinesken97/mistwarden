@@ -252,7 +252,7 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
   const prog = (detail?.id === row?.id ? detail : row)?.progression;
   const texts = detail?.id === row?.id ? detail?.featureTexts : undefined;
   const ownSubclasses = subclasses.filter((s) => row && sameName(s.className, row.name));
-  const choose = (c: ClassListRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name: c.name, id: c.id, level, hitDie: c.progression.hitDie }, classSkills: [], equipmentChoices: [], spells: [] });
+  const choose = (c: ClassListRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name: c.name, id: c.id, level, hitDie: c.progression.hitDie }, classSkills: [], equipmentChoices: [], wealth: undefined, spells: [] });
   const found = classes.filter((c) => contains(c.name, search));
   const skills = prog?.skillChoices;
   const intro = row && detail?.id === row.id ? detail.description : state.cls && !row ? 'Your own class' : null;
@@ -321,7 +321,7 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
       </Detail>
     )}>
       <ChooseColumn noun="class" plural="classes" group="Classes" search={search} onSearch={setSearch} count={found.length} hitDie
-        onOwn={(name, hitDie) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name, level, hitDie }, classSkills: [], equipmentChoices: [], spells: [] })}
+        onOwn={(name, hitDie) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name, level, hitDie }, classSkills: [], equipmentChoices: [], wealth: undefined, spells: [] })}
         own={state.cls && !row && <ChoiceRow selected title={state.cls.name} line={`d${state.cls.hitDie}`} lead={<ClassRing name={state.cls.name} />} onClick={() => undefined} open={phone ? <>{facts}{picks}</> : undefined} />}>
         <TwoUp items={found} render={(c) => (
           <ChoiceRow key={c.id} selected={c.id === row?.id} title={c.name} lead={<ClassRing name={c.name} />}

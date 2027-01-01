@@ -260,7 +260,7 @@ function listedOptions(sheet: Record<string, unknown>, r: Resolved): Array<{ opt
 function sheetPicks(sheet: Record<string, unknown>, all: readonly Resolved[]): ChoicePick[] {
   const picks = readChoicePicks(sheet.choices);
   const group = (r: Resolved) => r.choice.group ?? r.key;
-  const room = (r: Resolved) => picks.filter((p) => p.feature === r.key).length < formulaValue(r.choice.count, sheet);
+  const room = (r: Resolved) => picks.filter((p) => p.feature === r.key).length < countOf(sheet, r);
   for (const r of all) {
     const mates = all.filter((x) => group(x) === group(r));
     for (const { option, detail } of listedOptions(sheet, r)) {
@@ -293,13 +293,15 @@ function unmetPrereqs(sheet: Record<string, unknown>, option: ChoiceOption, clas
   return out;
 }
 
-interface Resolved { key: string; mapping: FeatureMapping; choice: FeatureChoice; kind: FeatureKind; owner: string; className?: string; classLevel: number }
+interface Resolved { key: string; mapping: FeatureMapping; choice: FeatureChoice; kind: FeatureKind; owner: string; className?: string; classLevel: number; more: Formula[] }
 
 function sheetChoiceFeatures(sheet: Record<string, unknown>, rows: readonly MappingRow[]): Resolved[] {
+  const more = rows.flatMap((row) => (row.mapping.morePicks
+    && featureClass(sheet, row.kind as FeatureKind, lower(row.owner), lower(row.name), row.mapping.level) ? [row.mapping.morePicks] : []));
   return choiceMappings(rows).flatMap(({ key, mapping, choice }) => {
     const { kind, owner, name } = mappingKeyParts(key);
     const has = featureClass(sheet, kind, owner, name, mapping.level);
-    return has ? [{ key, mapping, choice, kind, owner, ...has }] : [];
+    return has ? [{ key, mapping, choice, kind, owner, ...has, more: more.filter((m) => lower(m.choice) === key).map((m) => m.count) }] : [];
   });
 }
 
@@ -322,6 +324,10 @@ function learnView(r: Resolved, name: string, pick: ChoicePick, rows: readonly M
   return { count: learn.count, level: learn.level, ...(learn.ritual && { ritual: learn.ritual }), ...(learn.list && { list: learn.list }), ...(learn.lists && { lists: learn.lists }), spells, open: Math.max(0, learn.count - spells.length) };
 }
 
+/** The picks a choice has: its own count, and what other features of the sheet add (`morePicks`). */
+const countOf = (sheet: Record<string, unknown>, r: Resolved): number =>
+  Math.max(0, Math.floor([r.choice.count, ...r.more].reduce<number>((sum, f) => sum + formulaValue(f, sheet), 0)));
+
 const inventoryOf = (sheet: Record<string, unknown>): Array<Record<string, unknown>> => (Array.isArray(sheet.inventory) ? sheet.inventory.map(rec) : []);
 
 /** The rows that hold an option of this choice, the oldest first. */
@@ -337,7 +343,7 @@ function withoutLostImbued(sheet: Record<string, unknown>, feature: string, pick
 }
 
 function viewOf(sheet: Record<string, unknown>, r: Resolved, all: readonly Resolved[], picks: readonly ChoicePick[], rows: readonly MappingRow[]): ChoiceView {
-  const count = Math.max(0, Math.floor(formulaValue(r.choice.count, sheet)));
+  const count = countOf(sheet, r);
   const mine = picks.filter((p) => p.feature === r.key);
   const byId = new Map(r.choice.options.map((o) => [optionId(o.name), o]));
   // Options of the same group taken by another choice of the sheet.
@@ -672,7 +678,7 @@ export function learnChoiceSpell(data: unknown, rows: readonly MappingRow[], inp
   const spellcasting = {
     ...casting,
     spells: [...(Array.isArray(casting.spells) ? casting.spells : []), {
-      level: spell.level, name: spell.name, prepared: false, ritual: spell.ritual ?? false, concentration: spell.concentration ?? false,
+      level: spell.level, name: spell.name, prepared: false, ...(learn.alwaysPrepared && spell.level > 0 && { alwaysPrepared: true }), ritual: spell.ritual ?? false, concentration: spell.concentration ?? false,
       ...(spell.librarySpellId && { librarySpellId: spell.librarySpellId }), fromChoice, ...(ability && { ability }),
     }],
   };

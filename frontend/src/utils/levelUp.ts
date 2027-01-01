@@ -54,6 +54,17 @@ export type { CasterKind } from '@/utils/rules/fifthEdition';
 export interface OptionalFeature { name: string; level: number; replaces?: string }
 
 /** As backend validators/classes.ts ClassProgressionSchema. */
+/** The schools a class's levelled spells come from (backend validators/classes.ts spellSchoolsSchema). */
+export interface SpellSchools { schools: string[]; freeAt?: number[] }
+
+/** Whether a spell is none the limit covers: levelled, of a school the library names, and not one of the class's. */
+export const outsideSchools = (limit: SpellSchools | undefined, spell: { level: number; school?: string | null }): boolean =>
+  !!limit && spell.level > 0 && !!spell.school?.trim() && !limit.schools.some((s) => sameName(s, spell.school!));
+
+/** What a picker says of a spell the limit refuses. */
+export const schoolRefusal = (limit: SpellSchools, spell: { name: string; school?: string | null }): string =>
+  `${spell.name} is ${spell.school}: the class learns ${limit.schools.join(' or ')} spells here.`;
+
 export interface ClassProgression {
   hitDie: number;
   savingThrows: Ability[];
@@ -61,6 +72,11 @@ export interface ClassProgression {
   spellcastingAbility?: Ability;
   /** A class that prepares: the ability's modifier (the spellcasting ability's where absent) plus the class level or half of it. */
   preparedSpells?: { level: 'full' | 'half'; ability?: Ability };
+  spellSchools?: SpellSchools;
+  /** Gold to take in place of the class's starting equipment. */
+  startingWealth?: { dice: string; times?: number };
+  /** What a new character has on top from a level on. */
+  startingAtLevel?: Array<{ level: number; gold?: number; items?: string[] }>;
   /** What multiclassing asks and gives, in place of the SRD tables' entry for the class's name. */
   multiclass?: { minimums?: MulticlassMinimum; proficiencies?: ProfGrant[] };
   /** Features the class may take at a level while the campaign's Optional features rule is on, each added or in the place of `replaces`. */
@@ -87,6 +103,7 @@ export interface SubclassProgression {
   spellcasting?: {
     casterKind: CasterKind;
     spellcastingAbility?: Ability;
+    spellSchools?: SpellSchools;
     /** By class level, 1 to 20. */
     levels?: Array<{ cantripsKnown?: number; spellsKnown?: number }>;
   };
@@ -130,7 +147,7 @@ export interface LevelUpChoices {
   /** The optional features taken now, by name (optionalFeatureOffers). */
   optionalFeatures?: string[];
   /** Spells learned or added, the levelled class's; `ability` for one a feat gives, which is no class's (pickedLesson). */
-  spells?: Array<{ name: string; level: number; ability?: AbilityKey; ritual?: boolean; concentration?: boolean; librarySpellId?: string; description?: string }>;
+  spells?: Array<{ name: string; level: number; ability?: AbilityKey; alwaysPrepared?: boolean; ritual?: boolean; concentration?: boolean; librarySpellId?: string; description?: string }>;
   /** One known spell given up for another (replaceableSpells); `index` and `name` say which row. */
   replaceSpell?: { index: number; name: string; spell: NonNullable<LevelUpChoices['spells']>[number] };
   /** The class list chosen for a lesson that offers several, by the feature's name. */
@@ -282,6 +299,7 @@ export function withSubclassCasting(cls: LibraryClass, subclass?: LibrarySubclas
       ...cls.progression,
       casterKind: casting.casterKind,
       ...(casting.spellcastingAbility && { spellcastingAbility: casting.spellcastingAbility }),
+      ...(casting.spellSchools && { spellSchools: casting.spellSchools }),
       levels: cls.progression.levels.map((row, i) => ({ ...row, ...casting.levels?.[i] })),
     },
   };
@@ -446,6 +464,7 @@ export function addSpells(spellcasting: FifthEditionSpellcasting | undefined, sp
   if (cantrips.length > 0) out.cantrips = [...(out.cantrips ?? []), ...cantrips];
   const rows = spells.filter((s) => !nameOnly(s)).map((s) => ({
     level: s.level, name: s.name, prepared: false, ritual: s.ritual ?? false, concentration: s.concentration ?? false,
+    ...(s.alwaysPrepared && s.level > 0 && { alwaysPrepared: true }),
     ...(s.ability ? { ability: s.ability } : { ...(className && { class: className }), ...(ability && { ability }) }),
     ...(s.description?.trim() ? { description: s.description.trim() } : {}),
     ...(s.librarySpellId ? { librarySpellId: s.librarySpellId } : {}),
@@ -560,13 +579,13 @@ export function offerFromList(offer: LearnOffer, chosen: string | undefined, lis
  */
 export function pickedLesson(
   offers: readonly LearnOffer[], spell: { level: number; classes?: readonly string[] }, own?: string, picked: ReadonlyArray<{ lesson?: string }> = [],
-): { feature: string; room: boolean; ability?: AbilityKey } | undefined {
+): { feature: string; room: boolean; ability?: AbilityKey; alwaysPrepared?: true } | undefined {
   const on = (name: string) => !!spell.classes?.some((c) => sameName(c, name));
   const mine = !!own && on(own);
   const covering = offers.filter((o) => o.pick && spell.level <= o.pick.level && (!o.pick.list || on(o.pick.list)) && (!mine || o.named));
   const open = covering.find((o) => picked.filter((s) => s.lesson === o.feature).length < o.pick!.count);
   const lesson = open ?? covering[0];
-  return lesson && { feature: lesson.feature, room: !!open, ...(open?.ability && { ability: open.ability }) };
+  return lesson && { feature: lesson.feature, room: !!open, ...(open?.ability && { ability: open.ability }), ...(open?.pick?.alwaysPrepared && { alwaysPrepared: true as const }) };
 }
 
 /**

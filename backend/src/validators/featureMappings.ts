@@ -75,7 +75,7 @@ export const featureMappingSchema = z.object({
   effects: featureEffectFields.effects,
   learn: z.object({
     pick: z.object({
-      count: z.number().int().min(1).max(5), level: z.number().int().min(0).max(9), castable: z.literal(true).optional(), withinKnown: z.literal(true).optional(), ritual: z.literal(true).optional(), list: z.string().trim().min(1).max(60).optional(),
+      count: z.number().int().min(1).max(5), level: z.number().int().min(0).max(9), castable: z.literal(true).optional(), withinKnown: z.literal(true).optional(), ritual: z.literal(true).optional(), list: z.string().trim().min(1).max(60).optional(), alwaysPrepared: z.literal(true).optional(),
       lists: z.array(z.string().trim().min(1).max(60)).min(1).max(12).optional(),
     }).strict().optional(),
     cantrips: z.array(z.string().trim().min(1).max(100)).min(1).max(5).optional(),
@@ -92,6 +92,7 @@ export const featureMappingSchema = z.object({
   }).strict()).min(1).max(80).optional(),
   listSpells: listSpellsSchema.optional(),
   choice: featureChoiceSchema.optional(),
+  morePicks: z.object({ choice: z.string().trim().min(3).max(200), count: formulaSchema }).strict().optional(),
   // What an item gains that the option is put into.
   imbue: z.object({
     into: z.array(z.enum(ITEM_KINDS)).min(1).max(ITEM_KINDS.length).optional(),
