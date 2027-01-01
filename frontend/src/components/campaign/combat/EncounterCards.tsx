@@ -56,8 +56,7 @@ function aboutCreature(c: MetCreature): ReactNode[] {
 
 // ---- the DM: an encounter in sight ----
 
-const AGAIN = 'they meet again or somebody new comes into sight.';
-const COMES_BACK = `It comes back when ${AGAIN}`;
+const COMES_BACK = 'It comes back when they meet again or somebody new comes into sight.';
 
 /** Who met whom, for the card's lead and the strip's. */
 function Meets({ creatures, characters }: { creatures: ReadonlyArray<{ name: string }>; characters: ReadonlyArray<{ name: string }> }) {
@@ -123,6 +122,7 @@ export function SpottedCard({ event, sneaks, busy = false, onStart, onDismiss }:
   const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(() => new Set());
   const [byHand, setByHand] = useState<Readonly<Record<string, boolean>>>({});
   const [everyone, setEveryone] = useState(false);
+  const phone = isPhoneLayout(useTableLayout());
   const { surprise } = event;
   const creatures = metCreatures(event.pairs);
   const characters = metCharacters(event.pairs);
@@ -170,7 +170,7 @@ export function SpottedCard({ event, sneaks, busy = false, onStart, onDismiss }:
                     {asked && (
                       // Yes or no, nothing chosen yet: the accent asks for it. Then it is the switch every other row has.
                       <ChoiceSegments label={`Is ${c.name} surprised?`} hideLabel value={null} options={[['yes', 'Surprised'], ['no', 'Not surprised']]} disabled={busy} onChange={(v) => mark(c.tokenId)(v === 'yes')}
-                        className="col-span-2 col-start-2 mt-3 mb-1 rounded-[10px] ring-1 ring-brand ring-inset [&_button]:text-brand-ink [&_button+button]:rounded-l-none [&_button+button]:shadow-[-1px_0_0_var(--color-brand)]" />
+                        className="col-span-2 col-start-2 mt-3 mb-1 relative rounded-[10px] after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-brand [&_button]:text-brand-ink [&_button+button]:rounded-l-none [&_button+button]:shadow-[-1px_0_0_var(--color-brand)]" />
                     )}
                   </Row>
                 );
@@ -193,8 +193,8 @@ export function SpottedCard({ event, sneaks, busy = false, onStart, onDismiss }:
       secondary={{ label: 'Dismiss', onClick: onDismiss, disabled: busy }}
       className={cn(WIDE_CARD, 'text-pretty')}
     >
-      {joining.length > 0 && <Hint>{pressDoes(joining, open.length > 0)}</Hint>}
-      <Hint>{`Dismiss closes this until ${AGAIN} To have it back at once: ${LOOK_AGAIN}, in the Initiative tab.`}</Hint>
+      {joining.length > 0 && <Hint>{pressDoes(phone ? joining.filter((c) => !c.underFog) : joining, open.length > 0)}</Hint>}
+      <Hint>{`Dismiss closes this until they meet again or you press ${LOOK_AGAIN} in the Initiative tab.`}</Hint>
     </PromptCard>
   );
 }
