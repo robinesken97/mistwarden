@@ -1063,6 +1063,15 @@ async function newRoundRolls(actor: InitiativeActor, state: CombatState): Promis
   return out;
 }
 
+/** The order a new round begins with: whoever stands at a second turn back at its first, and under speed factor sorted by the new dice. The entries are copies. */
+function newRoundOrder(order: readonly CombatantEntry[], rolls: ReadonlyMap<string, number> | null): CombatantEntry[] {
+  let next = order.map((c) => (c.secondTurn ? { ...c, secondTurn: { ...c.secondTurn } } : { ...c }));
+  for (const c of [...next]) if (c.secondTurn?.now) next = toFirstTurn(next, c.tokenId);
+  if (!rolls) return next;
+  for (const c of next) if (rolls.has(c.tokenId)) setInitiativeValue(c, rolls.get(c.tokenId)!);
+  return sortCombatants(next);
+}
+
 /**
  * Begin combat: round 1, the first combatant acting. `surprised`, where sent, names the combatants that are surprised
  * (SRD 5.1, Surprise): exactly those are marked, every other mark is taken off. Left out, the marks the GM set on the
@@ -1141,12 +1150,11 @@ interface TurnPass { turnId?: string; overRound?: boolean; /** Whose press it is
  */
 async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Promise<InitiativeOutcome<{ advanced: boolean }>> {
   const seen = getCombatState(actor.campaignId);
-  // A second turn moves the order as the turn passes, so a count 20 may come where the order read now shows none.
-  const moves = seen.combatants.some((c) => c.secondTurn);
-  const mayStop = seen.active && seen.combatants.length > 0 && !!seen.lairs && !seen.lairStop && (moves || lairRoundDue(seen) !== null);
-  const lairs = mayStop ? await lairTokens(actor.campaignId, seen) : null;
+  const lairs = seen.active && seen.lairs ? await lairTokens(actor.campaignId, seen) : null;
   const ends = seen.combatants.findIndex((c) => c.tokenId === seen.currentTokenId) + 1 >= seen.combatants.length;
-  const rolls = seen.active && ends && await initiativeVariantOf(actor.campaignId) === 'speedFactor' ? await newRoundRolls(actor, seen) : null;
+  // The dice that decided a stop at the round's end are the new round's.
+  const kept = seen.lairStop?.rolls;
+  const rolls = kept ? new Map(Object.entries(kept)) : seen.active && ends && await initiativeVariantOf(actor.campaignId) === 'speedFactor' ? await newRoundRolls(actor, seen) : null;
 
   // From here to the stored pass, or stop, nothing is awaited.
   const state = getCombatState(actor.campaignId);
@@ -1162,13 +1170,17 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
   const moved = state.round === 1 && ending?.secondTurn && !ending.secondTurn.now && !ending.surprised
     ? toSecondTurn(state.combatants.map((c) => (c === ending ? { ...c, secondTurn: { ...c.secondTurn! } } : c)), ending.tokenId)
     : null;
-  const due = leavesStop ? null : lairRoundDue(moved ? { ...state, combatants: moved, currentTokenId: moved[leaving - 1]?.tokenId ?? null } : state);
+  const order = moved ?? state.combatants;
+  // Whoever now stands where it stood is next.
+  const nextIndex = moved ? leaving : leaving + 1;
+  const wraps = nextIndex >= order.length;
+  const due = lairRoundDue(state, wraps ? newRoundOrder(order, rolls)[0] : order[nextIndex], wraps);
   let lair: ReturnType<typeof lairNotice> = null;
   if (due !== null) {
     state.lairRound = due;
     lair = lairs && lairNotice(state, lairs, due, !pass.overRound, prev);
     if (lair?.held) {
-      state.lairStop = { turnId: randomUUID(), round: due };
+      state.lairStop = { turnId: randomUUID(), round: due, ...(wraps && rolls && { rolls: Object.fromEntries(rolls) }) };
       storeQuietly(actor.campaignId);
       await tellHeld(io, actor.campaignId, lair);
       return { ok: true, advanced: true };
@@ -1178,17 +1190,11 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
   // Marked surprised since the start: no second turn.
   if (surprised && state.round === 1) delete ending.secondTurn;
   if (moved) state.combatants = moved;
-  // Whoever now stands where it stood is next.
-  const nextIndex = moved ? leaving : leaving + 1;
 
-  if (nextIndex >= state.combatants.length) {
+  if (wraps) {
     // Wrap around — new round
     state.round += 1;
-    for (const c of [...state.combatants]) if (c.secondTurn?.now) state.combatants = toFirstTurn(state.combatants, c.tokenId);
-    if (rolls) {
-      for (const c of state.combatants) if (rolls.has(c.tokenId)) setInitiativeValue(c, rolls.get(c.tokenId)!);
-      state.combatants = sortCombatants(state.combatants);
-    }
+    state.combatants = newRoundOrder(state.combatants, rolls);
     state.currentTokenId = state.combatants[0].tokenId;
   } else {
     state.currentTokenId = state.combatants[nextIndex].tokenId;

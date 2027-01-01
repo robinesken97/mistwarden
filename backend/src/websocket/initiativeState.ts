@@ -358,8 +358,8 @@ export interface CombatState {
    * player's order. The GM's copy alone has it and `lairStop`.
    */
   lairs?: Record<string, LairMark>;
-  /** The turn is held at initiative count 20 of `round`: the acting combatant's turn goes on, and requests to pass it name this id (turnIdNow). `ofTurn`: only on the GM's projected copy, the turn's own id, for what is used once a turn. */
-  lairStop?: { turnId: string; round: number; ofTurn?: string };
+  /** The turn is held at initiative count 20 of `round`: the acting combatant's turn goes on, and requests to pass it name this id (turnIdNow). `ofTurn`: only on the GM's projected copy, the turn's own id, for what is used once a turn. `rolls`: the speed factor dice of the new round it stands before, by tokenId. Server only. */
+  lairStop?: { turnId: string; round: number; ofTurn?: string; rolls?: Record<string, number> };
   /** The last round whose count 20 has passed; absent for none. Server only. */
   lairRound?: number;
 }
@@ -700,7 +700,8 @@ function isStoredCombat(value: unknown): value is StoredCombat {
     && (v.elsewhere === undefined || (typeof v.elsewhere === 'object' && v.elsewhere !== null && Object.values(v.elsewhere).every((slots) => Array.isArray(slots) && slots.every((slot) => slot === 'action' || slot === 'bonus'))))
     && (v.turns === undefined || (Array.isArray(v.turns) && v.turns.every((t) => typeof t?.turnId === 'string' && typeof t.tokenId === 'string' && typeof t.round === 'number')))
     && (v.lairRound === undefined || typeof v.lairRound === 'number')
-    && (v.lairStop === undefined || (typeof v.lairStop?.turnId === 'string' && typeof v.lairStop.round === 'number'))
+    && (v.lairStop === undefined || (typeof v.lairStop?.turnId === 'string' && typeof v.lairStop.round === 'number'
+      && (v.lairStop.rolls === undefined || (typeof v.lairStop.rolls === 'object' && v.lairStop.rolls !== null && Object.values(v.lairStop.rolls).every((n) => typeof n === 'number')))))
     && (v.lairs === undefined || (typeof v.lairs === 'object' && v.lairs !== null && Object.values(v.lairs).every((l) => typeof l === 'object' && l !== null
       && (l.used === undefined || (Array.isArray(l.used) && l.used.every((u) => typeof u?.round === 'number' && typeof u.action === 'string'))))));
 }
@@ -906,6 +907,6 @@ export function projectCombatState(
     ...(state.active && deathSavesOwed.length > 0 && { deathSavesOwed: [...deathSavesOwed] }),
     ...(state.active && state.turnId && { turnId: isGM ? turnIdNow(state) : toldTurnId(state, state.turnId, (tokenId) => tokens.has(tokenId)) }),
     ...(isGM && state.lairs && { lairs: state.lairs }),
-    ...(isGM && state.active && state.lairStop && { lairStop: { ...state.lairStop, ...(state.turnId && { ofTurn: state.turnId }) } }),
+    ...(isGM && state.active && state.lairStop && { lairStop: { turnId: state.lairStop.turnId, round: state.lairStop.round, ...(state.turnId && { ofTurn: state.turnId }) } }),
   };
 }
