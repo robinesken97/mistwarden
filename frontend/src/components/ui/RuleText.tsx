@@ -26,7 +26,7 @@ import type { RollTerm } from '@/utils/rules/effects/rollTerms';
 const SIZE = 18;
 // The 18 px symbol of a row's second line, its middle on the capitals' (AbilityWord ICON_ON_CAPS_18). It hangs 4 px over its place in the
 // line above and below, so a line with a symbol is as tall as one without, also in the 12 px text of a stat block.
-const SYMBOL = 'ink-gap mr-1 -my-1 inline-block [vertical-align:calc(.35em-5px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.3125rem)]';
+export const SYMBOL = 'ink-gap mr-1 -my-1 inline-block [vertical-align:calc(.35em-5px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.3125rem)]';
 
 const lucide = (Icon: LucideIcon, className?: string) => <Icon aria-hidden="true" strokeWidth={1.6} absoluteStrokeWidth className={cn('size-4.5', SYMBOL, className)} />;
 

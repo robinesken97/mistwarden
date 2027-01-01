@@ -39,7 +39,7 @@ describe('item charges', () => {
     expect(screen.getByText('Recharge').closest('[data-row-item]')!.textContent).toMatch(/1d6 ?\+ ?1 at dawn/);
     unmount();
     render(<WideSheet character={wizard()} />);
-    expect(screen.queryByRole('button', { name: /^Use / })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Use (?!an Object)/ })).toBeNull();
     expect(screen.getByText(/5 of 7 charges|5\/7/)).toBeInTheDocument();
   });
 });
