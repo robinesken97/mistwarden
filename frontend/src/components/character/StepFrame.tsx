@@ -17,6 +17,7 @@ import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { cn } from '@/utils/cn';
+import { windowMotion } from '@/components/ui/slideAway';
 
 export interface FrameStep {
   id: string;
@@ -136,7 +137,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
   }, [index]);
 
   return createPortal(
-    <div className="fixed inset-0 z-50 bg-canvas text-ink">
+    <div ref={windowMotion} className="fixed inset-0 z-50 bg-canvas text-ink">
       <div ref={frame} role="dialog" aria-modal="true" aria-label={title}
         // ≥1800 px: the whole frame at 125 %, as the large-screen board asks.
         className="relative flex h-full w-full sm:gap-2 sm:p-2 min-[1800px]:[zoom:1.25]">

@@ -32,7 +32,7 @@ interface MapRow {
   tokens?: TokenRow[]; wallSegments?: WallRow[]; lights?: LightRow[];
 }
 interface Campaign { id: string; name: string; userRole: string; currentMapId: string | null; useCreatureSize?: boolean; memberships: Member[]; maps: MapRow[] }
-interface CarriedLight { brightRadius: number; dimRadius: number; color: string; enabled: boolean }
+interface CarriedLight { brightRadius: number; dimRadius: number; color: string; enabled: boolean; flicker?: boolean }
 interface TokenRow {
   id: string; name: string; position: { x: number; y: number }; size: { width: number; height: number };
   visible: boolean; controlledBy: string | null; sightRadius?: number; effectSightRadius?: number; formSight?: { darkvision: number }; type?: string; disposition?: string | null; layer?: string;
@@ -653,6 +653,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     light: z.object({
       brightRadius: z.number().min(0).max(100), dimRadius: z.number().min(0.5).max(100),
       color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), enabled: z.boolean().optional(),
+      flicker: z.boolean().optional().describe('The glow flickers like fire; left out, a light the token already carries keeps its setting, else fire colours flicker.'),
     }).nullable().optional().describe('A light the token carries (radii in squares, default colour #ffd9a0); null takes it away.'),
     lightEnabled: z.boolean().optional().describe('Light the carried light, or put it out (game state).'),
     showHpBar: z.boolean().optional(),
@@ -689,7 +690,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
   const applyTokenChange = async (campaignId: string, manifest: Manifest, map: MapRow, current: TokenRow, c: TokenChange): Promise<TokenRow> => {
     const size = c.size ?? current.size.width;
     const imageUrl = c.imagePath ? await uploadTokenPicture(manifest, campaignId, c.name ?? current.name, c.imagePath) : c.imageUrl;
-    const baseLight = c.light ? { color: '#ffd9a0', enabled: true, ...c.light } : c.light === null ? null : current.light;
+    const baseLight = c.light ? { color: '#ffd9a0', enabled: true, flicker: current.light?.flicker, ...c.light } : c.light === null ? null : current.light;
     const body: Record<string, unknown> = {
       name: c.name, visible: c.visible, sightRadius: c.darkvision, visionEnabled: c.visionEnabled, type: c.type, disposition: c.disposition, controlledBy: c.controlledBy, notes: c.notes, mountedOn: c.mountedOn,
       icon: c.icon, nameHidden: c.nameHidden,

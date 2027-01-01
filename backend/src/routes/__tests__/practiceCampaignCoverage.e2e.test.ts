@@ -36,6 +36,7 @@ import {
   PRACTICE_SCENE_FOLDER, PRACTICE_SESSION_NUMBER, PRACTICE_WILDS_FOLDER, PRACTICE_WILDS_NAME,
   PRACTICE_SCOUT_SPELLS,
 } from '../../services/practiceCampaign';
+import { PRACTICE_YARD_SHEETS } from '../../services/practiceSheets';
 import type { Token } from '../../websocket/shared';
 import { ROLL_KINDS } from '../../validators/dice';
 import { getState, type CombatState } from '../../websocket/initiativeState';
@@ -234,7 +235,8 @@ describe('the practice campaign', () => {
     const madeRolls = await rollsFor(gm.agent, campaignId);
     const madeMessages = await messagesFor(gm.agent, campaignId);
     await prisma.campaignMembership.create({ data: { userId: player.id, campaignId, role: 'PLAYER', characterIds: [] } });
-    await prisma.campaignMembership.create({ data: { userId: other.id, campaignId, role: 'PLAYER', characterIds: [] } });
+    // Later by name: two rows of one millisecond leave "the first player" open.
+    await prisma.campaignMembership.create({ data: { userId: other.id, campaignId, role: 'PLAYER', characterIds: [], joinedAt: new Date(Date.now() + 1000) } });
     // A session the GM has open stays through a reset.
     await prisma.session.create({ data: { campaignId, sessionNumber: 1 } });
     for (let i = 0; i < 2; i++) expect((await gm.agent.post(`/api/campaigns/${campaignId}/practice/reset`)).status).toBe(200);
@@ -257,7 +259,8 @@ describe('the practice campaign', () => {
     expect(after.sessions.map((s) => [s.sessionNumber, s.endedAt === null]).sort()).toEqual([[0, false], [1, true]]);
     const hero = after.characters.find((ch) => ch.name === PRACTICE_CHARACTER_NAME)!;
     expect(hero.id).toBe(madeHero.id);
-    expect(after.memberships.find((m) => m.userId === gm.id)!.characterIds).toEqual([hero.id]);
+    const yardIds = PRACTICE_YARD_SHEETS.map(({ name }) => after.characters.find((ch) => ch.name === name)!.id);
+    expect(after.memberships.find((m) => m.userId === gm.id)!.characterIds).toEqual([hero.id, ...yardIds]);
 
     // The player controls Practice Hero's token, still riding the Horse, and the Horse (a player rides only a token they control), and is shown the sketch.
     const tokens = tokensOf(after);

@@ -228,3 +228,37 @@ describe('a Horror d100 sheet, whose hit points stand elsewhere', () => {
     expect((await cards()).map((c) => c.labels)).toEqual([['half'], ['zero']]);
   });
 });
+
+describe('the table rule for morale checks', () => {
+  const rule = (moralePrompts: boolean) => prisma.campaign.update({ where: { id: campaignId }, data: { rules: { moralePrompts } } });
+  afterAll(() => rule(false));
+  const hurt = (amount: number) => ask('token.damage', { mapId, tokenId: 'orc', parts: [{ amount, type: 'slashing' }] });
+
+  it('prompts the DM as a creature of theirs drops to half and stands, and only while on', async () => {
+    await list();
+    await hurt(16);
+    expect(await cards()).toEqual([]);
+    await rule(true);
+    await place();
+    await hurt(16);
+    expect(await cards()).toMatchObject([{ labels: ['Morale check'], who: { tokenId: 'orc' }, save: { ability: 'wis', dc: 10 } }]);
+  });
+
+  it('asks none for an NPC sheet that a player controls', async () => {
+    await list();
+    await rule(true);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([{ ...base, id: 'warden', name: 'Warden', position: { x: 1, y: 1 }, characterId: npcId, controlledBy: ids.alice }]) } });
+    await changeCharacterHitPoints(io(), campaignId, npcId, -16);
+    expect(await cards()).toEqual([]);
+  });
+
+  it('asks none for a player\'s character or for one that fell', async () => {
+    await list();
+    await rule(true);
+    await changeCharacterHitPoints(io(), campaignId, heroId, -16);
+    await hurt(31);
+    expect(await cards()).toEqual([]);
+    await changeCharacterHitPoints(io(), campaignId, npcId, -16);
+    expect(await cards()).toMatchObject([{ labels: ['Morale check'], who: { characterId: npcId } }]);
+  });
+});
