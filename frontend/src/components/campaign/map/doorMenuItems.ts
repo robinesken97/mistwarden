@@ -7,7 +7,7 @@
 // Pure: no React, no DOM.
 // ============================================
 
-import { DoorClosed, DoorOpen, Eye, Hammer, KeyRound, Lock, LockOpen, WandSparkles } from 'lucide-react';
+import { DoorClosed, DoorOpen, Eye, Hammer, KeyRound, Lock, LockOpen, SlidersHorizontal, WandSparkles } from 'lucide-react';
 import socketClient from '@/services/socket';
 import { CampaignRole } from '@/types';
 import type { WallSegment, WallType } from '@/types/walls';
@@ -23,6 +23,8 @@ export interface DoorMenuContext {
     knock: (door: WallSegment) => void;
     /** Asks who would notice this secret door in passing (map/DoorNotices.tsx). */
     notice?: (door: WallSegment) => void;
+    /** Opens the DM tools' Walls tab with this door chosen: its DCs, Arcane Lock, Stuck and Secret. */
+    lockSettings?: (door: WallSegment) => void;
     /** A player forces or picks the door (`door.try`); the socket's own where unset. */
     tryDoor?: (door: WallSegment, how: 'force' | 'pick') => void;
   };
@@ -47,6 +49,8 @@ export function doorMenuItems(door: WallSegment, ctx: DoorMenuContext): MenuItem
     items.push({ kind: 'command', id: 'knock', label: 'Knock', icon: WandSparkles, run: () => ctx.actions.knock(door) });
   }
   if (isGM && isUnfoundDoor(door)) items.push({ kind: 'command', id: 'notice', label: 'Who notices?', icon: Eye, run: () => ctx.actions.notice?.(door) });
+  const { lockSettings } = ctx.actions;
+  if (isGM && lockSettings) items.push({ kind: 'command', id: 'lock-settings', label: 'Lock and secret', icon: SlidersHorizontal, run: () => lockSettings(door) });
   // A player is sent a locked door as a closed one, so any shut door offers both: the server says where there is no lock.
   if (ctx.role === CampaignRole.PLAYER && door.type !== 'door-open') {
     const attempt = (how: 'force' | 'pick') => () => (ctx.actions.tryDoor ?? ((d, h) => void socketClient.tryDoor(d.id, h)))(door, how);

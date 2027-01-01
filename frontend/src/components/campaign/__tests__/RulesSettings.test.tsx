@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Campaign } from '@/types';
 import type { CampaignLibrarySource, RuleParams } from '@/types/librarySources';
@@ -22,6 +22,7 @@ vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 
 import RulesSettings from '../RulesSettings';
 import { AUTOMATION_DEFAULTS, AUTOMATION_PRESETS } from '@/constants/automation';
+import { OPTIONAL_TABLE_RULES } from '@/utils/rules/tableRules';
 
 const source = (tag: string, name: string | null, more: Partial<CampaignLibrarySource> = {}): CampaignLibrarySource => ({
   tag, name, edition: '2014', builtIn: false, importedAt: '2026-12-01T00:00:00.000Z', allowed: true, isDefault: true,
@@ -32,11 +33,14 @@ const SRD = source('srd', 'SRD 5.1', { builtIn: true });
 
 const campaign = (more: Partial<Campaign> = {}) => ({ id: 'c1', name: 'The Keep', memberships: [], gameSystem: 'FIFTH_EDITION', ...more }) as unknown as Campaign;
 
-function show(sources: CampaignLibrarySource[], more: Partial<Campaign> = {}) {
+/** Every group and row that folds stands open, unless a test is about the folding. */
+function show(sources: CampaignLibrarySource[], more: Partial<Campaign> = {}, { folded = false, rule }: { folded?: boolean; rule?: string } = {}) {
   current = campaign(more);
   api.getCampaignSources.mockResolvedValue({ edition: current.edition ?? '2014', sources });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><RulesSettings /></QueryClientProvider>);
+  const view = render(<QueryClientProvider client={client}><RulesSettings rule={rule} /></QueryClientProvider>);
+  if (!folded) for (const button of screen.getAllByRole('button', { expanded: false })) fireEvent.click(button);
+  return view;
 }
 
 beforeEach(() => {
@@ -46,74 +50,112 @@ beforeEach(() => {
   showToast.mockReset();
 });
 
-const ruleset = (name: '2014 rules' | '2024 rules' | 'Custom') => within(screen.getByRole('radiogroup', { name: 'Ruleset' })).getByRole('radio', { name });
+const edition = () => screen.queryByRole('radiogroup', { name: 'Edition' });
+const head = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}(,|$)`) });
 
-describe('the ruleset', () => {
+describe('the order', () => {
+  const titles = () => screen.getAllByRole('heading').map((h) => h.textContent);
+
+  it('opens on what matters first and the common choices, with the expert groups folded under them', async () => {
+    show([SRD], {}, { folded: true });
+    await screen.findByText(/1 of 1 allowed/);
+    expect(titles()).toEqual(['Before the first session', 'Common choices', 'For experts', 'Combat', 'Spells', 'Rests and checks', 'Characters', 'Map', 'Automation in detail', 'House rules']);
+    const first = screen.getByRole('region', { name: 'Before the first session' });
+    expect([...first.querySelectorAll('[data-rule]')].map((r) => r.getAttribute('data-rule'))).toEqual(
+      ['preset', 'playerResults', 'books', 'advancement', 'abilityMethods', 'playersSeeTargetNumbers', 'playersSeeDefenses', 'playersReadImportedTexts']);
+    expect(screen.queryByRole('radiogroup', { name: 'Initiative' })).toBeNull();
+    expect(head('Combat')).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(head('Combat'));
+    expect(screen.getByRole('radiogroup', { name: 'Initiative' })).toBeInTheDocument();
+  });
+
+  it('puts what depends on a rule right under it', () => {
+    show([SRD]);
+    const common = [...screen.getByRole('region', { name: 'Common choices' }).querySelectorAll('[data-rule]')].map((r) => r.getAttribute('data-rule'));
+    for (const [parent, ...children] of [['feats', 'freeFeatAtLevel1'], ['multiclassing', 'multiclassMinimums'], ['encumbrance', 'coinWeight', 'containerCapacity']]) {
+      expect(common.slice(common.indexOf(parent) + 1).slice(0, children.length)).toEqual(children);
+    }
+  });
+
+  it('says on a folded group how much of it is not the default', () => {
+    show([SRD], { rules: { castInForm: true, lineHit: 'third', equipCostWeapon: 'bonus' } as never, useCreatureSize: true, automation: { dice: 'table' } }, { folded: true });
+    expect(head('Spells')).toHaveAccessibleName('Spells, 2 changed');
+    expect(head('Combat')).toHaveAccessibleName('Combat, 1 changed');
+    expect(head('Map')).toHaveAccessibleName('Map, 1 changed');
+    expect(head('Automation in detail')).toHaveAccessibleName('Automation in detail, 1 changed');
+    expect(head('Rests and checks')).toHaveAccessibleName('Rests and checks');
+  });
+
+  it('opens at the rule an automation hint names, its group unfolded', () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled(this.getAttribute('data-rule')); };
+    show([SRD], {}, { folded: true, rule: 'opportunityAttacks' });
+    expect(screen.getByRole('radiogroup', { name: 'Opportunity attacks' })).toBeInTheDocument();
+    expect(scrolled).toHaveBeenCalledWith('opportunityAttacks');
+    expect(head('Combat')).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+describe('the search', () => {
+  const type = (value: string) => fireEvent.change(screen.getByRole('searchbox', { name: 'Search rules' }), { target: { value } });
+
+  it('shows the rules with every word, a folded group\'s too, and everything again once cleared', () => {
+    show([SRD], {}, { folded: true });
+    type('fire WATER');
+    expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Fire under water']);
+    expect(screen.queryByText('House rules')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear the search' }));
+    expect(screen.getByText('House rules')).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Fire under water' })).toBeNull();
+  });
+
+  it('finds a group by its name, a book by its own, and says when nothing matches', async () => {
+    show([SRD, source('custom:abc', 'Abc Book')], {}, { folded: true });
+    await screen.findByText(/2 of 2 allowed/);
+    type('optional actions');
+    expect(screen.getAllByRole('switch')).toHaveLength(6);
+    type('abc book');
+    expect(screen.getByRole('switch', { name: 'Allow Abc Book' })).toBeInTheDocument();
+    type('house rules');
+    expect(screen.getByText('House rules')).toBeInTheDocument();
+    type('zeppelin');
+    expect(screen.getByText('No rule is named like that.')).toBeInTheDocument();
+  });
+});
+
+describe('the edition', () => {
   const R24: RuleParams = { exhaustion: '2024-stacking', surprise: '2024-disadvantage-initiative', grapple: '2024-save', oneSlotPerTurn: true, heroicInspiration: true, bloodied: true };
 
-  it('reads 2014 for a campaign that never set the parameters, and Custom is only what the rows make', async () => {
-    show([SRD]);
+  it('is not asked for while the server has no 2024 book, nor are the rule parameters, which do nothing yet', async () => {
+    show([SRD], { rules: { bloodied: true } });
     await screen.findByText('SRD 5.1');
-    expect(ruleset('2014 rules')).toBeChecked();
-    expect(ruleset('Custom')).toBeDisabled();
+    expect(edition()).toBeNull();
+    expect(screen.queryByText('Rule parameters')).toBeNull();
+    for (const name of ['Heroic inspiration', 'Bloodied marker', 'One spell slot per turn']) expect(screen.queryByRole('switch', { name })).toBeNull();
   });
 
-  it('keeps 2024 rules off while the server has no 2024 book, and says why', async () => {
-    show([SRD]);
+  it('shows for a campaign that is on 2024 already', async () => {
+    show([SRD], { edition: '2024' });
     await screen.findByText('SRD 5.1');
-    expect(ruleset('2024 rules')).toBeDisabled();
-    expect(screen.getByText('2024 rules arrive with the 2024 build.')).toBeInTheDocument();
-  });
-
-  it('derives the preset from the values: all 2024 values read 2024, any other mix reads Custom', async () => {
-    show([SRD], { edition: '2024', rules: R24 });
-    await screen.findByText('SRD 5.1');
-    expect(ruleset('2024 rules')).toBeChecked();
-    cleanup();
-    show([SRD], { edition: '2024', rules: { ...R24, bloodied: false } });
-    await screen.findByText('SRD 5.1');
-    expect(ruleset('Custom')).toBeChecked();
-    expect(ruleset('Custom')).toBeEnabled();
+    expect(within(edition()!).getByRole('radio', { name: '2024 rules' })).toBeChecked();
   });
 
   it('asks before switching, and saves the edition, the rule parameters and the content policy once confirmed', async () => {
     show([SRD, source('custom:abc', 'Abc Book', { edition: '2024', allowed: false })]);
-    await waitFor(() => expect(ruleset('2024 rules')).toBeEnabled());
-    expect(screen.queryByText('2024 rules arrive with the 2024 build.')).toBeNull();
+    const to2024 = () => fireEvent.click(within(edition()!).getByRole('radio', { name: '2024 rules' }));
+    await waitFor(() => expect(edition()).not.toBeNull());
 
-    fireEvent.click(ruleset('2024 rules'));
+    to2024();
     const dialog = await screen.findByRole('dialog', { name: 'Switch to 2024 rules?' });
     expect(dialog).toHaveTextContent(/2024 books.*Allowed.*2014 books.*Where no 2024 book has the name.*Fallback/);
     expect(dialog).toHaveTextContent('You can turn single 2014 books off, or list 2024 books only.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(updateCampaign).not.toHaveBeenCalled();
 
-    fireEvent.click(ruleset('2024 rules'));
+    to2024();
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Switch to 2024 rules?' })).getByRole('button', { name: 'Switch to 2024' }));
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { edition: '2024', rules: R24, contentPolicy: '2024-legacy-fallback' }));
     expect(api.getCampaignSources).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe('the rule parameters', () => {
-  const row = (name: string) => screen.getByRole('radiogroup', { name });
-
-  it('shows the badge on every parameter, the 2014 values, and saves the whole map with one parameter changed', async () => {
-    show([SRD]);
-    expect(within(screen.getByRole('region', { name: 'Rule parameters' })).getAllByText('With the rules build')).toHaveLength(6);
-    expect(within(row('Exhaustion')).getByRole('radio', { name: 'Levels' })).toBeChecked();
-    expect(screen.getByRole('switch', { name: 'Bloodied marker' })).not.toBeChecked();
-    fireEvent.click(within(row('Grapple')).getByRole('radio', { name: 'Save' }));
-    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { rules: {
-      exhaustion: '2014-levels', surprise: '2014-skip-turn', grapple: '2024-save', oneSlotPerTurn: false, heroicInspiration: false, bloodied: false,
-    } }));
-  });
-
-  it('turns a parameter on with a switch', async () => {
-    show([SRD], { rules: { bloodied: true } });
-    expect(screen.getByRole('switch', { name: 'Bloodied marker' })).toBeChecked();
-    fireEvent.click(screen.getByRole('switch', { name: 'Heroic inspiration' }));
-    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { rules: expect.objectContaining({ bloodied: true, heroicInspiration: true }) }));
   });
 });
 
@@ -121,23 +163,19 @@ describe('the content policy', () => {
   it('follows the edition for a campaign that never set it, and saves a choice', async () => {
     show([SRD], { edition: '2024' });
     await screen.findByText('SRD 5.1');
-    expect(within(screen.getByRole('radiogroup', { name: 'Content policy' })).getByRole('radio', { name: '2024 + 2014' })).toBeChecked();
-    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Content policy' })).getByRole('radio', { name: '2024 only' }));
+    expect(within(screen.getByRole('radiogroup', { name: 'Book editions' })).getByRole('radio', { name: '2024 + 2014' })).toBeChecked();
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Book editions' })).getByRole('radio', { name: '2024 only' }));
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { contentPolicy: '2024-strict' }));
   });
 });
 
 describe('another game system', () => {
-  it('shows no ruleset, rule parameters, content policy or books, and no empty card, but keeps the rest', async () => {
+  it('shows no books, edition or 5E rules, and no empty group, but keeps the rest', async () => {
     show([SRD], { gameSystem: null });
-    await screen.findAllByText('At the table');
-    expect(screen.queryByRole('radiogroup', { name: 'Ruleset' })).toBeNull();
-    expect(screen.queryByText('Ruleset')).toBeNull();
-    expect(screen.queryByText('Rule parameters')).toBeNull();
-    expect(screen.queryByRole('radiogroup', { name: 'Content policy' })).toBeNull();
-    expect(screen.getAllByText('At the table').length).toBeGreaterThan(0);
-    expect(screen.queryByText('Books in this campaign')).toBeNull();
-    expect(screen.queryByText('SRD 5.1')).toBeNull();
+    for (const name of ['Edition', 'Book editions', 'Initiative', 'Rest length']) expect(screen.queryByRole('radiogroup', { name })).toBeNull();
+    for (const text of ['Books in this campaign', 'SRD 5.1', 'Rests and checks', 'Characters']) expect(screen.queryByText(text)).toBeNull();
+    for (const name of ['Players may draw', 'Track encumbrance', 'Players see AC and DC', 'Players may push or pull creatures', 'Spirit layer', 'Point buy']) expect(screen.getByRole('switch', { name })).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: 'How you play' })).toBeInTheDocument();
     expect(api.getCampaignSources).not.toHaveBeenCalled();
     expect(updateCampaign).not.toHaveBeenCalled();
   });
@@ -187,7 +225,7 @@ describe('the automation', () => {
     } }));
   });
 
-  const preset = (name: string) => within(group('Preset')).getByRole('radio', { name });
+  const preset = (name: string) => within(group('How you play')).getByRole('radio', { name });
 
   it('reads Custom for a campaign that never set the new rules, and calls no rule coming', async () => {
     show([SRD]);
@@ -238,6 +276,29 @@ describe('the automation', () => {
     expect(preset('Digital')).toBeChecked();
   });
 
+  it('calls the start of a new campaign what it is, and only a mix of your own Custom', () => {
+    show([SRD]);
+    expect(screen.getByText(/^What a new campaign starts with\./)).toBeInTheDocument();
+    cleanup();
+    show([SRD], { automation: { deathSaves: 'manual' } });
+    expect(screen.getByText(/^Custom: your own mix/)).toBeInTheDocument();
+  });
+
+  it('offers Undo after a preset, which brings your mix back and leaves what you changed since', async () => {
+    // The campaign as the server has it after each save.
+    updateCampaign.mockImplementation(async (_id: string, patch: Partial<Campaign>) => { current = { ...current, ...patch }; });
+    show([SRD], { automation: { deathSaves: 'manual', reactions: 'auto' } });
+    const mine = { ...AUTOMATION_DEFAULTS, deathSaves: 'manual', reactions: 'auto' };
+    fireEvent.click(preset('Digital'));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Digital is set.', 'success', 10_000, expect.objectContaining({ label: 'Undo' })));
+    const undo = showToast.mock.calls.find(([message]) => message === 'Digital is set.')![3].onClick as () => void;
+    fireEvent.click(within(group('Concentration saves')).getByRole('radio', { name: 'By hand' }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledTimes(2));
+    act(undo);
+    await waitFor(() => expect(updateCampaign).toHaveBeenLastCalledWith('c1', { automation: { ...mine, concentration: 'manual' } }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Your settings from before are back.', 'success'));
+  });
+
   it('goes back as it was, saying why, when the save fails', async () => {
     updateCampaign.mockRejectedValueOnce(Object.assign(new Error('nope'), { response: { data: { message: 'The server is busy' } } }));
     show([SRD]);
@@ -255,6 +316,7 @@ describe('the books', () => {
     await screen.findByText('SRD 5.1');
     expect(books('2014 books')).toEqual(['Allow SRD 5.1', 'Allow ABC', 'Allow The Middle Book', 'Allow Zed Atlas']);
     expect(screen.getByText('4 of 4 allowed')).toBeInTheDocument();
+    expect(screen.getByText('4 of 4 allowed. Only these stand in the Library and the builder.')).toBeInTheDocument();
   });
 
   it('turns a book off at once, and back on with a toast when the server refuses', async () => {
@@ -282,7 +344,7 @@ describe('the books', () => {
 
 // Mistwarden, 2026-12-14: the optional rules, one switch each, saved with the rest of the map.
 describe('the optional rules', () => {
-  const sw = (name: string) => within(screen.getByRole('group', { name: 'Optional rules' })).getByRole('switch', { name });
+  const sw = (name: string) => screen.getByRole('switch', { name });
 
   it('shows feats and multiclassing on and cover and flanking off for a campaign that never set them', async () => {
     show([SRD]);
@@ -304,7 +366,7 @@ describe('the optional rules', () => {
 
   it('is not shown for another game system', () => {
     show([], { gameSystem: 'FANTASY_D20' } as Partial<Campaign>);
-    expect(screen.queryByRole('group', { name: 'Optional rules' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Cover' })).toBeNull();
   });
 });
 
@@ -352,11 +414,10 @@ describe('changing equipment in combat', () => {
     await saved({ armorInCombat: true });
   });
 
-  it('is left alone by a ruleset pick, and does not make Custom', async () => {
+  it('is left alone by an edition switch', async () => {
     show([SRD, source('custom:abc', 'Abc Book', { edition: '2024', allowed: false })], { rules: { equipCostWeapon: 'none', freeWeaponChanges: 0, armorInCombat: true } });
-    await screen.findByText('SRD 5.1');
-    expect(ruleset('2014 rules')).toBeChecked();
-    fireEvent.click(ruleset('2024 rules'));
+    await waitFor(() => expect(edition()).not.toBeNull());
+    fireEvent.click(within(edition()!).getByRole('radio', { name: '2024 rules' }));
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Switch to 2024 rules?' })).getByRole('button', { name: 'Switch to 2024' }));
     await waitFor(() => expect(updateCampaign).toHaveBeenCalled());
     const rules = updateCampaign.mock.calls[0][1].rules as Record<string, unknown>;
@@ -365,7 +426,7 @@ describe('changing equipment in combat', () => {
 
   it('is not shown for another game system', () => {
     show([], { gameSystem: 'FANTASY_D20' } as Partial<Campaign>);
-    expect(screen.queryByRole('region', { name: 'Changing equipment in combat' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Changing equipment' })).toBeNull();
   });
 });
 
@@ -378,7 +439,7 @@ describe('the table rules', () => {
     updateCampaign.mockClear();
   };
 
-  it('read the SRD rule for a campaign that never set them, each under its own sub-header with a one-line explanation', async () => {
+  it('read the SRD rule for a campaign that never set them, each with a one-line explanation', async () => {
     show([SRD], { trackEncumbrance: true });
     await screen.findByText('SRD 5.1');
     expect(within(group('Rest length')).getByRole('radio', { name: 'Normal' })).toBeChecked();
@@ -391,9 +452,6 @@ describe('the table rules', () => {
     expect(screen.getByRole('switch', { name: 'Kill features on unseen creatures' })).toBeChecked();
     expect(screen.getByRole('switch', { name: 'Players see AC and DC' })).not.toBeChecked();
     expect(within(group('Encumbrance')).getByRole('radio', { name: 'Simple' })).toBeChecked();
-    for (const name of ['Resting', 'Level-up', 'Carrying']) expect(screen.getByRole('group', { name })).toBeInTheDocument();
-    expect(within(screen.getByRole('group', { name: 'Resting' })).getByRole('radiogroup', { name: 'Rest length' })).toBeInTheDocument();
-    expect(within(screen.getByRole('group', { name: 'Carrying' })).getByRole('radiogroup', { name: 'Encumbrance' })).toBeInTheDocument();
   });
 
   it('read what is stored, and say the rest lengths of the chosen variant', async () => {
@@ -449,6 +507,11 @@ describe('the table rules', () => {
     expect(screen.getByRole('switch', { name: 'Walls stop spell areas' })).toBeChecked();
     fireEvent.click(screen.getByRole('switch', { name: 'Walls stop spell areas' }));
     await saved({ rules: { wallsStopAreas: false } });
+    // On by default, with a line that says where it counts.
+    expect(screen.getByRole('switch', { name: "Walls stop players' tokens" })).toBeChecked();
+    expect(screen.getByText(/On scenes with dynamic lighting, a player's move through a wall/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: "Walls stop players' tokens" }));
+    await saved({ rules: { wallsStopPlayers: false } });
     // Who is in an area: touched squares unless the campaign chose the centre.
     expect(within(group('Who is in an area')).getByRole('radio', { name: 'Touched squares' })).toBeChecked();
     expect(within(group('Who is in a line')).getByRole('radio', { name: 'Middle' })).toBeChecked();
@@ -495,12 +558,6 @@ describe('the table rules', () => {
     expect(screen.getByRole('switch', { name: 'Free feat at level 1' })).not.toBeChecked();
   });
 
-  it('are not in what a ruleset pick saves, and do not make Custom', async () => {
-    show([SRD], { rules: { restVariant: 'gritty', levelUpHp: 'roll', encumbrance: 'variant' } });
-    await screen.findByText('SRD 5.1');
-    expect(ruleset('2014 rules')).toBeChecked();
-  });
-
   it('are not shown for another game system, which keeps the plain encumbrance switch', () => {
     show([], { gameSystem: 'FANTASY_D20' } as Partial<Campaign>);
     expect(screen.queryByRole('radiogroup', { name: 'Rest length' })).toBeNull();
@@ -519,6 +576,15 @@ describe('long rest healing stored as none', () => {
 
 describe('the table rules of the server', () => {
   const rule = (name: string) => screen.getByRole('switch', { name });
+
+  it('have the optional ones in a group under Combat, each off and saved as its own key', async () => {
+    show([SRD]);
+    const group = screen.getByRole('group', { name: 'Optional rules' });
+    expect(within(group).getAllByRole('switch')).toHaveLength(OPTIONAL_TABLE_RULES.length);
+    for (const one of within(group).getAllByRole('switch')) expect(one).not.toBeChecked();
+    fireEvent.click(within(group).getByRole('switch', { name: 'Facing' }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { rules: { rearAdvantage: true } }));
+  });
 
   it('are off as the server has them, and each saves its own key', async () => {
     show([SRD], { trackEncumbrance: true });

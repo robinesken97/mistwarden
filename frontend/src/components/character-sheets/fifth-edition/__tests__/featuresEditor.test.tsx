@@ -305,7 +305,7 @@ describe('"Update features" after a count typed by hand', () => {
   });
 
   it('keeps the recharge', async () => {
-    const features = await saved(() => chooseOption(box('Feature 1 recharge'), 'Dawn'));
+    const features = await saved(() => chooseOption(box('Feature 1 recharge'), 'At dawn'));
     expect(sync(features)).toMatchObject({ max: 1, recharge: 'dawn' });
   });
 });

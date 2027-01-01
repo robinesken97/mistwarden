@@ -269,7 +269,7 @@ describe('the token menu on the compact layout', () => {
     expect(sheetNamed('Goblin')).toHaveAttribute('aria-modal', 'true');
     expect(openMenu()).toBeNull();
     expect(sheetLabels()).toEqual([
-      'Roll', 'Apply effect', '---', 'Add to Initiative', '---', 'Rotate', 'Size', 'Move to Map', '---', 'Players see', '---', 'Edit', 'More', '---', 'Remove from Map',
+      'Roll', 'Apply effect', '---', 'Add to Initiative', '---', 'Rotate', 'Size', 'Height', 'Move to scene', '---', 'Players see', '---', 'Edit', 'More', '---', 'Remove from Map',
     ]);
   });
 
@@ -326,8 +326,8 @@ describe('the token menu on the compact layout', () => {
     render(<MapCanvas />);
     show(goblin());
     rightClick(0, 19);
-    fireEvent.click(screen.getByRole('button', { name: 'Move to Map' }));
-    expect(sheetLabels()).toEqual(['Back to Goblin', 'Move to Map', 'Map B', 'Map C']);
+    fireEvent.click(screen.getByRole('button', { name: 'Move to scene' }));
+    expect(sheetLabels()).toEqual(['Back to Goblin', 'Move to scene', 'Map B', 'Map C']);
     await choose('Map C');
 
     expect(h.api.moveTokens).toHaveBeenCalledWith('campaign-1', 'map-a', ['tok-goblin'], 'map-c');
@@ -390,7 +390,7 @@ describe('the door menu on the compact layout', () => {
     rightClickDoor();
     expect(sheetNamed('Closed Door')).toBeInTheDocument();
     expect(sheetNamed('Closed Door').querySelector('svg.lucide-door-closed')).toHaveAttribute('aria-hidden', 'true');
-    expect(sheetLabels()).toEqual(['Open Door', 'Lock Door']);
+    expect(sheetLabels()).toEqual(['Open Door', 'Lock Door', 'Lock and secret']);
     expect(openMenu()).toBeNull();
   });
 

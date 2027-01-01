@@ -13,8 +13,7 @@
 import { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
-import { canReadAsset } from './permissions';
-import { setSingleTrack } from './nowPlaying';
+import { mayAddTrack, setSingleTrack } from './nowPlaying';
 
 export interface SetAmbientAudioResult {
   ok: boolean;
@@ -51,7 +50,7 @@ export async function setCampaignAmbientAudio(
       return { ok: false, message: 'Asset does not belong to this campaign' };
     }
 
-    if (!(await canReadAsset(asset, actingUserId, false))) {
+    if (!(await mayAddTrack(campaignId, asset, actingUserId, true))) {
       return { ok: false, message: 'Audio asset not found' };
     }
 

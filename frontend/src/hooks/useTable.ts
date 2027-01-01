@@ -7,6 +7,8 @@ export interface CharacterRoute {
   table?: string;
   /** Opens the "New character" window at once. */
   create?: boolean;
+  /** The guided builder is open, for this campaign (null: the instance library): a reload opens it again. */
+  build?: { campaignId: string | null; join: boolean };
 }
 
 /** Where someone who has just joined a campaign goes: to its table, or to a new character for it. */
