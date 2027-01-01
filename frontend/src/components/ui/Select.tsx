@@ -390,7 +390,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
             if (e.key !== 'Escape' && e.key !== 'Tab') return;
             if (e.key === 'Tab') {
               // Between the panel's own controls (a footer's field and its button) Tab stays in the menu.
-              const stops = Array.from(panelRef.current?.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled)') ?? []);
+              const stops = Array.from(panelRef.current?.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled, [hidden])') ?? []);
               const next = stops[stops.indexOf(e.target as HTMLElement) + (e.shiftKey ? -1 : 1)];
               if (next) { e.preventDefault(); e.stopPropagation(); next.focus(); return; }
             }

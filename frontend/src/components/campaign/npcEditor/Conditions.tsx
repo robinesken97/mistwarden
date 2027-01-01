@@ -14,7 +14,7 @@ import IconButton from '@/components/ui/IconButton';
 import Modal from '@/components/ui/Modal';
 import { Row } from '@/components/ui/Row';
 import StateIcon from '@/components/ui/StateIcon';
-import { SearchBox } from '@/components/campaign/panelList';
+import { SearchBox } from '@/components/ui/SearchBox';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { TOKEN_LIMITS } from '@/constants/tokenLimits';
 import { cn } from '@/utils/cn';
@@ -114,6 +114,7 @@ export function ConditionWindow({ conditions, offeredConditions, offeredEffects,
     >
       <form onSubmit={(e) => { e.preventDefault(); addOwn(); }}>
         <SearchBox
+          sync
           type="text"
           value={query}
           onChange={setQuery}

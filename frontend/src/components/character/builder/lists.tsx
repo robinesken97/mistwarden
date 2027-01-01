@@ -52,8 +52,8 @@ export function TwoUp<T>({ items, render }: { items: T[]; render: (item: T) => R
 }
 
 /** One choice. `open`: what stands under the chosen row on a phone, on the lighter surface with the lilac edge. */
-/** A row of the skill list: the bare 20 px symbol, a 44 px row, its name in normal weight. Skills, tools, weapons, armor and languages offered look like this; spells, features and feats keep a ring. */
-export const BARE_ROW = '[--row-ring:1.25rem]! min-h-11! py-2! [&>.row-text]:min-h-0! [&_.row-title]:font-normal!';
+/** A row of the skill list: the bare 20 px symbol, a 44 px row (12 px round a name over two lines), its name in normal weight. Skills, tools, weapons, armor and languages offered look like this; spells, features and feats keep a ring. */
+export const BARE_ROW = '[--row-ring:1.25rem]! min-h-11! py-2! [&>.row-text]:min-h-0! [&>.row-text]:py-1 [&_.row-title]:font-normal!';
 export const bareSymbol = (Icon: LucideIcon) => <Icon className="size-5 text-ink-secondary" aria-hidden="true" />;
 
 export function ChoiceRow({ lead, bare, title, line, selected, onClick, onDoubleClick, open, radio }: {

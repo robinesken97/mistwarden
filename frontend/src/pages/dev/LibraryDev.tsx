@@ -9,7 +9,7 @@
 //   /dev/library?untitled     the books' titles and editions not loaded
 //   /dev/library?sketch       the items of the approved sketch (nacht/skizzen/bibliothek), weights on, for vergleich
 //   /dev/library?open=<name>  the row of that name opened and scrolled to
-//   /dev/library?many=300     that many more spells, and each description answered after 150 ms, for measuring how a row opens
+//   /dev/library?many=300     that many more spells, items and creatures, and each spell's description answered after 150 ms, for measuring how a row opens and how a search types
 //   /dev/library?tab=spells&phone   on a phone's sheet: the panel's tall header, which slides away over the list
 //   /dev/library?menus        no tab: a plain Select with groups, as Chat's "To" (the shared menu without the filter's look), and a menu of
 //                             actions with values and an action row, as the dice panel's saved rolls (&rolls=3: too few for the search field)
@@ -110,9 +110,12 @@ const SAMPLE_ITEMS: ItemSummary[] = [
   item('wand', 'Wand of Magic Missiles', { kind: 'wand', rarity: 'uncommon', costCp: 500_000, source: bookAt(5), campaignId: CAMPAIGN, baseItemId: 'wand-base', hidden: true }),
   item('whistle', 'Tin Whistle', { costCp: 20, source: 'custom', campaignId: CAMPAIGN }),
   item('bell', 'Table Bell', { costCp: 100, source: 'custom' }),
+  // Names over two lines: the first once its row is opened, the second closed too (three lines opened).
+  item('wrap', 'Lantern of the Drowned Watch Captain', { kind: 'wondrous', rarity: 'rare' }),
+  item('wrap-long', 'Everburning Lantern of the Drowned Watch Captain of the Saltmarsh Coast', { kind: 'wondrous', rarity: 'rare' }),
   ...SOURCES.map((s, i) => item(`book-${i}`, `Sample Trinket ${i + 1}`, { kind: i % 2 ? 'wondrous' : 'gear', rarity: i % 2 ? 'very rare' : null, costCp: 100 * (i + 1), source: s.tag })),
 ];
-const ITEMS = STATE.has('sketch') ? SKETCH_ITEMS : SAMPLE_ITEMS;
+const ITEMS = [...(STATE.has('sketch') ? SKETCH_ITEMS : SAMPLE_ITEMS), ...MANY.map((s, i) => item(`item-${s.id}`, s.name.replace('Ward', 'Sword'), { kind: i % 2 ? 'weapon' : 'wondrous', rarity: 'rare', damage: i % 2 ? '1d8 slashing' : null, costCp: 100 * i }))];
 
 // ── Creatures ──
 
@@ -137,7 +140,7 @@ const SKETCH_CREATURES: CreatureTemplate[] = [
   sketched('goblin', 'Goblin', '1/4', 'Small humanoid'), sketched('knight', 'Knight', '3', 'Medium humanoid', TokenDisposition.FRIENDLY), sketched('mage', 'Mage', '6', 'Medium humanoid', TokenDisposition.NEUTRAL),
   sketched('ogre', 'Ogre', '2', 'Large giant'), sketched('owlbear', 'Owlbear', '3', 'Large monstrosity'), sketched('skeleton', 'Skeleton', '1/4', 'Medium undead'), sketched('wolf', 'Wolf', '1/4', 'Medium beast'),
 ];
-const CREATURES = STATE.has('sketch') ? SKETCH_CREATURES : SAMPLE_CREATURES;
+const CREATURES = [...(STATE.has('sketch') ? SKETCH_CREATURES : SAMPLE_CREATURES), ...MANY.map((s, i) => creature(`creature-${s.id}`, s.name.replace('Ward', 'Shade'), String(1 + (i % 8)), 'Medium undead'))];
 const inSource = (c: { source: string; campaignId: string | null }, s: string) =>
   (s === 'campaign' ? c.campaignId !== null : s === 'instance' ? c.campaignId === null && c.source === 'custom' : s === 'imported' ? c.campaignId === null && c.source.startsWith('custom:') : c.source === s);
 
