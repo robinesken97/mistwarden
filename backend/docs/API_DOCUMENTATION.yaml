@@ -737,7 +737,7 @@ paths:
         in the same transaction; the answer carries `campaignId`. Where
         approval is required the account waits, and a pending invitation to the
         campaign stands on its dashboard once approved. A link that does not
-        work answers 404 and makes no account.
+        work answers 404, makes no account and is not counted here.
       operationId: registerUser
       security: []
       requestBody:
@@ -3436,9 +3436,10 @@ paths:
         user no longer has it and can be invited again. An invitation of
         another campaign, one already accepted or declined, or an unknown id
         answers 404 (`Invitation not found`).
-        The invitation of an account that still waits for approval came from
-        the invitation link: withdrawing it counts as removing that person, so
-        the link is turned off and does not let them in again.
+        The invitation of an account made through the invitation link, which
+        had to wait for approval, counts as that person's place: withdrawing it
+        counts as removing them, approved meanwhile or not, so the link is
+        turned off and does not let them in again.
       operationId: withdrawCampaignInvitation
       security:
         - cookieAuth: []
@@ -5386,7 +5387,8 @@ paths:
         wrong, past its time, used up or turned off, and one opened by somebody
         its GM removed from the campaign, all answer the same 404. A member
         gets their campaign's id, even from a link that is used up or past its
-        time. Links that do not work are limited to 20 in 15 minutes per
+        time. Somebody who created their account with the link and waited for
+        approval holds their place, so they can still use it then, too. Links that do not work are limited to 20 in 15 minutes per
         address, shared with `/join` and a registration with a link; working
         ones are not counted.
       operationId: openInviteLink
@@ -5428,7 +5430,8 @@ paths:
         Joins as a `PLAYER` without a character, and takes one of the link's
         places. Age, count and the person are checked in the transaction that
         adds the member, so the last place is given once. A member is answered
-        `joined: false` and takes no place. A pending invitation by name is
+        `joined: false` and takes no place. Somebody who created their account
+        with the link and waited for approval takes no second one. A pending invitation by name is
         answered with it. Somebody the GM removed gets the 404 of a link that
         does not work until they accept an invitation by name. Broadcasts
         `roster.updated` (`member.joined`) as accepting an invitation does.

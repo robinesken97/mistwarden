@@ -45,7 +45,7 @@ Your platform administrator sets up your account, or your Dungeon Master (DM) if
 2. Press **Create account**, fill in your name, email and a password of your own, then press **Create account and join**. If you have an account already, press **Sign in** instead
 3. You are in the campaign. The next window lets you bring one of your characters or make a new one; **Later** or **Cancel** puts it off
 
-If the page says your account has to be approved, ask your DM when that is done, then sign in: the invitation is on your dashboard. Signed in with somebody else's account? Press **Use another account** under **Not you?**. If it says the link does not work, it has run out, is used up or was turned off; ask your DM for a new one.
+If the page says your account has to be approved, ask your DM when that is done, then sign in: the invitation is on your dashboard. Opening the link again works, too. Signed in with somebody else's account? Press **Use another account** under **Not you?**. If it says the link does not work, it has run out, is used up or was turned off; ask your DM for a new one.
 
 **If you receive an invitation by email:**
 

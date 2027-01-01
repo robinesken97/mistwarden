@@ -74,9 +74,10 @@
       "method": "POST",
       "path": "/api/auth/register",
       "handlers": [
+        "limiter",
+        "refuseDeadInviteLink",
         "hashingPerAddress",
         "<anonymous>",
-        "limiter",
         "<anonymous>"
       ]
     },

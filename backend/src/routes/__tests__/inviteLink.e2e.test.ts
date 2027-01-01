@@ -11,11 +11,15 @@
  */
 
 import { createHash } from 'crypto';
+import { once } from 'events';
+import http from 'http';
+import type { AddressInfo } from 'net';
 import request from 'supertest';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, testEmail, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { captureLogs } from '../../__tests__/helpers/logCapture';
 import { prisma as appPrisma } from '../../config/database';
+import * as authService from '../../services/auth';
 import { getSystemSettings } from '../../services/systemSettings';
 import { BadInviteLinkError, registerByLink } from '../../services/inviteLinks';
 import { BAD_INVITE_LINK_MESSAGE } from '../../middleware/inviteLinkLimiter';
@@ -350,6 +354,52 @@ describe('creating an account with the link', () => {
   });
 });
 
+describe('the place of an account that waited for approval', () => {
+  /** Somebody who registered by a link for one person, approved since, and signed in. */
+  const approved = async (name: string) => {
+    await withSettings({ requireAdminApproval: true });
+    const id = await table(name);
+    const { token } = await makeLink(id, { maxUses: 1 });
+    expect((await register(token)).status).toBe(201);
+    const user = await prisma.user.update({ where: { email: emails[emails.length - 1] }, data: { isApproved: true } });
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').set('X-Forwarded-For', from()).send({ email: user.email, password: TEST_PASSWORD })).status).toBe(200);
+    return { id, token, user, agent };
+  };
+
+  it('is theirs by the same link, used up or past its time, and costs no second one', async () => {
+    const { id, token, user, agent } = await approved('One person');
+    refused(await open(token));
+    refused(await join(token, ann.agent));
+    await prisma.campaignInviteLink.update({ where: { campaignId: id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    expect((await open(token, agent)).body).toMatchObject({ campaignName: 'One person', memberOf: null });
+    expect((await join(token, agent)).body).toEqual({ campaignId: id, joined: true });
+    expect([await uses(id), await players(id)]).toEqual([1, 1]);
+    expect(await prisma.campaignInvitation.findFirstOrThrow({ where: { campaignId: id, userId: user.id } })).toMatchObject({ status: 'ACCEPTED' });
+
+    // Once in, the place is spent: after leaving, the used-up link is as for anybody.
+    await agent.post(`/api/campaigns/${id}/leave`);
+    refused(await join(token, agent));
+  });
+
+  it('is not had by an invitation by name', async () => {
+    const id = await table('By name');
+    const { token } = await makeLink(id, { maxUses: 1 });
+    await join(token, ben.agent);
+    await gm.agent.post(`/api/campaigns/${id}/invite`).send({ userId: ann.id });
+    refused(await join(token, ann.agent));
+  });
+
+  it('goes, and the link with it, when the DM withdraws the invitation after the approval', async () => {
+    const { id, agent, user } = await approved('Withdrawn late');
+    const next = await makeLink(id);
+    const invitation = await prisma.campaignInvitation.findFirstOrThrow({ where: { campaignId: id, userId: user.id } });
+    expect((await gm.agent.delete(`/api/campaigns/${id}/invitations/${invitation.id}`)).body.inviteLinkEnded).toBe(true);
+    refused(await open(next.token));
+    refused(await join((await makeLink(id)).token, agent));
+  });
+});
+
 describe('the last place', () => {
   it('goes to one of many who ask at once, joining and registering alike', async () => {
     const id = await table('Race');
@@ -400,6 +450,45 @@ describe('the hourly limit on new accounts', () => {
     for (let i = 0; i < 12; i += 1) refused(await send('wrong', `dead${i}@test.invalid`));
     for (let i = 0; i < 10; i += 1) expect((await send(token, taken)).status).toBe(400);
     expect((await send(token, taken)).status).toBe(429);
+  });
+});
+
+describe('a request whose client hangs up before the answer', () => {
+  it('counts as an account made from the address all the same', async () => {
+    const { token } = await makeLink(await table('Hung up'));
+    const taken = (await prisma.user.findUniqueOrThrow({ where: { id: ann.id } })).email;
+    const body = JSON.stringify({ email: taken, password: TEST_PASSWORD, displayName: 'Hung up', inviteToken: token });
+    const headers = { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), 'X-Forwarded-For': '10.79.0.2' };
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const { port } = server.address() as AddressInfo;
+    // Held at the password's hash, so each is counted and none is answered when its client goes.
+    let reached: () => void = () => undefined;
+    let go: () => void = () => undefined;
+    const held = jest.spyOn(authService, 'prepareRegistration').mockImplementation(async () => {
+      reached();
+      await new Promise<void>((resolve) => { go = resolve; });
+      throw new authService.RegistrationError('Email already registered');
+    });
+    try {
+      for (let i = 0; i < 10; i += 1) {
+        const arrived = new Promise<void>((resolve) => { reached = resolve; });
+        const closed = new Promise<void>((resolve) => { server.once('connection', (socket) => socket.once('close', () => resolve())); });
+        const sent = http.request({ port, host: '127.0.0.1', method: 'POST', path: '/api/auth/register', headers, agent: false });
+        sent.on('error', () => undefined);
+        sent.end(body);
+        await arrived;
+        sent.destroy();
+        await closed;
+        go();
+      }
+    } finally {
+      held.mockRestore();
+      server.closeAllConnections();
+      server.close();
+    }
+    const next = await request(app).post('/api/auth/register').set('X-Forwarded-For', '10.79.0.2').send(JSON.parse(body));
+    expect(next.status).toBe(429);
   });
 });
 

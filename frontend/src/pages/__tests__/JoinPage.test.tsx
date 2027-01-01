@@ -8,13 +8,13 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-rou
 const auth = vi.fn();
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth() }));
 vi.mock('@/services/api', () => {
-  const api = { openInviteLink: vi.fn(), joinByInviteLink: vi.fn(), listCharacters: vi.fn(), getRegistrationStatus: vi.fn().mockResolvedValue({ allowRegistration: false }) };
+  const api = { openInviteLink: vi.fn(), joinByInviteLink: vi.fn(), listCharacters: vi.fn(), getPendingInvitations: vi.fn(), getRegistrationStatus: vi.fn().mockResolvedValue({ allowRegistration: false }) };
   return { api, default: api };
 });
 
 import { api } from '@/services/api';
 import JoinPage from '@/pages/auth/JoinPage';
-import { forgetInvite, heldInvite, holdInvite, inviteTokenIn } from '@/utils/inviteLink';
+import { forgetInvite, forgetWaiting, heldInvite, holdInvite, inviteTokenIn } from '@/utils/inviteLink';
 
 const mocked = vi.mocked(api);
 const TOKEN = 'abcdefghijklmnopqrstuvwxyz0123456789_-ABCDE';
@@ -40,10 +40,12 @@ const where = () => screen.getByTestId('where').textContent;
 beforeEach(() => {
   vi.clearAllMocks();
   forgetInvite();
+  forgetWaiting();
   auth.mockReturnValue(signedOut);
   mocked.openInviteLink.mockResolvedValue(OPENED);
   mocked.joinByInviteLink.mockResolvedValue({ campaignId: 'c1', joined: true });
   mocked.listCharacters.mockResolvedValue({ characters: [] } as never);
+  mocked.getPendingInvitations.mockResolvedValue([]);
 });
 
 it('takes the token out of the address at once', async () => {
@@ -83,6 +85,21 @@ describe('signed in', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('does not work');
     expect(screen.queryByRole('button', { name: /Join|Try again/ })).toBeNull();
     expect(heldInvite()).toBeNull();
+  });
+
+  it('offers the sign-in beside a dead link, for somebody whose account came by it', async () => {
+    auth.mockReturnValue(signedOut);
+    mocked.openInviteLink.mockRejectedValue(answer(404, 'This invitation link does not work. Ask your DM for a new one.'));
+    render(tree(`/join#${TOKEN}`));
+    expect((await screen.findByRole('link', { name: 'Sign in' })).getAttribute('href')).toBe('/auth/login');
+  });
+
+  it('says that an invitation waits on the dashboard, where one does', async () => {
+    mocked.openInviteLink.mockRejectedValue(answer(404, 'This invitation link does not work. Ask your DM for a new one.'));
+    mocked.getPendingInvitations.mockResolvedValue([{ id: 'i1' }] as never);
+    render(tree(`/join#${TOKEN}`));
+    expect(await screen.findByText('An invitation is waiting for you on your dashboard.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Go to dashboard' })).toBeTruthy();
   });
 
   it('keeps the link when the server only could not answer, and tries again', async () => {
@@ -171,7 +188,7 @@ describe('not signed in', () => {
 
   it('sends the link with a new account', async () => {
     register.mockResolvedValue({ pendingApproval: true });
-    render(tree(`/join#${TOKEN}`));
+    const view = render(tree(`/join#${TOKEN}`));
     fireEvent.click(await screen.findByRole('button', { name: 'Create account' }));
     for (const [label, value] of [['Display name', 'Ann'], ['Email', 'ann@example.test'], ['Password', 'Lantern-Road-12'], ['Confirm password', 'Lantern-Road-12']]) {
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -182,6 +199,16 @@ describe('not signed in', () => {
     expect(screen.getByText(/Your place in/)).toBeTruthy();
     expect(register).toHaveBeenCalledWith('ann@example.test', 'Lantern-Road-12', 'Ann', TOKEN);
     expect(heldInvite()).toBeNull();
+
+    // A reload says the same, with the way to sign in, and the tab keeps neither the link nor the address.
+    view.unmount();
+    render(tree('/join'));
+    expect(screen.getByText(/has to approve your account\. Then sign in here\./)).toBeTruthy();
+    expect(screen.getByText('The Lantern Road')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Back to sign in' }).getAttribute('href')).toBe('/auth/login');
+    const kept = JSON.stringify({ ...sessionStorage });
+    expect(kept).not.toContain(TOKEN);
+    expect(kept).not.toContain('ann@');
   });
 
   it('offers no account where the server makes none', async () => {

@@ -17,13 +17,14 @@ import { queryKeys } from '@/hooks/queries';
 import { CampaignRole, type OpenedInviteLink } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
-import { forgetInvite, heldInvite, holdInvite, inviteTokenIn, JOIN_PATH } from '@/utils/inviteLink';
+import { forgetInvite, forgetWaiting, heldInvite, holdInvite, inviteTokenIn, JOIN_PATH, waitingFor } from '@/utils/inviteLink';
 import Button from '@/components/ui/Button';
 import { cn } from '@/utils/cn';
 import AuthPage, { AUTH_BODY, AUTH_BUTTON, AUTH_LINK, AUTH_LINK_BUTTON, AuthLead, AuthLinks } from '@/components/common/AuthCard';
 import ServerUnreachablePanel from '@/components/ServerUnreachablePanel';
 import LoginPage from './LoginPage';
 import RegisterPage from './RegisterPage';
+import WaitingForApproval from './WaitingForApproval';
 
 const BAD_LINK = 'This invitation link does not work. Ask your DM for a new one.';
 
@@ -39,6 +40,7 @@ export default function JoinPage() {
   const [token, setToken] = useState(() => inAddress ?? heldInvite()?.token ?? null);
   useEffect(() => {
     if (!inAddress) return;
+    forgetWaiting();
     holdInvite({ token: inAddress, joining: false });
     setToken(inAddress);
     navigate(JOIN_PATH, { replace: true });
@@ -100,6 +102,21 @@ export default function JoinPage() {
     }
   }, [token, refuse]);
 
+  // A link that no longer works, for somebody whose invitation waits elsewhere: their own list says so.
+  const [invited, setInvited] = useState(false);
+  const refusedFinally = refusal?.final === true;
+  useEffect(() => {
+    if (!refusedFinally || !userId) return;
+    let current = true;
+    api.getPendingInvitations().then((list) => { if (current) setInvited(list.length > 0); }, () => undefined);
+    return () => { current = false; };
+  }, [refusedFinally, userId]);
+
+  // Whoever signs in has no account waiting here any more.
+  useEffect(() => {
+    if (userId) forgetWaiting();
+  }, [userId]);
+
   const joinedFor = useRef<string | null>(null);
   useEffect(() => {
     if (!ready || !token || inAddress) return;
@@ -124,12 +141,17 @@ export default function JoinPage() {
   // The link was used in this tab and Back led here: nothing is wrong with it.
   if (!token && authenticated) return <Navigate to="/dashboard" replace />;
 
+  const waiting = waitingFor();
+  if (!token && waiting !== null) return <WaitingForApproval campaignName={waiting} />;
+
   if (!token || refusal?.final) {
     return (
       <AuthPage icon={Link2Off} title="Invitation">
         <div className={AUTH_BODY}>
           <AuthLead tone="ink" role="alert">{refusal?.message ?? BAD_LINK}</AuthLead>
-          <Link to={authenticated ? '/dashboard' : '/'} className={AUTH_LINK_BUTTON}>{authenticated ? 'Go to dashboard' : 'Go to start page'}</Link>
+          {invited && <AuthLead>An invitation is waiting for you on your dashboard.</AuthLead>}
+          {!authenticated && <AuthLead>If you already made an account with it, sign in.</AuthLead>}
+          <Link to={authenticated ? '/dashboard' : '/auth/login'} className={AUTH_LINK_BUTTON}>{authenticated ? 'Go to dashboard' : 'Sign in'}</Link>
         </div>
       </AuthPage>
     );

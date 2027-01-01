@@ -16,8 +16,8 @@ import { prisma } from '../config/database';
 import { getSystemSettings, getAppearanceSettings } from '../services/systemSettings';
 import rateLimit from 'express-rate-limit';
 import { failureLimiter } from '../middleware/failureLimiter';
-import { answeredBadLink, inviteLinkLimiter } from '../middleware/inviteLinkLimiter';
-import { announceJoined, checkInviteLink, linkMayCreateAccount, registerByLink } from '../services/inviteLinks';
+import { answeredBadLink, inviteLinkLimiter, refuseDeadInviteLink } from '../middleware/inviteLinkLimiter';
+import { announceJoined, linkMayCreateAccount, registerByLink } from '../services/inviteLinks';
 import { passwordCheckLimiter, accountLoginLimiter, accountLoginKey, mfaAccountLimiter } from '../middleware/authLimiters';
 import { hashingPerAddress, hashingPerAddressWhen } from '../middleware/hashingPerAddress';
 import logger from '../utils/logger';
@@ -166,15 +166,10 @@ export const emailDispatchLimiter = rateLimit({
  */
 export const accountCreationLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
-  max: 10, // 10 per hour per address, successful or not, but for a dead invitation link
+  max: 10, // 10 accounts per hour per address, successful or not
   message: { error: 'Rate Limited', message: 'Too many accounts created from this address, please try again later' },
   standardHeaders: true,
   legacyHeaders: false,
-  // An invitation link that does not work (the only 404 here) has a count of
-  // its own (inviteLinkLimiter) and made nothing. Every other refusal counts:
-  // "Email already registered" tells who has an account.
-  skipFailedRequests: true,
-  requestWasSuccessful: (_req, res) => res.statusCode !== 404,
 });
 
 /**
@@ -223,10 +218,11 @@ function sendsBackupCode(req: Request): boolean {
  * With `inviteToken`, the token of a campaign's invitation link, the account
  * is made although registration is closed, unless the administrator turned
  * that off, and joins the campaign (services/inviteLinks.ts). Everything else
- * is as without one. A link that does not work is refused first, so nothing
- * else about the request or the campaign is answered.
+ * is as without one. A link that does not work is refused first
+ * (refuseDeadInviteLink), so nothing else about the request or the campaign is
+ * answered, and it does not count as an account made from the address.
  */
-router.post('/register', hashingPerAddress, accountCreationLimiter, inviteLinkLimiter, async (req: Request, res: Response) => {
+router.post('/register', inviteLinkLimiter, refuseDeadInviteLink, hashingPerAddress, accountCreationLimiter, async (req: Request, res: Response) => {
   const body = parseBody(RegisterBodySchema, req.body);
   if (!body.ok) return invalid(res, body.message);
   const { email, password, displayName, inviteToken } = body.data;
@@ -234,7 +230,6 @@ router.post('/register', hashingPerAddress, accountCreationLimiter, inviteLinkLi
   try {
     if (inviteToken !== undefined) {
       const token = typeof inviteToken === 'string' ? inviteToken : '';
-      await checkInviteLink(token);
       const settings = await getSystemSettings();
       if (!linkMayCreateAccount(settings)) {
         return res.status(403).json({

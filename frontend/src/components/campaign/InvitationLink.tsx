@@ -31,7 +31,8 @@ const DEFAULT_PEOPLE = 6;
 /** How often the count is read again while the window is open. */
 const RECOUNT_MS = 10_000;
 
-const SMALL_SELECT = 'min-h-11! w-auto min-w-24';
+/** 44 px to press, in a row that stays 44 px tall. */
+const SMALL_SELECT = '-my-3! min-h-11! w-auto min-w-24';
 
 export default function InvitationLink({ campaignId, onMade }: { campaignId: string; onMade?: () => void }) {
   const navigate = useNavigate();
