@@ -29,7 +29,7 @@ import RuleText from '@/components/ui/RuleText';
 import { symbolPart } from '@/components/ui/nameSymbol';
 
 /** What a trap is called where its label is empty, as in the DM's list of areas. */
-export const trapName = (area: Pick<MapArea, 'label'> | undefined) => area?.label ?? 'Trigger';
+export const trapName = (area: Pick<MapArea, 'label'> | undefined) => area?.label ?? 'Trap';
 /** Whether the players have this trap on their map (the server's areaSentTo). */
 export const playersHave = (area: Pick<MapArea, 'audience' | 'hiddenFromPlayers'>) => area.audience === 'ALL' && !area.hiddenFromPlayers;
 
@@ -81,7 +81,7 @@ export function TrapNoticeCard({ name, detectDc, magical, characters, unasked = 
       primary={{ label: 'Done', onClick: onClose }}
     >
       {characters.length === 0
-        ? <p className="hint text-sm text-ink-muted">No character is on this map.</p>
+        ? <p className="hint text-sm text-ink-muted">No character is on this scene.</p>
         : <PartsLine spoken className="hint text-ink-muted" parts={trapChecks(magical).map((check, i) => (i ? check : `Checks: ${check}`))} />}
     </PromptCard>
   );

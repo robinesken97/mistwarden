@@ -73,7 +73,7 @@ export interface MappingUses { max: Formula; recharge: FeatureRecharge; refill?:
  * the spells are cast with, whatever the character's class (a species' cantrip).
  */
 export interface LearnSpells {
-  pick?: { count: number; level: number; castable?: true; withinKnown?: true; ritual?: true; list?: string; lists?: string[] };
+  pick?: { count: number; level: number; castable?: true; withinKnown?: true; ritual?: true; list?: string; lists?: string[]; alwaysPrepared?: true };
   cantrips?: string[];
   ability?: AbilityKey;
 }
@@ -121,6 +121,8 @@ export interface FeatureMapping extends FeatureBlocks {
   listSpells?: ListSpell[];
   /** A choice of N options from a list (choices.ts): Fighting Style, Eldritch Invocations, Draconic Ancestry. */
   choice?: FeatureChoice;
+  /** Further picks of another feature's choice, by its key ("class:sorcerer:metamagic"), while the character has this feature. */
+  morePicks?: { choice: string; count: Formula };
   /** For an option of a choice with `imbue`: what an item gains that the option is put into (imbue.ts). */
   imbue?: ImbueSpec;
   /** A line for the sheet about what no roll reads, its number worked out (evaluate.ts featureNotes): Slow Fall. `{n}` stands for `amount`. */

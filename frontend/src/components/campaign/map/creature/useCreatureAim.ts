@@ -17,7 +17,8 @@ import { useTableChrome } from '@/stores/tableChromeStore';
 import { chooseTargets, useTargets } from '@/stores/targetStore';
 import type { RollMode } from '@/utils/rollModes';
 import type { ReactNode } from 'react';
-import type { AttackReach } from '@/utils/rules/effects/attacks';
+import { magicWeaponsTrait, type AttackReach } from '@/utils/rules/effects/attacks';
+import { useGameStore } from '@/stores/gameStore';
 import type { CombatRequest } from '@/utils/rules/effects/combatEvent';
 
 export interface EntryAim {
@@ -65,7 +66,7 @@ export function useCreaturePlace(tokenId: string | undefined) {
   const secret = attacker.visible === false || !!campaign?.isPreparing;
   return {
     mapId, attacker, chosen, secret, socket,
-    ctx: { mapId, actorTokenId: attacker.id, secret, gm: role === 'GM' },
+    ctx: { mapId, actorTokenId: attacker.id, secret, gm: role === 'GM', ...(magicWeaponsTrait(useGameStore.getState().tokens[attacker.id]?.statBlock) && { magicWeapons: true }) },
     // Only from the creatures drawn for this viewer; the attacker's own conditions are counted by the judge.
     situationOf: (reach: AttackReach | null, passed?: string) => (targetId: string, picked?: RollMode) => judgeTarget(drawnTable(table), targetId, {
       reach, automation, picked, passed: targetId === passed,

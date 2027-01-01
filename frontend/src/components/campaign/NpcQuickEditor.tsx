@@ -31,6 +31,7 @@ import { tokenIcon } from './map/tokenSymbols';
 import { StatBlockViewer, StatBlockEditor } from './npc-stat-blocks';
 import type { StatSection } from './npc-stat-blocks/StatBlockEditor';
 import RemoveTokenDialog from './RemoveTokenDialog';
+import AttitudeGroup from './npcEditor/AttitudeGroup';
 import ConditionsGroup, { applyConditionChoices } from './npcEditor/Conditions';
 import EditorHead from './npcEditor/EditorHead';
 import EditorShell from './npcEditor/EditorShell';
@@ -579,6 +580,11 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         <BlockHeader tone="sub">DM notes</BlockHeader>
         <div>
           <Hint className="-mt-1 text-center">Not shown to players.</Hint>
+          {isNpc && (
+            <div className="mt-4">
+              <AttitudeGroup value={current.attitude ?? null} disposition={disposition} onChange={(attitude) => void saveUpdate({ attitude })} />
+            </div>
+          )}
           <textarea
             value={notes}
             onChange={(e) => setNotesDraft(e.target.value)}

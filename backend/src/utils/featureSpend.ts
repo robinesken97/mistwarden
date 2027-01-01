@@ -14,6 +14,7 @@
 
 import type { Character, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
+import { inspirationCount } from '../validators/game-systems/fifthEdition.schema';
 import { toJson } from './prisma-json';
 import { ownerStillIn } from './characterCampaign';
 import { collectSheetFeatures, readFeatureUses, usesNotBegun, type FeatureEntry } from './featureEntries';
@@ -353,4 +354,22 @@ export async function grantSpellDie(giverId: string, spell: string, recipientId:
     const updated = await tx.character.update({ where: { id: recipientId }, data: { data: toJson({ ...recipientSheet, grantedDice: added.dice }) } });
     return { ok: true, giver: giverId === recipientId ? updated : giver, recipient: updated, die, ...(added.warning && { warning: added.warning }) };
   });
+}
+
+/**
+ * One Inspiration off `fromId`'s sheet and onto `toId`'s (SRD 5.1, "Inspiration": a player may give theirs to another
+ * player character), both rows locked. Without `asPoints` a character holds one at most.
+ */
+export async function passInspiration(tx: Prisma.TransactionClient, fromId: string, toId: string, asPoints: boolean): Promise<{ ok: true; from: Character; to: Character } | { ok: false; status: 404 | 400; error: string }> {
+  const rows = await lockAndRead(tx, [fromId, toId]);
+  const from = rows.get(fromId);
+  const to = rows.get(toId);
+  if (!from || !to) return { ok: false, status: 404, error: 'Character not found' };
+  const held = inspirationCount(sheetOf(from).inspiration);
+  const theirs = inspirationCount(sheetOf(to).inspiration);
+  if (held < 1) return { ok: false, status: 400, error: `${from.name} has no Inspiration to give` };
+  if (theirs >= (asPoints ? 99 : 1)) return { ok: false, status: 400, error: `${to.name} already has Inspiration` };
+  const write = (row: Character, inspiration: number) => tx.character.update({ where: { id: row.id }, data: { data: toJson({ ...sheetOf(row), inspiration }) } });
+  // A count kept from when points were on reads as one, so giving it leaves none.
+  return { ok: true, from: await write(from, asPoints ? held - 1 : 0), to: await write(to, theirs + 1) };
 }

@@ -8,6 +8,7 @@
  * its own refusals in its own words; the rules are these.
  */
 
+import { forgetLevelTraining } from './levelTraining';
 import { inSerializableTransaction } from '../utils/serializable';
 import { takeOffDocumentLists } from '../utils/documentViewers';
 import { bestEffort, getSocketInstance, clearCampaignFromLiveSockets, announceRosterChange, broadcastPresence, type MemberLeftReason } from '../websocket/utils';
@@ -81,6 +82,7 @@ export async function takeMemberOut(
     // still sent to the table they had left.
     behind.forms = await endFormsLeaving(tx, { userId, campaignId });
     behind.effects = await endEffectsLeaving(tx, { userId, campaignId });
+    await forgetLevelTraining(tx, { userId, campaignId });
     await tx.character.updateMany({ where: { userId, campaignId }, data: { campaignId: null } });
     await takeOffDocumentLists(tx, userId, [campaignId]);
     // Before the delete commits. Read only while the membership is absent,

@@ -45,7 +45,7 @@ export function restRows(before: Sheet, after: Sheet, kind: RestKind, form?: Res
   }
   const pact = before.spellcasting?.pactSlots;
   const pactAfter = after.spellcasting?.pactSlots;
-  if (pact && pactAfter) up({ id: 'pact', kind: 'pactSlots', title: 'Pact slots', from: pact.total - pact.expended, to: pactAfter.total - pactAfter.expended, tone: 'plain' });
+  if (pact && pactAfter) up({ id: 'pact', kind: 'pactSlots', title: 'Spell slots (Pact Magic)', from: pact.total - pact.expended, to: pactAfter.total - pactAfter.expended, tone: 'plain' });
 
   (before.hitDice ?? []).forEach((pool, i) => {
     const die = pool.die ?? /d\d+/.exec(pool.total ?? '')?.[0];

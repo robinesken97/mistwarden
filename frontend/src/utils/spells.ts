@@ -9,7 +9,7 @@ import type { AreaDamageWhen, AreaElement } from '@/constants/areaLimits';
 import type { SpellArea, SpellSummary } from '@/types/spells';
 import { DAMAGE_TYPES, type DamageType, type FeatureTeleport } from '@/utils/rules/effects/model';
 import type { AbilityKey } from '@/utils/rules/fifthEdition';
-import { joinedSpells } from '@/utils/rules/spellAbility';
+import { joinedLists, joinedSpells } from '@/utils/rules/spellAbility';
 import { materialOf } from '@/utils/rules/spellComponents';
 import { damageParts, readHigherLevel } from './spellDice';
 import { srdAreaPreset, type PresetEffect, type PresetWall, type SpellAreaPreset, type TokenLight } from './spellAreaPresets';
@@ -314,10 +314,11 @@ export interface ClassListSpell<S> { spell: S; feature?: string }
 export function classListSpells<S extends Pick<SpellSummary, 'name' | 'level' | 'classes'>>(spells: readonly S[], className: string, sheet: unknown, maxLevel = 9): ClassListSpell<S>[] {
   const lower = (s: string) => s.trim().toLowerCase();
   const joined = new Map(joinedSpells(sheet).filter((j) => j.classes.some((c) => lower(c) === lower(className))).map((j) => [lower(j.name), j.feature]));
+  const lists = joinedLists(sheet).filter((j) => j.classes.some((c) => lower(c) === lower(className)));
   return spells.flatMap((spell): ClassListSpell<S>[] => {
     if (spell.level > maxLevel) return [];
     if (spellOnClassList(spell, className)) return [{ spell }];
-    const feature = joined.get(lower(spell.name));
+    const feature = joined.get(lower(spell.name)) ?? lists.find((j) => spellOnClassList(spell, j.name))?.feature;
     return feature ? [{ spell, feature }] : [];
   });
 }

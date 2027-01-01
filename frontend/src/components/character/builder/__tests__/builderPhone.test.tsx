@@ -11,6 +11,7 @@ import { StepColumns } from '../../StepFrame';
 const api = vi.hoisted(() => ({
   listCampaignCharacterOptions: vi.fn().mockResolvedValue({ species: [], backgrounds: [], feats: [] }),
   listCampaignClasses: vi.fn().mockResolvedValue({ classes: [], subclasses: [] }),
+  getCampaignClass: vi.fn(),
   listFeatureMappings: vi.fn().mockResolvedValue([]),
   getAiHelpStatus: vi.fn().mockResolvedValue({ serverEnabled: false, allowed: false, limit: 10, used: 0, left: 10 }),
 }));
@@ -31,7 +32,7 @@ describe('the builder on a small screen', () => {
     unmount();
     screenOf();
     render(builder);
-    expect(await screen.findByText('No species yet')).toBeInTheDocument();
+    expect(await screen.findByText('No race yet')).toBeInTheDocument();
   });
 
   it('an own class has its starting level under its row', async () => {
@@ -41,6 +42,22 @@ describe('the builder on a small screen', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Add your own class/ }));
     await userEvent.type(screen.getByRole('textbox', { name: /class/i }), 'Sailor{Enter}');
     expect(await screen.findByText('Starting level')).toBeInTheDocument();
+  });
+
+  it.each([['a phone', '(max-width: 639px)'], ['a wide screen', '']])('the starting level and the subspecies stand over the long text on %s', async (_, query) => {
+    screenOf(query);
+    api.listCampaignCharacterOptions.mockResolvedValueOnce({ backgrounds: [], feats: [], species: [{ id: 's1', name: 'Elf', source: 'srd', description: 'Long text of the elf.', featureTexts: {}, data: { size: 'Medium', speed: 30, abilityBonuses: [], skills: [], languages: [], proficiencies: [], traits: [], subspecies: [{ name: 'High Elf', abilityBonuses: [], traits: [] }] } }] });
+    const progression = { hitDie: 8, subclassLevel: 3, casterKind: 'none', savingThrows: [], levels: [], resources: [] };
+    const cls = { id: 'c1', name: 'Rogue', source: 'srd', progression, description: 'Long text of the rogue.', featureTexts: {}, subclasses: [] };
+    api.listCampaignClasses.mockResolvedValueOnce({ classes: [cls], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue(cls);
+    render(<QueryClientProvider client={new QueryClient()}><CharacterBuilder campaign={null} onClose={() => {}} onCreated={() => {}} /></QueryClientProvider>);
+    const over = (pick: HTMLElement, text: HTMLElement) => expect(pick.compareDocumentPosition(text)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await userEvent.click(await screen.findByRole('button', { name: /^Elf/ }));
+    over(screen.getByText('Subrace'), screen.getByText('Long text of the elf.'));
+    await userEvent.click(screen.getAllByRole('button', { name: /Class/ })[0]);
+    await userEvent.click(await screen.findByRole('button', { name: /^Rogue/ }));
+    over(screen.getByText('Starting level'), await screen.findByText('Long text of the rogue.'));
   });
 
   it('an opened background says its skills once', async () => {

@@ -45,8 +45,6 @@ import type {
   SpiritLayerToggleEvent,
   SpiritLayerToggledBroadcast,
   SpiritLayerTokenToggledBroadcast,
-  AtmosphereEffectSetEvent,
-  AtmosphereEffectUpdatedBroadcast,
   AtmosphereAudioSetEvent,
   AtmosphereAudioUpdatedBroadcast,
   AtmosphereControlEvent,
@@ -95,7 +93,7 @@ import type {
 } from '@/types/areas';
 import type { DoorKnockAck, DoorKnockEvent, DoorNoticeAck, DoorNoticedEvent } from '@/types/walls';
 import type {
-  CharacterDiedEvent, CheckAnswer, CheckAnswerAck, CheckPrompt, CheckRequest, CheckRequestAck, CheckState, CurseNoticeEvent, CurseRevealedEvent, EventPromptCard,
+  CharacterDiedEvent, CheckAnswer, CheckAnswerAck, CheckPrompt, CheckRequest, CheckRequestAck, CheckState, RestOffer, CurseNoticeEvent, CurseRevealedEvent, EventPromptCard,
   IdentifyAskedEvent, LairNotice, LairUseAck, LegendaryNotice, UndeadTurnCard, UndeadTurned,
 } from '@/types/tableCards';
 
@@ -105,7 +103,7 @@ export type TurnPassAnswer = { ok: true; advanced?: boolean } | { ok: false; err
 
 /** `combat.request`'s answer: the event's id, and its group (a cast's later rays send it back as `groupId`). */
 /** `warning`: what the rules say against it where the server went on all the same (the action used, a spell not prepared). */
-export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null; warning?: string; /** A Flurry of Blows strike in a fight: it begins a flurry (1 ki) or is the second strike of one (none). */ ki?: boolean; /** Answered from memory: the first request of this `requestId` counted, nothing was done now. */ repeated?: true; /** Suggest mode: the piece the attack's weapon fires, not taken. */ ammo?: AmmoOffer; /** An area save that holds no creature the asker is sent: no result comes. */ nobody?: true } | { ok: false; error: string; /** Sent again with `anyway: true`, the cast goes on (a missing material component). */ anyway?: true; /** Not the server's answer (askFor): sent again with its `requestId`, it counts once. */ local?: true; /** With `local`: it never left (no connection). */ unsent?: true };
+export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null; warning?: string; /** A Flurry of Blows strike in a fight: it begins a flurry (1 ki) or is the second strike of one (none). */ ki?: boolean; /** Answered from memory: the first request of this `requestId` counted, nothing was done now. */ repeated?: true; /** Suggest mode: the piece the attack's weapon fires, not taken. */ ammo?: AmmoOffer; /** An area save that holds no creature the asker is sent: no result comes. */ nobody?: true } | { ok: false; error: string; /** Sent again with `anyway: true`, the cast goes on (a missing material component). */ anyway?: true; /** With `anyway`: the question is the spell's range, answered with `beyondRange: true` instead. */ range?: true; /** Not the server's answer (askFor): sent again with its `requestId`, it counts once. */ local?: true; /** With `local`: it never left (no connection). */ unsent?: true };
 
 /**
  * A character's form (backend services/transform.ts, validators/transform.ts): taken by a feature use (Wild Shape) or a
@@ -688,7 +686,7 @@ class SocketClient {
   }
 
   /** Use a healer's kit or an antitoxin on the character or the creature of `targetTokenId`, or coat `weapon` with basic poison: the server counts the use. */
-  applyItem(data: { characterId: string; itemIndex: number; itemName: string; targetTokenId?: string; weapon?: string; /** Basic poison as the bonus action (Fast Hands). */ slot?: 'action' | 'bonus'; /** A hooded lantern: how it is left. */ light?: 'lit' | 'hooded' | 'out'; spend?: boolean; /** The same again after no answer came: nothing is counted twice. */ requestId?: string }): Promise<GearUsedAck> {
+  applyItem(data: { characterId: string; itemIndex: number; itemName: string; targetTokenId?: string; weapon?: string; /** Basic poison as the bonus action (Fast Hands). */ slot?: 'action' | 'bonus'; /** A hooded lantern: how it is left. */ light?: 'lit' | 'hooded' | 'out'; spend?: boolean; /** A weapon reloaded, or fire sprayed at `targetTokenId` (the house rule `firearms`). */ fire?: 'reload' | 'spray'; /** The same again after no answer came: nothing is counted twice. */ requestId?: string }): Promise<GearUsedAck> {
     return this.askFor<GearUsedAck>('item.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the inventory before you try again.');
   }
 
@@ -810,7 +808,7 @@ class SocketClient {
     this.addListener('gallery.changed', callback);
   }
 
-  /** The GM, and each member whose own list changed: read the campaign's documents again. */
+  /** The GM, and each member whose own list changed: read the campaign's documents again. Also sent to everyone when the GM shares, hides or deletes lore. */
   onDocumentsChanged(callback: EventCallback<{ campaignId: string }>) {
     this.addListener('documents.changed', callback);
   }
@@ -890,14 +888,6 @@ class SocketClient {
   // ============================================
   // Atmosphere Events
   // ============================================
-
-  emitAtmosphereEffectSet(data: AtmosphereEffectSetEvent) {
-    this.socket?.emit('atmosphere.effect.set', data);
-  }
-
-  onAtmosphereEffectUpdated(callback: EventCallback<AtmosphereEffectUpdatedBroadcast>) {
-    this.addListener('atmosphere.effect.updated', callback);
-  }
 
   emitAtmosphereAudioSet(data: AtmosphereAudioSetEvent) {
     this.socket?.emit('atmosphere.audio.set', data);
@@ -980,6 +970,11 @@ class SocketClient {
   /** Declines an open death save proposal: dropped unapplied, for the owner and the GM alike. */
   emitDeathSaveDismiss(data: { characterId: string; proposalId: string }) {
     this.socket?.emit('deathSave.dismiss', data);
+  }
+
+  /** A fortune die turns the failed death save just rolled (owner or GM); the server says where it cannot. */
+  emitTurnDeathSave(characterId: string) {
+    return this.askFor<{ ok: true; left: number }>('deathSave.turn', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Keeps what the sheet's own hit point change proposes in suggest mode, as the server keeps its own. */
@@ -1066,8 +1061,8 @@ class SocketClient {
   }
 
     /** The GM lets time pass: minutes, or a rest. */
-  async emitTimePass(request: TimePassRequest): Promise<DoneAck | { ok: false; error: string; /** It asks whether to go on: say it again with `anyway`. */ anyway?: true }> {
-    const answer = await this.askFor<DoneAck | { ok: false; error: string; anyway?: true }>('time.pass', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  async emitTimePass(request: TimePassRequest): Promise<{ ok: true; /** With a rest: how many characters were sent a rest card. */ offered?: number } | { ok: false; error: string; /** It asks whether to go on: say it again with `anyway`. */ anyway?: true }> {
+    const answer = await this.askFor<{ ok: true; offered?: number } | { ok: false; error: string; anyway?: true }>('time.pass', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
     // A question is the window's to ask, not an error.
     if (!answer.ok && !('anyway' in answer)) for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: (answer as { error: string }).error });
     return answer;
@@ -1274,6 +1269,11 @@ class SocketClient {
     return this.askFor<Extract<AskedThrow, { ok: true }>>(event, { ...data, ask: true }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
+  /** A token's Medicine check on a fallen one, rolled on the server, which makes a dying character stable on a success (`firstAid`). */
+  rollFirstAid(data: { tokenId: string; targetTokenId: string; mode?: 'advantage' | 'disadvantage' }): Promise<{ ok: true; total: number; firstAid?: 'stable' | 'failed' | 'outOfReach' } | { ok: false; error: string }> {
+    return this.askFor<{ ok: true; total: number; firstAid?: 'stable' | 'failed' | 'outOfReach' }>('check.roll', { ...data, skill: 'medicine' }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
   /** Hide: a token's Dexterity (Stealth) check, rolled on the server, secret, its total kept there. */
   rollStealth(data: { tokenId: string; mode?: 'advantage' | 'disadvantage'; typed?: TypedRoll }): Promise<{ ok: true; tokenId: string; total: number; rollId: string } | { ok: false; error: string }> {
     return this.askFor<{ ok: true; tokenId: string; total: number; rollId: string }>('stealth.roll', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
@@ -1352,6 +1352,21 @@ class SocketClient {
   /** The request is over for this player. */
   onCheckOver(callback: EventCallback<{ requestId: string; withdrawn?: true }>) {
     this.addListener('check.over', callback);
+  }
+
+  /** The DM's rest, for a character of this player: one card a character, its sheet takes the rest. */
+  onRestOffer(callback: EventCallback<RestOffer>) {
+    this.addListener('rest.offer', callback);
+  }
+
+  /** The card is closed: taken, or put off. */
+  onRestOver(callback: EventCallback<{ offerId: string; characterId: string }>) {
+    this.addListener('rest.over', callback);
+  }
+
+  /** "Not now" on a rest card. */
+  async declineRest(offerId: string): Promise<DoneAck> {
+    return this.askFor<DoneAck>('rest.decline', { offerId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   onCheckState(callback: EventCallback<CheckState>) {

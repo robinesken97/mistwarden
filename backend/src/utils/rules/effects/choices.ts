@@ -73,6 +73,10 @@ export interface ChoiceOption {
 export const CHOICE_WRITES = ['entry', 'suffix'] as const;
 export type ChoiceWrite = (typeof CHOICE_WRITES)[number];
 
+/** When a pick may be given up for another: on a level gained in the class, or with a rest ("short": a short or a long one). */
+export const CHOICE_SWAPS = ['classLevel', 'shortRest', 'longRest'] as const;
+export type ChoiceSwap = (typeof CHOICE_SWAPS)[number];
+
 export interface FeatureChoice {
   /** The feature's name as the sheet shows it: "Eldritch Invocations". */
   name: string;
@@ -85,8 +89,11 @@ export interface FeatureChoice {
   write?: ChoiceWrite;
   /** For `entry`: the entry's name before the option's: "Fighting Style: ". */
   prefix?: string;
-  /** One option known replaced by another each time the class gains a level (Eldritch Invocations). */
-  swap?: 'classLevel';
+  /**
+   * `classLevel`: one option known replaced by another each time the class gains a level (Eldritch Invocations).
+   * `shortRest`, `longRest`: chosen again with that rest (Fiendish Resilience), offered in the rest window.
+   */
+  swap?: ChoiceSwap;
   /** Its options go into items, so many at once (imbue.ts); what each gives an item is its mapping's `imbue`. */
   imbue?: ImbueLimit;
   /** An instance's row only: its options are added to the SRD choice of the same key, its other fields ignored. */
@@ -198,7 +205,7 @@ export interface ChoiceView {
   open: number;
   over: number;
   options: ChoiceOptionView[];
-  swap?: 'classLevel';
+  swap?: ChoiceSwap;
   /**
    * For a choice that replaces an option on a class level (`swap`): whether one may be replaced now, that is a pick made at an
    * earlier class level is known and none was replaced at this one ("when you gain a level in this class").
@@ -253,7 +260,7 @@ function listedOptions(sheet: Record<string, unknown>, r: Resolved): Array<{ opt
 function sheetPicks(sheet: Record<string, unknown>, all: readonly Resolved[]): ChoicePick[] {
   const picks = readChoicePicks(sheet.choices);
   const group = (r: Resolved) => r.choice.group ?? r.key;
-  const room = (r: Resolved) => picks.filter((p) => p.feature === r.key).length < formulaValue(r.choice.count, sheet);
+  const room = (r: Resolved) => picks.filter((p) => p.feature === r.key).length < countOf(sheet, r);
   for (const r of all) {
     const mates = all.filter((x) => group(x) === group(r));
     for (const { option, detail } of listedOptions(sheet, r)) {
@@ -286,13 +293,15 @@ function unmetPrereqs(sheet: Record<string, unknown>, option: ChoiceOption, clas
   return out;
 }
 
-interface Resolved { key: string; mapping: FeatureMapping; choice: FeatureChoice; kind: FeatureKind; owner: string; className?: string; classLevel: number }
+interface Resolved { key: string; mapping: FeatureMapping; choice: FeatureChoice; kind: FeatureKind; owner: string; className?: string; classLevel: number; more: Formula[] }
 
 function sheetChoiceFeatures(sheet: Record<string, unknown>, rows: readonly MappingRow[]): Resolved[] {
+  const more = rows.flatMap((row) => (row.mapping.morePicks
+    && featureClass(sheet, row.kind as FeatureKind, lower(row.owner), lower(row.name), row.mapping.level) ? [row.mapping.morePicks] : []));
   return choiceMappings(rows).flatMap(({ key, mapping, choice }) => {
     const { kind, owner, name } = mappingKeyParts(key);
     const has = featureClass(sheet, kind, owner, name, mapping.level);
-    return has ? [{ key, mapping, choice, kind, owner, ...has }] : [];
+    return has ? [{ key, mapping, choice, kind, owner, ...has, more: more.filter((m) => lower(m.choice) === key).map((m) => m.count) }] : [];
   });
 }
 
@@ -315,6 +324,10 @@ function learnView(r: Resolved, name: string, pick: ChoicePick, rows: readonly M
   return { count: learn.count, level: learn.level, ...(learn.ritual && { ritual: learn.ritual }), ...(learn.list && { list: learn.list }), ...(learn.lists && { lists: learn.lists }), spells, open: Math.max(0, learn.count - spells.length) };
 }
 
+/** The picks a choice has: its own count, and what other features of the sheet add (`morePicks`). */
+const countOf = (sheet: Record<string, unknown>, r: Resolved): number =>
+  Math.max(0, Math.floor([r.choice.count, ...r.more].reduce<number>((sum, f) => sum + formulaValue(f, sheet), 0)));
+
 const inventoryOf = (sheet: Record<string, unknown>): Array<Record<string, unknown>> => (Array.isArray(sheet.inventory) ? sheet.inventory.map(rec) : []);
 
 /** The rows that hold an option of this choice, the oldest first. */
@@ -330,7 +343,7 @@ function withoutLostImbued(sheet: Record<string, unknown>, feature: string, pick
 }
 
 function viewOf(sheet: Record<string, unknown>, r: Resolved, all: readonly Resolved[], picks: readonly ChoicePick[], rows: readonly MappingRow[]): ChoiceView {
-  const count = Math.max(0, Math.floor(formulaValue(r.choice.count, sheet)));
+  const count = countOf(sheet, r);
   const mine = picks.filter((p) => p.feature === r.key);
   const byId = new Map(r.choice.options.map((o) => [optionId(o.name), o]));
   // Options of the same group taken by another choice of the sheet.
@@ -358,7 +371,7 @@ function viewOf(sheet: Record<string, unknown>, r: Resolved, all: readonly Resol
     }),
     ...(r.choice.swap && {
       swap: r.choice.swap,
-      swapOpen: swapRefusal(r, picks) === null,
+      ...(r.choice.swap === 'classLevel' && { swapOpen: swapRefusal(r, picks) === null }),
     }),
     ...(r.choice.imbue && {
       imbue: {
@@ -376,6 +389,10 @@ export function sheetChoices(data: unknown, rows: readonly MappingRow[]): Choice
   const picks = sheetPicks(sheet, all);
   return all.map((r) => viewOf(sheet, r, all, picks, rows));
 }
+
+/** The choices a rest of `kind` lets the character make again: those that say so and have a pick. */
+export const restSwaps = (views: readonly ChoiceView[], kind: 'short' | 'long'): ChoiceView[] =>
+  views.filter((v) => v.picked.length > 0 && (v.swap === 'shortRest' || (v.swap === 'longRest' && kind === 'long')));
 
 // ── Picking ──
 
@@ -661,7 +678,7 @@ export function learnChoiceSpell(data: unknown, rows: readonly MappingRow[], inp
   const spellcasting = {
     ...casting,
     spells: [...(Array.isArray(casting.spells) ? casting.spells : []), {
-      level: spell.level, name: spell.name, prepared: false, ritual: spell.ritual ?? false, concentration: spell.concentration ?? false,
+      level: spell.level, name: spell.name, prepared: false, ...(learn.alwaysPrepared && spell.level > 0 && { alwaysPrepared: true }), ritual: spell.ritual ?? false, concentration: spell.concentration ?? false,
       ...(spell.librarySpellId && { librarySpellId: spell.librarySpellId }), fromChoice, ...(ability && { ability }),
     }],
   };

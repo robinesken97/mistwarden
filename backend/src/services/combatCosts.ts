@@ -52,7 +52,7 @@ import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { RUNNING_SPELLS } from './runningSpells';
 import { formCreatureOf, formOf, formSheetModifiers } from './transform';
 import { castAnyway, flurryGoesOn, giveBack, giveRayBack, NET_ALONE, NOT_OPEN, sweepTargets, takeTurn, type BonusAttack, type ExtraAttack, type TurnCost } from './turnCosts';
-import { campaignSettings, changeEconomy, HELPED_AGAINST, mapTokens, modeOf, spendsSlot, tokenSheet, type AutomationMode, type CampaignSettings } from './turnEconomy';
+import { campaignSettings, changeEconomy, HELPED, HELPED_AGAINST, mapTokens, modeOf, spendsSlot, tokenSheet, type AutomationMode, type CampaignSettings } from './turnEconomy';
 
 /** What of a spell's library row a cost is read from. */
 export interface CostRow { id: string; name: string; level: number; school?: string | null; castingTime: string | null; classes: string[]; ritual: boolean; projectiles: number | null; projectilesPerSlot: number | null }
@@ -556,6 +556,22 @@ async function helpRows(campaignId: string, ally: Pick<Token, 'id'>, target: Pic
     where: { ...inForce(campaignId), ...(target.characterId ? { targetCharacterId: target.characterId } : { targetTokenId: target.id }) }, select: { id: true, effect: true },
   });
   return rows.filter((row) => readEffects([row.effect])?.some((e) => e.name === HELPED_AGAINST && e.source.name === 'Help' && e.source.id === ally.id)).map((r) => r.id);
+}
+
+/**
+ * SRD 5.1, Help: the advantage is for the next ability check, so "Helped" is over once its creature has rolled one, on
+ * screen or with real dice (services/dice.ts). Not where the campaign keeps standard actions by hand.
+ */
+export async function endHelped(io: Server, campaignId: string, creature: { characterId?: string | null; tokenId?: string | null }): Promise<void> {
+  const targets = [...(creature.characterId ? [{ targetCharacterId: creature.characterId }] : []), ...(creature.tokenId ? [{ targetTokenId: creature.tokenId }] : [])];
+  if (targets.length === 0 || modeOf((await campaignSettings(campaignId)).automation, 'standardActions') === 'manual') return;
+  const rows = await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), OR: targets }, select: { id: true, effect: true } });
+  const over = rows.filter((row) => readEffects([row.effect])?.some((e) => e.name === HELPED && e.source.name === 'Help')).map((r) => r.id);
+  if (over.length === 0) return;
+  const ended: EndedRow[] = [];
+  await endRows(prisma, { campaignId, id: { in: over } }, ended);
+  await sendEffectsState(io, campaignId);
+  await clearEffectConditions(ended);
 }
 
 /** After a DM's secret attack, whose end of Help the table would see: what the DM is told to do, or null where there is none. */

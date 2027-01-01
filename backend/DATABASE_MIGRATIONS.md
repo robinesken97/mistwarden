@@ -324,6 +324,25 @@ about; the list is not exhaustive.
   every member already there one: the twelve table colors in the order they
   joined, and past those a color worked out from their place. No other column is
   changed; it runs by itself with the other migrations.
+- `20270101000000_member_scores` - Adds `CampaignMembership.scores`, the
+  counters the DM keeps for a member by name and value (renown, sanity and the
+  like), empty for everyone already there. It runs by itself with the other
+  migrations.
+- `20270101000000_level_training` - Adds `Character.trainedForLevel`, the level
+  a character has finished its training for where the campaign asks for it,
+  empty for every character. It runs by itself with the other migrations.
+- `20270101090000_campaign_calendar` - Adds `Campaign.calendar`, the campaign's
+  in-game date (`{ day, minute }`); null where no calendar is kept. No row is changed.
+- `20270101120000_scene_weather` - The weather belongs to the scene. Adds
+  `Map.weather` (kind, wind, direction, density), `Map.shelteredAreas` (boxes no
+  weather falls inside) and `MapExploration.shelterSeen` (what each player saw of
+  them, kept by the server). **Changes rows:** the weather a campaign had
+  (`Campaign.vibeSettings.atmosphereEffect`) moves onto the scene it shows and the
+  key is removed; `wind` becomes leaves in a gale to the east, in the moods too
+  (`AtmosphereMood.effect`). A campaign without a current scene loses its weather.
+  It runs by itself with the other migrations. An older version on the migrated
+  database runs, but shows no weather, and moods that had `wind` stay `leaves`;
+  restore the backup to get both back.
 
 ## Data migrations (one-off scripts)
 

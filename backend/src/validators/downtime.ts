@@ -4,7 +4,7 @@
 // ============================================
 
 import { z } from 'zod';
-import { LIFESTYLES } from '../utils/rules/dayRules';
+import { LIFESTYLES, SPELL_SCHOOLS } from '../utils/rules/dayRules';
 import { EFFECT_TARGETS_MAX } from './effects';
 
 /** The most days let pass at once. */
@@ -14,6 +14,8 @@ const PRICE_CP_MAX = 100_000_000;
 
 const id = z.string().min(1).max(100);
 const name = z.string().trim().min(1, 'Name what is made or learned').max(100);
+/** The days a thing the DM sets the time for may take. */
+const daysNeeded = z.number().int().min(1).max(100_000);
 const count = z.number().int().min(0).max(1000);
 
 /** What a character does with the days (SRD 5.1, Downtime Activities); `none` lives by its lifestyle alone. */
@@ -24,7 +26,13 @@ const activity = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('recuperating') }).strict(),
   z.object({ kind: z.literal('researching') }).strict(),
   z.object({ kind: z.literal('training'), name }).strict(),
-], { error: 'activity must be none, crafting, profession, recuperating, researching or training' });
+  /** A spell into a wizard's spellbook; `own`: one's own spell into another book. */
+  z.object({ kind: z.literal('copying'), name, level: z.number().int().min(1).max(9), school: z.enum(SPELL_SCHOOLS), own: z.boolean().optional() }).strict(),
+  /** SRD 5.1 names no price or time for a magic item: both are the DM's. */
+  z.object({ kind: z.literal('magicItem'), name, costCp: z.number().int().min(0).max(PRICE_CP_MAX), daysNeeded }).strict(),
+  /** Training for the next level, under the table rule `levelUpTraining`, at the DM's price. */
+  z.object({ kind: z.literal('levelTraining'), costCp: z.number().int().min(1, 'Level training has a price').max(PRICE_CP_MAX), daysNeeded }).strict(),
+], { error: 'activity must be none, crafting, profession, recuperating, researching, training, copying, magicItem or levelTraining' });
 
 const plan = z.object({
   characterId: id,

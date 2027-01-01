@@ -6,6 +6,7 @@ import type { FormSight } from '@/utils/visibilityRule';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import type { GridType } from '@/utils/tokenCentre';
+import type { ShelteredArea, Weather, WeatherKind } from '@/utils/weather';
 // ============================================
 // Mistwarden Frontend Type Definitions
 // Mirrors backend API models (Prisma schema)
@@ -673,6 +674,8 @@ export interface Campaign {
   automation?: CampaignAutomation;
   /** How characters level: at the GM's word (milestone, the default) or by experience points. */
   advancement?: Advancement;
+  /** The in-game date (utils/calendar.ts); null where none is kept. */
+  calendar?: { day: number; minute: number } | null;
   /** The rule parameters; a parameter left out has its 2014 value. */
   rules?: Partial<RuleParams>;
   /** The optional rules on or off (utils/rules/optionalRules.ts); a rule left out has its default. */
@@ -1018,6 +1021,8 @@ export interface Character {
   user?: { id: string; displayName: string; avatarUrl: string | null };
   /** Per-character GM approval flag for Campaign.requireLevelUpApproval. */
   levelUpApproved?: boolean;
+  /** The level training covers, under the table rule levelUpTraining. */
+  trainedForLevel?: number | null;
   /** Included by GET / PUT /api/characters/:id when assigned to a campaign. */
   campaign?: { id: string; name: string; requireLevelUpApproval?: boolean; trackEncumbrance?: boolean; inspirationAsPoints?: boolean; inspirationEffect?: InspirationEffect; advancement?: Advancement; automation?: CampaignAutomation; rules?: Partial<RuleParams>; optionalRules?: Partial<OptionalRules> } | null;
 }
@@ -1114,10 +1119,16 @@ export interface CampaignMap {
   difficultCells?: import('./movement').GridCell[];
   /** The scene's conditions, such as rain or a hot day, in the DM's words. Players are sent the shown ones, without `shown`. Absent on older payloads means none. */
   sceneConditions?: Array<{ id: string; label: string; shown?: boolean; effects: Array<'rangedDisadvantage' | 'sightPerceptionDisadvantage' | 'hearingPerceptionDisadvantage' | 'hotWeather' | 'strongWind' | 'extremeHeat' | 'extremeCold' | 'highAltitude'>; /** The GM's alone: a save every so many minutes, and the server's count of those since the last. */ save?: { ability: 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha'; dc: number; everyMinutes: number }; passedMinutes?: number }>;
+  /** The scene's weather; null means none was ever set. The page draws what `weather:state` says (stores/weatherStore.ts). */
+  weather?: Weather | null;
+  /** Boxes no weather falls inside. The DM's alone: a player is always sent an empty list here. */
+  shelteredAreas?: ShelteredArea[];
   lights?: import('./walls').LightSource[];
   createdAt: string;
   updatedAt: string;
 }
+
+export type TokenAttitude = 'friendly' | 'indifferent' | 'hostile';
 
 export interface Token {
   id: string;
@@ -1143,6 +1154,8 @@ export interface Token {
   // Token type system
   type:        TokenType;
   disposition: TokenDisposition | null;
+  /** How an NPC takes to the party; the DM's alone. */
+  attitude?: TokenAttitude | null;
   hp:          TokenHp | null;
   showHpBar:   boolean;
   /** The GM's notes. Never sent to players (tokenSentTo), so absent for them. */
@@ -1588,6 +1601,8 @@ export interface UpdateCampaignRequest {
   edition?: LibraryEdition;
   automation?: CampaignAutomation;
   advancement?: Advancement;
+  /** The in-game date (utils/calendar.ts); null where none is kept. */
+  calendar?: { day: number; minute: number } | null;
   /** Replaces the stored map. */
   rules?: Partial<RuleParams>;
   /** Merged into the stored map: the rules sent change, the rest stay. */
@@ -1612,7 +1627,8 @@ export interface CreateCharacterRequest {
 export interface UpdateCharacterRequest {
   name?: string;
   data?: CharacterData;
-  tokenImageUrl?: string;
+  /** Null takes the stored picture off. */
+  tokenImageUrl?: string | null;
   /**
    * The character's `updatedAt` as the sheet was loaded. The server refuses the
    * save with 409 if the character has changed since. Required here so no
@@ -1622,6 +1638,10 @@ export interface UpdateCharacterRequest {
   updatedAt: string;
   /** This save is a rest: it may leave out the lasting changes that end with it (utils/rules/effects/lasting.ts), which a player's save otherwise keeps. */
   rest?: 'short' | 'long';
+  /** The card of the DM's rest this save answers: refused with 410 once it is closed, so that one card is one rest. */
+  restOffer?: string;
+  /** With a long rest: the server fills the hit points, a form's too, to its own maximum in this save. */
+  healHitPoints?: true;
   /** Picks a level-up or the builder brings, made and checked by the server on `data` (utils/featureChoices). */
   choiceChanges?: import('@/services/api').ChoiceChange[];
 }
@@ -1683,6 +1703,10 @@ export interface UpdateMapRequest {
   pinned?: boolean;
   /** The GM's whole list, at most 5. */
   sceneConditions?: CampaignMap['sceneConditions'];
+  /** Only the fields that change; null puts the weather away. */
+  weather?: Partial<Weather> | null;
+  /** The whole list, at most 100. */
+  shelteredAreas?: ShelteredArea[];
 }
 
 /** What POST /maps/:id/duplicate takes; each part is copied unless sent as false. */
@@ -1762,6 +1786,7 @@ export interface UpdateTokenRequest {
   // Token type system
   type?: TokenType;
   disposition?: TokenDisposition | null;
+  attitude?: TokenAttitude | null;
   /** The hit points as a whole: the GM's replacement (the maximum, tracking turned on). A change to them is `hpChange`. */
   hp?: TokenHp | null;
   /**
@@ -2077,16 +2102,6 @@ export interface CampaignSettingsUpdatedBroadcast {
 }
 
 // Atmosphere Events
-export interface AtmosphereEffectSetEvent {
-  effect: string | null;
-}
-
-export interface AtmosphereEffectUpdatedBroadcast {
-  effect: string | null;
-  setBy: string;
-  timestamp: string;
-}
-
 export interface AtmosphereAudioSetEvent {
   assetId: string | null;
   volume?: number;
@@ -2136,23 +2151,26 @@ export interface NowPlaying {
   resume: { playlistId: string; playlistName: string | null } | null;
   /** The GM lets players add to the queue. */
   playersMayQueue: boolean;
+  /** The GM shows players the titles. Without it a player is sent `null` for each of the GM's. */
+  playersSeeTitles?: boolean;
 }
 
 /** One item of the music queue: a track of this server, or a YouTube video (videoId). */
 export interface AtmosphereQueueItem {
   id: string;
   videoId: string | null;
-  title: string;
+  /** `null`: the GM's, its title kept from players. */
+  title: string | null;
   addedBy: string | null;
 }
 
-/** atmosphere.queue: add (anyone the GM allows), remove (the GM, or a player their own), move and the switch (the GM). */
+/** atmosphere.queue: add (anyone the GM allows), remove (the GM, or a player their own), move and the switches (the GM). */
 export type AtmosphereQueueEvent =
   | { action: 'add'; assetId: string; at: 'next' | 'end' }
   | { action: 'add'; videoId: string; title: string; at: 'next' | 'end' }
   | { action: 'remove'; itemId: string }
   | { action: 'move'; itemId: string; toIndex: number }
-  | { action: 'players'; value: boolean };
+  | { action: 'players' | 'titles'; value: boolean };
 
 export interface AtmosphereStateBroadcast {
   state: NowPlaying;
@@ -2173,16 +2191,13 @@ export type AtmosphereControlEvent =
   | { action: 'volume' | 'crossfade' | 'seek'; value: number }
   | { action: 'shuffle'; value: boolean };
 
-/** The weather effects a GM may lay over the map (backend ATMOSPHERE_EFFECTS). */
-export type AtmosphereEffect = 'rain' | 'mist' | 'leaves' | 'sparkles' | 'snow' | 'wind';
-
 /** A mood: one tap for the map's tint, the weather and a playlist (GM only). Mistwarden, 2026-12-05. */
 export interface AtmosphereMood {
   id: string;
   name: string;
   /** #RRGGBB */
   hue: string;
-  effect: AtmosphereEffect | null;
+  effect: WeatherKind | null;
   playlistId: string | null;
 }
 
@@ -2394,6 +2409,8 @@ export interface CombatantEntry {
   economy?: TurnEconomy;
   /** Surprised: no move or action on its first turn, no reaction until it ends (backend services/surprise.ts). */
   surprised?: true;
+  /** Two turns in the first round (utils/rules/initiative.ts SecondTurnEntry): sent to the GM alone. */
+  secondTurn?: { first: number; now?: true; ahead?: string[]; behind?: string[] };
 }
 
 export interface CombatState {

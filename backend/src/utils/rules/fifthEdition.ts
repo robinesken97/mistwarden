@@ -396,6 +396,8 @@ export interface BreakdownTerm {
   kind?: TermKind;
   key?: string;
   base?: true;
+  /** A whole proficiency bonus a feature gives (effects/evaluate.ts grantedProficiencyTerms). */
+  granted?: true;
 }
 
 /** An ability's term from "dexterity" or "dex": "Dexterity +2", on screen its symbol and short name. Anything else keeps its own words. */
@@ -1458,8 +1460,8 @@ export const fifthEditionShieldBonus = (data: unknown): number => {
   return Math.max(0, ...shields);
 };
 
-/** "Light Armour", "daggers" → "light armor", "dagger": a proficiency word in lower case, the American spelling, singular. */
-export const proficiencyWord = (text: string): string => text.trim().toLowerCase().replace(/armour/g, 'armor').replace(/\s+/g, ' ').replace(/([a-z])s$/, '$1');
+/** "Light Armour", "daggers", "All simple weapons" → "light armor", "dagger", "simple weapon": a proficiency word in lower case, the American spelling, singular, without "all". */
+export const proficiencyWord = (text: string): string => text.trim().toLowerCase().replace(/armour/g, 'armor').replace(/\s+/g, ' ').replace(/^all /, '').replace(/([a-z])s$/, '$1');
 /** A proficiency box's text as its words: "Light armor, medium armor and shields". A note in brackets (the SRD druid's shields) is not part of one. */
 export const proficiencyWords = (text: string): string[] => text.replace(/\([^)]*\)/g, '').split(/[,;/\n]|\band\b/i).map(proficiencyWord).filter(Boolean);
 /** An item's name as the tables list it: "+1 Longsword", "Longswords" → "longsword". */
@@ -1476,7 +1478,7 @@ export function armorProficient(kind: ArmorKind, name: string, text: string): bo
   const category = kind === 'shield' ? 'shield' : `${kind} armor`;
   const own = proficiencyItemName(name);
   // "Light and medium armor" splits into "light" and "medium armor": a bare weight class counts as its armor.
-  return proficiencyWords(text).some((t) => t === category || t === kind || t === 'all armor' || t === 'armor' || t === own);
+  return proficiencyWords(text).some((t) => t === category || t === kind || t === 'armor' || t === own);
 }
 
 /**

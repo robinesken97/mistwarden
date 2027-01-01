@@ -46,6 +46,8 @@ import { inLineOfSight } from './stealth';
 import { sheetReadByAll } from './sheetHp';
 import { sidesOf } from './sides';
 import { formOf } from './transform';
+import { noteSpent } from './turnEvents';
+import { costPayerNames } from '../utils/rules/fifthEdition';
 
 const refuse = (error: string) => ({ ok: false as const, error });
 
@@ -178,11 +180,13 @@ export async function askOfFeature(member: CombatMember, sent: CombatSaveRequest
     named: others, notOn: reach.shape === 'sphere' && reach.range !== undefined ? null : actor.id,
     name, effect: saveAttackEffect(name, facts), immunity: saveAttackImmunity(name, attack), extends: extending, slot: attack.action, warnings, marks: !!attack.oncePerTarget, tellGm,
     ...(attack.toZero && { toZero: true as const }), ...(attack.move && { move: attack.move }),
-    ...(attack.marked && { after: async () => {
-      if (ended.length === 0) return;
+    after: async () => {
+      // Points spent as part of the action may open a bonus attack (services/turnEvents.ts).
+      if (attack.cost && attack.action === 'action') await noteSpent(getSocketInstance(), campaignId, actor, costPayerNames(attack.cost));
+      if (!attack.marked || ended.length === 0) return;
       await sendEffectsState(getSocketInstance(), campaignId);
       await clearEffectConditions(ended);
-    } }),
+    },
     leftOutBy: (token) => (extending ? Promise.resolve(null) : leftOutBy(campaignId, request.mapId, attack, user, token)),
     pay: async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;

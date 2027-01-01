@@ -10,7 +10,7 @@
 import { z } from 'zod';
 import { FEATURE_RECHARGES, type FeatureRecharge } from '../utils/featureEntries';
 import { FEATURE_KINDS, GRANT_WHATS, TRANSFORM_SPEEDS } from '../utils/rules/effects/srdFeatures';
-import { CHOICE_TEXT_MAX, CHOICE_WRITES } from '../utils/rules/effects/choices';
+import { CHOICE_SWAPS, CHOICE_TEXT_MAX, CHOICE_WRITES } from '../utils/rules/effects/choices';
 import { ABILITY_KEYS, CREATURE_TYPES } from '../utils/rules/fifthEdition';
 import { mappingName } from '../utils/rules/effects/resync';
 import { spellKey } from '../utils/rules/effects/srdSpells';
@@ -52,7 +52,7 @@ export const featureChoiceSchema = z.object({
   group: z.string().trim().min(1).max(40).optional(),
   write: z.enum(CHOICE_WRITES).optional(),
   prefix: z.string().max(40).optional(),
-  swap: z.literal('classLevel').optional(),
+  swap: z.enum(CHOICE_SWAPS).optional(),
   extend: z.literal(true).optional(),
   // Its options go into items, so many at once (rules/effects/imbue.ts).
   imbue: z.object({ active: formulaSchema }).strict().optional(),
@@ -76,7 +76,7 @@ export const featureMappingSchema = z.object({
   effects: featureEffectFields.effects,
   learn: z.object({
     pick: z.object({
-      count: z.number().int().min(1).max(5), level: z.number().int().min(0).max(9), castable: z.literal(true).optional(), withinKnown: z.literal(true).optional(), ritual: z.literal(true).optional(), list: z.string().trim().min(1).max(60).optional(),
+      count: z.number().int().min(1).max(5), level: z.number().int().min(0).max(9), castable: z.literal(true).optional(), withinKnown: z.literal(true).optional(), ritual: z.literal(true).optional(), list: z.string().trim().min(1).max(60).optional(), alwaysPrepared: z.literal(true).optional(),
       lists: z.array(z.string().trim().min(1).max(60)).min(1).max(12).optional(),
     }).strict().optional(),
     cantrips: z.array(z.string().trim().min(1).max(100)).min(1).max(5).optional(),
@@ -93,6 +93,7 @@ export const featureMappingSchema = z.object({
   }).strict()).min(1).max(80).optional(),
   listSpells: listSpellsSchema.optional(),
   choice: featureChoiceSchema.optional(),
+  morePicks: z.object({ choice: z.string().trim().min(3).max(200), count: formulaSchema }).strict().optional(),
   // What an item gains that the option is put into.
   imbue: z.object({
     into: z.array(z.enum(ITEM_KINDS)).min(1).max(ITEM_KINDS.length).optional(),

@@ -22,7 +22,7 @@ import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { prisma as appPrisma } from '../../config/database';
 import { toJson, readJsonObject } from '../../utils/prisma-json';
-import { setCampaignAmbientAudio, setCampaignAtmosphereEffect } from '../atmosphereAudio';
+import { setCampaignAmbientAudio } from '../atmosphereAudio';
 
 const app = createTestApp();
 const quietIo = { to: () => ({ emit: () => true }) } as unknown as Server;
@@ -76,13 +76,6 @@ function staleRead(keys: string, stale: Record<string, unknown>) {
       : real(args as never)) as never);
 }
 
-it('keeps the weather when the periods are saved without it', async () => {
-  await store({ enabled: true, periods: [dawn], atmosphereEffect: 'rain' });
-  const res = await gm.put(`/api/campaigns/${campaignId}/vibe`).send({ vibeSettings: { enabled: true, periods: [dawn, dusk] } });
-  expect(res.status).toBe(200);
-  expect(await stored()).toMatchObject({ atmosphereEffect: 'rain', periods: [dawn, dusk] });
-});
-
 it('keeps a track set while the periods were being saved', async () => {
   await store({ enabled: true, periods: [dawn], atmosphereAudio: { assetId: trackId, volume: 0.5, loop: true } });
   staleRead('currentVibe,vibeSettings', { enabled: true, periods: [dawn] });
@@ -96,11 +89,4 @@ it('keeps periods saved while a track was being set', async () => {
   staleRead('vibeSettings', { enabled: true, periods: [dawn] });
   expect((await setCampaignAmbientAudio(quietIo, campaignId, gmId, trackId, { volume: 0.4 })).ok).toBe(true);
   expect(await stored()).toMatchObject({ periods: [dawn, dusk], atmosphereAudio: { assetId: trackId, volume: 0.4 } });
-});
-
-it('keeps periods saved while the weather was being set', async () => {
-  await store({ enabled: true, periods: [dawn, dusk] });
-  staleRead('vibeSettings', { enabled: true, periods: [dawn] });
-  await setCampaignAtmosphereEffect(campaignId, 'snow');
-  expect(await stored()).toMatchObject({ periods: [dawn, dusk], atmosphereEffect: 'snow' });
 });

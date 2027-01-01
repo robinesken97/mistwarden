@@ -257,7 +257,7 @@ describe('the GM\'s cards', () => {
     expect(card).not.toHaveTextContent('28');
     await userEvent.click(button('Roll the save for Grak'));
     expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'roll' });
-    await userEvent.click(button('Resolve now'));
+    await userEvent.click(button('Roll the rest and go on'));
     expect(socket.resolveCombatEvent).toHaveBeenCalledExactlyOnceWith('e1');
   });
 

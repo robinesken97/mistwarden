@@ -147,6 +147,7 @@ const ROWS: Row[] = [
   { route: 'PUT /api/campaigns/:campaignId/vibe/current', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.put(`/api/campaigns/${c.campaignId}/vibe/current`).send({}) },
   { route: 'PUT /api/campaigns/:campaignId/atmosphere/effect', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.put(`/api/campaigns/${c.campaignId}/atmosphere/effect`).send({}) },
   { route: 'PUT /api/campaigns/:campaignId/atmosphere/audio', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.put(`/api/campaigns/${c.campaignId}/atmosphere/audio`).send({}) },
+  { route: 'PUT /api/campaigns/:campaignId/scores/:userId', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.put(`/api/campaigns/${c.campaignId}/scores/${NO_MAP}`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/playlists', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/playlists`).send({}) },
   { route: 'PATCH /api/campaigns/:campaignId/playlists/:playlistId', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.patch(`/api/campaigns/${c.campaignId}/playlists/${NO_MAP}`).send({}) },
   { route: 'DELETE /api/campaigns/:campaignId/playlists/:playlistId', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.delete(`/api/campaigns/${c.campaignId}/playlists/${NO_MAP}`) },

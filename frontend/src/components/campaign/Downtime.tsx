@@ -22,12 +22,13 @@ import { Select } from '@/components/ui/Select';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import TogglePill from '@/components/ui/TogglePill';
 import UnitNumber from '@/components/ui/UnitNumber';
+import { schoolIcon } from './schoolIcon';
 import FoldHead from '@/components/campaign/npcEditor/FoldHead';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import { ListBody, ListGroup, type ListRow } from '@/components/common/ChangeList';
 import type { DowntimeActivity, DowntimeApplied, DowntimeRequest, DowntimeResult } from '@/types/downtime';
 import { apiErrorMessage } from '@/utils/errors';
-import { coinWords, LIFESTYLE_CP_PER_DAY, LIFESTYLES, type Lifestyle } from '@/utils/rules/dayRules';
+import { coinWords, LIFESTYLE_CP_PER_DAY, LIFESTYLES, SPELL_SCHOOLS, type Lifestyle, type SpellSchool } from '@/utils/rules/dayRules';
 import { randomId } from '@/utils/uuid';
 
 /** As the server's (backend validators/downtime.ts). */
@@ -37,16 +38,19 @@ const GP_MAX = 1_000_000;
 
 const ACTIVITIES: ReadonlyArray<readonly [DowntimeActivity['kind'], string]> = [
   ['none', 'Nothing special'], ['crafting', 'Craft an item'], ['profession', 'Practice a profession'], ['recuperating', 'Recuperate'], ['researching', 'Research'], ['training', 'Train a language or tool'],
+  ['copying', 'Copy a spell into a spellbook'], ['magicItem', 'Craft a magic item'], ['levelTraining', 'Train for a level'],
 ];
 
 interface Draft {
   days: number; lifestyle: Lifestyle; activity: DowntimeActivity['kind']; name: string; valueGp: number; crafters: number; organization: boolean; performance: boolean;
   skilled: number; untrained: number; spellLevel: number; spellGp: number; who?: string[]; passTime: boolean;
+  /** Copying a spell, and the price and time of what the DM sets them for. */
+  copyLevel: number; school: SpellSchool; ownSpell: boolean; priceGp: number; daysNeeded: number;
 }
 export interface DowntimeState { id: string; draft: Draft; /** Sent, and no answer came. */ unsure: boolean }
 export const newDowntime = (): DowntimeState => ({
   id: randomId(), unsure: false,
-  draft: { days: 7, lifestyle: 'modest', activity: 'none', name: '', valueGp: 0, crafters: 1, organization: false, performance: false, skilled: 0, untrained: 0, spellLevel: 1, spellGp: 0, passTime: true },
+  draft: { days: 7, lifestyle: 'modest', activity: 'none', name: '', valueGp: 0, crafters: 1, organization: false, performance: false, skilled: 0, untrained: 0, spellLevel: 1, spellGp: 0, passTime: true, copyLevel: 1, school: 'evocation', ownSpell: false, priceGp: 0, daysNeeded: 10 },
 });
 
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
@@ -57,6 +61,9 @@ function activityOf(draft: Draft): DowntimeActivity | string {
   const name = draft.name.trim();
   switch (draft.activity) {
     case 'crafting': return !name ? 'Name the item.' : draft.valueGp <= 0 ? 'Set what the item is worth.' : { kind: 'crafting', name, valueCp: Math.round(draft.valueGp * 100), crafters: draft.crafters };
+    case 'copying': return name ? { kind: 'copying', name, level: draft.copyLevel, school: draft.school, ...(draft.ownSpell && { own: true }) } : 'Name the spell.';
+    case 'magicItem': return name ? { kind: 'magicItem', name, costCp: Math.round(draft.priceGp * 100), daysNeeded: draft.daysNeeded } : 'Name the item.';
+    case 'levelTraining': return draft.priceGp > 0 ? { kind: 'levelTraining', costCp: Math.round(draft.priceGp * 100), daysNeeded: draft.daysNeeded } : 'Set what the training costs.';
     case 'training': return name ? { kind: 'training', name } : 'Name the language or the tool.';
     case 'profession': return { kind: 'profession', ...(draft.organization && { organization: true }), ...(draft.performance && { performance: true }) };
     default: return { kind: draft.activity };
@@ -82,7 +89,11 @@ function resultRow(c: DowntimeResult): ListRow {
   };
 }
 
-export default function Downtime({ campaignId, state, onState, onClose }: { campaignId: string; state: DowntimeState; onState: (change: (was: DowntimeState) => DowntimeState) => void; onClose: () => void }) {
+export default function Downtime({ campaignId, state, onState, onClose, levelTraining = false }: {
+  campaignId: string; state: DowntimeState; onState: (change: (was: DowntimeState) => DowntimeState) => void; onClose: () => void;
+  /** The table rule levelUpTraining: offers training for a level. */
+  levelTraining?: boolean;
+}) {
   const people = useCampaignCharacters(campaignId);
   const { draft } = state;
   const set = (change: Partial<Draft>) => onState((was) => ({ ...was, draft: { ...was.draft, ...change } }));
@@ -144,7 +155,8 @@ export default function Downtime({ campaignId, state, onState, onClose }: { camp
       : people.isSuccess && who.length === 0 ? 'Choose the characters.'
         : typeof activity === 'string' ? activity
           : shown ? `${plural(draft.days, 'day')} between adventures. The costs come out of each purse.` : 'Working out the days.';
-  const works = draft.activity === 'crafting' || draft.activity === 'training';
+  const nameLabel = draft.activity === 'crafting' || draft.activity === 'magicItem' ? 'Item' : draft.activity === 'training' ? 'Language or tool' : draft.activity === 'copying' ? 'Spell' : null;
+  const priced = draft.activity === 'magicItem' || draft.activity === 'levelTraining';
 
   return (
     <Modal open onClose={onClose} title="Pass time" icon={Clock} size="sm" phoneSheet fitContent closeDisabled={sending.pending()}
@@ -171,13 +183,30 @@ export default function Downtime({ campaignId, state, onState, onClose }: { camp
           </SettingsRow>
           <SettingsRow label="Activity">
             <Select aria-label="Activity" value={draft.activity} onChange={(e) => set({ activity: e.target.value as DowntimeActivity['kind'] })}>
-              {ACTIVITIES.map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
+              {ACTIVITIES.filter(([kind]) => kind !== 'levelTraining' || levelTraining).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
             </Select>
           </SettingsRow>
-          {works && (
-            <SettingsRow label={draft.activity === 'crafting' ? 'Item' : 'Language or tool'} stacked>
-              <Input aria-label={draft.activity === 'crafting' ? 'Item' : 'Language or tool'} maxLength={100} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
+          {nameLabel && (
+            <SettingsRow label={nameLabel} stacked>
+              <Input aria-label={nameLabel} maxLength={100} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
             </SettingsRow>
+          )}
+          {draft.activity === 'copying' && (
+            <>
+              <SettingsRow label="Spell level"><UnitNumber label="Spell level" value={draft.copyLevel} onChange={(copyLevel) => set({ copyLevel })} min={1} max={9} /></SettingsRow>
+              <SettingsRow label="School">
+                <Select aria-label="School" optionIcon={schoolIcon} value={capital(draft.school)} onChange={(e) => set({ school: e.target.value.toLowerCase() as SpellSchool })}>
+                  {SPELL_SCHOOLS.map((s) => <option key={s} value={capital(s)}>{capital(s)}</option>)}
+                </Select>
+              </SettingsRow>
+              <SettingsRow label="Already theirs" hint="One of their own spells into another book."><OnOff label="Already theirs" checked={draft.ownSpell} onChange={(ownSpell) => set({ ownSpell })} /></SettingsRow>
+            </>
+          )}
+          {priced && (
+            <>
+              <SettingsRow label="Price" hint="Yours to say. Taken when the work begins."><UnitNumber label="Price" value={draft.priceGp} onChange={(priceGp) => set({ priceGp })} unit="gp" max={GP_MAX} step={0.01} integer={false} /></SettingsRow>
+              <SettingsRow label="Days it takes" hint="Yours to say."><UnitNumber label="Days it takes" value={draft.daysNeeded} onChange={(daysNeeded) => set({ daysNeeded })} min={1} max={100000} /></SettingsRow>
+            </>
           )}
           {draft.activity === 'crafting' && (
             <>

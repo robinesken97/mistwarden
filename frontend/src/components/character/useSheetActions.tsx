@@ -24,13 +24,19 @@ import { choiceSymbol } from '@/utils/optionIcons';
 import { dieForExpression } from '@/utils/rollFormula';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
+import { CampaignRole } from '@/types';
 import type { Campaign, Character, CharacterHpUpdateEvent, InspirationEffect, TypedRoll } from '@/types';
+import { useTableCards } from '@/stores/tableCardsStore';
 import { longRestHeals } from '@/utils/rules/tableRules';
 import type { Advancement } from '@/types/librarySources';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { RollMode } from '@/utils/rollModes';
-import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
+import { apiErrorMessage, apiErrorCode, apiErrorStatus } from '@/utils/errors';
+import type { ChoiceChange } from '@/services/api';
 import RestWindow from './RestWindow';
+import { ChoicePart } from './FeatureChoice';
+import { addPicks, withPicks, type FeaturePicks } from '@/utils/featureChoices';
+import { restSwaps, sheetChoices } from '@/utils/rules/effects/choices';
 import { restNotes, restRows } from '@/utils/restRows';
 import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import { undoLastLevelUp } from '@/utils/levelUp';
@@ -39,12 +45,13 @@ import { setFeatureUsed, takeRest, type RestKind, type RestTable } from '@/utils
 import { foretoldFeature, foretoldRolled, spendForetold, withForetoldRolls } from '@/utils/foretold';
 import type { DieUse, HeldDie } from '@/utils/featureBlocks';
 import { adjustInspiration } from '@/utils/inspiration';
+import { setFortuneDice, spendFortuneDie } from '@/utils/fortuneDice';
 import { exhaustionRuleOf, readGrantedDice, sameGrantedDie } from '@/utils/rules/fifthEdition';
 import { randomId } from '@/utils/uuid';
 import { lineText, rollText } from '@/utils/logLine';
 import { spellKey } from '@/utils/rules/effects/srdSpells';
 import {
-  addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentratesOn, concentrationMode, consumeNamedItem, dropConcentrationSave, endConcentration, endEffect,
+  addEffect, awardXp, takeBackXp, castText, changeCoins, exchangeCoins, changeExhaustion, changeHitPoints, concentratesOn, concentrationMode, consumeNamedItem, dropConcentrationSave, endConcentration, endEffect,
   ammoChargesMode, arcaneRecovery, chargedUseRoll, levelName, markSlot, nextLevelXp, recordRiderUses, recoverSlots, resetRiderUse, setMaxHitPoints, sheetAfterSpend, slotsOnCastMode, spendHitDie as countHitDie, spendHitDieAndHeal, takeBackRiderUse, setItemCharges, itemChargesUsed, spendNamedItemCharge, startConcentration,
   xpText,
   equipSlotsMode, pickArmor, pickAttuned, pickHand, pickWorn, takeOffHeld, takenOffLine, followSheet, typeStat, markWeapon, setItemQuantity, addItems, changeItem, removeItem, seenRow, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
@@ -156,6 +163,9 @@ export interface SheetActionProps {
   levelUpDisabled: boolean;
   levelUpHint?: string;
   onUndoLevelUp?: () => void;
+  /** The DM's yes to the next level, where the campaign asks for it (Campaign.requireLevelUpApproval), and whether it is given. */
+  onAllowLevelUp?: (allow: boolean) => void;
+  levelUpAllowed?: boolean;
   onSetFeatureUses?: (index: number, name: string, used: number) => void;
   /** Takes in the character a pick of a feature's choice saved (POST /characters/:id/choices); for the owner and the GM, who alone may choose. */
   onChoicesChanged?: (character: Character) => void;
@@ -166,6 +176,8 @@ export interface SheetActionProps {
   inspirationEffect?: InspirationEffect;
   onUseInspiration?: () => void;
   onAdjustInspiration?: (delta: number) => void;
+  inspirationAllies?: ReadonlyArray<{ id: string; name: string }>;
+  onGiveInspiration?: (to: string) => void;
   /** Hit points, slots, casting, items, coins, conditions and XP by tap; for the owner and the GM. */
   live?: SheetLive;
   /** How the campaign levels; absent for a sheet without one, which shows its XP as it always did. */
@@ -201,9 +213,6 @@ export interface SheetActions {
 /** How often a save is tried again on what is stored now when another client saved first. */
 const SAVE_RETRIES = 5;
 
-/** The server's ceiling on one change of hit points (`character.hp.update`); it caps what is healed at the maximum. */
-const MAX_HP_DELTA = 100_000;
-
 /** The chosen slot levels that are still spent, as many of each as are. */
 function fittingSlots(chosen: readonly number[], spent: ReadonlyArray<{ level: number; expended: number }>): number[] {
   const out: number[] = [];
@@ -229,8 +238,11 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const [undoing, setUndoing] = useState(false);
   const [undoProblem, setUndoProblem] = useState<string | null>(null);
   // Mistwarden, 2026-12-06: a feature's uses and the two rests.
+  const [restPicks, setRestPicks] = useState<FeaturePicks>({});
   const [rest, setRest] = useState<RestKind | null>(null);
   const [resting, setResting] = useState(false);
+  // The card of the DM's rest this window answers, as it was when the window opened: closed meanwhile (another device took it), the server refuses the save.
+  const [restCard, setRestCard] = useState<string | null>(null);
   // The slot levels chosen to come back with the short rest (Arcane Recovery).
   const [restSlots, setRestSlots] = useState<number[]>([]);
   const [sheetProblem, setSheetProblem] = useState<string | null>(null);
@@ -275,8 +287,12 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const levelUpWaitingForGm = !isGm && requireLevelUpApproval && !character.levelUpApproved;
   // Leveling by XP: the owner may level up once the XP reach the next level; the GM at any time.
   const sheetNow = character.data as FifthEditionCharacterData;
+  // Who may change the sheet's choices: as the server answers it.
+  const builds = canEdit && !standsInFor(viewerId, character.id);
   const levelUpWaitingForXp = advancement === 'xp' && !isGm && !xpReachesNextLevel(sheetNow);
   const nextXp = nextLevelXp(sheetNow.level);
+  // The table rule: the owner levels up once the level is trained (Days of downtime); the server checks it.
+  const levelUpWaitingForTraining = !isGm && !!character.campaignId && table.levelUpTraining && (character.trainedForLevel ?? 0) <= Math.max(sheetNow.level, (sheetNow.classes ?? []).reduce((sum, c) => sum + c.level, 0));
   // Death saves at the table: the turn's prompt worked out from the order, and the outcomes the server says back.
   const deathSaves = useDeathSaves({ socket, characterId: character.id, data: sheetNow, mayRoll: canEdit });
   useSheetShowsDeathSaves(character.id, visible && !!socket && canEdit);
@@ -300,7 +316,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // The change, then Armor Class and speed worked out again where they follow the sheet.
   const settled = (sheet: FifthEditionCharacterData, change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) =>
     settleDerivedStats(change(sheet));
-  const saveSheet = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, resting?: 'short' | 'long') => {
+  const saveSheet = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, resting?: { rest: RestKind; restOffer?: string; healHitPoints?: true }) => {
     const run = saves.current.then(async () => {
       // Another client saved between the read and the write (the server answers 409): the change is applied
       // again to what is stored now, so two people tapping at once both count.
@@ -308,7 +324,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         const { character: fresh } = await api.getCharacter(character.id);
         unsaved.current.stored = fresh;
         try {
-          const { character: saved } = await api.updateCharacter(character.id, { data: settled(fresh.data as FifthEditionCharacterData, change), updatedAt: fresh.updatedAt, ...(resting && { rest: resting }) });
+          const { character: saved } = await api.updateCharacter(character.id, { data: settled(fresh.data as FifthEditionCharacterData, change), updatedAt: fresh.updatedAt, ...resting });
           unsaved.current.stored = saved;
           keepOwner(saved);
           onCharacterChanged?.(saved);
@@ -355,6 +371,17 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     void tapped(change).catch((error: unknown) => {
       setSheetProblem(saveProblem(error, 'The inspiration could not be saved.'));
       putBack();
+    });
+  };
+
+  // Handed on (SRD 5.1): the server moves it from one sheet to the other, so neither is written from this page.
+  const players = new Set((campaign?.memberships ?? []).filter((m) => m.role === CampaignRole.PLAYER).map((m) => m.userId));
+  const inspirationAllies = (campaign?.characters ?? []).filter((c) => c.id !== character.id && c.gameSystem === 'FIFTH_EDITION' && players.has(c.userId)).map(({ id, name }) => ({ id, name }));
+  const giveInspiration = (to: string) => {
+    setSheetProblem(null);
+    void api.giveInspiration(character.id, to).then(({ character: saved }) => keepOwner(saved)).catch((error: unknown) => {
+      setSheetProblem(apiErrorMessage(error) ?? 'The Inspiration could not be given.');
+      reload();
     });
   };
 
@@ -735,6 +762,11 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       if (typed === null) return;
       const done = spend ? await move(change, 'The item could not be saved.') : true;
       if (!done || !row) return;
+      // Drinking takes the action of one's own turn (SRD 5.1, Use a magic item); the server marks it by the campaign's rule.
+      if (verb === 'drinks' && socket && combatant && ownTurn && campaign?.automation?.standardActions !== 'manual') {
+        const taken = await socket.takeStandardAction({ tokenId: combatant.tokenId, action: 'useObject' });
+        setSheetProblem(taken.ok ? taken.warning ?? null : taken.error);
+      }
       const total = askTotal ? typed ?? null : expression ? await rolled(expression, purpose) : null;
       // An item marked as healing is the player's own consent: its roll goes straight onto the hit points, capped at the maximum. A potion not marked
       // offers the roll as Heal n (or Dismiss) for the player to decide; a wand's or another item's roll is no healing and offers nothing.
@@ -921,10 +953,17 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     changeItem: (index, was, edited, seen) => move((sheet) => changeItem(sheet, index, was, edited, { overrule: isGm, applied: inForce, seen }), 'The item could not be saved.'),
     removeItem: (index, name, seen = rowSeen(index)) => move((sheet) => removeItem(sheet, index, name, { overrule: isGm, seen }), 'The item could not be removed.'),
     changeCoins: (coin, delta) => void move((sheet) => changeCoins(sheet, coin, delta), 'The coins could not be saved.'),
+    exchangeCoins: (from, to, amount) => void move((sheet) => exchangeCoins(sheet, from, to, amount), 'The coins could not be saved.'),
+    spendFortuneDie: () => void move((sheet) => spendFortuneDie(sheet), 'The fortune die could not be saved.'),
+    setFortuneDice: (left) => void move((sheet) => setFortuneDice(sheet, left), 'The fortune dice could not be saved.'),
+    // The server alone knows which save was just rolled (backend services/fortuneSave.ts).
+    turnDeathSave: socket ? () => void socket.emitTurnDeathSave(character.id).then((answer) => { if (!answer.ok) showToast?.(answer.error, 'warning'); }) : undefined,
     movementCounted: movementRule(automation) === 'auto',
     toggleCondition: (condition) => void move((sheet) => toggleCondition(sheet, condition), 'The condition could not be saved.'),
     changeExhaustion: (delta) => void move((sheet) => changeExhaustion(sheet, delta), 'The exhaustion could not be saved.'),
-    awardXp: isGm ? (amount) => void move((sheet) => awardXp(sheet, amount), 'The XP could not be saved.') : undefined,
+    awardXp: isGm ? (amount) => void move((sheet) => awardXp(sheet, amount), 'The XP could not be saved.').then((saved) => {
+      if (saved) showToast?.(`${xpText(amount)} XP added.`, 'success', undefined, { label: 'Undo', onClick: () => void move((sheet) => takeBackXp(sheet, amount), 'The XP could not be taken back.') });
+    }) : undefined,
     deathSave: socket ? {
       // The prompt is the owner's; the GM rolls for an absent player from the roster or by hand.
       due: deathSaves.due && ownsCharacter,
@@ -937,7 +976,6 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     } : deathSaves.pending ? { due: false, pending: deathSaves.pending, dismiss: deathSaves.dismiss } : undefined,
   } : undefined;
 
-  const builds = canEdit && !standsInFor(viewerId, character.id);
   const sheetProps: SheetActionProps = {
     form: sheetForm.form,
     onRevertForm: sheetForm.revert,
@@ -971,19 +1009,31 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         else if (await move((sheet) => countHitDie(treated(sheet), index), 'The hit die could not be saved.')) await regain(hitDieHealing(sheetNow, Math.max(0, total)));
       }
       : undefined),
-    // The level-up assistant reads the campaign's class library: for the owner and the GM of a character in a campaign. A stand-in plays the character and builds nothing.
-    onLevelUp: builds && character.campaignId ? () => setShowLevelUp(true) : undefined,
-    levelUpDisabled: levelUpWaitingForGm || levelUpWaitingForXp,
-    levelUpHint: levelUpWaitingForXp ? `Needs ${nextXp ? xpText(nextXp) : 'more'} XP` : levelUpWaitingForGm ? 'Waiting for your DM' : undefined,
+    // The level-up assistant reads the campaign's class library: for the owner and the GM, and off with its reason without a campaign. A stand-in plays the character and builds nothing.
+    onLevelUp: builds ? () => setShowLevelUp(true) : undefined,
+    levelUpDisabled: !character.campaignId || levelUpWaitingForGm || levelUpWaitingForXp || levelUpWaitingForTraining,
+    levelUpHint: !character.campaignId ? 'Add the character to a campaign first' : levelUpWaitingForXp ? `Needs ${nextXp ? xpText(nextXp) : 'more'} XP` : levelUpWaitingForGm ? 'Waiting for your DM' : levelUpWaitingForTraining ? 'Needs training first' : undefined,
     onUndoLevelUp: builds ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined,
+    // A player's character alone waits for it.
+    onAllowLevelUp: isGm && requireLevelUpApproval && character.campaignId && character.userId !== viewerId ? (allow) => {
+      setSheetProblem(null);
+      api.setCharacterLevelUpApproval(character.campaignId!, character.id, allow).then(({ character: saved }) => {
+        keepOwner(saved);
+        onCharacterChanged?.(saved);
+        showToast?.(allow ? `${character.name} may level up now.` : `${character.name} waits for you to level up.`, 'success');
+      }, (error: unknown) => setSheetProblem(saveProblem(error, 'The level-up could not be allowed.')));
+    } : undefined,
+    levelUpAllowed: character.levelUpApproved === true,
     onSetFeatureUses: canEdit ? setFeatureUses : undefined,
     onChoicesChanged: builds ? (saved) => { keepOwner(saved); onCharacterChanged?.(saved); } : undefined,
-    onRest: canEdit ? (kind) => { setSheetProblem(null); setRestSlots([]); setRest(kind); } : undefined,
+    onRest: canEdit ? (kind) => { setSheetProblem(null); setRestSlots([]); setRestPicks({}); setRest(kind); const card = useTableCards.getState().rests[character.id]; setRestCard(card?.rest === kind ? card.offerId : null); } : undefined,
     trackEncumbrance,
     inspirationAsPoints,
     inspirationEffect,
     onUseInspiration: canEdit ? () => adjustInspirationBy(-1) : undefined,
     onAdjustInspiration: canEdit && isGm ? adjustInspirationBy : undefined,
+    inspirationAllies,
+    onGiveInspiration: canEdit && !isGm && character.campaignId ? giveInspiration : undefined,
     live,
     advancement,
     rollRules: { automation, rules, tokenConditions, secret: secretRoll, edition: campaign?.edition },
@@ -1018,12 +1068,18 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const preview = rest ? restPreview(character, rest, restForm, automation, resting5e, restHeals ? knownMaximum : undefined) : null;
 
   const countsRests = !!character.campaignId && table.longRestLimit && table.restVariant === 'normal';
-  const restedAgo = rest === 'long' && countsRests ? longRestTooSoon(lastLongRestOf(sheetNow), restMinutes('normal', 'long')) : null;
+  // A rest the DM passed was theirs to allow.
+  const restedAgo = rest === 'long' && countsRests && !restCard ? longRestTooSoon(lastLongRestOf(sheetNow), restMinutes('normal', 'long')) : null;
 
   // Once a day, "when you finish a short rest": offered with the rest, and on the Spells tab. A short rest gives pact slots back by itself.
   const recovered = rest === 'short' && preview ? arcaneRecovery(preview.before) : null;
   const restRecovers = recovered && !recovered.used ? recovered.spent.flatMap((s) => (s.pool === 'pact' ? [] : [{ level: s.level, expended: s.expended }])) : [];
   const restChosen = fittingSlots(restSlots, restRecovers);
+  // The picks this rest lets the character make again: drafted here, made by the server once the rest is saved.
+  const remade = rest && preview ? withPicks(preview.before, mappings ?? [], restPicks) : null;
+  // Which are offered goes by the sheet before the draft, so that a pick taken back keeps its choice in the window; each shows as drafted.
+  const drafted = remade ? sheetChoices(remade.sheet, mappings ?? []) : [];
+  const restChoices = remade && builds ? restSwaps(sheetChoices(preview!.before, mappings ?? []), rest!).map((v) => drafted.find((d) => d.feature === v.feature) ?? v) : [];
 
   const dialogs = (
     <>
@@ -1078,6 +1134,10 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
           problem={sheetProblem}
           busy={resting}
           {...(recovered && restRecovers.length ? { recovery: { name: recovered.name, budget: recovered.budget, spent: restRecovers, chosen: restChosen, onChange: setRestSlots } } : {})}
+          choices={restChoices.map((choice) => (
+            <ChoicePart key={choice.feature} choice={choice} sheet={remade!.sheet} rows={mappings ?? []} campaignId={character.campaignId ?? null} className="mt-4"
+              onSteps={(feature, steps) => setRestPicks((picks) => addPicks(picks, feature, steps))} />
+          ))}
           onCancel={() => setRest(null)}
           onConfirm={() => {
             if (preview.refused) { setSheetProblem(preview.refused); return; }
@@ -1088,9 +1148,10 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
             // What the recovery gave back on the sheet the rest was saved on.
             let recoveredSlots: { name: string; pools: number[] } | null = null;
             let restRolls: string[] = [];
+            let already = false;
             void (async () => (rest === 'long' && foretelling && rollForetoldDice ? rollForetoldDice(foretelling.count).catch(() => null) : null))()
               .then(async (values) => {
-                await saveSheet((sheet) => {
+                const change = (sheet: FifthEditionCharacterData): FifthEditionCharacterData => {
                   // Refused on the sheet as stored now (it dropped to 0 meanwhile): nothing is saved, nothing healed.
                   const rested = takeRest(sheet, rest, values ?? undefined, undefined, automation, undefined, resting5e);
                   if (rested.refused) throw new Error(rested.refused);
@@ -1105,18 +1166,44 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
                     return recoverSlots(rested.sheet, pools);
                   }
                   return rest === 'long' && countsRests ? { ...rested.sheet, longRest: { minutes: 0 } } : rested.sheet;
-                }, rest);
-                if (form) await sendHp(form.maximum - form.current);
-                // shortcut: damage landing between the save and this call is healed too; telling it apart needs a rest the server takes itself.
-                else if (restHeals) await sendHp(MAX_HP_DELTA);
+                };
+                // At the table the server fills the hit points in the same save: a lost answer leaves no half of a rest.
+                const save = (card: string | null) => saveSheet(change, { rest, ...((form || restHeals) && { healHitPoints: true as const }), ...(card && { restOffer: card }) });
+                await save(restCard).catch(async (error: unknown) => {
+                  if (!restCard || apiErrorStatus(error) !== 410) throw error;
+                  useTableCards.getState().restOver(restCard);
+                  setRestCard(null);
+                  // Put off, replaced or too old: a rest from the sheet like any other.
+                  if (apiErrorCode(error) !== 'REST_TAKEN') { await save(null); return; }
+                  // Saved before, by a try whose answer was lost or by another device: only what follows the save is left to do.
+                  already = true;
+                  recoveredSlots = null;
+                  restRolls = [];
+                  reload();
+                });
+                // The rest is taken by now: a choice that fails is said, and the window closes all the same. One request for each feature.
+                for (const feature of restChoices.map((c) => c.feature)) {
+                  const changes = remade!.changes.filter((c) => c.feature === feature);
+                  if (!changes.length) continue;
+                  try {
+                    const { character: saved } = await api.changeCharacterChoice(character.id, changes as [ChoiceChange, ...ChoiceChange[]]);
+                    keepOwner(saved);
+                    onCharacterChanged?.(saved);
+                  } catch (error) {
+                    const name = restChoices.find((c) => c.feature === feature)!.name;
+                    const said = `The rest is taken, but ${name} was not changed. ${saveProblem(error, 'Change it on the sheet.')}`;
+                    setSheetProblem((before) => [before, said].filter(Boolean).join(' '));
+                  }
+                }
                 const given = recoveredSlots as { name: string; pools: number[] } | null;
                 if (given) await sayRecovered(given.name, given.pools);
                 if (restRolls.length) await say(lineText('uses', rest === 'long' ? 'Long rest' : 'Short rest', restRolls.join(', ')));
+                if (already) return;
                 if (values && foretelling) await say(lineText('rolls', foretoldRolled(foretelling.count)));
                 // After what already stands there: a hit point answer that was lost stays said.
                 else if (rest === 'long' && foretelling) setSheetProblem((before) => [before, 'The foretold rolls were not rolled. Roll them again or enter them by hand.'].filter(Boolean).join(' '));
               })
-              .then(() => setRest(null))
+              .then(() => { setRest(null); showToast?.(already ? `${character.name} has taken this rest already. It counts once.` : `${character.name} took a ${rest} rest.`, already ? 'info' : 'success'); })
               .catch((error: unknown) => setSheetProblem(saveProblem(error, 'The rest could not be saved.')))
               .finally(() => setResting(false));
           }}

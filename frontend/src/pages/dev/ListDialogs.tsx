@@ -123,7 +123,7 @@ function Zip() {
 }
 
 function Rules() {
-  useSteps([{ press: '2024 rules' }]);
+  useSteps([{ press: 'Books in this campaign' }, { press: '2024 rules' }]);
   return <RulesSettings />;
 }
 

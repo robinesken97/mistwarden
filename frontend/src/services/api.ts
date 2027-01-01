@@ -1,5 +1,6 @@
 // Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
+import type { CampaignScore, MemberScores } from '@/types/scores';
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
 import type { DowntimeApplied, DowntimeApplyRequest, DowntimePreview, DowntimeRequest } from '@/types/downtime';
 import type { CampaignTable, GiveLootRequest, LibraryTable, LibraryTableHead, TableRef, TableRoll } from '@/types/rollTables';
@@ -1156,11 +1157,11 @@ class ApiClient {
   async endSession(
     campaignId: string,
     sessionId: string,
-    saveState: boolean = true,
     notes?: string,
   ): Promise<{ message: string; stateSaved: boolean }> {
     const response = await this.client.put(`/api/campaigns/${campaignId}/sessions/${sessionId}/end`, {
-      saveState,
+      // Nothing reads a saved state, so none is asked for.
+      saveState: false,
       notes,
     });
     return response.data;
@@ -1248,6 +1249,22 @@ class ApiClient {
   }
 
   /** Spends one die granted to a 5E character (`grantedDice[index]`, still that die), taken off its sheet by the server. */
+  async getCampaignScores(campaignId: string): Promise<{ members: MemberScores[] }> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/scores`);
+    return response.data;
+  }
+
+  async setCampaignScores(campaignId: string, userId: string, scores: CampaignScore[]): Promise<{ scores: CampaignScore[] }> {
+    const response = await this.client.put(`/api/campaigns/${campaignId}/scores/${userId}`, { scores });
+    return response.data;
+  }
+
+  /** Hands one Inspiration to another player's character. */
+  async giveInspiration(id: string, to: string): Promise<{ character: Character }> {
+    const response = await this.client.post(`/api/characters/${id}/inspiration/give`, { to });
+    return response.data;
+  }
+
   async spendGrantedDie(id: string, index: number, die: { die: number; from: string; featureName: string }, kind?: string): Promise<{ character: Character }> {
     const response = await this.client.post(`/api/characters/${id}/granted-dice/spend`, { index, ...die, ...(kind && { kind }) });
     return response.data;

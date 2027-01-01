@@ -79,7 +79,7 @@ import { rollDice, parseDiceExpression, DiceParserError, type RollResult } from 
 import { toJson } from '../utils/prisma-json';
 import { bestEffort, campaignSockets, emitCharacterUpdated } from '../websocket/utils';
 // A cycle (combatCosts.ts reads this file through turnEconomy.ts), used at call time only.
-import { endOnce } from './combatCosts';
+import { endHelped, endOnce } from './combatCosts';
 import type { AuthenticatedSocket } from '../websocket/auth';
 import { DiceRollSchema } from '../validators/dice';
 import { readTokens } from '../utils/prisma-json';
@@ -748,10 +748,12 @@ export async function rollForMember(
   };
   const rollerReader = { userId: roller.userId, role: roller.role };
 
-  // A check uses up what its creature had for its next one. Only for a creature the roller may act for; a DM's secret one ends nothing, as that would show.
+  // A check uses up what its creature had for its next one, and the Help it was made with. Only for a creature the roller may act for; a DM's secret one ends nothing, as that would show.
   if ((kind === 'check' || kind === 'initiative') && !turned && !(secret && roller.role === 'GM')) {
     const mine = madeFor ?? (own && !lost && !(await ruleRefusal(own.id)) ? own.id : null);
-    await bestEffort('dice.once', () => endOnce(io, roller.campaignId, { characterId: mine ?? actsFor, tokenId: token && canControlToken(roller.role, token, roller.userId) ? token.id : null }, { kind: 'check', says: kind === 'initiative' ? kind : `${parsed.data.label ?? ''} ${parsed.data.purpose ?? ''}` }));
+    const creature = { characterId: mine ?? actsFor, tokenId: token && canControlToken(roller.role, token, roller.userId) ? token.id : null };
+    if (kind === 'check') await bestEffort('dice.help', () => endHelped(io, roller.campaignId, creature));
+    await bestEffort('dice.once', () => endOnce(io, roller.campaignId, creature, { kind: 'check', says: kind === 'initiative' ? kind : `${parsed.data.label ?? ''} ${parsed.data.purpose ?? ''}` }));
   }
 
   if (secret) {
