@@ -7,6 +7,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added
 
 - Level-up and character choices apply more by themselves: a rest window offers to choose again what a rest lets you change (Fiendish Resilience); a class or subclass row can limit its spells to some schools and give starting wealth and extra gold and items from a level on; a feature of your own books can add another class's whole spell list, raise the picks of a choice, or keep picked spells always prepared; a skill, tool or language gained twice offers another one in its place.
+- A feature of your own books can let its holder cast the cantrips, or the spells of one school, as a bonus action: in a fight such a spell takes the bonus action where the action is already used. It can also have healing dice rolled again. The printed spell cards show the longer range of attack spells where a feature gives one.
 - The map's rail folds away: its top cell hides the tools and shows them again, for the DM and players, and the choice is kept on the device. A tool that is on and an open card keep their cell. Folding is animated, and the rail’s cards and popovers slide in and out (at once with reduced motion).
 - The zoom in percent is gone from the map's rail; on a phone and a tablet **Fit map** has its own symbol.
 - The square under the pointer is no longer shown. On a screen 1,024 pixels wide or more, how far a held token has come stands under the tabs on the left.
@@ -55,6 +56,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- Asked to act with, grapple with, or have an area follow or be held by a creature a player is not shown, the server answers them as for one that is not there. The DM setting off a trap that is not on one of their campaign's maps is told so.
 - The printed pages for your things are headed **Inventory**, as the app's tab is, and are calmer: **Weapons and Armor**, **Potions and Scrolls**, **Magic Items** and **Gear**, one head to each group. Weapons and potions are tables with column heads (**Equipped**, **One-handed**, **Two-handed**, **Properties**, **AC**, **Value**, **Weight**; **Used**, **Effect**, **Value**, **Weight**), the columns parted by short lines: a die stands in the column of the hands that swing it, a versatile weapon's larger die under **Two-handed**, written and empty rows look alike, and a row with more to say grows. **Gear** stands three to a row under its own heads. The circles for what is used up stand in the first column, no longer beside the name.
 
 - A trait of a species that several books add to (a halfling's **Brave**, with three halfling entries) finds its text in the book that has it, where the sheet and its print said "The library has no text for this."

@@ -24,7 +24,7 @@ import { SIGHT_EFFECTS, appearSaves, burningSideOf, endAreas, followAnchor, fram
 import { dropStaleCrossings } from './areaTriggers';
 import { areaSpellName, withSpellCondition } from './areaConditions';
 // A cycle (effects.ts imports areaZones.ts, which imports this file), used at call time only.
-import { seenBy } from './effects';
+import { mayName, seenBy } from './effects';
 import { anotherAreaOfSpellLies, concentrationRefusal, endConcentrationOfAreas, spellOfArea } from './areaConcentration';
 import { areaConcentration } from './creatureConcentration';
 import { readTokens } from '../utils/prisma-json';
@@ -445,8 +445,11 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea, an
     let placed = area;
     if (area.followTokenId) {
       const token = readTokens(map.tokens).find((t) => t.id === area.followTokenId);
-      if (!token) return { refused: AREA_FOLLOW_NOT_FOUND };
-      if (actor.role !== 'GM' && !playsToken(actor.userId, token)) return { refused: AREA_FOLLOW_NOT_YOURS };
+      if (!token || (actor.role !== 'GM' && !playsToken(actor.userId, token))) {
+        // One a player is not sent is answered as one that is not there.
+        const named = await mayName(actor, area.followTokenId);
+        return { refused: token && named ? AREA_FOLLOW_NOT_YOURS : AREA_FOLLOW_NOT_FOUND };
+      }
       placed = { ...area, ...followAnchor(token, frameOf(map)), exact: true };
     } else {
       // A turnEnd area (Flaming Sphere) stands in a square: kept in the middle of the one its anchor lies in, never freely placed.
