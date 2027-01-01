@@ -62,6 +62,7 @@ describe('the standard actions automation', () => {
     expect(AutomationSchema.safeParse({ standardActions: 'manual', reactionTimeout: '60s' }).success).toBe(true);
     expect(AutomationSchema.safeParse({ reactionTimeout: '10s' }).success).toBe(false);
     expect(['off', 'suggest', 'auto', true].map((encounters) => AutomationSchema.safeParse({ encounters }).success)).toEqual([true, true, false, false]);
+    expect(['off', 'suggest', 'auto', true].map((encountersNear) => AutomationSchema.safeParse({ encountersNear }).success)).toEqual([true, true, false, false]);
     expect(['wait', 'apply', 'auto'].map((playerResults) => AutomationSchema.safeParse({ playerResults }).success)).toEqual([true, true, false]);
     expect([reactionTimeoutMs({}), reactionTimeoutMs({ reactionTimeout: 'none' }), reactionTimeoutMs({ reactionTimeout: '30s' }), reactionTimeoutMs({ reactionTimeout: '60s' })])
       .toEqual([null, null, 30_000, 60_000]);

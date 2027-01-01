@@ -165,7 +165,9 @@ const PAYLOADS: Record<string, () => unknown> = {
   'spirit_layer.style_change': () => ({ style: 'ethereal' }),
   'spirit_layer.toggle': () => ({ visible: true }),
   'spirit_layer.token.toggle': () => ({ mapId, tokenId: tokenA, visible: false }),
+  'stealth.ask.party': () => ({}),
   'stealth.compare': () => ({}),
+  'stealth.roll.group': () => ({ tokenIds: [tokenA] }),
   'surprise.suggest': () => ({}),
   'time.pass': () => ({ minutes: 1 }),
   'token.creature.get': () => ({ mapId, tokenId: tokenB }),
@@ -199,6 +201,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
   // Token D is the player's too: its player is sent the prompt, and told that it is over.
   'check.close': 'check.over',
   'check.request': 'check.prompt',
+  'stealth.ask.party': 'check.prompt',
   'combat.apply': 'combat.event',
   'combat.resolve': 'combat.event',
   'condition.source': 'effects.state',
@@ -246,7 +249,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
  * or of a secret door (services/trapDetection.ts), and which creature is in its lair and what the lair did (services/lairTurn.ts). Answered to the
  * GM and sent to the GM's pages alone.
  */
-const GM_ALONE = ['breath.out', 'door.knock', 'door.notice', 'encounter.dismiss', 'encounter.reset', 'event.prompt.close', 'initiative.ask.all', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state'];
+const GM_ALONE = ['breath.out', 'door.knock', 'door.notice', 'encounter.dismiss', 'encounter.reset', 'event.prompt.close', 'initiative.ask.all', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'stealth.roll.group', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state'];
 
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {
@@ -476,6 +479,8 @@ describe('the DM, sending the same payloads', () => {
   it.each(Object.entries(REACHES_TABLE_AS))('%s reaches the table as %s, with no error', async (event, broadcast) => {
     // The fight stands at its first turn, which has none before it.
     if (event === 'initiative.previous') setState(campaignId, { ...getState(campaignId), currentTokenId: tokenB });
+    // Asks characters with a sheet alone.
+    if (event === 'stealth.ask.party') await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([{ ...token(tokenD), controlledBy: userIds[1], characterId, layer: 'token' }]) } });
     beforeTheFight(event);
     // Whichever comes first: the table hearing it, or the GM being told no.
     const outcome = new Promise<string>((resolve) => {
