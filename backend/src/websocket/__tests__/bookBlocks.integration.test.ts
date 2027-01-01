@@ -538,11 +538,13 @@ describe('creatures a feature of their summoner changes', () => {
   });
 
   it('read the campaign\'s setting on the connection that holds the map', async () => {
-    const reads = jest.spyOn(prisma.campaign, 'findUnique');
-    try {
-      await prisma.$transaction(async (tx) => { await grownToken(tx, campaignId, { ...base, id: 'x', name: 'x', position: { x: 1, y: 1 }, hp: null, statBlock: HOUND, summon: { ...summon(), casterTokenId: null, slotLevel: null, effectId: null, castAt: null } } as never); });
-      expect(reads).not.toHaveBeenCalled();
-    } finally { reads.mockRestore(); }
+    const asked = jest.fn();
+    await prisma.$transaction(async (tx) => {
+      const db = { character: tx.character, campaign: { findUnique: (args: Parameters<typeof tx.campaign.findUnique>[0]) => { asked(args.select); return tx.campaign.findUnique(args); } } } as unknown as typeof tx;
+      const token = { ...base, id: 'x', name: 'x', position: { x: 1, y: 1 }, hp: null, statBlock: HOUND, summon: { ...summon(), casterTokenId: null, slotLevel: null, effectId: null, castAt: null } };
+      expect(await grownToken(db, campaignId, token as never)).toMatchObject({ boons: 'on' });
+    });
+    expect(asked.mock.calls).toEqual([[{ automation: true }]]);
   });
 
   it('copied with their map are plain creatures again', async () => {
