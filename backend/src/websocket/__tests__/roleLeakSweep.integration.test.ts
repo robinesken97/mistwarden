@@ -12368,6 +12368,51 @@ describe('an effect a feature gives, by a creature nobody is sent and to one', (
   });
 });
 
+describe('a creature nobody is sent whose spells hinder saves, and what the server keeps of a suspended and a resized effect', () => {
+  const FOCUS = 'Test Dread Focus';
+  let before: Array<{ id: string; data: unknown }>;
+  let eventId: string;
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    before = await prisma.character.findMany({ where: { id: { in: [wizardId, hiddenSheetId] } }, select: { id: true, data: true } });
+    const hiddenData = before.find((c) => c.id === hiddenSheetId)!.data as object;
+    const feature = (name: string, modifiers: object[]) => ({ name, description: '', effects: [{ name, source: { kind: 'feature', name }, modifiers }] });
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson({ ...hiddenData, featuresAndTraits: [feature(FOCUS, [{ kind: 'spellMod', mod: { do: 'saveHinder' } }])] }) } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(sheet('Aldra', { featuresAndTraits: [feature('Test Calm', [{ kind: 'conditionImmunity', conditions: ['charmed'], suspends: true, when: ['state:test-calm'] }])] })) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'suggest' } } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const put = (effect: object) => ask('gm', 'effect.apply', { targets: [{ characterId: wizardId }], effect });
+    expect(await put({ name: 'Test Charm', source: { kind: 'spell', name: 'Test Charm' }, modifiers: [{ kind: 'condition', condition: 'charmed' }], duration: { rounds: 50 } })).toMatchObject({ ok: true });
+    await barrier();
+    expect(await put({ name: 'Test Calm', source: { kind: 'feature', name: 'Test Calm' }, modifiers: [{ kind: 'size', steps: 1 }], duration: { rounds: 50 }, inState: { key: 'test-calm' } })).toMatchObject({ ok: true });
+    await until(() => JSON.stringify(heard.gm).includes('"suspended"'), 'the charm suspended');
+    eventId = (await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: HIDDEN_TOKEN, targetTokenIds: ['pc'], ability: 'wis', dc: DC, spell: { name: 'Test Dread' }, secret: false })).eventId!;
+    await until(() => !!last('gm', eventId), 'the save');
+    await ask('gm', 'combat.resolve', { eventId });
+    await barrier();
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    for (const { id, data } of before) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+  });
+
+  it('tells the GM of both, so their absence below is meaningful', () => {
+    const all = JSON.stringify(heard.gm);
+    for (const told of [`${FOCUS}: `, 'has disadvantage on this save', '"suspended"']) expect(all).toContain(told);
+    expect(all).not.toContain('"sized"');
+  });
+
+  it.each(MEMBERS)('%s reads neither who hinders the save nor the bookkeeping, and the roll is a plain one', (who) => {
+    const all = JSON.stringify(heard[who]);
+    expect(found(all, { 'token name': HIDDEN_FORMS['token name'], 'sheet name': HIDDEN_FORMS['sheet name'] })).toEqual([]);
+    expect(all).not.toMatch(/Dread Focus|"suspended"|"sized"/);
+    const shown = heard[who].filter(([e]) => e === 'dice.rolled').map(([, p]) => (p as { expression?: string }).expression ?? '');
+    expect(shown.filter((x) => x.includes('2d20'))).toEqual([]);
+  });
+});
+
 describe('a player\'s state that names a creature nobody is sent, and what one roll of theirs ends', () => {
   const WARD = 'Test Warding Oath';
   let before: Array<{ id: string; data: unknown }>;
