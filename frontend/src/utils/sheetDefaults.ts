@@ -14,7 +14,7 @@ import { readFeatureEntries, type FeatureEntry, type FeatureUses } from '@/utils
 import { hitDieSize } from '@/utils/hitDice';
 import { averageHitDie, spellSlotsFor, withSubclassCasting, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
 import { appliedItem, appliedSpell } from '@/utils/libraryRows';
-import { rowVersions } from '@/utils/onePerName';
+import { nameKey, rowVersions, sameName as same } from '@/utils/onePerName';
 import { hpMaxPerLevelBonus, sheetModifiers } from '@/utils/rules/effects';
 import { manualAttackRow, type DerivedAttack } from '@/utils/rules/effects/attacks';
 import { resolveMapping, resyncFeatures, type MappingRow } from '@/utils/rules/effects/resync';
@@ -36,8 +36,6 @@ export interface SheetLibrary {
   /** The edition is still being read: what it decides is not worked out. */
   editionUnknown?: boolean;
 }
-
-const same = (a: string | undefined, b: string | undefined) => !!a?.trim() && a.trim().toLowerCase() === b?.trim().toLowerCase();
 
 /** The sheet's classes where their levels are its level: else nothing can be counted from them. */
 function countedClasses(sheet: Sheet) {
@@ -101,7 +99,7 @@ function rowsOn<T extends { source: string; otherEdition?: boolean }>(rows: read
 function speciesOn(sheet: Pick<Sheet, 'race' | 'featuresAndTraits'>, library: SheetLibrary) {
   const all = library.options?.species ?? [];
   const subOf = (row: SpeciesRow) => row.data.subspecies.find((s) => same(s.name, sheet.race) || same(`${s.name} ${row.name}`, sheet.race));
-  const names = new Set(all.filter((r) => same(r.name, sheet.race) || subOf(r)).map((r) => r.name.trim().toLowerCase()));
+  const names = new Set(all.filter((r) => same(r.name, sheet.race) || subOf(r)).map((r) => nameKey(r).trim()));
   return [...names].flatMap((name) => {
     const rows = all.filter((r) => same(r.name, name));
     const books = booksOf(sheet, 'species', name);

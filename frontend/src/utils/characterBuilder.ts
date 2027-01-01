@@ -14,7 +14,7 @@
 import type { FeaturePicks } from '@/utils/featureChoices';
 import type { FifthEditionAppearance, FifthEditionCharacterData, FifthEditionInventoryItem, FifthEditionPersonality } from '@/types/game-systems/fifthEdition';
 import type { BackgroundRow, FeatRow, SpeciesNumbers, SpeciesRow } from '@/types/characterOptions';
-import { pickedRow } from './onePerName';
+import { pickedRow, sameName } from './onePerName';
 import {
   ABILITY_LABELS,
   FIFTH_EDITION_SKILLS,
@@ -340,7 +340,7 @@ export function feat(chosen: BuilderFeat, rows: FeatRow[] | undefined) {
 // shortcut: the background's feat raises no score; add its bonus to startingScores when a background gives a feat that does.
 function backgroundFeat(background: BackgroundRow | undefined, rows: FeatRow[] | undefined, chosen: BuilderFeat[]): BuilderFeat[] {
   const name = background?.data.feat;
-  const same = (f: { name: string }) => f.name.trim().toLowerCase() === name!.trim().toLowerCase();
+  const same = (f: { name: string }) => sameName(f.name, name);
   if (!name || chosen.some(same)) return [];
   return [{ name, id: rows?.find(same)?.id }];
 }

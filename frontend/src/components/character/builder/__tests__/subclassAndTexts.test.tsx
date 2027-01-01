@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { chooseOption, optionLabels } from '@/test/select';
 import { emptyBuilderState, previewBuild } from '@/utils/characterBuilder';
 import { levelUp, subclassFeaturesGained } from '@/utils/levelUp';
 import { classPickerIds } from '@/utils/spells';
@@ -41,6 +42,18 @@ describe("the builder's class step", () => {
     show();
     expect(screen.getByText('Disciple of Life')).toBeInTheDocument();
     expect(screen.queryByText('Channel Divinity: Preserve Life')).toBeNull();
+  });
+
+  it('tells two editions of a subclass apart, which both stand in the list without a campaign', () => {
+    const late = { ...LIFE, id: 'l24', source: 'custom:late', edition: '2024' };
+    const set = vi.fn();
+    const cls = { name: 'Cleric', id: 'c', level: 1, hitDie: 8, subclass: 'Life Domain', subclassSource: 'custom:late' };
+    render(<ClassStep state={{ ...emptyBuilderState(), cls }} set={set} classes={[CLERIC]} subclasses={[LIFE, late] as never} detail={DETAIL} />);
+    const select = screen.getByLabelText('Subclass');
+    expect(select).toHaveValue('l24');
+    expect(optionLabels(select)).toEqual(['Choose later', 'Life Domain (SRD 5.1)', 'Life Domain (LATE)']);
+    chooseOption(select, 'l');
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ cls: expect.objectContaining({ subclass: 'Life Domain', subclassSource: 'srd' }) }));
   });
 
   it("shows the class's description formatted, its table too", () => {

@@ -34,6 +34,7 @@ import {
   type CasterKind,
   type SpellSlotPools,
 } from '@/utils/rules/fifthEdition';
+import { sameName } from './onePerName';
 import { classSpellAbility, isSpellOfClass, sheetSpellAbility } from '@/utils/rules/spellAbility';
 import { withStoredTotals } from '@/utils/rules/storedTotals';
 import { abilityScoreBonus, hpMaxPerLevelBonus, sheetModifiers, unarmoredDefenseClass } from '@/utils/rules/effects/evaluate';
@@ -189,8 +190,6 @@ export const MAX_LEVEL = 20;
 /** The most level-ups the sheet keeps, one per level. */
 export const MAX_LEVEL_UPS = 20;
 
-const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-
 /**
  * The slots the classes give, in their pools (rules/fifthEdition.ts
  * spellSlotPools): the Spellcasting feature's, Pact Magic's apart, and the
@@ -334,7 +333,8 @@ export function heldSubclassRow<T extends LibrarySubclass & { unlisted?: boolean
 function withHeldSubclass(sheet: FifthEditionCharacterData, choices: LevelUpChoices): LevelUpChoices {
   const held = choices.subclass ? undefined : sheetClasses(sheet, choices.classes).find((c) => sameName(c.name, choices.cls.name))?.subclass;
   const subclass = subclassRow(choices.subclasses, choices.cls.name, held);
-  return subclass ? { ...choices, subclass } : choices;
+  // By the name the sheet has: its class's level is found by it.
+  return subclass ? { ...choices, subclass: { ...subclass, name: held! } } : choices;
 }
 
 /**

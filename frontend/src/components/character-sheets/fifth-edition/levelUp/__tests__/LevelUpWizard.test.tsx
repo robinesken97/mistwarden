@@ -137,6 +137,23 @@ describe('the level-up wizard', () => {
     expect(saved.slice(featuresAndTraits.length).map((f) => [f.name, f.origin?.source])).toEqual([[gained, source]]);
   });
 
+  it.each(['Path-of-Moss', 'PATH OF MOSS'])('finds the subclass of a sheet that spells it %s, and keeps that spelling', async (subclass) => {
+    api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER], subclasses: [FULLEST] });
+    api.getCampaignClass.mockResolvedValue({ ...detail(FIGHTER, {}), subclasses: [FULLEST], sameNamed: [] });
+    const c = character({ level: 6, classes: [{ name: 'Fighter', level: 6, subclass }], featuresAndTraits: [{ name: 'Moss Blade' }, { name: 'Bark Skin' }] } as Partial<FifthEditionCharacterData>);
+    api.getCharacter.mockResolvedValue({ character: c });
+    api.updateCharacter.mockImplementation(async (_id: string, body: { data: unknown }) => ({ character: { ...c, data: body.data } }));
+    open(c);
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Summary');
+    fireEvent.click(screen.getByRole('button', { name: 'Advance to level 7' }));
+    await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(1));
+    const { classes, featuresAndTraits } = (api.updateCharacter.mock.calls[0] as [string, { data: FifthEditionCharacterData }])[1].data;
+    expect(classes?.[0].subclass).toBe(subclass);
+    // The effects count a subclass feature's level by this name.
+    expect(featuresAndTraits?.slice(-1)[0]).toMatchObject({ name: 'Bark Wall', origin: { kind: 'subclass', owner: subclass, source: 'custom:full' } });
+  });
+
   it('gives a feature the instance\'s mapping, read through the route, before the SRD table', async () => {
     // A made-up feature at level 2, which the SRD table has no key for.
     const fighter = row('c-fighter', 'Fighter', 'srd', { 2: ['Lantern Drill'] });

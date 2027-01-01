@@ -7,7 +7,7 @@
 import { optionalStorage } from '@/utils/optionalStorage';
 import { withoutPicksOf } from '@/utils/featureChoices';
 import { emptyBuilderState, type BuilderFeat, type BuilderState } from '@/utils/characterBuilder';
-import { pickedRow } from '@/utils/onePerName';
+import { pickedRow, sameName } from '@/utils/onePerName';
 import type { ClassListRow, SubclassListRow } from '@/types/classes';
 import type { BackgroundRow, FeatRow, SpeciesRow } from '@/types/characterOptions';
 
@@ -43,8 +43,6 @@ export function keepDraft(key: string, draft: BuilderDraft): boolean {
 
 export const dropDraft = (key: string) => optionalStorage.removeItem(key);
 
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-
 /** A choice taken back, and by which the builder sees that it was made anew. */
 export type Gone = { what: 'species' | 'subspecies' | 'background' | 'class' | 'subclass'; name: string } | { what: 'feat'; name: string; list: 'species' | 'extra' | 'level'; at: number };
 export const stillGone = (gone: Gone[], { species, background, cls, speciesFeats, extraFeats, improvements }: BuilderState) => gone.filter((g) => {
@@ -74,10 +72,10 @@ export function settleDraft(
   if (state.species?.id) {
     const { subspecies } = state.species;
     const row = find('species', library.species, state.species);
-    const sub = !subspecies || !!row?.data.subspecies.some((s) => s.name === subspecies);
-    if (row && !sub) gone.push({ what: 'subspecies', name: subspecies });
-    next.species = row ? { ...state.species, id: row.id, ...(sub ? {} : { subspecies: undefined }) } : null;
-    if (!row || !sub) Object.assign(next, { speciesChoices: [], speciesSkills: [], speciesFeats: [], choicePicks: withoutPicksOf(next.choicePicks, 'species') });
+    const sub = row?.data.subspecies.find((s) => sameName(s.name, subspecies));
+    if (row && subspecies && !sub) gone.push({ what: 'subspecies', name: subspecies });
+    next.species = row ? { ...state.species, id: row.id, subspecies: sub?.name } : null;
+    if (!row || (subspecies && !sub)) Object.assign(next, { speciesChoices: [], speciesSkills: [], speciesFeats: [], choicePicks: withoutPicksOf(next.choicePicks, 'species') });
   }
   if (state.background?.id) {
     const row = find('background', library.backgrounds, state.background);
@@ -85,14 +83,14 @@ export function settleDraft(
     if (!row) Object.assign(next, { gold: null, backgroundSkills: [] });
   }
   if (state.cls?.id) {
-    const { subclass } = state.cls;
+    const { subclass, subclassSource } = state.cls;
     const row = find('class', library.classes, state.cls);
     next.cls = row ? { ...state.cls, id: row.id } : null;
     if (!row) Object.assign(next, { classSkills: [], equipmentChoices: [], spells: [], choicePicks: withoutPicksOf(next.choicePicks, 'class', 'subclass') });
-    else if (subclass && !library.subclasses.some((s) => same(s.className, row.name) && s.name === subclass)) {
-      gone.push({ what: 'subclass', name: subclass });
-      next.cls = { ...next.cls!, subclass: undefined };
-      next.choicePicks = withoutPicksOf(next.choicePicks, 'subclass');
+    else if (subclass) {
+      const held = find('subclass', library.subclasses.filter((s) => sameName(s.className, row.name)), { name: subclass, source: subclassSource });
+      next.cls = { ...next.cls!, subclass: held?.name };
+      if (!held) next.choicePicks = withoutPicksOf(next.choicePicks, 'subclass');
     }
   }
   const feat = (f: BuilderFeat | null, list: 'species' | 'extra' | 'level', at: number): BuilderFeat | null => {

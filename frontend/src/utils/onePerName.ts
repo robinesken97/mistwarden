@@ -10,8 +10,11 @@
  * subspecies of every other row join the base's list (the same one once, the
  * base's wins), each remembering its own book and texts. Another full book
  * whose data really differs stays reachable as a version of the entry, and so
- * does a book that tells a subspecies differently; an identical row, one that
- * only adds subspecies, and the SRD's beside a fuller book are no versions.
+ * does a book that tells a subspecies differently, the SRD's row like a
+ * book's; an identical row and one that only adds subspecies are no versions.
+ * A second row of the name in the same book that says something else stays an
+ * entry of its own: no list could tell the two apart by their book.
+ * shortcut: not a subclass, whose choice is stored by name and book alone; give it the row's id when a homebrew library needs both.
  * An administrator's book for the name (`pinned`) changes which version stands
  * first, never what the versions are, and never goes before the campaign's own.
  *
@@ -61,7 +64,10 @@ function once<K extends object, V, A extends unknown[]>(of: (key: K, ...more: A)
 }
 
 const record = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+/** A name as it is compared: case and punctuation aside. */
 const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** Whether two names are one, as the merge takes them: whatever looks a row up by the name on a sheet or in a draft asks this. */
+export const sameName = (a: string | undefined, b: string | undefined): boolean => !!a?.trim() && words(a) === words(b ?? '');
 /** The rows of one key are one name (of one class): case and punctuation aside. */
 export const nameKey = (r: Pick<LibraryRow, 'name' | 'className'>) => `${words(r.className ?? '')}\n${words(r.name)}`;
 const subsOf = (r: LibraryRow): Sub[] => {
@@ -164,26 +170,26 @@ function withSubspeciesOf<T extends LibraryRow>(entry: T, row: T): T {
   return { ...entry, id: row.id, source: row.source, campaignId: row.campaignId, pinned: row.pinned, textsOf: entry.textsOf ?? entry.source, data: { ...record(entry.data), subspecies } };
 }
 
-function mergeGroup<T extends LibraryRow>(rows: T[]): OnePerName<T> {
-  if (rows.length === 1) return rows[0];
+function mergeGroup<T extends LibraryRow>(rows: T[]): Array<OnePerName<T>> {
+  if (rows.length === 1) return rows;
   const ranked = fullestFirst(rows);
   const group = ranked.map((r) => r.row);
   const first = combine(group[0], group.slice(1));
   // What an entry says of a subspecies: its own row's word, else the first of the others to have it.
   const inFirst = new Map(group.flatMap((r) => subsOf(r)).map((x) => [x, subsOf(first).find((s) => sameSubspecies(first.name, s, x))]));
   const shown = [ranked[0]];
+  const twins: typeof ranked = [];
   for (const next of ranked.slice(1)) {
-    if (next.row.source === 'srd') continue;
     const differs = (s: (typeof ranked)[number]) => (next.full && canonicalOwn(s.full ? s.row : group[0]) !== canonicalOwn(next.row))
       || subsOf(next.row).some((x) => canonicalSub(subsOf(s.row).find((o) => sameSubspecies(first.name, o, x)) ?? inFirst.get(x)!) !== canonicalSub(x));
-    if (shown.every(differs)) shown.push(next);
+    if ([...shown, ...twins].every(differs)) (!next.row.className && shown.some((s) => s.row.source === next.row.source && s.row.campaignId === next.row.campaignId) ? twins : shown).push(next);
   }
   const pinned = group[0].campaignId ? undefined : shown.find((s) => s.row.pinned);
   const entry = (s: (typeof ranked)[number]) => (s.row === group[0] ? first : s.full ? combine(s.row, group.filter((r) => r !== s.row)) : withSubspeciesOf(first, s.row));
   const base = entry(pinned ?? shown[0]);
   const versions = shown.filter((s) => s !== (pinned ?? shown[0]))
     .map(({ row, full }) => ({ ...row, ...(!full && { addsTo: group[0].id }), ...(base.source !== 'srd' && base.textsOf !== 'srd' && srdTexts(row, group)) }));
-  return versions.length ? { ...base, versions } : base;
+  return [versions.length ? { ...base, versions } : base, ...twins.map(entry)];
 }
 
 /** The rows with one for each name (of each class) and edition, in the order the names came; a name alone stays the very row it was. */
@@ -195,7 +201,7 @@ export function onePerName<T extends LibraryRow>(rows: readonly T[]): Array<OneP
     const key = `${nameKey(row)}\n${row.edition ?? ''}`;
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
-  return [...groups.values()].map(mergeGroup);
+  return [...groups.values()].flatMap(mergeGroup);
 }
 
 const merged = new WeakMap<object, unknown>();

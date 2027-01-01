@@ -99,7 +99,7 @@ import ListChoice from '../components/ListChoice';
 import { FeatDetails, FeatSelect, type FeatFacts } from '@/components/character/builder/improvements';
 import { feat as featEntry, featBonus, type BuilderFeat } from '@/utils/characterBuilder';
 import VersionSelect from '@/components/character/builder/VersionSelect';
-import { pickedRow, rowVersions, type OnePerName } from '@/utils/onePerName';
+import { pickedRow, rowVersions, sameName, type OnePerName } from '@/utils/onePerName';
 import { speciesNamesOf } from '@/utils/featPrerequisite';
 import type { FeatRow } from '@/types/characterOptions';
 import Markdown from '@/components/common/Markdown';
@@ -120,7 +120,6 @@ export const ABILITY_ICONS: Record<Ability, LabelIcon> = {
   intelligence: abilityIcon('intelligence'), wisdom: abilityIcon('wisdom'), charisma: abilityIcon('charisma'),
 };
 const signed = (n: number) => (n >= 0 ? `+${n}` : `−${-n}`);
-const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** SRD 5.1 "Multiclassing", Prerequisites (utils/rules/tableRules.ts): every ability listed, 13 or higher; Fighter either. The campaign's table rule decides whether they bind. */
 export const PREREQUISITES: Readonly<Record<string, { all?: readonly Ability[]; any?: readonly Ability[] }>> = MULTICLASS_PREREQUISITES;
@@ -297,7 +296,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
       : pickedRow<T>([s], { name: s.name, source: sameName(s.name, subclassName) ? subclassSource : undefined })!;
   });
   const detailSubclasses = ofSheet(detailQuery.data?.subclasses, detailQuery.data?.sameNamed);
-  const subclass = detailSubclasses.find((s) => s.name === subclassName);
+  const subclass = detailSubclasses.find((s) => sameName(s.name, subclassName));
   const heldSubclass = detailSubclasses.find((s) => !!current?.subclass && sameName(s.name, current.subclass));
   // A subclass that casts where its class does not (a third caster): the one the sheet has, else the one chosen now.
   const castingSubclass = heldSubclass ?? ofSheet(subclassOptions).find((s) => current?.subclass && sameName(s.name, current.subclass)) ?? (!current?.subclass ? subclass : undefined);
@@ -709,10 +708,10 @@ function SplitStep({ sheet, library, subclasses, classes, unmatched, total, onCh
                 </div>
                 <Stepper label="Level" value={c.level} min={0} max={MAX_LEVEL} onChange={(level) => set(i, { level })} />
                 <label className="flex flex-col gap-3 text-sm font-semibold text-ink"><span className={TRIM}>Subclass</span>
-                  <Select value={c.subclass ?? ''} onChange={(e) => set(i, { subclass: e.target.value || undefined })} className={SELECT_BOX}>
+                  <Select value={own.find((s) => sameName(s.name, c.subclass))?.name ?? c.subclass ?? ''} onChange={(e) => set(i, { subclass: e.target.value || undefined })} className={SELECT_BOX}>
                     <option value="">None yet</option>
                     {own.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
-                    {c.subclass && !own.some((s) => s.name === c.subclass) && <option value={c.subclass}>{c.subclass} (own entry)</option>}
+                    {c.subclass && !own.some((s) => sameName(s.name, c.subclass)) && <option value={c.subclass}>{c.subclass} (own entry)</option>}
                   </Select>
                 </label>
               </div>
@@ -766,7 +765,7 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
             {subclassOptions.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
           </Select>
         </EditorField>
-        <VersionSelect id="level-up-subclass-version" noun="subclass" entry={subclassOptions.find((s) => s.name === subclassName)} value={subclassId} onChange={(v) => onSubclass(v.name, v.source)} />
+        <VersionSelect id="level-up-subclass-version" noun="subclass" entry={subclassOptions.find((s) => s.name === subclassName)} value={subclassId} onChange={(v) => onSubclass(subclassName, v.source)} />
       </>
     ) : <p className={PROSE}>The library has no subclass for this class. Write it on the sheet afterwards.</p>
   );

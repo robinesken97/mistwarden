@@ -207,7 +207,7 @@ describe('New character', () => {
     wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
     const dialog = screen.getByRole('dialog', { name: 'New character' });
     await userEvent.click(await within(dialog).findByText('Elf'));
-    expect(optionLabels(within(dialog).getByLabelText('Version'))).toEqual(['ABC', 'DEF']);
+    expect(optionLabels(within(dialog).getByLabelText('Version'))).toEqual(['ABC', 'DEF', 'SRD 5.1']);
     chooseOption(within(dialog).getByLabelText('Version'), 'elf-other');
     expect(within(dialog).getByText('35 ft')).toBeInTheDocument();
     expect(within(dialog).getByLabelText('Version')).toHaveValue('elf-other');

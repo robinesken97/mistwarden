@@ -71,4 +71,5 @@ it('defaultSlots: a subclass\'s own book says whether it casts; of one not liste
   expect(slots('custom:gone', plain, casts)).toBeUndefined();
   expect(slots(undefined, plain, casts)).toBeUndefined();
   expect(slots(undefined, casts)?.slots[0]).toBe(2);
+  expect(slots(undefined, { ...casts, name: 'Path-of-MOSS' })?.slots[0]).toBe(2);
 });

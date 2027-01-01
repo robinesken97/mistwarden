@@ -112,7 +112,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed
 
 - A species, background, feat or subclass that several of your books print stands in the lists once: the fullest book's, with the subspecies of the others under it, each with its book's name. Characters made before keep the book they were made with, in a level-up too. An opened entry in the character builder names its source at the end.
-- **Administration > Library > In two books**: for each name whose books differ, an administrator can pick another book than the fullest, or let the players choose: the opened entry then has a **Version** list.
+- **Administration > Library > In two books**: for each name whose books differ, an administrator can pick another version than the fullest book's, the SRD's included, or let the players choose: the opened entry then has a **Version** list.
 - Folders in **Scenes**, **Notes** and **Handouts** have a **⋯** beside their name for their menu, so it needs no right click and no long press.
 - The note at **Export campaign** names what an export leaves out, and the guide no longer calls it a backup. The questions before a campaign is deleted say that everyone's notes and handouts go with it.
 - **Creature size from stat block** is on for new campaigns. Existing campaigns keep their setting. Needs a database migration.

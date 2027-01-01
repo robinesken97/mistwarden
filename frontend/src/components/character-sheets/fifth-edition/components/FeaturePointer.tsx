@@ -14,7 +14,7 @@ import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import api from '@/services/api';
 import { featureText, parseFeaturePointer } from '@/utils/levelUp';
-import { pickedRow, rowVersions } from '@/utils/onePerName';
+import { pickedRow, rowVersions, sameName } from '@/utils/onePerName';
 import { shortOf } from '@/utils/featureLines';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { cn } from '@/utils/cn';
@@ -34,7 +34,7 @@ const bookFirst = <T extends { source: string }>(rows: T[]): T[] => [...rows].so
 async function readText(campaignId: string | null, library: 'class library' | 'character options', owner: string, feature: string | undefined, source: string | undefined): Promise<Found | null> {
   // The book the feature came from before any other of the name.
   const first = <T extends { source: string }>(rows: T[]): T[] => bookFirst(rows).sort((a, b) => Number(b.source === source) - Number(a.source === source));
-  const same = (a: string) => a.trim().toLowerCase() === owner.trim().toLowerCase();
+  const same = (a: string) => sameName(a, owner);
   if (library === 'class library') {
     const list = await api.listCampaignClasses(campaignId, true);
     const cls = bookFirst(list.classes.filter((c) => same(c.name)))[0];
@@ -42,7 +42,7 @@ async function readText(campaignId: string | null, library: 'class library' | 'c
     const has = (s: (typeof list.subclasses)[number]) => s.progression.features.some((f) => baseFeatureName(f.name) === baseFeatureName(feature ?? ''));
     const sub = first(list.subclasses.filter((s) => same(s.name)).sort((a, b) => Number(has(b)) - Number(has(a))))[0];
     // A subclass of the name wins over the class of it only where there is no class of that name.
-    const classId = cls?.id ?? list.classes.find((c) => sub && c.name === sub.className && c.source === sub.source)?.id ?? list.classes.find((c) => sub && c.name === sub.className)?.id;
+    const classId = cls?.id ?? list.classes.find((c) => sub && sameName(c.name, sub.className) && c.source === sub.source)?.id ?? list.classes.find((c) => sub && sameName(c.name, sub.className))?.id;
     if (!classId) return null;
     const detail = await api.getCampaignClass(campaignId, classId);
     // Its own book's row, merged into another's or switched off in the campaign as it may be.

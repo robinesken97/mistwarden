@@ -39,7 +39,7 @@ import {
 } from '@/utils/libraryRowContent';
 import { CASTER_WORDS, classPrimary, featMeta, speciesSize, speciesSpecial } from '@/utils/libraryRowMeta';
 import type { BackgroundRow, CharacterOptions, FeatRow, SpeciesRow } from '@/types/characterOptions';
-import { onePerName, rowVersions, type OnePerName } from '@/utils/onePerName';
+import { nameKey, onePerName, rowVersions, sameName, type OnePerName } from '@/utils/onePerName';
 import { subraceAbilities, subraceKeyTrait, subraceTotals, type Subrace } from '@/utils/speciesGroups';
 import { BooksOf } from '@/hooks/useBookTitle';
 import { traitUnder } from '@/utils/characterBuilder';
@@ -115,9 +115,9 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
     case 'species': {
       // A book that only adds subraces (a supplement's Elf) has no walking speed of its own: it shows the speed of the species of its name from another source.
       const speedByName = new Map<string, number>();
-      for (const r of options?.species ?? []) if (r.data.speed) speedByName.set(r.name.trim().toLowerCase(), r.data.speed);
+      for (const r of options?.species ?? []) if (r.data.speed) speedByName.set(nameKey(r), r.data.speed);
       return entriesOf(options?.species, (r) => {
-        const speed = r.data.speed || speedByName.get(r.name.trim().toLowerCase());
+        const speed = r.data.speed || speedByName.get(nameKey(r));
         return {
         id: r.id, name: r.name, from: r, picture: originSymbol('species', r).src, readable: r.description !== null,
         // Size | speed | special; an empty speed or special leaves its column empty.
@@ -167,7 +167,7 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
 export function speciesEntries(options: CharacterOptions | undefined, sources: readonly string[], words = originWords()): OptionEntry[] {
   const all = options?.species ?? [];
   return entriesOf(onePerName(all.filter((r) => fromSources(r, sources))), (main) => {
-    const same = [main, ...all.filter((r) => r.name.trim().toLowerCase() === main.name.trim().toLowerCase())];
+    const same = [main, ...all.filter((r) => sameName(r.name, main.name))];
     const speed = same.find((r) => r.data.speed)?.data.speed;
     const subraces: Subrace[] = (main.data.subspecies ?? []).map((sub) => ({ sub, row: sub.from ?? main }));
     return {

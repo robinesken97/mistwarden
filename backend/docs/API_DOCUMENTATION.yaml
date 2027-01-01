@@ -19685,7 +19685,7 @@ paths:
         creatures, spells and items list each). Where the books of a
         subclass, species, background or feat say different things,
         `versions` has per `edition` the `sources` with a version of their
-        own, the `fullest` of them and the one picked for every list (`shown`:
+        own (the SRD's too), the `fullest` of them and the one picked for every list (`shown`:
         null for the fullest, `players` where the players choose).
       operationId: getAdminLibrary
       security:
@@ -19708,7 +19708,8 @@ paths:
         subspecies other books add stay. Kept by kind, class, name and
         edition, so it outlives a re-import; where the book is off or gone,
         the fullest one left is shown. `source` `players` lets each player
-        choose between the books, null goes back to the fullest.
+        choose between the books, `srd` shows the SRD's version, null goes
+        back to the fullest.
       operationId: setAdminShownVersion
       security:
         - cookieAuth: []

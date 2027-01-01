@@ -37,7 +37,7 @@ import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes
 import { CHOICE_RING, originSymbol, type OriginRow } from '@/utils/optionIcons';
 import { plainLine } from '@/utils/plainText';
 import { ChoiceList, ChoiceRow, DetailHead, LibraryText, Marks, OwnEntry, TwoUp } from './lists';
-import { choosesVersion, pickedRow, type OnePerName } from '@/utils/onePerName';
+import { choosesVersion, pickedRow, sameName, type OnePerName } from '@/utils/onePerName';
 import { withoutPicksOf } from '@/utils/featureChoices';
 import RuleText from '@/components/ui/RuleText';
 import StateIcon from '@/components/ui/StateIcon';
@@ -45,7 +45,6 @@ import StateIcon from '@/components/ui/StateIcon';
 export const SHORT: Record<Ability, string> = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
 /** A rule text of the library with its terms' symbols, or no line at all. */
 const terms = (text: string) => text ? <RuleText text={text} /> : undefined;
-const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 /** The entry a chosen row belongs to: itself, or the one it is another book's version of. */
 const holds = (entry: OnePerName<{ id: string }>, id: string | undefined) => !!id && (entry.id === id || !!entry.versions?.some((v) => v.id === id));
 const contains = (name: string, search: string) => name.toLowerCase().includes(search.trim().toLowerCase());
@@ -272,6 +271,7 @@ function LevelStepper({ level, onChange }: { level: number; onChange: (n: number
 }
 
 export function ClassStep({ state, set, classes, subclasses, detail }: OriginStepProps & { classes: ClassListRow[]; subclasses: SubclassListRow[]; detail: ClassDetail | undefined }) {
+  const title = useBookTitle();
   const [search, setSearch] = useState('');
   const phone = useMediaQuery('(max-width: 639px)');
   const row = classes.find((c) => c.id === state.cls?.id);
@@ -279,7 +279,8 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
   const prog = (detail?.id === row?.id ? detail : row)?.progression;
   const texts = detail?.id === row?.id ? detail?.featureTexts : undefined;
   const ownSubclasses = subclasses.filter((s) => row && sameName(s.className, row.name));
-  const held = ownSubclasses.find((s) => s.name === state.cls?.subclass);
+  const picked = pickedRow(ownSubclasses, { name: state.cls?.subclass, source: state.cls?.subclassSource });
+  const held = ownSubclasses.find((s) => holds(s, picked?.id));
   const choose = (c: ClassListRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name: c.name, id: c.id, level, hitDie: c.progression.hitDie }, classSkills: [], equipmentChoices: [], wealth: undefined, spells: [] });
   const found = classes.filter((c) => contains(c.name, search));
   const skills = prog?.skillChoices;
@@ -298,14 +299,14 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
       <LevelStepper level={level} onChange={(n) => set({ cls: { ...state.cls!, level: n } })} />
       {prog && level >= prog.subclassLevel && (
         <EditorField label="Subclass" htmlFor="builder-subclass" hint={prog.subclassTitle ? `${prog.subclassTitle}, chosen from level ${prog.subclassLevel}.` : undefined}>
-          <Select id="builder-subclass" value={state.cls.subclass ?? ''} onChange={(e) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'subclass'), cls: { ...state.cls!, subclass: e.target.value || undefined, subclassSource: undefined } })} className={SELECT_BOX}>
+          <Select id="builder-subclass" value={held?.id ?? ''} onChange={(e) => { const s = ownSubclasses.find((x) => x.id === e.target.value); set({ choicePicks: withoutPicksOf(state.choicePicks, 'subclass'), cls: { ...state.cls!, subclass: s?.name, subclassSource: s?.source } }); }} className={SELECT_BOX}>
             <option value="">Choose later</option>
-            {ownSubclasses.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
+            {ownSubclasses.map((s) => <option key={s.id} value={s.id}>{/* Without a campaign both editions are listed. */ownSubclasses.some((x) => x !== s && sameName(x.name, s.name)) ? `${s.name} (${title(s.source)})` : s.name}</option>)}
           </Select>
         </EditorField>
       )}
       {prog && level >= prog.subclassLevel && (
-        <VersionSelect id="builder-subclass-version" noun="subclass" entry={held} value={pickedRow(ownSubclasses, { name: state.cls.subclass, source: state.cls.subclassSource })?.id}
+        <VersionSelect id="builder-subclass-version" noun="subclass" entry={held} value={picked?.id}
           onChange={(v) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'subclass'), cls: { ...state.cls!, subclassSource: v.source } })} />
       )}
       {prog?.subclassTitle && level < prog.subclassLevel && <p className={PROSE}>{prog.subclassTitle}, chosen from level {prog.subclassLevel}.</p>}

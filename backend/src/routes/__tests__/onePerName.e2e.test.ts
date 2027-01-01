@@ -209,6 +209,19 @@ describe('the version an administrator shows', () => {
     expect((await set(admin.agent, OTHER)).status).toBe(200);
   });
 
+  it('can be the SRD\'s beside a fuller book', async () => {
+    const srd = await prisma.speciesTemplate.create({ data: { name: MOSS, source: 'srd', gameSystem: 'FIFTH_EDITION', description: 'SRD', data: { ...numbers, size: 'Medium', speed: 20, traits: ['Roots'], subspecies: [] }, featureTexts: {} } });
+    try {
+      expect((await listed()).find((d) => d.name === MOSS)).toMatchObject({ versions: [{ fullest: FULL, sources: [FULL, OTHER, 'srd'].sort() }] });
+      expect((await set(admin.agent, 'srd')).status).toBe(200);
+      const [row] = await species(player.agent);
+      expect([row.source, (row.data as { speed?: number }).speed]).toEqual(['srd', 20]);
+    } finally {
+      await prisma.speciesTemplate.delete({ where: { id: srd.id } });
+      await set(admin.agent, OTHER);
+    }
+  });
+
   it('outlives the book\'s re-import, and null goes back to the fullest book', async () => {
     const { id: _id, shorts: _shorts, ...old } = await prisma.speciesTemplate.findFirstOrThrow({ where: { source: OTHER } });
     await prisma.speciesTemplate.deleteMany({ where: { source: OTHER } });

@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2027-01-01.
 /** One row per name (utils/onePerName.ts), with invented books. */
 
-import { choosesVersion, onePerName, pickedRow, rowVersions, type LibraryRow } from '../onePerName';
+import { choosesVersion, onePerName, pickedRow, rowVersions, sameName, type LibraryRow } from '../onePerName';
 
 type Sub = { name: string; traits?: string[]; abilityBonuses?: unknown[]; replacesAbilityBonuses?: boolean; from?: { id: string; source: string; featureTexts: unknown } };
 type Species = LibraryRow & { data: { size?: string; speed?: number; traits: string[]; subspecies: Sub[] } };
@@ -23,8 +23,10 @@ describe('onePerName', () => {
     expect(row.id).toBe('custom:full');
     expect(subs(row)).toEqual([['Hill', undefined], ['Bog', undefined], ['Dusk Mossfolk (Gloam)', 'custom:adds']]);
     expect(row.data.subspecies[2].from?.featureTexts).toEqual({ Gloaming: 'You see in gloom.' });
-    // A row that only adds, and the SRD's beside a full book, are no versions.
-    expect(row.versions).toBeUndefined();
+    // A row that only adds is no version; the SRD's that differs is one, for the owner to choose.
+    expect(row.versions?.map((v) => v.id)).toEqual(['srd']);
+    expect(onePerName([ADDS, { ...SRD, pinned: true }, FULL])[0]).toMatchObject({ id: 'srd', versions: [{ id: 'custom:full' }] });
+    expect(onePerName([{ ...SRD, data: FULL.data }, FULL])[0].versions).toBeUndefined();
   });
 
   it('keeps a row that only adds subspecies alone where no full one is listed, and the SRD’s as its base where it is', () => {
@@ -98,7 +100,7 @@ describe('onePerName', () => {
     const own = (data: Partial<Species['data']>) => species('custom', data, { id: 'own', campaignId: 'c1' });
     for (const data of [{}, { traits: ['House'] }, { speed: 40 }]) {
       const [row] = onePerName([{ ...FULL, pinned: true }, own(data), SRD]);
-      expect(row).toMatchObject({ id: 'own', description: 'custom text', data: { traits: data.traits ?? [] }, versions: [{ id: 'custom:full' }] });
+      expect(row).toMatchObject({ id: 'own', description: 'custom text', data: { traits: data.traits ?? [] }, versions: [{ id: 'custom:full' }, { id: 'srd' }] });
     }
     // One that says nothing but subspecies joins the book's: they stand in its list.
     const [row] = onePerName([FULL, own({ subspecies: [sub('Attic', ['Dust'])] })]);
@@ -171,12 +173,28 @@ describe('onePerName', () => {
     expect(onePerName([closed, ADDS])[0]).toMatchObject({ description: null, featureTexts: null });
   });
 
+  it('keeps a second row of the name in one book as an entry of its own where it says something else', () => {
+    const own = (id: string, speed: number) => species('custom', { size: 'Medium', speed, traits: ['Roots'] }, { id, campaignId: 'c1' });
+    const rows = onePerName([own('one', 30), own('two', 25), own('again', 30), FULL]);
+    expect(rows.map((r) => [r.id, r.versions?.map((v) => v.id)])).toEqual([['one', ['custom:full']], ['two', undefined]]);
+    expect(pickedRow(rows, { name: 'Mossfolk', id: 'two', source: 'custom' })?.data.speed).toBe(25);
+  });
+
   it('merges subclasses by class and name, feats by name', () => {
     const mk = (id: string, className: string, level: number) => ({ id, name: 'Path of Moss', className, source: `custom:${id}`, progression: { features: [{ level, name: 'Moss' }] } });
     expect(onePerName([mk('a', 'Druid', 2), mk('b', 'Druid', 2), mk('c', 'Ranger', 3)]).map((r) => [r.id, r.versions])).toEqual([['a', undefined], ['c', undefined]]);
     expect(onePerName([mk('a', 'Druid', 2), mk('b', 'Druid', 6)])[0].versions?.map((v) => v.id)).toEqual(['b']);
     const feat = (id: string) => ({ id, name: 'Moss Magic', source: `custom:${id}`, data: { prerequisite: 'Mossfolk' } });
     expect(onePerName([feat('x'), feat('y'), feat('z')])).toEqual([feat('x')]);
+  });
+});
+
+describe('sameName', () => {
+  it('takes two names for one as the merge does: case and punctuation aside', () => {
+    expect(sameName('Path of the Moss-Walker', 'path of the moss walker ')).toBe(true);
+    expect(onePerName([FULL, { ...SRD, name: 'Moss-folk' }])).toHaveLength(2);
+    expect(sameName('Mossfolk', 'Moss-folk')).toBe(false);
+    expect([sameName('', ''), sameName(undefined, 'Moss')]).toEqual([false, false]);
   });
 });
 

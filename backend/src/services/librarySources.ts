@@ -315,7 +315,7 @@ async function duplicateGroups() {
         // As they stand without an administrator's choice: the base is the fullest.
         const entries = isMerged(kind) ? onePerName((group as Array<(typeof group)[number] & { id: string }>).map((r) => ({ ...r, pinned: false }))) : [];
         const versions = entries.filter((e) => e.versions).map((e) => {
-          const sources = [e, ...e.versions!].map((r) => r.source);
+          const sources = [...new Set([e, ...e.versions!].map((r) => r.source))];
           const pick = picked.get(shownKey(kind, e));
           // A book that tells the name no differently any more is no choice.
           return { edition: e.edition!, fullest: e.source, sources: sources.sort(), shown: pick === PLAYERS_CHOOSE || sources.includes(pick!) ? pick! : null };

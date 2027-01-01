@@ -13,6 +13,7 @@ import api from '@/services/api';
 import { NO_CLIENT } from '@/hooks/useFeatureMappings';
 import type { FeatRow, SpeciesRow } from '@/types/characterOptions';
 import { originSymbol } from '@/utils/optionIcons';
+import { sameName as same } from '@/utils/onePerName';
 
 export function useOriginSymbol(campaignId: string | null) {
   const client = useContext(QueryClientContext);
@@ -24,7 +25,6 @@ export function useOriginSymbol(campaignId: string | null) {
     enabled: !!client,
   }, client ?? NO_CLIENT);
   return useCallback((kind: 'species' | 'feat', name: string) => {
-    const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
     const all: ReadonlyArray<FeatRow | SpeciesRow> = (kind === 'feat' ? data?.feats : data?.species) ?? [];
     const own = all.some((r) => same(r.name, name)) ? name : kind === 'species' && data?.species.find((s) => s.data.subspecies?.some((sub) => same(sub.name, name)))?.name;
     const rows = own ? all.filter((r) => same(r.name, own)) : [];
