@@ -50,6 +50,7 @@ import type { Effect } from './effects/model';
 import { SRD_SPELL_NAMES } from './effects/srdSpellNames';
 import { ANTITOXIN, CLIMBERS_KIT_FT, GEAR_BONDS, GEAR_LIGHTS, gearKey, GEAR_VIALS, HEALERS_KIT_USES, isBasicPoison, lightSquares } from './gearRules';
 import { abilityModifier, sheetAbilityScore, type FifthEditionAbilityName } from './fifthEdition';
+import { withScoreBonus, type ScorePartsField } from './scoreParts';
 import { withStoredTotals } from './storedTotals';
 import { deathSaveStatus, makesDeathSave, sheetIsDead, stabilize, type DeathSaves } from './hitPoints';
 
@@ -510,8 +511,9 @@ export const abilityBookOf = (row: Pick<UseRow, 'name'>): FifthEditionAbilityNam
  * beside it (storedTotals.ts). `sheet` in the answer holds the fields that change. Constitution takes the hit
  * points of every level along, as a level-up does: the maximum by the stored score, on which what an item in use adds stands
  * (evaluate.ts hpMaxTerms), the current ones by the score as it counts, and none for the dead. Refused at the sheet's limit.
+ * With `source`, the book's name, the raise is noted among the score's parts (scoreParts.ts).
  */
-export function readAbilityBook(sheet: object, ability: FifthEditionAbilityName): UseOutcome<{ score: number; sheet: object }> {
+export function readAbilityBook(sheet: object, ability: FifthEditionAbilityName, source?: string): UseOutcome<{ score: number; sheet: object }> {
   const { stats, hp } = sheet as { stats?: Record<string, { score?: unknown } | undefined>; hp?: { current?: unknown; maximum?: unknown } };
   const before = stats?.[ability]?.score;
   if (typeof before !== 'number') return { ok: false, error: `The sheet has no ${ability} score` };
@@ -519,7 +521,10 @@ export function readAbilityBook(sheet: object, ability: FifthEditionAbilityName)
   const score = Math.min(SCORE_MAX, before + BOOK_RAISE);
   const raised = { ...stats, [ability]: { ...stats![ability], score, modifier: abilityModifier(score) } };
   const totals = withStoredTotals(sheet, { ...sheet, stats: raised }) as Record<string, unknown>;
-  const changed = Object.fromEntries(TOTAL_FIELDS.filter((field) => totals[field] !== undefined).map((field) => [field, totals[field]]));
+  const changed = {
+    ...Object.fromEntries(TOTAL_FIELDS.filter((field) => totals[field] !== undefined).map((field) => [field, totals[field]])),
+    ...(source && { scoreParts: withScoreBonus((sheet as { scoreParts?: ScorePartsField }).scoreParts, ability, before, { kind: 'item', source, amount: score - before }) }),
+  };
   if (ability !== 'constitution' || typeof hp?.current !== 'number' || typeof hp.maximum !== 'number') return { ok: true, score, sheet: changed };
   const level = sheetTotalLevel(sheet);
   const counts = (of: object, stored: number) => abilityModifier(sheetAbilityScore(of, ability, stored));

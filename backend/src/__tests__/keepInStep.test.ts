@@ -728,6 +728,10 @@ describe('the attack rules', () => {
     expect(read('frontend/src/utils/rules/srdTraps.ts')).toBe(read('backend/src/utils/rules/srdTraps.ts'));
   });
 
+  it('read what an ability score is made of with the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/rules/scoreParts.ts')).toBe(read('backend/src/utils/rules/scoreParts.ts'));
+  });
+
   it('read a stat block\'s traits with the same file in the browser and on the server', () => {
     expect(read('frontend/src/utils/rules/hitDiceRules.ts')).toBe(read('backend/src/utils/rules/hitDiceRules.ts'));
     expect(read('frontend/src/utils/rules/creatureTraits.ts')).toBe(read('backend/src/utils/rules/creatureTraits.ts'));

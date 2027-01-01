@@ -223,6 +223,12 @@ function fittingSlots(chosen: readonly number[], spent: ReadonlyArray<{ level: n
   return out;
 }
 
+/** What a player reads after a level-up whose increase the server did not take (`scoreBonusesKept`). */
+export const increaseNotTaken = (abilities: readonly string[]): string => {
+  const names = abilities.map((a) => a.charAt(0).toUpperCase() + a.slice(1));
+  return `The new level is saved, but not its increase to ${[names.slice(0, -1).join(', '), names[names.length - 1]].filter(Boolean).join(' and ')}. Ask your DM to add it.`;
+};
+
 /** The toast, or nothing where no provider stands (a sheet shown on its own); useToast throws there, after its one hook call. */
 export function useOptionalToast() {
   try { return useToast().showToast; } catch { return undefined; }
@@ -1094,8 +1100,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
           character={character}
           edition={campaign?.edition}
           onClose={() => setShowLevelUp(false)}
-          onApplied={(saved) => {
+          onApplied={(saved, bonusesKept) => {
             setShowLevelUp(false);
+            if (bonusesKept?.length) showToast?.(increaseNotTaken(bonusesKept), 'warning');
             keepOwner(saved);
             onCharacterChanged?.(saved);
           }}
