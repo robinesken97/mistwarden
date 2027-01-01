@@ -3,7 +3,8 @@
 import type { CampaignScore, MemberScores } from '@/types/scores';
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
 import type { DowntimeApplied, DowntimeApplyRequest, DowntimePreview, DowntimeRequest } from '@/types/downtime';
-import type { CampaignTable, GiveLootRequest, LibraryTable, LibraryTableHead, TableRef, TableRoll } from '@/types/rollTables';
+import type { CreatureRef } from '@/types/effects';
+import type { AppliedTo, ApplyResultRequest, CampaignTable, GiveLootRequest, LibraryTable, LibraryTableHead, TableRef, TableRoll } from '@/types/rollTables';
 import type { TravelApplied, TravelApplyRequest, TravelConfirmed, TravelConfirmRequest, TravelPreview, TravelRequest } from '@/types/travel';
 import type { CurseRef, IdentifyRequest, IdentifyResult, ItemCurse, ItemSecretEntry, RowRef } from '@/types/itemSecrets';
 import { handleUnauthorized } from '@/services/unsavedWork';
@@ -1265,7 +1266,7 @@ class ApiClient {
     return response.data;
   }
 
-  async updateCharacter(id: string, data: UpdateCharacterRequest): Promise<{ message: string; character: Character }> {
+  async updateCharacter(id: string, data: UpdateCharacterRequest): Promise<{ message: string; character: Character; /** The abilities whose bonuses stayed as stored: the DM's to change. */ scoreBonusesKept?: string[] }> {
     const response = await this.client.put(`/api/characters/${id}`, data);
     return response.data;
   }
@@ -1476,7 +1477,7 @@ class ApiClient {
   }
 
   /** Set how a token picture sits in its circle, or how its card cuts it, null for the automatic cut (its owner, its campaign's GM or an admin). */
-  async setAssetFraming(id: string, framing: import('@/utils/framing').Framing | { card: import('@/utils/framing').Framing | null }): Promise<{ message: string; asset: Asset }> {
+  async setAssetFraming(id: string, framing: import('@/utils/framing').Framing | { card: import('@/utils/pictureCut').CardFraming | null }): Promise<{ message: string; asset: Asset }> {
     const response = await this.client.patch(`/api/assets/${id}/framing`, framing);
     return response.data;
   }
@@ -1922,8 +1923,8 @@ class ApiClient {
   }
 
   /** GM: roll on one of the campaign's random tables. Told to nobody else, or with `share` its texts go to the chat. */
-  async rollCampaignTable(campaignId: string, tableId: string, share = false): Promise<TableRoll> {
-    const response = await this.client.post<TableRoll>(`/api/campaigns/${campaignId}/tables/${tableId}/roll`, share ? { share } : {});
+  async rollCampaignTable(campaignId: string, tableId: string, share = false, targets: CreatureRef[] = [], requestId?: string): Promise<TableRoll> {
+    const response = await this.client.post<TableRoll>(`/api/campaigns/${campaignId}/tables/${tableId}/roll`, { ...(share && { share }), ...(targets.length > 0 && { targets }), ...(requestId && { requestId }) });
     return response.data;
   }
 
@@ -1938,8 +1939,8 @@ class ApiClient {
     return response.data.table;
   }
 
-  async rollLibraryTable(campaignId: string, { source, key }: TableRef, share = false): Promise<TableRoll> {
-    const response = await this.client.post<TableRoll>(`/api/campaigns/${campaignId}/library-tables/${encodeURIComponent(source)}/${encodeURIComponent(key)}/roll`, share ? { share } : {});
+  async rollLibraryTable(campaignId: string, { source, key }: TableRef, share = false, targets: CreatureRef[] = [], requestId?: string): Promise<TableRoll> {
+    const response = await this.client.post<TableRoll>(`/api/campaigns/${campaignId}/library-tables/${encodeURIComponent(source)}/${encodeURIComponent(key)}/roll`, { ...(share && { share }), ...(targets.length > 0 && { targets }), ...(requestId && { requestId }) });
     return response.data;
   }
 
@@ -1962,6 +1963,12 @@ class ApiClient {
 
   async deleteCampaignTable(campaignId: string, tableId: string): Promise<void> {
     await this.client.delete(`/api/campaigns/${campaignId}/tables/${tableId}`);
+  }
+
+  /** What a table's result does, put on creatures: once for a `requestId`. The DM only. */
+  async applyTableResult(campaignId: string, request: ApplyResultRequest): Promise<AppliedTo[]> {
+    const response = await this.client.post<{ applied: AppliedTo[] }>(`/api/campaigns/${campaignId}/tables/apply`, request);
+    return response.data.applied;
   }
 
   /** Coins and items to several characters: every sheet or none. The same `requestId` again gives nothing more. */

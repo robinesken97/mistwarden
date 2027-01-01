@@ -311,8 +311,9 @@ export default function AdminLibraryTab() {
                   aria-label={`Shown book of ${entry.name}`}
                   value={shown ?? ''}
                   disabled={versionSaving}
+                  fit
                   onChange={(e) => void showVersion({ ...entry, source: e.target.value || null })}
-                  optionLine={(tag) => (tag === 'players' ? 'They get a Version field.' : phone ? titleOf(tag || fullest) : undefined)}
+                  optionLine={(tag) => (tag === 'players' ? 'Each player picks the book.' : phone ? titleOf(tag || fullest) : undefined)}
                   className="w-80 max-md:-ml-3 max-md:flex-1 md:-my-1.5"
                 >
                   <option value="">{FULLEST} ({bookWord(fullest)})</option>

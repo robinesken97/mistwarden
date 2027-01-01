@@ -12,7 +12,8 @@ const ANSWERS_MAX = 5000;
 /** In an answer from memory: nothing was done now, the first request of that id counted. */
 export type Repeated = { repeated?: true };
 
-export function answeredOnce<A extends { ok: boolean }>() {
+/** `keepMs`: how long an answer is kept; null until newer ones push it out. */
+export function answeredOnce<A extends { ok: boolean }>(keepMs: number | null = ANSWER_TTL_MS) {
   const answers = new Map<string, Promise<A>>();
   return (by: { campaignId: string; userId: string }, requestId: string | undefined, run: () => Promise<A>): Promise<A & Repeated> => {
     if (!requestId) return run();
@@ -23,7 +24,7 @@ export function answeredOnce<A extends { ok: boolean }>() {
     if (answers.size >= ANSWERS_MAX) answers.delete(answers.keys().next().value!);
     answers.set(key, answer);
     const forget = () => { if (answers.get(key) === answer) answers.delete(key); };
-    void answer.then((a) => (a.ok ? void setTimeout(forget, ANSWER_TTL_MS).unref() : forget()), forget);
+    void answer.then((a) => (!a.ok ? forget() : keepMs !== null && void setTimeout(forget, keepMs).unref()), forget);
     return answer;
   };
 }

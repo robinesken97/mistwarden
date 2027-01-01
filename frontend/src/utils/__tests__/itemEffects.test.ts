@@ -2,7 +2,7 @@
 /** An item's effects in words, the window's fields both ways, and that every setting it offers is one the rules count. */
 import { describe, expect, it } from 'vitest';
 import {
-  BONUS_TARGETS, NEW_EFFECT, ROLL_TARGETS, SET_TARGETS, draftModifier, effectDraft, effectLines, modifierLine, modifierTitle, newEffect, takesDice, whenOptions, withItemName, withModifier, effectRing, type EffectDraft,
+  BONUS_TARGETS, NEW_EFFECT, ROLL_TARGETS, SET_TARGETS, draftModifier, draftPoison, effectDraft, effectLines, modifierLine, modifierTitle, newEffect, takesDice, whenOptions, withItemName, withModifier, effectRing, type EffectDraft,
 } from '../itemEffects';
 import { collectModifiers, rollDiceTerms, sheetRollReasons, sheetSenses } from '../rules/effects/evaluate';
 import { SRD_FEATURES } from '../rules/effects/srdFeatures';
@@ -94,9 +94,23 @@ describe('in words', () => {
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 
   it('has words for the SRD items that only change numbers, and goes by the name where it has none', () => {
-    const items = Object.entries(SRD_FEATURES).filter(([key]) => key.startsWith('item:') && key !== 'item:*:net');
+    const items = Object.entries(SRD_FEATURES).filter(([key, { effects }]) => key.startsWith('item:') && key !== 'item:*:net' && !effects?.some((e) => e.trigger?.coats));
     for (const [key, { effects }] of items) for (const row of effectLines(effects!)) expect([key, row.title]).toEqual([key, expect.stringMatching(/^(\+\d to |[A-Z]{3} score \d+)/)]);
     expect(effectLines(SRD_FEATURES['item:*:net'].effects!)).toEqual([{ effect: 0, modifier: null, m: null, title: 'Net', line: 'While in use, as it was set.', ring: 'plain' }]);
+  });
+});
+
+describe('a poison for a weapon', () => {
+  it('is in words, and the fields read back every one of the SRD', () => {
+    const rows = ['basic poison', 'drow poison', 'serpent venom'].map((name) => effectLines(SRD_FEATURES[`item:*:${name}`].effects!)[0]);
+    expect(rows.map((r) => [r.title, r.line])).toEqual([
+      ['1d4 poison damage', 'On a weapon for 1 minute, DC 10 Constitution save'], ['Poisoned', 'On a weapon until it hits, DC 13 Constitution save'], ['3d6 poison damage', 'On a weapon until it hits, DC 11 Constitution save'],
+    ]);
+    expect(rows.map((r) => r.poison && draftPoison(r.poison))).toEqual(['basic poison', 'drow poison', 'serpent venom'].map((name) => SRD_FEATURES[`item:*:${name}`].effects![0].trigger));
+  });
+
+  it('says what is missing', () => {
+    expect([draftPoison(draft({ what: 'poison' })), draftPoison(draft({ what: 'poison', dice: '2' }))]).toEqual(['Give damage or a condition.', 'Choose the die.']);
   });
 });
 

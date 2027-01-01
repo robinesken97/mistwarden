@@ -8,7 +8,8 @@ import { sourceName } from '@/components/character/builder/NewCharacterChooser';
 /** The campaign whose books the choices inside come from. */
 export const BooksOf = createContext<string | null>(null);
 
-export function useBookTitle(): (source: string) => string {
-  const { titles } = useLibrarySources(useContext(BooksOf));
+export function useBookTitle(campaignId: string | null = null): (source: string) => string {
+  const within = useContext(BooksOf);
+  const { titles } = useLibrarySources(campaignId ?? within);
   return (source) => titles.get(source) ?? sourceName(source);
 }

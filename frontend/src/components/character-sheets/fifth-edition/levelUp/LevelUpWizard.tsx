@@ -42,6 +42,7 @@ import Button from '@/components/ui/Button';
 import { SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { CHOICE_RING } from '@/utils/optionIcons';
 import RaiseTiles from '@/components/character/RaiseTiles';
+import { partRows } from '@/components/character/scorePartRows';
 import ScoreParts, { partsSum, type ScorePart } from '@/components/character/ScoreParts';
 import { Select } from '@/components/ui/Input';
 import api from '@/services/api';
@@ -220,11 +221,11 @@ const slotsLabel = (level: number) => `${ORDINAL[level - 1]} level slots`;
 export interface LevelUpWizardProps {
   character: Character;
   onClose: () => void;
-  /** The character as saved with the new level. */
-  onApplied: (character: Character) => void;
+  /** The character as saved with the new level. `bonusesKept`: the abilities whose increase the server did not take. */
+  onApplied: (character: Character, bonusesKept?: string[]) => void;
   /** The campaign's edition, for the slot rules; 2014 where absent. */
   edition?: string;
-  /** What each score is made of (ScoreParts): the improvement then shows it before and after. Nothing on the sheet holds it yet, only the edit character mock gives it. */
+  /** What each score is made of (ScoreParts): the improvement then shows it before and after. The sheet's own where left out. */
   parts?: ScorePartsOf;
   /** Draws a class's ring on the class step in place of the builder's own marks. */
   Ring?: typeof ClassRing;
@@ -236,8 +237,9 @@ export default function LevelUpWizard(props: LevelUpWizardProps) {
   return <SheetCharacterContext.Provider value={props.character.id}><Wizard {...props} /></SheetCharacterContext.Provider>;
 }
 
-function Wizard({ character, onClose, onApplied, edition, parts, Ring }: LevelUpWizardProps) {
+function Wizard({ character, onClose, onApplied, edition, parts: given, Ring }: LevelUpWizardProps) {
   const sheet = character.data as FifthEditionCharacterData;
+  const parts: ScorePartsOf | undefined = given ?? (sheet.scoreParts && Object.fromEntries(Object.entries(sheet.scoreParts).map(([a, { bonuses }]) => [a, partRows(bonuses)])));
   const campaignId = character.campaignId;
   const listQuery = useQuery({
     queryKey: ['campaign-classes', campaignId],
@@ -462,8 +464,8 @@ function Wizard({ character, onClose, onApplied, edition, parts, Ring }: LevelUp
         return;
       }
       const picks = prepared?.choiceChanges ?? [];
-      const { character: saved } = await api.updateCharacter(character.id, { data, ...(picks.length && { choiceChanges: picks }), updatedAt: fresh.updatedAt });
-      onApplied(saved);
+      const { character: saved, scoreBonusesKept } = await api.updateCharacter(character.id, { data, ...(picks.length && { choiceChanges: picks }), updatedAt: fresh.updatedAt });
+      onApplied(saved, scoreBonusesKept);
     } catch (err) {
       setProblem(
         apiErrorStatus(err) === 409 ? 'The character was changed while you applied. Your choices are kept: apply again.'

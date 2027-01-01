@@ -48,6 +48,7 @@
  */
 
 import { CreateItemSchema, type CreateItem, type ItemKind } from '../validators/items';
+import { readInjuryPoison } from '../utils/poisonText';
 import { withItemFields } from '../utils/rules/effects/itemFields';
 import { magicNameBonus } from '../utils/rules/effects/attacks';
 import { issueMessages } from '../validators/issueMessages';
@@ -405,8 +406,10 @@ export function readItemMarkdown(markdown: string, options: { stopAtHeadings?: s
     warnings.push(...description.warnings, ...finishedTextWarnings(description.text, doc), ...filled.warnings);
     // What the weapon does to its holder on a natural 1 (services/featureMarks.ts); the paragraph stays in the text.
     const drawback = kind === 'weapon' ? readNaturalOne(e.name, description.text) : null;
+    const poison = kind === 'weapon' ? null : readInjuryPoison(e.name, description.text);
+    if (poison) warnings.push('Read as a poison for a weapon: check its DC, damage and condition under Effects');
     if (drawback) warnings.push(`"On a Natural 1" read as a rule of the item${'prompt' in drawback[0].trigger!.action ? ': its words are said, nothing is rolled' : ''}`);
-    rows.push({ order: e.line, ...checked(e.line, e.name, { kind, ...rest, ...filled.fields, description: description.text, ...(drawback && { effects: drawback }) }, warnings) });
+    rows.push({ order: e.line, ...checked(e.line, e.name, { kind, ...rest, ...filled.fields, description: description.text, ...(drawback && { effects: drawback }), ...(poison && { effects: [poison] }) }, warnings) });
   });
 
   // Tables: a header line with a name and a Cost column, then its rule.

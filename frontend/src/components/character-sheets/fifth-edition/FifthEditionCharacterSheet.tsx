@@ -14,7 +14,7 @@ import { FifthEditionCharacterEditor } from './FifthEditionCharacterEditor';
  * FifthEditionCharacterSheet - Mode switcher for 5E character sheet
  */
 export const FifthEditionCharacterSheet: React.FC<CharacterSheetProps & { printable?: boolean }> = (props) => {
-  const { mode, character, onSave, onDirtyChange, onEditStart, onEditEnd, allowTokenPicture, printable } = props;
+  const { mode, character, onSave, onDirtyChange, onEditStart, onEditEnd, allowTokenPicture, isDm, printable } = props;
   const [currentMode, setCurrentMode] = useState<'view' | 'edit'>(mode);
 
   // Each time the editor opens, its form is made from the character passed now.
@@ -52,6 +52,7 @@ export const FifthEditionCharacterSheet: React.FC<CharacterSheetProps & { printa
         onDone={leaveEditor}
         allowTokenPicture={allowTokenPicture}
         isTemplate={printable === false}
+        isDm={isDm}
       />
     );
   }

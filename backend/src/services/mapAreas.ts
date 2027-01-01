@@ -18,7 +18,7 @@ import { bestEffort, getSocketInstance, emitToMapReadersAs } from '../websocket/
 import { canDraw, drawRefusal, canEraseDrawing, eraseRefusal, drawingSentTo, canReadMap } from './permissions';
 import { withMapsLocked } from '../utils/mapTokens';
 import { drawingShare } from '../validators/drawings';
-import { AREA_LIMITS, AREA_OUTSIDE_MAP_MESSAGE, AREA_SHARE_FULL, areaOutsideMap, hasAttackFields, hasTrapFields, type NewArea, type TrapAttack } from '../validators/areas';
+import { AREA_LIMITS, AREA_OUTSIDE_MAP_MESSAGE, AREA_SHARE_FULL, areaOutsideMap, hasAttackFields, hasTrapFields, type NewArea, type TrapAttack, type TrapTurn } from '../validators/areas';
 import type { MarkupShare } from '../validators/drawingLimits';
 import { campaignGmId } from './mapDrawings';
 import { SIGHT_EFFECTS, appearSaves, burningSideOf, endAreas, followAnchor, frameOf, syncZones } from './areaZones';
@@ -113,6 +113,8 @@ export interface AreaSent {
   disabled?: boolean;
   /** What a trap does as it goes off, to the DM alone and on a trigger alone: its attack rolls, a second kind of damage, what a passed save leaves of each. */
   attack?: TrapAttack | null;
+  /** Its place in the initiative order, to the DM alone and on a trigger alone (services/trapTurns.ts). */
+  turnOrder?: TrapTurn | null;
   extraDamage?: string | null;
   extraDamageType?: string | null;
   damageOnSave?: string | null;
@@ -270,10 +272,10 @@ const TRAP_UNSENT = {
  */
 function withoutTrapRules<A extends object>(area: A, userId: string | undefined): A {
   const {
-    detectDc: _find, disableDc: _disable, magical: _magical, dispelDc: _dispel, disabled: _disabled, attack, extraDamage, extraDamageType, damageOnSave, extraDamageOnSave,
+    detectDc: _find, disableDc: _disable, magical: _magical, dispelDc: _dispel, disabled: _disabled, turnOrder, attack, extraDamage, extraDamageType, damageOnSave, extraDamageOnSave,
     conditionAlways, escapeDc, escapeAbility, fallFt, ...kept
   } = area as Partial<AreaSent>;
-  const deals = [attack, extraDamage, extraDamageType, damageOnSave, extraDamageOnSave, conditionAlways, escapeDc, escapeAbility, fallFt].some((v) => v != null);
+  const deals = [turnOrder, attack, extraDamage, extraDamageType, damageOnSave, extraDamageOnSave, conditionAlways, escapeDc, escapeAbility, fallFt].some((v) => v != null);
   const asPlayersPlace = kept.onceOnly === true && _find == null && _disable == null && _magical == null && _dispel == null && !deals;
   if (kept.kind !== 'trigger' || (!!userId && kept.authorId === userId && asPlayersPlace)) return kept as A;
   const { condition: _c, conditionLasts: _l, conditionRounds: _r, conditionSave: _s, ...shown } = kept;
@@ -327,6 +329,7 @@ export function areaSent(row: MapArea): AreaSent {
     glyphSlotLevel: row.glyphSlotLevel,
     ...(row.kind === 'trigger' && { detectDc: row.detectDc, disableDc: row.disableDc, magical: row.magical, dispelDc: row.dispelDc, disabled: row.disabled }),
     ...(row.kind === 'trigger' && {
+      turnOrder: (row.turnOrder as TrapTurn | null) ?? null,
       attack: (row.attack as TrapAttack | null) ?? null, extraDamage: row.extraDamage, extraDamageType: row.extraDamageType, damageOnSave: row.damageOnSave, extraDamageOnSave: row.extraDamageOnSave,
       conditionAlways: row.conditionAlways, escapeDc: row.escapeDc, escapeAbility: row.escapeAbility, fallFt: row.fallFt,
     }),
@@ -334,8 +337,9 @@ export function areaSent(row: MapArea): AreaSent {
   };
 }
 
+const jsonColumn = (value: unknown) => (value === null ? Prisma.DbNull : (value as Prisma.InputJsonValue));
 /** An area as it is written: a JSON column takes no plain null. */
-export const areaStored = <A extends { attack: unknown }>(area: A) => ({ ...area, attack: area.attack === null ? Prisma.DbNull : (area.attack as Prisma.InputJsonValue) });
+export const areaStored = <A extends { attack: unknown; turnOrder: unknown }>(area: A) => ({ ...area, attack: jsonColumn(area.attack), turnOrder: jsonColumn(area.turnOrder) });
 
 /**
  * An area as a campaign archive carries it, in its map file's `areas`: the
