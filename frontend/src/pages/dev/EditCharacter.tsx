@@ -13,7 +13,7 @@
 
 import { useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, ArrowUp, BookOpen, Languages, PenLine, RotateCcw, Sparkles, User } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUp, Backpack, Languages, PenLine, RotateCcw, Sparkles, User } from 'lucide-react';
 import './Builder';
 import api from '@/services/api';
 import Button from '@/components/ui/Button';
@@ -23,7 +23,7 @@ import { Select } from '@/components/ui/Input';
 import { RowGroup } from '@/components/ui/Row';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import SheetRow from '@/components/sheet/SheetRow';
-import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
+import { SymbolDisc, SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
@@ -33,7 +33,8 @@ import { AbilitiesStep } from '@/components/character/builder/abilitySkillSteps'
 import FifthEditionCharacterEditor from '@/components/character-sheets/fifth-edition/FifthEditionCharacterEditor';
 import { AuthContext } from '@/contexts/AuthContext';
 import { emptyBuilderState, mergeSpecies, speciesNumbers, withClassFields, type BuilderState } from '@/utils/characterBuilder';
-import { classSymbol } from '@/utils/libraryRowContent';
+import { classSymbol, optionSymbol } from '@/utils/libraryRowContent';
+import { CHOICE_RING, originSymbol } from '@/utils/optionIcons';
 import type { Character } from '@/types';
 import { sheet } from './sheet/aldric';
 
@@ -44,6 +45,8 @@ const SCORES = { strength: 8, dexterity: 16, constitution: 13, intelligence: 18,
 const CHARACTER = {
   ...sheet('Elowen Vance', 'Wizard', 5, Object.values(SCORES), [1, 3], {
     race: 'High Elf', background: 'Harbour Clerk', alignment: 'Neutral Good', hp: { current: 19, maximum: 31, temporary: 0 },
+    // As a level-up into a second class writes it.
+    class: 'Wizard 4 / Rogue 1',
     classes: [{ name: 'Wizard', level: 4, subclass: 'School of Evocation' }, { name: 'Rogue', level: 1 }],
   }),
   name: 'Elowen Vance', campaignId: null,
@@ -59,10 +62,14 @@ const STORED: BuilderState = {
   method: 'manual',
 };
 
-const STEPS = [
-  ['species', 'Species', 'M12 3c3 3 5 6 5 9a5 5 0 0 1-10 0c0-3 2-6 5-9z'],
-  ['class', 'Class', 'M14.5 4l5.5 5.5-10 10L4.5 14zM4 20l3-3'],
-  ['background', 'Background', 'M4 5h12a4 4 0 0 1 4 4v10H8a4 4 0 0 1-4-4z'],
+const railGlyph = (src: string) => <SymbolGlyph src={src} className="size-[1.0625rem]" />;
+// The origin's steps carry the symbols the sheet, its editor and the Library show; the creator's rail has drawings of its own.
+const ORIGIN_STEPS = [
+  ['species', 'Species', originSymbol('species', { name: 'High Elf' }).src],
+  ['class', 'Class', classSymbol({ name: 'Wizard' }).src],
+  ['background', 'Background', optionSymbol('background').src],
+].map(([id, label, src]) => ({ id, label, title: label, icon: railGlyph(src) }));
+const STEPS = [...ORIGIN_STEPS, ...[
   ['abilities', 'Abilities', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
   ['skills', 'Skills', 'M12 2l2.5 6.5L21 9l-5 4.5L17.5 21 12 17l-5.5 4L8 13.5 3 9l6.5-.5z'],
   ['spells', 'Spells', 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6'],
@@ -70,12 +77,14 @@ const STEPS = [
 ].map(([id, label, d]) => ({
   id, label, title: label,
   icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>,
-}));
+}))];
 const ALL_FIELDS = { id: 'all', label: 'All fields', title: 'All fields', icon: <PenLine />, apart: true };
 
 const noop = () => {};
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 const classMark = (name: string) => <SymbolGlyph src={classSymbol({ name }).src} />;
+/** 2b: the creator's list with the sheet's class symbols, so that only the question differs between A and B. */
+const StoredRing = ({ name, className = 'size-10' }: { name: string; className?: string }) => <SymbolDisc src={classSymbol({ name }).src} ring={CHOICE_RING} className={className} />;
 /** A feature's rows show their class's symbol, as the sheet's do. */
 const features = (cls: string, names: string[]) => names.map((name) => <SheetRow key={name} symbol={classMark(cls)} title={name} />);
 
@@ -124,7 +133,7 @@ function Changes({ removes }: { removes: boolean }) {
     ),
   });
   return (
-    <Modal open onClose={noop} title="New background" icon={BookOpen} size="sm" layer="overlay" phoneSheet
+    <Modal open onClose={noop} title="New background" icon={<SymbolGlyph src={optionSymbol('background').src} />} size="sm" layer="overlay" phoneSheet
       subtitle={[<span key="change" className="inline-flex items-center gap-1.5">Harbour Clerk<ArrowRight className="size-3.5" aria-label="to" />Acolyte</span>]}
       footer={(
         <>
@@ -132,17 +141,22 @@ function Changes({ removes }: { removes: boolean }) {
           <Button type="button" variant="primary">Save changes</Button>
         </>
       )}>
-      <ListGroup name="Added" rows={[
-        { id: 'shelter', symbol: <Sparkles />, title: 'Shelter of the Faithful', parts: ['Feature'] },
-        { id: 'religion', symbol: <SKILL_ICONS.religion />, title: 'Religion', parts: ['Skill proficiency'] },
-        { id: 'languages', symbol: <Languages />, title: 'Two languages', parts: ['Chosen on the Skills step'] },
-      ]} />
-      {removes && <ListGroup name="Removed" rows={old.map(keep)} />}
-      <ListGroup name="Stays" rows={[
-        ...(removes ? [] : old.map((row) => ({ ...row, parts: ['Remove it on the sheet'] }))),
-        { id: 'insight', symbol: <SKILL_ICONS.insight />, title: 'Insight', parts: ['Both backgrounds give it'] },
-        { id: 'hand', symbol: <PenLine />, title: 'Added by hand or at the table', parts: ['Items, gold, notes, features'] },
-      ]} />
+      {/* The last row brings no air of its own: the footer brings the 16. */}
+      <div className="[&>:last-child_li:last-child_.row]:pb-0!">
+        <ListGroup name="Added" rows={[
+          { id: 'shelter', symbol: <Sparkles />, title: 'Shelter of the Faithful', parts: ['Feature'] },
+          { id: 'religion', symbol: <SKILL_ICONS.religion />, title: 'Religion', parts: ['Skill proficiency'] },
+          { id: 'languages', symbol: <Languages />, title: 'Two languages', parts: ['Chosen on the Skills step'] },
+        ]} />
+        {removes && <ListGroup name="Removed" rows={old.map(keep)} />}
+        <ListGroup name="Stays" rows={[
+          ...(removes ? [] : old.map((row) => ({ ...row, parts: [...row.parts, 'Remove it on the sheet'] }))),
+          { id: 'insight', symbol: <SKILL_ICONS.insight />, title: 'Insight', parts: ['Both backgrounds give it'] },
+          // The builder gives a background's equipment and gold once (characterBuilder.ts build); a changed background name moves neither.
+          { id: 'gear', symbol: <Backpack />, title: 'Equipment and gold', parts: ['Given only at creation'] },
+          { id: 'hand', symbol: <PenLine />, title: 'Added by hand or at the table', parts: ['Notes, features'] },
+        ]} />
+      </div>
     </Modal>
   );
 }
@@ -166,14 +180,14 @@ function Mock() {
   return (
     <>
       <StepFrame title="Edit character" icon={User} steps={rail} index={rail.findIndex((s) => s.id === at)} marks={[]}
-        facts={['Elowen Vance', 'High Elf', 'Wizard 4 / Rogue 1', state.background!.name]}
+        facts={['Elowen Vance', 'High Elf', 'Wizard 4', 'Rogue 1', state.background!.name]}
         onStep={noop} onNext={noop} finish="Save" finishing="Saving" onSave={noop}
         extra={V === '1a' ? { label: 'All fields', onClick: noop } : V === '1d' ? { label: 'Steps', icon: ArrowLeft, onClick: noop } : undefined} onClose={noop}>
         {options && classes && (
           <>
             {at === 'species' && V !== '1d' && <SpeciesStep state={state} set={set} species={species} />}
             {at === 'class' && (V === '2a' ? <StoredClasses />
-              : <ClassStep state={state} set={set} classes={classes.classes} subclasses={classes.subclasses} detail={detail && withClassFields(detail)} />)}
+              : <ClassStep state={state} set={set} classes={classes.classes} subclasses={classes.subclasses} Ring={StoredRing} detail={detail && withClassFields(detail)} />)}
             {at === 'background' && <BackgroundStep state={state} set={set} backgrounds={options.backgrounds} numbers={numbers} />}
             {at === 'abilities' && (
               <AbilitiesStep {...abilities} set={set} speciesName="High Elf" speciesBase={1} subspecies="High Elf" className="" prog={detail?.progression} feats={[]} rolls={[]} onRoll={noop} />

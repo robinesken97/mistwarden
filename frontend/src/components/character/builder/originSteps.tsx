@@ -244,7 +244,7 @@ function LevelStepper({ level, onChange }: { level: number; onChange: (n: number
   );
 }
 
-export function ClassStep({ state, set, classes, subclasses, detail }: OriginStepProps & { classes: ClassListRow[]; subclasses: SubclassListRow[]; detail: ClassDetail | undefined }) {
+export function ClassStep({ state, set, classes, subclasses, detail, Ring = ClassRing }: OriginStepProps & { classes: ClassListRow[]; subclasses: SubclassListRow[]; detail: ClassDetail | undefined; /** Draws a class's ring in place of the builder's own marks. */ Ring?: typeof ClassRing }) {
   const [search, setSearch] = useState('');
   const phone = useMediaQuery('(max-width: 639px)');
   const row = classes.find((c) => c.id === state.cls?.id);
@@ -305,13 +305,13 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
       <Detail label="Selected class" empty="Choose a class, or add your own.">
         {state.cls && (
           <>
-            <DetailHead ring={<ClassRing name={state.cls.name} className="size-13" />} title={state.cls.name} intro={intro} />
+            <DetailHead ring={<Ring name={state.cls.name} className="size-13" />} title={state.cls.name} intro={intro} />
             {facts}
             {picks}
             {features.map((l) => (
               <RowGroup key={l.level} title="Features" count={`Level ${l.level}`} as="div">
                 <BlockRows>
-                  {l.rows.map((f) => <Row key={f.name} lead={<ClassRing name={state.cls!.name} plain />} title={f.name} line={terms(firstSentence(f.text))} />)}
+                  {l.rows.map((f) => <Row key={f.name} lead={<Ring name={state.cls!.name} plain />} title={f.name} line={terms(firstSentence(f.text))} />)}
                 </BlockRows>
               </RowGroup>
             ))}
@@ -322,9 +322,9 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
     )}>
       <ChooseColumn noun="class" plural="classes" group="Classes" search={search} onSearch={setSearch} count={found.length} hitDie
         onOwn={(name, hitDie) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name, level, hitDie }, classSkills: [], equipmentChoices: [], spells: [] })}
-        own={state.cls && !row && <ChoiceRow selected title={state.cls.name} line={`d${state.cls.hitDie}`} lead={<ClassRing name={state.cls.name} />} onClick={() => undefined} open={phone ? <>{facts}{picks}</> : undefined} />}>
+        own={state.cls && !row && <ChoiceRow selected title={state.cls.name} line={`d${state.cls.hitDie}`} lead={<Ring name={state.cls.name} />} onClick={() => undefined} open={phone ? <>{facts}{picks}</> : undefined} />}>
         <TwoUp items={found} render={(c) => (
-          <ChoiceRow key={c.id} selected={c.id === row?.id} title={c.name} lead={<ClassRing name={c.name} />}
+          <ChoiceRow key={c.id} selected={c.id === row?.id} title={c.name} lead={<Ring name={c.name} />}
             line={parts([`d${c.progression.hitDie}`, ...primary(c).map((a) => <AbilityWord ability={a} inherit />)])}
             onClick={() => choose(c)} open={phone && c.id === row?.id ? opened : undefined} />
         )} />

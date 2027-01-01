@@ -34,6 +34,7 @@ import { Entry } from './libraryEntries';
 import type { BackgroundRow, FeatRow, SpeciesNumbers } from '@/types/characterOptions';
 import { ClassRing, SHORT } from './originSteps';
 import { ImprovementsCard, type FeatFacts } from './improvements';
+import { centreOnInk } from '@/components/sheet-head/bearing';
 import { AddRow, BARE_ROW, bareSymbol, grantIcon, Marks, PROSE, BUTTON_ROW } from './lists';
 
 const signed = (n: number) => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
@@ -119,10 +120,10 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
           if (stored) return (
             <div key={a} title={`${capital(a)}.`} className="flex min-w-0 flex-col items-center gap-5 rounded-xl bg-fill py-5 short:gap-4 short:py-4">
               <AbilityWord ability={a} size={16} className={cn(CAP, 'text-ink!')} />
-              <span className={cn(CAP, 'text-[2rem] leading-8 font-bold tabular-nums short:text-2xl')}>{signed(abilityModifier(totals[a]))}</span>
+              <span key={totals[a]} ref={centreOnInk} className={cn(CAP, 'text-[2rem] leading-8 font-bold short:text-2xl')}>{signed(abilityModifier(totals[a]))}</span>
               <div className="-my-2.5 flex h-8 items-center">
                 {lower}
-                <span className={cn(CAP, 'w-9 text-center font-bold tabular-nums')}>{totals[a]}</span>
+                <span className={cn(CAP, 'w-9 text-center font-bold')}>{totals[a]}</span>
                 {raise}
               </div>
             </div>
@@ -134,7 +135,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
               {main.has(a) && <span className="sr-only">Class</span>}
               {/* Beside each other on a low window, so the six tiles stand whole with their selects. */}
               <span className="contents short:flex short:items-center short:gap-2">
-                <span className={cn(CAP, 'text-[2rem] leading-8 font-bold tabular-nums short:text-2xl')}>{totals[a]}</span>
+                <span key={totals[a]} ref={centreOnInk} className={cn(CAP, 'text-[2rem] leading-8 font-bold short:text-2xl')}>{totals[a]}</span>
                 <span className={cn(CAP, 'text-sm font-semibold text-ink-secondary')}>{signed(abilityModifier(totals[a]))}</span>
               </span>
               {state.method === 'standard' || state.method === 'roll' ? (
@@ -144,7 +145,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
               ) : (
                 <div className="flex h-11 w-full items-center justify-between">
                   {lower}
-                  <span className={cn(CAP, 'font-bold tabular-nums')}>{state.base[a]}</span>
+                  <span className={cn(CAP, 'font-bold')}>{state.base[a]}</span>
                   {raise}
                 </div>
               )}

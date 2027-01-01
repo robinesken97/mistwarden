@@ -157,7 +157,9 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
         className="relative flex h-full w-full sm:gap-2 sm:p-2 min-[1800px]:[zoom:1.25]">
         {stepsOpen && <div className="absolute inset-0 z-10 sm:hidden" onClick={() => setStepsOpen(false)} />}
         <nav ref={rail} aria-label="Steps" onKeyDown={moveFocus}
-          className={cn(TABLE_CARD, 'shrink-0 self-start p-1 sm:w-[5.375rem] sm:max-h-full sm:overflow-y-auto', stepsOpen ? 'max-sm:absolute max-sm:right-2 max-sm:top-[68px] max-sm:z-20 max-sm:w-60 max-sm:max-h-[calc(100%_-_76px)] max-sm:overflow-y-auto' : 'max-sm:hidden')}>
+          className={cn(TABLE_CARD, 'shrink-0 self-start p-1 sm:w-[5.375rem] sm:max-h-full sm:overflow-y-auto', stepsOpen ? cn('max-sm:absolute max-sm:right-2 max-sm:z-20 max-sm:w-60 max-sm:overflow-y-auto',
+            // Editing, the facts take several lines: the menu opens between two of them, never through one.
+            editing ? 'max-sm:top-[57px] max-sm:max-h-[calc(100%_-_65px)]' : 'max-sm:top-[68px] max-sm:max-h-[calc(100%_-_76px)]') : 'max-sm:hidden')}>
           <ol className="flex flex-col gap-1">
             {steps.map((s, i) => (
               <li key={s.id} className={cn(s.apart && 'mt-1 border-t border-hairline pt-2')}>
