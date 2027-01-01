@@ -5,9 +5,9 @@
  */
 
 import { useCallback, useRef, useState } from 'react';
-import { Image as ImageIcon, Upload } from 'lucide-react';
+import { Image as ImageIcon, Save, Upload } from 'lucide-react';
 import AssetGrid from '@/components/assets/AssetGrid';
-import FramingDialog from '@/components/assets/FramingDialog';
+import FramingDialog, { CardPictureDialog, FramingRows } from '@/components/assets/FramingDialog';
 import { SearchBox } from '@/components/ui/SearchBox';
 import TokenSymbol from '@/components/campaign/TokenSymbol';
 import { Hint } from '@/components/ui/Block';
@@ -50,7 +50,7 @@ export default function PictureWindow({ token: current, campaign, type, icon, di
   const [showDuplicateNamePrompt, setShowDuplicateNamePrompt] = useState(false);
   const [duplicateName, setDuplicateName] = useState('');
   // Mistwarden, 2026-12-05: Adjust framing, for the picture the token shows.
-  const [framingOpen, setFramingOpen] = useState(false);
+  const [framingOpen, setFramingOpen] = useState<'circle' | 'card' | null>(null);
   const framedAssetId = framingAssetId(current.imageUrl);
   const imageFileRef = useRef<HTMLInputElement>(null);
 
@@ -171,7 +171,7 @@ export default function PictureWindow({ token: current, campaign, type, icon, di
     <>
       <Modal open={!showDuplicateNamePrompt} onClose={onClose} title="Token image" icon={ImageIcon} size="sm" phoneSheet footer={<Button variant="soft" onClick={onClose}>Cancel</Button>}>
         <input ref={imageFileRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4 [&>.row-group]:-mb-3 [&>.row-group>.group-head]:[--sub-above:1rem]">
           <div className="flex"><SearchBox value={pictureSearch} onChange={setPictureSearch} aria-label="Search token pictures" placeholder="Search by name or tag" /></div>
           {/* The pictures scroll here, not in the grid, so a cut row fades. -m-0.5 takes back the grid's ring room. */}
           <div ref={scroll.ref} className={cn('-m-0.5 max-h-64 overflow-y-auto', scrollFade(scroll.more, { axis: 'y' }))}>
@@ -197,14 +197,12 @@ export default function PictureWindow({ token: current, campaign, type, icon, di
           </div>
           {/* 16 under the pictures, 8 between the button rows (sketch zeigen-npc-2). */}
           <div className="flex flex-col gap-2">
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="soft" icon={Upload} loading={isUploadingImage} onClick={() => imageFileRef.current?.click()}>{isUploadingImage ? 'Uploading' : 'Upload'}</Button>
-              {framedAssetId && <Button variant="soft" onClick={() => setFramingOpen(true)}>Adjust framing</Button>}
-            </div>
+            <Button variant="soft" icon={Upload} loading={isUploadingImage} onClick={() => imageFileRef.current?.click()}>{isUploadingImage ? 'Uploading' : 'Upload'}</Button>
             {current.creatureTemplateId && current.imageUrl && (
-              <Button variant="soft" loading={isSavingToCreature} onClick={handleSaveImageToCreature}>Save image to creature template</Button>
+              <Button variant="soft" icon={Save} loading={isSavingToCreature} onClick={handleSaveImageToCreature}>Save image to creature template</Button>
             )}
           </div>
+          {framedAssetId && <FramingRows onOpen={setFramingOpen} />}
         </div>
       </Modal>
       {showDuplicateNamePrompt && (
@@ -229,9 +227,9 @@ export default function PictureWindow({ token: current, campaign, type, icon, di
           </form>
         </Modal>
       )}
-      {framedAssetId && current.imageUrl && (
-        <FramingDialog open={framingOpen} onClose={() => setFramingOpen(false)} assetId={framedAssetId} src={current.imageUrl} name={current.name} />
-      )}
+      {framedAssetId && current.imageUrl && [FramingDialog, CardPictureDialog].map((Window, i) => (
+        <Window key={i} open={framingOpen === (i ? 'card' : 'circle')} onClose={() => setFramingOpen(null)} assetId={framedAssetId} src={current.imageUrl!} name={current.name} />
+      ))}
     </>
   );
 }
