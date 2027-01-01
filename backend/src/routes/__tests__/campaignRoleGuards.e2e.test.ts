@@ -98,6 +98,7 @@ const GM_ONLY = [
   'POST /api/campaigns/:campaignId/characters/:characterId/item-curses/lift',
   'POST /api/campaigns/:campaignId/xp/preview',
   'POST /api/campaigns/:campaignId/xp/award',
+  'PUT /api/campaigns/:campaignId/scores/:userId',
   'GET /api/campaigns/:campaignId/library-tables',
   'GET /api/campaigns/:campaignId/library-tables/:source/:key',
   'POST /api/campaigns/:campaignId/library-tables/:source/:key/roll',
@@ -189,6 +190,7 @@ const GM_OR_PLAYER = [
 
 /** Routes any member of the campaign may use, spectators included. */
 const ANY_MEMBER = [
+  'GET /api/campaigns/:campaignId/scores',
   // The drafts the AI wrote: all of them for the GM, a player's own for anyone else (campaignAiPlayers.e2e.test.ts).
   'GET /api/campaigns/:campaignId/ai/drafts',
   // A player too, while the GM lets players add to the music queue; refused in the handler otherwise (youtube.e2e.test.ts).
@@ -418,6 +420,7 @@ const heldSheet = () => ({
   ...(getBlankTemplate(GameSystem.FIFTH_EDITION).data as Record<string, unknown>),
   characterName: 'Mora',
   level: 4,
+  inspiration: 1,
   classes: [{ name: 'Warlock', level: 3 }, { name: 'Rogue', level: 1 }],
   foretoldRolls: [17],
   grantedDice: [{ die: 6, from: 'Sera', featureName: 'Bardic Inspiration' }],
@@ -430,7 +433,7 @@ const heldSheet = () => ({
 
 const seat = {} as Record<Caller, { id: string; agent: request.Agent }>;
 /** What the rows are about, made afresh before each request. */
-const held = { campaignId: '', characterId: '', pictureId: '', personalPictureId: '', documentId: '', playlistId: '', templateId: '', invitationId: '', elsewhereId: '' };
+const held = { campaignId: '', characterId: '', allyId: '', pictureId: '', personalPictureId: '', documentId: '', playlistId: '', templateId: '', invitationId: '', elsewhereId: '' };
 
 const aCharacter = () => ({ id: held.characterId });
 const aPicture = () => ({ id: held.pictureId });
@@ -450,6 +453,7 @@ const DECIDES_INSIDE: InsideRow[] = [
   { route: 'PUT /api/characters/:id', what: 'the sheet', ids: aCharacter, body: () => ({ data: { ...heldSheet(), inspiration: true } }), answers: answers(404, 403, 403, 200, 200) },
   { route: 'PUT /api/characters/:id', what: 'the NPC mark', ids: aCharacter, body: () => ({ npc: true }), answers: answers(404, 403, 403, 200, 403) },
   { route: 'POST /api/characters/:id/foretold/spend', ids: aCharacter, body: () => ({ value: 17 }), answers: SPENDS },
+  { route: 'POST /api/characters/:id/inspiration/give', ids: aCharacter, body: () => ({ to: held.allyId }), answers: SPENDS },
   { route: 'POST /api/characters/:id/granted-dice/spend', ids: aCharacter, body: () => ({ index: 0, die: 6, from: 'Sera', featureName: 'Bardic Inspiration', kind: 'check' }), answers: SPENDS },
   { route: 'POST /api/characters/:id/feature-dice/spend', ids: aCharacter, body: () => ({ use: 'die', featureIndex: 0, featureName: 'Edge', kind: 'check' }), answers: SPENDS },
   { route: 'POST /api/characters/:id/feature-sync', ids: aCharacter, body: () => ({}), answers: SPENDS },
@@ -584,6 +588,9 @@ describe('a route that decides inside who may', () => {
         },
       });
     };
+    held.allyId = (await prisma.character.create({
+      data: { userId: seat.otherPlayer.id, campaignId: held.campaignId, name: 'Tam', gameSystem: 'FIFTH_EDITION', npc: false, data: {} },
+    })).id;
     held.pictureId = (await file('fox.png', 'TOKEN', held.campaignId, PNG, 'image/png')).id;
     held.personalPictureId = (await file('owl.png', 'TOKEN', null, PNG, 'image/png')).id;
     held.documentId = (await file('notes.md', 'DOCUMENT', held.campaignId, Buffer.from('As written'), 'text/markdown')).id;

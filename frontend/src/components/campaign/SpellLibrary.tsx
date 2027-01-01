@@ -40,7 +40,7 @@ import { Block, Hint } from '@/components/ui/Block';
 import { SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import { EditorField, EditorHead, EditorWindow } from './EditorWindow';
 import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
-import { spellSymbol } from '@/utils/libraryRowContent';
+import { schoolIcon } from './schoolIcon';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
 import { areaInWords, levelInWords, spellRangeKind, spellScope, higherLevelsText, joinComponents, splitComponents, withoutHigherLevels } from '@/utils/spells';
@@ -442,9 +442,6 @@ export function SpellDetails({ campaignId, spell, children, withoutHigherLevelTe
 }
 
 const SCHOOLS = ['Abjuration', 'Conjuration', 'Divination', 'Enchantment', 'Evocation', 'Illusion', 'Necromancy', 'Transmutation'];
-
-/** A school's library symbol, as a select's option shows it. */
-const schoolIcon = (school: string, closed?: boolean) => school ? <span aria-hidden="true" className={cn('shrink-0 bg-current', closed ? 'size-3.5' : 'size-4')} style={{ maskImage: `url("${spellSymbol(school).src}")`, WebkitMaskImage: `url("${spellSymbol(school).src}")`, maskSize: 'contain', WebkitMaskSize: 'contain' }} /> : null;
 
 /** The Spell Library's editor (sketch bibliothek ed-spell). `initial` is what it opens with; `onSave` throws where the server refuses. */
 export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClose }: {

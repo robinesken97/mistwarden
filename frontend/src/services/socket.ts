@@ -103,7 +103,7 @@ export type TurnPassAnswer = { ok: true; advanced?: boolean } | { ok: false; err
 
 /** `combat.request`'s answer: the event's id, and its group (a cast's later rays send it back as `groupId`). */
 /** `warning`: what the rules say against it where the server went on all the same (the action used, a spell not prepared). */
-export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null; warning?: string; /** A Flurry of Blows strike in a fight: it begins a flurry (1 ki) or is the second strike of one (none). */ ki?: boolean; /** Answered from memory: the first request of this `requestId` counted, nothing was done now. */ repeated?: true; /** Suggest mode: the piece the attack's weapon fires, not taken. */ ammo?: AmmoOffer; /** An area save that holds no creature the asker is sent: no result comes. */ nobody?: true } | { ok: false; error: string; /** Sent again with `anyway: true`, the cast goes on (a missing material component). */ anyway?: true; /** Not the server's answer (askFor): sent again with its `requestId`, it counts once. */ local?: true; /** With `local`: it never left (no connection). */ unsent?: true };
+export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null; warning?: string; /** A Flurry of Blows strike in a fight: it begins a flurry (1 ki) or is the second strike of one (none). */ ki?: boolean; /** Answered from memory: the first request of this `requestId` counted, nothing was done now. */ repeated?: true; /** Suggest mode: the piece the attack's weapon fires, not taken. */ ammo?: AmmoOffer; /** An area save that holds no creature the asker is sent: no result comes. */ nobody?: true } | { ok: false; error: string; /** Sent again with `anyway: true`, the cast goes on (a missing material component). */ anyway?: true; /** With `anyway`: the question is the spell's range, answered with `beyondRange: true` instead. */ range?: true; /** Not the server's answer (askFor): sent again with its `requestId`, it counts once. */ local?: true; /** With `local`: it never left (no connection). */ unsent?: true };
 
 /**
  * A character's form (backend services/transform.ts, validators/transform.ts): taken by a feature use (Wild Shape) or a
@@ -1262,6 +1262,11 @@ class SocketClient {
   /** Real dice: what the server would roll for a check, for the number window; the same request with `typed` then makes it. */
   askThrow(event: 'stealth.roll' | 'effect.escape' | 'effect.dispel', data: object): Promise<AskedThrow> {
     return this.askFor<Extract<AskedThrow, { ok: true }>>(event, { ...data, ask: true }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** A token's Medicine check on a fallen one, rolled on the server, which makes a dying character stable on a success (`firstAid`). */
+  rollFirstAid(data: { tokenId: string; targetTokenId: string; mode?: 'advantage' | 'disadvantage' }): Promise<{ ok: true; total: number; firstAid?: 'stable' | 'failed' | 'outOfReach' } | { ok: false; error: string }> {
+    return this.askFor<{ ok: true; total: number; firstAid?: 'stable' | 'failed' | 'outOfReach' }>('check.roll', { ...data, skill: 'medicine' }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Hide: a token's Dexterity (Stealth) check, rolled on the server, secret, its total kept there. */
