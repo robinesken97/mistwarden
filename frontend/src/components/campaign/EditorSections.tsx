@@ -4,8 +4,11 @@
 import type { ReactNode } from 'react';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { BlockStack } from '@/components/ui/Block';
+import { Select } from '@/components/ui/Input';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { SELECT_BOX } from './npcEditor/shared';
 
-export default function EditorSections<T extends string>({ label, sections, value, onChange, segmentsClassName, children }: {
+export default function EditorSections<T extends string>({ label, sections, value, onChange, segmentsClassName, compact, children }: {
   /** What the segments name, for screen readers. */
   label: string;
   sections: readonly (readonly [T, string])[];
@@ -13,12 +16,21 @@ export default function EditorSections<T extends string>({ label, sections, valu
   onChange: (section: T) => void;
   /** For a choice that needs more than one row. */
   segmentsClassName?: string;
+  /** More than five sections become one select on a phone and for a finger. */
+  compact?: boolean;
   /** The chosen section's blocks. */
   children: ReactNode;
 }) {
+  const narrow = useMediaQuery('(pointer: coarse), (max-width: 639px)');
   return (
     <BlockStack>
-      <ChoiceSegments hideLabel label={label} value={value} options={sections} onChange={onChange} className={segmentsClassName} />
+      {compact && narrow && sections.length > 5 ? (
+        <div className="fields-mid">
+          <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)} className={SELECT_BOX}>
+            {sections.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </Select>
+        </div>
+      ) : <ChoiceSegments hideLabel label={label} value={value} options={sections} onChange={onChange} className={segmentsClassName} />}
       {/* Its own stack. A first group head that stands a box or two deep counts the 24 px above it in its own 28. */}
       <BlockStack className="[&>:first-child>.group-head:first-child]:[--sub-above:1.5rem] [&>:first-child>:first-child>.group-head:first-child]:[--sub-above:1.5rem] [&>:first-child>:first-child>:first-child>.group-head:first-child]:[--sub-above:1.5rem]">{children}</BlockStack>
     </BlockStack>

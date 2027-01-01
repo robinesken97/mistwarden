@@ -59,6 +59,8 @@ interface Props {
   onLevel: (level: number) => void;
   onLevelFocus: () => void;
   onLevelBlur: () => void;
+  /** Without class, level, species and background, which have steps of their own (EditWindow). */
+  brief?: boolean;
 }
 
 function Circle({ htmlFor, title, src, alt }: { htmlFor: string; title: string; src: string | null | undefined; alt: string }) {
@@ -94,7 +96,7 @@ const RemovePicture = ({ onClick, children }: { onClick: () => void; children: s
   </button>
 );
 
-export default function CharacterSection({ form, standsIn, pictures, colour, onLevel, onLevelFocus, onLevelBlur }: Props) {
+export default function CharacterSection({ form, standsIn, pictures, colour, onLevel, onLevelFocus, onLevelBlur, brief }: Props) {
   const { data, errors, update, opened } = form;
   const id = useId();
   const words = originWords(form.library.edition);
@@ -120,28 +122,32 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
         value={data.characterName || ''} onChange={(value) => update('characterName', value)} error={errors.characterName}
         hint={standsIn ? 'The name, picture, class and level are for its own player.' : data.playerName ? `Player: ${data.playerName}` : undefined} />
 
-      <div className="field-row grid grid-cols-2 gap-x-2">
-        <TextEntry label="Class" id="fifth-edition-class" icon={classIcon(data.class)} placeholder="e.g., Fighter" maxLength={SHEET_SHORT_TEXT_MAX} disabled={standsIn}
-          value={data.class || ''} onChange={(value) => update('class', value)} error={errors.class} />
-        <EditorField label="Level" htmlFor="fifth-edition-level">
-          <span className="contents" onFocus={onLevelFocus} onBlur={onLevelBlur}>
-            <NumberField id="fifth-edition-level" min={1} max={20} fallback={1} value={data.level} onChange={onLevel} disabled={standsIn} aria-describedby={standsIn ? undefined : 'fifth-edition-level-hint'}
-              aria-invalid={errors.level ? true : undefined} className={cn(NUMBER_BOX, 'w-full', errors.level && 'border-danger-ink!')} />
-          </span>
-          {errors.level && <p className="text-sm leading-5 text-danger-ink">{errors.level}</p>}
-          {!standsIn && data.level !== opened.level && opened.level > 0 && <BackTo to={opened.level} label="Level" onClick={() => onLevel(opened.level)} />}
-        </EditorField>
-        {!standsIn && <p id="fifth-edition-level-hint" className="col-span-2 mt-2 text-center text-sm leading-5 text-ink-muted">A new level here changes only the proficiency bonus. Level up in the sheet menu does the rest.</p>}
-      </div>
-      <div className="field-row grid grid-cols-2 gap-x-2">
-        <TextEntry label={words.One} id="fifth-edition-race" icon={<SymbolGlyph src={origin('species', data.race ?? '').src} className="block size-3.5" />} placeholder="e.g., Human" maxLength={SHEET_SHORT_TEXT_MAX}
-          value={data.race || ''} onChange={(value) => update('race', value)} error={errors.race} />
-        <TextEntry label="Background" id="fifth-edition-background" icon={<SymbolGlyph src={optionSymbol('background').src} className="block size-3.5" />} placeholder="e.g., Acolyte" maxLength={SHEET_SHORT_TEXT_MAX}
-          value={data.background || ''} onChange={(value) => update('background', value)} />
-      </div>
-      {(['race', 'background'] as const).map((key) => !!opened[key] && data[key] !== opened[key] && (
-        <BackTo key={key} to={opened[key]} label={key === 'race' ? words.One : 'Background'} onClick={() => update(key, opened[key])} />
-      ))}
+      {!brief && (
+        <>
+          <div className="field-row grid grid-cols-2 gap-x-2">
+            <TextEntry label="Class" id="fifth-edition-class" icon={classIcon(data.class)} placeholder="e.g., Fighter" maxLength={SHEET_SHORT_TEXT_MAX} disabled={standsIn}
+              value={data.class || ''} onChange={(value) => update('class', value)} error={errors.class} />
+            <EditorField label="Level" htmlFor="fifth-edition-level">
+              <span className="contents" onFocus={onLevelFocus} onBlur={onLevelBlur}>
+                <NumberField id="fifth-edition-level" min={1} max={20} fallback={1} value={data.level} onChange={onLevel} disabled={standsIn} aria-describedby={standsIn ? undefined : 'fifth-edition-level-hint'}
+                  aria-invalid={errors.level ? true : undefined} className={cn(NUMBER_BOX, 'w-full', errors.level && 'border-danger-ink!')} />
+              </span>
+              {errors.level && <p className="text-sm leading-5 text-danger-ink">{errors.level}</p>}
+              {!standsIn && data.level !== opened.level && opened.level > 0 && <BackTo to={opened.level} label="Level" onClick={() => onLevel(opened.level)} />}
+            </EditorField>
+            {!standsIn && <p id="fifth-edition-level-hint" className="col-span-2 mt-2 text-center text-sm leading-5 text-ink-muted">A new level here changes only the proficiency bonus. Level up in the sheet menu does the rest.</p>}
+          </div>
+          <div className="field-row grid grid-cols-2 gap-x-2">
+            <TextEntry label={words.One} id="fifth-edition-race" icon={<SymbolGlyph src={origin('species', data.race ?? '').src} className="block size-3.5" />} placeholder="e.g., Human" maxLength={SHEET_SHORT_TEXT_MAX}
+              value={data.race || ''} onChange={(value) => update('race', value)} error={errors.race} />
+            <TextEntry label="Background" id="fifth-edition-background" icon={<SymbolGlyph src={optionSymbol('background').src} className="block size-3.5" />} placeholder="e.g., Acolyte" maxLength={SHEET_SHORT_TEXT_MAX}
+              value={data.background || ''} onChange={(value) => update('background', value)} />
+          </div>
+          {(['race', 'background'] as const).map((key) => !!opened[key] && data[key] !== opened[key] && (
+            <BackTo key={key} to={opened[key]} label={key === 'race' ? words.One : 'Background'} onClick={() => update(key, opened[key])} />
+          ))}
+        </>
+      )}
       <div className="field-row grid grid-cols-2 gap-x-2">
         <TextEntry label="Alignment" id="fifth-edition-alignment" placeholder="e.g., Lawful Good" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.alignment || ''} onChange={(value) => update('alignment', value)} />

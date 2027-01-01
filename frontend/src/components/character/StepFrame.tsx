@@ -64,8 +64,6 @@ export interface StepFrameProps {
   onCreateNow?: () => void;
   /** Editing a stored character: `finish` stands beside Next on every step and saves. */
   onSave?: () => void;
-  /** A head button of the flow's own (editing: the way to every field). */
-  extra?: { label: string; icon?: LucideIcon; onClick: () => void };
   onClose: () => void;
   /** Closing leads to the table one came from: the close button says so, and the first step's Back does it too. */
   toTable?: boolean;
@@ -127,7 +125,7 @@ function Badge({ count, mark }: { count?: number; mark?: 'done' | 'skipped' }) {
   );
 }
 
-export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onCreateNow, onSave, extra, onClose, toTable = false, problem, note, children }: StepFrameProps) {
+export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onCreateNow, onSave, onClose, toTable = false, problem, note, children }: StepFrameProps) {
   const frame = useFocusTrap(true, onClose);
   const [stepsOpen, setStepsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -140,12 +138,6 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
   const last = index >= track.length - 1;
   const previous = steps[index - 1];
   const editing = !!onSave;
-  const phone = useMediaQuery('(max-width: 639px)');
-  const extraButton = extra && (
-    <Button type="button" variant="soft-ghost" disabled={busy} onClick={extra.onClick}>
-      {extra.icon && <extra.icon className="ink-gap size-4 shrink-0" aria-hidden="true" />}<span className={CAP}>{extra.label}</span>
-    </Button>
-  );
 
   // A change of step puts the keyboard and a screen reader at the new step's head.
   useEffect(() => {
@@ -207,12 +199,10 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
               <List className={cn('size-4 shrink-0', !onCreateNow && 'ink-gap')} aria-hidden="true" />{/* With the menu beside it, a phone has no room for the word too. */}<span className={cn(CAP, onCreateNow && 'sr-only')}>Steps</span>
             </Button>}
             <div className="sm:-my-0.5 flex shrink-0 items-center gap-3 sm:gap-3.5">
-              {!phone && extraButton}
               {onCreateNow && <Button type="button" variant="soft-ghost" className="max-sm:hidden" disabled={busy} onClick={onCreateNow}>Create as it is</Button>}
               {onCreateNow && <IconButton ghost size="hit" icon={MoreHorizontal} label="More" aria-haspopup="menu" aria-expanded={menuOpen} className="sm:hidden [&>svg]:size-5" onClick={() => setMenuOpen((o) => !o)} />}
               <IconButton ghost size="hit" icon={X} label={toTable ? 'Back to the table' : 'Close'} disabled={busy} onClick={onClose} className="-mr-[2px] sm:-mr-[7px] [&>svg]:size-5" />
             </div>
-            {phone && extra && <div className="-ml-4 w-full">{extraButton}</div>}
           </header>
 
           {menuOpen && (

@@ -2,7 +2,7 @@
 /** The builder's ability scores and skills steps (sketch nacht/skizzen/bauen): tiles, ruled rows and group heads. */
 
 import { useOriginWords } from '@/hooks/useOriginWords';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Check, Dices, Languages, Lock, Minus, Plus, Star, X, type LucideIcon } from 'lucide-react';
 import { Input, Select } from '@/components/ui/Input';
 import NumberField from '@/components/ui/NumberField';
@@ -34,7 +34,6 @@ import { addPicks, type FeaturePicks } from '@/utils/featureChoices';
 import { ChoicePart, GrantPicker, HEAD_UNDER_ROW } from '@/components/character/FeatureChoice';
 import { Entry } from './libraryEntries';
 import type { BackgroundRow, FeatRow, SpeciesNumbers } from '@/types/characterOptions';
-import ScoreParts, { partsSum, type ScorePart } from '@/components/character/ScoreParts';
 import { ClassRing, SHORT } from './originSteps';
 import { ImprovementsCard, type FeatFacts } from './improvements';
 import { centreOnInk } from '@/components/sheet-head/bearing';
@@ -66,7 +65,29 @@ export const methodPatch = (m: AbilityMethod): Partial<BuilderState> =>
     : m === 'pointBuy' ? { method: m, base: { strength: 8, dexterity: 8, constitution: 8, intelligence: 8, wisdom: 8, charisma: 8 } }
       : { method: m };
 
-export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, subspecies, className: clsName, prog, feats, facts, rolls, onRoll, methods, featsAllowed = true, freeFeat = false, stored }: StepProps & {
+/** The scores of a character that is edited, as they stand: each opens what it is made of (`details`) beside them. Nothing is worked out here. */
+export function StoredAbilities({ totals, details }: { totals: Record<Ability, number>; details: (ability: Ability) => ReactNode }) {
+  const [shown, setShown] = useState<Ability | null>(null);
+  return (
+    <StepColumns aside={shown ? details(shown) : undefined}>
+      <p className={PROSE}>Press a score to see what it is made of.</p>
+      <div className="mt-6 grid grid-cols-3 gap-2 lg:grid-cols-6">
+        {ABILITIES.map((a) => (
+          // As on the sheet: the modifier large, the score under it; 20 px of ink between all.
+          <button key={a} type="button" aria-pressed={shown === a} aria-label={`${capital(a)} ${totals[a]}, modifier ${signed(abilityModifier(totals[a]))}`} onClick={() => setShown(shown === a ? null : a)}
+            className={cn('flex min-w-0 flex-col items-center gap-5 rounded-xl py-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand short:gap-4 short:py-4',
+              shown === a ? 'bg-fill-on shadow-[inset_0_0_0_1px_var(--color-brand-ink)]' : 'bg-fill hover:bg-fill-on')}>
+            <AbilityWord ability={a} size={16} className={cn(CAP, 'text-ink!')} />
+            <span key={totals[a]} ref={centreOnInk} className={cn(CAP, 'text-[2rem] leading-8 font-bold short:text-2xl')}>{signed(abilityModifier(totals[a]))}</span>
+            <span className={cn(CAP, 'font-bold text-ink-secondary')}>{totals[a]}</span>
+          </button>
+        ))}
+      </div>
+    </StepColumns>
+  );
+}
+
+export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, subspecies, className: clsName, prog, feats, facts, rolls, onRoll, methods, featsAllowed = true, freeFeat = false }: StepProps & {
   /** How many of the bonuses are the species' own; the rest are its subspecies'. */
   speciesBase: number; subspecies?: string; className?: string; prog: ClassProgression | undefined; feats: FeatRow[]; facts?: FeatFacts; rolls: number[]; onRoll: () => void;
   /** The ways the campaign allows (Campaign settings, Rules); all four without a campaign. */
@@ -75,8 +96,6 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   featsAllowed?: boolean;
   /** The campaign's free feat at level 1 (Rules tab, tableRules.ts); only with Feats on. */
   freeFeat?: boolean;
-  /** Editing a character: `state.base` and what the sheet has on top of it, per score; nothing is worked out (no method, no improvements). `standardBase`: what was set at creation. `onParts`: the DM, who corrects a bonus. */
-  stored?: { standardBase?: Partial<Record<Ability, number>>; parts: Partial<Record<Ability, ScorePart[]>>; onParts?: (ability: Ability, parts: ScorePart[]) => void; onAdd?: (ability: Ability) => void };
 }) {
   const words = useOriginWords();
   const totals = finalScores(state, numbers, prog, feats);
@@ -84,7 +103,6 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   const over = ABILITIES.find((a) => totals[a] > HIGHEST);
   const spent = pointBuySpent(state.base);
   const main = new Set<Ability>(clsName ? [...(PREREQUISITES[clsName.toLowerCase()]?.all ?? []), ...(PREREQUISITES[clsName.toLowerCase()]?.any ?? [])] : []);
-  const [shown, setShown] = useState<Ability | null>(null);
   const [adding, setAdding] = useState<{ ability: Ability; value: number; source: string } | null>(null);
 
   const offered = methods?.length ? METHODS.filter(([m]) => methods.includes(m)) : METHODS;
@@ -107,32 +125,6 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   const flexible = !!numbers.flexibleAbilities && !state.customOrigin;
   const freeChoices = state.customOrigin || flexible ? 0 : numbers.abilityChoices ?? 0;
   const pick = (i: number, a: Ability | '') => { const next = [...state.speciesChoices]; next[i] = a as Ability; set({ speciesChoices: next }); };
-
-  if (stored) return (
-    <StepColumns aside={shown ? (
-      <ScoreParts ability={shown} base={state.base[shown]} standardBase={stored.standardBase?.[shown]} parts={stored.parts[shown] ?? []}
-        note={stored.onParts ? 'As the DM you can correct the bonuses too.' : 'You can change Base. Only your DM corrects a bonus.'}
-        onBase={(n) => set({ base: { ...state.base, [shown]: n } })}
-        onParts={stored.onParts && ((parts) => stored.onParts!(shown, parts))} onAdd={stored.onAdd && (() => stored.onAdd!(shown))} />
-    ) : undefined}>
-      <p className={PROSE}>Press a score to see what it is made of.</p>
-      <div className="mt-6 grid grid-cols-3 gap-2 lg:grid-cols-6">
-        {ABILITIES.map((a) => {
-          const total = partsSum(state.base[a], stored.parts[a] ?? []);
-          return (
-            // As on the sheet: the modifier large, the score under it; 20 px of ink between all.
-            <button key={a} type="button" aria-pressed={shown === a} aria-label={`${capital(a)} ${total}, modifier ${signed(abilityModifier(total))}`} onClick={() => setShown(shown === a ? null : a)}
-              className={cn('flex min-w-0 flex-col items-center gap-5 rounded-xl py-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand short:gap-4 short:py-4',
-                shown === a ? 'bg-fill-on shadow-[inset_0_0_0_1px_var(--color-brand-ink)]' : 'bg-fill hover:bg-fill-on')}>
-              <AbilityWord ability={a} size={16} className={cn(CAP, 'text-ink!')} />
-              <span key={total} ref={centreOnInk} className={cn(CAP, 'text-[2rem] leading-8 font-bold short:text-2xl')}>{signed(abilityModifier(total))}</span>
-              <span className={cn(CAP, 'font-bold text-ink-secondary')}>{total}</span>
-            </button>
-          );
-        })}
-      </div>
-    </StepColumns>
-  );
 
   const top = (
     <>

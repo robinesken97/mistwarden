@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CharacterOptions, SpeciesRow } from '@/types/characterOptions';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { defaultSlots, originGivesSkill, speciesDefaults, type SheetLibrary } from '../sheetDefaults';
+import { defaultSlots, originGivesSkill, speciesDefaults, storedBackground, storedSpecies, type SheetLibrary } from '../sheetDefaults';
 
 const none = { abilityBonuses: [], skills: [], languages: [], proficiencies: [], traits: [] };
 const species = (source: string, data: object, over: object = {}) => ({ id: source, name: 'Mossfolk', source, campaignId: null, data: { ...none, subspecies: [], ...data }, ...over }) as unknown as SpeciesRow;
@@ -72,4 +72,18 @@ it('defaultSlots: a subclass\'s own book says whether it casts; of one not liste
   expect(slots(undefined, plain, casts)).toBeUndefined();
   expect(slots(undefined, casts)?.slots[0]).toBe(2);
   expect(slots(undefined, { ...casts, name: 'Path-of-MOSS' })?.slots[0]).toBe(2);
+});
+
+describe('the species and background a sheet names', () => {
+  it('are their own book\'s rows, a subspecies with the species it belongs to', () => {
+    const rows = [species('srd', { subspecies: [sub('Tall')] }), species('custom:hog', { subspecies: [sub('Tall')] })];
+    expect(storedSpecies(made('Tall Mossfolk', ['Mossfolk', 'custom:hog']), rows)).toEqual({ name: 'Mossfolk', id: 'custom:hog', source: 'custom:hog', subspecies: 'Tall' });
+    expect(storedSpecies(made('Mossfolk', ['Mossfolk', 'srd']), rows)).toEqual({ name: 'Mossfolk', id: 'srd', source: 'srd', subspecies: undefined });
+  });
+
+  it('keep their name where the library has none such, and are nothing where the sheet names none', () => {
+    expect(storedSpecies(made('Moonkin'), [SRD])).toEqual({ name: 'Moonkin' });
+    expect(storedBackground({ background: 'Sailor', featuresAndTraits: [] }, [])).toEqual({ name: 'Sailor' });
+    expect([storedSpecies(made(''), [SRD]), storedBackground({ background: '  ', featuresAndTraits: [] }, [])]).toEqual([null, null]);
+  });
 });

@@ -64,6 +64,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
   const [character, setCharacter] = state ?? held;
   const [showEditor, setShowEditor] = useState(false);
   const editorSection = useState<TabId>('character');
+  const editorStep = useState('species');
   // The owner's name comes with the character: GET /api/characters/:id names
   // its owner to anyone who may read it. Asking GET /api/users/:id instead was
   // refused for anyone but the owner and an admin.
@@ -247,7 +248,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
       onRoll: undefined,
     }),
   });
-  const { sheetProblem } = actions;
+  const { sheetProblem, sheetProps: levels } = actions;
   // A refused change is also said as a message where the user is: the line in the header is out of sight from a potion or a spell further down.
   const { showToast } = useToast();
   useEffect(() => { if (sheetProblem) showToast(sheetProblem, 'error'); }, [sheetProblem, showToast]);
@@ -303,7 +304,8 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
       <>
         {actions.dialogs}
         {asked.dialog}
-        {showEditor && <CharacterSheetEditorModal character={character} onClose={handleCloseEditor} onSaved={handleEditorSaved} sectionState={editorSection} isDm={isGmViewer} />}
+        {showEditor && <CharacterSheetEditorModal character={character} onClose={handleCloseEditor} onSaved={handleEditorSaved} sectionState={editorSection} isDm={isGmViewer}
+          edit={{ step: editorStep, onLevelUp: levels.onLevelUp, levelUpDisabled: levels.levelUpDisabled, levelUpHint: levels.levelUpHint, onUndoLevelUp: levels.onUndoLevelUp }} />}
       </>
     ),
   };

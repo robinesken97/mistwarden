@@ -228,11 +228,13 @@ export interface LevelUpWizardProps {
   parts?: ScorePartsOf;
   /** Draws a class's ring on the class step in place of the builder's own marks. */
   Ring?: typeof ClassRing;
+  /** The class chosen as it opens; the player may still take another. */
+  className?: string;
 }
 
 type ScorePartsOf = Partial<Record<Ability, ScorePart[]>>;
 
-export default function LevelUpWizard({ character, onClose, onApplied, edition, parts: given, Ring }: LevelUpWizardProps) {
+export default function LevelUpWizard({ character, onClose, onApplied, edition, parts: given, Ring, className }: LevelUpWizardProps) {
   const sheet = character.data as FifthEditionCharacterData;
   const parts: ScorePartsOf | undefined = given ?? (sheet.scoreParts && Object.fromEntries(Object.entries(sheet.scoreParts).map(([a, { bonuses }]) => [a, partRows(bonuses)])));
   const campaignId = character.campaignId;
@@ -294,7 +296,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition, 
 
   // The class levelled: the one chosen, else the character's own when it has one.
   const ownRow = classes.length === 1 ? library.find((c) => sameName(c.name, classes[0].name)) : undefined;
-  const classRow = offered.find((c) => c.id === classId) ?? ownRow;
+  const classRow = offered.find((c) => c.id === classId) ?? (className ? offered.find((c) => sameName(c.name, className)) : undefined) ?? ownRow;
   const detailQuery = useQuery({
     queryKey: ['campaign-class', campaignId, classRow?.id],
     queryFn: () => api.getCampaignClass(campaignId!, classRow!.id),
