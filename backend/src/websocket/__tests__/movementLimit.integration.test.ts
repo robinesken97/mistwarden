@@ -546,4 +546,17 @@ describe('a diagonal past a wall corner', () => {
     expect(await drop(gm, 'brann', { x: 2, y: 2 })).toBeNull();
     expect(moved('brann')).toBe(5);
   });
+
+  it.each([
+    ['Incorporeal Movement', { speed: '30 ft.', traits: [{ name: 'Incorporeal Movement', description: 'It can move through other creatures and objects.' }] }],
+    ['a flying speed in the air', { speed: '0 ft., fly 30 ft.' }],
+  ])('costs nothing extra with %s', async (_name, statBlock) => {
+    await wall('wall');
+    await patchToken('wolf', { position: { x: 1, y: 1 }, statBlock });
+    await patchToken('brann', { position: { x: 8, y: 8 } });
+    clearState(campaignId);
+    fight('wolf');
+    expect(await drop(gm, 'wolf', { x: 2, y: 2 })).toBeNull();
+    expect(moved('wolf')).toBe(5);
+  });
 });

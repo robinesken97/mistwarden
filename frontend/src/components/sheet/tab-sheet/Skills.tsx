@@ -13,6 +13,7 @@ import { classPicture } from '@/utils/libraryRowContent';
 import { formatModifier } from '@/utils/rules/fifthEdition';
 import { isTokenDowned } from '@/components/campaign/map/tokenHitTest';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useOptionalToast } from '@/components/character/useSheetActions';
 import { useCharacterHp, useGameStore } from '@/stores/gameStore';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -72,6 +73,9 @@ function useFirstAid(characterId: string, rollMode: RollMode | undefined): (() =
   const target = useGameStore((s) => (s.selectedTokenId ? s.tokens[s.selectedTokenId] : undefined));
   const hp = useCharacterHp();
   const showToast = useOptionalToast();
+  const campaign = useOptionalCampaign();
+  // The server rolls it on the table's map alone: while the DM views another one, the press rolls as ever.
+  if (own && own.mapId !== campaign?.campaign?.currentMapId) return null;
   if (!showToast || !socket || !own || !target?.characterId || target.characterId === characterId || !isTokenDowned(target, hp)) return null;
   return async () => {
     const answer = await socket.rollFirstAid({ tokenId: own.tokenId, targetTokenId: target.id, ...(rollMode && rollMode !== 'normal' && { mode: rollMode }) });

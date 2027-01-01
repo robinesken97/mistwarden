@@ -38,7 +38,7 @@ export function registerCombatHandlers(io: Server, socket: AuthenticatedSocket):
       const parsed = schema.safeParse(data);
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That request is not valid');
       const outcome = await run(parsed.data);
-      if (!outcome.ok) return refuseRequest(socket, ack, outcome.error, outcome.anyway);
+      if (!outcome.ok) return refuseRequest(socket, ack, outcome.error, outcome.anyway, 'range' in outcome && outcome.range === true ? true : undefined);
       ack?.(outcome);
     } catch (error) {
       logger.error(`${event} failed`, { err: error });

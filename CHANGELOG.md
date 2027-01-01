@@ -7,7 +7,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added
 
 - Stabilizing takes one press: with another character's fallen token selected, **Medicine** on the sheet's **Sheet** tab rolls the check and, on 10 or more within 5 feet, makes a dying character stable.
-- In 5E on a square map with **Movement** on **Automatic**, a diagonal step past a wall corner counts two squares, as the two steps round it would, and the ruler shows it. Open doors do not count.
+- In 5E on a square map with **Movement** on **Automatic**, a diagonal step past a wall corner counts two squares, as the two steps round it would, and the ruler shows it. Open doors and walls that only run past do not count, and creatures that fly or move through walls pay nothing.
 - A spell cast at a creature on the map is checked against its range (5E). Past it, **Effects** on **Automatic** refuses a player's cast and asks the DM, **Suggest** asks whoever casts, who may **Cast anyway**, and **Manual** only warns. Nothing is judged without a map, nor for areas and reactions.
 - **Travel day** has **Travel by**: foot or wagon, mount (with an hour at a gallop at a fast pace), ship with its vessel's speed and no march, or swimming, where a character without a swimming speed saves after every hour (the app’s own addition, not an SRD rule).
 - Time you let pass does more by itself. A stable character at 0 hit points regains 1 after 1d4 hours. A candle, torch, lamp or lantern that a token of the current scene carries burns down and goes out. A random table named **Random encounters** is rolled for you alone, once for every 4 hours begun. Needs a database migration.

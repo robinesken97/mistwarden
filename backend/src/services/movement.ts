@@ -31,7 +31,8 @@
  *   or smaller. A move that no way leads to with the feet left is refused. What a player is not sent never refuses them and
  *   costs nobody, since every player reads the feet moved, nor does a side some player is not told of (MoveSight `foes`);
  *   the GMs are told instead (`told`, tellMove). Walls refuse no move; in 5E on a square grid a diagonal past a wall
- *   corner counts two squares, and a way round never steps through one (utils/movementCost.ts wallSteps).
+ *   corner counts two squares, and a way round never steps through one (utils/movementCost.ts wallSteps). Neither for a
+ *   creature that flies or has Incorporeal Movement.
  * - What makes each foot cost more and only the DM knows (a hidden Prone) adds no feet either, and the GMs are told.
  * - A change of height costs its feet, added to those along the ground.
  * - Each move is of a kind (`economy.moving`; creatureSpeeds.ts moveKinds):
@@ -83,6 +84,7 @@ import { changeEconomy, sizeBySheet, surpriseRefusal } from './turnEconomy';
 import { resendInitiative } from './initiative';
 import { overlaps } from './forcedMove';
 import { formCreatureOf } from './transform';
+import { traitNamed } from '../utils/creatureForms';
 import { forgetFlyers, noticeFalls, tellGms } from './falls';
 import { seenBy } from './effects';
 import { sidesKnownTo, sidesOf } from './sides';
@@ -273,13 +275,17 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   ], map);
   // SRD 5.1, Grappling: the speed is halved while it drags, so whatever a foot costs costs double.
   const times = drag?.halved ? 2 : 1;
-  const rulesOf = (slowed: boolean): MoveRules =>
-    ({ feetPerSquare, diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' : 'flat', difficult, costly, size: token.size, slowed, blocked: spaces.blocked, walls });
+  // Who flies, or moves through walls, passes no corner of them.
+  const incorporeal = traitNamed(token.statBlock, 'incorporeal movement') !== null;
+  const airborne = (next.elevation ?? 0) > 0 && (mover.told.speeds.fly ?? 0) > 0;
+  const wallsFor = (kind: MoveMode) => (incorporeal || airborne || kind === 'fly' ? undefined : walls);
+  const rulesOf = (slowed: boolean, kind: MoveMode): MoveRules =>
+    ({ feetPerSquare, diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' : 'flat', difficult, costly, size: token.size, slowed, blocked: spaces.blocked, walls: wallsFor(kind) });
   /** The way within `left` feet, its end where the token really stops, and what the move costs; null where creatures close it. On a hex map the feet alone. */
-  const travel = (slowed: boolean, left: number): { feet: number; way?: Cell[] } | null => {
+  const travel = (slowed: boolean, left: number, kind: MoveMode): { feet: number; way?: Cell[] } | null => {
     if (hex) return { feet: Math.round(hexDistance(token.position, to, map) * feetPerSquare + climbedFt) * times };
     const up = climbedFt * (slowed ? 2 : 1);
-    const found = cheapestWay(token.position, to, rulesOf(slowed), map, left / times - up);
+    const found = cheapestWay(token.position, to, rulesOf(slowed, kind), map, left / times - up);
     return found && { feet: Math.round(found.costFt + up) * times, way: found.path.map((cell, i) => (i === found.path.length - 1 ? { x: to.x, y: to.y } : cell)) };
   };
   let feet = 0;
@@ -298,7 +304,7 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
         // Every player reads the feet: they cost only what the open conditions and speeds explain.
         const k = { ...real, slowed: moveIsSlowed(real.kind, mover.told.speeds, mover.told.conditions), hiddenCost: real.slowed };
         const left = k.speed === null ? Infinity : Math.max(0, movementBudgetFt(k.speed, e) - e.movementFt);
-        const by = travel(k.slowed, left);
+        const by = travel(k.slowed, left, k.kind);
         return { ...k, feet: by?.feet ?? null, way: by?.way, left, reaches: !!by && by.feet <= left };
       });
       // The first that reaches; where none does, the one that comes nearest is the one refused.
@@ -316,9 +322,10 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
       const dragging = times > 1 ? '. Dragging a creature costs double' : '';
       if (said.feet === null) return `No way leads there${said.left === Infinity ? '' : ` with the ${said.left} ft left this turn`}: creatures stand in the way${dragging}`;
       const went = said.way ?? straightPath(token.position, to);
-      const plain = hex ? said.feet : Math.round(pathCostFt(token.position, straightPath(token.position, to), { ...rulesOf(said.slowed), difficult: new Set(), costly: undefined }) + climbedFt * (said.slowed ? 2 : 1)) * times;
+      const plain = hex ? said.feet : Math.round(pathCostFt(token.position, straightPath(token.position, to), { ...rulesOf(said.slowed, said.kind), difficult: new Set(), costly: undefined }) + climbedFt * (said.slowed ? 2 : 1)) * times;
       const around = said.feet > plain ? '. Difficult terrain is in the way: this is the cheapest way through it or round it' : '';
-      const corner = walls && went.some((cell, i) => walls.cuts(i ? went[i - 1] : token.position, cell, token.size))
+      const stone = wallsFor(said.kind);
+      const corner = stone && went.some((cell, i) => stone.cuts(i ? went[i - 1] : token.position, cell, token.size))
         ? '. A diagonal past a wall corner counts two squares' : '';
       return `That is ${said.feet} ft, ${said.left} ft left this turn${dragging}${around}${corner}`;
     }

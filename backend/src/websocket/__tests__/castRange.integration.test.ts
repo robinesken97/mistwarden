@@ -28,7 +28,7 @@ const creature = (id: string, x: number) => ({
   position: { x, y: 5 }, controlledBy: null as string | null, type: 'npc', disposition: 'hostile', hp: { current: 50, max: 50, temp: 0 }, statBlock: { ac: 10 },
 });
 
-type Ack = { ok: boolean; error?: string; anyway?: true; warning?: string };
+type Ack = { ok: boolean; error?: string; anyway?: true; range?: true; warning?: string; eventId?: string; groupId?: string };
 const cast = async (socket: ClientSocket, target: string, more: Record<string, unknown> = {}, spell = BOLT) => {
   await new Promise((r) => setTimeout(r, 120));
   return emitPatiently<Ack>(socket, 'combat.request', { kind: 'cast', mapId, actorTokenId: 'pc', targetTokenIds: [target], spell: { name: spell }, ...more });
@@ -82,15 +82,27 @@ describe('a spell cast past its range', () => {
   it('auto: refuses a player, and asks the DM, who may pass it', async () => {
     await effects('auto');
     expect(await cast(alice, 'far')).toEqual({ ok: false, error: FAR });
-    expect(await cast(alice, 'far', { anyway: true })).toEqual({ ok: false, error: FAR });
-    expect(await cast(gm, 'far')).toEqual({ ok: false, error: FAR, anyway: true });
-    expect(await cast(gm, 'far', { anyway: true })).toMatchObject({ ok: true, warning: FAR });
+    expect(await cast(alice, 'far', { beyondRange: true })).toEqual({ ok: false, error: FAR });
+    expect(await cast(gm, 'far')).toEqual({ ok: false, error: FAR, anyway: true, range: true });
+    expect(await cast(gm, 'far', { beyondRange: true })).toMatchObject({ ok: true, warning: FAR });
   });
 
   it('suggest: asks a player, who may cast anyway', async () => {
     await effects('suggest');
-    expect(await cast(alice, 'far')).toEqual({ ok: false, error: FAR, anyway: true });
-    expect(await cast(alice, 'far', { anyway: true })).toMatchObject({ ok: true, warning: FAR });
+    expect(await cast(alice, 'far')).toEqual({ ok: false, error: FAR, anyway: true, range: true });
+    // A yes to another question (a missing material) does not answer this one.
+    expect(await cast(alice, 'far', { anyway: true })).toEqual({ ok: false, error: FAR, anyway: true, range: true });
+    expect(await cast(alice, 'far', { beyondRange: true })).toMatchObject({ ok: true, warning: FAR });
+  });
+
+  it('asks about a later attack of a cast, which goes on in its group once answered', async () => {
+    await effects('suggest');
+    const ray = (target: string, more: Record<string, unknown> = {}) => cast(alice, target, { kind: 'attack', targetTokenIds: undefined, targetTokenId: target, roll: { expression: '1d20+5' }, ...more });
+    const first = await ray('near');
+    expect(first).toMatchObject({ ok: true });
+    const groupId = first.groupId;
+    expect(await ray('far', { groupId })).toEqual({ ok: false, error: FAR, anyway: true, range: true });
+    expect(await ray('far', { groupId, beyondRange: true })).toMatchObject({ ok: true, groupId });
   });
 
   it('manual: warns and goes on', async () => {

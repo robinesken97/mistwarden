@@ -12,7 +12,8 @@ import { aldric, character } from './fixtures';
 
 const socket = { rollFirstAid: vi.fn(async (_data: unknown) => ({ ok: true, total: 15, firstAid: 'stable' })) };
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }) }));
-vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => ({ viewedMap: { id: 'm' } }) }));
+const table = vi.hoisted(() => ({ shown: 'm' }));
+vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => ({ campaign: { currentMapId: table.shown }, viewedMap: { id: 'm' } }) }));
 
 const showToast = vi.fn();
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
@@ -27,6 +28,7 @@ const press = async () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  table.shown = 'm';
   useGameStore.setState({ tokens: { own: token('own', 'c1'), ada: token('ada', 'c2', { down: true }) }, selectedTokenId: null });
 });
 
@@ -37,6 +39,14 @@ describe('Medicine on a fallen character', () => {
     expect(socket.rollFirstAid).toHaveBeenCalledWith({ tokenId: 'own', targetTokenId: 'ada' });
     expect(roll.rollCheck).not.toHaveBeenCalled();
     expect(showToast).toHaveBeenCalledWith('ada: stable', 'success');
+  });
+
+  it('rolls as ever while the DM views a map the table is not on', async () => {
+    table.shown = 'elsewhere';
+    useGameStore.setState({ selectedTokenId: 'ada' });
+    await press();
+    expect(socket.rollFirstAid).not.toHaveBeenCalled();
+    expect(roll.rollCheck).toHaveBeenCalled();
   });
 
   it('rolls as ever with nobody fallen selected', async () => {

@@ -126,6 +126,20 @@ describe('a diagonal past a wall corner', () => {
     expect(rules([{ x1: 50, y1: 0, x2: 50, y2: 500 }]).walls.cuts(at(0, 0), at(1, 1), null)).toBe(false);
   });
 
+  it('says nothing of a long slanted wall beside the diagonal', () => {
+    // Parallel to the step from (2,2) to (3,3), a third of a square off it, its ends far away.
+    const slanted = { x1: 25, y1: 450, x2: 425, y2: 50 };
+    expect(rules([slanted]).walls.cuts(at(2, 2), at(3, 3), null)).toBe(false);
+  });
+
+  it('says nothing of a curve drawn in short pieces, but of where it ends', () => {
+    // A quarter circle of radius 5 squares round the map's bottom left, in 18 pieces.
+    const point = (i: number) => ({ x: 250 * Math.sin((i * Math.PI) / 36), y: 500 - 250 * Math.cos((i * Math.PI) / 36) });
+    const curve = Array.from({ length: 18 }, (_, i) => ({ x1: point(i).x, y1: point(i).y, x2: point(i + 1).x, y2: point(i + 1).y }));
+    const { walls } = rules(curve);
+    for (let x = 1; x < 5; x++) for (let y = 1; y < 5; y++) expect([x, y, walls.cuts(at(x, y), at(x + 1, y - 1), null), walls.cuts(at(x, y), at(x + 1, y + 1), null)]).toEqual([x, y, false, false]);
+  });
+
   it('holds for any square of a large creature', () => {
     expect(rules([{ x1: 100, y1: 400, x2: 100, y2: 450 }]).walls.cuts(at(0, 0), at(1, 1), { width: 2, height: 2 })).toBe(true);
   });

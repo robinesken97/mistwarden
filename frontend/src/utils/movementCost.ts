@@ -56,13 +56,38 @@ export interface WallSteps {
   /**
    * A diagonal step past a wall corner: one of the two ways round it, by either square beside it, meets a wall and the
    * other does not (SRD 5.1, Playing on a Grid: "Diagonal movement can't cross the corner of a wall"). Where both meet one
-   * the wall runs between the squares, and this says nothing of it.
+   * the wall runs between the squares, and this says nothing of it. Only a wall that has a corner (wallCorners) within half
+   * a square of the grid point the step passes counts: one that merely runs by, slanted or curved, is none.
    */
   cuts(from: Cell, to: Cell, size: MoveRules['size']): boolean;
 }
 
 /** The walls looked up by tiles of this many squares. */
 const WALL_TILE = 8;
+/** Two wall segments that meet and bend less than this are one wall running on (a curve drawn in short pieces). */
+const WALL_BEND_COS = Math.cos((40 * Math.PI) / 180);
+
+/** Each wall's ends where it stops or turns: an end that nothing goes on from, a bend of 40 degrees or more, a junction of three. */
+function wallCorners(walls: readonly Barrier[]): Map<Barrier, Array<{ x: number; y: number }>> {
+  const joints = new Map<string, Array<{ wall: Barrier; x: number; y: number; dx: number; dy: number }>>();
+  for (const w of walls) {
+    for (const [x, y, ox, oy] of [[w.x1, w.y1, w.x2, w.y2], [w.x2, w.y2, w.x1, w.y1]]) {
+      const length = Math.hypot(ox - x, oy - y) || 1;
+      const key = `${Math.round(x)},${Math.round(y)}`;
+      const end = { wall: w, x, y, dx: (ox - x) / length, dy: (oy - y) / length };
+      const there = joints.get(key);
+      if (there) there.push(end);
+      else joints.set(key, [end]);
+    }
+  }
+  const corners = new Map<Barrier, Array<{ x: number; y: number }>>();
+  for (const ends of joints.values()) {
+    // Running on, the other segment leaves the way this one did not come: their directions point apart.
+    if (ends.length === 2 && ends[0].dx * ends[1].dx + ends[0].dy * ends[1].dy < -WALL_BEND_COS) continue;
+    for (const { wall, x, y } of ends) corners.set(wall, [...(corners.get(wall) ?? []), { x, y }]);
+  }
+  return corners;
+}
 
 export function wallSteps(walls: readonly Barrier[], frame: GridFrame): WallSteps {
   const tile = frame.gridSize * WALL_TILE;
@@ -81,11 +106,13 @@ export function wallSteps(walls: readonly Barrier[], frame: GridFrame): WallStep
       return false;
     });
   }
-  const meets = (a: Cell, b: Cell): boolean => {
+  const corners = wallCorners(walls);
+  const meets = (a: Cell, b: Cell, only?: (w: Barrier) => boolean): boolean => {
     const p = cellCentre(a, frame);
     const q = cellCentre(b, frame);
     const [rx, ry] = [q.x - p.x, q.y - p.y];
     return over(p.x, p.y, q.x, q.y, (key) => tiles.get(key)?.some((w) => {
+      if (only && !only(w)) return false;
       const [sx, sy] = [w.x2 - w.x1, w.y2 - w.y1];
       const den = rx * sy - ry * sx;
       if (Math.abs(den) < 1e-9) return false;
@@ -106,7 +133,10 @@ export function wallSteps(walls: readonly Barrier[], frame: GridFrame): WallStep
     crosses: (from, to, size) => tiles.size > 0 && any(size, (dx, dy) => meets(moved(from, dx, dy), moved(to, dx, dy))),
     cuts: (from, to, size) => tiles.size > 0 && from.x !== to.x && from.y !== to.y && any(size, (dx, dy) => {
       const [a, b] = [moved(from, dx, dy), moved(to, dx, dy)];
-      const by = (side: Cell) => meets(a, side) || meets(side, b);
+      const [p, q] = [cellCentre(a, frame), cellCentre(b, frame)];
+      // The grid point passed lies half way between the two squares' middles.
+      const near = (w: Barrier) => corners.get(w)?.some((c) => Math.hypot(c.x - (p.x + q.x) / 2, c.y - (p.y + q.y) / 2) <= frame.gridSize / 2 + 1e-6) === true;
+      const by = (side: Cell) => meets(a, side, near) || meets(side, b, near);
       return by({ x: b.x, y: a.y }) !== by({ x: a.x, y: b.y });
     }),
   };

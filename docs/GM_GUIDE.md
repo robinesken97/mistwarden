@@ -1625,6 +1625,12 @@ The **...** menu at the foot of the **Initiative** tab has three more windows in
 
 Choose **End combat** in the **...** menu beside **Next turn** and confirm with **End combat**. The order is cleared for everyone; the initiative values stay on the tokens, and the next fight starts from an empty order as you add combatants to it.
 
+### What the App Applies by Itself
+
+- **Spell range.** A spell cast at a creature on the map is checked against its range (5E). Past it, **Effects** on **Automatic** refuses a player and asks you, **Suggest** asks whoever casts (**Cast anyway**), **Manual** warns. A spell with an area, and one that acts from something it made (Spiritual Weapon, Guardian of Faith), is not checked; nor is a reaction. A familiar delivering a touch spell is not known to it: pass it yourself.
+- **Wall corners.** With **Movement** on **Automatic**, on a square map a diagonal step past the corner of a wall or closed door counts two squares. A wall that only runs past, slanted or curved, is no corner. Creatures that fly or have Incorporeal Movement pay nothing. **Place anyway** stands as always.
+- **Stabilizing.** With a fallen character's token selected, **Medicine** on the **Sheet** tab rolls the check and, on 10 or more within 5 feet, makes a dying character stable. It does not mark the action.
+
 ### Rare Rules in a Fight
 
 - **A readied spell.** A player picks the spell with **Ready**. When its trigger happens, press **Fire** on the creature's Ready row as for any readied action. Once they use the reaction they cast the spell from the sheet, without a slot. You are told when a readied spell is lost. A creature without a sheet concentrates on the spell it holds as a character does: readying one ends its old concentration, and with the concentration the spell is lost. Mark its slot yourself.

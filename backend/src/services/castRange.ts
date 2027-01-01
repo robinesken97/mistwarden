@@ -25,8 +25,8 @@ import { attackerModifiers } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
 import { opportunityOf } from './reactions';
 
-/** Spells whose attack comes from a thing the spell made, not from the caster. */
-const FROM_ELSEWHERE = new Set(['spiritual weapon', 'arcane sword', 'arcane hand']);
+/** SRD 5.1's spells that attack or ask a save from a thing the spell made, not from the caster. */
+const FROM_ELSEWHERE = new Set(['spiritual weapon', 'arcane sword', 'arcane hand', 'guardian of faith', 'faithful hound', 'flaming sphere', 'moonbeam', 'call lightning']);
 /** Spells whose further targets are measured from the first one. */
 const FIRST_TARGET_ONLY = new Set(['chain lightning']);
 
@@ -40,7 +40,8 @@ export function rangeFeet(range: string | null | undefined): number | null {
   return miles ? Number(miles[1]) * 5280 : null;
 }
 
-export type CastRange = { ok: true; warning?: string } | { ok: false; error: string; anyway?: true };
+/** `range`: the question is this one, answered with `beyondRange`, so that no other yes answers it. */
+export type CastRange = { ok: true; warning?: string } | { ok: false; error: string; anyway?: true; range?: true };
 
 export async function castRange(member: CombatMember, request: CombatRequest & TurnFields): Promise<CastRange> {
   const pass: CastRange = { ok: true };
@@ -81,6 +82,6 @@ export async function castRange(member: CombatMember, request: CombatRequest & T
 
   const words = `Out of range: ${spell.name} reaches ${reaches} ft`;
   const mode = await campaignEffectsMode(campaignId);
-  if (mode === 'manual' || (request.anyway && (gm || mode === 'suggest'))) return { ok: true, warning: words };
-  return { ok: false, error: words, ...((gm || mode === 'suggest') && { anyway: true as const }) };
+  if (mode === 'manual' || (request.beyondRange && (gm || mode === 'suggest'))) return { ok: true, warning: words };
+  return { ok: false, error: words, ...((gm || mode === 'suggest') && { anyway: true as const, range: true as const }) };
 }
