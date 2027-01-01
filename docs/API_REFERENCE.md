@@ -373,7 +373,7 @@ Get a single campaign's details. The embedded `maps` and `characters` arrays con
 
 ### `PUT /api/campaigns/:id`
 
-Update campaign properties (GM only). Every field is optional and is validated when present: `name` (1–200 characters), `description` (up to 5000, or `null` to clear), `status` (`PREPARATION`, `COMPLETED` or `ARCHIVED`, and only while no session is running or paused; starting, pausing and ending a session set the others), `gameSystem` (or `null`), `vibeSettings`, `spiritLayerEnabled`, `spiritLayerStyle`, `spiritLayerTool` (the DM tools have a Spirit tab; off by default), `chatCooldownEnabled`, `chatCooldownSeconds` (1–300), `playersMayDraw` (whether players may draw on the map; the GM always may), `endSessionAfterHours` (hours without play after which an open session ends by itself: `0` for never, `12`, `24`, the default, or `48`), `useCreatureSize` (Use creature size from stat block: a token placed from a creature takes its size; off, the default, it starts at 1×1; the token route itself takes whatever size it is sent), `playersReadImportedTexts` (the campaign's players read the description of a spell imported from Markdown; off, the default, only the GM and an administrator do), `playersSeeDefenses` (players are sent a creature's damage defenses: resistance, immunity, vulnerability and the damage before and after; off, the default, only the GM and the owner of the character hit are). A bad value is a `400` whose `message` describes the first problem found. Most name the field; a value of the wrong type for `name` or `description`, a `spiritLayerStyle` over 100 characters and most `vibeSettings` problems get a generic message such as "Invalid input: expected string, received number".
+Update campaign properties (GM only). Every field is optional and is validated when present: `name` (1–200 characters), `description` (up to 5000, or `null` to clear), `status` (`PREPARATION`, `COMPLETED` or `ARCHIVED`, and only while no session is running or paused; starting, pausing and ending a session set the others), `gameSystem` (or `null`), `vibeSettings`, `spiritLayerEnabled`, `spiritLayerStyle`, `spiritLayerTool` (the DM tools have a Spirit tab; off by default), `chatCooldownEnabled`, `chatCooldownSeconds` (1–300), `playersMayDraw` (whether players may draw on the map; the GM always may), `endSessionAfterHours` (hours without play after which an open session ends by itself: `0` for never, `12`, `24`, the default, or `48`), `useCreatureSize` (Creature size from stat block: a token placed from a creature takes its size; on, the default for a new campaign; off, it starts at 1×1; the token route itself takes whatever size it is sent), `playersReadImportedTexts` (the campaign's players read the description of a spell imported from Markdown; off, the default, only the GM and an administrator do), `playersSeeDefenses` (players are sent a creature's damage defenses: resistance, immunity, vulnerability and the damage before and after; off, the default, only the GM and the owner of the character hit are). A bad value is a `400` whose `message` describes the first problem found. Most name the field; a value of the wrong type for `name` or `description`, a `spiritLayerStyle` over 100 characters and most `vibeSettings` problems get a generic message such as "Invalid input: expected string, received number".
 
 **Request:** Partial campaign fields.
 
@@ -632,6 +632,18 @@ uses it); it is limited to 60 an hour, answering `429` past that, and gives the
 `404` of the campaign's own answer. The lists never carry note text. All four
 are read only and return nothing of anyone else's. Deleting the campaign
 deletes the notes and macros.
+
+### `GET /api/campaigns/:campaignId/notes/download` and `GET /api/campaigns/:campaignId/notes/download/campaign`
+
+The downloads in the Notes panel of a campaign you are in. `notes/download`
+needs campaign membership and returns all your own `notes` with their
+`content`, newest edit first, and your dice `macros`. `notes/download/campaign`
+needs the GM role and returns the GM's lore `notes` and the past `sessions`
+that have a recap (`id`, `sessionNumber`, `startedAt`, `endedAt`, `notes`),
+oldest first. A personal note is its author's alone: neither answer holds
+anyone else's, not for the GM, and a player's does not hold the lore shared
+with them. Both share the limit of 60 an hour with the download for a campaign
+you have left.
 
 ### `GET|POST /api/campaigns/:campaignId/documents`
 

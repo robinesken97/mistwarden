@@ -6,6 +6,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- **Download my notes** in the **+** menu of the **Notes** tab: every member saves their own notes and saved rolls as one Markdown file while they are in the campaign. The DM also has **Download campaign notes**, with the lore and the recaps of past sessions. No file holds another member's personal notes.
+- **Tables**, a tab of its own in the **Library** for the DM's random tables, which were a category of **Options**.
+- A campaign export carries the **Automation** settings, the ability score methods, the message cooldown and the AI permissions. Older archives import as before, with these at their defaults.
+- **Edit** on an SRD creature, or one from an imported book, makes a copy for the campaign and opens it.
 - A player's token beside a shut door can force it or pick its lock from the door menu (**Force it**, **Pick the lock**): the server rolls Strength, or Dexterity with thieves' tools, against the door's DC and opens or unlocks it. A crowbar gives advantage and a portable ram +4. The DC is never told; a door without one is the DM's to decide.
 - Gear used from the inventory in play: a **Hunting Trap** is set on your square (a DC 13 save, 1d4 piercing, held until freed, 1 more at each failed try), **Manacles**, **Rope** and **Chain** restrain a creature until it gets free (a player's only one that is grappled or helpless, within 5 feet), and a **Climber's Kit** anchors you, so the DM's fall notice counts no more than 25 feet.
 - A **Hooded Lantern** is used from the inventory as **Lit**, **Hood down** (dim light 5 feet) or **Put out**, and its light goes with your token. The light presets have **Lantern, hooded**.
@@ -79,6 +83,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- Folders in **Scenes**, **Notes** and **Handouts** have a **⋯** beside their name for their menu, so it needs no right click and no long press.
+- The note at **Export campaign** names what an export leaves out, and the guide no longer calls it a backup. The questions before a campaign is deleted say that everyone's notes and handouts go with it.
+- **Creature size from stat block** is on for new campaigns. Existing campaigns keep their setting. Needs a database migration.
+- Clearer words: **Saved tokens** for the Library's token templates (**Save to Library** in a token's menu), **Round** for the display mode **Pog**, **Import map file (.uvtt)** for **Import UVTT**, **Traits, actions and more** for a creature's **Advanced stats**, open on a new creature. The list of saved tokens says when it shows only the first 100, and **Options** says that books are imported by an administrator.
 - The MCP server's file reading skips hidden files and folders, and `share_document` reads only `.md` and `.txt` files.
 - The backend log writes `[Hidden]` for values under keys such as `password` or `token`.
 - The setup docs run `chmod 600 .env` after copying the example file.

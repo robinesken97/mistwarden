@@ -49,7 +49,9 @@ export default function LibraryTabs({ isGM }: { isGM: boolean }) {
   const tabs = isGM ? MAIN : MAIN.filter((t) => PLAYER_PANELS.includes(t.id));
   return (
     <div className="shrink-0">
-      <HeadTabs id="library" label="Library" tabs={tabs} active={main} onSelect={show} flush controls={null} />
+      <HeadTabs id="library" label="Library" tabs={tabs} active={main} onSelect={show} flush controls={null}
+        // Six equal parts are narrower than "Creatures" on a phone: each tab takes its word's width and a share of the rest.
+        className={isGM ? 'grid-cols-[repeat(6,auto)]!' : undefined} />
       {main === 'tokens' && (
         // Until the Scenes panel lists the map's tokens (approved sketch), the Token Manager stays here beside the saved tokens.
         <LibrarySegments label="Tokens" id="library-tokens" value={library === 'templates' ? 'templates' : 'tokens'}
