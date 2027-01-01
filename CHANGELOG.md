@@ -158,6 +158,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- A player is told what a hidden trap did to their creature, such as falling prone in a pit, once the trap itself is shown. It stayed DM only even after the DM accepted it.
+- An opportunity attack hits a creature that steps into the dark or behind a wall as it leaves the player's reach. It was offered and then refused with "Token not found".
 - A full reset of the practice campaign closes the attack cards, save prompts and reactions still open on everybody's screen.
 - A token linked to a character no longer shows old hit points of its own in the initiative order.
 - **Picture in the card**: a framed picture stays under the pointer from the first drag instead of jumping, and can be moved to either side of a wide card.
