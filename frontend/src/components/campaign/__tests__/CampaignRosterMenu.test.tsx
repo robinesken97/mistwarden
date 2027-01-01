@@ -97,7 +97,7 @@ const EVERY_ITEM = [
   '[square-pen] Edit character sheet',
   '[map-pin] Add to map',
   '---',
-  '[x] Remove from campaign (danger)',
+  '[x] Remove character from campaign (danger)',
 ];
 
 describe("a roster character's menu", () => {
@@ -154,11 +154,11 @@ describe("a roster character's menu", () => {
     expect(characterMenuRows()).toEqual(['[eye] View character sheet']);
   });
 
-  it('offers a spectator the sheet and Remove from campaign on their own character, and the sheet alone on another', async () => {
+  it('offers a spectator the sheet and Remove character from campaign on their own character, and the sheet alone on another', async () => {
     h.seat = { role: 'SPECTATOR', userId: 'p1' };
     render(<CampaignRoster />);
     await rightClick("Ash's hero");
-    expect(characterMenuRows()).toEqual(['[eye] View character sheet', '---', '[x] Remove from campaign (danger)']);
+    expect(characterMenuRows()).toEqual(['[eye] View character sheet', '---', '[x] Remove character from campaign (danger)']);
     fireEvent.mouseDown(document.body);
 
     await rightClick("Bea's hero");
@@ -200,8 +200,8 @@ describe("what a roster character's menu items do", () => {
     expect(h.api.addToken).toHaveBeenCalledWith('c1', 'map-1', expect.objectContaining({ characterId: 'p1-char', position: { x: 10, y: 10 } }));
   });
 
-  it('Remove from campaign asks first and closes the menu', async () => {
-    expect(await choose('Remove from campaign')).toBe(true);
+  it('Remove character from campaign asks first and closes the menu', async () => {
+    expect(await choose('Remove character from campaign')).toBe(true);
     expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument();
     expect(h.api.assignCharacterToCampaign).not.toHaveBeenCalled();
   });
@@ -214,7 +214,7 @@ describe("a roster character's menu on the compact layout", () => {
 
     const sheet = screen.getByRole('dialog', { name: "Ash's hero" });
     expect(within(sheet).getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'View character sheet', 'Roll', 'Edit character sheet', 'Add to map', 'Remove from campaign', '',
+      'View character sheet', 'Roll', 'Edit character sheet', 'Add to map', 'Remove character from campaign', '',
     ]);
     expect(openCharacterMenu()).toBeNull();
   });

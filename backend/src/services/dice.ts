@@ -168,6 +168,8 @@ export interface CombatRoll {
   spellOf?: readonly SourcedModifier[];
   /** The feature that rolls the first dice twice for the higher total (combatEvents.ts diceTwice). */
   twice?: string;
+  /** What an attack's d20s showed at the table (CombatAttackRequest `typed`): checked by the request's schema. */
+  given?: readonly number[];
 }
 
 /** How long after a cast its own damage or healing still stands with it. */
@@ -595,7 +597,7 @@ export async function rollForMember(
   const leastOf = casts?.length ? typesOfDice(parsed.data.damageParts, parsed.data.expression).map((type) => leastDamageDie(casts, type)).map((l) => l && (plainReason || zoneOf ? { ...l, reason: 'Minimum' } : l)) : [];
   const diceRolled = rollDice(expression, givenD20 !== undefined ? firstDieIs(givenD20) : random, rerolls.length || castReroll
     ? (sides, value, at) => (rerolls.length && at.term < ownDice ? rerollReason(rerolls, sides, value, types[at.term]) : null) ?? castReroll?.(sides, value, at) ?? null
-    : undefined, leastOf.some(Boolean) ? (at) => leastOf[at.term] ?? null : undefined, combat?.twice && (plainReason ? 'Reroll' : combat.twice));
+    : undefined, leastOf.some(Boolean) ? (at) => leastOf[at.term] ?? null : undefined, combat?.twice && (plainReason ? 'Reroll' : combat.twice), combat?.given);
   const rollResult = floor ? withD20Floor(diceRolled, plainReason ? { ...floor, reason: 'Minimum' } : floor) : diceRolled;
   const rerolled = rollResult.rolls.flatMap((r) => r.rerolls ?? []);
   const purposeFor = (whole: boolean) => {

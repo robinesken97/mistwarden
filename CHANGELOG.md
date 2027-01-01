@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- Players with **Roll real dice** on can attack a target: after the creature is chosen the sheet asks for the d20 (both with advantage or disadvantage), and after a hit for the damage dice. The app adds the bonuses and does the rest, from critical hits and resistance to reactions and hit points. Spells with an attack roll and the attack of a reaction work the same way, and the log marks these rolls as typed.
 - **Download my notes** in the **+** menu of the **Notes** tab: every member saves their own notes and saved rolls as one Markdown file while they are in the campaign. The DM also has **Download campaign notes**, with their lore, the lore a former DM had shared, and the recaps of past sessions. No file holds another member's personal notes.
 - **Tables**, a tab of its own in the **Library** for the DM's random tables, which were a category of **Options**.
 - A campaign export carries the **Automation** settings, the ability score methods, the message cooldown and the AI permissions. Older archives import as before, with these at their defaults.
@@ -137,7 +138,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- A scroll of a spell your domain, oath or other class feature keeps always prepared is read as one of your class's spells, on the class's list or not.
+- **Invite player** counts only those who joined with the link, not somebody who declined or whose account was deleted; names a place held for an approved account; and no longer promises an account where the server lets the link create none. Needs a migration.
+- In the **Party** tab the menu of a character says **Remove character from campaign**, apart from removing the player.
 - A roll that players read no longer counts or names a creature one of them is not sent: an ally for a trait such as Pack Tactics, a creature whose aura or spell asks for the save, or one a feature names. The DM is told what was left out.
+- A character's save at a turn's end, against an aura or against a ward such as Sanctuary goes to those who are sent the character, as a zone's save does, so a spectator or a player who sees neither creature no longer takes a feature's dice or an aura's disadvantage out of it. Dice and disadvantage against one creature now also count in a contest, in the grappler's check against an escape, in a save against a ward and in one against Turn Undead. The DM is told of half cover that is left out, and an effect only the DM knows of no longer picks the ability of a save players read.
 - In every search field the words keep the same distance from the magnifying glass (they nearly touched it on wide screens), and letters appear as they are typed while a long list of items, spells or creatures still filters. A name that wraps to two or more lines keeps its distance from the edge of its opened row.
 - On a phone or tablet the table no longer stops with an error when a concentration save and its character's sheet show up at the same moment.
 - The cleric's spell list holds the SRD cleric spells only, so the character builder no longer offers the spells of every domain; those of the chosen domain are given as before. A spell the character has already reads **Chosen** or **Given** in place of **Add**. Needs a migration.

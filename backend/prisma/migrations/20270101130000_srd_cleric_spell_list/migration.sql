@@ -1,10 +1,12 @@
 -- Mistwarden, 2027-01-01: the SRD import took the spells of every cleric domain
 -- for the cleric's own (services/spellSeed.ts SRD_CLERIC_SPELLS). Imported SRD
 -- spells outside the SRD's cleric list leave it, as a new import leaves them
--- out. A spell somebody wrote or imported from a book is not touched.
+-- out. One that names no other class keeps it, so none is left without a
+-- class. A spell somebody wrote or imported from a book is not touched.
 UPDATE "SpellTemplate"
 SET "classes" = array_remove("classes", 'Cleric')
 WHERE "source" = 'srd' AND "campaignId" IS NULL AND 'Cleric' = ANY("classes")
+  AND cardinality(array_remove("classes", 'Cleric')) > 0
   AND lower("name") NOT IN (
     'guidance', 'light', 'mending', 'resistance', 'sacred flame', 'spare the dying', 'thaumaturgy',
     'bane', 'bless', 'command', 'create or destroy water', 'cure wounds', 'detect evil and good', 'detect magic', 'detect poison and disease', 'guiding bolt', 'healing word', 'inflict wounds', 'protection from evil and good', 'purify food and drink', 'sanctuary', 'shield of faith',
