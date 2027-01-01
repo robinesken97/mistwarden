@@ -221,8 +221,16 @@ function otherSpeeds({ data, form, formView, mods, exhaustionRule, load }: Sheet
   };
 }
 
+/** The walking speed before the conditions' cut, with the parts it is worked from. */
+export function walkSpeed({ data, form, formView, mods, exhaustionRule, load }: SheetCore) {
+  const worked = fifthEditionSpeed(data, exhaustionRule, mods.table, load);
+  // The load and exhaustion count on a typed speed too.
+  const typed = !form && worked.mode === 'manual' && worked.value !== undefined ? typedSpeed(worked.value, data, exhaustionRule, load) : null;
+  return { worked, typed, speed: form ? formView?.speeds.walk : typed?.total ?? worked.value };
+}
+
 function facts(core: SheetCore, input: HeadInput): HeadStat[] {
-  const { data, form, formView, mods, exhaustionRule, load, heavy, locked, notes, workings } = core;
+  const { data, form, formView, mods, heavy, locked, notes, workings } = core;
   // A form that climbs has five figures, so its words are the short ones (bogen-zustaende, "Tiergestalt").
   const climb = form ? formView?.speeds.climb : undefined;
   const stop = speedZeroCondition(mods.conditions);
@@ -235,10 +243,7 @@ function facts(core: SheetCore, input: HeadInput): HeadStat[] {
     const told = form ? { parts: parts(formView?.acTerms?.length ? formView.acTerms : [{ label: form.name, amount: ac, base: true }], note ? [note] : []) } : statParts(acStat, 'ac', [{ label: 'Set by hand', amount: ac, base: true }]);
     out.push({ id: 'ac', figure: String(ac), word: 'AC', ...told });
   }
-  const worked = fifthEditionSpeed(data, exhaustionRule, mods.table, load);
-  // The load and exhaustion count on a typed speed too.
-  const typed = !form && worked.mode === 'manual' && worked.value !== undefined ? typedSpeed(worked.value, data, exhaustionRule, load) : null;
-  const speed = form ? formView?.speeds.walk : typed?.total ?? worked.value;
+  const { worked, typed, speed } = walkSpeed(core);
   if ((form || data.speed !== undefined || data.speedMode === 'computed') && speed !== undefined && speed !== null) {
     const told = form ? { parts: parts([{ label: form.name, amount: speed, base: true }]) }
       : statParts(worked, 'speed', typed?.terms ?? []);
