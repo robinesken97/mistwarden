@@ -265,7 +265,8 @@ export function SpeciesStep({ state, set, stored, species }: OriginStepProps & {
       </Detail>
     )}>
       {stored && state.species ? (
-        <StoredOne group={words.One} lead={speciesDisc(row ?? state.species)} title={state.species.subspecies || state.species.name} line={row ? speciesLine(row) : NOT_LISTED}>{stored}</StoredOne>
+        <StoredOne group={words.One} lead={speciesDisc(row ?? state.species)} title={state.species.subspecies || state.species.name} // With a subspecies its bonuses are not the species' alone: the details add them up.
+          line={row ? (state.species.subspecies ? row.name : speciesLine(row)) : NOT_LISTED}>{stored}</StoredOne>
       ) : <ChooseColumn noun={words.one} plural={words.many} group={words.Many} search={search} onSearch={setSearch} count={found.length}
         onOwn={(name) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })}
         own={state.species && !row && <ChoiceRow selected title={state.species.name} line={`Your own ${words.one}`} lead={speciesDisc(state.species)} onClick={() => undefined} />}>

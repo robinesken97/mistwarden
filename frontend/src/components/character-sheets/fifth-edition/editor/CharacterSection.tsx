@@ -112,7 +112,7 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
             {pictures.portrait && <RemovePicture onClick={pictures.onRemovePortrait}>Remove portrait</RemovePicture>}
           </Picture>
           <Picture label="Token picture" input="token-upload" onChange={pictures.onToken} title="Choose a token picture" src={pictures.token} alt={data.characterName || 'Character'}
-            notes={<PortraitNotes error={errors.tokenImage} personal={pictures.personal} errorClassName="mt-2 text-center text-sm leading-5" noteClassName="mt-2 text-center text-sm leading-5" />}>
+            notes={<PortraitNotes error={errors.tokenImage} personal={pictures.personal} errorClassName="mt-2 text-center text-sm leading-5" noteClassName="-mx-4 mt-2 text-center text-sm! leading-5 text-ink-muted" />}>
             {pictures.token && <RemovePicture onClick={pictures.onRemoveToken}>Remove picture</RemovePicture>}
           </Picture>
         </div>
@@ -135,7 +135,7 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
               {errors.level && <p className="text-sm leading-5 text-danger-ink">{errors.level}</p>}
               {!standsIn && data.level !== opened.level && opened.level > 0 && <BackTo to={opened.level} label="Level" onClick={() => onLevel(opened.level)} />}
             </EditorField>
-            {!standsIn && <p id="fifth-edition-level-hint" className="col-span-2 mt-2 text-center text-sm leading-5 text-ink-muted">A new level here changes only the proficiency bonus. Level up in the sheet menu does the rest.</p>}
+            {!standsIn && <p id="fifth-edition-level-hint" className="col-span-2 mt-2 text-center text-sm leading-5 text-ink-muted">A new level here changes only the proficiency bonus. Level up does the rest.</p>}
           </div>
           <div className="field-row grid grid-cols-2 gap-x-2">
             <TextEntry label={words.One} id="fifth-edition-race" icon={<SymbolGlyph src={origin('species', data.race ?? '').src} className="block size-3.5" />} placeholder="e.g., Human" maxLength={SHEET_SHORT_TEXT_MAX}

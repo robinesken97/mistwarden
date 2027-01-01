@@ -79,9 +79,9 @@ function OriginStep({ form, kind }: { form: EditorForm; kind: 'race' | 'backgrou
   const label = kind === 'race' ? words.One : 'Background';
   const word = kind === 'race' ? words.one : 'background';
   const field = (
-    <Block className="mt-6">
-      <TextEntry label={label} id={`edit-${kind}`} maxLength={SHEET_SHORT_TEXT_MAX} value={now} error={form.errors[kind]} onChange={(value) => form.update(kind, value)}
-        hint={`The name on the sheet. What a ${word} gives stays as it is and is changed under All fields.`} />
+    <Block className="not-first:mt-6 max-sm:mb-2">
+      <TextEntry label={`Name of the ${word}`} id={`edit-${kind}`} maxLength={SHEET_SHORT_TEXT_MAX} value={now} error={form.errors[kind]} onChange={(value) => form.update(kind, value)}
+        hint={`What a ${word} gives stays as it is and is changed under All fields.`} />
       {!!was && now !== was && <BackTo to={was} label={label} onClick={() => form.update(kind, was)} />}
     </Block>
   );
@@ -124,7 +124,7 @@ function ClassesStep({ form, host, onLevelUp, onUndo }: { form: EditorForm; host
             {prog?.subclassTitle && !c.subclass && <p className={PROSE}>{prog.subclassTitle}, chosen from level {prog.subclassLevel}.</p>}
             {onLevelUp && split.complete && classes.length > 1 && (
               // On the opened row's lighter ground a button is ink at 10 %, as in the sheet's opened rows.
-              <div className={cn('grid border-t border-hairline pt-4', inRow && '[&_button]:[--color-fill:color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] [&_button]:[--color-hover:color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))]')}>
+              <div className={cn('grid', inRow && '[&_button]:[--color-fill:color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] [&_button]:[--color-hover:color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))]')}>
                 <Button type="button" variant="soft" disabled={off} aria-describedby={off ? 'edit-levels' : undefined} onClick={() => onLevelUp(c.name)}>{`Level up ${c.name}`}</Button>
               </div>
             )}
@@ -160,12 +160,12 @@ function ClassesStep({ form, host, onLevelUp, onUndo }: { form: EditorForm; host
             {[
               off && host.levelUpHint ? `Level up is off: ${host.levelUpHint}.` : '',
               last ? `Remove level takes back ${last.className} ${last.classLevel}, the last level gained.` : 'There is no level-up on record to take back.',
-              'Both save your changes first.',
+              last ? 'Both save your changes first.' : 'Level up saves your changes first.',
             ].filter(Boolean).join(' ')}
           </p>
         </>
       ) : <p className={cn(PROSE, 'mt-3')}>To gain a level or take one back, open the sheet and choose Level up in its menu.</p>}
-      <p className={cn(PROSE, 'mt-3')}>The class and the level as they stand on the sheet are under All fields, Character.</p>
+      <p className={cn(PROSE, 'mt-5')}>To write the class or the level by hand, open All fields, Character.</p>
     </StepColumns>
   );
 }

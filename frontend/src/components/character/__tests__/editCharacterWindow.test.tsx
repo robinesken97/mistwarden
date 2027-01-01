@@ -53,7 +53,7 @@ const window_ = () => screen.getByRole('dialog', { name: 'Edit character' });
 const press = (name: string | RegExp) => fireEvent.click(within(window_()).getByRole('button', { name }));
 const step = (name: string) => press(new RegExp(`^${name}`));
 /** The name field of the background, there once the library is read. */
-const background = () => screen.findByRole('textbox', { name: 'Background' });
+const background = () => screen.findByRole('textbox', { name: 'Name of the background' });
 const section = (name: string) => fireEvent.click(within(window_()).getByRole('radio', { name }));
 const sent = () => mocks.updateCharacter.mock.calls[0][1].data as FifthEditionCharacterData & { notOfThisPage?: unknown };
 
@@ -159,10 +159,10 @@ describe('the old sections', () => {
 
   it('stays closed where the open step has the refused box itself', async () => {
     open();
-    fireEvent.change(await screen.findByRole('textbox', { name: 'Race' }), { target: { value: '' } });
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Name of the race' }), { target: { value: '' } });
     press('Save');
     expect(mocks.updateCharacter).not.toHaveBeenCalled();
-    expect(screen.getByRole('textbox', { name: 'Race' })).toBeInvalid();
+    expect(screen.getByRole('textbox', { name: 'Name of the race' })).toBeInvalid();
     expect(screen.queryByRole('radio', { name: 'Stats' })).toBeNull();
   });
 });
