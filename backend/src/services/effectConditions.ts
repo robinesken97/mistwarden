@@ -419,7 +419,9 @@ export async function clearEffectConditions(rows: readonly EndedRow[], opts: { e
       await setEffectConditions(getSocketInstance(), campaignId, made);
     });
   }
-  await settleSuspended(getSocketInstance(), rows[0]?.campaignId, rows.filter((r) => !r.pending), []);
+  // The socket server is asked for only where there is something to settle: a route may run without one.
+  const suspending = rows.filter((r) => !r.pending && maySuspend(r));
+  if (suspending.length > 0) await settleSuspended(getSocketInstance(), suspending[0].campaignId, suspending, []);
   await settleSizes(rows[0]?.campaignId, rows.filter((r) => !r.pending));
   const setting = rows.filter((r) => !r.pending && givenBy(r).length > 0);
   if (setting.length === 0) return;
