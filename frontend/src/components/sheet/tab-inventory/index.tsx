@@ -487,10 +487,10 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     }
     for (const p of pressesOf(index)) acts.push({ id: p.label, word: p.verb, label: p.label, disabled: p.off, asks: p.asks, run: p.press });
     const used = kit && quantity >= 1 ? usedGearOf(row) : null;
-    if (used) acts.push({ id: 'use-on', word: used === 'basicPoison' ? 'Coat a weapon' : 'Use on', label: used === 'basicPoison' ? `Coat a weapon with ${shownName}` : `Use ${shownName} on someone`, disabled: kit!.gear.busy, asks: true, run: () => {
+    if (used) acts.push({ id: 'use-on', word: used === 'poison' ? 'Coat a weapon' : 'Use on', label: used === 'poison' ? `Coat a weapon with ${shownName}` : `Use ${shownName} on someone`, disabled: kit!.gear.busy, asks: true, run: () => {
       const panel = () => setAskingGear({ index, was: JSON.stringify(row) });
       // Whom is chosen on the map where the panel has nothing else to ask; the panel's list stays behind "Without target".
-      if (used === 'basicPoison' || !place || chargeSpendChoice(live.ammoCharges ?? 'auto') === 'ask') return panel();
+      if (used === 'poison' || !place || chargeSpendChoice(live.ammoCharges ?? 'auto') === 'ask') return panel();
       chooseTargets({
         ...place.ctx, source: { key: `use:${index}`, name: shownName, symbol: <SymbolGlyph src={carriedGlyph(row, link)} />, sheet: props.character.id },
         need: { kind: 'one' }, self: true, reachFt: { near: 5 }, without: panel,
@@ -796,7 +796,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     const spent = !!combatant.economy?.bonus && standardActions !== 'manual';
     const off = { disabled: spent || previewing, ...((spent || previewing) && { note: previewing ? PREVIEW_OFF : 'The bonus action is used this turn.' }) };
     const acts: MenuItem[] = [];
-    if (kit && quantity >= 1 && usedGearOf(inventory[index]) === 'basicPoison') acts.push({ id: 'coat-bonus', kind: 'command', label: 'Coat as a bonus action', ...off, run: () => {
+    if (kit && quantity >= 1 && usedGearOf(inventory[index]) === 'poison') acts.push({ id: 'coat-bonus', kind: 'command', label: 'Coat as a bonus action', ...off, run: () => {
       setAskingGear({ index, was: JSON.stringify(inventory[index]), bonus: true });
       if (openRow.key !== menu!.key) openRow.toggle(menu!.key);
     } });

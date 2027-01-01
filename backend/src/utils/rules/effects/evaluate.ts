@@ -385,7 +385,7 @@ export function collectTriggers(input: { sheet?: unknown; applied?: readonly Eff
   const applied = stillOn(sheet, counting(input.applied));
   const states = statesOn({ sheet, applied, defined: features });
   const of = (effects: readonly Effect[] | undefined, more?: Pick<SourcedTrigger, 'weapon' | 'applied'>): SourcedTrigger[] =>
-    (effects ?? []).flatMap((e) => (!e.off && e.trigger?.on === on && statesHold(e.trigger.when, states) ? [{ source: e.source, effectName: e.name, trigger: withSteppedDie(e.trigger, sheet), ...more, ...(e.trigger.weapon !== undefined && { weapon: e.trigger.weapon }) }] : []));
+    (effects ?? []).flatMap((e) => (!e.off && e.trigger?.on === on && !e.trigger.coats && statesHold(e.trigger.when, states) ? [{ source: e.source, effectName: e.name, trigger: withSteppedDie(e.trigger, sheet), ...more, ...(e.trigger.weapon !== undefined && { weapon: e.trigger.weapon }) }] : []));
   const items = mind ? [] : rowsInUse(sheet).filter((row) => row.effectsOff !== true).flatMap((row) => {
     const name = named(row.name, 'Item');
     return of([...(itemEffects(sheet, row, name) ?? []), ...imbuedEffects(row)], (rowWeaponStats(row) ?? srdWeaponByName(name)) || isNet(name) ? { weapon: name } : {});

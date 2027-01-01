@@ -685,14 +685,19 @@ class SocketClient {
     return this.askFor<AmmoRecoveredAck>('item.ammo.recover', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
-  /** Use a healer's kit or an antitoxin on the character or the creature of `targetTokenId`, or coat `weapon` with basic poison: the server counts the use. */
-  applyItem(data: { characterId: string; itemIndex: number; itemName: string; targetTokenId?: string; weapon?: string; /** Basic poison as the bonus action (Fast Hands). */ slot?: 'action' | 'bonus'; /** A hooded lantern: how it is left. */ light?: 'lit' | 'hooded' | 'out'; spend?: boolean; /** A weapon reloaded, or fire sprayed at `targetTokenId` (the house rule `firearms`). */ fire?: 'reload' | 'spray'; /** The same again after no answer came: nothing is counted twice. */ requestId?: string }): Promise<GearUsedAck> {
+  /** Use a healer's kit or an antitoxin on the character or the creature of `targetTokenId`, or coat `weapon` with an injury poison: the server counts the use. */
+  applyItem(data: { characterId: string; itemIndex: number; itemName: string; targetTokenId?: string; weapon?: string; /** A poison as the bonus action (Fast Hands). */ slot?: 'action' | 'bonus'; /** A hooded lantern: how it is left. */ light?: 'lit' | 'hooded' | 'out'; spend?: boolean; /** A weapon reloaded, or fire sprayed at `targetTokenId` (the house rule `firearms`). */ fire?: 'reload' | 'spray'; /** The same again after no answer came: nothing is counted twice. */ requestId?: string }): Promise<GearUsedAck> {
     return this.askFor<GearUsedAck>('item.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the inventory before you try again.');
   }
 
   /** The character's owner asks the DM what an item is; the answer is the same whatever it is. */
   askAboutItem(data: { characterId: string; inventoryIndex: number; name: string }): Promise<DoneAck> {
     return this.askFor<DoneAck>('item.identify.ask', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** A potion was drunk and is off the sheet: the server looks whether another may still work (the table rule `potionMixing`) and tells the DM alone. */
+  potionDrunk(data: { characterId: string; itemName: string }): Promise<DoneAck> {
+    return this.askFor<DoneAck>('item.drunk', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Use a feature that heals (types/featureHeal.ts); a player may be asked back (`ask`) and send it again with `anyway` and a new `requestId`. */

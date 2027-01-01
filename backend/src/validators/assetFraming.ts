@@ -26,11 +26,14 @@ export const CardFramingSchema = AssetFramingSchema.extend({
   zoom: z.number({ error: `zoom must be a number from 0.5 to ${ASSET_LIMITS.maxFramingZoom}` })
     .min(0.5, `zoom must be from 0.5 to ${ASSET_LIMITS.maxFramingZoom}`)
     .max(ASSET_LIMITS.maxFramingZoom, `zoom must be from 0.5 to ${ASSET_LIMITS.maxFramingZoom}`),
+  /** How far it stands past the picture's own side, in the banner's heights. */
+  shift: z.number({ error: 'shift must be a number from -2 to 2' }).min(-2, 'shift must be from -2 to 2').max(2, 'shift must be from -2 to 2').optional(),
 });
+export type CardFraming = z.infer<typeof CardFramingSchema>;
 export const CardFramingBodySchema = z.object({ card: CardFramingSchema.nullable() });
 
 /** The stored one, or null where there is none to read. */
-export const cardFramingOf = (stored: unknown): AssetFraming | null => CardFramingSchema.safeParse(stored).data ?? null;
+export const cardFramingOf = (stored: unknown): CardFraming | null => CardFramingSchema.safeParse(stored).data ?? null;
 
 /** The framing every picture has until one is set: the whole picture. */
 export const DEFAULT_FRAMING: AssetFraming = { focusX: 0.5, focusY: 0.5, zoom: 1 };
