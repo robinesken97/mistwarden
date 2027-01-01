@@ -97,7 +97,7 @@ class GuideNames(unittest.TestCase):
                 self.assertEqual([name for _, name in names(line)], found)
 
     def test_finds_a_name_as_whole_words_only(self):
-        self.assertEqual(missing('**Save** and **Sav**\n**Don’t ask**', "label=\"Save\" title='Don\\'t ask'"), [(1, 'Sav')])
+        self.assertEqual(missing('**Save** and **Sav**\n**Don’t ask**', plain("label=\"Save\" title='Don\\'t ask'")), [(1, 'Sav')])
 
     def test_a_comment_is_no_text_of_the_app(self):
         source = "// Old name\n/* Older\nname */ const at = 'https://a.b/c'; // Gone"
