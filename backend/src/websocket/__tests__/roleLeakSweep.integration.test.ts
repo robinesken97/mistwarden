@@ -11182,7 +11182,7 @@ describe('a failed save changed by Bob and by a creature nobody is sent', () => 
  * has its own turn near him and moves about.
  */
 describe('a reaction to a turn and a move, by a creature nobody is sent and to one', () => {
-  const [BOBS, SECRET] = ['Test Watchful Eye', 'Test Veiled Spores'];
+  const [BOBS, SECRET] = ['Test Watchful Eye', 'Test Veiled Haze'];
   const cards = (who: Who) => of(who, 'reaction.offer') as ReactionOffer[];
   const holder = (name: string, feature: string) => sheet(name, { featuresAndTraits: [{ name: feature, effects: [{ name: feature, source: { kind: 'feature', name: feature }, modifiers: ['turnStart', 'turnEnd', 'comesNear'].map((on) => ({ kind: 'reaction', reaction: { on, do: 'save', ability: 'con', dc: 'cha', dice: { count: 1, sides: 4 }, type: 'necrotic', feet: 30 } })) }] }] });
   let eventId = '';
@@ -11214,9 +11214,9 @@ describe('a reaction to a turn and a move, by a creature nobody is sent and to o
     expect(await ask('gm', 'initiative.next', { skipCards: true })).toMatchObject({ ok: true });
     await until(() => cards('gm').some((c) => c.reactorTokenId === HIDDEN_TOKEN && c.triggerTokenId === 'pc'), 'its card');
     expect(await ask('gm', 'reaction.resolve', { id: cards('gm').find((c) => c.reactorTokenId === HIDDEN_TOKEN && c.triggerTokenId === 'pc')!.id, choice: 'use' })).toMatchObject({ ok: true });
-    const ofSpores = () => (of('gm', 'combat.event') as CombatEventSent[]).find((e) => e.feature?.name === SECRET);
-    await until(() => !!ofSpores(), 'the save');
-    eventId = ofSpores()!.id;
+    const ofHaze = () => (of('gm', 'combat.event') as CombatEventSent[]).find((e) => e.feature?.name === SECRET);
+    await until(() => !!ofHaze(), 'the save');
+    eventId = ofHaze()!.id;
     await ask('alice', 'combat.save', { eventId, tokenId: 'pc', choice: 'roll' });
     await until(() => ['resolved', 'applied'].includes(last('gm', eventId)?.stage ?? ''), 'the event');
     await barrier();
@@ -11366,6 +11366,55 @@ describe('a reaction that makes an attack miss and goes on to one, by a player a
     for (const text of [JSON.stringify(heard[who]), JSON.stringify(await openCombatEvents(campaignId, ROLE[who], ids[who]))]) {
       expect(found(text, HIDDEN_FORMS)).toEqual([]);
       expect(text).not.toContain(SECRET);
+    }
+  });
+});
+
+/** The attack before a save (`saveAsked`): its card, and the DM's note on the save (`counter`) that a hit makes it. */
+describe('an attack before the save a foe asks for, by a foe its player is sent and by one nobody is', () => {
+  const FEATURE = 'Test Counter Vow';
+  const made: string[] = [];
+  const cards = (who: Who) => of(who, 'reaction.offer') as ReactionOffer[];
+
+  beforeAll(async () => {
+    const held = (await prisma.character.findUniqueOrThrow({ where: { id: bobPcId } })).data;
+    await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson(sheet('Brannoc', { featuresAndTraits: [{ name: FEATURE, effects: [{ name: FEATURE, source: { kind: 'feature', name: FEATURE }, modifiers: [{ kind: 'reaction', reaction: { on: 'saveAsked', do: 'attack' } }] }] }] })) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'auto' } } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    const before = getState(campaignId);
+    const entry = (tokenId: string, type: 'player' | 'npc') => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 5, hp: null, type, disposition: type === 'npc' ? 'hostile' as const : null, characterId: null });
+    clearState(campaignId);
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'orc', combatants: [entry('orc', 'npc'), entry(HIDDEN_TOKEN, 'npc'), entry('pc', 'player'), entry('bob', 'player')] });
+    clearOffers();
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const actorTokenId of [HIDDEN_TOKEN, 'orc']) {
+      const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId, targetTokenIds: ['pc', 'bob'], ability: 'wis', dc: 15, damage: { expression: '4', parts: [{ expression: '4', type: 'psychic' }] } });
+      made.push(eventId!);
+      await barrier();
+    }
+    await until(() => cards('gm').length > 0, 'the card');
+    expect(await ask('bob', 'reaction.resolve', { id: cards('gm')[0].id, choice: 'use' })).toMatchObject({ ok: true });
+    await ask('alice', 'combat.save', { eventId: made[1], tokenId: 'pc', choice: 'roll' });
+    await ask('gm', 'combat.request', attack('bob', 'orc', 90, { secret: false }));
+    const saver = () => (of('gm', 'combat.event') as CombatEvent[]).filter((e) => e.id === made[1]).at(-1)?.targets.find((t) => 'tokenId' in t.creature && t.creature.tokenId === 'bob');
+    await until(() => saver()?.outcome === 'success', 'the save the hit makes');
+    await barrier();
+    clearOffers();
+    clearState(campaignId);
+    setState(campaignId, before);
+    await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson(held) } });
+  });
+
+  it('is offered to its holder\'s player and the GM alone, and only against the one they are sent', () => {
+    expect(cards('gm').map((c) => [c.eventId, c.reactorTokenId])).toEqual([[made[1], 'bob']]);
+    for (const who of MEMBERS) expect(cards(who).map((c) => c.eventId)).toEqual(who === 'bob' ? [made[1]] : []);
+  });
+
+  it.each(MEMBERS)('%s reads nothing of the creature that nobody is sent, nor of what the save waits for', async (who) => {
+    for (const text of [JSON.stringify(heard[who]), JSON.stringify(await openCombatEvents(campaignId, ROLE[who], ids[who]))]) {
+      expect(found(text, HIDDEN_FORMS)).toEqual([]);
+      expect(text).not.toContain('"counter"');
     }
   });
 });

@@ -2169,12 +2169,12 @@ describe('a failed save changed', () => {
 
 describe('a turn that starts or ends near a creature, and one that comes near', () => {
   const next = () => ask('gm', 'initiative.next', { skipCards: true });
-  const spores = (on: string, more: object = {}) => reaction({ on, do: 'save', ability: 'con', dc: 'cha', dice: { count: 1, sides: 4 }, type: 'necrotic', feet: 10, sees: true, ...more });
+  const haze = (on: string, more: object = {}) => reaction({ on, do: 'save', ability: 'con', dc: 'cha', dice: { count: 1, sides: 4 }, type: 'necrotic', feet: 10, sees: true, ...more });
   const orcSaves = (saves: object, x = 2, y = 2, more: object = {}) => (t: Tok) => at('dog', 9, 9)(at('bob', 9, 1)(at('knight', 15, 15)(at('orc', x, y, { statBlock: { ac: 13, savingThrows: saves }, ...more })(t))));
   const asked = async () => { await until(() => copies('gm').some((e) => e.feature?.name === NAME && ['resolved', 'applied'].includes(e.stage)), 'the save'); await quiet(); return copies('gm').filter((e) => e.feature?.name === NAME).at(-1)!; };
 
   it('takes damage as its turn starts near the holder, where it fails the save', async () => {
-    await setSheet(aliceId, ward([spores('turnStart'), spores('comesNear')]));
+    await setSheet(aliceId, ward([haze('turnStart'), haze('comesNear')]));
     await setTokens(orcSaves({ con: -40 }));
     fight('knight');
     expect(await next()).toMatchObject({ ok: true });
@@ -2187,7 +2187,7 @@ describe('a turn that starts or ends near a creature, and one that comes near', 
   });
 
   it('offers a feature\'s stronger one in its state alone', async () => {
-    await setSheet(aliceId, ward([spores('turnStart'), spores('turnStart', { dice: { count: 2, sides: 1 } })]));
+    await setSheet(aliceId, ward([haze('turnStart'), haze('turnStart', { dice: { count: 2, sides: 1 } })]));
     await setTokens(orcSaves({ con: -40 }));
     fight('knight');
     await next();
@@ -2198,7 +2198,7 @@ describe('a turn that starts or ends near a creature, and one that comes near', 
   });
 
   it('is offered as the creature comes near, not as it moves about there or is pushed', async () => {
-    await setSheet(aliceId, ward([spores('comesNear')]));
+    await setSheet(aliceId, ward([haze('comesNear')]));
     await setTokens(orcSaves({ con: -40 }, 3, 1));
     fight('knight');
     move('orc', 2, 1);
@@ -2211,7 +2211,7 @@ describe('a turn that starts or ends near a creature, and one that comes near', 
   });
 
   it('is not offered for a friend, one too far away or one the player is not sent, and goes as the turn passes', async () => {
-    await setSheet(aliceId, ward([spores('turnStart')]));
+    await setSheet(aliceId, ward([haze('turnStart')]));
     for (const change of [orcSaves({}, 5, 1), orcSaves({}, 2, 2, { disposition: 'friendly' }), orcSaves({}, 2, 2, { visible: false })]) {
       await setTokens(change);
       fight('knight');
