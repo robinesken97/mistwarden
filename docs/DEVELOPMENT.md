@@ -73,7 +73,7 @@ cozyvtt/
 │   │   ├── types/         TypeScript type definitions
 │   │   └── utils/         Client-side helpers
 │   ├── e2e/               Playwright smoke tests against a running instance
-│   ├── scripts/           The panel geometry sweep (Playwright), what a large map costs; run by hand
+│   ├── scripts/           The panel geometry sweep, what a large map costs, the library's speed (Playwright, run by hand)
 │   └── public/            Static assets
 │
 ├── .github/               The CI workflow, Dependabot's settings and the issue templates
@@ -575,6 +575,28 @@ LOG_LEVEL=error DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvt
 LOG_LEVEL=error DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
   npx ts-node -T src/__tests__/helpers/measureMapSpeed.ts --server 1 --walls 1486 --lights 137 --tokens 48
 ```
+
+### Measuring the libraries
+
+Two scripts, run by hand, say how fast the lists are: the Library's, and the
+scenes, pictures, notes, gallery and playlists. The first fills its database
+with one campaign of the size of a real, well-used server
+(`backend/src/__tests__/helpers/measure-library-seed.ts` has the numbers), twice that
+with `--size double`, or a fresh install with `--size fresh`. Run it before a
+release, and before and after a change, on the same machine.
+
+```bash
+cd backend    # each list route, as the DM and as a player: time, database statements, bytes
+DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
+  npx ts-node -T src/__tests__/helpers/measure-library.ts      # --only creatures for some, --sql for each statement's time
+
+cd frontend   # the tabs, scenes, notes and the sheet's pickers while somebody types, on the sample pages
+npx vite --port 5199 &
+node scripts/measure-library.mjs --base http://localhost:5199 --many 667
+```
+
+The first empties the database of its rows again, and refuses one without
+`test` in its name, as the suite does.
 
 ### Checking sign-in by hand
 

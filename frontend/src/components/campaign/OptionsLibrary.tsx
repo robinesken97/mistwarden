@@ -45,6 +45,7 @@ import type { BackgroundRow, CharacterOptions, FeatRow, SpeciesRow } from '@/typ
 import { nameKey, onePerName, rowVersions, sameName, type OnePerName } from '@/utils/onePerName';
 import { subraceAbilities, subraceKeyTrait, subraceTotals, type Subrace } from '@/utils/speciesGroups';
 import { BooksOf } from '@/hooks/useBookTitle';
+import { useRowsNear } from '@/hooks/useRowsNear';
 import { traitUnder } from '@/utils/characterBuilder';
 import type { ClassListRow } from '@/types/classes';
 import VersionSelect from '@/components/character/builder/VersionSelect';
@@ -300,6 +301,7 @@ function OptionsLibraryContent() {
     };
   };
   const sourceOf = (from: OptionEntry['from']) => (from.source === 'srd' && from.campaignId === null ? 'SRD 5.1' : itemSourceTitle(from, titles));
+  const near = useRowsNear(Math.min(shown.length, SHOWN_MAX), JSON.stringify([segment, search, picks, typeFilter]));
 
   return (
     <>
@@ -335,7 +337,7 @@ function OptionsLibraryContent() {
         {shown.length > 0 && (
           <div key={segment}>
             <RowGroup as="div" title={search.trim() ? 'Results' : `All ${noun}`} count={shown.length}>
-              {shown.slice(0, SHOWN_MAX).map((e) => (
+              {shown.slice(0, near.drawn).map((e) => (
                 <SheetRow
                   key={e.id}
                   title={e.name}
@@ -349,6 +351,7 @@ function OptionsLibraryContent() {
                 />
               ))}
             </RowGroup>
+            {near.drawn < Math.min(shown.length, SHOWN_MAX) && <div ref={near.end} />}
             {shown.length > SHOWN_MAX && <p className="pb-4 pt-2 text-xs text-ink-muted">Showing {SHOWN_MAX} of {shown.length}. Search to narrow the list.</p>}
           </div>
         )}

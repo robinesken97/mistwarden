@@ -473,22 +473,26 @@ async function tablesOf(userId: string, onlyAssetId?: string): Promise<Tables> {
   return { memberships, currentMapOf: new Map(campaigns.map((c) => [c.id, c.currentMapId])), maps, seesSpirit };
 }
 
+/** An asset's id where an address holds it, for PostgreSQL. */
+const ASSET_ID_IN_ADDRESS = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+
 /**
  * The maps of these campaigns whose picture, base layer or spirit layer
  * mentions one of the campaign's own files that is not a map picture, read
  * in the database. The map-picture rule keeps a map picture by its type, so
  * of a campaign's other maps only these change what it keeps
- * (campaignMapPictures reads each address exactly). An address is cut where
- * extractAssetId ends an id, and each part looked up: every map held against
- * every file took half a second with 700 maps and 5000 files.
+ * (campaignMapPictures reads each address exactly). The ids are taken out of
+ * the addresses and looked up: looking for every file's id in every address
+ * took most of a player's asset list in a campaign of hundreds of maps.
  */
 async function mapsNamingOtherFiles(campaignIds: string[]): Promise<Array<MapPictures & { campaignId: string }>> {
   if (campaignIds.length === 0) return [];
   return prisma.$queryRaw<Array<MapPictures & { campaignId: string }>>`
     SELECT DISTINCT m.id, m."imageUrl", m."baseLayerUrl", m."spiritLayerUrl", m."nightImageUrl", m."campaignId"
     FROM "Map" m
-    CROSS JOIN LATERAL regexp_split_to_table(concat_ws('/', m."imageUrl", m."baseLayerUrl", m."spiritLayerUrl", m."nightImageUrl"), '[/?#]') AS part
-    JOIN "Asset" a ON a.id = part AND a."campaignId" = m."campaignId"
+    CROSS JOIN LATERAL unnest(ARRAY[m."imageUrl", m."baseLayerUrl", m."spiritLayerUrl", m."nightImageUrl"]) AS address
+    CROSS JOIN LATERAL regexp_matches(address, ${ASSET_ID_IN_ADDRESS}, 'g') AS named
+    JOIN "Asset" a ON lower(named[1]) = a.id AND a."campaignId" = m."campaignId"
     WHERE m."campaignId" IN (${Prisma.join(campaignIds)})
       AND a.scope = 'CAMPAIGN' AND a.type <> 'MAP'
   `;

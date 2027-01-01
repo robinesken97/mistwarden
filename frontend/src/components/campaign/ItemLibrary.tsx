@@ -24,6 +24,7 @@ import { BookOpen, Check, Coins, Eye, EyeOff, Gift, Heart, Info, Pencil, RotateC
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignItemsQuery } from '@/hooks/queries';
+import { useRowsNear } from '@/hooks/useRowsNear';
 import { apiErrorMessage } from '@/utils/errors';
 import { coinsInWords, priceForRow } from '@/utils/itemCost';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
@@ -152,6 +153,8 @@ function ItemLibraryContent() {
       && (rarity === '' || (rarity === MUNDANE ? i.rarity === null : i.rarity === rarity)));
   }, [items, search, sources, rarity, kind]);
 
+  const near = useRowsNear(Math.min(shown.length, SHOWN_MAX), JSON.stringify([search, sources, rarity, kind]));
+
   const refresh = () => campaignId && queryClient.invalidateQueries({ queryKey: queryKeys.campaignItems(campaignId) });
 
   async function run(action: () => Promise<string>) {
@@ -269,7 +272,7 @@ function ItemLibraryContent() {
           )}
           {shown.length > 0 && (
             <RowGroup as="div" title={search.trim() ? 'Results' : 'All items'} count={shown.length}>
-              {shown.slice(0, SHOWN_MAX).map((i) => {
+              {shown.slice(0, near.drawn).map((i) => {
                 const open = openId === i.id;
                 const facts = libraryItemFacts(i);
                 const toggle = () => { setOpenId(open ? null : i.id); setVariant(PLAIN); };
@@ -306,6 +309,7 @@ function ItemLibraryContent() {
               })}
             </RowGroup>
           )}
+          {near.drawn < Math.min(shown.length, SHOWN_MAX) && <div ref={near.end} />}
           {shown.length > SHOWN_MAX && <p className={NONE}>Showing the first {SHOWN_MAX}.</p>}
         </div>
       </LibraryScroll>

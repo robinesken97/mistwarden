@@ -11,6 +11,7 @@
 //   /dev/library?open=<name>  the row of that name opened and scrolled to
 //   /dev/library?dmonly       entries only the DM sees: The Drowned Bell is a DM only book, and one entry of it is shown to the players
 //   /dev/library?many=300     that many more spells, items and creatures, and each spell's description answered after 150 ms, for measuring how a row opens and how a search types
+//   /dev/library?picker=items the sheet's Add from library over the page (items or spells), for measuring the same with &many
 //   /dev/library?tab=spells&phone   on a phone's sheet: the panel's tall header, which slides away over the list
 //   /dev/library?menus        no tab: a plain Select with groups, as Chat's "To" (the shared menu without the filter's look), and a menu of
 //                             actions with values and an action row, as the dice panel's saved rolls (&rolls=3: too few for the search field)
@@ -33,6 +34,7 @@ import ItemLibrary from '@/components/campaign/ItemLibrary';
 import CreatureLibrary from '@/components/campaign/CreatureLibrary';
 import OptionsLibrary from '@/components/campaign/OptionsLibrary';
 import TokenTemplateLibrary from '@/components/campaign/TokenTemplateLibrary';
+import { ItemPicker, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { RULE_TEXTS } from './ruleTextSamples';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 import { creatureKind } from '@/utils/libraryRowContent';
@@ -198,14 +200,16 @@ Object.assign(api, {
   getClassSeedStatus: async () => ({ canSeed: false }),
   listCampaignItems: async () => ITEMS,
   getCampaignItem: async (_c: string | null, id: string) => ({ ...ITEMS.find((i) => i.id === id)!, description: 'A sample description of one line.' } as ItemTemplate),
-  listCreatures: async (_c: string, p: { search?: string; source?: string; cr?: string; type?: string; sort?: string } = {}) => {
+  listCreatures: async (_c: string, p: { search?: string; source?: string; cr?: string; type?: string; sort?: string; limit?: number; offset?: number } = {}) => {
     const wanted = p.source?.split(',');
     const creatures = CREATURES.filter((c) => (!p.search || c.name.toLowerCase().includes(p.search.toLowerCase())) && (!p.cr || c.challengeRating === p.cr)
       && (!p.type || creatureKind(c) === p.type) && (!wanted || wanted.some((s) => inSource(c, s)))).sort((a, b) => a.name.localeCompare(b.name));
     // "1/8" reads as the fraction it is.
     const rating = (c: CreatureTemplate) => String(c.challengeRating).split('/').reduce((n, part, i) => (i ? n / Number(part) : Number(part)), 0);
     if (p.sort) creatures.sort((a, b) => (p.sort === 'cr' ? 1 : -1) * (rating(a) - rating(b)));
-    return { creatures, total: STATE.has('sketch') && creatures.length === CREATURES.length ? 317 : creatures.length, limit: 30, offset: 0, importedSources: SOURCES.map((s) => s.tag), creatureKinds: [...new Set(CREATURES.map(creatureKind))].sort() };
+    // A page at a time, as the route answers.
+    const page = creatures.slice(p.offset ?? 0, (p.offset ?? 0) + (p.limit ?? 50));
+    return { creatures: page, total: STATE.has('sketch') && creatures.length === CREATURES.length ? 317 : creatures.length, limit: 30, offset: 0, importedSources: SOURCES.map((s) => s.tag), creatureKinds: [...new Set(CREATURES.map(creatureKind))].sort() };
   },
   listCampaigns: async () => ({ campaigns: ['The Drowned Coast', 'Practice table'].map((name) => ({ id: name, name, userRole: CampaignRole.GM }) as Campaign) }),
   listCreatureFavorites: async () => (STATE.has('sketch') ? { favoriteIds: ['goblin', 'owlbear'], creatures: CREATURES.filter((c) => c.id === 'goblin' || c.id === 'owlbear') } : { favoriteIds: [], creatures: [] }),
@@ -213,7 +217,7 @@ Object.assign(api, {
   listCampaignCharacterOptions: async () => OPTIONS,
   listCampaignClasses: async () => ({ classes: [{ id: 'fighter', name: 'Fighter', source: 'srd', gameSystem: null, campaignId: null, updatedAt: AT, progression: { hitDie: 10, savingThrows: ['strength', 'constitution'], casterKind: 'none', subclassLevel: 3, levels: [] } }], subclasses: [] }),
   getCampaignClass: async () => ({ description: 'A master of arms.', featureTexts: {}, subclasses: [] }),
-  listTokenTemplates: async (_c: string, p: { type?: string } = {}) => { const templates = TEMPLATES.filter((t) => !p.type || t.type === p.type); return { templates, total: templates.length }; },
+  listTokenTemplates: async (_c: string, p: { type?: string; search?: string } = {}) => { const templates = TEMPLATES.filter((t) => (!p.type || t.type === p.type) && (!p.search || t.name.toLowerCase().includes(p.search.toLowerCase()))); return { templates, total: templates.length }; },
 });
 
 const CONTEXT = {
@@ -275,6 +279,10 @@ export default function LibraryDev() {
         <div className="mt-6"><ActionsMenu /></div>
       </main>
     );
+  }
+  if (STATE.has('picker')) {
+    const Picker = STATE.get('picker') === 'spells' ? SpellPicker : ItemPicker;
+    return <CampaignContext.Provider value={CONTEXT}><Picker campaignId={CAMPAIGN} onClose={noop} onDone={noop} onPick={(row) => `Added ${row.name}.`} /></CampaignContext.Provider>;
   }
   return (
     <CampaignContext.Provider value={CONTEXT}>

@@ -203,16 +203,20 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   // that differs, where it used to fire on opening too and load it twice.
   const searchedFor = useRef(searchQuery);
 
+  /** The campaign and system whose filter menus' entries are in: a search or the next page does not ask for them again. */
+  const menusOf = useRef('');
   /** The newest list asked for: the Source menu stays open, so a second pick can overtake the first one's answer. */
   const asked = useRef(0);
 
   // ── Fetch creatures ──
-  const fetchCreatures = useCallback(async (resetOffset = false) => {
+  const fetchCreatures = useCallback(async (resetOffset = false, menus = true) => {
     if (!campaign) return;
     const ask = ++asked.current;
     setIsLoading(true);
     setError(null);
 
+    const menusFor = `${campaign.id} ${campaignSystem}`;
+    const withMenus = menus || menusOf.current !== menusFor;
     const newOffset = resetOffset ? 0 : offset;
     if (resetOffset) setOffset(0);
 
@@ -228,6 +232,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         gameSystem: campaignSystem ?? undefined,
         limit: LIMIT,
         offset: newOffset,
+        ...(!withMenus && { menus: '0' as const }),
       });
       if (ask !== asked.current) return;
       if (resetOffset) {
@@ -236,9 +241,12 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         setCreatures((prev) => newOffset === 0 ? result.creatures : [...prev, ...result.creatures]);
       }
       setTotal(result.total);
-      setImportedSources(result.importedSources ?? []);
-      if (!searchQuery && !sourceFilter && !crFilter && !typeFilter) setNoneAtAll(result.total === 0 && !result.importedSources?.length);
-      setKinds(result.creatureKinds ?? []);
+      if (withMenus) {
+        setImportedSources(result.importedSources ?? []);
+        if (!searchQuery && !sourceFilter && !crFilter && !typeFilter) setNoneAtAll(result.total === 0 && !result.importedSources?.length);
+        setKinds(result.creatureKinds ?? []);
+        menusOf.current = menusFor;
+      }
     } catch {
       if (ask === asked.current) setError('Failed to load creature library.');
     } finally {
@@ -270,7 +278,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
     clearTimeout(searchTimeoutRef.current);
     searchTimeoutRef.current = setTimeout(() => {
       searchedFor.current = searchQuery;
-      fetchCreatures(true);
+      fetchCreatures(true, false);
     }, 300);
     return () => clearTimeout(searchTimeoutRef.current);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the search text changes, after a pause in typing
@@ -469,7 +477,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
     setOffset(newOffset);
   };
 
-  const loadNextPage = useEffectEvent(() => fetchCreatures(false));
+  const loadNextPage = useEffectEvent(() => fetchCreatures(false, false));
   useEffect(() => {
     if (offset > 0) loadNextPage();
   }, [offset]);
