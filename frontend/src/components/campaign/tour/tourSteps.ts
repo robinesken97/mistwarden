@@ -56,7 +56,12 @@ export interface TourStep {
   /** Anchors that bring a target on screen, outermost first. */
   openers?: string[];
   /** In the practice campaign only: the one thing on the target that the task presses, scrolled into view and pointed at, and what opens it. */
-  spot?: { anchor: string; openers: string[] };
+  spot?: {
+    anchor: string;
+    openers: string[];
+    /** What the task presses next, once the first press has brought it: scrolled into view and pointed at in its turn. */
+    then?: string;
+  };
   /** In the practice campaign only: how its fight has to stand as the step opens. */
   moment?: PracticeMoment;
   /** In the practice campaign only: the step is about a player's view, or a scene being prepared. Any other step leaves both as it opens. */
@@ -99,7 +104,7 @@ const FIT_MAP = 'fit-map';
 export const PANEL_SHEET = { targets: ['panel-sheet'], openers: RAIL('sheet') };
 // What the practice campaign's Scout attacks and casts with, each on its tab of the sheet.
 const SHORTBOW = { anchor: 'attack-shortbow', openers: ['tab-sheet', 'sheet-tab-sheet'] };
-const BURNING_HANDS = { anchor: 'spell-burning-hands', openers: ['tab-sheet', 'sheet-tab-spells'] };
+const BURNING_HANDS = { anchor: 'spell-burning-hands', openers: ['tab-sheet', 'sheet-tab-spells'], then: 'area-button' };
 
 /** Said by a tour's first step: what the two buttons of a step that asks for something do. */
 const DONE_OR_SKIP = 'Done goes on once you have tried it, Skip without trying.';
@@ -371,6 +376,7 @@ export const PLAYER_TOUR: readonly TourStep[] = [
     id: 'rest',
     title: 'Rest',
     body: 'When the party rests, a card asks whether your character rests too. It shows what comes back before you confirm. Short rest and Long rest are also on your sheet, under Sheet.',
+    spot: { anchor: 'rest', openers: SHORTBOW.openers },
     targets: ['rest', 'panel-sheet'],
     openers: RAIL('sheet'),
   },

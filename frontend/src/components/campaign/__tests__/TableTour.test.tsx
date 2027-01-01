@@ -17,7 +17,7 @@ import TableTour from '../TableTour';
 
 const toast = vi.hoisted(() => ({ showToast: vi.fn(), dismissToast: vi.fn() }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => toast }));
-import { BUILD_TOUR, MAP_TOUR, saveTour, SIDE_TOUR, startTour, TOUR_KEY } from '../tour/tourSteps';
+import { BUILD_TOUR, MAP_TOUR, PLAYER_TOUR, saveTour, SIDE_TOUR, startTour, TOUR_KEY } from '../tour/tourSteps';
 
 const SIDE_LOG = SIDE_TOUR.find(({ id }) => id === 'log')!;
 const tour = (practice = false) => <TableTour campaignId="c1" kind="map" practice={practice} live={false} userId="u1" role="GM" />;
@@ -146,6 +146,24 @@ describe('TableTour', () => {
     const card = await screen.findByRole('dialog', { name: 'The grid' });
     await waitFor(() => expect(card.style.top).toBe('726px'));
     Reflect.deleteProperty(document, 'elementsFromPoint');
+  });
+
+  it('goes on to what the first press brings: scrolled in once and pointed at', async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled(this.getAttribute('data-tour')); };
+    saveTour('c1', 'player', PLAYER_TOUR.findIndex((step) => step.id === 'place-area'));
+    const page = (open: boolean) => <LayoutProvider compact><div data-tour="spell-burning-hands" />{open && <button data-tour="area-button">Place area</button>}<TableTour campaignId="c1" kind="player" practice live userId="u1" role="PLAYER" /></LayoutProvider>;
+    const { rerender } = render(page(false));
+    at(document.querySelector('[data-tour="spell-burning-hands"]')!, 0, 300, 390, 60);
+    const card = await screen.findByRole('dialog', { name: 'A spell’s area' });
+    const ring = () => card.parentElement!.querySelector<HTMLElement>('.outline-brand')?.style.top;
+    await waitFor(() => expect(ring()).toBe('296px'));
+    rerender(page(true));
+    at(screen.getByRole('button', { name: 'Place area' }), 200, 500, 130, 44);
+    await waitFor(() => expect(ring()).toBe('496px'));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(scrolled.mock.calls.filter(([anchor]) => anchor === 'area-button').length).toBeLessThanOrEqual(3);
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   });
 
   it("stands in the upper left corner of the map's free part, not beside the map", async () => {
