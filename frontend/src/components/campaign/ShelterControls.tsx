@@ -14,7 +14,11 @@ import type { SheltersFromWalls } from './map/tools/useSheltersFromWalls';
 /** `allInSight`: the scene has neither fog nor dynamic lighting, so players see all of its dry ground. */
 export function ShelterControls({ count, onClearAll, fromWalls, allInSight }: { count: number; onClearAll: () => void; fromWalls: SheltersFromWalls; allInSight: boolean }) {
   const clear = useAskTwice(onClearAll);
-  const { offBecause, working, press, leftOut, said, undo } = fromWalls;
+  const { offBecause, working, press, said, undo } = fromWalls;
+  const { yards, secret } = fromWalls.leftOut ?? { yards: 0, secret: 0 };
+  // Three do not fit a row at the size of touch.
+  const both = yards > 0 && secret > 0;
+  const undoButton = undo && <CardButton onClick={undo} disabled={working} title="Undo: remove the areas From walls just added.">Undo</CardButton>;
   return (
     <>
       <BlockHeader tone="sub" as="div" count={count}>On this scene</BlockHeader>
@@ -34,13 +38,14 @@ export function ShelterControls({ count, onClearAll, fromWalls, allInSight }: { 
         )}
       </ButtonRow>
       <Hint role="status">{offBecause ?? said ?? 'From walls adds an area for every room that walls, windows and doors close in.'}</Hint>
-      {leftOut && leftOut.yards + leftOut.secret > 0 && (
+      {(yards > 0 || secret > 0 || undo) && (
         <ButtonRow>
-          {leftOut.yards > 0 && <CardButton onClick={() => press({ yards: true })} disabled={working} title="Add what lies inside the yard's wall as sheltered too.">{leftOut.yards === 1 ? 'Add the yard' : 'Add the yards'}</CardButton>}
-          {leftOut.secret > 0 && <CardButton onClick={() => press({ secret: true })} disabled={working} title="Add what lies behind secret doors too. Players who see it stay dry learn of it.">{leftOut.secret === 1 ? 'Add the room' : 'Add the rooms'}</CardButton>}
+          {yards > 0 && <CardButton onClick={() => press({ yards: true })} disabled={working} title="Add what lies inside the yard's wall as sheltered too.">{yards === 1 ? 'Add yard' : 'Add yards'}</CardButton>}
+          {secret > 0 && <CardButton onClick={() => press({ secret: true })} disabled={working} title="Add what lies behind secret doors too. Players who see it stay dry learn of it.">{secret === 1 ? 'Add room' : 'Add rooms'}</CardButton>}
+          {!both && undoButton}
         </ButtonRow>
       )}
-      {undo && <ButtonRow><CardButton onClick={undo} disabled={working} title="Undo: remove the areas From walls just added.">Undo</CardButton></ButtonRow>}
+      {both && undoButton && <ButtonRow>{undoButton}</ButtonRow>}
     </>
   );
 }

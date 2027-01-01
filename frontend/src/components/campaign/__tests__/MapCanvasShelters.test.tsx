@@ -265,9 +265,9 @@ describe('From walls', () => {
     expect(screen.getByRole('button', { name: 'Finding rooms' })).toBeDisabled();
     expect(await screen.findByText('1 area added. 1 room behind secret doors left out.')).toBeInTheDocument();
     await waitFor(() => expect(saved()).toEqual([[HUT, [50, 50, 100, 100]]]));
-    fireEvent.click(screen.getByRole('button', { name: 'Add the room' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add room' }));
     await waitFor(() => expect(saved().slice(-1)[0]).toEqual([HUT, [50, 50, 100, 100], [250, 50, 100, 100]]));
-    expect(screen.queryByRole('button', { name: 'Add the room' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add room' })).toBeNull();
   });
 
   it('says what players see of the dry ground where there is neither fog nor light', () => {
