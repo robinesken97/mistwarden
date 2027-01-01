@@ -74,7 +74,7 @@ export default function NewCharacterChooser({ campaigns, campaignId: from, draft
     // Its own key under the sources' prefix: ['campaign-sources', id] holds the rules page's answer, not this list.
     queryKey: ['campaign-sources', campaignId || 'instance', 'chooser'],
     queryFn: async () => {
-      const [options, classes] = await Promise.all([api.listCampaignCharacterOptions(campaignId || null), api.listCampaignClasses(campaignId || null)]);
+      const [options, classes] = await Promise.all([api.listCampaignCharacterOptions(campaignId || null, true), api.listCampaignClasses(campaignId || null, true)]);
       const all = [...options.species, ...options.backgrounds, ...options.feats, ...classes.classes].map((r) => r.source);
       // SRD first, the books by tag, the table's own last.
       return [...new Set(all)].sort((a, b) => (a === 'srd' ? -1 : b === 'srd' ? 1 : a === 'custom' ? 1 : b === 'custom' ? -1 : a.localeCompare(b)));

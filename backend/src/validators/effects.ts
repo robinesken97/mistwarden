@@ -675,7 +675,7 @@ export const featureNoteSchema = z.object({ text: z.string().trim().min(1).max(3
 /** A feature entry's effects, origin and block modes (FeatureEntry in utils/featureEntries.ts). */
 export const featureEffectFields = {
   effects: z.array(asOneValue(effectSchema)).max(EFFECTS_PER_SOURCE_MAX).optional(),
-  origin: z.object({ kind: z.enum(FEATURE_KINDS).refine((k) => k !== 'spell', { message: 'A feature does not come from a spell' }), owner: shortText.trim().min(1).max(100), level: whole(1, 20).optional() }).optional(),
+  origin: z.object({ kind: z.enum(FEATURE_KINDS).refine((k) => k !== 'spell', { message: 'A feature does not come from a spell' }), owner: shortText.trim().min(1).max(100), level: whole(1, 20).optional(), source: shortText.trim().min(1).max(100).optional() }).optional(),
   // Spells the feature adds to its class's spell list, and the class feature an optional one replaced.
   listSpells: listSpellsSchema.optional(),
   // What is left to the player's hand, `{n}` for `amount` (srdFeatures.ts FeatureNote).
