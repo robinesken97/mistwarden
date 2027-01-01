@@ -57,6 +57,32 @@ exports[`what the builder saves > a blank draft 1`] = `
         "proficient": false,
       },
     },
+    "scoreParts": {
+      "charisma": {
+        "base": 8,
+        "bonuses": [],
+      },
+      "constitution": {
+        "base": 13,
+        "bonuses": [],
+      },
+      "dexterity": {
+        "base": 14,
+        "bonuses": [],
+      },
+      "intelligence": {
+        "base": 12,
+        "bonuses": [],
+      },
+      "strength": {
+        "base": 15,
+        "bonuses": [],
+      },
+      "wisdom": {
+        "base": 10,
+        "bonuses": [],
+      },
+    },
     "skills": {
       "acrobatics": {
         "bonus": 2,
@@ -256,6 +282,32 @@ exports[`what the builder saves > a draft without a campaign, from a species and
       "wisdom": {
         "bonus": -1,
         "proficient": false,
+      },
+    },
+    "scoreParts": {
+      "charisma": {
+        "base": 8,
+        "bonuses": [],
+      },
+      "constitution": {
+        "base": 8,
+        "bonuses": [],
+      },
+      "dexterity": {
+        "base": 8,
+        "bonuses": [],
+      },
+      "intelligence": {
+        "base": 8,
+        "bonuses": [],
+      },
+      "strength": {
+        "base": 9,
+        "bonuses": [],
+      },
+      "wisdom": {
+        "base": 8,
+        "bonuses": [],
       },
     },
     "skills": {
@@ -576,6 +628,52 @@ exports[`what the builder saves > a full guided build that joins its campaign 1`
         "proficient": true,
       },
     },
+    "scoreParts": {
+      "charisma": {
+        "base": 8,
+        "bonuses": [],
+      },
+      "constitution": {
+        "base": 13,
+        "bonuses": [
+          {
+            "amount": 1,
+            "kind": "own",
+            "source": "A blessing",
+          },
+        ],
+      },
+      "dexterity": {
+        "base": 14,
+        "bonuses": [
+          {
+            "amount": 2,
+            "kind": "race",
+            "source": "High Elf",
+            "what": "Ability Score Increase",
+          },
+        ],
+      },
+      "intelligence": {
+        "base": 15,
+        "bonuses": [
+          {
+            "amount": 1,
+            "kind": "race",
+            "source": "High Elf",
+            "what": "Ability Score Increase",
+          },
+        ],
+      },
+      "strength": {
+        "base": 12,
+        "bonuses": [],
+      },
+      "wisdom": {
+        "base": 10,
+        "bonuses": [],
+      },
+    },
     "skills": {
       "acrobatics": {
         "bonus": 3,
@@ -836,6 +934,46 @@ exports[`what the builder saves > the books of a campaign without joining it, ro
       "wisdom": {
         "bonus": 1,
         "proficient": false,
+      },
+    },
+    "scoreParts": {
+      "charisma": {
+        "base": 12,
+        "bonuses": [],
+      },
+      "constitution": {
+        "base": 12,
+        "bonuses": [],
+      },
+      "dexterity": {
+        "base": 12,
+        "bonuses": [
+          {
+            "amount": 2,
+            "kind": "race",
+            "source": "High Elf",
+            "what": "Ability Score Increase",
+          },
+        ],
+      },
+      "intelligence": {
+        "base": 12,
+        "bonuses": [
+          {
+            "amount": 1,
+            "kind": "race",
+            "source": "High Elf",
+            "what": "Ability Score Increase",
+          },
+        ],
+      },
+      "strength": {
+        "base": 12,
+        "bonuses": [],
+      },
+      "wisdom": {
+        "base": 12,
+        "bonuses": [],
       },
     },
     "skills": {

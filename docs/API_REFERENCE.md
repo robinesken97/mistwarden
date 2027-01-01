@@ -573,14 +573,18 @@ Both take `days` (1 to 365) and up to 20 `characters`, each with `characterId`,
 `lifestyle` (`wretched` to `aristocratic`) and an `activity`: `{ kind: "none" }`,
 `{ kind: "crafting", name, valueCp, crafters? }`, `{ kind: "profession",
 organization?, performance? }`, `{ kind: "recuperating" }`, `{ kind:
-"researching" }`, `{ kind: "training", name }`, `{ kind: "copying", name, level,
+"researching", checks?, complication? }`, `{ kind, checks, costCp, daysNeeded,
+gainCp, complication, name? }` with the kind `carousing`, `sellingItem` (`name`
+needed), `gambling`, `work` or `religiousService`, `{ kind: "training", name }`, `{ kind: "copying", name, level,
 school, own? }`, `{ kind: "magicItem", name, costCp, daysNeeded }` or `{ kind:
 "levelTraining", costCp, daysNeeded }`. Finished level training is kept as the
 character's `trainedForLevel`; with the table rule `levelUpTraining` a player's
 `PUT /api/characters/:id` that levels above it is `403`
 `LEVEL_UP_TRAINING_REQUIRED`, and only the DM moves a character out of such a
 campaign (`403` `LEVEL_UP_TRAINING_LOCKED`). Leaving the campaign or moving to
-another clears `trainedForLevel`. Optional are `hirelings`
+another clears `trainedForLevel`. `checks` are one to three `{ skill, dc }`,
+`gainCp` what each passed one brings (an item sold: its price, where all are
+passed) and `complication` a chance in percent. Optional are `hirelings`
 (`skilled`, `untrained`: how many, for all the days) and `spellService` (`level`,
 `costCp`: the DM's price). Money is in copper pieces.
 
@@ -593,9 +597,12 @@ and a `status`: `ready`, `short`, `refused` (copying that does not fit the days,
 `apply` also takes a `downtimeId` of up to 64 characters and `passTime`. It takes
 the coins and keeps the project on the sheet (`downtime`, sent to the owner and
 the DM alone, with the last ten `downtimeId`s). A purse that is `short` pays nothing and gets nothing. The same
-`downtimeId` takes nothing twice (`already-applied`). After recuperating the save
+`downtimeId` takes nothing twice (`already-applied`, with the `ventured` of the first time until the server restarts). After recuperating the save
 is rolled for the character's player and the DM, and `saved` says the result; what
-a success ends is the DM's to do. With `passTime` the days pass for the campaign
+a success ends is the DM's to do. An activity with `checks` has them rolled the
+same way: `ventured` holds `checks` (each with `total`, null where the DM rolls
+it, and `passed`), the `gainCp` added to the purse, and `complication` where one
+came of it, with the `text` of the campaign's table `Downtime complications`. With `passTime` the days pass for the campaign
 as `time.pass` does, ending with a long rest, in the request that is the first to
 store the `downtimeId`; `timePassed` says whether they did.
 
@@ -944,7 +951,8 @@ The DM's alone (`403` for players and spectators). Writes and rolls share the ta
 | `POST /api/campaigns/:campaignId/tables` | `{ name, die, rows }`; a row is `{ from, to, text, tableId? }` or `{ weight, text, tableId? }` | `201 { table }`; `400` with a message where the rows do not cover the die |
 | `PATCH /api/campaigns/:campaignId/tables/:tableId` | any of `name`, `die`, `rows` | `200 { table }` |
 | `DELETE /api/campaigns/:campaignId/tables/:tableId` | | `204` |
-| `POST /api/campaigns/:campaignId/tables/:tableId/roll` | `{ share? }` | `200 { steps, truncated, shared, shareError? }`; `share: true` sends the rolled texts to the chat |
+| `POST /api/campaigns/:campaignId/tables/:tableId/roll` | `{ share?, targets?, requestId? }` | `200 { rollId, steps, truncated, shared, shareError? }`; `share: true` sends the rolled texts to the chat. A result done at once to `targets` is done once for a `requestId`, whichever DM sends it, and answered again |
+| `POST /api/campaigns/:campaignId/tables/apply` | `{ requestId, targets, damage?, healing?, effects? }`, as a roll answered them; up to 20 targets, each `{ characterId }` or `{ tokenId }` | `200 { applied }`, each `{ name, done, problems }` in words; once for a `requestId` |
 
 A row may also name `libraryTable: { source, key }`, a table of the instance's library, in place of `tableId`, and may have `gives`, with 1 to 10 things in all:
 
@@ -952,8 +960,10 @@ A row may also name `libraryTable: { source, key }`, a table of the instance's l
 - `rolls`: `{ count, tableId }` or `{ count, libraryTable }`, further rolls on a table
 - `items`: `{ name, count? }`, looked up in the campaign's Item Library when rolled, or `{ name, count?, value }`, an item of its own worth `value` gp
 - `creatures`: `{ name, count? }`, looked up in the creature library
+- `damage`: `{ dice, type? }` and `healing`: `{ dice }`, for each creature the result is applied to
+- `effects`: `{ name, conditions?, modifiers?, rounds? }`, an effect put on each of them: up to 5 conditions, up to 10 modifiers as an effect has them, and without `rounds` until the DM ends it
 
-An amount is dice or a whole number, never less than 0. The roll then answers `coins`, `items` (with `itemId` where the name is found), `creatures` (with `creatureId` and `challengeRating`) and `missing`, the library tables that are not stored; each only where there is any. A chain of `tableId`s stops after five tables (`truncated`). A result deeper than that by any other way, over 100 rolls or over 100 different items or creatures is refused with `400`.
+An amount is dice or a whole number, never less than 0. The roll then answers `coins`, `items` (with `itemId` where the name is found), `creatures` (with `creatureId` and `challengeRating`) `damage`, `healing`, `effects` and `missing`, the library tables that are not stored; each only where there is any. Damage, healing and effects wait for `tables/apply`. Only with the campaign's `effects` automation on `auto` does a roll that names `targets` do them at once, and answers `applied`, or `applyError` where it could not. A chain of `tableId`s stops after five tables (`truncated`). A result deeper than that by any other way, over 100 rolls or over 100 different items or creatures is refused with `400`.
 
 A campaign export carries the tables with all of this, and leaves the library's own tables out: a row that names one keeps the name.
 
@@ -964,7 +974,7 @@ A campaign export carries the tables with all of this, and leaves the library's 
 | `PUT /api/admin/library-tables` | `{ sourceTag, edition, name?, dryRun?, tables }`, at most 100 tables, each `{ key, name, die, rows }` | `200 { source, counts, missing, warnings, … }`, a warning where the import changes the source's edition; the list replaces the source's tables, and `400` stores nothing. Administrators only |
 | `GET /api/campaigns/:campaignId/library-tables` | | `200 { tables }`, without rows, of the sources the campaign lists |
 | `GET /api/campaigns/:campaignId/library-tables/:source/:key` | | `200 { table }` with its rows |
-| `POST /api/campaigns/:campaignId/library-tables/:source/:key/roll` | `{ share? }` | as a campaign table's roll |
+| `POST /api/campaigns/:campaignId/library-tables/:source/:key/roll` | `{ share?, targets?, requestId? }` | as a campaign table's roll |
 | `POST /api/campaigns/:campaignId/library-tables/:source/:key/copy` | | `201 { table }`, a table of the campaign |
 | `POST /api/campaigns/:campaignId/loot/give` | `{ requestId, gives: [{ characterId, coins?, items? }] }`; an item is `{ itemId, quantity?, bonus?, baseItemId? }` or `{ name, quantity?, value? }` | `200 { characterIds, matchingEntries? }`, the latter by character id as a single gift's, for the rows that are new; every sheet or none, and nothing more for a `requestId` sent again within an hour (`409` with another gift). A refusal over a sheet has its `characterId` and names the character |
 
@@ -1193,6 +1203,8 @@ A level-up's save may send `choiceChanges` as `POST` does: they are applied to t
 Send `updatedAt` exactly as `GET /api/characters/:id` gave it, and the save is refused with **409 Conflict** if the character has changed since (another save, or hit points changed at the table). Nothing is written; load the character again and make the change on the new version. Leave `updatedAt` out and the save is made whatever changed in between, for clients from before the check; the server logs the first such save per route while it runs, and the web client always sends it. A successful save returns the character with its new `updatedAt`.
 
 A 5E sheet's lasting changes (the entries of `activeEffects` with `lasting`, given by the GM over the socket: `character.lasting.give`) are the GM's: a save by anyone else keeps those stored, whatever it sends for them, also on a character in no campaign. Send `"rest": "short"` or `"rest": "long"` when the save is that rest, and those it ends (`lasting.ends` is `shortRest`, with a long one `longRest` too) are gone where the sheet sent leaves them out. Current hit points are stored no higher than a maximum such a change lowers.
+
+A 5E sheet may say what its ability scores are made of in `scoreParts`, by ability: `{ "intelligence": { "base": 15, "bonuses": [{ "kind": "race", "source": "High Elf", "what": "Ability Score Increase", "amount": 2 }] } }`. `kind` is `race`, `improvement`, `feat`, `feature`, `item` or `own`; `level` is the character level an increase came with, `standard` what was given before the GM corrected it, and `removed: true` keeps a bonus listed that counts for nothing. The total in `stats` is what every rule reads: where it is not base plus bonuses the difference counts as base, and a score without an entry is all base. A player's save in a campaign changes the base alone. A bonus it changes, adds or leaves out is put back, with the total where `base` and the bonuses sent add up to it, and the rest of the save stands. The answer then has `scoreBonusesKept`, the abilities concerned (`["intelligence"]`); so it has for a changed total that is not the base plus bonuses sent, which is stored with the difference as base. A save that leaves `scoreParts` out keeps the stored bonuses, whoever sends it. A level-up brings the increases its entry in `levelUps` lists under `scoreParts.<ability>.bonuses`, for a level the save gains by the sheet's `level` and no more than a level gives (an improvement or a feat 2 in all, a feature what a score of 24 allows); what is no bonus there is left out. A save that takes the level back takes them along. The GM, and the owner of a character in no campaign, change all of it. Creating, copying and assigning a character take the parts as they are.
 
 In a campaign, a 5E save with `rest` also closes the character's open rest card of that kind and says in the chat who rested. `restOffer`, the `offerId` of that card (`rest.offer`, sent to the character's player after the GM's `time.pass` with `rest`), makes the save count only while the card is open: once it is closed nothing is written and the answer is **410**, with `code: "REST_TAKEN"` where that card's rest was saved already, also before a restart of the server, else `"REST_NOT_OFFERED"`. It needs `data`, `rest` and `updatedAt`. With a long rest, `healHitPoints: true` has the server fill the hit points, a form's too, to the maximum it works out, in the same save, where the campaign's long rest restores them; not for a player whose character is at 0.
 

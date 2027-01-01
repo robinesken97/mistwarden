@@ -99,6 +99,7 @@ import { sendChatMessage } from './chat';
 import { rollForMember } from './dice';
 import { addCombatant, setInitiative, startCombat } from './initiative';
 import { areaStored } from './mapAreas';
+import { closeUnanswered } from './unansweredCards';
 import { clearState as clearCombatState } from '../websocket/initiativeState';
 import { emitCharacterUpdated, sendSystemMessage } from '../websocket/utils';
 
@@ -1126,6 +1127,8 @@ export async function resetPracticeCampaign(campaignId: string, gmId: string): P
   const stored: StoredPicture[] = [];
   try {
     for (const key of PICTURE_KEYS) if (!kept[key]) stored.push(await storePicture(key, campaignId, gmId));
+    // While its maps still say who sees what: the pages keep an attack's cards open until they hear that it closed.
+    await closeUnanswered(new Date(), campaignId, true);
     await endAllEffects(campaignId);
     const outcome = await prisma.$transaction(async (tx): Promise<ResetOutcome> => {
       // Under the campaign's row lock, which making a map current and deleting one also take.

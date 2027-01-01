@@ -24,7 +24,7 @@ import { writeZipTo, type ZipEntrySource } from '../utils/zipWriter';
 import { storedFilePath } from '../utils/storedPath';
 import { getCampaignArchiveSizeLimit, megabytes } from '../utils/campaignArchiveSize';
 import { readTokens, readJsonObject } from '../utils/prisma-json';
-import { cardFramingOf, type AssetFraming } from '../validators/assetFraming';
+import { cardFramingOf, type CardFraming } from '../validators/assetFraming';
 import { extractAssetId } from '../utils/asset-urls';
 import { vibePeriodAudioAssetId } from '../utils/vibeAudio';
 import { canReadAsset } from './permissions';
@@ -99,7 +99,7 @@ interface AssetDetails {
   focusX: number;
   focusY: number;
   zoom: number;
-  cardFraming?: AssetFraming;
+  cardFraming?: CardFraming;
 }
 
 /**

@@ -321,7 +321,7 @@ export const sizeStep = (size: CreatureSize, steps: number): CreatureSize => SIZ
 export const creatureSize = (token: ContextToken, map: Pick<ContextMap, 'feetPerSquare'>): CreatureSize | null => speciesSize(token.species) ?? statBlockType(token).size ?? footprintSize(token, map);
 
 /** The size a creature has with what the table's effects do to it (`size`). One read off its footprint has it there already (services/effectSize.ts). */
-function sizeWith(token: ContextToken, map: ContextMap, effects: readonly ContextEffect[]): CreatureSize | null {
+export function sizeWith(token: ContextToken, map: Pick<ContextMap, 'feetPerSquare'>, effects: readonly ContextEffect[]): CreatureSize | null {
   const own = speciesSize(token.species) ?? statBlockType(token).size;
   const steps = effectsOn(token, effects).reduce((sum, e) => (e.modifiers ?? []).reduce((n, m) => (m.kind === 'size' ? n + m.steps : n), sum), 0);
   return own ? sizeStep(own, steps) : footprintSize(token, map);
