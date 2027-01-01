@@ -265,9 +265,9 @@ const at = (col: number, row: number) => ({ x: col, y: ROWS - 1 - row });
 
 /** Two friendly tokens for the GM to hand out (the Scout goes to the first player, if any), three hostile, one of them hidden, and one neutral. The Wolf is in reach of the Scout: the tour's fight opens with its Bite. */
 const TOKENS = [
-  token({ name: 'Scout', type: 'player', disposition: 'friendly', icon: 'ranger', position: at(2, 8), hp: { current: 10, max: 10, temp: 0 }, showHpBar: true }),
-  token({ name: 'Warden', type: 'player', disposition: 'friendly', icon: 'fighter', position: at(2, 9), hp: { current: 12, max: 12, temp: 0 }, showHpBar: true }),
-  token({ name: 'Wolf', type: 'npc', disposition: 'hostile', icon: 'beast', position: at(3, 9), hp: { current: 11, max: 11, temp: 0 } }),
+  token({ name: 'Scout', type: 'player', disposition: 'friendly', icon: 'ranger', position: at(8, 13), hp: { current: 10, max: 10, temp: 0 }, showHpBar: true }),
+  token({ name: 'Warden', type: 'player', disposition: 'friendly', icon: 'fighter', position: at(6, 13), hp: { current: 12, max: 12, temp: 0 }, showHpBar: true }),
+  token({ name: 'Wolf', type: 'npc', disposition: 'hostile', icon: 'beast', position: at(9, 13), hp: { current: 11, max: 11, temp: 0 } }),
   token({ name: 'Skeleton', type: 'npc', disposition: 'hostile', icon: 'undead', position: at(20, 13), hp: { current: 13, max: 13, temp: 0 } }),
   token({ name: 'Cellar Rat', type: 'npc', disposition: 'hostile', icon: 'beast', position: at(18, 15), hp: { current: 1, max: 1, temp: 0 }, visible: false, notes: 'Hidden: in the initiative order, but only the DM sees it.' }),
   token({ name: 'Merchant', type: 'npc', disposition: 'neutral', icon: 'humanoid', position: at(6, 4), notes: 'Sells rope and lamp oil.' }),
