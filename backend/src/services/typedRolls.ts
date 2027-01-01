@@ -2,7 +2,8 @@
 /**
  * Dice rolled at the table and typed in: how a typed total goes through the server's own roll, so that rights, outcome, log
  * and who reads it are those of a roll with that total. A typed total is the player's own switch and is taken in every
- * campaign, marked in the log; a bare die face only where the campaign rolls its dice at the table.
+ * campaign, marked in the log, and so are the dice of an attack at a target (combat.request and combat.damage `typed`, by the
+ * same switch); a bare die face of a check or a save only where the campaign rolls its dice at the table.
  */
 
 import type { TypedRoll } from '../validators/typedRoll';

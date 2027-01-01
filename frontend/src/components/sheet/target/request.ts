@@ -348,6 +348,8 @@ export interface PressSend {
   cast?: { spell: (targets: readonly string[]) => CastRequest; run: (request: CastRequest) => void | Promise<unknown>; /** Why the sheet could not pay for it, asked before anything is sent: the server takes a cast whatever the sheet has left. */ problem?: (request: CastRequest) => string | null };
   /** Once, after an ok answer: what goes with the attack as after today's roll (ammunition, Reckless, the effects in `spent`). */
   after?: (built: Extract<PressBuilt, { ok: true }>, eventIds: string[], ki?: boolean) => void;
+  /** Real dice: asks what the d20s of the attacks showed and gives the requests back with it, null where the player leaves the question. Once for a press: the same sent again goes with the same dice. */
+  thrown?: (requests: readonly CombatRequest[]) => Promise<CombatRequest[] | null>;
   /** Agreed to before the choice: the sheet asked about the material that is missing. */
   agreed?: boolean;
 }
@@ -362,7 +364,8 @@ const doneBy = (request: CombatRequest | undefined): string => {
   return JSON.stringify([actorTokenId, (spell ?? weapon ?? action ?? feature)?.name]);
 };
 
-export function sendPress({ pressed, ask, turn, cast, after, agreed }: PressSend) {
+export function sendPress({ pressed, ask, turn, cast, after, agreed, thrown }: PressSend) {
+  let typed: { at: string; requests: CombatRequest[] } | null = null;
   return async (targets: string[], area?: AreaSpec, how: SendHow = {}): Promise<Sent> => {
     const built = pressed.build(targets, area, how.mode);
     if (!built.ok) return built.reason === COVER_REFUSAL ? { ok: false, error: TOTAL_COVER, unsent: true } : { ok: false, error: built.reason, plain: true };
@@ -374,7 +377,17 @@ export function sendPress({ pressed, ask, turn, cast, after, agreed }: PressSend
     // Not of one sent before: the server may have taken it, and its material with it.
     const problem = !kept.again && request && cast?.problem?.(request);
     if (problem) return { ok: false, error: problem, unsent: true };
-    const requests = built.requests.map((request, i) => withTurn(request, { ...turn, requestId: i === 0 ? id : `${id}:${i}`, ...(anyway && { anyway }), ...(beyondRange && { beyondRange }) }));
+    let rolled: readonly CombatRequest[] = built.requests;
+    if (thrown) {
+      const at = JSON.stringify(built.requests);
+      if (typed?.at !== at) {
+        const with_ = await thrown(built.requests);
+        if (!with_) return { ok: false, error: '', unsent: true, cancelled: true };
+        typed = { at, requests: with_ };
+      }
+      rolled = typed.requests;
+    }
+    const requests = rolled.map((request, i) => withTurn(request, { ...turn, requestId: i === 0 ? id : `${id}:${i}`, ...(anyway && { anyway }), ...(beyondRange && { beyondRange }) }));
     // The first answer of all, kept for a sheet that throws after it: the event stands then.
     let first: CombatRequestAck | undefined;
     const send = async (request: CombatRequest) => { const answer = await ask(request); first ??= answer; return answer; };
@@ -391,6 +404,8 @@ export function sendPress({ pressed, ask, turn, cast, after, agreed }: PressSend
       return { ok: false, error: sent.error, lost: true };
     }
     kept.answered({ taken: sent.ok });
+    // Refused for good: another try is another throw. A question (`anyway`) keeps the dice that lie on the table.
+    if (sent.ok || !sent.anyway) typed = null;
     if (!sent.ok) return { ok: false, error: sent.error, ...(sent.anyway && { anyway: sent.anyway }), ...('range' in sent && sent.range && { range: sent.range }) };
     after?.(built, sent.eventIds, first?.ok ? first.ki : undefined);
     // No event of it reaches the bar: the line says so in place of the wait.

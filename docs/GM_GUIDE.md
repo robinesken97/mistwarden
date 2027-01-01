@@ -58,7 +58,7 @@ Once inside the campaign, choose **Campaign settings** in the top bar (a gear, o
 
 The **Rules** tab holds the rules of the table, in one column. **Search rules** at its top finds a rule by any word of its name or its description, in the folded groups too.
 
-1. **Before the first session** is what to look at first. **How you play** sets the whole automation with one press: **Digital** (the app rolls and applies every rule), **Hybrid** (dice at the table, the app keeps slots, uses, durations and saves in step) or **Table** (the app is only sheet and map). The message that follows has **Undo**, which brings back the settings you had. Below it stand **Player results**, **Books in this campaign** (press the row for its books and **Book editions**), **Leveling**, **Ability scores** and the three switches for what players see.
+1. **Before the first session** is what to look at first. **How you play** sets the whole automation with one press: **Digital** (the app rolls and applies every rule), **Hybrid** (dice at the table, the app keeps slots, uses, durations and saves in step) or **Table** (the app is only sheet and map). At a table with real dice each player switches on **Roll real dice** in the menu of their own sheet. They can still attack a creature on the map: they type what the dice show, the app adds the bonus, and the log says **typed** beside the roll. Your creatures' attacks are rolled in the app. The message that follows a press on **How you play** has **Undo**, which brings back the settings you had. Below it stand **Player results**, **Books in this campaign** (press the row for its books and **Book editions**), **Leveling**, **Ability scores** and the three switches for what players see.
 2. **Common choices** are the rules many tables settle sooner or later. A rule that needs another stands under it, such as **Free feat at level 1** under **Feats**. **Cover** and **Instant death** are basic rules of the SRD, yet off until you switch them on.
 3. **For experts** holds folded groups: **Combat**, **Spells**, **Rests and checks**, **Characters**, **Map** and **Automation in detail**. A group's head says how many of its rules you have changed, such as "2 changed".
 4. **House rules** come last.
@@ -1609,7 +1609,7 @@ To deal with it later, open the character's sheet and its **Inventory** tab. A r
 What waits for you comes up as a card over the map. The newest stands open, the older ones are one line each; press one to open it.
 
 - **A check you asked for**: who has rolled and who has not. The die beside a creature rolls for it. **End** closes the request with what was rolled, **Withdraw** takes it back.
-- **A hit that waits for its damage**: **Resolve** rolls the damage. **Later** puts the card away until you bring it back.
+- **A hit that waits for its damage**: a player decides about a smite, or types the dice they threw at the table. **Resolve** rolls the damage in the app instead. **Later** puts the card away until you bring it back.
 - **A reminder** of one of your own rules: **Ask for the save** sends the save to the creature's player, **Roll on table** rolls on the table you chose and shows the result to you alone.
 - **A lair action** on initiative count 20, for a creature in its lair: pick what the lair does and press **Use**. The action of the round before is marked. Mistwarden only notes it; play what it does yourself.
 - **Legendary actions left**: one line after each turn, for the creatures that still have some.
