@@ -188,6 +188,7 @@ import { markUsedOn, tellMarks, usedOnBefore } from './oncePerTarget';
 import { attackerModifiers, hitBefore, isDead, isMeleeAttack, noteHit, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, saveReaders, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
 import { transformable, transformLeftOut } from './castForms';
+import { hinderedBy } from './spellHinder';
 import { oilStands, spared, throwOf, wasSpared, withOil } from './thrownFlasks';
 import { giveBack, type ExtraAttack } from './turnCosts';
 import { attackMade } from './idleTurn';
@@ -2072,14 +2073,15 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
   const { dc, abilities } = event.against;
   const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id, hidden: event.secret };
   const tags = await saveTagsFor(campaignId, event, token, audience.actorTold, true);
+  const disadvantage = target.disadvantage ?? await spellHinder(campaignId, event, token, audience.actorTold, true);
   // A choice of ability: the pick (checked by answerSave), else the best bonus.
-  const ability = abilities ? answer?.ability ?? await bestSaveAbility(campaignId, row, abilities, target.disadvantage, tags) : event.against.ability;
+  const ability = abilities ? answer?.ability ?? await bestSaveAbility(campaignId, row, abilities, disadvantage, tags) : event.against.ability;
   if (abilities) target.ability = ability;
   // The DC stays out of the roll's label: the log is sent to people the DC is kept from (rollRowSave is given none). So
   // does the spell where someone who reads the roll is not sent who cast it.
   const saved = await rollRowSave(io, campaignId, row, ability, (audience.actorTold && (event.spell?.name ?? event.feature?.name)) || 'Save', null, undefined, {
     ...(answer?.roller && { roller: answer.roller }), ...(answer?.face !== undefined && { face: answer.face }), ...(answer?.typed && { typed: answer.typed }),
-    ...(target.disadvantage && { disadvantage: target.disadvantage }),
+    ...(disadvantage && { disadvantage }),
     combat: { combatEventId: event.id, audience, ...(token.nameHidden && { tokenId: token.id }) }, tags,
   });
   delete target.pending;
@@ -2094,6 +2096,12 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
     if (saved.total === null && saved.passed === false && saved.named.length > 0) target.automatic = await autoFailOf(campaignId, event, token, saved.named);
   }
   await saveDamage(campaignId, event, target, token);
+}
+
+/** The caster's feature that gives this creature disadvantage on its save against the spell (services/spellHinder.ts). `told` and `tell` as casterTags has them. */
+async function spellHinder(campaignId: string, event: CombatEvent, token: Token, told: boolean, tell: boolean): Promise<string | undefined> {
+  const caster = event.spell && event.actor ? (await eventTokens(campaignId, event)).find((t) => t.id === event.actor!.tokenId) : undefined;
+  return caster && hinderedBy(campaignId, caster, token, { told, open: !event.secret, tell });
 }
 
 /** What a save's features can wait on about who cast the spell. */
@@ -2180,9 +2188,12 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
   // Real dice: the d20 as rollSave would make it for its player, nothing only the GMs know of. Only a sheet has that switch.
   const d20: NonNullable<CombatSavePrompt['d20']> = {};
   const dice: NonNullable<CombatSavePrompt['dice']> = {};
+  const told = known && (!!event.spell || !!token.characterId) && (await audiences(campaignId, event)).target(token.id).actorTold;
+  // A secret event's prompt is the player's all the same: nothing of the caster's feature there, as of its tags.
+  const disadvantage = target.disadvantage ?? (event.secret ? undefined : await spellHinder(campaignId, event, token, told, false));
   if (token.characterId) {
-    const tags = await saveTagsFor(campaignId, event, token, known && (await audiences(campaignId, event)).target(token.id).actorTold, false);
-    const more = target.disadvantage ? [{ label: target.disadvantage, effect: 'dis' as const }] : [];
+    const tags = await saveTagsFor(campaignId, event, token, told, false);
+    const more = disadvantage ? [{ label: disadvantage, effect: 'dis' as const }] : [];
     for (const ability of against?.abilities ?? [against?.ability ?? 'dex']) {
       const roller = await saveRoller(campaignId, { targetCharacterId: token.characterId, targetTokenId: token.id }, ability, more, false, tags);
       if (roller?.foeDice) dice[ability] = roller.foeDice;
@@ -2194,7 +2205,7 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
     eventId: event.id, tokenId: target.creature.tokenId, mapId: target.creature.mapId, name: target.creature.name,
     ability: against?.ability ?? 'dex', ...(against?.abilities && { abilities: against.abilities }), dc: against?.dc ?? null, by: byFor(role), spell: (role === 'GM' || known) && event.spell ? event.spell.name : null, ...((role === 'GM' || known) && event.feature && { feature: event.feature.name }), ...((role === 'GM' || (known && event.actor?.name !== UNKNOWN_CREATURE)) && event.action && { action: event.action.name }),
     // That the save has disadvantage is the player's to know: they may roll it at the table.
-    ...(target.disadvantage && { disadvantage: role === 'GM' || known ? target.disadvantage : UNKNOWN_CREATURE }),
+    ...(disadvantage && { disadvantage: role === 'GM' || known ? disadvantage : UNKNOWN_CREATURE }),
     ...(Object.keys(dice).length > 0 && { dice }),
     ...(Object.keys(d20).length > 0 && { d20 }),
   });

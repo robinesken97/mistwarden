@@ -118,6 +118,7 @@ import { suffocated, suffocatingTurns } from './suffocating';
 import { sheetNamedTo, sheetReadByAll } from './sheetHp';
 import { castingSheet } from './spellAbility';
 import { playersSeeNumbers } from './mapAreas';
+import { askerHinders } from './spellHinder';
 import { tellGms } from './falls';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { formCreatureOf, formOf, formViewOf } from './transform';
@@ -837,7 +838,8 @@ export async function rollRowSave(
   asked?: { roller?: DiceRoller; face?: number; typed?: TypedRoll; combat?: CombatRoll; disadvantage?: string; /** What gives this save advantage (Turn Resistance); never named in the roll. */ advantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience; /** Who reads the creature's name on a save everybody is sent (forcedMove.ts sightNamed). */ namedTo?: NamedTo; tags?: SaveTags; askers?: ReadonlyArray<string | null | undefined>; namedBy?: string; coverOn?: Token },
 ): Promise<{ total: number | null; passed: boolean | null; named: string[]; rollId?: string; face?: number | null; /** Whether the roll was posted secret; absent where none was rolled (a condition decided). */ secret?: boolean; /** The stat block traits its mode counted (SaveRoller): for the GMs alone. */ traits?: string[]; /** Those whose advantage was not rolled: the d20 was made at the table (`face`). For the GMs alone. */ traitsNotRolled?: string[] } | null> {
   let tags = asked?.tags;
-  const rollerWith = (hiddenToo: boolean) => saveRoller(campaignId, row, ability, [...(asked?.disadvantage ? [{ label: asked.disadvantage, effect: 'dis' as const }] : []), ...(asked?.advantage ? [{ label: asked.advantage, effect: 'adv' as const }] : [])], hiddenToo, tags);
+  let hinder = asked?.disadvantage;
+  const rollerWith = (hiddenToo: boolean) => saveRoller(campaignId, row, ability, [...(hinder ? [{ label: hinder, effect: 'dis' as const }] : []), ...(asked?.advantage ? [{ label: asked.advantage, effect: 'adv' as const }] : [])], hiddenToo, tags);
   let roller = await rollerWith(true);
   if (!roller) return null;
   // A plain creature's save outside a combat event (a trigger's, a zone's, a turn hook's) is a secret roll, made as its
@@ -861,6 +863,7 @@ export async function rollRowSave(
   const sentTo = new Set([by.userId, ...(audience?.sentTo ?? [])]);
   const reads: RollReads = asked?.combat ? asked.combat.audience : secret ? (userId) => sentTo.has(userId) : () => true;
   if (asked?.askers) tags = { ...tags, ...(await askerTags(campaignId, row, asked.askers, reads)) };
+  if (asked?.askers && tags?.vsSpell) hinder ??= await askerHinders(campaignId, row, asked.askers, reads, read);
   if (read || asked?.askers) roller = await rollerWith(!read) ?? roller;
   if (asked?.namedBy && !(await readersSent(campaignId, asked.namedBy, reads))) effectName = 'Save';
   if (!cover && asked?.coverOn && (await coverGiven(campaignId, row, asked.coverOn, reads))) cover = { label: coverLabel('half', 'Dex save'), amount: COVER_BONUS.half };

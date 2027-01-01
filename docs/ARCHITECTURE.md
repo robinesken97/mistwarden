@@ -1700,6 +1700,7 @@ What a feature, an item or a spell does is data: an `Effect` holding modifiers, 
 - `when: ['state:<key>']` on `bonusAction`, `opportunity` and `proficiency` as on most other kinds: it counts only while the state is on.
 - `{ kind: 'bonus', target: 'damage.all', amount: 2, when: ['thrown'] }` (or `attack.all`): for thrown weapons alone, a melee weapon's only where it is thrown.
 - `{ kind: 'weaponType', type: 'radiant', on: 'melee', when: ['state:<key>'] }`: the damage of these weapons is of that type. `on` and `onWeapon` narrow it, and without them it is every weapon.
+- `{ kind: 'spellMod', mod: { do: 'saveHinder' } }`: everyone else has disadvantage on saves against the holder's spells.
 
 <!-- end of effect blocks -->
 

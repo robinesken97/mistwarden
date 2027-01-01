@@ -482,6 +482,7 @@ export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusD
  * - `maximize`: the dice of a healing spell count at their highest (Supreme Healing), with `atZeroHp` only on a creature at 0 hit points;
  *   on `damage` those of a spell's damage of these `types`, for a feature that is switched on (its `when`). A critical hit doubles no die then;
  * - `doubleRange`: a spell with an attack roll reaches twice as far, a touch spell no farther (spellMods.ts attackSpellRange);
+ * - `saveHinder`: every other creature has disadvantage on its saves against the holder's spells (services/spellHinder.ts);
  * - `saveHalf`: a creature that makes its save against a cantrip still takes half its damage, and nothing else (Potent Cantrip).
  */
 export type SpellMod =
@@ -490,6 +491,7 @@ export type SpellMod =
   | { do: 'maximize'; on: 'healing'; atZeroHp?: true }
   | { do: 'maximize'; on: 'damage'; types: DamageType[] }
   | { do: 'saveHalf'; cantrip: true }
+  | { do: 'saveHinder' }
   | { do: 'doubleRange' };
 
 /** "Once per creature until it finishes": a short or long rest, or a long one (services/oncePerTarget.ts keeps the mark on the creature). */

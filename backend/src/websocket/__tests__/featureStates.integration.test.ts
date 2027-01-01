@@ -919,6 +919,44 @@ describe('dice on a save against the creature a state names', () => {
   });
 });
 
+describe('saves against the spells of a creature that hinders them', () => {
+  const feature = (when?: string[]) => sheet('Wizard', 7, { featuresAndTraits: [{ name: 'Test Focus', description: '', effects: [{ name: 'Test Focus', source: { kind: 'feature', name: 'Test Focus' }, modifiers: [{ kind: 'spellMod', mod: { do: 'saveHinder' }, ...(when && { when }) }] }] }] });
+  const start = async (data: Extra) => { await begin(data); await place(hero(), foe('orc', 2, { statBlock: { ac: 10, creatureType: 'Medium humanoid', savingThrows: { wis: 1 } } }), foe('pal', 3)); };
+  const saved = async (targetTokenId: string, more: Extra = {}) => {
+    const { eventId } = await call(gm, 'combat.request', { kind: 'save', mapId, actorTokenId: 'hero', targetTokenIds: [targetTokenId], ability: 'wis', dc: 12, spell: { name: 'Test Dread' }, ...more });
+    await call(gm, 'combat.resolve', { eventId });
+    const event = await eventually(() => events.filter((e) => e.id === eventId).at(-1), (e) => !!e?.targets[0]?.roll?.rollId);
+    return (await prisma.diceRoll.findUniqueOrThrow({ where: { id: event!.targets[0].roll!.rollId! } })).expression;
+  };
+
+  it('have disadvantage for others, not for the caster, and not against what is no spell', async () => {
+    await start(feature());
+    expect(await saved('orc')).toMatch(/^2d20kl1/);
+    expect(await saved('hero')).toMatch(/^1d20/);
+    expect(await saved('orc', { spell: undefined })).toMatch(/^1d20/);
+  });
+
+  it('only while the state it waits for is on, one hidden from the players for the DM\'s rolls alone', async () => {
+    await start(feature(['state:test-stance']));
+    expect(await saved('orc')).toMatch(/^1d20/);
+    const on = await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, appliedById: gmId, hidden: true, effect: toJson({ name: 'Test Stance', source: { kind: 'feature', name: 'Test Stance' }, modifiers: [], inState: { key: 'test-stance' } }) } });
+    expect(await saved('orc', { secret: true })).toMatch(/^2d20kl1/);
+    expect(await saved('orc', { secret: false })).toMatch(/^1d20/);
+    await prisma.activeEffect.update({ where: { id: on.id }, data: { hidden: false } });
+    expect(await saved('orc', { secret: false })).toMatch(/^2d20kl1/);
+  });
+
+  it('a save made again as a turn ends has it too', async () => {
+    await start(feature());
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', sourceTokenId: 'hero', appliedById: gmId, effect: toJson({ name: 'Test Dread', source: { kind: 'spell', name: 'Test Dread' }, modifiers: [], duration: { rounds: 10 }, hooks: [{ at: 'turnEnd', of: 'target', action: { save: { ability: 'wis', dc: 12 }, onSuccess: 'none' } }] }) } });
+    const count = () => prisma.diceRoll.findMany({ where: { campaignId, kind: 'save' } });
+    await prisma.diceRoll.deleteMany({ where: { campaignId } });
+    fightOf('orc', 'hero', 'pal');
+    expect(await call(gm, 'initiative.endTurn', { tokenId: 'orc', turnId: getState(campaignId).turnId })).toMatchObject({ ok: true });
+    expect((await eventually(count, (r) => r.length > 0))[0].expression).toMatch(/^2d20kl1/);
+  });
+});
+
 describe('a save another player reads too, against a creature that one is not sent', () => {
   const BITE = { ac: 10, creatureType: 'Medium beast', actions: [{ name: 'Bite', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) piercing damage. If the target is a creature, it must succeed on a DC 11 Strength saving throw or be knocked prone.' }] };
   const told: string[] = [];

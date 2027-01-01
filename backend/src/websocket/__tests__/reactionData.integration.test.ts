@@ -213,13 +213,13 @@ describe('an opportunity attack on a creature that moves inside the reach', () =
   it('waits for a state where the rule names one', async () => {
     await setSheet(aliceId, ward([{ ...opportunity({ do: 'onMove' }), when: ['state:test-stance'] }]));
     await setTokens((t) => at('orc', 2, 1)(at('dog', 9, 9)(at('bob', 9, 1)(t))));
-    move('orc', 2, 6);
+    move('orc', 2, 2);
     await quiet();
     expect(offersTo('alice')).toEqual([]);
     fight();
     await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: aliceId, appliedById: null, effect: { name: NAME, source: { kind: 'feature', name: NAME }, modifiers: [], inState: { key: 'test-stance' } } } });
     await setTokens((t) => at('orc', 2, 1)(at('dog', 9, 9)(t)));
-    move('orc', 2, 6);
+    move('orc', 2, 2);
     await until(() => offersTo('alice').length === 1, "Aldra's card");
   });
 });

@@ -138,6 +138,9 @@ export const maximizesHealing = (mods: readonly SourcedModifier[], targetDown = 
 export const cantripSaveHalf = (mods: readonly SourcedModifier[], level: number): string | undefined =>
   (level === 0 ? spellModsOf(mods).find(({ mod }) => mod.do === 'saveHalf')?.source.name : undefined);
 
+/** The name of the feature that gives others disadvantage on saves against its holder's spells, or undefined. */
+export const spellSaveHinder = (mods: readonly SourcedModifier[]): string | undefined => spellModsOf(mods).find(({ mod }) => mod.do === 'saveHinder')?.source.name;
+
 /** A dice expression with every die at its highest: "2d8+3" → "16+3". */
 export const maximizeDice = (expression: string): string => expression.replace(/(\d+)d(\d+)/gi, (_, count, sides) => String(Number(count) * Number(sides)));
 
