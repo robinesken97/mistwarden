@@ -1188,7 +1188,8 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
       <ScrollBody className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-u16 pb-1 pt-u16">
       {/* Two rows of four: eight words do not fit one row on a phone. */}
       <EditorSections label="Sheet sections" value={activeTab} sections={SECTIONS} onChange={setActiveTab}
-        segmentsClassName="[&_[role=radio]]:px-1 [&_[role=radiogroup]]:grid-flow-row [&_[role=radiogroup]]:grid-cols-4">
+        // A phone or a finger (16 px words): the columns are as wide as their longest word needs, or "Character" reaches its fill's edge.
+        segmentsClassName="[&_[role=radio]]:px-1 [&_[role=radiogroup]]:grid-flow-row [&_[role=radiogroup]]:grid-cols-4 max-sm:[&_[role=radiogroup]]:grid-cols-[89fr_83fr_78fr_69fr] pointer-coarse:[&_[role=radiogroup]]:grid-cols-[89fr_83fr_78fr_69fr]">
         {refusals.length > 0 && (
           <div role="alert" className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger-ink">
             <p className="font-semibold">This sheet can&apos;t be saved yet:</p>

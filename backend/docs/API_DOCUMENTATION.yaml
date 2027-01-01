@@ -3526,6 +3526,67 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /api/campaigns/{campaignId}/members/{userId}/color:
+    put:
+      tags:
+        - Campaigns
+      summary: Change a member's color
+      description: >-
+        Give a member another of the table's twelve colors: the member
+        themselves, or the GM for anyone. Every member gets one on joining, and
+        no two members of a campaign hold the same. `roster.updated` goes to
+        everyone in the campaign, so open pages follow it.
+      operationId: changeMemberColor
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - color
+              properties:
+                color:
+                  type: string
+                  description: One of the table's colors, as `#rrggbb`.
+                  example: '#45a8e0'
+      responses:
+        '200':
+          description: Color updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  color:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: The user is not a member of this campaign
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Another member already has that color
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /api/campaigns/{campaignId}/characters/{characterId}/stand-in:
     put:
       tags:
@@ -20364,7 +20425,7 @@ paths:
       summary: Open the caller's practice campaign
       description: >
         The practice campaign the caller runs as GM, or a new one made now:
-        one per user. It holds a sample of every feature (two scenes in scene
+        one per user. It holds a sample of every feature (three scenes in scene
         folders, a scene template, a sample 5E character with rows linked to
         the campaign's items and spell, campaign items and a campaign spell, a
         GM note in a note folder, gallery pictures, a Markdown and a PDF
@@ -21874,6 +21935,10 @@ components:
         role:
           type: string
           enum: [GM, PLAYER, SPECTATOR]
+        color:
+          type: string
+          nullable: true
+          description: The member's color at the table, as `#rrggbb`, held by no other member of the campaign.
         characterIds:
           type: array
           items:

@@ -51,6 +51,14 @@ const titles = (panel: HTMLElement) => (panel.textContent ?? '').match(/Javelin|
 describe('Inventory tab', () => {
   beforeEach(() => localStorage.clear());
 
+  it('says the spell picked onto a scroll, closed in its line and opened as a fact', () => {
+    const panel = show({ data: { ...gear, inventory: [{ name: 'Spell Scroll', scroll: { spell: 'Fireball', level: 3 } }] } });
+    expect(within(panel).getByText('Fireball')).toBeInTheDocument();
+    open('Spell Scroll');
+    expect(within(panel).getByText('Spell')).toBeInTheDocument();
+    expect(within(panel).getAllByText('Fireball')).toHaveLength(1);
+  });
+
   // Also for a reader who cannot change the sheet: it shows an area and spends nothing.
   it('places an item\'s area from a button where the sheet\'s rows are not changed', async () => {
     const listed = vi.spyOn(api, 'listCampaignSpells').mockResolvedValue([]);

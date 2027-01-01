@@ -129,6 +129,8 @@ export interface RuleParams {
   waterFire?: boolean;
   longCasting?: boolean;
   longRestLimit?: boolean;
+  healersKitForHitDice?: boolean;
+  hitDiceInFight?: boolean;
   instantDeath?: boolean;
   materialComponents?: 'off' | 'costly' | 'all';
   coinWeight?: boolean;
@@ -139,4 +141,5 @@ export interface RuleParams {
   proficiencyDie?: boolean;
   skillOtherAbility?: boolean;
   containerCapacity?: boolean;
+  moralePrompts?: boolean;
 }

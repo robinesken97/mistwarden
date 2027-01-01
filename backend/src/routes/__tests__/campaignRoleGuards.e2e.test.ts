@@ -206,6 +206,7 @@ const ANY_MEMBER = [
   'GET /api/campaigns/:campaignId/notes',
   'POST /api/campaigns/:campaignId/notes',
   'GET /api/campaigns/:campaignId/notes/:noteId',
+  'PUT /api/campaigns/:campaignId/members/:userId/color',
   'PUT /api/campaigns/:campaignId/notes/:noteId',
   'PUT /api/campaigns/:campaignId/notes/folders',
   'DELETE /api/campaigns/:campaignId/notes/:noteId',

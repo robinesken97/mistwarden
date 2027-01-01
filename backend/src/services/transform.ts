@@ -55,7 +55,6 @@ import { rescaleSenses } from '../utils/tokenSenses';
 import type { Token } from '../websocket/shared';
 import { withMapsLocked } from '../utils/mapTokens';
 import { parseChallengeRating, sheetClassLevel, sheetProficiencyBonus } from '../utils/rules/fifthEdition';
-import { SRD_FEATURES, mappingKeyParts, type FeatureMapping } from '../utils/rules/effects/srdFeatures';
 import { mappingName, type MappingRow } from '../utils/rules/effects/resync';
 import { readFeatureUses } from '../utils/featureEntries';
 import {
@@ -64,7 +63,7 @@ import {
   wildShapeUnlimited,
 } from '../utils/rules/transform';
 import type { Effect } from '../utils/rules/effects/model';
-import { collectModifiers, replacedFeatures, type SourcedModifier, printedSenses } from '../utils/rules/effects/evaluate';
+import { collectModifiers, type SourcedModifier, printedSenses } from '../utils/rules/effects/evaluate';
 import { defensesAgainst, hitAfterDefenses, statBlockDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { heldEffectsOn, sheetConditions, sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import { INCAPACITATING } from '../utils/creatureState';
@@ -87,7 +86,7 @@ import { sheetWithoutHiddenSaves } from '../utils/concentrationSaves';
 import { formOf, withStoredForm } from './storedForm';
 
 export { formOf, withStoredForm };
-import { mappingRows } from './featureMappings';
+import { mappingRows, mappingsOnSheet } from './featureMappings';
 // A cycle (effects.ts reaches this file through effectConditions.ts), used at call time only.
 import { endRows, isSource, resendEffects, type EndedRow } from './effects';
 import { endConcentrationOfEffects } from './areaConcentration';
@@ -185,36 +184,29 @@ export async function trimStoredFormCopies(client: typeof prisma = prisma): Prom
 
 // ── A feature's limits ──
 
-/** The mappings that apply to the sheet with a `transform` block: the instance's rows over the SRD table's of the same key. */
-function transformingMappings(sheet: unknown, rows: readonly MappingRow[]): Array<{ name: string; mapping: FeatureMapping }> {
-  const all = new Map<string, FeatureMapping>(Object.entries(SRD_FEATURES));
-  for (const row of rows) all.set(`${row.kind}:${row.owner}:${row.name}`.toLowerCase(), row.mapping);
-  const s = rec(sheet);
-  const replaced = replacedFeatures(sheet);
-  const listed = new Set((Array.isArray(s.featuresAndTraits) ? s.featuresAndTraits : []).map((e) => mappingName(typeof e === 'string' ? e : String(rec(e).name ?? ''))));
-  const subclasses = (Array.isArray(s.classes) ? s.classes : []).map(rec).flatMap((c) =>
-    typeof c.subclass === 'string' && typeof c.level === 'number' ? [{ subclass: c.subclass.trim().toLowerCase(), level: c.level }] : []);
-  return [...all.entries()].flatMap(([key, mapping]) => {
-    if (!mapping.transform) return [];
-    const { kind, owner, name } = mappingKeyParts(key);
-    const from = mapping.level ?? 1;
-    const applies = kind === 'class' && owner !== '*'
-      ? sheetClassLevel(sheet, owner) >= from && !replaced.has(`${owner}:${name}`)
-      : kind === 'subclass' && owner !== '*'
-        ? subclasses.some((c) => c.subclass === owner && c.level >= from)
-        : listed.has(name);
-    return applies ? [{ name, mapping }] : [];
-  });
-}
-
 /** What the sheet's transforming features allow, and the feature whose uses a start spends; null without one. */
-export function featureLimits(sheet: unknown, rows: readonly MappingRow[]): { limits: LimitsAtLevel; spends: string | null } | null {
-  const found = transformingMappings(sheet, rows);
-  const limits = widestLimits(found.map(({ mapping }) => limitsAtLevel(mapping.transform!, sheetClassLevel(sheet, mapping.transform!.class))));
+export function featureLimits(sheet: unknown, rows: readonly MappingRow[]): { limits: LimitsAtLevel; spends: string | null; choices: FormChoice[] } | null {
+  const found = mappingsOnSheet(sheet, rows, (m) => !!m.transform);
+  // A block that costs more and whose challenge ratings begin at a later level is not there yet: it would set no limit.
+  const blocks = found.map(({ mapping }) => ({ uses: mapping.transform!.uses ?? 1, steps: !!mapping.transform!.maxCr, limits: limitsAtLevel(mapping.transform!, sheetClassLevel(sheet, mapping.transform!.class)) }))
+    .filter((b) => b.uses === 1 || !b.steps || b.limits.maxCr !== null);
+  const limits = widestLimits(blocks.map((b) => b.limits));
   if (!limits) return null;
   const spends = found.find(({ mapping }) => mapping.uses)?.name ?? null;
-  return { limits, spends: spends === 'wild shape' && wildShapeUnlimited(sheet) ? null : spends };
+  // What costs one use is one shape together; each block that costs more is judged by itself, cheapest first, with the
+  // others' challenge rating, types, barred speeds and hours where it names none.
+  const base = widestLimits(blocks.filter((b) => b.uses === 1).map((b) => b.limits));
+  const costly = blocks.filter((b) => b.uses > 1).sort((a, b) => a.uses - b.uses).map(({ uses, limits: own }) => ({
+    uses, rule: featureRule({ maxCr: own.maxCr ?? base?.maxCr ?? null, types: own.types ?? base?.types ?? null, noSpeeds: own.noSpeeds ?? base?.noSpeeds ?? null, hours: own.hours ?? base?.hours ?? null }),
+  }));
+  return { limits, spends: spends === 'wild shape' && wildShapeUnlimited(sheet) ? null : spends, choices: [...(base ? [{ uses: 1, rule: featureRule(base) }] : []), ...costly] };
 }
+
+/** The first of the choices that allows the creature; where none does, the first, whose refusal says why. */
+export const formChoice = (choices: readonly FormChoice[], creature: FormCreature): FormChoice => choices.find((c) => formRefusal(creature, c.rule) === null) ?? choices[0];
+
+/** A shape a feature allows, and the uses taking it costs. */
+export interface FormChoice { uses: number; rule: TransformRule }
 
 /** A form's senses as its tokens carry them (utils/visibilityRule.ts formSensed), in the map's squares. */
 function formSight(senses: unknown, feetPerSquare: number | null): FormSight {
@@ -249,8 +241,8 @@ export async function withFormSight<T extends { characterId?: string | null; for
   });
 }
 
-/** `sheet` with one use of the feature named `name` (as a mapping key holds it) spent, or why not. */
-function spendUse(sheet: unknown, name: string): Record<string, unknown> | string {
+/** `sheet` with `count` uses of the feature named `name` (as a mapping key holds it) spent, or why not. */
+function spendUse(sheet: unknown, name: string, count = 1): Record<string, unknown> | string {
   const s = rec(sheet);
   const list = Array.isArray(s.featuresAndTraits) ? [...s.featuresAndTraits] : [];
   const index = list.findIndex((e) => typeof e !== 'string' && mappingName(String(rec(e).name ?? '')) === name);
@@ -259,7 +251,8 @@ function spendUse(sheet: unknown, name: string): Record<string, unknown> | strin
   const uses = readFeatureUses(entry.uses);
   if (!uses) return `${entry.name} has no count of uses`;
   if (uses.used >= uses.max) return `No uses of ${entry.name} left`;
-  list[index] = { ...entry, uses: { ...uses, used: uses.used + 1 } };
+  if (uses.used + count > uses.max) return `That form takes ${count} uses of ${entry.name}, and ${uses.max - uses.used} is left`;
+  list[index] = { ...entry, uses: { ...uses, used: uses.used + count } };
   return { ...s, featuresAndTraits: list };
 }
 
@@ -310,9 +303,17 @@ export async function formOptions(member: FormMember, characterId: string): Prom
   if (character.gameSystem !== 'FIFTH_EDITION') return refuse(NOT_5E);
   const found = featureLimits(character.data, await mappingRows());
   if (!found) return refuse(NO_FEATURE);
-  const rule = featureRule(found.limits);
-  const { maxCr, types, noSpeeds } = rule;
-  return { ok: true, limit: { maxCr, types, noSpeeds }, options: await optionsFor(member, rule) };
+  const { maxCr, types, noSpeeds } = featureRule(found.limits);
+  const allowed: FormOption[] = [];
+  for (const { rule } of found.choices) allowed.push(...(await optionsFor(member, rule)));
+  return { ok: true, limit: { maxCr, types, noSpeeds }, options: inOrder(allowed) };
+}
+
+/** By challenge and then name, one per name, challenge, type and speed. */
+function inOrder(options: readonly FormOption[]): FormOption[] {
+  const challenge = (o: FormOption) => parseChallengeRating(o.challengeRating) ?? 0;
+  const distinct = new Map(options.map((o) => [JSON.stringify([o.name.toLowerCase(), o.challengeRating, o.creatureType, o.speed]), o]));
+  return [...distinct.values()].sort((a, b) => challenge(a) - challenge(b) || a.name.localeCompare(b.name));
 }
 
 /** The creatures the member may choose from that `rule` allows, by challenge and then name, one per name. */
@@ -343,9 +344,7 @@ export async function optionsFor(member: FormMember, rule: TransformRule): Promi
     const picture = await listedPicture(member, c.imageUrl);
     return { id: c.id, name: c.name, challengeRating: c.challengeRating ?? text(block.challengeRating), creatureType: c.creatureType ?? text(block.creatureType), speed: text(block.speed), ...(picture && { picture }) };
   }));
-  const challenge = (o: FormOption) => parseChallengeRating(o.challengeRating) ?? 0;
-  const distinct = new Map(options.map((o) => [JSON.stringify([o.name.toLowerCase(), o.challengeRating, o.creatureType, o.speed]), o]));
-  return [...distinct.values()].sort((a, b) => challenge(a) - challenge(b) || a.name.localeCompare(b.name));
+  return inOrder(options);
 }
 
 export const NOT_5E = 'Only a 5E character can take a creature\'s shape';
@@ -371,6 +370,8 @@ export interface FormPlan {
   source: StoredForm['source'];
   /** The feature a use of which it takes. */
   spends?: string | null;
+  /** How many of its uses; 1 where absent. */
+  uses?: number;
   spellLevel?: number;
   /** Whose spell it is, by sheet or by token (a stat block): its concentration holds the form, its turns count it down. */
   caster?: { characterId: string } | { tokenId: string } | null;
@@ -414,7 +415,8 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
   } else {
     const found = featureLimits(character.data, await mappingRows());
     if (!found) return refuse(NO_FEATURE);
-    plan = { rule: featureRule(found.limits), source: { kind: 'feature', name: titleOf(found.spends ?? 'Wild Shape') }, spends: found.spends };
+    const { rule, uses } = formChoice(found.choices, creature);
+    plan = { rule, source: { kind: 'feature', name: titleOf(found.spends ?? 'Wild Shape') }, spends: found.spends, uses };
   }
   return turnCharacter(io, member, character, creature, plan);
 }
@@ -470,7 +472,7 @@ export async function turnCharacter(io: Server, member: FormMember, character: {
     if (late) return refuse(late);
     let sheet: unknown = fresh.data;
     if (plan.spends) {
-      const spent = spendUse(sheet, plan.spends);
+      const spent = spendUse(sheet, plan.spends, plan.uses);
       if (typeof spent === 'string') return refuse(spent);
       sheet = spent;
     }

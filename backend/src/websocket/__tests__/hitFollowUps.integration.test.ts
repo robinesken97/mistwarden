@@ -896,6 +896,20 @@ describe('a trigger that asks what the hit was', () => {
     expect(names(await eventAt(await strike('hero', 'Shortbow', { weapon: undefined, spell: { name: 'Test Thorn' } }), 'applied'))).toEqual([]);
   });
 
+  it('pulls where its feature\'s mapping says so', async () => {
+    const key = { kind: 'feat', owner: '*', name: 'test tug' };
+    await prisma.featureMapping.create({ data: { ...key, mapping: { pulls: true } } });
+    try {
+      await sheet({ featuresAndTraits: [effect('Test Tug', { action: { push: 5 } })] });
+      await place({ guard: { position: { x: 2, y: 0 } } });
+      expect(followUps(await eventAt(await strike('hero', 'Club'), 'applied'))).toMatchObject([{ result: 'takes', push: 5, pull: true }]);
+      await quiet();
+      expect((await tokenNow('guard')).position).toEqual({ x: 2, y: 1 });
+    } finally {
+      await prisma.featureMapping.deleteMany({ where: key });
+    }
+  });
+
   it('spares a creature more than one size larger than its holder', async () => {
     const push = { featuresAndTraits: [effect('Test Bash', { maxSize: 'oneLarger', action: { push: 5 } })] };
     await sheet({ ...push, race: 'Human' });

@@ -16,6 +16,7 @@ import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { ButtonRow, CardButton, CardMore, CardSelect, ColourGrid, GroupHeading, Seg, Slider, type SegOption } from './map/cardParts';
 import { presetNameOf } from './map/mapControlItems';
+import { flickers } from './map/layers/fireGlow';
 
 export type LightToolMode = 'light-place' | 'light-select' | null;
 
@@ -215,6 +216,11 @@ export default function GmLightControls({
           {isEditing && (
             <BlockRow label="Lit" hint="Off, it sheds no light.">
               <OnOff label="Lit" checked={selectedLight.enabled} onChange={(enabled) => updateSelected({ enabled })} />
+            </BlockRow>
+          )}
+          {isEditing && (
+            <BlockRow label="Flicker" hint="The glow moves like a flame.">
+              <OnOff label="Flicker" checked={flickers(selectedLight)} onChange={(flicker) => updateSelected({ flicker })} />
             </BlockRow>
           )}
           <CardSelect label="Preset" title="Candle, Torch, Lamp, Lantern, Campfire or Custom." value={preset} onChange={applyPreset}>

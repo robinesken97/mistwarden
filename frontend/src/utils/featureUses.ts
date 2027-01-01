@@ -9,7 +9,7 @@
  */
 
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { collectSheetFeatures, readFeatureUses, settleKi, type FeatureRecharge, type FeatureUses } from '@/utils/featureEntries';
+import { collectSheetFeatures, readFeatureUses, settleKi, REFILL_RESTS_DIE, type FeatureRecharge, type FeatureUses } from '@/utils/featureEntries';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { exhaustionLevel, isInspirationDie, poolAfterRest, poolMaximum, readFeaturePool, readGrantedDice, type ExhaustionRule, type GrantedDie, readLevelFormula } from '@/utils/rules/fifthEdition';
 import { effectiveMaxHitPoints, sheetIsDead } from '@/utils/rules/hitPoints';
@@ -20,6 +20,7 @@ import { foretoldFeature } from '@/utils/foretold';
 import { changeFeaturePool, vanishCreatedSlots } from '@/utils/featureBlocks';
 import { restInnate } from '@/utils/innateSpells';
 import { longRestHeals, type LongRestHealing } from '@/utils/rules/tableRules';
+import { fightShortRestDice } from '@/utils/rules/hitDiceRules';
 import type { Effect } from '@/utils/rules/effects/model';
 import { withFeatureTempHp } from '@/utils/rules/effects/featureTempHp';
 
@@ -149,7 +150,10 @@ export function setFeatureUsed(sheet: FifthEditionCharacterData, index: number, 
   const features = collectSheetFeatures(sheet);
   const uses = features[index]?.uses;
   if (!uses || features[index].name !== name) throw new Error('The features changed meanwhile. Open the sheet again.');
-  const out = { ...sheet, featuresAndTraits: features.map((f, i) => (i === index ? { ...f, uses: { ...uses, used: Math.min(uses.max, Math.max(0, used)) } } : f)) };
+  const spent = Math.min(uses.max, Math.max(0, used));
+  // Given back by hand: nothing is left to wait for.
+  const { restsLeft, ...held } = uses;
+  const out = { ...sheet, featuresAndTraits: features.map((f, i) => (i === index ? { ...f, uses: { ...held, used: spent, ...(spent > 0 && restsLeft && { restsLeft }) } } : f)) };
   delete (out as Record<string, unknown>).features;
   return out;
 }
@@ -178,6 +182,37 @@ export interface RestTable {
   byDm?: boolean;
   /** The table's effects in force on the character: temporary hit points may wait for a state one of them carries. */
   applied?: readonly Effect[];
+  /** The campaign's optional rule (rules/hitDiceRules.ts): a short rest gives back a quarter of the Hit Dice, a long rest all. */
+  hitDiceInFight?: boolean;
+  /** Roll what item charges regain ("1d6+1"); off, the changes name the roll to make. */
+  rollCharges?: boolean;
+  /** The rest is only shown: nothing is rolled that the taken rest rolls, it is named instead. */
+  preview?: boolean;
+}
+
+/** What a roll written as "1d6+1" or "1d3" gives; null for anything else. */
+function rolledAmount(expression: string, rollDie: (sides: number) => number): number | null {
+  const read = /^\s*(\d{0,2})\s*d\s*(\d{1,3})\s*(?:\+\s*(\d{1,3}))?\s*$/i.exec(expression);
+  const count = Number(read?.[1] || 1);
+  const sides = Number(read?.[2]);
+  if (!read || count < 1 || sides < 1) return null;
+  return Array.from({ length: count }, () => rollDie(sides)).reduce((sum, die) => sum + die, Number(read[3] ?? 0));
+}
+
+/**
+ * Spent uses after a rest that recharges them: all back, but for uses that come back only once all are spent (`empty`), or
+ * as the last of 1d4 such rests (`afterRests`, rolled at the first one). `note` says what was rolled or is still waited for.
+ */
+function restedUses(uses: FeatureUses, name: string, rollDie: (sides: number) => number, preview?: boolean): { uses: FeatureUses; note?: string } {
+  if (uses.refill === 'empty' && uses.used < uses.max) return { uses };
+  const { restsLeft, ...held } = uses;
+  if (uses.refill === 'afterRests') {
+    if (restsLeft === undefined && preview) return { uses, note: `${name}: 1d${REFILL_RESTS_DIE} rests to wait, rolled as you rest` };
+    const rolled = restsLeft === undefined ? rollDie(REFILL_RESTS_DIE) : undefined;
+    const left = (restsLeft ?? rolled!) - 1;
+    if (left > 0) return { uses: { ...held, restsLeft: left }, note: `${name}: back after ${left} more ${left === 1 ? 'rest' : 'rests'}` };
+  }
+  return { uses: { ...held, used: 0 } };
 }
 
 /**
@@ -221,13 +256,18 @@ export function takeRest(
   automation?: { effectClock?: 'auto' | 'suggest' | 'manual' } | null,
   rollDie: (sides: number) => number = rollOneDie,
   table?: RestTable,
-): { sheet: FifthEditionCharacterData; changes: string[]; /** Why the rest gives nothing; the sheet is as it was. */ refused?: string } {
+): { sheet: FifthEditionCharacterData; changes: string[]; /** What the rest rolled on the way, for the log. */ rolls?: string[]; /** Why the rest gives nothing; the sheet is as it was. */ refused?: string } {
   const without = kind === 'long' ? longRestRefusal(sheet) : null;
   if (without && !table?.byDm) return { sheet, changes: [without], refused: without };
   const out: FifthEditionCharacterData = { ...sheet };
   const changes: string[] = without ? [`${without} The DM overrules it.`] : [];
   // The Song of Rest die a spent Hit Die had belongs to the rest now over (character.hitdice.spend); the next one hears it again.
   delete out.songOfRestHeard;
+  // A healer's kit treats, and the dice spent with an action count, until the next rest.
+  delete out.hitDiceTreated;
+  delete out.hitDiceAction;
+  const rolls: string[] = [];
+  const waiting: string[] = [];
   // Half a flurry the sheet noted itself (real dice, damage by hand) does not outlast a rest.
   if (out.riderUses) out.riderUses = out.riderUses.filter((u) => u.name !== FLURRY);
 
@@ -244,8 +284,11 @@ export function takeRest(
       const entry = settleKi(stored);
       const uses = typeof entry === 'object' && entry ? readFeatureUses(entry.uses) : undefined;
       if (typeof entry !== 'object' || !uses || uses.used === 0 || !RESETS[kind].includes(uses.recharge)) return entry;
-      restored.push(`${entry.name} (${uses.used})`);
-      return { ...entry, uses: { ...uses, used: 0 } };
+      const after = restedUses(uses, entry.name, rollDie, table?.preview);
+      if (after.note) waiting.push(after.note);
+      if (after.uses === uses) return entry;
+      if (after.uses.used === 0) restored.push(`${entry.name} (${uses.used})`);
+      return { ...entry, uses: after.uses };
     });
   }
   // The spells a feature gives without a slot: their own uses come back on the same rests.
@@ -282,20 +325,37 @@ export function takeRest(
 
   const charged: string[] = [];
   const toRoll: string[] = [];
+  const rolledLater: string[] = [];
   if (Array.isArray(sheet.inventory)) {
     out.inventory = sheet.inventory.map((item) => {
       const uses = readFeatureUses(item.charges);
       if (!item.charges || !uses || uses.used === 0 || !RESETS[kind].includes(uses.recharge)) return item;
-      if (item.charges.rechargeRoll) {
-        toRoll.push(`${item.name} (${item.charges.rechargeRoll})`);
-        return item;
+      const roll = item.charges.rechargeRoll;
+      if (roll) {
+        const regained = table?.rollCharges && !table.preview ? rolledAmount(roll, rollDie) : null;
+        if (regained === null) {
+          (table?.rollCharges && table.preview ? rolledLater : toRoll).push(`${item.name} (${roll})`);
+          return item;
+        }
+        if (uses.refill === 'empty' && uses.used < uses.max) return item;
+        const back = Math.min(regained, uses.used);
+        rolls.push(`${item.name} regains ${back} ${back === 1 ? 'charge' : 'charges'} (${roll}: ${regained})`);
+        return { ...item, charges: { ...item.charges, used: uses.used - back } };
       }
-      charged.push(`${item.name} (${uses.used})`);
-      return { ...item, charges: { ...item.charges, used: 0 } };
+      const after = restedUses(uses, item.name, rollDie, table?.preview);
+      if (after.note) waiting.push(after.note);
+      if (after.uses === uses) return item;
+      if (after.uses.used === 0) charged.push(`${item.name} (${uses.used})`);
+      const { restsLeft: _waited, ...charges } = item.charges;
+      return { ...item, charges: { ...charges, used: after.uses.used, ...(after.uses.restsLeft && { restsLeft: after.uses.restsLeft }) } };
     });
   }
   if (charged.length) changes.push(`Charges back: ${charged.join(', ')}`);
   if (toRoll.length) changes.push(`Roll for charges regained: ${toRoll.join(', ')}`);
+  if (rolledLater.length) changes.push(`Charges regained are rolled as you rest: ${rolledLater.join(', ')}`);
+  changes.push(...rolls, ...waiting);
+  // Only what a die gave is for the log.
+  rolls.push(...waiting.filter((line) => /back after/.test(line)));
 
   // Ten minutes (Bardic Inspiration) or one (Guidance, Resistance) are over by the end of any rest; how long a custom feature's die lasts is not known.
   const brief = (d: GrantedDie) => isInspirationDie(d) || !!spellDie(d.featureName);
@@ -352,7 +412,8 @@ export function takeRest(
       delete (out as unknown as Record<string, unknown>).features; // folded into featuresAndTraits, as the editor saves them
       changes.push(`${name}: ${features[at].name} back ${amount}`);
     }
-    return { sheet: restTempHp(out, kind, automatic, changes, rollDie, table?.applied), changes };
+    if (table?.hitDiceInFight) regainHitDice(sheet, out, changes, fightShortRestDice);
+    return { sheet: restTempHp(out, kind, automatic, changes, rollDie, table?.applied), changes, ...(rolls.length && { rolls }) };
   }
 
   const concentration = endConcentration(out);
@@ -377,20 +438,7 @@ export function takeRest(
     out.hp = { ...hp, temporary: 0 };
   }
 
-  const pools = sheet.hitDice ?? [];
-  const total = pools.reduce((sum, hd) => sum + (hitDiceMaximum(hd) ?? 0), 0);
-  let left = total > 0 ? Math.max(1, Math.floor(total / 2)) : 0;
-  let regained = 0;
-  out.hitDice = pools.map((hd) => {
-    const max = hitDiceMaximum(hd);
-    const back = max === null ? 0 : Math.min(left, max - (hd.remaining ?? 0));
-    if (back <= 0) return hd;
-    left -= back;
-    regained += back;
-    return { ...hd, remaining: (hd.remaining ?? 0) + back };
-  });
-  if (!sheet.hitDice) delete out.hitDice;
-  if (regained) changes.push(`Hit dice regained: ${regained}`);
+  regainHitDice(sheet, out, changes, (total) => (total === 0 ? 0 : table?.hitDiceInFight ? total : Math.max(1, Math.floor(total / 2))));
 
   const slots = sheet.spellcasting?.slots;
   if (slots) {
@@ -422,5 +470,22 @@ export function takeRest(
 
   const created = createdSlots(out);
   if (created.vanished > 0) changes.push(`Created spell slots vanished: ${created.vanished}`);
-  return { sheet: restTempHp(created.sheet, kind, effectClockMode(automation) === 'auto', changes, rollDie, table?.applied), changes };
+  return { sheet: restTempHp(created.sheet, kind, effectClockMode(automation) === 'auto', changes, rollDie, table?.applied), changes, ...(rolls.length && { rolls }) };
+}
+
+/** Hit Dice back on `out`, as many as `most` says of all the sheet has, pool by pool in the sheet's order. */
+function regainHitDice(sheet: FifthEditionCharacterData, out: FifthEditionCharacterData, changes: string[], most: (total: number) => number): void {
+  const pools = sheet.hitDice ?? [];
+  let left = most(pools.reduce((sum, hd) => sum + (hitDiceMaximum(hd) ?? 0), 0));
+  let regained = 0;
+  out.hitDice = pools.map((hd) => {
+    const max = hitDiceMaximum(hd);
+    const back = max === null ? 0 : Math.min(left, max - (hd.remaining ?? 0));
+    if (back <= 0) return hd;
+    left -= back;
+    regained += back;
+    return { ...hd, remaining: (hd.remaining ?? 0) + back };
+  });
+  if (!sheet.hitDice) delete out.hitDice;
+  if (regained) changes.push(`Hit dice regained: ${regained}`);
 }

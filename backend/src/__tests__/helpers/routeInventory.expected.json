@@ -876,6 +876,16 @@
     },
     {
       "method": "PUT",
+      "path": "/api/campaigns/:campaignId/members/:userId/color",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireCampaignMember",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PUT",
       "path": "/api/campaigns/:campaignId/gm",
       "handlers": [
         "requireAuth",

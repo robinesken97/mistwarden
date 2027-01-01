@@ -725,6 +725,16 @@ Note the generic role endpoint still refuses to change a GM's role or create a
 second one — this is the only supported way to move the seat, so that there is
 one atomic path rather than two.
 
+### `PUT /api/campaigns/:campaignId/members/:userId/color`
+
+A member's colour at the table, by which the others know their laser pointer, pings and new drawings. **Requires the member themselves or the GM.**
+
+**Body:** `{ color }`, one of `#e05252`, `#e0873f`, `#d9c33c`, `#5fbf5f`, `#3fbfa3`, `#45a8e0`, `#5b6fe0`, `#9b5fd9`, `#d95fb0`, `#b0785a`, `#e8e6df`, `#8fa0b8`
+
+**Response `200`:** `{ color }`. The campaign is sent `roster.updated` (`member.color`).
+
+Every member is given the first colour nobody else holds on joining, and every membership in an answer carries it as `color`. `400` for any other value, `403` for another member's colour unless you are the GM, `404` for a user who is not a member, `409` for a colour another member holds.
+
 ### `POST /api/campaigns/:campaignId/leave`
 
 Leave the campaign as a player or a spectator: what the GM's removal of a

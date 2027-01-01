@@ -53,6 +53,8 @@ export const RulesSchema = z.object({
   waterFire: z.boolean({ error: 'waterFire must be true or false' }).optional(),
   longCasting: z.boolean({ error: 'longCasting must be true or false' }).optional(),
   longRestLimit: z.boolean({ error: 'longRestLimit must be true or false' }).optional(),
+  healersKitForHitDice: z.boolean({ error: 'healersKitForHitDice must be true or false' }).optional(),
+  hitDiceInFight: z.boolean({ error: 'hitDiceInFight must be true or false' }).optional(),
   instantDeath: z.boolean({ error: 'instantDeath must be true or false' }).optional(),
   materialComponents: z.enum(MATERIAL_COMPONENTS, { error: 'materialComponents must be off, costly or all' }).optional(),
   coinWeight: z.boolean({ error: 'coinWeight must be true or false' }).optional(),
@@ -63,6 +65,7 @@ export const RulesSchema = z.object({
   proficiencyDie: z.boolean({ error: 'proficiencyDie must be true or false' }).optional(),
   skillOtherAbility: z.boolean({ error: 'skillOtherAbility must be true or false' }).optional(),
   containerCapacity: z.boolean({ error: 'containerCapacity must be true or false' }).optional(),
+  moralePrompts: z.boolean({ error: 'moralePrompts must be true or false' }).optional(),
 }, { error: 'rules must be an object' }).strict();
 export type CampaignRules = z.infer<typeof RulesSchema>;
 
