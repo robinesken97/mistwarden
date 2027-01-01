@@ -207,7 +207,7 @@ import type { TokenMovedEvent } from './tokenMoved';
 import { castComponents, castsWithoutComponents, isVerbal, spokenProblem, voiceOf } from './castComponents';
 import { attackSight, endHiding } from './stealth';
 import { campaignSettings, changeEconomy, emitToTokenPeople, incapacitatedRefusal, mapTokens, modeOf, SIZE_ORDER, sizeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
-import { canReact, cardsOfTurn, giveFreeMove, isDown, skipPastTurnCards, endOffer, eventOffers, offerLate, offerOpen, offerReaction, endOpportunity, giveOpportunityBack, offersAttack, opportunityOf, opportunityRules, type Stood, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, whoNotices, withinReach, type CardMoment, type EventCardClose, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
+import { asksCritical, canReact, cardsOfTurn, giveFreeMove, isDown, skipPastTurnCards, endOffer, eventOffers, offerLate, offerOpen, offerReaction, endOpportunity, giveOpportunityBack, offersAttack, opportunityOf, opportunityRules, type Stood, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, whoNotices, withinReach, type CardMoment, type EventCardClose, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
 import { sheetConditions } from '../utils/sheetConditions';
 import { clearEffectConditions, secretSources, type EndedRow } from './effectConditions';
 import { resendInitiativeState } from './initiative';
@@ -2775,6 +2775,9 @@ function blockReactions(token: Token, on: ReactionMoment): ReactionOption[] {
 /** Whether it costs no reaction: a use alone, or it is part of one already taken. */
 const isFree = ({ hook }: ReactionOption): boolean => ('free' in hook && hook.free === true) || ('afterMiss' in hook && !!hook.afterMiss);
 
+/** What a card with one that costs no reaction carries (CardMoment `free`): it stays open once the reaction is spent. What is left on it that costs one is refused then. */
+const freeOf = (options: readonly ReactionOption[]): { free?: true } => (options.some(isFree) ? { free: true } : {});
+
 /** The reactions a creature can take at this moment: none where it is out of the fight, its reaction is used, it is surprised, incapacitated, at 0 hit points or under an effect that takes its reactions. */
 async function reactionsOf(campaignId: string, token: Token, on: ReactionMoment, rules: Record<string, unknown>, rows: Awaited<ReturnType<typeof mappingRows>>): Promise<ReactionOption[]> {
   const fight = getCombatState(campaignId);
@@ -2937,12 +2940,14 @@ async function redirectAttack(io: Server, campaignId: string, { redirect, id }: 
   logger.debug('an attack was turned on another creature', { campaignId, eventId: id });
 }
 
-/** The creatures a hit can be turned on (`elsewhere`): near enough to who turns it, standing, shown to everyone who may pick, and neither of the attack's two. */
+/** The creatures a hit can be turned on (`elsewhere`): near enough to who turns it, standing, on its layer, shown to everyone who may pick and to the attacker's players (the log names the new target), and neither of the attack's two. */
 async function hitPicks(campaignId: string, event: CombatEvent, token: Token, feet: number): Promise<Token[]> {
   const map = await mapTokens(campaignId, event.targets[0].creature.mapId);
-  if (!map) return [];
-  const shown = await shownToItsPlayers(campaignId, token, map.tokens.map((t) => t.id));
-  const near = map.tokens.filter((t) => ![token.id, event.actor?.tokenId, event.targets[0].creature.tokenId].includes(t.id) && t.type !== 'object' && shown.has(t.id) && withinReach(token, t, feet, map));
+  const attacker = map?.tokens.find((t) => t.id === event.actor?.tokenId);
+  if (!map || !attacker) return [];
+  const ids = map.tokens.map((t) => t.id);
+  const [shown, sent] = await Promise.all([token, attacker].map((t) => shownToItsPlayers(campaignId, t, ids)));
+  const near = map.tokens.filter((t) => ![token.id, attacker.id, event.targets[0].creature.tokenId].includes(t.id) && t.type !== 'object' && (t.layer ?? 'token') === (token.layer ?? 'token') && shown.has(t.id) && sent.has(t.id) && withinReach(token, t, feet, map));
   const dead = await Promise.all(near.map((t) => isDead(campaignId, t)));
   return near.filter((_, i) => !dead[i]).slice(0, 20);
 }
@@ -3012,7 +3017,7 @@ interface Protector { token: Token; near: Array<{ ally: Token; options: Reaction
  */
 async function protectorsOf(campaignId: string, event: CombatEvent, on: 'allyHit' | 'allyDamaged' | 'allySaveFailed', harmed: readonly CombatTarget[], rules: Record<string, unknown>, rows: Awaited<ReturnType<typeof mappingRows>>, fits: (o: ReactionOption, target: CombatTarget) => boolean = () => true): Promise<Protector[]> {
   const mapId = harmed[0]?.creature.mapId;
-  const here = getCombatState(campaignId).combatants.filter((c) => c.mapId === mapId && c.tokenId !== event.actor?.tokenId && !economyOf(c).reaction && !harmed.some((t) => reactedTo(t, c.tokenId)));
+  const here = getCombatState(campaignId).combatants.filter((c) => c.mapId === mapId && c.tokenId !== event.actor?.tokenId && !harmed.some((t) => reactedTo(t, c.tokenId)));
   if (here.length === 0) return [];
   const tokens = await eventTokens(campaignId, event);
   const actor = tokens.find((t) => t.id === event.actor?.tokenId);
@@ -3117,6 +3122,7 @@ async function openReactionWindow(io: Server, campaignId: string, event: CombatE
     const reactor = creatureOf(token, target.creature.mapId);
     // `at` counts the turns of the creature hit: one that acts for it goes by its own.
     const own = near.length > 0 ? { ...at, turnsBegun: (at.begun ?? begunNow)?.[token.id] ?? 0 } : at;
+    const critical = [...options, ...near.flatMap((n) => n.options)].every((o) => o.hook.do === 'normal') && { critical: true as const };
     // The attacker by a name the creature's player may know (as a save's prompt names it).
     const known = !token.controlledBy || (!!event.actor && await sentToItsPlayers(campaignId, token, event.actor.tokenId));
     // What hit: as the creature's player may know it, and for the GMs by its own name. No name: it is not told.
@@ -3127,7 +3133,7 @@ async function openReactionWindow(io: Server, campaignId: string, event: CombatE
     const offer = await offerReaction(io, campaignId, dmOnly(options) ? null : token, {
       kind: 'event', eventId: event.id, reactorTokenId: token.id, mapId: target.creature.mapId, reactorName: reactor.name,
       ...wordsOf(known ? event.actor?.name : undefined), mode, options: choicesFor(token, options, near),
-    }, reactionTimeoutMs(automation), closerOf(campaignId, event.id), own, wordsOf(event.actor?.realName ?? event.actor?.name, true));
+    }, reactionTimeoutMs(automation), closerOf(campaignId, event.id), { ...own, ...critical }, wordsOf(event.actor?.realName ?? event.actor?.name, true));
     if (offer) offered += 1;
   }
   return offered > 0;
@@ -3222,7 +3228,7 @@ async function openAnnounced(io: Server, campaignId: string, event: CombatEvent,
       const offer = await offerReaction(io, campaignId, token, {
         kind: 'event', eventId: event.id, reactorTokenId: token.id, mapId: actor.mapId, reactorName: reactor.name,
         ...wordsOf(actor.name, target?.creature.name, false), mode, options: choicesOf(options),
-      }, reactionTimeoutMs(automation), closerOf(campaignId, event.id), { turnId: ask.turnId, turnsBegun: turnsBegun?.[token.id] ?? 0, ...(options.some((o) => o.hook.do === 'attack') && { attack: true as const }) },
+      }, reactionTimeoutMs(automation), closerOf(campaignId, event.id), { turnId: ask.turnId, turnsBegun: turnsBegun?.[token.id] ?? 0, ...freeOf(options), ...(options.some((o) => o.hook.do === 'attack') && { attack: true as const }) },
       wordsOf(actor.realName ?? actor.name, target && (target.creature.realName ?? target.creature.name), true));
       if (offer) offered += 1;
     }
@@ -3526,6 +3532,15 @@ async function outcomeTold(campaignId: string, event: CombatEvent, token: Token,
   const viewerOf = await viewersFor(campaignId, event, members);
   return members.every((m) => projectCombatEvent(event, viewerOf(m))?.targets.some((t) => 'tokenId' in t.creature && t.creature.tokenId === tokenId && t.outcome === outcome) === true);
 }
+
+/** Whether every player who gets this creature's cards is sent that target's save roll (readsSaveOf): a card that comes of its d20 tells the die. */
+async function saveRollTold(campaignId: string, event: CombatEvent, token: Token, tokenId: string): Promise<boolean> {
+  const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: 'PLAYER', userId: { in: tokenPlayers(token) } }, select: { userId: true, role: true } });
+  if (members.length === 0) return true;
+  const viewerOf = await viewersFor(campaignId, event, members);
+  return members.every((m) => readsSaveOf(viewerOf(m), tokenId));
+}
+const byNatural1 = ({ hook }: ReactionOption): boolean => 'natural1' in hook && hook.natural1 === true;
 
 /** Who can answer an attack that is over (`attackOver` its target, and who made it miss; `foeHit` each foe of a creature hit but the attacker). */
 async function answersToAttack(campaignId: string, event: CombatEvent, tokens: readonly Token[], rules: Record<string, unknown>, rows: Awaited<ReturnType<typeof mappingRows>>): Promise<AfterCard[]> {
@@ -3847,12 +3862,14 @@ async function openSavedWindow(io: Server, campaignId: string, event: CombatEven
   if (mode === 'manual') return false;
   const [tokens, rows] = [await eventTokens(campaignId, event), await mappingRows()];
   const actor = tokens.find((t) => t.id === event.actor?.tokenId);
-  const changes = ({ hook }: ReactionOption, target: CombatTarget) => failed.includes(target) && (hook.do !== 'reroll' || (typeof target.roll?.face === 'number' && (!('natural1' in hook) || !hook.natural1 || target.roll.face === 1)));
+  const changes = (o: ReactionOption, target: CombatTarget) => failed.includes(target) && (o.hook.do !== 'reroll' || (typeof target.roll?.face === 'number' && (!byNatural1(o) || target.roll.face === 1)));
   const cards: EventCard[] = [];
   for (const target of new Set([...harmed, ...failed])) {
     const token = tokens.find((t) => t.id === target.creature.tokenId);
     if (!token || token.id === event.actor?.tokenId || (event.secret && token.controlledBy)) continue;
-    const open = (await reactionsOf(campaignId, token, 'saved', rules, rows)).filter((o) => (o.hook.on === 'saveFailed' ? changes(o, target) && !(target.roll?.secret && token.controlledBy) : !!target.damage?.amount && (o.hook.do !== 'evade' || halved(target))));
+    const ready = await reactionsOf(campaignId, token, 'saved', rules, rows);
+    const dieTold = !ready.some(byNatural1) || (await saveRollTold(campaignId, event, token, token.id));
+    const open = ready.filter((o) => (dieTold || !byNatural1(o)) && (o.hook.on === 'saveFailed' ? changes(o, target) && !(target.roll?.secret && token.controlledBy) : !!target.damage?.amount && (o.hook.do !== 'evade' || halved(target))));
     const options = open.length > 0 ? await neededHold(campaignId, event, 'saved', token, open, actor) : [];
     if (options.length > 0) cards.push({ token, options, near: [] });
   }
@@ -3862,7 +3879,10 @@ async function openSavedWindow(io: Server, campaignId: string, event: CombatEven
     const near: Protector['near'] = [];
     for (const one of protector.near) {
       const target = failed.find((t) => t.creature.tokenId === one.ally.id);
-      if (!protector.token.controlledBy || (!target?.roll?.secret && await outcomeTold(campaignId, event, protector.token, one.ally.id, 'fail'))) near.push(one);
+      if (protector.token.controlledBy && (target?.roll?.secret || !(await outcomeTold(campaignId, event, protector.token, one.ally.id, 'fail')))) continue;
+      const dieTold = !one.options.some(byNatural1) || (await saveRollTold(campaignId, event, protector.token, one.ally.id));
+      const options = one.options.filter((o) => dieTold || !byNatural1(o));
+      if (options.length > 0) near.push({ ...one, options });
     }
     if (near.length > 0) withProtectors(cards, [{ ...protector, near }]);
   }
@@ -3887,7 +3907,7 @@ async function openSavedWindow(io: Server, campaignId: string, event: CombatEven
     const offer = await offerReaction(io, campaignId, token, {
       kind: 'event', eventId: event.id, reactorTokenId: token.id, mapId: reactor.mapId, reactorName: reactor.name,
       ...wordsOf('You', known ? event.actor?.name : undefined), mode, options: choicesFor(token, options, near),
-    }, reactionTimeoutMs(automation), closerOf(campaignId, event.id), { turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0 }, wordsOf(reactor.realName ?? reactor.name, event.actor?.realName ?? event.actor?.name, true));
+    }, reactionTimeoutMs(automation), closerOf(campaignId, event.id), { turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0, ...freeOf([...options, ...near.flatMap((n) => n.options)]) }, wordsOf(reactor.realName ?? reactor.name, event.actor?.realName ?? event.actor?.name, true));
     if (offer) offered += 1;
   }
   return offered > 0;
@@ -3967,6 +3987,10 @@ async function closeCard(io: Server, campaignId: string, card: ReactionOffer, ch
   const [hit] = event.targets;
   if (choice === 'use' && event.against?.kind === 'ac' && !event.announced && (hit.outcome === 'miss' || hit.reactions?.some((r) => r.damage === 'none'))) {
     for (const other of eventOffers(campaignId, event.id)) await endOffer(io, other.id, 'skip', 'dm');
+  }
+  // Nor of a critical hit made a normal one, on the cards that do no more than that.
+  if (choice === 'use' && hit?.critical !== true) {
+    for (const other of eventOffers(campaignId, event.id)) if (asksCritical(other.id)) await endOffer(io, other.id, 'skip', 'dm');
   }
   if (event.announced) {
     await afterAnnounced(io, campaignId, event, false, event.targets[0]?.creature.tokenId !== struck);
@@ -4225,6 +4249,7 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
   const { hook } = option;
   const ofSave = hook.on === 'saveFailed' || hook.on === 'allySaveFailed';
   if (ofSave && (target?.outcome !== 'fail' || !target.roll)) return refuse('That save is made already');
+  if (hook.do === 'normal' && target?.critical !== true) return refuse('That hit is no critical hit any more');
   const onto = hook.do === 'elsewhere' || hook.do === 'divert' ? (hook.do === 'divert' ? await divertPicks(campaignId, event, token, hook) : await hitPicks(campaignId, event, token, hook.feet ?? 5))
     .find((t) => (hook.do === 'divert' && hook.to === 'nearest') || t.id === pickedOn(card, answer, option)) : undefined;
   if ((hook.do === 'elsewhere' || hook.do === 'divert') && !onto) return refuse('That creature is out of reach now');

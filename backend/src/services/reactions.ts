@@ -136,10 +136,10 @@ export type OfferWords = Pick<ReactionOffer, 'triggerTokenId' | 'triggerName' | 
 /** `turnId`: an event card's, the turn its window opened in (initiativeState.ts `turnId`): that turn does not pass while it is open (cardsOfTurn). */
 /** The creature the card is for, as far as who plays it goes; null: the DM's alone. */
 type OfferHolder = Pick<Token, 'controlledBy' | 'characterId' | 'summon'>;
-interface HeldOffer { offer: ReactionOffer; forGm?: OfferWords; campaignId: string; holder: OfferHolder | null; timer: NodeJS.Timeout | null; close?: EventCardClose; turnId?: string; turnsBegun?: number; free?: true; attack?: true; on?: string; from?: Stood }
+interface HeldOffer { offer: ReactionOffer; forGm?: OfferWords; campaignId: string; holder: OfferHolder | null; timer: NodeJS.Timeout | null; close?: EventCardClose; turnId?: string; turnsBegun?: number; free?: true; attack?: true; critical?: true; on?: string; from?: Stood }
 
 /** The moment an event card answers, read with the request (services/combatEvents.ts), not when the card goes out: the turn, and how many turns of its own the reactor had begun. */
-export interface CardMoment { turnId?: string; turnsBegun: number; /** The same of every creature in the fight, by token id: a creature that acts for another counts its own. */ begun?: Record<string, number>; /** The card costs no reaction. */ free?: true; /** One of its options is an attack in answer: it stays worth taking whatever another card decided. */ attack?: true; /** What it answers, where one event has cards for more than one thing. */ on?: string }
+export interface CardMoment { turnId?: string; turnsBegun: number; /** The same of every creature in the fight, by token id: a creature that acts for another counts its own. */ begun?: Record<string, number>; /** One of its options costs no reaction. */ free?: true; /** One of its options is an attack in answer: it stays worth taking whatever another card decided. */ attack?: true; /** It does no more than make a critical hit a normal one. */ critical?: true; /** What it answers, where one event has cards for more than one thing. */ on?: string }
 
 const offers = new Map<string, HeldOffer>();
 
@@ -280,6 +280,9 @@ export async function resolveReaction(io: Server, actor: EconomyActor, id: strin
 /** Whether an open card offers an attack in answer (CardMoment `attack`). */
 export const offersAttack = (id: string): boolean => offers.get(id)?.attack === true;
 
+/** Whether an open card is of no use once the hit is no critical one (CardMoment `critical`). */
+export const asksCritical = (id: string): boolean => offers.get(id)?.critical === true;
+
 /** Whether a card is still open. */
 export const offerOpen = (id: string): boolean => offers.has(id);
 
@@ -296,9 +299,9 @@ export const offerLate = (id: string): boolean => cardLate(offers.get(id));
 export const eventOffers = (campaignId: string, eventId: string): ReactionOffer[] =>
   [...offers.values()].filter((h) => h.campaignId === campaignId && h.offer.eventId === eventId).map((h) => h.offer);
 
-/** The open combat event cards whose window opened in the turn `turnId` (without one: all of the campaign's). Synchronous: read in the same step as a turn pass checks its turn. */
+/** The open combat event cards whose window opened in the turn `turnId`, without those of a turn's moment, which no event waits for (without `turnId`: all of the campaign's, those too). Synchronous: read in the same step as a turn pass checks its turn. */
 export const cardsOfTurn = (campaignId: string, turnId?: string): ReactionOffer[] =>
-  [...offers.values()].filter((h) => h.campaignId === campaignId && !!h.close && (turnId === undefined || h.turnId === turnId)).map((h) => h.offer);
+  [...offers.values()].filter((h) => h.campaignId === campaignId && !!h.close && (turnId === undefined || (h.turnId === turnId && !!h.offer.eventId))).map((h) => h.offer);
 
 /** The cards of a turn's moment (services/combatEvents.ts offerAtMoment) that outlived their turn go as skipped. */
 export async function skipPastTurnCards(io: Server, campaignId: string): Promise<void> {
