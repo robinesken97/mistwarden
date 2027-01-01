@@ -7,7 +7,7 @@ import { removeForetold } from '../utils/foretold';
 import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie, passInspiration } from '../utils/featureSpend';
 import { choiceRowsFor, mappingRowsFor, syncAccess, syncFeatures } from '../services/featureMappings';
 import { withEffectsOnSave } from '../services/itemEffects';
-import { sheetForReader } from '../services/heldEntries';
+import { sheetForReader, withoutForeignSources } from '../services/heldEntries';
 import { libraryReader, readsInstanceText } from '../services/libraryText';
 import type { LibraryReader } from '../services/librarySources';
 import { FeatureSyncSchema } from '../validators/featureMappings';
@@ -403,6 +403,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     // Library links only to rows the creator is shown where the character goes;
     // others (a character file from elsewhere) are dropped, the rows kept.
     sheetData = await dropUnknownLinks(finalGameSystem ?? null, campaignId || null, libraryReaderOf(req, isGm), sheetData) as typeof sheetData;
+    if (finalGameSystem === 'FIFTH_EDITION') sheetData = await withoutForeignSources(campaignId || null, libraryReaderOf(req, isGm), null, sheetData);
 
     // Both halves in one transaction. Written separately, a failure between
     // them would produce exactly the state this fixes: a character carrying a
@@ -1116,6 +1117,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     if (data !== undefined) {
       const linkRefusal = await refuseUnknownLinks(sheetSystem, character.campaignId, libraryReaderOf(req, isGm), sheetData, character.data);
       if (linkRefusal) return res.status(400).json({ error: 'Validation Error', message: linkRefusal });
+      // Nor may it name the book of a DM only entry as where a feature came from.
+      if (sheetSystem === 'FIFTH_EDITION') sheetData = await withoutForeignSources(character.campaignId, libraryReaderOf(req, isGm), character.data, sheetData);
     }
 
     const withCampaign = { campaign: { select: { id: true, name: true, requireLevelUpApproval: true, trackEncumbrance: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true, optionalRules: true } } } as const;

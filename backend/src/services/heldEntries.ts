@@ -162,3 +162,30 @@ export async function askedSpell<T extends { id?: string | null; name?: string |
 /** askedSpell for a creature that casts: its own sheet is the one asked. */
 export const askedByToken = <T extends { id?: string | null; name?: string | null }>(campaignId: string, spell: T, gm: boolean, characterId: string | null | undefined): Promise<T> =>
   askedSpell(campaignId, spell, gm, async () => (characterId ? (await prisma.character.findMany({ where: { id: characterId, campaignId }, select: { data: true } })).map((c) => c.data) : []));
+
+/**
+ * A sheet as its editor may save it: a feature's `origin.source` that names a DM only entry's book is taken off where the editor
+ * may not see the entry and the stored sheet (`before`) does not name it so. That source is what makes a shared name mean the DM
+ * only entry (heldRule), so nobody may write it onto a sheet to read one, as nobody may link an item so (services/itemLinks.ts).
+ */
+export async function withoutForeignSources<T>(campaignId: string | null, reader: LibraryReader, before: unknown, after: T): Promise<T> {
+  const had = sourcesOnSheet(before);
+  const added = [...sourcesOnSheet(after)].filter((s) => !had.has(s));
+  if (added.length === 0) return after;
+  const rule = await dmOnlyRule(campaignId, reader);
+  if (rule.sees) return after;
+  const args = { where: rule.marked, select: { id: true, name: true, campaignId: true, source: true, dmOnly: true } } as const;
+  const [classes, subclasses, species, backgrounds, feats] = await Promise.all([
+    prisma.classTemplate.findMany(args), prisma.subclassTemplate.findMany(args), prisma.speciesTemplate.findMany({ ...args, select: { ...args.select, data: true } }),
+    prisma.backgroundTemplate.findMany(args), prisma.featTemplate.findMany(args),
+  ]);
+  const kept = new Set(Object.entries({ classes, subclasses, species, backgrounds, feats }).flatMap(([kind, rows]) =>
+    rows.filter(rule.kept).flatMap((r) => namesOf(r).map((n) => `${ORIGIN_KIND[kind as NamedKind]}|${n}|${r.source}`))));
+  if (!added.some((s) => kept.has(s))) return after;
+  const known = (entry: unknown) => {
+    const { source, ...origin } = rec(rec(entry).origin);
+    const key = `${text(origin.kind)}|${text(origin.owner)}|${source}`;
+    return typeof source === 'string' && kept.has(key) && !had.has(key) ? { ...rec(entry), origin } : entry;
+  };
+  return { ...rec(after), featuresAndTraits: list(rec(after).featuresAndTraits).map(known) } as T;
+}

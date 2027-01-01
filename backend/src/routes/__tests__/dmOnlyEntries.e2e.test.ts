@@ -550,6 +550,27 @@ describe('a name that a DM only entry shares', () => {
     if (kind === 'class') expect((await agents.player.get(`/api/campaigns/${table}/classes/${made[SECRET].class}`)).status).toBe(200);
   });
 
+  it('takes the source of a DM only entry from a save of who may not see it, unless the sheet has it', async () => {
+    type Saved = { featuresAndTraits: Array<{ origin: { source?: string } }> };
+    const sourcesOf = async (id: string) => [...new Set(((await prisma.character.findUniqueOrThrow({ where: { id } })).data as unknown as Saved).featuresAndTraits.map((f) => f.origin.source ?? null))];
+    const saved = async (who: Who, before: object, after: object) => {
+      const id = await character('player', before);
+      expect([who, (await agents[who].put(`/api/characters/${id}`).send({ data: after })).status]).toEqual([who, 200]);
+      const held = (await agents.player.get(`/api/characters/${id}/library`)).body.species as unknown[];
+      return [await sourcesOf(id), held.length];
+    };
+    expect(await saved('player', named(), named(SECRET))).toEqual([[null], 0]);
+    expect(await saved('player', named(), named(OPEN))).toEqual([[OPEN], 0]);
+    expect(await saved('player', named(SECRET), named(SECRET))).toEqual([[SECRET], 1]);
+    expect(await saved('dm', named(), named(SECRET))).toEqual([[SECRET], 1]);
+    for (const [who, kept] of [['nobody', null], ['otherDm', null], ['admin', SECRET]] as const) {
+      const res = await agents[who].post('/api/characters').send({ name: 'Edda', gameSystem: 'FIFTH_EDITION', data: named(SECRET) });
+      expect(res.status).toBe(201);
+      sheets.push(res.body.character.id);
+      expect([who, await sourcesOf(res.body.character.id)]).toEqual([who, [kept]]);
+    }
+  });
+
   it('gives a level-up the class players may see, and the DM only one where the sheet names its source', async () => {
     const levels = async (sheet: unknown) => {
       const { classes, subclasses } = await listClasses(table, { userId: '', isGm: false }, false, sheet);
