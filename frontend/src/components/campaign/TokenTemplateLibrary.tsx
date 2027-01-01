@@ -6,6 +6,9 @@
 
 import { statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
+import PlaceHiddenRow, { placedHidden, placedNotice } from './PlaceHidden';
+import { spotOnScreen } from './map/placeSpot';
+import { useOptionalToast } from '@/contexts/ToastContext';
 import { useState, useEffect, useCallback, useId, useRef, type ReactNode } from 'react';
 import {
   Stamp,
@@ -77,6 +80,7 @@ interface TokenTemplateLibraryProps {
 
 export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateLibraryProps) {
   const { campaign, viewedMap } = useCampaign();
+  const showToast = useOptionalToast();
 
   // ── Data state ──
   const [templates, setTemplates] = useState<TokenTemplate[]>([]);
@@ -164,23 +168,21 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
     if (!campaign || !viewedMap) return;
     setPlacingId(template.id);
 
-    const position = {
-      x: Math.floor(viewedMap.width / 2),
-      y: Math.floor(viewedMap.height / 2),
-    };
+    const hidden = placedHidden(template.disposition);
+    const size = template.size || { width: 1, height: 1 };
 
     try {
       const tokenPayload = {
         name: template.name,
         imageUrl: template.imageUrl || '',
-        position,
-        size: template.size || { width: 1, height: 1 },
+        position: spotOnScreen(viewedMap, size),
+        size,
         type: template.type || TokenType.OBJECT,
         displayMode: template.displayMode || 'pog',
         disposition: template.disposition || null,
         hp: template.hp || null,
         showHpBar: template.showHpBar || false,
-        visible: true,
+        visible: !hidden,
         controlledBy: null,
         conditions: [],
         notes: template.notes || '',
@@ -195,12 +197,13 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
         tokenPayload
       );
       useGameStore.getState().addToken(result.token, viewedMap.id);
+      showToast?.(placedNotice(template.name, hidden), 'success');
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to place token on map.');
+      setError(apiErrorMessage(err) || 'Could not place that token on the map.');
     } finally {
       setPlacingId(null);
     }
-  }, [campaign, viewedMap]);
+  }, [campaign, viewedMap, showToast]);
 
   // ── Delete template ──
   const handleDelete = useCallback(async (id: string) => {
@@ -284,6 +287,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
         />
       )}>
         <div {...menuHandlers}>
+          {templates.length > 0 && <PlaceHiddenRow />}
           <LibraryStatus message={notice ? { ok: true, text: notice } : null} />
           <LibraryStatus message={error ? { ok: false, text: error } : null} />
           {isLoading && templates.length === 0 ? (

@@ -67,7 +67,7 @@ function open({ Editor, character }: (typeof EDITORS)[number], sheet: Record<str
   return onSave;
 }
 
-const hexBox = () => screen.getByLabelText('Custom colour hex code') as HTMLInputElement;
+const hexBox = () => screen.getByLabelText('Custom color hex code') as HTMLInputElement;
 const savedColour = (onSave: ReturnType<typeof open>) =>
   (onSave.mock.calls[0][0] as unknown as { themeColor?: string }).themeColor;
 

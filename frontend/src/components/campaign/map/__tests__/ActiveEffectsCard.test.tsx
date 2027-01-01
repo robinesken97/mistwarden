@@ -73,6 +73,6 @@ describe('Active effects', () => {
 
   it('says so when nobody has a state', () => {
     render(<ActiveEffectsCard onPick={vi.fn()} tokens={[token('tok-x', 'Crate')]} />);
-    expect(screen.getByText('No token on this map has a condition or an effect.')).toBeTruthy();
+    expect(screen.getByText('No token on this scene has a condition or an effect.')).toBeTruthy();
   });
 });

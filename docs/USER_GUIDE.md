@@ -271,7 +271,7 @@ As the DM, open the **Scenes** tab (on a phone, **⋯ › Scenes**). The panel o
 
 From here you can:
 - **+** beside the scene search **› New scene**, then **Use a picture** from an uploaded image in your asset library, or one you upload there with **Upload New**, which goes to your **Personal** library unless you choose **Campaign** (see [Adding Maps to Your Campaign](GM_GUIDE.md#adding-maps-to-your-campaign)), or **Draw a map**, which starts a blank map of the size and colour you choose (see [Drawing a map](GM_GUIDE.md#drawing-a-map)). **+ › Import UVTT** brings a map in from a mapping tool. **Use** beside a template on the Scenes panel's **Templates** tab starts from a scene template you saved (see [Scene templates](GM_GUIDE.md#scene-templates))
-- **Set active**, in a scene's **⋯** menu, to switch to a different scene — this updates the view for all connected players immediately
+- **Show to players**, on a scene's row, to switch to a different scene — this updates the view for all connected players immediately
 - **Open to prepare**, in the same menu or by clicking the scene, to open a scene on your own screen only, while the table stays where it is (see [Preparing a map while the table plays](GM_GUIDE.md#preparing-a-map-while-the-table-plays))
 - More in a scene's **⋯** menu: **Duplicate**, **Save as template**, **Edit**, **Export as .uvtt file** or **Delete**
 

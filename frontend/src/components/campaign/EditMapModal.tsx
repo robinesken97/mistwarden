@@ -324,7 +324,7 @@ export default function EditMapModal({
     } catch (err: unknown) {
       setError(
         (err as { response?: { data?: { message?: string } } }).response?.data?.message ||
-          'Failed to update map. Please try again.'
+          'Could not change the scene. Try again.'
       );
     } finally {
       setIsSubmitting(false);
@@ -429,7 +429,7 @@ export default function EditMapModal({
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Map name"
+                  placeholder="Scene name"
                   className={cn('input-field', FIELD)}
                   maxLength={100}
                 />
@@ -492,8 +492,8 @@ export default function EditMapModal({
                     />
 
                     <div>
-                      <SettingsRow bare label="Map has its own grid" hint="On hides the drawn grid lines for everyone. Snapping, measuring and fog keep using the grid." hintId="grid-lines-note-edit">
-                        <OnOff label="Map has its own grid" checked={gridLinesHidden} onChange={setGridLinesHidden} describedBy="grid-lines-note-edit" />
+                      <SettingsRow bare label="Grid lines" hint="Off hides them for everyone, for a picture that shows its own grid. Snapping, measuring and fog keep using the grid." hintId="grid-lines-note-edit">
+                        <OnOff label="Grid lines" checked={!gridLinesHidden} onChange={(shown) => setGridLinesHidden(!shown)} describedBy="grid-lines-note-edit" />
                       </SettingsRow>
                     </div>
 
@@ -544,10 +544,10 @@ export default function EditMapModal({
 
                     {/* Tokens snap to grid: a hex map always snaps */}
                     <div>
-                      <SettingsRow bare label="Tokens snap to grid" hint={gridType !== 'square'
+                      <SettingsRow bare label="Snap tokens" hint={gridType !== 'square'
                           ? 'A hex map always snaps: every token stands on one hex.'
-                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares. The DM can still place one freely by holding Alt.'} hintId="snap-tokens-note-edit">
-                        <OnOff label="Tokens snap to grid" checked={gridType !== 'square' || snapTokens} disabled={gridType !== 'square'} onChange={setSnapTokens} describedBy="snap-tokens-note-edit" />
+                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares. You can still stop one between squares with Place freely, behind the map’s Grid button.'} hintId="snap-tokens-note-edit">
+                        <OnOff label="Snap tokens" checked={gridType !== 'square' || snapTokens} disabled={gridType !== 'square'} onChange={setSnapTokens} describedBy="snap-tokens-note-edit" />
                       </SettingsRow>
                     </div>
                     {notice && (

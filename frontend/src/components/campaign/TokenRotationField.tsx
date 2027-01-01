@@ -46,7 +46,7 @@ export default function TokenRotationField({ value, onCommit }: TokenRotationFie
         aria-label="Facing in degrees clockwise"
         className={`${NUMBER_BOX} w-22`}
       />
-      <Hint>Turns the picture clockwise: 90 is a quarter turn right. Right-click the token on the map to turn it in steps of 45.</Hint>
+      <Hint>Turns the picture clockwise: 90 is a quarter turn right. Rotate, in the token’s menu on the map, turns it in steps of 45.</Hint>
     </Block>
   );
 }

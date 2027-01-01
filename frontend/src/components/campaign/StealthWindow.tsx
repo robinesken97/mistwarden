@@ -57,7 +57,7 @@ function HiddenGroup({ hidden, busy, onClear }: { hidden: HiddenCreature; busy: 
       >
         {hidden.name}
       </BlockHeader>
-      {hidden.opponents.length === 0 ? <p className="group-note text-sm text-ink-muted">No opponent on this map.</p> : (
+      {hidden.opponents.length === 0 ? <p className="group-note text-sm text-ink-muted">No opponent on this scene.</p> : (
         <ul aria-label={`Who notices ${hidden.name}`}>
           {hidden.opponents.map((o) => {
             const seer = tokens[o.tokenId];
@@ -125,7 +125,7 @@ export default function StealthWindow({ onClose }: { onClose: () => void }) {
       <ListScroll>
         <ModalLead>Each Stealth total against the passive Perception of its opponents on the table’s map. A tie is not noticed. Only you see this.</ModalLead>
         {!answer && <Hint role="status" className="mt-4">Comparing.</Hint>}
-        {answer?.ok && hidden.length === 0 && <Hint className="mt-4">No creature on this map has a Stealth total.</Hint>}
+        {answer?.ok && hidden.length === 0 && <Hint className="mt-4">No creature on this scene has a Stealth total.</Hint>}
         {hidden.map((h) => <HiddenGroup key={h.tokenId} hidden={h} busy={clearing.pending()} onClear={() => clear(h.tokenId)} />)}
         {answer?.ok && answer.hints?.map((hint) => <Hint key={hint} className="mt-4 mb-2">{hint.replace(/\.?$/, '.')}</Hint>)}
       </ListScroll>

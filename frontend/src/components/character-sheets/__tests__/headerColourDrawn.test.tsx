@@ -43,7 +43,7 @@ describe("the 5E sheet's colour", () => {
     expect(rootOf('Royal Blue').style.getPropertyValue('--sheet-accent')).toBe(accentOf('#1d4ed8').accent);
   });
 
-  it('takes a custom colour', () => {
+  it('takes a custom color', () => {
     expect(rootOf('#123456').style.getPropertyValue('--sheet-accent')).toBe(accentOf('#123456').accent);
   });
 
@@ -91,12 +91,12 @@ describe('the Horror d100 sheet', () => {
     return screen.getAllByRole('img', { name: 'Experience check ticked' })[0];
   };
 
-  it('underlines the open tab in a custom colour', () => {
+  it('underlines the open tab in a custom color', () => {
     render(<HorrorD100CharacterView character={horrorD100Character({ themeColor: '#123456' })} />);
     expect(screen.getByRole('tab', { name: /^Overview$/ })).toHaveStyle({ borderBottomColor: '#123456' });
   });
 
-  it('ticks a skill in a custom colour, with a tick that reads on it', () => {
+  it('ticks a skill in a custom color, with a tick that reads on it', () => {
     const mark = ticked('#ffeecc');
     expect(mark).toHaveStyle({ backgroundColor: '#ffeecc' });
     expect(mark.querySelector('svg')).toHaveClass('text-black');

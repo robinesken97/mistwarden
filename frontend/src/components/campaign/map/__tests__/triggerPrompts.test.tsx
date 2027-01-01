@@ -54,14 +54,14 @@ describe('the DM\'s trigger card', () => {
   it('shows one card per trigger, however often it is sent, with the Hidden pill and the dice', async () => {
     send('trigger.fired', fired);
     send('trigger.fired', fired);
-    expect(screen.getAllByRole('region', { name: 'Trigger Glyph of Warding' })).toHaveLength(1);
+    expect(screen.getAllByRole('region', { name: 'Trap Glyph of Warding' })).toHaveLength(1);
     expect(screen.getByText('Brann')).toBeTruthy();
     expect(screen.getByText('Hidden')).toBeTruthy();
     expect(screen.getByText((_, el) => el?.textContent === 'DC 14 DEX')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Skip' }));
     expect(socket.resolveTrigger).toHaveBeenCalledWith({ id: 'c1', choice: 'skip' });
     send('trigger.resolved', { id: 'c1', areaId: 'a1', mapId: 'm1', choice: 'skip' });
-    expect(screen.queryByRole('region', { name: 'Trigger Glyph of Warding' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Trap Glyph of Warding' })).toBeNull();
   });
 
   it('says the outcome after Resolve and, in suggest, applies the damage with its type', async () => {
@@ -70,14 +70,14 @@ describe('the DM\'s trigger card', () => {
     expect(socket.resolveTrigger).toHaveBeenCalledWith({ id: 'c1', choice: 'resolve' });
     send('trigger.resolved', { id: 'c1', areaId: 'a1', mapId: 'm1', choice: 'resolve' });
     send('area.damage', dealt);
-    const card = screen.getByRole('region', { name: 'Trigger Glyph of Warding, resolved' });
+    const card = screen.getByRole('region', { name: 'Trap Glyph of Warding, resolved' });
     expect(card).toHaveTextContent('Brann set off Glyph of Warding and would take 26.');
     // The save is a line of parts under it: DC and ability, the d20's total, the outcome word.
     expect(card.querySelector('[data-save-parts]')?.textContent).toBe('DC 14 DEX9Fail');
     expect(card).toHaveTextContent('Glyph of Warding is gone, it was once only.');
     await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(socket.changeCharacterHp).toHaveBeenCalledWith({ characterId: 'char-brann', delta: -26, damageType: 'fire', magical: true, trap: true });
-    expect(screen.queryByRole('region', { name: /Trigger Glyph of Warding/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: /Trap Glyph of Warding/ })).toBeNull();
   });
 
   it('sends the share\'s id back with Apply, so the server deals it once', async () => {
@@ -94,7 +94,7 @@ describe('the DM\'s trigger card', () => {
     send('trigger.resolved', { id: 'c1', areaId: 'a1', mapId: 'm1', choice: 'resolve' });
     const { rolled: _r, amount: _a, ...manual } = dealt;
     send('area.damage', { ...manual, mode: 'manual', save: { ability: 'dex', dc: 14 } });
-    const card = screen.getByRole('region', { name: 'Trigger Glyph of Warding, resolved' });
+    const card = screen.getByRole('region', { name: 'Trap Glyph of Warding, resolved' });
     expect(card).toHaveTextContent('Brann set off Glyph of Warding. Roll 5d8.');
     expect(card.querySelector('[data-save-parts]')?.textContent).toBe('DC 14 DEX');
   });
@@ -116,11 +116,11 @@ describe('the DM\'s trigger card', () => {
   });
 
   it('closes a card the server no longer holds', async () => {
-    socket.resolveTrigger.mockResolvedValueOnce({ ok: false, error: 'That trigger is no longer waiting' } as never);
+    socket.resolveTrigger.mockResolvedValueOnce({ ok: false, error: 'That trap is no longer waiting' } as never);
     send('trigger.fired', { ...fired, mode: 'auto', hidden: false });
     expect(screen.queryByText('Hidden')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Resolve' }));
-    expect(screen.queryByRole('region', { name: 'Trigger Glyph of Warding' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Trap Glyph of Warding' })).toBeNull();
   });
 
   it('says a crossing as one: its own title and what the DM answers, a drop closes it without a word', async () => {
@@ -208,8 +208,8 @@ describe('a fired trap with attacks, two kinds of damage or a condition', () => 
     send('trigger.fired', { ...fired, id: 'later' });
     expect(screen.queryByRole('region')).toBeNull();
     act(() => useTableChrome.setState({ playerPreview: false }));
-    expect(screen.getByRole('region', { name: 'Trigger Glyph of Warding' })).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: /^Open: Trigger Dart Trap/ }));
+    expect(screen.getByRole('region', { name: 'Trap Glyph of Warding' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /^Open: Trap Dart Trap/ }));
     expect(screen.getAllByRole('button', { name: /^Apply/ })).toHaveLength(1);
     expect(socket.changeCharacterHp).toHaveBeenCalledTimes(1);
   });
@@ -238,9 +238,9 @@ describe('a fired trap with attacks, two kinds of damage or a condition', () => 
 
   it('closes a trap skipped on another page', () => {
     send('trigger.fired', darts);
-    expect(screen.getByRole('region', { name: 'Trigger Dart Trap' })).toHaveTextContent('3 attacks at +8');
+    expect(screen.getByRole('region', { name: 'Trap Dart Trap' })).toHaveTextContent('3 attacks at +8');
     send('trigger.resolved', { id: 'd1', areaId: 'a1', mapId: 'm1', choice: 'skip' });
-    expect(screen.queryByRole('region', { name: 'Trigger Dart Trap' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Trap Dart Trap' })).toBeNull();
   });
 
   it("passes on that no attack roll dealt it, so a defense against nonmagical attacks does not hold", async () => {
@@ -253,7 +253,7 @@ describe('a fired trap with attacks, two kinds of damage or a condition', () => 
 
   it('says what to roll by hand in manual', () => {
     resolve({ ...darts, mode: 'manual' });
-    expect(screen.getByRole('region', { name: 'Trigger Dart Trap, resolved' })).toHaveTextContent('Roll 3 attacks at +8, and the damage of each hit.');
+    expect(screen.getByRole('region', { name: 'Trap Dart Trap, resolved' })).toHaveTextContent('Roll 3 attacks at +8, and the damage of each hit.');
   });
 
   it('a crossing of a zone with a save and no dice (Web) is rolled by Resolve, and says so', () => {

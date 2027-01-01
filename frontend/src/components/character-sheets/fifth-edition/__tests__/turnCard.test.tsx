@@ -99,7 +99,7 @@ describe('the standard actions', () => {
     wrap(<Card />);
     await more();
     await userEvent.click(screen.getByRole('button', { name: 'Use Ready' }));
-    await userEvent.type(screen.getByRole('textbox', { name: 'Trigger' }), 'The door opens');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Trap' }), 'The door opens');
     await userEvent.click(screen.getByRole('button', { name: 'Ready the action with this trigger' }));
     expect(socket.takeStandardAction).toHaveBeenCalledWith({ tokenId: 'brann', action: 'ready', trigger: 'The door opens' });
     await userEvent.click(screen.getByRole('button', { name: 'Use Shove' }));

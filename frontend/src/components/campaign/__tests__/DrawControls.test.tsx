@@ -50,7 +50,7 @@ describe('the drawing tools', () => {
     choose('Color', 'Green');
     expect(props.onSettingsChange).toHaveBeenCalledWith({ color: '#4caf6e' });
     expect(radio('Color', 'Red')).toHaveAttribute('aria-checked', 'true');
-    fireEvent.change(screen.getByLabelText('Pick a custom colour'), { target: { value: '#123456' } });
+    fireEvent.change(screen.getByLabelText('Pick a custom color'), { target: { value: '#123456' } });
     expect(props.onSettingsChange).toHaveBeenCalledWith({ color: '#123456' });
   });
 

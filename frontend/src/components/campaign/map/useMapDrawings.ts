@@ -79,6 +79,11 @@ export interface MapDrawings {
   clearAll(): void;
   /** One member's drawings on the map on screen, as their Clear mine would (the GM's). */
   clearMember(authorId: string): void;
+  /** Take back this page's last own drawing or erasing, and do it again; a clear cannot be taken back. */
+  undo(): void;
+  redo(): void;
+  canUndo: boolean;
+  canRedo: boolean;
   /** One frame of this page's own stroke, for the other screens. */
   sendPreview(mapId: string, preview: DrawingPreview): void;
   /** Show one of this page's own previews among the others' (its laser's trail). */
@@ -86,12 +91,36 @@ export interface MapDrawings {
   dropPreview(key: string): void;
 }
 
+/** The most own drawings and erasings kept to take back. */
+const MAX_STEPS = 50;
+/** One of this page's own drawings, drawn or erased. */
+interface DrawingStep { drawing: Drawing; drawn: boolean }
+
+/** A drawing as it is sent to be drawn again. */
+const drawnAgain = ({ kind, audience, color, fillColor, width, rotation, sortKey, points, text }: Drawing): NewDrawing => ({
+  kind: kind as NewDrawing['kind'], audience, color, width, rotation, sortKey, points,
+  ...(fillColor !== null && { fillColor }), ...(text !== null && { text }),
+});
+
 export function useMapDrawings({ socket, mapId, joinedEpoch, role, userId, markDirty, onRefused }: MapDrawingsOptions): MapDrawings {
   const drawings = useDrawings();
   const previews = useRef(new Map<string, ActivePreview>());
   const [previewsLive, setPreviewsLive] = useState(false);
   /** This page's adds on their way, by opId: the id they are drawn under until stored. */
   const pending = useRef(new Map<string, string>());
+  // This member's own drawings and erasings on this page, steps[0..done) as they stand now; the rest can be done again.
+  const history = useRef<{ steps: DrawingStep[]; done: number }>({ steps: [], done: 0 });
+  const [, setHistoryShown] = useState(0);
+  const record = useCallback((drawing: Drawing, drawn: boolean) => {
+    const { steps, done } = history.current;
+    const kept = [...steps.slice(0, done), { drawing, drawn }].slice(-MAX_STEPS);
+    history.current = { steps: kept, done: kept.length };
+    setHistoryShown((n) => n + 1);
+  }, []);
+  /** A drawing has another id now: stored, or drawn again. */
+  const renamed = useCallback((id: string, drawing: Drawing) => {
+    for (const step of history.current.steps) if (step.drawing.id === id) step.drawing = drawing;
+  }, []);
   /** What the handlers read, as of now: they are registered once. */
   const latest = useRef({ mapId, role, userId, onRefused });
   useLayoutEffect(() => {
@@ -104,6 +133,7 @@ export function useMapDrawings({ socket, mapId, joinedEpoch, role, userId, markD
     if (store.drawingsMapId !== (mapId ?? null)) store.setDrawings(mapId ?? null, []);
     previews.current.clear();
     pending.current.clear();
+    history.current = { steps: [], done: 0 };
     setPreviewsLive(false);
     markDirty('terrain', 'overlay');
   }, [mapId, markDirty]);
@@ -136,7 +166,10 @@ export function useMapDrawings({ socket, mapId, joinedEpoch, role, userId, markD
     const handleAdded = (data: DrawingAddedBroadcast) => {
       if (!onScreen(data.mapId) || !drawingSentTo(latest.current.role ?? undefined, data.drawing)) return;
       const replacing = data.opId ? pending.current.get(data.opId) : undefined;
-      if (data.opId && replacing) pending.current.delete(data.opId);
+      if (data.opId && replacing) {
+        pending.current.delete(data.opId);
+        renamed(replacing, data.drawing);
+      }
       useGameStore.getState().putDrawing(data.drawing, replacing);
       if (data.previewId && data.drawing.authorId && previews.current.delete(previewKey(data.drawing.authorId, data.previewId))) {
         markDirty('overlay');
@@ -168,7 +201,7 @@ export function useMapDrawings({ socket, mapId, joinedEpoch, role, userId, markD
       socket.off('drawings:cleared', handleCleared);
       socket.off('drawing:previewed', handlePreviewed);
     };
-  }, [socket, markDirty]);
+  }, [socket, markDirty, renamed]);
 
   // While any preview shows: repaint, and let go of what has had its time.
   useCanvasTicker(previewsLive, () => {
@@ -182,8 +215,9 @@ export function useMapDrawings({ socket, mapId, joinedEpoch, role, userId, markD
     if (latest.current.mapId === forMap) socket?.requestDrawings({ mapId: forMap });
   }, [socket]);
 
-  const add = useCallback((forMap: string, drawing: NewDrawing, previewId?: string) => {
-    if (!socket) return;
+  /** Draws and sends it; the drawing as it is shown until stored. */
+  const send = useCallback((forMap: string, drawing: NewDrawing, previewId?: string): Drawing | null => {
+    if (!socket) return null;
     const { role: viewer, userId: me } = latest.current;
     const opId = randomId();
     const tempId = `pending:${opId}`;
@@ -209,7 +243,10 @@ export function useMapDrawings({ socket, mapId, joinedEpoch, role, userId, markD
       pending.current.delete(opId);
       if (answer.ok) {
         // No echo came first: the answer names the stored drawing.
-        if (stillOnItsWay && latest.current.mapId === forMap) useGameStore.getState().putDrawing({ ...shown, id: answer.id }, tempId);
+        if (stillOnItsWay && latest.current.mapId === forMap) {
+          renamed(tempId, { ...shown, id: answer.id });
+          useGameStore.getState().putDrawing({ ...shown, id: answer.id }, tempId);
+        }
         return;
       }
       useGameStore.getState().removeDrawing(tempId);
@@ -221,11 +258,17 @@ export function useMapDrawings({ socket, mapId, joinedEpoch, role, userId, markD
       }
       latest.current.onRefused(answer.error);
     });
-  }, [socket]);
+    return shown;
+  }, [socket, renamed]);
 
-  const erase = useCallback((drawing: Drawing) => {
+  const add = useCallback((forMap: string, drawing: NewDrawing, previewId?: string) => {
+    const shown = send(forMap, drawing, previewId);
+    if (shown && latest.current.mapId === forMap) record(shown, true);
+  }, [send, record]);
+
+  const remove = useCallback((drawing: Drawing): boolean => {
     const forMap = latest.current.mapId;
-    if (!socket || !forMap || drawing.id.startsWith('pending:')) return;
+    if (!socket || !forMap || drawing.id.startsWith('pending:')) return false;
     useGameStore.getState().removeDrawing(drawing.id);
     void socket.removeDrawing({ mapId: forMap, drawingId: drawing.id }).then((answer) => {
       if (answer.ok) return;
@@ -235,7 +278,42 @@ export function useMapDrawings({ socket, mapId, joinedEpoch, role, userId, markD
       askAgain(forMap);
       latest.current.onRefused(answer.error);
     });
+    return true;
   }, [socket, askAgain]);
+
+  // Someone else's is not kept to take back: drawn again it would be this member's.
+  const erase = useCallback((drawing: Drawing) => {
+    if (remove(drawing) && drawing.authorId === latest.current.userId) record(drawing, false);
+  }, [remove, record]);
+
+  /**
+   * The next step back or forward that changes anything: one whose drawing is to go needs it on the map and stored
+   * (a clear, or the DM, may have taken it). -1: none.
+   */
+  const nextStep = (back: boolean): number => {
+    const { steps, done } = history.current;
+    const works = ({ drawing, drawn }: DrawingStep) => drawn !== back || drawings.some((d) => d.id === drawing.id && !d.id.startsWith('pending:'));
+    return back ? steps.reduce((last, step, i) => (i < done && works(step) ? i : last), -1) : steps.findIndex((step, i) => i >= done && works(step));
+  };
+  const take = (back: boolean) => {
+    const at = nextStep(back);
+    const forMap = latest.current.mapId;
+    if (at < 0 || !forMap) return;
+    const { drawing, drawn } = history.current.steps[at];
+    if (drawn === back) remove(drawing);
+    else {
+      const shown = send(forMap, drawnAgain(drawing));
+      if (shown) renamed(drawing.id, shown);
+    }
+    history.current.done = back ? at : at + 1;
+    setHistoryShown((n) => n + 1);
+  };
+  const takeRef = useRef(take);
+  useLayoutEffect(() => { takeRef.current = take; });
+  const undo = useCallback(() => takeRef.current(true), []);
+  const redo = useCallback(() => takeRef.current(false), []);
+  const canUndo = nextStep(true) >= 0;
+  const canRedo = nextStep(false) >= 0;
 
   const clearMine = useCallback(() => {
     const { mapId: forMap, role: viewer, userId: me } = latest.current;
@@ -286,7 +364,7 @@ export function useMapDrawings({ socket, mapId, joinedEpoch, role, userId, markD
   }, [markDirty]);
 
   return useMemo(
-    () => ({ drawings, previews, add, erase, clearMine, clearAll, clearMember, sendPreview, showPreview, dropPreview }),
-    [drawings, add, erase, clearMine, clearAll, clearMember, sendPreview, showPreview, dropPreview],
+    () => ({ drawings, previews, add, erase, undo, redo, canUndo, canRedo, clearMine, clearAll, clearMember, sendPreview, showPreview, dropPreview }),
+    [drawings, add, erase, undo, redo, canUndo, canRedo, clearMine, clearAll, clearMember, sendPreview, showPreview, dropPreview],
   );
 }

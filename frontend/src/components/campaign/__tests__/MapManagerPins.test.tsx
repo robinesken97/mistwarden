@@ -136,22 +136,22 @@ it('pins from the ⋯ menu and unpins from the tile\'s pin, stored on the server
 it('Show makes a pinned scene active, asking about the table\'s tokens in one dialog', async () => {
   render(<MapManager isOpen onClose={() => {}} />);
   await card('Crypt');
-  await act(async () => { fireEvent.click(within(pinned()!).getByRole('button', { name: 'Show Crypt' })); });
-  expect(await screen.findByRole('dialog', { name: 'Switch map' })).toHaveTextContent('Select which to transfer to Crypt');
+  await act(async () => { fireEvent.click(within(pinned()!).getByRole('button', { name: 'Show to players: Crypt' })); });
+  expect(await screen.findByRole('dialog', { name: 'Show to players' })).toHaveTextContent('Select which to transfer to Crypt');
   // Asked once, though the scene has a tile and a row.
-  expect(screen.getAllByRole('dialog', { name: 'Switch map' })).toHaveLength(1);
+  expect(screen.getAllByRole('dialog', { name: 'Show to players' })).toHaveLength(1);
 });
 
 it('keeps one token question when the pinned scene becomes active while it is open', async () => {
   const { rerender } = render(<MapManager isOpen onClose={() => {}} />);
   await card('Crypt');
-  await act(async () => { fireEvent.click(within(pinned()!).getByRole('button', { name: 'Show Crypt' })); });
-  const dialog = await screen.findByRole('dialog', { name: 'Switch map' });
+  await act(async () => { fireEvent.click(within(pinned()!).getByRole('button', { name: 'Show to players: Crypt' })); });
+  const dialog = await screen.findByRole('dialog', { name: 'Show to players' });
   fireEvent.click(within(dialog).getByRole('checkbox', { name: /Hero/ }));
   // Crypt goes from Pinned to Live under the open question.
   tableOn = rows[1].id;
   rerender(<MapManager isOpen onClose={() => {}} />);
-  expect(screen.getAllByRole('dialog', { name: 'Switch map' })).toHaveLength(1);
+  expect(screen.getAllByRole('dialog', { name: 'Show to players' })).toHaveLength(1);
   expect(screen.getByRole('checkbox', { name: /Hero/ })).toBeChecked();
 });
 
@@ -226,7 +226,7 @@ it('shows every scene once by name in All scenes, without folders or moving, and
   const order = ['Crypt', 'Map 2', 'Map 10', 'Village'].map((name) => screen.getByText(name, { selector: '.row *' }));
   for (let i = 1; i < order.length; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   // The active scene keeps its badge.
-  // The live scene has no group of its own in the one list: its row offers no Set active.
+  // The live scene has no group of its own in the one list: its row offers no Show to players.
   expect(within(await card('Village')).queryByRole('button', { name: 'Open to prepare' })).toBeNull();
 
   fireEvent.click(within(await card('Map 2')).getByRole('button', { name: 'More for Map 2' }));
@@ -253,4 +253,16 @@ it('still searches in All scenes', async () => {
   await waitFor(() => expect(screen.queryByText('Village', { selector: '.row *' })).toBeNull());
   expect(screen.getByText('Cave', { selector: '.row *' })).toBeInTheDocument();
   optionalStorage.removeItem(SCENE_VIEW_KEY);
+});
+
+// Moving the players to a scene was "Set active" in a menu, and "Show" on pinned scenes alone.
+it('has Show to players on every scene but the one the players are on, and under the same name in its menu', async () => {
+  render(<MapManager isOpen onClose={() => {}} />);
+  await card('Mill');
+  const shows = screen.getAllByRole('button', { name: /^Show to players: / }).map((b) => b.getAttribute('aria-label'));
+  expect(new Set(shows)).toEqual(new Set(['Show to players: Tower', 'Show to players: Crypt', 'Show to players: Mill']));
+
+  fireEvent.click(within(await card('Mill')).getByRole('button', { name: 'More for Mill' }));
+  expect(screen.getByRole('menuitem', { name: 'Show to players' })).toBeInTheDocument();
+  expect(screen.queryByRole('menuitem', { name: 'Set active' })).toBeNull();
 });

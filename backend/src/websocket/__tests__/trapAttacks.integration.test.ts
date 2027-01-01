@@ -597,7 +597,7 @@ describe('what is stored', () => {
     const glyph = { kind: 'trigger', shape: 'cube', sizeFt: 5, anchorX: 500, anchorY: 500, hiddenFromPlayers: true, onceOnly: true, damage: '2d6' };
     expect((await call(player, 'area:add', { mapId, area: glyph })).ok).toBe(true);
     for (const extra of [{ attack: { bonus: 1, count: 1, targets: 'trigger' } }, { extraDamage: '1d6' }, { damageOnSave: 'full' }, { conditionAlways: 'prone' }, { fallFt: 10 }]) {
-      expect(await call(player, 'area:add', { mapId, area: { ...glyph, ...extra } })).toEqual({ ok: false, error: 'Only the DM can give a trigger attacks, a fall, a second kind of damage, or a condition no save prevents' });
+      expect(await call(player, 'area:add', { mapId, area: { ...glyph, ...extra } })).toEqual({ ok: false, error: 'Only the DM can give a trap attacks, a fall, a second kind of damage, or a condition no save prevents' });
     }
   });
 });

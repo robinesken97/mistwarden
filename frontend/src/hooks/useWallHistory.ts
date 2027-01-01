@@ -1,6 +1,7 @@
 /**
  * useWallHistory
- * Undo/redo stack for GM wall segment editing.
+ * Undo/redo stack for the GM's walls, and for the lights (map/useLightEdits.ts):
+ * lists of things with an id, edited the same way.
  * Maximum 50 history entries — oldest entries are dropped when the limit is exceeded.
  *
  * Uses a single atomic state object { stack, idx } to prevent the race condition
@@ -13,18 +14,23 @@ import type { WallSegment } from '@/types/walls';
 
 const MAX_HISTORY = 50;
 
-export interface WallHistoryResult {
-  walls: WallSegment[];
+/** What a history can hold. */
+interface Kept { id: string }
+/** The next list, or what makes it of the one on screen. */
+type Next<T> = T[] | ((now: T[]) => T[]);
+
+export interface WallHistoryResult<T extends Kept = WallSegment> {
+  walls: T[];
   /** Replace current walls and push to history (clears redo stack). */
-  push: (next: WallSegment[]) => void;
+  push: (next: Next<T>) => void;
   /** Restore walls directly (e.g. from server sync) without pushing to history. */
-  replace: (next: WallSegment[]) => void;
+  replace: (next: Next<T>) => void;
   /**
    * Start a fresh history at `next`, with nothing to undo or redo. For a map
    * switch: an older entry belongs to the previous map, and undoing to it
    * would send that map's walls as the new map's.
    */
-  reset: (next: WallSegment[]) => void;
+  reset: (next: T[]) => void;
   /**
    * Apply a change that is not one of this page's undoable edits to every
    * entry: another person's or another tab's edit, a change made through the
@@ -33,9 +39,9 @@ export interface WallHistoryResult {
    * changed are made to the other entries, so undo and redo never put back
    * what it did.
    */
-  carry: (change: (walls: WallSegment[]) => WallSegment[]) => void;
-  undo: () => WallSegment[] | null;
-  redo: () => WallSegment[] | null;
+  carry: (change: (walls: T[]) => T[]) => void;
+  undo: () => T[] | null;
+  redo: () => T[] | null;
   /** Which entry is on screen: 0 is the oldest. */
   index: number;
   /**
@@ -48,23 +54,25 @@ export interface WallHistoryResult {
   canRedo: boolean;
 }
 
+const made = <T,>(next: Next<T>, now: T[]): T[] => (typeof next === 'function' ? next(now) : next);
+
 /**
  * Make the change that turned `before` into `after` on another list of the
  * same map's walls: the walls it added, the ones it removed, and the fields
  * it changed on the rest. A wall the other list does not hold gets no field
  * changes, and one it already holds is not added twice.
  */
-export function carryChange(before: WallSegment[], after: WallSegment[], walls: WallSegment[]): WallSegment[] {
+export function carryChange<T extends Kept>(before: T[], after: T[], walls: T[]): T[] {
   const was = new Map(before.map((w) => [w.id, w]));
   const now = new Set(after.map((w) => w.id));
   const removed = new Set(before.filter((w) => !now.has(w.id)).map((w) => w.id));
   const added = after.filter((w) => !was.has(w.id));
-  const patches = new Map<string, Partial<WallSegment>>();
+  const patches = new Map<string, Partial<T>>();
   for (const w of after) {
     const old = was.get(w.id);
     if (!old) continue;
-    const patch: Partial<WallSegment> = {};
-    const keys = new Set([...Object.keys(old), ...Object.keys(w)]) as Set<keyof WallSegment>;
+    const patch: Partial<T> = {};
+    const keys = new Set([...Object.keys(old), ...Object.keys(w)]) as Set<keyof T>;
     for (const key of keys) {
       if (old[key] !== w[key]) Object.assign(patch, { [key]: w[key] });
     }
@@ -82,19 +90,22 @@ export function carryChange(before: WallSegment[], after: WallSegment[], walls: 
   return [...kept, ...added.filter((w) => !held.has(w.id))];
 }
 
-export function useWallHistory(initial: WallSegment[]): WallHistoryResult {
+/** The walls' history. */
+export const useWallHistory = (initial: WallSegment[]): WallHistoryResult => useEditHistory<WallSegment>(initial);
+
+export function useEditHistory<T extends Kept>(initial: T[]): WallHistoryResult<T> {
   // Atomic state: single object prevents the race condition where two rapid push()
   // calls in the same React batch each read the same stale idx.
-  const [ws, setWs] = useState<{ stack: WallSegment[][], idx: number }>({
+  const [ws, setWs] = useState<{ stack: T[][], idx: number }>({
     stack: [initial], idx: 0,
   });
 
   // Push new entry: truncates redo stack, appends, trims to MAX_HISTORY.
   // Uses functional form exclusively — each call sees the result of the previous one,
   // even when multiple pushes are batched (e.g., split: remove + 2×add → 3 pushes).
-  const push = useCallback((next: WallSegment[]) => {
+  const push = useCallback((next: Next<T>) => {
     setWs(prev => {
-      const trimmed = prev.stack.slice(0, prev.idx + 1).concat([next]);
+      const trimmed = prev.stack.slice(0, prev.idx + 1).concat([made(next, prev.stack[prev.idx] ?? [])]);
       const final = trimmed.length > MAX_HISTORY
         ? trimmed.slice(trimmed.length - MAX_HISTORY)
         : trimmed;
@@ -103,19 +114,19 @@ export function useWallHistory(initial: WallSegment[]): WallHistoryResult {
   }, []);
 
   // Replace current entry without pushing — used for external sync (e.g. server broadcast).
-  const replace = useCallback((next: WallSegment[]) => {
+  const replace = useCallback((next: Next<T>) => {
     setWs(prev => {
       const stack = [...prev.stack];
-      stack[prev.idx] = next;
+      stack[prev.idx] = made(next, stack[prev.idx] ?? []);
       return { ...prev, stack };
     });
   }, []);
 
-  const reset = useCallback((next: WallSegment[]) => {
+  const reset = useCallback((next: T[]) => {
     setWs({ stack: [next], idx: 0 });
   }, []);
 
-  const carry = useCallback((change: (walls: WallSegment[]) => WallSegment[]) => {
+  const carry = useCallback((change: (walls: T[]) => T[]) => {
     setWs(prev => {
       const before = prev.stack[prev.idx] ?? [];
       const after = change(before);
@@ -127,7 +138,7 @@ export function useWallHistory(initial: WallSegment[]): WallHistoryResult {
 
   // Undo: move idx back by 1. Returns the restored segments (or null if already at start).
   // Reads ws directly so the caller gets the correct wall list back synchronously.
-  const undo = useCallback((): WallSegment[] | null => {
+  const undo = useCallback((): T[] | null => {
     if (ws.idx <= 0) return null;
     const newIdx = ws.idx - 1;
     setWs(prev => prev.idx <= 0 ? prev : { ...prev, idx: prev.idx - 1 });
@@ -135,7 +146,7 @@ export function useWallHistory(initial: WallSegment[]): WallHistoryResult {
   }, [ws]);
 
   // Redo: move idx forward by 1. Returns the restored segments (or null if at head).
-  const redo = useCallback((): WallSegment[] | null => {
+  const redo = useCallback((): T[] | null => {
     if (ws.idx >= ws.stack.length - 1) return null;
     const newIdx = ws.idx + 1;
     setWs(prev => prev.idx >= prev.stack.length - 1 ? prev : { ...prev, idx: prev.idx + 1 });

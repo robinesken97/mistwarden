@@ -5,7 +5,7 @@
  * ⋯), which shows that scene on the GM's screen only; a sheet over the map
  * (compact) makes way, the panel beside it stays. The card of the scene
  * being prepared says Preparing; its ⋯ and a tap on the active scene's card
- * go back to the table. Set active (in ⋯) and deleting
+ * go back to the table. Show to players and deleting
  * the map on screen ask whatever holds that map (an editor with unsaved
  * work) first.
  */
@@ -163,9 +163,9 @@ describe('Open to prepare', () => {
 describe('something holding the map on screen', () => {
   beforeEach(() => { h.mayChange = false; });
 
-  it('stops Set Active', async () => {
+  it('stops Show to players', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
-    await menuRow('Tower', 'Set active');
+    await menuRow('Tower', 'Show to players');
     await act(async () => {});
     // The tokens to bring are read and offered; the table does not move.
     expect(requests.filter((r) => r.includes('/set-current') || r.includes('/tokens/move'))).toEqual([]);
@@ -198,14 +198,14 @@ describe('something holding the map on screen', () => {
 });
 
 describe("the card's tap and ⋯", () => {
-  it('cover the whole card with its tap, the ⋯ over it holding Set active, Open to prepare and Pin', async () => {
+  it('cover the whole card with its tap, the ⋯ over it holding Show to players, Open to prepare and Pin', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
     const crypt = await card('Crypt');
     const open = within(crypt).getByRole('button', { name: 'Open to prepare' });
     expect(open.className.split(/\s+/)).toEqual(expect.arrayContaining(['absolute', 'inset-0']));
     expect(open).toHaveAccessibleDescription('Crypt');
     fireEvent.click(within(crypt).getByRole('button', { name: 'More for Crypt' }));
-    expect(screen.getAllByRole('menuitem').slice(0, 3).map((m) => m.textContent?.trim())).toEqual(['Set active', 'Open to prepare', 'Pin']);
+    expect(screen.getAllByRole('menuitem').slice(0, 3).map((m) => m.textContent?.trim())).toEqual(['Show to players', 'Open to prepare', 'Pin']);
   });
 
   it('is only the ⋯ on the active scene, which offers no Delete', async () => {
@@ -214,6 +214,6 @@ describe("the card's tap and ⋯", () => {
     expect(within(village).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['More for Village']);
     fireEvent.click(within(village).getByRole('button', { name: 'More for Village' }));
     expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
-    expect(screen.queryByRole('menuitem', { name: 'Set active' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Show to players' })).toBeNull();
   });
 });

@@ -743,7 +743,7 @@ describe('the eraser', () => {
     expect(lastStrokeStyle()).toBe('#2b3a4c');
     press('r');
     // No swatch is that colour, so it stands in the grid's hex field.
-    expect(within(screen.getByRole('region', { name: 'Mapmaker' })).getByRole('textbox', { name: 'Custom colour hex code' })).toHaveValue('#2b3a4c');
+    expect(within(screen.getByRole('region', { name: 'Mapmaker' })).getByRole('textbox', { name: 'Custom color hex code' })).toHaveValue('#2b3a4c');
   });
 
   it('keeps the second colour chosen when Mapmaker is opened again', async () => {
@@ -1013,9 +1013,9 @@ describe('a room', () => {
     const reload = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(reload);
     expect(reload.defaultPrevented).toBe(true);
-    expect(screen.queryByText('Saved. Players on this map see the new picture.')).toBeNull();
+    expect(screen.queryByText('Saved. Players on this scene see the new picture.')).toBeNull();
     await act(async () => { addFirst(); });
-    expect(await screen.findByText('Saved. Players on this map see the new picture.')).toBeInTheDocument();
+    expect(await screen.findByText('Saved. Players on this scene see the new picture.')).toBeInTheDocument();
     expect(wallsAdded()).toEqual(fourWalls);
   });
 });
@@ -2916,9 +2916,9 @@ describe('paint not saved, asked about before it is left', () => {
   };
 
   it.each([
-    ['open-other', 'Save it before you open another map?'],
+    ['open-other', 'Save it before you open another scene?'],
     ['back-to-table', 'Save it before you go back to the table?'],
-    ['set-active', 'Save it before the table moves to another map?'],
+    ['set-active', 'Save it before the table moves to another scene?'],
   ] as const)('%s asks the three-way question; Not now keeps the paint and stops the change', async (kind, words) => {
     await painted();
     const answer = askAbout(kind);
@@ -3113,7 +3113,7 @@ describe('Save', () => {
     await paintOn();
     drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 });
     await save();
-    expect(screen.getByText('Saved. Players on this map see the new picture.')).toBeInTheDocument();
+    expect(screen.getByText('Saved. Players on this scene see the new picture.')).toBeInTheDocument();
   });
 
   it('says the players see it when brought there, on a map being prepared, where no player is', async () => {

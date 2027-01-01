@@ -77,7 +77,7 @@ export function useTableSwitch() {
       // switching anyway could leave the party behind unasked.
       setSwitching(false);
       setTableTokens([]);
-      setError(apiErrorMessage(err) || 'Could not read the tokens on this map, so the switch was stopped. Try again.');
+      setError(apiErrorMessage(err) || 'Could not read the tokens on the table’s scene, so the switch was stopped. Try again.');
     }
   }, [campaignId, campaign?.currentMapId, tableMapId, perform]);
 

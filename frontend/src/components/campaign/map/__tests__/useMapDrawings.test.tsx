@@ -387,3 +387,72 @@ describe('the listeners', () => {
     }
   });
 });
+
+// Draw had no undo: a wrong stroke had to be found again with the eraser.
+describe('undo and redo of this member’s own drawings', () => {
+  const api = (view: ReturnType<typeof mount>) => view.result.current;
+
+  it('has nothing to take back at first, nor while the drawing is not stored yet', async () => {
+    const fake = fakeSocket();
+    const view = mount(fake);
+    expect(api(view).canUndo).toBe(false);
+    act(() => api(view).add('map-a', line));
+    expect(api(view).canUndo).toBe(false);
+    await settle();
+    expect(api(view).canUndo).toBe(true);
+  });
+
+  it('erases the last drawing, and draws it again', async () => {
+    const fake = fakeSocket();
+    const view = mount(fake);
+    act(() => api(view).add('map-a', line));
+    await settle();
+    act(() => api(view).undo());
+    expect(ids()).toEqual([]);
+    expect(fake.of('drawing:remove')).toEqual([{ mapId: 'map-a', drawingId: 'stored-1' }]);
+
+    fake.answers.add = async () => ({ ok: true, id: 'stored-2' });
+    act(() => api(view).redo());
+    await settle();
+    expect(ids()).toEqual(['stored-2']);
+    expect(fake.of('drawing:add')[1]).toMatchObject({ drawing: line });
+
+    // Its new id is the one the next undo names.
+    act(() => api(view).undo());
+    expect(fake.of('drawing:remove')[1]).toEqual({ mapId: 'map-a', drawingId: 'stored-2' });
+  });
+
+  it('draws an erased drawing of their own again, for the same eyes', () => {
+    const fake = fakeSocket();
+    const view = mount(fake, { role: 'GM' });
+    const mine = drawing({ id: 'mine', authorId: 'me', audience: 'GM' });
+    fake.fire('drawings:state', { mapId: 'map-a', drawings: [mine] });
+    act(() => api(view).erase(mine));
+    act(() => api(view).undo());
+    expect(fake.of('drawing:add')).toMatchObject([{ drawing: { audience: 'GM', points: mine.points, color: mine.color } }]);
+  });
+
+  it('keeps no step of someone else’s, which would come back as this member’s', () => {
+    const fake = fakeSocket();
+    const view = mount(fake, { role: 'GM' });
+    const theirs = drawing({ id: 'theirs' });
+    fake.fire('drawings:state', { mapId: 'map-a', drawings: [theirs] });
+    act(() => api(view).erase(theirs));
+    expect(api(view).canUndo).toBe(false);
+  });
+
+  it('passes over a drawing that is gone, and forgets all on another map', async () => {
+    const fake = fakeSocket();
+    const view = mount(fake);
+    act(() => api(view).add('map-a', line));
+    await settle();
+    fake.fire('drawing:removed', { mapId: 'map-a', drawingId: 'stored-1' });
+    expect(api(view).canUndo).toBe(false);
+
+    act(() => api(view).add('map-a', line));
+    await settle();
+    expect(api(view).canUndo).toBe(true);
+    view.rerender({ mapId: 'map-b', joinedEpoch: 1, role: 'PLAYER', userId: 'me' });
+    expect(api(view).canUndo).toBe(false);
+  });
+});

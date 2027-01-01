@@ -117,7 +117,7 @@ describe('the window', () => {
   it('asks for the door, and says where the map has none', async () => {
     show({ setOffBy: 'door' }, CARD, []);
     await fold('Set off by');
-    expect(screen.getByText('This map has no door.')).toBeTruthy();
+    expect(screen.getByText('This scene has no door.')).toBeTruthy();
     expect(screen.getByRole('alert')).toHaveTextContent('Choose the door that sets it off.');
     expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
   });

@@ -54,15 +54,16 @@ const wallProps = {
   onSnapToEndpointChange: noop, wallCount: 12, onClearAll: noop, canUndo: true, canRedo: false, onUndo: noop, onRedo: noop,
   wallColor: '#f97316', onWallColorChange: noop,
 };
-const walls = <GmWallControls {...wallProps} wallMode="wall-draw" lineInProgress onFinishLine={noop} />;
+const lighting = { lightingEnabled: true, globalIllumination: true, wallCount: 4, lightCount: 3, onLightingEnabledChange: noop, onGlobalIlluminationChange: noop };
+const walls = <GmWallControls {...wallProps} lighting={{ ...lighting, lightingEnabled: false }} wallMode="wall-draw" lineInProgress onFinishLine={noop} />;
 const door = (
   <GmWallControls {...wallProps} wallMode="wall-select" selectedCount={1} selectedSegmentType="door-locked" onSelectedTypeChange={noop}
     selectedDoorLock={{ lockDc: 15, arcaneLock: false, suppressedRounds: 0 }} onSelectedDoorLockChange={noop} onDeleteSelected={noop}
     addToSelection={false} onAddToSelectionChange={noop} selectedEndpoint={{ x: 0, y: 0 }} onMergeEndpoint={noop} />
 );
 const lights = (
-  <GmLightControls lightMode="light-select" onLightModeChange={noop} lightCount={3} onClearAll={noop} lightingEnabled globalIllumination={false}
-    onGlobalIlluminationChange={noop} onDeleteSelected={noop} onSelectedLightChange={noop}
+  <GmLightControls lightMode="light-select" onLightModeChange={noop} lightCount={3} onClearAll={noop} lighting={{ ...lighting, globalIllumination: false }}
+    canUndo onUndo={noop} onRedo={noop} onDeleteSelected={noop} onSelectedLightChange={noop}
     selectedLight={{ id: 'l1', x: 0, y: 0, brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true } as never} />
 );
 const terrain = <GmTerrainControls painting onPaintingChange={noop} count={4} onClearAll={noop} />;

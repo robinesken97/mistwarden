@@ -108,7 +108,7 @@ import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 
-const ON_THIS_MAP = 'You have no token on this map to see through. Ask your DM for one.';
+const ON_THIS_MAP = 'You have no token on this scene to see through. Ask your DM for one.';
 const IN_THE_SPIRIT_REALM = 'You have no token on the spirit layer to see through. Ask your DM for one.';
 const RULER_NOTE = 'Place your character token on the map to use the ruler.';
 

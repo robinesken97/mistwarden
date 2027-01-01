@@ -27,7 +27,7 @@ export default function SummonBar({ creature, disposition = 'friendly', placed, 
       <Row
         lead={<TokenSymbolAvatar token={{ name: creature.name, statBlock: creature.statBlock, characterId: null }} type="npc" disposition={disposition} className="size-10" />}
         title={creature.name}
-        line={<span role="status">{all ? `${placed} of ${count} placed.` : `${placed} of ${count} placed. Click a square.`}</span>}
+        line={<span role="status">{all ? `${placed} of ${count} placed.` : `${placed} of ${count} placed. Tap a square.`}</span>}
         trailing={<IconButton ghost size="box" icon={X} label="Place none" onClick={onCancel} disabled={busy} />}
       />
       <div className="grid grid-cols-2 gap-2">

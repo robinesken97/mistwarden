@@ -38,7 +38,7 @@ export default function GmTerrainControls({ painting, onPaintingChange, count, o
             className="px-2!"
             onClick={clear.press}
             onBlur={clear.reset}
-            title={clear.asking ? 'Press again to confirm: clear every difficult square.' : 'Clear all: every difficult square of this map.'}
+            title={clear.asking ? 'Press again to confirm: clear every difficult square.' : 'Clear all: every difficult square of this scene.'}
           >
             {clear.asking ? 'Confirm?' : 'Clear all'}
           </Button>

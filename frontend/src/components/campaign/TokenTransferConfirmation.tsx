@@ -39,7 +39,7 @@ export default function TokenTransferConfirmation({
   onConfirm,
   onCancel,
   isSwitching,
-  title = 'Switch map',
+  title = 'Switch scene',
 }: TokenTransferProps) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const characterHp = useCharacterHp();
@@ -105,14 +105,14 @@ export default function TokenTransferConfirmation({
       footer={<>
         <Button type="button" variant="soft" onClick={onCancel} disabled={isSwitching}>Cancel</Button>
         <Button type="button" variant="soft-accent" onClick={() => onConfirm(Array.from(selected))} loading={isSwitching}>
-          {isSwitching ? 'Switching' : 'Switch map'}
+          {isSwitching ? 'Switching' : 'Switch scene'}
         </Button>
       </>}
     >
       {/* Only the list's side scrolls, between the head and the buttons; it fades where there is more. */}
       <div ref={bodyRef} data-list-rows="" className={cn('-ml-3 -my-1 min-h-0 overflow-y-auto overscroll-contain py-1 pl-3', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
       <Block>
-        <ModalLead>{fromMap ? <>{fromMap.name}, the table&apos;s map,</> : <>The table&apos;s map</>} has {tokens.length} token{tokens.length !== 1 ? 's' : ''}. Select which to transfer to <b className="font-bold text-ink">{targetMap.name}</b>.</ModalLead>
+        <ModalLead>{fromMap ? <>{fromMap.name}, the scene the players are on,</> : <>The scene the players are on</>} has {tokens.length} token{tokens.length !== 1 ? 's' : ''}. Select which to transfer to <b className="font-bold text-ink">{targetMap.name}</b>.</ModalLead>
 
         <div className="-mt-3 grid grid-cols-2 gap-3">
           <Button type="button" variant="soft" onClick={selectAll}>Select all</Button>

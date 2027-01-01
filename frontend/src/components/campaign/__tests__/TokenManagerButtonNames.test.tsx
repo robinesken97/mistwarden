@@ -52,7 +52,7 @@ it("names a row's icon buttons as their tooltips do", () => {
   render(<TokenManager isOpen onClose={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: /^(Goblin|Chest)/ })); // a token's actions open with its row
 
-  for (const title of ['Obscure identity', 'Hide from players', 'Send to the spirit layer', 'Move to another map']) {
+  for (const title of ['Obscure identity', 'Hide from players', 'Send to the spirit layer', 'Move to another scene']) {
     expect(screen.getByTitle(title)).toHaveAttribute('aria-label', title);
   }
 });
@@ -71,7 +71,7 @@ it('offers the other scenes to move to, never a template', () => {
   useGameStore.getState().setTokens([goblin]);
   render(<TokenManager isOpen onClose={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: /^(Goblin|Chest)/ })); // a token's actions open with its row
-  fireEvent.click(screen.getByTitle('Move to another map'));
+  fireEvent.click(screen.getByTitle('Move to another scene'));
   expect(screen.getByRole('button', { name: 'Keep' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Ambush' })).not.toBeInTheDocument();
 });

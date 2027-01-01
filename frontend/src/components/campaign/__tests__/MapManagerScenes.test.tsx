@@ -160,7 +160,7 @@ describe('Templates', () => {
     expect(templatesTab()).toHaveTextContent('Templates2');
   });
 
-  it('shows a template with Use template alone and no Set active, and says it never reaches players', async () => {
+  it('shows a template with Use template alone and no Show to players, and says it never reaches players', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
     fireEvent.click(await screen.findByRole('tab', { name: /^Templates/ }));
     const ambush = await card('Ambush');

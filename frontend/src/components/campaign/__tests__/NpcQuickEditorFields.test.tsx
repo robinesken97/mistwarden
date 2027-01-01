@@ -80,11 +80,11 @@ it.each([['-2', -2], ['', null]])('saves an initiative typed as %j on leaving th
 
 it('saves a flying height, and nothing when it did not change', () => {
   open({ elevation: 10 });
-  fireEvent.click(screen.getByRole('button', { name: /Flying height/ }));
-  type('Flying height', '10');
+  fireEvent.click(screen.getByRole('button', { name: /Height/ }));
+  type('Height', '10');
   expect(updateToken).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: /Flying height/ }));
-  type('Flying height', '30');
+  fireEvent.click(screen.getByRole('button', { name: /Height/ }));
+  type('Height', '30');
   expect(sent()).toEqual([{ elevation: 30 }]);
 });
 
@@ -118,7 +118,7 @@ it('keeps the panel open on Escape in a window it opened', async () => {
   expect(onClose).not.toHaveBeenCalled();
 });
 
-it.each([['Initiative', '12.5', { initiative: 12 }], ['Flying height', '7,5', { elevation: 8 }]])('reads a typed decimal %s as the old field did', async (label, typed, change) => {
+it.each([['Initiative', '12.5', { initiative: 12 }], ['Height', '7,5', { elevation: 8 }]])('reads a typed decimal %s as the old field did', async (label, typed, change) => {
   open();
   fireEvent.click(screen.getByRole('button', { name: new RegExp(label) }));
   type(label, typed);

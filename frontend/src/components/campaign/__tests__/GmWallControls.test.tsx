@@ -67,8 +67,8 @@ it('picks a named colour, and takes a typed hex once it is whole', () => {
   const props = renderTab();
   choose('Color', 'Red');
   expect(props.onWallColorChange).toHaveBeenLastCalledWith('#ef4444');
-  fireEvent.click(screen.getByLabelText('Pick a custom colour'));
-  const hex = screen.getByRole('textbox', { name: 'Custom colour hex code' });
+  fireEvent.click(screen.getByLabelText('Pick a custom color'));
+  const hex = screen.getByRole('textbox', { name: 'Custom color hex code' });
   fireEvent.change(hex, { target: { value: '#12' } });
   expect(props.onWallColorChange).toHaveBeenCalledTimes(1);
   fireEvent.change(hex, { target: { value: '123ABC' } });

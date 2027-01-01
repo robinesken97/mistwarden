@@ -118,7 +118,7 @@ export function registerAreaHandlers(io: Server, socket: AuthenticatedSocket): v
   socket.on('trigger.resolve', (data: unknown, ackArg?: unknown) => answer('trigger.resolve', data, ackArg, async (actor) => {
     const parsed = TriggerResolveSchema.safeParse(data);
     return parsed.success ? resolveTrigger(io, actor, parsed.data.id, parsed.data.choice) : refusedBy(parsed.error.issues, TRIGGER_NOT_WAITING);
-  }, 'Failed to resolve the trigger'));
+  }, 'Failed to resolve the trap'));
 
   /**
    * trigger.fire — The DM sets a trigger off by hand: a Glyph of Warding on a
@@ -129,5 +129,5 @@ export function registerAreaHandlers(io: Server, socket: AuthenticatedSocket): v
   socket.on('trigger.fire', (data: unknown, ackArg?: unknown) => answer('trigger.fire', data, ackArg, async (actor) => {
     const parsed = TriggerFireSchema.safeParse(data);
     return parsed.success ? fireTrigger(io, actor, parsed.data.mapId, parsed.data.areaId, parsed.data.tokenId) : refusedBy(parsed.error.issues, TRIGGER_NOT_FOUND);
-  }, 'Failed to set the trigger off'));
+  }, 'Failed to set the trap off'));
 }

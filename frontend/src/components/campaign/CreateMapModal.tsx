@@ -263,7 +263,7 @@ export default function CreateMapModal({
           console.warn('[CreateMapModal] Could not delete the picture of a map not made:', errorSummary(cleanup));
         });
       }
-      setError(err instanceof DrawnPictureRefused ? err.message : apiErrorMessage(err) || 'Failed to create map. Please try again.');
+      setError(err instanceof DrawnPictureRefused ? err.message : apiErrorMessage(err) || 'Could not create the scene. Try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -303,7 +303,7 @@ export default function CreateMapModal({
     } catch (err: unknown) {
       setError(
         (err as { response?: { data?: { message?: string } } }).response?.data?.message ||
-          'Failed to create map. Please try again.'
+          'Could not create the scene. Try again.'
       );
     } finally {
       setIsSubmitting(false);
@@ -526,8 +526,8 @@ export default function CreateMapModal({
 
                     {!drawing && (
                       <div>
-                        <SettingsRow bare label="Map has its own grid" hint="On hides the drawn grid lines for everyone. Snapping, measuring and fog keep using the grid." hintId="grid-lines-note-create">
-                          <OnOff label="Map has its own grid" checked={gridLinesHidden} onChange={setGridLinesHidden} describedBy="grid-lines-note-create" />
+                        <SettingsRow bare label="Grid lines" hint="Off hides them for everyone, for a picture that shows its own grid. Snapping, measuring and fog keep using the grid." hintId="grid-lines-note-create">
+                          <OnOff label="Grid lines" checked={!gridLinesHidden} onChange={(shown) => setGridLinesHidden(!shown)} describedBy="grid-lines-note-create" />
                         </SettingsRow>
                       </div>
                     )}
@@ -579,10 +579,10 @@ export default function CreateMapModal({
 
                     {/* Tokens snap to grid: a hex map always snaps */}
                     <div>
-                      <SettingsRow bare label="Tokens snap to grid" hint={!squareGrid
+                      <SettingsRow bare label="Snap tokens" hint={!squareGrid
                           ? 'A hex map always snaps: every token stands on one hex.'
-                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares. The DM can still place one freely by holding Alt.'} hintId="snap-tokens-note-create">
-                        <OnOff label="Tokens snap to grid" checked={!squareGrid || snapTokens} disabled={!squareGrid} onChange={setSnapTokens} describedBy="snap-tokens-note-create" />
+                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares. You can still stop one between squares with Place freely, behind the map’s Grid button.'} hintId="snap-tokens-note-create">
+                        <OnOff label="Snap tokens" checked={!squareGrid || snapTokens} disabled={!squareGrid} onChange={setSnapTokens} describedBy="snap-tokens-note-create" />
                       </SettingsRow>
                     </div>
                   </div>

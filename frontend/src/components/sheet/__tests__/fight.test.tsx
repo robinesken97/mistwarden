@@ -456,7 +456,7 @@ describe('Actions', () => {
     expect(screen.queryByRole('button', { name: 'Use Help' })).toBeNull();
     await userEvent.click(button('More'));
     await userEvent.click(button('Use Ready'));
-    await userEvent.type(screen.getByRole('textbox', { name: 'Trigger' }), 'the door opens{Enter}');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Trap' }), 'the door opens{Enter}');
     expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'ready', trigger: 'the door opens' });
   });
 
@@ -475,7 +475,7 @@ describe('Actions', () => {
     expect(document.body.textContent).toContain('Its slot is spent now and it is held by concentration until your next turn. Ends the concentration on Haze.');
     await userEvent.click(screen.getByRole('combobox', { name: 'Slot for the readied spell' }));
     await userEvent.click(screen.getByRole('option', { name: '2nd level' }));
-    await userEvent.type(screen.getByRole('textbox', { name: 'Trigger' }), 'the door opens{Enter}');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Trap' }), 'the door opens{Enter}');
     expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'ready', trigger: 'the door opens', spell: { name: 'Spark Volley', slotLevel: 2 }, endsConcentration: true });
   });
 
@@ -508,7 +508,7 @@ describe('Actions', () => {
     if (!sent) return expect(screen.getByRole('option', { name: choice })).toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(screen.getByRole('option', { name: choice }));
     expect(screen.getByRole('combobox', { name: 'Spell to ready' }).textContent).toContain(choice);
-    await userEvent.type(screen.getByRole('textbox', { name: 'Trigger' }), 'the door opens{Enter}');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Trap' }), 'the door opens{Enter}');
     expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'ready', trigger: 'the door opens', spell: { name: 'Test Thorn', ...sent }, endsConcentration: true });
   });
 

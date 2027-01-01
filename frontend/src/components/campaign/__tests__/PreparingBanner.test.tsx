@@ -89,7 +89,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const region = () => screen.getByRole('region', { name: 'Preparing a map' });
+const region = () => screen.getByRole('region', { name: 'Preparing a scene' });
 
 describe('the banner', () => {
   it('says which map is being prepared and which the table is on', () => {
@@ -102,13 +102,13 @@ describe('the banner', () => {
   it('says so when the table is on no map', () => {
     h.tableMap = null;
     render(<PreparingBanner />);
-    expect(region()).toHaveTextContent('Preparing Crypt. The table is on no map.');
+    expect(region()).toHaveTextContent('Preparing Crypt. The table is on no scene.');
   });
 
   it('is not there while the page follows the table', () => {
     h.preparing = false;
     render(<PreparingBanner />);
-    expect(screen.queryByRole('region', { name: 'Preparing a map' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Preparing a scene' })).toBeNull();
   });
 
   it('goes back to the table', async () => {
@@ -139,7 +139,7 @@ describe('Bring everyone here', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Bring everyone here' });
     expect(h.getMap).toHaveBeenCalledWith('campaign-1', 'village');
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Hero' }));
-    await act(async () => { fireEvent.click(within(dialog).getByText('Switch map')); });
+    await act(async () => { fireEvent.click(within(dialog).getByText('Switch scene')); });
     expect(h.moveTokens).toHaveBeenCalledWith('campaign-1', 'village', ['hero'], 'crypt');
     expect(h.setCurrentMap).toHaveBeenCalledWith('campaign-1', 'crypt');
     await waitFor(() => expect(h.showTableMap).toHaveBeenCalledWith(expect.objectContaining({ id: 'crypt' })));
@@ -151,7 +151,7 @@ describe('Bring everyone here', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Bring everyone here' })); });
     const dialog = await screen.findByRole('dialog', { name: 'Bring everyone here' });
     expect(h.asked).not.toHaveBeenCalled();
-    await act(async () => { fireEvent.click(within(dialog).getByText('Switch map')); });
+    await act(async () => { fireEvent.click(within(dialog).getByText('Switch scene')); });
     expect(h.asked).toHaveBeenCalledWith({ kind: 'bring-everyone', toMapId: 'crypt' });
     expect(h.moveTokens).not.toHaveBeenCalled();
     expect(h.setCurrentMap).not.toHaveBeenCalled();

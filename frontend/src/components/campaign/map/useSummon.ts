@@ -108,7 +108,7 @@ export function useSummon({ campaign, map, isGM, shown, walls, say }: {
   const open = useCallback((next: SummonCast) => {
     if (!isGM) return;
     if (!mapId) {
-      say('No map is open.', 'error');
+      say('No scene is open.', 'error');
       return;
     }
     close();

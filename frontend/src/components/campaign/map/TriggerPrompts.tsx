@@ -204,7 +204,7 @@ function TrapOutcome({ card, title, gone, dealing: { states, apply }, onClose }:
     <PromptCard
       title={title}
       icon={Bomb}
-      aria-label={`${fired.crossingTurn !== undefined ? title : `Trigger ${fired.name}`}, resolved`}
+      aria-label={`${fired.crossingTurn !== undefined ? title : `Trap ${fired.name}`}, resolved`}
       lead={fired.tokenName ? <><Who>{fired.tokenName}</Who> {verbOf(fired)} <What>{fired.name}</What>.</> : <><What>{fired.name}</What> went off.</>}
       note={gone}
       leadAir
@@ -269,7 +269,7 @@ export function TriggerCard({ card, dealt, onClose }: { card: TriggerCardState; 
   const spell = fired.spellId ? spells.data?.find((s) => s.id === fired.spellId) : undefined;
   const [busy, setBusy] = useState(false);
   const crossing = fired.crossingTurn !== undefined;
-  const title = crossing ? `Crossed ${fired.name}` : 'Trigger';
+  const title = crossing ? `Crossed ${fired.name}` : 'Trap';
   const gone = fired.onceOnly ? <><What>{fired.name}</What> is gone, it was once only.</> : undefined;
 
   const answer = async (choice: 'resolve' | 'skip') => {
@@ -292,7 +292,7 @@ export function TriggerCard({ card, dealt, onClose }: { card: TriggerCardState; 
       <PromptCard
         title={title}
       icon={Bomb}
-        aria-label={`${crossing ? title : `Trigger ${fired.name}`}, resolved`}
+        aria-label={`${crossing ? title : `Trap ${fired.name}`}, resolved`}
         lead={outcome ? <OutcomeLine fired={fired} outcome={outcome} /> : <><Who>{fired.tokenName}</Who> {crossing ? 'crossed' : 'set off'} <What>{fired.name}</What>.</>}
         // The save's line first, then the once-only sentence 12 px of ink under it (the line's own spacing).
         note={outcome?.save ? <><SaveParts save={outcome.save} />{gone && <span className="mt-(--row-l2) block [text-box:trim-both_cap_alphabetic]">{gone}</span>}</> : gone}
@@ -318,7 +318,7 @@ export function TriggerCard({ card, dealt, onClose }: { card: TriggerCardState; 
     <PromptCard
       title={title}
       icon={Bomb}
-      aria-label={crossing ? title : `Trigger ${fired.name}`}
+      aria-label={crossing ? title : `Trap ${fired.name}`}
       lead={<FiredLine fired={fired} />}
       row={(
         <StaticLibraryRow
@@ -342,7 +342,7 @@ export function TriggerCard({ card, dealt, onClose }: { card: TriggerCardState; 
         ? <Hint>Nobody to deal it to. Resolve and Skip only close it.</Hint>
         : fired.storedSpell
         ? <Hint>{`It holds ${spellWords(fired.storedSpell)}: cast it at ${fired.tokenName}, or centred on them, from the spell list. Resolve and Skip only close the card.`}</Hint>
-        : acts(fired) ? <AutomationHint ruleKey={crossing ? 'effects' : 'attackDamage'}>{tile}</AutomationHint> : <Hint>The trigger has no dice. Resolve and Skip only close it.</Hint>}
+        : acts(fired) ? <AutomationHint ruleKey={crossing ? 'effects' : 'attackDamage'}>{tile}</AutomationHint> : <Hint>The trap has no dice. Resolve and Skip only close it.</Hint>}
       <Hint>Skip lets it pass. You can also roll by hand from the dice tray.</Hint>
     </PromptCard>
   );

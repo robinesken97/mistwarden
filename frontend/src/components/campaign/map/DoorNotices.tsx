@@ -68,7 +68,7 @@ export function DoorNoticeCard({ findDc, characters, unasked = false, onClose }:
       row={characters.length > 0 ? characters.map((c) => <NoticerRow key={c.tokenId} character={c} />) : undefined}
       primary={{ label: 'Done', onClick: onClose }}
     >
-      <p className="hint text-sm text-ink-muted">{characters.length === 0 ? 'No character is on this map.' : 'The players are told nothing. Take Secret off the door to show it to them.'}</p>
+      <p className="hint text-sm text-ink-muted">{characters.length === 0 ? 'No character is on this scene.' : 'The players are told nothing. Take Secret off the door to show it to them.'}</p>
     </PromptCard>
   );
 }

@@ -151,7 +151,7 @@ describe('Resolve on a crossing card of a turn gone by', () => {
     // The turn changed and the sweep has not run yet (a Resolve a few milliseconds after the change).
     fightOn(goblin);
     const answer = await new Promise<{ ok: boolean; error?: string }>((resolve) => { gm.emit('trigger.resolve', { id: card.id, choice: 'resolve' }, resolve); });
-    expect(answer).toEqual({ ok: false, error: 'That trigger is no longer waiting' });
+    expect(answer).toEqual({ ok: false, error: 'That trap is no longer waiting' });
     expect(await goblinHp()).toBe(60);
     // The other DM pages are told to close it; this one closes itself from the refusal.
     await eventually(() => heard.closed, (c) => c.length >= 1);

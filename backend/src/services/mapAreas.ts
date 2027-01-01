@@ -172,11 +172,11 @@ export const AREA_NOT_FOUND = 'Area not found';
 export const AREA_FOLLOW_NOT_FOUND = 'The token to follow is not on this map';
 export const AREA_FOLLOW_NOT_YOURS = 'You can only have an area follow a token you control';
 export const AREA_WALL_GM_ONLY = 'Only the DM can place a wall that blocks sight or movement';
-export const AREA_TRIGGER_GM_ONLY = 'Only the DM can place a trigger';
-export const AREA_TRAP_GM_ONLY = 'Only the DM can say how hard a trigger is to find and disarm';
-export const AREA_ATTACK_GM_ONLY = 'Only the DM can give a trigger attacks, a fall, a second kind of damage, or a condition no save prevents';
+export const AREA_TRIGGER_GM_ONLY = 'Only the DM can place a trap';
+export const AREA_TRAP_GM_ONLY = 'Only the DM can say how hard a trap is to find and disarm';
+export const AREA_ATTACK_GM_ONLY = 'Only the DM can give a trap attacks, a fall, a second kind of damage, or a condition no save prevents';
 export const AREA_HIDDEN_GLYPHS_FULL = `This map holds ${AREA_LIMITS.perShare} glyphs players have hidden already. Ask the DM to clear some.`;
-export const AREA_TRIGGER_DOOR_NOT_FOUND = 'The door that sets the trigger off is not on this map';
+export const AREA_TRIGGER_DOOR_NOT_FOUND = 'The door that sets the trap off is not on this scene';
 
 /**
  * Whether a member of this role is sent this area: as a drawing is

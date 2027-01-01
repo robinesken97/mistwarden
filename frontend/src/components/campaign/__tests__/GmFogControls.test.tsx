@@ -104,4 +104,19 @@ describe('GmFogControls', () => {
     pressMenu('Press again to reset explored areas.');
     expect(onResetExploration).toHaveBeenCalledTimes(1);
   });
+
+  // An iPad has neither key nor right button.
+  it('names the keys that cancel only where there is a mouse', () => {
+    const { unmount } = render(<GmFogControls fogMode="fog-reveal" onFogModeChange={vi.fn()} onRevealAll={vi.fn()} onHideAll={vi.fn()} fogEnabled onFogEnabledChange={vi.fn()} />);
+    expect(screen.getByText(/Esc or right-drag cancels/)).toBeInTheDocument();
+    unmount();
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('coarse'), media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+    try {
+      renderTab({ fogMode: 'fog-reveal' });
+      expect(screen.getByText(/Tap a single square/)).toBeInTheDocument();
+      expect(screen.queryByText(/Esc/)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
