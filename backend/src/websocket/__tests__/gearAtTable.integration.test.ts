@@ -7,12 +7,16 @@
  */
 
 import { randomUUID } from 'crypto';
+import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { RateLimiter } from '../shared';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState, getState, setState } from '../initiativeState';
+import * as damage from '../handlers/damage';
+import { createTestApp } from '../../__tests__/helpers/test-app';
 
 jest.setTimeout(30000);
 
@@ -22,13 +26,15 @@ let gmId: string, annaId: string, benId: string, campaignId: string, mapId: stri
 let gm: ClientSocket, annaSocket: ClientSocket, benSocket: ClientSocket;
 const hooks: Record<'gm' | 'anna' | 'ben', Array<Record<string, unknown> & { text: string }>> = { gm: [], anna: [], ben: [] };
 
+const realHeal = damage.healToken;
+
 type Answer = Record<string, unknown> & { ok: boolean; error?: string };
 type Row = Record<string, unknown> & { name: string };
 type Sheet = { inventory: Row[]; hp: { current: number }; deathSaves: unknown };
 const POTION: Row = { name: 'Potion of Healing', quantity: 2, useRoll: '2d4+2', heals: true };
 const sheet = (name: string, more: Record<string, unknown> = {}) => ({
   characterName: name, class: 'Fighter', level: 3, race: 'Human', proficiencyBonus: 2,
-  stats: { constitution: { score: 10, modifier: 0 } }, hp: { current: 20, maximum: 30, temporary: 0 }, deathSaves: { successes: 0, failures: 0 }, inventory: [], ...more,
+  stats: Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((a) => [a, { score: 10, modifier: 0 }])), armorClass: 12, hp: { current: 20, maximum: 30, temporary: 0 }, deathSaves: { successes: 0, failures: 0 }, inventory: [], ...more,
 });
 const dying = { hp: { current: 0, maximum: 30, temporary: 0 }, deathSaves: { successes: 1, failures: 2 } };
 const token = (id: string, x: number, more: Record<string, unknown> = {}) => ({
@@ -48,7 +54,7 @@ const actionUsed = () => !!getState(campaignId).combatants[0].economy?.action;
 
 beforeAll(async () => {
   [gmId, annaId, benId] = (await Promise.all(['gm', 'anna', 'ben'].map((name) =>
-    prisma.user.create({ data: { email: `gear-${name}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: `Gear ${name}` } })))).map((u) => u.id);
+    createTestUser({ email: `gear-${name}-${runId}@test.mistwarden.local`, displayName: `Gear ${name}` })))).map((u) => u.id);
   campaignId = (await prisma.campaign.create({ data: { name: `Gear ${runId}`, ownerId: gmId, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION' } })).id;
   const made = async (userId: string, name: string) => (await prisma.character.create({ data: { userId, campaignId, name, gameSystem: 'FIFTH_EDITION', data: toJson(sheet(name)) } })).id;
   [anna, ben, fallen] = [await made(annaId, 'Anna'), await made(benId, 'Ben'), await made(gmId, 'Fallen')];
@@ -170,6 +176,19 @@ describe('a healing potion given to another creature', () => {
   });
 });
 
+describe('a potion whose healing was written before something failed', () => {
+  it('is not given back, and heals once', async () => {
+    const spy = jest.spyOn(damage, 'healToken').mockImplementationOnce(async (...args) => { await realHeal(...args); throw new Error('boom'); });
+    try {
+      expect(await use(annaSocket, anna, { targetTokenId: 'guard', typed: { total: 7 } })).toMatchObject({ ok: true, spent: true, left: 1, rolled: 7 });
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await tokenOf('guard')).hp).toMatchObject({ current: 7 });
+    expect((await read(anna)).inventory).toEqual([{ ...POTION, quantity: 1 }]);
+  });
+});
+
 describe('a torch, a candle and a lamp', () => {
   const GEAR: Row[] = [{ name: 'Torch', quantity: 2 }, { name: 'Candle', quantity: 1 }, { name: 'Lamp', quantity: 1 }, { name: 'Oil (flask)', quantity: 1 }];
   const light = (itemIndex: number, mode: string, socket = annaSocket) => use(socket, anna, { itemIndex, light: mode });
@@ -264,5 +283,90 @@ describe('a torch, a candle and a lamp', () => {
   it('is refused where none is left', async () => {
     await write(anna, sheet('Anna', { inventory: [{ name: 'Torch', quantity: 0 }] }));
     expect(await light(0, 'lit')).toEqual({ ok: false, error: 'No Torch left' });
+  });
+
+  describe('over maps, scales and hands', () => {
+    let otherId: string;
+    let dm: ReturnType<typeof request.agent>;
+    const lightOn = async (map: string) => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: map } })).tokens).find((t) => t.characterId === anna)?.light;
+    const until = async (check: () => Promise<boolean>) => { for (let i = 0; i < 60 && !(await check()); i++) await new Promise((r) => setTimeout(r, 50)); };
+    const show = (map: string) => prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: map } });
+
+    beforeAll(async () => {
+      dm = request.agent(createTestApp());
+      await dm.post('/api/auth/login').send({ email: `gear-gm-${runId}@test.mistwarden.local`, password: TEST_PASSWORD }).expect(200);
+    });
+    beforeEach(async () => {
+      otherId = (await prisma.map.create({ data: { campaignId, name: 'Moor', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, feetPerSquare: 100, annotations: [], tokens: [], fogEnabled: false } })).id;
+    });
+    afterEach(async () => {
+      await show(mapId);
+      await prisma.map.update({ where: { id: mapId }, data: { feetPerSquare: 5 } });
+      await prisma.map.delete({ where: { id: otherId } });
+    });
+
+    it('stays the character\'s own on a map of another scale and back, its minutes counted on', async () => {
+      await light(0, 'lit');
+      await pass(30);
+      await dm.post(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/move`).send({ tokenIds: ['annaTok'], targetMapId: otherId }).expect(200);
+      await show(otherId);
+      expect((await pass(20)).anna).toEqual(['Anna: the torch goes out in 10 minutes.']);
+      await dm.post(`/api/campaigns/${campaignId}/maps/${otherId}/tokens/move`).send({ tokenIds: ['annaTok'], targetMapId: mapId }).expect(200);
+      await show(mapId);
+      expect(await light(0, 'out')).toMatchObject({ ok: true, done: true });
+    });
+
+    it('stays its own as the map\'s feet per square change', async () => {
+      await light(0, 'lit');
+      await dm.put(`/api/campaigns/${campaignId}/maps/${mapId}`).send({ feetPerSquare: 10 }).expect(200);
+      expect(await on()).toMatchObject({ brightRadius: 2, dimRadius: 4, enabled: true });
+      expect((await pass(60)).anna).toEqual(['Anna: the torch has burned out.']);
+      expect((await names())[0]).toBe('1 Torch');
+    });
+
+    it('goes out on every map as it burns out, and one torch is used up', async () => {
+      await light(0, 'lit');
+      await prisma.map.update({ where: { id: otherId }, data: { feetPerSquare: 5, tokens: toJson([{ ...(await tokenOf('annaTok')), id: 'annaThere' }]) } });
+      await pass(60);
+      expect(await lightOn(mapId)).toMatchObject({ enabled: false });
+      expect(await lightOn(otherId)).toMatchObject({ enabled: false });
+      await show(otherId);
+      expect(await pass(60)).toEqual({ gm: [], anna: [], ben: [] });
+      expect((await names())[0]).toBe('1 Torch');
+    });
+
+    it('goes out as the last one leaves the inventory, and not before', async () => {
+      await light(0, 'lit');
+      const without = async (inventory: Row[]) => {
+        const { data, updatedAt } = (await dm.get(`/api/characters/${anna}`).expect(200)).body.character ?? {};
+        return dm.put(`/api/characters/${anna}`).send({ data: { ...data, inventory }, updatedAt }).then((r) => { if (r.status !== 200) throw new Error(JSON.stringify(r.body)); });
+      };
+      await without([{ name: 'Torch', quantity: 1 }]);
+      await new Promise((r) => setTimeout(r, 400));
+      expect(await on()).toMatchObject({ enabled: true });
+      await without([{ name: 'Candle', quantity: 1 }]);
+      await until(async () => (await on())?.enabled === false);
+      expect(await on()).toMatchObject({ enabled: false });
+    });
+
+    it('is put out without its row', async () => {
+      const out = () => new Promise<Answer>((resolve) => { annaSocket.emit('item.use', { characterId: anna, light: 'out' }, resolve); });
+      expect(await out()).toEqual({ ok: false, error: 'No light of your gear burns' });
+      await light(0, 'lit');
+      // Gone from the sheet without a word to anybody.
+      await write(anna, sheet('Anna'));
+      expect(await out()).toEqual({ ok: true, item: 'torch', done: true, spent: false, left: 0 });
+      expect(await on()).toMatchObject({ enabled: false });
+      expect(await new Promise<Answer>((resolve) => { annaSocket.emit('item.use', { characterId: anna, light: 'lit' }, resolve); })).toMatchObject({ ok: false });
+    });
+
+    it('leaves a torch the DM lights after it burned out to the DM', async () => {
+      await light(0, 'lit');
+      await pass(60);
+      await change('annaTok', { light: { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true } });
+      expect(await light(0, 'out')).toEqual({ ok: false, error: 'Your token carries another light: the DM takes it off first' });
+      expect(await pass(60)).toEqual({ gm: ['annaTok: the torch has burned out.'], anna: [], ben: [] });
+      expect((await names())[0]).toBe('1 Torch');
+    });
   });
 });

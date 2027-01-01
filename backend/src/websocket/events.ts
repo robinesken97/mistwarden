@@ -60,6 +60,7 @@ import { registerEncounterHandlers } from './handlers/encounters';
 import { registerMovementHooks } from '../services/movement';
 import { registerDeathSaveHooks } from '../services/deathSavePrompt';
 import { registerFrenzyHooks } from '../services/frenzy';
+import { registerGearLightHooks } from '../services/itemUse';
 import { registerBindingHooks } from '../services/bindingConditions';
 import { registerHeldSpellHooks } from '../services/heldSpells';
 import { registerPlayerResultHooks } from '../services/combatEvents';
@@ -98,6 +99,7 @@ export function registerEventHandlers(io: Server): void {
   // A creature healed or stable owes no death save (services/deathSavePrompt.ts); before the next hook, which sends the order.
   registerDeathSaveHooks();
   registerFrenzyHooks();
+  registerGearLightHooks();
   // A combatant's sheet change sends its movement budget again (services/movement.ts).
   registerMovementHooks();
   // A Wild Shape ends as its druid falls unconscious (services/transform.ts).

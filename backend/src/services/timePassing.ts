@@ -26,6 +26,7 @@ import { ABILITY_LABELS, type AbilityKey } from '../utils/rules/fifthEdition';
 import { carriedGearLight } from '../utils/rules/gearRules';
 import { deathSaveStatus, deathSavesMode, sheetIsDead, type DeathSaves } from '../utils/rules/hitPoints';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
+import { withGearLight } from '../utils/tokenSenses';
 import { bestEffort } from '../websocket/utils';
 // Cycles (these import effectClock.ts, which imports this file), used at call time only.
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
@@ -35,7 +36,7 @@ import { afterMaps } from './effectConditions';
 import { inForce } from './effects';
 import { tellGms } from './falls';
 import { clockWritesSheets } from './featureTurn';
-import { litFromGear, takeBurned } from './itemUse';
+import { gearLightOn, putOutGear, takeBurned } from './itemUse';
 import { rollForGm } from './libraryTables';
 import { emitToTokenPeople } from './turnEconomy';
 import { rollDice } from '../utils/dice-parser';
@@ -100,9 +101,10 @@ export async function passBurning(io: Server, campaignId: string, minutes: numbe
       // A character's light is counted once, on however many of its tokens it burns.
       const counted = new Map<string, number>();
       for (const token of readTokens(map?.tokens ?? [])) {
-        const gear = token.light?.enabled ? carriedGearLight(token.light, map?.feetPerSquare ?? 5) : null;
+        const own = token.characterId && token.light?.enabled ? gearLightOn(token, map?.feetPerSquare ?? 5) : null;
+        const gear = own ?? (token.light?.enabled ? carriedGearLight(token.light, map?.feetPerSquare ?? 5) : null);
         if (!gear) { tokens.push(token); continue; }
-        const characterId = token.characterId && litFromGear(token) ? token.characterId : null;
+        const characterId = own ? token.characterId! : null;
         // By the character and the gear: half a torch is still half a torch on the next scene, and after a candle.
         const key = characterId ? `light:${characterId}:${gear.label}` : `light:${token.id}`;
         const total = gear.hours * 60;
@@ -117,7 +119,8 @@ export async function passBurning(io: Server, campaignId: string, minutes: numbe
           const soon = total - BURNS_SOON_MINUTES;
           if (burned === total || (characterId && before < soon && burned >= soon)) lines.push({ tokenId: token.id, tokenName: tokenDisplayName(token), characterId, label: gear.label, left: total - burned });
         }
-        tokens.push(burned < total ? token : { ...token, light: { ...token.light!, enabled: false } });
+        const out = { ...token.light!, enabled: false };
+        tokens.push(burned < total ? token : own ? withGearLight(token, out, own.label) : { ...token, light: out });
       }
       if (lines.some((l) => l.left === 0)) await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
       return lines;
@@ -133,6 +136,8 @@ async function sayBurned(io: Server, campaignId: string, { tokenId, tokenName, c
   const character: Character | null = characterId ? await prisma.character.findFirst({ where: { id: characterId, campaignId } }) : null;
   const text = `${character?.name ?? tokenName}: the ${what} ${left > 0 ? `goes out in ${left} ${left === 1 ? 'minute' : 'minutes'}` : 'has burned out'}.`;
   if (!character) return tellGms(campaignId, 'Burn time', text, tokenId);
+  // Its tokens on other maps burn the same one.
+  if (left === 0) await putOutGear(campaignId, character.id, (lit) => lit === label);
   const byHand = left === 0 ? await takeBurned(campaignId, character, label) : null;
   const line = { effect: 'Burn time', text: byHand ? `${text} ${byHand}` : text, characterId: character.id, burning: { characterId: character.id, gear: what, minutesLeft: left } };
   // The player may not be sent the token: its id is the DM's.
