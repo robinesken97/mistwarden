@@ -1560,6 +1560,38 @@ describe('saves of the scene that come due', () => {
   });
 });
 
+/** What else passing time does (services/timePassing.ts): the table rolled, a torch burned out and who wakes are the DM's to hear. */
+describe('encounter checks and a hidden creature\'s torch as time passes', () => {
+  const ENCOUNTER = `Ambush ${runId}`;
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+
+  beforeAll(async () => {
+    await prisma.campaignTable.create({ data: { campaignId, name: 'Random encounters', die: 'd6', rows: toJson([{ from: 1, to: 6, text: ENCOUNTER }]) } });
+    const lit = tokens().map((t) => (t.id === HIDDEN_TOKEN ? { ...t, light: { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true } } : t));
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(lit), lightingEnabled: false, wallSegments: toJson([]) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect(await ask('gm', 'time.pass', { minutes: 60 })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    await prisma.campaignTable.deleteMany({ where: { campaignId } });
+    await prisma.timeClock.deleteMany({ where: { campaignId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('are told to the GM, so their absence below is meaningful', () => {
+    const said = live.gm.filter(([e]) => e === 'effect.hook').map(([, p]) => (p as { text: string }).text);
+    expect(said).toEqual([`${HIDDEN_NAME}: the torch has burned out.`, expect.stringContaining(ENCOUNTER)]);
+  });
+
+  it.each(MEMBERS)('%s is sent no line, nothing of the creature and nothing of the table', (who) => {
+    expect(live[who].filter(([e]) => e === 'effect.hook')).toEqual([]);
+    expect(JSON.stringify(live[who])).not.toMatch(new RegExp([ENCOUNTER, 'Random encounters', 'burned out', HIDDEN_NAME, HIDDEN_TOKEN].join('|')));
+  });
+});
+
 /** The creatures of a spell placed in one step (POST .../summons), hidden: the DM's alone, their names, number and library row too. */
 describe('a spell\'s creatures placed hidden', () => {
   const NAME = `Summoned-Probe ${runId}`;

@@ -3,7 +3,7 @@
 import { readFileSync } from 'fs';
 import path from 'path';
 import {
-  anchoredFallFt, ANTITOXIN, crowbar, GEAR_BONDS, GEAR_LIGHTS, GEAR_VIALS, gearKey, HEALERS_KIT_USES, HUNTING_TRAP, lightHoursLeft, lightSquares,
+  anchoredFallFt, ANTITOXIN, carriedGearLight, crowbar, GEAR_BONDS, GEAR_LIGHTS, GEAR_VIALS, gearKey, HEALERS_KIT_USES, HUNTING_TRAP, lightHoursLeft, lightSquares,
   NET, portableRam, SPREAD_GEAR, spreadGearSave,
 } from '../gearRules';
 
@@ -80,4 +80,10 @@ it('has the numbers of the flasks and vials', () => {
   expect(GEAR_VIALS.basicPoison).toEqual({ damage: { dice: '1d4', type: 'poison' }, save: { ability: 'con', dc: 10 }, minutes: 1, ammunition: 3 });
   expect(HEALERS_KIT_USES).toBe(10);
   expect(ANTITOXIN).toEqual({ hours: 1, noBenefit: ['undead', 'construct'] });
+});
+
+it('names the gear a carried light is by its radii, and none for another light', () => {
+  expect(carriedGearLight({ brightRadius: 4, dimRadius: 8 })).toEqual({ label: 'Torch', hours: 1 });
+  expect(carriedGearLight({ brightRadius: 6, dimRadius: 12 })).toEqual({ label: 'Lantern', hours: 6 });
+  expect(carriedGearLight({ brightRadius: 2, dimRadius: 4 })).toBeNull();
 });
