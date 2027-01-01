@@ -59,6 +59,17 @@ it('sends another ability, and the DC with whether it is shown', async () => {
   expect(socket.requestCheck).toHaveBeenCalledWith({ targets: PARTY, check: { kind: 'skill', skill: 'intimidation', ability: 'str' }, dc: 15, showDc: true });
 });
 
+it('says that a check needs sight, which a saving throw never does', async () => {
+  render(<AskCheckDialog onClose={onClose} />);
+  await userEvent.click(screen.getByRole('switch', { name: 'Needs sight' }));
+  await ask();
+  expect(socket.requestCheck).toHaveBeenLastCalledWith({ targets: PARTY, check: { kind: 'skill', skill: 'perception', sight: true } });
+  await userEvent.click(screen.getByRole('radio', { name: 'Saving throw' }));
+  expect(screen.queryByRole('switch', { name: 'Needs sight' })).toBeNull();
+  await ask();
+  expect(socket.requestCheck).toHaveBeenLastCalledWith({ targets: PARTY, check: { kind: 'save', ability: 'str' } });
+});
+
 it('asks one creature for a saving throw, and keeps a DC to the DM', async () => {
   render(<AskCheckDialog onClose={onClose} />);
   await userEvent.click(screen.getByRole('button', { name: 'Remove Aria' }));

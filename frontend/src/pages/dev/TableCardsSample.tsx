@@ -26,6 +26,7 @@ const REQUEST: CheckState = {
 const DONE: CheckState = { ...REQUEST, status: 'done', successes: 2, missing: [], verdict: 'success', creatures: [asked('brann', 'Brann', { total: 17, success: true }), asked('odo', 'Odo', { total: 13, success: true }), asked('ilse', 'Ilse', { total: 8, success: false })] };
 
 const EVENT: EventPromptCard = { id: 'p1', labels: ['Lingering injury'], who: { name: 'Brann', characterId: 'char-brann' }, save: { ability: 'con', dc: 15 }, tableId: 't1', note: 'On a fail, roll on the injury table.' };
+const ARRIVED: EventPromptCard = { id: 'p3', labels: ['Lantern Warden'], who: { name: 'Skeleton', tokenId: 'skeleton', mapId: 'm1' }, note: '+6 hit points, +3 damage, attacks count as magical', boons: { mapId: 'm1', tokenIds: ['skeleton'] } };
 const EVENTS: EventPromptCard = {
   ...EVENT, id: 'p2', labels: ['Lingering injury', 'Morale'],
   entries: [{ label: 'Lingering injury', save: { ability: 'con', dc: 15 }, tableId: 't1', note: 'On a fail, roll on the injury table.' }, { label: 'Morale', save: { ability: 'wis' } }],
@@ -57,6 +58,7 @@ const STATES: Array<[string, ReactNode]> = [
   ['request', <CheckRequestCard request={REQUEST} socket={SOCKET} />],
   ['request-done', <CheckRequestCard request={DONE} socket={SOCKET} />],
   ['reminder', <EventCard card={EVENT} socket={SOCKET} campaignId="dev" />],
+  ['summoned', <EventCard card={ARRIVED} socket={SOCKET} campaignId="dev" />],
   ['reminder-two', <EventCard card={EVENTS} socket={SOCKET} campaignId="dev" />],
   ['reminder-more', <EventCard card={{ id: 'p3', labels: [], who: null, more: 4 }} socket={SOCKET} campaignId="dev" />],
   ['lair', <LairCard lair={LAIR} held socket={SOCKET} onClose={none} />],
