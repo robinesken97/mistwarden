@@ -56,16 +56,16 @@ export function TwoUp<T>({ items, render }: { items: T[]; render: (item: T) => R
 export const BARE_ROW = '[--row-ring:1.25rem]! min-h-11! py-2! [&>.row-text]:min-h-0! [&_.row-title]:font-normal!';
 export const bareSymbol = (Icon: LucideIcon) => <Icon className="size-5 text-ink-secondary" aria-hidden="true" />;
 
-export function ChoiceRow({ lead, bare, title, line, selected, onClick, onDoubleClick, open, lit, radio, opens }: {
-  lead?: ReactNode; /** A bare symbol instead of a lead. */ bare?: LucideIcon; title: string; line?: ReactNode; selected: boolean; onClick: () => void; onDoubleClick?: () => void; open?: ReactNode; /** What it opens stands beside the list: the row alone takes the selected fill. */ lit?: boolean; /** One of a group that holds exactly one. */ radio?: boolean; /** The row only opens, nothing is chosen with it: a chevron, no check. */ opens?: boolean;
+export function ChoiceRow({ lead, bare, title, line, selected, onClick, onDoubleClick, open, lit, radio, opens, disabled }: {
+  lead?: ReactNode; /** A bare symbol instead of a lead. */ bare?: LucideIcon; title: string; line?: ReactNode; selected: boolean; onClick: () => void; onDoubleClick?: () => void; open?: ReactNode; /** What it opens stands beside the list: the row alone takes the selected fill. */ lit?: boolean; /** One of a group that holds exactly one. */ radio?: boolean; /** The row only opens, nothing is chosen with it: a chevron, no check. */ opens?: boolean; /** Cannot be chosen: muted, the reason in `line`. */ disabled?: boolean;
 }) {
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <div data-row-item data-open={open ? '' : undefined} data-lit={lit && !open ? '' : undefined}
       className={open ? OPENED : undefined}>
-      <Row {...BUTTON_ROW} {...(radio ? { role: 'radio', 'aria-checked': selected } : opens ? { 'aria-expanded': selected } : { 'aria-pressed': selected })} onClick={onClick} onDoubleClick={onDoubleClick} lead={bare ? bareSymbol(bare) : lead} title={title} line={line} fill={lit && !open ? 'before:bg-fill-on' : undefined}
+      <Row {...BUTTON_ROW} {...(radio ? { role: 'radio', 'aria-checked': selected } : opens ? { 'aria-expanded': selected } : { 'aria-pressed': selected })} disabled={disabled} off={disabled} onClick={onClick} onDoubleClick={onDoubleClick} lead={bare ? bareSymbol(bare) : lead} title={title} line={line} fill={lit && !open ? 'before:bg-fill-on' : undefined}
         className={cn('w-full text-left focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', bare && BARE_ROW)}
-        trailing={<span className={cn('grid w-5 place-items-center', opens && !selected ? 'text-ink-secondary' : 'text-brand-ink')}>{opens ? <Chevron className="size-5" aria-hidden="true" /> : selected && <Check className="size-5" aria-hidden="true" />}</span>} />
+        trailing={!disabled && <span className={cn('grid w-5 place-items-center', opens && !selected ? 'text-ink-secondary' : 'text-brand-ink')}>{opens ? <Chevron className="size-5" aria-hidden="true" /> : selected && <Check className="size-5" aria-hidden="true" />}</span>} />
       <Unfold open={!!open}><div className="ml-13 flex flex-col gap-4">{open}</div></Unfold>
     </div>
   );
@@ -142,7 +142,7 @@ export function DetailHead({ ring, title, intro }: { ring: ReactNode; title: str
     // On a phone it follows its list in one column: space parts the two.
     <div className={cn('flex gap-3 max-sm:mt-5', intro ? 'items-start' : 'items-center')}>
       {ring}
-      <div className={cn('flex min-w-0 flex-1 flex-col gap-3', intro && 'pt-1.5')}>
+      <div className={cn('flex min-w-0 flex-1 flex-col gap-3', intro && 'pt-0.5')}>
         <h3 className={cn(CAP, 'font-body text-xl leading-5 font-bold text-ink break-words')}>{title}</h3>
         {intro && <LibraryText text={intro} className="text-ink-muted" />}
       </div>

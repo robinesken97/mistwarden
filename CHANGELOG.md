@@ -45,6 +45,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- Leveling up into another class: where the campaign asks for the multiclass minimums, a class you do not meet them for is greyed out and its line says what is missing ("Needs WIS 13, you have 10."). The DM can still pick it.
+- In the character builder and at a level-up an ability's tile shows its modifier large and the score under it, and a class's features stand under a head per level on the phone too.
 - The panels beside the table's tabs and the Library's sheet open and close with a short movement, and what a panel shows fades in from one tab to the next. With reduced motion on they change at once.
 - While nothing plays, the Atmosphere button in the table's top bar (**Music** for a player) is the music note alone, and thin lines part the bar's groups of buttons.
 

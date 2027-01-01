@@ -32,7 +32,7 @@ import type { BackgroundData, BackgroundRow, SpeciesNumbers, SpeciesRow } from '
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import { CHOICE_RING, originSymbol, type OriginRow } from '@/utils/optionIcons';
 import { plainLine } from '@/utils/plainText';
-import { ChoiceList, ChoiceRow, DetailHead, LibraryText, Marks, OwnEntry, TwoUp } from './lists';
+import { ChoiceList, ChoiceRow, DetailHead, LibraryText, Marks, OwnEntry, TwoUp, PROSE } from './lists';
 import { withoutPicksOf } from '@/utils/featureChoices';
 import RuleText from '@/components/ui/RuleText';
 import StateIcon from '@/components/ui/StateIcon';
@@ -45,7 +45,6 @@ const contains = (name: string, search: string) => name.toLowerCase().includes(s
 export const firstSentence = (text: string | null | undefined) => plainLine(text).match(/^.*?[.!?](\s|$)/)?.[0].trim() ?? '';
 const signed = (n: number) => `${n >= 0 ? '+' : ''}${n}`;
 const COUNT_WORDS = ['', 'one', 'two', 'three', 'four'];
-const PROSE = 'text-sm leading-5 text-ink-secondary';
 
 /** The SRD classes' marks, drawn for Mistwarden: a drawing, the box round it (its larger side 20 of 24, as a line icon's, so that all read one size) and its ring's colour. */
 const CLASS_MARKS: Record<string, { icon: string; view: string; ring: string }> = {
@@ -140,8 +139,8 @@ export const Detail = ({ label, empty, children }: { label: string; empty: strin
   </aside>
 );
 
-// The sketch's calm list here: no lines, a row 20 px, 4 px between rows.
-export const FACTS = '[&>[data-fact]]:border-t-0 [&>[data-fact]]:py-0! [&>[data-fact]]:min-h-5 [&>[data-fact]]:items-center gap-x-6 gap-y-1';
+// The sketch's calm list here: no lines, a row 20 px, 4 px between rows; what follows counts from the last row's ink, 5 px higher.
+export const FACTS = '-mb-[.3125rem] [&>[data-fact]]:border-t-0 [&>[data-fact]]:py-0! [&>[data-fact]]:min-h-5 [&>[data-fact]]:items-center gap-x-6 gap-y-1';
 export const factIcon = (Icon: typeof Ruler) => <Icon className="mr-1.5 inline-block size-3.5 align-[-2px]" aria-hidden="true" />;
 
 export function SpeciesStep({ state, set, species }: OriginStepProps & { species: SpeciesRow[] }) {
@@ -165,17 +164,17 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
     </FactList>
   );
   const pick = row && row.data.subspecies.length > 0 && (
-    <EditorField label="Subspecies" htmlFor="builder-subspecies">
+    <div className="mt-2"><EditorField label="Subspecies" htmlFor="builder-subspecies">
       <Select id="builder-subspecies" value={state.species?.subspecies ?? ''} onChange={(e) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { ...state.species!, subspecies: e.target.value || undefined }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })} className={SELECT_BOX}>
         <option value="">None</option>
         {row.data.subspecies.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
       </Select>
-    </EditorField>
+    </EditorField></div>
   );
   const traitText = (t: string) => firstSentence(featureText(row?.featureTexts, t)) || (row?.featureTexts ? '' : 'Text in the character options.');
   const languages = [...numbers.languages, numbers.languageChoices ? `${numbers.languageChoices} of your choice` : ''].filter(Boolean);
   const head = state.species && (
-    <DetailHead ring={speciesDisc(row ?? state.species, 'size-13')} title={state.species.subspecies || state.species.name} intro={row ? row.description : 'Your own species'} />
+    <DetailHead ring={speciesDisc(row ?? state.species)} title={state.species.subspecies || state.species.name} intro={row ? row.description : 'Your own species'} />
   );
 
   const opened = row && (
@@ -233,13 +232,13 @@ function LevelStepper({ level, onChange }: { level: number; onChange: (n: number
   return (
     // 8 px more than the column's gap: 24 px of ink from the note to the next field's label.
     <div className="mb-2">
-      <EditorField label="Starting level" hint={<PartsLine center spoken parts={[`Proficiency +${proficiencyBonusForLevel(level)}`, `${xpText(XP_BY_LEVEL[level - 1])} XP`]} />}>
+      <div className="mt-2"><EditorField label="Starting level" hint={<PartsLine center spoken parts={[`Proficiency +${proficiencyBonusForLevel(level)}`, `${xpText(XP_BY_LEVEL[level - 1])} XP`]} />}>
         <div className="flex items-center justify-center gap-2">
           <Button type="button" variant="soft" iconOnly aria-label="Lower starting level" disabled={level <= 1} onClick={() => onChange(level - 1)}><Minus className="size-5" aria-hidden="true" /></Button>
           <output aria-live="polite" className={cn(NUMBER_BOX, 'grid h-11 w-16 place-items-center')}>{level}</output>
           <Button type="button" variant="soft" iconOnly aria-label="Raise starting level" disabled={level >= 20} onClick={() => onChange(level + 1)}><Plus className="size-5" aria-hidden="true" /></Button>
         </div>
-      </EditorField>
+      </EditorField></div>
     </div>
   );
 }
@@ -272,36 +271,33 @@ export function ClassDetails({ name, hitDie, row, detail, level, subclassName, i
     ],
   })).filter((l) => l.rows.length > 0);
   const skills = prog?.skillChoices;
-  const proficient = prog && [prog.proficiencies?.armor, prog.proficiencies?.weapons, skills ? `${skills.count}\u00a0skills\u00a0from\u00a0${skills.from.length || 'any'}` : ''].filter(Boolean).join(', ');
+  const proficient = prog && [[prog.proficiencies?.armor, prog.proficiencies?.weapons].filter(Boolean).join(', '), skills && `Choose\u00a0${skills.count}${skills.from.length ? `\u00a0of\u00a0${skills.from.length}` : ''}\u00a0skills`].filter(Boolean).map((t) => `${t}.`).join(' ');
 
-  if (inRow) return (
-    <>
-      {row && intro && <LibraryText text={intro} className="text-ink-secondary" />}
-      {facts}
-      {picks}
-      {features.flatMap((l) => l.rows.map((f) => <FeatureLine key={`${l.level}${f.name}`} name={f.name} text={f.text} />))}
-      {proficient && <p className={PROSE}><b className="font-semibold text-ink">Proficiencies:</b> {proficient}</p>}
-    </>
-  );
   return (
     <>
-      <DetailHead ring={<Ring name={name} className="size-13" />} title={name} intro={intro} />
+      {!inRow ? <DetailHead ring={<Ring name={name} />} title={name} intro={intro} />
+        : row && intro && <LibraryText text={intro} className="text-ink-secondary" />}
       {facts}
       {picks}
       {features.map((l) => (
-        <RowGroup key={l.level} title="Features" count={`Level ${l.level}`} as="div">
-          <BlockRows>
-            {l.rows.map((f) => <Row key={f.name} lead={<Ring name={name} plain />} title={f.name} line={terms(firstSentence(f.text))} />)}
-          </BlockRows>
+        <RowGroup key={l.level} title="Features" count={`Level ${l.level}`} as="div" className={inRow ? WHOLE_ROW : undefined}>
+          <FeatureRows name={name} rows={l.rows} Ring={Ring} />
         </RowGroup>
       ))}
-      {proficient && <RowGroup title="Proficiencies" as="div"><p className={PROSE}>{proficient}</p></RowGroup>}
+      {proficient && <RowGroup title="Proficiencies" as="div" className={inRow ? WHOLE_ROW : undefined}><p className={PROSE}>{proficient}</p></RowGroup>}
     </>
   );
 }
 
-/** A feature inside an opened class row: its name, then the first sentence of its text. */
-export const FeatureLine = ({ name, text }: { name: string; text: string | null | undefined }) => <p className={PROSE}><b className="font-semibold text-ink">{text ? `${name}.` : name}</b>{text && <> <RuleText text={firstSentence(text)} /></>}</p>;
+/** A group inside an opened row: as wide as the row, so its rings stand under the row's own; 28 px of ink over its head. */
+export const WHOLE_ROW = '-ml-13 [&>.group-head]:[--sub-above:1rem]';
+
+/** Features as rows: the class's symbol, the name, the first sentence of the text. */
+export const FeatureRows = ({ name, rows, Ring = ClassRing }: { name: string; rows: ReadonlyArray<{ name: string; text?: string | null }>; Ring?: typeof ClassRing }) => (
+  <BlockRows>
+    {rows.map((f) => <Row key={f.name} lead={<Ring name={name} plain />} title={f.name} line={terms(firstSentence(f.text))} />)}
+  </BlockRows>
+);
 
 /** The subclass of a class: a select and when it is chosen; before that level only the line. */
 export function SubclassField({ id, prog, level, options, value, onChange }: { id: string; prog: ClassListRow['progression']; level: number; options: SubclassListRow[]; value: string | undefined; onChange: (name: string | undefined) => void }) {
@@ -407,7 +403,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
       <Detail label="Selected background" empty="Choose a background, or add your own.">
         {state.background && (
           <>
-            <DetailHead ring={row ? backgroundDisc('size-13') : <ClassRing name={state.background.name} className="size-13" />} title={state.background.name} intro={row ? row.description : 'Your own background'} />
+            <DetailHead ring={row ? backgroundDisc() : <ClassRing name={state.background.name} />} title={state.background.name} intro={row ? row.description : 'Your own background'} />
             {d && (
               <>
                 {facts}

@@ -463,10 +463,19 @@ describe('the level-up under the table rules', () => {
     };
     const ability = (intelligence: number, strength = 13) => ({ stats: { ...minimal.stats, intelligence: { score: intelligence, modifier: 0 }, strength: { score: strength, modifier: 0 } } }) as Partial<FifthEditionCharacterData>;
 
-    it('asks for 13 in its ability score and the held class\'s, under the SRD rule', async () => {
-      const next = await pickWizard(inCampaign({}, ability(12)));
-      await waitFor(() => expect(next).toBeDisabled());
-      expect(screen.getByText('This campaign asks for these.')).toBeInTheDocument();
+    /** The new class's row where the scores rule it out: nothing to press. */
+    const wizardRow = async (c: Character) => {
+      api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER, WIZARD], subclasses: [] });
+      api.getCampaignClass.mockImplementation(async () => detail(FIGHTER, {}));
+      open(c);
+      return screen.findByRole('button', { name: /^Wizard/ });
+    };
+
+    it('cannot be chosen under 13 in its ability score, and its row says why', async () => {
+      const wizard = await wizardRow(inCampaign({}, ability(12)));
+      expect(wizard).toBeDisabled();
+      expect(wizard).toHaveTextContent(/^WizardNeeds INT\s13, you have 12\.$/);
+      expect(screen.getByRole('button', { name: /^Fighter/ })).toBeEnabled();
     });
 
     it('is open with the scores met', async () => {
@@ -474,23 +483,23 @@ describe('the level-up under the table rules', () => {
       await waitFor(() => expect(next).toBeEnabled());
     });
 
-    it('says in the row which score a new class lacks, and the level a held class reaches', async () => {
-      await pickWizard(inCampaign({}, ability(12)));
-      expect(screen.getByRole('button', { name: /^Wizard/ })).toHaveTextContent(/d10.*INT.*Requirement: INT\s13/);
+    it('says in a held class\'s row the level it reaches', async () => {
+      await pickWizard(inCampaign({}, ability(13)));
       expect(screen.getByRole('button', { name: /^Fighter/ })).toHaveTextContent(/Level (\d+) → (?!\1)\d+/);
     });
 
     it('names no requirement with the scores met, nor where the table ignores the minimums', async () => {
       await pickWizard(inCampaign({}, ability(13)));
-      expect(screen.queryByText(/^Requirement/)).toBeNull();
+      expect(screen.queryByText(/^Needs/)).toBeNull();
       cleanup();
       await pickWizard(inCampaign({ multiclassMinimums: false }, ability(8, 8)));
-      expect(screen.queryByText(/^Requirement/)).toBeNull();
+      expect(screen.queryByText(/^Needs/)).toBeNull();
     });
 
     it('asks for the held class\'s score too', async () => {
-      const next = await pickWizard(inCampaign({}, ability(15, 8)));
-      await waitFor(() => expect(next).toBeDisabled());
+      const wizard = await wizardRow(inCampaign({}, ability(15, 8)));
+      expect(wizard).toBeDisabled();
+      expect(wizard).toHaveTextContent(/Needs STR\s13 or DEX\s13 for Fighter, you have 8\sand\s\d+\./);
     });
 
     it('does not bind the DM, who the server lets through', async () => {

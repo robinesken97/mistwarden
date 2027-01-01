@@ -103,7 +103,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   if (stored) return (
     <StepColumns aside={shown ? (
       <ScoreParts ability={shown} base={state.base[shown]} standardBase={stored.standardBase?.[shown]} parts={stored.parts[shown] ?? []}
-        note={stored.onParts ? 'As the DM you can correct the bonuses too.' : 'You can change Base. Only your DM can correct a bonus.'}
+        note={stored.onParts ? 'As the DM you can correct the bonuses too.' : 'You can change Base. Only your DM corrects a bonus.'}
         onBase={(n) => set({ base: { ...state.base, [shown]: n } })}
         onParts={stored.onParts && ((parts) => stored.onParts!(shown, parts))} onAdd={stored.onAdd && (() => stored.onAdd!(shown))} />
     ) : undefined}>
@@ -150,8 +150,8 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
               {main.has(a) && <span className="sr-only">Class</span>}
               {/* Beside each other on a low window, so the six tiles stand whole with their selects. */}
               <span className="contents short:flex short:items-center short:gap-2">
-                <span key={totals[a]} ref={centreOnInk} className={cn(CAP, 'text-[2rem] leading-8 font-bold short:text-2xl')}>{totals[a]}</span>
-                <span className={cn(CAP, 'text-sm font-semibold text-ink-secondary')}>{signed(abilityModifier(totals[a]))}</span>
+                <span key={totals[a]} ref={centreOnInk} className={cn(CAP, 'text-[2rem] leading-8 font-bold short:text-2xl')}>{signed(abilityModifier(totals[a]))}</span>
+                <span className={cn(CAP, 'font-bold text-ink-secondary')}>{totals[a]}</span>
               </span>
               {state.method === 'standard' || state.method === 'roll' ? (
                 <Select aria-label={`${capital(a)} score`} value={state.base[a]} onChange={(e) => assign(a, Number(e.target.value))} className={cn(SELECT, 'pr-2! font-bold')}>

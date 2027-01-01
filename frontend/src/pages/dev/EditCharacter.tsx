@@ -15,20 +15,19 @@
 
 import { useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, ArrowUp, Backpack, Languages, PenLine, RotateCcw, Sparkles, User, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Backpack, Languages, PenLine, Sparkles, User } from 'lucide-react';
 import './Builder';
 import api from '@/services/api';
 import Button from '@/components/ui/Button';
 import { ListGroup, type ListRow } from '@/components/common/ChangeList';
 import Modal from '@/components/ui/Modal';
 import { RowGroup } from '@/components/ui/Row';
-import { inkRef } from '@/components/ui/inkInset';
 import { OnOff } from '@/components/ui/SettingsBlocks';
-import { endOnInk } from '@/components/sheet-head/bearing';
 import { SymbolDisc, SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import StepFrame, { StepColumns } from '@/components/character/StepFrame';
-import { ChoiceList, ChoiceRow, Marks } from '@/components/character/builder/lists';
+import { ChoiceList, ChoiceRow, Marks, PROSE } from '@/components/character/builder/lists';
+import { AbilitiesSymbol, ClassSymbol, SpellsSymbol } from '@/components/character/stepSymbols';
 import { GrantPicker } from '@/components/character/FeatureChoice';
 import type { ScorePart } from '@/components/character/ScoreParts';
 import { BackgroundStep, ClassDetails, ClassStep, Detail, SpeciesStep, SubclassField } from '@/components/character/builder/originSteps';
@@ -110,21 +109,17 @@ const STORED: BuilderState = {
 };
 
 const railGlyph = (src: string) => <SymbolGlyph src={src} className="size-[1.0625rem]" />;
-// The origin's steps carry the symbols the sheet, its editor and the Library show; the creator's rail has drawings of its own.
-const ORIGIN_STEPS = [
-  ['species', 'Species', originSymbol('species', { name: 'High Elf' }).src],
-  ['class', 'Class', classSymbol({ name: 'Wizard' }).src],
-  ['background', 'Background', optionSymbol('background').src],
-].map(([id, label, src]) => ({ id, label, title: label, icon: railGlyph(src) }));
-const STEPS = [...ORIGIN_STEPS, ...[
-  ['abilities', 'Abilities', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
-  ['skills', 'Skills', 'M12 2l2.5 6.5L21 9l-5 4.5L17.5 21 12 17l-5.5 4L8 13.5 3 9l6.5-.5z'],
-  ['spells', 'Spells', 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6'],
-  ['details', 'Details', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6'],
-].map(([id, label, d]) => ({
-  id, label, title: label,
-  icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>,
-}))];
+const drawn = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
+// Species and background carry the symbols the sheet, its editor and the Library show; the creator's rail has drawings of its own.
+const STEPS = Object.entries({
+  Species: railGlyph(originSymbol('species', { name: 'High Elf' }).src),
+  Class: <ClassSymbol className="size-[1.0625rem]" />,
+  Background: railGlyph(optionSymbol('background').src),
+  Abilities: <AbilitiesSymbol />,
+  Skills: drawn('M12 2l2.5 6.5L21 9l-5 4.5L17.5 21 12 17l-5.5 4L8 13.5 3 9l6.5-.5z'),
+  Spells: <SpellsSymbol />,
+  Details: drawn('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6'),
+}).map(([label, icon]) => ({ id: label.toLowerCase(), label, title: label, icon }));
 const ALL_FIELDS = { id: 'all', label: 'All fields', title: 'All fields', icon: <PenLine />, apart: true };
 
 const noop = () => {};
@@ -141,15 +136,6 @@ const PARTS: Partial<Record<Ability, ScorePart[]>> = {
   ],
 };
 
-/** Symbol and words centred as one by their ink: the air an arrow carries in its box would push the pair to the right. */
-function SymbolButton({ icon: Icon, children }: { icon: LucideIcon; children: string }) {
-  return (
-    <Button type="button" variant="soft">
-      <Icon ref={inkRef} className="ink-gap ml-[calc(var(--ink-lead,0)*-1rem)] size-4 shrink-0" aria-hidden="true" /><span ref={endOnInk} className={CAP}>{children}</span>
-    </Button>
-  );
-}
-
 /** 2a: the sheet's classes, each opens like the creator's. Inside stands what changes for that class alone; a level is gained or taken back by the level-up, never set by a stepper. */
 function StoredClasses({ classes, subclasses }: { classes: ClassListRow[]; subclasses: SubclassListRow[] }) {
   const phone = useMediaQuery('(max-width: 639px)');
@@ -162,15 +148,15 @@ function StoredClasses({ classes, subclasses }: { classes: ClassListRow[]; subcl
     <ClassDetails inRow={inRow} Ring={StoredRing} name={c.name} hitDie={c.hitDie} row={row} detail={detail && withClassFields(detail)} level={c.level} subclassName={c.subclass} intro={detail?.description}
       picks={row && (
         <>
-          <SubclassField id="edit-subclass" prog={row.progression} level={c.level} options={subclasses.filter((x) => x.className === c.name)} value={c.subclass} onChange={noop} />
+          {/* 8 px more than the column's gap: 24 px of ink from the facts to the field's label. */}
+          <div className={cn(c.subclass && 'mt-2')}><SubclassField id="edit-subclass" prog={row.progression} level={c.level} options={subclasses.filter((x) => x.className === c.name)} value={c.subclass} onChange={noop} /></div>
           {c.name === 'Rogue' && (
             <GrantPicker title="Expertise" className="[&>.group-head]:[--sub-above:1.25rem]!" onPick={setExpertise}
               offer={{ id: 'expertise', feature: 'Expertise', what: 'skill', expertise: true, count: 2, from: ['Arcana', 'History', 'Insight', 'Investigation', 'Stealth'], chosen: expertise }} />
           )}
           {/* On the opened row's lighter ground a button is ink at 10 %, as in the sheet's opened rows. */}
-          <div className={cn('grid gap-2', c.name === 'Rogue' && 'grid-cols-2', inRow && '[&_button]:[--color-fill:color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] [&_button]:[--color-hover:color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))]')}>
-            <SymbolButton icon={ArrowUp}>{`Level up ${c.name}`}</SymbolButton>
-            {c.name === 'Rogue' && <SymbolButton icon={RotateCcw}>Undo Rogue 1</SymbolButton>}
+          <div className={cn('grid', inRow && '[&_button]:[--color-fill:color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] [&_button]:[--color-hover:color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))]')}>
+            <Button type="button" variant="soft">{`Level up ${c.name}`}</Button>
           </div>
         </>
       )} />
@@ -189,9 +175,10 @@ function StoredClasses({ classes, subclasses }: { classes: ClassListRow[]; subcl
         </ChoiceList>
       </RowGroup>
       <div className={cn('mt-3 grid grid-cols-2 gap-2 border-t pt-3', open === held[held.length - 1].name ? 'border-transparent' : 'border-hairline')}>
-        <SymbolButton icon={ArrowUp}>Level up</SymbolButton>
-        <SymbolButton icon={RotateCcw}>Undo Rogue 1</SymbolButton>
+        <Button type="button" variant="soft">Level up</Button>
+        <Button type="button" variant="soft" aria-describedby="edit-remove-level">Remove level</Button>
       </div>
+      <p id="edit-remove-level" className={cn(PROSE, 'mt-3')}>Remove level takes back Rogue 1, the last level gained.</p>
     </StepColumns>
   );
 }

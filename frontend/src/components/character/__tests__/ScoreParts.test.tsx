@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2027-01-01.
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ScoreParts, { type ScorePart } from '../ScoreParts';
@@ -7,6 +7,8 @@ import ScoreParts, { type ScorePart } from '../ScoreParts';
 const ELF: ScorePart = { id: 'elf', source: 'High Elf', what: 'Ability Score Increase', amount: 1, standard: 1, symbol: null };
 const WIZARD: ScorePart = { id: 'wizard', source: 'Wizard 4', what: 'Ability Score Improvement', amount: 2, standard: 2, symbol: null };
 const names = () => screen.queryAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('ScoreParts', () => {
   it('adds up, and a player changes only Base', async () => {
@@ -45,6 +47,12 @@ describe('ScoreParts', () => {
     expect(onParts.mock.lastCall![0][1]).toEqual(WIZARD);
     await userEvent.click(screen.getByRole('button', { name: 'Remove Blessing' }));
     expect(onParts.mock.lastCall![0]).toHaveLength(2);
+  });
+
+  it('names the default in the second line for a finger, which has no tooltip, and only what differs', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    render(<ScoreParts ability="intelligence" base={14} standardBase={15} parts={[ELF, { ...WIZARD, amount: 1 }]} onBase={vi.fn()} onParts={vi.fn()} />);
+    expect(screen.getAllByText(/^Default/).map((e) => e.textContent)).toEqual(['Default 15.', 'Default +2.']);
   });
 
   it('gives a player the way back for Base only', () => {

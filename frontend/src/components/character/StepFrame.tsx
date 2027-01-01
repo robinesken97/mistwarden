@@ -185,7 +185,8 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
           <header className={cn('flex shrink-0 items-center gap-3 border-b border-hairline p-4 max-sm:gap-2 short:py-1.5', editing && 'max-sm:flex-wrap max-sm:items-start')}>
             <TitleTile icon={icon} className="rounded-lg short:hidden" />
             {/* A low window (a phone on its side): head and foot are one line high each, for the step itself. */}
-            <div className="flex min-w-0 flex-1 flex-col gap-3 short:flex-row short:items-center short:gap-4">
+            {/* On a phone the text still starts where the rows' text does, 12 px after the tile. */}
+            <div className="flex min-w-0 flex-1 flex-col gap-3 max-sm:ml-1 short:flex-row short:items-center short:gap-4">
               <h1 className={cn(CAP, CARD_TITLE_CLASS, 'leading-5 short:shrink-0')}>{title}</h1>
               {facts.length > 0 && <p data-facts className="min-w-0 overflow-x-clip text-sm leading-5 whitespace-nowrap text-ink-muted">
                 {/* Pulled left by a separator's width, so that the one at the start of a line is clipped away. */}
@@ -198,7 +199,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
               </p>}
             </div>
             {editing ? <IconButton ghost size="hit" icon={List} label="Steps" aria-expanded={stepsOpen} className="sm:hidden [&>svg]:size-5" onClick={() => setStepsOpen((o) => !o)} />
-              : <Button type="button" variant="soft" className="!px-2 sm:hidden" aria-expanded={stepsOpen} aria-label="Steps" onClick={() => setStepsOpen((o) => !o)}>
+              : <Button type="button" variant="soft-ghost" className="!px-2 sm:hidden" aria-expanded={stepsOpen} aria-label="Steps" onClick={() => setStepsOpen((o) => !o)}>
               <List className="size-4" aria-hidden="true" />{/* With the draft menu beside it, a phone has no room for the word too. */}<span className={cn(CAP, onDraft && 'sr-only')}>Steps</span>
             </Button>}
             <div className="sm:-my-0.5 flex shrink-0 items-center gap-3 sm:gap-3.5">
@@ -234,7 +235,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
             </Button>
             {step.apart ? <span className="flex-1 max-sm:hidden" />
               : <StepTrack className="min-w-0 flex-1 max-sm:order-first max-sm:w-[calc(100%_+_4px)] max-sm:flex-none" labels={track.map((s) => s.label)} current={index} onBack={onStep} disabled={busy} />}
-            <div className="flex shrink-0 items-center gap-3 max-sm:flex-1 max-sm:gap-2">
+            <div className="flex shrink-0 items-center gap-2 max-sm:flex-1">
               {onSkip && !last && <Button type="button" variant="soft-ghost" className="sm:-ml-3 !px-3" disabled={busy} onClick={onSkip}>Skip</Button>}
               {!(editing && last) && <Button type="button" variant={editing ? 'soft' : 'soft-accent'} className="max-sm:flex-1" disabled={busy || nextDisabled} aria-label={last ? undefined : `Next: ${steps[index + 1].label}`} onClick={onNext}>
                 {last ? <><Check className="size-[18px]" aria-hidden="true" /><span className={CAP}>{busy ? finishing : finish}</span></>

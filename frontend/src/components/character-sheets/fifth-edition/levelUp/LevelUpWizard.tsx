@@ -17,16 +17,17 @@ import { forwardRef, Fragment, useMemo, useState, type ComponentProps, type Comp
 import type { LucideIcon } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  ArrowLeftRight, Award, BookOpen, ChartColumn, Check, ChevronsUp, CircleCheckBig, ClipboardList, Dices, Gem, Heart,
-  Minus, Plus, Shield, ShieldCheck, Sparkles, Star, Target, Users, WandSparkles, X,
+  ArrowLeftRight, Award, BookOpen, Check, ChevronsUp, CircleCheckBig, ClipboardList, Dices, Gem, Heart,
+  Minus, Plus, ShieldCheck, Sparkles, Star, Target, Users, WandSparkles, X,
 } from 'lucide-react';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import AbilityWord from '@/components/ui/AbilityWord';
 import Modal from '@/components/ui/Modal';
 import StepFrame, { StepColumns } from '@/components/character/StepFrame';
+import { AbilitiesSymbol, ClassSymbol, SpellsSymbol } from '@/components/character/stepSymbols';
 import { AddRow, ChoiceRow, DetailHead, grantIcon, LibraryText, Marks, OwnEntry, PROSE, Ruled, TwoUp, ChoiceList } from '@/components/character/builder/lists';
 import { Entry, SpellEntry } from '@/components/character/builder/libraryEntries';
-import { abilityWords, CASTER, ClassGlyph, ClassRing, factIcon, FACTS, FeatureLine, firstSentence, primary } from '@/components/character/builder/originSteps';
+import { abilityWords, CASTER, ClassGlyph, ClassRing, factIcon, Detail, FACTS, FeatureRows, firstSentence, primary, WHOLE_ROW } from '@/components/character/builder/originSteps';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { Fact, FactList } from '../components/FactList';
@@ -48,7 +49,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { optionalRulesOf } from '@/utils/rules/optionalRules';
-import { MULTICLASS_MINIMUM, MULTICLASS_PREREQUISITES, levelUpHpDie, levelUpHpWays, mayMulticlassInto, tableRulesOf, type LevelUpHp } from '@/utils/rules/tableRules';
+import { MULTICLASS_MINIMUM, MULTICLASS_PREREQUISITES, levelUpHpDie, levelUpHpWays, mayMulticlassInto, meetsMinimum, minimumOf, tableRulesOf, type LevelUpHp } from '@/utils/rules/tableRules';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { classPickerIds, levelInWords } from '@/utils/spells';
@@ -123,7 +124,7 @@ export const PREREQUISITES: Readonly<Record<string, { all?: readonly Ability[]; 
 type StepId = 'split' | 'class' | 'hp' | 'features' | 'asi' | 'spells' | 'summary';
 /** The short word of a step (rail, track, footer) and its symbol; STEP_TITLES says what it is about. */
 const STEP_LABELS: Record<StepId, string> = { split: 'Classes', class: 'Class', hp: 'Hit points', features: 'Features', asi: 'Abilities', spells: 'Spells', summary: 'Summary' };
-const STEP_ICONS: Record<StepId, ComponentType<{ className?: string }>> = { split: Users, class: Shield, hp: Heart, features: Star, asi: ChartColumn, spells: Sparkles, summary: ClipboardList };
+const STEP_ICONS: Record<StepId, ComponentType<{ className?: string }>> = { split: Users, class: ClassSymbol, hp: Heart, features: Star, asi: AbilitiesSymbol, spells: SpellsSymbol, summary: ClipboardList };
 function StepIcon({ of }: { of: StepId }) {
   const Icon = STEP_ICONS[of];
   return <Icon className="size-[1.0625rem]" />;
@@ -500,6 +501,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition, 
           <ClassStep
             Ring={Ring}
             enforced={table.multiclassMinimums}
+            bound={table.multiclassMinimums && !isGm}
             sheet={sheet}
             library={offered}
             classes={classes}
@@ -665,7 +667,7 @@ function SplitStep({ sheet, library, subclasses, classes, unmatched, total, onCh
         Confirm how its {sheet.level} {sheet.level === 1 ? 'level is' : 'levels are'} split, once.
         A name the library does not know stays an entry of your own.
       </p>
-      <RowGroup title="Classes" icon={Shield}>
+      <RowGroup title="Classes" icon={<ClassSymbol />}>
         <div className="flex flex-col divide-y divide-hairline">
           {classes.map((c, i) => {
             const match = library.find((l) => sameName(l.name, c.name));
@@ -705,10 +707,12 @@ function SplitStep({ sheet, library, subclasses, classes, unmatched, total, onCh
   );
 }
 
-function ClassStep({ sheet, library, classes, selected, detail, preview, subclassOptions, subclassName, onSubclass, onSelect, enforced, Ring = ClassRing }: {
+function ClassStep({ sheet, library, classes, selected, detail, preview, subclassOptions, subclassName, onSubclass, onSelect, enforced, bound, Ring = ClassRing }: {
   Ring?: typeof ClassRing;
   /** The campaign asks for the ability minimums of a new class. */
   enforced: boolean;
+  /** And they bind this viewer: a class they rule out cannot be chosen. */
+  bound: boolean;
   sheet: FifthEditionCharacterData;
   library: ClassListRow[];
   classes: FifthEditionClassLevel[];
@@ -726,11 +730,13 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   const prereq = selected ? PREREQUISITES[selected.name.toLowerCase()] : undefined;
   const prereqText = (p: NonNullable<typeof prereq>) => (p.all ?? p.any ?? []).map((a) => `${SHORT[a]} 13 (${score(a)})`).join(p.any ? ' or ' : ' and ');
   const prereqMet = (p: NonNullable<typeof prereq>) => (p.any ? p.any.some((a) => score(a) >= 13) : (p.all ?? []).every((a) => score(a) >= 13));
-  /** What a new class still lacks: each ability under the minimum, or the choice of them; nothing where the table ignores the minimums. */
+  /** Why a new class cannot be chosen, in one line: its own minimums first, else those of a class held, which SRD 5.1 asks for too. */
   const lacks = (c: ClassListRow) => {
-    const p = PREREQUISITES[c.name.toLowerCase()];
-    if (!enforced || !classes.length || !p || prereqMet(p)) return null;
-    return `Requirement: ${(p.any ?? (p.all ?? []).filter((a) => score(a) < MULTICLASS_MINIMUM)).map((a) => `${SHORT[a]}\u00a0${MULTICLASS_MINIMUM}`).join(p.any ? ' or ' : ' and ')}`;
+    const name = bound && classes.length > 0 && [c.name, ...classes.map((x) => x.name)].find((n) => !meetsMinimum(n, score));
+    if (!name) return undefined;
+    const { any, all = [], score: least = MULTICLASS_MINIMUM } = minimumOf(name)!;
+    const short = any ?? all.filter((a) => score(a) < least);
+    return `Needs ${short.map((a) => `${SHORT[a]}\u00a0${least}`).join(any ? ' or ' : ' and ')}${name === c.name ? '' : ` for ${name}`}, you have ${short.map(score).join('\u00a0and\u00a0')}.`;
   };
   const needs = selected && multiclass && prereq
     ? [{ name: selected.name, need: prereq }, ...classes.flatMap((c) => { const need = PREREQUISITES[c.name.toLowerCase()]; return need ? [{ name: c.name, need }] : []; })]
@@ -753,16 +759,19 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   );
   const subclassPick = selected && preview?.subclassDue && (
     subclassOptions.length > 0 ? (
-      <EditorField label={selected.progression.subclassTitle ?? 'Subclass'} htmlFor="level-up-subclass">
-        <Select id="level-up-subclass" value={subclassName} onChange={(e) => onSubclass(e.target.value)} className={SELECT_BOX}>
-          <option value="">Choose</option>
-          {subclassOptions.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
-        </Select>
-      </EditorField>
+      // 8 px more than the column's gap: 24 px of ink from the facts to the label.
+      <div className="mt-2">
+        <EditorField label={selected.progression.subclassTitle ?? 'Subclass'} htmlFor="level-up-subclass">
+          <Select id="level-up-subclass" value={subclassName} onChange={(e) => onSubclass(e.target.value)} className={SELECT_BOX}>
+            <option value="">Choose</option>
+            {subclassOptions.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
+          </Select>
+        </EditorField>
+      </div>
     ) : <p className={PROSE}>The library has no subclass for this class. Write it on the sheet afterwards.</p>
   );
   const prerequisites = needs.length > 0 && (
-    <RowGroup title="Multiclass prerequisites" icon={ShieldCheck}>
+    <RowGroup title="Multiclass prerequisites" icon={ShieldCheck} className={phone ? WHOLE_ROW : undefined}>
       <BlockRows>
         {needs.map(({ name, need }) => (
           <Row key={name} title={name} line={prereqText(need)}
@@ -772,13 +781,19 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
       <p className={cn(PROSE, 'mt-3')}>{enforced ? 'This campaign asks for these.' : 'SRD 5.1 asks for these. This campaign ignores them.'}</p>
     </RowGroup>
   );
+  // The level stands in the class's row and is said once.
+  const newFeatures = (
+    <RowGroup title="New features" icon={Star} className={phone ? WHOLE_ROW : undefined}>
+      {gains.length === 0 ? nothing : <FeatureRows name={selected!.name} rows={gains} Ring={Ring} />}
+    </RowGroup>
+  );
   // A phone shows what the level brings inside the chosen row, as the builder does: under the list nobody would find it.
   const opened = selected && preview && (
     <>
       {intro && <LibraryText text={intro} className="text-ink-secondary" />}
       {facts}
       {subclassPick}
-      {gains.length ? gains.map((g) => <FeatureLine key={g.name} {...g} />) : nothing}
+      {newFeatures}
       {prerequisites}
       {loading}
     </>
@@ -788,14 +803,16 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
     const chosen = selected?.id === c.id;
     const inRow = phone && chosen && !!opened;
     const gain = at !== undefined && `Level ${at} → ${at + 1}`;
+    const lack = at === undefined ? lacks(c) : undefined;
     // Opened, the facts below say the rest.
-    const line = inRow ? [gain] : [`d${c.progression.hitDie}`, ...(gain ? [gain] : [...primary(c).map((a) => <AbilityWord key={a} ability={a} inherit />), lacks(c)])];
+    const line = lack ? [lack] : inRow ? [gain] : [`d${c.progression.hitDie}`, ...(gain ? [gain] : [...primary(c).map((a) => <AbilityWord key={a} ability={a} inherit />)])];
     return <ChoiceRow
       key={c.id}
       lead={<Ring name={c.name} />}
       title={c.name}
       line={line.some(Boolean) ? <Marks className="text-ink-muted">{line}</Marks> : undefined}
       selected={chosen}
+      disabled={!!lack}
       onClick={() => onSelect(c.id)}
       open={inRow ? opened : undefined}
       lit={chosen}
@@ -803,21 +820,14 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   };
   return (
     <StepColumns aside={selected && preview && !phone ? (
-      <aside aria-label="Selected class" className="flex flex-col gap-5 pt-1.5 [&>.row-group>.group-head]:[--sub-above:1.25rem]">
-        <DetailHead ring={<Ring name={selected.name} className="size-13" />} title={selected.name} intro={intro} />
+      <Detail label="Selected class" empty="">
+        <DetailHead ring={<Ring name={selected.name} />} title={selected.name} intro={intro} />
         {facts}
         {subclassPick}
-        {/* The level stands in the class's row beside it and is said once. */}
-        <RowGroup title="New features" icon={Star}>
-          {gains.length === 0 ? nothing : (
-            <BlockRows>
-              {gains.map((g) => <Row key={g.name} lead={<Ring name={selected.name} plain />} title={g.name} line={firstSentence(g.text) || undefined} />)}
-            </BlockRows>
-          )}
-        </RowGroup>
+        {newFeatures}
         {prerequisites}
         {loading}
-      </aside>
+      </Detail>
     ) : undefined}>
       {held.length > 0 && <RowGroup title={held.length > 1 ? 'Your classes' : 'Your class'}><ChoiceList>{held.map(choice)}</ChoiceList></RowGroup>}
       {others.length > 0 && (
@@ -963,7 +973,7 @@ function FeaturesStep({ cls, name, subclass, fromSubclass, declined, onDecline, 
   );
   return (
     <StepColumns halves aside={right}>
-      <RowGroup title="From the class" icon={Shield}>
+      <RowGroup title="From the class" icon={<ClassSymbol />}>
         <BlockRows>
           {own.map(row)}
           {loose.map((o) => <Entry key={o.id} title={o.feature} lead={<ClassRing name={name} plain />} below={picker(o, 0)} />)}
@@ -1022,35 +1032,37 @@ function AsiStep({ sheet, after, mode, onMode, points, onPoints, placed, feat, o
         )}
       </>
     )}>
-      <div className="flex flex-col gap-4">
-        <div role="radiogroup" aria-label="Improvement" className={cn('grid', SEGMENT_TRACK, featsAllowed ? 'grid-cols-3' : 'grid-cols-2')}>
-          {segments.map(([value, label, short]) => (
-            <button key={value} type="button" role="radio" aria-label={label} aria-checked={mode === value} onClick={() => onMode(value)}
-              className={cn('h-10 truncate rounded-lg px-1 text-sm', mode === value ? SEGMENT_ON : SEGMENT_OFF)}>
-              <span className="max-lg:hidden">{label}</span><span className="lg:hidden">{short}</span>
-            </button>
-          ))}
+      <RowGroup title={ASI_FEATURE} icon={<AbilitiesSymbol />}>
+        <div className="flex flex-col gap-4">
+          <div role="radiogroup" aria-label="Improvement" className={cn('grid', SEGMENT_TRACK, featsAllowed ? 'grid-cols-3' : 'grid-cols-2')}>
+            {segments.map(([value, label, short]) => (
+              <button key={value} type="button" role="radio" aria-label={label} aria-checked={mode === value} onClick={() => onMode(value)}
+                className={cn('h-10 truncate rounded-lg px-1 text-sm', mode === value ? SEGMENT_ON : SEGMENT_OFF)}>
+                <span className="max-lg:hidden">{label}</span><span className="lg:hidden">{short}</span>
+              </button>
+            ))}
+          </div>
+          {mode === 'feat' ? (
+            <>
+              <FeatSelect feat={feat} feats={feats} onChange={onFeat} facts={facts} />
+              <FeatDetails feat={feat} feats={feats} onChange={onFeat} />
+              {offers.map((o) => <GrantPicker key={o.id} offer={o} onPick={(names) => onPick(o.id, names)} className={HEAD_IN_GAP} />)}
+            </>
+          ) : (
+            <>
+              <RaiseTiles
+                scores={Object.fromEntries(ABILITIES.map((a) => [a, score(a)])) as Record<Ability, number>}
+                picked={picked}
+                places={mode === 'one' ? 1 : 2}
+                label={`Level ${sheet.level + 1}`}
+                whole
+                onPick={(next) => onPoints(Object.fromEntries(next.map((a) => [a, mode === 'one' ? 2 : 1])))}
+              />
+              <p role="status" className={PROSE}>{placed} of 2 points placed. No score goes above 20.</p>
+            </>
+          )}
         </div>
-        {mode === 'feat' ? (
-          <>
-            <FeatSelect feat={feat} feats={feats} onChange={onFeat} facts={facts} />
-            <FeatDetails feat={feat} feats={feats} onChange={onFeat} />
-            {offers.map((o) => <GrantPicker key={o.id} offer={o} onPick={(names) => onPick(o.id, names)} className={HEAD_IN_GAP} />)}
-          </>
-        ) : (
-          <>
-            <RaiseTiles
-              scores={Object.fromEntries(ABILITIES.map((a) => [a, score(a)])) as Record<Ability, number>}
-              picked={picked}
-              places={mode === 'one' ? 1 : 2}
-              label={`Level ${sheet.level + 1}`}
-              whole
-              onPick={(next) => onPoints(Object.fromEntries(next.map((a) => [a, mode === 'one' ? 2 : 1])))}
-            />
-            <p role="status" className={PROSE}>{placed} of 2 points placed. No score goes above 20.</p>
-          </>
-        )}
-      </div>
+      </RowGroup>
     </StepColumns>
   );
 }
@@ -1241,10 +1253,10 @@ function SummaryStep({ sheet, className, die, prepared, skipped, spellsKnown }: 
   const proficiencies = proficiencyLines(sheet, after, prepared.offers);
   const open = prepared.opened.filter((v) => v.open > 0).map((v) => v.name);
   /** No symbol: the class's mark. */
-  const lines: Array<{ title: string; line: ReactNode; icon?: typeof Star }> = [
+  const lines: Array<{ title: string; line: ReactNode; icon?: LabelIcon }> = [
     ...(chosen.subclass ? [{ title: 'Subclass', line: chosen.subclass }] : []),
     ...(added.length ? [{ title: 'Features', line: list(added.map((name) => named(<ClassGlyph name={className} className="size-[1.125rem]" />, name))) }] : []),
-    ...(chosen.asi ? [{ title: ASI_FEATURE, line: parts(Object.entries(chosen.asi).map(([a, n]) => named(lineSymbol(ABILITY_ICONS[a as Ability]), `${SHORT[a as Ability]} +${n}`))), icon: ChartColumn }] : []),
+    ...(chosen.asi ? [{ title: ASI_FEATURE, line: parts(Object.entries(chosen.asi).map(([a, n]) => named(lineSymbol(ABILITY_ICONS[a as Ability]), `${SHORT[a as Ability]} +${n}`))), icon: AbilitiesSymbol }] : []),
     ...(chosen.feat ? [{ title: 'Feat', line: chosen.feat, icon: Award }] : []),
     ...proficiencies,
     ...(chosen.spells?.length ? [{ title: 'Spells', line: list(chosen.spells.map(spellName)), icon: Sparkles }] : []),
@@ -1256,7 +1268,7 @@ function SummaryStep({ sheet, className, die, prepared, skipped, spellsKnown }: 
   return (
     <StepColumns halves aside={(
       <RowGroup title="New on the sheet" icon={ClipboardList} note="Everything stays editable on the sheet. Undo last level-up takes it back while the fields are as it wrote them.">
-        <BlockRows>{lines.map((l) => <Row key={l.title} lead={l.icon ? <SymbolDisc icon={l.icon} ring={CHOICE_RING} className="size-10" /> : <ClassRing name={className} plain />} title={l.title} line={l.line}
+        <BlockRows>{lines.map((l) => <Row key={l.title} lead={l.icon ? <SymbolDisc ring={CHOICE_RING} className="size-10"><l.icon className="size-5" /></SymbolDisc> : <ClassRing name={className} plain />} title={l.title} line={l.line}
           // A line that ends in entries: their symbols hang 4 px under the last capitals, so the 12 px to the hairline count from there.
           className={typeof l.line === 'string' ? undefined : 'pb-4!'} />)}</BlockRows>
       </RowGroup>

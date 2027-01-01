@@ -11,7 +11,7 @@
  * chosen so far; closing with something chosen asks first.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Backpack, Sparkles, User } from 'lucide-react';
 import Button from '@/components/ui/Button';
@@ -38,25 +38,26 @@ import { openChoices } from './openChoices';
 import { leftOutNote, withPicks } from '@/utils/featureChoices';
 import { sheetChoices } from '@/utils/rules/effects';
 import { PROSE } from './lists';
+import { AbilitiesSymbol, ClassSymbol, SpellsSymbol } from '../stepSymbols';
 import { showsItemWeight } from '@/utils/encumbrance';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { withSubclassCasting } from '@/utils/levelUp';
 
 type StepId = 'species' | 'class' | 'background' | 'abilities' | 'skills' | 'equipment' | 'spells' | 'details';
 
-/** The steps with their board icons. */
-const STEPS: Array<{ id: StepId; label: string; title: string; icon: string }> = [
-  { id: 'species', label: 'Species', title: 'Species', icon: 'M12 3c3 3 5 6 5 9a5 5 0 0 1-10 0c0-3 2-6 5-9z' },
-  { id: 'class', label: 'Class', title: 'Class', icon: 'M14.5 4l5.5 5.5-10 10L4.5 14zM4 20l3-3' },
-  { id: 'background', label: 'Background', title: 'Background', icon: 'M4 5h12a4 4 0 0 1 4 4v10H8a4 4 0 0 1-4-4z' },
-  { id: 'abilities', label: 'Abilities', title: 'Ability scores', icon: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
-  { id: 'skills', label: 'Skills', title: 'Skills, tools and languages', icon: 'M12 2l2.5 6.5L21 9l-5 4.5L17.5 21 12 17l-5.5 4L8 13.5 3 9l6.5-.5z' },
-  { id: 'equipment', label: 'Equipment', title: 'Equipment', icon: 'M8 6a4 4 0 0 1 8 0h3l1 15H4L5 6z' },
-  { id: 'spells', label: 'Spells', title: 'Spells', icon: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6' },
-  { id: 'details', label: 'Details', title: 'Name and picture', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6' },
-];
-
 const stepIcon = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
+
+/** The steps with their board icons. */
+const STEPS: Array<{ id: StepId; label: string; title: string; icon: ReactNode }> = [
+  { id: 'species', label: 'Species', title: 'Species', icon: stepIcon('M12 3c3 3 5 6 5 9a5 5 0 0 1-10 0c0-3 2-6 5-9z') },
+  { id: 'class', label: 'Class', title: 'Class', icon: <ClassSymbol className="size-[1.0625rem]" /> },
+  { id: 'background', label: 'Background', title: 'Background', icon: stepIcon('M4 5h12a4 4 0 0 1 4 4v10H8a4 4 0 0 1-4-4z') },
+  { id: 'abilities', label: 'Abilities', title: 'Ability scores', icon: <AbilitiesSymbol /> },
+  { id: 'skills', label: 'Skills', title: 'Skills, tools and languages', icon: stepIcon('M12 2l2.5 6.5L21 9l-5 4.5L17.5 21 12 17l-5.5 4L8 13.5 3 9l6.5-.5z') },
+  { id: 'equipment', label: 'Equipment', title: 'Equipment', icon: stepIcon('M8 6a4 4 0 0 1 8 0h3l1 15H4L5 6z') },
+  { id: 'spells', label: 'Spells', title: 'Spells', icon: <SpellsSymbol /> },
+  { id: 'details', label: 'Details', title: 'Name and picture', icon: stepIcon('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6') },
+];
 
 export interface CharacterBuilderProps {
   /** null: the instance's library, and the character stays unassigned. */
@@ -199,7 +200,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
 
   return (
     <>
-      <StepFrame title="New character" icon={User} steps={STEPS.map((s) => ({ ...s, icon: stepIcon(s.icon) }))} index={index} marks={marks}
+      <StepFrame title="New character" icon={User} steps={STEPS} index={index} marks={marks}
         open={{ 4: open.skills, 5: open.gear, 6: open.spells }} facts={facts} onStep={go} onNext={next} onSkip={skip}
         finish="Create character" finishing="Creating" busy={saving} onDraft={() => void create()} onClose={close} note={leftOutNote(made.leftOut)}>
         {loadProblem ? <p role="alert" className="pt-4 text-sm text-danger-ink">{loadProblem}</p>
