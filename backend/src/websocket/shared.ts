@@ -538,6 +538,11 @@ export const SOCKET_CEILINGS = {
   'stealth.clear': gmEvent('Stealth totals cleared'),
   'stealth.compare': gmEvent('Stealth comparisons'),
   'surprise.suggest': gmEvent('surprise checks'),
+  // An encounter in sight, and the players asked for initiative (services/encounters.ts).
+  'encounter.start': gmEvent('encounters started'),
+  'encounter.dismiss': gmEvent('encounters dismissed'),
+  'encounter.reset': gmEvent('encounters reset'),
+  'initiative.ask.all': gmEvent('requests for initiative'),
   // The DM's roll requests (services/rollRequests.ts).
   'check.request': gmEvent('checks asked for'),
   'check.answer': gmEvent('checks rolled'),

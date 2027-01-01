@@ -17,6 +17,7 @@ import { characterForReader } from '../utils/gmNotes';
 import { takeMemberOut, tellTableMemberLeft, type LeftBehind, type TakeOutRefusal } from '../services/campaignMembers';
 import { broadcastMapData } from '../websocket/shared';
 import { clearStealth } from '../services/stealth';
+import { afterEncounterSettings, clearEncounters } from '../services/encounters';
 import { clearRollRequests } from '../services/rollRequests';
 import { clearEventPrompts } from '../services/eventPrompts';
 import { closeRollProposals } from '../services/deathSaveProposals';
@@ -405,6 +406,7 @@ router.post('/:campaignId/practice/reset', campaignGM, practiceCampaignLimiter, 
     // set again. Best effort; the reset is saved.
     clearCombatState(campaignId);
     currentMapChanged(campaignId);
+    await afterEncounterSettings(campaignId);
     await syncStandIns(campaignId);
     try {
       const map = await prisma.map.findUnique({ where: { id: outcome.mapId } });
@@ -967,6 +969,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (automation !== undefined && deathSavesMode(automation) !== 'suggest') await closeRollProposals(campaignId, { again: true });
     // The movement rule and the exhaustion rule decide the budget the order carries (services/movement.ts).
     if (automation !== undefined || rules !== undefined) await resendInitiative(campaignId);
+    if (automation !== undefined) await afterEncounterSettings(campaignId);
     // Who is in an area changed: the zones' rows follow at once, not at the next move (no dice, no trigger).
     if (rules?.areaHit !== undefined || rules?.lineHit !== undefined || rules?.wallsStopAreas !== undefined) {
       try {
@@ -1390,6 +1393,7 @@ router.delete('/:campaignId', authenticated, async (req: AuthenticatedRequest, r
     await syncStandIns(campaignId);
     clearCombatState(campaignId);
     clearStealth(campaignId);
+    clearEncounters(campaignId);
     clearRollRequests(campaignId);
     clearEventPrompts(campaignId);
 
