@@ -6,7 +6,7 @@
  *
  * Of the rows of one name (and class) that the campaign lists in its edition,
  * the base is the fullest one with traits of its own: the campaign's own row
- * first, then a book's, the SRD's only where no book is full. The subspecies
+ * first, then the one an administrator shows (`pinned`), then a book's, the SRD's only where no book is full. The subspecies
  * of every other row join the base's list (the same one once, the base's
  * wins), each remembering its own book and texts. Another full book whose
  * data really differs stays reachable as a version of the entry; an identical
@@ -28,6 +28,8 @@ export interface LibraryRow {
   edition?: string;
   /** Not of the edition the campaign prefers: left out where a row of the name is. */
   otherEdition?: boolean;
+  /** The book an administrator shows for this name (Administration, Library): the base wherever it is listed and full. */
+  pinned?: boolean;
   data?: unknown;
   progression?: unknown;
   icon?: string | null;
@@ -55,6 +57,9 @@ const ownData = (r: LibraryRow) => {
   return own;
 };
 
+/** What an administrator's choice of a book for a name is stored under: no row's id, so it outlives a re-import. */
+export const shownKey = (kind: string, r: Pick<LibraryRow, 'name' | 'className' | 'edition'>): string => [kind, words(r.className ?? ''), words(r.name), r.edition ?? ''].join('|');
+
 /** A value without what does not count as a difference: case, punctuation, the order of a list, empty fields. */
 function canonical(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonical).filter(Boolean).sort().join()}]`.replace(/^\[\]$/, '');
@@ -75,7 +80,10 @@ function isFull(r: LibraryRow): boolean {
   return !Array.isArray(data.subspecies) || (Array.isArray(data.traits) && data.traits.length > 0);
 }
 
-const rank = (r: LibraryRow): number[] => [isFull(r) ? 1 : 0, record(r.data).size ? 1 : 0, r.campaignId ? 1 : 0, r.source === 'srd' ? 0 : 1, fullness(ownData(r)), fullness(r.data)];
+const rank = (r: LibraryRow): number[] => {
+  const size = record(r.data).size ? 1 : 0;
+  return [isFull(r) ? 1 : 0, r.campaignId && size ? 2 : r.pinned ? 1 : 0, size, r.campaignId ? 1 : 0, r.source === 'srd' ? 0 : 1, fullness(ownData(r)), fullness(r.data)];
+};
 function fullestFirst(a: LibraryRow, b: LibraryRow): number {
   const [x, y] = [rank(a), rank(b)];
   const i = x.findIndex((n, at) => n !== y[at]);
@@ -156,6 +164,9 @@ export function onePerName<T extends LibraryRow>(rows: readonly T[]): Array<OneP
 
 /** A row and its versions, the row itself first. */
 export const rowVersions = <T>(row: OnePerName<T>): T[] => [row, ...(row.versions ?? [])];
+
+/** Whether a person chooses between books here: not where they agree, nor where an administrator shows one of them. */
+export const choosesVersion = (row: OnePerName<Pick<LibraryRow, 'pinned'>> | undefined): boolean => !!row?.versions && !rowVersions(row).some((r) => r.pinned);
 
 /** The stored row behind a choice: by its id, else by its name and book, else the one its name shows now. */
 export function pickedRow<T extends Pick<LibraryRow, 'id' | 'name' | 'source'>>(rows: ReadonlyArray<OnePerName<T>> | undefined, choice: { name?: string; id?: string; source?: string } | null | undefined): T | undefined {

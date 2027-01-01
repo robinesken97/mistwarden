@@ -77,6 +77,8 @@ export interface CharacterOptionRow<T> {
   edition?: string;
   /** The campaign prefers another edition's row of this name. */
   otherEdition?: boolean;
+  /** The version an administrator shows for this name. */
+  pinned?: boolean;
 }
 
 export type SpeciesRow = OnePerName<CharacterOptionRow<SpeciesData>>;

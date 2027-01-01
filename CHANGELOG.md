@@ -81,6 +81,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed
 
 - A species, background, feat or subclass that several of your books print stands in the lists once: the fullest book's, with the subspecies of the others under it, each with its book's short name. Where the books really differ, the opened entry has a **Version** list. Characters made before keep what they have.
+- **Administration > Library > Shown version**: for each name whose books differ, an administrator lets the players choose or picks the book everyone builds with.
 - The MCP server's file reading skips hidden files and folders, and `share_document` reads only `.md` and `.txt` files.
 - The backend log writes `[Hidden]` for values under keys such as `password` or `token`.
 - The setup docs run `chmod 600 .env` after copying the example file.

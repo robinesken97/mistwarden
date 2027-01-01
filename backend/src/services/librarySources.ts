@@ -28,6 +28,7 @@ import { z } from 'zod';
 import { prisma } from '../config/database';
 import { issueMessages } from '../validators/issueMessages';
 import { preferBookRows } from '../utils/preferBookRows';
+import { onePerName, rowVersions, shownKey } from '../utils/onePerName';
 import { EditionSchema, SourceNameSchema, type Edition } from '../validators/librarySources';
 import { CONTENT_POLICIES, type ContentPolicy } from '../validators/campaigns';
 
@@ -80,12 +81,31 @@ export interface CampaignLibrary {
   prefers: (row: { source: string; campaignId?: string | null }) => boolean;
 }
 
-/** Each row with its book's edition, and `otherEdition` on one the campaign prefers another edition to: what utils/onePerName.ts merges by. Without a campaign no edition is preferred. */
-export async function withEditions<T extends { source: string; campaignId: string | null }>(rows: T[], library: CampaignLibrary | null): Promise<Array<T & { edition: string; otherEdition?: true }>> {
-  const sources = await prisma.librarySource.findMany({ select: { tag: true, edition: true } });
+/** The kinds whose lists show one row per name (utils/onePerName.ts). */
+const MERGED_KINDS = ['subclasses', 'species', 'backgrounds', 'feats'] as const;
+type MergedKind = (typeof MERGED_KINDS)[number];
+
+/**
+ * Each row with what utils/onePerName.ts merges by: its book's edition,
+ * `otherEdition` on one the campaign prefers another edition to (without a
+ * campaign none is preferred), and `pinned` on the one an administrator shows.
+ */
+export async function withEditions<T extends { name: string; className?: string; source: string; campaignId: string | null }>(kind: MergedKind, rows: T[], library: CampaignLibrary | null): Promise<Array<T & { edition: string; otherEdition?: true; pinned?: true }>> {
+  const [sources, picks] = await Promise.all([
+    prisma.librarySource.findMany({ select: { tag: true, edition: true } }),
+    prisma.shownVersion.findMany({ where: { key: { startsWith: `${kind}|` } } }),
+  ]);
+  const picked = new Map(picks.map((p) => [p.key, p.source]));
   const editionOf = new Map(sources.map((s) => [s.tag, s.edition]));
   const own = library ? preferredEdition(library.policy) : '2014';
-  return rows.map((r) => ({ ...r, edition: (!r.campaignId && editionOf.get(r.source)) || own, ...(library && !library.prefers(r) && { otherEdition: true as const }) }));
+  return rows.map((r) => {
+    const edition = (!r.campaignId && editionOf.get(r.source)) || own;
+    return {
+      ...r, edition,
+      ...(library && !library.prefers(r) && { otherEdition: true as const }),
+      ...(!r.campaignId && picked.get(shownKey(kind, { ...r, edition: editionOf.get(r.source) ?? '2014' })) === r.source && { pinned: true as const }),
+    };
+  });
 }
 
 /** What a campaign's library lists, for its list and search routes. */
@@ -251,27 +271,32 @@ export async function setCampaignSource(campaignId: string, tag: string, input: 
 
 /**
  * Names in two or more sources of one kind (the instance's rows), and the
- * sources a list shows: for classes, subclasses, species, backgrounds and
- * feats the book's over the SRD's (preferBookRows); creatures, spells and
- * items list every one. Random tables are left out: a row names one by its source and key.
- * shortcut: reads every instance row's name; fine for a library of tens of
+ * sources a list shows: for classes the book's over the SRD's
+ * (preferBookRows), for MERGED_KINDS one per edition (utils/onePerName.ts);
+ * creatures, spells and items list every one. Where the books of a merged
+ * name differ, `versions` has them per edition, with the one an administrator
+ * shows. Random tables are left out: a row names one by its source and key.
+ * shortcut: reads every instance row's name, and the merged kinds' data; fine for a library of tens of
  * thousands, else group in SQL.
  */
 async function duplicateGroups() {
   const select = { name: true, source: true } as const;
   const where = { campaignId: null };
-  const lists = await Promise.all([
+  const merged = { ...select, id: true, campaignId: true } as const;
+  const [picks, ...lists] = await Promise.all([
+    prisma.shownVersion.findMany(),
     prisma.creatureTemplate.findMany({ where, select }),
     prisma.spellTemplate.findMany({ where, select }),
     prisma.itemTemplate.findMany({ where, select }),
     prisma.classTemplate.findMany({ where, select }),
-    prisma.subclassTemplate.findMany({ where, select: { ...select, className: true } }),
-    prisma.speciesTemplate.findMany({ where, select }),
-    prisma.backgroundTemplate.findMany({ where, select }),
-    prisma.featTemplate.findMany({ where, select }),
+    prisma.subclassTemplate.findMany({ where, select: { ...merged, className: true, progression: true } }).then((rows) => withEditions('subclasses', rows, null)),
+    prisma.speciesTemplate.findMany({ where, select: { ...merged, data: true } }).then((rows) => withEditions('species', rows, null)),
+    prisma.backgroundTemplate.findMany({ where, select: { ...merged, data: true } }).then((rows) => withEditions('backgrounds', rows, null)),
+    prisma.featTemplate.findMany({ where, select: { ...merged, data: true } }).then((rows) => withEditions('feats', rows, null)),
   ]);
-  const deduped: ReadonlySet<Kind> = new Set(['classes', 'subclasses', 'species', 'backgrounds', 'feats']);
-  return lists.flatMap((rows: Array<{ name: string; source: string; className?: string }>, i) => {
+  const picked = new Map(picks.map((p) => [p.key, p.source]));
+  const isMerged = (kind: Kind): kind is MergedKind => (MERGED_KINDS as readonly string[]).includes(kind);
+  return lists.flatMap((rows: Array<{ id?: string; name: string; source: string; className?: string; edition?: string }>, i) => {
     const kind = KINDS[i];
     const byKey = new Map<string, typeof rows>();
     for (const row of rows) {
@@ -280,13 +305,20 @@ async function duplicateGroups() {
     }
     return [...byKey.values()]
       .filter((group) => new Set(group.map((r) => r.source)).size > 1)
-      .map((group) => ({
-        kind,
-        name: group[0].name,
-        ...(group[0].className ? { className: group[0].className } : {}),
-        sources: [...new Set(group.map((r) => r.source))].sort(),
-        shown: [...new Set((deduped.has(kind) ? preferBookRows(group) : group).map((r) => r.source))].sort(),
-      }));
+      .map((group) => {
+        const entries = isMerged(kind) ? onePerName(group as Array<(typeof group)[number] & { id: string }>) : [];
+        const versions = entries.filter((e) => e.versions).map((e) => ({
+          edition: e.edition!, sources: rowVersions(e).map((r) => r.source).sort(), shown: picked.get(shownKey(kind, e)) ?? null,
+        }));
+        return {
+          kind,
+          name: group[0].name,
+          ...(group[0].className ? { className: group[0].className } : {}),
+          sources: [...new Set(group.map((r) => r.source))].sort(),
+          shown: [...new Set((isMerged(kind) ? entries : kind === 'classes' ? preferBookRows(group) : group).map((r) => r.source))].sort(),
+          ...(versions.length > 0 && { versions }),
+        };
+      });
   });
 }
 
@@ -308,4 +340,29 @@ export async function updateLibrarySource(tag: string, input: unknown): Promise<
   if (!(await prisma.librarySource.findUnique({ where: { tag }, select: { tag: true } }))) return SOURCE_NOT_FOUND;
   const updated = await prisma.librarySource.update({ where: { tag }, data: parsed.data });
   return { status: 200, body: { ...updated, edition: asEdition(updated.edition) } };
+}
+
+const ShownVersionSchema = z.object({
+  kind: z.enum(MERGED_KINDS),
+  name: z.string().trim().min(1).max(200),
+  className: z.string().trim().min(1).max(200).optional(),
+  edition: EditionSchema,
+  /** The book every list shows, or null: the players choose. */
+  source: z.string().max(200).nullable(),
+}).strict();
+
+/** PUT /api/admin/library/versions: the book shown for a name that several books tell differently. */
+export async function setShownVersion(input: unknown): Promise<Outcome> {
+  const parsed = ShownVersionSchema.safeParse(input);
+  if (!parsed.success) return refused(issueMessages(parsed.error));
+  const { kind, source, ...name } = parsed.data;
+  const key = shownKey(kind, name);
+  if (source === null) {
+    await prisma.shownVersion.deleteMany({ where: { key } });
+  } else {
+    const offered = (await duplicateGroups()).some((d) => d.kind === kind && d.versions?.some((v) => shownKey(kind, { ...d, edition: v.edition }) === key && v.sources.includes(source)));
+    if (!offered) return refused('That book has no version of its own of this name');
+    await prisma.shownVersion.upsert({ where: { key }, create: { key, source }, update: { source } });
+  }
+  return { status: 200, body: { ...parsed.data } };
 }

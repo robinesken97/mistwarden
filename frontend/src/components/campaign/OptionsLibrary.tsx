@@ -81,7 +81,7 @@ export interface OptionEntry {
   id: string;
   name: string;
   /** Where it comes from; none (the SRD's own conditions) is drawn as the SRD. */
-  from: { source: string; campaignId: string | null };
+  from: { source: string; campaignId: string | null; pinned?: boolean };
   line: RowLine;
   /** The row's drawing in place of the line icon: a species', a feat's, or a class's. */
   picture?: string;
@@ -257,13 +257,14 @@ function OptionsLibraryContent() {
   const category = onTables ? 'Tables' : OPTION_SEGMENTS.find(([v]) => v === segment)![1];
   const sources = onTables ? tables.sources : rows.map((e) => e.from);
   const scopes = FILTER_SCOPES.filter((k) => sources.some((from) => spellScope(from) === k));
+  const versionOf = (e: OptionEntry) => ({ id: e.id, source: e.from.source, pinned: e.from.pinned });
   // The opened entry as the chosen book tells it.
   const entryDetails = (e: OptionEntry) => {
     const v = rowVersions(e).find((x) => x.id === versionId) ?? e;
     return {
       actions: (
         <>
-          <VersionSelect id="library-version" entry={{ id: e.id, source: e.from.source, versions: e.versions?.map((x) => ({ id: x.id, source: x.from.source })) }} value={v.id} onChange={(x) => setVersionId(x.id)} />
+          <VersionSelect id="library-version" entry={{ ...versionOf(e), versions: e.versions?.map(versionOf) }} value={v.id} onChange={(x) => setVersionId(x.id)} />
           <div className={PROSE}>{v.text()}</div>
           {!!v.subraces?.length && <SubraceList subraces={v.subraces} species={v.speciesBase} name={v.name} picture={v.picture} sourceOf={sourceOf} />}
         </>

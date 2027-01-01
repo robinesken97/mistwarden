@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2027-01-01.
 /** One row per name (utils/onePerName.ts), with invented books. */
 
-import { onePerName, pickedRow, type LibraryRow } from '../onePerName';
+import { choosesVersion, onePerName, pickedRow, type LibraryRow } from '../onePerName';
 
 type Sub = { name: string; traits?: string[]; abilityBonuses?: unknown[]; replacesAbilityBonuses?: boolean; from?: { id: string; source: string; featureTexts: unknown } };
 type Species = LibraryRow & { data: { size?: string; speed?: number; traits: string[]; subspecies: Sub[] } };
@@ -48,6 +48,21 @@ describe('onePerName', () => {
     expect(row.versions?.map((v) => v.id)).toEqual(['custom:other']);
     // The version is merged like the base: nothing another book adds is lost by choosing it.
     expect(subs(row.versions![0] as Species).map(([n]) => n).sort()).toEqual(['Bog', 'Dusk Mossfolk (Gloam)', 'Hill']);
+  });
+
+  it('makes the version an administrator shows the base, the rest joining it, and asks nobody', () => {
+    const other = species('custom:other', { speed: 25, traits: ['Roots'] });
+    expect(choosesVersion(onePerName([FULL, other, ADDS])[0])).toBe(true);
+    const [row] = onePerName([FULL, { ...other, pinned: true }, ADDS]);
+    expect(row.id).toBe('custom:other');
+    expect(subs(row).map(([name]) => name)).toEqual(['Hill', 'Bog', 'Dusk Mossfolk (Gloam)']);
+    expect(row.versions?.map((v) => v.id)).toEqual(['custom:full']);
+    expect(choosesVersion(row)).toBe(false);
+    // A row that only adds subspecies is never the base, and a campaign's own stays first.
+    expect(onePerName([FULL, { ...ADDS, pinned: true }])[0].id).toBe('custom:full');
+    const own = species('custom', { size: 'Medium', traits: ['House'] }, { id: 'own', campaignId: 'c1' });
+    const [house] = onePerName([{ ...FULL, pinned: true }, own]);
+    expect([house.id, choosesVersion(house)]).toEqual(['own', false]);
   });
 
   it('puts the campaign’s own row first', () => {

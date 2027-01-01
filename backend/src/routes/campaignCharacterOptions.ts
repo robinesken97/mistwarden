@@ -36,11 +36,11 @@ export async function characterOptions(campaignId: string | null, readsText: boo
     prisma.featTemplate.findMany(withIcon),
   ]);
   // Masked before they are merged: a subspecies carries the texts of the row it came from.
-  const forReader = async <T extends { id: string; name: string; source: string; campaignId: string | null; description: string; featureTexts: unknown; shorts: unknown }>(rows: T[]) => {
-    const read = (await withEditions(rows, library)).map((r) => classRowForReader(r, readsText));
+  const forReader = async <T extends { id: string; name: string; source: string; campaignId: string | null; description: string; featureTexts: unknown; shorts: unknown }>(kind: 'species' | 'backgrounds' | 'feats', rows: T[]) => {
+    const read = (await withEditions(kind, rows, library)).map((r) => classRowForReader(r, readsText));
     return all ? read : onePerName(read);
   };
-  const [s, b, f] = await Promise.all([forReader(species), forReader(backgrounds), forReader(feats)]);
+  const [s, b, f] = await Promise.all([forReader('species', species), forReader('backgrounds', backgrounds), forReader('feats', feats)]);
   return { species: s, backgrounds: b, feats: f };
 }
 
