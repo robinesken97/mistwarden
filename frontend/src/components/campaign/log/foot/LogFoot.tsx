@@ -235,7 +235,7 @@ export default function LogFoot({ campaign, role, user, socket, connected, saved
       )}
 
       <SavedRollsWindow open={managing} onClose={() => setManaging(false)} saved={saved} initialExpression={expression} />
-      <SecretRollWindow socket={socket} userId={user?.id} gm={gm} />
+      <SecretRollWindow socket={socket} userId={user?.id} gm={gm} campaignId={campaign?.id} />
     </div>
   );
 }

@@ -456,7 +456,7 @@ export const FIGHT_TOUR: readonly TourStep[] = [
     moment: 'reaction',
     ways: {
       digital: { task: 'Drag the Scout two squares away. A card asks if the Wolf attacks.' },
-      hybrid: { task: 'Drag the Scout two squares away. The app offers the Wolf’s attack in a line at the foot: press it.' },
+      hybrid: { task: 'Drag the Scout two squares away. The app offers the Wolf’s attack: press the line at the foot.' },
       table: { task: 'Drag the Scout two squares away. Nothing asks: you call the attack.' },
     },
     targets: ['map'],
@@ -705,6 +705,9 @@ export function loadTour(campaignId: string, kind: TourKind): number | null {
     return null;
   }
 }
+
+/** Whether this device is in one of this campaign's tours, its card on screen or about to be. */
+export const tourRuns = (campaignId: string): boolean => (Object.keys(TOURS) as TourKind[]).some((kind) => loadTour(campaignId, kind) !== null);
 
 const TOUR_OFFERED_KEY = 'mistwarden.tourOffered';
 

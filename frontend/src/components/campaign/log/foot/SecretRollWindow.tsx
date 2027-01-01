@@ -7,6 +7,7 @@ import Button from '@/components/ui/Button';
 import RolledDie from '@/components/ui/RolledDie';
 import { notSetCards } from '@/components/campaign/combat/CombatCards';
 import { rollLine } from '@/components/campaign/log/rollEntry';
+import { tourRuns } from '@/components/campaign/tour/tourSteps';
 import type { DiceRolledEvent } from '@/types';
 import { cardKey, eventsAwaitingApply, eventsInProgress, useCombatEvents } from '@/stores/combatEventsStore';
 
@@ -21,9 +22,10 @@ interface Props {
   socket: Pick<typeof socketClient, 'onDiceRolled' | 'off'> | null;
   userId: string | undefined;
   gm: boolean;
+  campaignId: string | undefined;
 }
 
-export default function SecretRollWindow({ socket, userId, gm }: Props) {
+export default function SecretRollWindow({ socket, userId, gm, campaignId }: Props) {
   const [roll, setRoll] = useState<DiceRolledEvent | null>(null);
   // The window would cover the DM's save card and its Apply: the roll waits until the card is gone.
   const cardUp = useCombatEvents((s) => gm && cardStands(s));
@@ -40,15 +42,15 @@ export default function SecretRollWindow({ socket, userId, gm }: Props) {
     if (!socket || !userId) return;
     const show = (data: DiceRolledEvent) => {
       if (data.userId !== userId) return;
-      // Under a tour's card no window comes up by itself: the step says what to press, and the log keeps the roll.
-      if (data.secret && document.querySelector('[data-tour-card]')) return;
+      // In the tour no window comes up by itself: the step says what to press, and the log keeps the roll.
+      if (data.secret && campaignId && tourRuns(campaignId)) return;
       if (data.secret) setRoll(data);
       // An open roll of one's own since: the one that waited is old news.
       else if (gm && cardStands(useCombatEvents.getState())) setRoll(null);
     };
     socket.onDiceRolled(show);
     return () => socket.off('dice.rolled', show);
-  }, [socket, userId, gm]);
+  }, [socket, userId, gm, campaignId]);
 
   const line = roll && rollLine(roll);
   const close = () => setRoll(null);

@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { AUTOMATION_PRESETS, deriveAutomationPreset, withAutomationDefaults } from '@/constants/automation';
 import { readSheetView, useSheetView } from '@/components/sheet/useSheetView';
+import { useSharedClose } from '@/hooks/useSharedClose';
 import { useOpenSheet } from '@/stores/openSheetStore';
 import type { Campaign } from '@/types';
 import { optionalStorage } from '@/utils/optionalStorage';
@@ -211,6 +212,20 @@ describe('a step finds the table ready, whatever was skipped', () => {
       if (step.moment) await waitFor(() => expect(fight).toHaveBeenLastCalledWith('p1', step.moment), { timeout: 3000 });
     }
     expect(fight.mock.calls.map(([, moment]) => moment)).toEqual(['start', 'damage', 'save', 'turn', 'reaction']);
+  });
+
+  it('closes the result of the save once the step about it is over', async () => {
+    const closed = vi.fn();
+    const Note = () => { useSharedClose('concentration:scout', closed); return null; };
+    render(<Note />);
+    tour();
+    await chapter('One fight, three ways');
+    for (const step of FIGHT_TOUR.slice(1, 4)) {
+      closed.mockClear();
+      fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+      await screen.findByRole('dialog', { name: step.title });
+      expect(closed).toHaveBeenCalledTimes(step.moment === 'turn' ? 1 : 0);
+    }
   });
 
   it('asks for no save while the one of the hit before still waits', async () => {

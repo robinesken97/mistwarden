@@ -33,6 +33,7 @@ import { AUTOMATION_ALWAYS, AUTOMATION_GROUPS, AUTOMATION_PRESETS, deriveAutomat
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
+import { closeEverywhere } from '@/hooks/useSharedClose';
 import campaignService from '@/services/campaign.service';
 import { useGameStore } from '@/stores/gameStore';
 import { openSheet } from '@/stores/openSheetStore';
@@ -196,6 +197,8 @@ export default function PracticeTour({ campaign, userId }: { campaign: Campaign;
     if (!moment) return;
     // A target still to be chosen is the step before's: its bar lay over this one.
     cancelTargets();
+    // So is the save's result: its note squeezed Initiative to its head on a phone. The hit's own save is the next step's.
+    if (scout && moment !== 'damage' && moment !== 'save') closeEverywhere(`concentration:${scout}`);
     running.current = running.current.then(async () => {
       // A save already asked for, by the hit of the step before, is the one to play.
       const waits = () => findShown([CON_SAVE], pageDom) !== null;

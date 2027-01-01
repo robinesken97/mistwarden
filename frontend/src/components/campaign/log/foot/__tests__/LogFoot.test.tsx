@@ -3,6 +3,7 @@ import { it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { CampaignRole, type DiceMacro, type DiceRollAck, type DiceRollEvent, type DiceRolledEvent } from '@/types';
 import { cardKey, useCombatEvents } from '@/stores/combatEventsStore';
+import { clearTour, saveTour } from '@/components/campaign/tour/tourSteps';
 import LogFoot from '../LogFoot';
 
 // One stable component: a new one per render would remount the dialog under the test's hands.
@@ -282,13 +283,12 @@ it.each([
   expect(dialog()).not.toBeInTheDocument();
 });
 
-it('stays closed while the card of a tour stands', () => {
+it('stays closed while this campaign’s tour runs', () => {
   foot({ role: CampaignRole.GM });
-  const card = document.body.appendChild(document.createElement('div'));
-  card.setAttribute('data-tour-card', '');
+  saveTour('c1', 'fight', 2);
   arrive(rolled({ id: 'r1' }));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  card.remove();
+  clearTour();
   arrive(rolled({ id: 'r2' }));
   expect(screen.getByRole('dialog')).toBeInTheDocument();
 });
