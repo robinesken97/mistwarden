@@ -20389,6 +20389,48 @@ paths:
         '429':
           description: Opened or reset too often in the last hour
 
+  /api/campaigns/{campaignId}/practice/fight:
+    post:
+      tags: [Campaigns]
+      summary: Put a practice campaign's fight back to its start
+      description: >
+        GM only. Puts the courtyard's own tokens (place, hit points,
+        conditions), Practice Scout's sheet, the effects on and by them, the
+        reaction cards that wait, the initiative order, the attacks and the
+        dice history back to the start of the fight, and makes the courtyard
+        the current map. Chat, notes, gallery, the other scenes, the members'
+        own characters and the campaign's settings stay. Any other campaign is
+        refused with 409 and left as it is.
+      operationId: restartPracticeFight
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: Put back
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  mapId:
+                    type: string
+                    format: uuid
+                    description: The courtyard, now the current map.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: No such campaign
+        '409':
+          description: Not a practice campaign, or its courtyard was deleted
+        '429':
+          description: Too many DM actions in a short time
+
   /api/campaigns/{campaignId}/maps/import-uvtt:
     post:
       tags: [Maps]

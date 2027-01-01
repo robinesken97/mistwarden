@@ -336,7 +336,7 @@ export const FIGHT_TOUR: readonly TourStep[] = [
     title: 'Damage',
     body: 'A hit takes hit points off the Scout. On a miss, attack again.',
     ways: {
-      digital: { task: 'Look at the Scout’s hit points: the app has taken the damage off.' },
+      digital: { task: 'Look at the Scout’s hit points: the app has taken the damage off.', ...PANEL_SHEET },
       hybrid: { task: 'Press Apply on the card of the attack. Until then nothing is taken off.' },
       table: { task: 'Roll 2d4 + 2 and take it off the Scout’s hit points on its sheet.', ...PANEL_SHEET },
     },
@@ -347,7 +347,7 @@ export const FIGHT_TOUR: readonly TourStep[] = [
     title: 'A saving throw',
     body: 'The Scout concentrates on a spell. Damage asks for a Constitution save, DC 10.',
     ways: {
-      digital: { task: 'Look in the Log: the app has rolled the save.', targets: ['panel-log'], openers: RAIL('log') },
+      digital: { task: 'Look at the foot of the Scout’s sheet: the app has rolled. Under 10 the spell ends.' },
       hybrid: { task: 'Press Roll on the Scout’s sheet, roll your d20 and type it in.' },
       table: { task: 'Roll d20 + 2. Under 10 the spell ends: take it off under Effects.' },
     },

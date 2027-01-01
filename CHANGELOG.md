@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- In the practice campaign, **Tour** opens a list of three for its DM: **The map and tools**, **One fight, three ways** and **The player’s side**, which needs no second account. The fight can be played **Digital**, **Hybrid** or **At the table**: a switch on the card sets the practice campaign to that way and puts the fight back to its start. Its last card takes the way to a campaign of your own, after showing every setting that changes.
 - The practice campaign has a third scene, **Practice yard**, with three sheets and foes of two sizes to try the rules added since 2.0.0: moving the cheapest way, **Spike Growth** and **Moonbeam**, Colossus Slayer, Horde Breaker, Halfling Nimbleness, Mire the Mind and sample features for auras, reactions, teleport, turning, marks and more. Its note says where to look. **Reset campaign** adds the scene to a practice campaign you already have.
 - **Travel day** has **Travel by**: foot or wagon, mount (with an hour at a gallop at a fast pace), ship with its vessel's speed and no march, or swimming, where a character without a swimming speed saves after every hour (the app’s own addition, not an SRD rule).
 - Time you let pass does more by itself. A stable character at 0 hit points regains 1 after 1d4 hours. A candle, torch, lamp or lantern that a token of the current scene carries burns down and goes out. A random table named **Random encounters** is rolled for you alone, once for every 4 hours begun. Needs a database migration.
