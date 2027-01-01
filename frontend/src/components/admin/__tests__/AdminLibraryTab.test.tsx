@@ -71,7 +71,7 @@ beforeEach(() => {
   adminService.getSettings.mockResolvedValue({ usersReadImportedTexts: false });
   adminService.updateSettings.mockImplementation(async (body) => ({ usersReadImportedTexts: false, ...body }));
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 const renderTab = () => render(<QueryClientProvider client={new QueryClient()}><AdminLibraryTab /></QueryClientProvider>);
 
@@ -87,6 +87,8 @@ describe('the library helpers', () => {
 
 describe('Administration › Library', () => {
   it('lists the books in order with one count per column, 0 for none, and the totals', async () => {
+    // A date of the running year is written without it: the fixtures are of 2026.
+    vi.setSystemTime(new Date('2026-12-28T12:00:00Z'));
     renderTab();
     const rows = await screen.findAllByRole('row');
     const names = rows.slice(1).map((r) => within(r).getByRole('rowheader').textContent);
