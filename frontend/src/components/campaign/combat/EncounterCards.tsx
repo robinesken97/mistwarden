@@ -154,7 +154,7 @@ export function SpottedCard({ event, busy = false, onStart, onDismiss }: Spotted
                     {asked && (
                       // Yes or no, nothing chosen yet: the accent asks for it. Then it is the switch every other row has.
                       <ChoiceSegments label={`Is ${c.name} surprised?`} hideLabel value={null} options={[['yes', 'Surprised'], ['no', 'Not surprised']]} disabled={busy} onChange={(v) => mark(c.tokenId)(v === 'yes')}
-                        className="col-span-2 col-start-2 mt-3 rounded-[10px] ring-1 ring-brand [&_button]:text-brand-ink [&_button+button]:rounded-l-none [&_button+button]:shadow-[-1px_0_0_var(--color-brand)]" />
+                        className="col-span-2 col-start-2 mt-3 mb-1 rounded-[10px] ring-1 ring-brand [&_button]:text-brand-ink [&_button+button]:rounded-l-none [&_button+button]:shadow-[-1px_0_0_var(--color-brand)]" />
                     )}
                   </Row>
                 );
