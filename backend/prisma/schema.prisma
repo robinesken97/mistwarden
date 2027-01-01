@@ -469,6 +469,11 @@ model CampaignMembership {
   // memberships every member is sent never carry it.
   noteFolderOrder Json @default("[]")
 
+  // Mistwarden, 2027-01-01: the DM's named counters for this member (renown,
+  // sanity and the like), [{ name, value }]. Omitted from every read like
+  // noteFolderOrder: its own route gives a player theirs and the DM all.
+  scores Json @default("[]")
+
   // Metadata
   joinedAt DateTime @default(now())
 

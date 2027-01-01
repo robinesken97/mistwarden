@@ -1178,6 +1178,27 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/campaigns/:campaignId/scores",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireCampaignMember",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/campaigns/:campaignId/scores/:userId",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/campaigns/:campaignId/loot/give",
       "handlers": [
@@ -3313,6 +3334,11 @@
     {
       "name": "router",
       "path": "/api/campaigns/:campaignId/xp",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns/:campaignId/scores",
       "route": false
     },
     {

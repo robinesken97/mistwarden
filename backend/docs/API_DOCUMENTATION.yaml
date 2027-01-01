@@ -8894,6 +8894,80 @@ paths:
         '404':
           description: No character with this id that the caller may change.
 
+  /api/campaigns/{campaignId}/scores:
+    get:
+      tags:
+        - Campaigns
+      summary: Read the campaign scores
+      description: |
+        The named counters the DM keeps for each player. The GM is sent every
+        player's, a player their own alone, a spectator none.
+      operationId: getCampaignScores
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: "`members`: `{ userId, name, scores: [{ name, value }] }` each."
+
+  /api/campaigns/{campaignId}/scores/{userId}:
+    put:
+      tags:
+        - Campaigns
+      summary: Set one player's campaign scores
+      description: |
+        Replaces the player's list. GM only. At most 20 scores, each with its
+        own name. The player and the GMs are sent `scores.changed`.
+      operationId: setCampaignScores
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scores]
+              properties:
+                scores:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [name, value]
+                    properties:
+                      name:
+                        type: string
+                        maxLength: 40
+                      value:
+                        type: integer
+      responses:
+        '200':
+          description: The list as stored.
+        '400':
+          description: Not a list of scores.
+        '404':
+          description: No such player in this campaign.
+
   /api/characters/{id}/inspiration/give:
     post:
       tags:
