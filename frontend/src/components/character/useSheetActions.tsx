@@ -31,6 +31,9 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import type { RollMode } from '@/utils/rollModes';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import RestWindow from './RestWindow';
+import { ChoicePart } from './FeatureChoice';
+import { addPicks, withPicks, type FeaturePicks } from '@/utils/featureChoices';
+import { restSwaps, sheetChoices } from '@/utils/rules/effects/choices';
 import { restNotes, restRows } from '@/utils/restRows';
 import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import { undoLastLevelUp } from '@/utils/levelUp';
@@ -226,6 +229,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const [undoing, setUndoing] = useState(false);
   const [undoProblem, setUndoProblem] = useState<string | null>(null);
   // Mistwarden, 2026-12-06: a feature's uses and the two rests.
+  const [restPicks, setRestPicks] = useState<FeaturePicks>({});
   const [rest, setRest] = useState<RestKind | null>(null);
   const [resting, setResting] = useState(false);
   // The slot levels chosen to come back with the short rest (Arcane Recovery).
@@ -953,7 +957,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     onUndoLevelUp: builds ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined,
     onSetFeatureUses: canEdit ? setFeatureUses : undefined,
     onChoicesChanged: builds ? (saved) => { keepOwner(saved); onCharacterChanged?.(saved); } : undefined,
-    onRest: canEdit ? (kind) => { setSheetProblem(null); setRestSlots([]); setRest(kind); } : undefined,
+    onRest: canEdit ? (kind) => { setSheetProblem(null); setRestSlots([]); setRestPicks({}); setRest(kind); } : undefined,
     trackEncumbrance,
     inspirationAsPoints,
     inspirationEffect,
@@ -998,6 +1002,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const recovered = rest === 'short' && preview ? arcaneRecovery(preview.before) : null;
   const restRecovers = recovered && !recovered.used ? recovered.spent.flatMap((s) => (s.pool === 'pact' ? [] : [{ level: s.level, expended: s.expended }])) : [];
   const restChosen = fittingSlots(restSlots, restRecovers);
+  // The picks this rest lets the character make again: drafted here, made by the server once the rest is saved.
+  const remade = rest && preview ? withPicks(preview.before, mappings ?? [], restPicks) : null;
+  const restChoices = remade ? restSwaps(sheetChoices(remade.sheet, mappings ?? []), rest!) : [];
 
   const dialogs = (
     <>
@@ -1052,6 +1059,10 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
           problem={sheetProblem}
           busy={resting}
           {...(recovered && restRecovers.length ? { recovery: { name: recovered.name, budget: recovered.budget, spent: restRecovers, chosen: restChosen, onChange: setRestSlots } } : {})}
+          choices={restChoices.map((choice) => (
+            <ChoicePart key={choice.feature} choice={choice} sheet={remade!.sheet} rows={mappings ?? []} campaignId={character.campaignId ?? null} className="mt-4"
+              onSteps={(feature, steps) => setRestPicks((picks) => addPicks(picks, feature, steps))} />
+          ))}
           onCancel={() => setRest(null)}
           onConfirm={() => {
             if (preview.refused) { setSheetProblem(preview.refused); return; }
@@ -1081,6 +1092,11 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
                 if (form) await sendHp(form.maximum - form.current);
                 // shortcut: damage landing between the save and this call is healed too; telling it apart needs a rest the server takes itself.
                 else if (restHeals) await sendHp(MAX_HP_DELTA);
+                if (remade?.changes.length) {
+                  const { character: saved } = await api.changeCharacterChoice(character.id, remade.changes);
+                  keepOwner(saved);
+                  onCharacterChanged?.(saved);
+                }
                 const given = recoveredSlots as { name: string; pools: number[] } | null;
                 if (given) await sayRecovered(given.name, given.pools);
                 if (values && foretelling) await say(lineText('rolls', foretoldRolled(foretelling.count)));

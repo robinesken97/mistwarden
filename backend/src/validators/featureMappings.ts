@@ -10,7 +10,7 @@
 import { z } from 'zod';
 import { FEATURE_RECHARGES, type FeatureRecharge } from '../utils/featureEntries';
 import { FEATURE_KINDS, GRANT_WHATS, TRANSFORM_SPEEDS } from '../utils/rules/effects/srdFeatures';
-import { CHOICE_TEXT_MAX, CHOICE_WRITES } from '../utils/rules/effects/choices';
+import { CHOICE_SWAPS, CHOICE_TEXT_MAX, CHOICE_WRITES } from '../utils/rules/effects/choices';
 import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
 import { mappingName } from '../utils/rules/effects/resync';
 import { spellKey } from '../utils/rules/effects/srdSpells';
@@ -52,7 +52,7 @@ export const featureChoiceSchema = z.object({
   group: z.string().trim().min(1).max(40).optional(),
   write: z.enum(CHOICE_WRITES).optional(),
   prefix: z.string().max(40).optional(),
-  swap: z.literal('classLevel').optional(),
+  swap: z.enum(CHOICE_SWAPS).optional(),
   extend: z.literal(true).optional(),
   // Its options go into items, so many at once (rules/effects/imbue.ts).
   imbue: z.object({ active: formulaSchema }).strict().optional(),

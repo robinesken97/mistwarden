@@ -73,6 +73,10 @@ export interface ChoiceOption {
 export const CHOICE_WRITES = ['entry', 'suffix'] as const;
 export type ChoiceWrite = (typeof CHOICE_WRITES)[number];
 
+/** When a pick may be given up for another: on a level gained in the class, or with a rest ("short": a short or a long one). */
+export const CHOICE_SWAPS = ['classLevel', 'shortRest', 'longRest'] as const;
+export type ChoiceSwap = (typeof CHOICE_SWAPS)[number];
+
 export interface FeatureChoice {
   /** The feature's name as the sheet shows it: "Eldritch Invocations". */
   name: string;
@@ -85,8 +89,11 @@ export interface FeatureChoice {
   write?: ChoiceWrite;
   /** For `entry`: the entry's name before the option's: "Fighting Style: ". */
   prefix?: string;
-  /** One option known replaced by another each time the class gains a level (Eldritch Invocations). */
-  swap?: 'classLevel';
+  /**
+   * `classLevel`: one option known replaced by another each time the class gains a level (Eldritch Invocations).
+   * `shortRest`, `longRest`: chosen again with that rest (Fiendish Resilience), offered in the rest window.
+   */
+  swap?: ChoiceSwap;
   /** Its options go into items, so many at once (imbue.ts); what each gives an item is its mapping's `imbue`. */
   imbue?: ImbueLimit;
   /** An instance's row only: its options are added to the SRD choice of the same key, its other fields ignored. */
@@ -198,7 +205,7 @@ export interface ChoiceView {
   open: number;
   over: number;
   options: ChoiceOptionView[];
-  swap?: 'classLevel';
+  swap?: ChoiceSwap;
   /**
    * For a choice that replaces an option on a class level (`swap`): whether one may be replaced now, that is a pick made at an
    * earlier class level is known and none was replaced at this one ("when you gain a level in this class").
@@ -358,7 +365,7 @@ function viewOf(sheet: Record<string, unknown>, r: Resolved, all: readonly Resol
     }),
     ...(r.choice.swap && {
       swap: r.choice.swap,
-      swapOpen: swapRefusal(r, picks) === null,
+      ...(r.choice.swap === 'classLevel' && { swapOpen: swapRefusal(r, picks) === null }),
     }),
     ...(r.choice.imbue && {
       imbue: {
@@ -376,6 +383,10 @@ export function sheetChoices(data: unknown, rows: readonly MappingRow[]): Choice
   const picks = sheetPicks(sheet, all);
   return all.map((r) => viewOf(sheet, r, all, picks, rows));
 }
+
+/** The choices a rest of `kind` lets the character make again: those that say so and have a pick. */
+export const restSwaps = (views: readonly ChoiceView[], kind: 'short' | 'long'): ChoiceView[] =>
+  views.filter((v) => v.picked.length > 0 && (v.swap === 'shortRest' || (v.swap === 'longRest' && kind === 'long')));
 
 // ── Picking ──
 
