@@ -431,6 +431,23 @@ describe('healing oneself by a roll or a number', () => {
     expect((await use([{ tokenId: 'finn' }], { featureName: 'Second Wind' })).error).toBe('That heals only its user');
   });
 
+  it('a healing reroll rule holds for the first throw too: the sheet, the answer and the log agree, with a token and without', async () => {
+    const features = [{ name: 'Second Wind', description: '', uses: uses(1) }, { name: 'Test Mender', description: '', reroll: { type: 'reroll', on: ['heal'], atMost: 9 } }];
+    for (const placed of [true, false]) {
+      await setSheet(healerId, { characterName: 'Oda', level: 6, classes: [{ name: 'Fighter', level: 6 }], hp: hp(5), featuresAndTraits: features });
+      if (!placed) await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([]) } });
+      rolls.length = 0;
+      // A 1 first, a 10 on the reroll: 10 + the fighter level.
+      const random = jest.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.95);
+      const answer = await use(undefined, { featureName: 'Second Wind' });
+      random.mockRestore();
+      expect(answer).toMatchObject({ ok: true, total: 16 });
+      expect((await read(healerId)).hp.current).toBe(21);
+      await new Promise((r) => setTimeout(r, 100));
+      expect(rolls.map((r) => r.result)).toEqual([16]);
+    }
+  });
+
   it('Wholeness of Body gives three times the monk level', async () => {
     await setSheet(healerId, { characterName: 'Oda', level: 6, classes: [{ name: 'Monk', level: 6, subclass: 'Way of the Open Hand' }], hp: hp(5), featuresAndTraits: [{ name: 'Wholeness of Body', description: '', uses: uses(1) }] });
     expect(await use(undefined, { featureName: 'Wholeness of Body' })).toMatchObject({ ok: true, total: 18, healed: [{ gained: 18 }] });

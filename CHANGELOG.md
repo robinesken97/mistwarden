@@ -6,6 +6,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- **Travel day** has **Travel by**: foot or wagon, mount (with an hour at a gallop at a fast pace), ship with its vessel's speed and no march, or swimming, where a character without a swimming speed saves after every hour (the app’s own addition, not an SRD rule).
+- Time you let pass does more by itself. A stable character at 0 hit points regains 1 after 1d4 hours. A candle, torch, lamp or lantern that a token of the current scene carries burns down and goes out. A random table named **Random encounters** is rolled for you alone, once for every 4 hours begun. Needs a database migration.
+- A feature of your own books can let its holder cast the cantrips, or the spells of one school, as a bonus action: in a fight such a spell takes the bonus action where the action is already used. It can also have healing dice rolled again. The printed spell cards show the longer range of attack spells where a feature gives one.
 - The map's rail folds away: its top cell hides the tools and shows them again, for the DM and players, and the choice is kept on the device. A tool that is on and an open card keep their cell. Folding is animated, and the rail’s cards and popovers slide in and out (at once with reduced motion).
 - The zoom in percent is gone from the map's rail; on a phone and a tablet **Fit map** has its own symbol.
 - The square under the pointer is no longer shown. On a screen 1,024 pixels wide or more, how far a held token has come stands under the tabs on the left.
@@ -59,11 +62,16 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- The MCP server's file reading skips hidden files and folders, and `share_document` reads only `.md` and `.txt` files.
+- The backend log writes `[Hidden]` for values under keys such as `password` or `token`.
+- The setup docs run `chmod 600 .env` after copying the example file.
+- Update dependencies.
 - The panels beside the table's tabs and the Library's sheet open and close with a short movement, and what a panel shows fades in from one tab to the next. With reduced motion on they change at once.
 - While nothing plays, the Atmosphere button in the table's top bar (**Music** for a player) is the music note alone, and thin lines part the bar's groups of buttons.
 
 ### Fixed
 
+- Asked to act with, grapple with, or have an area follow or be held by a creature a player is not shown, the server answers them as for one that is not there. The DM setting off a trap that is not on one of their campaign's maps is told so.
 - The printed pages for your things are headed **Inventory**, as the app's tab is, and are calmer: **Weapons and Armor**, **Potions and Scrolls**, **Magic Items** and **Gear**, one head to each group. Weapons and potions are tables with column heads (**Equipped**, **One-handed**, **Two-handed**, **Properties**, **AC**, **Value**, **Weight**; **Used**, **Effect**, **Value**, **Weight**), the columns parted by short lines: a die stands in the column of the hands that swing it, a versatile weapon's larger die under **Two-handed**, written and empty rows look alike, and a row with more to say grows. **Gear** stands three to a row under its own heads. The circles for what is used up stand in the first column, no longer beside the name.
 
 - A trait of a species that several books add to (a halfling's **Brave**, with three halfling entries) finds its text in the book that has it, where the sheet and its print said "The library has no text for this."

@@ -39,6 +39,7 @@
  * Every row that ends here takes off the conditions it set (services/effectConditions.ts).
  */
 
+import { passBurning, passWaking } from './timePassing';
 import { sheetPlayers, standInOf, tokenPlayers } from '../utils/standIns';
 import type { Server } from 'socket.io';
 import type { ActiveEffect, Prisma } from '@prisma/client';
@@ -1022,5 +1023,8 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
   // What a stat block creature gets back after the rest (services/creatureCombat.ts).
   if (rest) await restCreatures(io, campaignId, rest);
   if (rest) await dropFlurryMarks(campaignId);
+  // Torches burn down, and who is stable long enough wakes (services/timePassing.ts).
+  await passBurning(campaignId, minutes);
+  await passWaking(io, campaignId, minutes);
   return ended;
 }
