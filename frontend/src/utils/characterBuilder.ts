@@ -72,7 +72,7 @@ export interface Improvement { mode: 'one' | 'two' | 'feat'; abilities: Array<Ab
 export interface BuilderState {
   /** Null when skipped; a name without a row is the player's own. */
   species: { name: string; id?: string; /** The book of its version (utils/onePerName.ts): a draft finds it again after a re-import. */ source?: string; subspecies?: string } | null;
-  cls: { name: string; id?: string; level: number; subclass?: string; /** The book of its version, where several say different things (utils/onePerName.ts). */ subclassSource?: string; hitDie: number } | null;
+  cls: { name: string; id?: string; source?: string; level: number; subclass?: string; /** The book of its version, where several say different things (utils/onePerName.ts). */ subclassSource?: string; hitDie: number } | null;
   background: { name: string; id?: string; source?: string } | null;
   method: AbilityMethod;
   base: Record<Ability, number>;
