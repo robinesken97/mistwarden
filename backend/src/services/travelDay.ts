@@ -37,6 +37,7 @@ import { afterMaps } from './effectConditions';
 import { passControlTime } from './effectControl';
 import { campaignEffectsMode } from './effects';
 import { passLongRests } from './longRest';
+import { passCalendar } from './calendar';
 import { passSceneTime } from './sceneSaves';
 import { emitHitPoints, exhaustionRuleFor, hpMaxBonuses, withinMaximum } from './sheetHp';
 
@@ -229,6 +230,7 @@ async function afterStore(campaignId: string, userId: string, request: { passTim
     await passSceneTime(campaignId, minutes);
     await passLongRests(campaignId, userId, (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules, minutes, false);
     await passControlTime(campaignId, minutes);
+    await passCalendar(campaignId, minutes);
     return true;
   } catch (error) {
     // The levels are stored: the answer says that the time did not pass, and the DM lets it pass by time.pass.

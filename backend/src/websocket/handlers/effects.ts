@@ -17,6 +17,7 @@ import { switchOn, undoSwitch } from '../../services/featureStates';
 import { endSheetRage, SHEET_RAGE } from '../../services/unconsciousStates';
 import { acceptEffect, endEffect, markEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
 import { passTime } from '../../services/effectClock';
+import { passCalendar } from '../../services/calendar';
 import { dispelEffect } from '../../services/effectDispel';
 import { passSceneTime } from '../../services/sceneSaves';
 import { giveBackControl, passControlTime } from '../../services/effectControl';
@@ -256,6 +257,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       await passLongRests(socket.campaignId, socket.userId!, settings.rules, minutes, rest?.rest === 'long');
       // The control an effect hands over counts its own rounds (services/effectControl.ts).
       await passControlTime(socket.campaignId, minutes);
+      await passCalendar(socket.campaignId, minutes);
       ack?.({ ok: true, ended });
     } catch (error) {
       logger.error('time.pass failed', { err: error });

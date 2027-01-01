@@ -23,7 +23,7 @@ const heard: string[] = [];
 
 type Answer = Record<string, unknown> & { ok: boolean; error?: string };
 const use = (payload: object, socket = player) => new Promise<Answer>((resolve) => { socket.emit('item.use', { characterId: charId, itemIndex: 0, ...payload }, resolve); });
-type Row = Record<string, unknown> & { name: string };
+type Row = Record<string, unknown> & { name: string; properties?: string[] };
 const PISTOL: Row = { name: 'Rifle', quantity: 1, equipped: true, kind: 'weapon', subtype: 'Martial ranged weapon', damage: '2d8 piercing', properties: ['Ammunition (range 40/120)', 'Reload (12)', 'Burst fire'] };
 const sheet = (rifle: object = {}, rounds = 30) => toJson({
   characterName: 'Vex', classes: [{ name: 'Fighter', level: 3 }], level: 3, proficiencyBonus: 2,

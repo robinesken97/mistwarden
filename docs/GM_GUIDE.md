@@ -66,6 +66,11 @@ The **Rules** tab holds the rules of the table. Among them:
 - **Material components**: whether a spell needs its materials from the inventory. **Off** asks for none, **Costly** for those with a price or that are used up, **All** for every material, with a component pouch or focus for those without a price.
 - **A caster that cannot speak**: a creature that stands in a **Silence** area, or has **Gagged**, **Silenced**, **Mute** or **Unable to speak** typed as a condition or as an effect's name, cannot cast a spell with a verbal component. With **Effects** on **Auto** a player's cast is refused and nothing is spent; on **Suggest**, and for you always, it is a warning. If the area or the mark is hidden from the player, or the area follows a creature they do not see, their cast goes through and only you are told.
 - **Coins have weight**, under **Encumbrance**: fifty coins weigh a pound. It needs Encumbrance on.
+- **Lasting injury prompts** and **Shock prompts**, among the optional rules and off at first: a card for you alone as a character takes a critical hit or drops to 0 hit points, or takes half their hit point maximum or more at once and still stands (with a DC 15 Constitution save to ask for). A roll table of yours named **Lasting injuries** or **Shock effects** is offered on the card.
+- **Hero points**: each character has 5 plus half their level, new at each level. On the sheet's **Effects** tab **Use** spends one and rolls a d6 to add, and **Turn a failed death save** spends one on that. You set the count there.
+- **Mob attacks**: open an attack on a creature's stat block, type the **Attackers** and the **Target AC**, and **Roll mob damage** rolls the damage of as many hits as the odds say, rounded down.
+- **Firearm reload and burst**: a weapon with the property **Reload (6)**, or another number, fires that many shots and then needs **Reload** in the inventory (the bonus action, or the action once that is used). One with **Burst fire** has **Burst**: select a creature, and ten pieces of ammunition spray a 10-foot cube around it (DC 15 Dexterity save or the weapon's damage). The sheet's attack rows do not stop a player whose weapon is empty; the player is told.
+- **Facing**: an attack from the quarter circle behind the way a token faces (turn it with the token menu) has advantage. A token never turned faces up. Square grids only.
 - **Optional class features**, among the optional rules: features a book offers a class beside its own or in their place, taken at level-up.
 - **House rules**: up to ten moments of your own rules, such as a creature falling to half its hit points, a critical hit, a large hit or the end of a turn. **Add house rule** asks for a name, when it fires, for whom, and if you like a saving throw, a random table and a note. The switch beside a rule turns it off without losing it. Players see none of them.
 
@@ -1633,6 +1638,10 @@ Choose **End combat** in the **...** menu beside **Next turn** and confirm with 
 - **Unseen attackers and targets.** With **Conditions on rolls** on Auto the server adds disadvantage to an attack on a target the attacker cannot see, and advantage where the target cannot see the attacker: walls, light, magical darkness and fog count, each creature by its own senses. Where both hold, the roll is normal. Nothing you hide counts in an open roll, and a roll mode somebody chose by hand stands.
 
 The first time long casting times, fire under water or the limit on long rests acts in your campaign, a notice tells you so and where to switch it off.
+
+### The Date
+
+**Pass time** holds the campaign's calendar. **Keep a calendar** sets the day, month, year and time; from then on the date moves with every minute, rest, travel day and day of downtime you let pass. The window shows the season and the phase of the moon with it, and everyone reads the date in **Campaign info**. The year has the twelve months of 365 days and no leap day; the moon takes 29 and a half days. **Stop the calendar** removes it. Rests taken from a sheet alone do not move it.
 
 ### One Long Rest in 24 Hours
 

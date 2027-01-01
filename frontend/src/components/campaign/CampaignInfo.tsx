@@ -6,11 +6,13 @@
 import { useState } from 'react';
 import { CAMPAIGN_ROLE_SHORT, CAMPAIGN_ROLE_LABEL, campaignGmName, campaignOwnerName, ownerDiffersFromGm } from '@/utils/campaignRoles';
 import { useCampaign } from '@/contexts/CampaignContext';
-import { Users, Crown, Calendar, UserPlus, KeyRound, User, Info, ChevronRight } from 'lucide-react';
+import { Users, Crown, Calendar, UserPlus, KeyRound, User, Info, ChevronRight, Moon } from 'lucide-react';
 import { CampaignRole } from '@/types';
 import type { AccessRevoked, CampaignStatus } from '@/types';
 import GameSystemBadge from '../common/GameSystemBadge';
 import InvitePlayerModal from './InvitePlayerModal';
+import { skyWords } from './CalendarDate';
+import { dateWords, gameDateOf } from '@/utils/calendar';
 import LeaveCampaign from './LeaveCampaign';
 import AboutDialog from '../common/AboutDialog';
 import Button from '@/components/ui/Button';
@@ -93,6 +95,7 @@ export default function CampaignInfo({ onLeft }: CampaignInfoProps) {
   const gmName = campaignGmName(campaign);
   const showOwner = ownerDiffersFromGm(campaign);
   const ownerName = campaignOwnerName(campaign);
+  const today = gameDateOf(campaign.calendar);
   const detail = (Icon: typeof Crown, title: string, value: string | number, label?: string) => (
     <Row lead={<RingSymbol><Icon aria-hidden="true" /></RingSymbol>} title={title} trailing={<span className={VALUE} title={label}>{value}</span>} />
   );
@@ -114,6 +117,7 @@ export default function CampaignInfo({ onLeft }: CampaignInfoProps) {
             still runs the game, naming them twice is noise. */}
         {showOwner && detail(KeyRound, 'Owner', ownerName)}
         {detail(Users, 'Members', memberCount)}
+        {today && <Row lead={<RingSymbol><Moon aria-hidden="true" /></RingSymbol>} title={dateWords(today)} line={skyWords(today)} />}
         {campaign.lastPlayedAt && detail(Calendar, 'Last played', dayText(campaign.lastPlayedAt))}
         {userRole && detail(User, 'Your role', userRole === CampaignRole.GM ? CAMPAIGN_ROLE_SHORT[userRole] : CAMPAIGN_ROLE_LABEL[userRole], CAMPAIGN_ROLE_LABEL[userRole])}
         {/* The credits for the game rules the sheets and creatures here use. */}

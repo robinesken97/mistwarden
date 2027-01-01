@@ -1789,6 +1789,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `atmosphere.listeners` | Members the handler picks | `atmosphere.ts` |
 | `atmosphere.state` | One socket; the campaign | `nowPlaying.ts` |
 | `authenticated` | The sender | `events.ts` |
+| `calendar.updated` | The campaign | `calendar.ts` |
 | `campaign.access.revoked` | One socket | `utils.ts` |
 | `campaign.dm.transferred` | The campaign | `campaigns.ts` |
 | `campaign.gm.transferred` | The campaign | `campaigns.ts` |
