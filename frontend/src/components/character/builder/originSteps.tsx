@@ -389,7 +389,7 @@ export function ClassStep({ state, set, classes, subclasses, detail, Ring = Clas
   const row = classes.find((c) => c.id === state.cls?.id);
   const level = state.cls?.level ?? 1;
   const prog = (detail?.id === row?.id ? detail : row)?.progression;
-  const choose = (c: ClassListRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name: c.name, id: c.id, level, hitDie: c.progression.hitDie }, classSkills: [], equipmentChoices: [], wealth: undefined, spells: [] });
+  const choose = (c: ClassListRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name: c.name, id: c.id, source: c.source, level, hitDie: c.progression.hitDie }, classSkills: [], equipmentChoices: [], wealth: undefined, spells: [] });
   const found = classes.filter((c) => contains(c.name, search));
   const details = (inRow: boolean) => state.cls && (
     <ClassDetails inRow={inRow} name={state.cls.name} hitDie={state.cls.hitDie} row={row} detail={detail} level={level} subclassName={state.cls.subclass} subclassSource={state.cls.subclassSource} Ring={Ring}

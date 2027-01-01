@@ -593,7 +593,13 @@ When you're done, click **End turn** under **Your turn** at the panel's foot and
 
 If your DM marked your character **surprised** when the fight started, you can't move or act on your first turn and can't take reactions until it ends; just click **End turn**.
 
-**Gear on others.** Open a healer's kit or an antitoxin in your sheet's Inventory and press **Use on** to pick whom it is for. For a creature that is not yours, select it on the map first. **Coat a weapon** puts basic poison on a weapon or ammunition you carry. Mistwarden counts the use. To find out what an item is, choose **Ask DM** in its **...**.
+**Days between adventures.** Tell your DM how your character spends them, such as crafting, training, working for pay, gambling or a night out. Your DM enters it, the coins leave or reach your purse, and you see the checks that were rolled for you in the dice log.
+
+**Traps in a fight.** A trap may act again in every round. Your DM says what it does. To stop it, leave its area or ask to disable it.
+
+**Potions and scrolls.** Your DM may play with optional rules for a potion drunk while another still works, or for a Spell Scroll that fails. Your sheet works as before and your DM tells you what happens.
+
+**Gear on others.** Open a healer's kit or an antitoxin in your sheet's Inventory and press **Use on** to pick whom it is for. For a creature that is not yours, select it on the map first. **Coat a weapon** puts an injury poison, such as basic poison or Serpent Venom, on a weapon or ammunition you carry. When you then hit a target with it, the creature makes its save and the poison does its work by itself. Basic poison lasts a minute. Any other is gone with the hit that delivers it, and coated ammunition is gone once it is shot. Mistwarden counts the use. To find out what an item is, choose **Ask DM** in its **...**.
 
 **Cards.** When the DM asks your character for a check or a saving throw, a card comes up: press **Roll** (for a saving throw against a spell or a trap, **Roll save**, or **Let it fail**). At a table with real dice you can type the d20 instead, and with **Roll real dice** switched on in your sheet's **...** menu, **Roll** asks what your die shows. The card names the DC only if the DM shows it. When something lets you react, the card lists what you can do: pick one, choose the slot for a spell, and press **Use** (**Attack** for an opportunity attack), or **Skip**.
 
@@ -718,6 +724,14 @@ An item that raises an ability score, such as Gauntlets of Ogre Power, counts wh
 
 A character from an earlier version may have totals that already include something like this. The first time you open such a character in the editor, the difference is put in the box for you, so every total stays exactly as it was. If one of those boxes holds a number you don't recognise, the total was out of step with your ability scores; change the box to `0` to use the worked-out total.
 
+### What an ability score is made of (5E)
+
+A character made in the character builder, and every level-up, keeps what each ability score is made of: the base you chose, your race's increase, the improvements and feats of your levels, and anything added by hand. In **Edit**, under **Stats**, press an ability's name to see it.
+
+In a campaign you change the **Base**, and the total stands under it. The bonuses are your DM's to change; a level-up adds its own, and **Undo level-up** takes them back. Outside a campaign you change all of it, and **Bonus with a custom source** adds one of your own.
+
+A character from an earlier version has its whole score as the base. Nothing about it changes, and its next improvement is listed.
+
 ### Skills the sheet doesn't have (5E)
 
 Thieves' tools, a musical instrument, a vehicle, or whatever your table invented — none of these are among the eighteen printed skills, but they roll the same way. In **Edit**, under **Skills**, in **Your own skills**, press **Add a skill**, type the name, choose the ability it uses, and tick **Proficient** (and **Expertise** where it applies).
@@ -777,7 +791,7 @@ In the opened text of a spell, feature or item, small symbols stand before the r
 
 **Spells that take a minute or more.** In a fight, **Cast** begins such a spell and takes your action. Press **Go on** among the actions on each of your next turns, and **Cast** once it is done. You need concentration the whole time. A turn without **Go on** breaks it off, but no slot is spent before the end. Where your table's **Standard actions** are on **Suggest** you may press **Cast anyway** to cast it at once. Outside a fight you just cast it.
 
-**Hide**, among the actions, rolls your Stealth in secret: you and your DM see the total, nobody else. Press **Stop hiding** when you come out. An attack, a grapple or a shove, hit or miss, ends it by itself, and a spell spoken aloud may, unless your campaign keeps standard actions by hand.
+**Hide**, among the actions, rolls your Stealth in secret: you and your DM see the total, nobody else. You cannot hide from a creature that sees you clearly, so find a wall, darkness or other cover first. A feature may allow more, such as **Naturally Stealthy** behind a creature larger than you. Your DM is told whether somebody sees you and decides whether the roll counts. Press **Stop hiding** when you come out. An attack, a grapple or a shove, hit or miss, ends it by itself, and a spell spoken aloud may, unless your campaign keeps standard actions by hand.
 
 **Update features** in the sheet's **...** menu brings your features to what the library says now. It lists the changes first.
 

@@ -367,6 +367,8 @@ export interface CombatState {
   lairRolls?: Record<string, number>;
   /** The last round whose count 20 has passed; absent for none. Server only. */
   lairRound?: number;
+  /** The last round each trap in the order has acted in, by its area's id (services/trapTurns.ts). Server only. */
+  trapRounds?: Record<string, number>;
   /** The combatants whose players were asked to roll initiative, by tokenId (services/initiativeAsks.ts). Gone as the fight starts. Server only, as `turnsBegun`. */
   asked?: string[];
 }
@@ -725,6 +727,7 @@ function isStoredCombat(value: unknown): value is StoredCombat {
     && (v.elsewhere === undefined || (typeof v.elsewhere === 'object' && v.elsewhere !== null && Object.values(v.elsewhere).every((slots) => Array.isArray(slots) && slots.every((slot) => slot === 'action' || slot === 'bonus'))))
     && (v.turns === undefined || (Array.isArray(v.turns) && v.turns.every((t) => typeof t?.turnId === 'string' && typeof t.tokenId === 'string' && typeof t.round === 'number')))
     && (v.lairRound === undefined || typeof v.lairRound === 'number')
+    && (v.trapRounds === undefined || (typeof v.trapRounds === 'object' && v.trapRounds !== null && Object.values(v.trapRounds).every((n) => typeof n === 'number')))
     && (v.asked === undefined || (Array.isArray(v.asked) && v.asked.every((id) => typeof id === 'string')))
     && (v.lairStop === undefined || (typeof v.lairStop?.turnId === 'string' && typeof v.lairStop.round === 'number'))
     && (v.lairRolls === undefined || (typeof v.lairRolls === 'object' && v.lairRolls !== null && Object.values(v.lairRolls).every((n) => typeof n === 'number')))

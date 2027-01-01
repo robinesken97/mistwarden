@@ -13,6 +13,7 @@ import { captureGameState, getNextSessionNumber, withSessionsHeld, openSession }
 import { announceSessionEnded, closeSession } from '../services/sessionEnd';
 import { closeUnanswered } from '../services/unansweredCards';
 import { resendInitiative } from '../websocket/handlers/initiative';
+import { startingTables } from '../services/optionalPrompts';
 import { bestEffort, sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated } from '../websocket/utils';
 import { characterForReader } from '../utils/gmNotes';
 import { takeMemberOut, tellTableMemberLeft, type LeftBehind, type TakeOutRefusal } from '../services/campaignMembers';
@@ -1021,6 +1022,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     // The movement rule and the exhaustion rule decide the budget the order carries (services/movement.ts).
     if (automation !== undefined || rules !== undefined) await resendInitiative(campaignId);
     if (automation !== undefined) await afterEncounterSettings(campaignId);
+    if (rules?.potionMixing || rules?.scrollMishaps) await bestEffort('rules.tables', () => startingTables(campaignId, rules));
     // Who is in an area changed: the zones' rows follow at once, not at the next move (no dice, no trigger).
     if (rules?.areaHit !== undefined || rules?.lineHit !== undefined || rules?.wallsStopAreas !== undefined) {
       try {

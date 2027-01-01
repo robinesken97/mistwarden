@@ -90,7 +90,7 @@ const WIDER = new Set(['sm', 'md', 'lg', 'xl', '2xl']);
  * class, each with the reason it fits.
  */
 const KEEP_ON_A_PHONE: Record<string, string> = {
-  '/src/components/character-sheets/fifth-edition/editor/StatsSection.tsx grid-cols-6':
+  '/src/components/character-sheets/fifth-edition/editor/AbilityScores.tsx grid-cols-6':
     "The 5E editor's six abilities as six equal fields, as asked. A score has two digits, so a field of about 48 px on a 360 px phone holds it.",
   '/src/components/character-sheets/fifth-edition/editor/StatsSection.tsx grid-cols-[1.5fr_repeat(6,1fr)]':
     "The 5E editor's exhaustion levels, one segment row of None and 1 to 6. The labels are one digit (None takes the wider track), so on a 360 px phone each number keeps about 35 px; touch-hit gives every level a 44 px touch area.",

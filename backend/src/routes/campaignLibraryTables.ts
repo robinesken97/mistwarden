@@ -48,11 +48,11 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
 /** GET …/library-tables/:source/:key: one table with its rows. */
 router.get('/:source/:key', campaignGM, onTable('load', async (_req, res, table) => res.json({ table: libraryTableView(table) })));
 
-/** POST …/library-tables/:source/:key/roll: as a campaign table's roll. Body { share? }. */
+/** POST …/library-tables/:source/:key/roll: as a campaign table's roll. Body { share?, targets?, requestId? }. */
 router.post('/:source/:key/roll', campaignGM, gmActionLimiter, onTable('roll on', async (req, res, table) => {
   const parsed = RollTableSchema.safeParse(req.body ?? {});
   if (!parsed.success) return invalid(res, parsed.error.issues[0]?.message ?? 'Invalid request');
-  return res.json(await rollLibraryTable(req.params.campaignId, req.session.userId!, table, parsed.data.share === true));
+  return res.json(await rollLibraryTable(req.params.campaignId, req.session.userId!, table, parsed.data.share === true, parsed.data.targets, parsed.data.requestId));
 }));
 
 /** POST …/library-tables/:source/:key/copy: a campaign table of its own with the same rows. */

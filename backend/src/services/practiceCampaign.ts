@@ -74,10 +74,9 @@ import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { endConcentrationOf } from './concentration';
 import { inventoryRowFrom } from './itemGive';
 import { endOpportunity, skipCardsOf } from './reactions';
-import { resolveTrigger } from './areaTriggers';
 import { answerDamage, requestCombat } from './combatEvents';
 import { emitHitPoints } from './sheetHp';
-import { closeOpenEvents } from './unansweredCards';
+import { closeUnanswered } from './unansweredCards';
 import { spellAreaJson } from './spellSeed';
 import { PRACTICE_YARD_SHEETS } from './practiceSheets';
 import { withSpellMechanics } from './spellMechanics';
@@ -1151,6 +1150,8 @@ export async function resetPracticeCampaign(campaignId: string, gmId: string): P
   const stored: StoredPicture[] = [];
   try {
     for (const key of PICTURE_KEYS) if (!kept[key]) stored.push(await storePicture(key, campaignId, gmId));
+    // While its maps still say who sees what: the pages keep an attack's cards open until they hear that it closed.
+    await closeUnanswered(new Date(), campaignId, true);
     await endAllEffects(campaignId);
     const outcome = await prisma.$transaction(async (tx): Promise<ResetOutcome> => {
       // Under the campaign's row lock, which making a map current and deleting one also take.
@@ -1330,12 +1331,9 @@ export async function restartPracticeFight(campaignId: string, gmId: string): Pr
 
   const ids = [...seededTokens(campaignId, readTokens(courtyard.tokens)).values()].map((t) => t.id);
   // First of all: a card that still waits goes on as Skip, and what that does is put back with the rest.
-  const triggers = await prisma.triggerCard.findMany({ where: { campaignId, mapId: courtyard.id }, select: { id: true } });
-  for (const { id } of triggers) await resolveTrigger(getSocketInstance(), { campaignId, role: 'GM' }, id, 'skip');
   await skipCardsOf(getSocketInstance(), campaignId, new Set(ids));
   for (const id of ids) endOpportunity(campaignId, id);
-  // An attack that waits for its Apply or a save: its card closes on every screen, before the row goes.
-  await closeOpenEvents(campaignId);
+  await closeUnanswered(new Date(), campaignId, true);
   // Practice Scout's alone: a member may have bound their own character to one of the tokens.
   const scouts = await prisma.character.findMany({ where: { campaignId, name: PRACTICE_SCOUT_NAME }, select: { id: true } });
   await endAllEffects(campaignId, { tokens: ids, characters: scouts.map((c) => c.id) });

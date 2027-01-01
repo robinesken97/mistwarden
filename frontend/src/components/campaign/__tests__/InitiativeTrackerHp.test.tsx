@@ -1,7 +1,8 @@
 // Added for Mistwarden on 2026-12-14 (p05b): a combatant's hit points open damage by hand under its row, for the GM only.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, cleanup, render, screen, fireEvent } from '@testing-library/react';
 import InitiativeTracker from '../InitiativeTracker';
+import { useAreasOnScreen } from '../map/areasOnScreen';
 import { useGameStore } from '@/stores/gameStore';
 import type { CombatantEntry, Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
@@ -144,6 +145,24 @@ describe('what stands behind a name, and the lair', () => {
     expect(rows).toEqual(['Fast', 'Lair actions', 'Goblin']);
     expect(screen.getByText('Lair’s turn')).toBeInTheDocument();
     expect(document.querySelector('[aria-current="true"]')).toHaveTextContent('Lair actions');
+  });
+});
+
+describe('a trap in the order', () => {
+  const area = (id: string, initiative: number, more: object = {}) => ({ id, kind: 'trigger', label: id, turnOrder: { initiative, actions: 2 }, ...more });
+  const titles = () => [...document.querySelectorAll('[data-row-item] .row')].map((r) => r.querySelector('.row-title')!.textContent);
+  afterEach(() => useAreasOnScreen.setState({ areas: [] }));
+
+  it('stands after everyone of its count, beside the lair, for the DM alone', () => {
+    useAreasOnScreen.setState({ areas: [area('Blades', entry.initiative!), area('Spout', 21), area('Darts', 20, { disabled: true }), { id: 'x', kind: 'trigger', label: 'Pit' }] as never });
+    useGameStore.getState().setCombatState({ active: true, round: 1, currentTokenId: 'g', combatants: [{ ...entry, tokenId: 'fast', name: 'Fast', initiative: 22 }, entry], lairs: { g: {} } } as never);
+    seat.role = 'GM';
+    const { rerender } = render(<InitiativeTracker />);
+    expect(titles()).toEqual(['Fast', 'Spout', 'Lair actions', 'Darts', 'Goblin', 'Blades']);
+    expect(document.querySelectorAll('[data-trap-row]')[1]).toHaveTextContent(/2 actions.*Disabled/);
+    seat.role = 'PLAYER';
+    rerender(<InitiativeTracker key="player" />);
+    expect(document.querySelectorAll('[data-trap-row]')).toHaveLength(0);
   });
 });
 

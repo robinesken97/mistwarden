@@ -12,10 +12,9 @@ import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from 
 import { resolveTrigger } from './areaTriggers';
 import { closedUnanswered } from './combatEventView';
 import { oneAtATime, pastCombatEvents, readEvent } from './combatEvents';
-import { endOffer, eventOffers } from './reactions';
+import { endOffer, eventOffers, openOffers } from './reactions';
 
 const DAY_MS = 24 * 3_600_000;
-const OPEN_STAGES = (['rolled', 'awaitingReaction', 'resolved'] as const).map((stage) => ({ data: { path: ['stage'], equals: stage } }));
 
 /**
  * Tell the table that this event closed. A player hears it as the copy they were last sent, never as they would see the event
@@ -35,46 +34,37 @@ async function tellClosed(io: Server, campaignId: string, row: { id: string; dat
   }
 }
 
-/** Close one event that waits. */
-async function closeEvent(io: Server, campaignId: string, id: string, now: Date): Promise<void> {
-  await bestEffort('combat.event unanswered', () => oneAtATime(id, async () => {
-    const event = await readEvent(campaignId, id);
-    // Answered meanwhile. One that waits before its roll has no card but the reactions', which time out.
-    if (!event || event.stage === 'applied' || event.announced) return;
-    // `updatedAt` stays: closing it is no play at the table (sessionEnd.ts lastActivity).
-    const { updatedAt } = await prisma.combatEvent.findUniqueOrThrow({ where: { id }, select: { updatedAt: true } });
-    const row = await prisma.combatEvent.update({ where: { id }, data: { unansweredAt: now, updatedAt }, select: { id: true, data: true, told: true, unansweredAt: true } });
-    for (const card of eventOffers(campaignId, id)) await endOffer(io, card.id, 'skip', 'timeout');
-    await tellClosed(io, campaignId, row);
-  }));
-}
-
-/** Close every event of this campaign that waits, whatever its age: the practice fight starts again. */
-export async function closeOpenEvents(campaignId: string): Promise<void> {
-  const open = await prisma.combatEvent.findMany({ where: { campaignId, unansweredAt: null, OR: OPEN_STAGES }, select: { id: true } });
-  for (const { id } of open) await closeEvent(getSocketInstance(), campaignId, id, new Date());
-}
-
-/** Close what is past its time in every campaign, or in `only`. */
-export async function closeUnanswered(now: Date = new Date(), only?: string): Promise<void> {
+/** Close what is past its time in every campaign, or in `only`; with `all`, whatever its age and the open reactions too, as before a practice campaign is set back. */
+export async function closeUnanswered(now: Date = new Date(), only?: string, all = false): Promise<void> {
   await bestEffort('cards.unanswered', async () => {
     const io = getSocketInstance();
     // shortcut: what a server that was off for a week left open older than that stays as it is; a reload brings none of it back (openCombatEvents, openSavePrompts).
     const since = new Date(now.getTime() - 7 * DAY_MS);
     const ended = new Map((await prisma.session.groupBy({ by: ['campaignId'], where: { campaignId: only, endedAt: { gte: since } }, _max: { endedAt: true } }))
       .map((s) => [s.campaignId, s._max.endedAt?.getTime() ?? 0]));
-    const past = (row: { campaignId: string; createdAt: Date }) => row.createdAt.getTime() <= Math.max(now.getTime() - DAY_MS, ended.get(row.campaignId) ?? 0);
+    const past = (row: { campaignId: string; createdAt: Date }) => all || row.createdAt.getTime() <= Math.max(now.getTime() - DAY_MS, ended.get(row.campaignId) ?? 0);
 
     const open = await prisma.combatEvent.findMany({
-      where: { campaignId: only, unansweredAt: null, createdAt: { gte: since }, OR: OPEN_STAGES },
+      where: { campaignId: only, unansweredAt: null, createdAt: { gte: since }, OR: (['rolled', 'awaitingReaction', 'resolved'] as const).map((stage) => ({ data: { path: ['stage'], equals: stage } })) },
       select: { id: true, campaignId: true, createdAt: true },
     });
     // One just made may be stored and still on its way to its own step (resolveRequest): it closes with the next sweep.
-    const settled = (row: { createdAt: Date }) => now.getTime() - row.createdAt.getTime() >= 60_000;
+    const settled = (row: { createdAt: Date }) => all || now.getTime() - row.createdAt.getTime() >= 60_000;
     // Each is read on its own: a week of whole events is too much at once.
     for (const { id, campaignId } of open.filter((row) => past(row) && settled(row))) {
-      await closeEvent(io, campaignId, id, now);
+      await bestEffort('combat.event unanswered', () => oneAtATime(id, async () => {
+        const event = await readEvent(campaignId, id);
+        // Answered meanwhile. One that waits before its roll has no card but the reactions', which time out.
+        if (!event || event.stage === 'applied' || event.announced) return;
+        // `updatedAt` stays: closing it is no play at the table (sessionEnd.ts lastActivity).
+        const { updatedAt } = await prisma.combatEvent.findUniqueOrThrow({ where: { id }, select: { updatedAt: true } });
+        const row = await prisma.combatEvent.update({ where: { id }, data: { unansweredAt: now, updatedAt }, select: { id: true, data: true, told: true, unansweredAt: true } });
+        for (const card of eventOffers(campaignId, id)) await endOffer(io, card.id, 'skip', 'timeout');
+        await tellClosed(io, campaignId, row);
+      }));
     }
+
+    if (all && only) for (const card of openOffers(only)) await endOffer(io, card.id, 'skip', 'dm');
 
     const triggers = await prisma.triggerCard.findMany({ where: { campaignId: only }, select: { id: true, campaignId: true, createdAt: true } });
     for (const { id, campaignId } of triggers.filter(past)) {
