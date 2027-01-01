@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import {
-  ASI_FEATURE, replaceableSpells, ClassSplitError, StaleLevelUpError, applyLevelUp, featureText, levelUp, prepareLevelUp, proposeClassSplit, sheetChanges, spellSlotsFor, undoLastLevelUp,
+  ASI_FEATURE, replaceableSpells, ClassSplitError, StaleLevelUpError, applyLevelUp, featureText, levelUp, prepareLevelUp, proposeClassSplit, heldSubclassRow, sheetChanges, spellSlotsFor, undoLastLevelUp,
   type CasterKind, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass,
 } from '../levelUp';
 import { sheetFormValues } from '../sheetForm/sheetFormFields';
@@ -125,8 +125,8 @@ describe('levelUp', () => {
       { name: 'Spellcasting', description: '' },
       // Each new feature names where it came from (rules/effects/resync.ts).
       { name: 'Arcane Tradition', description: 'When you reach 2nd level, you choose an arcane tradition.', origin: { kind: 'class', owner: 'Wizard', level: 2 } },
-      { name: 'Evocation Savant', description: '', origin: { kind: 'subclass', owner: 'School of Evocation', level: 2 } },
-      { name: 'Sculpt Spells', description: 'Beginning at 2nd level, you can create pockets of relative safety.', origin: { kind: 'subclass', owner: 'School of Evocation', level: 2 } },
+      { name: 'Evocation Savant', description: '', origin: { kind: 'subclass', owner: 'School of Evocation', level: 2, source: 'srd' } },
+      { name: 'Sculpt Spells', description: 'Beginning at 2nd level, you can create pockets of relative safety.', origin: { kind: 'subclass', owner: 'School of Evocation', level: 2, source: 'srd' } },
     ]);
     expect(after.spellcasting?.slots?.['1']).toEqual({ total: 3, expended: 0 });
     expect(entry).toMatchObject({ at: AT.toISOString(), className: 'Wizard', classLevel: 2, level: 2, hpGain: 6, choices: { hp: 'average', subclass: 'School of Evocation' } });
@@ -356,15 +356,15 @@ describe('sheetChanges and featureText', () => {
     expect(after.featuresAndTraits).toEqual([
       { name: 'Spellcasting', description: '' },
       { name: 'Arcane Tradition', description: 'See Lamplighter in the class library.', origin: { kind: 'class', owner: 'Lamplighter', level: 2 } },
-      { name: 'Evocation Savant', description: 'See Wick Order in the class library.', origin: { kind: 'subclass', owner: 'Wick Order', level: 2 } },
-      { name: 'Sculpt Spells', description: 'See Wick Order in the class library.', origin: { kind: 'subclass', owner: 'Wick Order', level: 2 } },
+      { name: 'Evocation Savant', description: 'See Wick Order in the class library.', origin: { kind: 'subclass', owner: 'Wick Order', level: 2, source: 'custom:homebrew' } },
+      { name: 'Sculpt Spells', description: 'See Wick Order in the class library.', origin: { kind: 'subclass', owner: 'Wick Order', level: 2, source: 'custom:homebrew' } },
     ]);
     expect(JSON.stringify(after)).not.toContain('Made-up imported text');
     // A book's subclass of the SRD's class: the class's text, the subclass's pointer.
     const mixed = levelUp(sheet(), { cls: WIZARD, subclass: bookOrder, hp: 'average' }).sheet;
     expect(mixed.featuresAndTraits?.slice(1, 3)).toEqual([
       { name: 'Arcane Tradition', description: 'When you reach 2nd level, you choose an arcane tradition.', origin: { kind: 'class', owner: 'Wizard', level: 2 } },
-      { name: 'Evocation Savant', description: 'See Wick Order in the class library.', origin: { kind: 'subclass', owner: 'Wick Order', level: 2 } },
+      { name: 'Evocation Savant', description: 'See Wick Order in the class library.', origin: { kind: 'subclass', owner: 'Wick Order', level: 2, source: 'custom:homebrew' } },
     ]);
   });
 
@@ -450,5 +450,38 @@ describe('replacing a known spell', () => {
   it('refuses a spell the class may not give up', () => {
     expect(() => up(warlock(), { ...swap, index: 2, name: 'Burning Hands' })).toThrow('cannot be replaced');
     expect(() => up(warlock(), { ...swap, name: 'Hex' })).toThrow('cannot be replaced');
+  });
+});
+
+// The rows of a subclass as the level-up is sent them, for a sheet that names no book; the book's are invented.
+describe('heldSubclassRow', () => {
+  const DOMAIN = ['Bonus Proficiency', 'Disciple of Life', 'Channel Divinity: Preserve Life'];
+  type Row = LibrarySubclass & { source: string; unlisted?: boolean; otherEdition?: boolean };
+  const row = (source: string, features: Array<[number, string]>, over: Partial<Row> = {}): Row => ({ name: 'Life Domain', source, progression: { features: features.map(([level, name]) => ({ level, name })) }, ...over });
+  const early = DOMAIN.map((name, i): [number, string] => [i < 2 ? 1 : 2, name]);
+  const SRD_LIFE = row('srd', [...early, [6, 'Blessed Healer']]);
+  const cleric = (names: string[], description = '') => sheet({ class: 'Cleric', level: 2, featuresAndTraits: names.map((name) => ({ name, description })) });
+  const held = (rows: Row[], of: FifthEditionCharacterData) => heldSubclassRow(rows, of, 'Life Domain', 2)?.source;
+
+  it.each([0, 1, 2, 3])('keeps the listed book before a switched-off or another edition\'s one with few early features: %i of them on the sheet', (n) => {
+    const on = cleric(DOMAIN.slice(0, n));
+    for (const late of [{ unlisted: true }, { otherEdition: true }, { unlisted: true, otherEdition: true }]) {
+      expect(held([row('custom:new', [[3, 'Disciple of Life']], late), SRD_LIFE], on)).toBe('srd');
+      expect(held([row('custom:new', [[1, 'Disciple of Life']], late), SRD_LIFE], on)).toBe('srd');
+    }
+  });
+
+  it('takes the switched-off book where the sheet has more of its features', () => {
+    const off = row('custom:off', [[1, 'Moss Prayer'], [2, 'Moss Shield']], { unlisted: true });
+    expect(held([SRD_LIFE, off], cleric(['Moss Prayer', 'Moss Shield']))).toBe('custom:off');
+    expect(held([SRD_LIFE, off], cleric(['Moss Prayer', DOMAIN[0]]))).toBe('srd');
+  });
+
+  it('tells a book that names every feature alike by the text on the sheet: the SRD\'s own, or a pointer to the book', () => {
+    const book = row('custom:book', early);
+    expect(held([book, SRD_LIFE], cleric(DOMAIN, 'You gain proficiency.'))).toBe('srd');
+    const pointed = cleric(DOMAIN, 'See Life Domain in the class library.');
+    expect(held([SRD_LIFE, book], pointed)).toBe('custom:book');
+    expect(held([SRD_LIFE, { ...book, unlisted: true }], pointed)).toBe('custom:book');
   });
 });

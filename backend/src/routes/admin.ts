@@ -58,7 +58,7 @@ import { clearAllState as clearAllCombatState } from '../websocket/initiativeSta
 import { forgetSetupComplete } from '../middleware/setup';
 import { backupsInProgress } from '../services/backupsInProgress';
 import { uploadsDiskUsage } from '../services/uploadsDisk';
-import { adminLibrary, deleteLibrarySource, updateLibrarySource } from '../services/librarySources';
+import { adminLibrary, deleteLibrarySource, setShownVersion, updateLibrarySource } from '../services/librarySources';
 import { listFeatureMappings, setFeatureMapping } from '../services/featureMappings';
 import { NO_ENCOUNTER_TABLE, deleteEncounterTable, readEncounterTable, storeEncounterTable } from '../services/encounterTable';
 import { EncounterTableSchema } from '../validators/encounter';
@@ -762,6 +762,24 @@ router.get('/library', async (_req, res) => {
   } catch (error) {
     logger.error('Error listing the library sources', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the library sources.' });
+  }
+});
+
+// ============================================
+// PUT /api/admin/library/versions
+// Body: { kind, name, className?, edition, source: string | null }: the book
+// every list shows for a name whose books differ, null for the players' choice.
+// ============================================
+router.put('/library/versions', async (req, res) => {
+  try {
+    const outcome = await setShownVersion(req.body);
+    if (outcome.status === 200) {
+      await writeAdminLog(req.session.userId!, 'Set the shown version of a library entry', 'INFO', { changes: toJson(req.body) });
+    }
+    return res.status(outcome.status).json(outcome.body);
+  } catch (error) {
+    logger.error('Error setting a shown version', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to set the shown version.' });
   }
 });
 

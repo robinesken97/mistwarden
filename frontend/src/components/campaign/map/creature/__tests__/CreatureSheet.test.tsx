@@ -14,6 +14,8 @@ import { useStatBlockCards } from '../../statCardSlots';
 import BlockTab from '../BlockTab';
 import type { CreatureParts } from '../../creatureParts';
 import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
+import { CampaignContext } from '@/contexts/CampaignContext';
+import { api } from '@/services/api';
 import { PLACE_SPELL_AREA_EVENT, SpellAreaCampaign } from '@/utils/spells';
 
 const block = {
@@ -39,7 +41,9 @@ function open(over: Partial<Token> = {}) {
   render(
     <QueryClientProvider client={new QueryClient()}><ToastProvider>
       <WebSocketContext.Provider value={{ socket: { on: vi.fn(), off: vi.fn(), emit: vi.fn(), setEconomy, updateCreature, onCreatureState: vi.fn(), getCreature: vi.fn(async () => ({ ok: false })) }, joinedEpoch: 0 } as never}>
-        <StatBlockCards phone={false} place={{ top: 8, right: 8, bottom: 8 }} gameSystem={GameSystem.FIFTH_EDITION} onRoll={onRoll} />
+        <CampaignContext.Provider value={{ campaign: { id: 'c1' } } as never}>
+          <StatBlockCards phone={false} place={{ top: 8, right: 8, bottom: 8 }} gameSystem={GameSystem.FIFTH_EDITION} onRoll={onRoll} />
+        </CampaignContext.Provider>
       </WebSocketContext.Provider>
     </ToastProvider></QueryClientProvider>,
   );
@@ -53,6 +57,34 @@ const tipText = () => document.querySelector('[role="tooltip"]')?.textContent;
 beforeEach(() => {
   vi.clearAllMocks();
   useGameStore.setState({ combat: { active: false, combatants: [] } as never });
+});
+
+describe('the picture in the creature block\'s head (TokenPortrait)', () => {
+  const picture = (card: HTMLElement) => within(card).queryByRole('button', { name: 'Show the picture of Mage' });
+  const src = (card: HTMLElement) => picture(card)?.querySelector('img')?.getAttribute('src');
+  const library = (imageUrl: string | null) => vi.spyOn(api, 'getCreature').mockResolvedValue({ id: 'lib', statBlock: {}, imageUrl } as never);
+
+  it('is the token\'s own, without asking the library', () => {
+    const asked = library('/library.webp');
+    expect(src(open({ imageUrl: '/own.webp', creatureTemplateId: 'lib' } as never))).toContain('/own.webp');
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('gives way to the symbol when it does not load', () => {
+    const card = open({ imageUrl: 'blob:gone' });
+    fireEvent.error(picture(card)!.querySelector('.portrait-picture')!);
+    fireEvent.error(picture(card)!.querySelector('.portrait-picture')!);
+    expect(picture(card)).toBeNull();
+    expect(card).toHaveTextContent('Mage');
+  });
+
+  it('is the library creature\'s where the token has none, else the symbol stays', async () => {
+    library('/library.webp');
+    const card = open({ creatureTemplateId: 'lib' } as never);
+    expect(picture(card)).toBeNull();
+    await act(async () => {});
+    expect(src(card)).toContain('/library.webp');
+  });
 });
 
 describe('the creature block', () => {
@@ -77,7 +109,15 @@ describe('the creature block', () => {
 
   it('offers the standard actions under Actions, as buttons only in a fight', () => {
     fight(17);
-    expect(within(open()).getByRole('button', { name: /Dodge/ })).toBeInTheDocument();
+    const card = open();
+    expect(within(card).getByRole('button', { name: /Dodge/ })).toBeInTheDocument();
+    expect(card).not.toHaveTextContent('Add it under Initiative');
+  });
+
+  it('says outside a fight where the standard actions come to life', () => {
+    const card = open();
+    expect(within(card).queryByRole('button', { name: /Dodge/ })).toBeNull();
+    expect(card).toHaveTextContent('Add it under Initiative to use Dash, Dodge and so on.');
   });
 
   it('rolls dice joined by "plus" with one die, and "or" with two', () => {
