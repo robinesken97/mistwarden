@@ -658,15 +658,16 @@ describe('a player\'s attack', () => {
     expect(last('alice', eventId!)?.targets[0].damage).toMatchObject({ applied: true, amount: 5 });
   });
 
-  it('a critical hit on a character at 0 hit points is two death save failures, a plain hit one', async () => {
+  it('a critical hit on a character at 0 hit points is two death save failures, a plain hit one, and so is any on who wears adamantine armor', async () => {
     const down = { ...sheet('Aldra'), hp: { maximum: 400, current: 0, temporary: 0 } };
     await place({ pc: { conditions: ['Unconscious'] }, orc: { position: { x: 2, y: 2 } } });
-    for (const [autoCrit, failures] of [[true, 2], [false, 1]] as const) {
-      await prisma.character.update({ where: { id: pcId }, data: { data: toJson(down) } });
+    const armored = { ...down, inventory: [{ name: 'Ring Mail', quantity: 1, equipped: true, armor: { kind: 'heavy', base: 10, adamantine: true } }] };
+    for (const [autoCrit, failures, worn] of [[true, 2, down], [false, 1, down], [true, 1, armored]] as const) {
+      await prisma.character.update({ where: { id: pcId }, data: { data: toJson(worn) } });
       const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'pc', autoCrit, damage: { expression: '1d1' } });
       await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
       expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit' });
-      expect(!!last('gm', eventId!)?.targets[0].critical).toBe(autoCrit);
+      expect(!!last('gm', eventId!)?.targets[0].critical).toBe(failures === 2);
       expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
       await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
       const data = (await prisma.character.findUniqueOrThrow({ where: { id: pcId } })).data as { deathSaves: { failures: number } };

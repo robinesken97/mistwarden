@@ -68,7 +68,7 @@ import { campaignSettings, emitToTokenPeople, incapacitatedRefusal, surpriseRefu
 import { objectSlot, slotClaim, takeClaim } from './combatCosts';
 import { carriedFlask, rowWeaponStats, srdWeaponByName } from '../utils/rules/effects/attacks';
 import { hasFeature } from '../utils/rules/effects/castingOptions';
-import { collectModifiers, hasKnack } from '../utils/rules/effects/evaluate';
+import { collectModifiers, hasKnack, sheetCreatureType } from '../utils/rules/effects/evaluate';
 import type { Effect } from '../utils/rules/effects/model';
 import { ANTITOXIN, HUNTING_TRAP } from '../utils/rules/gearRules';
 import { tokenDistanceFt, type ContextMap } from '../utils/rules/targetContext';
@@ -562,7 +562,9 @@ async function drinkAntitoxin(io: Server, actor: ItemActor, character: Character
   // A player's own characters drink; another's drinks its own. So nothing is told of a creature the vial does nothing for.
   if (!gm && !('characterId' in target && (await prisma.character.count({ where: { id: target.characterId, ...playedBy(actor.userId) } })))) return refuse('Only your own character can drink it');
   const token = 'tokenId' in target ? await campaignToken(actor.campaignId, target.tokenId) : undefined;
-  const type = token && creatureTypeOf(token);
+  const drinker = 'characterId' in target ? target.characterId : token?.characterId;
+  const own = drinker ? await prisma.character.findFirst({ where: { id: drinker, campaignId: actor.campaignId }, select: { data: true } }) : null;
+  const type = token ? creatureTypeOf(token, own?.data) : sheetCreatureType(own?.data);
   if (type && (ANTITOXIN.noBenefit as readonly string[]).includes(type)) return { ok: true, ...told, done: false, warning: `Antitoxin does nothing for ${type === 'undead' ? 'an undead' : 'a construct'}: nothing was changed` };
   return putOnAndTake(io, actor, character, data, target, ANTITOXIN_EFFECT, told, spending);
 }

@@ -54,7 +54,7 @@ const enhanceAbility = ({ name, ability, extra = [] }: (typeof ENHANCEMENTS)[num
  * Enlarge/Reduce on a willing creature (an unwilling one's Constitution save is the save-outcome package's), named "Enlarge/Reduce (enlarge)".
  * Enlarge: "advantage on Strength checks and Strength saving throws", and "attacks with them deal 1d4 extra damage" (a rider: the weapon's own type).
  * Reduce: "disadvantage on Strength checks and Strength saving throws"; its "1d4 less damage" (not below 1) is the player's to take,
- * as a damage die taken off an attack is not read yet. The size change is the token's. Up to 1 minute, concentration.
+ * as a damage die taken off an attack is not read yet. The size goes one category up or down. Up to 1 minute, concentration.
  */
 const SIZE_CHANGES = ['enlarge', 'reduce'] as const;
 const enlargeReduce = (change: (typeof SIZE_CHANGES)[number]): Effect => {
@@ -65,6 +65,7 @@ const enlargeReduce = (change: (typeof SIZE_CHANGES)[number]): Effect => {
     modifiers: [
       { kind: 'roll', on: { kind: 'check', ability: 'str' }, mode },
       { kind: 'roll', on: { kind: 'save', ability: 'str' }, mode },
+      { kind: 'size', steps: change === 'enlarge' ? 1 : -1 },
       ...(change === 'enlarge' ? [{ kind: 'rider' as const, rider: { dice: { count: 1, sides: 4 } } }] : []),
     ],
   };

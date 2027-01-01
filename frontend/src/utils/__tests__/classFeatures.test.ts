@@ -143,6 +143,9 @@ describe('bonus actions', () => {
     const written = { name: 'Test Trait', effects: [{ name: 'Test Trait', source: { kind: 'feature', name: 'Test Trait' }, modifiers: [{ kind: 'bonusAction', does: ['disengage', 'hide'] }] }] };
     expect(list(sheet('Fighter', 1, features(written)))).toEqual([['Test Trait', ['disengage', 'hide'], undefined]]);
     expect(bonusMoves(sheet('Fighter', 1, features(written)))).toEqual({ disengage: {}, hide: {} });
+    const waits = features({ name: 'Test Stance', effects: [{ name: 'Test Stance', source: { kind: 'feature', name: 'Test Stance' }, modifiers: [{ kind: 'bonusAction', does: ['dash'], when: ['state:test-stance'] }] }] });
+    const on = { id: 'e', pending: false, effect: { name: 'Test Stance', source: { kind: 'feature', name: 'Test Stance' }, modifiers: [], inState: { key: 'test-stance' } } } as never;
+    expect([bonusMoves(sheet('Fighter', 1, waits)), bonusMoves(sheet('Fighter', 1, waits), [on])]).toEqual([{}, { dash: {} }]);
     expect(bonusMoves(sheet('Monk', 14, features(written, ki())))).toEqual({ dash: { ki: { left: 5, max: 5 } }, disengage: {}, hide: {}, dodge: { ki: { left: 5, max: 5 } } });
   });
 

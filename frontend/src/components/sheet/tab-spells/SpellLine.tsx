@@ -37,7 +37,7 @@ import { rangeInBrief, spellSource, spellSymbol } from '@/utils/libraryRowConten
 import { libraryChanged } from '@/utils/libraryRows';
 import { formatFormula } from '@/utils/rollFormula';
 import { attackPurpose } from '@/utils/rollPurposes';
-import { attackSpellRange, readDamageType, spellTermText, type SourcedModifier } from '@/utils/rules/effects';
+import { readDamageType, spellRangeOf, spellTermText, type SourcedModifier } from '@/utils/rules/effects';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { levelName } from '@/utils/sheetMechanics';
 import { removeSpell } from '@/utils/sheetSpells';
@@ -126,7 +126,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   const full = useQuery({ ...spellTextQuery(campaignId, linked?.id ?? ''), enabled: open && !!linked });
 
   const time = castingTimeOf(row);
-  const range = linked?.attackType ? attackSpellRange(linked.range, mods) : linked?.range ?? spell.range;
+  const range = spellRangeOf({ name: spell.name, range: linked?.range ?? spell.range, attackType: linked?.attackType }, mods);
   const cast = preview(innate?.level ?? null);
   const fixed = /^(\d+) ([a-z]+)$/i.exec(linked?.damage ?? '');
   const dice = cast.heal ? [{ expression: rollHeadline(cast.heal.expression) }]
