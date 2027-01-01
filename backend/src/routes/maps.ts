@@ -1702,7 +1702,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     }
 
     // What is sent of the sheltered areas goes by the weather, the boxes, the fog, the light and the map's frame.
-    weatherChanged(getSocketInstance(), campaignId, id);
+    await bestEffort('the weather after an edit', async () => weatherChanged(getSocketInstance(), campaignId, id));
 
     return res.status(200).json({ map: updatedMap });
   } catch (error) {
