@@ -1251,25 +1251,25 @@ body:has([data-hides-panel]) #wide-panel { visibility: hidden; }
 @media (max-width: 1699.98px) {
   [data-sheet-wide] [data-spells-tab] > .row-group > :is([data-open], [data-aiming]) + * + * + [data-row-item] > :first-child { border-top: 0; }
   @layer base {
-    [data-sheet-wide] [data-spells-tab] > .row-group > :is([data-open], [data-aiming]) + [data-row-item]:nth-child(n+5) > :first-child { border-top-width: 1px !important; }
+    [data-sheet-wide] [data-spells-tab] > .row-group > :is([data-open], [data-aiming]) + [data-row-item]:not([data-open], [data-aiming]):nth-child(n+5) > :first-child { border-top-width: 1px !important; }
   }
 }
 @media (min-width: 1700px) {
   [data-sheet-wide] [data-spells-tab] > .row-group > :is([data-open], [data-aiming]) + * + * + * + [data-row-item] > :first-child { border-top: 0; }
   @layer base {
-    [data-sheet-wide] [data-spells-tab] > .row-group > :is([data-open], [data-aiming]) + [data-row-item]:nth-child(n+6) > :first-child { border-top-width: 1px !important; }
+    [data-sheet-wide] [data-spells-tab] > .row-group > :is([data-open], [data-aiming]) + [data-row-item]:not([data-open], [data-aiming]):nth-child(n+6) > :first-child { border-top-width: 1px !important; }
   }
 }
 @media (max-width: 1149.98px) {
   [data-sheet-wide] [data-inventory-group='carried'] > :is([data-open], [data-aiming]) + * + * + [data-row-item] > :first-child { border-top: 0; }
   @layer base {
-    [data-sheet-wide] [data-inventory-group='carried'] > :is([data-open], [data-aiming]) + [data-row-item]:nth-child(n+5) > :first-child { border-top-width: 1px !important; }
+    [data-sheet-wide] [data-inventory-group='carried'] > :is([data-open], [data-aiming]) + [data-row-item]:not([data-open], [data-aiming]):nth-child(n+5) > :first-child { border-top-width: 1px !important; }
   }
 }
 @media (min-width: 1150px) {
   [data-sheet-wide] [data-inventory-group='carried'] > :is([data-open], [data-aiming]) + * + * + * + [data-row-item] > :first-child { border-top: 0; }
   @layer base {
-    [data-sheet-wide] [data-inventory-group='carried'] > :is([data-open], [data-aiming]) + [data-row-item]:nth-child(n+6) > :first-child { border-top-width: 1px !important; }
+    [data-sheet-wide] [data-inventory-group='carried'] > :is([data-open], [data-aiming]) + [data-row-item]:not([data-open], [data-aiming]):nth-child(n+6) > :first-child { border-top-width: 1px !important; }
   }
 }
 /* The numbers and the filter in one row over the spells. */

@@ -581,6 +581,24 @@ describe('Actions', () => {
     }
   });
 
+  it.each([
+    ['another token', () => act(() => useGameStore.setState({ tokens: { u: { id: 'u', characterId: 'c1' } } as never }))],
+    ['a fight', () => fight()],
+  ])('closes Hide\'s number window for %s', async (_, change) => {
+    localStorage.setItem('sheet-view:c1', '{"realDice":true}');
+    try {
+      table.campaign = { campaign: {}, viewedMap: { id: 'm1' } };
+      useGameStore.setState({ tokens: { t: { id: 't', characterId: 'c1' } } as never });
+      draw({ start: fighter, part: Actions });
+      await userEvent.click(button('Use Hide'));
+      await screen.findByRole('textbox');
+      change();
+      expect(screen.queryByRole('textbox')).toBeNull();
+    } finally {
+      localStorage.removeItem('sheet-view:c1');
+    }
+  });
+
   it('starts no contest without a creature selected', async () => {
     fight();
     draw({ start: fighter, part: Actions });

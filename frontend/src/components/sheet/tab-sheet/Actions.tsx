@@ -35,7 +35,7 @@ import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import type { RollMode } from '@/utils/rollModes';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
-import { useOptionalToast, useToast } from '@/contexts/ToastContext';
+import { useToast } from '@/contexts/ToastContext';
 import type { socketClient } from '@/services/socket';
 import type { CombatantEntry } from '@/types';
 import type { TurnEconomy } from '@/types/economy';
@@ -180,24 +180,22 @@ const Actions: FC<TabProps> = ({ props, core, openRow }) => {
   const phone = useMediaQuery('(max-width: 639px)');
   const [chosen, setChosen] = useState<boolean | null>(null);
   const open = chosen ?? (phone || (!!props.wide && four));
-  // Here and not in its row, which is another one as the list opens or shuts: its number window stays with what is typed. Without token or socket there is no row to press.
-  const showToast = useOptionalToast();
-  const hiding = useHiding({ tokenId: own?.tokenId ?? '', mapId: own?.mapId ?? '', socket: socket!, rollMode: props.rollMode, say: (problem) => showToast?.(problem, 'error') });
-  const hide = own && socket && props.onRoll && <HideRow hiding={hiding} dim={!!core.down} idle={inLine(said.hide?.value)} row={opening('hide', said.hide, openRow)} />;
+  const rows = (hide?: ReactNode) => (open ? <ActionRows id={list} said={said} openRow={openRow} dim={!!core.down} hide={hide} />
+    : (
+      <>
+        {/* A row as the last of every group: what stands under it keeps the same air. */}
+        <div data-row-item=""><div className="py-3"><StandardActionParts dim={!!core.down} /></div></div>
+        {hide}
+      </>
+    ));
   return (
     <RowGroup title="Actions" data-sheet-actions="" data-toggled={fights || chosen === null ? undefined : ''}
       end={!fights && <HeadToggle open={open} onToggle={() => setChosen(!open)} panelId={list} label="Actions: what each one does" />}>
-      {hiding.dialog}
       {fights
         ? <Turn characterId={characterId} combatant={combatant} socket={socket} dim={!!core.down} rollMode={props.rollMode} byHand={props.realDice ? contestTerm(core) : undefined} sheet={core.data} campaignId={props.character.campaignId} said={said} openRow={openRow} />
-        : open ? <ActionRows id={list} said={said} openRow={openRow} dim={!!core.down} hide={hide} />
-          : (
-            <>
-              {/* A row as the last of every group: what stands under it keeps the same air. */}
-              <div data-row-item=""><div className="py-3"><StandardActionParts dim={!!core.down} /></div></div>
-              {hide}
-            </>
-          )}
+        : own && socket && props.onRoll
+          ? <Hiding key={own.tokenId} {...own} socket={socket} rollMode={props.rollMode}>{(hiding) => rows(<HideRow hiding={hiding} dim={!!core.down} idle={inLine(said.hide?.value)} row={opening('hide', said.hide, openRow)} />)}</Hiding>
+          : rows()}
     </RowGroup>
   );
 };
@@ -205,6 +203,13 @@ const Actions: FC<TabProps> = ({ props, core, openRow }) => {
 const HIDE = TURN_ROWS.find((row) => row.key === 'hide')!;
 const hideLine = (total: number | null, idle: ReactNode = HIDE.meta) => (total === null ? idle : <span className="text-brand-ink">Stealth {total}</span>);
 const StopHiding = ({ onStop }: { onStop: () => void }) => <SheetRowButton className="w-auto! bg-fill-on! px-3! text-brand-ink!" onClick={onStop}>Stop hiding</SheetRowButton>;
+
+/** Around the whole list, since its row is another one as the list opens or shuts: the number window stays with what is typed, and goes with its token or as a fight starts. */
+function Hiding({ children, ...of }: Omit<Parameters<typeof useHiding>[0], 'say'> & { children: (hiding: ReturnType<typeof useHiding>) => ReactNode }) {
+  const { showToast } = useToast();
+  const hiding = useHiding({ ...of, say: (problem) => showToast(problem, 'error') });
+  return <>{hiding.dialog}{children(hiding)}</>;
+}
 
 /** Hide out of a fight: the roll alone, no action is counted. */
 function HideRow({ hiding, dim, idle, row }: { hiding: ReturnType<typeof useHiding>; dim: boolean; idle: ReactNode; row: ReturnType<typeof opening> }) {
