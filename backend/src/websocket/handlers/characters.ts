@@ -9,6 +9,7 @@
 // Players act on their own characters; the GM may act on any of them.
 // ============================================
 
+import { isDeepStrictEqual } from 'util';
 import { randomUUID } from 'crypto';
 import { Server } from 'socket.io';
 import type { Character, Prisma } from '@prisma/client';
@@ -74,6 +75,8 @@ import { DAMAGE_TYPES, readEffects, type DamageType } from '../../utils/rules/ef
 import { collectModifiers, defendedDamage, type SourcedModifier } from '../../utils/rules/effects/evaluate';
 import { abilityKeyModifier } from '../../utils/rules/effects/formula';
 import { hitDieHealing, partyRestHealDie } from '../../utils/rules/effects/rest';
+import { hitDiceTotal, surgeDie, treatForHitDie } from '../../utils/rules/hitDiceRules';
+import { campaignSettings } from '../../services/turnEconomy';
 import { defenseLines, type HitPart, type HitTraits } from '../../utils/rules/effects/res';
 import { HitPartsSchema } from '../../validators/effects';
 import { hitByItem, withTraits } from './damage';
@@ -414,6 +417,17 @@ function hitDieRoll(stored: unknown, index: number, con: number): { expression: 
   return { expression: `${die}${con >= 0 ? '+' : ''}${con}`, className: typeof pool.class === 'string' ? pool.class.trim() : '' };
 }
 
+/** A die given back: what the optional rules took for it (`before` to `after`) goes back where nothing changed it since. */
+function withoutRuled(read: CharacterHitDiceData, before: CharacterHitDiceData, after: CharacterHitDiceData): CharacterHitDiceData {
+  const out = { ...read };
+  for (const key of ['inventory', 'hitDiceTreated', 'healingSurge']) {
+    if (isDeepStrictEqual(before[key], after[key]) || !isDeepStrictEqual(out[key], after[key])) continue;
+    if (before[key] === undefined) delete out[key];
+    else out[key] = before[key];
+  }
+  return out;
+}
+
 /** How the roll a spent Hit Die makes is filed, as the client would file its own roll: the name shown, the token, secret. */
 type HitDieRollContext = { characterName?: string; tokenId?: string; mapId?: string; secret?: boolean };
 
@@ -425,6 +439,39 @@ function hitDieRollContext(value: unknown): HitDieRollContext {
     ...(typeof v.characterName === 'string' && { characterName: v.characterName }),
     ...(typeof v.tokenId === 'string' && typeof v.mapId === 'string' && { tokenId: v.tokenId, mapId: v.mapId }),
     ...(v.secret === true && { secret: true }),
+  };
+}
+
+/** What the optional Hit Die rules answer for one sheet: refused, or the sheet with what they take; `undo` gives the action back. */
+type HitDieRuled = { ok: true; sheet: Record<string, unknown>; undo?: () => unknown } | { ok: false; error: string };
+
+/**
+ * The campaign's optional Hit Die rules (rules/hitDiceRules.ts) for one spend, read first; what it answers runs on the
+ * sheet under its row's lock, before the die is taken. In a fight with healing surges on, the first die takes the action
+ * as `standardActions` says, and the DM is never refused; else a healer's kit is used where the table asks for one.
+ */
+async function hitDieRules(socket: AuthenticatedSocket, character: Character): Promise<{ ok: true; apply: (sheet: object) => HitDieRuled } | { ok: false; error: string }> {
+  const campaignId = socket.campaignId!;
+  const settings = await campaignSettings(campaignId);
+  const rules = tableRulesOf(settings.rules);
+  const gm = socket.role === 'GM';
+  const kit = (sheet: object) => treatForHitDie(sheet as Record<string, unknown>, rules.healersKitForHitDice, gm);
+  const state = getState(campaignId);
+  if (!rules.healingSurges || !state.active) return { ok: true, apply: kit };
+  const user = await featureUser({ campaignId, role: socket.role!, userId: socket.userId! }, character.id);
+  if (!user.ok) return user;
+  const tokenId = user.own?.token.id;
+  if (!tokenId || !state.combatants.some((c) => c.tokenId === tokenId)) return { ok: true, apply: kit };
+  return {
+    ok: true,
+    apply: (sheet) => {
+      const die = surgeDie(sheet, hitDiceTotal(sheet), getState(campaignId).round);
+      if (die.problem && !gm) return { ok: false, error: die.problem };
+      const claim = die.first ? slotClaim(socket.role, character.gameSystem, settings, 'action', undefined) : null;
+      const turn = claim ? takeClaim(campaignId, tokenId, `surge:${character.id}`, claim) : null;
+      if (turn && !turn.ok) return turn;
+      return { ok: true, sheet: { ...sheet, healingSurge: die.surge }, ...(turn?.ok && turn.undo && { undo: turn.undo }) };
+    },
   };
 }
 
@@ -1161,21 +1208,32 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         return;
       }
 
+      const optional = await hitDieRules(socket, character);
+      if (!optional.ok) {
+        refuse(optional.error);
+        return;
+      }
+
       // Under the row's lock and read afresh, for the reason given for hit
       // points above.
       const outcome = await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
         const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
         if (!fresh) return { error: 'Character not found' } as const;
-        const spent = spendHitDie(fresh.data, index);
+        const left = spendHitDie(fresh.data, index);
+        if ('error' in left) return left;
+        const ruled = optional.apply(fresh.data as object);
+        if (!ruled.ok) return { error: ruled.error };
+        const spent = spendHitDie(ruled.sheet, index);
         if ('error' in spent) return spent;
-        return { updated: await tx.character.update({ where: { id: characterId }, data: { data: toJson(spent.data) } }) };
+        return { updated: await tx.character.update({ where: { id: characterId }, data: { data: toJson(spent.data) } }), claimed: !!ruled.undo };
       });
       if ('error' in outcome) {
         refuse(outcome.error ?? 'Failed to spend hit die');
         return;
       }
       const updated = outcome.updated;
+      if (outcome.claimed) await resendInitiativeState(io, socket.campaignId);
 
       // The sheet blob changed, so this goes out as `character.updated` — the
       // event an open character sheet already refreshes on — rather than a
@@ -1230,6 +1288,11 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       refuse('Character does not have HP tracking');
       return false;
     }
+    const optional = await hitDieRules(socket, character);
+    if (!optional.ok) {
+      refuse(optional.error);
+      return false;
+    }
     const extra = sheet.songOfRestHeard !== true ? partyRestHealDie(await partySheets(campaignId, { ...character, data: sheet as Character['data'] })) : null;
     // The die (and the Song of Rest die) is taken under the row's lock before anything is rolled, so of two
     // spends of the last die only one rolls and logs; the other is refused here.
@@ -1237,18 +1300,23 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;
       const fresh = await tx.character.findUnique({ where: { id: character.id }, select: { data: true } });
       if (!fresh) return { error: 'Character not found' } as const;
-      const read = sheetAsRead(character.gameSystem, fresh.data) as CharacterHpData;
-      const spent = spendHitDie(read, index);
+      const read = sheetAsRead(character.gameSystem, fresh.data) as CharacterHpData & CharacterHitDiceData;
+      const left = spendHitDie(read, index);
+      if ('error' in left) return left;
+      const ruled = optional.apply(read);
+      if (!ruled.ok) return { error: ruled.error };
+      const spent = spendHitDie(ruled.sheet, index);
       if ('error' in spent) return spent;
       const sings = !!extra && read.songOfRestHeard !== true;
       await tx.character.update({ where: { id: character.id }, data: { data: toJson(sings ? { ...spent.data, songOfRestHeard: true } : spent.data) } });
-      return { sings };
+      return { sings, before: read as CharacterHitDiceData, after: ruled.sheet as CharacterHitDiceData, undo: ruled.undo };
     });
     if ('error' in taken) {
       refuse(taken.error ?? 'Failed to spend hit die');
       return false;
     }
-    // A roll or a heal that fails gives the die (and the song) back, once.
+    if (taken.undo) await resendInitiativeState(io, campaignId);
+    // A roll or a heal that fails gives the die (and the song, and what the optional rules took) back, once.
     let givenBack = false;
     const giveBack = async () => {
       if (givenBack) return;
@@ -1261,8 +1329,9 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         if (!read || !pool) return;
         const hitDice = (read.hitDice as HitDiceEntry[]).map((entry, at) => (at === index ? { ...entry, remaining: (typeof entry.remaining === 'number' ? entry.remaining : 0) + 1 } : entry));
         const { songOfRestHeard: _heard, ...rest } = read;
-        await tx.character.update({ where: { id: character.id }, data: { data: toJson(taken.sings ? { ...rest, hitDice } : { ...read, hitDice }) } });
+        await tx.character.update({ where: { id: character.id }, data: { data: toJson(withoutRuled(taken.sings ? { ...rest, hitDice } : { ...read, hitDice }, taken.before, taken.after)) } });
       });
+      if (taken.undo?.()) await resendInitiativeState(io, campaignId);
     };
     // Anything that throws from here on gives the die back too (the handler only logs it).
     const mode = await campaignDeathSavesMode(campaignId);
