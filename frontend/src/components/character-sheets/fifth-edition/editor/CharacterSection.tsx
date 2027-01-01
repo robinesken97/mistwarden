@@ -125,12 +125,13 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
           value={data.class || ''} onChange={(value) => update('class', value)} error={errors.class} />
         <EditorField label="Level" htmlFor="fifth-edition-level">
           <span className="contents" onFocus={onLevelFocus} onBlur={onLevelBlur}>
-            <NumberField id="fifth-edition-level" min={1} max={20} fallback={1} value={data.level} onChange={onLevel} disabled={standsIn}
+            <NumberField id="fifth-edition-level" min={1} max={20} fallback={1} value={data.level} onChange={onLevel} disabled={standsIn} aria-describedby={standsIn ? undefined : 'fifth-edition-level-hint'}
               aria-invalid={errors.level ? true : undefined} className={cn(NUMBER_BOX, 'w-full', errors.level && 'border-danger-ink!')} />
           </span>
           {errors.level && <p className="text-sm leading-5 text-danger-ink">{errors.level}</p>}
           {!standsIn && data.level !== opened.level && opened.level > 0 && <BackTo to={opened.level} label="Level" onClick={() => onLevel(opened.level)} />}
         </EditorField>
+        {!standsIn && <p id="fifth-edition-level-hint" className="col-span-2 mt-2 text-center text-sm leading-5 text-ink-muted">A new level here changes only the proficiency bonus. Level up in the sheet menu does the rest.</p>}
       </div>
       <div className="field-row grid grid-cols-2 gap-x-2">
         <TextEntry label={words.One} id="fifth-edition-race" icon={<SymbolGlyph src={origin('species', data.race ?? '').src} className="block size-3.5" />} placeholder="e.g., Human" maxLength={SHEET_SHORT_TEXT_MAX}

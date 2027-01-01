@@ -693,7 +693,7 @@ Most numbers on the sheet can be typed over. While one differs from what the she
 - **Other bonus** boxes — back to 0.
 - **An item or spell from the library** — back to the library's numbers. Your own name for an item, its quantity and its notes stay.
 - **A feature's uses and recharge** — back to what the library counts, and **Update features** keeps them up to date again.
-- **An attack you changed with Own values** — back to the one worked out from your gear.
+- **An attack you changed with Own values** — back to the numbers worked out from your gear. Its name, its notes and what you added to it stay. An attack you wrote yourself has no such button.
 - **Race, background, level, experience points, names and descriptions of features** — nothing works these out, so they go back to what was there when you opened the editor.
 - **Theme color** — back to the default. **Remove picture** takes the token picture off.
 

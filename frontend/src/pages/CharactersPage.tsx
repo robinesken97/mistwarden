@@ -21,7 +21,8 @@ import { EndMore, facts, since } from '@/components/common/rowParts';
 import PageFrame, { FRAME_BUTTON } from '@/components/ui/PageFrame';
 import { characterRing, classFacts } from '@/components/character/characterFacts';
 import type { MenuItem } from '@/components/ui/menu';
-import { gameSystemName } from '@/constants/game-systems';
+import { gameSystemName, playedGameSystem } from '@/constants/game-systems';
+import { systemsCompatible } from '@/utils/gameSystemCompatibility';
 import NewCharacterModal, { type TemplatePublishFailure } from '@/components/character/NewCharacterModal';
 import DeleteCharacterModal from '@/components/character/DeleteCharacterModal';
 import AssignCharacterModal from '@/components/character/AssignCharacterModal';
@@ -32,6 +33,7 @@ import CharacterSheetViewerModal from '@/components/character/CharacterSheetView
 import EmptyState from '@/components/common/EmptyState';
 import type { Character, CharacterSummary, Campaign } from '@/types';
 import Button from '@/components/ui/Button';
+import { useTable } from '@/hooks/useTable';
 import { apiErrorMessage } from '@/utils/errors';
 import { canEditCharacterIn } from '@/services/permissions';
 import type { CharacterData } from '@/types';
@@ -41,15 +43,19 @@ export default function CharactersPage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
   const { menu, setMenu, toggleMenu, handlers } = useRowMenu(true);
+  const { route, back } = useTable();
+  /** "New character": open while the route says so, so other pages open it with a link. */
+  const showChooser = (create: boolean) => navigate('/characters', { replace: true, state: { ...route, create } });
 
   // Modal states
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
-  const [showChooser, setShowChooser] = useState(false);
   /** The guided builder while open: its campaign (null: the instance library) and whether the character joins it. */
   const [builder, setBuilder] = useState<{ campaign: Campaign | null; join: boolean } | null>(null);
+  /** The campaign the chooser left for a blank sheet. */
+  const [chosenCampaign, setChosenCampaign] = useState<Campaign | null>(null);
   const [selectedCharacter, setSelectedCharacter] = useState<CharacterSummary | null>(null);
 
   // Server resources via react-query (shared cache with DashboardPage)
@@ -88,9 +94,8 @@ export default function CharactersPage() {
         `${newCharacter.name} was created, but it was not published as a template${because} You can retry with "Save as Template" in the editor.`,
         'warning'
       );
-      return;
-    }
-    showSuccess('Character created successfully!');
+    } else showSuccess('Character created successfully!');
+    void handleView(newCharacter);
   };
 
   const [viewingCharacter, setViewingCharacter] = useState<Character | null>(null);
@@ -102,7 +107,7 @@ export default function CharactersPage() {
   //
   // The list carries no sheets, so the sheet is fetched each time it opens,
   // which also means it always shows the character as last saved.
-  const handleView = async (character: CharacterSummary) => {
+  const handleView = async (character: Pick<CharacterSummary, 'id' | 'gameSystem'>) => {
     // A 5E sheet is read and played on its own page; the window keeps the other systems.
     if (character.gameSystem === 'FIFTH_EDITION') { handlePlay(character); return; }
     try {
@@ -113,11 +118,11 @@ export default function CharactersPage() {
   };
 
   const handleEdit = (character: CharacterSummary) => {
-    navigate(`/characters/${character.id}/edit`);
+    navigate(`/characters/${character.id}/edit`, { state: { table: route.table } });
   };
 
-  const handlePlay = (character: CharacterSummary) => {
-    navigate(`/characters/${character.id}/play`);
+  const handlePlay = (character: { id: string }) => {
+    navigate(`/characters/${character.id}/play`, { state: { table: route.table } });
   };
 
   const handleCopy = async (character: CharacterSummary) => {
@@ -183,14 +188,18 @@ export default function CharactersPage() {
 
   const handleImport = async (data: { name: string; gameSystem: string | null; data: CharacterData }) => {
     // Errors propagate to the modal, which handles the display
+    const table = campaigns.find((c) => c.id === route.table);
     const importedCharacter = await characterService.createCharacter({
       name: data.name,
+      // Imported on the way from a table, it joins that campaign, where the server takes its system.
+      ...(table && systemsCompatible(data.gameSystem as import('@/types').GameSystem | null, playedGameSystem(table.gameSystem)) && { campaignId: table.id }),
       data: data.data,
       gameSystem: data.gameSystem as import('@/types').GameSystem | null,
     });
 
     setCharactersData((prev) => [toCharacterSummary(importedCharacter), ...prev]);
     showSuccess(`${data.name} imported successfully`);
+    void handleView(importedCharacter);
   };
 
   const handleLogout = async () => {
@@ -240,8 +249,8 @@ export default function CharactersPage() {
       icon={UserRound}
       title="My characters"
       subtitle="Manage your character library."
-      name="Dashboard"
-      back={{ label: 'Dashboard', onClick: () => navigate('/dashboard') }}
+      name={back ? 'Table' : 'Dashboard'}
+      back={back ?? { label: 'Dashboard', onClick: () => navigate('/dashboard') }}
       actions={(
         <ScenesMenu
           label="More"
@@ -260,7 +269,7 @@ export default function CharactersPage() {
       {!loading && (
         <div className="flex justify-end gap-2 pt-4 max-md:*:flex-1">
           <Button variant="soft" icon={Upload} onClick={() => setShowImportModal(true)}>Import</Button>
-          <Button variant="soft-accent" icon={Plus} onClick={() => setShowChooser(true)}>Create character</Button>
+          <Button variant="soft-accent" icon={Plus} onClick={() => showChooser(true)}>Create character</Button>
         </div>
       )}
 
@@ -338,12 +347,15 @@ export default function CharactersPage() {
         />
       )}
 
-      {showChooser && (
+      {/* Waits for a campaign just joined, which a list read before does not hold yet. */}
+      {route.create && !loading && (!route.table || !campaignsQuery.isFetching || campaigns.some((c) => c.id === route.table)) && (
         <NewCharacterChooser
           campaigns={campaigns}
-          onClose={() => setShowChooser(false)}
+          campaignId={route.table}
+          onClose={back?.onClick ?? (() => showChooser(false))}
           onChoose={(way, campaign, join) => {
-            setShowChooser(false);
+            showChooser(false);
+            setChosenCampaign(join ? campaign : null);
             if (way === 'guided') setBuilder({ campaign, join });
             else setShowCreateModal(true);
           }}
@@ -354,7 +366,8 @@ export default function CharactersPage() {
         <CharacterBuilder
           campaign={builder.campaign}
           join={builder.join}
-          onClose={() => setBuilder(null)}
+          toTable={!!back}
+          onClose={back?.onClick ?? (() => setBuilder(null))}
           onCreated={(character) => {
             handleCharacterCreated(character);
             setBuilder(null);
@@ -362,11 +375,14 @@ export default function CharactersPage() {
         />
       )}
 
-      <NewCharacterModal
-        isOpen={showCreateModal}
-        onClose={() => setShowCreateModal(false)}
-        onSuccess={handleCharacterCreated}
-      />
+      {showCreateModal && (
+        <NewCharacterModal
+          isOpen
+          initialCampaign={chosenCampaign}
+          onClose={() => setShowCreateModal(false)}
+          onSuccess={handleCharacterCreated}
+        />
+      )}
 
       <DeleteCharacterModal
         isOpen={showDeleteModal}

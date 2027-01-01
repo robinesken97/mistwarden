@@ -50,6 +50,7 @@ interface NumberFieldProps {
   'aria-label'?: string;
   /** Marks the box as holding a value the form refused, or none where one is needed. */
   'aria-invalid'?: boolean;
+  'aria-describedby'?: string;
   title?: string;
 }
 
@@ -68,6 +69,7 @@ export default function NumberField({
   id,
   'aria-label': ariaLabel,
   'aria-invalid': ariaInvalid,
+  'aria-describedby': describedBy,
   title,
 }: NumberFieldProps) {
   // A fraction is written with a point whatever the device's language says, so not in a number box; a typed comma is read as one.
@@ -160,6 +162,7 @@ export default function NumberField({
       id={id}
       aria-label={ariaLabel}
       aria-invalid={ariaInvalid || undefined}
+      aria-describedby={describedBy}
       title={title}
       value={text}
       min={min}

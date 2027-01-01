@@ -451,12 +451,18 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
 
   const library = useSheetLibrary(campaignId);
   const [opened, setOpened] = useState(formData);
-  const forgetRow: EditorForm['forgetRow'] = (list, index) => setOpened((was) => {
+  // The form as the save in flight holds it: once stored, it is what the values go back to.
+  const savingForm = useRef<FifthEditionFormData | null>(null);
+  const withoutRow = (was: FifthEditionFormData, list: Parameters<EditorForm['forgetRow']>[0], index: number): FifthEditionFormData => {
     const without = <T,>(rows: readonly T[] | undefined) => (rows ?? []).filter((_, i) => i !== index);
     if (list === 'spells') return { ...was, spellcasting: { ...was.spellcasting, spells: without(was.spellcasting?.spells) } as FifthEditionSpellcasting };
     if (list === 'featuresAndTraits') return { ...was, featuresAndTraits: without(readFeatureEntriesForEditing(was.featuresAndTraits)) };
     return { ...was, inventory: without(was.inventory) };
-  });
+  };
+  const forgetRow: EditorForm['forgetRow'] = (list, index) => {
+    setOpened((was) => withoutRow(was, list, index));
+    if (savingForm.current) savingForm.current = withoutRow(savingForm.current, list, index);
+  };
 
   // Report unsaved work up to whoever is hosting this sheet, so leaving with
   // pending edits can be caught. One effect over the whole form rather than a
@@ -985,6 +991,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
     const uploadedPortrait = portraitFile;
     let uploadedPortraitUrl: string | undefined;
     const markClean = () => {
+      if (savingForm.current) setOpened(savingForm.current);
       const stillDirty = latestSnapshotRef.current !== savedSnapshot;
       // A picture that went up with this save is on the character now, so the
       // next save must not upload it again. One chosen while saving stays.
@@ -1019,6 +1026,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
     }
 
     setIsSaving(true);
+    savingForm.current = formData;
     try {
       // Include color customization in saved data
       const updatedData = {
@@ -1115,6 +1123,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
       console.error('Error saving character:', errorSummary(error));
       setErrors((prev) => ({ ...prev, submit: 'Failed to save character. Please try again.' }));
     } finally {
+      savingForm.current = null;
       setIsSaving(false);
     }
   };

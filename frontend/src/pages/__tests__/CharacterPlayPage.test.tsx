@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import type { Character } from '@/types';
 import { fifthEditionCharacter } from '@/components/character-sheets/fifth-edition/__tests__/fifthEditionFixture';
 
@@ -74,13 +74,19 @@ function server(character: Character) {
   return () => stored.data as { hitDice: { remaining: number }[]; hp: { current: number }; spellcasting: { slots: Record<string, { expended: number }> } };
 }
 
-function renderPage() {
+function Editor() {
+  return <p>The editor, from {(useLocation().state as { table?: string } | null)?.table}</p>;
+}
+
+function renderPage(state?: object) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={['/characters/char-1/play']}>
+      <MemoryRouter initialEntries={[{ pathname: '/characters/char-1/play', state }]}>
         <Routes>
           <Route path="/characters/:id/play" element={<CharacterPlayPage />} />
           <Route path="/characters" element={<p>Characters list</p>} />
+          <Route path="/characters/:id/edit" element={<Editor />} />
+          <Route path="/campaigns/:id" element={<p>The table</p>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -152,14 +158,14 @@ describe('a character without a campaign', () => {
     expect(stored().spellcasting.slots['1'].expended).toBe(0);
   });
 
-  it('lets the owner give inspiration and XP to their own sheet, and offers no level-up', async () => {
+  it('lets the owner give inspiration and XP to their own sheet, and says why it offers no level-up', async () => {
     server(sheet({ experiencePoints: 100, inspiration: 0 }));
     renderPage();
     await screen.findByText('Hit Dice');
     fireEvent.click(screen.getByRole('button', { name: 'Sheet menu' }));
     expect(screen.getByRole('menuitem', { name: 'Give Inspiration' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: /^Add XP/ })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /^Level up/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /^Level up\s*Add the character to a campaign first\.$/ })).toBeDisabled();
   });
 
   it('offers to undo XP just added, and takes back only them', async () => {
@@ -191,7 +197,7 @@ describe('a character without a campaign', () => {
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
   });
 
-  it('is its own DM for inspiration and XP only: no DM banner, secret rolls, level-up or approval', async () => {
+  it('is its own DM for inspiration and XP only: no DM banner, secret rolls or approval', async () => {
     server(sheet({ experiencePoints: 100, inspiration: 0 }));
     renderPage();
     await screen.findByText('Hit Dice');
@@ -199,7 +205,7 @@ describe('a character without a campaign', () => {
     expect(screen.queryByText(/as DM/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/secret/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Waiting for your DM/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /^Level up/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /^Level up\s*Add the character to a campaign first\.$/ })).toBeDisabled();
     expect(screen.queryByRole('button', { name: /^Play$/ })).not.toBeInTheDocument();
   });
 
@@ -503,6 +509,26 @@ describe('a group head in a column of the wide page', () => {
     expect(head()).not.toHaveAttribute('data-short');
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+});
+
+describe('opened from a table', () => {
+  it('leads back to it, and the editor is told the way too', async () => {
+    server(sheet());
+    const view = renderPage({ table: 'camp-1' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Sheet menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+    expect(await screen.findByText('The editor, from camp-1')).toBeInTheDocument();
+    view.unmount();
+    renderPage({ table: 'camp-1' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Back to the table' }));
+    expect(await screen.findByText('The table')).toBeInTheDocument();
+  });
+
+  it('does so where the sheet cannot be shown', async () => {
+    server({ ...sheet(), gameSystem: 'FANTASY_D20' } as unknown as Character);
+    renderPage({ table: 'camp-1' });
+    expect(await screen.findByRole('link', { name: 'Back to the table' })).toHaveAttribute('href', '/campaigns/camp-1');
   });
 });
 

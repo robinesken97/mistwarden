@@ -45,7 +45,7 @@ import {
   toggleWeaponProperty,
 } from '@/utils/weaponProperties';
 import type { FifthEditionAttack, FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { attackDiffers, workedOutOf } from '@/utils/sheetDefaults';
+import { attackAsWorkedOut, attackDiffers, workedOutOf } from '@/utils/sheetDefaults';
 import { cn } from '@/utils/cn';
 
 export interface AttackEditorProps {
@@ -251,10 +251,10 @@ function OwnAttack({ attack, index, data, error, back, onChange, onRemove }: {
           aria-label="Notes" className={cn(INPUT, 'w-full')} />
       </label>
 
-      {/* Taken off the own list, the worked-out attack stands in its place again. */}
+      {/* The worked-out numbers alone: the row, its name and its notes stay the player's. */}
       {back && (
         <div className={SPAN}>
-          <BackTo to={`${back.attackBonus >= 0 ? '+' : ''}${back.attackBonus} to hit, ${back.damageRoll}`} label={back.name} onClick={onRemove} />
+          <BackTo to={`${back.attackBonus >= 0 ? '+' : ''}${back.attackBonus} to hit, ${back.damageRoll}`} label={attack.name || back.name} onClick={() => onChange(`attacks.${index}`, attackAsWorkedOut(attack, back))} />
         </div>
       )}
 

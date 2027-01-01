@@ -19,6 +19,7 @@ import { manualAttackRow, type DerivedAttack } from '@/utils/rules/effects/attac
 import { resolveMapping, resyncFeatures, type MappingRow } from '@/utils/rules/effects/resync';
 import { ABILITY_LABELS, FIFTH_EDITION_SKILLS, sheetClassLevels, spellcastingAbilityKey, type SpellSlotPools } from '@/utils/rules/fifthEdition';
 import { castingClasses } from '@/utils/rules/spellAbility';
+import { isCanonicalWeaponProperty } from '@/utils/weaponProperties';
 
 type Sheet = FifthEditionCharacterData;
 
@@ -149,18 +150,33 @@ export function defaultUses(sheet: Sheet, features: readonly FeatureEntry[], ind
   return { uses: entry?.uses };
 }
 
-/** The worked-out attack a row of one's own stands for: made from the same item or feature, or named as it. */
+/** The worked-out attack a row of one's own was made from: of the same item or feature. A homemade attack of the same name is none. */
 export const workedOutOf = (attack: FifthEditionAttack, worked: readonly DerivedAttack[]): DerivedAttack | undefined => {
   const from = attack.derivedFrom;
-  return (from && worked.find((w) => w.derivedFrom.inventoryIndex === from.inventoryIndex && w.derivedFrom.feature === from.feature))
-    ?? worked.find((w) => same(w.name, attack.name));
+  return from && worked.find(({ derivedFrom: w }) => w.inventoryIndex === from.inventoryIndex && w.feature === from.feature
+    // The place now holds another item of the library.
+    && (!from.libraryItemId || !w.libraryItemId || from.libraryItemId === w.libraryItemId));
 };
 
-/** Whether the row says something else than the attack worked out. */
+/** The row with the worked-out numbers again: to hit, damage, range, the rules' properties and the further damage lines. Its name, notes, own properties and own damage lines stay. */
+export function attackAsWorkedOut(attack: FifthEditionAttack, worked: DerivedAttack): FifthEditionAttack {
+  const row = manualAttackRow(worked);
+  const properties = [...row.properties, ...(attack.properties ?? []).filter((p) => !isCanonicalWeaponProperty(p) && !row.properties.some((w) => same(w, p)))];
+  const lines = [...(row.additionalDamage ?? []), ...(attack.additionalDamage ?? []).filter((d) => !row.additionalDamage?.some((w) => same(w.label, d.label)))];
+  const { additionalDamage: _was, ...kept } = attack;
+  return {
+    ...kept, attackBonus: row.attackBonus, damageRoll: row.damageRoll, damageType: row.damageType, range: row.range, properties,
+    ...(lines.length > 0 && { additionalDamage: lines }),
+  };
+}
+
+/** Whether the row's numbers are no longer the worked-out ones. */
 export function attackDiffers(attack: FifthEditionAttack, worked: DerivedAttack): boolean {
-  const facts = (a: Pick<FifthEditionAttack, 'name' | 'attackBonus' | 'damageRoll' | 'damageType' | 'range' | 'properties' | 'additionalDamage'>) =>
-    JSON.stringify([a.name, a.attackBonus, a.damageRoll, a.damageType ?? '', a.range ?? 0, a.properties ?? [], (a.additionalDamage ?? []).map((d) => [d.label ?? '', d.damageRoll, d.damageType ?? ''])]);
-  return facts(attack) !== facts(manualAttackRow(worked) as FifthEditionAttack);
+  const facts = (a: FifthEditionAttack) => JSON.stringify([
+    a.attackBonus, a.damageRoll, a.damageType ?? '', a.range ?? 0, [...(a.properties ?? [])].map((p) => p.toLowerCase()).sort(),
+    (a.additionalDamage ?? []).map((d) => JSON.stringify([d.label ?? '', d.damageRoll, d.damageType ?? ''])).sort(),
+  ]);
+  return facts(attack) !== facts(attackAsWorkedOut(attack, worked));
 }
 
 /** What the item fields of the editor hold, in one form for both sides. */

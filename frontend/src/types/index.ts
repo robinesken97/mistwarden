@@ -673,6 +673,8 @@ export interface Campaign {
   automation?: CampaignAutomation;
   /** How characters level: at the GM's word (milestone, the default) or by experience points. */
   advancement?: Advancement;
+  /** The in-game date (utils/calendar.ts); null where none is kept. */
+  calendar?: { day: number; minute: number } | null;
   /** The rule parameters; a parameter left out has its 2014 value. */
   rules?: Partial<RuleParams>;
   /** The optional rules on or off (utils/rules/optionalRules.ts); a rule left out has its default. */
@@ -1594,6 +1596,8 @@ export interface UpdateCampaignRequest {
   edition?: LibraryEdition;
   automation?: CampaignAutomation;
   advancement?: Advancement;
+  /** The in-game date (utils/calendar.ts); null where none is kept. */
+  calendar?: { day: number; minute: number } | null;
   /** Replaces the stored map. */
   rules?: Partial<RuleParams>;
   /** Merged into the stored map: the rules sent change, the rest stay. */

@@ -22,6 +22,7 @@ import { useCampaignSave } from './useCampaignSave';
 import { RuleParameterRows, RulesetSegments } from '@/components/campaign/RulesetControls';
 import { AutomationGroups, AutomationPresetControl } from '@/components/campaign/AutomationTiles';
 import EventPrompts from '@/components/campaign/EventPrompts';
+import HouseRuleRows from '@/components/campaign/HouseRuleRows';
 import { withAutomationDefaults } from '@/constants/automation';
 import type { AutomationValues } from '@/constants/automation';
 import { CONTENT_POLICY_NOTES, CONTENT_POLICY_OPTIONS, RULESET_PRESETS, derivePreset, withDefaults } from '@/constants/ruleset';
@@ -538,6 +539,7 @@ export default function RulesSettings() {
                   <OnOff label={label} checked={optionalRules[rule]} onChange={(v) => void save({ optionalRules: { ...optionalRules, [rule]: v } }, `Could not change ${label.toLowerCase()}`, v ? on : off)} />
                 </SettingsRow>
               ))}
+              <HouseRuleRows table={table} save={saveTable} />
             </RowGroup>
           )}
         </RowGroup>

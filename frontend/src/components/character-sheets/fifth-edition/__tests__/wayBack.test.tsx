@@ -4,7 +4,7 @@
  * the save holds what it brought. The library is the one a sheet reads: classes, species, backgrounds, items, spells.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Character, CharacterData } from '@/types';
 import { chooseOption } from '@/test/select';
@@ -48,23 +48,25 @@ beforeEach(() => {
 /** The editor on a level 5 dwarf of `over`, without a campaign, the instance's library read. */
 async function open(over: Record<string, unknown> = {}, extra: Partial<Character> = {}, library: string | null = null) {
   const onSave = vi.fn<(data: CharacterData, toast?: boolean, picture?: string | null) => Promise<void>>().mockResolvedValue(undefined);
+  const onCancel = vi.fn();
   const character = { ...fifthEditionCharacter({
     race: 'Dwarf', level: 5, classes: [{ name: 'Fighter', level: 5 }], proficiencyBonus: 3, hp: { maximum: 34, current: 34, temporary: 0 }, baseSpeed: 25, darkvisionFeet: 60,
     hitDice: [{ class: 'Fighter', die: 'd10', maximum: 5, remaining: 5 }], ...over,
   }), ...extra };
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <InstanceLibraryContext.Provider value><FifthEditionCharacterEditor character={character} onSave={onSave} onCancel={vi.fn()} /></InstanceLibraryContext.Provider>
+      <InstanceLibraryContext.Provider value><FifthEditionCharacterEditor character={character} onSave={onSave} onCancel={onCancel} /></InstanceLibraryContext.Provider>
     </QueryClientProvider>,
   );
   await waitFor(() => expect(api.listCampaignClasses).toHaveBeenCalledWith(library));
   // The library's answers are in the form before anything is looked for.
   await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
-  return async () => {
+  const save = async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onSave).toHaveBeenCalled());
     return { data: onSave.mock.calls[0][0] as unknown as Record<string, never>, picture: onSave.mock.calls[0][2] };
   };
+  return Object.assign(save, { onSave, onCancel, character });
 }
 
 const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
@@ -250,16 +252,51 @@ describe('Features', () => {
   });
 });
 
-it('Attacks: an own attack goes back to the one worked out from the gear', async () => {
-  const save = await open({
-    inventory: [{ name: 'Longsword', quantity: 1, equipped: true, equippable: true }],
-    attacks: [{ name: 'Longsword', attackBonus: 9, damageRoll: '1d8', damageType: 'slashing', range: 5, properties: [], derivedFrom: { inventoryIndex: 0 }, mode: 'manual' }],
+describe('Attacks', () => {
+  const longsword = { name: 'Longsword', quantity: 1, equipped: true, equippable: true };
+  const own = (over: object = {}) => ({ name: 'Grandfather\'s blade', attackBonus: 9, damageRoll: '3d8', damageType: 'fire', range: 30, properties: ['heavy', 'Singing'], notes: 'silvered', additionalDamage: [{ label: 'Against giants', damageRoll: '1d6', damageType: 'slashing' }], derivedFrom: { inventoryIndex: 0 }, mode: 'manual', ...over });
+
+  it('puts the worked-out numbers back into the own row, which keeps its name, notes and what the player added', async () => {
+    const save = await open({ inventory: [longsword], attacks: [own()] });
+    goTo('Attacks');
+    fireEvent.click(back(/^Back to \+\d+ to hit, 1d8.*, Grandfather's blade$/));
+    noWayBack();
+    const [attack] = (await save()).data.attacks as unknown as Array<Record<string, unknown>>;
+    expect(attack).toMatchObject({ name: 'Grandfather\'s blade', notes: 'silvered', damageType: 'slashing', range: 5, derivedFrom: { inventoryIndex: 0 } });
+    expect(attack.attackBonus).not.toBe(9);
+    expect(attack.damageRoll).toMatch(/^1d8/);
+    expect(attack.properties).toContain('Singing');
+    expect(attack.properties).not.toContain('heavy');
+    expect(attack.additionalDamage).toContainEqual({ label: 'Against giants', damageRoll: '1d6', damageType: 'slashing' });
   });
-  goTo('Attacks');
-  fireEvent.click(back(/^Back to \+\d+ to hit, 1d8.*, Longsword$/));
-  expect(screen.getByText('No attacks added yet.')).toBeInTheDocument();
-  expect(within(document.querySelector<HTMLElement>('[data-worked-out-attacks]')!).getByText('Longsword')).toBeInTheDocument();
-  expect((await save()).data.attacks).toEqual([]);
+
+  it('offers nothing for a homemade attack of the same name, nor for one whose item is gone', async () => {
+    await open({ inventory: [longsword], attacks: [own({ name: 'Longsword', derivedFrom: undefined }), own({ derivedFrom: { inventoryIndex: 4 } })] });
+    goTo('Attacks');
+    noWayBack();
+  });
+
+  it('is undone by Cancel, which saves nothing', async () => {
+    const save = await open({ inventory: [longsword], attacks: [own()] });
+    goTo('Attacks');
+    fireEvent.click(back(/^Back to \+\d+ to hit/));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(save.onSave).not.toHaveBeenCalled();
+    expect(save.onCancel).toHaveBeenCalledOnce();
+    // The sheet the editor was opened on is as it was.
+    expect((save.character.data as unknown as { attacks: unknown[] }).attacks).toEqual([own()]);
+  });
+});
+
+it('takes what a save stored as what there was, for the values nothing works out', async () => {
+  const save = await open({ experiencePoints: 100 });
+  const xp = screen.getByLabelText('Experience Points');
+  type(xp, '300');
+  await save();
+  await waitFor(() => expect(screen.queryByRole('button', { name: /Experience Points$/ })).toBeNull());
+  type(xp, '900');
+  fireEvent.click(back('Back to 300, Experience Points'));
+  expect(xp).toHaveValue(300);
 });
 
 describe('Character', () => {

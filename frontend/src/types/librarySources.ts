@@ -152,4 +152,11 @@ export interface RuleParams {
   skillOtherAbility?: boolean;
   containerCapacity?: boolean;
   moralePrompts?: boolean;
+  /** The house rules that are off by default (utils/rules/tableRules.ts OPTIONAL_TABLE_RULES). */
+  lastingInjuries?: boolean;
+  shockPrompts?: boolean;
+  fortuneDice?: boolean;
+  crowdAttacks?: boolean;
+  firearms?: boolean;
+  rearAdvantage?: boolean;
 }
