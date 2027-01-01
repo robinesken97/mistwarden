@@ -132,7 +132,7 @@ describe('taking the rest', () => {
     expect([409, 410]).toContain(both[1]);
     // What a client does with the 409: the sheet as stored now, the same card.
     const again = await rest('alice', aldra, { rest: 'long', restOffer: offerId });
-    expect([again.status, again.body.code]).toEqual([410, 'REST_NOT_OFFERED']);
+    expect([again.status, again.body.code]).toEqual([410, 'REST_TAKEN']);
     expect(await lines()).toEqual(['Aldra took a long rest.']);
   });
 
@@ -174,6 +174,84 @@ describe('taking the rest', () => {
   it('of an NPC sheet is not said in the log', async () => {
     expect((await rest('gm', guard, { rest: 'long' })).status).toBe(200);
     expect(await lines()).toEqual([]);
+  });
+});
+
+describe('who gets a card', () => {
+  const extra: string[] = [];
+  const another = async (name: string, more: Body = {}) => { const { id } = await prisma.character.create({ data: { userId: ids.alice, campaignId, name, gameSystem: 'FIFTH_EDITION', data: toJson(sheet(more)) } }); extra.push(id); return id; };
+  const onMap = async (...tokens: object[]) => {
+    const map = await prisma.map.create({ data: { campaignId, name: 'Camp', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 10, gridSize: 50, annotations: [], tokens: toJson(tokens) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: map.id } });
+  };
+  const tok = (id: string, characterId: string, more: object = {}) => ({ id, name: id, imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0, conditions: [], metadata: {}, visible: true, controlledBy: ids.alice, characterId, type: 'player', ...more });
+  const carded = async () => { await pass({ rest: 'long' }); return (await told('alice', 'rest.offer')).map((o) => o.characterId).sort(); };
+  afterEach(async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+    await prisma.map.deleteMany({ where: { campaignId } });
+    await prisma.character.deleteMany({ where: { id: { in: extra.splice(0) } } });
+  });
+
+  it('every one of a player\'s on the map, and none beside it', async () => {
+    const mira = await another('Mira');
+    await another('Left at home');
+    await onMap(tok('a', aldra), tok('m', mira));
+    expect(await carded()).toEqual([aldra, mira].sort());
+  });
+
+  it('with none on the map, the one changed last; a token the player is not sent counts as none', async () => {
+    const mira = await another('Mira');
+    await onMap(tok('a', aldra, { visible: false }), tok('m', mira));
+    expect(await carded()).toEqual([mira]);
+    heard.alice = [];
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+    await prisma.character.update({ where: { id: aldra }, data: { name: 'Aldra' } });
+    expect(await carded()).toEqual([aldra]);
+  });
+
+  it('nobody dead', async () => {
+    await prisma.character.update({ where: { id: aldra }, data: { data: toJson(sheet({ hp: { maximum: 30, current: 0, temporary: 0 }, deathSaves: { successes: 0, failures: 3 } })) } });
+    expect(await carded()).toEqual([]);
+  });
+});
+
+describe('the hit points of a long rest', () => {
+  const hpNow = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: aldra } })).data as { hp: { current: number; form?: { current: number } } }).hp;
+  const hurt = (more: Body = {}) => prisma.character.update({ where: { id: aldra }, data: { data: toJson(sheet({ hp: { maximum: 30, current: 7, temporary: 0, ...more } })) } });
+  const aid = { name: 'Aid', source: { kind: 'spell', name: 'Aid' }, modifiers: [{ kind: 'bonus', target: 'hpMax', amount: 5 }], duration: { until: 'manual' } };
+  afterEach(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+  });
+
+  it('are filled in the one save, to the maximum only the server knows', async () => {
+    await hurt();
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: aldra, hidden: true, effect: toJson(aid) } });
+    expect((await rest('alice', aldra, { rest: 'long', healHitPoints: true })).status).toBe(200);
+    expect((await hpNow()).current).toBe(35);
+  });
+
+  it('are left as saved for a short rest, under slow healing, and where nothing asks', async () => {
+    for (const more of [{ rest: 'short', healHitPoints: true }, { rest: 'long' }]) {
+      await hurt();
+      expect((await rest('alice', aldra, more)).status).toBe(200);
+      expect((await hpNow()).current).toBe(7);
+    }
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { longRestHealing: 'slow' } } });
+    expect((await rest('alice', aldra, { rest: 'long', healHitPoints: true })).status).toBe(200);
+    expect((await hpNow()).current).toBe(7);
+  });
+
+  it('are not a player\'s at 0 hit points', async () => {
+    await hurt({ current: 0 });
+    expect((await rest('alice', aldra, { rest: 'long', healHitPoints: true })).status).toBe(200);
+    expect((await hpNow()).current).toBe(0);
+  });
+
+  it('fill a form\'s too', async () => {
+    await hurt({ form: { creatureId: 'wolf', name: 'Wolf', current: 3, maximum: 11, source: { kind: 'spell', name: 'Polymorph' }, mind: 'own', startedAt: '2027-01-01T00:00:00.000Z', looks: [] } });
+    expect((await rest('alice', aldra, { rest: 'long', healHitPoints: true })).status).toBe(200);
+    expect((await hpNow()).form?.current).toBe(11);
   });
 });
 

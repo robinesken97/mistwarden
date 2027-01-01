@@ -91,6 +91,9 @@ export function actionRolls(entry: ActionEntry, kind = 'Action'): { attack: Roll
     supportsAdvantage: true,
   };
   const dice = extractDiceExpressions(description);
+  // The dice named after an attack's saving throw are the save's, not the hit's.
+  const save = attack ? /\bDC\s*\d+[^.]*?\bsaving throw/i.exec(description)?.index : undefined;
+  const own = save === undefined ? dice.length : extractDiceExpressions(description.slice(0, save)).length;
   const damage: RollOption[] = [];
   dice.forEach((expr, idx) => {
     if (!isValidDiceExpression(expr)) return;
@@ -101,6 +104,7 @@ export function actionRolls(entry: ActionEntry, kind = 'Action'): { attack: Roll
       expression:        expr,
       purpose:           `${name} Damage${suffix}`,
       supportsAdvantage: false,
+      ...(idx >= own && { bySave: true as const }),
     });
   });
   return { attack, damage };

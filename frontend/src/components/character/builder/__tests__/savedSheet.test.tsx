@@ -75,7 +75,10 @@ function open(props: Partial<React.ComponentProps<typeof CharacterBuilder>> = {}
 // ── The page's words. A look change may change these helpers, never the snapshots. ──
 const click = (el: HTMLElement) => userEvent.click(el);
 const goTo = (dialog: HTMLElement, step: string) => click(within(dialog).getByRole('button', { name: new RegExp(`^${step}( \\(done\\)| \\(skipped\\))?$`) }));
-const draft = (dialog: HTMLElement) => click(within(dialog).getByRole('button', { name: /draft/i }));
+const draft = async (dialog: HTMLElement) => {
+  await click(within(dialog).getByRole('button', { name: 'Create as it is' }));
+  await click(within(screen.getByRole('dialog', { name: 'Leave the builder?' })).getByRole('button', { name: 'Create as it is' }));
+};
 const levelUpOnce = (dialog: HTMLElement) => click(within(dialog).getByRole('button', { name: /^Raise starting level$/i }));
 const own = (dialog: HTMLElement, noun: 'species' | 'class' | 'background') => click(within(dialog).getByRole('button', { name: new RegExp(`Add your own ${noun}`, 'i') }));
 const addOwn = (dialog: HTMLElement, noun: string) => click(within(dialog).getByRole('button', { name: noun }));

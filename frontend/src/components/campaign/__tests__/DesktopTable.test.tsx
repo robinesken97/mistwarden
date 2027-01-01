@@ -647,6 +647,11 @@ describe('what lies over the map', () => {
     expect(card()).toContain('w-[29.375rem]');
   });
 
+  it.each([['PREPARATION', /already/], ['INACTIVE', /once a session runs/]] as const)('says what holds for the players’ tokens while the status is %s', (status, words) => {
+    renderTable({ status });
+    expect(screen.getAllByRole('button', { name: 'Start session' }).some((b) => words.test(b.getAttribute('title') ?? ''))).toBe(true);
+  });
+
   it('leaves the state a word for a player', () => {
     state.role = 'PLAYER';
     renderTable({ status: 'INACTIVE' });

@@ -54,7 +54,7 @@ import { lastingChanges } from '../utils/rules/effects/lasting';
 import { sayClosed } from '../services/lastingChanges';
 import { forgetLevelTraining } from '../services/levelTraining';
 import { tellSecondLongRest } from '../services/longRest';
-import { closeForRest, restIsOffered, restTaken, type HeldOffer } from '../services/restOffers';
+import { cardState, closeForRest, restTaken, type HeldOffer } from '../services/restOffers';
 import { campaignConcentrationMode } from '../websocket/handlers/characters';
 import { resendInitiative } from '../websocket/handlers/initiative';
 import { markDeathSaveRolled } from '../websocket/initiativeState';
@@ -62,8 +62,8 @@ import logger from '../utils/logger';
 import { noteUnversionedWrite } from '../utils/unversionedWrite';
 import { cutText } from '../utils/cutText';
 import { readTokens, toJson, readJsonObject, sheetPortrait } from '../utils/prisma-json';
-import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
-import { DEAD_NOT_HEALED, deathSavesAfterHitPoints, deathSavesMode, sheetIsDead, type DeathSaves } from '../utils/rules/hitPoints';
+import { currentHpInPlay, extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
+import { DEAD_NOT_HEALED, deathSavesAfterHitPoints, deathSavesMode, effectiveMaxHitPoints, sheetIsDead, type DeathSaves } from '../utils/rules/hitPoints';
 import { collectModifiers, hpMaxBonus, sheetSenses } from '../utils/rules/effects/evaluate';
 import { isRaging } from '../utils/rules/effects/turn';
 import { hitPointsFell, stirred } from '../services/idleTurn';
@@ -74,7 +74,7 @@ import { withMapsLocked } from '../utils/mapTokens';
 import { settleHitPoints, sheetOffAtZero } from '../services/bindingConditions';
 import { hiddenSheetConditions, reconcileSheetConditions, sameConditions, sheetConditions, sheetKeepingHiddenConditions, sheetWithoutHiddenConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
-import { classMinimums, tableRulesOf } from '../utils/rules/tableRules';
+import { classMinimums, longRestHeals, tableRulesOf } from '../utils/rules/tableRules';
 import { listClasses } from './campaignClasses';
 import { addedLevelUps, addsLevelUpOrClass, changesLevels, levelUpRefusal, optionalFeatureRefusal, sheetLevel } from '../utils/levelUpRules';
 import { optionalRulesOf } from '../utils/rules/optionalRules';
@@ -721,7 +721,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         message: parsed.error.issues[0]?.message ?? 'Invalid character data',
       });
     }
-    const { name, data, tokenImageUrl, gameSystem, npc, rest, restOffer, updatedAt: loadedAt, choiceChanges } = parsed.data;
+    const { name, data, tokenImageUrl, gameSystem, npc, rest, restOffer, healHitPoints, updatedAt: loadedAt, choiceChanges } = parsed.data;
 
     // Find character first to check authorization
     const character = await prisma.character.findUnique({
@@ -1014,6 +1014,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     if (weaponLetGo) sheetData = withoutSacredWeapon(sheetData);
     // Hit points lost while concentrating owe a Constitution save, noted on the sheet for its prompt (utils/concentrationSaves.ts); a player's, by the number they were sent.
     const settlesHitPoints = sheetSystem === 'FIFTH_EDITION' && data !== undefined;
+    // A long rest that asks for it is filled in this one save, to a maximum only the server knows: an answer lost on the way leaves
+    // no half of a rest. A player's character at 0 hit points has no long rest (SRD 5.1); the DM may give one all the same.
+    const restores = healHitPoints === true && rest === 'long' && settlesHitPoints && character.campaignId !== null && (isGm || (currentHpInPlay(hpOf(character.data)) ?? 1) > 0)
+      && longRestHeals(tableRulesOf((await prisma.campaign.findUnique({ where: { id: character.campaignId }, select: { rules: true } }))?.rules).longRestHealing);
     const holdHitPoints = async (tx: Prisma.TransactionClient, storedData: Prisma.JsonValue) => {
       if (!settlesHitPoints) return;
       // Only the DM gives or removes a lasting change (utils/lastingChanges.ts); in no campaign all of the sheet is its owner's.
@@ -1023,6 +1027,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         ? (await hpMaxBonuses(tx, campaignId, [{ id, gameSystem, data: sheetData }])).get(id)?.all ?? 0
         : hpMaxBonus(sheetData);
       sheetData = withConcentrationSaveAsShown(withinMaximum(character.data, bonus), withinMaximum(sheetData, bonus), capped, isGm);
+      const maximum = (hpOf(sheetData) as { maximum?: unknown } | undefined)?.maximum;
+      if (restores && typeof maximum === 'number') sheetData = withCurrentHp(sheetData, effectiveMaxHitPoints(maximum, bonus));
     };
     // Curses (services/itemCurses.ts), against the sheet stored now, its row locked: a player's save keeps the ones shown and
     // breaks free of none, and one that attunes or puts on an item may reveal its curse. The name of the item it may not give up.
@@ -1043,7 +1049,9 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // does not have.
     const sheetToStore = (storedData: Prisma.JsonValue) => {
       // The form stored now: one that started or ended since the read above is not put back.
-      const formed = sheetSystem === 'FIFTH_EDITION' ? withStoredForm(storedData, sheetData) : sheetData;
+      const kept = sheetSystem === 'FIFTH_EDITION' ? withStoredForm(storedData, sheetData) : sheetData;
+      const form = restores ? formOf(storedData) : null;
+      const formed = form ? { ...(kept as object), hp: { ...(hpOf(kept) as object), form: { ...form, current: form.maximum } } } : kept;
       // Hit points the save did not name came with the form read above: where that form is over, its end wrote newer ones.
       if (!namesHp && hpOf(formed) !== undefined && !formOf(storedData)) Object.assign(formed as object, { hp: hpOf(storedData) });
       const withRecord = sheetKeepingConversionRecord(sheetSystem, formed, storedData);
@@ -1108,8 +1116,12 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // A rest closes the card the DM's rest sent for it, under the row's lock: one card is one rest (services/restOffers.ts).
     const rests = rest !== undefined && settlesHitPoints && character.campaignId !== null ? { kind: rest, campaignId: character.campaignId } : null;
     let restCard: HeldOffer | null = null;
-    const notOffered = () => res.status(410).json({ error: 'Gone', code: 'REST_NOT_OFFERED', message: 'This rest was already taken or is over. Nothing was changed.' });
-    if (restOffer !== undefined && !(rests && restIsOffered(restOffer, id, rests.campaignId, rests.kind))) return notOffered();
+    const card = () => (restOffer === undefined ? 'open' : rests ? cardState(restOffer, id, rests.campaignId, rests.kind) : 'over');
+    const notOffered = (state: 'taken' | 'over') => res.status(410).json(state === 'taken'
+      ? { error: 'Gone', code: 'REST_TAKEN', message: 'This rest was taken already. It counts once.' }
+      : { error: 'Gone', code: 'REST_NOT_OFFERED', message: 'The DM no longer offers this rest. Nothing was changed.' });
+    const before = card();
+    if (before !== 'open') return notOffered(before);
     // Without the version it was loaded from, the save is written over whatever is stored, as before (utils/unversionedWrite.ts).
     if (loadedAt === undefined) noteUnversionedWrite('PUT /api/characters/:id', { userId, userAgent: req.get('user-agent') });
     if (loadedAt !== undefined) {
@@ -1117,13 +1129,14 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       // Checked in the write itself, so a change landing after the read above
       // is caught too. Without it, a sheet open while the GM took hit points
       // put the old number back on its next save.
-      const { count, held, over } = await prisma.$transaction(async (tx): Promise<{ count: number; held: string | null; over?: true }> => {
+      const { count, held, over } = await prisma.$transaction(async (tx): Promise<{ count: number; held: string | null; over?: 'taken' | 'over' }> => {
         if (settlesHitPoints) {
           await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
           const fresh = await tx.character.findUniqueOrThrow({ where: { id }, select: { data: true, updatedAt: true } });
           // Another version by now: the 409 below, whatever the save asks.
           if (fresh.updatedAt.getTime() !== new Date(loadedAt).getTime()) return { count: 0, held: null };
-          if (restOffer !== undefined && !restIsOffered(restOffer, id, rests!.campaignId, rests!.kind)) return { count: 0, held: null, over: true };
+          const state = card();
+          if (state !== 'open') return { count: 0, held: null, over: state };
           await holdHitPoints(tx, fresh.data);
           const held = await holdCurses(tx, fresh.data);
           if (held !== null) return { count: 0, held };
@@ -1141,7 +1154,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         if (count > 0 && rests) restCard = closeForRest(rests.campaignId, id, rests.kind);
         return { count, held: null };
       });
-      if (over) return notOffered();
+      if (over) return notOffered(over);
       if (held !== null) return cursed(held);
       if (count === 0) return changedMeanwhile();
       updatedCharacter = await prisma.character.findUniqueOrThrow({ where: { id }, include: withCampaign });

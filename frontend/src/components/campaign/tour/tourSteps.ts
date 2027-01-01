@@ -19,7 +19,7 @@
  * also ask for the thing to be tried (`task`).
  *
  * A tour starts only from its button (startTour), never by itself: the first
- * visit on a device offers it once (offerTour). Its
+ * visits offer it until that is answered (offersTour). Its
  * place is kept on this device (localStorage, as the display settings are),
  * so a reload comes back to the same step.
  */
@@ -449,13 +449,9 @@ export function loadTour(campaignId: string, kind: TourKind): number | null {
 
 const TOUR_OFFERED_KEY = 'mistwarden.tourOffered';
 
-/** Whether to offer the tour: true once on this device, at the first table it opens. */
-export function offerTour(): boolean {
-  if (optionalStorage.getItem(TOUR_OFFERED_KEY)) return false;
-  optionalStorage.setItem(TOUR_OFFERED_KEY, '1');
-  // Refused storage would ask at every visit: then it never does.
-  return optionalStorage.getItem(TOUR_OFFERED_KEY) === '1';
-}
+/** Whether this device still has the offer of the tour: until it is started or the offer is closed (tourAnswered). */
+export const offersTour = (): boolean => !optionalStorage.getItem(TOUR_OFFERED_KEY);
+export const tourAnswered = (): void => optionalStorage.setItem(TOUR_OFFERED_KEY, '1');
 
 export function saveTour(campaignId: string, kind: TourKind, step: number): void {
   optionalStorage.setItem(TOUR_KEY, JSON.stringify({ campaignId, kind, step }));

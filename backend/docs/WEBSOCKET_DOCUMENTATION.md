@@ -958,7 +958,7 @@ In place of `delta`, `character.hp.update` takes `parts`: `[{ amount, type? }]`,
 
 **One long rest in 24 hours (5E).** The sheet keeps `longRest: { minutes, passed? }`, the campaign's time passed since its last long rest ended; the owner and the GM alone are sent it, and it goes once a day is over. `time.pass { rest: 'long' }` is answered `{ ok: false, anyway: true, error }` where a character finished one too recently and the rule `longRestLimit` is on, and goes on with `anyway: true`. A player's save that takes a second one stands, and the GMs are told by `effect.hook`.
 
-**The DM's rest, offered to the players (5E).** `time.pass { rest }` is answered with `offered`, the number of cards sent: one to each player's 5E character that is no NPC, as `rest.offer { offerId, characterId, name, rest }` to who plays it (its owner, a stand-in) and nobody else. A character whose sheet took that rest in the half hour before, with no time passed since, gets none. The sheet takes the rest: `PUT /api/characters/:id` with `rest` and `restOffer`, refused with 410 once the card is closed; any save with that `rest` closes it. `rest.decline { offerId }` is "Not now". Either way the character's players are sent `rest.over { offerId, characterId }`, and a rest taken is said in the chat where every member reads the sheet. A newer rest takes an open card's place, `reactions.request_state` sends the open ones again, and one nobody answers is gone after four hours or a restart (`services/restOffers.ts`).
+**The DM's rest, offered to the players (5E).** `time.pass { rest }` is answered with `offered`, the number of cards sent: one for each of a player's living 5E characters, no NPC, whose token that player is sent on the map the table is on, or with none there for the one of them changed last, as `rest.offer { offerId, characterId, name, rest }` to who plays it (its owner, a stand-in) and nobody else. A character whose sheet took that rest in the half hour before, with no time passed since, gets none. The sheet takes the rest: `PUT /api/characters/:id` with `rest` and `restOffer`, refused with 410 once the card is closed (`REST_TAKEN` where its rest was saved already, else `REST_NOT_OFFERED`); any save with that `rest` closes it. `rest.decline { offerId }` is "Not now". Either way the character's players are sent `rest.over { offerId, characterId }`, and a rest taken is said in the chat where every member reads the sheet. A newer rest takes an open card's place, `reactions.request_state` sends the open ones again, and one nobody answers is gone after four hours or a restart (`services/restOffers.ts`).
 
 **Saves of the scene.** `time.pass`, and a day of travel that lets its hours pass, count for each of the current map's `sceneConditions` with a `save` (a rest as long as the campaign's rest variant says). Where saves come due the GMs alone get one `effect.hook` `{ effect, text }` for each entry, without `tokenId`: its label, how many, the DC and ability, and the names of the players' creatures on the map. Nothing is rolled, the rounds of a fight do not count, and players get neither a line nor a map (`services/sceneSaves.ts`).
 
@@ -1722,6 +1722,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `deathSave.proposals.request` | Any member | DEATHSAVE.PROPOSALS.REQUEST: the open proposals of a character, sent back as `deathSave.proposals` to this socket alone, for its owner or the GM. |
 | `deathSave.propose` | Any member | DEATHSAVE.PROPOSE: the sheet changed the hit points itself (a save, not character.hp.update) in `suggest` mode, and this keeps what that change proposes, as character.hp.update keeps its own: `reason` damage or critical at 0 hit points, healed from 0. |
 | `deathSave.roll` | Any member | DEATHSAVE.ROLL: a 5E character at 0 hit points makes a death saving throw. |
+| `deathSave.turn` | Any member | DEATHSAVE.TURN: a fortune die (the table rule `fortuneDice`) turns the failed death save just rolled into a success (services/fortuneSave.ts). |
 | `dice.clearHistory` | GM only | GM clears dice roll history (GM-only). |
 | `dice.roll` | GM and players | User rolls dice Validates expression, calculates result, saves to database, and broadcasts. |
 | `door.knock` | GM only | Knock cast on a door (services/doorLocks.ts): a mundane lock is unlocked, an Arcane Lock suppressed for 10 minutes. |
@@ -1840,6 +1841,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `atmosphere.listeners` | Members the handler picks | `atmosphere.ts` |
 | `atmosphere.state` | One socket; the campaign | `nowPlaying.ts` |
 | `authenticated` | The sender | `events.ts` |
+| `calendar.updated` | The campaign | `calendar.ts` |
 | `campaign.access.revoked` | One socket | `utils.ts` |
 | `campaign.dm.transferred` | The campaign | `campaigns.ts` |
 | `campaign.gm.transferred` | The campaign | `campaigns.ts` |

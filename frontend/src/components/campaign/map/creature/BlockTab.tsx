@@ -5,6 +5,11 @@ import { useContext, useState, type ReactNode } from 'react';
 import { ArrowRightFromLine, Ban, Eye, RotateCcw, Ruler } from 'lucide-react';
 import type { NpcStatBlock } from '@/types';
 import { cn } from '@/utils/cn';
+import { attackPressed, useCriticalDamage } from '@/utils/critDamage';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { tableRulesOf } from '@/utils/rules/tableRules';
+import CrowdAttack from './CrowdAttack';
+import { withoutOtherDamage } from '@/utils/crowdAttacks';
 import { actionRolls } from '@/utils/npcRolls';
 import type { RollOption } from '@/utils/characterRolls';
 import { formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
@@ -40,6 +45,8 @@ import type { CreatureAim } from './useCreatureAim';
 interface Entry { name: string; description: string; spell?: string }
 
 interface Props {
+  /** The creature's token: whose critical hit doubles which damage dice. */
+  source?: string;
   statBlock: NpcStatBlock;
   creature?: CreatureParts;
   /** Left out, the block only reads (the library): no dice, each attack's figures stand in its second line. */
@@ -64,6 +71,12 @@ const fixedSymbol = (expression: string, type: string | undefined) => {
 const DIE = 'size-10! rounded-lg! bg-fill! text-ink! ring-0! hover:bg-hover! [&_svg]:size-[1.125rem]!';
 const TEXT = 'min-w-0 text-base font-bold [text-box:trim-both_cap_alphabetic]';
 const HAIR = 'relative before:absolute before:inset-y-0 before:-left-[0.5625rem] before:w-px before:bg-hairline';
+
+/** What one hit of the entry deals: its first damage with the riders, not the other damage of a versatile weapon. */
+const hitDamage = (item: Entry, kind: string): RollOption => {
+  const description = withoutOtherDamage(item.description);
+  return damageRolls(description, actionRolls({ ...item, description }, kind).damage)[0]!;
+};
 
 const isCasting = (trait: Entry) => /^(?:(?:Innate|Shared)\s+)?Spellcasting\b/i.test(trait.name);
 const capital = (text: string) => text.replace(/^[a-z]/, (letter) => letter.toUpperCase());
@@ -100,11 +113,16 @@ function AimedRow({ start, aiming, ...row }: SheetRowProps & { start: () => void
   );
 }
 
-export default function BlockTab({ statBlock, creature, onRoll, standard, running = [], aim, spells }: Props) {
+export default function BlockTab({ source = '', statBlock, creature, onRoll, standard, running = [], aim, spells }: Props) {
   const [open, setOpen] = useState<string | null>(null);
+  // A damage die of the attack that was just a critical hit rolls its dice twice.
+  const critical = useCriticalDamage(source);
   // Place area stands on the block beside a map only: the library's reads.
   const places = !!useContext(SpellAreaCampaign) && !!onRoll;
   const toggle = (key: string) => () => setOpen((now) => (now === key ? null : key));
+  const table = useOptionalCampaign();
+  // The DM's panel alone: a player who runs a companion has none.
+  const crowds = !!onRoll && table?.userRole === 'GM' && tableRulesOf(table.campaign?.rules).crowdAttacks;
 
   const entry = (list: EntryList | 'lairActions' | 'regionalEffects', item: Entry, index: number, kind = 'Action') => {
     const key = `${list}:${index}`;
@@ -115,13 +133,13 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, runnin
     const save = saveOf(item.description);
     const cost = list === 'legendaryActions' ? Number(/\(Costs (\d+)/i.exec(item.name)?.[1] ?? 1) : undefined;
     const used = () => { if (list !== 'lairActions' && list !== 'regionalEffects') creature?.rolled(list, item); };
-    const roll = (option: RollOption) => { onRoll?.(option.expression, option.purpose); used(); };
+    const roll = (option: RollOption) => { attackPressed(source, option.purpose); onRoll?.(option.expression, option.purpose); used(); };
     // The attack first, the target on the map: the name and the die start it. A second die stays damage only.
     const target = onRoll && aim && list !== 'regionalEffects'
       ? aim({ key: `${list}:${item.name}`, name: item.name, description: item.description, symbol: entrySymbol(item.name, !!rolls.attack), ...(item.spell && { spell: item.spell }), sent: used })
       : null;
     // Without a target it is today's press: the attack's die, or the damage of a save.
-    const start = target && (() => target.start(rolls.attack ? () => roll(rolls.attack!) : rolls.damage.length ? () => damageRolls(item.description, rolls.damage).forEach(roll) : null));
+    const start = target && (() => { if (rolls.attack) attackPressed(source, rolls.attack.purpose); target.start(rolls.attack ? () => roll(rolls.attack!) : rolls.damage.length ? () => damageRolls(item.description, rolls.damage).forEach(roll) : null); });
     const buttons = counted?.buttons ?? [];
     const recharge = buttons.find((b) => b.die);
     const rest = buttons.filter((b) => !b.die);
@@ -167,7 +185,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, runnin
         )}
         {groups.length > 0 && (
           <div className={cn('flex min-h-10 min-w-0 flex-wrap items-center', rolls.attack ? 'gap-2' : 'gap-3', rolls.attack && HAIR)}>
-            {damageRolls(item.description, rolls.damage).map((option, i) => <DieButton key={i} expression={option.expression} symbol={fixedSymbol(option.expression, groups[0]?.type)} aria-label={`Damage ${option.expression}`} onClick={start && !rolls.attack ? start : () => roll(option)} className={DIE} />)}
+            {damageRolls(item.description, rolls.damage).map(critical).map((option, i) => <DieButton key={i} expression={option.expression} symbol={fixedSymbol(option.expression, groups[0]?.type)} aria-label={`Damage ${option.expression}`} onClick={start && !rolls.attack ? start : () => roll(option)} className={DIE} />)}
             <DiceTerm groups={groups.length === 1 && dieForExpression(groups[0]!.expression) === null ? [{ ...groups[0]!, type: undefined }] : groups} size={16} tap={false} className="min-w-0 text-base [text-box:trim-both_cap_alphabetic]" />
           </div>
         )}
@@ -201,7 +219,15 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, runnin
           )))}
         </Counted>
       ) : undefined,
-      details: { text: <div className="break-words"><Markdown terms>{item.description}</Markdown></div> },
+      details: { text: (
+        <div className="break-words">
+          <Markdown terms>{item.description}</Markdown>
+          {crowds && rolls.attack && rolls.damage.length > 0 && (
+            <CrowdAttack name={title} attackBonus={Number(rolls.attack.expression.slice(4)) || 0} damage={hitDamage(item, kind)}
+              onRoll={(expression, purpose) => { onRoll?.(expression, purpose); used(); }} />
+          )}
+        </div>
+      ) },
       open: open === key,
       onToggle: toggle(key),
       children: dice || extra ? <div className="pb-3">{dice}{extra}</div> : null,

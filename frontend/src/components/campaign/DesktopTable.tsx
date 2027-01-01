@@ -190,7 +190,7 @@ function StatusButton({ status, starting, onStart, onOpen }: { status: CampaignS
       onClick={runs ? onOpen : onStart}
       disabled={starting}
       aria-label={runs ? `${SESSION_STATUS_LABELS[status]}: open Session` : undefined}
-      title={runs ? 'Open Session.' : 'Players can move their tokens once a session runs.'}
+      title={runs ? 'Open Session.' : status === CampaignStatus.INACTIVE ? 'Players can move their tokens once a session runs.' : 'Players can move their tokens already. A session also keeps the time and a recap.'}
       className={cn('inline-flex h-11 shrink-0 items-center rounded-xl px-2 hover:bg-fill focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:opacity-60', !runs && 'gap-1.5 text-sm font-semibold text-brand-ink')}
     >
       {runs ? <StatusChip status={status} plain /> : <><Play className="size-4 shrink-0" aria-hidden="true" /><span className="[text-box:trim-both_cap_alphabetic]">Start session</span></>}

@@ -10,6 +10,9 @@
  * - `rest.decline`: "Not now". The character can still rest from its sheet.
  * - `rest.over`: the card is closed, on every device of its players.
  *
+ * Who gets one: a player's living characters whose token that player is sent on the map the table is on; with none there, the
+ * one of them changed last. The others rest from their sheets.
+ *
  * A rest just taken from the sheet, before the DM passed its time, is that rest: no card is sent for it.
  *
  * shortcut: kept in memory, as roll requests are (services/rollRequests.ts): a card is gone with a server restart, and the
@@ -23,6 +26,8 @@ import type { RestKind } from '../utils/rules/tableRules';
 import { playsSheet, sheetPlayers } from '../utils/standIns';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { bestEffort, campaignSockets, getSocketInstance, sendSystemMessage, stillInCampaign } from '../websocket/utils';
+import { sheetIsDead } from '../utils/rules/hitPoints';
+import { seenBy } from './effects';
 import { playersAmong } from './permissions';
 import { sheetReadByAll } from './sheetHp';
 
@@ -42,6 +47,9 @@ const offers = new Map<string, HeldOffer>();
 /** The last rest each character took from its sheet without a card, until the campaign's time passes. */
 const taken = new Map<string, { campaignId: string; rest: RestKind; at: number }>();
 
+/** The cards a rest was taken with, by id: a save that names one again is that rest, its answer lost or from another device. */
+const used = new Map<string, { campaignId: string; characterId: string; at: number }>();
+
 const sent = ({ offerId, characterId, name, rest }: HeldOffer): RestOffer => ({ offerId, characterId, name, rest });
 
 function openOffer(characterId: string): HeldOffer | undefined {
@@ -52,7 +60,7 @@ function openOffer(characterId: string): HeldOffer | undefined {
 
 /** Forget a campaign's cards (it is deleted), or every campaign's (a restore replaces them all). */
 export function clearRestOffers(campaignId?: string): void {
-  for (const map of [offers, taken]) for (const [id, held] of map) if (campaignId === undefined || held.campaignId === campaignId) map.delete(id);
+  for (const map of [offers, taken, used]) for (const [id, held] of map) if (campaignId === undefined || held.campaignId === campaignId) map.delete(id);
 }
 
 /** The campaign's time passed: what a sheet rested before belongs to the time before. */
@@ -72,13 +80,19 @@ async function toPlayers(io: Server, campaignId: string, send: (userId: string, 
 
 /** Offer the rest the DM has just passed to every player's 5E character. Answers how many cards were sent. */
 export async function offerRests(io: Server, campaignId: string, rest: RestKind): Promise<number> {
-  const characters = (await prisma.character.findMany({ where: { campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, userId: true, name: true, npc: true } }))
+  // The one changed last comes first.
+  const living = (await prisma.character.findMany({ where: { campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, userId: true, name: true, npc: true, data: true }, orderBy: { updatedAt: 'desc' } }))
     // Unset where nobody marked it: a player's is a character.
-    .filter((c) => c.npc !== true);
-  const players = new Set(await playersAmong(campaignId, [...new Set(characters.map((c) => c.userId))]));
+    .filter((c) => c.npc !== true && !sheetIsDead(c.data));
+  const owners = await playersAmong(campaignId, [...new Set(living.map((c) => c.userId))]);
+  const seen = await seenBy(campaignId, owners.map((userId) => ({ userId, role: 'PLAYER' })));
+  const characters = owners.flatMap((userId) => {
+    const own = living.filter((c) => c.userId === userId);
+    const there = own.filter((c) => seen.get(userId)?.characterIds.has(c.id));
+    return there.length > 0 ? there : own.slice(0, 1);
+  });
   const now = Date.now();
   const offered = characters.flatMap((c): Array<{ offer: HeldOffer; players: string[] }> => {
-    if (!players.has(c.userId)) return [];
     const last = taken.get(c.id);
     if (last?.campaignId === campaignId && last.rest === rest && now - last.at <= SAME_REST_MS) return [];
     const offer: HeldOffer = { offerId: randomUUID(), characterId: c.id, name: c.name, rest, campaignId, at: now };
@@ -117,10 +131,11 @@ export async function declineRest(io: Server, actor: { campaignId: string; userI
   return { ok: true };
 }
 
-/** Whether the card a sheet's save names is still open for this rest of this character. */
-export function restIsOffered(offerId: string, characterId: string, campaignId: string | null, rest: RestKind): boolean {
+/** The card a sheet's save names, for this rest of this character: still open, its rest taken with it already, or over (put off, replaced, too old, a restart). */
+export function cardState(offerId: string, characterId: string, campaignId: string | null, rest: RestKind): 'open' | 'taken' | 'over' {
   const offer = openOffer(characterId);
-  return !!offer && offer.offerId === offerId && offer.campaignId === campaignId && offer.rest === rest;
+  if (offer?.offerId === offerId && offer.campaignId === campaignId && offer.rest === rest) return 'open';
+  return used.get(offerId)?.characterId === characterId ? 'taken' : 'over';
 }
 
 /** Tell a closed card's players, on every device. */
@@ -141,6 +156,9 @@ export function closeForRest(campaignId: string, characterId: string, rest: Rest
     return null;
   }
   offers.delete(characterId);
+  const now = Date.now();
+  for (const [id, card] of used) if (now - card.at > OFFER_TTL_MS) used.delete(id);
+  used.set(offer.offerId, { campaignId, characterId, at: now });
   return offer;
 }
 

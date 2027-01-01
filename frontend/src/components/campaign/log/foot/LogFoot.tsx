@@ -67,8 +67,8 @@ export default function LogFoot({ campaign, role, user, socket, connected, saved
   const [expression, setExpression] = useState('');
   const [characterName, setCharacterName] = useState('');
   const [purpose, setPurpose] = useState('');
-  // On until it is pressed again, kept for this campaign on this device: a reload in the middle of an evening makes no roll public.
-  const secretKey = `mistwarden.secretRolls.${campaign?.id ?? ''}`;
+  // On until it is pressed again, kept for this account and campaign on this device: a reload in the middle of an evening makes no roll public.
+  const secretKey = `mistwarden.secretRolls.${user?.id ?? ''}.${campaign?.id ?? ''}`;
   const [secretIn, setSecretIn] = useState<{ key: string; on: boolean } | null>(null);
   const secret = secretIn?.key === secretKey ? secretIn.on : optionalStorage.getItem(secretKey) === '1';
   const toggleSecret = () => {

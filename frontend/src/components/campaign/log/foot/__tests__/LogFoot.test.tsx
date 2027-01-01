@@ -36,11 +36,11 @@ const saved = {
   load: vi.fn(async () => {}), add: vi.fn(async () => true), update: vi.fn(async () => true), remove: vi.fn(async () => {}),
 };
 
-const foot = (over: { role?: CampaignRole; connected?: boolean; onFlood?: (flooded: boolean) => void; onAskCheck?: () => void; children?: React.ReactNode } = {}) => render(
+const foot = (over: { role?: CampaignRole; connected?: boolean; onFlood?: (flooded: boolean) => void; onAskCheck?: () => void; userId?: string; children?: React.ReactNode } = {}) => render(
   <LogFoot
     campaign={{ id: 'c1' }}
     role={over.role ?? CampaignRole.PLAYER}
-    user={{ id: 'me', displayName: 'Me' }}
+    user={{ id: over.userId ?? 'me', displayName: 'Me' }}
     socket={socket}
     connected={over.connected ?? true}
     onAskCheck={over.onAskCheck}
@@ -104,6 +104,14 @@ it('keeps every roll secret from one press of Secret rolls to the next, through 
   fireEvent.click(secret());
   await act(async () => { fireEvent.click(key('d8')); });
   expect(sent()[2].secret).toBe(false);
+});
+
+it('keeps Secret rolls to the account that pressed it', () => {
+  const view = foot();
+  fireEvent.click(key('Secret rolls'));
+  view.unmount();
+  foot({ userId: 'other' });
+  expect(key('Secret rolls')).toHaveAttribute('aria-pressed', 'false');
 });
 
 it('offers Ask for a check where it may be asked, and a spectator neither', () => {

@@ -66,7 +66,8 @@ function setup({ data, joined = 'camp', answer = { ok: true, regained: 15 }, rul
   const saved = () => (mocks.updateCharacter.mock.calls[0][1] as { data: FifthEditionCharacterData }).data;
   return { open, lines, rest, saved, order, changeCharacterHp, logLine };
 }
-const MAXED = [[{ characterId: 'c1', delta: 100_000 }]];
+/** The save asks the server to fill the hit points to its own maximum. */
+const filled = () => mocks.updateCharacter.mock.calls[0][1].healHitPoints;
 
 beforeEach(() => {
   mocks.getCharacter.mockReset();
@@ -115,15 +116,32 @@ describe('a rest the DM passed', () => {
     expect(sentRest()).toEqual({ rest: 'long', restOffer: undefined });
   });
 
-  it('heals nothing where the server says the rest was taken, and says so', async () => {
+  const gone = (code: string) => ({ response: { status: 410, data: { code, message: 'No longer.' } } });
+
+  it('goes on as a rest like any other where the card is over, and drops it', async () => {
     const t = setup({ data: sheet(30) });
     offer('long');
     const dialog = t.open();
-    mocks.updateCharacter.mockRejectedValue({ response: { status: 410, data: { message: 'This rest was already taken or is over. Nothing was changed.' } } });
+    mocks.updateCharacter.mockRejectedValueOnce(gone('REST_NOT_OFFERED'));
+    await t.rest(dialog);
+    expect(mocks.updateCharacter.mock.calls.map(([, body]) => body.restOffer)).toEqual(['o1', undefined]);
+    expect(mocks.updateCharacter.mock.calls[1][1]).toMatchObject({ rest: 'long', healHitPoints: true });
+    expect(useTableCards.getState().rests).toEqual({});
+  });
+
+  it('is not taken twice after a lost answer: the retry reads the sheet and is done', async () => {
+    const t = setup({ data: sheet(30) });
+    offer('long');
+    const dialog = t.open();
+    mocks.updateCharacter.mockRejectedValueOnce(new Error('Network Error')).mockRejectedValueOnce(gone('REST_TAKEN'));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Long rest' }));
-    expect(await within(dialog).findByText('This rest was already taken or is over. Nothing was changed.')).toBeTruthy();
-    expect(mocks.updateCharacter).toHaveBeenCalledTimes(1);
+    expect(await within(dialog).findByText('Network Error')).toBeTruthy();
+    const read = mocks.getCharacter.mock.calls.length;
+    await t.rest(dialog);
+    expect(mocks.updateCharacter).toHaveBeenCalledTimes(2);
+    expect(mocks.getCharacter.mock.calls.length).toBe(read + 2);
     expect(t.changeCharacterHp).not.toHaveBeenCalled();
+    expect(actions.sheetProblem).toBeNull();
   });
 
   it('warns of no second long rest in 24 hours, which the DM was asked about', () => {
@@ -195,14 +213,14 @@ describe('a long rest at the table', () => {
   it.each([
     [30, ['Hit points30 to 40']],
     [40, []],
-  ])('saves, then asks the server to fill the hit points, from %i', async (current, shown) => {
+  ])('asks the server to fill the hit points in the one save, from %i', async (current, shown) => {
     const t = setup({ data: sheet(current) });
     const dialog = t.open();
     expect(t.lines(dialog)).toEqual(shown);
     await t.rest(dialog);
     expect(t.saved().hp!.current).toBe(40);
-    expect(t.order).toEqual(['saved', 'healed']);
-    expect(t.changeCharacterHp.mock.calls).toEqual(MAXED);
+    expect(t.order).toEqual(['saved']);
+    expect(filled()).toBe(true);
     expect(t.logLine).not.toHaveBeenCalled();
     expect(actions.sheetProblem).toBeNull();
   });
@@ -214,7 +232,7 @@ describe('a long rest at the table', () => {
     expect(t.lines(dialog)).toEqual(['Hit points42 to 45']);
     await t.rest(dialog);
     expect(t.saved().hp!.current).toBe(42);
-    expect(t.changeCharacterHp.mock.calls).toEqual(MAXED);
+    expect(filled()).toBe(true);
   });
 
   it('does not count an effect the rest ends', async () => {
@@ -222,25 +240,22 @@ describe('a long rest at the table', () => {
     const dialog = t.open();
     expect(t.lines(dialog)).toEqual(['Hit points30 to 40', 'Aid']);
     await t.rest(dialog);
-    expect(t.changeCharacterHp.mock.calls).toEqual(MAXED);
+    expect(filled()).toBe(true);
   });
 
-  it('keeps the word of a lost answer beside the foretold rolls that were not made, and saves once', async () => {
+  it('says the foretold rolls were not made, and saves once', async () => {
     rolled.mockResolvedValue(null);
-    const t = setup({
-      data: sheet(30, { featuresAndTraits: [{ name: 'Foreseer', description: '', foretold: { count: 2 } }] }),
-      answer: { ok: false, error: 'No answer from the server. Check the sheet before you try again.', local: true },
-    });
+    const t = setup({ data: sheet(30, { featuresAndTraits: [{ name: 'Foreseer', description: '', foretold: { count: 2 } }] }) });
     await t.rest(t.open());
-    expect(actions.sheetProblem).toBe('No answer from the server. Check the sheet before you try again. The foretold rolls were not rolled. Roll them again or enter them by hand.');
+    expect(actions.sheetProblem).toBe('The foretold rolls were not rolled. Roll them again or enter them by hand.');
     expect(mocks.updateCharacter).toHaveBeenCalledTimes(1);
   });
 
-  it('heals a form with its one call, not the character\'s own', async () => {
+  it('heals a form in the same save', async () => {
     const form = { creatureId: 'wolf', name: 'Wolf', current: 3, maximum: 11 };
     const t = setup({ data: sheet(30, { hp: { maximum: 40, current: 30, temporary: 0, form } }) });
     await t.rest(t.open());
-    expect(t.changeCharacterHp.mock.calls).toEqual([[{ characterId: 'c1', delta: 8 }]]);
+    expect(filled()).toBe(true);
   });
 
   it.each([
@@ -251,13 +266,13 @@ describe('a long rest at the table', () => {
     const t = setup({ data: sheet(30), ...over });
     await t.rest(t.open());
     expect(t.order).toEqual(['saved']);
-    expect(t.changeCharacterHp).not.toHaveBeenCalled();
+    expect(filled()).toBeUndefined();
   });
 
   it('asks nothing for a short rest', async () => {
     const t = setup({ data: sheet(30) });
     await t.rest(t.open('short'), 'short');
-    expect(t.changeCharacterHp).not.toHaveBeenCalled();
+    expect(filled()).toBeUndefined();
   });
 });
 

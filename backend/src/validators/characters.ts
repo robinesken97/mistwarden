@@ -35,6 +35,8 @@ export const UpdateCharacterSchema = z.object({
   npc: z.boolean().optional(),
   // This save is a rest: a lasting change that ends with it may be left out (utils/lastingChanges.ts), the card the DM's rest sent is closed and the log says who rested (services/restOffers.ts).
   rest: z.enum(['short', 'long']).optional(),
+  // With a long rest that restores hit points: the server fills them, a form's too, to the maximum it knows, in this save.
+  healHitPoints: z.literal(true).optional(),
   // The card this rest answers (`rest.offer`): refused once it is closed. Only with `rest` and `updatedAt`.
   restOffer: z.uuid({ error: 'restOffer must be the id of a rest card' }).optional(),
   // The character's `updatedAt` as the caller loaded it. When sent, the save

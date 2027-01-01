@@ -24,7 +24,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
 import { controlsToken } from '@/utils/tokenOwnership';
 import {
-  clearTour, findShown, loadTour, offerTour, pageDom, revealStep, saveTour, startTour, stepNote, TOUR_START_EVENT, TOURS, type TourKind,
+  clearTour, findShown, loadTour, offersTour, pageDom, revealStep, saveTour, startTour, stepNote, TOUR_START_EVENT, tourAnswered, TOURS, type TourKind,
 } from './tour/tourSteps';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
@@ -104,13 +104,16 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     return () => window.removeEventListener(TOUR_START_EVENT, start);
   }, []);
 
-  // The first visit: one line that offers it, until it is answered or closed.
+  // The first visit: one line that offers it. It goes with the table, whose tour it starts, and comes back on the next visit
+  // until it is answered.
   const { showToast, dismissToast } = useToast();
-  const onFirstVisit = useEffectEvent(() => {
-    if (index === null && role !== 'SPECTATOR' && offerTour()) showToast('New here? The tour shows you around.', 'info', 0, { label: 'Take the tour', onClick: startTour, toastId: OFFER_ID });
+  const started = index !== null;
+  const offer = useEffectEvent(() => {
+    if (!started && role !== 'SPECTATOR' && offersTour()) showToast('New here? The tour shows you around.', 'info', 0, { label: 'Take the tour', onClick: startTour, onClose: tourAnswered, toastId: OFFER_ID });
   });
-  useEffect(() => { onFirstVisit(); }, []);
-  useEffect(() => { if (index !== null) dismissToast(OFFER_ID); }, [index, dismissToast]);
+  const withdraw = useEffectEvent(() => dismissToast(OFFER_ID));
+  useEffect(() => { offer(); return () => withdraw(); }, []);
+  useEffect(() => { if (started) { tourAnswered(); withdraw(); } }, [started]);
 
   // The place, kept on this device; forgotten as the tour ends, and not as
   // another campaign opens with no tour of its own.
