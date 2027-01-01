@@ -17,13 +17,13 @@ import { cn } from '@/utils/cn';
 import { hasWeather, WEATHER_KINDS, WEATHER_LABELS, type Weather } from '@/utils/weather';
 import { WEATHER_ICONS } from './AtmosphereMoods';
 import { EDIT_SHELTERS_EVENT } from './map/tools/useShelterTool';
-import { CAP, CHOSEN, SEGMENTS } from './panelList';
+import { CAP, CARD_SEGMENTS, CHOSEN, SEGMENTS } from './panelList';
 
 /** Where to, in degrees clockwise from the map's top: north is up. */
 const DIRECTIONS = [
   ['To the north', 'N'], ['To the north-east', 'NE'], ['To the east', 'E'], ['To the south-east', 'SE'],
   ['To the south', 'S'], ['To the south-west', 'SW'], ['To the west', 'W'], ['To the north-west', 'NW'],
-].map(([name, short], i) => [String(i * 45), name, short] as const);
+].map(([name, short], i) => [String(i * 45), name, `To ${short}`] as const);
 
 // Its chevron's ink ends on its half's right edge, and its box does not set the row's height.
 const SELECT_IN_ROW = '-my-4! -mr-[calc(.5rem+var(--chevron-ink-in))] w-max';
@@ -50,6 +50,7 @@ export default function AtmosphereWeather({ campaignId, onEditShelters }: { camp
       .catch((err: unknown) => setError(apiErrorMessage(err) || 'Could not save the weather.'));
   };
   const off = !weather || !hasWeather(weather);
+  const toward = DIRECTIONS[Math.round((weather?.direction ?? 0) / 45) % 8];
   const steps = (key: 'wind' | 'density', label: string, names: readonly [string, string, string]) => (
     <Row
       title={label}
@@ -57,7 +58,8 @@ export default function AtmosphereWeather({ campaignId, onEditShelters }: { camp
         <ChoiceSegments
           label={label}
           hideLabel
-          fit
+          // Equal thirds, so both tracks have their segments at the same places.
+          className="[&_[role=radio]]:px-0"
           value={weather ? nearest(weather[key]) : null}
           onChange={(v) => change({ [key]: Number(v) })}
           options={STEPS.map((v, i) => [v, names[i]] as const)}
@@ -70,7 +72,7 @@ export default function AtmosphereWeather({ campaignId, onEditShelters }: { camp
       <ChoiceSegments
         label="Weather"
         hideLabel
-        className={cn(SEGMENTS, 'mt-0 [&>[role=radiogroup]]:grid-flow-row [&>[role=radiogroup]]:grid-cols-3 [&_[aria-checked=true]_svg]:text-brand-ink')}
+        className={cn(SEGMENTS, CARD_SEGMENTS, 'mt-0 [&>[role=radiogroup]]:grid-flow-row [&>[role=radiogroup]]:grid-cols-3 [&_[aria-checked=true]_svg]:text-brand-ink')}
         disabled={!scene}
         value={off ? 'none' : weather.kind}
         options={KINDS}
@@ -84,7 +86,8 @@ export default function AtmosphereWeather({ campaignId, onEditShelters }: { camp
             {steps('density', 'Density', ['Light', 'Medium', 'Heavy'])}
           </div>
         )}
-        <div data-row="" className={cn(!off && 'row-pair')}>
+        {/* Half the card's width is too narrow for the areas' note, so it goes where the pair is side by side. */}
+        <div data-row="" className={cn(!off && 'row-pair @min-[26rem]:[&_.row-line]:hidden')}>
           {!off && (
             <Row
               title="Direction"
@@ -92,18 +95,20 @@ export default function AtmosphereWeather({ campaignId, onEditShelters }: { camp
                 <Select
                   className={SELECT_IN_ROW}
                   aria-label="Direction"
-                  value={String((Math.round(weather.direction / 45) * 45) % 360)}
+                  value={toward[0]}
+                  // The whole words where the row has the card's width to itself, the letters in half of it.
+                  display={<><span className="@min-[26rem]:hidden">{toward[1]}</span><span className="@max-[26rem]:hidden">{toward[2]}</span></>}
                   optionIcon={(deg) => <CircleArrowUp aria-hidden="true" className="size-4 shrink-0" style={{ rotate: `${deg}deg` }} />}
                   onChange={(e) => change({ direction: Number(e.target.value) })}
                 >
-                  {DIRECTIONS.map(([deg, name, short]) => <option key={deg} value={deg} data-short={short}>{name}</option>)}
+                  {DIRECTIONS.map(([deg, name]) => <option key={deg} value={deg}>{name}</option>)}
                 </Select>
               )}
             />
           )}
           <OpenRow
             title={<>Sheltered areas <span className="font-normal text-ink-muted">{scene?.sheltered.length ?? 0}</span></>}
-            line={off && 'No weather falls inside them.'}
+            line="No weather falls inside them."
             label="Edit sheltered areas"
             disabled={!scene}
             trailing={ROW_CHEVRON_FLUSH}

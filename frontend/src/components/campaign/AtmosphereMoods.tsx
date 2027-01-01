@@ -9,7 +9,7 @@
 
 import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { useCallback, useEffect, useState } from 'react';
-import { Cloud, CloudFog, CloudLightning, CloudRain, Flame, Leaf, Music, Pencil, Plus, Snowflake, Sparkles, Trash2, Wind, type LucideIcon } from 'lucide-react';
+import { Cloud, CloudFog, CloudLightning, CloudRain, Flame, Leaf, Pencil, Plus, Snowflake, Sparkles, Trash2, Wind, type LucideIcon } from 'lucide-react';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
@@ -51,7 +51,7 @@ export function useMoods(campaignId: string | undefined) {
 }
 
 /** A mood's tile: a button's fill, the one in force filled as the chosen time of day beside it. A long name takes a second line, and every tile grows with it. 4 px apart, so they stand on the columns of the weather's tiles. */
-const TILE = 'flex min-h-11 min-w-0 select-none items-center gap-1.5 rounded-[10px] border px-u8 py-1.5 text-left text-sm leading-[1.125rem] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
+const TILE = 'flex min-h-11 min-w-0 select-none items-center gap-1.5 rounded-[10px] border px-u8 py-[.4375rem] text-left text-sm leading-5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
 const TILE_OFF = 'font-medium text-ink-secondary hover:text-ink';
 
 /** A mood's disc: its tint, darkening down and to the right; dark in every theme, so the symbol on it is a fixed light colour. */
@@ -100,7 +100,7 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
                 data-menu={mood.id}
                 aria-pressed={on}
                 aria-label={mood.name}
-                title="Sets tint, weather and music. Right-click for more."
+                title={`Sets tint${mood.playlistId ? ', weather and music' : ' and weather'}. Right-click for more.`}
                 onClick={() => tap(mood)}
                 className={cn(TILE, 'border-transparent', on ? CHOSEN : cn('bg-fill hover:bg-fill-on', TILE_OFF))}
               >
@@ -108,7 +108,6 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
                   {Weather && <Weather className="size-3.5" />}
                 </span>
                 <span className={cn('min-w-0 flex-1 [overflow-wrap:anywhere]', CAP)}>{mood.name}</span>
-                {mood.playlistId && <Music aria-hidden="true" className="size-3.5 shrink-0 text-ink-muted" />}
               </button>
             );
           })}

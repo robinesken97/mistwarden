@@ -2279,7 +2279,7 @@ A mood, in the **Atmosphere** card, sets the map's tint, the weather and the mus
 - A mood naming another DM's own playlist (left from before the campaign was handed to you) puts its tint and weather in force without music, and says so; pick a playlist of your own or the campaign's to give it music.
 - **Right-click a mood, or press and hold it**, to edit or delete the mood. Changing the tint of the mood in force changes the map at once; deleting it ends its tint. Deleting a playlist leaves the moods that used it without music.
 
-A mood's symbol is its weather, on its tint, and a note says that it has a playlist. The **Now playing** card names the mood in force.
+A mood's symbol is its weather, on its tint; its tooltip says what it sets: the tint, the weather, the music. The **Now playing** card names the mood in force.
 
 **Moods and the time of day.** A mood's tint is drawn over the map instead of the time of day's while the mood is in force. Switching the time of day leaves the mood and its music as they are; the new period's tint shows once you end the mood (tap the active mood again).
 
@@ -2293,7 +2293,7 @@ Under **Weather of this scene**, in the **Atmosphere** card:
 
 - **The kind**, a tile each: **None**, **Rain**, **Storm** (rain with lightning), **Snow**, **Mist**, **Sand**, **Ash**, **Leaves** or **Sparkles**. With **None** the three settings below are not shown. A mood sets the kind too, on the scene the table is on; wind, direction and density stay as they are.
 - **Wind**: **Calm**, **Breezy** or **Gale**.
-- **Direction**: where it blows to. North is the top of the map.
+- **Direction**: where it blows to, such as **To the south-east** (**To SE** where the row is half as wide). North is the top of the map.
 - **Density**: **Light**, **Medium** or **Heavy**.
 - **Sheltered areas**: no weather falls inside them, such as in a house or a cave. A press on the row puts the card away and takes up their tool on the map: drag a sheltered area, which snaps to whole squares, and tap one to remove it. **Clear all** removes every one and asks once more. **Esc** or **×** puts the tool away.
 

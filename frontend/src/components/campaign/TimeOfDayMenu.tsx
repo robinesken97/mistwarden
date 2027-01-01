@@ -112,7 +112,7 @@ export default function TimeOfDayMenu({ campaign, phone, wide, dockTab = null, o
       {asSheet ? used && (
         <BottomSheet open={open} title={TITLE} subtitle={SUBTITLE} icon={Cloud} height={height} onHeightChange={setHeight} onClose={close} edges={PHONE_SHEET_EDGES}>
           {/* The head's own 2 px under its tile count towards the first group head's 28. */}
-          <ScrollBody className="h-full overflow-y-auto overscroll-contain px-u16 pb-u16 [&>:first-child>:first-child]:[--sub-above:.125rem]">{groups}</ScrollBody>
+          <ScrollBody clearFoot className="h-full overflow-y-auto overscroll-contain px-u16 pb-u16 [&>:first-child>:first-child]:[--sub-above:.125rem]">{groups}</ScrollBody>
         </BottomSheet>
       ) : open && <Card wide={wide} toFoot={wide || phone} onClose={close}>{groups}</Card>}
       {passing !== null && <PassTime open={passing} rules={campaign.rules} onClose={() => setPassing(false)} />}

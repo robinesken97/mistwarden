@@ -217,7 +217,7 @@ export function BarCard({ open, title, subtitle, icon, onClose, className, child
         </button>
       </div>
       {/* The scroller spans the card's padding, so a field's focus ring is not cut at its sides. */}
-      <ScrollBody className={`-mx-4 flex ${SHEET_MAX_HEIGHT_CLASS} flex-col gap-u12 overflow-y-auto overscroll-contain px-4 pt-u16 pb-4`}>{children}</ScrollBody>
+      <ScrollBody clearFoot className={`-mx-4 flex ${SHEET_MAX_HEIGHT_CLASS} flex-col gap-u12 overflow-y-auto overscroll-contain px-4 pt-u16 pb-4`}>{children}</ScrollBody>
     </section>
   );
 }

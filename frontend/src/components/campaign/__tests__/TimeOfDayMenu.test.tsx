@@ -18,6 +18,7 @@ const campaign = {
 } as unknown as Campaign;
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: { emitVibeUpdate, emitTimePass } }) }));
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign, userRole: 'GM', currentVibe: campaign.currentVibe }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
 vi.mock('@/services/map.service', () => ({ default: { updateMap: vi.fn().mockResolvedValue({}) } }));
 vi.mock('@/services/api', () => {
@@ -108,7 +109,10 @@ describe('the card', () => {
     open();
     await screen.findByRole('button', { name: 'Crypt' });
     fireEvent.click(screen.getByRole('button', { name: 'Pass time' }));
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Pass time' })).getByRole('button', { name: /^1 hour/ }));
+    const window = await screen.findByRole('dialog', { name: 'Pass time' });
+    // The first press asks, the second sends.
+    fireEvent.click(within(window).getByRole('button', { name: /^1 hour/ }));
+    fireEvent.click(within(window).getByRole('button', { name: /^1 hour/ }));
     await waitFor(() => expect(emitTimePass).toHaveBeenCalledWith({ minutes: 60 }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Pass time' })).toBeNull());
     expect(screen.getByRole('dialog', { name: 'Atmosphere' })).toBeInTheDocument();

@@ -74,6 +74,12 @@ describe('the moods', () => {
     ]);
   });
 
+  it('say in the tooltip what each one sets', async () => {
+    render(<Moods />);
+    expect(await screen.findByRole('button', { name: 'Crypt' })).toHaveAttribute('title', 'Sets tint, weather and music. Right-click for more.');
+    expect(screen.getByRole('button', { name: 'Tavern' })).toHaveAttribute('title', 'Sets tint and weather. Right-click for more.');
+  });
+
   it('name the mood in force on the Now playing card of the Music panel, which has none to press', async () => {
     render(<AtmospherePanel isOpen onClose={() => {}} />);
     await waitFor(() => expect(screen.getByRole('region', { name: 'Now playing' })).toHaveTextContent('Mood: CryptCrypt, 1 of 2'));

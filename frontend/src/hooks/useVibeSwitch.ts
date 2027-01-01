@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 
 /**
- * The DM's switch of the time of day, shared by the Session panel
- * (VibeTracker) and the top bar (TimeOfDayMenu). Nothing changes here: the
+ * The DM's switch of the time of day, in the top bar's card (VibeTracker). Nothing changes here: the
  * period in force is what the server's `vibe.updated` says, so a refused
  * switch keeps the old one.
  */

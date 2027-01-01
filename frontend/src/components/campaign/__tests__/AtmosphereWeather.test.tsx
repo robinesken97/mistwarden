@@ -38,7 +38,7 @@ describe('the rows', () => {
     expect(within(screen.getByRole('radiogroup', { name: 'Weather' })).getAllByRole('radio').map((tile) => tile.textContent))
       .toEqual(['None', 'Rain', 'Storm', 'Snow', 'Mist', 'Sand', 'Ash', 'Leaves', 'Sparkles']);
     expect(kind('Rain')).toBeChecked();
-    expect(box('Direction')).toHaveTextContent(/^S$/);
+    expect(box('Direction')).toHaveTextContent(/^To the southTo S$/);
     expect(optionLabels(box('Direction'))).toHaveLength(8);
     expect(optionLabels(box('Direction'))[4]).toBe('To the south');
     expect(screen.getByRole('radio', { name: 'Breezy' })).toBeChecked();
@@ -66,7 +66,7 @@ describe('the rows', () => {
     show({ kind: 'ash', wind: 0.1, direction: 350, density: 0.8 });
     expect(screen.getByRole('radio', { name: 'Calm' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Heavy' })).toBeChecked();
-    expect(box('Direction')).toHaveTextContent(/^N$/);
+    expect(box('Direction')).toHaveTextContent(/^To the northTo N$/);
   });
 
   it('stand aside without a kind; the sheltered areas stay', () => {

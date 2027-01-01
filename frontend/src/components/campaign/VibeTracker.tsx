@@ -16,10 +16,11 @@ import ConfigureVibeModal from '@/components/campaign/ConfigureVibeModal';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { RowGroup } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Select';
+import Tooltip from '@/components/ui/Tooltip';
 import IconButton from '@/components/ui/IconButton';
 import { periodIcon } from '@/utils/periodPicture';
 import { cn } from '@/utils/cn';
-import { CAP, CHOSEN, SEGMENTS } from './panelList';
+import { CAP, CARD_SEGMENTS, CHOSEN, SEGMENTS } from './panelList';
 
 /** As many periods as stand side by side as segments. */
 const MAX_SEGMENTS = 5;
@@ -47,7 +48,7 @@ export default function VibeTracker({ onPassTime }: { onPassTime: () => void }) 
       <RowGroup
         title="Time of day"
         className="[&_.group-note]:text-center"
-        end={<IconButton ghost size="hit" icon={Pencil} label="Edit times of day" title="Edit times of day" aria-haspopup="dialog" className="-mx-2 -my-2.5" onClick={() => setIsConfigureOpen(true)} />}
+        end={<Tooltip content="Edit times of day" className="-mx-2 -my-2.5"><IconButton ghost size="hit" icon={Pencil} label="Edit times of day" aria-haspopup="dialog" onClick={() => setIsConfigureOpen(true)} /></Tooltip>}
         note={vibeEnabled ? undefined : 'Time of day is off for this campaign. Edit the periods and save them to turn it on.'}
       >
         {vibeEnabled && periods.length > MAX_SEGMENTS && (
@@ -68,7 +69,7 @@ export default function VibeTracker({ onPassTime }: { onPassTime: () => void }) 
             label="Time of day"
             hideLabel
             wraps
-            className={cn(SEGMENTS, 'mt-0 [&_[aria-checked=true]_svg]:text-brand-ink')}
+            className={cn(SEGMENTS, CARD_SEGMENTS, 'mt-0 [&_[aria-checked=true]_svg]:text-brand-ink')}
             value={periods.find((p) => p.name === currentVibe)?.name ?? null}
             // The trim sits on the words: the preflight's block svg would stack over them in the segment's own label.
             options={periods.map((p) => [p.name, <span className="flex items-center justify-center gap-1.5">{symbol(p.name)}<span className={cn('capitalize', CAP)}>{p.name}</span></span>] as const)}
