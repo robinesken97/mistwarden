@@ -209,6 +209,41 @@ describe('an opportunity attack on a creature that moves inside the reach', () =
     await quiet();
     expect(offersTo('gm')).toEqual([]);
   });
+
+  it('waits for a state where the rule names one', async () => {
+    await setSheet(aliceId, ward([{ ...opportunity({ do: 'onMove' }), when: ['state:test-stance'] }]));
+    await setTokens((t) => at('orc', 2, 1)(at('dog', 9, 9)(at('bob', 9, 1)(t))));
+    move('orc', 2, 2);
+    await quiet();
+    expect(offersTo('alice')).toEqual([]);
+    fight();
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: aliceId, appliedById: null, effect: { name: NAME, source: { kind: 'feature', name: NAME }, modifiers: [], inState: { key: 'test-stance' } } } });
+    await setTokens((t) => at('orc', 2, 1)(at('dog', 9, 9)(t)));
+    move('orc', 2, 2);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+  });
+});
+
+describe('a longer melee reach', () => {
+  /** The orc walks from 10 feet off to 15: out of a longer reach, and never in one of 5 feet. */
+  const leaves = async (modifiers: unknown[]) => {
+    clear();
+    fight();
+    await setSheet(aliceId, ward(modifiers));
+    await setTokens((t) => at('orc', 1, 3)(at('dog', 9, 9)(at('bob', 9, 1)(t))));
+    move('orc', 1, 4);
+  };
+
+  it('is that of an opportunity attack, but for one that is for the own turn alone', async () => {
+    for (const modifiers of [[], [{ kind: 'reach', feet: 5, ownTurn: true }]]) {
+      await leaves(modifiers);
+      await quiet();
+      expect(offersTo('gm')).toEqual([]);
+    }
+    await leaves([{ kind: 'reach', feet: 5 }]);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    expect(offersTo('alice')[0].text).toBe('Orc leaves your reach.');
+  });
 });
 
 describe('an opportunity attack on a creature that comes into reach', () => {
@@ -877,7 +912,10 @@ describe('the time over, a restart, and by hand', () => {
     await until(() => getState(campaignId).currentTokenId !== 'orc', 'the turn passed');
     await until(() => offersTo('gm').length === 5, 'five cards');
     expect(offersTo('gm').map((o) => o.reactorTokenId)).toEqual(['pc', 'bob', 'pc', 'pc', 'pc']);
-    expect(heard.gm.filter(([e]) => e === 'reaction.resolved')).toHaveLength(5);
+    // The last card, of an attack that is over, comes once the event is applied; its answer is told after it.
+    const answers = () => heard.gm.filter(([e]) => e === 'reaction.resolved');
+    await until(() => answers().length === 5, 'five answers');
+    expect(answers()).toHaveLength(5);
     expect(last('gm', eventId!)?.stage).toBe('applied');
     expect(await hpOf(aliceId)).toBe(280);
   });

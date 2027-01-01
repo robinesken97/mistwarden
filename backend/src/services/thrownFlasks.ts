@@ -77,8 +77,8 @@ const isHolyWater = (event: Pick<CombatEvent, 'flask'>, type: string | null | un
 export const HOLY_WATER = NAMES.holyWater;
 
 /** A target's damage after its defenses, less what the event's holy water does not do to it: read as an immunity. */
-export function spared<T extends { amount: number; parts: PartDefense[] }>(event: Pick<CombatEvent, 'flask'>, token: Token, hit: T): T {
-  if (event.flask !== 'holyWater' || (GEAR_VIALS.holyWater.only as readonly string[]).includes(creatureTypeOf(token) ?? '')) return hit;
+export function spared<T extends { amount: number; parts: PartDefense[] }>(event: Pick<CombatEvent, 'flask'>, token: Token, hit: T, sheet?: unknown): T {
+  if (event.flask !== 'holyWater' || (GEAR_VIALS.holyWater.only as readonly string[]).includes(creatureTypeOf(token, sheet) ?? '')) return hit;
   const parts = hit.parts.map((p): PartDefense => (isHolyWater(event, p.type) ? { type: p.type, from: p.from, amount: 0, level: 'immunity', sources: [HOLY_WATER] } : p));
   return { ...hit, parts, amount: parts.reduce((sum, p) => sum + p.amount, 0) };
 }
