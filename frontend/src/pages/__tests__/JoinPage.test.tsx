@@ -8,7 +8,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 const auth = vi.fn();
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth() }));
 vi.mock('@/services/api', () => {
-  const api = { openInviteLink: vi.fn(), joinByInviteLink: vi.fn(), getRegistrationStatus: vi.fn().mockResolvedValue({ allowRegistration: false }) };
+  const api = { openInviteLink: vi.fn(), joinByInviteLink: vi.fn(), listCharacters: vi.fn(), getRegistrationStatus: vi.fn().mockResolvedValue({ allowRegistration: false }) };
   return { api, default: api };
 });
 
@@ -42,6 +42,7 @@ beforeEach(() => {
   auth.mockReturnValue(signedOut);
   mocked.openInviteLink.mockResolvedValue(OPENED);
   mocked.joinByInviteLink.mockResolvedValue({ campaignId: 'c1', joined: true });
+  mocked.listCharacters.mockResolvedValue({ characters: [] } as never);
 });
 
 it('takes the token out of the address at once', async () => {
@@ -56,7 +57,8 @@ it('takes the token out of the address at once', async () => {
 describe('signed in', () => {
   beforeEach(() => auth.mockReturnValue(signedIn));
 
-  it('names the campaign and the DM, and joins with one press, where the character chooser opens', async () => {
+  it('names the campaign and the DM, and joins with one press, where one of their characters is chosen', async () => {
+    mocked.listCharacters.mockResolvedValue({ characters: [{ id: 'x', campaignId: null }] } as never);
     render(tree(`/join#${TOKEN}`));
     expect(await screen.findByText('DM: Ilse')).toBeTruthy();
     expect(mocked.joinByInviteLink).not.toHaveBeenCalled();
@@ -69,7 +71,9 @@ describe('signed in', () => {
   it('opens the campaign for a member', async () => {
     mocked.openInviteLink.mockResolvedValue({ ...OPENED, memberOf: 'c1' });
     render(tree(`/join#${TOKEN}`));
-    expect(await screen.findByRole('button', { name: 'Open campaign' })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Open campaign' }));
+    await waitFor(() => expect(where()).toBe('/campaigns/c1 null'));
+    expect(mocked.joinByInviteLink).not.toHaveBeenCalled();
   });
 
   it('says a link does not work and forgets it', async () => {
@@ -96,8 +100,27 @@ describe('not signed in', () => {
     expect(screen.getByRole('button', { name: 'Sign in and join' })).toBeTruthy();
     auth.mockReturnValue(signedIn);
     view.rerender(tree(`/join#${TOKEN}`));
-    await waitFor(() => expect(where()).toBe('/campaigns/c1 {"chooseCharacter":true}'));
+    // Without a character of their own, a new one for the campaign comes next.
+    await waitFor(() => expect(where()).toBe('/characters {"create":true,"table":"c1"}'));
     expect(mocked.joinByInviteLink).toHaveBeenCalledTimes(1);
+  });
+
+  it('somebody already in the campaign who signs in is taken to the table', async () => {
+    mocked.joinByInviteLink.mockResolvedValue({ campaignId: 'c1', joined: false });
+    const view = render(tree(`/join#${TOKEN}`));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
+    auth.mockReturnValue(signedIn);
+    view.rerender(tree(`/join#${TOKEN}`));
+    await waitFor(() => expect(where()).toBe('/campaigns/c1 null'));
+  });
+
+  it('an account made here goes on to a new character', async () => {
+    mocked.joinByInviteLink.mockResolvedValue({ campaignId: 'c1', joined: false });
+    const view = render(tree(`/join#${TOKEN}`));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create account' }));
+    auth.mockReturnValue(signedIn);
+    view.rerender(tree(`/join#${TOKEN}`));
+    await waitFor(() => expect(where()).toBe('/characters {"create":true,"table":"c1"}'));
   });
 
   it('goes through the two-factor step and back', async () => {

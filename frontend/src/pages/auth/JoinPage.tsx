@@ -7,9 +7,10 @@
 // ============================================
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, type NavigateFunction } from 'react-router';
 import { Link2Off, Loader2, Users } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { enterCampaign } from '@/hooks/useTable';
 import { api } from '@/services/api';
 import { queryClient } from '@/lib/queryClient';
 import { queryKeys } from '@/hooks/queries';
@@ -52,22 +53,32 @@ export default function JoinPage() {
     setRefusal({ message: apiErrorMessage(error) || otherwise, final });
   }, []);
 
-  const join = useCallback(async () => {
+  /** Into the campaign. `newcomer`: joined just now, so a character comes next: one of theirs to choose at the table, or a new one. */
+  const arrive = useCallback(async (campaignId: string, newcomer: boolean) => {
+    forgetInvite();
+    void queryClient.invalidateQueries({ queryKey: queryKeys.campaigns });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.pendingInvitations });
+    // In place of this page: the link is used, and Back must not lead to it.
+    const replacing = ((to: string, options?: object) => navigate(to, { ...options, replace: true })) as NavigateFunction;
+    // Without an answer the table opens, and a character can be made from there.
+    const own = newcomer ? await api.listCharacters().then((r) => r.characters, () => null) : null;
+    if (own?.some((c) => !c.campaignId)) replacing(`/campaigns/${campaignId}`, { state: { chooseCharacter: true } });
+    else enterCampaign(replacing, campaignId, own !== null);
+  }, [navigate]);
+
+  const join = useCallback(async (registered: boolean) => {
     if (!token) return;
     setJoining(true);
     setRefusal(null);
     try {
-      const { campaignId } = await api.joinByInviteLink(token);
-      forgetInvite();
-      void queryClient.invalidateQueries({ queryKey: queryKeys.campaigns });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pendingInvitations });
-      navigate(`/campaigns/${campaignId}`, { replace: true, state: { chooseCharacter: true } });
+      const { campaignId, joined } = await api.joinByInviteLink(token);
+      await arrive(campaignId, joined || registered);
     } catch (error) {
       holdInvite({ token, joining: false });
       refuse(error, 'Could not join the campaign. Please try again.');
       setJoining(false);
     }
-  }, [token, navigate, refuse]);
+  }, [token, arrive, refuse]);
 
   // What the link opens, asked again once somebody signs in: a member is taken to their campaign.
   const userId = user?.id ?? null;
@@ -89,11 +100,12 @@ export default function JoinPage() {
     if (userId && heldInvite()?.joining) {
       if (joinedFor.current === userId) return;
       joinedFor.current = userId;
-      void join();
+      // An account made here is a member already, without a character.
+      void join(view === 'create');
       return;
     }
     void open();
-  }, [ready, token, inAddress, userId, join, open]);
+  }, [ready, token, inAddress, userId, view, join, open]);
 
   if (loading && serverUnreachable) return <ServerUnreachablePanel onRetry={retryAuthCheck} />;
   if (mfaPending) return <Navigate to={`/auth/mfa-verify?next=${encodeURIComponent(JOIN_PATH)}`} replace />;
@@ -149,7 +161,7 @@ export default function JoinPage() {
         {authenticated ? (
           <>
             <AuthLead>{memberOf ? 'You are already in this campaign.' : <>You join as <strong>{user?.displayName}</strong>.</>}</AuthLead>
-            <Button variant="soft-accent" className={AUTH_BUTTON} loading={joining} onClick={() => void join()}>
+            <Button variant="soft-accent" className={AUTH_BUTTON} loading={joining} onClick={() => void (memberOf ? arrive(memberOf, false) : join(false))}>
               {memberOf ? 'Open campaign' : joining ? 'Joining' : 'Join campaign'}
             </Button>
           </>

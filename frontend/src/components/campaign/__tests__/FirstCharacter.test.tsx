@@ -11,10 +11,8 @@ const refreshCampaign = vi.fn();
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ refreshCampaign }) }));
 vi.mock('@/services/api', () => { const api = { listCharacters: vi.fn() }; return { api, default: api }; });
 vi.mock('@/services/character.service', () => ({ default: { assignCharacter: vi.fn() } }));
-vi.mock('@/components/character/builder/NewCharacterChooser', () => ({ default: () => <p>New character chooser</p> }));
-vi.mock('@/components/character/builder/CharacterBuilder', () => ({ default: () => null }));
-vi.mock('@/components/character/NewCharacterModal', () => ({ default: () => <p>Blank sheet dialog</p> }));
-vi.mock('@/components/character/ImportCharacterModal', () => ({ default: () => null }));
+const navigate = vi.fn();
+vi.mock('react-router', async (actual) => ({ ...(await actual<typeof import('react-router')>()), useNavigate: () => navigate }));
 
 import { api } from '@/services/api';
 import characterService from '@/services/character.service';
@@ -43,20 +41,21 @@ it('brings one of the player\'s own that fits and is free', async () => {
   expect(refreshCampaign).toHaveBeenCalled();
 });
 
-it('goes on to the new character chooser when that is picked, or when there is none to bring', async () => {
+const NEW_ONE = ['/characters', { state: { create: true, table: 'c1' } }];
+
+it('goes on to a new character for the campaign when that is picked', async () => {
   list(character('a', 'Arlo'));
   show(campaign());
   fireEvent.click(await screen.findByRole('radio', { name: /New character/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-  expect(screen.getByText('New character chooser')).toBeTruthy();
+  expect(navigate).toHaveBeenCalledWith(...NEW_ONE);
 });
 
-it('opens the chooser at once for somebody new, and the sheet dialog for another system', async () => {
-  list();
+it('goes there at once when none of theirs fits the campaign', async () => {
+  list(character('d', 'Other', { gameSystem: 'HORROR_D100' }));
   show(campaign());
-  expect(await screen.findByText('New character chooser')).toBeTruthy();
-  show(campaign({ id: 'c2', gameSystem: 'HORROR_D100' }));
-  expect(await screen.findByText('Blank sheet dialog')).toBeTruthy();
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith(...NEW_ONE));
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('opens nothing for a player who has a character here', () => {
