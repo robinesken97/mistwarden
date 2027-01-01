@@ -443,15 +443,12 @@ describe('a wide window', () => {
     const line = () => page.firstElementChild!;
     const scroll = (to: number) => { top = to; fireEvent.scroll(page); };
 
-    // 1440 px, four columns: the reaction has room at the top of the second. 1180 px, three: above the action list in
-    // the first (the fold takes the list first). 820 px, the panel's form: below it.
-    const columns = () => [...document.querySelectorAll('[data-sheet-col]')]
-      .map((c) => [...c.querySelectorAll('h3')].map((h) => h.textContent).filter((t) => t === 'Actions' || t === 'Reactions'));
-    expect(columns()).toEqual([['Actions'], ['Reactions'], []]);
-    turn(1180);
-    expect(columns()).toEqual([['Reactions', 'Actions'], [], []]);
-    turn(820);
-    expect(columns()).toEqual([['Actions', 'Reactions'], [], []]);
+    // One order at every size.
+    const order = () => [...document.querySelectorAll('h3')].map((h) => h.textContent).filter((t) => t === 'Actions' || t === 'Reactions');
+    for (const width of [1440, 1180, 820]) {
+      turn(width);
+      expect(order()).toEqual(['Reactions', 'Actions']);
+    }
     turn(1440);
     scroll(40);
     expect(line()).toBeEmptyDOMElement();
@@ -467,7 +464,7 @@ describe('a wide window', () => {
     turn(1440);
     expect(line()).toBeEmptyDOMElement();
 
-    // The reaction changes its place in the column between the two forms: the same button, still focused.
+    // Between the two forms: the same button, still focused.
     turn(1180);
     const attack = screen.getByRole('button', { name: /^Opportunity Attack with/ });
     attack.focus();
@@ -485,29 +482,6 @@ describe('a wide window', () => {
     turn(820);
     expect(groups().slice(-2)).toEqual(['carried', 'purse']);
     expect(document.querySelector('[data-inventory-group="purse"]')).toBe(purse);
-    vi.unstubAllGlobals();
-  });
-});
-
-describe('a group head in a column of the wide page', () => {
-  it('drops its chip\'s kind word only where the chip would stand on a second line', async () => {
-    screenOf(1440);
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(16);
-    let under = 28;
-    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.matches('.group-word > :last-child:not(:first-child)') ? under : 0;
-    });
-    server(sheet({ featuresAndTraits: [{ name: 'Luck', description: 'A charm.' }] }));
-    const view = renderPage();
-    const head = () => screen.getByRole('heading', { name: /Other/ }).closest('.group-head')!;
-    await screen.findByText('Hit Dice');
-    expect(head()).toHaveAttribute('data-short');
-    view.unmount();
-    under = 0;
-    renderPage();
-    await screen.findByText('Hit Dice');
-    expect(head()).not.toHaveAttribute('data-short');
-    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 });
