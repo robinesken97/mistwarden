@@ -67,12 +67,12 @@ interface Box {
   left: number;
   width: number;
   height: number;
-  /** The columns its card stands beside: those of the panel it is in, else its own. */
+  /** The columns its card stands beside: those of the panel it is in or beside, else its own. */
   from: number;
   to: number;
   /** The map, whose card stands in its corner, and whose ring runs inside its edge. */
   map: boolean;
-  /** The map, below 1,024 px, with a creature's open sheet over it. */
+  /** Below 1,024 px: the map with a creature's open sheet over it, a map tool that is on and now needs the map, or the display choices, open. */
   covered: boolean;
 }
 
@@ -90,8 +90,10 @@ function boxOf(el: Element, compact: boolean): Box {
     const free = clearOf({ ...open, x: left + open.x, y: top + open.y }, cards);
     return { top: free.y, left: free.x, width: free.width, height: free.height, from: free.x, to: free.x + free.width, map: true, covered: compact && !!document.querySelector(OPEN_BLOCK) };
   }
-  const column = (compact ? el : el.closest('[data-tour^="panel-"]') ?? el).getBoundingClientRect();
-  return { top, left, width, height, from: Math.min(left, column.left), to: Math.max(left + width, column.right), map: false, covered: false };
+  // The map tools' card is a section. A rail tab counts as in the panel beside it, open: what its step asks for is in there.
+  const panel = el.closest('[data-tour^="panel-"], #wide-panel') ?? el.closest('section') ?? (el.matches('[data-tour^="tab-"]') && document.querySelector('#wide-panel[data-table-card]'));
+  const column = (!compact && panel ? panel : el).getBoundingClientRect();
+  return { top, left, width, height, from: Math.min(left, column.left), to: Math.max(left + width, column.right), map: false, covered: compact && el.matches('[aria-pressed="true"], [data-tour="display-panel"]') };
 }
 
 const sameBox = (a: Box | null, b: Box | null) =>

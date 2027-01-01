@@ -91,7 +91,8 @@ function HeaderClose({ className, iconClassName }: { className: string; iconClas
   const Icon = kind === 'fold' ? PanelLeftClose : X;
   const label = kind === 'fold' ? 'Fold panel' : 'Close';
   return (
-    <button type="button" onClick={close} aria-label={label} title={label} className={className}>
+    // Over the whole screen, a phone's or tablet's Library is folded by the tour before a step about what lies under it.
+    <button type="button" onClick={close} data-tour={kind ? undefined : 'fold-panel'} aria-label={label} title={label} className={className}>
       <Icon className={iconClassName} aria-hidden="true" />
     </button>
   );

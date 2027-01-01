@@ -228,6 +228,12 @@ describe('a step finds the table ready, whatever was skipped', () => {
     }
   });
 
+  it.each(['On the map', 'Build a scene', 'The player’s side', 'One fight, three ways'])('starts %s with the fight at its start', async (name) => {
+    tour();
+    await chapter(name);
+    await waitFor(() => expect(fight.mock.calls).toEqual([['p1', 'start']]));
+  });
+
   it('asks for no save while the one of the hit before still waits', async () => {
     saveTour('p1', 'fight', 2);
     const note = document.createElement('div');

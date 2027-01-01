@@ -123,9 +123,9 @@ export const MAP_TOUR: readonly TourStep[] = [
   {
     id: 'intro',
     title: 'On the map',
-    body: 'A short walk past what you use while you play. Next goes on, Back goes back, and the cross ends the tour.',
+    moment: 'start',
+    body: 'A short walk past what you use while you play. Next goes on, Back goes back, the arrow folds this card away and the cross ends the tour.',
     task: `This is the practice campaign, so each step also asks you to try the thing. ${DONE_OR_SKIP} Reset campaign in Campaign Settings puts it all back.`,
-    moment: 'fight',
     targets: [],
   },
   {
@@ -179,7 +179,7 @@ export const MAP_TOUR: readonly TourStep[] = [
     title: 'Spell areas',
     folds: true,
     body: 'Spell area (the target on the map’s right edge) lays a circle, cone, line or square over the map for everyone to see, on a phone as on a computer. A spell on a character sheet places its own area.',
-    task: 'Turn on Spell area and put a circle on the courtyard.',
+    task: 'Turn on Spell area and put a circle on the courtyard. Press it again to put it away.',
     targets: ['aoe'],
     openers: RAIL_CELL,
   },
@@ -223,9 +223,9 @@ export const BUILD_TOUR: readonly TourStep[] = [
   {
     id: 'intro',
     title: 'Build a scene',
-    body: 'A short walk past what makes a scene, from its fog to the session. Next goes on, Back goes back, and the cross ends the tour.',
+    moment: 'start',
+    body: 'A short walk past what makes a scene, from its fog to the session. Next goes on, Back goes back, the arrow folds this card away and the cross ends the tour.',
     task: `This is the practice campaign, so each step also asks you to try the thing. ${DONE_OR_SKIP} Reset campaign in Campaign Settings puts it all back.`,
-    moment: 'fight',
     targets: [],
   },
   {
@@ -233,7 +233,7 @@ export const BUILD_TOUR: readonly TourStep[] = [
     title: 'Fog of war',
     folds: true,
     body: 'Fog hides parts of the map from the players. Reveal and hide it by box, by brush or all at once. You still see the map under it.',
-    task: 'Reveal the storehouse.',
+    task: 'Press Hide and drag a box over part of the courtyard. Then press Reveal and drag over it again.',
     targets: ['fog'],
     openers: MAP_TOOLS,
   },
@@ -241,17 +241,16 @@ export const BUILD_TOUR: readonly TourStep[] = [
     id: 'walls',
     title: 'Walls and doors',
     folds: true,
-    body: 'Walls block what the players’ tokens see and where light falls. A door is a wall that opens and closes.',
-    task: 'Open the cellar door, then close it again.',
-    targets: ['walls'],
-    openers: MAP_TOOLS,
+    body: 'Walls, in DM tools, block what the players’ tokens see and where light falls. A door is a wall that opens and closes by a press while no tool is on.',
+    task: 'Press the cellar door, the line between the two dark rooms, to open it, and again to close it. On a phone, fold this card with its arrow and drag the map over to the door first.',
+    targets: ['map'],
   },
   {
     id: 'lights',
     title: 'Lights',
     folds: true,
     body: 'Place lights and set how far and in what color they shine. With Global light off, players see only what is lit or what their tokens see.',
-    task: 'Select the lantern by the storehouse door and change how far it shines.',
+    task: 'Press Lights, then Place, then a spot in the courtyard. Undo takes the new light away again.',
     targets: ['lights'],
     openers: MAP_TOOLS,
   },
@@ -294,13 +293,14 @@ export const BUILD_TOUR: readonly TourStep[] = [
     body: 'View, the button with the eye at the top, looks through a player’s eyes and shows the map as they are sent it.',
     task: 'Open View and choose All player tokens, then Nobody (DM view) to come back.',
     keeps: 'view',
+    folds: true,
     targets: ['as-player'],
   },
   {
     id: 'session',
     title: 'Start the session',
     body: 'Start session opens play: players move their tokens only while a session is live. Pause holds the table. End session closes it, with notes for next time.',
-    task: 'Start a session.',
+    task: 'Press Pause, then Resume. If no session is running, press Start session.',
     targets: ['start-session', 'panel-session'],
     openers: ['tab-session'],
   },
@@ -311,7 +311,7 @@ export const PLAYER_TOUR: readonly TourStep[] = [
   {
     id: 'intro',
     title: 'The player’s tour',
-    body: 'A short walk past what you play with: your token, your character sheet and the log with its dice and messages. Next goes on, Back goes back, and the cross ends the tour.',
+    body: 'A short walk past what you play with: your token, your character sheet and the log with its dice and messages. Next goes on, Back goes back, the arrow folds this card away and the cross ends the tour.',
     task: `This is a practice campaign, so each step also asks you to try the thing. ${DONE_OR_SKIP}`,
     targets: [],
   },
@@ -475,9 +475,9 @@ export const SIDE_TOUR: readonly TourStep[] = [
   {
     id: 'intro',
     title: 'The player’s side',
+    moment: 'start',
     body: 'What your players see and press. You need no second account: View looks through their eyes, and the Scout is a player’s character.',
     task: DONE_OR_SKIP,
-    moment: 'fight',
     targets: [],
   },
   {
@@ -486,6 +486,7 @@ export const SIDE_TOUR: readonly TourStep[] = [
     body: 'View, the button with the eye at the top, shows the map as the players are sent it: their fog, their light and no hidden tokens.',
     task: 'Open View and choose All player tokens.',
     keeps: 'view',
+    folds: true,
     targets: ['as-player'],
   },
   {
@@ -531,6 +532,7 @@ export const SIDE_TOUR: readonly TourStep[] = [
     body: 'Looking through the players, you can move and roll, but not choose a target. Your own view can.',
     task: 'Open View and choose Nobody (DM view).',
     keeps: 'view',
+    folds: true,
     targets: ['as-player'],
   },
   {
@@ -661,9 +663,9 @@ export const pageDom: TourDom = {
     if (right <= left || bottom <= top) return false;
     const x = (left + right) / 2;
     const y = (top + bottom) / 2;
-    // Covered by a sheet or a dialog: the press would land on that. The tour's own card does not count.
-    const hit = typeof document.elementFromPoint === 'function' ? document.elementFromPoint(x, y) : null;
-    return hit === null || el.contains(hit) || hit.closest('[data-tour-card]') !== null;
+    // Covered by a sheet or a dialog: the press would land on that. The tour's own card is looked through: it moves as the target goes.
+    const hit = document.elementsFromPoint?.(x, y).find((at) => !at.closest('[data-tour-card]'));
+    return !hit || el.contains(hit);
   },
   open: (el) => el.getAttribute('aria-expanded') === 'true' || el.getAttribute('aria-selected') === 'true',
   press: (el) => (el as HTMLElement).click(),

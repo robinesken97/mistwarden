@@ -17,7 +17,7 @@ import TableTour from '../TableTour';
 
 const toast = vi.hoisted(() => ({ showToast: vi.fn(), dismissToast: vi.fn() }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => toast }));
-import { saveTour, SIDE_TOUR, startTour, TOUR_KEY } from '../tour/tourSteps';
+import { BUILD_TOUR, MAP_TOUR, saveTour, SIDE_TOUR, startTour, TOUR_KEY } from '../tour/tourSteps';
 
 const SIDE_LOG = SIDE_TOUR.find(({ id }) => id === 'log')!;
 const tour = (practice = false) => <TableTour campaignId="c1" kind="map" practice={practice} live={false} userId="u1" role="GM" />;
@@ -142,11 +142,11 @@ describe('TableTour', () => {
     render(<LayoutProvider compact={false}><div data-tour="map" />{tour()}</LayoutProvider>);
     const map = document.querySelector('[data-tour="map"]')!;
     at(map, 0, 0, 1024, 768);
-    document.elementFromPoint = () => map;
+    document.elementsFromPoint = () => [map];
     const card = await screen.findByRole('dialog', { name: 'The map' });
     await waitFor(() => expect(card.style.left).toBe('316px'));
     expect(card.style.top).toBe('76px');
-    Reflect.deleteProperty(document, 'elementFromPoint');
+    Reflect.deleteProperty(document, 'elementsFromPoint');
     // A phone's too, and folded it stays in that corner.
     cleanup();
     useTableChrome.setState({ mapCover: { top: 60, right: 0, bottom: 80, left: 0 } });
@@ -154,7 +154,7 @@ describe('TableTour', () => {
     at(document.querySelector('[data-rail-columns]')!, 330, 170, 52, 480);
     const small = document.querySelector('[data-tour="map"]')!;
     at(small, 0, 0, 390, 844);
-    document.elementFromPoint = () => small;
+    document.elementsFromPoint = () => [small];
     const onPhone = await screen.findByRole('dialog', { name: 'The map' });
     // The rail leaves a part narrower than the card: it stands at the top all the same, off what the fight has at its foot.
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(352);
@@ -163,7 +163,7 @@ describe('TableTour', () => {
     await waitFor(() => expect(onPhone.style.top).toBe('76px'));
     expect(onPhone.style.left).toBe('16px');
     vi.restoreAllMocks();
-    Reflect.deleteProperty(document, 'elementFromPoint');
+    Reflect.deleteProperty(document, 'elementsFromPoint');
     useTableChrome.setState({ mapCover: { top: 0, right: 0, bottom: 0, left: 0 } });
   });
 
@@ -172,14 +172,26 @@ describe('TableTour', () => {
     const view = screen.getByRole('button', { name: 'View' });
     at(view, 900, 20, 40, 40);
     at(view.parentElement!, 700, 0, 300, 700);
-    document.elementFromPoint = () => view;
+    document.elementsFromPoint = () => [view];
     act(() => startTour());
     fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
     const card = await screen.findByRole('dialog', { name: 'Through their eyes' });
     await waitFor(() => expect(card.style.top).toBe('20px'));
     // jsdom gives the card no width: 16 px left of the panel, not of the button.
     expect(card.style.left).toBe('684px');
-    Reflect.deleteProperty(document, 'elementFromPoint');
+    Reflect.deleteProperty(document, 'elementsFromPoint');
+  });
+
+  it('stands beside the open panel of the rail tab it points at', async () => {
+    saveTour('c1', 'build', BUILD_TOUR.findIndex((step) => step.id === 'scenes'));
+    render(<><button data-tour="tab-scenes">Scenes</button><div id="wide-panel" data-table-card /><TableTour campaignId="c1" kind="build" practice live userId="u1" role="GM" /></>);
+    const tab = screen.getByRole('button', { name: 'Scenes' });
+    at(tab, 10, 20, 70, 50);
+    at(document.getElementById('wide-panel')!, 90, 0, 380, 700);
+    document.elementsFromPoint = () => [tab];
+    const card = await screen.findByRole('dialog', { name: 'Scenes' });
+    await waitFor(() => expect(card.style.left).toBe('486px'));
+    Reflect.deleteProperty(document, 'elementsFromPoint');
   });
 
   it('leaves the place beside its target to the menu the target opened', async () => {
@@ -192,7 +204,7 @@ describe('TableTour', () => {
     const { rerender } = render(page(false));
     const view = screen.getByRole('button', { name: 'View' });
     view.getBoundingClientRect = () => ({ top: 20, bottom: 60, left: 900, right: 940, width: 40, height: 40, x: 900, y: 20, toJSON: () => ({}) });
-    document.elementFromPoint = () => view;
+    document.elementsFromPoint = () => [view];
     act(() => startTour());
     fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
     const card = await screen.findByRole('dialog', { name: 'Through their eyes' });
@@ -200,7 +212,7 @@ describe('TableTour', () => {
     rerender(page(true));
     await waitFor(() => expect(card.style.left).toBe('16px'));
     expect(card.style.top).not.toBe('20px');
-    Reflect.deleteProperty(document, 'elementFromPoint');
+    Reflect.deleteProperty(document, 'elementsFromPoint');
   });
 
   it.each([[true, 0], [false, 1]])('closes an open creature before a step opens a panel over it (compact: %s)', async (compact, left) => {
@@ -217,7 +229,7 @@ describe('TableTour', () => {
     const panel = container.querySelector('[data-tour="panel-log"]')!;
     panel.getBoundingClientRect = () => ({ top: 20, bottom: 60, left: 20, right: 60, width: 40, height: 40, x: 20, y: 20, toJSON: () => ({}) });
     let over: Element = panel;
-    document.elementFromPoint = () => over;
+    document.elementsFromPoint = () => [over];
     await screen.findByRole('dialog', { name: SIDE_LOG.title });
     const open = (is: boolean) => waitFor(() => expect(screen.queryByRole('button', { name: 'Done' }) !== null).toBe(is));
     await open(true);
@@ -227,7 +239,7 @@ describe('TableTour', () => {
     await open(!compact);
     over = panel;
     await open(true);
-    Reflect.deleteProperty(document, 'elementFromPoint');
+    Reflect.deleteProperty(document, 'elementsFromPoint');
   });
 
   it('makes room on a small map for the creature’s sheet and the choice of a target, and points at the attack’s card', async () => {
@@ -236,7 +248,7 @@ describe('TableTour', () => {
     const { rerender } = render(page());
     let over: Element = document.querySelector('[data-tour="map"]')!;
     at(over, 0, 0, 390, 844);
-    document.elementFromPoint = () => over;
+    document.elementsFromPoint = () => [over];
     await screen.findByRole('dialog', { name: 'The map' });
     const open = (is: boolean) => waitFor(() => expect(screen.queryByRole('button', { name: 'Fold the step away' }) !== null).toBe(is));
     await open(true);
@@ -253,7 +265,35 @@ describe('TableTour', () => {
     at(over, 10, 500, 370, 200);
     await waitFor(() => expect(document.querySelector<HTMLElement>('.outline-brand')?.style.top).toBe('496px'));
     await open(true);
-    Reflect.deleteProperty(document, 'elementFromPoint');
+    Reflect.deleteProperty(document, 'elementsFromPoint');
+  });
+
+  it('lets go of a target under a dialog, also where its own card stands over both', async () => {
+    saveTour('c1', 'map', MAP_TOUR.findIndex((step) => step.id === 'initiative'));
+    render(<><div data-tour="panel-initiative" /><div id="dialog" />{tour()}</>);
+    const panel = document.querySelector('[data-tour="panel-initiative"]')!;
+    at(panel, 90, 140, 380, 660);
+    document.elementsFromPoint = () => [panel];
+    const card = await screen.findByRole('dialog', { name: 'Initiative' });
+    await waitFor(() => expect(document.querySelector('.outline-brand')).not.toBeNull());
+    document.elementsFromPoint = () => [card, document.getElementById('dialog')!, panel];
+    await waitFor(() => expect(document.querySelector('.outline-brand')).toBeNull());
+    Reflect.deleteProperty(document, 'elementsFromPoint');
+  });
+
+  it('folds its card on a small screen while the step’s own map tool is on', async () => {
+    saveTour('c1', 'map', MAP_TOUR.findIndex((step) => step.id === 'measure'));
+    const page = (on: boolean) => <LayoutProvider compact><button type="button" data-tour="measure" aria-pressed={on} />{tour()}</LayoutProvider>;
+    const { rerender } = render(page(false));
+    const button = document.querySelector('[data-tour="measure"]')!;
+    at(button, 340, 200, 44, 44);
+    document.elementsFromPoint = () => [button];
+    await screen.findByRole('button', { name: 'Fold the step away' });
+    rerender(page(true));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Fold the step away' })).toBeNull());
+    rerender(page(false));
+    await screen.findByRole('button', { name: 'Fold the step away' });
+    Reflect.deleteProperty(document, 'elementsFromPoint');
   });
 
   it('comes back to the step it was on after a reload', async () => {
