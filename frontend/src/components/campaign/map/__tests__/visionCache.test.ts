@@ -87,6 +87,14 @@ describe('createVisionCache', () => {
     expect(second.lightVision[0]).toBe(first.lightVision[0]);
   });
 
+  it('keeps a line of sight the same object while a changed wall is out of it', () => {
+    const cache = createVisionCache();
+    const hidden: WallSegment = { id: 'w2', x1: 300, y1: 200, x2: 300, y2: 300, type: 'door-closed' };
+    const first = cache.compute([token('a', 0, 5)], [], [wall, { ...hidden, type: 'door-open' }], viewport);
+    expect(cache.compute([token('a', 0, 5)], [], [{ ...wall }, { ...hidden, type: 'window' }], viewport).tokenSight[0]).toBe(first.tokenSight[0]);
+    expect(cache.compute([token('a', 0, 5)], [], [hidden], viewport).tokenSight[0]).not.toBe(first.tokenSight[0]);
+  });
+
   it('follows the size of the map', () => {
     const cache = createVisionCache();
     const walls = [wall];

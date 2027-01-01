@@ -841,13 +841,17 @@ function storedList<T>(value: unknown): T[] {
 /** A map's walls as a member is sent them (wallSentTo). */
 export function wallsSentTo(role: string | undefined, walls: unknown): WallSegment[] {
   const list = storedList<WallSegment>(walls);
-  if (role === 'GM') return list;
-  // The same for everyone but the GM: made once for each read of the map.
-  const made = playersWalls.get(list) ?? list.map(playersWall);
-  playersWalls.set(list, made);
+  return role === 'GM' ? list : list.map(playersWall);
+}
+
+/** wallsSentTo for a map just read and sent, which nobody writes to: the players' list is made once for all of them. */
+function wallsOfMapSentTo(role: string, walls: unknown): WallSegment[] {
+  if (role === 'GM' || !Array.isArray(walls)) return wallsSentTo(role, walls);
+  const made = playersWalls.get(walls) ?? wallsSentTo(role, walls);
+  playersWalls.set(walls, made);
   return made;
 }
-const playersWalls = new WeakMap<WallSegment[], WallSegment[]>();
+const playersWalls = new WeakMap<object, WallSegment[]>();
 
 /**
  * Whether a map's walls replaced, from the stored list `before` to `after`,
@@ -1181,7 +1185,7 @@ export function filterMapData(
     spiritLayerUrl: (userRole === 'GM' || spiritVisible) ? mapData.spiritLayerUrl : null,
     // Wall segments are sent to all roles (players need them for visibility
     // rendering), a locked door to anyone but the GM as a closed one
-    wallSegments: wallsSentTo(userRole, mapData.wallSegments),
+    wallSegments: wallsOfMapSentTo(userRole, mapData.wallSegments),
     // Light sources that are on are sent to all roles (players need them for
     // visibility rendering); the GM also gets those that are off
     lights: lightsSentTo(userRole, mapData.lights),

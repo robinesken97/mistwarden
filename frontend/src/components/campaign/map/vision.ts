@@ -136,7 +136,7 @@ export function wholeMapSight(mapWidthPx: number, mapHeightPx: number): VisionSo
  * Wall-set identity is the invalidation key: `useWallHistory` hands back
  * a stable array reference until a wall mutation, so a plain reference
  * check tells when geometry changes. Then lines of sight are worked out
- * again, and a light or a darkvision only where the walls within its own
+ * again (one that comes out the same stays the same object), and a light or a darkvision only where the walls within its own
  * radius changed: a door opened at one end of a castle leaves the lights at
  * the other as they are, and the lighting composite with them. During a
  * token drag only the moved viewer token misses; all other tokens and
@@ -164,8 +164,10 @@ interface CachedSource {
   near?: Float64Array;
 }
 
+const samePoints = (a: VisibilityPolygon, b: VisibilityPolygon): boolean =>
+  a.points.length === b.points.length && a.points.every((p, i) => p.x === b.points[i].x && p.y === b.points[i].y);
+
 export function createVisionCache(): VisionCache {
-  let lastWalls: readonly WallSegment[] | null = null;
   let lastSize = '';
   const tokenCache = new Map<string, CachedSource>();
   const sightCache = new Map<string, CachedSource>();
@@ -191,11 +193,6 @@ export function createVisionCache(): VisionCache {
       const { w: mapWidthPx, h: mapHeightPx } = mapSizePx(viewport);
       const globalIllumination = options.globalIllumination ?? false;
 
-      // Any wall mutation (or a map switch) replaces the array reference.
-      if (wallSegments !== lastWalls) {
-        sightCache.clear();
-        lastWalls = wallSegments;
-      }
       // Another map, or this one made larger: its edges bound every look.
       const size = `${mapWidthPx}x${mapHeightPx}`;
       if (size !== lastSize) {
@@ -212,10 +209,12 @@ export function createVisionCache(): VisionCache {
         const { cx, cy } = tokenSource(token, viewport);
         seenTokens.add(token.id);
         const hit = sightCache.get(token.id);
-        if (hit && hit.x === cx && hit.y === cy) return hit.src;
+        const same = hit !== undefined && hit.x === cx && hit.y === cy;
+        if (same && hit.walls === wallSegments) return hit.src;
         const poly = computeVisibility({ x: cx, y: cy }, wallSegments as WallSegment[], mapWidthPx, mapHeightPx, 0);
-        const src: VisionSource = { poly, cx, cy };
-        sightCache.set(token.id, { x: cx, y: cy, r: 0, src });
+        // A wall out of its sight changed: the same polygon is the same object, by which the lighting composite knows it is still good.
+        const src: VisionSource = same && samePoints(poly, hit.src.poly) ? hit.src : { poly, cx, cy };
+        sightCache.set(token.id, { x: cx, y: cy, r: 0, src, walls: wallSegments });
         return src;
       });
       for (const id of sightCache.keys()) if (!seenTokens.has(id)) sightCache.delete(id);

@@ -448,11 +448,14 @@ interface AurasSeen {
 async function workOutZones(io: Server, campaignId: string, mapId: string): Promise<{ entered: ZoneTarget[]; seen?: AurasSeen }> {
   const ended: EndedRow[] = [];
   const result = await withMapsLocked([mapId], async (tx) => {
-    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: MAP_FRAME });
-    if (!map) return { entered: [] as ZoneTarget[], changed: false };
+    const open = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { ...MAP_FRAME, wallSegments: false } });
+    if (!open) return { entered: [] as ZoneTarget[], changed: false };
+    const areas = await tx.mapArea.findMany({ where: { mapId, kind: 'area' } });
+    // Walls stop a spell's area alone (areaGeometry.ts areaPath): with none here the thousands of a large map are not read, after every move.
+    const walled = areas.some((a) => a.spellId) ? await tx.map.findUnique({ where: { id: mapId }, select: { wallSegments: true } }) : null;
+    const map = { ...open, wallSegments: walled?.wallSegments ?? [] };
     // An aura's holder that no player is sent for the fog is unnamed, as one hidden.
     const tokens = await asHidden(campaignId, map, readTokens(map.tokens), tx);
-    const areas = await tx.mapArea.findMany({ where: { mapId, kind: 'area' } });
     const campaignAreas = new Set((await tx.mapArea.findMany({ where: { map: { campaignId } }, select: { id: true } })).map((a) => a.id));
     const here = new Set(areas.map((a) => a.id));
     // A feature aura's rows belong to the map in their id: another map's are left alone.
