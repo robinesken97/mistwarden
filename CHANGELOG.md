@@ -4,10 +4,6 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## Unreleased
 
-### Security
-
-- The WebSocket library `ws` is updated to 8.23.4, which closes several ways to exhaust the server.
-
 ### Added
 
 - A feature of your own books can keep concentration after a failed save (for any spell or named ones, for a use where it counts them), let your turnings reach further creature types, pull a target closer on a hit, bring a dead character back with its healing (with a penalty if you say), heal only while transformed, and take two uses for a form only it allows. An administrator sets these in **Feature rules**.
