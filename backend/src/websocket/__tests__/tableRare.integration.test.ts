@@ -438,9 +438,9 @@ describe('a spell cast with Ready', () => {
     expect(await take([once])).toMatchObject({ used: 1, pact: 1, marked: false });
     // No pact slot left: refused, and the use is not ticked.
     expect(await take([once], {}, 1)).toMatchObject({ error: 'No pact slot left', used: 0 });
-    // Paid from a pool.
-    const paid = [gift({ cost: { from: 'Test Pool', amount: 2 } }), { name: 'Test Pool', uses: { max: 3, used: 0, recharge: 'long' } }];
-    expect(await take(paid)).toMatchObject({ pool: 2, used: 0 });
+    // Taken from a pool.
+    const pooled = [gift({ cost: { from: 'Test Pool', amount: 2 } }), { name: 'Test Pool', uses: { max: 3, used: 0, recharge: 'long' } }];
+    expect(await take(pooled)).toMatchObject({ pool: 2, used: 0 });
     await settings({}, { slotsOnCast: 'suggest' });
     expect(await take([once], { spendSlot: false })).toMatchObject({ used: 0, pact: 0, marked: false });
     await settings({}, { slotsOnCast: 'manual' });

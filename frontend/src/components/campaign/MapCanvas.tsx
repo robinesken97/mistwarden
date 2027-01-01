@@ -839,8 +839,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   useEffect(() => {
     if (drawKind && drawKind !== 'laser') lastDrawKind.current = drawKind;
   }, [drawKind]);
-  // The colour '' until one is picked: new drawings and the laser start in
-  // the user's player colour, the one their pings have (utils/playerColor.ts).
+  // The colour '' until one is picked: new drawings start in the user's player
+  // colour, the one their pings and laser always have (utils/playerColor.ts).
   const [drawSettings, setDrawSettings] = useState<DrawSettings>({ ...DEFAULT_DRAW_SETTINGS, color: '' });
   const playerColour = playerColor(user?.id ?? '');
   const drawLook: DrawSettings = drawSettings.color ? drawSettings : { ...drawSettings, color: playerColour };

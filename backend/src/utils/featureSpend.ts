@@ -197,19 +197,19 @@ export async function takeInnate(tx: Prisma.TransactionClient, characterId: stri
   const sheet = sheetOf(fresh);
   const spell = innateSpells(sheet).find((s) => s.key === key);
   if (!spell?.uses) return refused('This spell is no longer given by a feature. Open the sheet again.');
-  let paid: Spent;
-  if (spell.cost) paid = await takeNamedCost(tx, characterId, { from: spell.cost.names, amount: spell.cost.amount });
+  let settled: Spent;
+  if (spell.cost) settled = await takeNamedCost(tx, characterId, { from: spell.cost.names, amount: spell.cost.amount });
   else if (spell.uses.used >= spell.uses.max) return refused(`The free use of ${spell.spell ?? spell.source} is spent.`);
   else {
     const spellcasting = (sheet.spellcasting ?? {}) as { innate?: Array<{ key: string }> };
     const rows = spellcasting.innate ?? [];
     const innate = [...rows.filter((r) => r.key !== key), { ...rows.find((r) => r.key === key), key, used: spell.uses.used + 1 }];
-    paid = { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet, spellcasting: { ...spellcasting, innate } }) } }) };
+    settled = { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet, spellcasting: { ...spellcasting, innate } }) } }) };
   }
-  if (!paid.ok || !spell.pactSlot) return paid;
+  if (!settled.ok || !spell.pactSlot) return settled;
   if (spell.pactSlot !== 'pact') return takeSpellSlot(tx, characterId, spell.pactSlot);
   // The pact slot alone, as the sheet's own cast: a level slot of the same level is not what the feature takes.
-  const now = sheetOf(paid.character);
+  const now = sheetOf(settled.character);
   const spellcasting = (now.spellcasting ?? {}) as { pactSlots?: Record<string, unknown> };
   const pact = slotCount(spellcasting.pactSlots);
   if (!hasRoom(pact)) return refused('No pact slot left');
