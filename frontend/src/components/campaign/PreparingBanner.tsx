@@ -36,6 +36,7 @@ import { cn } from '@/utils/cn';
 import { dialogOpened, nextOpening } from '@/components/campaign/compact/sheetHistory';
 import { apiErrorMessage } from '@/utils/errors';
 import TokenTransferConfirmation from './TokenTransferConfirmation';
+import { focusTheMap } from '@/utils/focusTheMap';
 
 /** Why preparing ended, as the GM is told. */
 export function preparingEndedMessage(ended: PreparingEnded): string {
@@ -52,11 +53,6 @@ export function preparingEndedMessage(ended: PreparingEnded): string {
  */
 export function preparingHoldsBack(compact: boolean, isPreparing: boolean): boolean {
   return compact && isPreparing;
-}
-
-/** Put the keyboard on the map, which takes its keys. */
-function focusTheMap() {
-  document.querySelector<HTMLElement>('[role="application"][aria-label="Map"]')?.focus({ preventScroll: true });
 }
 
 export default function PreparingBanner() {

@@ -1165,8 +1165,8 @@ class SocketClient {
     this.socket?.emit('initiative.roll', data);
   }
 
-  /** The DM rolls for several tokens of a map at once, identical creatures together; the order comes as `initiative.state`. */
-  rollInitiativeGroup(data: { mapId: string; tokenIds: string[] }): Promise<GroupRollAck> {
+  /** The DM rolls for several tokens of a map at once, identical creatures together; the order comes as `initiative.state`. `unsetOnly` leaves a value that is there already. */
+  rollInitiativeGroup(data: { mapId: string; tokenIds: string[]; unsetOnly?: true }): Promise<GroupRollAck> {
     return this.askFor<GroupRollAck>('initiative.rollGroup', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 

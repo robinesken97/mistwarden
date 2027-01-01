@@ -1067,7 +1067,7 @@ export default function InitiativeTracker() {
       { kind: 'command', id: 'ask-check', icon: Dices, label: 'Ask for a check', run: () => setShowAskCheck(true) } as const,
       { kind: 'command', id: 'stealth', icon: EyeOff, label: 'Compare Stealth', run: () => setShowStealth(true) } as const,
     ] : []),
-    ...(is5e && !combatState.active ? [{ kind: 'command', id: 'encounters', icon: Swords, label: LOOK_AGAIN, note: 'Brings a dismissed one back.', run: () => void handleLookAgain() } as const] : []),
+    ...(is5e && !combatState.active && campaign?.automation?.encounters !== 'off' ? [{ kind: 'command', id: 'encounters', icon: Swords, label: LOOK_AGAIN, note: 'Brings a dismissed one back.', run: () => void handleLookAgain() } as const] : []),
     ...(givesXp ? [{ kind: 'command', id: 'award-xp', icon: Trophy, label: 'Award XP', run: () => setXpFor(xpCreatures()) } as const] : []),
     // With nobody in the order it is the foot's own button.
     ...(hasCombatants ? [{ kind: 'command', id: 'pass-time', icon: Clock, label: 'Pass time', run: () => setShowPassTime(true) } as const] : []),

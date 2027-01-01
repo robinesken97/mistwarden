@@ -91,6 +91,13 @@ describe('the menu of the fight', () => {
     await waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/^Looked again\./), 'info'));
   });
 
+  it('does not offer to look for encounters where the table has switched them off', () => {
+    seat.campaign = { ...seat.campaign, automation: { encounters: 'off' } };
+    order([]);
+    render(<InitiativeTracker />);
+    expect(menu().join()).not.toContain('Look for encounters');
+  });
+
   it('rates the fight while it is set up, and no longer once it runs', () => {
     order([HERO, entry('g', 'Goblin')]);
     render(<InitiativeTracker />);

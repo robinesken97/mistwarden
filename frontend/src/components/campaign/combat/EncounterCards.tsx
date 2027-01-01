@@ -35,11 +35,11 @@ import { isPhoneLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import type { EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, InitiativeMissingEvent } from '@/types/encounters';
 import { cn } from '@/utils/cn';
-import { areSurprised, encounterStart, failedWords, LOOK_AGAIN, metCharacters, metCreatures, oneSided, pressDoes, rollLabel, sightOf, spottedNote, surpriseReason, typedInitiative, type MetCreature } from '@/utils/encounterCard';
+import { areSurprised, encounterStart, failedWords, inQuestion, LOOK_AGAIN, meetWords, metCharacters, metCreatures, oneSided, pressDoes, rollLabel, sightOf, spottedNote, stripNotes, surpriseReason, typedInitiative, type MetCreature } from '@/utils/encounterCard';
 import { listed } from '@/utils/listed';
 
-/** A row's second line as whole parts, short hairlines between them. */
-const Parts = ({ parts }: { parts: ReactNode[] }) => <span className="library-row-parts">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>;
+/** A row's second line as whole parts, short hairlines between them. All of it quiet (data-plain): a symbol stands for a creature here, not for a value. */
+const Parts = ({ parts }: { parts: ReactNode[] }) => <span className="library-row-parts" data-plain="">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>;
 const IN_LINE = cn('mr-1.5 inline-block size-4.5', ICON_ON_CAPS_18);
 
 const SURPRISED = <span key="surprised" className="whitespace-nowrap"><ActionIcon name="surprised" size={18} className={IN_LINE} />Surprised</span>;
@@ -60,14 +60,14 @@ const COMES_BACK = 'It comes back when they meet again or somebody new comes int
 
 /** Who met whom, for the card's lead and the strip's. */
 function Meets({ creatures, characters }: { creatures: ReadonlyArray<{ name: string }>; characters: ReadonlyArray<{ name: string }> }) {
-  const one = creatures.length === 1;
-  return <><What>{one ? creatures[0].name : many(creatures.length, 'creature')}</What> {one ? 'meets' : 'meet'} <Who>{listed(characters.map((c) => c.name))}</Who>.</>;
+  const [who, verb, whom] = meetWords(creatures, characters);
+  return <><What>{who}</What> {verb} <Who>{whom}</Who>.</>;
 }
 
-export interface SpottedProps { event: EncounterSpottedEvent; /** Whether anybody who met has a Stealth total; left out while it is not known. */ sneaks?: boolean; busy?: boolean; onStart: (start: EncounterStartEvent) => void; onDismiss: () => void }
+export interface SpottedProps { event: EncounterSpottedEvent; /** Why nobody is surprised, where nobody is (nobodySurprised). */ nobody: string; busy?: boolean; onStart: (start: EncounterStartEvent) => void; onDismiss: () => void }
 
 /** Over the map under the top cards and beside the tool rail, as wide as its words: the map and the rail stay where they are. */
-export function SpottedStrip({ event, sneaks, busy = false, onStart, onDismiss, onLook }: SpottedProps & { onLook: () => void }) {
+export function SpottedStrip({ event, nobody, busy = false, onStart, onDismiss, onLook }: SpottedProps & { onLook: () => void }) {
   const phone = isPhoneLayout(useTableLayout());
   const cover = useTableChrome((st) => st.mapCover);
   const rail = useTableChrome((st) => st.rail);
@@ -76,34 +76,40 @@ export function SpottedStrip({ event, sneaks, busy = false, onStart, onDismiss, 
   // A phone's open panel would cut it: then it is the one line its card is too.
   const folded = useTableChrome((st) => st.sheetUp) && phone;
   const self = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const el = self.current;
-    if (!el) return;
-    const measure = () => useTableChrome.setState({ stripRoom: el.offsetHeight + 8 });
-    measure();
-    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    watch?.observe(el);
-    return () => { watch?.disconnect(); useTableChrome.setState({ stripRoom: 0 }); };
-  }, []);
   const { surprise } = event;
   const creatures = metCreatures(event.pairs);
   const characters = metCharacters(event.pairs);
   const namesOf = (ids: readonly string[]) => [...creatures, ...characters].filter((c) => ids.includes(c.tokenId)).map((c) => c.name);
   const open = namesOf(surprise.unknown);
   const surprised = namesOf(surprise.surprised);
-  // A phone says what waits for the DM, else who would be surprised, and whom the press shows. The card has the rest.
-  const told = phone ? creatures.filter((c) => !c.underFog) : creatures;
-  const note = [
-    spottedNote({ open, fresh: phone ? 0 : creatures.filter((c) => c.isNew).length, surprised: phone && open.length > 0 ? [] : surprised, sneaks }),
-    (!phone || open.length > 0 || told.some((c) => c.hidden)) && pressDoes(told, open.length > 0),
-  ].filter(Boolean).join(' ');
+  const notes = stripNotes({ open, surprised, nobody, all: surprised.length === creatures.length && creatures.every((c) => surprise.surprised.includes(c.tokenId)) }, creatures);
+  // Two grey lines at most, on a phone three with the lead's: words that do not fit give way to shorter ones. Measured anew for other words or another width.
+  const [room, setRoom] = useState(0);
+  const key = [room, cover.left, cover.right, rail, phone, notes[0]].join('|');
+  const [tight, setTight] = useState({ key, step: 0 });
+  const step = tight.key === key ? tight.step : 0;
+  useLayoutEffect(() => {
+    // jsdom measures nothing: NaN, so the fullest words stay.
+    const lines = (at: string) => { const el = self.current?.querySelector<HTMLElement>(at); return el ? Math.ceil(el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight)) : 0; };
+    if (step < notes.length - 1 && lines('.row-line') + (phone ? lines('.row-title') : 1) > 3) setTight({ key, step: step + 1 });
+  }, [key, step, phone, folded, notes.length]);
+  useLayoutEffect(() => {
+    const el = self.current;
+    if (!el) return;
+    const measure = () => { useTableChrome.setState({ stripRoom: el.offsetHeight + 8 }); setRoom(el.parentElement!.clientWidth); };
+    measure();
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    watch?.observe(el);
+    watch?.observe(el.parentElement!);
+    return () => { watch?.disconnect(); useTableChrome.setState({ stripRoom: 0 }); };
+  }, []);
   const button = 'min-h-10 pointer-coarse:min-h-11 px-4! py-0! rounded-xl! text-sm';
   return (
     <section ref={self} data-table-card="" data-over-map="" aria-label="Encounter" style={{ top: cover.top + above + 8, left: cover.left + 8, right: cover.right + rail + (rail ? 16 : 8) }}
       className={cn(TABLE_CARD, 'absolute z-[31] mx-auto p-4 text-pretty', !folded && 'flex w-fit flex-wrap items-center gap-4')}>
       {folded ? <PromptHead icon={Swords} title="Encounter" lead={<Meets creatures={creatures} characters={characters} />} name="Encounter" folded onOpen={onLook} /> : <>
         <div className="min-w-0 flex-1">
-          <RowText title={<span className={cn('font-semibold text-ink', phone && 'block pr-7')}><Meets creatures={creatures} characters={characters} /></span>} line={note} />
+          <RowText title={<span className={cn('font-semibold text-ink', phone && 'block pr-7')}><Meets creatures={creatures} characters={characters} /></span>} line={notes[step]} />
         </div>
         <div className={cn('flex gap-2', phone && 'order-last grid basis-full grid-cols-2')}>
           {!phone && <Button variant="soft" className={button} title={COMES_BACK} disabled={busy} onClick={onDismiss}>Dismiss</Button>}
@@ -122,11 +128,10 @@ export function SpottedStrip({ event, sneaks, busy = false, onStart, onDismiss, 
 const focusSwitch = (el: HTMLElement | null) => el?.querySelector('button')?.focus({ preventScroll: true });
 
 /** Keyed by `encounterId`: what the DM changed stays while the encounter grows. */
-export function SpottedCard({ event, sneaks, busy = false, onStart, onDismiss }: SpottedProps) {
+export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, onDismiss }: SpottedProps & { takesFocus?: boolean }) {
   const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(() => new Set());
   const [byHand, setByHand] = useState<Readonly<Record<string, boolean>>>({});
   const [everyone, setEveryone] = useState(false);
-  const phone = isPhoneLayout(useTableLayout());
   const { surprise } = event;
   const creatures = metCreatures(event.pairs);
   const characters = metCharacters(event.pairs);
@@ -137,13 +142,14 @@ export function SpottedCard({ event, sneaks, busy = false, onStart, onDismiss }:
   // What the server cannot say stands on top and stays there once answered; those the DM adds come last, so no row moves under the pointer.
   const undecided = candidates.filter((c) => surprise.unknown.includes(c.tokenId));
   const open = undecided.filter((c) => byHand[c.tokenId] === undefined);
-  const told = candidates.filter((c) => !undecided.includes(c) && surpriseReason(surprise, c.tokenId));
-  const named = [...told, ...candidates.filter((c) => !surpriseReason(surprise, c.tokenId) && (everyone || byHand[c.tokenId] !== undefined))];
+  const told = candidates.filter((c) => !undecided.includes(c) && inQuestion(surprise, c.tokenId));
+  const named = [...told, ...candidates.filter((c) => !inQuestion(surprise, c.tokenId) && (everyone || byHand[c.tokenId] !== undefined))];
   const mark = (tokenId: string) => (on: boolean) => setByHand((was) => ({ ...was, [tokenId]: on }));
+  const surprisedNow = candidates.filter((c) => isSurprised(c.tokenId));
   const surprised = (
     <RowGroup as="div" title="Surprised">
       {named.map((c) => (
-        <Row key={c.tokenId} lead={<CreatureSymbol tokenId={c.tokenId} name={c.name} />} title={c.name} line={surpriseReason(surprise, c.tokenId)}
+        <Row key={c.tokenId} lead={<CreatureSymbol tokenId={c.tokenId} name={c.name} />} title={c.name} line={surpriseReason(event, c.tokenId)}
           trailing={<OnOff label={`${c.name} surprised`} checked={isSurprised(c.tokenId)} disabled={busy} onChange={mark(c.tokenId)} />} />
       ))}
       {named.length + undecided.length < candidates.length && (
@@ -158,8 +164,8 @@ export function SpottedCard({ event, sneaks, busy = false, onStart, onDismiss }:
       lead={<Meets creatures={creatures} characters={characters} />}
       note={spottedNote({
         open: open.map((c) => c.name),
-        fresh: creatures.filter((c) => c.isNew).length, surprised: candidates.filter((c) => isSurprised(c.tokenId)).map((c) => c.name),
-        sneaks, byHand: Object.keys(byHand).length > 0,
+        fresh: creatures.filter((c) => c.isNew).length, surprised: surprisedNow.map((c) => c.name), all: surprisedNow.length === creatures.length && creatures.every((c) => surprisedNow.includes(c)),
+        nobody, byHand: Object.keys(byHand).length > 0,
       })}
       row={(
         <WholeRowsList>
@@ -169,7 +175,7 @@ export function SpottedCard({ event, sneaks, busy = false, onStart, onDismiss }:
                 const answer = byHand[c.tokenId], asked = answer === undefined;
                 return (
                   <Row key={c.tokenId} lead={<CreatureSymbol tokenId={c.tokenId} name={c.name} />} title={c.name}
-                    line={asked ? surpriseReason(surprise, c.tokenId) : answer ? 'Surprised.' : 'Not surprised.'}
+                    line={asked ? surpriseReason(event, c.tokenId) : answer ? 'Surprised.' : 'Not surprised.'}
                     trailing={!asked && <span ref={focusSwitch} className="contents"><OnOff label={`${c.name} surprised`} checked={answer} disabled={busy} onChange={mark(c.tokenId)} /></span>}>
                     {asked && (
                       // Yes or no, nothing chosen yet: the accent asks for it. Then it is the switch every other row has.
@@ -195,10 +201,11 @@ export function SpottedCard({ event, sneaks, busy = false, onStart, onDismiss }:
       grouped
       primary={{ label: 'Roll initiative', onClick: () => onStart(encounterStart(event, leftOut, isSurprised)), disabled: joining.length === 0, loading: busy, soft: open.length > 0 }}
       secondary={{ label: 'Dismiss', onClick: onDismiss, disabled: busy }}
+      takesFocus={takesFocus}
       className={cn(WIDE_CARD, 'text-pretty')}
     >
-      {joining.length > 0 && <Hint>{pressDoes(phone ? joining.filter((c) => !c.underFog) : joining, open.length > 0)}</Hint>}
-      <Hint>{`Dismiss closes this until they meet again or you press ${LOOK_AGAIN} in the Initiative tab.`}</Hint>
+      {joining.length > 0 && <Hint>{pressDoes(joining, open.length > 0)}</Hint>}
+      <Hint>{`Dismiss closes this until they meet again, somebody new comes into sight or you press ${LOOK_AGAIN} in the Initiative tab.`}</Hint>
     </PromptCard>
   );
 }
@@ -219,6 +226,7 @@ export interface InitiativeWaitCardProps {
   nameOf: (tokenId: string) => string;
   playerOf: (userId: string) => string;
   busy?: boolean;
+  takesFocus?: boolean;
   onRoll: (tokenId: string) => void;
   /** That part of the start once more (`encounter.start` with this token). */
   onRetry: (step: Failed[number]['step'], tokenId: string) => void;
@@ -229,7 +237,7 @@ export interface InitiativeWaitCardProps {
 
 const total = (value: number) => inSlot(<Word tone="text-ink">{String(value)}</Word>);
 
-export function InitiativeWaitCard({ missing, rolled, creatures, failed, surprised, nameOf, playerOf, busy = false, onRoll, onRetry, onCallOff, onStart }: InitiativeWaitCardProps) {
+export function InitiativeWaitCard({ missing, rolled, creatures, failed, surprised, nameOf, playerOf, busy = false, takesFocus, onRoll, onRetry, onCallOff, onStart }: InitiativeWaitCardProps) {
   const waiting = missing.length > 0;
   const mark = (tokenId: string) => (surprised.includes(tokenId) ? [SURPRISED] : []);
   const totals = [...rolled, ...creatures.map((c) => ({ ...c, userIds: [] }))].sort((a, b) => b.value - a.value);
@@ -243,7 +251,7 @@ export function InitiativeWaitCard({ missing, rolled, creatures, failed, surpris
       title="Initiative"
       icon={Zap}
       lead={waiting ? <><Who>{listed(missing.map((m) => m.name))}</Who> {missing.length === 1 ? 'has' : 'have'} not rolled yet.</> : 'Everyone has rolled.'}
-      note={[areSurprised(surprised.map(nameOf)), waiting && 'Who has not rolled by the start acts last.'].filter(Boolean).join(' ')}
+      note={[areSurprised(surprised.map(nameOf)), waiting && 'Anyone who has not rolled when combat starts acts last.'].filter(Boolean).join(' ')}
       row={(
         <WholeRowsList>
           {failed.length > 0 && (
@@ -275,14 +283,14 @@ export function InitiativeWaitCard({ missing, rolled, creatures, failed, surpris
             </RowGroup>
           )}
           {totals.length > 0 && (waiting
-            // Shut, the head is the list's last line: 16 px to the hairline under it.
-            ? <RowGroup as="div" className="has-[>.group-head:last-child]:pb-4"><FoldHead title="Rolled" className="[--sub-has:var(--row-air)]" value={totals.length} keep>{order}</FoldHead></RowGroup>
+            ? <RowGroup as="div"><FoldHead title="Rolled" className="[--sub-has:var(--row-air)]" value={totals.length} keep>{order}</FoldHead></RowGroup>
             : <RowGroup as="div" title="Rolled" count={totals.length}>{order}</RowGroup>)}
         </WholeRowsList>
       )}
       grouped
       primary={{ label: 'Start combat', onClick: onStart, disabled: busy, soft: waiting }}
       secondary={{ label: 'Call it off', onClick: onCallOff, disabled: busy }}
+      takesFocus={takesFocus}
       className={cn(WIDE_CARD, 'text-pretty')}
     >
       <Hint>Calling it off empties the initiative order. Creatures already shown stay in sight.</Hint>
@@ -325,7 +333,7 @@ export function InitiativePromptCard({ tokens, busy = false, onRoll, onClose }: 
             </li>
           )}
           {tokens.map((t) => (
-            <StaticLibraryRow key={t.tokenId} symbol={<CreatureSymbol tokenId={t.tokenId} name={t.name} />} name={t.name} parts={t.bonus ? [`Bonus ${t.bonus}`] : []}
+            <StaticLibraryRow key={t.tokenId} symbol={<CreatureSymbol tokenId={t.tokenId} name={t.name} />} name={t.name} parts={[t.bonus ? `Bonus ${t.bonus}` : 'Bonus not known']}
               slots={[{ width: 80, center: true, node: t.value !== undefined ? <Word tone="text-ink">{String(t.value)}</Word> : (
                 <Input aria-label={`Total of ${t.name}`} inputMode="text" autoComplete="off" placeholder="Total" maxLength={3} value={entered[t.tokenId] ?? ''} aria-invalid={answers.find((a) => a.tokenId === t.tokenId)?.total === null || undefined}
                   onChange={(e) => { const text = e.target.value.trim(); setEntered((was) => ({ ...was, [t.tokenId]: text })); }} onKeyDown={(e) => { if (e.key === 'Enter') roll(); }} className="min-h-11 text-center" />

@@ -17,14 +17,16 @@ const socket = vi.hoisted(() => {
   const on = (event: string) => (cb: (data: unknown) => void) => { listeners.set(event, cb); };
   return {
     onEncounterSpotted: on('encounter.spotted'), onEncounterClosed: on('encounter.closed'), onInitiativeMissing: on('initiative.missing'), onInitiativeAsk: on('initiative.ask'), off: vi.fn(),
+    onServerRefusal: on('error'), emitInitiativeRequestState: vi.fn(), rollInitiativeGroup: vi.fn(),
     compareStealth: vi.fn(), startEncounter: vi.fn(), dismissEncounter: vi.fn(), resetEncounters: vi.fn(), emitInitiativeRoll: vi.fn(), emitInitiativeStart: vi.fn(), emitInitiativeEnd: vi.fn(),
   };
 });
-vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket }), useOptionalWebSocket: () => ({ socket }) }));
+const join = vi.hoisted(() => ({ epoch: 1 }));
+vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket, joinedEpoch: join.epoch }), useOptionalWebSocket: () => ({ socket }) }));
 vi.mock('@/services/api', () => ({ api: { getCharacter: vi.fn(async () => ({ character: { data: { stats: { dexterity: { score: 16 } } } } })) } }));
 
 const event: EncounterSpottedEvent = {
-  encounterId: 'e1', mapId: 'm1', surprise: { surprised: [], unknown: [] },
+  encounterId: 'e1', mapId: 'm1', surprise: { surprised: [], unknown: [] }, surpriseWhy: [],
   pairs: [{ creature: { tokenId: 'spy', name: 'Spy', hidden: true }, character: { tokenId: 'aria', name: 'Aria' }, creatureSees: true, characterSees: false, distanceFt: 30, isNew: true }],
 };
 const entry = (tokenId: string, name: string, over: Partial<CombatantEntry> = {}): CombatantEntry => ({ tokenId, mapId: 'm1', name, imageUrl: '', initiative: null, hp: null, type: 'npc', disposition: 'hostile', characterId: null, ...over });
@@ -34,7 +36,9 @@ const campaign = { gameSystem: 'FIFTH_EDITION', rules: {}, characters: [{ id: 'c
 const tell = (name: string, data: unknown) => act(async () => listeners.get(name)!(data));
 const order = (combatants: CombatantEntry[], active = false) => act(() => useGameStore.getState().setCombatState({ active, round: 0, currentTokenId: null, combatants }));
 const press = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
-const at = (isGm: boolean) => render(<QueryClientProvider client={new QueryClient()}><ToastProvider><TableNoticeHost /><ToastContainer /><TableEncounters isGm={isGm} campaign={campaign} /></ToastProvider></QueryClientProvider>);
+const client = new QueryClient();
+const page = (isGm: boolean) => <QueryClientProvider client={client}><ToastProvider><div role="application" aria-label="Map" tabIndex={0} /><TableNoticeHost /><ToastContainer /><TableEncounters isGm={isGm} campaign={campaign} /></ToastProvider></QueryClientProvider>;
+const at = (isGm: boolean) => render(page(isGm));
 const started = (over = {}) => ({ ok: true, mapId: 'm1', shown: [], added: [], surprised: [], rolls: [], asked: [], failed: [], ...over });
 
 beforeEach(() => {
@@ -42,6 +46,8 @@ beforeEach(() => {
   listeners.clear();
   useTableChrome.setState({ playerPreview: false });
   order([]);
+  join.epoch = 1;
+  socket.rollInitiativeGroup.mockResolvedValue({ ok: true, rolls: [] });
   socket.compareStealth.mockResolvedValue({ ok: true, hidden: [] });
   socket.dismissEncounter.mockResolvedValue({ ok: true, dismissed: true });
   socket.resetEncounters.mockResolvedValue({ ok: true });
@@ -51,9 +57,9 @@ describe('the DM', () => {
   it('is told in the strip, opens the card, and neither shows while looking as a player', async () => {
     at(true);
     await tell('encounter.spotted', event);
-    expect(screen.getByText(/^Nobody is sneaking, so nobody is surprised\./)).toBeTruthy();
+    expect(screen.getByText(/^Nobody rolled Stealth, so nobody is surprised\./)).toBeTruthy();
     act(() => useTableChrome.setState({ playerPreview: true }));
-    expect(screen.queryByText(/Nobody is sneaking/)).toBeNull();
+    expect(screen.queryByText(/Nobody rolled Stealth/)).toBeNull();
     act(() => useTableChrome.setState({ playerPreview: false }));
     await press('Look');
     expect(screen.getByRole('checkbox', { name: /Spy/ })).toBeTruthy();
@@ -90,13 +96,60 @@ describe('the DM', () => {
     expect(socket.startEncounter).toHaveBeenLastCalledWith({ mapId: 'm1', tokenIds: ['spy'], show: ['spy'], surprised: [] });
     expect(screen.queryByText('Did not work')).toBeNull();
     await press('Roll for Aria');
-    expect(socket.emitInitiativeRoll).toHaveBeenCalledWith({ tokenId: 'aria', mapId: 'm1' });
+    // Only where nothing is set: the player, or another DM, may have been quicker.
+    expect(socket.rollInitiativeGroup).toHaveBeenCalledWith({ mapId: 'm1', tokenIds: ['aria'], unsetOnly: true });
     order([{ ...ARIA, initiative: 9 }, entry('spy', 'Spy', { initiative: 12 })]);
     expect(screen.getByText('Everyone has rolled.')).toBeTruthy();
     await press('Call it off');
     expect(socket.emitInitiativeEnd).toHaveBeenCalled();
     order([]);
     expect(screen.queryByText('Everyone has rolled.')).toBeNull();
+  });
+
+  it('takes its reason from the event where the server gives it, and reads no log', async () => {
+    at(true);
+    await tell('encounter.spotted', { ...event, surpriseWhy: [{ tokenId: 'aria', surprised: false, reason: 'noticed', opponents: [{ tokenId: 'spy', total: 9, passive: 13, notices: true }] }] });
+    expect(screen.getByText(/^Everyone notices an opponent, so nobody is surprised\./)).toBeTruthy();
+    expect(socket.compareStealth).not.toHaveBeenCalled();
+  });
+
+  it('forgets the encounter as the page joins again and as a fight runs: one that closed meanwhile is not told', async () => {
+    const { rerender } = at(true);
+    await tell('encounter.spotted', event);
+    expect(screen.getByRole('button', { name: 'Look' })).toBeTruthy();
+    join.epoch = 2;
+    rerender(page(true));
+    expect(screen.queryByRole('button', { name: 'Look' })).toBeNull();
+    await tell('encounter.spotted', event);
+    expect(screen.getByRole('button', { name: 'Look' })).toBeTruthy();
+    order([ARIA], true);
+    order([]);
+    expect(screen.queryByRole('button', { name: 'Look' })).toBeNull();
+  });
+
+  it('dismisses only the encounter it was pressed for', async () => {
+    let answer = (_: unknown) => {};
+    socket.dismissEncounter.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    at(true);
+    await tell('encounter.spotted', event);
+    await press('Dismiss');
+    await tell('encounter.spotted', { ...event, encounterId: 'e2' });
+    await act(async () => answer({ ok: true, dismissed: true }));
+    expect(screen.getByRole('button', { name: 'Look' })).toBeTruthy();
+  });
+
+  it('announces the strip and moves the focus to the card, and back to the map', async () => {
+    socket.startEncounter.mockImplementationOnce(async () => { order([ARIA, entry('spy', 'Spy', { initiative: 12 })]); return started(); });
+    at(true);
+    await tell('encounter.spotted', event);
+    expect(screen.getAllByRole('status').map((el) => el.textContent).join()).toContain('Spy meets Aria.');
+    await press('Look');
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Encounter' }));
+    await press('Dismiss');
+    expect(document.activeElement).toBe(screen.getByRole('application', { name: 'Map' }));
+    await tell('encounter.spotted', event);
+    await press('Roll initiative');
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Initiative' }));
   });
 
   it('keeps the encounter and says why where nobody came into the order', async () => {
@@ -127,10 +180,24 @@ describe('a player', () => {
     expect(screen.queryByText('17')).toBeNull();
   });
 
+  it('rolls once however often it is pressed, and again after a refusal', async () => {
+    at(false);
+    order([ARIA]);
+    await tell('initiative.ask', { tokens: [{ tokenId: 'aria', mapId: 'm1' }] });
+    const roll = () => screen.getByRole('button', { name: 'Roll' });
+    await act(async () => { fireEvent.click(roll()); });
+    await act(async () => { fireEvent.click(roll()); });
+    expect(socket.emitInitiativeRoll).toHaveBeenCalledOnce();
+    await tell('error', { message: 'The session is paused.' });
+    await act(async () => { fireEvent.click(roll()); });
+    expect(socket.emitInitiativeRoll).toHaveBeenCalledTimes(2);
+  });
+
   it('shows nothing for a creature that left the order', async () => {
     at(false);
     order([ARIA]);
     await tell('initiative.ask', { tokens: [{ tokenId: 'aria', mapId: 'm1' }] });
+    expect(screen.getByText('Aria')).toBeTruthy();
     await tell('initiative.ask', { tokens: [] });
     expect(screen.queryByText('Aria')).toBeNull();
   });

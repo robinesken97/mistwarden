@@ -5,7 +5,8 @@
 import { useState } from 'react';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import { InitiativePromptCard, InitiativeWaitCard, SpottedCard, SpottedStrip } from '@/components/campaign/combat/EncounterCards';
-import type { EncounterSpottedEvent, EncounterStartAck, SpottedPair } from '@/types/encounters';
+import type { EncounterSpottedEvent, EncounterStartAck, SpottedPair, SurpriseWhy } from '@/types/encounters';
+import { nobodySurprised } from '@/utils/encounterCard';
 
 type Creature = [id: string, name: string, x: number, y: number];
 /** Where each creature of the sample stands: ThemesTable puts them on the map. */
@@ -29,9 +30,22 @@ const SIX = [
   pair('ogre', 'borin'), pair('ogre', 'aria'), pair('gob1', 'borin'), pair('gob1', 'aria'), pair('gob1', 'cael'), pair('gob2', 'borin', UNSEEN, FOG),
   pair('gob3', 'aria', { creatureSees: false }), pair('archer', 'borin', UNSEEN, HIDDEN), pair('archer', 'aria', UNSEEN, HIDDEN), pair('wolf', 'aria', { creatureSees: false }),
 ];
-const spotted = (pairs: SpottedPair[], surprise: Partial<EncounterSpottedEvent['surprise']> = {}): EncounterSpottedEvent => ({ encounterId: 'enc-1', mapId: 'keep', pairs, surprise: { surprised: [], unknown: [], ...surprise } });
+/** As the server judges each: `surprise` names who notices nobody or cannot be judged, the rest notices. `total`: what the hiding ones rolled, null where nobody did. */
+const spotted = (pairs: SpottedPair[], surprise: Partial<EncounterSpottedEvent['surprise']> = {}, total: number | null = 17): EncounterSpottedEvent => {
+  const whole: EncounterSpottedEvent['surprise'] = { surprised: [], unknown: [], ...surprise };
+  const why = (tokenId: string, others: string[]): SurpriseWhy => {
+    const surprised = whole.unknown.includes(tokenId) ? null : whole.surprised.includes(tokenId);
+    return {
+      tokenId, surprised, reason: total === null ? 'nobodySneaks' : surprised === null ? 'unknown' : surprised ? 'noneNoticed' : 'noticed',
+      opponents: others.map((id) => ({ tokenId: id, total, passive: surprised === null ? null : 12, notices: surprised === null ? null : !surprised })),
+    };
+  };
+  const ids = (of: 'creature' | 'character') => [...new Set(pairs.map((p) => p[of].tokenId))];
+  const [foes, party] = [ids('creature'), ids('character')];
+  return { encounterId: 'enc-1', mapId: 'keep', pairs, surprise: whole, surpriseWhy: [...foes.map((id) => why(id, party)), ...party.map((id) => why(id, foes))] };
+};
 const SPOTTED: Record<string, EncounterSpottedEvent> = {
-  one: spotted([pair('gob1', 'borin')]),
+  one: spotted([pair('gob1', 'borin')], {}, null),
   three: spotted([pair('gob1', 'borin'), pair('gob3', 'aria', { creatureSees: false }), pair('archer', 'cael', UNSEEN, HIDDEN)], { surprised: ['gob3'] }),
   six: spotted(SIX, { surprised: ['gob3'], unknown: ['wolf'] }),
   hidden: spotted([pair('archer', 'borin', UNSEEN, HIDDEN), pair('archer', 'aria', UNSEEN, HIDDEN)], { surprised: ['aria'], byHearingOnly: ['borin'] }),
@@ -56,7 +70,7 @@ export default function EncounterSample({ state, player, strip }: { state: strin
   const wait = (ids: string[], rolled: typeof ROLLED, failed: typeof FAILED = []) => (
     <InitiativeWaitCard missing={missing(ids)} rolled={rolled} creatures={CREATURES} failed={failed} surprised={['gob3']} nameOf={(id) => NAMES[id]} playerOf={(id) => PLAYERS[id]} onRoll={() => setAt('ready')} onRetry={() => setAt('waiting')} onCallOff={() => setAt('')} onStart={() => setAt('')} />
   );
-  const spot = SPOTTED[at] && { event: SPOTTED[at], sneaks: at !== 'one', onStart: () => setAt('waiting'), onDismiss: () => setAt('') };
+  const spot = SPOTTED[at] && { event: SPOTTED[at], nobody: nobodySurprised(SPOTTED[at]), onStart: () => setAt('waiting'), onDismiss: () => setAt('') };
   if (spot && !looked) return <SpottedStrip {...spot} onLook={() => setLooked(true)} />;
   const card = spot ? <SpottedCard key={at} {...spot} />
     : at === 'waiting' ? wait(['borin', 'cael'], ROLLED)

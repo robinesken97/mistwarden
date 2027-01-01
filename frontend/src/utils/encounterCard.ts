@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2027-01-01.
 /** What the encounter cards show and send, worked out from `encounter.spotted` (types/encounters.ts). */
 
-import type { EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, SpottedPair } from '@/types/encounters';
+import type { EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, SpottedPair, SurpriseWhy } from '@/types/encounters';
 import type { HiddenCreature } from '@/types/initiativeTools';
 import type { InitiativeResolution } from '@/utils/rules/initiative';
 import { listed } from '@/utils/listed';
@@ -49,10 +49,10 @@ export function sightOf(met: readonly SpottedPair[]): Array<(SpottedPair & { ver
   });
 }
 
-/** Names in a sentence, never more than two and the count of the others; "Goblin 3" stays on one line. */
+/** Names in a sentence, up to three, else two and the count of the others. "Goblin 3" stays on one line. */
 const few = (all: readonly string[]) => {
   const names = all.map((name) => name.replace(/ (?=\d+$)/, '\u00a0'));
-  return names.length > 2 ? `${names[0]}, ${names[1]} and ${names.length - 2} more` : listed(names);
+  return names.length > 3 ? `${names[0]}, ${names[1]} and ${names.length - 2} more` : listed(names);
 };
 
 /** Whether anybody who met has a Stealth total: without one nobody can be surprised. */
@@ -60,28 +60,66 @@ export const someoneSneaks = ({ pairs }: Pick<EncounterSpottedEvent, 'pairs'>, h
   hidden.some(({ tokenId }) => pairs.some((p) => p.creature.tokenId === tokenId || p.character.tokenId === tokenId));
 
 /**
- * Under the card's lead: what waits for the DM first, then who is new and who would be surprised, and why. `sneaks`: someoneSneaks, left out
- * where it is not known; `byHand`: the DM changed a mark, so the reason is not the server's any more.
+ * Why nobody is surprised where the server marks nobody. `hidden`: the Stealth totals, where an older server sends no `surpriseWhy`;
+ * `ruleMarksNobody`: the campaign plays by the 2024 rule. '' while the totals are not known.
  */
-export function spottedNote({ open, fresh, surprised, sneaks, byHand = false }: { open: readonly string[]; fresh: number; surprised: readonly string[]; sneaks?: boolean; byHand?: boolean }): string {
-  const nobody = byHand || sneaks === undefined ? 'Nobody would be surprised.' : sneaks ? 'Everyone notices an opponent, so nobody is surprised.' : 'Nobody is sneaking, so nobody is surprised.';
+export function nobodySurprised(event: Pick<EncounterSpottedEvent, 'pairs'> & Partial<Pick<EncounterSpottedEvent, 'surpriseWhy'>>, hidden?: ReadonlyArray<Pick<HiddenCreature, 'tokenId'>>, ruleMarksNobody = false): string {
+  if (ruleMarksNobody) return 'By this campaign’s rule nobody is surprised.';
+  const why = event.surpriseWhy ?? [];
+  if (why.length === 0 && !hidden) return '';
+  const sneaks = why.length > 0 ? why.some((w) => w.opponents.some((o) => o.total !== null)) : someoneSneaks(event, hidden!);
+  if (!sneaks) return 'Nobody rolled Stealth, so nobody is surprised.';
+  return why.some((w) => w.reason === 'alert') ? 'Everyone notices an opponent or is never surprised.' : 'Everyone notices an opponent, so nobody is surprised.';
+}
+
+/** `all`: those surprised are every creature that met the party, and no character; `nobody`: nobodySurprised. */
+interface Surprise { open: readonly string[]; surprised: readonly string[]; all?: boolean; nobody: string }
+const whoOf = ({ surprised, all }: Surprise) => (all && surprised.length > 2 ? `All ${surprised.length}` : few(surprised));
+const wouldBe = (s: Surprise) => `${whoOf(s)} ${s.surprised.length === 1 ? 'notices' : 'notice'} no opponent and would be surprised.`;
+const youDecide = (open: readonly string[]) => `${few(open)}: you decide on surprise.`;
+
+/** Under the card's lead: what waits for the DM first, then who is new and who would be surprised, and why. `byHand`: the DM changed a mark, so the reason is not the server's any more. */
+export function spottedNote(s: Surprise & { fresh: number; byHand?: boolean }): string {
+  const { open, fresh, surprised, nobody, byHand } = s;
   return [
-    open.length > 0 && `${few(open)}: you decide on surprise.`,
+    open.length > 0 && youDecide(open),
     fresh > 0 && `${fresh}\u00a0creature${fresh === 1 ? '' : 's'} just joined.`,
-    surprised.length > 0 ? `${few(surprised)} ${byHand ? '' : `${surprised.length === 1 ? 'notices' : 'notice'} no opponent and `}would be surprised.` : open.length === 0 && nobody,
+    byHand ? (surprised.length > 0 || open.length === 0) && `With your changes, ${surprised.length > 0 ? whoOf(s).replace(/^All/, 'all') : 'nobody'} would be surprised.`
+      : surprised.length > 0 ? wouldBe(s) : open.length === 0 && nobody,
   ].filter(Boolean).join(' ');
 }
 
+type Joining = ReadonlyArray<Pick<MetCreature, 'name' | 'hidden' | 'underFog'>>;
+/** Whom the press shows to the players; '' where nobody. */
+const reveals = (joining: Joining) => few(joining.filter((c) => c.hidden && !c.underFog).map((c) => c.name));
+const pressReveals = (joining: Joining) => reveals(joining) && `Rolling initiative reveals ${reveals(joining)} to the players.`;
+/** What becomes of a surprise nobody decided. */
+const UNDECIDED = 'Anyone still undecided is not surprised.';
+
 /** What one press does: whom it shows to the players, who stays under the painted fog all the same, and what becomes of a surprise nobody decided (`open`). */
-export function pressDoes(joining: ReadonlyArray<Pick<MetCreature, 'name' | 'hidden' | 'underFog'>>, open = false): string {
-  const shown = few(joining.filter((c) => c.hidden && !c.underFog).map((c) => c.name));
+export function pressDoes(joining: Joining, open = false): string {
   const fogged = joining.filter((c) => c.underFog).map((c) => c.name);
   return [
-    shown ? `Roll initiative shows ${shown} to the players.` : 'Roll initiative asks the players to roll.',
+    pressReveals(joining) || 'Roll initiative asks the players to roll.',
     fogged.length > 0 && `${few(fogged)} ${fogged.length === 1 ? 'stays' : 'stay'} under the fog.`,
-    open && 'Who is undecided then is not surprised.',
+    open && UNDECIDED,
   ].filter(Boolean).join(' ');
 }
+
+/** The strip's words, the fullest first: it takes the first that has the room. What a shorter one leaves out stands on the card. */
+export function stripNotes(s: Surprise, joining: Joining): string[] {
+  const { open, surprised, nobody } = s;
+  const shown = reveals(joining) && `Rolling reveals ${reveals(joining)}.`;
+  const [full, short] = open.length > 0 ? [`${youDecide(open)} ${UNDECIDED}`, open.length > 1 ? 'You decide who is surprised.' : youDecide(open)]
+    : surprised.length > 0 ? [wouldBe(s), `${surprised.length > 2 ? surprised.length : whoOf(s)} would be surprised.`]
+    : [nobody, nobody.replace(/, so nobody is surprised\.$/, '.')];
+  const last = open.length + surprised.length === 0 && shown ? shown : short;
+  return [...new Set([[full, pressReveals(joining)], [full, shown], [short, shown], [last]].map((parts) => parts.filter(Boolean).join(' ')))];
+}
+
+/** Who met whom, in its three parts. */
+export const meetWords = (creatures: ReadonlyArray<{ name: string }>, characters: ReadonlyArray<{ name: string }>): [who: string, verb: string, whom: string] =>
+  (creatures.length === 1 ? [creatures[0].name, 'meets', listed(characters.map((c) => c.name))] : [`${creatures.length} creatures`, 'meet', listed(characters.map((c) => c.name))]);
 
 /** Those surprised once the fight is made ready. */
 export const areSurprised = (names: readonly string[]) => names.length > 0 && `${few(names)} ${names.length === 1 ? 'is' : 'are'} surprised.`;
@@ -101,12 +139,18 @@ export function failedWords({ step, error }: Pick<Failed, 'step' | 'error'>): { 
   }
 }
 
-/** Why the server holds somebody surprised, or cannot say; undefined where it says nothing. */
-export function surpriseReason(surprise: EncounterSpottedEvent['surprise'], tokenId: string): string | undefined {
-  if (surprise.surprised.includes(tokenId)) return 'Notices no opponent.';
-  if (surprise.unknown.includes(tokenId)) return 'Passive Perception is missing.';
+const WHY: Record<SurpriseWhy['reason'], string> = {
+  noneNoticed: 'Notices no opponent.', unaware: 'Unconscious or petrified.', unknown: 'Passive Perception is missing.', nobodySneaks: 'No opponent rolled Stealth.',
+  notAllSneak: 'Notices an opponent that does not sneak.', noticed: 'Notices an opponent.', alert: 'Is never surprised.',
+};
+/** Whether the server holds somebody surprised, cannot say, or has a doubt: the card names those by itself. */
+export const inQuestion = ({ surprised, unknown, byHearingOnly }: EncounterSpottedEvent['surprise'], tokenId: string): boolean => [surprised, unknown, byHearingOnly].some((ids) => ids?.includes(tokenId));
+
+/** Why somebody is surprised, or not, or cannot be judged; undefined where the server says nothing. */
+export function surpriseReason({ surprise, surpriseWhy }: Pick<EncounterSpottedEvent, 'surprise'> & Partial<Pick<EncounterSpottedEvent, 'surpriseWhy'>>, tokenId: string): string | undefined {
   if (surprise.byHearingOnly?.includes(tokenId)) return 'Hears an opponent but sees none.';
-  return undefined;
+  const reason = surpriseWhy?.find((w) => w.tokenId === tokenId)?.reason ?? (surprise.surprised.includes(tokenId) ? 'noneNoticed' : surprise.unknown.includes(tokenId) ? 'unknown' : undefined);
+  return reason && WHY[reason];
 }
 
 /** What one press sends: the creatures left in and every character, the hidden ones shown, the marks of those that join. */

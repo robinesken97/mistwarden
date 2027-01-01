@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { EncounterSpottedEvent, SpottedPair } from '@/types/encounters';
-import { areSurprised, encounterStart, failedWords, metCharacters, metCreatures, oneSided, pressDoes, initiativeBonus, rollLabel, sightOf, someoneSneaks, spottedNote, surpriseReason, typedInitiative } from '../encounterCard';
+import type { EncounterSpottedEvent, SpottedPair, SurpriseWhy } from '@/types/encounters';
+import { areSurprised, encounterStart, failedWords, inQuestion, metCharacters, metCreatures, nobodySurprised, oneSided, pressDoes, initiativeBonus, rollLabel, sightOf, spottedNote, stripNotes, surpriseReason, typedInitiative } from '../encounterCard';
 
 const pair = (creature: string, character: string, distanceFt: number, over: Partial<SpottedPair> = {}, kept: Partial<SpottedPair['creature']> = {}): SpottedPair => ({
   creature: { tokenId: creature, name: creature, hidden: false, ...kept }, character: { tokenId: character, name: character }, creatureSees: true, characterSees: true, distanceFt, isNew: false, ...over,
 });
-const spotted = (pairs: SpottedPair[], surprise: Partial<EncounterSpottedEvent['surprise']> = {}): EncounterSpottedEvent => ({ encounterId: 'e', mapId: 'm', pairs, surprise: { surprised: [], unknown: [], ...surprise } });
+const spotted = (pairs: SpottedPair[], surprise: Partial<EncounterSpottedEvent['surprise']> = {}): EncounterSpottedEvent => ({ encounterId: 'e', mapId: 'm', pairs, surprise: { surprised: [], unknown: [], ...surprise }, surpriseWhy: [] });
+const why = (tokenId: string, reason: SurpriseWhy['reason'], total: number | null = 12): SurpriseWhy => ({ tokenId, surprised: false, reason, opponents: [{ tokenId: 'x', total, passive: 13, notices: true }] });
 
 describe('encounterCard', () => {
   it('lists each creature once with whom it met, the nearest first', () => {
@@ -30,19 +31,34 @@ describe('encounterCard', () => {
   });
 
   it('names an open decision before who is new and who would be surprised', () => {
-    expect(spottedNote({ open: ['wolf'], fresh: 1, surprised: ['ogre'] })).toBe('wolf: you decide on surprise. 1\u00a0creature just joined. ogre notices no opponent and would be surprised.');
-    expect(spottedNote({ open: [], fresh: 0, surprised: ['wolf', 'ogre'] })).toBe('wolf and ogre notice no opponent and would be surprised.');
-    expect(spottedNote({ open: [], fresh: 0, surprised: ['ogre'], byHand: true })).toBe('ogre would be surprised.');
-    expect([areSurprised([]), areSurprised(['Goblin 3']), areSurprised(['a', 'b', 'c'])]).toEqual([false, 'Goblin\u00a03 is surprised.', 'a, b and 1 more are surprised.']);
+    expect(spottedNote({ open: ['wolf'], fresh: 1, surprised: ['ogre'], nobody: '' })).toBe('wolf: you decide on surprise. 1\u00a0creature just joined. ogre notices no opponent and would be surprised.');
+    expect(spottedNote({ open: [], fresh: 0, surprised: ['wolf', 'ogre'], nobody: '' })).toBe('wolf and ogre notice no opponent and would be surprised.');
+    expect(['ogre', ''].map((name) => spottedNote({ open: [], fresh: 0, surprised: name ? [name] : [], nobody: 'Why.', byHand: true }))).toEqual(['With your changes, ogre would be surprised.', 'With your changes, nobody would be surprised.']);
   });
 
-  it('says why nobody is surprised: nobody who met is sneaking, or all are noticed', () => {
-    const met = { pairs: [pair('wolf', 'aria', 5)] };
-    expect([someoneSneaks(met, []), someoneSneaks(met, [{ tokenId: 'spy' }]), someoneSneaks(met, [{ tokenId: 'wolf' }]), someoneSneaks(met, [{ tokenId: 'aria' }])]).toEqual([false, false, true, true]);
-    const none = { open: [], fresh: 0, surprised: [] };
-    expect(spottedNote({ ...none, sneaks: false })).toBe('Nobody is sneaking, so nobody is surprised.');
-    expect(spottedNote({ ...none, sneaks: true })).toBe('Everyone notices an opponent, so nobody is surprised.');
-    expect([spottedNote(none), spottedNote({ ...none, sneaks: false, byHand: true })]).toEqual(['Nobody would be surprised.', 'Nobody would be surprised.']);
+  it('shortens names from four on, and says "All 3" of every creature that met the party', () => {
+    const of = (surprised: string[], all: boolean) => spottedNote({ open: [], fresh: 0, surprised, all, nobody: '' });
+    expect([of(['a', 'b', 'c'], true), of(['a', 'b', 'c'], false), of(['a', 'b'], true), of(['a', 'b', 'c', 'd'], false)].map((s) => s.split(' no opponent')[0]))
+      .toEqual(['All 3 notice', 'a, b and c notice', 'a and b notice', 'a, b and 2 more notice']);
+    expect([areSurprised([]), areSurprised(['Goblin 3']), areSurprised(['a', 'b', 'c'])]).toEqual([false, 'Goblin\u00a03 is surprised.', 'a, b and c are surprised.']);
+  });
+
+  it('says why nobody is surprised, by the reasons of the server, else by the Stealth totals', () => {
+    const met = spotted([pair('wolf', 'aria', 5)]);
+    const sneaks = 'Everyone notices an opponent, so nobody is surprised.', none = 'Nobody rolled Stealth, so nobody is surprised.';
+    expect([[], ['spy'], ['wolf'], ['aria']].map((ids) => nobodySurprised(met, ids.map((tokenId) => ({ tokenId }))))).toEqual([none, none, sneaks, sneaks]);
+    expect([[why('wolf', 'nobodySneaks', null)], [why('wolf', 'noticed')], [why('wolf', 'noticed'), why('aria', 'alert')]].map((surpriseWhy) => nobodySurprised({ ...met, surpriseWhy }))).toEqual([none, sneaks, 'Everyone notices an opponent or is never surprised.']);
+    expect([nobodySurprised(met), nobodySurprised(met, [], true)]).toEqual(['', 'By this campaign’s rule nobody is surprised.']);
+  });
+
+  it('has shorter words for a strip with less room, the decision and whom the press shows last to go', () => {
+    const shown = [{ name: 'Archer', hidden: true, underFog: false }], none = { open: [], surprised: [], nobody: 'Nobody rolled Stealth, so nobody is surprised.' };
+    expect(stripNotes({ ...none, surprised: ['Wolf'] }, shown)).toEqual([
+      'Wolf notices no opponent and would be surprised. Rolling initiative reveals Archer to the players.', 'Wolf notices no opponent and would be surprised. Rolling reveals Archer.', 'Wolf would be surprised. Rolling reveals Archer.', 'Wolf would be surprised.',
+    ]);
+    expect(stripNotes({ ...none, open: ['Wolf'], surprised: ['Ogre'] }, shown).slice(-2)).toEqual(['Wolf: you decide on surprise. Rolling reveals Archer.', 'Wolf: you decide on surprise.']);
+    expect(stripNotes(none, shown).slice(-2)).toEqual(['Nobody rolled Stealth. Rolling reveals Archer.', 'Rolling reveals Archer.']);
+    expect(stripNotes(none, [])).toEqual(['Nobody rolled Stealth, so nobody is surprised.', 'Nobody rolled Stealth.']);
   });
 
   it('reads what a creature adds to its d20', () => {
@@ -50,13 +66,13 @@ describe('encounterCard', () => {
     expect([initiativeBonus(roll('1d20+3')), initiativeBonus(roll('2d20kh1-1')), initiativeBonus(roll('1d20')), initiativeBonus({ kind: 'fixed', value: 13, label: 'Score 13' }), initiativeBonus(null)]).toEqual(['+3', '-1', '+0', undefined, undefined]);
   });
 
-  it('names whom the press shows to the players, up to two, and who stays under the fog', () => {
+  it('names whom the press shows to the players and who stays under the fog', () => {
     const c = (name: string, hidden = true, underFog = false) => ({ name, hidden, underFog });
     expect([[c('Wolf', false)], [c('Archer')], ['Archer', 'Spy', 'Ogre', 'Wolf'].map((n) => c(n))].map((all) => pressDoes(all).split(' to the players')[0])).toEqual([
-      'Roll initiative asks the players to roll.', 'Roll initiative shows Archer', 'Roll initiative shows Archer, Spy and 2 more',
+      'Roll initiative asks the players to roll.', 'Rolling initiative reveals Archer', 'Rolling initiative reveals Archer, Spy and 2 more',
     ]);
     expect(pressDoes([c('Ogre', false, true), c('Spy', true, true)])).toBe('Roll initiative asks the players to roll. Ogre and Spy stay under the fog.');
-    expect(pressDoes([c('Wolf', false)], true)).toBe('Roll initiative asks the players to roll. Who is undecided then is not surprised.');
+    expect(pressDoes([c('Wolf', false)], true)).toBe('Roll initiative asks the players to roll. Anyone still undecided is not surprised.');
   });
 
   it('says on the button what is used and what is rolled', () => {
@@ -77,8 +93,9 @@ describe('encounterCard', () => {
   });
 
   it('gives the reason of a suggestion and of what it cannot judge', () => {
-    const { surprise } = spotted([], { surprised: ['a'], unknown: ['b'], byHearingOnly: ['c'] });
-    expect(['a', 'b', 'c', 'd'].map((id) => surpriseReason(surprise, id))).toEqual(['Notices no opponent.', 'Passive Perception is missing.', 'Hears an opponent but sees none.', undefined]);
+    const event = { ...spotted([], { surprised: ['a'], unknown: ['b'], byHearingOnly: ['c'] }), surpriseWhy: [why('c', 'noticed'), why('e', 'alert')] };
+    expect(['a', 'b', 'c', 'e', 'd'].map((id) => inQuestion(event.surprise, id))).toEqual([true, true, true, false, false]);
+    expect(['a', 'b', 'c', 'e', 'd'].map((id) => surpriseReason(event, id))).toEqual(['Notices no opponent.', 'Passive Perception is missing.', 'Hears an opponent but sees none.', 'Is never surprised.', undefined]);
   });
 
   it('takes a typed total from -20 to 99', () => {

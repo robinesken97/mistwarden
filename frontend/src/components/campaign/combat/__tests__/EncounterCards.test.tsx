@@ -14,7 +14,7 @@ const pair = (creature: string, character: string, hidden = false): SpottedPair 
 describe('SpottedCard', () => {
   it('sends what the DM left in, with the marks as they stand', () => {
     const onStart = vi.fn();
-    render(<SpottedCard event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Aria', true)], surprise: { surprised: ['Wolf'], unknown: ['Aria'] } }} onStart={onStart} onDismiss={vi.fn()} />);
+    render(<SpottedCard event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Aria', true)], surprise: { surprised: ['Wolf'], unknown: ['Aria'] }, surpriseWhy: [] }} nobody="" onStart={onStart} onDismiss={vi.fn()} />);
     expect(screen.queryByRole('switch', { name: 'Ogre surprised' })).toBeNull();
     fireEvent.click(screen.getByText('Add someone surprised'));
     expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Wolf surprised', 'Ogre surprised']);
@@ -37,8 +37,8 @@ describe('SpottedCard', () => {
 describe('SpottedStrip', () => {
   it('says what the press shows, starts with all as the server holds them, or opens the card', () => {
     const on = { onStart: vi.fn(), onDismiss: vi.fn(), onLook: vi.fn() };
-    render(<SpottedStrip {...on} event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Aria', true)], surprise: { surprised: ['Wolf'], unknown: ['Aria'] } }} />);
-    expect(screen.getByText('Aria: you decide on surprise. Wolf notices no opponent and would be surprised. Roll initiative shows Ogre to the players. Who is undecided then is not surprised.')).toBeTruthy();
+    render(<SpottedStrip {...on} event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Aria', true)], surprise: { surprised: ['Wolf'], unknown: ['Aria'] }, surpriseWhy: [] }} nobody="" />);
+    expect(screen.getByText('Aria: you decide on surprise. Anyone still undecided is not surprised. Rolling initiative reveals Ogre to the players.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Roll initiative' }));
     expect(on.onStart).toHaveBeenCalledWith({ mapId: 'm', tokenIds: ['Wolf', 'Ogre', 'Aria'], show: ['Ogre'], surprised: ['Wolf'] });
     fireEvent.click(screen.getByRole('button', { name: 'Look' }));
@@ -51,7 +51,7 @@ describe('SpottedStrip', () => {
 describe('SpottedStrip on a phone', () => {
   it('is one line while a panel stands in front of it, and a press opens the card', () => {
     const onLook = vi.fn();
-    render(<LayoutProvider compact layout="phone"><SpottedStrip event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria')], surprise: { surprised: [], unknown: [] } }} onStart={vi.fn()} onDismiss={vi.fn()} onLook={onLook} /></LayoutProvider>);
+    render(<LayoutProvider compact layout="phone"><SpottedStrip event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria')], surprise: { surprised: [], unknown: [] }, surpriseWhy: [] }} nobody="" onStart={vi.fn()} onDismiss={vi.fn()} onLook={onLook} /></LayoutProvider>);
     act(() => useTableChrome.setState({ sheetUp: true }));
     expect(screen.getAllByRole('button')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: /^Open: Encounter/ }));
@@ -60,14 +60,14 @@ describe('SpottedStrip on a phone', () => {
     expect(screen.getByRole('button', { name: 'Roll initiative' })).toBeTruthy();
   });
   const say = (surprise: { surprised: string[]; unknown: string[] }, hidden = true) => {
-    const { container, unmount } = render(<LayoutProvider compact layout="phone"><SpottedStrip event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Aria', hidden)], surprise }} sneaks={false} onStart={vi.fn()} onDismiss={vi.fn()} onLook={vi.fn()} /></LayoutProvider>);
+    const { container, unmount } = render(<LayoutProvider compact layout="phone"><SpottedStrip event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Aria', hidden)], surprise, surpriseWhy: [] }} nobody="Nobody rolled Stealth, so nobody is surprised." onStart={vi.fn()} onDismiss={vi.fn()} onLook={vi.fn()} /></LayoutProvider>);
     const line = container.querySelector('.row-line')?.textContent;
     unmount();
     return line;
   };
   it('says on surprise and why, and whom the press shows where it shows somebody', () => {
     expect([say({ surprised: ['Wolf'], unknown: [] }), say({ surprised: [], unknown: [] }, false)]).toEqual([
-      'Wolf notices no opponent and would be surprised. Roll initiative shows Ogre to the players.', 'Nobody is sneaking, so nobody is surprised.',
+      'Wolf notices no opponent and would be surprised. Rolling initiative reveals Ogre to the players.', 'Nobody rolled Stealth, so nobody is surprised.',
     ]);
   });
 });
@@ -78,7 +78,7 @@ describe('InitiativeWaitCard', () => {
     render(<InitiativeWaitCard {...on} nameOf={(id) => id} playerOf={(id) => id} missing={[{ tokenId: 'Borin', mapId: 'm', name: 'Borin', userIds: [] }]} rolled={[]} creatures={[{ tokenId: 'Wolf', name: 'Wolf', value: 15 }]} surprised={['Wolf']}
       failed={[{ step: 'show', tokenIds: ['Ogre'], error: 'Still under the fog: reveal the fog there to show it' }, { step: 'add', tokenIds: ['Rat'], error: 'No longer on the map' }]} />);
     expect(screen.getByText('In the fight, but the players do not see it.')).toBeTruthy();
-    expect(screen.getByText('Wolf is surprised. Who has not rolled by the start acts last.')).toBeTruthy();
+    expect(screen.getByText('Wolf is surprised. Anyone who has not rolled when combat starts acts last.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Rolled/, expanded: false }));
     expect(screen.getByText('15')).toBeTruthy();
     expect(screen.getByText('Surprised')).toBeTruthy();
@@ -94,11 +94,12 @@ describe('InitiativeWaitCard', () => {
 });
 
 describe('InitiativePromptCard', () => {
-  const tokens = [{ tokenId: 'a', name: 'Aria' }, { tokenId: 'o', name: 'Owl' }];
+  const tokens = [{ tokenId: 'a', name: 'Aria', bonus: '+0' }, { tokenId: 'o', name: 'Owl' }];
   it('sends the typed total and lets the server roll the rest; nothing while a total is wrong', () => {
     const onRoll = vi.fn();
     render(<InitiativePromptCard tokens={tokens} onRoll={onRoll} onClose={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Roll for 2' })).toBeTruthy();
+    expect([screen.getByText('Bonus +0'), screen.getByText('Bonus not known')]).toHaveLength(2);
     fireEvent.change(screen.getByLabelText('Total of Aria'), { target: { value: '1x' } });
     expect((screen.getByRole('button', { name: 'Roll for 1' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Total of Aria'), { target: { value: '17' } });
