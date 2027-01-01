@@ -526,9 +526,20 @@ describe('Actions', () => {
     expect(screen.queryByRole('button', { name: 'Go on casting Slow Rite' })).toBeNull();
   });
 
-  it('dims the one line out of a fight too', () => {
+  it('dims the rows out of a fight too', () => {
     draw({ start: sheetOf({ hp: { current: 0, maximum: 20, temporary: 0 } }), part: Actions });
-    expect(screen.getByText('Use an Object').closest('.text-ink-muted')).toBeTruthy();
+    expect(screen.getByText('Use an Object').closest('.row')!.className).toContain('text-ink-muted');
+  });
+
+  it('gives every action its own row out of a fight, with what it does and the sheet’s number, each once', () => {
+    draw({ start: fighter, part: Actions });
+    const titles = [...document.querySelectorAll('.row-title')].map((t) => t.textContent);
+    expect(titles).toEqual(['Dash', 'Disengage', 'Dodge', 'Help', 'Hide', 'Ready', 'Search', 'Use an Object', 'Grapple', 'Shove']);
+    const line = (title: string) => screen.getByText(title).closest('.row')!.querySelector('.row-line, .row-sub')!.textContent;
+    expect(line('Dash')).toMatch(/^\+\d+ ft Move up to your speed once more this turn\.$/);
+    expect(line('Hide')).toMatch(/^[+\u2212]\d+ Roll Stealth /);
+    expect(line('Grapple')).toMatch(/^[+\u2212]\d+ In place of one attack, Athletics /);
+    expect(line('Dodge')).toMatch(/^Until your next turn, /);
   });
 
   it('starts no contest without a creature selected', async () => {

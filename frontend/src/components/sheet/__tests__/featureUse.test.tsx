@@ -444,6 +444,9 @@ describe('actions', () => {
 
   it('out of a fight Hide rolls alone, and is absent without a token or for a reader', async () => {
     show(fighter);
+    // Its row stands in Hide's place among the others, once.
+    expect([...document.querySelectorAll('[data-sheet-actions] .row-title')].map((t) => t.textContent).slice(3, 6)).toEqual(['Help', 'Hide', 'Ready']);
+    expect(screen.getAllByText('Hide')).toHaveLength(1);
     await userEvent.click(button('Use Hide'));
     expect(socket.takeStandardAction).not.toHaveBeenCalled();
     expect(await screen.findByText('Stealth 17')).toBeTruthy();

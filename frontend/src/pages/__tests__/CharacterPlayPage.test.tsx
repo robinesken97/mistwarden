@@ -397,13 +397,12 @@ describe('a wide window', () => {
     const line = () => page.firstElementChild!;
     const scroll = (to: number) => { top = to; fireEvent.scroll(page); };
 
-    // 1440 px, four columns: the reaction has room at the top of the second. 1180 px, three: above the action list in
-    // the first (the fold takes the list first). 820 px, the panel's form: below it.
+    // Wide (1440 and 1180 px) and in the panel's form (820 px) alike: the reaction follows the actions in the first box.
     const columns = () => [...document.querySelectorAll('[data-sheet-col]')]
       .map((c) => [...c.querySelectorAll('h3')].map((h) => h.textContent).filter((t) => t === 'Actions' || t === 'Reactions'));
-    expect(columns()).toEqual([['Actions'], ['Reactions'], []]);
+    expect(columns()).toEqual([['Actions', 'Reactions'], [], []]);
     turn(1180);
-    expect(columns()).toEqual([['Reactions', 'Actions'], [], []]);
+    expect(columns()).toEqual([['Actions', 'Reactions'], [], []]);
     turn(820);
     expect(columns()).toEqual([['Actions', 'Reactions'], [], []]);
     turn(1440);
@@ -421,7 +420,7 @@ describe('a wide window', () => {
     turn(1440);
     expect(line()).toBeEmptyDOMElement();
 
-    // The reaction changes its place in the column between the two forms: the same button, still focused.
+    // Between the two forms: the same button, still focused.
     turn(1180);
     const attack = screen.getByRole('button', { name: /^Opportunity Attack with/ });
     attack.focus();
