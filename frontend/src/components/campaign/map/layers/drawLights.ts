@@ -621,7 +621,8 @@ function drawLighting(ctx: CanvasRenderingContext2D, state: LightingDrawState, v
     if (glowing && !glowing[i]) continue;
     if (state.flames && !state.still && flickers(light)) {
       // In the GM's preview the flames lie over the darkness, not under it: none shows past a wall.
-      if (inSight(light)) flames.list.push({ light, reach: state.gmPreview ? state.lightVision[i]?.poly.points : undefined });
+      // One smothered in magical darkness has none, as drawCoverage lights nothing from it.
+      if (inSight(light) && !state.darkness?.some((o) => pointInArea(o, light))) flames.list.push({ light, reach: state.gmPreview ? state.lightVision[i]?.poly.points : undefined });
     } else paintGlow(ctx, light, viewport.gridSize);
   }
   // A flame lies over the darkness canvas, so it is kept out of magical darkness here, as drawCoverage keeps the light.

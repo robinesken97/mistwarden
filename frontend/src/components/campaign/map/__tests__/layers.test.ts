@@ -1912,6 +1912,10 @@ describe('drawDynamicLighting', () => {
       // Magical darkness appears: the flame is painted again, clear of it.
       s.draw({ ...walled, darkness: [{ kind: 'circle', centre: { x: 10, y: 10 }, radius: 20 }] });
       expect(ops.slice(1).map(evenodd)).toContain(1);
+
+      // The light inside it is smothered: no flame at all.
+      s.draw({ ...walled, darkness: [{ kind: 'circle', centre: { x: 75, y: 75 }, radius: 20 }] });
+      expect(flames.children).toHaveLength(0);
     });
 
     it('still lays the darkness and the remembered ground over the map on every frame', () => {
