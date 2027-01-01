@@ -100,11 +100,11 @@ describe('making, reading and ending the link', () => {
     const { token, body } = await makeLink(id);
     expect(body.url).toMatch(/\/join#[\w-]{43}$/);
     expect(body.qrCode).toMatch(/^data:image\/png;base64,/);
-    expect(body.link).toMatchObject({ maxUses: 6, uses: 0, joined: 0 });
+    expect(body.link).toMatchObject({ maxUses: 6, uses: 0, joined: 0, held: 0, gone: 0 });
     expect(new Date(body.link.expiresAt).getTime() - new Date(body.link.createdAt).getTime()).toBe(7 * 86_400_000);
 
     const read = await gm.agent.get(`/api/campaigns/${id}/invite-link`);
-    expect(read.body).toEqual({ link: body.link, waiting: 0 });
+    expect(read.body).toEqual({ link: body.link, waiting: 0, canCreateAccount: true });
     expect(Buffer.from(token, 'base64url')).toHaveLength(32);
   });
 
@@ -140,7 +140,7 @@ describe('making, reading and ending the link', () => {
     for (let i = 0; i < 2; i += 1) expect((await gm.agent.delete(`/api/campaigns/${id}/invite-link`)).status).toBe(200);
     refused(await open(token));
     refused(await join(token, ann.agent));
-    expect((await gm.agent.get(`/api/campaigns/${id}/invite-link`)).body).toEqual({ link: null, waiting: 0 });
+    expect((await gm.agent.get(`/api/campaigns/${id}/invite-link`)).body).toEqual({ link: null, waiting: 0, canCreateAccount: true });
   });
 
   it('is the DM\'s alone', async () => {
@@ -179,7 +179,7 @@ describe('opening the link', () => {
       refused(await join(token, ann.agent));
       refused(await register(token));
     }
-    expect((await gm.agent.get(`/api/campaigns/${oldId}/invite-link`)).body).toEqual({ link: null, waiting: 0 });
+    expect((await gm.agent.get(`/api/campaigns/${oldId}/invite-link`)).body).toEqual({ link: null, waiting: 0, canCreateAccount: true });
     expect((await gm.agent.get(`/api/campaigns/${fullId}/invite-link`)).body.link).toMatchObject({ uses: 1, maxUses: 1 });
   });
 });
@@ -266,7 +266,7 @@ describe('a removal and the link', () => {
 
     const invitation = await prisma.campaignInvitation.findFirstOrThrow({ where: { campaignId: id, userId: waiting.id } });
     expect((await withdraw(invitation.id)).body.inviteLinkEnded).toBe(true);
-    expect((await gm.agent.get(`/api/campaigns/${id}/invite-link`)).body).toEqual({ link: null, waiting: 0 });
+    expect((await gm.agent.get(`/api/campaigns/${id}/invite-link`)).body).toEqual({ link: null, waiting: 0, canCreateAccount: true });
     expect((await withdraw(invitation.id)).status).toBe(404);
 
     // Approved later after all, a new link does not let them in.
@@ -311,6 +311,17 @@ describe('creating an account with the link', () => {
     const prepared = { email: testEmail('late').toLowerCase(), displayName: 'Late', passwordHash: 'x' };
     await expect(registerByLink(token, prepared, true)).rejects.toBeInstanceOf(BadInviteLinkError);
     expect(await prisma.user.count({ where: { email: { in: [prepared.email, emails[emails.length - 1]] } } })).toBe(0);
+  });
+
+  it('tells the DM whether the link can create accounts', async () => {
+    const id = await table('Told');
+    const told = async () => (await gm.agent.get(`/api/campaigns/${id}/invite-link`)).body.canCreateAccount;
+    await withSettings({ inviteLinksCreateAccounts: false });
+    expect(await told()).toBe(false);
+    await withSettings({ inviteLinksCreateAccounts: false, allowRegistration: true });
+    expect(await told()).toBe(true);
+    await withSettings({});
+    expect(await told()).toBe(true);
   });
 
   it('follows the administrator\'s setting, and open registration keeps it possible', async () => {
@@ -382,6 +393,74 @@ describe('the place of an account that waited for approval', () => {
     // Once in, the place is spent: after leaving, the used-up link is as for anybody.
     await agent.post(`/api/campaigns/${id}/leave`);
     refused(await join(token, agent));
+  });
+
+  // Mistwarden (2027-01-01): the count is of those who joined, whatever became of the others.
+  it('is named as held, and counts as joined once they come in, by the dashboard or by the link', async () => {
+    const state = async (id: string) => (await gm.agent.get(`/api/campaigns/${id}/invite-link`)).body.link;
+    const first = await approved('Held, then accepted');
+    expect(await state(first.id)).toMatchObject({ uses: 1, joined: 0, held: 1 });
+    const [invitation] = (await first.agent.get('/api/invitations')).body;
+    expect((await first.agent.post(`/api/invitations/${invitation.id}/accept`).send({ characterIds: [] })).status).toBe(200);
+    expect(await state(first.id)).toMatchObject({ uses: 1, joined: 1, held: 0 });
+    await first.agent.post(`/api/campaigns/${first.id}/leave`);
+    expect(await state(first.id)).toMatchObject({ uses: 1, joined: 1, held: 0 });
+
+    const second = await approved('Held, then by the link');
+    await join(second.token, second.agent);
+    expect(await state(second.id)).toMatchObject({ uses: 1, joined: 1, held: 0 });
+  });
+
+  it('does not count as joined when they decline, are deleted, or came by the link before', async () => {
+    const state = async (id: string) => (await gm.agent.get(`/api/campaigns/${id}/invite-link`)).body.link;
+    const declined = await approved('Declined');
+    const [invitation] = (await declined.agent.get('/api/invitations')).body;
+    expect((await declined.agent.post(`/api/invitations/${invitation.id}/decline`)).status).toBe(200);
+    expect(await state(declined.id)).toMatchObject({ uses: 1, joined: 0, held: 0, gone: 1 });
+
+    const deleted = await approved('Deleted');
+    await prisma.user.delete({ where: { id: deleted.user.id } });
+    expect(await state(deleted.id)).toMatchObject({ uses: 1, joined: 0, held: 0, gone: 1 });
+
+    const earlier = await approved('Earlier link');
+    const next = await makeLink(earlier.id);
+    expect((await join(next.token, earlier.agent)).body.joined).toBe(true);
+    expect(await state(earlier.id)).toMatchObject({ uses: 0, joined: 0, held: 0, gone: 0 });
+  });
+
+  // Mistwarden (2027-01-01): both lock the campaign first. The campaign is held here until both wait for it, withdrawing first.
+  it('goes to one of accepting and withdrawing at the same time, and neither fails', async () => {
+    const { id, agent, user } = await approved('Both at once');
+    const invitation = await prisma.campaignInvitation.findFirstOrThrow({ where: { campaignId: id, userId: user.id } });
+    const waiting = async (count: number) => {
+      for (let i = 0; i < 100; i += 1) {
+        const [row] = await prisma.$queryRaw<Array<{ n: number }>>`
+          SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+        if (row.n >= count) return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      throw new Error(`Fewer than ${count} requests wait for the campaign`);
+    };
+    const [withdrawn, accepted] = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "Campaign" WHERE id = ${id} FOR UPDATE`;
+      const withdrawing = gm.agent.delete(`/api/campaigns/${id}/invitations/${invitation.id}`).then((res) => res);
+      await waiting(1);
+      const accepting = agent.post(`/api/invitations/${invitation.id}/accept`).send({ characterIds: [] }).then((res) => res);
+      await waiting(2);
+      return [withdrawing, accepting];
+    }, { timeout: 15_000 }).then((both) => Promise.all(both));
+    expect([withdrawn.status, accepted.status]).toEqual([200, 400]);
+    expect(await players(id)).toBe(0);
+  });
+
+  it('counts somebody who leaves and comes back by the same link once, for one place', async () => {
+    const id = await table('Back again');
+    const { token } = await makeLink(id);
+    for (let i = 0; i < 2; i += 1) {
+      expect((await join(token, ann.agent)).body).toEqual({ campaignId: id, joined: true });
+      expect((await gm.agent.get(`/api/campaigns/${id}/invite-link`)).body.link).toMatchObject({ uses: 1, joined: 1, gone: 0 });
+      await ann.agent.post(`/api/campaigns/${id}/leave`);
+    }
   });
 
   it('is not had by an invitation by name', async () => {

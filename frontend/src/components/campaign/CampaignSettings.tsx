@@ -71,6 +71,7 @@ import { sheetTabPanel } from '@/components/character-sheets/SheetTabs';
 import { CLOSE_BUTTON } from '@/components/ui/Modal';
 import { apiErrorMessage } from '@/utils/errors';
 import { formatRelativeTime, dayText } from '@/utils/format';
+import { inviteLinkCount } from '@/utils/inviteLinkText';
 import { CAMPAIGN_ROLE_LABEL as ROLE_FULL, CAMPAIGN_ROLE_SHORT as ROLE_SHORT, isCampaignOwner } from '@/utils/campaignRoles';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
 import { cn } from '@/utils/cn';
@@ -135,7 +136,7 @@ const RESET_STARTS_OVER = [
   resetRow(MapIcon, 'Scenes and tokens', 'With drawings and spell areas'),
   resetRow(NotebookPen, 'Notes, gallery and past sessions'),
   resetRow(Library, 'Saved tokens, items and spells', 'The campaign\'s own'),
-  resetRow(Music, 'Atmosphere'),
+  resetRow(Music, 'Moods and music'),
   resetRow(MessageSquare, 'Chat, dice log and initiative', 'The chat\'s messages are deleted'),
   resetRow(BookText, 'Handbook', 'Its text is put back'),
   resetRow(User, 'Practice Hero', 'The sample character\'s sheet is put back'),
@@ -203,7 +204,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
   // The invitations that still stand, for the GM to see and withdraw.
   const [invitations, setInvitations] = useState<CampaignInvitationSummary[]>([]);
   /** The invitation link while somebody can still join with it. */
-  const [openLink, setOpenLink] = useState<InviteLinkState | null>(null);
+  const [openLink, setOpenLink] = useState<(InviteLinkState & { waiting: number }) | null>(null);
   const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
 
   // ── Export ────────────────────────────────────
@@ -249,7 +250,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
     if (!campaign?.id) return;
     // Without an answer the row stays as it is; the Invite player window says what went wrong.
     const read = await api.getInviteLink(campaign.id).catch(() => null);
-    if (read) setOpenLink(read.link && read.link.uses < read.link.maxUses ? read.link : null);
+    if (read) setOpenLink(read.link && read.link.uses < read.link.maxUses ? { ...read.link, waiting: read.waiting } : null);
   }, [campaign?.id]);
 
   useEffect(() => {
@@ -792,7 +793,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                   <OpenRow
                     lead={<RingSymbol grey><Link2 aria-hidden="true" /></RingSymbol>}
                     title="Invitation link"
-                    line={facts(`${openLink.joined} of ${openLink.maxUses} joined`, `Until ${dayText(openLink.expiresAt)}`)}
+                    line={facts(inviteLinkCount(openLink, openLink.waiting), `Until ${dayText(openLink.expiresAt)}`)}
                     label="Invitation link, open Invite player"
                     trailing={<ChevronRight className="size-5 text-ink-muted" aria-hidden="true" />}
                     onOpen={openInvite}

@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-05.
 // ============================================
-// The Atmosphere panel's moods (GM only). A mood is one tap for
+// The top bar's moods (GM only, in TimeOfDayMenu's card). A mood is one tap for
 // the map's tint, the weather and a playlist: the tap goes to the server as
 // atmosphere.control { action: 'mood' }, and every page takes the result
 // from the now-playing state (stores/atmosphereStore) and the scene's weather
@@ -9,21 +9,22 @@
 
 import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { useCallback, useEffect, useState } from 'react';
-import { Cloud, CloudFog, CloudRain, Flame, Leaf, Music, Pencil, Plus, Snowflake, Sparkles, Trash2, Wind, type LucideIcon } from 'lucide-react';
+import { Cloud, CloudFog, CloudLightning, CloudRain, Flame, Leaf, Pencil, Plus, Snowflake, Sparkles, Trash2, Wind, type LucideIcon } from 'lucide-react';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
 import { cn } from '@/utils/cn';
 import { Button, Field, Input, Modal, Select } from '@/components/ui';
+import { centred } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { AtmosphereMood, AtmospherePlaylist } from '@/types';
 import { WEATHER_KINDS, WEATHER_LABELS, type WeatherKind } from '@/utils/weather';
 import { RowGroup } from '@/components/ui/Row';
-import { useRowMenu } from './panelList';
+import { CAP, CHOSEN, useRowMenu } from './panelList';
 import ScenesMenu from './ScenesMenu';
 
-/** A mood's symbol for its weather. */
-const WEATHER_ICONS: Record<WeatherKind, LucideIcon> = { rain: CloudRain, storm: CloudRain, snow: Snowflake, mist: CloudFog, sand: Wind, ash: Flame, leaves: Leaf, sparkles: Sparkles };
+/** A weather's symbol, in a mood, in the weather's tiles and in the top bar. */
+export const WEATHER_ICONS: Record<WeatherKind, LucideIcon> = { rain: centred(CloudRain, 0.5), storm: CloudLightning, snow: Snowflake, mist: CloudFog, sand: Wind, ash: centred(Flame, 0.5), leaves: centred(Leaf, -0.5), sparkles: Sparkles };
 
 /** The weather's choices, None first. */
 export const WEATHER_OPTIONS = [
@@ -49,8 +50,12 @@ export function useMoods(campaignId: string | undefined) {
   return { moods, error, reload };
 }
 
-/** A tile's face: the mood's tint, darkening down and to the right; dark in every theme, so its text is a fixed light colour. */
-const tileBackground = (hue: string) => `linear-gradient(160deg, ${hue}, #131312 130%)`;
+/** A mood's tile: a button's fill, the one in force filled as the chosen time of day beside it. A long name takes a second line, and every tile grows with it. 4 px apart, so they stand on the columns of the weather's tiles. */
+const TILE = 'flex min-h-11 min-w-0 select-none items-center gap-1.5 rounded-[10px] border px-u8 py-[.4375rem] text-left text-sm leading-5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
+const TILE_OFF = 'font-medium text-ink-secondary hover:text-ink';
+
+/** A mood's disc: its tint, darkening down and to the right; dark in every theme, so the symbol on it is a fixed light colour. */
+const discBackground = (hue: string) => `linear-gradient(160deg, ${hue}, #131312 130%)`;
 
 export function MoodGrid({ campaignId, moods, error, reload }: {
   campaignId: string;
@@ -82,9 +87,9 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
   };
 
   return (
-    <RowGroup title="Moods" className="[&_.group-note]:text-center" note={moods === null && !error ? 'Loading moods.' : 'A mood sets tint, weather and music in one tap.'}>
+    <RowGroup title="Moods" className="@container [&_.group-note]:text-center" note={moods === null && !error && 'Loading moods.'}>
       {moods && (
-        <div className="grid grid-cols-3 gap-u8" {...handlers}>
+        <div data-box="" className="grid auto-rows-fr grid-cols-2 gap-1 @min-[26rem]:grid-cols-3" {...handlers}>
           {moods.map((mood) => {
             const on = mood.id === activeId;
             const Weather = mood.effect ? WEATHER_ICONS[mood.effect] : undefined;
@@ -95,30 +100,20 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
                 data-menu={mood.id}
                 aria-pressed={on}
                 aria-label={mood.name}
-                title="Right-click for more."
+                title={`Sets tint${mood.playlistId ? ', weather and music' : ' and weather'}. Right-click for more.`}
                 onClick={() => tap(mood)}
-                className={cn(
-                  'relative h-21 min-w-0 select-none rounded-xl border text-left text-[#f3efe8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
-                  on ? 'border-brand' : 'border-transparent',
-                )}
-                style={{ backgroundImage: tileBackground(mood.hue) }}
+                className={cn(TILE, 'border-transparent', on ? CHOSEN : cn('bg-fill hover:bg-fill-on', TILE_OFF))}
               >
-                {on && <span className="absolute left-1.5 top-1.5 flex h-[18px] items-center rounded-full bg-brand px-1.5 text-xs font-bold text-brand-text"><span className="[text-box:trim-both_cap_alphabetic]">Active</span></span>}
-                <span className="absolute right-1.5 top-u8 flex gap-u4" aria-hidden="true">
+                <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full text-[#f3efe8]" style={{ backgroundImage: discBackground(mood.hue) }}>
                   {Weather && <Weather className="size-3.5" />}
-                  {mood.playlistId && <Music className="size-3.5" />}
                 </span>
-                <span className="absolute inset-x-u8 bottom-u12 break-words text-sm font-semibold leading-4 [text-box:trim-both_cap_alphabetic] [text-shadow:0_1px_2px_rgb(0_0_0/0.55)]">{mood.name}</span>
+                <span className={cn('min-w-0 flex-1 [overflow-wrap:anywhere]', CAP)}>{mood.name}</span>
               </button>
             );
           })}
-          <button
-            type="button"
-            onClick={() => setDialog('new')}
-            className="flex h-21 min-w-0 flex-col items-center justify-center gap-u12 rounded-xl border-[1.5px] border-dashed border-ink/22 text-sm text-ink-secondary hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-          >
-            <Plus className="size-[18px]" aria-hidden="true" />
-            <span className="[text-box:trim-both_cap_alphabetic]">New mood</span>
+          <button type="button" onClick={() => setDialog('new')} className={cn(TILE, TILE_OFF, 'border-dashed border-ink/20')}>
+            <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center"><Plus className="size-4" /></span>
+            <span className={CAP}>New mood</span>
           </button>
         </div>
       )}

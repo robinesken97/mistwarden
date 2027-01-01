@@ -812,14 +812,20 @@ export interface InviteLinkState {
   maxUses: number;
   /** The places taken. */
   uses: number;
-  /** Those of them who are in the campaign; the others created an account with it and have not come in yet. */
+  /** Those who joined with it, also where they left since. */
   joined: number;
+  /** Places kept for accounts made with it and approved, whose people have not come in yet. */
+  held: number;
+  /** Places taken by somebody who declined, or whose account was deleted, before they came in. */
+  gone: number;
 }
 
 /** What the Invite player window reads: the link, or null without one, and how many accounts made with one wait for approval. */
 export interface InviteLinkOverview {
   link: InviteLinkState | null;
   waiting: number;
+  /** Whether somebody without an account can make one with a link. */
+  canCreateAccount: boolean;
 }
 
 /** A link just made: the only answer that carries its address and QR code (an image as a data URL). */
