@@ -40,7 +40,7 @@ import { clearTour, FIGHT_TOUR, loadDone, loadTour, saveDone, saveTour, TOUR_NAM
 type Chapter = Exclude<TourKind, 'player'>;
 
 const CHAPTERS: ReadonlyArray<{ kind: Chapter; icon: LucideIcon; title: string; says: string }> = [
-  { kind: 'gm', icon: MapIcon, title: 'The map and tools', says: 'Fog, walls, log' },
+  { kind: 'gm', icon: MapIcon, title: 'The map and tools', says: 'Fog, walls, dice' },
   { kind: 'fight', icon: Swords, title: TOUR_NAMES.fight, says: 'Switch any time' },
   { kind: 'side', icon: UserRound, title: TOUR_NAMES.side, says: 'No second account' },
 ];

@@ -30,7 +30,7 @@ import type { CombatAreaMoment, CombatEvent, CombatEventSent } from '../../utils
 import { FACE_REFUSAL } from '../../services/typedRolls';
 import { endOpportunity, giveOpportunityBack } from '../../services/reactions';
 import { pastCombatEvents } from '../../services/combatEvents';
-import { closeUnanswered } from '../../services/unansweredCards';
+import { closeOpenEvents, closeUnanswered } from '../../services/unansweredCards';
 import { visibleLog } from '../../services/playerAi';
 
 jest.setTimeout(40000);
@@ -289,6 +289,14 @@ describe('a player\'s attack', () => {
       sockets.gm.emit('reactions.request_state');
       await quiet();
       expect(eventsOf('gm', eventId)).toEqual([]);
+    });
+
+    it('closes at once, just made, when the practice fight starts again', async () => {
+      const eventId = await forDm();
+      await closeOpenEvents(campaignId);
+      await until(() => last('gm', eventId)?.unanswered === true && last('carl', eventId)?.unanswered === true, 'the closed event');
+      expect((await stored(eventId)).unansweredAt).not.toBeNull();
+      expect((await tokenOnMap('orc')).hp).toMatchObject({ current: 9887 });
     });
 
     it('closes with the end of its session, a save and its prompt too; one made after that end stays', async () => {

@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useStatBlockCards } from '../map/statCardSlots';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import TableTour from '../TableTour';
 
 const toast = vi.hoisted(() => ({ showToast: vi.fn(), dismissToast: vi.fn() }));
@@ -127,6 +128,39 @@ describe('TableTour', () => {
     const card = await screen.findByRole('dialog', { name: 'The map' });
     expect(card.style.top).toBe(`${window.innerHeight - 56 - 16}px`);
     expect((card.parentElement as HTMLElement).style.bottom).toBe('56px');
+  });
+
+  const at = (el: Element, left: number, top: number, width: number, height: number) => {
+    el.getBoundingClientRect = () => ({ top, bottom: top + height, left, right: left + width, width, height, x: left, y: top, toJSON: () => ({}) });
+  };
+
+  it("stands in the upper left corner of the map's free part, not beside the map", async () => {
+    useTableChrome.setState({ mapCover: { top: 60, right: 0, bottom: 80, left: 300 } });
+    saveTour('c1', 'gm', 1);
+    render(<LayoutProvider compact={false}><div data-tour="map" />{tour()}</LayoutProvider>);
+    const map = document.querySelector('[data-tour="map"]')!;
+    at(map, 0, 0, 1024, 768);
+    document.elementFromPoint = () => map;
+    const card = await screen.findByRole('dialog', { name: 'The map' });
+    await waitFor(() => expect(card.style.left).toBe('316px'));
+    expect(card.style.top).toBe('76px');
+    Reflect.deleteProperty(document, 'elementFromPoint');
+    useTableChrome.setState({ mapCover: { top: 0, right: 0, bottom: 0, left: 0 } });
+  });
+
+  it('stands beside the whole panel its target is in', async () => {
+    render(<><div data-tour="panel-view"><button data-tour="as-player">View</button></div><TableTour campaignId="c1" kind="side" practice live userId="u1" role="GM" /></>);
+    const view = screen.getByRole('button', { name: 'View' });
+    at(view, 900, 20, 40, 40);
+    at(view.parentElement!, 700, 0, 300, 700);
+    document.elementFromPoint = () => view;
+    act(() => startTour());
+    fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+    const card = await screen.findByRole('dialog', { name: 'Through their eyes' });
+    await waitFor(() => expect(card.style.top).toBe('20px'));
+    // jsdom gives the card no width: 16 px left of the panel, not of the button.
+    expect(card.style.left).toBe('684px');
+    Reflect.deleteProperty(document, 'elementFromPoint');
   });
 
   it('leaves the place beside its target to the menu the target opened', async () => {

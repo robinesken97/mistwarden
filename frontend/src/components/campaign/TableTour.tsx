@@ -22,7 +22,9 @@ import FloatingLayer from '@/components/ui/FloatingLayer';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { controlsToken } from '@/utils/tokenOwnership';
+import { openRect } from './map/mapCover';
 import { useStatBlockCards } from './map/statCardSlots';
 import {
   clearTour, findShown, loadTour, offersTour, pageDom, revealStep, saveTour, startTour, stepNote, TOUR_NAMES, TOUR_START_EVENT, tourAnswered, TOURS, type PlayWay, type TourKind,
@@ -51,10 +53,31 @@ const OFFER_ID = 'tour-offer';
 /** The card's gap from the screen's edges and from its target, in pixels. */
 const GAP = 16;
 
-interface Box { top: number; left: number; width: number; height: number }
+interface Box {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+  /** The columns its card stands beside: those of the panel it is in, else its own. */
+  from: number;
+  to: number;
+  /** The map, whose card stands in its corner. */
+  map: boolean;
+}
+
+/** Where a target is. The map runs under the table's bars and panels: of it, the part between them. */
+function boxOf(el: Element, compact: boolean): Box {
+  const { top, left, width, height } = el.getBoundingClientRect();
+  if (!compact && el.matches('[data-tour~="map"]')) {
+    const open = openRect({ width, height }, useTableChrome.getState().mapCover);
+    return { top: top + open.y, left: left + open.x, width: open.width, height: open.height, from: left + open.x, to: left + open.x + open.width, map: true };
+  }
+  const column = (compact ? el : el.closest('[data-tour^="panel-"]') ?? el).getBoundingClientRect();
+  return { top, left, width, height, from: Math.min(left, column.left), to: Math.max(left + width, column.right), map: false };
+}
 
 const sameBox = (a: Box | null, b: Box | null) =>
-  a === b || (!!a && !!b && a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height);
+  a === b || (!!a && !!b && (Object.keys(a) as (keyof Box)[]).every((side) => a[side] === b[side]));
 
 /**
  * The foot of the card's room: the top of the dock's tab row where it runs
@@ -70,6 +93,7 @@ function roomFoot(): number {
  * Where the card goes: beside its target where the screen has the width,
  * so what the target opens below it (a panel's section, a slide-over) stays
  * clear; else under it, over it, or at the edge farther from its middle.
+ * For the map that is its upper left corner: the fight is at its foot.
  * A step with nothing to point at has the card in the middle (null); one
  * whose target is not on screen, such as under a dialog the user opened,
  * or has its menu open, has it in the bottom left corner, clear of both.
@@ -78,9 +102,10 @@ function cardPlace(target: Box | null, hasTargets: boolean, cardHeight: number, 
   const width = window.innerWidth;
   const height = roomFoot();
   if (!target) return hasTargets ? { top: Math.max(GAP, height - cardHeight - GAP), left: GAP } : null;
+  if (target.map && target.width >= cardWidth + 2 * GAP) return { top: target.top + GAP, left: target.left + GAP };
   const level = Math.min(Math.max(target.top, GAP), Math.max(GAP, height - cardHeight - GAP));
-  if (target.left - GAP - cardWidth >= GAP) return { top: level, left: target.left - GAP - cardWidth };
-  if (target.left + target.width + GAP + cardWidth <= width - GAP) return { top: level, left: target.left + target.width + GAP };
+  if (target.from - GAP - cardWidth >= GAP) return { top: level, left: target.from - GAP - cardWidth };
+  if (target.to + GAP + cardWidth <= width - GAP) return { top: level, left: target.to + GAP };
   const left = Math.min(Math.max(target.left + target.width / 2 - cardWidth / 2, GAP), Math.max(GAP, width - cardWidth - GAP));
   const below = target.top + target.height + GAP;
   if (below + cardHeight <= height - GAP) return { top: below, left };
@@ -181,9 +206,8 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     const follow = () => {
       const el = findShown(targets, pageDom);
       // Its menu hangs where the card stood.
-      const rect = el?.matches('[aria-haspopup][aria-expanded="true"]') ? undefined : el?.getBoundingClientRect();
-      if (rect) found.current = true;
-      const next = rect ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : null;
+      const next = el && !el.matches('[aria-haspopup][aria-expanded="true"]') ? boxOf(el, compact) : null;
+      if (next) found.current = true;
       setBox((prev) => (sameBox(prev, next) ? prev : next));
     };
     follow();
@@ -194,7 +218,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
       window.clearInterval(timer);
       window.removeEventListener('resize', follow);
     };
-  }, [id, targets, revealed]);
+  }, [id, targets, revealed, compact]);
 
   useEffect(() => {
     if (box) setFolded((was) => (was === 'covered' ? false : was));

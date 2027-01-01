@@ -342,8 +342,8 @@ export const FIGHT_TOUR: readonly TourStep[] = [
     folds: true,
     body: 'The Wolf attacks Practice Scout. Switching the way starts the fight again.',
     ways: {
-      digital: { task: 'Press the Wolf, its Bite, then the Scout. The app rolls to hit and then the damage.' },
-      hybrid: { task: 'Press the Wolf, its Bite, then the Scout. The app rolls for your creatures and offers the damage.' },
+      digital: { task: 'Press the Wolf on the map, Bite on its sheet, then the Scout. The app rolls to hit and then the damage.' },
+      hybrid: { task: 'Press the Wolf on the map, Bite on its sheet, then the Scout. The app rolls for your creatures and offers the damage.' },
       table: { task: 'Roll at the table: d20 + 4 against the Scout’s Armor Class of 13.' },
     },
     targets: ['map'],
@@ -353,7 +353,7 @@ export const FIGHT_TOUR: readonly TourStep[] = [
     title: 'Damage',
     body: 'A hit costs hit points. On a miss, attack again.',
     ways: {
-      digital: { task: 'Look: the app has taken the damage off.', ...SHEET_HP },
+      digital: { task: 'Close each roll the app shows, then look: it has taken the damage off.', ...SHEET_HP },
       hybrid: { task: 'Press Apply on the card of the attack. Until then nothing is taken off.' },
       table: { task: 'Roll 2d4 + 2 and take it off on the sheet.', ...SHEET_HP },
     },

@@ -75,6 +75,7 @@ import { endConcentrationOf } from './concentration';
 import { inventoryRowFrom } from './itemGive';
 import { endOpportunity, skipCardsOf } from './reactions';
 import { emitHitPoints } from './sheetHp';
+import { closeOpenEvents } from './unansweredCards';
 import { spellAreaJson } from './spellSeed';
 import { PRACTICE_YARD_SHEETS } from './practiceSheets';
 import { withSpellMechanics } from './spellMechanics';
@@ -1314,6 +1315,8 @@ export async function restartPracticeFight(campaignId: string, gmId: string): Pr
   // First of all: a card that still waits goes on as Skip, and what that does is put back with the rest.
   await skipCardsOf(getSocketInstance(), campaignId, new Set(ids));
   for (const id of ids) endOpportunity(campaignId, id);
+  // An attack that waits for its Apply or a save: its card closes on every screen, before the row goes.
+  await closeOpenEvents(campaignId);
   await endAllEffects(campaignId, { tokens: ids, characters: inFight.flatMap((t) => t.characterId ?? []) });
 
   const scout = await withMapsLocked([courtyard.id], async (tx) => {
