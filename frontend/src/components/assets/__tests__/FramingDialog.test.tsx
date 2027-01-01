@@ -3,7 +3,7 @@
  * arrow keys and the Zoom slider change it, Reset brings back the whole
  * picture, and Save stores it for every picture of the asset on the page.
  */
-import { it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -23,7 +23,7 @@ vi.mock('@/services/api', () => {
   return { api, default: api };
 });
 
-import FramingDialog from '../FramingDialog';
+import FramingDialog, { CardPictureDialog } from '../FramingDialog';
 import FramedPicture from '../FramedPicture';
 import { resetFramingsForTests } from '@/hooks/useAssetFraming';
 
@@ -112,4 +112,60 @@ it('says the zoom once: the slider is named Zoom, its value is its aria-valuetex
   setup();
   const zoom = screen.getByRole('slider', { name: 'Zoom' });
   expect(zoom).toHaveAttribute('aria-valuetext', '100 %');
+});
+
+describe('Picture in the card', () => {
+  function card() {
+    const onClose = vi.fn();
+    render(<CardPictureDialog open onClose={onClose} assetId={ID} src={SRC} name="Fox" />);
+    const preview = screen.getByRole('group', { name: /picture position of fox/i });
+    Object.defineProperties(preview, { clientWidth: { value: 384 }, clientHeight: { value: 176 } });
+    const img = preview.querySelector('.portrait-picture')!;
+    Object.defineProperties(img, { naturalWidth: { value: 512 }, naturalHeight: { value: 512 } });
+    fireEvent.load(img);
+    return { onClose, preview, slider: () => screen.getByRole('slider', { name: 'Zoom' }) as HTMLInputElement };
+  }
+  const save = () => userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  const back = () => screen.queryByRole('button', { name: 'Back to automatic' });
+
+  it('opens on the automatic cut, and stores a drag and the arrow keys as the card\'s alone', async () => {
+    getAssetFramings.mockResolvedValue({ framings: {} });
+    const { preview, onClose } = card();
+    expect(back()).toBeNull();
+    // Nothing is drawn until it is known whether the token's own framing leaves a part out.
+    await waitFor(() => expect(preview.querySelector('.portrait-ground')).not.toHaveClass('opacity-0'));
+    fireEvent.pointerDown(preview, { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(preview, { clientX: 130, clientY: 100, pointerId: 1 });
+    fireEvent.pointerUp(preview, { clientX: 130, clientY: 100, pointerId: 1 });
+    preview.focus();
+    await userEvent.keyboard('{ArrowLeft}');
+    await save();
+    const [id, { card: cut }] = setAssetFraming.mock.calls[0];
+    expect(id).toBe(ID);
+    // The square picture, 216 px wide, goes 30 px and one step of 8 to the right of the middle of its 168 px of room.
+    expect(cut.zoom).toBeCloseTo(216 / 176);
+    expect(cut.focusX).toBeCloseTo(0.5 + 38 / (384 - 216));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('goes back from a cut set by hand to the automatic one', async () => {
+    getAssetFramings.mockResolvedValue({ framings: { [ID]: { focusX: 0.5, focusY: 0.5, zoom: 1, card: { focusX: 0.2, focusY: 0.1, zoom: 3 } } } });
+    const { slider } = card();
+    await waitFor(() => expect(slider().value).toBe('3'));
+    expect(screen.getByText('The arrow brings back the automatic cut.')).toBeInTheDocument();
+    await userEvent.click(back()!);
+    expect(back()).toBeNull();
+    expect(screen.getByText('This is the automatic cut.')).toBeInTheDocument();
+    expect(slider().value).not.toBe('3');
+    await save();
+    expect(setAssetFraming).toHaveBeenCalledWith(ID, { card: null });
+  });
+
+  it('stores nothing where nothing was changed', async () => {
+    getAssetFramings.mockResolvedValue({ framings: {} });
+    const { onClose } = card();
+    await save();
+    expect(setAssetFraming).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
 });
