@@ -8,7 +8,7 @@
 //   c=vibe      state: (none: the four default periods) | twelve (12 periods) | long (20 periods, long names) | error (the save is refused)
 //   c=import    state: (none: drop area) | reading | preview | long | importing | done | report | error | refused
 //   c=end       state: (none) | hour (exactly one hour) | long (a long number and a long session) | busy (ending)
-//   c=invite    state: (none) | results | chosen | many (twelve short names) | long | more | none | short | error | email | sending | link (one just made) | linklive (one made before) | linkfull (one used up)
+//   c=invite    state: (none) | results | chosen | many (twelve short names) | long | more | none | short | error | email | sending | link (one just made) | linklive (one made before) | linkfull (one used up) | linkwait (one account waits for approval)
 //   c=overview  state: (none: four characters) | approval (level-ups need approval) | points (inspiration as points) | loading | error | empty
 //   c=editmap   state: (none) | lit (dynamic lighting on)
 //   c=createmap state: (none: from a picture) | draw (a drawn map)
@@ -132,7 +132,7 @@ stub.importCampaign = async () => {
 /** The invitation link of c=invite: none but in the three link states. */
 const LINK = { createdAt: '2027-01-01T10:00:00.000Z', expiresAt: '2027-01-08T10:00:00.000Z', maxUses: 6, uses: STATE === 'linkfull' ? 6 : 2 };
 const QR = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h3v3H0zM5 0h3v3H5zM0 5h3v3H0zM4 4h1v1H4zM6 5h1v2H6z"/></svg>')}`;
-stub.getInviteLink = async () => (STATE.startsWith('link') ? LINK : null);
+stub.getInviteLink = async () => ({ link: STATE.startsWith('link') ? LINK : null, waiting: STATE === 'linkwait' ? 1 : 0 });
 stub.createInviteLink = async () => ({ link: LINK, url: 'https://table.example/join#sample-token-of-the-dev-page-0123456789abcdefg', qrCode: QR });
 stub.endInviteLink = async () => undefined;
 stub.listInvitableUsers = async (_id: string, term: string) => {

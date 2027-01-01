@@ -11,8 +11,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Copy, Link2 } from 'lucide-react';
+import { useNavigate } from 'react-router';
+import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/services/api';
 import type { InviteLinkState, MadeInviteLink } from '@/types';
+import { PlatformRole } from '@/types/user.types';
 import { Button, Hint, Input, Select } from '@/components/ui';
 import { RowGroup } from '@/components/ui/Row';
 import { SettingsRow } from '@/components/ui/SettingsBlocks';
@@ -31,8 +34,11 @@ const RECOUNT_MS = 10_000;
 const SMALL_SELECT = 'min-h-11! w-auto min-w-24';
 
 export default function InvitationLink({ campaignId }: { campaignId: string }) {
+  const navigate = useNavigate();
+  const { user } = useAuth();
   /** undefined until it has been read. */
   const [link, setLink] = useState<InviteLinkState | null | undefined>(undefined);
+  const [waiting, setWaiting] = useState(0);
   const [made, setMade] = useState<MadeInviteLink | null>(null);
   const [days, setDays] = useState<number>(DEFAULT_DAYS);
   const [people, setPeople] = useState(DEFAULT_PEOPLE);
@@ -48,8 +54,9 @@ export default function InvitationLink({ campaignId }: { campaignId: string }) {
 
   const read = useCallback(async (live: () => boolean) => {
     try {
-      const state = await api.getInviteLink(campaignId);
+      const { link: state, waiting: count } = await api.getInviteLink(campaignId);
       if (!live()) return;
+      setWaiting(count);
       setLink(state);
       // Turned off or replaced from elsewhere: the address here is no longer the link.
       setMade((m) => (m && m.link.createdAt !== state?.createdAt ? null : m));
@@ -114,6 +121,15 @@ export default function InvitationLink({ campaignId }: { campaignId: string }) {
               {link.uses} of {link.maxUses} joined, {usedUp ? 'so the link is used up' : `valid until ${dayText(link.expiresAt)}`}
             </p>
             {!made && !usedUp && <Hint>A link is on. Its address is shown only when it is made: make a new one to copy it, which ends this one.</Hint>}
+          </div>
+        )}
+
+        {waiting > 0 && (
+          <div className="mt-4 flex items-center justify-between gap-3">
+            <p role="status" className="min-w-0 text-base text-ink">{waiting} {waiting === 1 ? 'waits' : 'wait'} for approval</p>
+            {user?.platformRole === PlatformRole.ADMIN
+              ? <Button type="button" variant="soft" className="shrink-0" onClick={() => navigate('/admin', { state: { tab: 'users' } })}>Open Users</Button>
+              : <Hint className="text-right">An administrator approves new accounts.</Hint>}
           </div>
         )}
 

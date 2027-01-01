@@ -807,6 +807,12 @@ export interface InviteLinkState {
   uses: number;
 }
 
+/** What the Invite player window reads: the link, or null without one, and how many accounts made with one wait for approval. */
+export interface InviteLinkOverview {
+  link: InviteLinkState | null;
+  waiting: number;
+}
+
 /** A link just made: the only answer that carries its address and QR code (an image as a data URL). */
 export interface MadeInviteLink {
   link: InviteLinkState;

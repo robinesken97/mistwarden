@@ -3,7 +3,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 
 const auth = vi.fn();
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth() }));
@@ -20,13 +20,14 @@ const mocked = vi.mocked(api);
 const TOKEN = 'abcdefghijklmnopqrstuvwxyz0123456789_-ABCDE';
 const OPENED = { campaignName: 'The Lantern Road', gmName: 'Ilse', memberOf: null, canCreateAccount: true, needsApproval: false };
 const register = vi.fn();
-const signedOut = { user: null, loading: false, authenticated: false, mfaPending: false, mustChangePassword: false, serverUnreachable: false, login: vi.fn(), register };
+const signedOut = { user: null, loading: false, authenticated: false, mfaPending: false, mustChangePassword: false, serverUnreachable: false, login: vi.fn(), logout: vi.fn().mockResolvedValue(undefined), register };
 const signedIn = { ...signedOut, authenticated: true, user: { id: 'u1', displayName: 'Ann' } };
 const answer = (status: number, message: string) => Object.assign(new Error(String(status)), { isAxiosError: true, response: { status, data: { message } } });
 
 function Where() {
   const { pathname, search, hash, state } = useLocation();
-  return <p data-testid="where">{pathname}{search}{hash} {JSON.stringify(state)}</p>;
+  const navigate = useNavigate();
+  return <><p data-testid="where">{pathname}{search}{hash} {JSON.stringify(state)}</p><button onClick={() => navigate(-1)}>Browser back</button></>;
 }
 const tree = (path: string) => (
   <MemoryRouter initialEntries={[path]}>
@@ -80,7 +81,7 @@ describe('signed in', () => {
     mocked.openInviteLink.mockRejectedValue(answer(404, 'This invitation link does not work. Ask your DM for a new one.'));
     render(tree(`/join#${TOKEN}`));
     expect((await screen.findByRole('alert')).textContent).toContain('does not work');
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Join|Try again/ })).toBeNull();
     expect(heldInvite()).toBeNull();
   });
 
@@ -93,7 +94,45 @@ describe('signed in', () => {
   });
 });
 
+describe('another account', () => {
+  it('signs out and comes back to the same link', async () => {
+    const logout = vi.fn().mockResolvedValue(undefined);
+    auth.mockReturnValue({ ...signedIn, logout });
+    const view = render(tree(`/join#${TOKEN}`));
+    fireEvent.click(await screen.findByRole('button', { name: /Not you\? ?Use another account/ }));
+    await waitFor(() => expect(logout).toHaveBeenCalled());
+    auth.mockReturnValue(signedOut);
+    view.rerender(tree(`/join#${TOKEN}`));
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy();
+    expect(screen.getByText('The Lantern Road')).toBeTruthy();
+    expect(heldInvite()).toEqual({ token: TOKEN, joining: false });
+    expect(mocked.joinByInviteLink).not.toHaveBeenCalled();
+  });
+});
+
+it('a used link behind the Back button leads somebody signed in to the dashboard', () => {
+  auth.mockReturnValue(signedIn);
+  render(tree('/join'));
+  expect(where()).toBe('/dashboard null');
+});
+
 describe('not signed in', () => {
+  it('Back leads from either form to the first page, and what was typed is still there, but no password', async () => {
+    render(tree(`/join#${TOKEN}`));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create account' }));
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Ann' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ann@example.test' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Lantern-Road-12' } });
+    // To the other form and back in one step: it took the first one's place.
+    fireEvent.click(screen.getByRole('button', { name: 'Already have an account? Sign in' }));
+    expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('ann@example.test');
+    fireEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create account' }));
+    expect((screen.getByLabelText('Display name') as HTMLInputElement).value).toBe('Ann');
+    expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('ann@example.test');
+    expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('');
+  });
+
   it('signing in from the page ends in the campaign without another press', async () => {
     const view = render(tree(`/join#${TOKEN}`));
     fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
@@ -139,7 +178,8 @@ describe('not signed in', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: 'Create account and join' }));
     // Where an administrator approves accounts, the page says the place is kept.
-    expect(await screen.findByText(/Your place in/)).toBeTruthy();
+    expect(await screen.findByText(/has to approve your account\. Then sign in here\./)).toBeTruthy();
+    expect(screen.getByText(/Your place in/)).toBeTruthy();
     expect(register).toHaveBeenCalledWith('ann@example.test', 'Lantern-Road-12', 'Ann', TOKEN);
     expect(heldInvite()).toBeNull();
   });

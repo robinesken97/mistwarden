@@ -68,7 +68,7 @@ import { extractAssetId, normalizeAssetUrl } from '../utils/asset-urls';
 import { encodeMessageCursor, decodeMessageCursor } from '../utils/messageCursor';
 import { MULTIPART_FIELD_LIMITS, MULTIPART_NAME_CHARSET } from '../utils/multipartLimits';
 import { invitationEmailLimiter } from '../middleware/invitationEmailLimiter';
-import { createInviteLink, endInviteLink, readInviteLink } from '../services/inviteLinks';
+import { countWaiting, createInviteLink, endInviteLink, readInviteLink, withdrawInvitation } from '../services/inviteLinks';
 import { MAX_DISPLAY_NAME_LENGTH } from '../validators/users';
 import { INVITE_SEARCH_MIN_LENGTH, INVITE_SEARCH_MAX_RESULTS } from '../validators/inviteSearchLimits';
 import { escapeLikePattern } from '../utils/likePattern';
@@ -1706,19 +1706,18 @@ router.get('/:campaignId/invitations', campaignGM, async (req: AuthenticatedRequ
  * DELETE /api/campaigns/:campaignId/invitations/:invitationId
  * Withdraw a pending invitation: it is deleted, so the player no longer has
  * it and can be invited again. One of another campaign, or one already
- * answered, is answered 404 as an unknown one is.
+ * answered, is answered 404 as an unknown one is. That of an account still
+ * waiting for approval counts as a removal: the invitation link goes off.
  * Requires: Campaign GM role
  */
 router.delete('/:campaignId/invitations/:invitationId', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, invitationId } = req.params;
-    const { count } = await prisma.campaignInvitation.deleteMany({
-      where: { id: invitationId, campaignId, status: 'PENDING' },
-    });
-    if (count === 0) {
+    const withdrawn = await withdrawInvitation(campaignId, invitationId);
+    if (!withdrawn) {
       return res.status(404).json({ error: 'Not Found', message: 'Invitation not found' });
     }
-    return res.json({ message: 'Invitation withdrawn' });
+    return res.json({ message: 'Invitation withdrawn', ...withdrawn });
   } catch (error) {
     logger.error('Error withdrawing invitation', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to withdraw invitation.' });
@@ -1729,11 +1728,13 @@ router.delete('/:campaignId/invitations/:invitationId', campaignGM, async (req: 
  * GET /api/campaigns/:campaignId/invite-link
  * The campaign's invitation link: until when, for how many, and how many have
  * used it; null without one. Never the link itself, of which only a hash is kept.
+ * `waiting`: how many accounts made with a link wait for approval.
  * Requires: Campaign GM role
  */
 router.get('/:campaignId/invite-link', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    return res.json({ link: await readInviteLink(req.params.campaignId) });
+    const [link, waiting] = await Promise.all([readInviteLink(req.params.campaignId), countWaiting(req.params.campaignId)]);
+    return res.json({ link, waiting });
   } catch (error) {
     logger.error('Error reading the invitation link', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the invitation link.' });
@@ -1803,6 +1804,7 @@ router.delete('/:campaignId/members/:userId', campaignGM, async (req: Authentica
 
     return res.status(200).json({
       message: 'Member removed successfully',
+      inviteLinkEnded: behind.inviteLinkEnded ?? false,
     });
   } catch (error) {
     logger.error('Error removing member from campaign', { err: error });

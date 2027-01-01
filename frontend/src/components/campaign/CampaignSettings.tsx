@@ -106,6 +106,9 @@ const ROLE_PICKER = 'min-h-11! w-16 pl-2! text-base text-ink-secondary! aria-dis
 /** The ⋯ button of a member's row (opens Make DM / Remove): the same 44 px slot, its overhang given back as SLOT_BUTTON's. */
 const MORE_BUTTON = '-my-2 -mr-3 inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink';
 
+/** Added to what a removal says when the campaign's invitation link went off with it. */
+const LINK_OFF = '. The invitation link is off now.';
+
 /** What a member's line 2 says, short enough for a phone: "You", or how many character sheets they bring. The DM's pill says the rest. */
 function memberLine(membership: CampaignMembership, isSelf: boolean): string {
   if (isSelf) return 'You';
@@ -273,9 +276,9 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
   const handleWithdrawInvitation = async (invitation: CampaignInvitationSummary) => {
     setWithdrawingId(invitation.id);
     try {
-      await api.withdrawCampaignInvitation(campaign.id, invitation.id);
+      const { inviteLinkEnded } = await api.withdrawCampaignInvitation(campaign.id, invitation.id);
       setInvitations((prev) => prev.filter((i) => i.id !== invitation.id));
-      showToast(`Withdrew the invitation to ${invitation.user.displayName}`, 'success');
+      showToast(`Withdrew the invitation to ${invitation.user.displayName}${inviteLinkEnded ? LINK_OFF : ''}`, 'success');
     } catch (err) {
       showToast(apiErrorMessage(err) ?? 'Failed to withdraw the invitation.', 'error');
     } finally {
@@ -362,9 +365,9 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
     setRemovingMemberId(memberToRemove.userId);
     setMemberToRemove(null);
     try {
-      await api.removeCampaignMember(campaign.id, memberToRemove.userId);
+      const { inviteLinkEnded } = await api.removeCampaignMember(campaign.id, memberToRemove.userId);
       await refreshCampaign();
-      showToast(`${ROLE_FULL[memberToRemove.role]} removed from campaign`, 'success');
+      showToast(`${ROLE_FULL[memberToRemove.role]} removed from campaign${inviteLinkEnded ? LINK_OFF : ''}`, 'success');
     } catch (err) {
       showToast(apiErrorMessage(err) ?? 'Failed to remove member.', 'error');
     } finally {

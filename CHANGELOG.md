@@ -6,7 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
-- **Invitation link** in the **Invite player** window: one link for a campaign, with **Copy** and a QR code, valid for 1, 7 or 30 days and for up to 20 people. Whoever opens it signs in or creates an account there and is in the campaign, where choosing a character comes next. It works while registration is closed, unless an administrator switches off **Invitation links may create accounts** in the Admin Panel's **Settings**. A player the DM removed cannot come back with it. Needs a database migration.
+- **Invitation link** in the **Invite player** window: one link for a campaign, with **Copy** and a QR code, valid for 1, 7 or 30 days and for up to 20 people. Whoever opens it signs in or creates an account there and is in the campaign, where choosing a character comes next. It works while registration is closed, unless an administrator switches off **Invitation links may create accounts** in the Admin Panel's **Settings**. Removing a player turns the link off, and the removed player cannot come back with a later one. Needs a database migration.
 - The map's rail folds away: its top cell hides the tools and shows them again, for the DM and players, and the choice is kept on the device. A tool that is on and an open card keep their cell. Folding is animated, and the rail’s cards and popovers slide in and out (at once with reduced motion).
 - The zoom in percent is gone from the map's rail; on a phone and a tablet **Fit map** has its own symbol.
 - The square under the pointer is no longer shown. On a screen 1,024 pixels wide or more, how far a held token has come stands under the tabs on the left.

@@ -100,7 +100,7 @@ describe('making, reading and ending the link', () => {
     expect(new Date(body.link.expiresAt).getTime() - new Date(body.link.createdAt).getTime()).toBe(7 * 86_400_000);
 
     const read = await gm.agent.get(`/api/campaigns/${id}/invite-link`);
-    expect(read.body).toEqual({ link: body.link });
+    expect(read.body).toEqual({ link: body.link, waiting: 0 });
     expect(Buffer.from(token, 'base64url')).toHaveLength(32);
   });
 
@@ -136,7 +136,7 @@ describe('making, reading and ending the link', () => {
     for (let i = 0; i < 2; i += 1) expect((await gm.agent.delete(`/api/campaigns/${id}/invite-link`)).status).toBe(200);
     refused(await open(token));
     refused(await join(token, ann.agent));
-    expect((await gm.agent.get(`/api/campaigns/${id}/invite-link`)).body).toEqual({ link: null });
+    expect((await gm.agent.get(`/api/campaigns/${id}/invite-link`)).body).toEqual({ link: null, waiting: 0 });
   });
 
   it('is the DM\'s alone', async () => {
@@ -175,7 +175,7 @@ describe('opening the link', () => {
       refused(await join(token, ann.agent));
       refused(await register(token));
     }
-    expect((await gm.agent.get(`/api/campaigns/${oldId}/invite-link`)).body).toEqual({ link: null });
+    expect((await gm.agent.get(`/api/campaigns/${oldId}/invite-link`)).body).toEqual({ link: null, waiting: 0 });
     expect((await gm.agent.get(`/api/campaigns/${fullId}/invite-link`)).body.link).toMatchObject({ uses: 1, maxUses: 1 });
   });
 });
@@ -211,19 +211,63 @@ describe('joining with an account', () => {
     const { token } = await makeLink(id);
     await join(token, ann.agent);
     await join(token, ben.agent);
-    expect((await gm.agent.delete(`/api/campaigns/${id}/members/${ann.id}`)).status).toBe(200);
+    const removal = await gm.agent.delete(`/api/campaigns/${id}/members/${ann.id}`);
+    expect([removal.status, removal.body.inviteLinkEnded]).toEqual([200, true]);
     expect((await ben.agent.post(`/api/campaigns/${id}/leave`)).status).toBe(200);
 
-    refused(await open(token, ann.agent));
+    // The link is off for everyone: the removed member may still have it.
+    expect((await gm.agent.get(`/api/campaigns/${id}/invite-link`)).body.link).toBeNull();
+    for (const agent of [ann.agent, ben.agent]) refused(await open(token, agent));
+    refused(await open(token));
     refused(await join(token, ann.agent));
     // A new link is no way round it either.
     const next = await makeLink(id);
+    refused(await open(next.token, ann.agent));
     refused(await join(next.token, ann.agent));
     expect((await join(next.token, ben.agent)).body.joined).toBe(true);
 
     const invited = await gm.agent.post(`/api/campaigns/${id}/invite`).send({ userId: ann.id });
     expect((await ann.agent.post(`/api/invitations/${invited.body.invitation.id}/accept`).send({ characterIds: [] })).status).toBe(200);
     expect(await prisma.campaignRemoval.count({ where: { campaignId: id } })).toBe(0);
+  });
+});
+
+describe('a removal and the link', () => {
+  it('says nothing of a link where none worked, and one who leaves does not end it', async () => {
+    const id = await table('No link');
+    const { token } = await makeLink(id, { maxUses: 1 });
+    await join(token, ann.agent);
+    // Used up already, so there was nothing to turn off.
+    expect((await gm.agent.delete(`/api/campaigns/${id}/members/${ann.id}`)).body.inviteLinkEnded).toBe(false);
+    const next = await makeLink(id);
+    await join(next.token, ben.agent);
+    await ben.agent.post(`/api/campaigns/${id}/leave`);
+    expect((await open(next.token)).status).toBe(200);
+  });
+
+  it('withdrawing the invitation of an account that waits for approval is one; of anybody else it is not', async () => {
+    await withSettings({ requireAdminApproval: true });
+    const id = await table('Turned away');
+    const { token } = await makeLink(id);
+    expect((await register(token)).status).toBe(201);
+    const waiting = await prisma.user.findUniqueOrThrow({ where: { email: emails[emails.length - 1] } });
+    const named = await gm.agent.post(`/api/campaigns/${id}/invite`).send({ userId: ann.id });
+    expect((await gm.agent.get(`/api/campaigns/${id}/invite-link`)).body.waiting).toBe(1);
+
+    const withdraw = (invitationId: string) => gm.agent.delete(`/api/campaigns/${id}/invitations/${invitationId}`);
+    expect((await withdraw(named.body.invitation.id)).body.inviteLinkEnded).toBe(false);
+    expect((await open(token)).status).toBe(200);
+
+    const invitation = await prisma.campaignInvitation.findFirstOrThrow({ where: { campaignId: id, userId: waiting.id } });
+    expect((await withdraw(invitation.id)).body.inviteLinkEnded).toBe(true);
+    expect((await gm.agent.get(`/api/campaigns/${id}/invite-link`)).body).toEqual({ link: null, waiting: 0 });
+    expect((await withdraw(invitation.id)).status).toBe(404);
+
+    // Approved later after all, a new link does not let them in.
+    await prisma.user.update({ where: { id: waiting.id }, data: { isApproved: true } });
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').set('X-Forwarded-For', from()).send({ email: waiting.email, password: TEST_PASSWORD })).status).toBe(200);
+    refused(await join((await makeLink(id)).token, agent));
   });
 });
 
@@ -344,6 +388,18 @@ describe('the logs', () => {
     const logs = capture.lines.join('\n');
     expect(logs).toContain('database blip');
     expect(logs).not.toContain(token);
+  });
+});
+
+describe('the hourly limit on new accounts', () => {
+  it('is not used up by a link that does not work, and is by an address already registered', async () => {
+    const { token } = await makeLink(await table('Hourly'), { maxUses: 20 });
+    const taken = (await prisma.user.findUniqueOrThrow({ where: { id: ann.id } })).email;
+    const send = (inviteToken: string, email: string) => request(app).post('/api/auth/register').set('X-Forwarded-For', '10.79.0.1')
+      .send({ email, password: TEST_PASSWORD, displayName: 'Hourly', inviteToken });
+    for (let i = 0; i < 12; i += 1) refused(await send('wrong', `dead${i}@test.invalid`));
+    for (let i = 0; i < 10; i += 1) expect((await send(token, taken)).status).toBe(400);
+    expect((await send(token, taken)).status).toBe(429);
   });
 });
 

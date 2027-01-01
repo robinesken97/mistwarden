@@ -18,7 +18,7 @@
 // ============================================
 
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { Activity, BarChart3, BookOpen, HardDrive, Layers, Palette, Settings, Shield, Users } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { adminService } from '@/services/admin.service';
@@ -55,7 +55,9 @@ const GROUPS_FIRST: Tab[] = ['dashboard', 'settings', 'appearance', 'activity'];
 export default function AdminPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<Tab>('dashboard');
+  // A page that sends an administrator here can name the tab in the route's state (the Invite player window: Users).
+  const asked = (useLocation().state as { tab?: unknown } | null)?.tab;
+  const [activeTab, setActiveTab] = useState<Tab>(() => TABS.find((t) => t.id === asked)?.id ?? 'dashboard');
   // Where the open tab draws its Refresh in the board's head.
   const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
 

@@ -19,17 +19,20 @@ import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { forgetInvite, heldInvite, holdInvite, inviteTokenIn, JOIN_PATH } from '@/utils/inviteLink';
 import Button from '@/components/ui/Button';
-import AuthPage, { AUTH_BODY, AUTH_BUTTON, AUTH_LINK_BUTTON, AuthLead } from '@/components/common/AuthCard';
+import { cn } from '@/utils/cn';
+import AuthPage, { AUTH_BODY, AUTH_BUTTON, AUTH_LINK, AUTH_LINK_BUTTON, AuthLead, AuthLinks } from '@/components/common/AuthCard';
 import ServerUnreachablePanel from '@/components/ServerUnreachablePanel';
 import LoginPage from './LoginPage';
 import RegisterPage from './RegisterPage';
 
 const BAD_LINK = 'This invitation link does not work. Ask your DM for a new one.';
 
+type Step = 'sign-in' | 'create';
+
 export default function JoinPage() {
-  const { user, authenticated, loading, serverUnreachable, retryAuthCheck, mfaPending, mustChangePassword } = useAuth();
+  const { user, authenticated, logout, loading, serverUnreachable, retryAuthCheck, mfaPending, mustChangePassword } = useAuth();
   const navigate = useNavigate();
-  const { hash } = useLocation();
+  const { hash, state } = useLocation();
 
   // The token leaves the address bar as soon as it is read.
   const inAddress = inviteTokenIn(hash);
@@ -43,8 +46,12 @@ export default function JoinPage() {
 
   const [opened, setOpened] = useState<OpenedInviteLink | null>(null);
   const [refusal, setRefusal] = useState<{ message: string; final: boolean } | null>(null);
-  const [view, setView] = useState<'welcome' | 'sign-in' | 'create'>('welcome');
+  // Signing in and creating an account are steps of the browser's history, so Back returns to the first page.
+  const view = (state as { step?: Step } | null)?.step ?? 'welcome';
+  /** What was typed in them, kept over Back. Never a password. */
+  const [draft] = useState({ email: '', displayName: '' });
   const [joining, setJoining] = useState(false);
+  const [leaving, setLeaving] = useState(false);
 
   const refuse = useCallback((error: unknown, otherwise: string) => {
     // 404 is the server's one answer for a link that does not work; anything else may pass.
@@ -114,6 +121,9 @@ export default function JoinPage() {
     return <Navigate to="/auth/change-password" replace />;
   }
 
+  // The link was used in this tab and Back led here: nothing is wrong with it.
+  if (!token && authenticated) return <Navigate to="/dashboard" replace />;
+
   if (!token || refusal?.final) {
     return (
       <AuthPage icon={Link2Off} title="Invitation">
@@ -146,12 +156,21 @@ export default function JoinPage() {
   }
 
   const { campaignName, gmName, memberOf, canCreateAccount, needsApproval } = opened;
-  const show = (next: 'sign-in' | 'create') => {
+  const show = (step: Step) => {
     holdInvite({ token, joining: true });
-    setView(next);
+    // From one to the other takes its place, so Back still leads to the first page.
+    navigate(JOIN_PATH, { state: { step }, replace: view !== 'welcome' });
   };
-  if (!authenticated && view === 'sign-in') return <LoginPage invite={{ campaignName, onOther: canCreateAccount ? () => show('create') : undefined }} />;
-  if (!authenticated && view === 'create') return <RegisterPage invite={{ campaignName, token, onOther: () => show('sign-in') }} />;
+  const switchAccount = async () => {
+    setLeaving(true);
+    // Held again: the link stays this tab's, for whoever signs in next.
+    await logout();
+    holdInvite({ token, joining: false });
+    joinedFor.current = null;
+    setLeaving(false);
+  };
+  if (!authenticated && view === 'sign-in') return <LoginPage invite={{ campaignName, draft, onOther: canCreateAccount ? () => show('create') : undefined }} />;
+  if (!authenticated && view === 'create') return <RegisterPage invite={{ campaignName, draft, token, onOther: () => show('sign-in') }} />;
 
   return (
     <AuthPage icon={Users} title="You are invited" subtitle={gmName ? `${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: ${gmName}` : undefined}>
@@ -164,12 +183,17 @@ export default function JoinPage() {
             <Button variant="soft-accent" className={AUTH_BUTTON} loading={joining} onClick={() => void (memberOf ? arrive(memberOf, false) : join(false))}>
               {memberOf ? 'Open campaign' : joining ? 'Joining' : 'Join campaign'}
             </Button>
+            <AuthLinks>
+              <button type="button" className={cn(AUTH_LINK, 'font-normal')} disabled={joining || leaving} onClick={() => void switchAccount()}>
+                Not you?{' '}<span className="ml-1 font-semibold">Use another account</span>
+              </button>
+            </AuthLinks>
           </>
         ) : (
           <>
             <AuthLead>
               {canCreateAccount
-                ? `Sign in, or create an account if you have none here.${needsApproval ? ' An administrator approves new accounts first.' : ''}`
+                ? `Sign in, or create an account if you have none here.${needsApproval ? ' New accounts have to be approved first.' : ''}`
                 : 'Sign in to join. New accounts on this server come from its administrator.'}
             </AuthLead>
             {canCreateAccount && <Button variant="soft-accent" className={AUTH_BUTTON} onClick={() => show('create')}>Create account</Button>}
