@@ -20249,7 +20249,7 @@ paths:
       summary: Open the caller's practice campaign
       description: >
         The practice campaign the caller runs as GM, or a new one made now:
-        one per user. It holds a sample of every feature (two scenes in scene
+        one per user. It holds a sample of every feature (three scenes in scene
         folders, a scene template, a sample 5E character with rows linked to
         the campaign's items and spell, campaign items and a campaign spell, a
         GM note in a note folder, gallery pictures, a Markdown and a PDF
