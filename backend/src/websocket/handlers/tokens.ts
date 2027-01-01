@@ -16,7 +16,6 @@ import { effectiveGlobalIllumination, type TimeOfDay } from '../../utils/lightsD
 import type { Map as MapRow } from '@prisma/client';
 import type { WallSegment } from '../../types/walls';
 import logger from '../../utils/logger';
-import { moveRefusal as wallRefusal } from './walls';
 import { Token, tokenMoveLimiter, limiterKey, withinCeiling, resendSightAfterChange, broadcastMapData, sendWholeMap } from '../shared';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { writeThenSend, isOnSnapStep, mayPlaceFreely, roundTokenPosition, type SendTurn } from '../../utils/mapTokens';
@@ -948,7 +947,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         // A player walks no token through a locked door, nor through a wall where the table rule says so; the GM may (services/doorLocks.ts).
         if (socket.role !== 'GM') {
           const refusal = playerMoveRefused(fresh, fresh.campaign.rules, { moved, before: tokens, put: leads, held: tokenId, carried });
-          if (refusal) return { ...refusal, putBack: true };
+          if (refusal) return { refused: refusal, atWall: true, standing: tokens };
         }
         const taken = plan && dragAlong(plan, tokens, next, tokenId);
         if (taken && 'refused' in taken) return { refused: taken.refused, putBack: true };
@@ -981,11 +980,17 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         await putBack(dropped.standing);
         return;
       }
+      if ('refused' in dropped && 'atWall' in dropped) {
+        // The token first: it has no business there, and the words can wait.
+        await putBack(dropped.standing);
+        socket.emit('error', { message: dropped.refused });
+        return;
+      }
       if ('refused' in dropped) {
         // TODO(play): a drop refused here for its bounds (the GM shrank the map during the drag) is put back
         // on no screen, so the mover and those the frames reached keep the token where it was carried. Put it
         // back as the refusals above do, judged from the map as read under the lock.
-        socket.emit('error', { message: 'doors' in dropped ? await wallRefusal(mapId, campaignId, socket.role, socket.userId!, dropped.doors) : dropped.refused });
+        socket.emit('error', { message: dropped.refused });
         if ('putBack' in dropped) await putBack();
         return;
       }

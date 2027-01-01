@@ -21,7 +21,7 @@ import type { WallSegment, WallType } from '../../types/walls';
 jest.setTimeout(30000);
 
 const runId = randomUUID().slice(0, 8);
-const WALL = 'Something blocks the way';
+const WALL = 'A wall or a shut door is in the way.';
 const G = 50;
 let server: WsTestServer;
 let campaignId: string;
@@ -47,7 +47,7 @@ const setMap = (walls: WallSegment[], tokens = [tok('hero', 4, 5)], extra: Recor
 const rules = (value: Record<string, unknown>) => prisma.campaign.update({ where: { id: campaignId }, data: { rules: toJson(value) } });
 const positionOf = async (id: string) => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === id)?.position;
 
-/** A drop: everything the mover is sent until the token stands (the refusal and the token put back, or its own `token.moved`). */
+/** A drop: everything the mover is sent until the token stands (the token put back and then the refusal, or its own `token.moved`). */
 async function dropped(socket: ClientSocket, tokenId: string, x: number, y: number, { carried = [], ...more }: { carried?: Array<[number, number]>; with?: unknown } = {}): Promise<Array<[string, unknown]>> {
   const heard: Array<[string, unknown]> = [];
   const listen = (event: string, data: unknown) => { if (event === 'error' || event === 'token.moved') heard.push([event, data]); };
@@ -56,7 +56,8 @@ async function dropped(socket: ClientSocket, tokenId: string, x: number, y: numb
     socket.emit('token.move.start', { tokenId, mapId });
     for (const [cx, cy] of carried) socket.emit('token.move', { tokenId, mapId, x: cx, y: cy });
     socket.emit('token.move.end', { tokenId, mapId, x, y, ...more });
-    for (let i = 0; i < 200 && !heard.some(([e, d]) => e === 'token.moved' && (d as { tokenId: string }).tokenId === tokenId); i++) await new Promise((r) => setTimeout(r, 25));
+    const done = () => heard.some(([e, d]) => e === 'error' || (e === 'token.moved' && (d as { tokenId: string; movedBy: unknown }).tokenId === tokenId && (d as { movedBy: unknown }).movedBy !== null));
+    for (let i = 0; i < 200 && !done(); i++) await new Promise((r) => setTimeout(r, 25));
   } finally {
     socket.offAny(listen);
   }
@@ -100,7 +101,7 @@ describe('walls and the tokens players move', () => {
   it.each(['wall', 'window', 'door-closed'] as const)('a %s refuses a player\'s drop and puts the token back; the GM\'s stands', async (type) => {
     await setMap(split(inRow5(type)));
     expect(await dropped(player, 'hero', 7, 5)).toEqual([
-      ['error', { message: WALL }], ['token.moved', { tokenId: 'hero', mapId, x: 4, y: 5, movedBy: null }],
+      ['token.moved', { tokenId: 'hero', mapId, x: 4, y: 5, movedBy: null }], ['error', { message: WALL }],
     ]);
     expect(await positionOf('hero')).toEqual({ x: 4, y: 5 });
     expect(await drop(gm, 'hero', 7, 5)).toBeNull();
@@ -116,11 +117,18 @@ describe('walls and the tokens players move', () => {
     }
   });
 
-  it('keeps a locked door\'s own refusal where it is seen; in the dark it is a wall\'s', async () => {
+  it('says the same at a locked door, seen or in the dark, and takes no short way round one', async () => {
     await setMap(split(inRow5('door-locked')));
-    expect(await drop(player, 'hero', 7, 5)).toBe('That door is locked');
+    expect(await drop(player, 'hero', 7, 5)).toBe(WALL);
     await setMap(split(inRow5('door-locked')), [tok('hero', 1, 5)], { globalIllumination: false });
     expect(await drop(player, 'hero', 7, 5)).toBe(WALL);
+    // The door alone, open ground beside it: as with the rule off.
+    for (const on of [true, false]) {
+      await rules({ wallsStopPlayers: on });
+      await setMap([inRow5('door-locked')]);
+      expect(await drop(player, 'hero', 5, 5)).toBe(WALL);
+      expect(await drop(player, 'hero', 5, 5, { carried: [[4, 6], [4, 7], [5, 7], [5, 6]] })).toBeNull();
+    }
   });
 
   it('lets a token through an open door, a gap, and a rough drag over a corner', async () => {
@@ -140,7 +148,7 @@ describe('walls and the tokens players move', () => {
   it('refuses several tokens dropped together as one', async () => {
     const two = () => [tok('hero', 4, 5), tok('friend', 2, 9)];
     await setMap(split(), two());
-    expect(await drop(player, 'hero', 7, 5, { with: [{ tokenId: 'friend', x: 6, y: 16 }] })).toBe(WALL);
+    expect(await drop(player, 'hero', 7, 5, { with: [{ tokenId: 'friend', x: 6, y: 16 }] })).toBe(`friend: ${WALL}`);
     expect([await positionOf('hero'), await positionOf('friend')]).toEqual([{ x: 4, y: 5 }, { x: 2, y: 9 }]);
     expect(await drop(player, 'hero', 7, 5, { with: [{ tokenId: 'friend', x: 4, y: 9 }] })).toBeNull();
     expect([await positionOf('hero'), await positionOf('friend')]).toEqual([{ x: 7, y: 5 }, { x: 4, y: 9 }]);
@@ -204,7 +212,7 @@ describe('walls and the tokens players move', () => {
         await setMap(split(inRow5('wall')), [tok('hero', 4, 5, { layer: 'spirit' })]);
         expect(await drop(player, 'hero', 7, 5)).toBeNull();
         await setMap(split(inRow5('door-locked')), [tok('hero', 4, 5, { layer: 'spirit' })]);
-        expect(await drop(player, 'hero', 7, 5)).toBe('That door is locked');
+        expect(await drop(player, 'hero', 7, 5)).toBe(WALL);
       }
     } finally {
       await prisma.campaign.update({ where: { id: campaignId }, data: { spiritLayerEnabled: false } });
@@ -218,24 +226,19 @@ describe('walls and the tokens players move', () => {
     expect(await positionOf('hero')).toEqual({ x: 16, y: 5 });
   });
 
-  it('works out the same for the words at a locked door as at a shut one, and at a secret door as at a wall', async () => {
+  it('works out nothing more at one kind of wall or door than at another', async () => {
     const sight = jest.spyOn(spiritLayer, 'playerSightOnLitMap');
     try {
-      const work = async (wall: WallSegment, by: 'socket' | 'rest') => {
+      const work = async (wall: WallSegment) => {
         await setMap(split(wall), [tok('hero', 1, 5)], { globalIllumination: false });
         sight.mockClear();
-        if (by === 'socket') expect(await drop(player, 'hero', 7, 5)).toBe(WALL);
-        else expect((await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/hero`).send({ position: { x: 7, y: 5 } })).body).toEqual({ error: 'Forbidden', message: WALL });
+        expect(await drop(player, 'hero', 7, 5)).toBe(WALL);
         return sight.mock.calls.length;
       };
-      const agent = request.agent(createTestApp());
-      await agent.post('/api/auth/login').send({ email: `walls-player-${runId}@test.mistwarden.local`, password: TEST_PASSWORD }).expect(200);
-      for (const by of ['socket', 'rest'] as const) {
-        const atShut = await work(inRow5('door-closed'), by);
-        expect(atShut).toBeGreaterThan(0);
-        expect(await work(inRow5('door-locked'), by)).toBe(atShut);
-        const atWall = await work(inRow5('wall'), by);
-        for (const type of ['door-closed', 'door-locked'] as const) expect(await work(inRow5(type, { secret: true }), by)).toBe(atWall);
+      const atWall = await work(inRow5('wall'));
+      for (const type of ['door-closed', 'door-locked'] as const) {
+        expect(await work(inRow5(type))).toBe(atWall);
+        expect(await work(inRow5(type, { secret: true }))).toBe(atWall);
       }
     } finally {
       sight.mockRestore();

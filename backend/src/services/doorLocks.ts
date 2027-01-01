@@ -44,6 +44,7 @@ import { waysRound, type Way } from './wayRound';
 import { cellCentre, cellOnMap, isHexGrid, shiftCell, type GridFrame } from '../utils/tokenCentre';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { playsToken } from '../utils/standIns';
+import { tokenDisplayName } from '../utils/tokenDisplayName';
 
 /** Rounds Knock suppresses an Arcane Lock: 10 minutes. */
 export const KNOCK_ROUNDS = DOOR_LOCK_LIMITS.knockRounds;
@@ -51,8 +52,8 @@ export const KNOCK_ROUNDS = DOOR_LOCK_LIMITS.knockRounds;
 export const ARCANE_LOCK_DC_BONUS = 10;
 
 export const DOOR_LOCKED = 'That door is locked';
-/** A move refused at a wall, or at a door the player cannot see: one message for all of them, so it tells nothing of a door. */
-export const WAY_BLOCKED = 'Something blocks the way';
+/** A move refused at a wall, a window or a door, whatever it is and whether the player sees it: one sentence, so it tells nothing of a lock or a secret door. */
+export const WALL_IN_THE_WAY = 'A wall or a shut door is in the way.';
 export const DOOR_NOT_LOCKED = 'That door is not locked';
 export const NOT_A_DOOR = 'Knock opens a door';
 export const KNOCK_GM_ONLY = 'Only the DM can cast Knock on a door; ask them to';
@@ -161,71 +162,66 @@ export interface PlayerMove {
   carried: readonly Pt[] | null;
 }
 
-/** Why a move is refused. `doors`: the shut doors on its straight lines, secret ones left out, for what the refusal may say (websocket/handlers/walls.ts moveRefusal). */
-export interface MoveRefused { refused: string; doors: WallSegment[] }
-
 /**
- * The points a token is judged by where walls stop it, as offsets from its position: its centre; on a square map, for an even
- * size, the middle of every square it covers, since its centre lies on the grid's lines, where walls stand, and in a corridor
- * one square wide it would always be in a wall. One of them that gets to the same square of the new footprint is enough.
- * shortcut: so a token of an even size that straddles a wall may leave it on either side, and crosses the wall in two drops.
- * Keep the side it came from on the token if a table minds.
+ * The points a token is judged by where walls stop it, as offsets from its position: the middle of every square it covers, so
+ * that one that grew beside a wall, or fills more than a corridor, still moves in its own room; on a hex map its hex. One of
+ * them that gets to the same square of the new footprint is enough.
+ * shortcut: so a token that straddles a wall may leave it on either side, and crosses the wall in two drops; one that shrinks
+ * while it straddles one stands where its lower left square was, which may be the far side. Keep the side it came from on the
+ * token if a table minds.
  */
-function pointsOf(size: { width: number; height: number }, frame: GridFrame): Pt[] {
-  const { width, height } = size;
-  const even = Number.isInteger(width) && Number.isInteger(height) && (width % 2 === 0 || height % 2 === 0);
-  if (isHexGrid(frame) || !even) return [{ x: width / 2, y: height / 2 }];
-  const points: Pt[] = [];
-  for (let x = 0; x < width; x++) for (let y = 0; y < height; y++) points.push({ x: x + 0.5, y: y + 0.5 });
-  return points;
+function pointsOf({ width, height }: { width: number; height: number }, frame: GridFrame): Pt[] {
+  if (isHexGrid(frame)) return [{ x: width / 2, y: height / 2 }];
+  /** The middles along one side: a part of a square at its end counts by the last whole one that fits. */
+  const along = (side: number) => (side <= 1 ? [side / 2] : Array.from({ length: Math.ceil(side) }, (_, i) => Math.min(i + 0.5, side - 0.5)));
+  return along(width).flatMap((x) => along(height).map((y) => ({ x, y })));
 }
 
 /**
- * Why a player may not make this move, or null (the GM may make any).
+ * Why a player may not make this move, or null (the GM may make any): the refusal's words, with the name of their own token
+ * that is stopped where they put down several.
  *
- * - Where the table rule stops them at walls (wallsStopPlayersOn): at anything that stops a body, where no way leads round that
- *   is short enough (services/wayRound.ts). A rider and its mount are judged as the mount, whichever was put down.
- * - Else, and on the spirit layer in any case, at a locked door alone: each token by its centre, unless it was carried round.
+ * - At a locked door always, secret ones left out: each token that moves by its centre, unless it was carried round.
+ * - Where the table rule stops them at walls too (wallsStopPlayersOn), but on the spirit layer: at anything that stops a body,
+ *   where no way leads round that is short enough (services/wayRound.ts), by the squares it covers (pointsOf). A rider and its
+ *   mount are judged as the mount, whichever was put down.
  */
-export function playerMoveRefused(map: GridFrame & { lightingEnabled: boolean; wallSegments: unknown }, rules: unknown, move: PlayerMove): MoveRefused | null {
+export function playerMoveRefused(map: GridFrame & { lightingEnabled: boolean; wallSegments: unknown }, rules: unknown, move: PlayerMove): string | null {
   const walls = storedWalls(map.wallSegments);
   const before = new Map(move.before.map((t) => [t.id, t]));
-  const wallsStop = wallsStopPlayersOn(map, rules);
-  const getsThere = wallsStop ? waysRound(walls.filter((w) => BLOCKS_BODY.has(w.type)), map) : null;
+  const getsThere = wallsStopPlayersOn(map, rules) ? waysRound(walls.filter((w) => BLOCKS_BODY.has(w.type)), map) : null;
   const sizeOf = (t: Token) => t.size ?? { width: 1, height: 1 };
   /** The token that is judged for this one: its mount where it has one here. */
   const mountOf = (t: Token) => (t.mountedOn && before.get(t.mountedOn)) || t;
-  const judged = new Set([...move.put].flatMap((id) => { const t = before.get(id); return t ? [mountOf(t).id] : []; }));
+  const put = [...move.put].flatMap((id) => before.get(id) ?? []);
   const inHand = before.get(move.held);
 
   for (const t of move.moved) {
     const was = before.get(t.id);
     if (!was) continue;
-    const byWalls = getsThere !== null && t.layer !== 'spirit';
-    if (byWalls && !judged.has(t.id)) continue;
     const size = sizeOf(t);
-    // A drag sends where it carried the token; the others dropped with it went the same way, shifted and kept on the map.
-    // No way round off the map, judged by the carried token's centre.
-    let carried: Pt[] | null = null;
-    const lead = inHand && (byWalls ? mountOf(inHand) : inHand);
-    if (inHand && lead && move.carried?.length) {
-      const ofLead = move.carried.map((p) => shiftCell(lead.position, inHand.position, p, map));
-      const half = isHexGrid(map) ? { x: 0, y: 0 } : { x: sizeOf(lead).width / 2, y: sizeOf(lead).height / 2 };
-      if (ofLead.every((p) => cellOnMap({ x: p.x + half.x, y: p.y + half.y }, map))) {
-        carried = ofLead.map((p) => clampTokenPosition(shiftCell(was.position, lead.position, p, map), size, map));
+    /** The ways of these points of the token. A drag sends where it carried the token; the others dropped with it went the same way, shifted and kept on the map. */
+    const waysOf = (points: readonly Pt[], lead: Token | undefined): Way[] => {
+      let carried: Pt[] | null = null;
+      if (inHand && lead && move.carried?.length) {
+        const ofLead = move.carried.map((p) => shiftCell(lead.position, inHand.position, p, map));
+        const half = isHexGrid(map) ? { x: 0, y: 0 } : { x: sizeOf(lead).width / 2, y: sizeOf(lead).height / 2 };
+        // No way round off the map, judged by the carried token's centre.
+        if (ofLead.every((p) => cellOnMap({ x: p.x + half.x, y: p.y + half.y }, map))) {
+          carried = ofLead.map((p) => clampTokenPosition(shiftCell(was.position, lead.position, p, map), size, map));
+        }
       }
-    }
-    const ways = (byWalls ? pointsOf(size, map) : [{ x: size.width / 2, y: size.height / 2 }]).map((point): Way => {
-      // The middle of the square `point` lies in the middle of; on hexes the token's own.
-      const at = (position: Pt) => (isHexGrid(map) ? cellCentre(position, map) : cellCentre({ x: position.x + point.x - 0.5, y: position.y + point.y - 0.5 }, map));
-      return { from: at(was.position), to: at(t.position), carried: carried && carried.map(at) };
-    });
-    const passes = byWalls
-      ? getsThere!(ways)
-      : ways.every(({ from, to, carried: way }) => !lockedDoorCrossed(walls, from, to) || (!!way?.length && wayIsClear(walls, [from, ...way, to])));
-    if (passes) continue;
-    const doors = walls.filter((w) => !w.secret && (w.type === 'door-closed' || w.type === 'door-locked') && ways.some(({ from, to }) => segmentCrosses(from, to, w)));
-    return { refused: WAY_BLOCKED, doors };
+      return points.map((point) => {
+        const at = (position: Pt) => (isHexGrid(map) ? cellCentre(position, map) : cellCentre({ x: position.x + point.x - 0.5, y: position.y + point.y - 0.5 }, map));
+        return { from: at(was.position), to: at(t.position), carried: carried && carried.map(at) };
+      });
+    };
+    const [{ from, to, carried }] = waysOf([{ x: size.width / 2, y: size.height / 2 }], inHand);
+    const locked = lockedDoorCrossed(walls, from, to) !== null && !(carried?.length && wayIsClear(walls, [from, ...carried, to]));
+    const byWalls = getsThere !== null && t.layer !== 'spirit' && put.some((p) => mountOf(p).id === t.id);
+    if (!locked && (!byWalls || getsThere(waysOf(pointsOf(size, map), inHand && mountOf(inHand))))) continue;
+    const own = put.length > 1 ? put.find((p) => mountOf(p).id === mountOf(was).id) : undefined;
+    return own ? `${tokenDisplayName(own)}: ${WALL_IN_THE_WAY}` : WALL_IN_THE_WAY;
   }
   return null;
 }

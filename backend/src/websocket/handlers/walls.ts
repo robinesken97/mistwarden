@@ -28,7 +28,7 @@ import { withMagicalDarkness, zonesAfterWalls } from '../../services/areaZones';
 import { echoedOpId } from '../opId';
 import { ackFrom, refuseRequest } from '../ack';
 import { readTokens } from '../../utils/prisma-json';
-import { announceDoors, arcaneLockApplied, arcaneLocksApplied, closedByPlayer, KNOCK_GM_ONLY, creaturesOf, DOOR_LOCKED, isDoor, WAY_BLOCKED, knock, openedDoors, playerMayOpen, storedWalls } from '../../services/doorLocks';
+import { announceDoors, arcaneLockApplied, arcaneLocksApplied, closedByPlayer, KNOCK_GM_ONLY, creaturesOf, DOOR_LOCKED, isDoor, knock, openedDoors, playerMayOpen, storedWalls } from '../../services/doorLocks';
 import { triggersAfterDoorOpened } from '../../services/areaTriggers';
 import { tryDoor } from '../../services/doorTry';
 import { DoorKnockSchema, DoorTrySchema } from '../../validators/walls';
@@ -56,26 +56,12 @@ function doorBesideRevealedFog(
   return doorBesideRevealed(door, { ...fog, originX: origin.x, originY: origin.y }, (cell) => fog.revealed[cell] === true);
 }
 
-/** Whether a player sees a door, given their sight of a lit map (doorSightFor): the rule their toggle and their moves answer by. */
+/** Whether a player sees a door, given their sight of a lit map (doorSightFor): the rule their toggle answers by. */
 function seesDoor(door: WallSegment, map: Parameters<typeof doorBesideRevealedFog>[1] & { lightingEnabled: boolean; fogEnabled: boolean }, sight: PlayerSight | null): boolean {
   // On a lit map one of their tokens sees it, by the rule the map shows doors by; with no sight worked out, no door is seen yet.
   if (map.lightingEnabled && !(sight?.seesPoint((door.x1 + door.x2) / 2, (door.y1 + door.y2) / 2) ?? false)) return false;
   // Under manual fog, only a door beside a revealed square: one wholly under fog is covered on their screen.
   return !map.fogEnabled || doorBesideRevealedFog(door, map);
-}
-
-/**
- * What a player is told of a refused move (services/doorLocks.ts playerMoveRefused), `doors` the shut doors on its line:
- * "locked" where they see a locked one of them, else what a wall says. The same work for every door, locked or not, seen or
- * not, so that neither the words nor the time they take tell of a lock; none where no door stands that the player is sent
- * as one, a secret door being a wall to them.
- */
-export async function moveRefusal(mapId: string, campaignId: string, role: string | undefined, userId: string, doors: readonly WallSegment[]): Promise<string> {
-  if (doors.length === 0) return WAY_BLOCKED;
-  const sight = await doorSightFor(mapId, campaignId, role, userId);
-  const map = await prisma.map.findUnique({ where: { id: mapId }, select: { ...GRID_FRAME_SELECT, fogData: true, fogEnabled: true, lightingEnabled: true } });
-  const seen = map ? doors.filter((door) => seesDoor(door, map, sight)) : [];
-  return seen.some((door) => door.type === 'door-locked') ? DOOR_LOCKED : WAY_BLOCKED;
 }
 
 /**

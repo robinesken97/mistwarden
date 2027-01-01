@@ -2,7 +2,7 @@
 /** The way a player's drop takes past walls (services/wayRound.ts), and what a refusal says (doorLocks.ts playerMoveRefused). */
 
 import { waysRound } from '../wayRound';
-import { playerMoveRefused, WAY_BLOCKED, wallsStopPlayersOn } from '../doorLocks';
+import { playerMoveRefused, WALL_IN_THE_WAY, wallsStopPlayersOn } from '../doorLocks';
 import { cellCentre, type GridFrame } from '../../utils/tokenCentre';
 import type { Token } from '../../websocket/shared';
 import { moveCoupled } from '../../utils/mounts';
@@ -77,9 +77,9 @@ const move = (walls: WallSegment[], tokens: Token[], id: string, to: Pt, { rules
   const map = { ...frame, ...on, lightingEnabled: true, wallSegments: walls };
   return playerMoveRefused(map, rules, { moved: moveCoupled(tokens, id, to, map).moved, before: tokens, put: new Set([id]), held: id, carried });
 };
-const STOPPED = { refused: WAY_BLOCKED, doors: [] };
+const STOPPED = WALL_IN_THE_WAY;
 
-describe('a token of an even size', () => {
+describe('a token larger than one square', () => {
   /** A corridor one square wide along row 5 from the foot, open at both ends, its walls `px` outward of the grid's lines. */
   const corridor = (px: number) => [14 - px / G, 15 + px / G].map((y) => seg(5, y, 15, y));
 
@@ -93,7 +93,7 @@ describe('a token of an even size', () => {
 
   it('goes through an open door of one square and not through a shut one', () => {
     expect(move(split(), [tok('bear', 2, 14, 2)], 'bear', { x: 7, y: 14 })).toBeNull();
-    expect(move(split(seg(5, 5, 5, 6)), [tok('bear', 2, 14, 2)], 'bear', { x: 7, y: 14 })).toEqual(STOPPED);
+    expect(move(split(seg(5, 5, 5, 6)), [tok('bear', 2, 14, 2)], 'bear', { x: 7, y: 14 })).toBe(STOPPED);
   });
 
   it('that grew beside a wall goes back into its own room', () => {
@@ -102,7 +102,31 @@ describe('a token of an even size', () => {
     expect(move(wall, [tok('bear', 4, 10, 2)], 'bear', { x: 1, y: 10 })).toBeNull();
     // The known limit: straddling it, it may leave on the other side as well.
     expect(move(wall, [tok('bear', 4, 10, 2)], 'bear', { x: 7, y: 10 })).toBeNull();
-    expect(move(wall, [tok('bear', 2, 10, 2)], 'bear', { x: 7, y: 10 })).toEqual(STOPPED);
+    expect(move(wall, [tok('bear', 2, 10, 2)], 'bear', { x: 7, y: 10 })).toBe(STOPPED);
+  });
+
+  it.each([2, 3, 4])('that grew to %i squares a side, or shrank from it, beside a wall moves in its own room', (side) => {
+    // West of the wall on x = 5, in the last column; grown, it reaches over the wall, its middle on it or past it.
+    const wall = [seg(5, 0, 5, 20)];
+    expect(move(wall, [tok('bear', 4, 10, side)], 'bear', { x: 1, y: 10 })).toBeNull();
+    expect(move(wall, [tok('bear', 4, 10, side)], 'bear', { x: 4, y: 7 })).toBeNull();
+    expect(move(wall, [tok('bear', 4, 10)], 'bear', { x: 1, y: 10 })).toBeNull();
+    expect(move(wall, [tok('bear', 4, 10)], 'bear', { x: 5, y: 10 })).toBe(STOPPED);
+    // In its own room altogether, it does not reach into the other.
+    expect(move(wall, [tok('bear', 5 - side, 10, side)], 'bear', { x: 6, y: 10 })).toBe(STOPPED);
+  });
+
+  it('passes no locked door in two drops, alone or under a rider', () => {
+    const locked = split(seg(5, 5, 5, 6, 'door-locked'));
+    for (const rider of [false, true]) {
+      const at = (x: number) => [tok('bear', x, 14, 2), ...(rider ? [tok('hero', x, 14, 1, { mountedOn: 'bear' })] : [])];
+      const id = rider ? 'hero' : 'bear';
+      for (const rules of [{}, { wallsStopPlayers: false }]) {
+        // Onto the door, and on from there.
+        expect(move(locked, at(3), id, { x: 4, y: 14 }, { rules })).toBe(STOPPED);
+        expect(move(locked, at(4), id, { x: 6, y: 14 }, { rules })).toBe(STOPPED);
+      }
+    }
   });
 
   it('has one answer whether its rider or the mount is put down', () => {
@@ -111,16 +135,16 @@ describe('a token of an even size', () => {
       // Row 6 alone is open: the horse's upper squares, not the rider's own.
       const upper = [seg(5, 0, 5, 13), seg(5, 14, 5, 20)];
       expect(move(upper, pair(2), id, { x: 7, y: 5 })).toBeNull();
-      expect(move([seg(5, 0, 5, 20)], pair(2), id, { x: 7, y: 5 })).toEqual(STOPPED);
+      expect(move([seg(5, 0, 5, 20)], pair(2), id, { x: 7, y: 5 })).toBe(STOPPED);
       // Carried round the wall's far end.
       const long = [seg(5, 8, 5, 20)];
-      expect(move(long, pair(2), id, { x: 7, y: 5 })).toEqual(STOPPED);
+      expect(move(long, pair(2), id, { x: 7, y: 5 })).toBe(STOPPED);
       expect(move(long, pair(2), id, { x: 7, y: 5 }, { carried: [{ x: 2, y: 14 }, { x: 7, y: 14 }] })).toBeNull();
     }
   });
 
   it('is judged by its hex on a hex map', () => {
-    expect(move([seg(5, 0, 5, 20)], [tok('bear', 2, 5, 2)], 'bear', { x: 8, y: 5 }, { on: { gridType: 'hexPointy' } })).toEqual(STOPPED);
+    expect(move([seg(5, 0, 5, 20)], [tok('bear', 2, 5, 2)], 'bear', { x: 8, y: 5 }, { on: { gridType: 'hexPointy' } })).toBe(STOPPED);
   });
 });
 
@@ -129,24 +153,26 @@ describe('the refusal', () => {
   const ask = (wall: WallSegment, rules: unknown = {}, extra: Partial<Token> = {}) => move(split(wall), [tok('hero', 4, 14, 1, extra)], 'hero', { x: 6, y: 14 }, { rules });
   const OFF = { wallsStopPlayers: false };
 
-  it('is the same at a wall, a window and a secret door, locked or not, and names each shut door a player is sent as one', () => {
-    for (const wall of [seg(5, 5, 5, 6), seg(5, 5, 5, 6, 'window'), secret(), secret('door-locked')]) expect(ask(wall)).toEqual(STOPPED);
-    for (const type of ['door-closed', 'door-locked'] as const) {
-      const door = seg(5, 5, 5, 6, type);
-      expect(ask(door)).toEqual({ refused: WAY_BLOCKED, doors: [door] });
-    }
+  it('is the same at a wall, a window and any shut door, secret or not, locked or not', () => {
+    for (const wall of [seg(5, 5, 5, 6), seg(5, 5, 5, 6, 'window'), seg(5, 5, 5, 6, 'door-closed'), seg(5, 5, 5, 6, 'door-locked'), secret(), secret('door-locked')]) expect(ask(wall)).toBe(STOPPED);
     expect(ask(seg(5, 5, 5, 6, 'door-open'))).toBeNull();
   });
 
-  it('is a locked door\'s alone while walls stop nobody, and always on the spirit layer', () => {
+  it('comes at a locked door alone while walls stop nobody, and always on the spirit layer', () => {
     const locked = seg(5, 5, 5, 6, 'door-locked');
-    const atDoor = { refused: WAY_BLOCKED, doors: [locked] };
-    expect(ask(locked, OFF)).toEqual(atDoor);
-    expect(ask(seg(5, 5, 5, 6), OFF)).toBeNull();
+    expect(ask(locked, OFF)).toBe(STOPPED);
+    for (const wall of [seg(5, 5, 5, 6), secret('door-locked')]) expect(ask(wall, OFF)).toBeNull();
     for (const rules of [{}, OFF]) {
-      expect(ask(locked, rules, { layer: 'spirit' })).toEqual(atDoor);
+      expect(ask(locked, rules, { layer: 'spirit' })).toBe(STOPPED);
       expect(ask(seg(5, 5, 5, 6), rules, { layer: 'spirit' })).toBeNull();
     }
+  });
+
+  it('names the token that is stopped where several are put down, by the one the player put down', () => {
+    const tokens = [tok('a', 4, 14, 1, { name: 'Aldra' }), tok('b', 2, 9, 1, { name: 'Brom', mountedOn: 'h' }), tok('h', 2, 9, 2, { name: 'Horse' })];
+    const map = { ...frame, lightingEnabled: true, wallSegments: split() };
+    const moved = [{ ...tokens[0], position: { x: 6, y: 14 } }, ...[tokens[1], tokens[2]].map((t) => ({ ...t, position: { x: 7, y: 9 } }))];
+    expect(playerMoveRefused(map, {}, { moved, before: tokens, put: new Set(['a', 'b']), held: 'a', carried: null })).toBe(`Brom: ${STOPPED}`);
   });
 
   it('is read only on a map with dynamic lighting, on unless the campaign turned it off', () => {

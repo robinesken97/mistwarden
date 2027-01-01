@@ -67,11 +67,11 @@ import { getState as getCombatState, setState as setCombatState, removeCombatant
 import { tellCountPassed } from '../services/lairTurn';
 import { sendInitiativeState, resendInitiative } from '../websocket/handlers/initiative';
 import { currentMapChanged } from '../websocket/handlers/drawings';
-import { moveRefusal } from '../websocket/handlers/walls';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { resendSheetHp, sheetHpReaders, sheetControlChanged, tokenSheetIdsSentTo } from '../services/sheetHp';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
+import { afterEncounterSettings } from '../services/encounters';
 import { closerToFear, fearOnMove, tellFear, type FearTold } from '../services/bindingSources';
 import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type WalkedWay, type ReservedMove } from '../services/movement';
 import { aurasAfterShown, endOrphanedConditions, syncZones, withAreaWalls, zonesAfterConditions, zonesAfterWalls } from '../services/areaZones';
@@ -2015,6 +2015,7 @@ router.put('/:id/set-current', campaignGM, async (req: AuthenticatedRequest, res
     }
     // Strokes under way on the map the table has left are decided again.
     currentMapChanged(campaignId);
+    await afterEncounterSettings(campaignId);
 
     // Every page goes onto the new map, each member's as they may see it,
     // whoever asked: the GM's page, another tab or a script.
@@ -2748,7 +2749,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       if (requested && !isGM) {
         const { moved } = moveCoupled(tokens, tokenId, requested, fresh);
         const blocked = playerMoveRefused(fresh, fresh.campaign.rules, { moved, before: tokens, put: new Set([tokenId]), held: tokenId, carried: null });
-        if (blocked) return { status: 403, error: 'Forbidden', message: blocked.refused, doors: blocked.doors };
+        if (blocked) return { status: 403, error: 'Forbidden', message: blocked };
       }
 
       // Metadata is merged into what the token already holds, so the size
@@ -2883,7 +2884,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       throw err;
     });
     if (!('done' in written)) {
-      return sendRefusal(res, 'doors' in written && written.doors ? { ...written, message: await moveRefusal(mapId, campaignId, membership.role, userId, written.doors) } : written);
+      return sendRefusal(res, written);
     }
     const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves, was, across, hpBefore, atZero, formEnded, broken, owes } = written.done;
     // One that came under the fog or out of it goes from the pages or comes to them before anything names it.
@@ -3236,7 +3237,7 @@ async function findMapInCampaign(
 /** A player's move past the creature's speed, thrown inside a token edit so nothing of it is kept. */
 class PastSpeed extends Error {}
 
-type LockedEdit<T> = { status: number; error: string; message: string; doors?: WallSegment[] } | { done: T };
+type LockedEdit<T> = { status: number; error: string; message: string } | { done: T };
 
 const MAP_GONE = { status: 404, error: 'Not Found', message: 'Map not found' } as const;
 const GEOMETRY = { width: true, height: true, gridSize: true } as const;
