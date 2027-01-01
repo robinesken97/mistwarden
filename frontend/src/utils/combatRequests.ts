@@ -55,6 +55,8 @@ export interface RequestContext {
   secret: boolean;
   /** The asker is the GM: only then the request may carry a DC or what a passed save does (the server refuses it from a player). */
   gm?: boolean;
+  /** The acting creature's stat block makes its weapon attacks magical (attacks.ts magicWeaponsTrait). */
+  magicWeapons?: boolean;
 }
 
 /**
@@ -399,6 +401,8 @@ export function creatureActionRequest(ctx: RequestContext, action: { name: strin
         kind: 'attack', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenId: targetTokenIds[0], roll,
         ...(typed.length > 0 && { damage: { expression: typed.map((p) => p.expression).join('+'), parts: typed } }),
         ...cover, ...situationFields(situation),
+        // A creature whose stat block makes its weapon attacks magical; the server counts the trait on the hit.
+        ...(ctx.magicWeapons && /\bweapon attack\b/i.test(text) && { traits: { magical: true } }),
         // The action's name for the log ("attacks with Scimitar"), as a weapon attack names its row; the server masks it where it masks the creature.
         ...(action.spell ? { spell: { name: action.spell } } : name && name.length <= NAME_MAX && { weapon: { name } }),
         ...secretOf(ctx),

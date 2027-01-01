@@ -15,6 +15,9 @@
  * - levelUpTraining: a player levels up only once the character has trained for
  *   that level (services/downtime.ts, the DM's price and days). Off (SRD).
  * - freeFeatAtLevel1: one feat at level 1 (needs the Feats optional rule).
+ * - initiativeVariant: how a 5E fight's order is made (rules/initiative.ts): `standard` is the SRD's d20; `fixed` a score of 10
+ *   plus the modifier, nothing rolled; `side` one d20 for the party and one for the others; `speedFactor` rolled anew each
+ *   round, with the creature's size and held weapon.
  * - multiclassMinimums: the ability scores a new class asks for (needs the
  *   Multiclassing optional rule).
  * - encumbrance: `simple` is the SRD's carrying capacity; `variant` adds the
@@ -94,6 +97,8 @@ export const LEVEL_UP_HPS = ['choose', 'average', 'roll', 'rerollOnes'] as const
 export type LevelUpHp = (typeof LEVEL_UP_HPS)[number];
 export const ENCUMBRANCES = ['simple', 'variant'] as const;
 export type Encumbrance = (typeof ENCUMBRANCES)[number];
+export const INITIATIVE_VARIANTS = ['standard', 'fixed', 'side', 'speedFactor'] as const;
+export type InitiativeVariant = (typeof INITIATIVE_VARIANTS)[number];
 export const AREA_HITS = ['touch', 'centre'] as const;
 export type AreaHitRule = (typeof AREA_HITS)[number];
 export const LINE_HITS = ['centre', 'third', 'quarter', 'touch'] as const;
@@ -102,6 +107,8 @@ export type LineHitRule = (typeof LINE_HITS)[number];
 export const MATERIAL_COMPONENTS = ['off', 'costly', 'all'] as const satisfies readonly ComponentMode[];
 
 export interface TableRules {
+  /** How a fight's order is made; `standard` is the SRD's. */
+  initiativeVariant: InitiativeVariant;
   restVariant: RestVariant;
   longRestHealing: LongRestHealing;
   levelUpHp: LevelUpHp;
@@ -154,7 +161,7 @@ export interface TableRules {
 }
 
 export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
-  restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', levelUpTraining: false, freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
+  initiativeVariant: 'standard', restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', levelUpTraining: false, freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
   unseenKillFeatures: true, playersPushFreely: false, castInForm: false, waterCombat: true,
   waterFire: true, longCasting: true, longRestLimit: true, healersKitForHitDice: false, hitDiceInFight: false,
   instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true, moralePrompts: false,
@@ -166,6 +173,7 @@ export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (key
 export function tableRulesOf(stored: unknown): TableRules {
   const map = stored && typeof stored === 'object' && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
   const out: TableRules = { ...TABLE_RULE_DEFAULTS };
+  if ((INITIATIVE_VARIANTS as readonly unknown[]).includes(map.initiativeVariant)) out.initiativeVariant = map.initiativeVariant as InitiativeVariant;
   if ((REST_VARIANTS as readonly unknown[]).includes(map.restVariant)) out.restVariant = map.restVariant as RestVariant;
   if ((LONG_REST_HEALINGS as readonly unknown[]).includes(map.longRestHealing)) out.longRestHealing = map.longRestHealing as LongRestHealing;
   else if (map.longRestHealing === 'none') out.longRestHealing = 'slow';

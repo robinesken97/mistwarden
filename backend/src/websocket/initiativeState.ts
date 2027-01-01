@@ -19,6 +19,7 @@ import logger from '../utils/logger';
 import type { MoveMode } from '../utils/movementCost';
 import type { BonusEvent, BonusUnlock, WeaponMatch } from '../utils/rules/effects/bonusAttacks';
 import type { DamageType } from '../utils/rules/effects/model';
+import { toFirstTurn } from '../utils/rules/initiative';
 import { openBonuses } from '../services/turnCosts';
 import { playsToken } from '../utils/standIns';
 
@@ -46,6 +47,8 @@ export interface CombatantEntry {
    * turn, and no reaction until that turn ends. Set by the DM (economy.set), taken off when its first turn ends (nextTurn).
    */
   surprised?: true;
+  /** Two turns in the first round (rules/initiative.ts SecondTurnEntry). Never sent to a player. */
+  secondTurn?: { first: number; now?: true; ahead?: string[]; behind?: string[] };
 }
 
 /**
@@ -434,7 +437,9 @@ export function setState(campaignId: string, state: CombatState): void {
  * changing the state in place. Never sent: a client is told of the acting combatant's alone (projectCombatState).
  */
 const deathSaveTurns = new Map<string, Set<string>>();
-const turnKey = (state: CombatState, tokenId = state.currentTokenId) => `${state.round}/${tokenId}`;
+/** A turn as its death save's mark names it: a second turn in the first round is one of its own. */
+const turnKey = (state: CombatState, tokenId = state.currentTokenId) =>
+  `${state.round}/${tokenId}${state.round === 1 && state.combatants.find((c) => c.tokenId === tokenId)?.secondTurn?.now ? '/2' : ''}`;
 
 /** Forget the marks of another round, and those of tokens no longer in the order. One of a turn still kept (`turns`) stays: Previous turn may come back to it. */
 function keepDeathSaveTurns(campaignId: string, state: CombatState): void {
@@ -442,7 +447,9 @@ function keepDeathSaveTurns(campaignId: string, state: CombatState): void {
   if (!turns) return;
   const inOrder = new Set(state.combatants.map((c) => c.tokenId));
   const now = new Set([...inOrder].map((tokenId) => turnKey(state, tokenId)));
-  for (const t of state.turns ?? []) if (inOrder.has(t.tokenId)) now.add(`${t.round}/${t.tokenId}`);
+  for (const t of state.turns ?? []) if (inOrder.has(t.tokenId)) now.add(`${t.round}/${t.tokenId}`).add(`${t.round}/${t.tokenId}/2`);
+  // A first turn's mark stays while its combatant stands at its second.
+  for (const tokenId of inOrder) now.add(`${state.round}/${tokenId}`);
   for (const key of turns) if (!now.has(key)) turns.delete(key);
   if (turns.size === 0) deathSaveTurns.delete(campaignId);
 }
@@ -771,7 +778,7 @@ export function removeCombatants(campaignId: string, gone: (entry: CombatantEntr
  * this.
  */
 export function withoutCombatants(state: CombatState, gone: (entry: CombatantEntry) => boolean): CombatState | null {
-  const kept = state.combatants.filter((c) => !gone(c));
+  let kept = state.combatants.filter((c) => !gone(c));
   if (kept.length === state.combatants.length) return null;
   if (kept.length === 0) return defaultState();
   let { currentTokenId, round } = state;
@@ -781,8 +788,13 @@ export function withoutCombatants(state: CombatState, gone: (entry: CombatantEnt
     if (after) {
       currentTokenId = after.tokenId;
     } else {
+      if (state.active) {
+        round += 1;
+        // The first round is over: whoever stands at a second turn goes back.
+        kept = kept.map((c) => (c.secondTurn ? { ...c, secondTurn: { ...c.secondTurn } } : c));
+        for (const c of [...kept]) kept = toFirstTurn(kept, c.tokenId);
+      }
       currentTokenId = kept[0].tokenId;
-      if (state.active) round += 1;
     }
     const next = startTurn({ ...withoutLairsOf(state, kept), combatants: kept, currentTokenId, round });
     // The round ended with its count 20 still to come (everyone at 20 or higher): it has passed now, unheld (services/lairTurn.ts tellCountPassed).
@@ -864,8 +876,9 @@ export function projectCombatState(
       if (isGM) combatants.push({ ...entry, economy: told() });
       continue;
     }
+    const { secondTurn: _secondTurn, ...sent } = entry;
     combatants.push({
-      ...entry,
+      ...(isGM ? entry : sent),
       name: token.name,
       imageUrl: token.imageUrl || '',
       hp: token.hp ?? null,
