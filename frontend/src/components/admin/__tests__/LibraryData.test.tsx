@@ -47,7 +47,8 @@ describe('the encounter budget', () => {
     api.getEncounterTable.mockResolvedValue({ table: { steps: ['a'] }, updatedAt: '2026-12-20T12:00:00Z' });
     await userEvent.click(dialog.getByRole('button', { name: 'Import' }));
     expect(api.putEncounterTable).toHaveBeenCalledWith({ steps: ['a'] });
-    expect(await screen.findByText(/^Stored \d+ [A-Z][a-z]+$/)).toBeInTheDocument();
+    // The year is said for another year than this one.
+    expect(await screen.findByText(/^Stored \d+ [A-Z][a-z]+( \d{4})?$/)).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
