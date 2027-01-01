@@ -111,9 +111,10 @@ interface DesktopTableProps {
 }
 
 /** The thin line between two groups of a top card. */
-const BAR_LINE = <span className="h-5 w-px shrink-0 bg-ink/20" aria-hidden="true" data-bar-line="" />;
+const BAR_LINE_CLASS = 'h-5 w-px shrink-0 bg-ink/20';
+const BAR_LINE = <span className={BAR_LINE_CLASS} aria-hidden="true" data-bar-line="" />;
 /** The one before the time of day, 12 px from the word before it as the others; none on the narrow card that has none before the state either. */
-const TIME_LINE = <span className="ml-1 h-5 w-px shrink-0 bg-ink/20 first:hidden @max-[17.5rem]:hidden" aria-hidden="true" data-bar-line="" />;
+const TIME_LINE = <span className={cn(BAR_LINE_CLASS, 'ml-1 first:hidden @max-[17.5rem]:hidden')} aria-hidden="true" data-bar-line="" />;
 // Where the map draws its controls into the bar; stable, so they are registered once.
 /**
  * The same line, drawn before the view button: the map draws that one into its
