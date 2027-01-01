@@ -10,6 +10,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
+import * as combat from '../../services/combatEvents';
 import { fireShot, giveThrownBack } from '../../services/itemUse';
 import { clearState, setState, type CombatantEntry } from '../initiativeState';
 import { spraysFire, reloadSize } from '../../utils/firearms';
@@ -140,6 +141,22 @@ it('takes the action: of two sprays sent together one goes, and the other spends
   expect(both.filter((a) => a.ok)).toHaveLength(1);
   expect((await inventory())[1]!.quantity).toBe(20);
   expect(await events()).toHaveLength(1);
+  clearState(campaignId);
+  await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } });
+});
+
+it('gives the action and the rounds back where the save is refused', async () => {
+  await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { standardActions: 'auto' } } });
+  fight();
+  const refused = jest.spyOn(combat, 'requestRuleSave').mockResolvedValueOnce({ ok: false, error: 'Refused for the test' });
+  expect(await use({ fire: 'spray', targetTokenId: 'brigand' })).toEqual({ ok: false, error: 'Refused for the test' });
+  expect(refused).toHaveBeenCalledTimes(1);
+  expect((await inventory())[0]!.shotsFired).toBe(0);
+  expect((await inventory())[1]).toMatchObject({ quantity: 30 });
+  expect((await inventory())[1]!.ammoSpent).toBeUndefined();
+  // The action is free again: the next spray takes it.
+  expect(await use({ fire: 'spray', targetTokenId: 'brigand' })).toMatchObject({ ok: true, done: true });
+  refused.mockRestore();
   clearState(campaignId);
   await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } });
 });

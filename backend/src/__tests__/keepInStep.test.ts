@@ -439,7 +439,7 @@ describe('the combat state the server sends and the client reads', () => {
 
   // Fields the server keeps and never sends (projectCombatState names the sent ones one by one): the client type has none of them.
   // Only of CombatState: projectCombatState spreads a CombatantEntry to every player, so a server-only line there would be sent.
-  const serverOnly = new Set(['turnsBegun?: Record<string, number>;', 'stirred?: string[];', "dice?: Record<string, 'screen' | 'hand'>;", "elsewhere?: Record<string, Array<'action' | 'bonus'>>;", 'turns?: BegunTurn[];', 'lairRolls?: Record<string, number>;', 'lairRound?: number;']);
+  const serverOnly = new Set(['turnsBegun?: Record<string, number>;', 'stirred?: string[];', "dice?: Record<string, 'screen' | 'hand'>;", "elsewhere?: Record<string, Array<'action' | 'bonus'>>;", 'turns?: BegunTurn[];', 'lairRolls?: Record<string, number>;', 'lairRound?: number;', 'asked?: string[];']);
 
   it.each(['CombatantEntry', 'CombatState'])('%s has the same fields on both sides', (name) => {
     expect(interfaceFields(client, name)).toEqual(interfaceFields(server, name).filter((line) => name !== 'CombatState' || !serverOnly.has(line)));

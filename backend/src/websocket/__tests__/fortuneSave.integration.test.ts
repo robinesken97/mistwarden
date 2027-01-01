@@ -69,8 +69,10 @@ it('turns the failure just rolled, once, for one die', async () => {
 it('turns no failure that stood before, none from damage, and neither of a natural 1', async () => {
   await reset(1);
   expect(await turn()).toMatchObject({ ok: false, error: 'Only a failed death save just rolled can be turned' });
-  await rollSave(1, 3);
-  expect((await turn(gm)).ok).toBe(false);
+  // From no failures, so that the natural 1 is the reason and not a death.
+  await reset();
+  await rollSave(1, 2);
+  expect(await turn(gm)).toMatchObject({ ok: false, error: 'Only a failed death save just rolled can be turned' });
   await reset();
   await rollSave(5, 1);
   // A hit since: the sheet has been written.
