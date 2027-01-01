@@ -478,20 +478,19 @@ async function tablesOf(userId: string, onlyAssetId?: string): Promise<Tables> {
  * mentions one of the campaign's own files that is not a map picture, read
  * in the database. The map-picture rule keeps a map picture by its type, so
  * of a campaign's other maps only these change what it keeps
- * (campaignMapPictures reads each address exactly).
+ * (campaignMapPictures reads each address exactly). An address is cut where
+ * extractAssetId ends an id, and each part looked up: every map held against
+ * every file took half a second with 700 maps and 5000 files.
  */
 async function mapsNamingOtherFiles(campaignIds: string[]): Promise<Array<MapPictures & { campaignId: string }>> {
   if (campaignIds.length === 0) return [];
   return prisma.$queryRaw<Array<MapPictures & { campaignId: string }>>`
     SELECT DISTINCT m.id, m."imageUrl", m."baseLayerUrl", m."spiritLayerUrl", m."nightImageUrl", m."campaignId"
     FROM "Map" m
-    JOIN "Asset" a ON a."campaignId" = m."campaignId"
+    CROSS JOIN LATERAL regexp_split_to_table(concat_ws('/', m."imageUrl", m."baseLayerUrl", m."spiritLayerUrl", m."nightImageUrl"), '[/?#]') AS part
+    JOIN "Asset" a ON a.id = part AND a."campaignId" = m."campaignId"
     WHERE m."campaignId" IN (${Prisma.join(campaignIds)})
       AND a.scope = 'CAMPAIGN' AND a.type <> 'MAP'
-      AND (strpos(m."imageUrl", a.id) > 0
-        OR strpos(coalesce(m."baseLayerUrl", ''), a.id) > 0
-        OR strpos(coalesce(m."spiritLayerUrl", ''), a.id) > 0
-        OR strpos(coalesce(m."nightImageUrl", ''), a.id) > 0)
   `;
 }
 

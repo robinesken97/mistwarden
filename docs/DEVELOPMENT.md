@@ -43,7 +43,7 @@ cozyvtt/
 │   │   ├── game-systems/  The GameSystem enum, re-exported from Prisma
 │   │   ├── middleware/     Auth and role guards, the sign-in and other limiters, upload checks
 │   │   ├── routes/        Express route handlers
-│   │   ├── scripts/       Scripts run by hand: data migrations, checks, the SRD creature seed, the starter music import, what a large map costs
+│   │   ├── scripts/       Scripts run by hand: data migrations, checks, the SRD creature seed, the starter music import
 │   │   ├── services/      Business logic layer
 │   │   ├── types/         Shared TypeScript types
 │   │   ├── utils/         Helpers (dice parser, asset URLs, etc.)
@@ -553,13 +553,28 @@ change to sight, lights, walls or what a token move sends:
 ```bash
 cd backend    # one token move, from the drop to the last answer, at a table of six
 LOG_LEVEL=error DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
-  npx ts-node -T src/scripts/measureMapSpeed.ts          # --top 30 names the functions
+  npx ts-node -T src/__tests__/helpers/measureMapSpeed.ts   # --top 30 names the functions
 cd frontend   # the page's polygons and what a move, a door, a light and a pan redo
 node scripts/measure-map-speed.mjs
 ```
 
 The first needs a test database as the backend tests do, and removes what it
 made. Compare only numbers from the same machine.
+
+A fresh install hides what a server in long use feels. `serverSize.ts`, beside
+the first script, seeds one campaign of such a size (334 scenes, 1090
+creatures, 2640 assets and the rest, all made up), and a third script times
+what the pages ask for on a fresh install, on that size and on twice that. Run
+it before a release:
+
+```bash
+cd backend
+LOG_LEVEL=error DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
+  npx ts-node -T src/__tests__/helpers/measureServerSize.ts
+# a move on that campaign's largest scene
+LOG_LEVEL=error DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
+  npx ts-node -T src/__tests__/helpers/measureMapSpeed.ts --server 1 --walls 1486 --lights 137 --tokens 48
+```
 
 ### Checking sign-in by hand
 

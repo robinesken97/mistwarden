@@ -5,7 +5,7 @@
  * drawn and removed, lights and tokens moved, every answer is the one a server that has just started gives.
  */
 
-import { castleMap, seeded, type CastleWall } from '../../scripts/castleMap';
+import { castleMap, seeded, type CastleWall } from '../../__tests__/helpers/castleMap';
 import * as raycasting from '../raycasting';
 import * as running from '../spirit-layer';
 

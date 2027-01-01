@@ -2,19 +2,19 @@
 /**
  * What a large map costs the browser's own code, without the drawing: the
  * sight and light polygons and what is worked out again on a move, a door, a
- * light and a pan, on the castles backend/src/scripts/castleMap.ts makes.
+ * light and a pan, on the castles backend/src/__tests__/helpers/castleMap.ts makes.
  *
  *   node scripts/measure-map-speed.mjs [--walls 500,2000,5000] [--rounds 15] [--json]
  *
  * The code is the page's own, loaded through Vite. Medians in milliseconds
  * on this machine; a tablet takes several times as long. The server's half is
- * backend/src/scripts/measureMapSpeed.ts.
+ * backend/src/__tests__/helpers/measureMapSpeed.ts.
  */
 import { cpus } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createServer } from 'vite';
-import { castleMap } from '../../backend/src/scripts/castleMap.ts';
+import { castleMap } from '../../backend/src/__tests__/helpers/castleMap.ts';
 
 const { values: args } = parseArgs({ options: { walls: { type: 'string', default: '500,2000,5000' }, rounds: { type: 'string', default: '15' }, json: { type: 'boolean', default: false } } });
 const rounds = Number(args.rounds);

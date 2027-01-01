@@ -3,8 +3,11 @@
  * What one token move costs on a large map: from the drop (token.move.end) to
  * the last answer any page gets, at a table of the DM and five players.
  *
- *   LOG_LEVEL=error DATABASE_URL=postgresql://…/cozyvtt_test npx ts-node -T src/scripts/measureMapSpeed.ts \
- *     [--walls 500,2000,5000] [--moves 4] [--top 0] [--json]
+ *   LOG_LEVEL=error DATABASE_URL=postgresql://…/cozyvtt_test npx ts-node -T src/__tests__/helpers/measureMapSpeed.ts \
+ *     [--walls 500,2000,5000] [--moves 4] [--top 0] [--json] [--lights 100] [--tokens 60] [--server 0]
+ *
+ * `--server 1` puts the scene into a campaign as large as that of a server in long use (serverSize.ts), 2 into one twice as
+ * large; its largest scene is `--walls 1486 --lights 137 --tokens 48`.
  *
  * It makes its own accounts, campaign and castle (castleMap.ts: 100 lights, 60
  * tokens, doors, two secret ones to find near the mover, a few spell areas)
@@ -28,15 +31,16 @@ import { Session } from 'inspector/promises';
 import type { Profiler } from 'inspector';
 import { cpus } from 'os';
 import { parseArgs } from 'util';
-import { Client } from 'pg';
 import { io as connect, type Socket } from 'socket.io-client';
-import { prisma } from '../config/database';
-import { testDatabaseRefusal } from '../__tests__/helpers/testDatabaseGuard';
-import { createWsTestServer } from '../__tests__/helpers/websocket-test-server';
-import { backgroundWork } from '../utils/backgroundWork';
-import { toJson } from '../utils/prisma-json';
-import { clearState, setState } from '../websocket/initiativeState';
-import { clearCeilings } from '../websocket/shared';
+import { prisma } from '../../config/database';
+import { testDatabaseRefusal } from './testDatabaseGuard';
+import { removeServerSize, seedServerSize } from './serverSize';
+import { createWsTestServer } from './websocket-test-server';
+import { backgroundWork } from '../../utils/backgroundWork';
+import { toJson } from '../../utils/prisma-json';
+import { clearState, setState } from '../../websocket/initiativeState';
+import { clearCeilings } from '../../websocket/shared';
+import { asked, countQueries } from './askedQueries';
 import { castleMap, type Castle } from './castleMap';
 
 interface Move { page: number; tokenId: string; mapId: string; x: number; y: number }
@@ -154,38 +158,10 @@ function shareOut(profile: Profiler.Profile, top: number): { shares: Record<stri
 const median = (list: number[]): number => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
 const kb = (bytes: number): string => `${Math.round(bytes / 1024)} kB`;
 
-/** Every question to the database, and the size of the answers' values, counted while `on`. */
-const asked = { on: false, queries: 0, bytes: 0, by: new Map<string, [number, number]>() };
-function countQueries(): void {
-  const proto = Client.prototype as unknown as { query: (...args: unknown[]) => unknown };
-  const real = proto.query;
-  proto.query = function query(this: unknown, ...args: unknown[]) {
-    if (!asked.on) return real.apply(this, args);
-    asked.queries += 1;
-    const text = typeof args[0] === 'string' ? args[0] : (args[0] as { text?: string }).text ?? '?';
-    const sum = asked.by.get(text) ?? [0, 0];
-    asked.by.set(text, sum);
-    sum[0] += 1;
-    const weigh = (answer: { rows?: unknown[] } | undefined) => {
-      for (const row of answer?.rows ?? []) {
-        for (const value of Object.values(row as object)) {
-          const size = typeof value === 'string' ? value.length : 8;
-          asked.bytes += size;
-          sum[1] += size;
-        }
-      }
-    };
-    // Through the pool an answer comes by callback, in a transaction by promise.
-    const back = args.at(-1);
-    if (typeof back === 'function') args[args.length - 1] = (err: unknown, answer: { rows?: unknown[] }) => { weigh(answer); (back as (...a: unknown[]) => void)(err, answer); };
-    const result = real.apply(this, args);
-    if (result instanceof Promise) void result.then(weigh, () => {});
-    return result;
-  };
-}
+interface Table { lights: number; tokens: number; /** How many times the size of a server in long use the campaign around the scene is (serverSize.ts); 0: nothing but the scene. */ server: number }
 
-async function measure(pieces: number, moves: number, top: number) {
-  const castle: Castle = castleMap(pieces);
+async function measure(pieces: number, moves: number, top: number, { lights, tokens: creatures, server: times }: Table) {
+  const castle: Castle = castleMap(pieces, lights);
   const run = randomUUID().slice(0, 8);
   const users = await Promise.all(['dm', 'a', 'b', 'c', 'd', 'e'].map((n) => prisma.user.create({ data: { email: `speed-${n}-${run}@test.mistwarden.local`, passwordHash: 'x', displayName: `Speed ${n}` } })));
   const [dm, ...players] = users;
@@ -200,6 +176,8 @@ async function measure(pieces: number, moves: number, top: number) {
     ...players.map((p, i) => ({ userId: p.id, campaignId, role: 'PLAYER' as const, characterIds: [sheets[i].id] })),
   ] });
 
+  if (times > 0) await seedServerSize(campaignId, dm.id, run, times);
+
   const side = castle.squares;
   /** A square of a room, counted from the top left, as a token's place (y from the bottom). */
   const inRoom = (index: number, dx: number, dy: number) => {
@@ -213,7 +191,7 @@ async function measure(pieces: number, moves: number, top: number) {
   });
   const tokens = [
     ...players.map((p, i) => token(`hero-${i}`, inRoom(middle + (i >> 1), i % 2, 4), { controlledBy: p.id, characterId: sheets[i].id, type: 'player', disposition: null, sightRadius: 12, ...(i < 2 && { light: torch }) })),
-    ...Array.from({ length: 55 }, (_, i) => token(`beast-${i}`, inRoom(Math.floor((i * castle.rooms.length) / 55), 4, 4), { statBlock: { speed: '30 ft.', armorClass: 13 }, hp: { current: 11, max: 11 }, visible: i % 6 !== 0 })),
+    ...Array.from({ length: creatures - 5 }, (_, i) => token(`beast-${i}`, inRoom(Math.floor((i * castle.rooms.length) / (creatures - 5)), 4, 4), { statBlock: { speed: '30 ft.', armorClass: 13 }, hp: { current: 11, max: 11 }, visible: i % 6 !== 0 })),
   ];
   const fog = new Array(side * side).fill(true);
   const map = await prisma.map.create({ data: {
@@ -240,10 +218,11 @@ async function measure(pieces: number, moves: number, top: number) {
     /** A walk about the room, a new square each time: nothing kept from the move before is the answer. */
     const step = (from: { x: number; y: number }, i: number) => ({ x: from.x + (i % 4), y: from.y + 1 + Math.floor(i / 4) });
     const home = tokens[0].position;
-    const beastRoom = { x: tokens[5 + 27].position.x - 4, y: tokens[5 + 27].position.y };
+    const beast = tokens[5 + Math.floor((creatures - 5) / 2)];
+    const beastRoom = { x: beast.position.x - 4, y: beast.position.y };
     const kinds: Array<{ name: string; move: (i: number) => Move; before?: () => Promise<void> }> = [
       { name: 'a player moves their own token', move: (i) => ({ page: 1, tokenId: 'hero-0', mapId: map.id, ...step(home, i) }) },
-      { name: 'the DM moves a creature', move: (i) => ({ page: 0, tokenId: 'beast-27', mapId: map.id, ...step(beastRoom, i) }) },
+      { name: 'the DM moves a creature', move: (i) => ({ page: 0, tokenId: beast.id, mapId: map.id, ...step(beastRoom, i) }) },
       {
         name: 'the acting character moves in a fight',
         before: () => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { movement: 'auto' } } }).then(() => {}),
@@ -297,8 +276,7 @@ async function measure(pieces: number, moves: number, top: number) {
     clearState(campaignId);
     await server.close();
     await backgroundWork.finished();
-    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
-    await prisma.map.deleteMany({ where: { campaignId } });
+    await removeServerSize(campaignId, run);
     await prisma.character.deleteMany({ where: { campaignId } });
     await prisma.campaign.deleteMany({ where: { id: campaignId } });
     await prisma.user.deleteMany({ where: { id: { in: users.map((u) => u.id) } } });
@@ -307,14 +285,15 @@ async function measure(pieces: number, moves: number, top: number) {
 
 async function main(): Promise<void> {
   const { values: args } = parseArgs({ options: {
-    walls: { type: 'string', default: '500,2000,5000' }, moves: { type: 'string', default: '4' }, top: { type: 'string', default: '0' }, json: { type: 'boolean', default: false },
+    walls: { type: 'string', default: '500,2000,5000' }, moves: { type: 'string', default: '4' }, top: { type: 'string', default: '0' },
+    lights: { type: 'string', default: '100' }, tokens: { type: 'string', default: '60' }, server: { type: 'string', default: '0' }, json: { type: 'boolean', default: false },
   } });
   const refusal = testDatabaseRefusal(process.env.DATABASE_URL);
   if (refusal || !process.env.DATABASE_URL) throw new Error(refusal ?? 'Set DATABASE_URL to a throwaway test database.');
   countQueries();
   if (!args.json) console.log(`${cpus()[0]?.model.trim()}, ${cpus().length} processors, Node ${process.version}`);
   for (const pieces of args.walls.split(',').map(Number)) {
-    for (const row of await measure(pieces, Number(args.moves), Number(args.top))) {
+    for (const row of await measure(pieces, Number(args.moves), Number(args.top), { lights: Number(args.lights), tokens: Number(args.tokens), server: Number(args.server) })) {
       if (args.json) { console.log(JSON.stringify(row)); continue; }
       console.log(`\n${row.walls} wall pieces, ${row.move}: last answer ${row.last.toFixed(0)} ms, own ${row.own.toFixed(0)} ms, cpu ${row.cpu.toFixed(0)} ms, ${row.events} events of ${kb(row.bytes)}, ${row.queries} questions of ${kb(row.read)}`);
       for (const [name, [count, bytes]] of Object.entries(row.byEvent)) console.log(`    sent ${name} ×${count} ${kb(bytes)}`);

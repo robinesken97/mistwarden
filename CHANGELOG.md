@@ -117,7 +117,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
-- Large maps are quicker: on a castle of 5000 wall pieces a move costs the server a fraction of what it did, a torch that moves no longer sends every player all the walls again, and a door far away no longer makes the browser work out every light.
+- Large maps are quicker: on a castle of 5000 wall pieces a move costs the server a fraction of what it did, a torch that moves no longer sends every player all the walls again, and a door far away no longer makes the browser work out every light. A player's list of files opens quickly in a campaign of hundreds of scenes.
 - A species, background, feat or subclass that several of your books print stands in the lists once: the fullest book's, with the subspecies of the others under it, each with its book's name. Characters made before keep the book they were made with, in a level-up too. An opened entry in the character builder names its source at the end.
 - **Administration > Library > In several books**: for each name whose books differ, an administrator can pick another version than the fullest book's, the SRD's included, or let the players choose: the opened entry then has a **Version** list.
 - A value beside its symbol looks the same everywhere: bold, in the softer ink, as INT and WIS do. Hit dice and kinds of spellcasting (full, half, third, pact) have a symbol of their own, and a class's, species' and background's facts stand in ruled lines.
