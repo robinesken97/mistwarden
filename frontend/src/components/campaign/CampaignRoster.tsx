@@ -27,7 +27,7 @@ import { api } from '@/services/api';
 import { GAME_SYSTEM_SHORT_LABELS, UNSUPPORTED_SYSTEM_LABEL, isGameSystem } from '@/constants/game-systems';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { canRollAsCharacter, canEditCharacter, canRemoveCharacterFromCampaign } from '@/services/permissions';
-import { Crown, Gamepad2, Eye, Edit, X, Dices, MapPin, GripVertical, ShieldPlus, LayoutGrid, Trash2, Undo2 } from 'lucide-react';
+import { Crown, Gamepad2, Eye, Edit, X, Dices, MapPin, GripVertical, ShieldPlus, LayoutGrid, Trash2, Undo2, UserMinus } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
 import { openSheet } from '@/stores/openSheetStore';
@@ -41,6 +41,7 @@ import { CAP, OnOff } from '@/components/ui/SettingsBlocks';
 import HitPointRow, { OPEN_ROW } from './HitPointRow';
 import { InvitePlayerButton } from './CampaignInfo';
 import HandOverDialog from './HandOverDialog';
+import RemoveMemberDialog, { removedWords } from './RemoveMemberDialog';
 import { NONE, RowMore } from './panelList';
 import CharacterContextMenu from './CharacterContextMenu';
 import CharacterRollPicker from './CharacterRollPicker';
@@ -113,6 +114,7 @@ export default function CampaignRoster({ standIn }: {
   const [memberMenu, setMemberMenu] = useState<MemberMenu | null>(null);
   // The member the DM's seat would go to, while it is asked.
   const [seatFor, setSeatFor] = useState<string | null>(null);
+  const [memberOut, setMemberOut] = useState<CampaignMembership | null>(null);
   // The characters whose hit point stepper is open: a row shows the figure, minus and plus stand in the opened row.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   // The tab closed: its rows close too, and a number typed but never applied goes with them.
@@ -297,6 +299,28 @@ export default function CampaignRoster({ standIn }: {
     return [{ kind: 'command', id: 'make-dm', icon: Crown, label: `Make ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}`, run: () => setSeatFor(userId) }];
   };
 
+  /** The menu of a member without a character: the seat, and last the way out, for the DM (the server's rule: not the DM, not the owner). */
+  const memberItems = (userId: string): FlatMenuItem[] => {
+    const seat = seatItems(userId);
+    const member = campaign?.memberships?.find((m) => m.userId === userId);
+    if (userRole !== 'GM' || !member || member.role === CampaignRole.GM || userId === campaign?.ownerId) return seat;
+    return [...seat, ...(seat.length > 0 ? [{ kind: 'separator' as const, id: 'remove-sep' }] : []), { kind: 'command', id: 'remove-member', icon: UserMinus, label: 'Remove from campaign', tone: 'danger', run: () => setMemberOut(member) }];
+  };
+
+  const handleRemoveMember = async () => {
+    const member = memberOut;
+    setMemberOut(null);
+    if (!member || !campaign) return;
+    try {
+      const { inviteLinkEnded } = await api.removeCampaignMember(campaign.id, member.userId);
+      await refreshCampaign();
+      showToast(removedWords(member, inviteLinkEnded), 'success');
+      await fetchRoster();
+    } catch (error) {
+      showToast(apiErrorMessage(error) || 'Failed to remove member.', 'error');
+    }
+  };
+
   const handleHandOver = async () => {
     const userId = seatFor;
     // Closed before the seat moves: the question lists who holds it now.
@@ -429,7 +453,7 @@ export default function CampaignRoster({ standIn }: {
     onCharacterClick: handleCharacterClick,
     onCharacterMenu: handleCharacterMenu,
     characterMenuOf: contextMenu?.characterId ?? null,
-    hasMemberMenu: (userId) => seatItems(userId).length > 0,
+    hasMemberMenu: (userId) => memberItems(userId).length > 0,
     memberMenuOf: memberMenu?.userId ?? null,
     onMemberMenu: (at, userId, byKeyboard) => {
       menuOpenings.current += 1;
@@ -536,7 +560,7 @@ export default function CampaignRoster({ standIn }: {
           x={memberMenu.x}
           y={memberMenu.y}
           autoFocus={memberMenu.byKeyboard}
-          items={seatItems(memberMenu.userId)}
+          items={memberItems(memberMenu.userId)}
           onClose={() => setMemberMenu(null)}
           title={roster.find((m) => m.userId === memberMenu.userId)?.userName}
           leading={seatDisc(roster.find((m) => m.userId === memberMenu.userId)?.role)}
@@ -598,6 +622,8 @@ export default function CampaignRoster({ standIn }: {
       />
 
       {campaign && (
+        <>
+        <RemoveMemberDialog campaign={campaign} member={memberOut} onConfirm={() => void handleRemoveMember()} onCancel={() => setMemberOut(null)} />
         <HandOverDialog
           campaign={campaign}
           member={campaign.memberships?.find((m) => m.userId === seatFor) ?? null}
@@ -605,6 +631,7 @@ export default function CampaignRoster({ standIn }: {
           onConfirm={() => void handleHandOver()}
           onCancel={() => setSeatFor(null)}
         />
+        </>
       )}
     </>
   );

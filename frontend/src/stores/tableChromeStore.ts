@@ -11,13 +11,13 @@ import { create } from 'zustand';
 import { optionalStorage } from '@/utils/optionalStorage';
 
 /**
- * A Library panel, shown in the panel slot (wide) or a sheet (compact): Scenes, the Library tab's five and Options.
+ * A Library panel, shown in the panel slot (wide) or a sheet (compact): Scenes, the Library tab's five, Options and Tables.
  * 'documents' is only read from an earlier visit's storage: DesktopTable shows the Handouts tab for it.
  */
-export type LibraryPanel = 'scenes' | 'tokens' | 'creatures' | 'templates' | 'spells' | 'items' | 'options' | 'documents';
+export type LibraryPanel = 'scenes' | 'tokens' | 'creatures' | 'templates' | 'spells' | 'items' | 'options' | 'tables' | 'documents';
 
 /** The Library tab's panels; Token Templates sits under Tokens. */
-export type LibraryTabPanel = Extract<LibraryPanel, 'tokens' | 'creatures' | 'templates' | 'spells' | 'items' | 'options'>;
+export type LibraryTabPanel = Extract<LibraryPanel, 'tokens' | 'creatures' | 'templates' | 'spells' | 'items' | 'options' | 'tables'>;
 
 /** What lies over each side of the map (top cards, rail and open panel, tools, the dock, safe areas), in CSS px. */
 export interface MapCover { top: number; right: number; bottom: number; left: number }
@@ -94,7 +94,7 @@ interface TableChromeState {
  */
 export const LIBRARY_KEY = 'mistwarden.library';
 
-const LIBRARY_PANELS: readonly LibraryPanel[] = ['scenes', 'tokens', 'creatures', 'templates', 'spells', 'items', 'options', 'documents'];
+const LIBRARY_PANELS: readonly LibraryPanel[] = ['scenes', 'tokens', 'creatures', 'templates', 'spells', 'items', 'options', 'tables', 'documents'];
 const isLibraryPanel = (value: unknown): value is LibraryPanel => LIBRARY_PANELS.includes(value as LibraryPanel);
 const isLibraryTabPanel = (value: unknown): value is LibraryTabPanel => isLibraryPanel(value) && value !== 'scenes' && value !== 'documents';
 

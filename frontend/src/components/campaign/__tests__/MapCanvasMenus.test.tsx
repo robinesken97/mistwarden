@@ -356,7 +356,7 @@ const gm = (play: string[] = ['Roll'], mount = false) => [
 ];
 const SHEET = ['View Character Sheet', 'Roll'];
 /** "More" on a creature the DM may push and send across the planes. */
-const MORE = ['› Affliction', '› Sense traps', '› ---', '› Teleport', '› Push or pull', '› Spirit layer', '› ---', '› Duplicate', '› Save as Template'];
+const MORE = ['› Affliction', '› Sense traps', '› ---', '› Teleport', '› Push or pull', '› Spirit layer', '› ---', '› Duplicate', '› Save to Library'];
 
 /** A promise the test settles. */
 function deferred() {
@@ -440,7 +440,7 @@ describe("the DM's token menu", () => {
 
     // An object is never pushed (D2), has no afflictions and does not fly.
     expect(rows()).toEqual(gm([]).filter((r) => r !== HEIGHT));
-    expect(submenuOf('More')).toEqual(['› Teleport', '› ---', '› Duplicate', '› Save as Template']);
+    expect(submenuOf('More')).toEqual(['› Teleport', '› ---', '› Duplicate', '› Save to Library']);
   });
 
   it('on a token with no type: a creature without a character, a player with one', () => {
@@ -842,9 +842,9 @@ describe('what each item does', () => {
   it.each([
     ['takes the linked creature\'s description along', undefined, 'From the library.'],
     ['keeps the description typed on the token', 'Typed here.', 'Typed here.'],
-  ])('Save as Template %s', async (_name, own, saved) => {
+  ])('Save to Library %s', async (_name, own, saved) => {
     h.api.getCreature.mockReset().mockResolvedValue({ statBlock: { description: 'From the library.' } });
-    await chooseOn(goblin({ creatureTemplateId: 'creature-1', statBlock: { ac: 15, description: own } as Token['statBlock'] }), 'Save as Template');
+    await chooseOn(goblin({ creatureTemplateId: 'creature-1', statBlock: { ac: 15, description: own } as Token['statBlock'] }), 'Save to Library');
     await waitFor(() => expect(h.api.saveTokenAsTemplate).toHaveBeenCalledWith('campaign-1', expect.objectContaining({ statBlock: expect.objectContaining({ ac: 15, description: saved }) })));
   });
 
@@ -913,14 +913,14 @@ describe('what each item does', () => {
     expect(closed).toBe(true);
   });
 
-  it('Save as Template keeps the true size of a creature in another form', async () => {
+  it('Save to Library keeps the true size of a creature in another form', async () => {
     const form = { name: 'bear', size: { width: 1, height: 1 } };
-    await chooseOn({ ...goblin({ size: { width: 2, height: 2 } }), creatureState: { form } } as Token, 'Save as Template');
+    await chooseOn({ ...goblin({ size: { width: 2, height: 2 } }), creatureState: { form } } as Token, 'Save to Library');
     expect(h.api.saveTokenAsTemplate).toHaveBeenCalledWith('campaign-1', expect.objectContaining({ size: { width: 1, height: 1 } }));
   });
 
-  it('Save as Template saves the token and closes the menu', async () => {
-    const { closed } = await chooseOn(goblin(), 'Save as Template');
+  it('Save to Library saves the token and closes the menu', async () => {
+    const { closed } = await chooseOn(goblin(), 'Save to Library');
     expect(h.api.saveTokenAsTemplate).toHaveBeenCalledWith('campaign-1', expect.objectContaining({ name: 'Goblin', type: 'npc' }));
     expect(closed).toBe(true);
   });

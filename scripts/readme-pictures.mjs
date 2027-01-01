@@ -24,7 +24,7 @@ const browser = await webkit.launch();
 
 async function open(path, width, height, storage = {}) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: 'dark' });
-  await context.addInitScript((entries) => { for (const [k, v] of entries) localStorage.setItem(k, v); }, Object.entries(storage));
+  await context.addInitScript((entries) => { for (const [k, v] of entries) localStorage.setItem(k, v); }, Object.entries({ 'mistwarden.tourOffered': '1', ...storage }));
   const page = await context.newPage();
   page.on('pageerror', (e) => { console.error(path, e.message); process.exitCode = 1; });
   await page.goto(new URL(path, base).href, { waitUntil: 'networkidle', timeout: 120_000 });

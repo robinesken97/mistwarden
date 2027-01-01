@@ -21,7 +21,9 @@ import { useGameStore } from '@/stores/gameStore';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import type { PersonalNote, PersonalNoteSummary } from '@/types';
 
-const campaign = { id: 'camp-1' };
+const campaign = { id: 'camp-1', name: 'The Keep: II' };
+const downloadTextFile = vi.hoisted(() => vi.fn());
+vi.mock('@/utils/download', () => ({ downloadTextFile }));
 const me = vi.hoisted(() => ({ role: null as string | null, joined: 1, changed: null as ((d: { campaignId: string }) => void) | null }));
 const socket = vi.hoisted(() => ({ onDocumentsChanged: (cb: (d: { campaignId: string }) => void) => { me.changed = cb; }, off: () => undefined }));
 
@@ -40,6 +42,8 @@ vi.mock('@/services/api', () => {
     deleteNote: vi.fn(),
     orderNoteFolders: vi.fn(),
     writeWithAi: vi.fn(),
+    downloadMyNotes: vi.fn(),
+    downloadCampaignNotes: vi.fn(),
   };
   return { api: client, default: client };
 });
@@ -84,7 +88,7 @@ async function openNote(id: string) {
 
 /** A choice of the "+" menu. */
 async function add(what: 'New note' | 'New session note') {
-  fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Add or download' }));
   fireEvent.click(screen.getByRole('menuitem', { name: what }));
 }
 
@@ -329,7 +333,7 @@ describe('in the compact layout', () => {
     listNotes.mockResolvedValue({ notes: [] });
     const { unmount } = render(<LayoutProvider compact><PersonalNotes /></LayoutProvider>);
     // 44 px drawn, whatever the pointer.
-    expect((await screen.findByRole('button', { name: 'Add' })).className.split(/\s+/)).toContain('size-11');
+    expect((await screen.findByRole('button', { name: 'Add or download' })).className.split(/\s+/)).toContain('size-11');
     unmount();
   });
 });
@@ -460,7 +464,7 @@ describe('PersonalNotes folders', () => {
     const createNote = api.createNote as ReturnType<typeof vi.fn>;
     createNote.mockResolvedValue({ note: { ...full('n4', 'Untitled note', ''), folder: 'Act I' } });
     render(<PersonalNotes />);
-    fireEvent.contextMenu(await screen.findByRole('button', { name: 'Act I, 2 notes' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'More for Act I' }));
     fireEvent.click(within(screen.getByRole('menu', { name: 'More for Act I' })).getByRole('menuitem', { name: 'New note here' }));
     await waitFor(() => expect(createNote).toHaveBeenCalledWith('camp-1', 'Untitled note', '', 'Act I', 'note'));
     // A new note starts in the editor.
@@ -827,5 +831,61 @@ describe('PersonalNotes only', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(getNote).not.toHaveBeenCalled();
     expect(editor).toHaveValue('half typed');
+  });
+});
+
+describe('downloading notes', () => {
+  const choose = async (what: RegExp) => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Add or download' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: what }));
+  };
+  const mine = vi.mocked(api.downloadMyNotes);
+  const campaigns = vi.mocked(api.downloadCampaignNotes);
+  beforeEach(() => {
+    vi.useRealTimers();
+    downloadTextFile.mockReset();
+    mine.mockReset();
+    campaigns.mockReset();
+    listNotes.mockResolvedValue({ notes: [], folders: [] });
+  });
+  afterEach(() => { me.role = null; });
+
+  it('saves a player\'s own notes and saved rolls as one Markdown file, and says so', async () => {
+    me.role = 'PLAYER';
+    mine.mockResolvedValue({ notes: [full('a', 'Suspects', 'The baron.')], macros: [{ id: 'm', name: 'Sneak Attack', expression: '3d6', characterName: null, purpose: null }] } as never);
+    render(<PersonalNotes />);
+    await choose(/^Download my notes/);
+    expect(await screen.findByText('Downloaded your notes.')).toBeInTheDocument();
+    expect(mine).toHaveBeenCalledExactlyOnceWith('camp-1');
+    expect(downloadTextFile).toHaveBeenCalledExactlyOnceWith('The Keep II notes.md', '# The Keep: II\n\n## Suspects\n\nThe baron.\n\n## Saved rolls\n\n- Sneak Attack: `3d6`\n', 'text/markdown');
+  });
+
+  it('offers the campaign\'s notes to the DM alone', async () => {
+    me.role = 'PLAYER';
+    render(<PersonalNotes />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add or download' }));
+    expect(screen.getByRole('menuitem', { name: /^Download my notes/ })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /^Download campaign notes/ })).toBeNull();
+  });
+
+  it('saves the DM\'s lore, a former DM\'s and the recaps as the campaign\'s, and says how many of whom', async () => {
+    me.role = 'GM';
+    campaigns.mockResolvedValue({ notes: [{ ...full('a', 'The old king', 'He lives.'), author: 'Arlo' }, { ...full('b', 'The mill', 'It burned.'), author: 'Mara' }, { ...full('c', 'The ford', 'Deep.'), author: 'Arlo' }], sessions: [{ id: 's', sessionNumber: 2, startedAt: '2026-03-04T12:00:00.000Z', endedAt: null, notes: 'They fled.' }] });
+    render(<PersonalNotes />);
+    await choose(/^Download campaign notes/);
+    expect(await screen.findByText('Downloaded 2 lore notes by Arlo, 1 lore note by Mara and 1 recap.')).toBeInTheDocument();
+    expect(downloadTextFile).toHaveBeenCalledExactlyOnceWith('The Keep II campaign notes.md', '# The Keep: II\n\n## The old king\n\nBy Arlo.\n\nHe lives.\n\n## The mill\n\nBy Mara.\n\nIt burned.\n\n## The ford\n\nBy Arlo.\n\nDeep.\n\n## Session 2, 4 Mar 2026\n\nThey fled.\n', 'text/markdown');
+  });
+
+  it('saves no empty file, and says why one was refused', async () => {
+    me.role = 'PLAYER';
+    mine.mockResolvedValueOnce({ notes: [], macros: [] });
+    mine.mockRejectedValueOnce({ response: { status: 429, data: { message: 'You have downloaded your notes 60 times.' } } });
+    render(<PersonalNotes />);
+    await choose(/^Download my notes/);
+    expect(await screen.findByText('You have no notes to download yet.')).toBeInTheDocument();
+    await choose(/^Download my notes/);
+    expect(await screen.findByText('You have downloaded your notes 60 times.')).toBeInTheDocument();
+    expect(downloadTextFile).not.toHaveBeenCalled();
   });
 });

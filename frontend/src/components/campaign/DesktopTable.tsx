@@ -50,8 +50,8 @@
 import { createPortal } from 'react-dom';
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type UIEvent } from 'react';
 import {
-  ChevronDown, ChevronLeft, Ellipsis, Info, Keyboard, Play, Map as MapIcon, MonitorCog, Music,
-  PanelLeftClose, PauseCircle, ScrollText, Settings, Users, Signpost, Skull, Sparkles, Wand, X, type LucideIcon,
+  BookOpen, ChevronDown, ChevronLeft, Dices, Ellipsis, Info, Keyboard, LogOut, Play, Map as MapIcon, MonitorCog, Music,
+  PanelLeftClose, PauseCircle, ScrollText, Settings, Users, Signpost, Skull, Sparkles, UserRound, Wand, X, type LucideIcon,
 } from 'lucide-react';
 import { useLeavePage } from '@/hooks/useLeaveGuard';
 import { nearestDockSnap, useDockPanel, useWidePanel } from '@/hooks/useWidePanel';
@@ -73,12 +73,14 @@ import { useSheet } from '@/components/campaign/compact/BottomSheet';
 import { sheetOpened, UNDER_EVERY_SHEET } from '@/components/campaign/compact/sheetHistory';
 import { DisplaySettings, DISPLAY_SETTINGS_LABEL } from '@/components/campaign/DisplaySettings';
 import { startTour } from '@/components/campaign/tour/tourSteps';
+import { DM_GUIDE, PLAYER_GUIDE } from '@/constants/guides';
 import { type SessionToolKey } from '@/components/campaign/sessionTools';
 import { partHoldingFocus, useTableSlot } from '@/components/campaign/tableHosts';
 import { MEMBERS_LABEL } from '@/components/campaign/campaignNames';
 import { LIBRARY_ICONS } from '@/components/campaign/libraryIcons';
 import { LIBRARY_TABS, WIDE_TAB_GROUP, WIDE_TAB_LOOKS, isSessionTab, tabOfLibrary, unreadBadge, wideTabSubtitle, wideTabsFor, type WideTab } from '@/components/campaign/sessionTabs';
 import TokenSymbol from '@/components/campaign/TokenSymbol';
+import { LeaveCampaignDialog } from './LeaveCampaign';
 import CampaignInfo from '@/components/campaign/CampaignInfo';
 import { useCreatureBar } from '@/components/campaign/map/creature/CreatureBar';
 import TargetFoot, { useTargetFold } from '@/components/campaign/TargetFoot';
@@ -280,6 +282,7 @@ export default function DesktopTable({
   const touchOnly = useMediaQuery(TOUCH_ONLY);
   const { status } = useWebSocket();
   const isGM = userRole === 'GM';
+  const guide = isGM ? DM_GUIDE : PLAYER_GUIDE;
   const { data: serverConfig } = useServerConfigQuery();
   const mapSlot = useTableSlot('map');
   const sessionSlot = useTableSlot('session');
@@ -422,6 +425,9 @@ export default function DesktopTable({
   // The ⋯ menu shows its rows, or Display on this device in their place.
   const [moreView, setMoreView] = useState<'rows' | 'display'>('rows');
   const [infoOpen, setInfoOpen] = useState(false);
+  // A way out for a player or spectator; the server refuses the DM and the owner.
+  const mayLeave = !!userRole && !isGM && !isOwner;
+  const [leaveAsked, setLeaveAsked] = useState(false);
 
   // ── The dock (tablet, phone upright) ──
   // Its panel stands on the tab row, over the map's foot; while the grip is
@@ -881,6 +887,7 @@ export default function DesktopTable({
         <LibraryTile icon={Sparkles} label="Spells" tour="spells" onSelect={() => openLibrary('spells')} />
         <LibraryTile icon={LIBRARY_ICONS.items} label="Items" tour="items" onSelect={() => openLibrary('items')} />
         <LibraryTile icon={ScrollText} label="Options" tour="options" onSelect={() => openLibrary('options')} />
+        <LibraryTile icon={Dices} label="Tables" tour="tables" onSelect={() => openLibrary('tables')} />
       </div>
     </div>
   );
@@ -976,8 +983,16 @@ export default function DesktopTable({
             {(!isGM || phone) && <MenuSeparator />}
             {layout !== 'wide' && !touchOnly && <MenuRow icon={Keyboard} label="Keyboard shortcuts" onSelect={onOpenShortcuts} />}
             <MenuRow icon={Signpost} label="Tour" tour="tour-button" onSelect={startTour} />
+            <MenuRow icon={BookOpen} label={guide.label} onSelect={() => { window.open(guide.url, '_blank', 'noopener,noreferrer'); }} />
             <MenuRow icon={MonitorCog} label={DISPLAY_SETTINGS_LABEL} tour="display" more keepOpen expanded={false} onSelect={() => setMoreView('display')} />
             <MenuRow icon={Info} label="Campaign info" more onSelect={() => setInfoOpen(true)} />
+            <MenuRow icon={UserRound} label="Profile" onSelect={() => leavePage('/profile', { table: `/campaigns/${campaign.id}` })} />
+            {mayLeave && (
+              <>
+                <MenuSeparator />
+                <MenuRow icon={LogOut} label="Leave campaign" tone="danger" onSelect={() => setLeaveAsked(true)} />
+              </>
+            )}
           </>
         )}
       </TopBarMenu>
@@ -1090,6 +1105,7 @@ export default function DesktopTable({
       <Modal icon={Info} open={infoOpen} onClose={() => setInfoOpen(false)} title="Campaign info" size="sm">
         <CampaignInfo onLeft={onLeft} />
       </Modal>
+      {leaveAsked && <LeaveCampaignDialog campaign={campaign} onClose={() => setLeaveAsked(false)} onLeft={onLeft} />}
     </>
   );
 }

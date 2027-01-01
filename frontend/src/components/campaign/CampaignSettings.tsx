@@ -17,7 +17,9 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   X,
+  ChevronRight,
   CirclePlay, Crown,
+  Link2,
   Download,
   Ellipsis,
   RotateCcw,
@@ -48,12 +50,15 @@ import InvitePlayerModal from './InvitePlayerModal';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { CampaignRole } from '@/types';
 import type { MenuItem } from '@/components/ui/menu';
-import type { AccessRevoked, AssignableCampaignRole, CampaignMembership, CampaignInvitationSummary, UpdateCampaignRequest } from '@/types';
+import type { AccessRevoked, AssignableCampaignRole, CampaignMembership, CampaignInvitationSummary, InviteLinkState, UpdateCampaignRequest } from '@/types';
 import Button from '@/components/ui/Button';
 import { ColourGrid } from './map/cardParts';
 import { PLAYER_COLOR_NAMES, PLAYER_COLORS } from '@/utils/memberColors';
 import { playerColor } from '@/utils/playerColor';
 import { RingSymbol } from '@/components/common/ChangeList';
+import OpenRow from '@/components/common/OpenRow';
+import { facts } from '@/components/common/rowParts';
+import RemoveMemberDialog, { LINK_OFF, removedWords } from './RemoveMemberDialog';
 import { Row, RowGroup, RowText } from '@/components/ui/Row';
 import IconButton from '@/components/ui/IconButton';
 import { MEMBERS_LABEL } from './campaignNames';
@@ -129,7 +134,7 @@ const resetRow = (Icon: typeof MapIcon, title: string, line?: string): ListRow =
 const RESET_STARTS_OVER = [
   resetRow(MapIcon, 'Scenes and tokens', 'With drawings and spell areas'),
   resetRow(NotebookPen, 'Notes, gallery and past sessions'),
-  resetRow(Library, 'Token templates, items and spells', 'The campaign\'s own'),
+  resetRow(Library, 'Saved tokens, items and spells', 'The campaign\'s own'),
   resetRow(Music, 'Moods and music'),
   resetRow(MessageSquare, 'Chat, dice log and initiative', 'The chat\'s messages are deleted'),
   resetRow(BookText, 'Handbook', 'Its text is put back'),
@@ -186,7 +191,6 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
   const memberListRef = useRef<HTMLUListElement>(null);
   const inviteButtonRef = useRef<HTMLButtonElement>(null);
   // What Remove's question calls the member asked about.
-  const removingRole = memberToRemove ? ROLE_FULL[memberToRemove.role] : ROLE_FULL[CampaignRole.PLAYER];
   const [memberToPromote, setMemberToPromote] = useState<CampaignMembership | null>(null);
   const [promotingMemberId, setPromotingMemberId] = useState<string | null>(null);
   // The role each Role picker shows while its change is on its way, by member;
@@ -198,6 +202,8 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
   const [inviteKey, setInviteKey] = useState(0);
   // The invitations that still stand, for the GM to see and withdraw.
   const [invitations, setInvitations] = useState<CampaignInvitationSummary[]>([]);
+  /** The invitation link while somebody can still join with it. */
+  const [openLink, setOpenLink] = useState<InviteLinkState | null>(null);
   const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
 
   // ── Export ────────────────────────────────────
@@ -239,10 +245,19 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       showToast(apiErrorMessage(err) ?? 'Could not load the pending invitations.', 'error');
     }
   }, [campaign?.id, showToast]);
+  const loadLink = useCallback(async () => {
+    if (!campaign?.id) return;
+    // Without an answer the row stays as it is; the Invite player window says what went wrong.
+    const read = await api.getInviteLink(campaign.id).catch(() => null);
+    if (read) setOpenLink(read.link && read.link.uses < read.link.maxUses ? read.link : null);
+  }, [campaign?.id]);
 
   useEffect(() => {
-    if (isGmViewer && activeTab === 'campaign') void loadInvitations();
-  }, [isGmViewer, activeTab, loadInvitations]);
+    if (!isGmViewer || activeTab !== 'campaign') return;
+    void loadInvitations();
+    void loadLink();
+  }, [isGmViewer, activeTab, loadInvitations, loadLink]);
+  const openInvite = () => { setInviteKey((k) => k + 1); setShowInviteModal(true); };
 
   // Remove is disabled while the member is removed, so the confirmation
   // cannot hand the focus back to it. Once the removal has finished the focus
@@ -286,9 +301,10 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
   const handleWithdrawInvitation = async (invitation: CampaignInvitationSummary) => {
     setWithdrawingId(invitation.id);
     try {
-      await api.withdrawCampaignInvitation(campaign.id, invitation.id);
+      const { inviteLinkEnded } = await api.withdrawCampaignInvitation(campaign.id, invitation.id);
       setInvitations((prev) => prev.filter((i) => i.id !== invitation.id));
-      showToast(`Withdrew the invitation to ${invitation.user.displayName}`, 'success');
+      showToast(`Withdrew the invitation to ${invitation.user.displayName}${inviteLinkEnded ? LINK_OFF : ''}`, 'success');
+      if (inviteLinkEnded) setOpenLink(null);
     } catch (err) {
       showToast(apiErrorMessage(err) ?? 'Failed to withdraw the invitation.', 'error');
     } finally {
@@ -375,9 +391,10 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
     setRemovingMemberId(memberToRemove.userId);
     setMemberToRemove(null);
     try {
-      await api.removeCampaignMember(campaign.id, memberToRemove.userId);
+      const { inviteLinkEnded } = await api.removeCampaignMember(campaign.id, memberToRemove.userId);
       await refreshCampaign();
-      showToast(`${ROLE_FULL[memberToRemove.role]} removed from campaign`, 'success');
+      showToast(removedWords(memberToRemove, inviteLinkEnded), 'success');
+      if (inviteLinkEnded) setOpenLink(null);
     } catch (err) {
       showToast(apiErrorMessage(err) ?? 'Failed to remove member.', 'error');
     } finally {
@@ -756,7 +773,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                     <button
                       ref={inviteButtonRef}
                       type="button"
-                      onClick={() => { setInviteKey((k) => k + 1); setShowInviteModal(true); }}
+                      onClick={openInvite}
                       className="row row-lead w-full text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
                     >
                       <span className="row-ring"><span className="grid size-full place-items-center rounded-full border-[1.5px] border-ink/20 text-ink-secondary"><UserPlus className="size-5" aria-hidden="true" /></span></span>
@@ -771,7 +788,17 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
             {/* The members' slots: the role slot stays empty, so Withdraw sits in the column of the ⋯ menus. */}
             {isGmViewer && (
               <RowGroup title="Invitations" icon={Mail}>
-                {invitations.length === 0 ? (
+                {openLink && (
+                  <OpenRow
+                    lead={<RingSymbol grey><Link2 aria-hidden="true" /></RingSymbol>}
+                    title="Invitation link"
+                    line={facts(`${openLink.joined} of ${openLink.maxUses} joined`, `Until ${dayText(openLink.expiresAt)}`)}
+                    label="Invitation link, open Invite player"
+                    trailing={<ChevronRight className="size-5 text-ink-muted" aria-hidden="true" />}
+                    onOpen={openInvite}
+                  />
+                )}
+                {invitations.length === 0 ? !openLink && (
                   <Row lead={<RingSymbol grey><Mail aria-hidden="true" /></RingSymbol>} title="No open invitations." off />
                 ) : (
                   <ul>
@@ -811,7 +838,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
               <RowGroup
                 title="Export"
                 icon={Download}
-                note={<>A .mistwarden archive with scenes, creatures, tokens and their files. Characters stay private. Audio adds the tracks your atmosphere plays.</>}
+                note={<>A .mistwarden archive with scenes, tokens, your own creatures, spells, items, options and tables, their files and the campaign’s settings. It is no full backup. Left out are characters, everyone’s notes, handouts, sessions, chat and dice log, running effects and clocks, the initiative order, secrets of items, saved rolls, favorite creatures, members and invitations, the choice of books, and files nothing in the archive uses. Download notes in the Notes panel. Audio adds the tracks your atmosphere plays.</>}
               >
                 <SettingsRow label="Include audio" hint="The atmosphere music, a larger file.">
                   <OnOff label="Include audio" checked={exportIncludeAudio} onChange={setExportIncludeAudio} />
@@ -829,7 +856,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
               <RowGroup
                 title="Reset campaign"
                 icon={RotateCcw}
-                note="Puts the scenes, tokens, fog, notes, gallery, past sessions, token templates, campaign items and spells, atmosphere, handbook, chat, dice log and initiative order back as they were. Members and their characters stay. Invite a second account first, and the reset gives that player tokens, a picture and a whisper to try."
+                note="Puts the scenes, tokens, fog, notes, gallery, past sessions, saved tokens, campaign items and spells, atmosphere, handbook, chat, dice log and initiative order back as they were. Members and their characters stay. Invite a second account first, and the reset gives that player tokens, a picture and a whisper to try."
                 className="md:col-span-2"
               >
                 <Button type="button" variant="soft" icon={RotateCcw} onClick={() => setShowResetConfirm(true)} disabled={resettingPractice} className="h-11 w-full">
@@ -842,7 +869,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
               <RowGroup
                 title="Delete campaign"
                 icon={Trash2}
-                note="Removes scenes, tokens, chat and sessions for good. Characters and uploads stay with their owners."
+                note="Removes scenes, tokens, chat, sessions, and everyone’s notes and handouts for good. Characters and uploads stay with their owners. To keep notes, download them in the Notes panel first."
                 className="md:col-span-2 [&_.group-head]:text-danger-ink! [&_.group-head_svg]:text-danger-ink!"
               >
                 <div className="md:grid md:grid-cols-2 md:items-end md:gap-x-8">
@@ -876,17 +903,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       </PageFrame>
 
       {/* Remove member confirm dialog, named for the member's role */}
-      <ConfirmDialog
-        isOpen={!!memberToRemove}
-        title={`Remove ${removingRole.toLowerCase()}`}
-        icon={UserMinus}
-        message={`Remove ${memberToRemove?.user?.displayName ?? `this ${removingRole.toLowerCase()}`} from "${campaign.name}"? They will lose access to the campaign immediately.`}
-        confirmLabel="Remove"
-        cancelLabel="Cancel"
-        variant="danger"
-        onConfirm={handleConfirmRemoveMember}
-        onCancel={() => setMemberToRemove(null)}
-      />
+      <RemoveMemberDialog campaign={campaign} member={memberToRemove} onConfirm={() => void handleConfirmRemoveMember()} onCancel={() => setMemberToRemove(null)} />
 
       <HandOverDialog campaign={campaign} member={memberToPromote} viewerId={user?.id} onConfirm={handleConfirmMakeGm} onCancel={() => setMemberToPromote(null)} />
 
@@ -913,7 +930,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
         isOpen={showDeleteConfirm}
         title="Delete campaign"
         icon={Trash2}
-        message={`Are you absolutely sure you want to permanently delete "${campaign.name}"? This cannot be undone.`}
+        message={`Are you absolutely sure you want to permanently delete "${campaign.name}", with everyone’s notes and handouts? This cannot be undone.`}
         confirmLabel="Delete forever"
         cancelLabel="Cancel"
         variant="danger"
@@ -929,11 +946,12 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
           key={inviteKey}
           open={showInviteModal}
           campaignId={campaign.id}
-          onClose={() => setShowInviteModal(false)}
+          // The link may have been made or turned off in it.
+          onClose={() => { setShowInviteModal(false); void loadLink(); }}
           // The invite dialog says it was sent. Nothing on the campaign
           // changes until it is accepted, which the roster hears about; the
           // new invitation joins the Invitations card.
-          onSuccess={() => { setShowInviteModal(false); void loadInvitations(); }}
+          onSuccess={() => { setShowInviteModal(false); void loadInvitations(); void loadLink(); }}
         />
       )}
     </>

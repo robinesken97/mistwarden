@@ -245,6 +245,13 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
     ...lessons.filter((l) => l.from === 'class').flatMap((l) => l.cantrips ?? []),
     ...(sheet?.spellcasting?.spells ?? []).filter((s) => s.alwaysPrepared).map((s) => s.name),
   ])];
+  // A spell the character has already says so in the picker, in place of "Add".
+  const taught = [...given, ...lessons.flatMap((l) => lessonSpells(l, state).map((t) => t.name))].map((n) => n.trim().toLowerCase());
+  const has = (s: { name: string }) => {
+    const name = s.name.trim().toLowerCase();
+    if (state.spells.some((x) => x.name.trim().toLowerCase() === name)) return { disabled: true, action: 'Chosen' };
+    return taught.includes(name) ? { disabled: true, action: 'Given' } : {};
+  };
   const prepares = caster && highest && sheet && edition !== '2024' ? classPreparedMax(sheet, className) : undefined;
   // Spells of 1st level and higher in a wizard's book (SRD 5.1, Wizard: Your Spellbook).
   const book = caster && className.trim().toLowerCase() === 'wizard' ? 6 + 2 * (classLevel - 1) : undefined;
@@ -313,7 +320,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
       ) : groups}
       {lessons.filter((l) => l.pick).map((l) => <LessonCard key={l.key} lesson={l} state={state} set={set} campaignId={campaignId} />)}
       {before && (
-        <SpellPicker subtitle={pickerSubtitle(state.name, { class: state.cls?.name, level: state.cls?.level })} campaignId={campaignId} maxLevel={Math.max(highest, 0)} only={only} onClose={() => { set({ spells: before }); setBefore(null); }} onDone={() => setBefore(null)}
+        <SpellPicker subtitle={pickerSubtitle(state.name, { class: state.cls?.name, level: state.cls?.level })} campaignId={campaignId} maxLevel={Math.max(highest, 0)} only={only} rowState={has} onClose={() => { set({ spells: before }); setBefore(null); }} onDone={() => setBefore(null)}
           onPick={(s) => add({ name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id })} />
       )}
     </StepColumns>
