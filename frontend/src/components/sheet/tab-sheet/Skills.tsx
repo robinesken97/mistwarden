@@ -97,13 +97,13 @@ const Skills: FC<TabProps> = ({ core, roll, props }) => {
   return (
     <>
       {skills.length > 0 && (
-        <RowGroup as="div">
+        <RowGroup as="div" data-fills="">
           <BlockHeader tone="sub" size={16}>Skills</BlockHeader>
           {rows(skills)}
         </RowGroup>
       )}
       {own.length > 0 && (
-        <RowGroup as="div">
+        <RowGroup as="div" data-fills="">
           <BlockHeader tone="sub" size={16}>Your own skills</BlockHeader>
           {rows(own)}
         </RowGroup>

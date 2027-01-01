@@ -1255,6 +1255,8 @@ export interface Token {
   mountedOn?: string | null;
   /** Mistwarden, 2026-12-25: the spell that summoned it (backend services/summons.ts). Whole for the DM, without the caster for its controller, absent for anyone else. */
   summon?: { spell: string; slotLevel: number | null; concentration: boolean; casterCharacterId?: string } | null;
+  /** Mistwarden, 2027-01-01: whether the features of its summoner or owner count on it. Sent to the DM alone. */
+  boons?: 'on' | 'off' | null;
   /** The GM's alone: the form a stat block creature is in, what it concentrates on and the saves it owes (backend utils/creatureState.ts, the part read here). */
   creatureState?: { form?: { name: string; size: { width: number; height: number } }; concentration?: CreatureConcentration } | null;
   /** The GM's alone: a stat block creature a spell turned into another, and what it was (backend websocket/shared.ts TurnedToken, the part read here). */
@@ -1837,6 +1839,7 @@ export interface UpdateTokenRequest {
   // Token type system
   type?: TokenType;
   disposition?: TokenDisposition | null;
+  boons?: 'on' | 'off' | null;
   attitude?: TokenAttitude | null;
   /** The hit points as a whole: the GM's replacement (the maximum, tracking turned on). A change to them is `hpChange`. */
   hp?: TokenHp | null;

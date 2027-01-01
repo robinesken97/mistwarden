@@ -88,6 +88,13 @@ describe('the picture in the creature block\'s head (TokenPortrait)', () => {
 });
 
 describe('the creature block', () => {
+  it('names what its summoner\'s features give it', () => {
+    const card = open({ statBlock: { ...block, growth: { boons: [{ name: 'Lantern Warden', hp: 8, magical: true }] } } });
+    expect(within(card).getByText('From its summoner')).toBeInTheDocument();
+    expect(within(card).getByText('Lantern Warden')).toBeInTheDocument();
+    expect(within(card).getByText('+8 hit points, attacks count as magical')).toBeInTheDocument();
+  });
+
   it('heads with "size type | CR", no bracket and no alignment, and rolls Initiative from its bonus', () => {
     const card = open();
     expect(card).toHaveTextContent('Large humanoid');
