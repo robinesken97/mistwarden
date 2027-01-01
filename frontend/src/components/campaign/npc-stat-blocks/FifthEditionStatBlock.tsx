@@ -6,6 +6,7 @@
  */
 
 import type { ReactNode } from 'react';
+import { useCriticalDamage } from '@/utils/critDamage';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { Dices, Eye, Footprints, Heart, Shield, Target } from 'lucide-react';
@@ -211,12 +212,13 @@ function ActionSection({ title, items, kind, onRoll }: {
   kind?: string;
   onRoll?: (expression: string, purpose: string) => void;
 }) {
+  const critical = useCriticalDamage();
   // "To hit +4", then "Damage 1d6+2" for each of its dice, as the picker parses them.
   const rollsOf = (item: { name: string; description: string }) => {
     const { attack, damage } = actionRolls(item, kind);
     return [
       ...(attack ? [{ label: `To hit ${attack.expression.slice(4)}`, roll: attack }] : []),
-      ...damage.map((roll) => ({ label: `Damage ${roll.expression}`, roll })),
+      ...damage.map(critical).map((roll) => ({ label: `Damage ${roll.expression}`, roll })),
     ];
   };
   return (

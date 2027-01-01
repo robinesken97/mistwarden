@@ -5,6 +5,10 @@ import { useContext, useState, type ReactNode } from 'react';
 import { ArrowRightFromLine, Ban, Eye, RotateCcw, Ruler } from 'lucide-react';
 import type { NpcStatBlock } from '@/types';
 import { cn } from '@/utils/cn';
+import { useCriticalDamage } from '@/utils/critDamage';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { tableRulesOf } from '@/utils/rules/tableRules';
+import MobAttack from './MobAttack';
 import { actionRolls } from '@/utils/npcRolls';
 import type { RollOption } from '@/utils/characterRolls';
 import { formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
@@ -102,9 +106,12 @@ function AimedRow({ start, aiming, ...row }: SheetRowProps & { start: () => void
 
 export default function BlockTab({ statBlock, creature, onRoll, standard, running = [], aim, spells }: Props) {
   const [open, setOpen] = useState<string | null>(null);
+  // A damage die of the attack that was just a critical hit rolls its dice twice.
+  const critical = useCriticalDamage();
   // Place area stands on the block beside a map only: the library's reads.
   const places = !!useContext(SpellAreaCampaign) && !!onRoll;
   const toggle = (key: string) => () => setOpen((now) => (now === key ? null : key));
+  const mobs = !!onRoll && tableRulesOf(useOptionalCampaign()?.campaign?.rules).mobAttacks;
 
   const entry = (list: EntryList | 'lairActions' | 'regionalEffects', item: Entry, index: number, kind = 'Action') => {
     const key = `${list}:${index}`;
@@ -167,7 +174,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, runnin
         )}
         {groups.length > 0 && (
           <div className={cn('flex min-h-10 min-w-0 flex-wrap items-center', rolls.attack ? 'gap-2' : 'gap-3', rolls.attack && HAIR)}>
-            {damageRolls(item.description, rolls.damage).map((option, i) => <DieButton key={i} expression={option.expression} symbol={fixedSymbol(option.expression, groups[0]?.type)} aria-label={`Damage ${option.expression}`} onClick={start && !rolls.attack ? start : () => roll(option)} className={DIE} />)}
+            {damageRolls(item.description, rolls.damage).map(critical).map((option, i) => <DieButton key={i} expression={option.expression} symbol={fixedSymbol(option.expression, groups[0]?.type)} aria-label={`Damage ${option.expression}`} onClick={start && !rolls.attack ? start : () => roll(option)} className={DIE} />)}
             <DiceTerm groups={groups.length === 1 && dieForExpression(groups[0]!.expression) === null ? [{ ...groups[0]!, type: undefined }] : groups} size={16} tap={false} className="min-w-0 text-base [text-box:trim-both_cap_alphabetic]" />
           </div>
         )}
@@ -201,7 +208,15 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, runnin
           )))}
         </Counted>
       ) : undefined,
-      details: { text: <div className="break-words"><Markdown terms>{item.description}</Markdown></div> },
+      details: { text: (
+        <div className="break-words">
+          <Markdown terms>{item.description}</Markdown>
+          {mobs && rolls.attack && rolls.damage.length > 0 && (
+            <MobAttack name={title} attackBonus={Number(rolls.attack.expression.slice(4)) || 0} damage={damageRolls(item.description, rolls.damage)}
+              onRoll={(expression, purpose) => { onRoll?.(expression, purpose); used(); }} />
+          )}
+        </div>
+      ) },
       open: open === key,
       onToggle: toggle(key),
       children: dice || extra ? <div className="pb-3">{dice}{extra}</div> : null,

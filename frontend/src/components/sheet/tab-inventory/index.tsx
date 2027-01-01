@@ -70,7 +70,7 @@ import { useAimPlace, useWeaponAim } from '../target/useWeaponAim';
 import { carryingCapacity, equipPlaces, equipSlotWarnings, fifthEditionAttunementMax, sheetAbilityScore } from '@/utils/rules/fifthEdition';
 import { carriedWeight, tableRulesOf } from '@/utils/rules/tableRules';
 import { ammoKindOf, chargesOf, itemSpellsOf, scrollSpellOf, usedGearOf, type ItemSpell } from '@/utils/rules/itemUse';
-import { chargesHint, chargeSpendChoice, pickAttuned, seenRow, weaponMarksOf, type ItemRef, type RowSeen } from '@/utils/sheetMechanics';
+import { chargesHint, chargeSpendChoice, pickAttuned, seenRow, weaponMarksOf, type ItemRef, type RowSeen, coinExchange } from '@/utils/sheetMechanics';
 import { levelLabel } from '@/utils/combatEventRows';
 import { PlaceAreaButton } from '@/components/sheet/AreaRow';
 import { requestSpellArea, SpellAreaCampaign } from '@/utils/spells';
@@ -182,6 +182,7 @@ function ItemText({ campaignId, item }: { campaignId: string | null; item: ItemS
 function Purse({ currency, live }: { currency: FifthEditionCurrency; live?: SheetLive }) {
   const [picked, setPicked] = useState<Coin | null>(null);
   const [text, setText] = useState('');
+  const [into, setInto] = useState<Coin | null>(null);
   // All five always, electrum too, so the first one can be entered. Five equal tiles leave a number beside its coin room
   // for two figures at 360 px: from three on, every tile stacks them, so none wraps to a line of its own.
   const stacked = COINS.some((c) => (currency[c.key] ?? 0) >= 100);
@@ -192,6 +193,10 @@ function Purse({ currency, live }: { currency: FifthEditionCurrency; live?: Shee
     live!.changeCoins(coin!.key, by);
     setPicked(null);
   };
+  // Into gold unless another is chosen; gold itself into silver.
+  const target = coin ? (into && into !== coin.key ? into : coin.key === 'gp' ? 'sp' : 'gp') : 'gp';
+  const traded = coin && typed ? coinExchange(coin.key, target, typed) : null;
+  const affords = !!coin && !!traded && traded.got > 0 && traded.paid <= (currency[coin.key] ?? 0);
   return (
     <div>
       <div className="grid grid-cols-5 gap-2" data-purse={stacked ? 'stacked' : 'beside'}>
@@ -220,6 +225,13 @@ function Purse({ currency, live }: { currency: FifthEditionCurrency; live?: Shee
             className="h-11 min-w-0 rounded-[10px] border border-ink/20 bg-surface-dark text-center text-base font-bold text-ink tabular-nums placeholder:font-normal placeholder:text-ink-muted focus:outline-2 focus:-outline-offset-1 focus:outline-brand" />
           <Button type="submit" variant="soft" disabled={!typed}>Add</Button>
           <Button type="button" variant="soft" disabled={!typed || typed > (currency[coin.key] ?? 0)} onClick={() => change(-typed!)}>Spend</Button>
+          <Select aria-label="Exchange into" value={target} onChange={(e) => setInto(e.target.value as Coin)} className="min-w-0">
+            {COINS.filter((c) => c.key !== coin.key).map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
+          </Select>
+          <Button type="button" variant="soft" className="col-span-2" disabled={!affords}
+            onClick={() => { live!.exchangeCoins?.(coin.key, target, typed!); setPicked(null); }}>
+            {affords ? `Exchange ${traded!.paid} ${coin.key} for ${traded!.got} ${target}` : 'Exchange'}
+          </Button>
         </form>
       )}
     </div>

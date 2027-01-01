@@ -767,6 +767,26 @@ export function changeCoins(sheet: Sheet, coin: keyof NonNullable<Sheet['currenc
   return { ...sheet, currency: { ...currency, [coin]: Math.max(0, currency[coin] + delta) } };
 }
 
+/** Each coin in copper pieces (SRD 5.1, "Coinage": 10 cp = 1 sp, 5 sp = 1 ep, 2 ep = 1 gp, 10 gp = 1 pp). Each divides the next. */
+export const COIN_VALUE = { cp: 1, sp: 10, ep: 50, gp: 100, pp: 1000 } as const;
+
+/**
+ * What changing `amount` coins of `from` into `to` comes to, at no fee: `got` coins of `to` for `paid` of `from`.
+ * Only whole coins: what would buy no whole one is not paid.
+ */
+export function coinExchange(from: keyof typeof COIN_VALUE, to: keyof typeof COIN_VALUE, amount: number): { paid: number; got: number } {
+  const got = from === to || amount <= 0 ? 0 : Math.floor((Math.floor(amount) * COIN_VALUE[from]) / COIN_VALUE[to]);
+  return { got, paid: Math.ceil((got * COIN_VALUE[to]) / COIN_VALUE[from]) };
+}
+
+/** Coins changed into another kind. */
+export function exchangeCoins(sheet: Sheet, from: keyof typeof COIN_VALUE, to: keyof typeof COIN_VALUE, amount: number): Sheet {
+  const { paid, got } = coinExchange(from, to, amount);
+  if (got < 1) throw new Error('That buys no whole coin.');
+  if (paid > (sheet.currency?.[from] ?? 0)) throw new Error('Not enough coins.');
+  return changeCoins(changeCoins(sheet, from, -paid), to, got);
+}
+
 /** A condition put on or taken off, matched without regard to case. */
 export function toggleCondition(sheet: Sheet, condition: string): Sheet {
   const held = sheet.conditions ?? [];

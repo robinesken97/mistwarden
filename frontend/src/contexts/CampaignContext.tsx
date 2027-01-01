@@ -3,7 +3,7 @@
 // Manages campaign state and data
 // ============================================
 
-import { clearLastDamageCrit, noteRoll, watchCritEnd } from '@/utils/critDamage';
+import { clearLastDamageCrit, noteRoll, setCritViewer, watchCritEnd } from '@/utils/critDamage';
 import {
   createContext,
   useContext,
@@ -938,6 +938,9 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
       socketClient.off('character.hp.updated', handleHpUpdated);
     };
   }, []);
+
+  // Whose critical hit doubles the dice of a stat block's damage (utils/critDamage.ts).
+  useEffect(() => { setCritViewer(user?.id ?? null); }, [user?.id]);
 
   // Every roll at the table, in order, for the damage controls' Crit pre-set (utils/critDamage.ts):
   // heard here, where it is always mounted, not in the Log, which may be closed.
