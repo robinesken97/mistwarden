@@ -69,7 +69,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { chooseTargets } from '@/stores/targetStore';
 import { useAimPlace, useWeaponAim } from '../target/useWeaponAim';
 import { carryingCapacity, equipPlaces, equipSlotWarnings, fifthEditionAttunementMax, sheetAbilityScore } from '@/utils/rules/fifthEdition';
-import { carriedWeight, tableRulesOf } from '@/utils/rules/tableRules';
+import { carriedWeight, containerCapacityOf, containerLoads, tableRulesOf } from '@/utils/rules/tableRules';
 import { ammoKindOf, chargesOf, itemSpellsOf, scrollSpellOf, usedGearOf, type ItemSpell } from '@/utils/rules/itemUse';
 import { chargesHint, chargeSpendChoice, pickAttuned, seenRow, weaponMarksOf, type ItemRef, type RowSeen, coinExchange } from '@/utils/sheetMechanics';
 import { levelLabel } from '@/utils/combatEventRows';
@@ -387,7 +387,24 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const slotWarnings = equipSlotWarnings(inventory);
   const onAttack = props.onRoll && !props.realDice && !core.locked ? roll.rollItemAttack : undefined;
 
-  const warningsOf = (group: GroupId, index: number): string[] => {
+  // The campaign's container rule (SRD 5.1, "Container Capacity"): what each holds, said where it is more than it can.
+  const containers = showWeight && tableRulesOf(props.rollRules?.rules).containerCapacity;
+  const loads = containers ? containerLoads(inventory) : [];
+  const loadOf = (index: number) => loads.find((l) => l.name.toLowerCase() === inventory[index].name.trim().toLowerCase());
+  /** The names of the containers a row can be put in: the others on the sheet. */
+  const holdersOf = (index: number): string[] => {
+    if (!containers) return [];
+    const own = inventory[index].name.trim().toLowerCase();
+    const names = inventory.filter((row) => containerCapacityOf(row.name) !== null && row.name.trim().toLowerCase() !== own).map((row) => row.name.trim());
+    return [...new Map(names.map((name) => [name.toLowerCase(), name])).values()];
+  };
+
+  const warningsOf = (group: GroupId, index: number): string[] => [...overloadOf(index), ...placeWarningsOf(group, index)];
+  const overloadOf = (index: number): string[] => {
+    const load = loadOf(index);
+    return load && load.weight > load.capacity ? [`Holds ${pounds(load.weight)}, more than its ${pounds(load.capacity)}. Fine if your DM allows it.`] : [];
+  };
+  const placeWarningsOf = (group: GroupId, index: number): string[] => {
     if (group === 'attuned') return groups.attuned.indexOf(index) >= attunementMax ? [`${groups.attuned.length} of ${attunementMax} attuned.`] : [];
     // Said on what is on the body or in the hands; the main hand keeps its item, so too many hands are the others' to say.
     if (group !== 'held') return [];
@@ -572,6 +589,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       const ac = armorClassOf(placeFact(row, link));
       if (ac) out.push({ icon: <ShieldHalf aria-hidden="true" />, label: 'Armor Class', value: ac });
     }
+    const load = loadOf(index);
+    if (load) out.push({ icon: <Weight aria-hidden="true" />, label: 'Holds', value: `${pounds(load.weight)} of ${pounds(load.capacity)}` });
     // A charged item's weight stands on its second line (model.ts rowParts).
     if (showWeight && row.weight && !row.charges) out.push({ icon: <Weight aria-hidden="true" />, label: 'Weight', value: pounds(rowWeight(row)) });
     const charges = readFeatureUses(row.charges);
@@ -703,6 +722,17 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
         </div>
       ),
       !under && quantityLine,
+      canChange && holdersOf(index).length > 0 && (
+        <div key="kept" className="flex min-h-11 items-center justify-between gap-3">
+          <span className={cn(CAP, 'font-semibold')}>Kept in</span>
+          <Select aria-label={`${name} is kept in`} value={holdersOf(index).find((h) => h.toLowerCase() === row.containedIn?.trim().toLowerCase()) ?? ''}
+            onChange={(e) => void live!.changeItem!(index, row, { ...row, containedIn: e.target.value || undefined })}
+            className="-mr-2 w-auto gap-1.5! text-sm text-ink-secondary! [&_svg]:size-3.5!">
+            <option value="">Nothing</option>
+            {holdersOf(index).map((holder) => <option key={holder} value={holder}>{holder}</option>)}
+          </Select>
+        </div>
+      ),
       // The text stands here, not in `details.text`: the shared row puts that in a <p>, which the library's Markdown may not be in.
       (notes || link) && <div key="text" className="empty:hidden last:[text-box:trim-end_cap_alphabetic]">{notes && <p>{notes}</p>}{link && <ItemText campaignId={campaignId} item={link} />}</div>,
       link && libraryChanged(row, link) && <div key="changed"><LibraryChangedNotice name={name} /></div>,

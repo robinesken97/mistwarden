@@ -2196,6 +2196,7 @@ async function tokenToAdd(campaignId: string, userId: string, tokenData: Record<
     hp: shapes.value.hp ?? null,
     showHpBar: shapes.value.showHpBar ?? false,
     notes: shapes.value.notes ?? '',
+    ...(shapes.value.attitude && { attitude: shapes.value.attitude }),
     initiative: shapes.value.initiative ?? null,
     // Darkvision in squares; 0 = none. Decides what the server sends this
     // token's owner, so it is set here and by the GM, never by a player.
@@ -2569,7 +2570,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // `size`, `sightRadius` and `light` are here because each decides what
       // the server sends this player: a token always sees half its own footprint, so a
       // player who could enlarge their token would enlarge their sight.
-      const restrictedFields = ['hp', 'hpChange', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'summon', 'object'];
+      const restrictedFields = ['hp', 'hpChange', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'summon', 'object', 'attitude'];
       for (const field of restrictedFields) {
         if (updates[field] !== undefined) {
           return res.status(403).json({ error: 'Forbidden', message: `Only the DM can update token field: ${field}` });
@@ -2663,6 +2664,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       ...(updates.hp !== undefined && { hp: shapes.value.hp ?? null }),
       ...(shapes.value.showHpBar !== undefined && { showHpBar: shapes.value.showHpBar }),
       ...(updates.notes !== undefined && { notes: shapes.value.notes ?? '' }),
+      ...(updates.attitude !== undefined && { attitude: shapes.value.attitude ?? null }),
       ...(updates.initiative !== undefined && { initiative: shapes.value.initiative ?? null }),
       ...(updates.sightRadius !== undefined && { sightRadius: shapes.value.sightRadius ?? 0 }),
       ...(updates.light !== undefined && { light: shapes.value.light ?? null }),

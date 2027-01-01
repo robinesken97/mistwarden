@@ -330,6 +330,7 @@
   "inventory": [
     {
       "name": "name 3107",
+      "containedIn": "containedIn 3108b",
       "quantity": 105,
       "weight": 106,
       "notes": "notes 3110",
@@ -660,6 +661,9 @@
           "spells": [
             "listSpells group"
           ]
+        },
+        {
+          "list": "listSpells list"
         }
       ],
       "note": {

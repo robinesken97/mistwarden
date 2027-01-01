@@ -770,3 +770,16 @@ describe('the stored requests', () => {
     expect(fixtures).toEqual(JSON.parse(JSON.stringify(built)));
   });
 });
+
+describe('a creature with magic weapons', () => {
+  const weapon = { name: 'Fork', description: 'Melee Weapon Attack: +7 to hit, reach 10 ft., one target. Hit: 15 (2d10 + 4) piercing damage.' };
+  const traits = (magicWeapons?: boolean) => {
+    const built = creatureActionRequest({ ...gm, ...(magicWeapons && { magicWeapons }) }, weapon, ['tok-pc']);
+    return built.ok && built.request.kind === 'attack' ? built.request.traits : 'refused';
+  };
+
+  it('hits as magical, and only where its stat block says so', () => {
+    expect(traits(true)).toEqual({ magical: true });
+    expect(traits()).toBeUndefined();
+  });
+});

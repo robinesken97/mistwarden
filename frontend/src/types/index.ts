@@ -1020,6 +1020,8 @@ export interface Character {
   user?: { id: string; displayName: string; avatarUrl: string | null };
   /** Per-character GM approval flag for Campaign.requireLevelUpApproval. */
   levelUpApproved?: boolean;
+  /** The level training covers, under the table rule levelUpTraining. */
+  trainedForLevel?: number | null;
   /** Included by GET / PUT /api/characters/:id when assigned to a campaign. */
   campaign?: { id: string; name: string; requireLevelUpApproval?: boolean; trackEncumbrance?: boolean; inspirationAsPoints?: boolean; inspirationEffect?: InspirationEffect; advancement?: Advancement; automation?: CampaignAutomation; rules?: Partial<RuleParams>; optionalRules?: Partial<OptionalRules> } | null;
 }
@@ -1121,6 +1123,8 @@ export interface CampaignMap {
   updatedAt: string;
 }
 
+export type TokenAttitude = 'friendly' | 'indifferent' | 'hostile';
+
 export interface Token {
   id: string;
   /**
@@ -1145,6 +1149,8 @@ export interface Token {
   // Token type system
   type:        TokenType;
   disposition: TokenDisposition | null;
+  /** How an NPC takes to the party; the DM's alone. */
+  attitude?: TokenAttitude | null;
   hp:          TokenHp | null;
   showHpBar:   boolean;
   /** The GM's notes. Never sent to players (tokenSentTo), so absent for them. */
@@ -1766,6 +1772,7 @@ export interface UpdateTokenRequest {
   // Token type system
   type?: TokenType;
   disposition?: TokenDisposition | null;
+  attitude?: TokenAttitude | null;
   /** The hit points as a whole: the GM's replacement (the maximum, tracking turned on). A change to them is `hpChange`. */
   hp?: TokenHp | null;
   /**
@@ -2398,6 +2405,8 @@ export interface CombatantEntry {
   economy?: TurnEconomy;
   /** Surprised: no move or action on its first turn, no reaction until it ends (backend services/surprise.ts). */
   surprised?: true;
+  /** Two turns in the first round (utils/rules/initiative.ts SecondTurnEntry): sent to the GM alone. */
+  secondTurn?: { first: number; now?: true; ahead?: string[]; behind?: string[] };
 }
 
 export interface CombatState {

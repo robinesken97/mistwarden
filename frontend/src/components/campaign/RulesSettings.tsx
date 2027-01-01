@@ -29,7 +29,7 @@ import { sourceName } from '@/components/character/builder/NewCharacterChooser';
 import { equipRulesOf, type EquipRules, type EquipSlotCost } from '@/utils/rules/equipCosts';
 import { optionalRulesOf, type OptionalRule } from '@/utils/rules/optionalRules';
 import type { ComponentMode } from '@/utils/rules/spellComponents';
-import { durationWords, restMinutes, tableRulesOf, type AreaHitRule, type Encumbrance, type LineHitRule, type LevelUpHp, type LongRestHealing, type RestVariant } from '@/utils/rules/tableRules';
+import { durationWords, restMinutes, tableRulesOf, type AreaHitRule, type Encumbrance, type InitiativeVariant, type LineHitRule, type LevelUpHp, type LongRestHealing, type RestVariant } from '@/utils/rules/tableRules';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { GameSystem, type AbilityMethod, type UpdateCampaignRequest } from '@/types';
@@ -45,6 +45,13 @@ const FREE_CHANGES = [['0', 'None'], ['1', '1'], ['2', '2']] as const;
 const LEVELING_OPTIONS = [['milestone', 'Milestone'], ['xp', 'XP']] as const;
 
 // The table rules (utils/rules/tableRules.ts): the first choice of each is the SRD 5.1 rule. A one-line explanation of the chosen one sits under each label.
+const INITIATIVE_OPTIONS = [['standard', 'Standard'], ['fixed', 'Fixed score'], ['side', 'Sides'], ['speedFactor', 'Weapon speed']] as const;
+const INITIATIVE_HINTS: Record<InitiativeVariant, string> = {
+  standard: 'Each creature rolls a d20, as in the SRD.',
+  fixed: 'Nothing is rolled: 10 plus the modifier.',
+  side: 'One d20 for the party and its friends, one for the others.',
+  speedFactor: 'Rolled anew each round, with size and the held weapon.',
+};
 const REST_OPTIONS = [['normal', 'Normal'], ['gritty', 'Gritty'], ['epic', 'Epic']] as const;
 const HEALING_OPTIONS = [['full', 'All hit points'], ['slow', 'Slow natural healing']] as const;
 const HEALING_HINTS: Record<'full' | 'slow', string> = {
@@ -410,6 +417,34 @@ export default function RulesSettings() {
             </SettingsRow>
           )}
           {is5e && (
+            <RowGroup as="div" role="group" aria-label="Optional actions" title="Optional actions">
+              <SettingsRow label="Climb onto bigger creatures" hint="A contest puts a creature onto a bigger one: advantage on its attacks until you end it.">
+                <OnOff label="Climb onto bigger creatures" checked={table.climbOnto} onChange={(v) => saveTable({ climbOnto: v },
+                  v ? 'Creatures may climb onto bigger ones now.' : 'Nobody climbs onto creatures now.')} />
+              </SettingsRow>
+              <SettingsRow label="Disarm" hint="An attack may knock a held item out of a creature's grasp.">
+                <OnOff label="Disarm" checked={table.disarm} onChange={(v) => saveTable({ disarm: v },
+                  v ? 'Creatures may disarm now.' : 'Nobody disarms now.')} />
+              </SettingsRow>
+              <SettingsRow label="Mark a foe" hint="Mark a foe in melee: an opportunity attack on it costs no reaction.">
+                <OnOff label="Mark a foe" checked={table.markFoe} onChange={(v) => saveTable({ markFoe: v },
+                  v ? 'Creatures may mark foes now.' : 'Nobody marks foes now.')} />
+              </SettingsRow>
+              <SettingsRow label="Overrun" hint="A contest lets a creature move through a foe's space.">
+                <OnOff label="Overrun" checked={table.overrun} onChange={(v) => saveTable({ overrun: v },
+                  v ? 'Creatures may overrun now.' : 'Nobody overruns now.')} />
+              </SettingsRow>
+              <SettingsRow label="Shove aside" hint="A shove may move the target to the side, with disadvantage.">
+                <OnOff label="Shove aside" checked={table.shoveAside} onChange={(v) => saveTable({ shoveAside: v },
+                  v ? 'Creatures may shove aside now.' : 'Nobody shoves aside now.')} />
+              </SettingsRow>
+              <SettingsRow label="Cleave" hint="Tells you of damage a melee blow may carry over to a second creature.">
+                <OnOff label="Cleave" checked={table.cleave} onChange={(v) => saveTable({ cleave: v },
+                  v ? 'You are told of cleaving now.' : 'No cleaving now.')} />
+              </SettingsRow>
+            </RowGroup>
+          )}
+          {is5e && (
             <RowGroup as="div" role="group" aria-label="Carrying" title="Carrying">
               <SettingsSegRow label="Encumbrance" hint={CARRY_HINTS[carry]}>
                 <ChoiceSegments
@@ -426,6 +461,24 @@ export default function RulesSettings() {
                 <OnOff label="Coins have weight" checked={table.coinWeight && carry !== 'off'} disabled={carry === 'off'} onChange={(v) => saveTable({ coinWeight: v },
                   v ? 'Coins count as weight now.' : 'Coins weigh nothing now.')} />
               </SettingsRow>
+              <SettingsRow label="Container capacity" hint={carry === 'off' ? 'Weights are off: switch Encumbrance on.' : 'Items can be kept in a backpack, sack and the like, and the sheet says when one is overfull.'}>
+                <OnOff label="Container capacity" checked={table.containerCapacity && carry !== 'off'} disabled={carry === 'off'} onChange={(v) => saveTable({ containerCapacity: v },
+                  v ? 'Containers count what they hold now.' : 'Containers are not checked now.')} />
+              </SettingsRow>
+            </RowGroup>
+          )}
+          {is5e && (
+            <RowGroup as="div" role="group" aria-label="Combat order" title="Combat order">
+              <SettingsSegRow label="Initiative" hint={INITIATIVE_HINTS[table.initiativeVariant]}>
+                <ChoiceSegments
+                  label="Initiative"
+                  hideLabel
+                  value={table.initiativeVariant}
+                  onChange={(v: InitiativeVariant) => saveTable({ initiativeVariant: v }, 'Initiative works that way now.')}
+                  options={INITIATIVE_OPTIONS}
+                  className={SEG}
+                />
+              </SettingsSegRow>
             </RowGroup>
           )}
           {is5e && (
@@ -457,6 +510,22 @@ export default function RulesSettings() {
               <SettingsRow label="Hit Dice in a fight" hint="An action spends up to half of them, once between rests. A short rest gives back a quarter, a long rest all.">
                 <OnOff label="Hit Dice in a fight" checked={table.hitDiceInFight} onChange={(v) => saveTable({ hitDiceInFight: v },
                   v ? 'Hit Dice can be spent with an action now.' : 'Hit Dice follow the usual rest rules now.')} />
+              </SettingsRow>
+            </RowGroup>
+          )}
+          {is5e && (
+            <RowGroup as="div" role="group" aria-label="Checks" title="Checks" note="For the checks and saves you ask for.">
+              <SettingsRow label="Automatic success" hint="No luck needed where the DC is at most the ability score less 5, or 10 or less with proficiency (15 from level 11). Checks only.">
+                <OnOff label="Automatic success" checked={table.autoSuccess} onChange={(v) => saveTable({ autoSuccess: v },
+                  v ? 'Easy checks succeed by themselves now.' : 'Every check is rolled now.')} />
+              </SettingsRow>
+              <SettingsRow label="Proficiency die" hint="A die is rolled in place of the proficiency bonus: +2 a d4, up to +6 a d12. Characters only.">
+                <OnOff label="Proficiency die" checked={table.proficiencyDie} onChange={(v) => saveTable({ proficiencyDie: v },
+                  v ? 'Proficiency is rolled as a die now.' : 'Proficiency is a fixed bonus now.')} />
+              </SettingsRow>
+              <SettingsRow label="Skills with another ability" hint="You may ask for a skill with an ability other than its own, such as Strength (Intimidation).">
+                <OnOff label="Skills with another ability" checked={table.skillOtherAbility} onChange={(v) => saveTable({ skillOtherAbility: v },
+                  v ? 'Skills may use another ability now.' : 'Skills use their own ability now.')} />
               </SettingsRow>
             </RowGroup>
           )}
@@ -503,6 +572,10 @@ export default function RulesSettings() {
                   className={SEG}
                 />
               </SettingsSegRow>
+              <SettingsRow label="Level-ups need training" hint="Players level up after training with a price, entered under Days of downtime.">
+                <OnOff label="Level-ups need training" checked={table.levelUpTraining} onChange={(v) => saveTable({ levelUpTraining: v },
+                  v ? 'Players train before a level-up now.' : 'Players level up without training now.')} />
+              </SettingsRow>
               <SettingsRow label="Free feat at level 1" hint={optionalRules.feats ? 'One feat in the builder.' : 'Needs Feats on.'}>
                 <OnOff label="Free feat at level 1" checked={table.freeFeatAtLevel1 && optionalRules.feats} disabled={!optionalRules.feats} onChange={(v) => saveTable({ freeFeatAtLevel1: v },
                   v ? 'New characters get a free feat now.' : 'New characters get no free feat now.')} />

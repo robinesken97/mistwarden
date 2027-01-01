@@ -307,8 +307,22 @@ const EffectsTab: FC<TabProps> = ({ data, mods, roll, core, live, openRow, props
   const shownCount = points ? count : Math.min(1, count);
   const word = INSPIRATION_WORD[props.inspirationEffect ?? 'advantage'];
   const pointsText = (n: number) => `${n} ${n === 1 ? 'point' : 'points'}`;
+  // Held, the opened row hands it to another player's character.
+  const pass = !gm && shownCount > 0 && props.onGiveInspiration && props.inspirationAllies?.length ? props.onGiveInspiration : undefined;
+  const handOn: SheetDetails | undefined = pass && {
+    actions: (
+      <div className="flex flex-col gap-2">
+        <Hint>You may give it to another player's character.</Hint>
+        <div className="flex flex-wrap gap-2">
+          {props.inspirationAllies!.map((ally) => (
+            <Button key={ally.id} type="button" variant="soft" size="sm" aria-label={`Give Inspiration to ${ally.name}`} onClick={() => pass(ally.id)}>{ally.name}</Button>
+          ))}
+        </div>
+      </div>
+    ),
+  };
   const inspiration = (shownCount > 0 || !!gm) && (
-    <SheetRow tone={shownCount > 0 ? 'helps' : undefined} title="Inspiration" symbol={<Star aria-hidden="true" />}
+    <SheetRow {...opening('inspiration', handOn)} tone={shownCount > 0 ? 'helps' : undefined} title="Inspiration" symbol={<Star aria-hidden="true" />}
       parts={shownCount === 0 ? ['None'] : gm ? [word, 'from you'] : points ? [pointsText(shownCount), word] : [word]}
       trailing={gm ? (points
         ? (

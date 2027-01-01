@@ -72,7 +72,7 @@ beforeAll(async () => {
     { userId: gmId, campaignId, role: 'GM', characterIds: [npcId] },
     { userId: aliceId, campaignId, role: 'PLAYER', characterIds: [wizardId] },
   ] });
-  const row = { campaignId, school: 'Conjuration', classes: ['Druid'], range: '10 feet', duration: 'Instantaneous', castingTime: '1 action', components: 'V, S', saveAbility: 'constitution', saveEffect: 'none' };
+  const row = { campaignId, school: 'Conjuration', classes: ['Druid'], range: '30 feet', duration: 'Instantaneous', castingTime: '1 action', components: 'V, S', saveAbility: 'constitution', saveEffect: 'none' };
   await prisma.spellTemplate.createMany({ data: [{ ...row, name: SPRAY, level: 0 }, { ...row, name: BOLT, level: 1 }] });
   mapId = (await prisma.map.create({ data: {
     campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [],

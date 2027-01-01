@@ -105,7 +105,7 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
         </div>
       </Modal>
       {travelling && <TravelDay day={day} onDay={setDay} onClose={closeTravel} />}
-      {between && campaignId && <Downtime campaignId={campaignId} state={days} onState={setDays} onClose={closeBetween} />}
+      {between && campaignId && <Downtime levelTraining={tableRulesOf(rules).levelUpTraining} campaignId={campaignId} state={days} onState={setDays} onClose={closeBetween} />}
     </>
   );
 }

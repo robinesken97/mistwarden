@@ -27,6 +27,7 @@ import authRoutes from './routes/auth';
 import campaignRoutes from './routes/campaigns';
 import campaignMacroRoutes from './routes/campaignMacros';
 import campaignXpRoutes from './routes/campaignXp';
+import campaignScoresRoutes from './routes/campaignScores';
 import campaignLootRoutes from './routes/campaignLoot';
 import campaignLibraryTableRoutes from './routes/campaignLibraryTables';
 import adminLibraryTableRoutes from './routes/adminLibraryTables';
@@ -276,6 +277,7 @@ export function createApp(options: AppOptions): express.Express {
   app.use('/api/campaigns', campaignRoutes);
   app.use('/api/campaigns', campaignMacroRoutes);
   app.use('/api/campaigns/:campaignId/xp', campaignXpRoutes);
+  app.use('/api/campaigns/:campaignId/scores', campaignScoresRoutes);
   app.use('/api/campaigns/:campaignId/loot', campaignLootRoutes);
   app.use('/api/campaigns/:campaignId/library-tables', campaignLibraryTableRoutes);
   app.use('/api/campaigns/:campaignId/encounter', campaignEncounterRoutes);

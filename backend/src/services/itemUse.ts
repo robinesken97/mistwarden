@@ -20,8 +20,10 @@
  *   the scroll is used up.
  * - `item.use`: adventuring gear used on the character or a creature the
  *   actor is sent. A healer's kit makes a dying one stable (one use of ten);
- *   antitoxin puts an hour's effect on who drinks it. Either takes an action,
- *   so a character that cannot act uses neither. A Manual or Tome raises its
+ *   antitoxin puts an hour's effect on who drinks it. Either takes the action
+ *   of the character's turn in a fight (or its bonus action: combatCosts.ts
+ *   objectSlot), so a character that cannot act uses neither. A scroll whose
+ *   check fails takes the casting's slot, as the cast itself does elsewhere. A Manual or Tome raises its
  *   score by 2, once, and is used up; its 48 hours of study are the table's.
  *   A hunting trap is set as a trigger on the user's square; manacles, rope
  *   or chain restrain a creature until it gets free; a climber's kit anchors;
@@ -76,7 +78,7 @@ import { GRID_FRAME_SELECT } from '../validators/maps';
 import { addArea, removeArea } from './mapAreas';
 import { withMapsLocked } from '../utils/mapTokens';
 import { resendSightAfterChange } from '../websocket/shared';
-import { abilityTermOf, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier, slotChips, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
+import { abilityTermOf, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier, slotChips, spellcastingAbilityModifier, spellCostKind } from '../utils/rules/fifthEdition';
 import { sheetSpellAbility } from '../utils/rules/spellAbility';
 import { spellLists, withBestSpellAbility } from '../utils/rules/spellAbility';
 import {
@@ -316,10 +318,10 @@ export function readerClasses(sheet: Record<string, unknown>): string[] {
 export const highestSlotLevel = (sheet: unknown): number => slotChips(sheet).reduce((max, chip) => Math.max(max, chip.level), 0);
 
 /** A spell by its name as the campaign's members see the library: the campaign's own, then the instance's, then the SRD's. */
-async function librarySpell(campaignId: string, name: string): Promise<{ level: number; classes: string[] } | null> {
+async function librarySpell(campaignId: string, name: string): Promise<{ level: number; classes: string[]; castingTime: string | null } | null> {
   const rows = await prisma.spellTemplate.findMany({
     where: { AND: [visibleFrom(campaignId), { name: { equals: name.trim(), mode: 'insensitive' } }] },
-    select: { level: true, classes: true, campaignId: true, source: true, id: true },
+    select: { level: true, classes: true, castingTime: true, campaignId: true, source: true, id: true },
     orderBy: [{ source: 'asc' }, { id: 'asc' }],
   });
   const rank = (r: (typeof rows)[number]) => (r.campaignId ? 0 : r.source !== 'srd' ? 1 : 2);
@@ -372,12 +374,34 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
   }
   const base = { ...reading, spell: spellName, level, ...(check && { check }), ...warning };
   if (!scrollUsedUp(reading)) return { ok: true, ...base, usedUp: false };
-  return changeInventory<ScrollAnswer>(actor, character, (fresh) => {
+  const done = await changeInventory<ScrollAnswer>(actor, character, (fresh) => {
     const inventory = inventoryOf(fresh);
     const still = rowAt(inventory, data.itemIndex, at.row.name);
     if (!still.ok) return refuse('The scroll was used or moved meanwhile');
     return { ok: true, ...afterUse(fresh, useUpOne(inventory, data.itemIndex), data.itemIndex), ...base, usedUp: true };
   });
+  // A scroll that is cast takes its slot as the cast is told (combat.request); a failed one is told as no cast.
+  if (done.ok && reading.outcome === 'failed') {
+    const taken = await scrollTime(io, actor, character, library?.castingTime ?? null);
+    if (taken) return { ...done, warning: [done.warning, taken].filter(Boolean).join('. ') };
+  }
+  return done;
+}
+
+/** The slot a failed scroll's casting time took all the same; what is told where it was not there to take. */
+async function scrollTime(io: Server, actor: ItemActor, character: Character, castingTime: string | null): Promise<string | null> {
+  const fight = getState(actor.campaignId);
+  const tokenId = fight.active ? fight.combatants.find((c) => c.characterId === character.id)?.tokenId : undefined;
+  const slot = castingTime ? spellCostKind(castingTime) : 'action';
+  // A reaction's time or longer than a turn: the table's.
+  if (!tokenId || (slot !== 'action' && slot !== 'bonus')) return null;
+  const claim = slotClaim(actor.role, character.gameSystem, await campaignSettings(actor.campaignId), slot, undefined);
+  if (!claim) return null;
+  // The scroll is gone by now: nothing is refused.
+  const taken = takeClaim(actor.campaignId, tokenId, randomUUID(), { ...claim, strict: false });
+  if (!taken.ok) return taken.error;
+  if (taken.undo) await resendInitiativeState(io, actor.campaignId);
+  return taken.warnings.join('. ') || null;
 }
 
 /** What `item.use` answers: the gear, whether it did anything, whether a use or piece was spent and what is left in the row. */
@@ -426,12 +450,32 @@ async function useGearNow(io: Server, actor: ItemActor, character: Character, da
   const spending = spends(await ammoChargesMode(actor.campaignId), data.spend);
   // The row checked before its first use is the row spent from.
   const named = { ...data, itemName: at.row.name };
-  const used = await (gear === 'healersKit' ? useHealersKit(io, actor, character, named, target, spending)
+  const act = () => (gear === 'healersKit' ? useHealersKit(io, actor, character, named, target, spending)
     : gear === 'antitoxin' ? drinkAntitoxin(io, actor, character, named, target, spending)
-      : gear === 'basicPoison' ? coatWeapon(io, actor, character, named, spending, entry?.tokenId)
+      : gear === 'basicPoison' ? coatWeapon(io, actor, character, named, spending)
         : useInPlay(io, actor, character, named, gear, spending, entry?.tokenId));
+  const used = await forItsAction(io, actor, character, named, entry?.tokenId, act);
   const said = [surprised, unable, used.ok ? used.warning : null].filter(Boolean);
   return used.ok && said.length > 0 ? { ...used, warning: said.join('. ') } : used;
+}
+
+/**
+ * Use an Object (SRD 5.1) in a fight: the slot is marked before the gear does anything, and given back where it then did
+ * nothing or was refused. A refusal where the slot is used already and the campaign rules it.
+ */
+async function forItsAction(io: Server, actor: ItemActor, character: Character, data: ItemUse, tokenId: string | undefined, act: () => Promise<Outcome<GearAnswer>>): Promise<Outcome<GearAnswer>> {
+  const token = tokenId ? await campaignToken(actor.campaignId, tokenId) : undefined;
+  if (!token) return act();
+  const slot = await objectSlot(actor.campaignId, token, data.slot);
+  if (typeof slot === 'object') return refuse(slot.error);
+  const claim = slotClaim(actor.role, character.gameSystem, await campaignSettings(actor.campaignId), slot, data.spend);
+  const taken = claim ? takeClaim(actor.campaignId, token.id, randomUUID(), claim) : { ok: true as const, warnings: [], undo: null };
+  if (!taken.ok) return taken;
+  const done = await act();
+  if (!done.ok || !done.done) taken.undo?.();
+  if (taken.undo) await resendInitiativeState(io, actor.campaignId);
+  const said = done.ok ? [...(done.done ? taken.warnings : []), done.warning].filter(Boolean) : [];
+  return done.ok && said.length > 0 ? { ...done, warning: said.join('. ') } : done;
 }
 
 /** The score and the book in one write, so that a book is read once whoever asks twice; none left is a refusal for the DM too. */
@@ -534,8 +578,8 @@ async function putOnAndTake(io: Server, actor: ItemActor, character: Character, 
   return taken;
 }
 
-/** Coat a weapon or ammunition of the same inventory with basic poison: the action of the character's turn (or its bonus action: combatCosts.ts objectSlot), where a fight counts it, and one vial. */
-async function coatWeapon(io: Server, actor: ItemActor, character: Character, data: ItemUse, spending: boolean, tokenId: string | undefined): Promise<Outcome<GearAnswer>> {
+/** Coat a weapon or ammunition of the same inventory with basic poison: one vial (its action: forItsAction). */
+async function coatWeapon(io: Server, actor: ItemActor, character: Character, data: ItemUse, spending: boolean): Promise<Outcome<GearAnswer>> {
   const sheet = sheetOf(character.data);
   const before = takeGear(actor, sheet, data, false);
   if (!before.ok) return before;
@@ -543,17 +587,7 @@ async function coatWeapon(io: Server, actor: ItemActor, character: Character, da
   if (!row) return refuse(`${data.weapon} is not in the inventory`);
   const coat = basicPoisonEffect(row, (rowWeaponStats(row) ?? srdWeaponByName(row.name))?.damageType);
   if (!coat.ok) return coat;
-  const token = tokenId ? await campaignToken(actor.campaignId, tokenId) : undefined;
-  const slot = token ? await objectSlot(actor.campaignId, token, data.slot) : 'action';
-  if (typeof slot === 'object') return refuse(slot.error);
-  const claim = tokenId ? slotClaim(actor.role, character.gameSystem, await campaignSettings(actor.campaignId), slot, data.spend) : null;
-  const action = claim ? takeClaim(actor.campaignId, tokenId!, randomUUID(), claim) : { ok: true as const, warnings: [], undo: null };
-  if (!action.ok) return action;
-  const done = await putOnAndTake(io, actor, character, data, { characterId: character.id }, coat.effect, { item: 'basicPoison', spent: false, left: before.left }, spending);
-  if (!done.ok) action.undo?.();
-  if (action.undo) await resendInitiativeState(io, actor.campaignId);
-  const said = done.ok ? [...action.warnings, done.warning].filter(Boolean) : [];
-  return said.length > 0 ? { ...done, warning: said.join('. ') } as typeof done : done;
+  return putOnAndTake(io, actor, character, data, { characterId: character.id }, coat.effect, { item: 'basicPoison', spent: false, left: before.left }, spending);
 }
 
 // ── Gear used in play: the hunting trap, restraints, the climber's kit ──
@@ -576,8 +610,8 @@ async function onCurrentMap(campaignId: string, characterId: string, inFight: st
 
 /**
  * The trap set on the user's square as a trigger (services/areaTriggers.ts), so whoever moves onto it saves, is hurt and
- * is held as a trap's card says; a creature bound until it gets free; or the user anchored. Each takes the action of the
- * character's turn where a fight counts it. The climber's kit is not used up.
+ * is held as a trap's card says; a creature bound until it gets free; or the user anchored. Its action
+ * is forItsAction's. The climber's kit is not used up.
  */
 async function useInPlay(io: Server, actor: ItemActor, character: Character, data: ItemUse, gear: Exclude<UsedGear, 'healersKit' | 'antitoxin' | 'basicPoison'>, spending: boolean, tokenId: string | undefined): Promise<Outcome<GearAnswer>> {
   const uses = gear !== 'climbersKit' && gear !== 'hoodedLantern' && spending;
@@ -608,13 +642,6 @@ async function useInPlay(io: Server, actor: ItemActor, character: Character, dat
     }
   }
 
-  const token = tokenId ? await campaignToken(actor.campaignId, tokenId) : undefined;
-  const slot = token ? await objectSlot(actor.campaignId, token, data.slot) : 'action';
-  if (typeof slot === 'object') return refuse(slot.error);
-  const claim = tokenId ? slotClaim(actor.role, character.gameSystem, await campaignSettings(actor.campaignId), slot, data.spend) : null;
-  const action = claim ? takeClaim(actor.campaignId, tokenId!, randomUUID(), claim) : { ok: true as const, warnings: [], undo: null };
-  if (!action.ok) return action;
-
   const told = { item: gear, spent: false, left: before.left };
   // The rules' own hand puts it on: a player may not put effects on others themselves.
   const byRules: ItemActor = { ...actor, role: 'GM' };
@@ -622,9 +649,7 @@ async function useInPlay(io: Server, actor: ItemActor, character: Character, dat
     ? await setTrap(actor, byRules, character, data, here!, told, uses)
     : gear === 'hoodedLantern' ? await setLantern(io, actor, character, here!, data.light!, told)
       : await putOnAndTake(io, actor, character, data, bound ?? { characterId: character.id }, isRestraint(gear) ? restraintEffect(gear) : CLIMBERS_KIT_EFFECT, told, uses, byRules);
-  if (!done.ok) action.undo?.();
-  if (action.undo) await resendInitiativeState(io, actor.campaignId);
-  const said = done.ok ? [...action.warnings, tooLarge, done.warning].filter(Boolean) : [];
+  const said = done.ok ? [tooLarge, done.warning].filter(Boolean) : [];
   return said.length > 0 ? { ...done, warning: said.join('. ') } as typeof done : done;
 }
 

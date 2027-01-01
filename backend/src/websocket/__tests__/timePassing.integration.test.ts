@@ -12,6 +12,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { cleanupCampaigns, cleanupUsers, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { encounterChecks } from '../../services/timePassing';
+import { lanternLight } from '../../utils/rules/itemUse';
 
 jest.setTimeout(60000);
 
@@ -121,6 +122,20 @@ describe('a carried torch', () => {
     await lit(torch);
     await pass(600);
     expect(await burning()).toBe(true);
+  });
+});
+
+describe('a carried lantern', () => {
+  it('burns on a map of another scale, with its hood down too, as one light', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { feetPerSquare: 10 } });
+    await lit(lanternLight('lit', 10));
+    expect(await pass(300)).toEqual([]);
+    await lit(lanternLight('hooded', 10));
+    expect(await pass(59)).toEqual([]);
+    expect(await burning()).toBe(true);
+    expect(await pass(1)).toEqual(['Aldra: the lantern has burned out.']);
+    expect(await burning()).toBe(false);
+    await prisma.map.update({ where: { id: mapId }, data: { feetPerSquare: 5 } });
   });
 });
 

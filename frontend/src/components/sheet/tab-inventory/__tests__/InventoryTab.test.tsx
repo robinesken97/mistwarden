@@ -135,6 +135,21 @@ describe('Inventory tab', () => {
     expect(screen.getByText(/^5 \/ \d+ lb$/)).toBeInTheDocument();
   });
 
+  it('keeps an item in a container and says when one is overfull, only where the campaign checks it', () => {
+    const inventory = [{ name: 'Backpack' }, { name: 'Iron ingots', weight: 40, containedIn: 'Backpack' }, { name: 'Rope', weight: 10 }];
+    const changeItem = vi.fn();
+    show({ live: fake({ changeItem, removeItem: vi.fn() }), data: { ...gear, inventory }, rules: { containerCapacity: true } });
+    expect(screen.getByRole('img', { name: /^Warning: Holds 40 lb, more than its 30 lb\./ })).toBeInTheDocument();
+    open('Rope');
+    choose('Rope is kept in', 'Backpack');
+    expect(changeItem).toHaveBeenCalledWith(2, inventory[2], { ...inventory[2], containedIn: 'Backpack' });
+    cleanup();
+    show({ live: fake({ changeItem, removeItem: vi.fn() }), data: { ...gear, inventory } });
+    open('Rope');
+    expect(screen.queryByRole('combobox', { name: 'Rope is kept in' })).toBeNull();
+    expect(screen.queryByRole('img', { name: /^Warning: Holds/ })).toBeNull();
+  });
+
   it('says the value of one in the opened row, and drops the notes\' semicolons', () => {
     const inventory = [{ name: 'Plate Armor', armor: { kind: 'heavy', base: 18 }, value: 1500, quantity: 2 }, { name: 'Horn', notes: 'Old; dented' }];
     const panel = show({ data: { ...gear, inventory } });

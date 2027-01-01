@@ -25,6 +25,8 @@ export interface TurnEconomy {
   bonus: boolean;
   reaction: boolean;
   movementFt: number;
+  /** The creatures a won overrun lets it move through this turn, by token id; the DM and the token's player see it. */
+  passes?: string[];
   /**
    * The feet it may move this turn, its speed with Dash, as the server holds it to them; null for an unknown speed.
    * Sent in a running fight to the DM and the token's player alone, and only while the movement rule is on.
@@ -99,6 +101,7 @@ export interface CountedAct {
   took?: 'attack' | 'action' | 'bonus' | 'haste' | 'reaction';
   second?: true;
   attack?: true;
+  contest?: true;
   light?: true;
   monk?: true;
   spell?: 'bonus' | 'cantrip' | 'other';
@@ -126,6 +129,8 @@ export interface CombatTurnFields {
   castFrom?: 'ritual' | 'item' | 'scroll' | 'feature';
   /** Cast though a material component is missing: the answer to a refusal that carries `anyway` (the DM's always, a player's where the campaign suggests). */
   anyway?: true;
+  /** Cast though a target is past the spell's range: the answer to a refusal that carries `range`. */
+  beyondRange?: true;
   /** No new cast: it goes on with a spell that runs on the caster (Spiritual Weapon's attack on a later turn). `slot` is what that takes, for a spell the server does not know. */
   goesOn?: { slot?: 'action' | 'bonus' };
   bonus?: 'offHand' | 'martialArts' | 'flurry' | 'frenzy' | 'feature' | 'unlocked';
@@ -149,12 +154,14 @@ export type StandardAction = 'dash' | 'disengage' | 'dodge' | 'help' | 'hide' | 
 export interface EconomyUseRequest {
   tokenId: string;
   /** `actionSurge`: the action free again, once a turn. `standUp`: no action; half the walking speed from the movement, and prone comes off (backend services/turnEconomy.ts). `sleightOfHand`, `thievesTools`: with `slot: 'bonus'` alone, for who has Fast Hands; the check is rolled as any. */
-  action: StandardAction | 'standUp' | 'actionSurge' | 'sleightOfHand' | 'thievesTools' | 'castLong' | 'castOn';
+  action: StandardAction | 'mark' | 'standUp' | 'actionSurge' | 'sleightOfHand' | 'thievesTools' | 'castLong' | 'castOn';
   slot?: 'action' | 'bonus';
   spend?: boolean;
   trigger?: string;
   /** It cost 1 ki (Step of the Wind): kept on the record so taking it back returns it. */
   ki?: true;
+  /** Whom `mark` marks, or whom Help is against or on. */
+  targetTokenId?: string;
   /** Ready with a spell, or the spell whose casting of a minute or more begins (`castLong`; `castOn` goes on with it). */
   spell?: { id?: string; name: string; slotLevel?: number };
   /** The concentration held now may end. */
@@ -202,15 +209,17 @@ export type EconomyEquipAck =
   | { ok: true; economy: TurnEconomy; cost: 'none' | 'free' | 'bonus' | 'action'; spent: boolean; warning?: string }
   | { ok: false; error: string };
 
-export type ContestSkill = 'athletics' | 'acrobatics';
+/** `attack`: the attack roll of a disarm. */
+export type ContestSkill = 'athletics' | 'acrobatics' | 'attack';
+export type ContestKind = 'grapple' | 'shove' | 'disarm' | 'overrun' | 'climb';
 export interface ContestSide { tokenId: string; name: string; skill: ContestSkill | null; total: number | null; /** As sent to who rolls this side. */ d20?: Partial<Record<ContestSkill, D20Ruling>> }
 
-/** A Grapple or Shove contest, as `contest.state` sends it to the DM and the players of both tokens. */
+/** A Grapple, Shove or optional contest, as `contest.state` sends it to the DM and the players of both tokens. */
 export interface Contest {
   id: string;
-  kind: 'grapple' | 'shove';
-  /** A shove's choice: knock prone, or push 5 feet. */
-  shove: 'prone' | 'push' | null;
+  kind: ContestKind;
+  /** A shove's choice: knock prone, push 5 feet, or 5 feet to the side. */
+  shove: 'prone' | 'push' | 'aside' | null;
   mapId: string;
   attacker: ContestSide;
   target: ContestSide;
@@ -228,15 +237,15 @@ export interface ContestStartRequest {
   tokenId: string;
   targetTokenId: string;
   mapId: string;
-  kind: 'grapple' | 'shove';
-  shove?: 'prone' | 'push';
+  kind: ContestKind;
+  shove?: 'prone' | 'push' | 'aside';
   spend?: boolean;
   /** As the bonus action that `economy.open` offers, by the feature it names. */
   slot?: 'bonus';
   feature?: string;
 }
 
-/** `contest.roll`: the attacker rolls Athletics, the target Athletics or Acrobatics; `expression` as for dice.roll ("1d20+5"). */
+/** `contest.roll`: which skills a side may roll goes by the kind (utils/turnActions.ts contestSkills); `expression` as for dice.roll ("1d20+5"). */
 export interface ContestRollRequest {
   contestId: string;
   side: 'attacker' | 'target';

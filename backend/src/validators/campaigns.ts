@@ -14,7 +14,7 @@ import { EditionSchema } from './librarySources';
 import { DAY_MAX, MINUTES_PER_DAY } from '../utils/calendar';
 import { OPTIONAL_RULES, type OptionalRule } from '../utils/rules/optionalRules';
 import { EQUIP_RULE_DEFAULTS } from '../utils/rules/equipCosts';
-import { AREA_HITS, ENCUMBRANCES, LINE_HITS, LEVEL_UP_HPS, LONG_REST_HEALINGS, MATERIAL_COMPONENTS, OPTIONAL_TABLE_RULES, REST_VARIANTS, TABLE_RULE_DEFAULTS, type OptionalTableRule } from '../utils/rules/tableRules';
+import { AREA_HITS, ENCUMBRANCES, LINE_HITS, LEVEL_UP_HPS, LONG_REST_HEALINGS, MATERIAL_COMPONENTS, INITIATIVE_VARIANTS, OPTIONAL_TABLE_RULES, REST_VARIANTS, TABLE_RULE_DEFAULTS, type OptionalTableRule } from '../utils/rules/tableRules';
 
 /**
  * The rule parameters of a campaign's ruleset (Campaign.rules). A parameter
@@ -40,10 +40,12 @@ export const RulesSchema = z.object({
   equipCostWorn: equipCost('equipCostWorn').optional(),
   freeWeaponChanges: z.union([z.literal(0), z.literal(1), z.literal(2)], { error: 'freeWeaponChanges must be 0, 1 or 2' }).optional(),
   armorInCombat: z.boolean({ error: 'armorInCombat must be true or false' }).optional(),
+  initiativeVariant: z.enum(INITIATIVE_VARIANTS, { error: 'initiativeVariant must be standard, fixed, side or speedFactor' }).optional(),
   restVariant: z.enum(REST_VARIANTS, { error: 'restVariant must be normal, gritty or epic' }).optional(),
   // `none` is accepted as the earlier name of `slow`.
   longRestHealing: z.enum([...LONG_REST_HEALINGS, 'none'], { error: 'longRestHealing must be full or slow' }).optional(),
   levelUpHp: z.enum(LEVEL_UP_HPS, { error: 'levelUpHp must be choose, average, roll or rerollOnes' }).optional(),
+  levelUpTraining: z.boolean({ error: 'levelUpTraining must be true or false' }).optional(),
   freeFeatAtLevel1: z.boolean({ error: 'freeFeatAtLevel1 must be true or false' }).optional(),
   multiclassMinimums: z.boolean({ error: 'multiclassMinimums must be true or false' }).optional(),
   encumbrance: z.enum(ENCUMBRANCES, { error: 'encumbrance must be simple or variant' }).optional(),
@@ -57,11 +59,21 @@ export const RulesSchema = z.object({
   healersKitForHitDice: z.boolean({ error: 'healersKitForHitDice must be true or false' }).optional(),
   hitDiceInFight: z.boolean({ error: 'hitDiceInFight must be true or false' }).optional(),
   instantDeath: z.boolean({ error: 'instantDeath must be true or false' }).optional(),
+  climbOnto: z.boolean({ error: 'climbOnto must be true or false' }).optional(),
+  disarm: z.boolean({ error: 'disarm must be true or false' }).optional(),
+  markFoe: z.boolean({ error: 'markFoe must be true or false' }).optional(),
+  overrun: z.boolean({ error: 'overrun must be true or false' }).optional(),
+  shoveAside: z.boolean({ error: 'shoveAside must be true or false' }).optional(),
+  cleave: z.boolean({ error: 'cleave must be true or false' }).optional(),
   materialComponents: z.enum(MATERIAL_COMPONENTS, { error: 'materialComponents must be off, costly or all' }).optional(),
   coinWeight: z.boolean({ error: 'coinWeight must be true or false' }).optional(),
   areaHit: z.enum(AREA_HITS, { error: 'areaHit must be touch or centre' }).optional(),
   lineHit: z.enum(LINE_HITS, { error: 'lineHit must be centre, third, quarter or touch' }).optional(),
   wallsStopAreas: z.boolean({ error: 'wallsStopAreas must be true or false' }).optional(),
+  autoSuccess: z.boolean({ error: 'autoSuccess must be true or false' }).optional(),
+  proficiencyDie: z.boolean({ error: 'proficiencyDie must be true or false' }).optional(),
+  skillOtherAbility: z.boolean({ error: 'skillOtherAbility must be true or false' }).optional(),
+  containerCapacity: z.boolean({ error: 'containerCapacity must be true or false' }).optional(),
   moralePrompts: z.boolean({ error: 'moralePrompts must be true or false' }).optional(),
   ...(Object.fromEntries(OPTIONAL_TABLE_RULES.map((key) => [key, z.boolean({ error: `${key} must be true or false` }).optional()])) as Record<OptionalTableRule, z.ZodOptional<z.ZodBoolean>>),
 }, { error: 'rules must be an object' }).strict();
