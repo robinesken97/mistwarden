@@ -516,6 +516,9 @@ const modifierUnion = z.discriminatedUnion('kind', [
     kind: z.literal('summonBuff'), hp: formulaSchema.optional(), hpPerHitDie: formulaSchema.optional(), toHit: formulaSchema.optional(), damage: formulaSchema.optional(), magical: z.literal(true).optional(),
     saves: formulaSchema.optional(), tempHp: formulaSchema.optional(), spells: z.array(shortText.min(1).max(120)).min(1).max(20).optional(), types: z.array(z.enum(CREATURE_TYPES as [string, ...string[]])).min(1).max(CREATURE_TYPES.length).optional(),
   }).strict().refine(({ kind: _kind, spells: _spells, types: _types, ...gives }) => Object.values(gives).some((v) => v !== undefined), { message: 'It gives the creatures something' }),
+  // Who can use an item (effects/itemGate.ts).
+  z.object({ kind: z.literal('itemGate'), classes: z.array(shortText.min(1).max(60)).min(1).max(20).optional(), level: whole(1, 20).optional(), attuned: z.literal(true).optional() }).strict()
+    .refine((m) => !!m.classes || !!m.level || !!m.attuned, { message: 'It asks for a class, a level or attunement' }),
 ]);
 
 /** The kinds of modifier whose `when` can name a state: every reader of theirs reads collected modifiers (rules/effects/evaluate.ts collectModifiers). */
