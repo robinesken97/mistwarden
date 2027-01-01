@@ -26,7 +26,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The map's rail folds away: its top cell hides the tools and shows them again, for the DM and players, and the choice is kept on the device. A tool that is on and an open card keep their cell. Folding is animated, and the rail’s cards and popovers slide in and out (at once with reduced motion).
 - The zoom in percent is gone from the map's rail; on a phone and a tablet **Fit map** has its own symbol.
 - The square under the pointer is no longer shown. On a screen 1,024 pixels wide or more, how far a held token has come stands under the tabs on the left.
-- The DM switches the time of day from the top bar: it is a list there, with **Edit times of day** under it.
+- The top bar says the weather and the time of day in one: the symbol is the scene's weather (without any the time of day's own), the word the time of day. For the DM it opens **Atmosphere**, a card beside the undimmed map with the moods, the time of day, **Pass time** and the weather. The Atmosphere panel holds the music alone and is called **Music**.
 - In the top bar a line stands between the campaign's name and its state, and the buttons on the right are ordered music, **View**, **Keyboard shortcuts** and **Campaign settings**, **⋯**.
 - The **Grid** popover is wider, and its heading **For everyone on this scene** stands on one line. On a phone, where the popover is narrower, it reads **For everyone**.
 - An aura of a feature of your own books can give half cover: the larger of it and the cover of walls and creatures counts, against attacks and against Dexterity saves for the damage of areas.
@@ -60,7 +60,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A feature that heals its user or gives temporary hit points on a hit does so by itself, also where the hit kills. A feature's own attack can be a bonus action whose use goes with the hit.
 - A feature of your own books can name a creature without gaining advantage against it: its extra damage, a wider critical range or its reaction then hold against that creature alone, and two such features never share their bonus.
 - A hit can leave a mark: the creature has disadvantage on attacks against others than who marked it (at any distance, or only near that one), what it hits besides that one takes half damage, or the next hit by an ally adds damage and ends the mark. A feature can also ask for a hit on its own turn, or for the first hit in the first round of a fight.
-- Weather is drawn anew, on the map itself, so it moves and zooms with it: **Rain**, **Storm** with lightning, **Snow**, **Mist**, **Sand**, **Ash**, **Leaves** and **Sparkles**, each with its **Wind**, **Direction** and **Density** in the Atmosphere panel. **Sheltered areas** are boxes you draw on the map where none of it falls; players are sent only the dry ground they see or have seen. With reduced motion it stands still and never flashes. Needs a database migration.
+- Weather is drawn anew, on the map itself, so it moves and zooms with it: **Rain**, **Storm** with lightning, **Snow**, **Mist**, **Sand**, **Ash**, **Leaves** and **Sparkles**, each with its **Wind**, **Direction** and **Density** in the top bar's **Atmosphere** card. **Sheltered areas** are boxes you draw on the map where none of it falls; players are sent only the dry ground they see or have seen. With reduced motion it stands still and never flashes. Needs a database migration.
 
 ### Changed
 
@@ -70,7 +70,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The setup docs run `chmod 600 .env` after copying the example file.
 - Update dependencies.
 - The panels beside the table's tabs and the Library's sheet open and close with a short movement, and what a panel shows fades in from one tab to the next. With reduced motion on they change at once.
-- While nothing plays, the Atmosphere button in the table's top bar (**Music** for a player) is the music note alone, and thin lines part the bar's groups of buttons.
+- While nothing plays, the **Music** button in the table's top bar is the music note alone, and thin lines part the bar's groups of buttons.
 
 ### Fixed
 

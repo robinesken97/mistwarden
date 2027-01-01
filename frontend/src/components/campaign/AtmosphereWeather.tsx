@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2027-01-01.
 // ============================================
-// The Atmosphere panel's weather (DM only): the scene on the DM's screen has it, so each row saves with that scene
+// The top bar's weather (DM only, in TimeOfDayMenu's card): the scene on the DM's screen has it, so each row saves with that scene
 // (stores/weatherStore). Wind and density are numbers from 0 to 1 in three steps here. Edit takes up the map's tool for
 // the areas no weather falls inside (map/tools/useShelterTool.ts).
 // ============================================

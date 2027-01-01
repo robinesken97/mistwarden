@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2027-01-01.
 /**
- * The Atmosphere panel's weather: each row saves the whole weather of the scene on screen, at once and in order. Wind and
+ * The weather of the top bar's card: each row saves the whole weather of the scene on screen, at once and in order. Wind and
  * density are numbers, so a value between two steps shows as the nearest. Without a kind the rest is off and says why.
  */
 

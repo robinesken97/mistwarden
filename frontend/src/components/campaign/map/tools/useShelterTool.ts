@@ -15,7 +15,7 @@ import { gridFrame } from '../layers/types';
 import { fogRectFromDrag, fogRectToPx } from '../fogSelection';
 import type { MapTool, PointerAt } from './types';
 
-/** The Atmosphere panel's Edit: the map takes this tool up. */
+/** Edit in the top bar's weather: the map takes this tool up. */
 export const EDIT_SHELTERS_EVENT = 'mistwarden:edit-shelters';
 
 interface UseShelterToolArgs {

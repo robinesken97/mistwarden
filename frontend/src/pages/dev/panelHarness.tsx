@@ -112,7 +112,7 @@ const campaignOf = (status: CampaignStatus): Campaign => ({
   createdAt: '2026-11-20T00:00:00.000Z', rules: {}, automation: {},
   ...(ONLY === 'initiative' && { advancement: 'xp', characters: CHARACTERS.slice(0, 3).map((c) => ({ ...c, gameSystem: 'FIFTH_EDITION' })) }),
   memberships: [member('dm', 'Arlo', CampaignRole.GM), member('p1', 'Ilse', CampaignRole.PLAYER, ['char-aria']), member('p2', 'Tomas', CampaignRole.PLAYER, ['char-borin']), member('p3', 'Mara', CampaignRole.PLAYER, ['char-cael'])],
-  currentVibe: 'Dusk', vibeSettings: { enabled: true, periods: ['Dawn', 'Day', 'Dusk', 'Night'].map((name) => ({ name, hue: '#000000', filter: 'none', audio: null })) },
+  currentVibe: new URLSearchParams(window.location.search).get('vibe') ?? 'Dusk', vibeSettings: { enabled: true, periods: ['Dawn', 'Day', 'Dusk', 'Night'].map((name) => ({ name, hue: '#000000', filter: 'none', audio: null })) },
 }) as unknown as Campaign;
 
 /** Sessions: ended ones with a recap, a long recap, one without notes. */
@@ -211,6 +211,9 @@ const ASKED: Record<string, object> = {
   rollInitiativeGroup: { ok: true, rolls: [] },
   requestCheck: { ok: true, request: { requestId: 'r1', label: 'Wisdom (Perception) Check', creatures: [{}, {}, {}] } },
 };
+/** The moods of the top bar's card, and of Now playing. */
+export const SAMPLE_MOODS = ([['m1', 'Dusk harbour', '#8a5a3c', 'mist', 'pl1'], ['m2', 'Sewer', '#3e5a47', null, 'pl2'], ['m3', 'Storm at sea', '#3b4a6b', 'rain', null], ['m4', 'Lantern night', '#6b5a2a', 'sparkles', null], ['m5', 'Winter road', '#586a78', 'snow', 'pl3']] as const)
+  .map(([id, name, hue, effect, playlistId]) => ({ id, name, hue, effect, playlistId }));
 /** A socket that is never connected: it answers every call and sends nothing. */
 const SOCKET = new Proxy({}, {
   // ?open=skip: the server refuses every pass because a reaction card of the turn is open, which opens the GM's Skip and pass dialog.

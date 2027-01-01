@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2027-01-01.
 // ============================================
-// The weather of the scene this page shows (zustand): the map draws it, the DM's Atmosphere panel and the sheltered
+// The weather of the scene this page shows (zustand): the map draws it, the DM's card in the top bar and the sheltered
 // areas' tool change it. AtmospherePlayer asks the server for it (useWeatherFeed) and hears of every change.
 // ============================================
 

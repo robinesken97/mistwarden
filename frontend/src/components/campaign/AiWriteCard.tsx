@@ -11,9 +11,9 @@
 // again (after opening a note in Notes, say).
 // ============================================
 
-import { useState, type ReactNode, type RefObject } from 'react';
+import { useState, type ReactNode, type Ref, type RefObject } from 'react';
 import { create } from 'zustand';
-import { WandSparkles, X } from 'lucide-react';
+import { WandSparkles, X, type LucideIcon } from 'lucide-react';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
@@ -179,20 +179,33 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
     );
   }
   return (
-    <Card open={open} onClose={onClose}>{body}</Card>
+    <BarCard open={open} title="AI writing help" icon={WandSparkles} onClose={onClose} className="right-0 w-[25rem]">{body}</BarCard>
   );
 }
 
-function Card({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+/** A card that hangs under the top bar: its head with the X, and a body that scrolls. */
+export function BarCard({ open, title, icon, onClose, className, children, ref, role }: {
+  open: boolean;
+  title: string;
+  icon: LucideIcon;
+  onClose: () => void;
+  /** Its side, width and, for another than the header and tab row leave, its height. */
+  className: string;
+  children: ReactNode;
+  ref?: Ref<HTMLDivElement>;
+  role?: 'dialog';
+}) {
   return (
     <section
-      aria-label="AI writing help"
+      ref={ref}
+      role={role}
+      aria-label={title}
       hidden={!open}
-      className="absolute top-full right-0 z-50 mt-2 w-[25rem] max-w-[calc(100vw-1rem)] rounded-2xl ring-1 ring-float-edge bg-surface px-4 text-ink shadow-[0_10px_25px_var(--color-canvas)]"
+      className={cn('absolute top-full z-50 mt-2 max-w-[calc(100vw-1rem)] rounded-2xl ring-1 ring-inset ring-float-edge bg-surface px-4 text-ink shadow-[0_10px_25px_var(--color-canvas)]', className)}
     >
       <div className={cn('flex items-center gap-u12 pt-u16', DIALOG_HEAD_LINE)}>
-        <TitleTile icon={WandSparkles} />
-        <h3 className={cn('m-0 min-w-0 flex-1 break-words leading-6', CARD_TITLE_CLASS)}>AI writing help</h3>
+        <TitleTile icon={icon} />
+        <h3 className={cn('m-0 min-w-0 flex-1 break-words leading-6', CARD_TITLE_CLASS)}>{title}</h3>
         <button type="button" onClick={onClose} aria-label="Close" title="Close" className={cn(CLOSE_BUTTON, '-my-0.5')}>
           <X className="size-[1.125rem]" aria-hidden="true" />
         </button>

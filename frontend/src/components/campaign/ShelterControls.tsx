@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2027-01-01.
 // ============================================
-// DM tools while the scene's sheltered areas are drawn (map/tools/useShelterTool.ts), opened by Edit in the Atmosphere
-// panel: how to draw, and how many there are with Clear all, which asks once as Terrain's does. And the areas' outlines
+// DM tools while the scene's sheltered areas are drawn (map/tools/useShelterTool.ts), opened by Edit in the top bar's
+// weather: how to draw, and how many there are with Clear all, which asks once as Terrain's does. And the areas' outlines
 // over the map, on the DM's screen alone.
 // ============================================
 

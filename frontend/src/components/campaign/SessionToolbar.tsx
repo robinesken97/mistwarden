@@ -12,7 +12,7 @@ import {
   Skull,
   Stamp,
   Ghost,
-  Cloud,
+  Music,
   Settings,
   type LucideIcon,
 } from 'lucide-react';
@@ -45,7 +45,7 @@ export const TOOL_GROUPS: ToolDef[][] = [
   ],
   [
     { key: 'spirit', label: 'Spirit layer', icon: Ghost },
-    { key: 'atmosphere', label: 'Atmosphere', icon: Cloud },
+    { key: 'atmosphere', label: 'Music', icon: Music },
   ],
   [{ key: 'settings', label: 'Campaign Settings', icon: Settings }],
 ];

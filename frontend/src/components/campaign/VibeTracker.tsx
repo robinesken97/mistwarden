@@ -1,7 +1,7 @@
 /**
  * Time of Day (the vibe tracker; code, data and events keep the vibe name)
  *
- * The DM's group "Time of day" of the Session panel: the period in force as
+ * The DM's group "Time of day" of the Session panel and of the top bar's card: the period in force as
  * segments, or as a select where there are more than five, and the period
  * editor (nacht/skizzen/leiste-neu/3a, 2026-12-23). Players read the period in
  * the top bar (DesktopTable). The tint itself is MapCanvas's.
@@ -9,6 +9,7 @@
 
 import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
+import OpenRow, { ROW_CHEVRON } from '@/components/common/OpenRow';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useVibeSwitch } from '@/hooks/useVibeSwitch';
 import ConfigureVibeModal from '@/components/campaign/ConfigureVibeModal';
@@ -22,14 +23,15 @@ import { CAP, CHOSEN, SEGMENTS } from './panelList';
 /** As many periods as stand side by side as segments. */
 const MAX_SEGMENTS = 5;
 
-export default function VibeTracker() {
+/** `onPassTime`, from the top bar's card: a row that opens the Pass time window. The Session panel has none. */
+export default function VibeTracker({ onPassTime }: { onPassTime?: () => void }) {
   const { campaign, userRole, currentVibe } = useCampaign();
   const [isConfigureOpen, setIsConfigureOpen] = useState(false);
   const { change, isSwitching } = useVibeSwitch(currentVibe);
 
   if (userRole !== 'GM') return null;
 
-  const periods = campaign?.vibeSettings?.periods ?? [];
+  const periods = (campaign?.vibeSettings?.periods ?? []).filter((p) => p.name); // the old form's plain strings are no periods
   // The server refuses a period change while the tracker is off, and treats a
   // missing flag as on; offering the buttons anyway only produced that refusal.
   const vibeEnabled = campaign?.vibeSettings?.enabled !== false;
@@ -69,12 +71,20 @@ export default function VibeTracker() {
             disabled={isSwitching}
           />
         )}
-        <button type="button" aria-haspopup="dialog" onClick={() => setIsConfigureOpen(true)}
-          // Under the note the group's own gap already stands.
-          className={cn('flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-left text-base text-ink focus-visible:outline-2 focus-visible:outline-brand', vibeEnabled ? 'mt-2' : '-mt-4')}>
-          <span className="[text-box:trim-both_cap_alphabetic]">Edit times of day</span>
-          <ChevronRight className="size-5 shrink-0 text-ink-secondary" aria-hidden="true" />
-        </button>
+        {onPassTime ? (
+          // The last row's 44 px hold 4 px more air than a row's 12, which would widen the next head's.
+          <div className={cn('row-list-ruled -mb-1', vibeEnabled && 'mt-3')}>
+            <OpenRow title="Pass time" line="Rest, hours, travel or downtime" label="Pass time" trailing={ROW_CHEVRON} onOpen={onPassTime} />
+            <OpenRow title="Edit times of day" label="Edit times of day" trailing={ROW_CHEVRON} onOpen={() => setIsConfigureOpen(true)} />
+          </div>
+        ) : (
+          <button type="button" aria-haspopup="dialog" onClick={() => setIsConfigureOpen(true)}
+            // Under the note the group's own gap already stands. The air of its 44 px does not widen the next head's.
+            className={cn('-mb-4 flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-left text-base text-ink focus-visible:outline-2 focus-visible:outline-brand', vibeEnabled ? 'mt-2' : '-mt-4')}>
+            <span className="[text-box:trim-both_cap_alphabetic]">Edit times of day</span>
+            <ChevronRight className="size-5 shrink-0 text-ink-secondary" aria-hidden="true" />
+          </button>
+        )}
       </RowGroup>
 
       {isConfigureOpen && <ConfigureVibeModal onClose={() => setIsConfigureOpen(false)} />}

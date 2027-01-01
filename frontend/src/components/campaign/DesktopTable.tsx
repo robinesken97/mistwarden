@@ -2,7 +2,7 @@
 // Desktop Table: the campaign table, in each of its four arrangements
 //
 // The title (back · campaign · connection · Live · time of day), the bar's
-// buttons (Atmosphere, naming the track that plays, As player ▾, on the wide
+// buttons (Music, naming the track that plays, As player ▾, on the wide
 // layout everyone's Shortcuts, the GM's Settings and AI, then ⋯) and the
 // panel tabs in groups (Party │ Initiative, Log │ Notes, Handouts │ the
 // GM's Scenes, a Library │ Session; on a phone the GM's Scenes and Library
@@ -48,9 +48,9 @@
 // ============================================
 
 import { createPortal } from 'react-dom';
-import { createElement, Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type UIEvent } from 'react';
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type UIEvent } from 'react';
 import {
-  ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, LogOut, Map as MapIcon, MonitorCog, Music,
+  ChevronDown, ChevronLeft, Ellipsis, Info, Keyboard, LogOut, Map as MapIcon, MonitorCog, Music,
   PanelLeftClose, PauseCircle, ScrollText, Settings, Users, Signpost, Skull, Sparkles, Wand, X, type LucideIcon,
 } from 'lucide-react';
 import { useLeavePage } from '@/hooks/useLeaveGuard';
@@ -82,7 +82,6 @@ import TargetFoot, { useTargetFold } from '@/components/campaign/TargetFoot';
 import AiWriteCard from '@/components/campaign/AiWriteCard';
 import TopBarMenu, { BAR_BUTTON_ON, BAR_ICON, MenuRow, MenuSeparator } from '@/components/campaign/TopBarMenu';
 import SceneLine from '@/components/campaign/SceneLine';
-import Tooltip from '@/components/ui/Tooltip';
 import ConnectionStatus from '@/components/ConnectionStatus';
 import { SESSION_STATUS_LABELS, SessionPausedBanner } from '@/components/campaign/sessionStatus';
 import Modal from '@/components/ui/Modal';
@@ -93,8 +92,7 @@ import type { AccessRevoked, Campaign } from '@/types';
 import { cn } from '@/utils/cn';
 import { PLACE_SPELL_AREA_EVENT, PLACE_TELEPORT_EVENT } from '@/utils/spells';
 import { PLACE_CREATURES_EVENT } from '@/utils/summoning';
-import TimeOfDayMenu from '@/components/campaign/TimeOfDayMenu';
-import { periodIcon } from '@/utils/periodPicture';
+import TimeOfDayMenu, { TimeOfDayText } from '@/components/campaign/TimeOfDayMenu';
 
 interface DesktopTableProps {
   /** Which arrangement to draw; the wide one by default. */
@@ -180,13 +178,12 @@ function StatusChip({ status, dot = false, plain = false }: { status: CampaignSt
 const LEVEL_BARS = [6, 11, 8, 12];
 
 /**
- * The Atmosphere button from tablet width (Mistwarden, 2026-12-05; a player's
- * is named "Music" and opens what plays and the queue): a music note alone
+ * The Music button from tablet width (Mistwarden, 2026-12-05): a music note alone
  * while nothing plays, then the track that plays and a level moving gently.
  * It reads the server's now-playing state (stores/atmosphereStore); while the
  * table is paused the name stays and the level goes.
  */
-function AtmospherePill({ onOpen, label = 'Atmosphere' }: { onOpen: () => void; label?: string }) {
+function MusicPill({ onOpen, tour }: { onOpen: () => void; tour?: string }) {
   const nowPlaying = useAtmosphereStore((s) => s.nowPlaying);
   const name = nowPlaying?.assetId ? nowPlaying.title || null : null;
   const playing = !!nowPlaying?.assetId && nowPlaying.pausedAt === null;
@@ -194,15 +191,15 @@ function AtmospherePill({ onOpen, label = 'Atmosphere' }: { onOpen: () => void; 
   return (
     <button
       type="button"
-      data-tour={label === 'Atmosphere' ? 'tool-atmosphere' : undefined}
+      data-tour={tour}
       onClick={onOpen}
-      aria-label={label}
-      title={name ? `${label}: ${name}` : label}
+      aria-label="Music"
+      title={name ? `Music: ${name}` : 'Music'}
       // 14 px to its ink on both sides, so the bar's line stands as far from it as from an icon button.
       className={idle ? BAR_ICON : 'inline-flex h-11 min-w-0 shrink items-center gap-2 rounded-xl px-3.5 text-sm font-semibold text-ink-secondary transition-colors hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand'}
     >
       <Music className="size-[18px] shrink-0" aria-hidden="true" />
-      {!idle && <span className="max-w-[180px] min-w-0 truncate py-1.5 [text-box:trim-both_cap_alphabetic]">{name ?? label}</span>}
+      {!idle && <span className="max-w-[180px] min-w-0 truncate py-1.5 [text-box:trim-both_cap_alphabetic]">{name ?? 'Music'}</span>}
       {playing && (
         <span aria-hidden="true" data-testid="atmosphere-level" className="inline-flex h-3 shrink-0 items-end gap-0.5">
           {LEVEL_BARS.map((h, i) => (
@@ -854,11 +851,11 @@ export default function DesktopTable({
     </div>
   );
 
-  // What has room leaves ⋯ for the bar: from tablet width the DM's Atmosphere and Settings, and Shortcuts on the wide layout.
+  // What has room leaves ⋯ for the bar: from tablet width the DM's Music and Settings, and Shortcuts on the wide layout.
   const barButtons = (
     <>
       {/* The note | the view | shortcuts, settings, AI | ⋯, a line between those that are there; a phone has none. */}
-      {!phone && <AtmospherePill label={isGM ? undefined : 'Music'} onOpen={() => onOpenTool('atmosphere')} />}
+      {!phone && <MusicPill tour={isGM ? 'tool-atmosphere' : undefined} onOpen={() => onOpenTool('atmosphere')} />}
 
       {/* As player ▾ runs on the map's preview, so the map draws it here (MapCanvas). */}
       <span ref={asPlayerSlot} className={cn('contents', !phone && SLOT_LINE)} />
@@ -936,7 +933,7 @@ export default function DesktopTable({
                 <span ref={mapmakerSlot} className="contents" />
                 {phone && (
                   <>
-                    <MenuRow icon={Cloud} label="Atmosphere" tour="tool-atmosphere" onSelect={() => onOpenTool('atmosphere')} />
+                    <MenuRow icon={Music} label="Music" tour="tool-atmosphere" onSelect={() => onOpenTool('atmosphere')} />
                     <MenuRow icon={Settings} label="Campaign settings" tour="tool-settings" onSelect={() => onOpenTool('settings')} />
                   </>
                 )}
@@ -1003,25 +1000,17 @@ export default function DesktopTable({
           {layout === 'wide' && <span className="[text-box:trim-both_cap_alphabetic]">Dashboard</span>}
         </button>
         {layout === 'wide' && BAR_LINE}
-        {title('ml-1', 'py-1.5 font-body text-base text-ink [text-box:trim-both_cap_alphabetic]')}
+        {/* Two lines on a phone: 6 px of padding under them would show the top of a third. */}
+        {title('ml-1', `${layout === 'phone' ? 'py-1' : 'py-1.5'} font-body text-base text-ink [text-box:trim-both_cap_alphabetic]`)}
         {connection}
         {/* At the card's right end, behind a line where anything stands here. */}
         <span data-table-state className={cn('flex shrink-0 items-center gap-2', STATE_LINE, layout === 'wide' && !isGM && 'pr-0.5')}>
           {/* A phone's card has room for the dot only. None while the connection is lost: a green dot would contradict it. */}
           {!connection && <StatusChip status={campaign.status} plain dot={layout === 'phone'} />}
           <SceneLine conditions={viewedMap?.sceneConditions} narrowHidden={isGM} />
-          {/* The DM's card is the narrowest: below 15.5rem the button would wrap the name, and the DM has the time in Session. */}
           {isGM ? (
-            <TimeOfDayMenu campaign={campaign} className="-mr-[11px] @max-[20rem]:-mr-3.5 @max-[16rem]:-ml-2.5 @max-[15.5rem]:hidden [span:first-child]:-ml-1" />
-          ) : campaign.currentVibe && (
-            <Tooltip content={`Time of day: ${campaign.currentVibe}.`} side="bottom" tap>
-              <span className="ml-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-secondary">
-                {createElement(periodIcon(campaign.currentVibe), { className: 'size-4 shrink-0', strokeWidth: 1.75, 'aria-hidden': true })}
-                <span className="sr-only">Time of day: </span>
-                <span className="capitalize [text-box:trim-both_cap_alphabetic] @max-[19rem]:sr-only">{campaign.currentVibe}</span>
-              </span>
-            </Tooltip>
-          )}
+            <TimeOfDayMenu campaign={campaign} phone={phone} wide={layout === 'wide'} dockTab={layout === 'phone' && panel.open ? activeTab : null} onFoldDock={fold} className="-mr-[11px] @max-[20rem]:-mr-2.5" />
+          ) : campaign.currentVibe && <TimeOfDayText period={campaign.currentVibe} />}
         </span>
       </div>
       {layout === 'phone-landscape' && tabs}
