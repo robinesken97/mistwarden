@@ -20,7 +20,7 @@ import { horrorD100Character } from '../../character-sheets/horror-d100/__tests_
 const rollDice = vi.fn().mockResolvedValue({ ok: true, id: 'r' });
 const showToast = vi.fn();
 
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }), useOptionalToast: () => showToast }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'owner', platformRole: 'USER' } }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   useOptionalWebSocket: () => ({ socket: { rollDice, emitHitDiceSpend: vi.fn(), emitDeathSaveProposalsRequest: vi.fn(), on: vi.fn(), off: vi.fn() } }),
