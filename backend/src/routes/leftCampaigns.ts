@@ -27,6 +27,7 @@
 import type { Response } from 'express';
 import type { AuthenticatedRequest } from '../middleware/rbac';
 import { prisma } from '../config/database';
+import { downloadFailed, sendNotes } from '../services/notesDownload';
 import logger from '../utils/logger';
 
 /** A campaign the user has no membership in. */
@@ -145,36 +146,6 @@ export async function getLeftCampaignNote(req: AuthenticatedRequest, res: Respon
 }
 
 /**
- * How many notes are read and written at a time. Ten full-length notes are a
- * million characters, a few megabytes, whatever the campaign holds.
- */
-const NOTES_PER_BATCH = 10;
-
-/** Write a piece of the answer, waiting for the connection to drain when it is full. */
-function writeChunk(res: Response, chunk: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (res.destroyed) {
-      reject(new Error('The client went away'));
-      return;
-    }
-    if (res.write(chunk)) {
-      resolve();
-      return;
-    }
-    const finish = (error?: Error) => {
-      res.off('drain', onDrain);
-      res.off('close', onClose);
-      if (error) reject(error);
-      else resolve();
-    };
-    const onDrain = () => finish();
-    const onClose = () => finish(new Error('The client went away'));
-    res.once('drain', onDrain);
-    res.once('close', onClose);
-  });
-}
-
-/**
  * GET /api/campaigns/left/:campaignId/notes
  * Every one of the caller's notes in a campaign they have left, with its text,
  * most recently edited first (the order of the titles in
@@ -212,47 +183,9 @@ export async function getLeftCampaignNotes(req: AuthenticatedRequest, res: Respo
       });
     }
 
-    // The status line goes out with the first batch, so a failure reading it
-    // is still an ordinary 500.
-    let started = false;
-    const start = async () => {
-      if (started) return;
-      started = true;
-      res.status(200);
-      res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.setHeader('Cache-Control', 'private, no-store');
-      await writeChunk(res, '{"notes":[');
-    };
-
-    const ids = titles.map((n) => n.id);
-    let wrote = false;
-    for (let from = 0; from < ids.length; from += NOTES_PER_BATCH) {
-      const batch = ids.slice(from, from + NOTES_PER_BATCH);
-      const rows = await prisma.personalNote.findMany({ where: { id: { in: batch }, userId, campaignId } });
-      await start();
-      const position = new Map(batch.map((id, i) => [id, i]));
-      rows.sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0));
-      if (rows.length > 0) {
-        await writeChunk(res, (wrote ? ',' : '') + rows.map((row) => JSON.stringify(row)).join(','));
-        wrote = true;
-      }
-    }
-    await start();
-    res.end(']}');
+    await sendNotes(res, { userId, campaignId }, titles.map((n) => n.id));
     return res;
   } catch (error) {
-    // A client that closed the tab or lost its connection part-way is
-    // nobody's fault, so it is information. Anything else is an error.
-    if (res.headersSent && (res.destroyed || req.destroyed)) {
-      logger.info('A notes download from a campaign left ended part-way: the client went away', { campaignId: req.params.campaignId });
-    } else {
-      logger.error('Error fetching the notes from a campaign left', { err: error });
-    }
-    // Part of the answer is already out: all that is left is to cut it off.
-    if (res.headersSent) {
-      res.destroy();
-      return res;
-    }
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch your notes.' });
+    return downloadFailed(req, res, error, 'a campaign left');
   }
 }

@@ -47,6 +47,7 @@ import { FolderOrderSchema } from '../validators/folders';
 import { inFolderOrder, noteSiblings, orderedFolders, placement } from '../utils/folders';
 import { UpdateSessionNotesSchema, EndSessionSchema } from '../validators/sessionNotes';
 import { listLeftCampaigns, getLeftCampaign, getLeftCampaignNote, getLeftCampaignNotes } from './leftCampaigns';
+import { downloadFailed, sendNotes } from '../services/notesDownload';
 import { leftNotesDownloadLimiter } from '../middleware/leftNotesDownloadLimiter';
 import { CampaignRole, type GameSystem, type Prisma } from '@prisma/client';
 import { normaliseRole } from '../legacy/gameSystemAliases';
@@ -2580,6 +2581,56 @@ router.post('/:campaignId/notes', campaignMember, async (req: AuthenticatedReque
   } catch (error) {
     logger.error('Error creating personal note', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create note.' });
+  }
+});
+
+/**
+ * GET /api/campaigns/:campaignId/notes/download
+ * Every one of the caller's own notes here with its text, most recently edited
+ * first, and their dice macros, for the Download button: the answer of
+ * GET /api/campaigns/left/:campaignId/notes, for a member. Nobody else's notes
+ * are in it, not the lore the GM shares with the caller either. Before the
+ * route with :noteId, which would take "download" for one.
+ * Requires: Campaign membership (any role)
+ */
+router.get('/:campaignId/notes/download', campaignMember, leftNotesDownloadLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const author = { userId: req.session.userId!, campaignId: req.params.campaignId };
+    const [titles, macros] = await Promise.all([
+      prisma.personalNote.findMany({ where: author, orderBy: { updatedAt: 'desc' }, select: { id: true } }),
+      prisma.diceMacro.findMany({ where: author, orderBy: { createdAt: 'asc' } }),
+    ]);
+    await sendNotes(res, author, titles.map((n) => n.id), { macros });
+    return res;
+  } catch (error) {
+    return downloadFailed(req, res, error, 'a campaign');
+  }
+});
+
+/**
+ * GET /api/campaigns/:campaignId/notes/download/campaign
+ * The campaign's notes: the GM's lore with its text, most recently edited
+ * first, and every session's recap, oldest first. Personal notes are private
+ * to their author, the GM included, so no player's note is in it, a player's
+ * own lore neither.
+ * Requires: Campaign GM role
+ */
+router.get('/:campaignId/notes/download/campaign', campaignGM, leftNotesDownloadLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { campaignId } = req.params;
+    const author = { userId: req.session.userId!, campaignId, kind: 'lore' };
+    const [titles, sessions] = await Promise.all([
+      prisma.personalNote.findMany({ where: author, orderBy: { updatedAt: 'desc' }, select: { id: true } }),
+      prisma.session.findMany({
+        where: { campaignId, notes: { not: null } },
+        orderBy: { sessionNumber: 'asc' },
+        select: { id: true, sessionNumber: true, startedAt: true, endedAt: true, notes: true },
+      }),
+    ]);
+    await sendNotes(res, author, titles.map((n) => n.id), { sessions });
+    return res;
+  } catch (error) {
+    return downloadFailed(req, res, error, 'a campaign');
   }
 });
 

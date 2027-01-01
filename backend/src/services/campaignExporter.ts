@@ -483,6 +483,12 @@ export async function prepareCampaignExport(
     rules: campaign.rules,
     contentPolicy: campaign.contentPolicy,
     optionalRules: campaign.optionalRules,
+    automation: campaign.automation,
+    abilityMethods: campaign.abilityMethods,
+    chatCooldownEnabled: campaign.chatCooldownEnabled,
+    chatCooldownSeconds: campaign.chatCooldownSeconds,
+    playersMayUseAi: campaign.playersMayUseAi,
+    aiDraftsPerDay: campaign.aiDraftsPerDay,
     sceneFolderOrder: campaign.sceneFolderOrder,
     galleryFolderOrder: campaign.galleryFolderOrder,
     // A table is named by its id in tables/tables.json.

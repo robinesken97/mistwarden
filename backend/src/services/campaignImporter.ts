@@ -899,6 +899,13 @@ export async function importCampaign(
               edition: campaignSettings.edition ?? '2014',
               rules: campaignSettings.rules ?? {},
               optionalRules: campaignSettings.optionalRules ?? {},
+              // Undefined leaves each at the database's default.
+              automation: campaignSettings.automation,
+              abilityMethods: campaignSettings.abilityMethods,
+              chatCooldownEnabled: campaignSettings.chatCooldownEnabled,
+              chatCooldownSeconds: campaignSettings.chatCooldownSeconds,
+              playersMayUseAi: campaignSettings.playersMayUseAi,
+              aiDraftsPerDay: campaignSettings.aiDraftsPerDay,
               contentPolicy: campaignSettings.contentPolicy ?? defaultContentPolicy(campaignSettings.edition ?? '2014'),
               sceneFolderOrder: campaignSettings.sceneFolderOrder ?? [],
               galleryFolderOrder: campaignSettings.galleryFolderOrder ?? [],
