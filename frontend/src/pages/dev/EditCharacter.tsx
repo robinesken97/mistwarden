@@ -13,7 +13,7 @@
 
 import { useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, ArrowUp, Backpack, Languages, PenLine, RotateCcw, Sparkles, User } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUp, Backpack, Languages, PenLine, RotateCcw, Sparkles, User, type LucideIcon } from 'lucide-react';
 import './Builder';
 import api from '@/services/api';
 import Button from '@/components/ui/Button';
@@ -21,7 +21,9 @@ import { ListGroup, type ListRow } from '@/components/common/ChangeList';
 import Modal from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Input';
 import { RowGroup } from '@/components/ui/Row';
+import { inkRef } from '@/components/ui/inkInset';
 import { OnOff } from '@/components/ui/SettingsBlocks';
+import { endOnInk } from '@/components/sheet-head/bearing';
 import SheetRow from '@/components/sheet/SheetRow';
 import { SymbolDisc, SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
@@ -88,6 +90,15 @@ const StoredRing = ({ name, className = 'size-10' }: { name: string; className?:
 /** A feature's rows show their class's symbol, as the sheet's do. */
 const features = (cls: string, names: string[]) => names.map((name) => <SheetRow key={name} symbol={classMark(cls)} title={name} />);
 
+/** Symbol and words centred as one by their ink: the air an arrow carries in its box would push the pair to the right. */
+function SymbolButton({ icon: Icon, children }: { icon: LucideIcon; children: string }) {
+  return (
+    <Button type="button" variant="soft">
+      <Icon ref={inkRef} className="ink-gap ml-[calc(var(--ink-lead,0)*-1rem)] size-4 shrink-0" aria-hidden="true" /><span ref={endOnInk} className={CAP}>{children}</span>
+    </Button>
+  );
+}
+
 /** 2a: the sheet's classes; a level is gained or taken back by the level-up, never set by a stepper. */
 function StoredClasses() {
   return (
@@ -109,8 +120,8 @@ function StoredClasses() {
         <SheetRow symbol={classMark('Rogue')} title="Rogue 1" parts={['d8']} />
       </RowGroup>
       <div className="grid grid-cols-2 gap-2 border-t border-hairline pt-3">
-        <Button type="button" variant="soft"><ArrowUp className="ink-gap size-4 shrink-0" aria-hidden="true" /><span className={CAP}>Level up</span></Button>
-        <Button type="button" variant="soft"><RotateCcw className="ink-gap size-4 shrink-0" aria-hidden="true" /><span className={CAP}>Undo Rogue 1</span></Button>
+        <SymbolButton icon={ArrowUp}>Level up</SymbolButton>
+        <SymbolButton icon={RotateCcw}>Undo Rogue 1</SymbolButton>
       </div>
     </StepColumns>
   );
@@ -193,7 +204,8 @@ function Mock() {
               <AbilitiesStep {...abilities} set={set} speciesName="High Elf" speciesBase={1} subspecies="High Elf" className="" prog={detail?.progression} feats={[]} rolls={[]} onRoll={noop} />
             )}
             {(at === 'all' || V === '1d') && (
-              <div className="mx-auto flex min-h-0 w-full max-w-[24rem] flex-1 flex-col [&_.sticky.bottom-0]:hidden">
+              // The editor brings its own 16 px at the sides: on a phone it takes the window's whole width.
+              <div className="mx-auto flex min-h-0 w-full max-w-[24rem] flex-1 max-sm:-mx-4 max-sm:w-auto max-sm:max-w-none flex-col [&_.sticky.bottom-0]:hidden">
                 <FifthEditionCharacterEditor character={CHARACTER} onSave={async () => {}} onCancel={noop} />
               </div>
             )}
