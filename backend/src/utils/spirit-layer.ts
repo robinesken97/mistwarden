@@ -460,7 +460,7 @@ function forgetReach(key: string): void {
 }
 
 /** One set of walls as sight has them: two reads of the same walls are the same one. */
-interface Walls { id: number; list: WallSegment[]; ends: Float64Array }
+interface Walls { id: number; list: WallSegment[]; ends: Float64Array; /** Those of `list` that block sight, once asked for. */ blocking?: WallSegment[] }
 /** The sets last asked about, the newest first: a few maps in play, and a door both ways. */
 const wallSets: Walls[] = [];
 const WALL_SETS_KEPT = 8;
@@ -605,7 +605,9 @@ function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: Sigh
    * in the way".
    */
   const lookAlong = new Map<RulePolygon, { eye: RulePoint; asked: Map<RulePoint, boolean> }>();
-  const blocking = lines ? wallSegs.filter(blocksSight) : [];
+  // The same list for every viewer of these walls, so that it is filed by place once (sightLineBlocked).
+  const set = lines ? wallsNow(wallSegs) : undefined;
+  const blocking = set ? (set.blocking ??= set.list.filter(blocksSight)) : [];
   /** With `lines` nobody draws a polygon and few places are asked, so this stands in its place: `inside` below answers by the straight line from `eye`. */
   const alongLines = (eye: RulePoint): RulePolygon => {
     const reach = { points: [] };

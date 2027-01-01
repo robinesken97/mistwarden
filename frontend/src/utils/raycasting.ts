@@ -406,6 +406,26 @@ export function shortOf(eye: Point, place: Point): Point {
   return { x: place.x + ((eye.x - place.x) / away) * SHORT_PX, y: place.y + ((eye.y - place.y) / away) * SHORT_PX };
 }
 
+/** From this many lines asked of one long list of walls on, it is filed by place: who sees whom on a large map asks hundreds. */
+const FILE_LINES_FROM = 8;
+const linesAsked = new WeakMap<readonly WallSegment[], { times: number; walls: number; grid?: WallGrid }>();
+
+/** The walls by their place, once enough lines were asked of them; null before, and for few walls or coordinates that are no numbers. */
+function filedForLines(walls: readonly WallSegment[]): WallGrid | null {
+  if (walls.length <= NEAR_FROM) return null;
+  let known = linesAsked.get(walls);
+  if (!known || known.walls !== walls.length) linesAsked.set(walls, known = { times: 0, walls: walls.length });
+  if (known.grid) return known.grid;
+  if (++known.times < FILE_LINES_FROM) return null;
+  let [right, bottom] = [0, 0];
+  for (const w of walls) {
+    if (!(Number.isFinite(w.x1) && Number.isFinite(w.y1) && Number.isFinite(w.x2) && Number.isFinite(w.y2))) return null;
+    right = Math.max(right, w.x1, w.x2);
+    bottom = Math.max(bottom, w.y1, w.y2);
+  }
+  return known.grid = new WallGrid(walls, RAY_GRID_MIN_CELL, right, bottom);
+}
+
 /**
  * Whether a wall that blocks sight crosses the straight line from `a` to `b`,
  * both in map pixels (Mistwarden, 2026-12-14: a teleport's line of sight,
@@ -417,5 +437,6 @@ export function sightLineBlocked(a: Point, b: Point, walls: readonly WallSegment
   const [left, right, top, bottom] = [Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.y, b.y), Math.max(a.y, b.y)];
   // A wall wholly to one side of the line's box cannot cross it: most walls of a large map.
   const aside = (w: WallSegment) => (w.x1 < left && w.x2 < left) || (w.x1 > right && w.x2 > right) || (w.y1 < top && w.y2 < top) || (w.y1 > bottom && w.y2 > bottom);
-  return walls.some((w) => !aside(w) && blocksSight(w) && raySegmentHit(a.x, a.y, dx, dy, { ax: w.x1, ay: w.y1, bx: w.x2, by: w.y2 }) <= 1);
+  const crosses = (w: WallSegment) => !aside(w) && blocksSight(w) && raySegmentHit(a.x, a.y, dx, dy, { ax: w.x1, ay: w.y1, bx: w.x2, by: w.y2 }) <= 1;
+  return filedForLines(walls)?.someAlong(a.x, a.y, b.x, b.y, crosses) ?? walls.some(crosses);
 }

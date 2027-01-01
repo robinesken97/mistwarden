@@ -84,6 +84,32 @@ export class WallGrid {
   }
 
   /**
+   * Whether `test` holds for any wall filed under a cell the straight line
+   * from one point to another passes, or under one a hair beside it. A wall
+   * that meets the line shares a cell with it, so none that does is left out;
+   * one may be tested more than once.
+   */
+  someAlong(x1: number, y1: number, x2: number, y2: number, test: (wall: WallSegment) => boolean): boolean {
+    const [ax, ay, bx, by] = x1 <= x2 ? [x1, y1, x2, y2] : [x2, y2, x1, y1];
+    const pad = this.cellSize * 1e-6;
+    const firstCol = this.col(ax - pad);
+    const lastCol = this.col(bx + pad);
+    const slope = bx > ax ? (by - ay) / (bx - ax) : 0;
+    for (let c = firstCol; c <= lastCol; c++) {
+      // The stretch of the line inside this column, as insert() takes a wall's.
+      const left = c === firstCol ? ax : Math.min(bx, Math.max(ax, c * this.cellSize - pad));
+      const right = c === lastCol ? bx : Math.max(ax, Math.min(bx, (c + 1) * this.cellSize + pad));
+      const yLeft = bx > ax ? ay + (left - ax) * slope : ay;
+      const yRight = bx > ax ? ay + (right - ax) * slope : by;
+      const lastRow = this.row(Math.max(yLeft, yRight) + pad);
+      for (let r = this.row(Math.min(yLeft, yRight) - pad); r <= lastRow; r++) {
+        for (const i of this.cells.get(c * this.rows + r) ?? []) if (test(this.walls[i])) return true;
+      }
+    }
+    return false;
+  }
+
+  /**
    * Query segments within a bounding box (x±radius, y±radius).
    * Returns a de-duplicated list of candidate segments. Each wall is itself:
    * two that share an id are both returned, where de-duplicating by id used
