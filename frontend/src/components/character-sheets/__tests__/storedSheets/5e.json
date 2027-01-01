@@ -650,6 +650,9 @@
           "spells": [
             "listSpells group"
           ]
+        },
+        {
+          "list": "listSpells list"
         }
       ],
       "note": {

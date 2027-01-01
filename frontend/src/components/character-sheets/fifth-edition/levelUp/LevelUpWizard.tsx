@@ -73,6 +73,9 @@ import {
   learnOffers,
   offerFromList,
   offerLine,
+  fromLesson,
+  outsideSchools,
+  schoolRefusal,
   levelPreview, subclassFeaturesGained, type HpPart,
   pickedLesson,
   prepareLevelUp,
@@ -338,6 +341,12 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   // The sheet's spells for this class (one held through another class or a feat may be learned for it): not offered or written in again.
   const held = (sheet.spellcasting?.spells ?? []).filter((x) => !castCls || isSpellOfClass(needsSplit ? { ...sheet, classes } : sheet, x, castCls.name));
   const onSheet = (spell: string) => [...held.map((x) => x.name), ...(sheet.spellcasting?.cantrips ?? [])].some((x) => sameName(x, spell));
+  // A class of some schools only (`spellSchools`): how many spells of another school this level still lets it learn.
+  const schools = castCls?.progression.spellSchools;
+  const schoolOf = (spell: string) => spellLibrary?.find((x) => sameName(x.name, spell))?.school;
+  const freeSchool = preview && schools?.freeAt?.includes(preview.classLevel) ? 1 : 0;
+  const outside = (list: Array<{ name: string; level: number; lesson?: string }>) => list.filter((s) => !s.lesson && outsideSchools(schools, { level: s.level, school: schoolOf(s.name) })).length;
+  const freeLeft = freeSchool - outside([...picked, ...(swap && !outsideSchools(schools, { level: swap.spell.level, school: schoolOf(swap.name) }) ? [swap.spell] : [])]);
   const choices: LevelUpChoices | null = base && { ...base, ...(picked.length && !skipped.has('spells') ? { spells: picked } : {}), ...(swap && !skipped.has('spells') ? { replaceSpell: swap } : {}) };
 
   // What the engine makes of the choices so far, for every step and the summary; cheap, so worked out each render.
@@ -568,7 +577,9 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
           minLevel={1}
           maxLevel={ownSpellLevel}
           // The add picker's list: the class's, what a feature adds and the spells on no list, or everything where no spell names the class.
-          only={spellLibrary && new Set(spellLibrary.filter((x) => !onSheet(x.name) && (!ownIds || ownIds.has(x.id))).map((x) => x.id))}
+          // The one given up may be of any school, and then so may what takes its place.
+          only={spellLibrary && new Set(spellLibrary.filter((x) => !onSheet(x.name) && (!ownIds || ownIds.has(x.id))
+            && (outsideSchools(schools, { level: 1, school: schoolOf(replacing.name) }) || freeSchool > outside(picked) || !outsideSchools(schools, x))).map((x) => x.id))}
           onClose={() => setReplacing(null)}
           onPick={(s) => {
             if (picked.some((x) => sameName(x.name, s.name))) return { refused: `${s.name} is chosen already.` };
@@ -597,7 +608,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
             const lesson = pickedLesson(picks, s, castCls?.name, picked);
             if (s.level > spellLevelLimit && !lesson?.room) return { refused: `${s.name} is above the level the class learns.` };
             if (ownIds && !ownIds.has(s.id) && !lesson?.room) return { refused: `${s.name} is not on the ${castCls!.name} list.` };
-            setSpells([...picked, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id, ability: lesson?.ability, lesson: lesson?.feature }]);
+            if (!lesson?.room && freeLeft <= 0 && outsideSchools(schools, s)) return { refused: schoolRefusal(schools!, s) };
+            setSpells([...picked, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id, ...fromLesson(lesson) }]);
             return `Added ${s.name}.`;
           }}
         />

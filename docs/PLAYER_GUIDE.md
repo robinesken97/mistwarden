@@ -728,7 +728,7 @@ Some features need no press:
 - **Quivering Palm**: a card offers it for 3 ki when you hit with an unarmed strike in a fight. Later, roll it from the feature's row against that creature: on a failed Constitution save it drops to 0 hit points, on a success it takes 10d10 necrotic damage. To end it without harm, take the effect off the creature.
 - **Stand Against the Tide**: an enemy next to you misses you with a melee attack, and a card offers to turn that attack on another creature in its reach. Pick which one.
 - **Hurl Through Hell**: a card offers it when you hit in a fight. The target is gone until the end of your next turn, then takes 10d10 psychic damage unless it is a fiend. The DM rolls that by hand for a creature whose type is not known, and decides whether its concentration and the grapples it holds end.
-- **Fiendish Resilience**: choose the damage type on the sheet as you choose other options; take the old one back first.
+- **Fiendish Resilience**: choose the damage type on the sheet as you choose other options. The window of a short or long rest offers it again, and what you pick there is saved with the rest.
 - **Use Magic Device**: you can read a Spell Scroll of any class.
 
 The spell **Sanctuary** works the same for everyone: whoever attacks the warded creature or casts a harmful spell at it makes the save first, except with a spell that fills an area. After a failed save, choose a new target, or mark the attack as used if you lose it. The spell ends when the warded creature attacks or casts at an enemy.

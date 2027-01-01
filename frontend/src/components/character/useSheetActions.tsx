@@ -31,7 +31,11 @@ import type { Advancement } from '@/types/librarySources';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { RollMode } from '@/utils/rollModes';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
+import type { ChoiceChange } from '@/services/api';
 import RestWindow from './RestWindow';
+import { ChoicePart } from './FeatureChoice';
+import { addPicks, withPicks, type FeaturePicks } from '@/utils/featureChoices';
+import { restSwaps, sheetChoices } from '@/utils/rules/effects/choices';
 import { restNotes, restRows } from '@/utils/restRows';
 import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import { undoLastLevelUp } from '@/utils/levelUp';
@@ -232,6 +236,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const [undoing, setUndoing] = useState(false);
   const [undoProblem, setUndoProblem] = useState<string | null>(null);
   // Mistwarden, 2026-12-06: a feature's uses and the two rests.
+  const [restPicks, setRestPicks] = useState<FeaturePicks>({});
   const [rest, setRest] = useState<RestKind | null>(null);
   const [resting, setResting] = useState(false);
   // The slot levels chosen to come back with the short rest (Arcane Recovery).
@@ -278,6 +283,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const levelUpWaitingForGm = !isGm && requireLevelUpApproval && !character.levelUpApproved;
   // Leveling by XP: the owner may level up once the XP reach the next level; the GM at any time.
   const sheetNow = character.data as FifthEditionCharacterData;
+  // Who may change the sheet's choices: as the server answers it.
+  const builds = canEdit && !standsInFor(viewerId, character.id);
   const levelUpWaitingForXp = advancement === 'xp' && !isGm && !xpReachesNextLevel(sheetNow);
   const nextXp = nextLevelXp(sheetNow.level);
   // The table rule: the owner levels up once the level is trained (Days of downtime); the server checks it.
@@ -953,7 +960,6 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     } : deathSaves.pending ? { due: false, pending: deathSaves.pending, dismiss: deathSaves.dismiss } : undefined,
   } : undefined;
 
-  const builds = canEdit && !standsInFor(viewerId, character.id);
   const sheetProps: SheetActionProps = {
     form: sheetForm.form,
     onRevertForm: sheetForm.revert,
@@ -994,7 +1000,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     onUndoLevelUp: builds ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined,
     onSetFeatureUses: canEdit ? setFeatureUses : undefined,
     onChoicesChanged: builds ? (saved) => { keepOwner(saved); onCharacterChanged?.(saved); } : undefined,
-    onRest: canEdit ? (kind) => { setSheetProblem(null); setRestSlots([]); setRest(kind); } : undefined,
+    onRest: canEdit ? (kind) => { setSheetProblem(null); setRestSlots([]); setRestPicks({}); setRest(kind); } : undefined,
     trackEncumbrance,
     inspirationAsPoints,
     inspirationEffect,
@@ -1042,6 +1048,11 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const recovered = rest === 'short' && preview ? arcaneRecovery(preview.before) : null;
   const restRecovers = recovered && !recovered.used ? recovered.spent.flatMap((s) => (s.pool === 'pact' ? [] : [{ level: s.level, expended: s.expended }])) : [];
   const restChosen = fittingSlots(restSlots, restRecovers);
+  // The picks this rest lets the character make again: drafted here, made by the server once the rest is saved.
+  const remade = rest && preview ? withPicks(preview.before, mappings ?? [], restPicks) : null;
+  // Which are offered goes by the sheet before the draft, so that a pick taken back keeps its choice in the window; each shows as drafted.
+  const drafted = remade ? sheetChoices(remade.sheet, mappings ?? []) : [];
+  const restChoices = remade && builds ? restSwaps(sheetChoices(preview!.before, mappings ?? []), rest!).map((v) => drafted.find((d) => d.feature === v.feature) ?? v) : [];
 
   const dialogs = (
     <>
@@ -1096,6 +1107,10 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
           problem={sheetProblem}
           busy={resting}
           {...(recovered && restRecovers.length ? { recovery: { name: recovered.name, budget: recovered.budget, spent: restRecovers, chosen: restChosen, onChange: setRestSlots } } : {})}
+          choices={restChoices.map((choice) => (
+            <ChoicePart key={choice.feature} choice={choice} sheet={remade!.sheet} rows={mappings ?? []} campaignId={character.campaignId ?? null} className="mt-4"
+              onSteps={(feature, steps) => setRestPicks((picks) => addPicks(picks, feature, steps))} />
+          ))}
           onCancel={() => setRest(null)}
           onConfirm={() => {
             if (preview.refused) { setSheetProblem(preview.refused); return; }
@@ -1127,6 +1142,20 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
                 if (form) await sendHp(form.maximum - form.current);
                 // shortcut: damage landing between the save and this call is healed too; telling it apart needs a rest the server takes itself.
                 else if (restHeals) await sendHp(MAX_HP_DELTA);
+                // The rest is taken by now: a choice that fails is said, and the window closes all the same. One request for each feature.
+                for (const feature of restChoices.map((c) => c.feature)) {
+                  const changes = remade!.changes.filter((c) => c.feature === feature);
+                  if (!changes.length) continue;
+                  try {
+                    const { character: saved } = await api.changeCharacterChoice(character.id, changes as [ChoiceChange, ...ChoiceChange[]]);
+                    keepOwner(saved);
+                    onCharacterChanged?.(saved);
+                  } catch (error) {
+                    const name = restChoices.find((c) => c.feature === feature)!.name;
+                    const said = `The rest is taken, but ${name} was not changed. ${saveProblem(error, 'Change it on the sheet.')}`;
+                    setSheetProblem((before) => [before, said].filter(Boolean).join(' '));
+                  }
+                }
                 const given = recoveredSlots as { name: string; pools: number[] } | null;
                 if (given) await sayRecovered(given.name, given.pools);
                 if (restRolls.length) await say(lineText('uses', rest === 'long' ? 'Long rest' : 'Short rest', restRolls.join(', ')));
