@@ -3718,6 +3718,8 @@ describe('a potion drunk while another may still work', () => {
   });
   afterAll(async () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+    // Held cards are sent again to a DM who joins later.
+    clearEventPrompts(campaignId);
     await prisma.campaignTable.deleteMany({ where: { campaignId, name: TABLE } });
     await prisma.timeClock.deleteMany({ where: { campaignId } });
   });
@@ -3739,6 +3741,7 @@ describe('a potion drunk while another may still work', () => {
  */
 describe('a poison the DM puts on an NPC\'s weapon', () => {
   const VENOM = 'Sable Resin';
+  let eventId = '';
   const told = {} as Record<Who, string>;
   const effect = { name: VENOM, source: { kind: 'item', name: VENOM }, modifiers: [], trigger: { on: 'hit', save: { ability: 'con', dc: 27 }, action: { damage: { count: 13, sides: 4 }, type: 'poison' }, coats: { pieces: 1 } } };
 
@@ -3752,10 +3755,13 @@ describe('a poison the DM puts on an NPC\'s weapon', () => {
       damage: { expression: '1d1+1', parts: [{ expression: '1d1+1', type: 'piercing' }] },
     });
     expect(hit).toMatchObject({ ok: true });
+    eventId = hit.eventId!;
     await barrier();
     for (const who of WHO) told[who] = JSON.stringify(heard[who]);
   });
   afterAll(async () => {
+    // An open event is sent again to every page that joins later.
+    await prisma.combatEvent.deleteMany({ where: { id: eventId } });
     await prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: npcId } });
     await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME)) } });
     await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
