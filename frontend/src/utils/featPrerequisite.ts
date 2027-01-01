@@ -10,6 +10,7 @@
 
 import type { SpeciesRow, FeatRow } from '@/types/characterOptions';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { sameName } from '@/utils/onePerName';
 import { innateSpells } from '@/utils/rules/effects/innate';
 import { castingClasses } from '@/utils/rules/spellAbility';
 import { FIFTH_EDITION_ABILITY_NAMES, sheetAbilityScore } from '@/utils/rules/fifthEdition';
@@ -53,11 +54,10 @@ export interface FeatStanding {
 
 /** `own`: the name in the slot being filled, which the sheet may hold already (the builder's preview). */
 export function featStanding(row: FeatRow, sheet: FifthEditionCharacterData, speciesNames: readonly string[], own?: string): FeatStanding {
-  const name = row.name.trim().toLowerCase();
   const held = (sheet.featuresAndTraits ?? []).filter((f) => {
-    if (typeof f === 'string') return f.trim().toLowerCase() === name;
-    return (!f.origin || f.origin.kind === 'feat') && f.name.trim().toLowerCase() === name;
-  }).length - (own?.trim().toLowerCase() === name ? 1 : 0);
+    if (typeof f === 'string') return sameName(f, row.name);
+    return (!f.origin || f.origin.kind === 'feat') && sameName(f.name, row.name);
+  }).length - (sameName(own, row.name) ? 1 : 0);
   const taken = held > 0;
   return {
     unmet: !!row.data.prerequisite && prerequisiteMet(row.data.prerequisite, sheet, speciesNames) === false,

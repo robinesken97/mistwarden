@@ -190,6 +190,7 @@ const TESTED: Record<string, string> = {
   'GET /api/campaigns/:campaignId/sources': 'routes/__tests__/librarySources.e2e.test.ts',
   'PUT /api/campaigns/:campaignId/sources/:tag': 'routes/__tests__/librarySources.e2e.test.ts',
   'GET /api/admin/library': 'routes/__tests__/librarySources.e2e.test.ts',
+  'PUT /api/admin/library/versions': 'routes/__tests__/onePerName.e2e.test.ts',
   'PATCH /api/admin/library/:tag': 'routes/__tests__/librarySources.e2e.test.ts',
   'DELETE /api/admin/library/:tag': 'routes/__tests__/librarySources.e2e.test.ts',
   'GET /api/admin/feature-mappings': 'routes/__tests__/featureMappingsSurviveReimport.e2e.test.ts',

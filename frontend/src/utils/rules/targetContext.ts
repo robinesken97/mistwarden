@@ -309,9 +309,18 @@ function footprintSize(token: ContextToken, map: Pick<ContextMap, 'feetPerSquare
   return 'Gargantuan';
 }
 
-/** The size of a creature on the map: its species', else its stat block's, else its footprint's. */
-export const creatureSize = (token: ContextToken, map: Pick<ContextMap, 'feetPerSquare'>): CreatureSize | null =>
-  speciesSize(token.species) ?? statBlockType(token).size ?? footprintSize(token, map);
+/** A size so many categories larger, or smaller: no smaller than Tiny, no larger than Gargantuan. */
+export const sizeStep = (size: CreatureSize, steps: number): CreatureSize => SIZES[Math.max(0, Math.min(SIZES.length - 1, SIZES.indexOf(size) + steps))];
+
+/** A creature's own size: its species', its stat block's, else its footprint's. */
+export const creatureSize = (token: ContextToken, map: Pick<ContextMap, 'feetPerSquare'>): CreatureSize | null => speciesSize(token.species) ?? statBlockType(token).size ?? footprintSize(token, map);
+
+/** The size a creature has with what the table's effects do to it (`size`). One read off its footprint has it there already (services/effectSize.ts). */
+export function sizeWith(token: ContextToken, map: Pick<ContextMap, 'feetPerSquare'>, effects: readonly ContextEffect[]): CreatureSize | null {
+  const own = speciesSize(token.species) ?? statBlockType(token).size;
+  const steps = effectsOn(token, effects).reduce((sum, e) => (e.modifiers ?? []).reduce((n, m) => (m.kind === 'size' ? n + m.steps : n), sum), 0);
+  return own ? sizeStep(own, steps) : footprintSize(token, map);
+}
 
 /** Whether an attack is thrown or fired at this distance: a melee weapon that is thrown too is so beyond its reach. */
 const isRanged = (attack: AttackReach | undefined, distance: number): boolean => !!attack?.range && (attack.reach === undefined || distance > attack.reach);
@@ -354,7 +363,7 @@ export function targetContext(
   return {
     disposition: (target.disposition as TargetDisposition | null | undefined) ?? null,
     creatureType: stat.type,
-    size: creatureSize(target, map),
+    size: sizeWith(target, map, effects),
     distanceFt,
     conditions,
     tags,

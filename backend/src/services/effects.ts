@@ -331,7 +331,8 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     const read = readEffects([row.effect])?.[0];
     if (!read) continue;
     // What a state took of the sheet, and what its giver gains, is the server's to keep.
-    const { switched: _switched, userTempHp: _userTempHp, ...effect } = read;
+    const { switched: _switched, userTempHp: _userTempHp, sized: _sized, suspended, ...own } = read;
+    const effect: Effect = viewer.isGm && suspended ? { ...own, suspended } : own;
     const undo = canUndoSwitch(row) && { canUndo: true as const };
     const control = readControl(row.control);
     const controlView = control && { controlledBy: control.controlledBy, remainingRounds: row.controlRounds, endsOnDamage: control.endsOnDamage };

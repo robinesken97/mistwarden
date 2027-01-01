@@ -43,8 +43,8 @@ import { SRD_SUBCLASS_FEATURES } from './srdFeatures.subclass';
 export const FEATURE_KINDS = ['class', 'subclass', 'species', 'background', 'feat', 'item', 'spell'] as const;
 export type FeatureKind = (typeof FEATURE_KINDS)[number];
 
-/** Where a sheet's feature came from: "Cleric" level 2, "Life Domain", "Hill Dwarf". */
-export interface FeatureOrigin { kind: FeatureKind; owner: string; level?: number }
+/** Where a sheet's feature came from: "Cleric" level 2, "Life Domain", "Hill Dwarf"; `source`: the book whose row it was ("custom:<tag>", "srd"), absent where the sheet does not know it (made before it was stored, or typed). */
+export interface FeatureOrigin { kind: FeatureKind; owner: string; level?: number; source?: string }
 
 /** A line for the sheet, `{n}` in it for `amount`. */
 export interface FeatureNote { text: string; amount?: Formula }
@@ -292,7 +292,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => !!value &
 export function readFeatureOrigin(raw: unknown): FeatureOrigin | undefined {
   if (!isRecord(raw) || !(FEATURE_KINDS as readonly unknown[]).includes(raw.kind) || raw.kind === 'spell' || typeof raw.owner !== 'string' || !raw.owner.trim()) return undefined;
   const level = typeof raw.level === 'number' && Number.isInteger(raw.level) && raw.level >= 1 && raw.level <= 20 ? raw.level : undefined;
-  return { kind: raw.kind as FeatureKind, owner: raw.owner.trim(), ...(level !== undefined && { level }) };
+  return { kind: raw.kind as FeatureKind, owner: raw.owner.trim(), ...(level !== undefined && { level }), ...(typeof raw.source === 'string' && raw.source.trim() && { source: raw.source.trim() }) };
 }
 
 /** A feature's block modes as stored, or undefined for none: only known blocks with a known mode. */

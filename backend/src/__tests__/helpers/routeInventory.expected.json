@@ -372,6 +372,13 @@
       ]
     },
     {
+      "method": "PUT",
+      "path": "/api/admin/library/versions",
+      "handlers": [
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "PATCH",
       "path": "/api/admin/library/:tag",
       "handlers": [

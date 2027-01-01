@@ -38,7 +38,7 @@ import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { filterTokensByRole, getSpiritVisibility, playerSightOnLitMap, TIME_OF_DAY_SELECT, tokenSightOnLitMap, type PlaceSeen } from '../utils/spirit-layer';
 import { shortOf } from '../utils/raycasting';
 import { cellAt, cellCentre, tokenCentre, type GridType } from '../utils/tokenCentre';
-import { creatureSize, SIZES, tokenDistanceFt, type ContextToken } from '../utils/rules/targetContext';
+import { SIZES, sizeWith, tokenDistanceFt, type ContextToken } from '../utils/rules/targetContext';
 import { GRID_FRAME_SELECT } from '../validators/maps';
 import { firstAid, type FirstAid } from './unconsciousStates';
 import { sceneWith } from '../utils/sceneConditions';
@@ -65,6 +65,7 @@ import { charmReason } from './bindingSources';
 import { tellGms } from './falls';
 import { rolledToken, rollForMember } from './dice';
 import { skillCheck } from './effectClock';
+import { sizeEffectsOn } from './effectSize';
 import { inForce, mayName, termsReadBy } from './effects';
 import { canControlToken } from './permissions';
 import { typedExpression, typedWords, type Asked } from './typedRolls';
@@ -801,10 +802,13 @@ async function hidingPlaces(campaignId: string, mapId: string, watchers: readonl
   const obscuredScene = (await sceneOf(campaignId, mapId, 'sightPerceptionDisadvantage')).length > 0;
   const tokens = readTokens(map.tokens);
   const judged = new Set(hiding.map((t) => t.id));
-  const sized = (token: Token): number => {
+  // With what an effect makes of it (Enlarge/Reduce). Read only where somebody may hide behind a creature.
+  const sizes = new Map<string, number>();
+  if (hiding.some((t) => allowedBy(creatures.get(t.id)!, 'hidesBehind'))) for (const token of tokens.filter((t) => t.type !== 'object')) {
     const species = rec(creatures.get(token.id)?.character?.data).race;
-    return SIZES.indexOf(creatureSize({ ...token, species } as unknown as ContextToken, { feetPerSquare: map.feetPerSquare ?? 5 }) ?? 'Medium');
-  };
+    const size = sizeWith({ ...token, species } as unknown as ContextToken, { feetPerSquare: map.feetPerSquare ?? 5 }, await sizeEffectsOn(campaignId, token));
+    sizes.set(token.id, SIZES.indexOf(size ?? 'Medium'));
+  }
   const sights = new Map<string, { sees: ReturnType<typeof noticingOf>; felt: ReturnType<typeof feltBy> }>();
   return (watcherId, hidingId) => {
     const [watcher, hider] = [watcherId, hidingId].map((id) => creatures.get(id)!);
@@ -822,7 +826,7 @@ async function hidingPlaces(campaignId: string, mapId: string, watchers: readonl
     }
     const behind = allowedBy(hider, 'hidesBehind');
     const cover = behind && tokens.find((t) => t.id !== watcherId && t.id !== hidingId && t.type !== 'object' && t.layer === hider.token.layer
-      && sized(t) > sized(hider.token) && runsThrough(eye, at, t, map));
+      && sizes.get(t.id)! > sizes.get(hidingId)! && runsThrough(eye, at, t, map));
     return cover ? { by: `${behind}: behind ${cover.name}` } : { inView: true };
   };
 }

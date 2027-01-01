@@ -281,11 +281,11 @@ async function leftOutBy(campaignId: string, mapId: string, attack: FeatureSaveA
     const sides = await sidesOf(campaignId, [token, user]);
     if (allied(sides.get(token.id), sides.get(user.id))) return 'ally';
   }
-  const type = creatureTypeOf(token);
+  const sheet = (await sheetOf(campaignId, token))?.data;
+  const type = creatureTypeOf(token, sheet);
   const among = (types: readonly string[]) => !!type && types.some((t) => t.trim().toLowerCase() === type);
   if ((attack.only && !among(attack.only)) || (attack.notOn && among(attack.notOn))) return 'type';
   if (!attack.senses && !attack.notCharmImmune) return null;
-  const sheet = (await sheetOf(campaignId, token))?.data;
   if (attack.senses) {
     const has = new Set([...(token.conditions ?? []), ...(sheet ? sheetConditions('FIFTH_EDITION', sheet) : [])].map((c) => String(c).trim().toLowerCase()));
     const aware = !has.has('unconscious') && !has.has('petrified');
@@ -297,5 +297,5 @@ async function leftOutBy(campaignId: string, mapId: string, attack: FeatureSaveA
   if (!attack.notCharmImmune) return null;
   const by = await sheetOf(campaignId, user);
   const applied = await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id });
-  return immuneConditions(['charmed'], { sheet, statBlock: token.statBlock, applied, from: knownTypeOf(user, !!by && (await sheetReadByAll(campaignId, by))) }).length > 0 ? 'charmImmune' : null;
+  return immuneConditions(['charmed'], { sheet, statBlock: token.statBlock, applied, from: knownTypeOf(user, !!by && (await sheetReadByAll(campaignId, by)), by?.data) }).length > 0 ? 'charmImmune' : null;
 }

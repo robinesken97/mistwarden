@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-14 (C-p10).
 /** Who sets a trigger off, and what a trigger may be (services/areaTriggers.ts, validators/areas.ts). */
 
-import { creatureTypeOf, firesFor, movedInto } from '../areaTriggers';
+import { creatureTypeOf, firesFor, knownTypeOf, movedInto } from '../areaTriggers';
 import { areaSentTo } from '../mapAreas';
 import { areaPath, type AreaFrame } from '../../utils/areaGeometry';
 import { cellCentre, tokenCentre } from '../../utils/tokenCentre';
@@ -61,6 +61,16 @@ describe('who sets it off', () => {
     expect(creatureTypeOf({ type: 'npc', characterId: null, statBlock: { creatureType: 'Swarm of Tiny beasts' } })).toBe('beast');
     expect(creatureTypeOf(pc)).toBe('humanoid');
     expect(creatureTypeOf({ type: 'npc', characterId: null, statBlock: null })).toBeNull();
+  });
+
+  const fey = { featuresAndTraits: [{ name: 'Test Blood', description: '', effects: [{ name: 'Test Blood', source: { kind: 'feature', name: 'Test Blood' }, modifiers: [{ kind: 'creatureType', type: 'fey' }] }] }] };
+
+  it('a character is of the type a feature of its sheet names, an NPC sheet\'s too, and a creature without a sheet never', () => {
+    expect([creatureTypeOf(pc, fey), knownTypeOf(pc, true, fey), knownTypeOf(pc, false, fey)]).toEqual(['fey', 'fey', 'fey']);
+    expect([creatureTypeOf(pc, {}), knownTypeOf(pc, true, {}), knownTypeOf(pc, false, {})]).toEqual(['humanoid', 'humanoid', null]);
+    expect(creatureTypeOf(undead, fey)).toBe('undead');
+    expect(firesFor({ triggerFiresOn: 'kind', triggerCreatureType: 'humanoid' }, pc, fey)).toBe(false);
+    expect(firesFor({ triggerFiresOn: 'kind', triggerCreatureType: 'fey' }, pc, fey)).toBe(true);
   });
 
   it('any creature, or one kind; never an object', () => {

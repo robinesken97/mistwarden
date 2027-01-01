@@ -58,8 +58,8 @@ export const facts = (...parts: (React.ReactNode | false | null | undefined)[]) 
   <span className="library-row-parts">{parts.filter(Boolean).map((part, i) => <span key={i} className={isValidElement<{ className?: string }>(part) ? part.props.className : undefined}>{part}</span>)}</span>
 );
 
-/** Where a row's "..." stands: a 44 px hit area that does not make the row taller. */
-export const MORE_SLOT = 'relative z-10 -my-2 flex w-11 shrink-0 justify-end';
+/** Where a row's "..." stands: a 44 px hit area that does not make the row taller, its dots ending on the head's right line. */
+export const MORE_SLOT = 'relative z-10 -my-2 flex w-11 shrink-0 justify-end [&>*]:-mr-3.5';
 
 export function LoadingRows({ label, count = 3 }: { label: string; count?: number }) {
   return (

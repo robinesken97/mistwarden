@@ -61,6 +61,7 @@ import type { GridType } from '../utils/tokenCentre';
 import type { Token } from '../websocket/shared';
 import { frameOf } from './areaZones';
 import { creatureTypeOf, knownTypeOf } from './areaTriggers';
+import { sizeEffectsOn } from './effectSize';
 import { tellGms } from './falls';
 import { giveLasting } from './lastingChanges';
 import { sheetReadByAll } from './sheetHp';
@@ -96,6 +97,19 @@ export async function attackerModifiers(campaignId: string, actor: Pick<Token, '
 /** The same of a character named without its token; none for no character. */
 export const characterModifiers = (campaignId: string, characterId: string | null | undefined): Promise<SourcedModifier[]> =>
   attackerModifiers(campaignId, characterId ? { id: '', characterId } : undefined);
+
+/** What makes a critical hit on a creature a normal one (`noCriticals`), by name: `open` of what players may know of, `hidden` of an effect they are not shown, which stays out of a roll they read. */
+export async function bluntingOf(campaignId: string, token: Pick<Token, 'id' | 'characterId'>): Promise<{ open?: string; hidden?: string }> {
+  const sheet = (await sheetOf(campaignId, token))?.data;
+  const held = await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id });
+  const by = (on: typeof held) => collectModifiers({ sheet, applied: on.map((h) => h.effect), mind: formOf(sheet)?.mind }).find(({ modifier: m }) => m.kind === 'knack' && m.does === 'noCriticals')?.source.name;
+  const open = by(held.filter((h) => !h.hidden));
+  return open ? { open } : { hidden: by(held) };
+}
+
+/** The GMs are told of such a hidden effect left out: what it makes a normal hit. */
+export const tellBluntKept = (campaignId: string, name: string, token: Pick<Token, 'id'>, who: string): Promise<void> =>
+  tellGms(campaignId, name, `${name}: the critical hit on ${who} would be a normal hit, which is left out: the effect is hidden from players who read it. Count it by hand.`, token.id);
 
 /** Whether damage dealt with these modifiers gives disadvantage on the save that keeps a concentration (model.ts `concentrationHinder`). */
 export const hindersConcentration = (attacker: readonly SourcedModifier[]): boolean => attacker.some((m) => m.modifier.kind === 'concentrationHinder');
@@ -171,18 +185,18 @@ export async function withPlainDamage(campaignId: string, actor: Token | null, r
 const SIZE_ORDER: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
 
 /** A creature's size as the map and its sheet, form or stat block tell it. */
-async function sizeOn(mapId: string, token: Token, beside: Token, sheet: unknown): Promise<CreatureSize | null | undefined> {
+async function sizeOn(campaignId: string, mapId: string, token: Token, beside: Token, sheet: unknown): Promise<CreatureSize | null | undefined> {
   const map = await prisma.map.findUnique({ where: { id: mapId } });
   const form = sheet ? await formCreatureOf(sheet) : null;
   const line = String(form?.creatureType ?? ((form?.statBlock ?? token.statBlock) as { creatureType?: unknown } | null | undefined)?.creatureType ?? '');
-  return map && targetContext(beside, { ...token, ...(!form && { species: (sheet as { race?: unknown } | null | undefined)?.race }), ...(line && { statBlock: { creatureType: line } }) } as Token, { ...frameOf(map), gridType: map.gridType as GridType, tokens: [] }).size;
+  return map && targetContext(beside, { ...token, ...(!form && { species: (sheet as { race?: unknown } | null | undefined)?.race }), ...(line && { statBlock: { creatureType: line } }) } as Token, { ...frameOf(map), gridType: map.gridType as GridType, tokens: [] }, await sizeEffectsOn(campaignId, token)).size;
 }
 
 /** Whether the text's "Large or smaller", "creature other than an elf or undead" holds for this target; the word for what is not known. */
 async function fits(campaignId: string, plan: PlannedFollowUp, event: CombatEvent, actor: Token, target: Token, sheet: unknown): Promise<boolean | 'size' | 'type'> {
   const { maxSize, targetFilter: who, only } = plan;
   if (only) {
-    const type = creatureTypeOf(target);
+    const type = creatureTypeOf(target, sheet);
     return type ? only.includes(type) : 'type';
   }
   const form = sheet ? await formCreatureOf(sheet) : null;
@@ -191,16 +205,16 @@ async function fits(campaignId: string, plan: PlannedFollowUp, event: CombatEven
   if (plan.needsForm && (target.type === 'object' || (Array.isArray(block?.traits) && block.traits.some((t) => typeof t?.name === 'string' && /^\s*amorphous\b/i.test(t.name))))) return false;
   const line = String(form?.creatureType ?? block?.creatureType ?? '');
   if (maxSize) {
-    const size = await sizeOn(event.targets[0].creature.mapId, target, actor, sheet);
+    const size = await sizeOn(campaignId, event.targets[0].creature.mapId, target, actor, sheet);
     if (!size) return 'size';
-    const own = maxSize === 'oneLarger' ? await sizeOn(event.targets[0].creature.mapId, actor, target, (await sheetOf(campaignId, actor))?.data) : undefined;
+    const own = maxSize === 'oneLarger' ? await sizeOn(campaignId, event.targets[0].creature.mapId, actor, target, (await sheetOf(campaignId, actor))?.data) : undefined;
     if (maxSize === 'oneLarger' && !own) return 'size';
     if (SIZE_ORDER.indexOf(size) > (own ? SIZE_ORDER.indexOf(own) + 1 : SIZE_ORDER.indexOf(maxSize as CreatureSize))) return false;
   }
   if (!who) return true;
   if (target.type === 'object') return false;
   if (!who.not?.length && who.is !== 'humanoid') return true;
-  const type = creatureTypeOf(form ? { ...target, characterId: null, type: 'npc', statBlock: { creatureType: line } } as unknown as Token : target);
+  const type = creatureTypeOf(form ? { ...target, characterId: null, type: 'npc', statBlock: { creatureType: line } } as unknown as Token : target, sheet);
   if (!type) return 'type';
   if (who.is === 'humanoid' && type !== 'humanoid') return false;
   const race = (sheet as { race?: unknown } | null | undefined)?.race;

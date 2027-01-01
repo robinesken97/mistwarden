@@ -176,6 +176,9 @@ describe('where a creature can hide (SRD 5.1, Hiding)', () => {
     expect(await hides()).toMatchObject({ inView: true });
     await row(tok('Guard', { disposition: 'neutral', position: { x: 5, y: 1 }, statBlock: { creatureType: 'Medium humanoid' } }));
     expect(await hides()).toMatchObject({ inView: true });
+    // Enlarged, that one is a size larger too.
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'Guard', effect: toJson({ name: 'Enlarge/Reduce', source: { kind: 'spell', name: 'Enlarge/Reduce' }, modifiers: [{ kind: 'size', steps: 1 }] }) } });
+    try { expect(await hides()).toMatchObject({ inView: undefined, hiddenBy: 'Naturally Stealthy: behind Guard' }); } finally { await prisma.activeEffect.deleteMany({ where: { campaignId } }); }
   });
 
   it('may be where it is lightly obscured for who has such a feature: in dim light, and in the scene\'s rain', async () => {
