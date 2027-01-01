@@ -2288,18 +2288,19 @@ Moods go into a campaign archive with the campaign. An imported campaign's moods
 
 ### Weather
 
-Visual particle overlays render on top of the map to complement your audio. Choose one under **Weather**, **Over the map**, in the panel, or **None** to clear it. A mood sets the weather too. Six effects are available:
+The weather lies on the map itself: it moves and zooms with it, under the tokens' names. It belongs to the scene you have open and is kept with it, also in a copy of the scene and in a campaign archive, and your players see the same.
 
-| Effect | Description |
-|--------|-------------|
-| Rain | Falling rain drops with diagonal wind drift |
-| Mist | Slowly drifting fog banks |
-| Leaves | Autumn leaves swept across the screen |
-| Sparkles | Twinkling magic particles |
-| Snow | Gentle snowfall with horizontal sway |
-| Wind | Horizontal wind streaks and gust clouds |
+Under **Weather**, in the panel:
 
-*Screenshot pending — Map with atmosphere effect applied.*
+- **Kind**: **Rain**, **Storm** (rain with lightning), **Snow**, **Mist**, **Sand**, **Ash**, **Leaves**, **Sparkles** or **None**. A mood sets the kind too, on the scene the table is on; wind, direction and density stay as they are.
+- **Wind**: **Calm**, **Breezy** or **Gale**.
+- **Direction**: where it blows to. North is the top of the map.
+- **Density**: **Light**, **Medium** or **Heavy**.
+- **Sheltered areas**: no weather falls inside them, such as in a house or a cave. **Edit** puts the panel away and takes up their tool on the map: drag a sheltered area, which snaps to whole squares, and tap one to remove it. **Clear all** removes every one and asks once more. **Esc** or **×** puts the tool away.
+
+**What players learn of sheltered areas.** Never their outlines: a player is sent only the dry ground their tokens see or have seen, by the same sight, walls, light and fog that decide which tokens they see. On a scene without fog and without dynamic lighting they see the whole picture, and so all of the dry ground. **Player preview** shows your own view of them.
+
+A storm flashes softly at most once in several seconds. For anyone whose device asks for reduced motion the weather stands still and is lighter, and there is no lightning.
 
 **Pro tip:** Layer effects purposefully. Spooky dungeon? Set the time of day to night and add mist. Forest ambush? Leaves with suspenseful audio. Magical temple? Sparkles with ethereal music.
 

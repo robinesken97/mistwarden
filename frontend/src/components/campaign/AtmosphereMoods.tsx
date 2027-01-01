@@ -1,63 +1,35 @@
 // Added for Mistwarden on 2026-12-05.
 // ============================================
-// The Atmosphere panel's moods and weather (GM only). A mood is one tap for
+// The Atmosphere panel's moods (GM only). A mood is one tap for
 // the map's tint, the weather and a playlist: the tap goes to the server as
 // atmosphere.control { action: 'mood' }, and every page takes the result
-// from the now-playing state (stores/atmosphereStore) and the weather event.
-// The weather row sets the weather on its own (atmosphere.effect.set).
+// from the now-playing state (stores/atmosphereStore) and the scene's weather
+// (stores/weatherStore). The weather on its own: AtmosphereWeather.tsx.
 // ============================================
 
 import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { useCallback, useEffect, useState } from 'react';
-import { Ban, Cloud, CloudFog, CloudRain, Leaf, Music, Pencil, Plus, Snowflake, Sparkles, Trash2, Wind, type LucideIcon } from 'lucide-react';
+import { Cloud, CloudFog, CloudRain, Flame, Leaf, Music, Pencil, Plus, Snowflake, Sparkles, Trash2, Wind, type LucideIcon } from 'lucide-react';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
 import { cn } from '@/utils/cn';
 import { Button, Field, Input, Modal, Select } from '@/components/ui';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import type { AtmosphereEffect, AtmosphereMood, AtmospherePlaylist } from '@/types';
-import { Row, RowGroup } from '@/components/ui/Row';
-import { RingSymbol } from '@/components/common/ChangeList';
+import type { AtmosphereMood, AtmospherePlaylist } from '@/types';
+import { WEATHER_KINDS, WEATHER_LABELS, type WeatherKind } from '@/utils/weather';
+import { RowGroup } from '@/components/ui/Row';
 import { useRowMenu } from './panelList';
 import ScenesMenu from './ScenesMenu';
 
-// ============================================
-// Weather
-// ============================================
+/** A mood's symbol for its weather. */
+const WEATHER_ICONS: Record<WeatherKind, LucideIcon> = { rain: CloudRain, storm: CloudRain, snow: Snowflake, mist: CloudFog, sand: Wind, ash: Flame, leaves: Leaf, sparkles: Sparkles };
 
-export const WEATHER: ReadonlyArray<{ id: AtmosphereEffect | null; label: string; icon: LucideIcon; description: string }> = [
-  { id: 'rain', label: 'Rain', icon: CloudRain, description: 'Falling rain drops' },
-  { id: 'mist', label: 'Mist', icon: CloudFog, description: 'Drifting fog banks' },
-  { id: 'leaves', label: 'Leaves', icon: Leaf, description: 'Falling autumn leaves' },
-  { id: 'sparkles', label: 'Sparkles', icon: Sparkles, description: 'Twinkling magic sparks' },
-  { id: 'snow', label: 'Snow', icon: Snowflake, description: 'Gentle snowfall' },
-  { id: 'wind', label: 'Wind', icon: Wind, description: 'Sweeping gusts of wind' },
-  { id: null, label: 'None', icon: Ban, description: 'No weather' },
-];
-
-const weatherOf = (id: string | null) => WEATHER.find((w) => w.id === id) ?? null;
-
-const WEATHER_OPTIONS = [
+/** The weather's choices, None first. */
+export const WEATHER_OPTIONS = [
   <option key="none" value="">None</option>,
-  ...WEATHER.filter((w) => w.id).map((w) => <option key={w.id} value={w.id!}>{w.label}</option>),
+  ...WEATHER_KINDS.map((kind) => <option key={kind} value={kind}>{WEATHER_LABELS[kind]}</option>),
 ];
-
-/** The weather on its own, as a row with its choice at the end. */
-export function WeatherRow({ value, onChange }: { value: string | null; onChange: (id: AtmosphereEffect | null) => void }) {
-  const Icon = weatherOf(value)?.icon ?? Ban;
-  return (
-    <Row
-      lead={<RingSymbol><Icon /></RingSymbol>}
-      title="Over the map"
-      trailing={(
-        <Select aria-label="Weather" value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as AtmosphereEffect | null)}>
-          {WEATHER_OPTIONS}
-        </Select>
-      )}
-    />
-  );
-}
 
 // ============================================
 // Moods
@@ -115,7 +87,7 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
         <div className="grid grid-cols-3 gap-u8" {...handlers}>
           {moods.map((mood) => {
             const on = mood.id === activeId;
-            const Weather = mood.effect ? weatherOf(mood.effect)?.icon : undefined;
+            const Weather = mood.effect ? WEATHER_ICONS[mood.effect] : undefined;
             return (
               <button
                 key={mood.id}
@@ -193,7 +165,7 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
 }) {
   const [name, setName] = useState(mood?.name ?? '');
   const [hue, setHue] = useState(mood?.hue ?? '#3b2a5e');
-  const [effect, setEffect] = useState<AtmosphereEffect | null>(mood?.effect ?? null);
+  const [effect, setEffect] = useState<WeatherKind | null>(mood?.effect ?? null);
   const [playlistId, setPlaylistId] = useState(mood?.playlistId ?? '');
   const [playlists, setPlaylists] = useState<AtmospherePlaylist[] | null>(null);
   const [own, setOwn] = useState<AtmospherePlaylist[]>([]);
@@ -261,7 +233,7 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
           </Field>
           <Field label="Weather">
             {(props) => (
-              <Select {...props} className={SELECT_BOX} value={effect ?? ''} onChange={(e) => setEffect((e.target.value || null) as AtmosphereEffect | null)}>
+              <Select {...props} className={SELECT_BOX} value={effect ?? ''} onChange={(e) => setEffect((e.target.value || null) as WeatherKind | null)}>
                 {WEATHER_OPTIONS}
               </Select>
             )}

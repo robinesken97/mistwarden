@@ -104,13 +104,20 @@ const owedMaps = new Set<string>();
 export const wholeMapSent = (mapId: string): void => { owedMaps.delete(mapId); };
 
 /** Send in a map's line. `place`: the place in it, where one is taken already. */
-export async function inSendTurn<T>(mapId: string, send: (turn: SendTurn) => Promise<T>, place: Promise<() => void> = mapSends.turnFor(mapId)): Promise<T> {
-  const release = await place;
-  const turn: SendTurn = { lost: false, owed: owedMaps.has(mapId) };
-  const timer = setTimeout(() => {
-    turn.lost = true;
+export function inSendTurn<T>(mapId: string, send: (turn: SendTurn) => Promise<T>, place: Promise<() => void> = mapSends.turnFor(mapId)): Promise<T> {
+  return inTimedTurn(place, (turn) => send(Object.assign(turn, { owed: owedMaps.has(mapId) })), () => {
     owedMaps.add(mapId);
     logger.warn('A send of a map took too long; the next ones go on without it', { mapId });
+  });
+}
+
+/** Send in a place of any line, for SEND_TURN at most: then the line goes on, `turn.lost` says so, and `onLost` is called. */
+export async function inTimedTurn<T>(place: Promise<() => void>, send: (turn: Pick<SendTurn, 'lost'>) => Promise<T>, onLost: () => void): Promise<T> {
+  const release = await place;
+  const turn = { lost: false };
+  const timer = setTimeout(() => {
+    turn.lost = true;
+    onLost();
     release();
   }, SEND_TURN.ms);
   timer.unref();

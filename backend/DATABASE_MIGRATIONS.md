@@ -333,6 +333,16 @@ about; the list is not exhaustive.
   empty for every character. It runs by itself with the other migrations.
 - `20270101090000_campaign_calendar` - Adds `Campaign.calendar`, the campaign's
   in-game date (`{ day, minute }`); null where no calendar is kept. No row is changed.
+- `20270101120000_scene_weather` - The weather belongs to the scene. Adds
+  `Map.weather` (kind, wind, direction, density), `Map.shelteredAreas` (boxes no
+  weather falls inside) and `MapExploration.shelterSeen` (what each player saw of
+  them, kept by the server). **Changes rows:** the weather a campaign had
+  (`Campaign.vibeSettings.atmosphereEffect`) moves onto the scene it shows and the
+  key is removed; `wind` becomes leaves in a gale to the east, in the moods too
+  (`AtmosphereMood.effect`). A campaign without a current scene loses its weather.
+  It runs by itself with the other migrations. An older version on the migrated
+  database runs, but shows no weather, and moods that had `wind` stay `leaves`;
+  restore the backup to get both back.
 
 ## Data migrations (one-off scripts)
 

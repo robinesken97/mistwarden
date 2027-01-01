@@ -877,7 +877,7 @@ If you are a player and the map has gone dark or your token has vanished, ask yo
 
 ### Ambient Atmosphere
 
-DMs can set ambient audio tracks and visual atmosphere effects from the **Atmosphere** panel. Six visual overlays are available — rain, mist, leaves, sparkles, snow, and wind. Players see the visual effects automatically, and hear the audio too. If the browser holds the sound back, they press **Sound on** once.
+DMs can set ambient audio tracks and the scene's weather from the **Atmosphere** panel: rain, storm, snow, mist, sand, ash, leaves or sparkles. Players see the weather automatically, and hear the audio too. With your device's reduced motion setting on, the weather stands still, is lighter, and a storm never flashes. If the browser holds the sound back, they press **Sound on** once.
 
 Players open **Music** (top bar; on a phone in **⋯**) to see what plays and the queue after it, and, when the DM allows it, to add to the queue.
 
