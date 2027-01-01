@@ -3,7 +3,7 @@
 //
 // A campaign's maps are its scenes. Shown in the page's panel slot, or a
 // sheet on a compact layout (InPanelContext). The search with Create scene
-// (+) and Import UVTT beside it at the top (LibraryActions), a card per scene, and below them the scene templates, a section
+// (+) and Import UVTT beside it at the top (ListSearch), a card per scene, and below them the scene templates, a section
 // that folds (kept per device). A scene's card: Set active | Open to
 // prepare, Set active | Back to the table on the scene being prepared, none
 // on the active scene; ⋯ holds Duplicate…, Save as template…, Edit…,

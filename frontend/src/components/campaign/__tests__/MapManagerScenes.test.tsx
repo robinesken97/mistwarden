@@ -203,7 +203,7 @@ describe('the search row', () => {
     const field = screen.getByRole('searchbox', { name: 'Search scenes' });
     expect(field).toHaveClass('h-11');
     const row = field.closest('.flex')!;
-    expect([...row.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['All scenes in one list', 'New scene']);
+    expect([...row.querySelectorAll('button:not([hidden])')].map((b) => b.getAttribute('aria-label'))).toEqual(['All scenes in one list', 'New scene']);
   });
 
   it('opens New scene at once with +, asking how to make the map, and starts Import UVTT at once', async () => {
