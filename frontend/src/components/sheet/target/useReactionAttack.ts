@@ -23,7 +23,9 @@ import { useSheetRollTerms } from '../useSheetRollTerms';
 import { riderAdds, weaponInput } from '../tab-sheet/fight/model';
 import { sendPress, weaponPress } from './request';
 import { useAimPlace } from './useWeaponAim';
-import { whenHit } from './hits';
+import { openHit, whenHit } from './hits';
+import { withFaces } from './TypedDice';
+import { useCombatEvents } from '@/stores/combatEventsStore';
 
 const nothing = () => {};
 
@@ -43,7 +45,7 @@ export function useReactionAttack(reactor: Token | undefined, sheet: FifthEditio
   const { form, reading: unread, refused } = useSheetForm({ character, socket, canEdit: false, effects, reload: nothing, warn: nothing });
   const core = useMemo(() => (characterId && sheet ? sheetCore({ character, form, rollRules }, effects) : null), [characterId, sheet, character, form, rollRules, effects]);
   const rollTerms = useSheetRollTerms(character);
-  const place = useAimPlace({ character, rollRules, rollTerms, realDice }, core);
+  const place = useAimPlace({ character, rollRules, rollTerms, realDice }, core, true);
   // In a form the creature's attacks alone, as on the sheet (useSheetAttacks); none until its page is read, never the character's own.
   const held = !!sheet && !!heldForm(character);
   const data = core?.data ?? sheet;
@@ -67,8 +69,8 @@ export function useReactionAttack(reactor: Token | undefined, sheet: FifthEditio
   const offered = armed.length ? armed : rows;
   const weapons = offered.map(({ attack }) => ({ name: attack.name, bonus: attack.attackBonus, reach: attack.range ?? 5 }));
 
-  /** Sends the attack; null where nothing is sent for it (no map, real dice, damage by hand) and the card rolls it plainly. */
-  const strike = (name: string, targetId: string) => {
+  /** The attack as a press; null where nothing is sent for it (no map, damage by hand) and the card rolls it plainly. */
+  const pressOf = (name: string) => {
     const row = offered.find((r) => r.attack.name === name);
     if (!place || !data || !row || place.ctx.actorTokenId !== reactor?.id) return null;
     const on = (row.derived?.riders ?? riders).filter((r) => r.effectId);
@@ -85,13 +87,30 @@ export function useReactionAttack(reactor: Token | undefined, sheet: FifthEditio
     // No reach: the mover is already past it, and neither cover nor sight where it stands now counts.
     const press = weaponPress(place.ctx, () => ({ attack, options }), (id, picked) => place.situationOf(id, null, picked, name, true));
     const decision = place.decide(press);
-    if (decision.way === 'plain') return null;
-    return sendPress({
-      pressed: decision.pressed, ask: place.ask,
-      after: (built, [eventId]) => whenHit(eventId, () => { for (const r of built.spent ?? []) if (r.effectId) socket?.emitEffectEnd(r.effectId); }),
+    return decision.way === 'plain' ? null : { pressed: decision.pressed, ask: place.ask };
+  };
+
+  /** Real dice: the d20 this attack is sent with, to be thrown before the reaction is spent; null where it is rolled plainly. */
+  const d20For = (name: string, targetId: string): string | null => {
+    const built = pressOf(name)?.pressed.build([targetId]);
+    const request = built?.ok ? built.requests[0] : undefined;
+    return request?.kind === 'attack' ? request.roll.expression : null;
+  };
+
+  /** Sends the attack, with what its d20s showed where they were thrown; null as pressOf. */
+  const strike = (name: string, targetId: string, faces?: readonly number[]) => {
+    const press = pressOf(name);
+    return press && sendPress({
+      ...press, ...(faces && { thrown: async (requests) => withFaces(requests, faces) }),
+      after: (built, [eventId]) => whenHit(eventId, () => {
+        for (const r of built.spent ?? []) if (r.effectId) socket?.emitEffectEnd(r.effectId);
+        // The card is gone by now: the damage of real dice is asked for in the sheet.
+        const event = useCombatEvents.getState().events[eventId];
+        if (faces && event) openHit(event);
+      }),
     })([targetId]);
   };
 
   // `unread`: a form's page is under way, so its attacks are not known yet; `refused`: it will not come.
-  return { weapons, strike, unread, refused };
+  return { weapons, strike, d20For, unread, refused };
 }

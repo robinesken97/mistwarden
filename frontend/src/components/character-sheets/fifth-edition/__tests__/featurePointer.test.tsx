@@ -72,11 +72,11 @@ describe('PointerText', () => {
     vi.mocked(api.listCampaignCharacterOptions).mockResolvedValue({
       species: [
         { name: 'Halfling', source: 'custom:erlw', featureTexts: { 'Medical Intuition': 'A die on Medicine.' } },
-        { name: 'Halfling', source: 'custom:phb', featureTexts: { Brave: 'Advantage against fear.' } },
+        { name: 'Halfling', source: 'custom:phb', featureTexts: { Brave: 'Steady against fear.' } },
       ], backgrounds: [], feats: [],
     } as never);
     show({ library: 'character options', owner: 'Halfling', feature: 'Brave', sentence: 'See Halfling in the character options.' });
-    expect(await screen.findByText('Advantage against fear.')).toBeInTheDocument();
+    expect(await screen.findByText('Steady against fear.')).toBeInTheDocument();
   });
 
   it('reads the origin\'s own description without a feature', async () => {

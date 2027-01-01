@@ -22,6 +22,7 @@ import { SettingsRow } from '@/components/ui/SettingsBlocks';
 import { copyText } from '@/utils/clipboard';
 import { apiErrorMessage } from '@/utils/errors';
 import { dayText } from '@/utils/format';
+import { inviteLinkCount } from '@/utils/inviteLinkText';
 
 const DAYS = [1, 7, 30] as const;
 const DEFAULT_DAYS = 7;
@@ -34,12 +35,19 @@ const RECOUNT_MS = 10_000;
 /** 44 px to press, in a row that stays 44 px tall. */
 const SMALL_SELECT = '-my-3! min-h-11! w-auto min-w-24';
 
-export default function InvitationLink({ campaignId, onMade }: { campaignId: string; onMade?: () => void }) {
+export default function InvitationLink({ campaignId, onMade, onAccounts }: {
+  campaignId: string;
+  onMade?: () => void;
+  /** Told whether the link lets somebody create an account. */
+  onAccounts?: (canCreate: boolean) => void;
+}) {
   const navigate = useNavigate();
   const { user } = useAuth();
   /** undefined until it has been read. */
   const [link, setLink] = useState<InviteLinkState | null | undefined>(undefined);
   const [waiting, setWaiting] = useState(0);
+  /** Whether the server lets somebody with the link create an account. */
+  const [accounts, setAccounts] = useState(true);
   const [made, setMade] = useState<MadeInviteLink | null>(null);
   const [days, setDays] = useState<number>(DEFAULT_DAYS);
   const [people, setPeople] = useState(DEFAULT_PEOPLE);
@@ -55,16 +63,18 @@ export default function InvitationLink({ campaignId, onMade }: { campaignId: str
 
   const read = useCallback(async (live: () => boolean) => {
     try {
-      const { link: state, waiting: count } = await api.getInviteLink(campaignId);
+      const { link: state, waiting: count, canCreateAccount } = await api.getInviteLink(campaignId);
       if (!live()) return;
       setWaiting(count);
+      setAccounts(canCreateAccount);
+      onAccounts?.(canCreateAccount);
       setLink(state);
       // Turned off or replaced from elsewhere: the address here is no longer the link.
       setMade((m) => (m && m.link.createdAt !== state?.createdAt ? null : m));
     } catch (err) {
       if (live()) setError(apiErrorMessage(err) || 'Could not read the invitation link.');
     }
-  }, [campaignId]);
+  }, [campaignId, onAccounts]);
 
   useEffect(() => {
     // Not while one is being made or ended: the answer would be the state before.
@@ -104,8 +114,10 @@ export default function InvitationLink({ campaignId, onMade }: { campaignId: str
   return (
     <div ref={boxRef} className="-mt-4 shrink-0">
       <RowGroup title="Invitation link" icon={Link2} note={made
-        ? "Send the link to your players, or let them scan the code with their phone's camera. Neither is shown again once this window closes."
-        : 'Anyone with the link can join as a player, with an account or by creating one. A campaign has one link at a time.'}>
+        ? `Send the link to your players, or let them scan the code with their phone's camera.${accounts ? '' : ' They need an account: the link creates none on this server.'} Neither is shown again once this window closes.`
+        : accounts
+          ? 'Anyone with the link can join as a player, with an account or by creating one. A campaign has one link at a time.'
+          : 'Anyone who has an account can join as a player with the link. It creates no accounts on this server. A campaign has one link at a time.'}>
         {link && (
           <div className="mt-6 flex flex-col gap-4">
             {made && (
@@ -123,8 +135,10 @@ export default function InvitationLink({ campaignId, onMade }: { campaignId: str
               </>
             )}
             <p role="status" className="text-base text-ink [text-box:trim-both_cap_alphabetic]">
-              {link.joined} of {link.maxUses} joined{waiting > 0 && `, ${waiting} ${waiting === 1 ? 'waits' : 'wait'}`}, {usedUp ? 'so the link is used up' : `valid until ${dayText(link.expiresAt)}`}
+              {inviteLinkCount(link, waiting)}, {usedUp ? 'no place left' : `valid until ${dayText(link.expiresAt)}`}
             </p>
+            {link.held > 0 && <Hint>{link.held === 1 ? 'A held place belongs to somebody whose account is approved and who has not come in yet.' : 'Held places belong to people whose accounts are approved and who have not come in yet.'}</Hint>}
+            {usedUp && link.gone > 0 && <Hint>A place stays taken when somebody declines or their account is deleted.</Hint>}
             {!made && !usedUp && <Hint>A link is on. Its address is shown only when it is made. To copy one, make a new link.</Hint>}
           </div>
         )}

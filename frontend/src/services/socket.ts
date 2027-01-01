@@ -14,7 +14,7 @@ import type {
 import type { AfflictionAdvanceAck, AfflictionAdvanceRequest, AfflictionApplyAck, AfflictionApplyRequest, BreathOutAck, ConditionSourceRequest, GroupRollAck, WeaknessAck, WeaknessRequest } from '@/types/creatureActions';
 import type { StealthCompareAck, SurpriseSuggestAck } from '@/types/initiativeTools';
 import type { FeatureChanceAck, FeatureChanceRequest, FeatureHealAck, FeatureHealRequest } from '@/types/featureHeal';
-import type { CombatAreaMoment, CombatDamageAnswer, CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
+import type { CombatAreaMoment, CombatDamageAnswer, CombatDamageAsked, CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
 import type { AmmoRecovered, ItemCast, ScrollReading } from '@/utils/rules/itemUse';
 import type { FormView, TransformRule } from '@/utils/rules/transform';
@@ -1459,6 +1459,11 @@ class SocketClient {
   /** The damage of a hit that waits for it (`awaitsDamage`), with what is added to it: rolled once, a second answer is refused (utils/combatCast.ts damageWithAdditions). */
   answerDamage(answer: CombatDamageAnswer): Promise<DoneAck> {
     return this.askAndSayRefusal<DoneAck>('combat.damage', answer);
+  }
+
+  /** What `answerDamage` would roll for this hit, for real dice: nothing is rolled or spent. */
+  askDamage(answer: Pick<CombatDamageAnswer, 'eventId' | 'additions'>): Promise<({ ok: true } & CombatDamageAsked) | { ok: false; error: string }> {
+    return this.askAndSayRefusal<{ ok: true } & CombatDamageAsked>('combat.damage', { ...answer, ask: true });
   }
 
   /** GM: resolve an event at once, rolling every save still pending and a waiting hit's own damage, and skipping open reaction cards. */

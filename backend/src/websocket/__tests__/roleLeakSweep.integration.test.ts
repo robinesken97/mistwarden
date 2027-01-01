@@ -9212,6 +9212,38 @@ describe('a past fight in the log, after the creatures were handed on, the map c
   });
 });
 
+/** An attack with dice thrown at the table: what is still to be thrown is answered to its player alone, and says nothing of the target. */
+describe('a hit made with a typed d20, its damage asked for', () => {
+  const answers = {} as Record<Who, { ok: boolean }>;
+  const told = {} as Record<Who, string>;
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const { eventId } = await ask('alice', 'combat.request', { ...attack('pc', 'orc', 110), roll: { expression: '1d20+109' }, damage: { expression: '1d6+2', parts: [{ expression: '1d6+2', type: 'fire' }] }, typed: [11] });
+    await until(() => last('gm', eventId!)?.awaitsDamage === true, 'the waiting hit');
+    for (const who of WHO) answers[who] = await ask(who, 'combat.damage', { eventId, additions: [], ask: true });
+    expect(await ask('alice', 'combat.damage', { eventId, additions: [], typed: [4] })).toEqual({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'resolved', 'the event resolved');
+    await barrier();
+    for (const who of WHO) told[who] = JSON.stringify(heard[who]);
+  });
+
+  it('answers the dice, their range and the number added to its player and the DM, and no more', () => {
+    for (const who of ['alice', 'gm'] as const) expect(answers[who]).toEqual({ ok: true, parts: [{ dice: '1d6', low: 1, high: 6, flat: 2, type: 'fire' }] });
+  });
+
+  it.each(MEMBERS.filter((who) => who !== 'alice'))('refuses %s as for an event that is not theirs', (who) => {
+    expect(answers[who]).toMatchObject({ ok: false });
+    expect(answers[who]).not.toHaveProperty('parts');
+  });
+
+  it.each(MEMBERS)('sends %s nothing of the Armor Class or of what the hit keeps', (who) => {
+    expect(told.gm).toContain('"typed":true');
+    expect(told[who]).not.toMatch(/"typed":|"hit":\{|"ac":/);
+  });
+});
+
 /**
  * The same wait on a creature with an NPC sheet: the Warden, also while Alice plays it (she reads its sheet whole). Its
  * type is not on the sheet, so nobody is told one, Alice's word is kept as given; a player character's type is told.

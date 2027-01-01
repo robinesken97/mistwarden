@@ -30,7 +30,7 @@ import { useSheetRolls } from '@/components/character-sheets/useSheetRolls';
 import { askAgain } from '../hits';
 
 const socket = vi.hoisted(() => ({
-  requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), answerDamage: vi.fn(async () => ({ ok: true })), emitEffectEnd: vi.fn(), setEconomy: vi.fn(async () => ({ ok: true })), castFormOptions: vi.fn(async () => ({ ok: true, limit: { types: ['beast'], noSpeeds: [] }, options: [{ id: 'ape', name: 'Ape', challengeRating: '1/2', creatureType: 'Medium beast', speed: '30 ft.' }] })), startCastForm: vi.fn(async () => ({ ok: true })), on: vi.fn(), off: vi.fn(),
+  requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), answerDamage: vi.fn(async () => ({ ok: true })), askDamage: vi.fn(async (_answer: object): Promise<object> => ({ ok: true, parts: [] })), emitEffectEnd: vi.fn(), setEconomy: vi.fn(async () => ({ ok: true })), castFormOptions: vi.fn(async () => ({ ok: true, limit: { types: ['beast'], noSpeeds: [] }, options: [{ id: 'ape', name: 'Ape', challengeRating: '1/2', creatureType: 'Medium beast', speed: '30 ft.' }] })), startCastForm: vi.fn(async () => ({ ok: true })), on: vi.fn(), off: vi.fn(),
 }));
 const campaign = vi.hoisted(() => ({ campaign: { automation: { attackDamage: 'auto' } }, userRole: 'PLAYER', viewedMap: { id: 'm', gridSize: 50, width: 1000, height: 1000 } }));
 const slots = vi.hoisted(() => ({ mode: 'auto' }));
@@ -111,6 +111,106 @@ beforeEach(() => {
   campaign.campaign.automation.attackDamage = 'auto';
   slots.mode = 'auto';
   useCombatEvents.setState({ events: {} });
+});
+
+describe('with real dice', () => {
+  const SWORD = { dice: '1d8', low: 1, high: 8, flat: 3, type: 'slashing' };
+  const box = (name: string | RegExp) => screen.getByRole('textbox', { name });
+  /** The name pressed, then the orc: the bar asks for the d20. */
+  const aimAtOrc = async () => { await userEvent.click(button('Roll Longsword: to hit +6')); await act(async () => pressTarget('orc')); };
+  const typed = async (name: string | RegExp, value: string) => userEvent.type(box(name), `${value}{Enter}`);
+
+  it('asks what the d20 shows once the target is chosen, with the bonus beside it and what comes next', async () => {
+    draw(true);
+    await aimAtOrc();
+    expect(socket.requestCombat).not.toHaveBeenCalled();
+    expect(screen.getByText('Your d20')).toBeInTheDocument();
+    expect(box('Your d20, +6 is added')).toHaveFocus();
+    expect(screen.getByText('Roll a d20 and type what it shows. The app adds the bonus. On a hit it asks for the damage.')).toBeInTheDocument();
+    await typed(/^Your d20/, '14');
+    expect(asked()).toMatchObject({ targetTokenId: 'orc', roll: { expression: '1d20+6' }, typed: [14] });
+    expect(roll.attack).not.toHaveBeenCalled();
+  });
+
+  it('takes no number a d20 does not show, and says so', async () => {
+    draw(true);
+    await aimAtOrc();
+    await typed(/^Your d20/, '21');
+    expect(screen.getByRole('alert')).toHaveTextContent('A d20 shows 1 to 20.');
+    expect(button('Attack')).toBeDisabled();
+    expect(socket.requestCombat).not.toHaveBeenCalled();
+  });
+
+  it('asks for both faces with advantage', async () => {
+    draw(true);
+    await userEvent.click(button('Roll Longsword: to hit +6'));
+    await userEvent.click(screen.getByRole('radio', { name: 'Advantage' }));
+    await act(async () => pressTarget('orc'));
+    expect(screen.getByText(/^Roll two d20s and type both\. The higher counts\./)).toBeInTheDocument();
+    await userEvent.type(box('First d20'), '4');
+    await typed(/^Second d20/, '17');
+    expect(asked()).toMatchObject({ roll: { expression: '2d20kh1+6' }, typed: [4, 17] });
+  });
+
+  it('goes back to the choice of the target with nothing sent, and Cancel ends it', async () => {
+    draw(true);
+    await aimAtOrc();
+    await userEvent.click(button('Back'));
+    expect(screen.getByText('Choose a target on the map.')).toBeInTheDocument();
+    await act(async () => pressTarget('orc'));
+    await userEvent.click(button('Cancel'));
+    expect(screen.queryByRole('group', { name: 'Target' })).toBeNull();
+    expect(useTargets.getState()).toMatchObject({ choice: null, throwing: null, sending: false, refusal: null });
+    expect(socket.requestCombat).not.toHaveBeenCalled();
+  });
+
+  it('asks for the damage by itself after a hit, one box for each part, and sends the totals', async () => {
+    socket.askDamage.mockResolvedValueOnce({ ok: true, critical: true, parts: [SWORD, { dice: '2d6', low: 2, high: 12, flat: 0, type: 'fire' }] });
+    sheet.now = { ...paladin, featuresAndTraits: [] } as FifthEditionCharacterData;
+    draw(true);
+    await aimAtOrc();
+    await typed(/^Your d20/, '20');
+    arrives(hit());
+    await screen.findByText(/^Critical hit: the boxes already count twice the dice\./);
+    expect(socket.askDamage).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', additions: [] });
+    await userEvent.type(box('Your 1d8 slashing, +3 is added'), '5');
+    await typed('Your 2d6 fire', '13');
+    expect(screen.getByRole('alert')).toHaveTextContent('2d6 shows 2 to 12.');
+    expect(socket.answerDamage).not.toHaveBeenCalled();
+    await userEvent.clear(box('Your 2d6 fire'));
+    await typed('Your 2d6 fire', '9');
+    expect(socket.answerDamage).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', additions: [], typed: [5, 9] });
+  });
+
+  it('asks about Divine Smite first, then for its dice too', async () => {
+    socket.askDamage.mockResolvedValueOnce({ ok: true, parts: [SWORD, { dice: '2d8', low: 2, high: 16, flat: 0, type: 'radiant' }] });
+    draw(true);
+    await aimAtOrc();
+    await typed(/^Your d20/, '14');
+    arrives(hit({ damageQuestion: { targetType: 'humanoid' } }));
+    expect(socket.askDamage).not.toHaveBeenCalled();
+    await userEvent.click(button(/^Yes, \+2d8/));
+    await userEvent.type(box(/^Your 1d8/), '5');
+    await typed(/^Your 2d8/, '11');
+    expect(socket.answerDamage).toHaveBeenCalledWith({ eventId: 'e1', additions: [expect.objectContaining({ name: 'Divine Smite', expression: '2d8', spend: 1 })], typed: [5, 11] });
+  });
+
+  it('sends the damage at once where it has no dice', async () => {
+    sheet.now = { ...paladin, featuresAndTraits: [] } as FifthEditionCharacterData;
+    draw(true);
+    await aimAtOrc();
+    await typed(/^Your d20/, '14');
+    arrives(hit());
+    await act(async () => {});
+    expect(socket.answerDamage).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', additions: [] });
+  });
+
+  it('with app dice nothing is asked', async () => {
+    draw();
+    await attackOrc();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(asked()).not.toHaveProperty('typed');
+  });
 });
 
 describe('the bar at the sheet\'s foot', () => {
@@ -335,7 +435,8 @@ describe('the bar at the sheet\'s foot', () => {
     campaign.campaign.automation.attackDamage = 'auto';
   });
 
-  it('a Flurry with real dice is taken with Use', async () => {
+  it('a Flurry with real dice is taken with Use where nothing goes to the server', async () => {
+    campaign.campaign.automation.attackDamage = 'manual';
     sheet.now = monk(0);
     inFight();
     draw(true);
@@ -346,6 +447,7 @@ describe('the bar at the sheet\'s foot', () => {
   });
 
   it('a double tap on Use before the sheet has saved spends one strike and 1 ki', async () => {
+    campaign.campaign.automation.attackDamage = 'manual';
     sheet.now = monk(0);
     inFight();
     draw(true);

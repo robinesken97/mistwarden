@@ -82,8 +82,8 @@ function termsOf(roll: DiceRolledEvent, state: D20State): LogTerm[] {
   return at === groups.length && sum === roll.result ? terms : [];
 }
 
-/** "typed", "typed, natural 20": the total of real dice (backend services/typedRolls.ts typedWords); null for a roll of the app's. */
-const typedNote = (purpose: string | null | undefined): string | null => / \((typed(?:, natural (?:1|20))?)\)$/.exec(purpose ?? '')?.[1] ?? null;
+/** "typed", "typed, natural 20", "typed, the app rolled the other d20": real dice (backend services/typedRolls.ts), also before what a roll spent or rolled again; null for a roll of the app's. */
+const typedNote = (purpose: string | null | undefined): string | null => / \((typed(?:, natural (?:1|20)|, the app rolled the other d20)?)\)(?= \(|$)/.exec(purpose ?? '')?.[1] ?? null;
 
 /**
  * What the opened row says of a roll's bonus: nothing of a term that adds nothing, nor of a lone one the row says already

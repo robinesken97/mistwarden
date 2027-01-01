@@ -726,11 +726,11 @@ Make the campaign's invitation link. **Requires GM role.** A campaign has one; a
 - `expiresInDays` *(optional, default `7`)* — `1`, `7` or `30`
 - `maxUses` *(optional, default `6`)* — how many people may join with it, `1` to `20`
 
-**Response `201`:** `{ link, url, qrCode }`, where `link` is `{ createdAt, expiresAt, maxUses, uses, joined }` (`uses` counts the places taken, `joined` those of them who are in the campaign), `url` the address to share and `qrCode` a PNG of it as a data URL. Only a hash of the token is stored, so no other answer carries the address.
+**Response `201`:** `{ link, url, qrCode }`, where `link` is `{ createdAt, expiresAt, maxUses, uses, joined, held, gone }` (`uses` counts the places taken, `joined` those who joined with the link, also where they left since, `held` the places kept for accounts made with it and approved, whose people have not come in yet, `gone` the places taken by somebody who declined or whose account was deleted before they came in), `url` the address to share and `qrCode` a PNG of it as a data URL. Only a hash of the token is stored, so no other answer carries the address.
 
 ### `GET /api/campaigns/:campaignId/invite-link`
 
-**Requires GM role.** `{ link, waiting }`: `link` as above, or `null` when there is none or its time has run out, and how many accounts made with a link wait for approval.
+**Requires GM role.** `{ link, waiting, canCreateAccount }`: `link` as above, or `null` when there is none or its time has run out; how many accounts made with a link wait for approval; and whether somebody without an account can make one with a link (`allowRegistration` or `inviteLinksCreateAccounts`).
 
 ### `DELETE /api/campaigns/:campaignId/invite-link`
 

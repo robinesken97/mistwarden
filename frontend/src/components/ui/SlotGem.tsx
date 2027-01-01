@@ -3,7 +3,7 @@
 import { cn } from '@/utils/cn';
 
 /** A slot: the mockup's gem, filled in the accent with its facets while it is left, an outline once used. */
-const GEM_PATH = 'M7 1 13 5.5 7 15 1 5.5Z';
+export const GEM_PATH = 'M7 1 13 5.5 7 15 1 5.5Z';
 const GEM_EDGE = 'stroke-[color-mix(in_srgb,var(--sheet-accent),white_35%)]';
 /** `strong` (r14h-2, the close-gems variants, which have no text beside them): the used gem's outline is 3.6:1 on the card surface (65 %, was 2.7:1 at 50 %), the 3:1 a graphic needs. */
 export default function SlotGem({ left, slotMark = false, strong = false }: { left: boolean; slotMark?: boolean; strong?: boolean }) {

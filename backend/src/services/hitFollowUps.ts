@@ -216,8 +216,8 @@ export async function isDead(campaignId: string, token: Token, /** The caller's 
   return !!now && !now.form && now.hp.max > 0 && now.hp.current <= 0 && (await zeroRuleOf(campaignId, token, db)) === 'monster';
 }
 
-/** Who reads a save of this creature that an event asks beside its own, as a zone's (areaZones.ts): who is sent the creature, a plain creature's the DMs and its controller. */
-export async function saveReaders(campaignId: string, event: CombatEvent, token: Token) {
+/** Who reads a save of this creature that an event asks beside its own, or a hook (effectClock.ts hookReaders), as a zone's (areaZones.ts): who is sent the creature, a plain creature's the DMs and its controller. */
+export async function saveReaders(campaignId: string, event: Pick<CombatEvent, 'secret'>, token: Token) {
   const sight = event.secret ? null : await playersSeeing(campaignId, token.id);
   if (!sight || sight.every) return { namedTo: sightNamed(sight) };
   return {

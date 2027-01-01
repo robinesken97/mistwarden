@@ -373,6 +373,8 @@ export interface CombatHit {
   overchannel?: true;
   /** The extra weapon dice of its critical hit (critDiceOf). */
   critDice?: number;
+  /** Its d20 was typed (CombatAttackRequest `typed`), so its damage is asked for too. */
+  typed?: true;
   /** Its attacker did not ask to stop after the hit: the damage is rolled once the reaction window closes. */
   goesOn?: true;
   /** The fight's turn the hit was made in: a use once per turn counts there, however late the answer comes. Absent outside a fight. */
@@ -650,6 +652,12 @@ export interface CombatAttackRequest {
    * `combat.damage` says what is added to it. Ignored without `damage` or where the campaign's damage is rolled by hand.
    */
   stopAfterHit?: true;
+  /**
+   * The d20 was thrown at the table: what it showed, both faces with advantage or disadvantage, in the order thrown. The server adds
+   * the bonus, rolls a d20 that is missing (it may know of a disadvantage the page does not) and leaves out one too many. The
+   * damage then waits for `combat.damage` as with `stopAfterHit`, for its own typed totals.
+   */
+  typed?: number[];
   spell?: { id?: string; name: string; slotLevel?: number };
   casting?: CombatCasting;
   /** An earlier event's group this attack belongs to (the second ray of one cast): its slot is not spent again. */
@@ -815,7 +823,17 @@ export interface CombatDamageAddition {
 export interface CombatDamageAnswer {
   eventId: string;
   additions: CombatDamageAddition[];
+  /** Nothing is rolled or spent: the answer says what would be rolled, for real dice (CombatDamageAsked). */
+  ask?: true;
+  /** What the dice showed at the table: one total for each part of CombatDamageAsked that has dice, in order, without its flat number. */
+  typed?: number[];
 }
+
+/** One part of a waiting hit's damage as real dice throw it: its dice (doubled on a critical hit), what they can show together, and the number the app adds. */
+export interface CombatDamageThrow { dice: string; low: number; high: number; flat: number; type: DamageType | null }
+
+/** The answer to `ask`. No `parts`: nothing of it can be typed (no dice, or dice at their most), so the app rolls it. */
+export interface CombatDamageAsked { critical?: true; parts: CombatDamageThrow[] }
 
 /** The prompt card of a pending save (`combat.save.prompt`), to the creature's controller and the GMs. The DC is theirs to see: it is their own save. */
 export interface CombatSavePrompt {
