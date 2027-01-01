@@ -6,6 +6,7 @@
 //   set        set a value              advantage  advantage or disadvantage
 //   resist     damage resistance        immunity   condition immunity    sense     a sense
 //   edit       Edit effect, with Remove
+//   poison     a poison for a weapon, in the group; poison2 its window
 //   natural1   what a natural 1 does, in the group; wielder, wielder2 and wielder3 its window (damage, condition, text)
 // `lasting` is still the drawing: the DM's lasting change has its server on the branch lasting-changes (LastingGiveSchema).
 import { useState } from 'react';
@@ -22,6 +23,7 @@ import NumberField from '@/components/ui/NumberField';
 import { SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import type { ItemSummary } from '@/types/items';
 import { ROLL_TARGETS, type EffectDraft } from '@/utils/itemEffects';
+import { poisonEffect } from '@/utils/rules/effects/poisons';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 import type { DamageType, Effect, Modifier, Trigger } from '@/utils/rules/effects/model';
 import { nothing } from './kit';
@@ -42,6 +44,7 @@ const ITEMS: Record<string, ItemSummary> = {
   builtin: item('Cloak of Protection', []),
   replaced: item('Cloak of Protection', [effect({ kind: 'sense', sense: 'darkvision', feet: 60 }, 'Cloak of Protection')]),
   full: item(NAME, Array.from({ length: 10 }, (_, i) => THREE[i % 3])),
+  poison: item('Night Resin', [poisonEffect('Night Resin', { dc: 13, damage: { count: 2, sides: 6, half: true }, conditions: ['poisoned'], rounds: 10 })]),
   natural1: item(NAME, [
     natural1({ damage: { count: 1, sides: 6 }, type: 'necrotic' }), natural1({ modifiers: [{ kind: 'condition', condition: 'poisoned' }] }), natural1({ prompt: 'The blade stays stuck.' }),
   ]),
@@ -50,6 +53,7 @@ const ITEMS: Record<string, ItemSummary> = {
 const WINDOWS: Record<string, Partial<EffectDraft>> = {
   window: {}, dice: { stat: 'save.all', dice: '1', die: 'd4' }, set: { what: 'set' }, advantage: { what: 'roll', roll: ROLL_TARGETS.find(([, label]) => label === 'Stealth checks')![0], when: '["inDimLight"]' },
   resist: { what: 'resist' }, immunity: { what: 'conditionImmunity', conditions: ['charmed', 'frightened'] }, sense: { what: 'sense' }, edit: {},
+  poison2: { what: 'poison', dc: 13, dice: '2', die: 'd6', conditions: ['poisoned'] },
   wielder: { what: 'natural1', dice: '1', die: 'd6', type: 'necrotic' }, wielder2: { what: 'natural1', does: 'condition', conditions: ['poisoned'] }, wielder3: { what: 'natural1', does: 'text', text: 'The blade stays stuck.' },
 };
 

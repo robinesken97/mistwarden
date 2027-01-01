@@ -14,6 +14,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { toJson } from '../../utils/prisma-json';
 import { clearState, getState, setState, type CombatantEntry, type TurnEconomy } from '../initiativeState';
 import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
+import { poisonEffect } from '../../utils/rules/effects/poisons';
 import type { Effect } from '../../utils/rules/effects/model';
 
 /** What the dice show next, as [face, sides]; past them they fall as they may. */
@@ -383,7 +384,7 @@ describe('basic poison', () => {
 
   it('coats a longsword for an action and one vial; a hit asks DC 10 Constitution or 1d4', async () => {
     await troll(undefined, { statBlock: { ac: 13, abilities: { con: 10 } } });
-    expect(await coat('Longsword')).toMatchObject({ ok: true, item: 'basicPoison', done: true, spent: true, left: 1 });
+    expect(await coat('Longsword')).toMatchObject({ ok: true, item: 'poison', done: true, spent: true, left: 1 });
     expect(economy()).toMatchObject({ action: true });
     expect(await effectsOn('brann')).toMatchObject([{ name: 'Basic Poison: Longsword', duration: { rounds: 10 }, trigger: { weapon: 'Longsword' } }]);
     shows([1, 1], [1, 1], [9, 20], [2, 4]);
@@ -398,7 +399,7 @@ describe('basic poison', () => {
 
   it('goes on arrows, and poisons what a bow shoots', async () => {
     expect(await coat('Arrows')).toMatchObject({ ok: true });
-    expect((await effectsOn('brann'))[0].name).toBe('Basic Poison: 3 of Arrows (end it once they are shot)');
+    expect((await effectsOn('brann'))[0].name).toBe('Basic Poison: 3 of Arrows');
     expect((await stored((await stab('Shortbow', 1)).eventId!)).targets[0].followUps).toHaveLength(1);
     expect((await stored((await stab('Longsword', 1)).eventId!)).targets[0].followUps).toBeUndefined();
   });
@@ -420,6 +421,79 @@ describe('basic poison', () => {
     await swing();
     expect(await coat('Longsword')).toEqual({ ok: false, error: 'The action is used this turn' });
     expect(await inventory()).toMatchObject({ 'Poison, basic (vial)': 2 });
+  });
+});
+
+describe('an injury poison', () => {
+  const VENOMS = [...FLASKS, { name: 'Serpent Venom', quantity: 2 }, { name: 'Drow Poison' }, { name: 'Night Resin', quantity: 1, effects: [poisonEffect('Night Resin', { dc: 20, damage: { count: 2, sides: 4 }, conditions: ['blinded'], rounds: 10, again: true })] }];
+  const at = (name: string) => VENOMS.findIndex((r) => r.name === name);
+  const coat = (name: string, weapon: string, extra: Extra = {}, socket = player) => call(socket, 'item.use', { characterId: charId, itemIndex: at(name), itemName: name, weapon, ...extra });
+  /** A hit of 5 damage, the target's save and the poison's dice. */
+  const strike = async (weapon: string, save: number, rolled: Array<[number, number]> = [], expression = '1d1+99') => {
+    shows([1, 1], [1, 1], [save, 20], ...rolled);
+    const { eventId } = await swing({ weapon: { name: weapon }, roll: { expression }, damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'slashing' }] } }, gm);
+    return (await stored(eventId!)).targets[0];
+  };
+  const trollConditions = async () => (await effectsOn('troll')).flatMap((e) => e.modifiers.flatMap((m) => (m.kind === 'condition' ? [m.condition] : [])));
+  beforeEach(async () => {
+    await setSheet({ inventory: VENOMS });
+    await troll(undefined, { statBlock: { ac: 13, abilities: { con: 10 } } });
+  });
+
+  it('of the SRD takes one dose, hurts half on a save and is gone with the hit that delivers it', async () => {
+    expect(await coat('Serpent Venom', 'Longsword')).toMatchObject({ ok: true, item: 'poison', done: true, spent: true, left: 1 });
+    expect(await effectsOn('brann')).toMatchObject([{ name: 'Serpent Venom: Longsword', duration: { until: 'manual' }, trigger: { uses: 1, save: { dc: 11 } } }]);
+    // A miss with the blade delivers nothing.
+    expect((await strike('Longsword', 1, [], '1d1+0')).outcome).toBe('miss');
+    expect(await effectsOn('brann')).toHaveLength(1);
+    expect((await strike('Longsword', 11, [[4, 6], [4, 6], [3, 6]])).damage).toMatchObject({ amount: 10 });
+    expect(await effectsOn('brann')).toEqual([]);
+    expect((await strike('Longsword', 1)).damage).toMatchObject({ amount: 5 });
+  });
+
+  it('with a condition poisons for its time, and a save failed by 5 or more adds the other', async () => {
+    await coat('Drow Poison', 'Longsword');
+    await strike('Longsword', 9);
+    expect(await effectsOn('troll')).toMatchObject([{ name: 'Poisoned', duration: { rounds: 600 } }]);
+    expect(await trollConditions()).toEqual(['poisoned']);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await setSheet({ inventory: VENOMS });
+    await troll(undefined, { statBlock: { ac: 13, abilities: { con: 10 } } });
+    fight();
+    await coat('Drow Poison', 'Longsword');
+    await strike('Longsword', 8);
+    expect(await trollConditions()).toEqual(['poisoned', 'unconscious']);
+  });
+
+  it('of the campaign does what its item says: damage and a condition behind one save, which it makes again', async () => {
+    expect(await coat('Night Resin', 'Longsword')).toMatchObject({ ok: true, left: 0 });
+    expect((await strike('Longsword', 3, [[2, 4], [3, 4]])).damage).toMatchObject({ amount: 10 });
+    expect(await effectsOn('troll')).toMatchObject([{ name: 'Blinded', duration: { rounds: 10 }, hooks: [{ at: 'turnEnd', action: { save: { ability: 'con', dc: 20 }, onSuccess: 'end' } }] }]);
+  });
+
+  it('on ammunition is gone with the piece, hit or missed; basic poison counts its three', async () => {
+    await coat('Serpent Venom', 'Arrows');
+    expect((await effectsOn('brann'))[0].name).toBe('Serpent Venom: 1 of Arrows');
+    await strike('Shortbow', 1, [], '1d1+0');
+    expect(await effectsOn('brann')).toEqual([]);
+    fight();
+    await coat('Poison, basic (vial)', 'Arrows');
+    await strike('Shortbow', 1, [[2, 4]]);
+    expect((await effectsOn('brann')).map((e) => [e.name, e.trigger?.uses])).toEqual([['Basic Poison: 2 of Arrows', 2]]);
+  });
+
+  it('stands after a secret attack of the DM, who is told to end it', async () => {
+    await coat('Serpent Venom', 'Longsword');
+    shows([1, 1], [1, 1], [1, 20], [1, 6], [1, 6], [1, 6]);
+    const { eventId } = await swing({ roll: { expression: '1d1+99' }, damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'slashing' }] }, secret: true }, gm);
+    expect((await stored(eventId!)).targets[0].followUps![0].notes).toContain('It is not counted here: end it on the weapon by hand.');
+    expect(await effectsOn('brann')).toHaveLength(1);
+  });
+
+  it('is put on by who plays the character or the DM alone', async () => {
+    expect(await coat('Serpent Venom', 'Longsword', {}, other)).toMatchObject({ ok: false });
+    expect(await inventory()).toMatchObject({ 'Serpent Venom': 2 });
+    expect(await coat('Serpent Venom', 'Longsword', {}, gm)).toMatchObject({ ok: true });
   });
 });
 

@@ -565,8 +565,16 @@ const trigger = z.object({
   needsForm: z.literal(true).optional(),
   escape: z.object({ dc: whole(1, 40), ability: abilityKey.optional() }).strict().optional(),
   mark: z.object({ days: formulaSchema }).strict().optional(),
+  // An injury poison, and the coat it makes on a weapon (rules/effects/poisons.ts).
+  also: z.array(modifierSchema).min(1).max(MODIFIERS_PER_EFFECT_MAX).optional(),
+  failedBy5: z.enum(EFFECT_CONDITIONS).optional(),
+  coats: z.object({ minutes: whole(1, 1440).optional(), pieces: whole(1, 20) }).strict().optional(),
+  uses: whole(1, 20).optional(),
 }).refine((t) => !(t.critical || t.dealing || t.oncePerTurn || t.ownTurn || t.firstRound) || !('damage' in t.action) || !!t.save || !!t.cost, { error: 'critical, dealing, oncePerTurn, ownTurn and firstRound do not go with damage of the attack\'s own' })
   .refine((t) => !t.die || ('damage' in t.action && typeof t.action.damage === 'object' && 'sides' in t.action.damage), { path: ['die'], error: 'die goes with damage dice' })
+  .refine((t) => !t.also || ('damage' in t.action && !!t.save), { path: ['also'], error: 'also goes with damage behind a save' })
+  .refine((t) => !t.failedBy5 || (!!t.save && (!!t.also || 'modifiers' in t.action)), { path: ['failedBy5'], error: 'failedBy5 goes with a condition behind a save' })
+  .refine((t) => !(t.coats || t.uses) || (t.on === 'hit' && !t.cost && !t.reaction), { path: ['coats'], error: 'A poison on a weapon follows a hit' })
   .refine((t) => !('damage' in t.action) || 'type' in t.action || (t.on === 'hit' && (!!t.save || !!t.cost)), { error: 'Damage without a type follows a hit, behind a save or a cost' });
 
 /** The most characters one effect may take as JSON, so a sheet cannot grow without bound through its effects. */

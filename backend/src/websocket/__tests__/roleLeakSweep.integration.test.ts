@@ -3644,6 +3644,45 @@ describe('a healer\'s kit used on creatures the players know little of', () => {
   });
 });
 
+/**
+ * A weapon coated with an injury poison (services/itemUse.ts coatWeapon, 2027-01-01). What the DM puts on an NPC's blade is the
+ * DM's alone: its name, its DC and its dice reach nobody else, as it is put on and as a hit takes it off.
+ */
+describe('a poison the DM puts on an NPC\'s weapon', () => {
+  const VENOM = 'Sable Resin';
+  const told = {} as Record<Who, string>;
+  const effect = { name: VENOM, source: { kind: 'item', name: VENOM }, modifiers: [], trigger: { on: 'hit', save: { ability: 'con', dc: 27 }, action: { damage: { count: 13, sides: 4 }, type: 'poison' }, coats: { pieces: 1 } } };
+
+  beforeAll(async () => {
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME, { inventory: [{ name: VENOM, quantity: 1, effects: [effect] }, { name: 'Dagger', equipped: true }] })) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect(await ask('gm', 'item.use', { characterId: npcId, itemIndex: 0, weapon: 'Dagger' })).toMatchObject({ ok: true, done: true });
+    const hit = await ask('gm', 'combat.request', {
+      kind: 'attack', mapId, actorTokenId: 'warden', targetTokenId: 'pc', roll: { expression: '1d1+99' }, weapon: { name: 'Dagger' }, weaponAttack: { range: 5 },
+      damage: { expression: '1d1+1', parts: [{ expression: '1d1+1', type: 'piercing' }] },
+    });
+    expect(hit).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) told[who] = JSON.stringify(heard[who]);
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: npcId } });
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME)) } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('the GM is sent it, so its absence is meaningful', () => {
+    expect(told.gm).toContain(`${VENOM}: Dagger`);
+  });
+
+  it.each(MEMBERS)('%s is sent neither its name nor its dice', (who) => {
+    expect(told[who]).not.toContain(VENOM);
+    expect(told[who]).not.toContain('13d4');
+  });
+});
+
 describe('a weapon\'s spray that catches a hidden creature', () => {
   const RIFLE = { name: 'Rifle', quantity: 1, equipped: true, kind: 'weapon', subtype: 'Martial ranged weapon', damage: '2d8 piercing', properties: ['Ammunition (range 40/120)', 'Spray fire'] };
   const told = {} as Record<Who, string>;

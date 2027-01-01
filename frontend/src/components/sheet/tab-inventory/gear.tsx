@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-25.
 /**
- * What the table alone does with a row: a healer's kit or an antitoxin used on somebody, a weapon coated with basic poison (both
+ * What the table alone does with a row: a healer's kit or an antitoxin used on somebody, a weapon coated with a poison (both
  * `item.use`), and the owner's question to the DM what an item is (`item.identify.ask`). The server counts the use and sends the
  * sheet again, so nothing here changes the row.
  */
@@ -22,7 +22,7 @@ import type { Token } from '@/types';
 import type { FifthEditionInventoryItem as InventoryItem } from '@/types/game-systems';
 import { carriedGlyph, itemDisplayName } from '@/utils/libraryRowContent';
 import { rowWeaponStats, srdWeaponByName } from '@/utils/rules/effects/attacks';
-import { basicPoisonEffect, isRestraint, LANTERN_MODES, usedGearOf, type LanternMode, type UsedGear } from '@/utils/rules/itemUse';
+import { coatEffect, isRestraint, LANTERN_MODES, usedGearOf, type LanternMode, type UsedGear } from '@/utils/rules/itemUse';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 
 type Choice = readonly [value: string, label: string];
@@ -34,10 +34,10 @@ const LANTERN_WORDS: Record<LanternMode, string> = { lit: 'Lit', hooded: 'Hood d
 /** A sentence with its period, whatever the server ended it with. */
 export const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
-/** The rows of the inventory basic poison goes on, by name as the server finds them: the first of a name. */
-export function coatable(inventory: readonly InventoryItem[]): Choice[] {
+/** The rows of the inventory the poison of `vial` goes on, by name as the server finds them: the first of a name. */
+export function coatable(vial: InventoryItem, inventory: readonly InventoryItem[]): Choice[] {
   const names = inventory.filter((row) => (row.quantity ?? 1) > 0
-    && basicPoisonEffect(row, (rowWeaponStats(row) ?? srdWeaponByName(row.name))?.damageType).ok).map((row) => row.name);
+    && coatEffect(vial, row, (rowWeaponStats(row) ?? srdWeaponByName(row.name))?.damageType).ok).map((row) => row.name);
   return [...new Set(names)].map((name) => [name, itemDisplayName(name)] as const);
 }
 
@@ -105,11 +105,11 @@ export function GearPanel({ row, inventory, character, own, suggest, busy, onBac
   onUse: (how: { targetTokenId?: string; weapon?: string; spend?: boolean; light?: LanternMode }, onWhom: string) => void;
 }) {
   const gear = usedGearOf(row)!;
-  const poison = gear === 'basicPoison';
+  const poison = gear === 'poison';
   const tokens = useGameStore((s) => s.tokens);
   const marked = useAttackTarget(character.id)?.tokenId;
   const lantern = gear === 'hoodedLantern';
-  const choices: Choice[] = poison ? coatable(inventory) : lantern ? LANTERN_MODES.map((m) => [m, LANTERN_WORDS[m]] as const) : gearTargets(gear, character, Object.values(tokens), own, marked);
+  const choices: Choice[] = poison ? coatable(row, inventory) : lantern ? LANTERN_MODES.map((m) => [m, LANTERN_WORDS[m]] as const) : gearTargets(gear, character, Object.values(tokens), own, marked);
   const [picked, setPicked] = useState<string | null>(null);
   // The creature selected on the map, as a contest takes it; what left the list is nobody's any more.
   const value = [picked, marked, choices[0]?.[0]].find((v) => v != null && choices.some(([c]) => c === v)) ?? '';

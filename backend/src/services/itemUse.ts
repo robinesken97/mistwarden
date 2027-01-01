@@ -27,7 +27,9 @@
  *   score by 2, once, and is used up; its 48 hours of study are the table's.
  *   A hunting trap is set as a trigger on the user's square; manacles, rope
  *   or chain restrain a creature until it gets free; a climber's kit anchors;
- *   a hooded lantern lights the user's token, hooded or out.
+ *   a hooded lantern lights the user's token, hooded or out. An injury poison
+ *   coats a weapon or ammunition (rules/itemUse.ts coatEffect) until it is
+ *   delivered (services/weaponStates.ts takeCoats) or dries.
  *
  * The campaign's `automation.ammoCharges` decides for ammunition and charges
  * as it does for the sheet's Use (frontend sheetMechanics chargeSpendChoice):
@@ -84,7 +86,7 @@ import { spellLists, withBestSpellAbility } from '../utils/rules/spellAbility';
 import {
   ammoWeapon, itemSpellCast, onClassList, readScroll, recoverAmmunition, scrollSpellOf, scrollUsedUp, spendAmmunition, spendItemCharges, chargesOf, useUpOne,
   ANTITOXIN_EFFECT, attacksWithoutRow, gearLeft, healersKitOn, spendGear, usedGearOf,
-  abilityBookOf, basicPoisonEffect, quantityOf, readAbilityBook, isMagic,
+  abilityBookOf, coatEffect, quantityOf, readAbilityBook, isMagic,
   CLIMBERS_KIT_EFFECT, isRestraint, restraintEffect, lanternLight, type LanternMode,
   type AmmoRecovered, type ItemCast, type KitHelp, type ScrollReading, type UsedGear, type UseRow,
 } from '../utils/rules/itemUse';
@@ -436,8 +438,8 @@ async function useGearNow(io: Server, actor: ItemActor, character: Character, da
   if (abilityBookOf(at.row)) return data.weapon || data.targetTokenId ? refuse(`${at.row.name} is read by the one who carries it`) : readBook(actor, character, { ...data, itemName: at.row.name });
   const gear = usedGearOf(at.row);
   if (!gear) return refuse(`${at.row.name} is not used this way`);
-  if (gear === 'basicPoison' ? !data.weapon : !!data.weapon) return refuse(gear === 'basicPoison' ? 'Name the weapon the poison coats' : `${at.row.name} goes on no weapon`);
-  if (gear === 'basicPoison' && data.targetTokenId) return refuse('Basic poison coats a weapon you carry');
+  if (gear === 'poison' ? !data.weapon : !!data.weapon) return refuse(gear === 'poison' ? 'Name the weapon the poison coats' : `${at.row.name} goes on no weapon`);
+  if (gear === 'poison' && data.targetTokenId) return refuse(`${at.row.name} coats a weapon you carry`);
   // Either takes an action: refused as one is (turnEconomy.ts), surprised or unable to act.
   const fight = getState(actor.campaignId);
   const entry = fight.active ? fight.combatants.find((c) => c.characterId === character.id) : undefined;
@@ -454,7 +456,7 @@ async function useGearNow(io: Server, actor: ItemActor, character: Character, da
   const named = { ...data, itemName: at.row.name };
   const act = () => (gear === 'healersKit' ? useHealersKit(io, actor, character, named, target, spending)
     : gear === 'antitoxin' ? drinkAntitoxin(io, actor, character, named, target, spending)
-      : gear === 'basicPoison' ? coatWeapon(io, actor, character, named, spending)
+      : gear === 'poison' ? coatWeapon(io, actor, character, named, spending)
         : useInPlay(io, actor, character, named, gear, spending, entry?.tokenId));
   const used = await forItsAction(io, actor, character, named, entry?.tokenId, act);
   const said = [surprised, unable, used.ok ? used.warning : null].filter(Boolean);
@@ -568,8 +570,8 @@ async function drinkAntitoxin(io: Server, actor: ItemActor, character: Character
 }
 
 /** The gear's effect put on, then its piece taken. */
-async function putOnAndTake(io: Server, actor: ItemActor, character: Character, data: ItemUse, target: GearTarget, effect: Effect, told: Omit<GearAnswer, 'done'>, spending: boolean, /** Who puts the effect on and takes it off again; the piece is always `actor`'s to take. */ by: ItemActor = actor): Promise<Outcome<GearAnswer>> {
-  const applied = await applyEffect(io, by, { targets: [target], effect, sourceCharacterId: character.id });
+async function putOnAndTake(io: Server, actor: ItemActor, character: Character, data: ItemUse, target: GearTarget, effect: Effect, told: Omit<GearAnswer, 'done'>, spending: boolean, /** Who puts the effect on and takes it off again; the piece is always `actor`'s to take. */ by: ItemActor = actor, hidden = false): Promise<Outcome<GearAnswer>> {
+  const applied = await applyEffect(io, by, { targets: [target], effect, sourceCharacterId: character.id, ...(hidden && { hidden }) });
   if (!applied.ok) return applied;
   // The same request again (a double tap): its effect stands, no second vial is spent.
   if (applied.created.length === 0) return { ok: true, ...told, done: true };
@@ -580,16 +582,18 @@ async function putOnAndTake(io: Server, actor: ItemActor, character: Character, 
   return taken;
 }
 
-/** Coat a weapon or ammunition of the same inventory with basic poison: one vial (its action: forItsAction). */
+/** Coat a weapon or ammunition of the same inventory with an injury poison: one dose (its action: forItsAction). */
 async function coatWeapon(io: Server, actor: ItemActor, character: Character, data: ItemUse, spending: boolean): Promise<Outcome<GearAnswer>> {
   const sheet = sheetOf(character.data);
   const before = takeGear(actor, sheet, data, false);
   if (!before.ok) return before;
   const row = inventoryOf(sheet).find((r) => r.name === data.weapon && quantityOf(r) > 0);
   if (!row) return refuse(`${data.weapon} is not in the inventory`);
-  const coat = basicPoisonEffect(row, (rowWeaponStats(row) ?? srdWeaponByName(row.name))?.damageType);
+  const coat = coatEffect(inventoryOf(sheet)[data.itemIndex]!, row, (rowWeaponStats(row) ?? srdWeaponByName(row.name))?.damageType);
   if (!coat.ok) return coat;
-  return putOnAndTake(io, actor, character, data, { characterId: character.id }, coat.effect, { item: 'basicPoison', spent: false, left: before.left }, spending);
+  // What is on the blade of a creature whose sheet the players do not read is the DM's to know, until it hits.
+  const hidden = actor.role === 'GM' && !(await sheetReadByAll(actor.campaignId, character));
+  return putOnAndTake(io, actor, character, data, { characterId: character.id }, coat.effect, { item: 'poison', spent: false, left: before.left }, spending, actor, hidden);
 }
 
 // ── Gear used in play: the hunting trap, restraints, the climber's kit ──
@@ -615,7 +619,7 @@ async function onCurrentMap(campaignId: string, characterId: string, inFight: st
  * is held as a trap's card says; a creature bound until it gets free; or the user anchored. Its action
  * is forItsAction's. The climber's kit is not used up.
  */
-async function useInPlay(io: Server, actor: ItemActor, character: Character, data: ItemUse, gear: Exclude<UsedGear, 'healersKit' | 'antitoxin' | 'basicPoison'>, spending: boolean, tokenId: string | undefined): Promise<Outcome<GearAnswer>> {
+async function useInPlay(io: Server, actor: ItemActor, character: Character, data: ItemUse, gear: Exclude<UsedGear, 'healersKit' | 'antitoxin' | 'poison'>, spending: boolean, tokenId: string | undefined): Promise<Outcome<GearAnswer>> {
   const uses = gear !== 'climbersKit' && gear !== 'hoodedLantern' && spending;
   const before = takeGear(actor, sheetOf(character.data), data, false);
   if (!before.ok) return before;

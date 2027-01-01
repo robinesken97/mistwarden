@@ -846,6 +846,10 @@ export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'
  * Damage behind a save or a cost may leave out its `type`: it is of the hit's own, the first it dealt.
  * `maxSize`: nothing for a larger creature, `'oneLarger'` for one more than one size larger than the holder; `needsForm`: nor for an object or a formless creature; `escape`: the check that frees
  * the creature from what `modifiers` put on it (Effect `escape`). The net has all three.
+ * `also`: what goes on the creature together with `damage`, behind the same save, for `duration` and with `hooks`. `failedBy5`: the
+ * condition a save failed by 5 or more adds to it. Both are of an injury poison (effects/poisons.ts).
+ * `coats`: of a poison in the inventory, nothing by itself: what it does once it is put on a weapon, where it stays for `minutes`, or
+ * until a hit delivers it, or on that many `pieces` of ammunition (itemUse.ts coatEffect). `uses`: on a coat, the hits it has left.
  */
 export interface Trigger {
   on: 'hit' | 'natural1' | 'damaged' | 'zeroHp' | 'castSpell' | 'enterArea' | 'startTurnInArea';
@@ -873,6 +877,10 @@ export interface Trigger {
   needsForm?: true;
   escape?: Effect['escape'];
   mark?: { days: Formula };
+  also?: Modifier[];
+  failedBy5?: EffectCondition;
+  coats?: { minutes?: number; pieces: number };
+  uses?: number;
 }
 
 /** `area`: a zone's or an aura's effect, put on and taken off by the server alone (services/areaZones.ts). */

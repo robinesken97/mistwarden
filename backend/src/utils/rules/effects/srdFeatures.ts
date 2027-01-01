@@ -30,6 +30,7 @@ import type { FeatureChoice } from './choices';
 import type { ImbueSpec } from './imbue';
 import type { Effect, Formula } from './model';
 import { SRD_CHOICE_FEATURES } from './srdFeatures.choices';
+import { SRD_POISONS } from './poisons';
 import { SRD_CLASS_FEATURES } from './srdFeatures.class';
 import { SRD_GRANT_FEATURES } from './srdFeatures.grants';
 import { SRD_SPECIES_FEATURES } from './srdFeatures.species';
@@ -225,6 +226,8 @@ const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
       },
     }],
   },
+  // Injury poisons: nothing by themselves, what they do once on a weapon.
+  ...SRD_POISONS,
   // Grappler: advantage on attacks against a creature it grapples. Its pin is the table's to settle: no block restrains both.
   'feat:grappler:grappler': {
     effects: [{ name: 'Grappler', source: { kind: 'feature', name: 'Grappler' }, modifiers: [{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsGrappled'] }] }],
