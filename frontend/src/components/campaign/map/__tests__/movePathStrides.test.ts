@@ -120,7 +120,7 @@ describe("the ruler's wall corners", () => {
     return rules;
   };
 
-  it('are paid on foot, and not by who flies or moves through walls', () => {
+  it('count on foot, and not for who flies or moves through walls', () => {
     expect(rulesFor({ speed: '30 ft., fly 60 ft.' }).walls).toBe(walls);
     expect(rulesFor({ speed: '30 ft., fly 60 ft.' }, 10).walls).toBeUndefined();
     expect(rulesFor({ speed: '0 ft., fly 30 ft.' }).walls).toBeUndefined();
