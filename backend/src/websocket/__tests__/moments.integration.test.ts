@@ -309,6 +309,16 @@ describe('a hit that reaches a second creature', () => {
     expect((await rows()).map((r) => r.targetTokenId)).toEqual(['ogre']);
   });
 
+  it('a hidden one beside the only one in sight changes nothing its player could notice', async () => {
+    await store([arc()]);
+    await place(foe('orc', 2, full), foe('ogre', 3, full), { ...foe('lurker', 3, { ...full, visible: false }), position: { x: 3, y: 2 } });
+    fight('hero', 'orc');
+    await strike();
+    await eventually(() => tokenHp('ogre'), (n) => n === 26);
+    await settled();
+    expect([await tokenHp('lurker'), offers.length, said.gm.some((t) => t.includes('lurker')), sentToPlayer.some((s) => s.includes('lurker'))]).toEqual([30, 0, true, false]);
+  });
+
   it('one its player is not shown is no pick: the DM is told', async () => {
     await store([arc()]);
     await place(foe('orc', 2, full), foe('ogre', 3, { ...full, visible: false }));

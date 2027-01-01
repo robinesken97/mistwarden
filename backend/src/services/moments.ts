@@ -178,7 +178,8 @@ export async function reachAnother(io: Server, campaignId: string, holder: Momen
   }
   if (kept.length > 0) await tellGms(campaignId, plan.name, `${plan.name}: it can also reach ${kept.map(tokenDisplayName).join(', ')}, which players are not to know of: ${does}. Apply it by hand.`, kept[0].id);
   if (open.length === 0) return;
-  if (mode === 'auto' && open.length === 1 && kept.length === 0) return act(io, campaignId, holder, plan, { tokenId: open[0].id });
+  // As if the hidden ones were not there: a card in place of it would tell of them.
+  if (mode === 'auto' && open.length === 1) return act(io, campaignId, holder, plan, { tokenId: open[0].id });
   if (getState(campaignId).active) return ask(io, campaignId, holder, plan, { among: open }, {});
   await tell(io, campaignId, holder, plan, `${does}, on one of ${open.map(tokenPublicName).join(', ')} (apply it by hand)`);
 }
