@@ -8,7 +8,7 @@
 
 import type { Token } from '@/types';
 import type { LightSource, WallSegment } from '@/types/walls';
-import { computeVisibility, type VisibilityPolygon } from '@/utils/raycasting';
+import { computeVisibility, sameNumbers, wallsInReach, type VisibilityPolygon } from '@/utils/raycasting';
 import { mapSizePx, viewportFrame, type Viewport } from './layers/types';
 import { tokenCentre } from '@/utils/tokenCentre';
 import { sightSquares } from '@/utils/visibilityRule';
@@ -135,7 +135,10 @@ export function wholeMapSight(mapWidthPx: number, mapHeightPx: number): VisionSo
  *
  * Wall-set identity is the invalidation key: `useWallHistory` hands back
  * a stable array reference until a wall mutation, so a plain reference
- * check clears the whole cache exactly when geometry changes. During a
+ * check tells when geometry changes. Then lines of sight are worked out
+ * again (one that comes out the same stays the same object), and a light or a darkvision only where the walls within its own
+ * radius changed: a door opened at one end of a castle leaves the lights at
+ * the other as they are, and the lighting composite with them. During a
  * token drag only the moved viewer token misses; all other tokens and
  * every light stay cached.
  *
@@ -156,25 +159,47 @@ interface CachedSource {
   y: number;
   r: number;
   src: VisionSource;
+  /** The walls it was worked out or last checked against, and those within its radius; absent without one. */
+  walls?: readonly WallSegment[];
+  near?: Float64Array;
 }
 
+const samePoints = (a: VisibilityPolygon, b: VisibilityPolygon): boolean =>
+  a.points.length === b.points.length && a.points.every((p, i) => p.x === b.points[i].x && p.y === b.points[i].y);
+
 export function createVisionCache(): VisionCache {
-  let lastWalls: readonly WallSegment[] | null = null;
+  let lastSize = '';
   const tokenCache = new Map<string, CachedSource>();
   const sightCache = new Map<string, CachedSource>();
   const lightCache = new Map<string, CachedSource>();
+
+  /** What is seen from a place as far as `r` above 0: from `cache` while the place, the radius and the walls within it stay the same. */
+  const withinRadius = (cache: Map<string, CachedSource>, id: string, x: number, y: number, r: number, walls: readonly WallSegment[], w: number, h: number): VisionSource => {
+    const hit = cache.get(id);
+    const same = hit !== undefined && hit.x === x && hit.y === y && hit.r === r;
+    if (same && hit.walls === walls) return hit.src;
+    const near = wallsInReach({ x, y }, walls, w, h, r);
+    if (same && hit.near && sameNumbers(near, hit.near)) {
+      hit.walls = walls;
+      return hit.src;
+    }
+    const src: VisionSource = { poly: computeVisibility({ x, y }, walls as WallSegment[], w, h, r), cx: x, cy: y };
+    cache.set(id, { x, y, r, src, walls, near });
+    return src;
+  };
 
   return {
     compute(myTokens, enabledLights, wallSegments, viewport, options = {}) {
       const { w: mapWidthPx, h: mapHeightPx } = mapSizePx(viewport);
       const globalIllumination = options.globalIllumination ?? false;
 
-      // Any wall mutation (or a map switch) replaces the array reference.
-      if (wallSegments !== lastWalls) {
+      // Another map, or this one made larger: its edges bound every look.
+      const size = `${mapWidthPx}x${mapHeightPx}`;
+      if (size !== lastSize) {
         tokenCache.clear();
         sightCache.clear();
         lightCache.clear();
-        lastWalls = wallSegments;
+        lastSize = size;
       }
 
       const seenTokens = new Set<string>();
@@ -184,10 +209,12 @@ export function createVisionCache(): VisionCache {
         const { cx, cy } = tokenSource(token, viewport);
         seenTokens.add(token.id);
         const hit = sightCache.get(token.id);
-        if (hit && hit.x === cx && hit.y === cy) return hit.src;
+        const same = hit !== undefined && hit.x === cx && hit.y === cy;
+        if (same && hit.walls === wallSegments) return hit.src;
         const poly = computeVisibility({ x: cx, y: cy }, wallSegments as WallSegment[], mapWidthPx, mapHeightPx, 0);
-        const src: VisionSource = { poly, cx, cy };
-        sightCache.set(token.id, { x: cx, y: cy, r: 0, src });
+        // A wall out of its sight changed: the same polygon is the same object, by which the lighting composite knows it is still good.
+        const src: VisionSource = same && samePoints(poly, hit.src.poly) ? hit.src : { poly, cx, cy };
+        sightCache.set(token.id, { x: cx, y: cy, r: 0, src, walls: wallSegments });
         return src;
       });
       for (const id of sightCache.keys()) if (!seenTokens.has(id)) sightCache.delete(id);
@@ -198,12 +225,10 @@ export function createVisionCache(): VisionCache {
       const tokenVision: VisionSource[] = myTokens.map((token) => {
         const { cx, cy, r: real } = tokenSource(token, viewport);
         const r = globalIllumination ? 0 : real;
+        if (r > 0) return withinRadius(tokenCache, token.id, cx, cy, r, wallSegments, mapWidthPx, mapHeightPx);
         const hit = tokenCache.get(token.id);
         if (hit && hit.x === cx && hit.y === cy && hit.r === r) return hit.src;
-        const poly = r <= 0
-          ? NO_REACH
-          : computeVisibility({ x: cx, y: cy }, wallSegments as WallSegment[], mapWidthPx, mapHeightPx, r);
-        const src: VisionSource = { poly, cx, cy };
+        const src: VisionSource = { poly: NO_REACH, cx, cy };
         tokenCache.set(token.id, { x: cx, y: cy, r, src });
         return src;
       });
@@ -213,11 +238,12 @@ export function createVisionCache(): VisionCache {
       const lightVision: VisionSource[] = enabledLights.map((light) => {
         const r = light.dimRadius * viewport.gridSize;
         seenLights.add(light.id);
+        if (r > 0) return withinRadius(lightCache, light.id, light.x, light.y, r, wallSegments, mapWidthPx, mapHeightPx);
+        // No radius at all is no bound (computeVisibility): any wall counts.
         const hit = lightCache.get(light.id);
-        if (hit && hit.x === light.x && hit.y === light.y && hit.r === r) return hit.src;
-        const poly = computeVisibility({ x: light.x, y: light.y }, wallSegments as WallSegment[], mapWidthPx, mapHeightPx, r);
-        const src: VisionSource = { poly, cx: light.x, cy: light.y };
-        lightCache.set(light.id, { x: light.x, y: light.y, r, src });
+        if (hit && hit.x === light.x && hit.y === light.y && hit.r === r && hit.walls === wallSegments) return hit.src;
+        const src: VisionSource = { poly: computeVisibility({ x: light.x, y: light.y }, wallSegments as WallSegment[], mapWidthPx, mapHeightPx, r), cx: light.x, cy: light.y };
+        lightCache.set(light.id, { x: light.x, y: light.y, r, src, walls: wallSegments });
         return src;
       });
       for (const id of lightCache.keys()) if (!seenLights.has(id)) lightCache.delete(id);

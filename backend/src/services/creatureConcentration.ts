@@ -36,7 +36,7 @@ import { CAST_SAVE_MS, holdsArea } from './areaConcentration';
 import { endConcentrationOf, type NewConcentration } from './concentration';
 import { isStatBlockCreature, sendCreatureState } from './creatureCombat';
 import { rollRowSave, tell } from './effectClock';
-import { mappingRows } from './featureMappings';
+import { spellRowsInPlay } from './featureMappings';
 
 export type ConcentrationMode = 'auto' | 'suggest' | 'manual';
 
@@ -98,7 +98,7 @@ export async function castConcentration(
   },
 ): Promise<CastConcentration> {
   const mode = concentrationModeOf(automation);
-  if (!isStatBlockCreature(actor) || mode === 'manual' || !(holding || row?.concentration || transformSpell(spell.name)?.concentration || spellEffectFor(spell.name, await mappingRows())?.concentration)) return null;
+  if (!isStatBlockCreature(actor) || mode === 'manual' || !(holding || row?.concentration || transformSpell(spell.name)?.concentration || spellEffectFor(spell.name, await spellRowsInPlay(campaignId, spell))?.concentration)) return null;
   const cast: Spell = row ?? spell;
   const held = heldBy(actor);
   // Held anew is no cast again: what the spell held up before ends.

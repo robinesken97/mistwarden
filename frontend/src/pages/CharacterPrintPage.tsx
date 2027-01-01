@@ -32,6 +32,7 @@ import { BlankSheet } from '@/components/character-sheets/fifth-edition/print/Bl
 import { PrintSheet } from '@/components/character-sheets/fifth-edition/print/PrintSheet';
 import { PrintSpellbook, usePrintSpells } from '@/components/character-sheets/fifth-edition/print/PrintSpellbook';
 import { PAPERS, pageInView, paperZoom, typeLift, defaultPaper, type PaperSize } from '@/utils/printSpells';
+import { SheetCharacterContext } from '@/hooks/useHeldEntries';
 import { InstanceLibraryContext, useItemTexts, useLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import type { DerivedAttack } from '@/utils/rules/effects';
@@ -84,7 +85,7 @@ export default function CharacterPrintPage() {
   }
   if (character.gameSystem !== GameSystem.FIFTH_EDITION) return <Notice>Printing is available for 5E characters.</Notice>;
   // As on the play page: a sheet in no campaign reads the instance's library, or its book features would print as "See Halfling in the character options.".
-  return <InstanceLibraryContext.Provider value={!character.campaignId}><PrintView character={character} /></InstanceLibraryContext.Provider>;
+  return <InstanceLibraryContext.Provider value={!character.campaignId}><SheetCharacterContext.Provider value={character.id}><PrintView character={character} /></SheetCharacterContext.Provider></InstanceLibraryContext.Provider>;
 }
 
 /** What stands in place of the board: loading, no 5E sheet, nothing to load. */

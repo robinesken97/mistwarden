@@ -128,9 +128,12 @@ const ROWS: Row[] = [
   { route: 'POST /api/auth/mfa/verify', limiter: 'mfaSetupLimiter', limit: 5, send: (c) => c.agent.post('/api/auth/mfa/verify').send({ token: '000000' }) },
   { route: 'POST /api/auth/mfa/verify-login', limiter: 'mfaLoginLimiter', limit: 5, mfa: true, send: (c) => c.pending.post('/api/auth/mfa/verify-login').send({ token: '000000' }) },
   { route: 'POST /api/auth/mfa/verify-login', limiter: 'mfaAccountLimiter', limit: 5, testedIn: 'routes/__tests__/mfaRateLimit.e2e.test.ts' },
+  { route: 'POST /api/auth/mfa/disable', limiter: 'mfaAccountLimiter', limit: 5, testedIn: 'routes/__tests__/passwordCheckLimiter.e2e.test.ts' },
   { route: 'POST /api/auth/mfa/disable', limiter: 'credentialLimiter', limit: 5, mfa: true, send: (c) => c.agent.post('/api/auth/mfa/disable').send({ password: WRONG, token: '000000' }) },
   { route: 'POST /api/auth/mfa/backup-codes', limiter: 'credentialLimiter', limit: 5, mfa: true, send: (c) => c.agent.post('/api/auth/mfa/backup-codes').send({ password: WRONG }) },
   { route: 'POST /api/auth/change-password', limiter: 'passwordCheckLimiter', limit: 10, send: (c) => c.agent.post('/api/auth/change-password').send({ currentPassword: WRONG, newPassword: 'Another1!Cozy' }) },
+  // Their limit per address is met first from one address.
+  ...['setup', 'disable', 'backup-codes'].map((change) => ({ route: `POST /api/auth/mfa/${change}`, limiter: 'passwordCheckLimiter', limit: 10, testedIn: 'routes/__tests__/passwordCheckLimiter.e2e.test.ts' })),
   { route: 'DELETE /api/auth/account', limiter: 'passwordCheckLimiter', limit: 10, send: (c) => c.agent.delete('/api/auth/account').send({ password: WRONG }) },
   // Ten wrong passwords through this route alone would meet the cap on
   // changing one's own email first (emailChangeCap.e2e.test.ts).

@@ -81,6 +81,7 @@ import { economyOf, getState, type CombatState, type StraightWalk, type TurnEcon
 import { onCharacterUpdated } from '../websocket/utils';
 import { inBackground } from '../utils/backgroundWork';
 import { moveKinds, readMovers, turnSpeed, type Mover } from './creatureSpeeds';
+import { sizeEffectsOnAll } from './effectSize';
 import { changeEconomy, sizeBySheet, surpriseRefusal } from './turnEconomy';
 import { resendInitiative } from './initiative';
 import { overlaps } from './forcedMove';
@@ -170,13 +171,15 @@ export async function moveSight(campaignId: string, mapId: string, by: { userId?
   const shown = new Map([...seen].map(([userId, s]): [string, Shown] => [userId, s.sent]));
   const readers = [...shown].filter(([userId, sent]) => sent.has(acting.id) || userId === by.userId).map(([userId]) => sidesKnownTo(userId, tokens, sides));
   const foes = tokens.filter((t) => (readers.length > 0 ? readers : [sides]).every((known) => opposed(known.get(t.id), known.get(acting.id))));
+  const sized = [acting, ...foes];
+  const sizeEffects = await sizeEffectsOnAll(campaignId, sized);
   return {
     mover: by.role === 'GM' ? null : shown.get(by.userId ?? '') ?? new Set<string>(),
     players: [...shown.values()],
     dead: deadAmong(tokens, sheets),
     enters: entersSpaces(own ? (await formCreatureOf(own))?.statBlock ?? acting.statBlock : acting.statBlock),
     foes: new Set(foes.map((t) => t.id)),
-    sizes: new Map(await Promise.all([acting, ...foes].map(async (t) => [t.id, await sizeBySheet(campaignId, t.characterId ? sheets.get(t.characterId) : null, t, acting, grid)] as const))),
+    sizes: new Map(await Promise.all(sized.map(async (t) => [t.id, await sizeBySheet(campaignId, t.characterId ? sheets.get(t.characterId) : null, t, acting, grid, sizeEffects.get(t.id))] as const))),
   };
 }
 
@@ -202,7 +205,7 @@ const MOVE_STOPPED = 'It cannot move there now';
  * (services/drag.ts); one of them pays nothing on its own turn either.
  * `way`: the squares the acting creature went, on a square grid.
  */
-export async function reserveMove(tx: Prisma.TransactionClient, campaignId: string, mapId: string, before: readonly Token[], after: readonly Token[], sight: MoveSight | null, drag?: { ids: readonly string[]; halved: boolean }): Promise<{ refused: string } | { reserved: ReservedMove | null; told?: MoveNotice; way?: WalkedWay }> {
+export async function reserveMove(tx: Prisma.TransactionClient, campaignId: string, mapId: string, before: readonly Token[], after: readonly Token[], sight: MoveSight | null, drag?: { ids: readonly string[]; halved: boolean }, /** The map's walls, where the caller has read them under the same lock. */ stored?: Prisma.JsonValue): Promise<{ refused: string } | { reserved: ReservedMove | null; told?: MoveNotice; way?: WalkedWay }> {
   const free = { reserved: null };
   const tokenId = getState(campaignId).active ? getState(campaignId).currentTokenId : null;
   const token = before.find((t) => t.id === tokenId);
@@ -215,7 +218,7 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   const map = await tx.map.findUnique({
     where: { id: mapId },
     select: {
-      difficultCells: true, wallSegments: true, feetPerSquare: true, diagonalRule: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true,
+      difficultCells: true, wallSegments: stored === undefined, feetPerSquare: true, diagonalRule: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true,
       campaign: { select: { gameSystem: true, automation: true, rules: true } },
       areas: { where: { kind: 'area', audience: 'ALL' } },
     },
@@ -273,7 +276,7 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   const costly = areaMovementCosts(runs ? [] : areas, frame);
   // What stands in the way of a step (5E): the drawn walls and shut doors, and the walls spells raise that nothing passes, those every player is sent.
   const walls = (map.campaign.gameSystem ?? 'FIFTH_EDITION') !== 'FIFTH_EDITION' || hex ? undefined : wallSteps([
-    ...storedWalls(map.wallSegments).filter((w) => w.type !== 'door-open'),
+    ...storedWalls(stored ?? map.wallSegments).filter((w) => w.type !== 'door-open'),
     ...areaWalls(map.areas.filter((a) => !a.hiddenFromPlayers), frame).filter((w) => w.blocksMovement),
   ], map);
   // SRD 5.1, Grappling: the speed is halved while it drags, so whatever a foot costs costs double.
