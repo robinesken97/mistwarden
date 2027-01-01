@@ -470,10 +470,15 @@ model CampaignMembership {
   // memberships every member is sent never carry it.
   noteFolderOrder Json @default("[]")
 
+  // Mistwarden, 2027-01-01: this member's colour at the table (utils/memberColors.ts),
+  // set on joining, no two alike in a campaign.
+  color String?
+
   // Metadata
   joinedAt DateTime @default(now())
 
   @@unique([userId, campaignId])
+  @@unique([campaignId, color])
   @@index([campaignId])
   @@index([userId])
 }

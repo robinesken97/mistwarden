@@ -18,8 +18,8 @@ const sizeOf = (canvas: HTMLCanvasElement) => `${canvas.width}x${canvas.height}`
 
 interface OverlayGuardArgs {
   overlayRef: RefObject<HTMLCanvasElement | null>;
-  /** The canvases that must not be seen without it. */
-  belowRefs: readonly RefObject<HTMLCanvasElement | null>[];
+  /** The canvases and the flame layer that must not be seen without it. */
+  belowRefs: readonly RefObject<HTMLElement | null>[];
   /** A viewer something is hidden from: the GM keeps a map whose overlay is gone. */
   guarded: boolean;
   markDirty: (...layers: MapLayer[]) => void;

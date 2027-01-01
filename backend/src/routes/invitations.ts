@@ -18,6 +18,7 @@ import { dropLinksOnMove } from '../services/itemLinks';
 import { endFormsLeaving, formsLeft, type LeftForm } from '../services/transform';
 import { standingInvitation } from '../utils/invitationState';
 import { followTokensOnJoin } from './characters';
+import { nextMemberColor } from '../services/memberColor';
 
 const router = Router();
 
@@ -171,6 +172,7 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
             campaignId: invitation.campaignId,
             role: 'PLAYER',
             characterIds,
+            color: await nextMemberColor(tx, invitation.campaignId),
           },
         });
 

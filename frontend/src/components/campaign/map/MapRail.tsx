@@ -31,6 +31,8 @@ export interface RailCellProps {
   label: string;
   icon: LucideIcon;
   onClick: () => void;
+  /** The tool's letter (map/keyboard.ts), said with its name. */
+  shortcut?: string;
   /** A toggle's state: aria-pressed, and drawn pressed. */
   pressed?: boolean;
   /** A cell that opens a popover or card: aria-expanded, and drawn pressed while open. */
@@ -47,7 +49,7 @@ export interface RailCellProps {
   children?: ReactNode;
 }
 
-export function RailCell({ label, icon: Icon, onClick, pressed, expanded, quiet, disabled, tour, buttonRef, iconClassName, onNameHeld, children }: RailCellProps) {
+export function RailCell({ label, icon: Icon, onClick, shortcut, pressed, expanded, quiet, disabled, tour, buttonRef, iconClassName, onNameHeld, children }: RailCellProps) {
   const [named, setNamed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
@@ -73,6 +75,7 @@ export function RailCell({ label, icon: Icon, onClick, pressed, expanded, quiet,
         ref={buttonRef}
         type="button"
         aria-label={label}
+        aria-keyshortcuts={shortcut}
         aria-pressed={pressed}
         aria-expanded={expanded}
         // The floating tools card draws a pressed cell its own way (MapRail).
@@ -112,7 +115,7 @@ export function RailCell({ label, icon: Icon, onClick, pressed, expanded, quiet,
           role="tooltip"
           className="pointer-events-none absolute right-[calc(100%+8px)] top-1/2 -translate-y-1/2 z-70 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium bg-ink text-canvas shadow-lg"
         >
-          {label}
+          {label}{shortcut && ` (${shortcut})`}
         </span>
       )}
       {children}
