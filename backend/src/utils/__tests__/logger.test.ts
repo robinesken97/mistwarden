@@ -146,7 +146,7 @@ describe('a credential logged by its key', () => {
     logger.warn('Mail failed', {
       auth: { user: 'mailer', pass: 'v1' },
       account: { mfaBackupCodes: ['v2'], backupCode: 'v3', passphrase: 'v4', privateKey: 'v5' },
-      settings: { smtpPass: 'v6', SMTP_PASS: 'v7', secretKey: 'v8', recoveryCodes: ['v9'] },
+      settings: { smtpPass: 'v6', SMTP_PASS: 'v7', secretKey: 'v8', recoveryCodes: ['v9'], Pass: 'v0' },
       bypass: 'shown',
     });
     const [entry] = await logs.stop();

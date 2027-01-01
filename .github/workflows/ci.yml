@@ -178,12 +178,14 @@ jobs:
         if: env.COVERAGE == 'true'
         run: python3 ../scripts/coverage-summary.py "Frontend ${{ matrix.shard }}/${{ strategy.job-total }}" coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
 
-  # The check `main`'s protection names. always(): a skipped job counts as
-  # passed there, so this one must run and fail when a part did not succeed.
+  # The check `main`'s protection names. A skipped job counts as passed there,
+  # so this one must run and fail when a part did not succeed. Not in a
+  # cancelled run: waiting for a runner, it held back the run that replaces it,
+  # and that run's checks are the ones that count.
   frontend:
     name: Frontend
     needs: [frontend-checks, frontend-tests]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

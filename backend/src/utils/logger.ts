@@ -57,7 +57,7 @@ function clip(text: string): string {
  */
 const HIDDEN_KEY = /(password(hash)?|passphrase|secret|token|apikey|privatekey|secretkey|backupcodes?|recoverycodes?|authorization|cookies?)$/;
 /** `pass`, alone or as the last word of a name: `smtpPass` and `SMTP_PASS`, not `bypass`. */
-const PASS_KEY = /(^|[-_])(pass|PASS)$|[a-z0-9]Pass$/;
+const PASS_KEY = /(^|[-_])(pass|PASS|Pass)$|[a-z0-9]Pass$/;
 const HIDDEN = '[Hidden]';
 
 /** A flag such as a roll's `secret: true` is not a credential and stays. */
