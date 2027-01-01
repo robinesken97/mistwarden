@@ -70,7 +70,7 @@ export interface EncounterSpotted {
 }
 
 /** Why an encounter is open no longer. */
-export type EncounterCloseReason = 'dismissed' | 'reset' | 'started' | 'ended' | 'map' | 'off';
+export type EncounterCloseReason = 'dismissed' | 'reset' | 'started' | 'ended' | 'map' | 'session' | 'off';
 /** `encounter.closed`: to the GMs alone. */
 export interface EncounterClosed { encounterId: string; reason: EncounterCloseReason }
 
@@ -103,6 +103,26 @@ export async function forgetEncounters(io: Server, campaignId: string, reason: E
   met.delete(campaignId);
 }
 
+/**
+ * The table went to another map, its session ended, or the setting was switched: the encounter of before is closed and forgotten, one
+ * not opened yet too. A paused session keeps it. Called where each of those is saved, and before an open one is sent again.
+ */
+export async function closeStaleEncounter(io: Server, campaignId: string): Promise<void> {
+  const now = met.get(campaignId);
+  if (!now) return;
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, status: true, automation: true } });
+  const reason: EncounterCloseReason | null = campaign?.currentMapId !== now.mapId ? 'map'
+    : campaign.status !== 'ACTIVE' && campaign.status !== 'PAUSED' ? 'session'
+    : isOff(campaign.automation) ? 'off' : null;
+  // Another look may have begun anew meanwhile.
+  if (reason && met.get(campaignId) === now) await forgetEncounters(io, campaignId, reason);
+}
+
+/** closeStaleEncounter for a route, which has no socket server in hand; the change it follows is saved whatever comes of it. */
+export async function afterEncounterSettings(campaignId: string): Promise<void> {
+  await bestEffort('the encounter of before', () => closeStaleEncounter(getSocketInstance(), campaignId));
+}
+
 /** The same without a word, for a campaign that is gone, or every one (a restore, tests). */
 export function clearEncounters(campaignId?: string): void {
   if (campaignId === undefined) met.clear();
@@ -117,7 +137,12 @@ async function tableToLookAt(mapId: string): Promise<{ campaignId: string; on: b
   if (!map || map.campaign.currentMapId !== mapId) return null;
   const { status, gameSystem, automation } = map.campaign;
   if (!map.lightingEnabled || status !== 'ACTIVE' || gameSystem !== 'FIFTH_EDITION') return null;
-  return { campaignId: map.campaignId, on: (automation as { encounters?: unknown } | null)?.encounters !== 'off' };
+  return { campaignId: map.campaignId, on: !isOff(automation) };
+}
+
+/** Whether the campaign switched the notice off. */
+function isOff(automation: unknown): boolean {
+  return (automation as { encounters?: unknown } | null)?.encounters === 'off';
 }
 
 /** The hostile creatures and the characters among these tokens. */
@@ -223,8 +248,11 @@ export function registerEncounterHooks(): void {
   unhook ??= onMapWritten(lookSoon);
 }
 
-/** Send the open encounter again to one socket of a GM; anybody else is sent nothing. */
-export function resendEncounter(campaignId: string, socket: { role?: string; emit(event: string, payload: unknown): unknown }): void {
+/** Send the open encounter again to one socket of a GM, if it still holds; anybody else is sent nothing. */
+export async function resendEncounter(io: Server, campaignId: string, socket: { campaignId?: string; role?: string; emit(event: string, payload: unknown): unknown }): Promise<void> {
+  if (socket.role !== 'GM' || !met.get(campaignId)?.open) return;
+  await closeStaleEncounter(io, campaignId);
+  if (socket.campaignId !== campaignId) return;
   const open = met.get(campaignId)?.open;
   if (!open || socket.role !== 'GM') return;
   const again: EncounterSpotted = { ...open, pairs: open.pairs.map((p) => ({ ...p, isNew: false })) };
@@ -335,15 +363,22 @@ export async function startEncounter(io: Server, actor: EconomyActor, data: Enco
     const skips = surpriseSkipsTurn((await campaignSettings(campaignId)).rules);
     if (!skips) failed('surprise', marked, 'Under this campaign\'s surprise rule nobody skips a turn: no mark was set');
     await part('add', joining, async () => {
-      const outcome = await addCombatants(io, actor, { tokenIds: joining, mapId, surprised: new Set(skips ? marked : []) });
+      const outcome = await addCombatants(io, actor, { tokenIds: joining, mapId, surprised: new Set(skips ? marked : []), beforeFight: true });
       if (!outcome.ok) return failed('add', joining, outcome.error);
       out.added = outcome.added;
       failed('add', outcome.missing, GONE);
       out.surprised = getState(campaignId).combatants.filter((c) => c.surprised && marked.includes(c.tokenId)).map((c) => c.tokenId);
     });
 
+    // Nobody came into the order: what was spotted stands, and the DM can try again.
+    const isIn = () => getState(campaignId).combatants.some((c) => joining.includes(c.tokenId));
     // As they stand now: one shown above can be asked for.
     const waiting = () => getState(campaignId).combatants.filter((c) => c.initiative === null && joining.includes(c.tokenId)).map((c) => c.tokenId);
+    if (!isIn()) return { ok: true, ...out };
+    if (getState(campaignId).active) {
+      if (!out.failed.some((f) => f.error === FIGHT_RUNS)) failed('ask', waiting(), FIGHT_RUNS);
+      return { ok: true, ...out };
+    }
     let players: ReadonlySet<string> = new Set();
     await part('ask', waiting(), async () => {
       players = await playedTokens(campaignId, (await mapTokens(campaignId, mapId, true))?.tokens ?? []);
@@ -357,12 +392,12 @@ export async function startEncounter(io: Server, actor: EconomyActor, data: Enco
     if (!out.failed.some((f) => f.step === 'ask')) {
       const roll = waiting().filter((id) => !players.has(id));
       await part('roll', roll, async () => {
-        const outcome = await rollInitiativeGroup(io, actor, { tokenIds: roll, mapId });
+        const outcome = await rollInitiativeGroup(io, actor, { tokenIds: roll, mapId, unsetOnly: true });
         if (outcome.ok) out.rolls = outcome.rolls;
         else failed('roll', roll, outcome.error);
       });
     }
-    await closeOpen(io, campaignId, 'started');
+    if (isIn()) await closeOpen(io, campaignId, 'started');
     return { ok: true, ...out };
   } finally {
     starting.delete(campaignId);

@@ -1001,10 +1001,11 @@ describe('Draconic Presence (Draconic Bloodline)', () => {
       await stand('hero', 10);
       await aura('enter');
       await walk('weak', 5, 15);
-      expect(await eventually(() => said.join(), (s) => /weak, may have gone through the aura: if it did, ask it for a DC 15 Wisdom save/.test(s))).toMatch(/weak, may have gone through the aura: if it did, ask it for a DC 15 Wisdom save/);
+      // The message comes over the socket: it may arrive after the move is done.
+      await eventually(() => said.join(), (all) => /weak, may have gone through the aura: if it did, ask it for a DC 15 Wisdom save/.test(all));
       await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'manual' } } });
       await walk('weak', 15, 12);
-      expect(await eventually(() => said.join(), (s) => /make a Wisdom saving throw, DC 15, or be frightened/.test(s))).toMatch(/make a Wisdom saving throw, DC 15, or be frightened/);
+      await eventually(() => said.join(), (all) => /make a Wisdom saving throw, DC 15, or be frightened/.test(all));
       expect([await rolls(), (await tokenNow('weak')).conditions]).toEqual([0, []]);
     });
 

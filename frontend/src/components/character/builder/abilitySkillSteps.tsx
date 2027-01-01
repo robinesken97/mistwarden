@@ -26,7 +26,7 @@ import {
   type AbilityMethod, type BuilderExtra, type BuilderState, type Origin,
 } from '@/utils/characterBuilder';
 import type { Ability, ClassProgression } from '@/utils/levelUp';
-import type { GrantOffer } from '@/utils/profGrants';
+import { SRD_LANGUAGES, type GrantOffer } from '@/utils/profGrants';
 import type { ChoiceView, MappingRow } from '@/utils/rules/effects';
 import { addPicks, type FeaturePicks } from '@/utils/featureChoices';
 import { ChoicePart, GrantPicker, HEAD_UNDER_ROW } from '@/components/character/FeatureChoice';
@@ -240,7 +240,6 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   );
 }
 
-const LANGUAGES = ['Common', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc', 'Abyssal', 'Celestial', 'Draconic', 'Deep Speech', 'Infernal', 'Primordial', 'Sylvan', 'Undercommon'];
 const ORIGIN_WORD: Record<Origin, string> = { background: 'Background', class: 'Class', species: 'Species', extra: 'Extra' };
 const SKILL_GROUPS = ABILITIES.map((a) => [a, FIFTH_EDITION_SKILLS.filter((d) => d.ability === SHORT[a].toLowerCase())] as const).filter(([, defs]) => defs.length);
 
@@ -327,7 +326,7 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
               <Select id={`builder-language-${i}`} aria-label={`Free choice from ${from}`} value={state.languages[i] ?? ''} className={SELECT}
                 onChange={(e) => { const next = [...state.languages]; next[i] = e.target.value; set({ languages: next }); }}>
                 <option value="">Choose a language</option>
-                {LANGUAGES.filter((l) => !fixedLanguages.includes(l)).map((l) => <option key={l} value={l}>{l}</option>)}
+                {SRD_LANGUAGES.filter((l) => !fixedLanguages.includes(l)).map((l) => <option key={l} value={l}>{l}</option>)}
               </Select>
             </EditorField>
           </div>

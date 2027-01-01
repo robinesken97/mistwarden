@@ -78,11 +78,11 @@ export async function passBurning(campaignId: string, minutes: number): Promise<
     const mapId = campaign?.currentMapId;
     if (!mapId) return;
     const out = await withMapsLocked([mapId], async (tx) => {
-      const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true } });
+      const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, feetPerSquare: true } });
       const gone: Array<{ id: string; text: string }> = [];
       const tokens = [];
       for (const token of readTokens(map?.tokens ?? [])) {
-        const gear = token.light?.enabled ? carriedGearLight(token.light) : null;
+        const gear = token.light?.enabled ? carriedGearLight(token.light, map?.feetPerSquare ?? 5) : null;
         if (!gear) { tokens.push(token); continue; }
         const key = `light:${token.id}`;
         const held = await tx.timeClock.findUnique({ where: at(campaignId, key) });

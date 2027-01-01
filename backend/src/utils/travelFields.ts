@@ -2,7 +2,7 @@
 /**
  * What the passing days keep on a 5E sheet: of a day of travel (services/travelDay.ts) the days without food, how many of the
  * exhaustion levels come from hunger or thirst, and the id of the last day applied; when the last long rest ended
- * (services/longRest.ts); of the days between adventures (services/downtime.ts) the training and crafting under way. They are the owner's and the DM's to
+ * (services/longRest.ts); of the days between adventures (services/downtime.ts) the training, crafting and other work under way. They are the owner's and the DM's to
  * read, on a sheet every member reads too.
  */
 
@@ -28,10 +28,30 @@ export function sheetKeepingTravelFields(incoming: unknown, stored: unknown): un
   return withinExhaustion(kept.length ? { ...incoming, ...Object.fromEntries(kept.map((field) => [field, stored[field]])) } : incoming);
 }
 
+/** A save that is not the DM's keeps the stored days between adventures, whatever it sent: only their routes write them (services/downtime.ts). */
+export function sheetKeepingDowntime(incoming: unknown, stored: unknown): unknown {
+  if (!isPlainObject(incoming)) return incoming;
+  const { downtime: _sent, ...sheet } = incoming;
+  const kept = isPlainObject(stored) ? stored.downtime : undefined;
+  return kept === undefined ? sheet : { ...sheet, downtime: kept };
+}
+
+/** The sheet without unfinished level training, which was the campaign's it leaves; null where it holds none. */
+export function withoutLevelTraining(sheet: unknown): Record<string, unknown> | null {
+  if (!isPlainObject(sheet) || !isPlainObject(sheet.downtime) || !Array.isArray(sheet.downtime.projects)) return null;
+  const { projects, ...downtime } = sheet.downtime;
+  const kept = projects.filter((p) => !isPlainObject(p) || p.kind !== 'level');
+  return kept.length === projects.length ? null : { ...sheet, downtime: { ...downtime, ...(kept.length > 0 && { projects: kept }) } };
+}
+
 /** The character without these fields, for a reader who is neither its owner nor the DM. */
-export function sheetHidingTravel<C extends { data: Prisma.JsonValue }>(character: C, readerId: string): C {
+export function sheetHidingTravel<C extends { data: Prisma.JsonValue }>(given: C, readerId: string): C {
+  if (playsSheet(readerId, given as unknown as { id: string; userId: string })) return given;
+  // The level trained for says how far the training got: the row's, not the sheet's.
+  const { trainedForLevel: _trained, ...rest } = given as C & { trainedForLevel?: unknown };
+  const character = ('trainedForLevel' in given ? rest : given) as C;
   const { data } = character;
-  if (playsSheet(readerId, character as unknown as { id: string; userId: string }) || !isPlainObject(data) || !TRAVEL_FIELDS.some((field) => field in data)) return character;
+  if (!isPlainObject(data) || !TRAVEL_FIELDS.some((field) => field in data)) return character;
   return { ...character, data: Object.fromEntries(Object.entries(data).filter(([key]) => !(TRAVEL_FIELDS as readonly string[]).includes(key))) as Prisma.JsonObject };
 }
 
