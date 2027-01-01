@@ -821,6 +821,12 @@ Some of those deserve a note:
   route needs one line in its `ROWS`. The server-wide limit on every `/api`
   request is mounted by `createApp` ahead of every router; the same file
   checks it is there and fires it.
+- **Every route and live event has a named decision about who may use it.**
+  `campaignRoleGuards.e2e.test.ts` lists the routes by who they are open to,
+  and `everyEvent.integration.test.ts` places every event a live connection
+  listens for. A new one fails there until it is added, with what a stranger, a
+  player and the DM are answered. `secretsSweep.e2e.test.ts` and the leak sweep
+  read a new GET route by themselves.
 - **A limiter key that uses the client address passes it through
   `ipKeyGenerator`.** express-rate-limit 8 counts an IPv6 client by its /56
   network, and a custom `keyGenerator` that reads `req.ip` must call
