@@ -8894,6 +8894,47 @@ paths:
         '404':
           description: No character with this id that the caller may change.
 
+  /api/characters/{id}/inspiration/give:
+    post:
+      tags:
+        - Characters
+      summary: Hand one Inspiration to another player's character
+      description: |
+        Takes one Inspiration off this character and adds it to `to`, a player's
+        5E character of the same campaign, both rows locked. Without
+        "Inspiration as points" a character holds one at most. The giver's
+        player, or the GM of the campaign; a spectator and anyone else is
+        answered 404, as is a `to` that is no player character there. The
+        campaign's members are sent `character.updated` for both.
+      operationId: giveInspiration
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to]
+              properties:
+                to:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: The giving character as the caller is sent it.
+        '400':
+          description: No Inspiration to give, or the other character already has it.
+        '404':
+          description: No such characters for this caller.
+
   /api/characters/{id}/granted-dice/spend:
     post:
       tags:

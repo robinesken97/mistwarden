@@ -24,6 +24,7 @@ import { choiceSymbol } from '@/utils/optionIcons';
 import { dieForExpression } from '@/utils/rollFormula';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
+import { CampaignRole } from '@/types';
 import type { Campaign, Character, CharacterHpUpdateEvent, InspirationEffect, TypedRoll } from '@/types';
 import { longRestHeals } from '@/utils/rules/tableRules';
 import type { Advancement } from '@/types/librarySources';
@@ -163,6 +164,8 @@ export interface SheetActionProps {
   inspirationEffect?: InspirationEffect;
   onUseInspiration?: () => void;
   onAdjustInspiration?: (delta: number) => void;
+  inspirationAllies?: ReadonlyArray<{ id: string; name: string }>;
+  onGiveInspiration?: (to: string) => void;
   /** Hit points, slots, casting, items, coins, conditions and XP by tap; for the owner and the GM. */
   live?: SheetLive;
   /** How the campaign levels; absent for a sheet without one, which shows its XP as it always did. */
@@ -352,6 +355,17 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     void tapped(change).catch((error: unknown) => {
       setSheetProblem(saveProblem(error, 'The inspiration could not be saved.'));
       putBack();
+    });
+  };
+
+  // Handed on (SRD 5.1): the server moves it from one sheet to the other, so neither is written from this page.
+  const players = new Set((campaign?.memberships ?? []).filter((m) => m.role === CampaignRole.PLAYER).map((m) => m.userId));
+  const inspirationAllies = (campaign?.characters ?? []).filter((c) => c.id !== character.id && c.gameSystem === 'FIFTH_EDITION' && players.has(c.userId)).map(({ id, name }) => ({ id, name }));
+  const giveInspiration = (to: string) => {
+    setSheetProblem(null);
+    void api.giveInspiration(character.id, to).then(({ character: saved }) => keepOwner(saved)).catch((error: unknown) => {
+      setSheetProblem(apiErrorMessage(error) ?? 'The Inspiration could not be given.');
+      reload();
     });
   };
 
@@ -959,6 +973,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     inspirationEffect,
     onUseInspiration: canEdit ? () => adjustInspirationBy(-1) : undefined,
     onAdjustInspiration: canEdit && isGm ? adjustInspirationBy : undefined,
+    inspirationAllies,
+    onGiveInspiration: canEdit && !isGm && character.campaignId ? giveInspiration : undefined,
     live,
     advancement,
     rollRules: { automation, rules, tokenConditions, secret: secretRoll, edition: campaign?.edition },

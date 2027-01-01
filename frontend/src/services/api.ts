@@ -1243,6 +1243,12 @@ class ApiClient {
   }
 
   /** Spends one die granted to a 5E character (`grantedDice[index]`, still that die), taken off its sheet by the server. */
+  /** Hands one Inspiration to another player's character. */
+  async giveInspiration(id: string, to: string): Promise<{ character: Character }> {
+    const response = await this.client.post(`/api/characters/${id}/inspiration/give`, { to });
+    return response.data;
+  }
+
   async spendGrantedDie(id: string, index: number, die: { die: number; from: string; featureName: string }, kind?: string): Promise<{ character: Character }> {
     const response = await this.client.post(`/api/characters/${id}/granted-dice/spend`, { index, ...die, ...(kind && { kind }) });
     return response.data;

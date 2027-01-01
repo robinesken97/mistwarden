@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- A player who holds Inspiration can hand it to another player's character: on the sheet's **Effects** tab, open the **Inspiration** row and press the name.
 - Optional check rules under **Campaign settings › Rules**, for the checks and saves the DM asks for: **Automatic success**, **Proficiency die** and **Skills with another ability** (on, as the SRD offers it; off, a skill uses its own ability).
 - The map's rail folds away: its top cell hides the tools and shows them again, for the DM and players, and the choice is kept on the device. A tool that is on and an open card keep their cell. Folding is animated, and the rail’s cards and popovers slide in and out (at once with reduced motion).
 - The zoom in percent is gone from the map's rail; on a phone and a tablet **Fit map** has its own symbol.

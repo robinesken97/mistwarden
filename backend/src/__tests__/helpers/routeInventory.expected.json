@@ -1746,6 +1746,14 @@
     },
     {
       "method": "POST",
+      "path": "/api/characters/:id/inspiration/give",
+      "handlers": [
+        "requireAuth",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/api/characters/:id/feature-dice/spend",
       "handlers": [
         "requireAuth",
