@@ -6,6 +6,9 @@
 
 import { statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
+import PlaceHiddenRow, { placedHidden, placedNotice } from './PlaceHidden';
+import { spotOnScreen } from './map/placeSpot';
+import { useOptionalToast } from '@/contexts/ToastContext';
 import { useState, useEffect, useCallback, useId, useRef, type ReactNode } from 'react';
 import {
   Stamp,
@@ -77,6 +80,7 @@ interface TokenTemplateLibraryProps {
 
 export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateLibraryProps) {
   const { campaign, viewedMap } = useCampaign();
+  const showToast = useOptionalToast();
 
   // ── Data state ──
   const [templates, setTemplates] = useState<TokenTemplate[]>([]);
@@ -124,7 +128,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       setTotal(result.total);
       if (!searchQuery && !typeFilter) setNoneAtAll(result.total === 0);
     } catch {
-      setError('Failed to load token templates.');
+      setError('Failed to load the saved tokens.');
     } finally {
       setIsLoading(false);
     }
@@ -164,23 +168,21 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
     if (!campaign || !viewedMap) return;
     setPlacingId(template.id);
 
-    const position = {
-      x: Math.floor(viewedMap.width / 2),
-      y: Math.floor(viewedMap.height / 2),
-    };
+    const hidden = placedHidden(template.disposition);
+    const size = template.size || { width: 1, height: 1 };
 
     try {
       const tokenPayload = {
         name: template.name,
         imageUrl: template.imageUrl || '',
-        position,
-        size: template.size || { width: 1, height: 1 },
+        position: spotOnScreen(viewedMap, size),
+        size,
         type: template.type || TokenType.OBJECT,
         displayMode: template.displayMode || 'pog',
         disposition: template.disposition || null,
         hp: template.hp || null,
         showHpBar: template.showHpBar || false,
-        visible: true,
+        visible: !hidden,
         controlledBy: null,
         conditions: [],
         notes: template.notes || '',
@@ -195,12 +197,13 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
         tokenPayload
       );
       useGameStore.getState().addToken(result.token, viewedMap.id);
+      showToast?.(placedNotice(template.name, hidden), 'success');
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to place token on map.');
+      setError(apiErrorMessage(err) || 'Could not place that token on the map.');
     } finally {
       setPlacingId(null);
     }
-  }, [campaign, viewedMap]);
+  }, [campaign, viewedMap, showToast]);
 
   // ── Delete template ──
   const handleDelete = useCallback(async (id: string) => {
@@ -212,7 +215,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       setTotal((prev) => prev - 1);
       if (expandedId === id) setExpandedId(null);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to delete template.');
+      setError(apiErrorMessage(err) || 'Failed to delete the saved token.');
     }
   }, [campaign, expandedId]);
 
@@ -237,7 +240,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       await api.copyTokenTemplateToCampaign(campaign.id, template.id, target.id);
       setNotice(`Copied “${template.name}” to ${target.name}.`);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to copy template.');
+      setError(apiErrorMessage(err) || 'Failed to copy the saved token.');
     } finally {
       setCopyingId(null);
     }
@@ -256,15 +259,15 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       className="max-w-md bg-paper-white shadow-2xl flex flex-col"
     >
       {/* Header */}
-      <SlideOverHeader icon={Stamp} title="Token Templates" />
+      <SlideOverHeader icon={Stamp} title="Saved tokens" />
 
       {/* Search & Filters */}
       <LibraryScroll className={LIST_SCROLL} head={(
         <LibrarySearch
-          noun="templates"
+          noun="saved tokens"
           value={searchQuery}
           onChange={setSearchQuery}
-          add={{ label: 'New template', run: () => { setEditingTemplate(null); setShowForm(true); } }}
+          add={{ label: 'New saved token', run: () => { setEditingTemplate(null); setShowForm(true); } }}
           filters={bare ? undefined : (
             <LibraryFilterRow>
             <FilterSelect
@@ -284,14 +287,15 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
         />
       )}>
         <div {...menuHandlers}>
+          {templates.length > 0 && <PlaceHiddenRow />}
           <LibraryStatus message={notice ? { ok: true, text: notice } : null} />
           <LibraryStatus message={error ? { ok: false, text: error } : null} />
           {isLoading && templates.length === 0 ? (
-            <p className={NONE}>Loading templates.</p>
+            <p className={NONE}>Loading saved tokens.</p>
           ) : templates.length === 0 ? (
-            <p className={NONE}>{searchQuery || typeFilter ? 'No templates match.' : 'No saved token templates yet. Save tokens from the map or create a new template.'}</p>
+            <p className={NONE}>{searchQuery || typeFilter ? 'No saved tokens match.' : 'No saved tokens yet. Save one from a token’s menu on the map, or make one with +.'}</p>
           ) : (
-            <RowGroup as="div" title={searchQuery.trim() ? 'Results' : 'All templates'} count={total}>
+            <RowGroup as="div" title={searchQuery.trim() ? 'Results' : 'All saved tokens'} count={total}>
               {templates.map((template) => (
                 <TemplateRow
                   key={template.id}
@@ -305,6 +309,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
               ))}
             </RowGroup>
           )}
+          {total > templates.length && templates.length > 0 && <p className={NONE}>Showing the first {templates.length} of {total}. Search to narrow the list.</p>}
         </div>
       </LibraryScroll>
     </SlideOver>
@@ -347,7 +352,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
     )}
     <ConfirmDialog
       isOpen={templateToDelete !== null}
-      title="Delete token template"
+      title="Delete saved token"
       icon={Trash2}
       subtitle={templateToDelete?.name}
       message="Delete it from this campaign? Tokens already on a map stay. This cannot be undone."
@@ -553,14 +558,14 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
         onCreated(created);
       }
     } catch (err) {
-      setFormError(apiErrorMessage(err) || (isEdit ? 'Failed to update template.' : 'Failed to create template.'));
+      setFormError(apiErrorMessage(err) || (isEdit ? 'Failed to update the saved token.' : 'Failed to create the saved token.'));
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <EditorWindow icon={CircleUserRound} title={isEdit ? 'Edit template' : 'New token template'} subtitle={editingTemplate?.name ?? campaign?.name} verb={isEdit ? 'Save' : 'Create'}
+    <EditorWindow icon={CircleUserRound} title={isEdit ? 'Edit saved token' : 'New saved token'} subtitle={editingTemplate?.name ?? campaign?.name} verb={isEdit ? 'Save' : 'Create'}
       values={{ name, type, disposition, displayMode, width, height, notes, imageUrl, showHpBar, hpMaxText, statBlock }}
       canSubmit={!!name.trim()} busy={isSubmitting} error={formError} onSubmit={() => void handleSubmit()} onClose={onCancel}>
       <EditorHead>Basics</EditorHead>
@@ -583,9 +588,9 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
         <ChoiceSegments label="Token type" value={type} onChange={setType} options={[['player', 'Player'], ['npc', 'NPC'], ['object', 'Object']]} className={SCENE_SEG} />
       </Block>
       <Block>
-        <ChoiceSegments label="Display mode" value={displayMode} onChange={setDisplayMode} options={[['pog', 'Pog'], ['top-down', 'Top-down'], ['full-art', 'Full art']]} className={SCENE_SEG}
+        <ChoiceSegments label="Display mode" value={displayMode} onChange={setDisplayMode} options={[['pog', 'Round'], ['top-down', 'Top-down'], ['full-art', 'Full art']]} className={SCENE_SEG}
           describedBy={displayMode === 'pog' ? `${id}-pog` : undefined} />
-        {displayMode === 'pog' && <Hint id={`${id}-pog`}>Pog is a round token.</Hint>}
+        {displayMode === 'pog' && <Hint id={`${id}-pog`}>Round cuts the picture to a circle with a ring.</Hint>}
       </Block>
 
       <EditorHead>On the map</EditorHead>

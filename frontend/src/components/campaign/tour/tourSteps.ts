@@ -98,7 +98,7 @@ export const GM_TOUR: readonly TourStep[] = [
     id: 'grid',
     title: 'The grid',
     folds: true,
-    body: 'The Grid button on the map’s right edge opens the grid’s popover: show or hide the squares on your screen, and as DM set their colour, opacity, width and snapping for everyone on the scene. On a phone it stands low on the rail too. Grid settings there opens the scene’s square size.',
+    body: 'The Grid button on the map’s right edge opens the grid’s popover: show or hide the squares on your screen, and as DM set their color, opacity, width and snapping for everyone on the scene. On a phone it stands low on the rail too. Grid settings there opens the scene’s square size.',
     task: 'Hide the grid, then show it again.',
     targets: ['grid'],
     openers: RAIL_CELL,
@@ -125,7 +125,7 @@ export const GM_TOUR: readonly TourStep[] = [
     id: 'lights',
     title: 'Lights',
     folds: true,
-    body: 'Place lights and set how far and in what colour they shine. With Global light off, players see only what is lit or what their tokens see.',
+    body: 'Place lights and set how far and in what color they shine. With Global light off, players see only what is lit or what their tokens see.',
     task: 'Select the lantern by the storehouse door and change how far it shines.',
     targets: ['lights'],
     openers: MAP_TOOLS,
@@ -133,7 +133,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'tokens',
     title: 'Tokens',
-    body: 'Tokens puts tokens on the map: a picture, a size, a player character or an NPC, shown or hidden. Creatures, and Templates under Tokens, add ready-made ones. Items holds the campaign’s items. All are in the Library tab, or on a phone in the More menu at the top right.',
+    body: 'Tokens puts tokens on the map: a picture, a size, a player character or an NPC, shown or hidden. Creatures, and Saved tokens under Tokens, add ready-made ones. Items holds the campaign’s items. All are in the Library tab, or on a phone in the More menu at the top right.',
     task: 'Open Tokens and look through its choices.',
     targets: ['tool-tokens'],
     openers: LIBRARY,
@@ -141,7 +141,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'assign',
     title: 'Give a token to a player',
-    body: 'The Token roster under Party lists the tokens on this map. Edit token, in a row’s menu, chooses who controls one: that player can then move it. A player joins first, through Invite player, the last row under Players.',
+    body: 'The Token roster under Party lists the tokens on this scene. Edit token, in a row’s menu, chooses who controls one: that player can then move it. A player joins first, through Invite player, the last row under Players.',
     task: 'Invite a second account, then use Edit token to make that player the Warden’s controller. Or reset the practice campaign: the reset gives that player the Scout and Practice Scout, its character.',
     targets: ['token-roster'],
     openers: PARTY,
@@ -213,7 +213,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'scenes',
     title: 'Scenes',
-    body: 'Scenes holds the campaign’s maps: a tab, or on a phone a tile in the More menu. In a scene’s menu, Set active moves the table there and Open to prepare shows it to you alone.',
+    body: 'Scenes holds the campaign’s maps: a tab, or on a phone a tile in the More menu. Show to players, on a scene’s row, moves everyone there. A press on the row opens it for you alone.',
     task: 'Open the Practice wilds to prepare, then go Back to the table.',
     targets: ['tool-maps', 'tab-scenes'],
     openers: MORE_MENU,
@@ -323,7 +323,7 @@ export const PLAYER_TOUR: readonly TourStep[] = [
 
 export const TOURS: Record<TourKind, readonly TourStep[]> = { gm: GM_TOUR, player: PLAYER_TOUR };
 
-export const NO_TOKEN_HINT = 'No token on this map is yours yet. The DM gives you one. Skip this step until then.';
+export const NO_TOKEN_HINT = 'No token on this scene is yours yet. The DM gives you one. Skip this step until then.';
 export const NOT_LIVE_HINT = 'Tokens wait for the DM to start the session. Skip this step, or try it once the session is live.';
 
 /** The line under a step's text: what to try (in the practice campaign), or why it cannot be tried yet. */

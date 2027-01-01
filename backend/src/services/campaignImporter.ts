@@ -70,6 +70,7 @@ import {
   type SkippedItem,
   type SkippedKind,
 } from './campaignImportContent';
+import { weatherOfOldSettings } from '../utils/weather';
 import { preserveAtmosphereAudio, DEFAULT_VIBE_SETTINGS } from '../utils/vibe-presets';
 import { vibePeriodAudioAssetId } from '../utils/vibeAudio';
 import {
@@ -512,16 +513,16 @@ export function remapAtmosphereAudio(
 
 /**
  * The imported campaign's music state: its ambient track, and the GM's
- * switch letting players add to the queue (Mistwarden). The queue itself is
- * the table's of the moment and stays behind. Undefined when neither is set.
+ * switches letting players add to the queue and see titles (Mistwarden). The queue itself is
+ * the table's of the moment and stays behind. Undefined when none is set.
  */
 export function importedTableMusic(
   vibeSettings: unknown,
   ambient: ReturnType<typeof remapAtmosphereAudio>,
 ): Record<string, unknown> | undefined {
-  const stored = (vibeSettings as { atmosphereAudio?: { playersMayQueue?: unknown } } | null | undefined)?.atmosphereAudio;
-  const playersMayQueue = stored?.playersMayQueue === true;
-  return ambient || playersMayQueue ? { ...ambient, ...(playersMayQueue && { playersMayQueue }) } : undefined;
+  const stored = (vibeSettings as { atmosphereAudio?: Record<string, unknown> } | null | undefined)?.atmosphereAudio;
+  const on = Object.fromEntries(['playersMayQueue', 'playersSeeTitles'].filter((key) => stored?.[key] === true).map((key) => [key, true]));
+  return ambient || Object.keys(on).length > 0 ? { ...ambient, ...on } : undefined;
 }
 
 /**
@@ -901,6 +902,13 @@ export async function importCampaign(
               edition: campaignSettings.edition ?? '2014',
               rules: campaignSettings.rules ?? {},
               optionalRules: campaignSettings.optionalRules ?? {},
+              // Undefined leaves each at the database's default.
+              automation: campaignSettings.automation,
+              abilityMethods: campaignSettings.abilityMethods,
+              chatCooldownEnabled: campaignSettings.chatCooldownEnabled,
+              chatCooldownSeconds: campaignSettings.chatCooldownSeconds,
+              playersMayUseAi: campaignSettings.playersMayUseAi,
+              aiDraftsPerDay: campaignSettings.aiDraftsPerDay,
               contentPolicy: campaignSettings.contentPolicy ?? defaultContentPolicy(campaignSettings.edition ?? '2014'),
               sceneFolderOrder: campaignSettings.sceneFolderOrder ?? [],
               galleryFolderOrder: campaignSettings.galleryFolderOrder ?? [],
@@ -970,8 +978,11 @@ export async function importCampaign(
             if (prepared.data.pinnedAt && ++pinCount > MAX_PINNED_SCENES) prepared.data.pinnedAt = null;
 
             const mapId = randomUUID();
+            // An archive from before the weather belonged to the scene: the campaign's goes onto the one it opens on.
+            const oldWeather = firstMapId || prepared.data.isTemplate || (mapRaw as { weather?: unknown }).weather !== undefined
+              ? undefined : weatherOfOldSettings(campaignSettings.vibeSettings);
             await tx.map.create({
-              data: { ...prepared.data, id: mapId, campaignId: newCampaignId, createdAt: new Date(importedAt + assets.length + i) },
+              data: { ...prepared.data, ...(oldWeather && { weather: oldWeather }), id: mapId, campaignId: newCampaignId, createdAt: new Date(importedAt + assets.length + i) },
             });
             // In one statement, after their map, with no author and each a
             // millisecond after the last, so drawings with the same sortKey
@@ -1020,8 +1031,8 @@ export async function importCampaign(
           let tokenTemplateCount = 0;
           const templatesEntry = directory.files.find((f) => f.path === 'token-templates/templates.json');
           if (templatesEntry) {
-            const templatesRaw = await readListEntry(archivePath, templatesEntry, total, 'tokenTemplate', 'Token templates', report,
-              { max: IMPORT_LIMITS.MAX_TOKEN_TEMPLATES, one: 'token template', many: 'token templates' });
+            const templatesRaw = await readListEntry(archivePath, templatesEntry, total, 'tokenTemplate', 'Saved tokens', report,
+              { max: IMPORT_LIMITS.MAX_TOKEN_TEMPLATES, one: 'saved token', many: 'saved tokens' });
             if (Array.isArray(templatesRaw)) {
               tokenTemplateCount = await inBatches(templatesRaw, (raw) => {
                 const row = prepareTokenTemplate(raw, { remapAsset, isTokenPicture, report });

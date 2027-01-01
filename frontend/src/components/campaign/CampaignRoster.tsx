@@ -9,6 +9,7 @@
 
 import Unfold, { UNFOLD_SURFACE } from '@/components/ui/Unfold';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
+import { spotOnScreen } from './map/placeSpot';
 import { CREATURE_DISC, HP_HUES, hpTier, hueColour, tokenRing } from '@/utils/tokenColours';
 import { createPortal, flushSync } from 'react-dom';
 import { useState, useEffect, useEffectEvent, useMemo, useRef, type HTMLAttributes, type ReactNode, type SyntheticEvent } from 'react';
@@ -26,7 +27,7 @@ import { api } from '@/services/api';
 import { GAME_SYSTEM_SHORT_LABELS, UNSUPPORTED_SYSTEM_LABEL, isGameSystem } from '@/constants/game-systems';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { canRollAsCharacter, canEditCharacter, canRemoveCharacterFromCampaign } from '@/services/permissions';
-import { Crown, Gamepad2, Eye, Edit, X, Dices, MapPin, GripVertical, ShieldPlus, LayoutGrid, Trash2, Undo2 } from 'lucide-react';
+import { Crown, Gamepad2, Eye, Edit, X, Dices, MapPin, GripVertical, ShieldPlus, LayoutGrid, Trash2, Undo2, UserMinus } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
 import { openSheet } from '@/stores/openSheetStore';
@@ -40,6 +41,7 @@ import { CAP, OnOff } from '@/components/ui/SettingsBlocks';
 import HitPointRow, { OPEN_ROW } from './HitPointRow';
 import { InvitePlayerButton } from './CampaignInfo';
 import HandOverDialog from './HandOverDialog';
+import RemoveMemberDialog, { removedWords } from './RemoveMemberDialog';
 import { NONE, RowMore } from './panelList';
 import CharacterContextMenu from './CharacterContextMenu';
 import CharacterRollPicker from './CharacterRollPicker';
@@ -103,7 +105,7 @@ export default function CampaignRoster({ standIn }: {
   const [contextMenu, setContextMenu] = useState<CharacterMenu | null>(null);
   const menuOpenings = useRef(0);
   const [rollPicker, setRollPicker] = useState<{ x: number; y: number; characterId: string } | null>(null);
-  // The character whose Temporary HP... dialog is open.
+  // The character whose temporary hit points dialog is open.
   const [temporaryHpFor, setTemporaryHpFor] = useState<string | null>(null);
   const [temporaryHpStart, setTemporaryHpStart] = useState<number>();
   // The character Remove from Campaign asks about. Kept apart from the menu,
@@ -112,6 +114,7 @@ export default function CampaignRoster({ standIn }: {
   const [memberMenu, setMemberMenu] = useState<MemberMenu | null>(null);
   // The member the DM's seat would go to, while it is asked.
   const [seatFor, setSeatFor] = useState<string | null>(null);
+  const [memberOut, setMemberOut] = useState<CampaignMembership | null>(null);
   // The characters whose hit point stepper is open: a row shows the figure, minus and plus stand in the opened row.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   // The tab closed: its rows close too, and a number typed but never applied goes with them.
@@ -244,8 +247,8 @@ export default function CampaignRoster({ standIn }: {
    *
    * The drag works too, but only if you can see both the roster and the map at
    * once — and it is the only way there was, so a GM with the roster open over
-   * the map had no way to place anyone. Placed at the centre of the map, the
-   * same as the creature library, because a menu click has no cursor position.
+   * the map had no way to place anyone. Placed in the middle of what the screen
+   * shows, as from the creature library, because a menu click has no cursor position.
    */
   const handleAddTokenToMap = async () => {
     if (!contextMenu || !campaign || !viewedMap) return;
@@ -255,10 +258,7 @@ export default function CampaignRoster({ standIn }: {
     handleCloseContextMenu();
     if (!character) return;
 
-    const position = {
-      x: Math.floor(viewedMap.width / 2),
-      y: Math.floor(viewedMap.height / 2),
-    };
+    const position = spotOnScreen(viewedMap, { width: 1, height: 1 });
 
     try {
       const result = await api.addToken(
@@ -283,7 +283,7 @@ export default function CampaignRoster({ standIn }: {
   };
 
   /**
-   * What Temporary HP... would grant this viewer on a roster character, with
+   * What Temporary hit points would grant this viewer on a roster character, with
    * the hit points the roster shows, or null (utils/temporaryHp).
    */
   const temporaryHpOf = (characterId: string, viewer: User, membership: CampaignMembership) => {
@@ -297,6 +297,28 @@ export default function CampaignRoster({ standIn }: {
     const member = campaign?.memberships?.find((m) => m.userId === userId);
     if (!member || member.role === CampaignRole.GM || !(userRole === 'GM' || isCampaignOwner(campaign, user?.id))) return [];
     return [{ kind: 'command', id: 'make-dm', icon: Crown, label: `Make ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}`, run: () => setSeatFor(userId) }];
+  };
+
+  /** The menu of a member without a character: the seat, and last the way out, for the DM (the server's rule: not the DM, not the owner). */
+  const memberItems = (userId: string): FlatMenuItem[] => {
+    const seat = seatItems(userId);
+    const member = campaign?.memberships?.find((m) => m.userId === userId);
+    if (userRole !== 'GM' || !member || member.role === CampaignRole.GM || userId === campaign?.ownerId) return seat;
+    return [...seat, ...(seat.length > 0 ? [{ kind: 'separator' as const, id: 'remove-sep' }] : []), { kind: 'command', id: 'remove-member', icon: UserMinus, label: 'Remove from campaign', tone: 'danger', run: () => setMemberOut(member) }];
+  };
+
+  const handleRemoveMember = async () => {
+    const member = memberOut;
+    setMemberOut(null);
+    if (!member || !campaign) return;
+    try {
+      const { inviteLinkEnded } = await api.removeCampaignMember(campaign.id, member.userId);
+      await refreshCampaign();
+      showToast(removedWords(member, inviteLinkEnded), 'success');
+      await fetchRoster();
+    } catch (error) {
+      showToast(apiErrorMessage(error) || 'Failed to remove member.', 'error');
+    }
   };
 
   const handleHandOver = async () => {
@@ -333,7 +355,7 @@ export default function CampaignRoster({ standIn }: {
     }
     if (temporaryHpOf(menu.characterId, viewer, membership)) {
       items.push({
-        kind: 'command', id: 'temporary-hp', icon: ShieldPlus, label: 'Temporary HP',
+        kind: 'command', id: 'temporary-hp', icon: ShieldPlus, label: 'Temporary hit points',
         run: () => {
           setTemporaryHpFor(menu.characterId);
           handleCloseContextMenu();
@@ -431,7 +453,7 @@ export default function CampaignRoster({ standIn }: {
     onCharacterClick: handleCharacterClick,
     onCharacterMenu: handleCharacterMenu,
     characterMenuOf: contextMenu?.characterId ?? null,
-    hasMemberMenu: (userId) => seatItems(userId).length > 0,
+    hasMemberMenu: (userId) => memberItems(userId).length > 0,
     memberMenuOf: memberMenu?.userId ?? null,
     onMemberMenu: (at, userId, byKeyboard) => {
       menuOpenings.current += 1;
@@ -538,7 +560,7 @@ export default function CampaignRoster({ standIn }: {
           x={memberMenu.x}
           y={memberMenu.y}
           autoFocus={memberMenu.byKeyboard}
-          items={seatItems(memberMenu.userId)}
+          items={memberItems(memberMenu.userId)}
           onClose={() => setMemberMenu(null)}
           title={roster.find((m) => m.userId === memberMenu.userId)?.userName}
           leading={seatDisc(roster.find((m) => m.userId === memberMenu.userId)?.role)}
@@ -559,7 +581,7 @@ export default function CampaignRoster({ standIn }: {
         />
       )}
 
-      {/* Temporary HP..., from a character's menu */}
+      {/* Temporary hit points, from a character's menu */}
       {temporaryHpFor && user && userMembership && (() => {
         const target = temporaryHpOf(temporaryHpFor, user, userMembership);
         const name = roster.flatMap((member) => member.characters).find((c) => c.id === temporaryHpFor)?.name;
@@ -600,6 +622,8 @@ export default function CampaignRoster({ standIn }: {
       />
 
       {campaign && (
+        <>
+        <RemoveMemberDialog campaign={campaign} member={memberOut} onConfirm={() => void handleRemoveMember()} onCancel={() => setMemberOut(null)} />
         <HandOverDialog
           campaign={campaign}
           member={campaign.memberships?.find((m) => m.userId === seatFor) ?? null}
@@ -607,6 +631,7 @@ export default function CampaignRoster({ standIn }: {
           onConfirm={() => void handleHandOver()}
           onCancel={() => setSeatFor(null)}
         />
+        </>
       )}
     </>
   );

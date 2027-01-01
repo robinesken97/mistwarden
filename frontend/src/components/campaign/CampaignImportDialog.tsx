@@ -53,10 +53,10 @@ const TOO_LARGE_FOR_SERVER =
 
 /** Each kind of thing an import can leave out, as the done screen names it. */
 const SKIPPED_KIND: Record<CampaignImportSkipped['kind'], string> = {
-  map: 'Map',
+  map: 'Scene',
   token: 'Token',
   creature: 'Creature',
-  tokenTemplate: 'Token template',
+  tokenTemplate: 'Saved token',
   spell: 'Spell',
   asset: 'File',
 };
@@ -273,7 +273,7 @@ export default function CampaignImportDialog({
               <FactTiles>
                 <FactTile label="Scenes" value={groupThousands(preview.mapCount)} />
                 <FactTile label="Creatures" value={groupThousands(preview.creatureCount)} />
-                <FactTile label="Templates" value={groupThousands(preview.tokenTemplateCount)} />
+                <FactTile label="Saved tokens" value={groupThousands(preview.tokenTemplateCount)} />
                 <FactTile label="Audio" value={preview.includesAudio ? 'Yes' : 'No'} />
               </FactTiles>
               <Hint>
@@ -294,7 +294,7 @@ export default function CampaignImportDialog({
                 placeholder={preview.campaignName}
                 className={FIELD}
               />
-              <SettingsRow bare label="Import tokens" hint="Include tokens placed on maps.">
+              <SettingsRow bare label="Import tokens" hint="Include tokens placed on scenes.">
                 <OnOff label="Import tokens" checked={importTokens} onChange={setImportTokens} />
               </SettingsRow>
             </Block>
@@ -316,10 +316,10 @@ export default function CampaignImportDialog({
             <Block>
               <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">&quot;{result.campaignName}&quot; is ready.</p>
               <FactTiles>
-                <FactTile label="Maps" value={groupThousands(result.mapCount)} />
+                <FactTile label="Scenes" value={groupThousands(result.mapCount)} />
                 <FactTile label="Tokens" value={groupThousands(result.tokenCount)} />
                 <FactTile label="Creatures" value={groupThousands(result.creatureCount)} />
-                <FactTile label="Templates" value={groupThousands(result.tokenTemplateCount)} />
+                <FactTile label="Saved tokens" value={groupThousands(result.tokenTemplateCount)} />
               </FactTiles>
             </Block>
 

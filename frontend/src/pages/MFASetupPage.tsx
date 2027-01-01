@@ -85,7 +85,7 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
       setPassword('');
       setStep('scan');
     } catch (err) {
-      setPasswordError(apiErrorMessage(err) || 'Failed to start MFA setup.');
+      setPasswordError(apiErrorMessage(err) || 'Failed to start the two-factor setup.');
     } finally {
       setStarting(false);
     }
@@ -212,7 +212,7 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
 
             <div className="flex justify-center">
               <div className="inline-block rounded-md bg-white p-2">
-                <img src={qrCodeUrl} alt="MFA QR Code" className="h-48 w-48" />
+                <img src={qrCodeUrl} alt="Two-factor QR code" className="h-48 w-48" />
               </div>
             </div>
 

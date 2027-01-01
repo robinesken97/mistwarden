@@ -102,7 +102,7 @@ describe('SummonBar', () => {
   };
   it('counts, and has nothing to undo or send before the first square', () => {
     const { unmount } = bar(0);
-    expect(screen.getByRole('status')).toHaveTextContent('0 of 8 placed. Click a square.');
+    expect(screen.getByRole('status')).toHaveTextContent('0 of 8 placed. Tap a square.');
     expect(screen.getByRole('button', { name: 'Undo last' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
     unmount();

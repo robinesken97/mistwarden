@@ -202,6 +202,8 @@ export interface CombatReaction {
   /** One more d20 was rolled for the attack: which of the two counts. */
   d20?: 'higher' | 'lower';
   cancels?: true;
+  /** GMs only: it made the critical hit a normal one, which holds whoever is hit in the end. */
+  normal?: true;
   failed?: true;
   /** The reaction's own roll. Withheld where the reactor's rolls are not the viewer's to read. */
   rollId?: string;
@@ -281,6 +283,8 @@ export interface CombatTarget {
    * (CombatSaveAnswer), or the GM resolves the event. No `outcome` while it waits (`outcome: null` is the GM's call).
    */
   pending?: true;
+  /** GMs only, while it waits: the reaction whose attack on the actor, where it hits, makes the save (model.ts `saveAsked`). */
+  counter?: string;
   /** GMs only: the server added this target from the request's area; the caster did not name it. */
   added?: true;
   /** The casting option that made it pass its save without a roll (castingOptions.ts): Careful Spell, or Sculpt Spells (no damage on it either). */
@@ -832,6 +836,8 @@ export interface CombatSavePrompt {
   feature?: string;
   /** What gives this save disadvantage (Heightened Spell; the placeholder for a player not sent who asks): for a d20 rolled at the table. */
   disadvantage?: string;
+  /** The creature its own state names asks for it: the dice against that one, by ability, on top of the sheet's other dice. Absent where none counts or the player is not sent who asks. */
+  dice?: Partial<Record<AbilityKey, string>>;
   /** For real dice: what the server would do to the d20, by ability, where it is not plain. No reason is given. `plus`: a bonus of the creature's own feature that counts on this save alone, by name. */
   d20?: Partial<Record<AbilityKey, { mode?: 'advantage' | 'disadvantage'; modifier?: number; plus?: { label: string; amount: number } }>>;
 }

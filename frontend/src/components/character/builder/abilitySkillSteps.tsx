@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-06.
 /** The builder's ability scores and skills steps (sketch nacht/skizzen/bauen): tiles, ruled rows and group heads. */
 
+import { useOriginWords } from '@/hooks/useOriginWords';
 import { useState } from 'react';
 import { Check, Dices, Languages, Lock, Minus, Plus, Star, X, type LucideIcon } from 'lucide-react';
 import { Input, Select } from '@/components/ui/Input';
@@ -73,6 +74,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   /** The campaign's free feat at level 1 (Rules tab, tableRules.ts); only with Feats on. */
   freeFeat?: boolean;
 }) {
+  const words = useOriginWords();
   const totals = finalScores(state, numbers, prog, feats);
   const parts = scoreParts(state, numbers, prog, feats);
   const over = ABILITIES.find((a) => totals[a] > HIGHEST);
@@ -152,15 +154,15 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   const fixed = state.customOrigin ? [] : numbers.abilityBonuses;
   const aside = (
     <>
-      <RowGroup title="Species bonus" count={speciesName || undefined}>
+      <RowGroup title={`${words.One} bonus`} count={speciesName || undefined}>
         {flexible && (
           <div className="flex flex-col gap-6">
-            <ChoiceSegments label="Species bonus split" hideLabel options={SPLITS} value={state.flexibleSplit ?? 'two'} onChange={(flexibleSplit) => set({ flexibleSplit, speciesChoices: [] })} />
+            <ChoiceSegments label={`${words.One} bonus split`} hideLabel options={SPLITS} value={state.flexibleSplit ?? 'two'} onChange={(flexibleSplit) => set({ flexibleSplit, speciesChoices: [] })} />
             {/* One column per pick, so three fit one line at 360 px; a score already picked is not offered again. */}
             <div className="fields-mid field-row grid gap-2" style={{ gridTemplateColumns: `repeat(${flexibleValues(state).length}, minmax(0, 1fr))` }}>
               {flexibleValues(state).map((v, i) => (
                 <EditorField key={i} label={`+${v} to`}>
-                  <Select aria-label={`Species +${v}, pick ${i + 1}`} value={state.speciesChoices[i] ?? ''} className={SELECT} onChange={(e) => pick(i, e.target.value as Ability | '')}
+                  <Select aria-label={`${words.One} +${v}, pick ${i + 1}`} value={state.speciesChoices[i] ?? ''} className={SELECT} onChange={(e) => pick(i, e.target.value as Ability | '')}
                     display={state.speciesChoices[i] ? SHORT[state.speciesChoices[i]] : undefined}>
                     <option value="">Choose</option>
                     {ABILITIES.filter((a) => a === state.speciesChoices[i] || !state.speciesChoices.slice(0, flexibleValues(state).length).includes(a))
@@ -207,7 +209,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
             })}
           </div>
         )}
-        {numbers.flexibleAbilities && <p className={cn(PROSE, 'mt-4')}>Your species places its bonuses freely: +2 and +1 to two scores, or +1 to three.</p>}
+        {numbers.flexibleAbilities && <p className={cn(PROSE, 'mt-4')}>Your {words.one} places its bonuses freely: +2 and +1 to two scores, or +1 to three.</p>}
         {/* Kept while on, so a custom origin set before a flexible subspecies was chosen can still be turned off. */}
         {(!numbers.flexibleAbilities || state.customOrigin) && (
           <SettingsRow label="Custom origin" hint="Place +2 and +1 where you like." className="mt-2">
@@ -250,7 +252,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   );
 }
 
-const ORIGIN_WORD: Record<Origin, string> = { background: 'Background', class: 'Class', species: 'Species', extra: 'Extra' };
+const ORIGIN_WORD: Record<Exclude<Origin, 'species'>, string> = { background: 'Background', class: 'Class', extra: 'Extra' };
 const SKILL_GROUPS = ABILITIES.map((a) => [a, FIFTH_EDITION_SKILLS.filter((d) => d.ability === SHORT[a].toLowerCase())] as const).filter(([, defs]) => defs.length);
 
 export function SkillsStep({ state, set, numbers, speciesName, background, prog, offers, choices, picks, sheet, rows, campaignId }: StepProps & {
@@ -258,6 +260,7 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
   /** The sheet's choices the features bring (a Fighting Style), on `sheet`: the builder's sheet with the picks so far. */
   choices: ChoiceView[]; picks: FeaturePicks; sheet: unknown; rows: readonly MappingRow[]; campaignId: string | null;
 }) {
+  const words = useOriginWords();
   const origins = skillOrigins(state, numbers, background);
   const choice = prog?.skillChoices;
   const pickable = (label: string) => !!choice && (choice.from.length === 0 || choice.from.includes(label));
@@ -280,7 +283,7 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
   // Free language picks: the background's and the species', each a select; `i` is its place in the saved list.
   const free = [
     ...Array.from({ length: background?.data.languageChoices ?? 0 }, () => state.background?.name || 'your background'),
-    ...Array.from({ length: numbers.languageChoices ?? 0 }, () => speciesName || 'your species'),
+    ...Array.from({ length: numbers.languageChoices ?? 0 }, () => speciesName || `your ${words.one}`),
   ].map((from, i) => ({ from, i }));
   const backgroundFree = background?.data.languageChoices ?? 0;
   const shownFree = [...free.slice(backgroundFree), ...free.slice(0, backgroundFree)];
@@ -301,12 +304,12 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
   const classCount = choice?.count ?? 0;
   const speciesCount = numbers.skillChoices ?? 0;
   const toPick = classCount + speciesCount;
-  const list = classCount && speciesCount ? 'the class and species lists' : classCount ? 'the class list' : 'the species';
+  const list = classCount && speciesCount ? `the class and ${words.one} lists` : classCount ? 'the class list' : `the ${words.one}`;
 
   const skillRow = (def: (typeof FIFTH_EDITION_SKILLS)[number]) => {
     const origin = origins.get(def.label);
     const own = state.classSkills.includes(def.label) || state.speciesSkills.includes(def.label) || isExtra(def.label);
-    const offeredBy = !origin && (pickable(def.label) ? 'Class list' : numbers.skillsFrom?.includes(def.label) && speciesCount ? 'Species list' : '');
+    const offeredBy = !origin && (pickable(def.label) ? 'Class list' : numbers.skillsFrom?.includes(def.label) && speciesCount ? `${words.One} list` : '');
     const Icon = SKILL_ICONS[def.key];
     return (
       <div key={def.key} data-row-item="">
@@ -315,7 +318,7 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
           className={cn('w-full text-left focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', BARE_ROW)}
           trailing={(
             <>
-              <span className={cn(CAP, 'w-23 text-center text-base', offeredBy ? 'text-ink-secondary' : 'text-ink-muted')}>{origin ? ORIGIN_WORD[origin] : offeredBy}</span>
+              <span className={cn(CAP, 'w-23 text-center text-base', offeredBy ? 'text-ink-secondary' : 'text-ink-muted')}>{origin ? (origin === 'species' ? words.One : ORIGIN_WORD[origin]) : offeredBy}</span>
               <span className="grid w-5 place-items-center">
                 {origin && (own ? <Check className="size-5 text-brand-ink" aria-hidden="true" />
                   : <span title="Given, not a choice." className="text-ink-muted"><Lock className="size-4.5" aria-hidden="true" /><span className="sr-only">Given, not a choice.</span></span>)}

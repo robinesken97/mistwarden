@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 // The sheet editor's "Stats" section: abilities, saves, combat numbers, hit points and dice, states, passive senses.
 
+import { originWords } from '@/utils/originWords';
 import { useState } from 'react';
 import { Footprints, Heart, Shield, Zap } from 'lucide-react';
 import type { FifthEditionSavingThrows, FifthEditionStats } from '@/types/game-systems';
@@ -10,7 +11,6 @@ import AbilityIcon from '@/components/ui/AbilityIcon';
 import NumberField from '@/components/ui/NumberField';
 import ProficiencyPip from '@/components/ui/ProficiencyPip';
 import CheckChip from '@/components/ui/CheckChip';
-import Button from '@/components/ui/Button';
 import StateIcon from '@/components/ui/StateIcon';
 import { Select } from '@/components/ui/Select';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
@@ -29,6 +29,8 @@ import {
   fifthEditionArmorClass, fifthEditionSpeed,
 } from '@/utils/rules/fifthEdition';
 import { FIFTH_EDITION_DARKVISION_FEET_MAX, FIFTH_EDITION_HIT_DIE_MAX, SHEET_SHORT_TEXT_MAX } from '@/constants/sheetLimits';
+import BackTo from '@/components/ui/BackTo';
+import { classGivesSave, defaultHitDice, defaultHitPointMaximum, speciesDefaults } from '@/utils/sheetDefaults';
 import { cn } from '@/utils/cn';
 import ListLimitNote, { listIsFull } from '../../ListLimitNote';
 import { PROFICIENCY_ICON, SKILL_ICONS } from '../components/skillIcons';
@@ -52,7 +54,7 @@ interface Props {
 }
 
 export default function StatsSection({ form, levelBonus, initiativeModifier, passivePerception, passiveOtherBonusMin, exhaustion }: Props) {
-  const { data, errors, update, fieldError, newRow } = form;
+  const { data, errors, update, fieldError, newRow, opened, library } = form;
   const [openDie, setOpenDie] = useState<number | null>(null);
   const hitDice = data.hitDice ?? [];
   // A stored condition the menu does not list (an old "exhausted") stays as a row of its own, so it can be taken off.
@@ -60,8 +62,16 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
   const known = CONDITIONS.map((name) => ({ label: name, value: held.find((c) => c.toLowerCase() === name.toLowerCase()) ?? name.toLowerCase() }));
   const own = held.filter((c) => !known.some((k) => k.value === c));
   const labelOf = (value: string) => known.find((k) => k.value === value)?.label ?? value;
-  const armorClass = fifthEditionArmorClass(data).value ?? data.armorClass;
-  const speed = fifthEditionSpeed(data).value ?? data.speed;
+  const ac = fifthEditionArmorClass(data);
+  const walk = fifthEditionSpeed(data);
+  const armorClass = ac.value ?? data.armorClass;
+  const speed = walk.value ?? data.speed;
+  // A typed number stays whatever is worn: the way back stands for as long as it is one, where the sheet can work it out.
+  const workedOut = (stat: typeof ac, min: number) => (stat.mode === 'manual' && stat.computed && !stat.incomplete ? Math.max(min, stat.computed.total) : undefined);
+  const workedAc = workedOut(ac, 1);
+  const workedSpeed = workedOut(walk, 0);
+  const species = speciesDefaults(data, library);
+  const maximum = defaultHitPointMaximum(data, library);
 
   return (
     <>
@@ -94,11 +104,11 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
         {data.proficiencyBonus !== levelBonus && (
           <Block>
             <Hint>{`Level ${data.level} gives ${formatModifier(levelBonus)}.`}</Hint>
-            <Button type="button" variant="soft" onClick={() => update('proficiencyBonus', levelBonus)}>{`Use ${formatModifier(levelBonus)}`}</Button>
+            <BackTo to={formatModifier(levelBonus)} label="Proficiency Bonus" onClick={() => update('proficiencyBonus', levelBonus)} />
           </Block>
         )}
       </NumberEntry>
-      <EditorSwitch label="Inspiration" hint="Granted by the DM." checked={inspirationCount(data.inspiration) > 0}
+      <EditorSwitch label="Inspiration" hint="Your DM gives it. Switch it on when you get it and off when you have used it." checked={inspirationCount(data.inspiration) > 0}
         onChange={(on) => update('inspiration', on ? Math.max(1, inspirationCount(data.inspiration)) : 0)} />
 
       <RowGroup title="Saving throws" note="Worked out from your ability scores and proficiency. The box beside each one is for anything else that adds to it, such as Aura of Protection or a Ring of Protection.">
@@ -108,8 +118,14 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
         {ABILITIES.map((ability) => {
           const save = data.savingThrows?.[ability as keyof FifthEditionSavingThrows];
           const on = !!save?.proficient;
+          const was = classGivesSave(data, ability, library) || !!opened.savingThrows?.[ability as keyof FifthEditionSavingThrows]?.proficient;
+          const back = [
+            ...(on !== was ? [<BackTo key="prof" to={was ? 'proficient' : 'not proficient'} label={`${capital(ability)} save`} onClick={() => update(`savingThrows.${ability}.proficient`, was)} />] : []),
+            ...(save?.otherBonus ? [<BackTo key="other" to={0} label={`other bonus to ${capital(ability)} saves`} onClick={() => update(`savingThrows.${ability}.otherBonus`, 0)} />] : []),
+          ];
           return (
             <Row key={ability}
+              line={back.length > 0 && <span className="flex flex-wrap gap-2 [&>button]:text-sm!">{back}</span>}
               title={<span className="flex items-center gap-2">
                 <button type="button" id={`save-${ability}`} aria-pressed={on} aria-label={`${capital(ability)} save proficiency`}
                   onClick={() => update(`savingThrows.${ability}.proficient`, !on)}
@@ -140,18 +156,36 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
         <Worked label="Initiative" id="fifth-edition-initiative-label" icon={<Zap />} value={formatModifier(initiativeModifier)}
           title={`Dexterity ${formatModifier(data.stats?.dexterity?.modifier ?? 0)}, other ${formatModifier(data.initiativeBonus ?? 0)}`} />
       </div>
+      {(workedAc !== undefined || workedSpeed !== undefined) && (
+        <Block>
+          <Hint>{`${workedAc !== undefined && workedSpeed !== undefined ? 'Armor Class and Speed are' : workedAc !== undefined ? 'Armor Class is' : 'Speed is'} typed by hand and no longer ${workedAc !== undefined && workedSpeed !== undefined ? 'follow' : 'follows'} what you wear.`}</Hint>
+          <div className="flex flex-wrap justify-center gap-2">
+            {workedAc !== undefined && <BackTo to={`Armor Class ${workedAc}`} onClick={() => { update('armorClass', workedAc); update('acMode', 'computed'); }} />}
+            {workedSpeed !== undefined && <BackTo to={`Speed ${workedSpeed} ft`} onClick={() => { update('speed', workedSpeed); update('speedMode', 'computed'); }} />}
+          </div>
+        </Block>
+      )}
+      <NumberEntry label="Base walking speed (ft)" id="fifth-edition-base-speed" icon={<Footprints />} min={0} max={200} fallback={null}
+        value={data.baseSpeed} onChange={(value) => update('baseSpeed', value)}
+        hint={`What your ${originWords(library.edition).one} gives. Speed above is this number after armor and whatever else changes it.`}>
+        {species?.speed !== undefined && data.baseSpeed !== undefined && data.baseSpeed !== species.speed && (
+          <BackTo to={species.speed} label="Base walking speed" onClick={() => update('baseSpeed', species.speed)} />
+        )}
+      </NumberEntry>
       <NumberEntry label="Initiative — other bonus" id="initiative-other-bonus" icon={<Zap />} min={MIN_BONUS_OVERRIDE} max={MAX_BONUS_OVERRIDE} fallback={0}
         value={data.initiativeBonus ?? 0} onChange={(value) => update('initiativeBonus', value)}
-        hint="A feat that adds to initiative and anything else beyond your Dexterity modifier. Jack of All Trades and Remarkable Athlete are worked out from your features: do not type them here." />
+        hint="A feat that adds to initiative and anything else beyond your Dexterity modifier. Jack of All Trades and Remarkable Athlete are worked out from your features: do not type them here.">
+        {!!data.initiativeBonus && <BackTo to={0} label="Initiative, other bonus" onClick={() => update('initiativeBonus', 0)} />}
+      </NumberEntry>
       <EditorSwitch label="Advantage on initiative"
         hint="Initiative rolls two d20s and keeps the higher. A level of exhaustion or the Poisoned condition cancels it, and one d20 is rolled."
         checked={data.initiativeAdvantage === true} onChange={(on) => update('initiativeAdvantage', on)} />
-      <div className="field-row grid grid-cols-2 gap-x-2">
-        <NumberEntry label="Darkvision (ft)" id="fifth-edition-darkvision" icon={<StateIcon name="eye" size={14} />} min={0} max={FIFTH_EDITION_DARKVISION_FEET_MAX} fallback={0}
-          value={data.darkvisionFeet ?? 0} onChange={(value) => update('darkvisionFeet', value)} />
-        <NumberEntry label="Base speed (ft)" id="fifth-edition-base-speed" icon={<Footprints />} min={0} max={200} fallback={null}
-          value={data.baseSpeed} onChange={(value) => update('baseSpeed', value)} />
-      </div>
+      <NumberEntry label="Darkvision (ft)" id="fifth-edition-darkvision" icon={<StateIcon name="eye" size={14} />} min={0} max={FIFTH_EDITION_DARKVISION_FEET_MAX} fallback={0}
+        value={data.darkvisionFeet ?? 0} onChange={(value) => update('darkvisionFeet', value)}>
+        {species && (data.darkvisionFeet ?? 0) !== species.darkvision && (
+          <BackTo to={species.darkvision} label="Darkvision" onClick={() => update('darkvisionFeet', species.darkvision)} />
+        )}
+      </NumberEntry>
 
       <EditorHead>Hit points</EditorHead>
       <div className="field-row grid grid-cols-3 gap-x-2">
@@ -163,6 +197,12 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
           </NumberEntry>
         ))}
       </div>
+      {maximum !== undefined && data.hp && data.hp.maximum !== maximum && (
+        <Block>
+          <Hint>{`Your classes give a maximum of ${maximum}: the first Hit Die in full, then the average or what you rolled, and Constitution.`}</Hint>
+          <BackTo to={maximum} label="Hit point maximum" onClick={() => update('hp.maximum', maximum)} />
+        </Block>
+      )}
 
       <RowGroup title="Hit Dice" note="One row per class. Die is a single hit die (a Fighter's is d10) and Max is how many of them you have at your level. Left counts down as you spend them on a short rest.">
         {hitDice.length === 0 && <NoRows>No hit dice yet. Add one for each class you have levels in.</NoRows>}
@@ -172,6 +212,7 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
           const sides = Number(/d(\d+)/i.exec(expression)?.[1]);
           const left = Math.min(die.remaining, die.maximum ?? hitDiceMaximum(die) ?? die.remaining);
           const error = errors[`hitDice.${i}.class`];
+          const given = defaultHitDice(data, die, library);
           return (
             <ListRow key={i}
               symbol={<DieIcon face={(FACES.includes(sides) ? sides : 20) as DieFace} size={20} />}
@@ -195,6 +236,10 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
                 <NumberEntry label="Max" id={`hit-die-${i}-max`} aria-label={`Hit dice in row ${i + 1} at full`} title="How many this pool holds when nothing is spent."
                   min={0} fallback={0} value={die.maximum ?? hitDiceMaximum(die) ?? 0} onChange={(value) => update(`hitDice.${i}.maximum`, value)} />
               </div>
+              {given && (expression.toLowerCase().replace(/^1(?=d)/, '') !== given.die || (max ?? 0) !== given.maximum) && (
+                <BackTo to={`${given.maximum}${given.die}`} label={`Hit Dice of ${die.class}`}
+                  onClick={() => update(`hitDice.${i}`, { ...die, ...given, remaining: Math.min(left, given.maximum) })} />
+              )}
             </ListRow>
           );
         })}
@@ -264,13 +309,14 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
         </Block>
       </RowGroup>
 
-      <RowGroup title="Passive senses" note="10 + your Perception bonus, plus anything that raises passive scores without changing the skill, such as a feat worth +5.">
+      <RowGroup title="Passive checks" note="10 + your Perception bonus, plus anything that raises passive scores without changing the skill, such as a feat worth +5.">
         <div className="field-row grid grid-cols-2 gap-x-2">
           <Worked label="Passive Perception" id="passive-perception" icon={<SKILL_ICONS.perception />} value={passivePerception} />
           <NumberEntry label="Other bonus" id="passive-perception-other-bonus" aria-label="Other bonus to passive Perception"
             min={passiveOtherBonusMin} max={MAX_BONUS_OVERRIDE} fallback={0} value={data.passivePerceptionBonus ?? 0}
             onChange={(value) => update('passivePerceptionBonus', value)}>
-            {fieldError('passivePerceptionBonus')}
+           {fieldError('passivePerceptionBonus')}
+            {!!data.passivePerceptionBonus && <BackTo to={0} label="other bonus to passive Perception" onClick={() => update('passivePerceptionBonus', 0)} />}
           </NumberEntry>
         </div>
       </RowGroup>

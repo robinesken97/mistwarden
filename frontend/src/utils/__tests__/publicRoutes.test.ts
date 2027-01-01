@@ -31,6 +31,7 @@ describe('isPublicPath', () => {
   it('covers the routes that carry a one-time token in the URL', () => {
     expect(isPublicPath('/reset-password')).toBe(true);
     expect(isPublicPath('/accept-invite')).toBe(true);
+    expect(isPublicPath('/join')).toBe(true);
   });
 
   it('still redirects from protected pages', () => {

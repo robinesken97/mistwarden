@@ -4,6 +4,7 @@
  * entry of the player's own, and what is chosen beside it (a phone opens the chosen row and shows it there).
  */
 
+import { useOriginWords } from '@/hooks/useOriginWords';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Award, BookOpen, Coins, Dices, Footprints, Minus, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
 import AbilityWord from '@/components/ui/AbilityWord';
@@ -15,7 +16,7 @@ import { RowGroup, Row } from '@/components/ui/Row';
 import { BlockRows } from '@/components/ui/Block';
 import { PartsLine } from '@/components/ui/TermParts';
 import { EditorField } from '@/components/campaign/EditorWindow';
-import { SearchBox } from '@/components/campaign/panelList';
+import { SearchBox } from '@/components/ui/SearchBox';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { Fact, FactList, PART_ICON } from '@/components/character-sheets/fifth-edition/components/FactList';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
@@ -148,6 +149,7 @@ export const FACTS = '[&>[data-fact]]:border-t-0 [&>[data-fact]]:py-0! [&>[data-
 export const factIcon = (Icon: typeof Ruler) => <Icon className="mr-1.5 inline-block size-3.5 align-[-2px]" aria-hidden="true" />;
 
 export function SpeciesStep({ state, set, species }: OriginStepProps & { species: SpeciesRow[] }) {
+  const words = useOriginWords();
   const [search, setSearch] = useState('');
   const phone = useMediaQuery('(max-width: 639px)');
   const row = species.find((s) => s.id === state.species?.id);
@@ -168,7 +170,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
     </FactList>
   );
   const pick = row && row.data.subspecies.length > 0 && (
-    <EditorField label="Subspecies" htmlFor="builder-subspecies">
+    <EditorField label={words.SubOne} htmlFor="builder-subspecies">
       <Select id="builder-subspecies" value={state.species?.subspecies ?? ''} onChange={(e) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { ...state.species!, subspecies: e.target.value || undefined }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })} className={SELECT_BOX}>
         <option value="">None</option>
         {row.data.subspecies.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
@@ -178,7 +180,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
   const traitText = (t: string) => firstSentence(featureText(row?.featureTexts, t)) || (row?.featureTexts ? '' : 'Text in the character options.');
   const languages = [...numbers.languages, numbers.languageChoices ? `${numbers.languageChoices} of your choice` : ''].filter(Boolean);
   const head = state.species && (
-    <DetailHead ring={speciesDisc(row ?? state.species, 'size-13')} title={state.species.subspecies || state.species.name} intro={row ? row.description : 'Your own species'}>{pick}</DetailHead>
+    <DetailHead ring={speciesDisc(row ?? state.species, 'size-13')} title={state.species.subspecies || state.species.name} intro={row ? row.description : `Your own ${words.one}`}>{pick}</DetailHead>
   );
 
   const opened = row && (
@@ -194,7 +196,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
 
   return (
     <StepColumns aside={phone ? undefined : (
-      <Detail label="Selected species" empty="Choose a species, or add your own.">
+      <Detail label={`Selected ${words.one}`} empty={`Choose a ${words.one}, or add your own.`}>
         {state.species && (
           <>
             {head}
@@ -216,9 +218,9 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
         )}
       </Detail>
     )}>
-      <ChooseColumn noun="species" plural="species" group="Species" search={search} onSearch={setSearch} count={found.length}
+      <ChooseColumn noun={words.one} plural={words.many} group={words.Many} search={search} onSearch={setSearch} count={found.length}
         onOwn={(name) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })}
-        own={state.species && !row && <ChoiceRow selected title={state.species.name} line="Your own species" lead={speciesDisc(state.species)} onClick={() => undefined} />}>
+        own={state.species && !row && <ChoiceRow selected title={state.species.name} line={`Your own ${words.one}`} lead={speciesDisc(state.species)} onClick={() => undefined} />}>
         <TwoUp items={found} render={(s) => (
           <ChoiceRow key={s.id} selected={s.id === row?.id} title={s.name} lead={speciesDisc(s)} line={speciesLine(s)} onClick={() => choose(s)}
             open={phone && s.id === row?.id ? opened : undefined} />
