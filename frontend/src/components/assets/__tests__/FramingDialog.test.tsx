@@ -148,6 +148,21 @@ describe('Picture in the card', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('moves a part the DM framed at the picture\'s side with the finger, from where the card draws it', async () => {
+    getAssetFramings.mockResolvedValue({ framings: { [ID]: { focusX: 0, focusY: 0, zoom: 4 } } });
+    const { preview } = card();
+    await waitFor(() => expect(preview.querySelector('.portrait-ground')).not.toHaveClass('opacity-0'));
+    // The framed quarter stands on the middle: the picture, 704 px wide, begins at 192 - 88.
+    expect(preview.querySelector<HTMLImageElement>('.portrait-picture')!.style).toMatchObject({ left: '50%', translate: '-12.5% 0%' });
+    fireEvent.pointerDown(preview, { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(preview, { clientX: 94, clientY: 100, pointerId: 1 });
+    fireEvent.pointerUp(preview, { clientX: 94, clientY: 100, pointerId: 1 });
+    await save();
+    const { card: cut } = setAssetFraming.mock.calls[0][1];
+    expect(cut).toMatchObject({ focusX: 0, focusY: 0, zoom: 4 });
+    expect(cut.shift * 176).toBeCloseTo(192 - 88 - 6);
+  });
+
   it('goes back from a cut set by hand to the automatic one', async () => {
     getAssetFramings.mockResolvedValue({ framings: { [ID]: { focusX: 0.5, focusY: 0.5, zoom: 1, card: { focusX: 0.2, focusY: 0.1, zoom: 3 } } } });
     const { slider } = card();

@@ -21,7 +21,10 @@ export interface Pixels {
   data: ArrayLike<number>;
 }
 
-export interface PictureCut extends Framing {
+/** A cut for the card. `shift`: how far past the picture's own side it stands, in the banner's heights, to the right; only where the kept point is at that side. */
+export type CardFraming = Framing & { shift?: number };
+
+export interface PictureCut extends CardFraming {
   /** round: a disc with a rim of its own. clear: a figure on nothing. plain: painted to its edges. */
   kind: 'round' | 'clear' | 'plain';
   /** Where the disc lies in the picture, inside its rim: its middle and its half width and height, each a share of the picture. */
@@ -62,6 +65,8 @@ const AIR = 14;
 const CLOSE = { left: 328, top: 8, bottom: 56 };
 /** A hand-set cut may show a picture smaller than the banner is tall. */
 export const MIN_CUT_ZOOM = 0.5;
+/** The furthest a hand-set cut stands past the picture's side, as the server allows. */
+const MAX_SHIFT = 2;
 /** A picture is drawn at most this many times its own size. */
 const MAX_BLOW_UP = 2;
 /** The longer side of the copy that is looked at. */
@@ -70,25 +75,32 @@ export const SAMPLE = 96;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /** A cut held to its limits; null when it is none. */
-export function tidyCut(f: Partial<Framing> | null | undefined): Framing | null {
+export function tidyCut(f: Partial<CardFraming> | null | undefined): CardFraming | null {
   if (!f || ![f.focusX, f.focusY, f.zoom].every(Number.isFinite)) return null;
-  return { focusX: clamp(f.focusX!, 0, 1), focusY: clamp(f.focusY!, 0, 1), zoom: clamp(f.zoom!, MIN_CUT_ZOOM, ASSET_LIMITS.maxFramingZoom) };
+  return { focusX: clamp(f.focusX!, 0, 1), focusY: clamp(f.focusY!, 0, 1), zoom: clamp(f.zoom!, MIN_CUT_ZOOM, ASSET_LIMITS.maxFramingZoom), ...(f.shift && { shift: clamp(f.shift, -MAX_SHIFT, MAX_SHIFT) }) };
 }
 
-/** A cut moved by (dx, dy) pixels of its frame, or zoomed round what stands a little over the frame's middle: the face stays where it is. */
-export function movedCut(from: Framing, aspect: number, frame: { width: number; height: number }, { dx = 0, dy = 0, zoom = from.zoom }: { dx?: number; dy?: number; zoom?: number }): Framing {
+/** A cut moved by (dx, dy) pixels of its frame, or zoomed round what stands a little over the frame's middle: the face stays where it is.
+ *  A part that the card draws past the picture's side (`window`) starts from there, and goes no further out. */
+export function movedCut(from: CardFraming & Pick<PictureCut, 'window'>, aspect: number, frame: { width: number; height: number }, { dx = 0, dy = 0, zoom = from.zoom }: { dx?: number; dy?: number; zoom?: number }): CardFraming {
   const next = clamp(zoom, MIN_CUT_ZOOM, ASSET_LIMITS.maxFramingZoom);
-  const along = (focus: number, ratio: number, side: number, anchor: number, move: number) => {
+  const along = (focus: number, ratio: number, side: number, anchor: number, move: number, start = focus * (side - from.zoom * ratio)) => {
     const [before, after] = [from.zoom * ratio, next * ratio];
-    const point = (anchor - focus * (side - before)) / before;
     const room = side - after;
-    return Math.abs(room) < 1 ? focus : clamp((anchor + move - point * after) / room, 0, 1);
+    const still = anchor - ((anchor - start) * after) / before;
+    // One that stands out of its edges already may stay there.
+    const out = start < Math.min(0, side - before) || start > Math.max(0, side - before) ? still : 0;
+    const to = clamp(still + move, Math.min(0, room, out), Math.max(0, room, out));
+    const kept = Math.abs(room) < 1 ? focus : clamp(to / room, 0, 1);
+    return { focus: kept, past: to - kept * room };
   };
-  return {
-    focusX: along(from.focusX, frame.height * aspect, frame.width, frame.width / 2, dx),
-    focusY: along(from.focusY, frame.height, frame.height, frame.height * 0.4, dy),
-    zoom: next,
-  };
+  const wide = frame.height * aspect;
+  const { window } = from;
+  const x = along(from.focusX, wide, frame.width, frame.width / 2, dx, window ? frame.width / 2 - (window.x + window.size / 2) * from.zoom * wide
+    : from.focusX * (frame.width - from.zoom * wide) + (from.shift ?? 0) * frame.height);
+  // shortcut: only to the sides. A very small picture framed at its top edge still jumps up at the first drag, add a second shift if that is seen.
+  const y = along(from.focusY, frame.height, frame.height, frame.height * 0.4, dy);
+  return { focusX: x.focus, focusY: y.focus, zoom: next, ...(Math.abs(x.past) >= 1 && { shift: clamp(x.past / frame.height, -MAX_SHIFT, MAX_SHIFT) }) };
 }
 
 /** Which pixels belong to the figure, and whether the rest is see-through; null where neither the edge nor the corners are a plain ground. */

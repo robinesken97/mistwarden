@@ -128,6 +128,8 @@ export interface Token {
   turned?: TurnedToken | null;
   /** Mistwarden, 2026-12-25: the spell that summoned it (services/summons.ts); its controller is sent part of it, nobody else any (utils/tokenMask.ts). GM-only on write. */
   summon?: TokenSummon | null;
+  /** Mistwarden, 2027-01-01: whether the features of its summoner or owner count on it (services/companions.ts); absent until the campaign's automation or the GM has said. The GM's alone: not in PLAYER_TOKEN_FIELDS. GM-only on write. */
+  boons?: 'on' | 'off' | null;
   /** Mistwarden, 2026-12-25: what an object token is made of (utils/rules/worldRules.ts objectOf). The GM's alone: not in PLAYER_TOKEN_FIELDS. GM-only on write. */
   object?: TokenObject | null;
 }
@@ -557,6 +559,7 @@ export const SOCKET_CEILINGS = {
   'item.charges.cast': gmEvent('spells cast from items'),
   'item.scroll.read': gmEvent('scrolls read'),
   'item.use': gmEvent('items used'),
+  'item.drunk': gmEvent('potions drunk'),
   // A tap on an item, and a card on the DM's screen.
   'item.identify.ask': {
     windows: [{ limit: 5, windowMs: 10 * SECOND }],

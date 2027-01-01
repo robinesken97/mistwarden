@@ -22,7 +22,7 @@ import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fif
 import { EFFECT_CONDITIONS, type EffectCondition } from '@/utils/rules/effects/model';
 import { GHOST_IN_ROW } from './cardParts';
 import { DICE_BOX } from './SpellAreaCard';
-import { attackWords, conditionWords, extraWords, hasBurst, setOffWords, spellLevelMax, spellWords, trapRulesProblem, type TrapCard, type TrapRules } from './trapRules';
+import { attackWords, conditionWords, extraWords, hasBurst, setOffWords, turnWords, spellLevelMax, spellWords, trapRulesProblem, type TrapCard, type TrapRules } from './trapRules';
 import { nameOption, slotPart, symbolPart } from '@/components/ui/nameSymbol';
 import DiceTerm from '@/components/ui/DiceTerm';
 import RuleText from '@/components/ui/RuleText';
@@ -78,6 +78,7 @@ export function TrapRulesLine({ rules: r, saves }: { rules: TrapRules; saves: bo
     !!conditions.length && !!r.escapeAbility && <DcPart save dc={r.escapeDc} ability={ABILITY_LABELS[r.escapeAbility].toLowerCase() as Ability} />,
     setOff && capitalised(setOff),
     hasBurst(r) && r.burstFt > 0 && <RuleText text={`Burst ${r.burstFt}\u00a0ft`} />,
+    r.acts && turnWords(r.turn),
     r.spellName.trim(),
   ].filter(Boolean);
   if (!parts.length) return 'Attack, condition, set off by, stored spell';
@@ -179,6 +180,17 @@ export default function TrapRulesWindow({ rules, card, doors, onDone, onClose }:
               </SettingsRow>
             )}
             {hasBurst(draft) && <SettingsRow label="Burst" hint="Everyone this close is hit. 0: only who set it off."><Num label="Burst radius in feet" value={draft.burstFt} onChange={(ft) => set({ burstFt: ft === 0 ? 0 : Math.max(AREA_LIMITS.minSizeFt, ft) })} unit="ft" max={AREA_LIMITS.maxSizeFt} /></SettingsRow>}
+          </div>
+        </FoldHead>
+        <FoldHead title="In the initiative order" value={draft.acts ? turnWords(draft.turn) : 'no'}>
+          <div>
+            <SettingsRow label="Acts by itself" hint="In every round of a fight, on whoever is in it. It then stays on the scene."><OnOff label="Acts by itself" checked={draft.acts} onChange={(acts) => set({ acts })} /></SettingsRow>
+            {draft.acts && (
+              <>
+                <SettingsRow label="Initiative" hint="After everyone with the same number."><Num label="Initiative of the trap" value={draft.turn.initiative} onChange={(initiative) => set({ turn: { ...draft.turn, initiative } })} min={AREA_LIMITS.minTrapInitiative} max={AREA_LIMITS.maxTrapInitiative} /></SettingsRow>
+                <SettingsRow label="Actions each round"><Num label="Actions each round" value={draft.turn.actions} onChange={(actions) => set({ turn: { ...draft.turn, actions } })} min={1} max={AREA_LIMITS.maxTrapActions} /></SettingsRow>
+              </>
+            )}
           </div>
         </FoldHead>
         <FoldHead title="Stored spell" value={spellWords(draft)}>

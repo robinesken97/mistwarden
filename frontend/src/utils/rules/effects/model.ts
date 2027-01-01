@@ -376,7 +376,18 @@ export type Modifier =
   /** A character's creature type, in place of humanoid, wherever a rule asks for it (evaluate.ts sheetCreatureType); always on. The last one counts. */
   | { kind: 'creatureType'; type: string }
   /** A small rule of its holder's own (KNACKS). */
-  | { kind: 'knack'; does: (typeof KNACKS)[number]; when?: StateTag[] };
+  | { kind: 'knack'; does: (typeof KNACKS)[number]; when?: StateTag[] }
+  /**
+   * What its holder gives the creatures it summons or commands, each number on the holder's sheet (summonBuff.ts, services/companions.ts): `hp` more hit
+   * points and `hpPerHitDie` for each of the creature's Hit Dice, `toHit` and `damage` on its attacks, `magical` ones, `saves` on its saving throws, and
+   * `tempHp` as it arrives. `spells`: only those summoned by one of these; `types`: only creatures of these types.
+   */
+  | { kind: 'summonBuff'; hp?: Formula; hpPerHitDie?: Formula; toHit?: Formula; damage?: Formula; magical?: true; saves?: Formula; tempHp?: Formula; spells?: string[]; types?: string[] }
+  /**
+   * On an item: who can use what it does beside being a weapon or armor (itemGate.ts). One of these `classes`, of at least `level` in it, or a
+   * character of that level where no class is named; `attuned`: and attuned to it, for a spell cast from it too. Every one on the item must hold.
+   */
+  | { kind: 'itemGate'; classes?: string[]; level?: number; attuned?: true };
 /**
  * What a `knack` does:
  * - `neverSurprised`: no suggestion names its holder as surprised while it is conscious (services/stealth.ts suggestSurprise);
@@ -388,12 +399,14 @@ export type Modifier =
  * - `doorSense`: advantage on its Perception to find secret doors (services/trapDetection.ts);
  * - `critSurprised`: its hit on a surprised creature is a critical hit (services/combatEvents.ts resolveAttack);
  * - `sneakAlone`: Sneak Attack needs no advantage where no creature but the target is within 5 feet of it (targetContext.ts appliesOnTarget);
+ * - `hidesInDim`: it can hide from a creature to which it is only lightly obscured; `hidesBehind`: behind a creature at least one size
+ *   larger than itself. Each stands beside the rule that nobody hides from who sees it clearly (services/stealth.ts hidingPlaces);
  * - `nimble`: it moves through the space of any creature larger than itself, a foe's too (moveSpaces.ts creatureSpaces);
  * - `markMoves`: once the creature a state names falls, the state stays and may name another one (services/unconsciousStates.ts); `when` says which state.
  * - `noCriticals`: a critical hit against it is a normal hit, as against who wears adamantine armor (services/combatEvents.ts resolveAttack);
  * - `guardAfterHit`: once a creature has hit it, +4 Armor Class against that one's attacks for the rest of the turn (services/combatEvents.ts resolveAttack).
  */
-export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree', 'critSurprised', 'sneakAlone', 'nimble', 'guardAfterHit', 'markMoves', 'noCriticals'] as const;
+export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree', 'critSurprised', 'sneakAlone', 'nimble', 'guardAfterHit', 'markMoves', 'noCriticals', 'hidesInDim', 'hidesBehind'] as const;
 export type Knack = (typeof KNACKS)[number];
 /**
  * The weapon a feature names, marked on its inventory row by the field of the same name: a warlock's pact weapon, a paladin's
@@ -478,7 +491,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'knack', 'teleport', 'turning'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'knack', 'teleport', 'turning', 'summonBuff', 'itemGate'];
 
 /**
  * A spell modifier, by what it does:
@@ -870,12 +883,19 @@ export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'
  * Damage behind a save or a cost may leave out its `type`: it is of the hit's own, the first it dealt.
  * `maxSize`: nothing for a larger creature, `'oneLarger'` for one more than one size larger than the holder; `needsForm`: nor for an object or a formless creature; `escape`: the check that frees
  * the creature from what `modifiers` put on it (Effect `escape`). The net has all three.
+ * `also`: what goes on the creature together with `damage`, behind the same save, for `duration` and with `hooks`. `failedBy5`: the
+ * condition a save failed by 5 or more adds to it. Both are of an injury poison (effects/poisons.ts).
+ * `coats`: of a poison in the inventory, nothing by itself: what it does once it is put on a weapon, where it stays for `minutes`, or
+ * until a hit delivers it, or on that many `pieces` of ammunition (itemUse.ts coatEffect). `uses`: on a coat, the hits it has left.
  */
 export interface Trigger {
   on: 'hit' | 'natural1' | 'damaged' | 'zeroHp' | 'castSpell' | 'enterArea' | 'startTurnInArea';
   reaction?: boolean;
-  /** `push`: the creature is pushed that many feet straight away from the holder (services/forcedMove.ts). */
-  action: HookAction | { damage: Formula | DiceFormula; type?: undefined } | { modifiers: Modifier[] } | { push: number };
+  /**
+   * `push`: the creature is pushed that many feet straight away from the holder (services/forcedMove.ts). `healDealt`, of a hit alone: the holder
+   * regains what the hit dealt a creature, or half of it, after its defenses, and nothing for an object; with `type` only what it dealt of that damage type.
+   */
+  action: HookAction | { damage: Formula | DiceFormula; type?: undefined } | { modifiers: Modifier[] } | { push: number } | { healDealt: 'all' | 'half'; type?: DamageType };
   when?: StateTag[];
   save?: { ability: AbilityKey; dc: Formula | 'sourceSpellDC'; half?: true };
   duration?: EffectDuration;
@@ -897,6 +917,10 @@ export interface Trigger {
   needsForm?: true;
   escape?: Effect['escape'];
   mark?: { days: Formula };
+  also?: Modifier[];
+  failedBy5?: EffectCondition;
+  coats?: { minutes?: number; pieces: number };
+  uses?: number;
 }
 
 /** `area`: a zone's or an aura's effect, put on and taken off by the server alone (services/areaZones.ts). */

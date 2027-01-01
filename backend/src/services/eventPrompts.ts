@@ -53,6 +53,8 @@ export interface EventPromptCard extends Asks {
   entries?: Array<Asks & { label: string }>;
   /** On the card that counts the rest alone: how many cards were not made. */
   more?: number;
+  /** The creatures a feature of their summoner would change (services/companions.ts askBoons), which closing the card with `apply` does. */
+  boons?: { mapId: string; tokenIds: string[] };
 }
 
 // ── The list ──
@@ -145,6 +147,16 @@ async function remind(io: Server, campaignId: string, prompts: readonly EventPro
   await toGms(io, campaignId, (s) => s.emit('event.prompt', card));
 }
 
+/** One card for creatures that arrived together. */
+export async function remindOfBoons(io: Server, campaignId: string, asked: Pick<EventPromptCard, 'labels' | 'who' | 'note' | 'boons'>): Promise<void> {
+  const card: EventPromptCard = { id: randomUUID(), ...asked };
+  held.set(campaignId, [...(held.get(campaignId) ?? []), card].slice(-CARDS_MAX));
+  await toGms(io, campaignId, (s) => s.emit('event.prompt', card));
+}
+
+/** What the open card `id` asks to give; undefined for another card, or none. */
+export const boonsAsked = (campaignId: string, id: string): EventPromptCard['boons'] => held.get(campaignId)?.find((c) => c.id === id)?.boons;
+
 /** A DM is done with a card: it goes from every DM's page, one no longer held here too. */
 export async function closeEventPrompt(io: Server, campaignId: string, id: string): Promise<void> {
   const cards = held.get(campaignId);
@@ -184,6 +196,9 @@ export const promptCharacterHit = (io: Server, campaignId: string, sheet: Sheet,
   if (who === 'character') called.push(...(await optionalPrompts(campaignId, change)));
   await remind(io, campaignId, called, { characterId: sheet.id, name: sheet.name });
 });
+
+/** A card of a house rule about one character (services/optionalPrompts.ts), the DMs' alone. */
+export const promptAbout = (io: Server, campaignId: string, prompt: EventPrompt, sheet: Pick<Character, 'id' | 'name'>): Promise<void> => remind(io, campaignId, [prompt], { characterId: sheet.id, name: sheet.name });
 
 /** The hit points of a token without a sheet changed. */
 export const promptTokenHit = (io: Server, campaignId: string, mapId: string, token: Pick<Token, 'id' | 'name' | 'controlledBy'>, change: HitPointChange): Promise<void> => bestEffort('event.prompt', async () => {

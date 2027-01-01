@@ -210,7 +210,7 @@ const IdSchema = z.uuid();
  * Each field is optional, so a partial update is checked only on what it
  * actually carries. `null` is accepted where a token records having none:
  * `hp`, `statBlock`, `sightRadius`, `light`, `notes`, `imageUrl`, `initiative`,
- * `mountedOn`, `icon`, `summon`, `object`, and the three ids.
+ * `mountedOn`, `icon`, `summon`, `boons`, `object`, and the three ids.
  *
  * Returns the parsed values rather than the raw ones, so callers store what the
  * schema produced — a trimmed condition list, a position that is only its
@@ -257,6 +257,8 @@ export type TokenShapes = {
   ignoresMagicalDarkness?: boolean;
   // Mistwarden, 2026-12-25: the spell that summoned it.
   summon?: SummonInput | null;
+  // Mistwarden, 2027-01-01: whether its summoner's features count on it.
+  boons?: 'on' | 'off' | null;
   object?: TokenObject | null;
   attitude?: (typeof TOKEN_ATTITUDES)[number] | null;
 };
@@ -401,6 +403,9 @@ export function validateTokenShapes(
     if (flag.parsed !== undefined) value[field] = flag.parsed ?? undefined;
   }
 
+  const boons = check('boons', z.enum(['on', 'off']), true);
+  if ('failed' in boons) return { ok: false, message: boons.failed };
+  if (boons.parsed !== undefined) value.boons = boons.parsed;
   const summon = check('summon', SummonSchema, true);
   if ('failed' in summon) return { ok: false, message: summon.failed };
   if (summon.parsed !== undefined) value.summon = summon.parsed;

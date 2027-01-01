@@ -22,6 +22,7 @@ import { printedStatBlock } from '../utils/companionPrinted';
 import { MAX_PROFICIENCY_BONUS } from '../utils/rules/fifthEdition';
 import { STAT_BLOCK_LIMITS, statBlockNumberBounds } from './statBlockLimits';
 import { GROWTH_KEYS, GROWTH_PRINTED_MAX, growthOf, type GrowthKey } from '../utils/companionGrowth';
+import { BOONS_MAX, BOON_LIMITS, boonsOn } from '../utils/rules/effects/summonBuff';
 import { formulaSchema } from './effects';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 
@@ -29,6 +30,8 @@ import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 const growthFormulaSchema = z.union([z.object({ add: formulaSchema }).strict(), z.object({ atLeast: formulaSchema }).strict(), formulaSchema]);
 /** What an older block kept in place of the printed numbers and texts (utils/companionPrinted.ts). */
 const printedPairs = z.array(z.tuple([z.number().int(), z.number().int()])).max(GROWTH_PRINTED_MAX);
+const boonNumber = (key: keyof typeof BOON_LIMITS) => z.number().int().min(BOON_LIMITS[key][0]).max(BOON_LIMITS[key][1]).optional();
+const boonSchema = z.object({ name: z.string().min(1).max(200), hp: boonNumber('hp'), toHit: boonNumber('toHit'), damage: boonNumber('damage'), saves: boonNumber('saves'), tempHp: boonNumber('tempHp'), magical: z.literal(true).optional() }).strict();
 const printedNumber = (min: number, max: number) => z.union([z.number().int().min(min).max(max).nullable(), printedPairs]).optional();
 
 /**
@@ -248,7 +251,9 @@ export function createNpcStatBlockSchema(options: StatBlockSchemaOptions) {
       ...(Object.fromEntries(GROWTH_KEYS.map((key) => [key, growthFormulaSchema.optional()])) as Record<GrowthKey, z.ZodOptional<typeof growthFormulaSchema>>),
       owner: z.string().min(1).max(100).optional(),
       // The numbers before they grew (null: it had none); the server writes it.
-      printed: z.object({ ac: printedNumber(0, 99), hpMax: printedNumber(1, 99999), attack: printedPairs.optional(), saveDc: printedPairs.optional(), damage: printedPairs.optional() }).strict().optional(),
+      printed: z.object({ ac: printedNumber(0, 99), hpMax: printedNumber(1, 99999), attack: printedPairs.optional(), saveDc: printedPairs.optional(), damage: printedPairs.optional(), savingThrows: bonusRecordSchema.nullable().optional() }).strict().optional(),
+      // What its summoner's features gave it, in the numbers above already; the server writes it.
+      boons: z.array(boonSchema).max(BOONS_MAX).optional(),
     }).strict().optional(),
     // Mistwarden, 2026-12-23: what the creature is, in Markdown; the DM's alone, like all of the stat block.
     description: z.string().max(STAT_BLOCK_LIMITS.maxCreatureDescriptionLength).optional(),
@@ -277,7 +282,7 @@ export function createNpcStatBlockSchema(options: StatBlockSchemaOptions) {
       // copy of its token is not refused, and as stored against three times the limit, so that nothing of any size hides in it.
       // A block that does not grow is held to the limit as stored.
       const max = options.maxStoredLength;
-      if (max !== undefined && (JSON.stringify(printedStatBlock(block)).length > max || JSON.stringify(block).length > (growthOf(block) ? 3 : 1) * max)) {
+      if (max !== undefined && (JSON.stringify(printedStatBlock(block)).length > max || JSON.stringify(block).length > (growthOf(block) || boonsOn(block).length > 0 ? 3 : 1) * max)) {
         ctx.addIssue({
           code: 'custom',
           message: `Stat block is too large (${Math.round(max / 1024)} KB maximum)`,

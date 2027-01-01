@@ -2,15 +2,16 @@
  * What a sheet holds back as "See Wizard in the class library." (written by
  * the level-up and the builder for an imported book): the library's text,
  * read when shown (FeatureGroups). `PointerText` is a feature's own text,
- * `OriginLink` the ghost button in an origin's header that opens the origin's description.
+ * `OriginLink` the info sign in an origin's header that opens the origin's description.
  * Where the reader has no right to the text it says so. A sheet in no
  * campaign keeps the plain sentence unless its page may read the instance's
  * library (InstanceLibraryContext).
  */
 
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { ChevronDown, ScrollText } from 'lucide-react';
+import { ChevronDown, ChevronRight, Info } from 'lucide-react';
 import Markdown from '@/components/common/Markdown';
+import Tooltip from '@/components/ui/Tooltip';
 import '@/styles/note-markdown.css';
 import api from '@/services/api';
 import { featureText, parseFeaturePointer } from '@/utils/levelUp';
@@ -19,7 +20,7 @@ import { shortOf } from '@/utils/featureLines';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { cn } from '@/utils/cn';
 import { baseFeatureName } from '@/utils/rules/effects';
-import { CAP, HEAD_GHOST } from '../sheetStyle';
+import { HEAD_GHOST } from '../sheetStyle';
 import { useLibraryReadable } from './LibraryLink';
 
 /** What a group's header says at its right in plain words: "Feat", "Typed by hand". */
@@ -124,19 +125,25 @@ export function PointerText({ sentence, ...pointer }: Pointer & { sentence: stri
         : <span className="text-ink-muted">{found.data?.withheld ? WITHHELD : NO_TEXT}</span>;
 }
 
-/**
- * A group's link to its origin's own description: a ghost button naming the kind ("Class", "Subclass"), its 44 px
- * touch area over the line, that opens the description under the group's header; the kind in plain words where the sheet cannot read the library.
- */
-export function OriginLink({ open, onToggle, panelId, kind, ...pointer }: Pointer & { open: boolean; onToggle: () => void; panelId: string; /** What the chip says: "Class", "Race". */ kind: string }) {
-  const readable = useLibraryReadable(pointer.campaignId);
-  return readable
-    ? (
-      <button type="button" className={cn(HEAD_GHOST, 'text-sm text-ink-secondary pointer-coarse:text-base')} aria-expanded={open} aria-controls={panelId} aria-label={`${pointer.owner}: description in the ${pointer.library}`} onClick={onToggle}>
-        <ScrollText className="-my-1 size-4" aria-hidden="true" />
-        <span className={CAP}>{kind}</span>
-        <ChevronDown className={cn('-my-1 size-4 transition-transform motion-reduce:transition-none', open && 'rotate-180')} aria-hidden="true" />
+/** The chevron right after a group head's word that opens and shuts what the head has: its 44 px touch area hangs over the line. */
+export function HeadToggle({ open, onToggle, panelId, label }: { open: boolean; onToggle: () => void; panelId: string; label: string }) {
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <button type="button" className={cn(HEAD_GHOST, 'text-ink-muted')} aria-expanded={open} aria-controls={open ? panelId : undefined} aria-label={label} onClick={onToggle}>
+      {/* As FoldHead's: its drawing stands 6 px from the word (the head's gap is 8) and 12 from the line. */}
+      <Chevron strokeWidth={2.75} className={cn('size-3.5', open ? '-ml-[.34375rem] -mr-[.21875rem]' : '-ml-[.453125rem] -mr-[.28125rem]')} aria-hidden="true" />
+    </button>
+  );
+}
+
+/** A group's info sign (the one of "About Mistwarden") that opens its origin's own text under the head, no chevron: the rows below stay as they are. None where the sheet cannot read the library. */
+export function OriginLink({ open, onToggle, panelId, ...pointer }: Pointer & { open: boolean; onToggle: () => void; panelId: string }) {
+  return useLibraryReadable(pointer.campaignId) ? (
+    <Tooltip content={`About ${pointer.owner}.`}>
+      <button type="button" className={cn(HEAD_GHOST, open ? 'text-brand-ink' : 'text-ink-muted')} aria-expanded={open} aria-controls={open ? panelId : undefined} aria-label={`${pointer.owner}: description in the ${pointer.library}`} onClick={onToggle}>
+        {/* Its drawing stands 6 px from the word and 12 from the line, as the chevron's. */}
+        <Info className="-my-1 -ml-[.16667rem] -mr-[.04167rem] size-4" aria-hidden="true" />
       </button>
-    )
-    : <span className={GROUP_NOTE}>{kind}</span>;
+    </Tooltip>
+  ) : null;
 }
