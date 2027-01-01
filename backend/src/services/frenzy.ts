@@ -7,7 +7,9 @@
  * longer rages, by whatever ended the rage, the effect goes and one level of exhaustion is written to the sheet, both in
  * one transaction, so it happens once. `automation.effectClock` manual writes nothing: the owner and the DM are told to.
  *
- * The one hook into the rage: `settleFrenzy` runs after every sheet sent (websocket/utils.ts onCharacterUpdated), which is
+ * What a raging character gave others for as long as it rages (model.ts FeatureGives `whileRage`) ends with the rage too.
+ *
+ * The one hook into the rage: `settleRageOver` runs after every sheet sent (websocket/utils.ts onCharacterUpdated), which is
  * where a Rage on the sheet's active effects ends, and where a rage of the table's effects ends (services/effectConditions.ts
  * clearEffectConditions).
  */
@@ -24,12 +26,12 @@ import { inBackground } from '../utils/backgroundWork';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { FRENZY } from './combatCosts';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
-import { endRows, inForce, sendEffectsState } from './effects';
+import { GIVEN_IN_RAGE, GIVEN_ONLY_IN_RAGE, endRows, inForce, sendEffectsState } from './effects';
 import { clockWritesSheets, say } from './featureTurn';
 import { emitHitPoints } from './sheetHp';
 
 /** End the frenzy of a character that no longer rages, with its level of exhaustion. Never throws. */
-export async function settleFrenzy(io: Server, campaignId: string, characterId: string): Promise<void> {
+async function settleFrenzy(io: Server, campaignId: string, characterId: string): Promise<void> {
   await bestEffort('features.frenzy', async () => {
     const rows = (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), targetCharacterId: characterId }, select: { id: true, effect: true } }))
       .filter((row) => readEffects([row.effect])?.some((e) => e.name === FRENZY && e.source.kind === 'feature'));
@@ -63,12 +65,36 @@ export async function settleFrenzy(io: Server, campaignId: string, characterId: 
   });
 }
 
+/** End what the character gave others while it raged, once it no longer does; what still waits for the DM too. Never throws. */
+async function endGivenInRage(io: Server, campaignId: string, characterId: string): Promise<void> {
+  await bestEffort('features.rageGifts', async () => {
+    const where = { campaignId, sourceCharacterId: characterId, OR: [GIVEN_IN_RAGE, GIVEN_ONLY_IN_RAGE].map((start) => ({ effect: { path: ['source', 'id'], string_starts_with: start } })) };
+    if ((await prisma.activeEffect.count({ where })) === 0 || (await rages(campaignId, characterId))) return;
+    const ended: EndedRow[] = [];
+    if ((await endRows(prisma, where, ended)) === 0) return;
+    await sendEffectsState(io, campaignId);
+    await clearEffectConditions(ended);
+  });
+}
+
+/** Whether a 5E character is in a rage now, by the table's effects or its sheet. */
+export async function rages(campaignId: string, characterId: string): Promise<boolean> {
+  const character = await prisma.character.findFirst({ where: { id: characterId, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { gameSystem: true, data: true } });
+  return !!character && statesOn({ sheet: sheetAsRead(character.gameSystem, character.data), applied: (await heldEffectsOn(prisma, campaignId, { characterId })).map((h) => h.effect) }).has(RAGE_STATE);
+}
+
+/** What is over once a character no longer rages. Never throws. */
+export async function settleRageOver(io: Server, campaignId: string, characterId: string): Promise<void> {
+  await settleFrenzy(io, campaignId, characterId);
+  await endGivenInRage(io, campaignId, characterId);
+}
+
 let unhook: (() => void) | null = null;
 
 /** Once per process (websocket/events.ts). */
 export function registerFrenzyHooks(): void {
   if (unhook) return;
   unhook = onCharacterUpdated(({ campaignId, characterId, gameSystem }) => {
-    if (gameSystem === 'FIFTH_EDITION') inBackground('frenzy', async () => { await settleFrenzy(getSocketInstance(), campaignId, characterId); });
+    if (gameSystem === 'FIFTH_EDITION') inBackground('frenzy', async () => { await settleRageOver(getSocketInstance(), campaignId, characterId); });
   });
 }

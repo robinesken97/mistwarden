@@ -53,6 +53,7 @@ import { fogCoverOf, FOG_SELECT, partyKnown } from './fogCover';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { canControlToken, canReadMap } from './permissions';
 import { formViewOf } from './transform';
+import { endOnce } from './combatCosts';
 import {
   getState as getCombatState,
   setState as setCombatState,
@@ -772,6 +773,7 @@ async function logInitiative(io: Server, actor: InitiativeActor, mapId: string, 
   const { campaignId } = actor;
   const { dice } = rolled;
   if (!dice) return;
+  if (!secret) await bestEffort('initiative.once', () => endOnce(io, campaignId, { characterId: token.characterId, tokenId: token.id }, { kind: 'check', says: 'initiative' }));
   await bestEffort('initiative.roll dice log', async () => {
     const user = await prisma.user.findUnique({ where: { id: actor.userId }, select: { displayName: true } });
     // The server names the token; a name the client sends is not used.

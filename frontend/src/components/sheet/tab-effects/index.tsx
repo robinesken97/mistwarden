@@ -168,10 +168,10 @@ const EffectsTab: FC<TabProps> = ({ data, mods, roll, core, live, openRow, props
     <SheetRowButton className={slot} loading={pending} disabled={disabled} aria-label={`${label} ${name}`} onClick={onClick}>{label}</SheetRowButton>
   );
   /** Moving a mark (Hunter's Mark, Hex), in the opened row of the effect that holds it. */
-  const movable = (view: EffectView) => actions.connected && marksTarget(view.effect) && view.canEnd && !view.pending;
+  const movable = (view: EffectView) => actions.connected && (marksTarget(view.effect) || view.markFree) && view.canEnd && !view.pending;
   const moveBlock = (view: EffectView) => (
     <div className="flex flex-col gap-2">
-      <Hint>Move puts the mark on the creature selected on the map, as a bonus action, when the marked one drops to 0 HP.</Hint>
+      <Hint>{marksTarget(view.effect) ? 'Move puts the mark on the creature selected on the map, as a bonus action, when the marked one drops to 0 HP.' : 'Move names the creature selected on the map, as the one before fell.'}</Hint>
       <Button type="button" variant="soft" size="sm" className="self-start" disabled={!actions.target} loading={actions.pending('move', view.id)}
         aria-label={actions.target ? `Move ${view.effect.name} to ${actions.target.name}` : `Move ${view.effect.name}: select the new target on the map`}
         onClick={() => actions.moveMark(view)}>
