@@ -51,7 +51,7 @@ export function useMoods(campaignId: string | undefined) {
 }
 
 /** A mood's tile: a button's fill, the one in force filled as the chosen time of day beside it. A long name takes a second line, and every tile grows with it. 4 px apart, so they stand on the columns of the weather's tiles. */
-const TILE = 'flex min-h-11 min-w-0 select-none items-center gap-1.5 rounded-[10px] py-1.5 pl-u8 pr-2.5 text-left text-sm leading-[1.125rem] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
+const TILE = 'flex min-h-11 min-w-0 select-none items-center gap-1.5 rounded-[10px] border border-transparent px-u8 py-1.5 text-left text-sm leading-[1.125rem] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
 const TILE_OFF = 'font-medium text-ink-secondary hover:text-ink';
 
 /** A mood's disc: its tint, darkening down and to the right; dark in every theme, so the symbol on it is a fixed light colour. */
@@ -112,7 +112,7 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
               </button>
             );
           })}
-          <button type="button" onClick={() => setDialog('new')} className={cn(TILE, TILE_OFF, 'border border-dashed border-ink/20')}>
+          <button type="button" onClick={() => setDialog('new')} className={cn(TILE, TILE_OFF, 'border-dashed border-ink/20')}>
             <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center"><Plus className="size-4" /></span>
             <span className={CAP}>New mood</span>
           </button>

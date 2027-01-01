@@ -26,7 +26,7 @@ import PassTime from './PassTime';
 import VibeTracker from './VibeTracker';
 
 const TITLE = 'Atmosphere';
-const SUBTITLE = 'Players see the time, tint and weather';
+const SUBTITLE = 'Players see time, tint and weather';
 const SYMBOL = 'size-4 shrink-0';
 
 /**

@@ -143,7 +143,7 @@ describe('the card', () => {
     render(<TimeOfDayMenu campaign={campaign} />);
     open();
     await screen.findByRole('button', { name: 'Crypt' });
-    expect(screen.getByText('Players see the time, tint and weather')).toBeInTheDocument();
+    expect(screen.getByText('Players see time, tint and weather')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Edit times of day' })).toHaveLength(1);
   });
 
