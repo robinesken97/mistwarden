@@ -52,7 +52,7 @@ import type { SheetCore } from '../model/core';
 export function StandardActionParts({ dim }: { dim?: boolean }) {
   return (
     <p className="parts-line text-sm">
-      <span className="library-row-parts">
+      <span data-plain="" className="library-row-parts">
         {TURN_ROWS.map(({ key, name, meta }) => (
           <Tooltip key={key} content={`${meta}.`} side="bottom" tap className={cn('cursor-default whitespace-nowrap', dim ? 'text-ink-muted' : 'text-ink')}>
             <ActionIcon name={key as ActionIconName} size={14} className={cn(PART_ICON, 'text-ink-secondary', dim && 'opacity-[.42]')} />{name}
