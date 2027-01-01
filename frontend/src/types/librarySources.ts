@@ -135,4 +135,11 @@ export interface RuleParams {
   areaHit?: 'touch' | 'centre';
   lineHit?: 'centre' | 'third' | 'quarter' | 'touch';
   wallsStopAreas?: boolean;
+  /** The house rules that are off by default (utils/rules/tableRules.ts OPTIONAL_TABLE_RULES). */
+  lastingInjuries?: boolean;
+  shockPrompts?: boolean;
+  heroPoints?: boolean;
+  mobAttacks?: boolean;
+  firearms?: boolean;
+  rearAdvantage?: boolean;
 }
