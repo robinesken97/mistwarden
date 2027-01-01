@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EncounterSpottedEvent, SpottedPair } from '@/types/encounters';
-import { encounterStart, failedWords, metCharacters, metCreatures, pressDoes, sightOf, surpriseReason, typedInitiative } from '../encounterCard';
+import { areSurprised, encounterStart, failedWords, metCharacters, metCreatures, oneSided, pressDoes, rollLabel, sightOf, spottedNote, surpriseReason, typedInitiative } from '../encounterCard';
 
 const pair = (creature: string, character: string, distanceFt: number, over: Partial<SpottedPair> = {}, kept: Partial<SpottedPair['creature']> = {}): SpottedPair => ({
   creature: { tokenId: creature, name: creature, hidden: false, ...kept }, character: { tokenId: character, name: character }, creatureSees: true, characterSees: true, distanceFt, isNew: false, ...over,
@@ -20,21 +20,32 @@ describe('encounterCard', () => {
     expect(metCreatures([pair('wolf', 'aria', 40, fresh)]).map((c) => c.isNew)).toEqual([false]);
   });
 
-  it('says who sees whom by name, those it sees first', () => {
+  it('says both ways of sight in one pattern, those who see each other first', () => {
     const blind = { creatureSees: false }, unseen = { characterSees: false };
-    const words = (pairs: SpottedPair[]) => { const { met, unseenBy } = sightOf(metCreatures(pairs)[0]); return [...met.map((p) => `${p.verb ?? '-'} ${p.character.name}`), unseenBy]; };
-    expect(words([pair('wolf', 'aria', 5)])).toEqual(['Sees aria', undefined]);
-    expect(words([pair('wolf', 'aria', 5, blind), pair('wolf', 'borin', 10), pair('wolf', 'cael', 15, unseen)])).toEqual(['Sees borin', '- cael', 'Does not see aria', 'cael does not see it']);
-    expect(words([pair('wolf', 'aria', 5, unseen), pair('wolf', 'borin', 5, unseen), pair('wolf', 'cael', 5)]).pop()).toBe('aria and borin do not see it');
-    expect(words([pair('wolf', 'aria', 5, unseen), pair('wolf', 'borin', 5, unseen)]).pop()).toBe('Nobody sees it');
-    expect(words([pair('wolf', 'aria', 5, unseen)]).pop()).toBe('aria does not see it');
-    expect(words([pair('wolf', 'aria', 5, unseen, { hidden: true })]).pop()).toBeUndefined();
+    const words = (pairs: SpottedPair[]) => sightOf(metCreatures(pairs)[0].met).map((p) => (typeof p === 'string' ? p : `${p.verb ?? '-'} ${p.character.name}`));
+    expect(words([pair('wolf', 'aria', 5)])).toEqual(['- aria', 'See each other']);
+    expect(words([pair('wolf', 'aria', 5, blind), pair('wolf', 'borin', 10), pair('wolf', 'cael', 15, unseen)])).toEqual(['- borin', 'See each other', 'Sees cael', 'Unseen by them', 'Seen by aria', 'Does not see them']);
+    expect(oneSided([pair('wolf', 'aria', 5)])).toBe(false);
+    expect(oneSided([pair('wolf', 'aria', 5), pair('wolf', 'borin', 5, blind)])).toBe(true);
   });
 
-  it('names whom the press shows to the players, up to two', () => {
-    expect([[], ['Archer'], ['Archer', 'Spy'], ['Archer', 'Spy', 'Ogre', 'Wolf']].map((names) => pressDoes(names).split(' to the players')[0])).toEqual([
-      'Rolls for your creatures and asks the players.', 'Shows Archer', 'Shows Archer and Spy', 'Shows Archer, Spy and 2 more',
+  it('names an open decision before who is new and who would be surprised', () => {
+    expect(spottedNote({ open: ['wolf'], fresh: 1, surprised: ['ogre'] })).toBe('wolf: you decide on surprise. 1 creature just joined. ogre would be surprised.');
+    expect(spottedNote({ open: [], fresh: 0, surprised: [] })).toBe('Nobody would be surprised.');
+    expect([areSurprised([]), areSurprised(['Goblin 3']), areSurprised(['a', 'b', 'c'])]).toEqual([false, 'Goblin\u00a03 is surprised.', 'a, b and 1 more are surprised.']);
+  });
+
+  it('names whom the press shows to the players, up to two, and who stays under the fog', () => {
+    const c = (name: string, hidden = true, underFog = false) => ({ name, hidden, underFog });
+    expect([[c('Wolf', false)], [c('Archer')], ['Archer', 'Spy', 'Ogre', 'Wolf'].map((n) => c(n))].map((all) => pressDoes(all).split(' to the players')[0])).toEqual([
+      'Asks the players to roll.', 'Shows Archer', 'Shows Archer, Spy and 2 more',
     ]);
+    expect(pressDoes([c('Ogre', false, true), c('Spy', true, true)])).toBe('Asks the players to roll. Ogre and Spy stay under the fog.');
+  });
+
+  it('says on the button what is used and what is rolled', () => {
+    expect([rollLabel([], 1, true), rollLabel([], 3, false), rollLabel([12], 2, false), rollLabel([12, 9], 1, false), rollLabel([12], 0, true), rollLabel([12, 9], 0, false)])
+      .toEqual(['Roll', 'Roll for 3', 'Use 12, roll for 2', 'Use 2 totals, roll for 1', 'Use 12', 'Use 2 totals']);
   });
 
   it('says of what did not work whether the creature fights and whether trying again can help', () => {
@@ -51,7 +62,7 @@ describe('encounterCard', () => {
 
   it('gives the reason of a suggestion and of what it cannot judge', () => {
     const { surprise } = spotted([], { surprised: ['a'], unknown: ['b'], byHearingOnly: ['c'] });
-    expect(['a', 'b', 'c', 'd'].map((id) => surpriseReason(surprise, id))).toEqual(['Notices no opponent.', 'Passive Perception is missing. You decide.', 'Hears an opponent but sees none.', undefined]);
+    expect(['a', 'b', 'c', 'd'].map((id) => surpriseReason(surprise, id))).toEqual(['Notices no opponent.', 'Passive Perception is missing.', 'Hears an opponent but sees none.', undefined]);
   });
 
   it('takes a typed total from -20 to 99', () => {

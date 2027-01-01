@@ -32,21 +32,45 @@ export function metCreatures(pairs: readonly SpottedPair[]): MetCreature[] {
 /** The characters in the pairs, each once. */
 export const metCharacters = (pairs: readonly SpottedPair[]) => [...new Map(pairs.map((p) => [p.character.tokenId, p.character])).values()];
 
-/** Whom a creature met, those it sees first, `verb` on the first of each kind; and who does not see it, unless it is kept from the players: its mark says that. */
-export function sightOf({ met, hidden, underFog }: Pick<MetCreature, 'met' | 'hidden' | 'underFog'>): { met: Array<SpottedPair & { verb?: string }>; unseenBy?: string } {
-  const kinds = [{ verb: 'Sees', pairs: met.filter((p) => p.creatureSees) }, { verb: 'Does not see', pairs: met.filter((p) => !p.creatureSees) }];
-  const blind = hidden || underFog ? [] : met.filter((p) => !p.characterSees).map((p) => p.character.name);
-  return {
-    met: kinds.flatMap(({ verb, pairs }) => pairs.map((p, i) => (i === 0 ? { ...p, verb } : p))),
-    ...(blind.length > 0 && { unseenBy: blind.length > 1 && blind.length === met.length ? 'Nobody sees it' : `${listed(blind)} ${blind.length === 1 ? 'does' : 'do'} not see it` }),
-  };
+const sees = (p: SpottedPair) => (p.creatureSees ? (p.characterSees ? 'both' : 'creature') : 'character');
+/** Whether somebody here does not see whom it met: an encounter all the same, one side is enough. */
+export const oneSided = (pairs: readonly SpottedPair[]) => pairs.some((p) => sees(p) !== 'both');
+
+/** Sight both ways, in one pattern for every row: whom the creature met, each kind closed by its words, those who see each other first. */
+export function sightOf(met: readonly SpottedPair[]): Array<(SpottedPair & { verb?: string }) | string> {
+  return ([['both', undefined, 'See each other'], ['creature', 'Sees', 'Unseen by them'], ['character', 'Seen by', 'Does not see them']] as const).flatMap(([kind, verb, words]) => {
+    const pairs = met.filter((p) => sees(p) === kind);
+    return pairs.length > 0 ? [...pairs.map((p, i) => (i === 0 && verb ? { ...p, verb } : p)), words] : [];
+  });
 }
 
-/** What one press does: whom it shows to the players by name, up to two and the count of the others, and who rolls. */
-export function pressDoes(shown: readonly string[]): string {
-  const names = shown.length > 2 ? `${shown[0]}, ${shown[1]} and ${shown.length - 2} more` : listed(shown);
-  return `${names && `Shows ${names} to the players. `}Rolls for your creatures and asks the players.`;
+/** Names in a sentence, never more than two and the count of the others; "Goblin 3" stays on one line. */
+const few = (all: readonly string[]) => {
+  const names = all.map((name) => name.replace(/ (?=\d+$)/, '\u00a0'));
+  return names.length > 2 ? `${names[0]}, ${names[1]} and ${names.length - 2} more` : listed(names);
+};
+
+/** Under the card's lead: what waits for the DM first, then who is new and who would be surprised. */
+export function spottedNote({ open, fresh, surprised }: { open: readonly string[]; fresh: number; surprised: readonly string[] }): string {
+  return [
+    open.length > 0 && `${few(open)}: you decide on surprise.`,
+    fresh > 0 && `${fresh} creature${fresh === 1 ? '' : 's'} just joined.`,
+    surprised.length > 0 ? `${few(surprised)} would be surprised.` : open.length === 0 && 'Nobody would be surprised.',
+  ].filter(Boolean).join(' ');
 }
+
+/** What one press does to what the players see: whom it shows, and who stays under the painted fog all the same. */
+export function pressDoes(joining: ReadonlyArray<Pick<MetCreature, 'name' | 'hidden' | 'underFog'>>): string {
+  const shown = few(joining.filter((c) => c.hidden && !c.underFog).map((c) => c.name));
+  const fogged = joining.filter((c) => c.underFog).map((c) => c.name);
+  return [
+    shown ? `Shows ${shown} to the players and asks them to roll.` : 'Asks the players to roll.',
+    fogged.length > 0 && `${few(fogged)} ${fogged.length === 1 ? 'stays' : 'stay'} under the fog.`,
+  ].filter(Boolean).join(' ');
+}
+
+/** Those surprised once the fight is made ready. */
+export const areSurprised = (names: readonly string[]) => names.length > 0 && `${few(names)} ${names.length === 1 ? 'is' : 'are'} surprised.`;
 
 type Failed = Extract<EncounterStartAck, { ok: true }>['failed'][number];
 /** A part of the start that did not work: whether the creature fights, what to do, and whether trying again can help. */
@@ -66,7 +90,7 @@ export function failedWords({ step, error }: Pick<Failed, 'step' | 'error'>): { 
 /** Why the server holds somebody surprised, or cannot say; undefined where it says nothing. */
 export function surpriseReason(surprise: EncounterSpottedEvent['surprise'], tokenId: string): string | undefined {
   if (surprise.surprised.includes(tokenId)) return 'Notices no opponent.';
-  if (surprise.unknown.includes(tokenId)) return 'Passive Perception is missing. You decide.';
+  if (surprise.unknown.includes(tokenId)) return 'Passive Perception is missing.';
   if (surprise.byHearingOnly?.includes(tokenId)) return 'Hears an opponent but sees none.';
   return undefined;
 }
@@ -82,4 +106,12 @@ export function encounterStart(event: EncounterSpottedEvent, leftOut: ReadonlySe
 export function typedInitiative(text: string): number | null {
   const total = /^-?\d{1,2}$/.test(text) ? Number(text) : NaN;
   return total >= -20 ? total : null;
+}
+
+/** The button under the totals: what is typed is used, the server rolls the rest. */
+export function rollLabel(typed: readonly number[], left: number, alone: boolean): string {
+  const rest = alone ? 'Roll' : `Roll for ${left}`;
+  if (typed.length === 0) return rest;
+  const use = typed.length === 1 ? `Use ${typed[0]}` : `Use ${typed.length} totals`;
+  return left > 0 ? `${use}, roll for ${left}` : use;
 }

@@ -1,10 +1,10 @@
 // Added for Mistwarden on 2027-01-01.
 // The states of the encounter cards over the sample table (/dev/themes-table?encounter=<state>, dev only): for the DM one, three, six, hidden, new,
-// failed, waiting, ready; with ?player ask, several, rolled, failed (what the players' screen shows then: nothing). Nothing is sent: a press only goes on to the next card.
+// failed, waiting, ready, each of the first five with &strip as the banner that opens into the card; with ?player ask, several, rolled, failed (what the players' screen shows then: nothing). Nothing is sent: a press only goes on to the next card.
 
 import { useState } from 'react';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
-import { InitiativePromptCard, InitiativeWaitCard, SpottedCard } from '@/components/campaign/combat/EncounterCards';
+import { InitiativePromptCard, InitiativeWaitCard, SpottedCard, SpottedStrip } from '@/components/campaign/combat/EncounterCards';
 import type { EncounterSpottedEvent, EncounterStartAck, SpottedPair } from '@/types/encounters';
 
 type Creature = [id: string, name: string, x: number, y: number];
@@ -43,19 +43,22 @@ const ROLLED = [{ tokenId: 'aria', name: 'Aria', userIds: ['p1'], value: 17 }];
 const CREATURES = [['gob1', 15], ['gob3', 15], ['archer', 9]].map(([id, value]) => ({ tokenId: id as string, name: NAMES[id], value: value as number }));
 const FAILED: Extract<EncounterStartAck, { ok: true }>['failed'] = [{ step: 'show', tokenIds: ['archer'], error: 'Still under the fog: reveal the fog there to show it' }];
 
-const OWN = [{ tokenId: 'aria', name: 'Aria' }, { tokenId: 'owl', name: 'Owl' }, { tokenId: 'bear', name: 'Brown Bear' }];
+const OWN = [{ tokenId: 'aria', name: 'Aria', bonus: '+3' }, { tokenId: 'owl', name: 'Owl', bonus: '+1' }, { tokenId: 'bear', name: 'Brown Bear', bonus: '+0' }];
 
 /** The tokens the chosen state has on the map: only the creatures it tells of; the later cards follow `three`, whose archer the press has shown by then. */
 export const encounterTokens = (state: string): Creature[] => ENCOUNTER_CREATURES.filter(([id]) => (SPOTTED[state] ?? SPOTTED.three).pairs.some((p) => p.creature.tokenId === id));
 export const keptFromPlayers = (state: string, id: string) => (state in SPOTTED || state === 'failed') && !!(SPOTTED[state] ?? SPOTTED.three).pairs.find((p) => p.creature.tokenId === id)?.creature.hidden;
 
-export default function EncounterSample({ state, player }: { state: string; player: boolean }) {
+export default function EncounterSample({ state, player, strip }: { state: string; player: boolean; strip: boolean }) {
   // The player beside the DM's failed start has rolled and is told nothing of it.
   const [at, setAt] = useState(player && state === 'failed' ? 'rolled' : state);
+  const [looked, setLooked] = useState(!strip);
   const wait = (ids: string[], rolled: typeof ROLLED, failed: typeof FAILED = []) => (
-    <InitiativeWaitCard missing={missing(ids)} rolled={rolled} creatures={CREATURES} failed={failed} nameOf={(id) => NAMES[id]} playerOf={(id) => PLAYERS[id]} onRoll={() => setAt('ready')} onRetry={() => setAt('waiting')} onCallOff={() => setAt('')} onStart={() => setAt('')} />
+    <InitiativeWaitCard missing={missing(ids)} rolled={rolled} creatures={CREATURES} failed={failed} surprised={['gob3']} nameOf={(id) => NAMES[id]} playerOf={(id) => PLAYERS[id]} onRoll={() => setAt('ready')} onRetry={() => setAt('waiting')} onCallOff={() => setAt('')} onStart={() => setAt('')} />
   );
-  const card = SPOTTED[at] ? <SpottedCard key={at} event={SPOTTED[at]} onStart={() => setAt('waiting')} onDismiss={() => setAt('')} />
+  const spot = SPOTTED[at] && { event: SPOTTED[at], onStart: () => setAt('waiting'), onDismiss: () => setAt('') };
+  if (spot && !looked) return <SpottedStrip {...spot} onLook={() => setLooked(true)} />;
+  const card = spot ? <SpottedCard key={at} {...spot} />
     : at === 'waiting' ? wait(['borin', 'cael'], ROLLED)
     : at === 'failed' ? wait(['borin', 'cael'], ROLLED, FAILED)
     : at === 'ready' ? wait([], [...ROLLED, { tokenId: 'borin', name: 'Borin', userIds: ['p2'], value: 11 }, { tokenId: 'cael', name: 'Cael', userIds: ['p3'], value: 8 }])

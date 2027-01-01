@@ -1,16 +1,39 @@
 // Added for Mistwarden on 2027-01-01.
-/** A table card's list in groups of rows: as tall as the card has room for, and it always ends between two rows, never in one. */
+/** A table card's list in groups of rows: as tall as the card has room for. It starts with a whole row and ends with one, wherever it is scrolled to. */
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { SCROLL_TO_EDGE_CARD } from '@/components/ui/Modal';
-import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
+import { useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
 
-const ROWS = '.row, .library-row';
+/** A head that is shut (FoldHead) is the last of its group and counts as a row. */
+const ROWS = '.row, .library-row, .row-group > .group-head:last-child';
 
 /** Where a list of `room` px ends so that no row is cut: under the last row that fits whole, at least under the first. `ends`: each row's lower edge. */
 export const wholeRowsHeight = (ends: readonly number[], room: number) => Math.max(ends[0] ?? room, ...ends.filter((end) => end <= room));
+
+/** Blank under the last row, so that the list scrolled to its end starts with a whole row: a row starts where the one before it ends. */
+export const wholeRowsPad = (ends: readonly number[], height: number) => {
+  const most = (ends[ends.length - 1] ?? 0) - height;
+  return most > 0 ? ([0, ...ends].slice(0, -1).find((start) => start >= most - 0.5) ?? most) - most : 0;
+};
+
+/** What to clip off the lower edge at `top`: the row that is cut there, unless it is taller than the list. */
+export const wholeRowsClip = (ends: readonly number[], top: number, height: number) => {
+  const whole = ends.filter((end) => end <= top + height + 1).pop() ?? 0;
+  return whole > top ? Math.max(0, top + height - whole) : 0;
+};
+
+const endsOf = (el: HTMLElement) => {
+  const top = el.getBoundingClientRect().top - el.scrollTop;
+  return [...el.querySelectorAll(ROWS)].map((r) => (r.matches('.group-head') ? r.parentElement! : r).getBoundingClientRect().bottom - top);
+};
+const clip = (el: HTMLElement) => {
+  const cut = wholeRowsClip(endsOf(el), el.scrollTop, el.clientHeight);
+  // One more for the whole row's hairline: blank stands under it, and the line of the button.
+  el.style.clipPath = cut > 1 ? `inset(0 0 ${cut + 1}px 0)` : '';
+};
 
 /** For PromptCard `row` with `grouped`. With more rows than fit, a line under them says so and goes on by a page, or back to the top from the end. */
 export default function WholeRowsList({ children }: { children: ReactNode }) {
@@ -21,35 +44,51 @@ export default function WholeRowsList({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     const fit = () => {
       const el = own.current;
-      if (!el || el.scrollTop > 0) return;
-      el.style.maxHeight = '';
-      const line = go.current?.offsetHeight ?? 0;
-      const over = el.scrollHeight > el.clientHeight + line + 1;
-      setScrolls(over);
-      if (!over) return;
-      const top = el.getBoundingClientRect().top;
-      el.style.maxHeight = `${wholeRowsHeight([...el.querySelectorAll(ROWS)].map((r) => r.getBoundingClientRect().bottom - top), el.clientHeight - (line ? 0 : 45))}px`;
+      if (!el) return;
+      if (el.scrollTop === 0) {
+        el.style.maxHeight = el.style.paddingBottom = '';
+        // Measured without the line, so the answer never depends on the one before.
+        const below = go.current?.parentElement;
+        const line = go.current?.offsetHeight ?? 45;
+        if (below) below.style.display = 'none';
+        const over = el.scrollHeight > el.clientHeight + 1;
+        const room = el.clientHeight - line;
+        if (below) below.style.display = '';
+        setScrolls(over);
+        if (over) el.style.maxHeight = `${wholeRowsHeight(endsOf(el), room)}px`;
+      }
+      el.style.paddingBottom = `${wholeRowsPad(endsOf(el), el.clientHeight)}px`;
+      clip(el);
     };
     fit();
     // The room is the notice column's: it changes with the window, the top cards and an open panel.
     const host = own.current?.closest('[data-notice-host]');
     const watch = host && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
     if (host) watch?.observe(host);
+    // A group that opens or shuts.
+    for (const group of own.current?.children ?? []) watch?.observe(group);
     return () => watch?.disconnect();
   });
   const end = more === 'start';
   const Chevron = end ? ChevronUp : ChevronDown;
   return (
     <>
-      <li ref={ref} data-scroll="rows"
-        className={cn('-ml-2 min-h-0 max-h-[70dvh] snap-y snap-mandatory list-none overflow-y-auto overscroll-contain pl-2 [&_.library-row]:snap-end [&_.row]:snap-end',
+      <li ref={ref} data-scroll="rows" onScroll={(e) => clip(e.currentTarget)}
+        className={cn('-ml-2 min-h-0 max-h-[70dvh] snap-y snap-mandatory list-none overflow-y-auto overscroll-contain pl-2 [&_.group-head]:scroll-mt-4 [&_.group-head]:snap-start [&_.library-row]:snap-start [&_.row]:snap-start',
           // The card's own 16 px counts toward the first head's 28.
-          '[&_.row-group:first-child>.group-head:first-child]:[--sub-above:1rem]', SCROLL_TO_EDGE_CARD, scrollFade(more === 'none' || more === 'end' ? 'none' : 'start', { axis: 'y' }))}>
+          '[&_.row-group:first-child>.group-head:first-child]:[--sub-above:1rem]', SCROLL_TO_EDGE_CARD)}>
         {children}
       </li>
       {scrolls && (
         <li className="shrink-0 list-none">
-          <button ref={go} type="button" onClick={() => { const el = own.current; el?.scrollTo({ top: end ? 0 : el.scrollTop + el.clientHeight, behavior: 'smooth' }); }}
+          <button ref={go} type="button" onClick={() => {
+            const el = own.current;
+            if (!el) return;
+            // On to the first row that does not show whole yet.
+            const ends = endsOf(el);
+            const next = ends.findIndex((e) => e > el.scrollTop + el.clientHeight + 1);
+            el.scrollTo({ top: end ? 0 : ends[next - 1] ?? el.scrollTop + el.clientHeight, behavior: 'smooth' });
+          }}
             className="flex h-[2.8125rem] w-full items-center justify-center gap-1.5 border-t border-hairline text-base text-ink-secondary hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
             <Chevron aria-hidden="true" className="size-5" /><span className="[text-box:trim-both_cap_alphabetic]">{end ? 'Back to top' : 'More below'}</span>
           </button>
