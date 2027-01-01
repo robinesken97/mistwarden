@@ -95,9 +95,8 @@ async function slowest(campaignId: string, group: ReadonlyArray<{ name: string; 
   return share < 1 ? { ...worst, share } : null;
 }
 
-const milesOf = (day: { pace: TravelPace; hours: number; difficultTerrain?: boolean; slowedByExhaustion?: boolean; highAltitude?: boolean }, slowed: Slowed | null): number =>
-  // SRD 5.1, High Altitude: each mile travelled counts as two.
-  round(travelDistance(day.pace, day.hours, day.difficultTerrain).miles * (day.highAltitude ? 0.5 : 1) * (day.slowedByExhaustion && slowed ? slowed.share : 1));
+const milesOf = (day: { pace: TravelPace; hours: number; difficultTerrain?: boolean; slowedByExhaustion?: boolean }, slowed: Slowed | null): number =>
+  round(travelDistance(day.pace, day.hours, day.difficultTerrain).miles * (day.slowedByExhaustion && slowed ? slowed.share : 1));
 
 /** What holds for the whole group: the distance and the pace's side rules, and the DM's check as `check.request` takes it. */
 async function journey(campaignId: string, request: TravelPreview, ready: readonly Found[], began?: Began) {
@@ -130,7 +129,7 @@ async function withWeather<T extends TravelPreview>(campaignId: string, request:
   return { ...request, hotWeather: request.hotWeather ?? sceneWith(map?.sceneConditions, 'hotWeather').length > 0, highAltitude: sceneWith(map?.sceneConditions, 'highAltitude').length > 0 };
 }
 
-const dayOf = (request: TravelPreview, characterId: string) => ({ hours: request.hours, hotWeather: !!request.hotWeather, ...rationOf(request.perCharacter, characterId)! });
+const dayOf = (request: TravelPreview & { highAltitude?: boolean }, characterId: string) => ({ hours: request.hours, hotWeather: !!request.hotWeather, highAltitude: !!request.highAltitude, ...rationOf(request.perCharacter, characterId)! });
 const always = (passed: boolean): AskSave => () => ({ total: null, passed });
 
 /** Inventory rows that name rations ("Trail rations"), for the DM to see. Nothing is taken off. */

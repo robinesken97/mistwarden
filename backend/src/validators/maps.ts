@@ -262,9 +262,9 @@ export function tooManyTokensMessage(count: number): string {
 
 /**
  * What a condition of the scene does: disadvantage on ranged attacks, on Perception checks by sight or by hearing, and heat
- * that doubles the water a day of travel asks (services/travelDay.ts). Of SRD 5.1, "The Environment": a strong wind
- * (ranged attacks and hearing, utils/sceneConditions.ts), extreme heat and extreme cold (a save every hour,
- * services/sceneSaves.ts) and high altitude (a day of travel covers half the miles).
+ * that doubles the water a day of travel asks (services/travelDay.ts). Optional scene rules: a strong wind hinders
+ * shots and hearing (utils/sceneConditions.ts), extreme heat and extreme cold ask a save every hour
+ * (services/sceneSaves.ts), and at high altitude an hour of travel counts as two toward a forced march.
  */
 export const SCENE_EFFECTS = ['rangedDisadvantage', 'sightPerceptionDisadvantage', 'hearingPerceptionDisadvantage', 'hotWeather', 'strongWind', 'extremeHeat', 'extremeCold', 'highAltitude'] as const;
 /** The effects that ask their own save every hour. */

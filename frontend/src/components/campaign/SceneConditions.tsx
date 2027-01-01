@@ -35,7 +35,7 @@ const EFFECTS: Array<[Effect, string, string]> = [
   ['strongWind', 'Strong wind: ranged attacks and hearing have disadvantage', 'Strong wind'],
   ['extremeHeat', 'Extreme heat without water: a save every hour', 'Extreme heat'],
   ['extremeCold', 'Extreme cold: a save every hour', 'Extreme cold'],
-  ['highAltitude', 'High altitude: a travel day covers half the miles', 'High altitude'],
+  ['highAltitude', 'High altitude: travel hours count double for a forced march', 'High altitude'],
 ];
 const FIELDS = ['label', 'shown', 'effects', 'save'] as const;
 

@@ -13,7 +13,8 @@ import { ABILITY_LABELS } from '../utils/rules/fifthEdition';
 import { hazardDc, hazardOf, passHazardHours, passSceneMinutes, readSceneConditions, type HoursDue } from '../utils/sceneConditions';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { holdCharacter } from '../utils/memberCharacters';
-import { tokensFollowSheetConditions } from '../utils/sheetConditions';
+import { heldEffectsOn, immuneConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
+import { sheetIsDead } from '../utils/rules/hitPoints';
 import { exhaustionLevel, fifthEditionWornArmor } from '../utils/rules/fifthEdition';
 import { defendedDamage } from '../utils/rules/effects/evaluate';
 import { effectsOn, playerController, rollRowSave } from './effectClock';
@@ -46,7 +47,7 @@ export async function passSceneTime(campaignId: string, minutes: number): Promis
   });
 }
 
-// ── Extreme heat and extreme cold (SRD 5.1, "The Environment") ──
+// ── Extreme heat and extreme cold (optional scene rules) ──
 
 const HAZARD_DAMAGE = { extremeHeat: 'fire', extremeCold: 'cold' } as const;
 const COLD_GEAR = /cold[- ]weather/i;
@@ -54,7 +55,7 @@ const COLD_GEAR = /cold[- ]weather/i;
 /**
  * Each hour's Constitution save of every character at the table, rolled as any the server rolls: on a failure a level of
  * exhaustion, written where the campaign's effects are `auto` and the players know of the condition, else told to the DM.
- * Resistance or immunity to fire or cold passes by itself, as does cold weather gear; medium or heavy armor gives
+ * The dead and who cannot be exhausted make none. Resistance or immunity to fire or cold passes by itself, as does cold weather gear; medium or heavy armor gives
  * disadvantage in the heat. Whether a creature has water to drink, or is adapted, is the DM's: they set the condition.
  */
 async function weatherSaves(campaignId: string, characterIds: readonly string[], { label, shown, hazard, from, to }: HoursDue): Promise<void> {
@@ -67,6 +68,8 @@ async function weatherSaves(campaignId: string, characterIds: readonly string[],
       if (!character) break;
       const sheet = (sheetAsRead(character.gameSystem, character.data) ?? {}) as { inventory?: Array<{ name?: unknown }>; exhaustionLevel?: unknown };
       if (hazard === 'extremeCold' && sheet.inventory?.some((r) => typeof r?.name === 'string' && COLD_GEAR.test(r.name))) break;
+      // As a day of travel has it (services/travelDay.ts): none for the dead or the immune.
+      if (sheetIsDead(sheet) || immuneConditions(['exhausted'], { sheet, applied: await heldEffectsOn(prisma, campaignId, { characterId: id }) }).length) break;
       const applied = await effectsOn(campaignId, { targetCharacterId: id, targetTokenId: null }, true);
       if (defendedDamage(sheet, applied, 10, HAZARD_DAMAGE[hazard]).amount < 10) break;
       const armored = hazard === 'extremeHeat' && ['medium', 'heavy'].includes(fifthEditionWornArmor(sheet).body ?? '');

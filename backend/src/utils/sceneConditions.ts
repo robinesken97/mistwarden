@@ -79,7 +79,7 @@ export function passHazardHours(list: readonly SceneCondition[], minutes: number
   return { list: after, hours };
 }
 
-/** SRD 5.1: DC 10 against the cold; against the heat DC 5, 1 higher for each hour after the first. */
+/** The DC of an hour: 10 against the cold; against the heat 5, 1 higher for each hour after the first. */
 export const hazardDc = (hazard: SceneHazard, hour: number): number => (hazard === 'extremeCold' ? 10 : 4 + hour);
 
 /** The list after these minutes, each entry's rest kept for the next time, and the saves that came due. */

@@ -434,6 +434,35 @@ describe('extreme heat, extreme cold, a strong wind and high altitude', () => {
     expect(await rolls()).toBe(before + 1);
   });
 
+  it('asks nothing of the dead or of who cannot be exhausted', async () => {
+    const rolls = () => prisma.diceRoll.count({ where: { campaignId } });
+    const none = async () => {
+      await scene([{ ...heat(), passedMinutes: HOPELESS }]);
+      const before = await rolls();
+      await pass(60);
+      await barrier();
+      // The barrier's own roll and no save.
+      expect(await rolls()).toBe(before + 1);
+      expect(await level()).toBe(0);
+    };
+    await prisma.character.update({ where: { id: brann }, data: { data: toJson({ ...(sheet as object), hp: { current: 0, maximum: 10, temporary: 0 }, deathSaves: { successes: 0, failures: 3 } }) } });
+    await none();
+    await prisma.character.update({ where: { id: brann }, data: { data: toJson(sheet) } });
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: brann, effect: { name: 'Tireless', source: { kind: 'manual', name: 'Tireless' }, modifiers: [{ kind: 'conditionImmunity', conditions: ['exhaustion'] }] } } });
+    await none();
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  });
+
+  it('counts an hour of travel at high altitude as two toward the forced march, the miles unchanged', async () => {
+    const day = () => gm.post(`/api/campaigns/${campaignId}/travel/preview`).send({ characterIds: [brann], pace: 'normal', hours: 5, perCharacter: { pounds: 1, gallons: 1 } });
+    const low = (await day()).body;
+    expect(low.characters[0].saves).toEqual([]);
+    await scene([{ id: 'high', label: 'Thin air', shown: true, effects: ['highAltitude'] }]);
+    const high = (await day()).body;
+    expect(high.miles).toBe(low.miles);
+    expect(high.characters[0].saves.map((s: { for: string }) => s.for)).toEqual(['march', 'march']);
+  });
+
   it('refuses a save of the DM\'s own beside the heat\'s', async () => {
     expect((await set([{ ...heat(), save: { ability: 'con', dc: 10, everyMinutes: 60 } }])).status).toBe(400);
   });
