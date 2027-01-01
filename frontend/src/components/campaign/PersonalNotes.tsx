@@ -71,7 +71,8 @@ import { Hint, Input, Textarea } from '@/components/ui';
 import FormatBar from '@/components/common/FormatBar';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Row, RowGroup } from '@/components/ui/Row';
-import HeadTabs, { type HeadTab } from '@/components/sheet-head/HeadTabs';
+import type { HeadTab } from '@/components/sheet-head/HeadTabs';
+import PressedTabs from '@/components/sheet-head/PressedTabs';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { useOpenNote } from './AiWriteCard';
 import AiDraftsList from '@/components/ai/AiDraftsList';
@@ -915,7 +916,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
       )}
 
       <div className="flex h-full min-h-0 flex-col">
-        {!only && <HeadTabs id="notes" flush label="Notes" tabs={isGm ? DM_TABS : TABS} active={tab} onSelect={chooseTab} />}
+        {!only && <PressedTabs id="notes" flush label="Notes" tabs={isGm ? DM_TABS : TABS} active={tab} onSelect={chooseTab} />}
         <div className="flex min-h-0 flex-1 flex-col" {...(only ? {} : { id: 'notes-panel', role: 'tabpanel', 'aria-labelledby': `notes-tab-${tab}` })}>
           {only ? noteView : tab === 'sessions' ? <SessionHistory drafts={recapDrafts} /> : tab === 'drafts' && isGm ? <AiDraftsList campaignId={campaignId} /> : selectedId ? noteView : listView}
         </div>

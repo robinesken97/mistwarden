@@ -544,6 +544,27 @@ findings, which the primitives migration (`components/ui`) works through; CI run
 only `node scripts/geometry-sweep.mjs --selftest`, which checks that each rule
 still catches a made-up break.
 
+### Measuring the tabs and tools
+
+`frontend/scripts/measure-tabs.mjs` presses every tab at the table, the tabs in
+them, the map's tools and the character sheet's and a creature card's tabs in a
+real browser, the processor slowed four times, and prints for each how long it
+took to show pressed and to show its content, the longest blocked stretch, the
+components drawn and the requests sent, and what the parts not shown do while
+something happens. `seed-big-table.mjs` makes the campaign it is meant for, once,
+on an instance you can throw away. Run it before a release, and before and after
+a change, on the same machine, which does nothing else meanwhile:
+
+```bash
+cd frontend
+npm run build && npx vite preview --port 4173     # with the backend on port 4000
+node scripts/seed-big-table.mjs --base http://localhost:4173 --creds creds.json
+node scripts/measure-tabs.mjs --base http://localhost:4173 --creds creds.json --campaign <campaign id>
+```
+
+`creds.json` is the sweep's. `--only Log,Measure` measures some, `--touch` an
+iPad on its side, `--browser webkit` WebKit, which cannot be slowed.
+
 ### Checking sign-in by hand
 
 The automated suites cover sign-in from both ends: the backend's route tests

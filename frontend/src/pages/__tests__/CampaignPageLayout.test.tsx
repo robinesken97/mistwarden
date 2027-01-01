@@ -24,7 +24,7 @@ import type { ReactNode } from 'react';
 import { MessageType } from '@/types';
 import type { ChatMessageBroadcast, Token } from '@/types';
 
-const life = vi.hoisted(() => ({ mounts: {} as Record<string, number>, unmounts: {} as Record<string, number> }));
+const life = vi.hoisted(() => ({ mounts: {} as Record<string, number>, unmounts: {} as Record<string, number>, draws: {} as Record<string, number> }));
 
 const sock = vi.hoisted(() => {
   const handlers = new Map<string, Set<(data: never) => void>>();
@@ -68,6 +68,7 @@ const standIn = vi.hoisted(() => (name: string) => async () => {
   const { useEffect, useState } = await import('react');
   const { useWebSocket } = await import('@/contexts/WebSocketContext');
   function StandIn() {
+    life.draws[name] = (life.draws[name] ?? 0) + 1;
     const { socket } = useWebSocket();
     const [presses, setPresses] = useState(0);
     useEffect(() => {
@@ -110,7 +111,7 @@ const page = vi.hoisted(() => ({
 
 vi.mock('react-router', () => ({ useLocation: () => ({ pathname: '/campaigns/c1', state: null }), useNavigate: () => page.navigate }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: page.user }) }));
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined, dismissToast: () => undefined }) }));
+vi.mock('@/contexts/ToastContext', () => { const toast = { showToast: () => undefined, dismissToast: () => undefined }; return { useToast: () => toast }; });
 vi.mock('@/contexts/CampaignContext', () => ({
   CampaignProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
   useOptionalCampaign: () => null,
@@ -262,6 +263,15 @@ describe('the desktop arrangement, from 1,024 px wide', () => {
     // Invite Player heads the wide Party tab; the Campaign Info card is in ⋯.
     expect(info()).toBeNull();
     expect(dockPanel()).toBeNull();
+  });
+
+  it('draws neither the map nor a panel anew for another tab, a Library panel or a window of the page', async () => {
+    await openPage();
+    const before = { ...life.draws };
+    for (const name of [/^Notes/, /^Initiative/, /^Scenes/, /^Party/, /^Dice/]) fireEvent.click(screen.getByRole('tab', { name }));
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }));
+    expect(before.Map).toBeGreaterThan(0);
+    expect(life.draws).toEqual(before);
   });
 
   it("asks whatever holds work on the page before the header's way to the dashboard, and stays on a no", async () => {

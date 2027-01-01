@@ -55,7 +55,7 @@ export function useCollapse(tab: SheetTabId, hold: boolean, wide: boolean, head:
       const gained = (head.current?.offsetHeight ?? SHRUNK) - SHRUNK;
       if (scrollTop > SCROLLED && scrollHeight - clientHeight > gained + SCROLLED) setChosen((c) => ({ ...c, [tab]: true }));
     } else if (scrollTop <= 0 && !startsShut) setChosen((c) => ({ ...c, [tab]: false }));
-  }, [tab, hold, collapsed, startsShut]);
+  }, [tab, hold, collapsed, startsShut, head]);
 
   // Pressed open, the shrunk head's button is gone: the focus goes on into the head.
   const focusHead = useRef(false);
@@ -67,7 +67,7 @@ export function useCollapse(tab: SheetTabId, hold: boolean, wide: boolean, head:
     if (collapsed || !focusHead.current) return;
     focusHead.current = false;
     head.current?.focus({ preventScroll: true });
-  }, [collapsed]);
+  }, [collapsed, head]);
 
   return { root, body, collapsed, low, onScroll, open };
 }

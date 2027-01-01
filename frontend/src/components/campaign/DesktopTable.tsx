@@ -249,7 +249,7 @@ function SheetRing({ of }: { of: ShownCharacter }) {
  * The panel's head in a box that stays and adds none to the layout: the character sheet brings a head of its own, and one that
  * comes or goes right beside the panels makes the browser work out the styles of everything in them (rules on what follows what).
  */
-const HEAD_BOX = (head: ReactNode) => <div className="contents">{head}</div>;
+const inOwnBox = (head: ReactNode) => <div className="contents">{head}</div>;
 
 /** Which part of the panel a tab shows. */
 const partOf = (tab: WideTab) => (tab === 'party' || tab === 'sheet' ? tab : 'session');
@@ -809,7 +809,7 @@ export default function DesktopTable({
       {/* A Library panel over the tab's, which stays laid out under it. */}
       {sideLibrary && <div ref={librarySlot.ref} className={cn('absolute inset-y-0 left-0 z-10 flex flex-col overflow-y-auto bg-inherit', panelWidth, layout !== 'wide' && 'finger-controls')} />}
       <div className={cn('flex h-full flex-col', panelWidth, sideLibrary && PANEL_AWAY)} inert={sideLibrary !== null || undefined}>
-        {HEAD_BOX(panelHeader)}
+        {inOwnBox(panelHeader)}
         {panelBody}
         {targetsInPanel && <TargetFoot className="shrink-0 border-t border-hairline" />}
       </div>
@@ -862,7 +862,7 @@ export default function DesktopTable({
       className={cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'z-40', drawnPeek && 'cursor-pointer', !dockHeld && dockDrag === null && 'invisible')}
     >
       {grip}
-      {HEAD_BOX(panelHeader)}
+      {inOwnBox(panelHeader)}
       {/* Kept mounted, so what was typed stays. */}
       <div className={drawnPeek ? 'h-0 overflow-hidden' : 'contents'} inert={drawnPeek || undefined}>{panelBody}</div>
       {targetsInPanel && !peek && <TargetFoot className="shrink-0 border-t border-hairline" />}

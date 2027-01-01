@@ -229,12 +229,13 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
     </>
   ) : null;
 
-  // Each row's place in the whole list, for the ones off the screen to come after the first (Later).
+  // Each row's place in the whole list, for the ones off the screen to come after the first (Later). Not in one column, where a jump to a
+  // block further down needs the heights above it.
   const placeOf = new Map(groups.flatMap((group) => group.rows).map((row, i) => [row, i]));
   const line = (row: SpellsRow) => {
     const key = row.innate ? `${row.spell.name} (${row.innate.source})` : `${row.spell.name}#${row.slotsBy ?? ''}${row.index}`;
     return (
-      <Later key={key} index={placeOf.get(row) ?? 0}><SpellLine rowKey={key} aim={preparing || (props.realDice && !row.linked?.attackType) ? null : aim} row={row} sheet={data} live={live} mods={mods} castBlock={castBlock} campaignId={campaignId}
+      <Later key={key} index={props.column ? 0 : placeOf.get(row) ?? 0}><SpellLine rowKey={key} aim={preparing || (props.realDice && !row.linked?.attackType) ? null : aim} row={row} sheet={data} live={live} mods={mods} castBlock={castBlock} campaignId={campaignId}
         unprepared={!row.innate && isUnprepared(data, row, prepares, edition)} castWith={castWith(row)} open={openRow.key === key} onToggle={() => openRow.toggle(key)} onRepick={setPicking}
         onRollAttack={props.onRoll && !props.realDice ? roll.rollSpellAttack : undefined} onRollDamage={props.onRoll && !props.realDice ? roll.roll : undefined}
         prepare={preparing ? {

@@ -89,7 +89,8 @@ import { folderOrderAfterMove, matchesSearch, positionAfterMove, shownFolders, w
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import SlideOver, { PanelTabsContext, SlideOverHeader } from '@/components/ui/SlideOver';
 import { Row, RowGroup } from '@/components/ui/Row';
-import HeadTabs, { type HeadTab } from '@/components/sheet-head/HeadTabs';
+import type { HeadTab } from '@/components/sheet-head/HeadTabs';
+import PressedTabs from '@/components/sheet-head/PressedTabs';
 import { sheetTabPanel } from '@/components/character-sheets/SheetTabs';
 import { SheetRowButton } from '@/components/sheet/SheetRow';
 import { optionalStorage } from '@/utils/optionalStorage';
@@ -715,7 +716,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     title: 'Scenes',
     subtitle: tab === 'tokens' ? viewedMap?.name ?? 'No scene on screen.' : `${scenes.length} scene${scenes.length === 1 ? '' : 's'}`,
     icon: MapIcon,
-    tabs: <HeadTabs id="scenes" label="Scenes" tabs={tabs} active={tab} onSelect={(to) => { if (to === 'tokens' || tab === 'tokens') setSearch(''); setTab(to); setMenu(null); }} flush />,
+    tabs: <PressedTabs id="scenes" label="Scenes" tabs={tabs} active={tab} onSelect={(to) => { if (to === 'tokens' || tab === 'tokens') setSearch(''); setTab(to); setMenu(null); }} flush />,
   };
   const shownError = error ?? tableSwitch.error;
 

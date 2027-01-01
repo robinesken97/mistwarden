@@ -3,10 +3,10 @@
  * How fast the table's tabs and the map's tools answer a press, in a real browser. Run it against a production build
  * before a release and compare with the last run:
  *
- *   npm run build && npx vite preview --port 4173          # the backend on port 4000
- *   node scripts/seed-big-table.mjs --base http://localhost:4173 --creds creds.json      # once; prints the campaign
- *   node scripts/tabs-speed.mjs --base http://localhost:4173 --creds creds.json --campaign <id> \
- *     [--runs 3] [--slow 4] [--browser chromium|webkit] [--touch] [--only Log,Measure] [--out tabs-speed.json] [--names] [--executable <path>]
+ *   npm run build && npx vite preview --port 4173          # the backend on port 4000, on the database seeded by
+ *                                                          # backend/src/__tests__/helpers/measure-tabs-seed.ts (owner, double or fresh)
+ *   node scripts/measure-tabs.mjs --base http://localhost:4173 --creds creds.json --campaign <id> \
+ *     [--runs 3] [--slow 4] [--browser chromium|webkit] [--touch] [--only Log,Measure] [--out measure-tabs.json] [--names] [--executable <path>]
  *
  * --creds is the JSON file scripts/geometry-sweep.mjs reads; the `gm` in it is enough. --slow is how many times slower the
  * processor is made (Chromium only). --touch is an iPad on its side (1180 by 820, a finger), else 1440 by 900 with a mouse.
@@ -18,7 +18,7 @@
  *   blocked  the longest task in between (50 ms is the shortest a browser reports; '-' is none)
  *   drawn    components that rendered, counted in a page of its own, since counting takes time
  *   map      'page' the campaign page rendered, 'map' the map's component did, 'canvas' it drew a picture again
- *   sent     requests, and pieces of code among them
+ *   sent     requests, with what they brought in kB unpacked, and pieces of code among them
  * The last lines tell what parts of the table not shown render while a dice roll, a message and a moved token arrive.
  * --names prints what rendered most for each press; of use with a build made with `--minify false`.
  * Nothing is changed on the instance but the log and one token's place.
@@ -37,7 +37,7 @@ const { values: args } = parseArgs({
   },
 });
 if (!args.base || !args.creds || !args.campaign) {
-  console.error('Usage: node scripts/tabs-speed.mjs --base <url> --creds <file.json> --campaign <id> [--runs 3] [--slow 4] [--browser chromium|webkit] [--touch] [--only Log,Measure] [--out file.json] [--names]');
+  console.error('Usage: node scripts/measure-tabs.mjs --base <url> --creds <file.json> --campaign <id> [--runs 3] [--slow 4] [--browser chromium|webkit] [--touch] [--only Log,Measure] [--out file.json] [--names]');
   process.exit(2);
 }
 const creds = JSON.parse(fs.readFileSync(args.creds, 'utf8'));
@@ -159,9 +159,8 @@ const api = await apiRequest.newContext({ baseURL: args.base });
 const signedIn = await api.post('/api/auth/login', { data: { email: creds.gmEmail, password: creds.gmPassword } });
 if (!signedIn.ok()) throw new Error(`sign-in: ${signedIn.status()}`);
 const me = (await (await api.get('/api/auth/me')).json()).user;
-const { characters } = await (await api.get('/api/characters')).json();
-const sheet = characters.find((c) => c.campaignId === args.campaign) ?? characters[0];
 const { campaign } = await (await api.get(C)).json();
+const sheet = campaign.characters.find((c) => c.name === 'Sample Caster') ?? campaign.characters[0];
 const session = await api.storageState();
 const engine = { chromium, webkit }[args.browser];
 const browser = await engine.launch(args.executable ? { executablePath: args.executable } : {});
@@ -174,8 +173,10 @@ async function openTable(counting) {
   if (sheet) await context.addInitScript(([key, value]) => { localStorage.setItem(key, value); localStorage.setItem('mistwarden.railHintSeen', '9'); }, [`mistwarden.sheet.${args.campaign}.${me.id}`, JSON.stringify({ characterId: sheet.id })]);
   const page = await context.newPage();
   const sent = { open: 0, list: [] };
+  /** What an answer weighed, unpacked. */
+  const weigh = async (r) => { try { r.bytes = Number((await (await r.response())?.body())?.length ?? 0); } catch { r.bytes = 0; } };
   page.on('request', (r) => { if (r.url().startsWith('ws') || r.url().includes('/socket.io/')) return; sent.open += 1; sent.list.push(r); });
-  for (const over of ['requestfinished', 'requestfailed']) page.on(over, (r) => { if (!r.url().includes('/socket.io/')) sent.open -= 1; });
+  for (const over of ['requestfinished', 'requestfailed']) page.on(over, (r) => { if (r.url().includes('/socket.io/')) return; if (counting && over === 'requestfinished') void weigh(r); sent.open -= 1; });
   page.on('websocket', (ws) => ws.on('framesent', ({ payload }) => { const text = String(payload); if (text.startsWith('42')) sent.list.push({ frame: text.slice(2, 60) }); }));
   await page.goto(`/campaigns/${args.campaign}`);
   await page.waitForSelector('[data-rail-body] button');
@@ -199,14 +200,22 @@ async function settle(page, sent, quiet = 250) {
 
 const isOn = (page, selector) => page.locator(selector).first().evaluate((el) => ['aria-selected', 'aria-expanded', 'aria-pressed'].some((a) => el.getAttribute(a) === 'true'));
 
+/** Opens a creature's card: presses across the map, a token's width apart, until one is hit. */
 async function openCreature(page) {
-  if (await page.locator('[role=tablist][aria-label$="stat block"]').count()) return;
-  await page.evaluate(() => window.__openCreature?.());
+  const card = page.locator('[role=tablist][aria-label$="stat block"]');
+  const { width, height } = SCREEN.viewport;
+  for (let y = height * 0.35; y < height * 0.65 && !(await card.count()); y += 12) {
+    for (let x = width * 0.45; x < width * 0.7 && !(await card.count()); x += 12) {
+      if (args.touch) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y);
+      await page.waitForTimeout(40);
+    }
+  }
+  await page.waitForTimeout(600);
 }
 
 async function pressOne({ page, sent }, target, counting) {
   if (target.before && !(await isOn(page, target.before))) { await page.locator(target.before).first().click(); await page.waitForTimeout(700); }
-  if (target.creature) await openCreature(page);
+  if (target.creature && !(await page.locator('[role=tablist][aria-label$="stat block"]').count())) await openCreature(page);
   let selector = target.press;
   if (target.menu) { await page.locator(target.press).click(); await page.waitForTimeout(300); selector = `[role=menuitem]:has-text("${target.menu}")`; }
   const el = page.locator(selector).first();
@@ -224,6 +233,7 @@ async function pressOne({ page, sent }, target, counting) {
   const code = sent.list.filter((r) => !r.frame && r.resourceType() === 'script').length;
   read.sent = sent.list.filter((r) => r.frame || !['image', 'media', 'font'].includes(r.resourceType())).map((r) => r.frame ?? `${r.method()} ${new URL(r.url()).pathname}`);
   read.code = code;
+  if (counting) { await page.waitForTimeout(50); read.kb = Math.round(sent.list.reduce((sum, r) => sum + (['image', 'media', 'font'].includes(r.resourceType?.()) ? 0 : r.bytes ?? 0), 0) / 1024); }
   if (counting) {
     const d = await page.evaluate(() => { const { mapType, pageType, ...rest } = window.__speed.drawn; void mapType; void pageType; return rest; });
     Object.assign(read, { drawn: d.all, page: d.page, map: d.map, zones: d.zones, names: d.names });
@@ -289,7 +299,7 @@ for (const [name, { first, again }] of Object.entries(results)) {
   const cell = (key, show = ms) => `${show(median(first.map((r) => r[key])))} / ${show(median(again.map((r) => r[key])))}`;
   const c = again.counts ?? first.counts;
   const where = c && [c.page && 'page', c.map && 'map', c.wipes > 0 && `canvas ${c.wipes}`].filter(Boolean).join(', ');
-  const sentCell = [first, again].map((t) => `${t.counts?.sent.length ?? '?'}${t.counts?.code ? ` (${t.counts.code} code)` : ''}`).join(' / ');
+  const sentCell = [first, again].map((t) => `${t.counts?.sent.length ?? '?'}${t.counts?.kb ? ` (${t.counts.kb} kB)` : ''}${t.counts?.code ? `, ${t.counts.code} code` : ''}`).join(' / ');
   console.log(`| ${name} | ${cell('chosen')} | ${cell('done')} | ${cell('blocked', (n) => (n ? ms(n) : '-'))} | ${first.counts?.drawn ?? '?'} / ${again.counts?.drawn ?? '?'} | ${where || '-'} | ${sentCell} |`);
   if (args.names && c) console.log(`    ${Object.entries(c.names).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n, k]) => `${n} ${k}`).join(', ')}\n    zones ${JSON.stringify(c.zones)}\n    sent ${JSON.stringify(first.counts?.sent)} then ${JSON.stringify(again.counts?.sent)}`);
   sum[name] = { first: { chosen: median(first.map((r) => r.chosen)), done: median(first.map((r) => r.done)), blocked: median(first.map((r) => r.blocked)) }, again: { chosen: median(again.map((r) => r.chosen)), done: median(again.map((r) => r.done)), blocked: median(again.map((r) => r.blocked)) }, counts: { first: first.counts, again: again.counts } };

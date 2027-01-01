@@ -4,7 +4,7 @@
  * props. The table mounts it in its panel (SheetHost), the play page in its frame, `wide` from 1000 px (SheetFrame).
  */
 
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type FC, type HTMLAttributes, type MouseEvent, type ReactNode, type RefObject, type UIEvent } from 'react';
+import { cloneElement, isValidElement, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FC, type HTMLAttributes, type MouseEvent, type ReactNode, type RefObject, type UIEvent } from 'react';
 import { useAfterPaint } from '@/hooks/useAfterPaint';
 import { ArrowBigUp, CircleCheckBig, Footprints, Pencil, Shield, Star, Sparkles, Backpack, BookOpen, TriangleAlert, UserRound, Zap, type LucideIcon, PawPrint } from 'lucide-react';
 import HeadAbilities from '@/components/sheet-head/HeadAbilities';
@@ -33,7 +33,7 @@ import FormSwitch from './states/FormSwitch';
 import HeadDown from './states/HeadDown';
 import HitPointPanel from './HitPointPanel';
 import SheetMenu from './SheetMenu';
-import SheetFrame from './SheetFrame';
+import SheetFrame, { KEEPS_LAYOUT } from './SheetFrame';
 import { useSheetView } from './useSheetView';
 import { useAskRoll } from './useAskRoll';
 import { useGameStore } from '@/stores/gameStore';
@@ -266,7 +266,16 @@ function TabbedSheet({ tabs, headTabs, bodies, wide, column, pinned, down, head,
     if (box.scrollTop > 0 && box.scrollTop + box.clientHeight >= box.scrollHeight - 2) at = Math.max(at, jumped.current ? order.indexOf(jumped.current) : order.length - 1);
     if (order[at]) setTab(order[at]!);
   };
-  useLayoutEffect(() => { showTab.current = column ? jump : setTab; });
+  const pick = column ? jump : setTab;
+  useLayoutEffect(() => { showTab.current = pick; });
+
+  // Where a tab put aside loses its sizes, it is drawn once more as it is shown: it measures what it could not while hidden.
+  const drawn = useRef({ bodies, tab, of: bodies });
+  if (drawn.current.bodies !== bodies) drawn.current = { bodies, tab, of: bodies };
+  else if (drawn.current.tab !== tab) {
+    const body = bodies[tab];
+    drawn.current = { bodies, tab, of: KEEPS_LAYOUT || !isValidElement(body) ? drawn.current.of : { ...drawn.current.of, [tab]: cloneElement(body) } };
+  }
 
   const headBlock = collapsed ? <div onContextMenu={openMenu}>{shrunk(open, false)}</div> : head;
   // In a low box the sheet is one scroller; else the body scrolls under the head and the tabs, and a whole sheet leaves it a minimum.
@@ -276,8 +285,8 @@ function TabbedSheet({ tabs, headTabs, bodies, wide, column, pinned, down, head,
     <div ref={root} data-sheet="" style={accent}
       className={wide ? 'h-full min-h-0 bg-surface' : cn('flex h-full min-h-0 flex-col bg-surface', whole && 'overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden')} {...rootProps}>
       {children}
-      <SheetFrame wide={wide} head={headBlock} foot={foot} tabs={headTabs} seen={seen} active={tab} body={(tabId) => bodies[tabId]}
-        headTabs={<HeadTabs id={id} tabs={headTabs} active={chosen} onSelect={column ? jump : setTab} flush={collapsed || wide} flat={wide} />}
+      <SheetFrame wide={wide} head={headBlock} foot={foot} tabs={headTabs} seen={seen} active={tab} body={(tabId) => drawn.current.of[tabId]}
+        headTabs={<HeadTabs id={id} tabs={headTabs} active={chosen} onSelect={pick} flush={collapsed || wide} flat={wide} />}
         shrunk={(onOpen) => shrunk(onOpen, true)}
         {...(column && { column, tail })}
         scroller={{ ref: fadeRef, ...(column ? { onScroll: spy, onTouchStart: forget, onWheel: forget } : { onScroll }), ...sheetTabPanel(id, tab), className: cn(bodyHeight, 'overflow-y-auto px-4 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', scrollFade(more, { axis: 'y' })) }} />
