@@ -48,7 +48,7 @@ import { endFormsOfRows, isFormRow } from './transform';
 import { resendEffects } from './effects';
 // A cycle too (areaZones.ts imports effects.ts), used at call time only.
 import { aurasAfterEffects, zonesAfterConditions } from './areaZones';
-import { effectTouchesAura } from '../utils/rules/effects/aura';
+import { effectChangesReach, effectTouchesAura } from '../utils/rules/effects/aura';
 // A cycle (areaConcentration.ts reaches this file), used at call time only.
 import { endConcentrationOfEffects } from './areaConcentration';
 // Cycles too, used at call time only.
@@ -73,7 +73,7 @@ const givenBy = (row: Pick<EndedRow, 'effect' | 'setConditions'>): string[] => [
 export const endsWithWork = (row: EndedRow): boolean => givenBy(row).length > 0 || row.control !== null || endHookEffect(row) !== null || isFormRow(row) || touchesAura(row) || row.concentrationOf !== null || isSummonClock(row);
 
 /** Whether an aura may have ended with a row: it gave its creature one (a generic aura from a spell), or a state an aura may wait for. The map's zones are worked out again once it is gone. */
-const touchesAura = (row: Pick<EndedRow, 'effect'>): boolean => { const e = readEffects([row.effect])?.[0]; return !!e && effectTouchesAura(e); };
+const touchesAura = (row: Pick<EndedRow, 'effect'>): boolean => { const e = readEffects([row.effect])?.[0]; return !!e && (effectTouchesAura(e) || effectChangesReach(e)); };
 
 /** The conditions an effect gives, as a 5E sheet ticks them (lower case), once each. */
 export function effectConditions(effect: Effect | undefined): string[] {
@@ -344,7 +344,7 @@ export async function clearEffectConditions(rows: readonly EndedRow[], opts: { e
   if (rows.some(isFormRow)) await bestEffort('effects.forms.end', () => endFormsOfRows(getSocketInstance(), rows));
   // A summoned creature goes with the row that counted its time (services/summons.ts).
   await summonsOfEndedRows(rows);
-  // An aura that ended with its effect (its concentration, its duration), or with the state it waited for, takes its zone rows with it (services/areaZones.ts).
+  // An aura that ended with its effect (its concentration, its duration), or with the state it waited for, takes its zone rows with it, and an immunity or a source of fear that ended may change whom one acts on (services/areaZones.ts).
   if (rows.some(touchesAura)) await bestEffort('areas.auras', () => aurasAfterEffects(getSocketInstance(), rows[0].campaignId, rows));
   // A rage that is over takes its frenzy along (services/frenzy.ts).
   for (const { campaignId, targetCharacterId, effect } of rows) {
