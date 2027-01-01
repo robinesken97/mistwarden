@@ -2,7 +2,7 @@
 // Modified for Mistwarden on 2026-12-25: on the shared rows.
 /**
  * Administration › Library: the server's books with their counts, who reads
- * the imported texts outside a campaign, the names two books share and the
+ * the imported texts outside a campaign, the names several books share and the
  * book each is shown from, the classes' icons, and importing a book, tables and rules (LibraryData.tsx). From 1024 px the books are a grid
  * of counts; below, a row per book with its counts under it.
  */
@@ -66,7 +66,7 @@ const counted = (k: Kind, n: number) => (k === 'tables' ? `${n} ${n === 1 ? 'tab
 const kindWord = (k: (typeof LIBRARY_KINDS)[number]) => countOf(k, 1).slice(2).replace(/^./, (c) => c.toUpperCase());
 
 /** "In SRD and HOG". */
-const inBooks = (tags: string[], word = tagLabel) => `In ${tags.map(word).join(', ').replace(/, ([^,]*)$/, ' and $1')}`;
+const inBooks = (tags: string[], word: (tag: string) => string) => `In ${tags.map(word).join(', ').replace(/, ([^,]*)$/, ' and $1')}`;
 
 /** What a book's second line says: its tag, edition and when it came. */
 const bookLine = (s: LibrarySource) => facts(tagLabel(s.tag), s.edition, s.builtIn ? 'Built in' : `Imported ${importedDay(s.importedAt)}`);
@@ -145,7 +145,10 @@ export default function AdminLibraryTab() {
     twoEditions: all.length > 1,
     entry: { kind: d.kind, name: d.name, ...(d.className && { className: d.className }), edition: v.edition },
   })));
+  // A phone has no room for the titles: there the tags, and the titles in the menu.
+  const phone = !useMediaQuery('(min-width: 768px)');
   const titleOf = (tag: string) => sourceName(sources.find((s) => s.tag === tag) ?? { tag, name: null });
+  const bookWord = phone ? tagLabel : titleOf;
   const hasTables = sources.some((s) => s.counts.tables !== undefined);
   const kinds: Kind[] = hasTables ? [...LIBRARY_KINDS, 'tables'] : [...LIBRARY_KINDS];
   const summed = { ...totalCounts(sources), ...(hasTables && { tables: sources.reduce((n, s) => n + count(s.counts, 'tables'), 0) }) };
@@ -286,15 +289,15 @@ export default function AdminLibraryTab() {
       </RowGroup>
 
       {/* The names whose books differ, each with its choice, then those that have none. */}
-      {(differing.length > 0 || agreeing.length === 0) && <RowGroup title="In two books" icon={Copy} headAs="h2" count={differing.length || undefined} note="Each name is shown once, from its fullest book, the one with the most content. Pick another book here, or let players choose.">
-        {duplicates.length === 0 && library.data && <Row title="No name is in two books." />}
+      {(differing.length > 0 || agreeing.length === 0) && <RowGroup title="In several books" icon={Copy} headAs="h2" count={differing.length || undefined} note="Each name is shown once, from its fullest book, the one with the most content. Pick another book here, or let players choose.">
+        {duplicates.length === 0 && library.data && <Row title="No name is in several books." />}
         {differing.map(({ entry, allBooks, sources: books, twoEditions, fullest, shown }) => (
           <Row
             key={Object.values(entry).join('|')}
             stack="phone"
             lead={kindRing(entry.kind)}
             title={entry.name}
-            line={facts(kindWord(entry.kind), entry.className, twoEditions && entry.edition, inBooks(allBooks))}
+            line={facts(kindWord(entry.kind), entry.className, twoEditions && entry.edition, inBooks(allBooks, bookWord))}
             trailing={(
               <span className="flex items-center gap-2 max-md:w-full">
                 <Select
@@ -302,15 +305,15 @@ export default function AdminLibraryTab() {
                   value={shown ?? ''}
                   disabled={versionSaving}
                   onChange={(e) => void showVersion({ ...entry, source: e.target.value || null })}
-                  optionLine={(tag) => (tag === 'players' ? undefined : titleOf(tag || fullest))}
-                  className="w-56 max-md:-ml-3 max-md:flex-1"
+                  optionLine={(tag) => (tag === 'players' ? 'They get a Version field.' : phone ? titleOf(tag || fullest) : undefined)}
+                  className="w-80 max-md:-ml-3 max-md:flex-1"
                 >
-                  <option value="">{FULLEST} ({tagLabel(fullest)})</option>
-                  {books.filter((tag) => tag !== fullest || tag === shown).map((tag) => <option key={tag} value={tag}>{tagLabel(tag)}</option>)}
+                  <option value="">{FULLEST} ({bookWord(fullest)})</option>
+                  {books.filter((tag) => tag !== fullest || tag === shown).map((tag) => <option key={tag} value={tag}>{bookWord(tag)}</option>)}
                   <option value="players">Players choose</option>
                 </Select>
-                {/* The way back to the default, in a slot of its own. */}
-                <span className="-my-2.5 size-11">
+                {/* The way back to the default, in a slot of its own, its ink ending on the head's right line. */}
+                <span className="-my-2.5 -mr-3.5 size-11">
                   {shown && (
                     <Tooltip content="Back to the fullest book." float>
                       <button
@@ -331,13 +334,13 @@ export default function AdminLibraryTab() {
         ))}
       </RowGroup>}
 
-      {agreeing.length > 0 && <RowGroup title="In two books, no choice" icon={Copy} headAs="h2" count={agreeing.length} note="Creatures, spells and items are listed once for each book. For everything else, the lists show the book named here.">
+      {agreeing.length > 0 && <RowGroup title="In several books, no choice" icon={Copy} headAs="h2" count={agreeing.length} note="Creatures, spells and items are listed once for each book. For everything else, the lists show the book named here.">
         {(allDuplicates ? agreeing : agreeing.slice(0, DUPLICATES_SHOWN)).map((d) => (
           <Row
             key={`${d.kind}|${d.className}|${d.name}`}
             lead={kindRing(d.kind)}
             title={d.name}
-            line={facts(kindWord(d.kind), d.className, d.shown.length < d.sources.length && `Shown from ${d.shown.map(titleOf).join(' and ')}`, inBooks(d.sources, titleOf))}
+            line={facts(kindWord(d.kind), d.className, d.shown.length < d.sources.length && `Shown from ${d.shown.map(bookWord).join(' and ')}`, inBooks(d.sources, bookWord))}
           />
         ))}
         {!allDuplicates && agreeing.length > DUPLICATES_SHOWN && (

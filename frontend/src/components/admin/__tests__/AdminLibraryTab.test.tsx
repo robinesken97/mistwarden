@@ -107,7 +107,7 @@ describe('Administration › Library', () => {
     expect(within(rows[2]).getAllByRole('cell').slice(0, 8).map((c) => c.textContent)).toEqual(['0', '0', '0', '1', '0', '0', '0', '2']);
     // Wizard stands in two books and is counted once.
     expect(within(rows[5]).getAllByRole('cell').slice(3, 6).map((c) => c.textContent)).toEqual(['2', '0', '1']);
-    const both = screen.getByRole('heading', { name: /^In two books/ }).closest('section') as HTMLElement;
+    const both = screen.getByRole('heading', { name: /^In several books/ }).closest('section') as HTMLElement;
     const shared = within(both).getByText('Wizard').closest('.row') as HTMLElement;
     expect(shared).toHaveTextContent('Shown from The Amber CodexIn The Amber Codex and SRD 5.1');
   });
@@ -117,21 +117,32 @@ describe('Administration › Library', () => {
     api.getAdminLibrary.mockResolvedValue(entry(null));
     renderTab();
     const select = await screen.findByRole('combobox', { name: 'Shown book of Moss Folk' });
-    expect(select).toHaveTextContent('Fullest book (ABC)');
-    expect(select.closest('.row')).toHaveTextContent('RaceIn ABC and ZED');
+    expect(select).toHaveTextContent('Fullest book (The Amber Codex)');
+    expect(select.closest('.row')).toHaveTextContent('RaceIn The Amber Codex and Zed Almanac');
     expect(screen.queryByRole('button', { name: /^Back to the fullest book/ })).toBeNull();
     api.getAdminLibrary.mockResolvedValue(entry('custom:zed'));
     await userEvent.click(select);
     // The default stands first, the players' choice last.
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Fullest book (ABC)The Amber Codex', 'ZEDZed Almanac', 'Players choose']);
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Fullest book (The Amber Codex)', 'Zed Almanac', 'Players chooseThey get a Version field.']);
     await userEvent.click(screen.getByRole('option', { name: /Zed Almanac/ }));
     const body = { kind: 'species', name: 'Moss Folk', edition: '2014' };
     await waitFor(() => expect(api.setAdminShownVersion).toHaveBeenLastCalledWith({ ...body, source: 'custom:zed' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Back to the fullest book for Moss Folk' }));
     await waitFor(() => expect(api.setAdminShownVersion).toHaveBeenLastCalledWith({ ...body, source: null }));
     await userEvent.click(select);
-    await userEvent.click(screen.getByRole('option', { name: 'Players choose' }));
+    await userEvent.click(screen.getByRole('option', { name: /^Players choose/ }));
     await waitFor(() => expect(api.setAdminShownVersion).toHaveBeenLastCalledWith({ ...body, source: 'players' }));
+  });
+
+  it('on a phone names the books by their tags, and by their titles in the menu', async () => {
+    width = 390;
+    api.getAdminLibrary.mockResolvedValue({ ...LIBRARY, duplicates: [{ kind: 'species', name: 'Moss Folk', sources: ['custom:abc', 'custom:zed'], shown: ['custom:abc'], versions: [{ edition: '2014', fullest: 'custom:abc', sources: ['custom:abc', 'custom:zed'], shown: null }] }] });
+    renderTab();
+    const select = await screen.findByRole('combobox', { name: 'Shown book of Moss Folk' });
+    expect(select).toHaveTextContent('Fullest book (ABC)');
+    expect(select.closest('.row')).toHaveTextContent('RaceIn ABC and ZED');
+    await userEvent.click(select);
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Fullest book (ABC)The Amber Codex', 'ZEDZed Almanac', 'Players chooseThey get a Version field.']);
   });
 
   it('deletes a book from its ⋯ after a confirmation naming what it removes', async () => {

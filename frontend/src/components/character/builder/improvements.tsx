@@ -106,10 +106,10 @@ export function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | nul
   const entry = row && feats.find((f) => f.id === row.id || f.versions?.some((v) => v.id === row.id));
   if (!row || (!hasFeatText(row) && !entry?.versions)) return null;
   return (
-    <div className="flex flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted [&>:not(:first-child)]:max-w-[75ch] [&>:last-child]:[text-box:trim-end_cap_text]">
-      <div className="mb-3 empty:hidden"><VersionSelect id={`feat-version-${entry?.id}`} noun="feat" entry={entry} value={row.id} onChange={(v) => onChange({ id: v.id, name: v.name, source: v.source })} /></div>
+    <div data-feat-text="" className="flex flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted [&>:not(:first-child)]:max-w-[75ch]">
+      <div className="mb-3 empty:hidden"><VersionSelect id={`feat-version-${entry?.id}`} entry={entry} value={row.id} onChange={(v) => onChange({ id: v.id, name: v.name, source: v.source })} /></div>
       <FeatText row={row} />
-      <div className="mt-2"><SourceLine sources={[row.source]} /></div>
+      <div className="mt-0.5"><SourceLine sources={[row.source]} /></div>
     </div>
   );
 }
@@ -161,6 +161,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
     );
   };
 
+  const count = (numbers.featChoices ?? 0) + levels.length + state.extraFeats.length;
   const note = levels.length > 0 ? null
     : !state.cls ? 'Choose a class for its ability score improvements.'
       : first ? `${state.cls.name} gets its first ability score improvement at level ${first}.`
@@ -186,7 +187,12 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
           </div>
         ))}
       </div>
-      {featsAllowed && <AddRow label="Extra feat" onClick={() => set({ extraFeats: [...state.extraFeats, null] })} />}
+      {/* The list's action row under a hairline: 12 from a feat's words, 16 from a box. */}
+      {featsAllowed && (
+        <div className={cn(count > 0 && 'mt-4 border-t border-hairline [:has(>:last-child_[data-feat-text]:last-child)+&]:mt-3')}>
+          <AddRow label="Extra feat" onClick={() => set({ extraFeats: [...state.extraFeats, null] })} />
+        </div>
+      )}
     </RowGroup>
   );
 }

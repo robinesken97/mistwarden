@@ -605,7 +605,7 @@ describe('scores from paper', () => {
     await userEvent.click(await screen.findByText('Elf'));
     await userEvent.click(screen.getByRole('button', { name: 'Abilities' }));
     await userEvent.click(screen.getByRole('radio', { name: 'Manual' }));
-    expect(screen.getByText('Enter each score without its species bonus (Elf) and level improvements. Both are added on top.')).toBeInTheDocument();
+    expect(screen.getByText('Enter each score without its race bonus (Elf) and level improvements. Both are added on top.')).toBeInTheDocument();
     const box = screen.getByRole('spinbutton', { name: 'Dexterity score' });
     await userEvent.clear(box);
     await userEvent.type(box, '17');
@@ -613,7 +613,7 @@ describe('scores from paper', () => {
     expect(box).toHaveValue(17);
     // The elf's 2 on top, named.
     expect(screen.getByText('19')).toBeInTheDocument();
-    expect(screen.getByText('+ 2 species')).toBeInTheDocument();
+    expect(screen.getByText('+ 2 race')).toBeInTheDocument();
 
     // Emptied digit by digit and left: what stood there, not the 1 on the way.
     await userEvent.click(box);

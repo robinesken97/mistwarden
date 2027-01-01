@@ -15,6 +15,7 @@ import Price from '@/components/ui/Price';
 import { ELEMENT_LUCIDE } from '@/components/ui/ElementIcon';
 import { Select } from '@/components/ui/Input';
 import { RowGroup, Row } from '@/components/ui/Row';
+import FitText from '@/components/ui/FitText';
 import { BlockRows } from '@/components/ui/Block';
 import { PartsLine } from '@/components/ui/TermParts';
 import { EditorField } from '@/components/campaign/EditorWindow';
@@ -185,16 +186,18 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
       <Fact label="Darkvision" icon={<StateIcon name="eye" size={14} className={RULED_ICON} />}>{numbers.darkvision ? `${numbers.darkvision} ft` : '—'}</Fact>
     </FactList>
   );
-  const version = choosesVersion(entry) && <VersionSelect id="builder-species-version" noun={words.one} entry={entry} value={row?.id} onChange={choose} />;
+  const version = choosesVersion(entry) && <VersionSelect id="builder-species-version" entry={entry} value={row?.id} onChange={choose} />;
   // Each subspecies names its book once another book than the species' has added some.
   const named = row?.data.subspecies.some((s) => s.from);
+  const subBook = named && sub ? sub.from?.source ?? row!.source : undefined;
   const pick = row && row.data.subspecies.length > 0 && (
     <EditorField label={words.SubOne} htmlFor="builder-subspecies" hint={named ? `${words.SubMany} from all books are listed.` : undefined}>
-      <Select id="builder-subspecies" value={state.species?.subspecies ?? ''} onChange={(e) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { ...state.species!, subspecies: e.target.value || undefined }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })} className={SELECT_BOX}>
+      <Select id="builder-subspecies" value={state.species?.subspecies ?? ''} display={subBook && <FitText full={`${sub!.name} (${title(subBook)})`} short={`${sub!.name} (${sourceName(subBook)})`} />}
+        onChange={(e) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { ...state.species!, subspecies: e.target.value || undefined }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })} className={SELECT_BOX}>
         <option value="">Base</option>
         {row.data.subspecies.map((s) => {
           const source = s.from?.source ?? row.source;
-          return <option key={s.name} value={s.name} data-short={named ? `${s.name} (${sourceName(source)})` : undefined}>{named ? `${s.name} (${title(source)})` : s.name}</option>;
+          return <option key={s.name} value={s.name}>{named ? `${s.name} (${title(source)})` : s.name}</option>;
         })}
       </Select>
     </EditorField>
@@ -375,7 +378,7 @@ export function SubclassField({ id, prog, level, options, value, source, onChang
           {options.map((s) => <option key={s.id} value={s.id}>{/* Without a campaign both editions are listed. */options.some((x) => x !== s && sameName(x.name, s.name)) ? `${s.name} (${title(s.source)})` : s.name}</option>)}
         </Select>
       </EditorField>
-      <VersionSelect id={`${id}-version`} noun="subclass" entry={held} value={picked?.id} onChange={(v) => onChange(value, v.source)} />
+      <VersionSelect id={`${id}-version`} entry={held} value={picked?.id} onChange={(v) => onChange(value, v.source)} />
     </>
   );
 }
@@ -434,7 +437,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
   const picks = backgroundSkillPicks(state, numbers, row);
   const found = backgrounds.filter((b) => contains(b.name, search));
   const choose = (b: BackgroundRow) => set({ background: { name: b.name, id: b.id, source: b.source }, gold: null, backgroundSkills: [] });
-  const version = choosesVersion(entry) && <VersionSelect id="builder-background-version" noun="background" entry={entry} value={row?.id} onChange={choose} />;
+  const version = choosesVersion(entry) && <VersionSelect id="builder-background-version" entry={entry} value={row?.id} onChange={choose} />;
 
   const facts = d && (
     <FactList ruled={phone ? 'closed' : true}>

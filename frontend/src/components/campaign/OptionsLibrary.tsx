@@ -268,7 +268,7 @@ function OptionsLibraryContent() {
       actions: (
         <>
           <BooksOf.Provider value={campaignId}>
-            <div className="mb-4 empty:hidden"><VersionSelect id="library-version" noun={kind === 'species' ? words.one : kind} entry={{ ...versionOf(e), versions: e.versions?.map(versionOf) }} value={v.id} onChange={(x) => setVersionId(x.id)} /></div>
+            <div className="fields-mid mt-2 mb-4 empty:hidden"><VersionSelect id="library-version" entry={{ ...versionOf(e), versions: e.versions?.map(versionOf) }} value={v.id} onChange={(x) => setVersionId(x.id)} /></div>
           </BooksOf.Provider>
           <div className={PROSE}>{v.text()}</div>
           {!!v.subraces?.length && <SubraceList words={words} subraces={v.subraces} species={v.speciesBase} name={v.name} picture={v.picture} sourceOf={sourceOf} />}

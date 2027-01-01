@@ -40,11 +40,14 @@ export function ChoiceList({ children }: { children: ReactNode }) {
   return <div onKeyDown={moveFocus}><BlockRows className={AROUND_OPEN}>{children}</BlockRows></div>;
 }
 
+/** Stacked, the first half's last row may be the opened one: no hairline under it either. */
+const UNDER_OPEN_HALF = '[&>:has(>[data-open]:last-child)+*>:first-child>:first-child]:border-t-transparent!';
+
 /** A list in two columns from 1024 px (the first one longer by the odd row), one below that. */
 export function TwoUp<T>({ items, render }: { items: T[]; render: (item: T) => ReactNode }) {
   const half = Math.ceil(items.length / 2);
   return (
-    <div onKeyDown={moveFocus} className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6 @max-[30rem]:block!">
+    <div onKeyDown={moveFocus} className={cn('lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6 @max-[30rem]:block!', UNDER_OPEN_HALF)}>
       {/* Stacked (a small screen, or a narrow @container), the two read as one list: neither gives its outer row air back where they meet. */}
       <BlockRows className={cn(AROUND_OPEN, items.length > half && 'max-lg:mb-0! @max-[30rem]:mb-0!')}>{items.slice(0, half).map(render)}</BlockRows>
       {items.length > half && <BlockRows className={cn(AROUND_OPEN, 'max-lg:mt-0! max-lg:[&>:first-child>:first-child]:border-t max-lg:[&>:first-child>:first-child]:border-hairline @max-[30rem]:mt-0! @max-[30rem]:[&>:first-child>:first-child]:border-t @max-[30rem]:[&>:first-child>:first-child]:border-hairline')}>{items.slice(half).map(render)}</BlockRows>}

@@ -804,7 +804,7 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
             {subclassOptions.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
           </Select>
         </EditorField>
-        <VersionSelect id="level-up-subclass-version" noun="subclass" entry={subclassOptions.find((s) => sameName(s.name, subclassName))} value={subclassId} onChange={(v) => onSubclass(subclassName, v.source)} />
+        <VersionSelect id="level-up-subclass-version" entry={subclassOptions.find((s) => sameName(s.name, subclassName))} value={subclassId} onChange={(v) => onSubclass(subclassName, v.source)} />
       </>
     ) : <p className={PROSE}>The library has no subclass for this class. Write it on the sheet afterwards.</p>
   );
