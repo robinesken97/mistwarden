@@ -108,7 +108,7 @@ const page = vi.hoisted(() => ({
   navigate: () => undefined,
 }));
 
-vi.mock('react-router', () => ({ useNavigate: () => page.navigate }));
+vi.mock('react-router', () => ({ useLocation: () => ({ pathname: '/campaigns/c1', state: null }), useNavigate: () => page.navigate }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: page.user }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined, dismissToast: () => undefined }) }));
 vi.mock('@/contexts/CampaignContext', () => ({

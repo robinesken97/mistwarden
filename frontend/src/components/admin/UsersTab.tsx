@@ -2,20 +2,18 @@
 /** The accounts: who waits for approval, everyone else, and what an administrator does with one. */
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { ChevronDown, Clock, Copy, Check, KeyRound, Loader2, Mail, Send, Shield, Trash2, UserPlus, Users } from 'lucide-react';
+import { ChevronDown, Clock, KeyRound, Loader2, Mail, Send, Shield, Trash2, UserPlus, Users } from 'lucide-react';
 import { useToast } from '@/contexts/ToastContext';
 import { useDebounce } from '@/hooks/useDebounce';
 import { adminService } from '@/services/admin.service';
 import { api } from '@/services/api';
 import { PlatformRole, type User, type AdminListedUser, type AdminServerConfig, type DeletionBlocker } from '@/types';
 import { apiErrorMessage, apiDeletionBlockers } from '@/utils/errors';
-import { copyText } from '@/utils/clipboard';
 import { cn } from '@/utils/cn';
 import Button from '@/components/ui/Button';
 import Modal, { DIALOG_ACTIONS, ModalLead } from '@/components/ui/Modal';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { FieldLabel, Tag } from '@/components/ui/SettingsBlocks';
-import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Input } from '@/components/ui/Input';
 import { Avatar } from '@/components/common/Avatar';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -25,6 +23,7 @@ import { SearchBox } from '@/components/ui/SearchBox';
 import type { MenuItem } from '@/components/ui/menu';
 import { RoleChangeDialog, SignInLockDialog } from './AdminDialogs';
 import DeletionBlockers from './DeletionBlockers';
+import CreateUserDialog, { CopyBox, SHOWN_ONCE } from './CreateUserDialog';
 import { HeadRefresh, LoadingRows, MORE_SLOT, daysAgo, facts, formatLockTime, shortDay } from './adminShared';
 
 interface UsersTabProps {
@@ -34,9 +33,12 @@ interface UsersTabProps {
   userId: string | undefined;
   serverConfig: AdminServerConfig | null;
   onOpenAssets: () => void;
+  onOpenSettings: () => void;
+  /** Told how many accounts wait for approval, as the list is read and as one is approved or deleted. */
+  onWaiting: (count: number) => void;
 }
 
-export default function UsersTab({ active, headSlot, userId, serverConfig, onOpenAssets }: UsersTabProps) {
+export default function UsersTab({ active, headSlot, userId, serverConfig, onOpenAssets, onOpenSettings, onWaiting }: UsersTabProps) {
   const { showToast } = useToast();
   // ---- Users ----
   const [users, setUsers] = useState<AdminListedUser[]>([]);
@@ -61,7 +63,6 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
   const [isSendingResetLink, setIsSendingResetLink] = useState(false);
   const [resetLinkSent, setResetLinkSent] = useState(false);
   const [resetLinkError, setResetLinkError] = useState('');
-  const [copied, setCopied] = useState(false);
 
   // Role change
   const [roleChangingId, setRoleChangingId] = useState<string | null>(null);
@@ -70,15 +71,8 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
 
   // Create user modal
   const [createUserOpen, setCreateUserOpen] = useState(false);
-  const [createUserForm, setCreateUserForm] = useState({ email: '', displayName: '', platformRole: 'USER' });
-  const [creatingUser, setCreatingUser] = useState(false);
-  const [createUserError, setCreateUserError] = useState('');
-  const [newUserPassword, setNewUserPassword] = useState('');
-  const [newUserPasswordCopied, setNewUserPasswordCopied] = useState(false);
   // 'create' generates a temporary password; 'invite' emails a set-password link
   const [createUserMode, setCreateUserMode] = useState<'create' | 'invite'>('create');
-  // Success message shown after an invite or an emailed create
-  const [createUserSuccess, setCreateUserSuccess] = useState('');
   const [resendingInviteId, setResendingInviteId] = useState<string | null>(null);
   const [resendInviteResult, setResendInviteResult] = useState<{ id: string; message: string } | null>(null);
 
@@ -102,11 +96,13 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
   const [loadingDeleteWarning, setLoadingDeleteWarning] = useState<string | null>(null);
 
 
+  const [listed, setListed] = useState(false);
   const loadUsers = useCallback(async () => {
     setUsersLoading(true);
     setUsersError('');
     try {
       setUsers(await adminService.getUsers());
+      setListed(true);
     } catch (err: unknown) {
       setUsersError(err instanceof Error ? err.message : 'Failed to load users.');
     } finally {
@@ -118,6 +114,11 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
     if (active && users.length === 0 && !usersLoading) loadUsers();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- loads what the tab needs as it is opened, not as its data arrives
   }, [active]);
+
+  const waiting = users.filter((u) => u.isApproved === false).length;
+  useEffect(() => {
+    if (listed) onWaiting(waiting);
+  }, [listed, waiting, onWaiting]);
 
   const handleToggleTemplateEditor = async (u: User) => {
     setTogglingTemplateEditor(u.id);
@@ -230,21 +231,10 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
     if (left.length === 0) setDeleteError('');
   };
 
-  // copyText also works over plain HTTP, where navigator.clipboard is missing.
-  const handleCopyToClipboard = async (text: string, setCopiedFn: (v: boolean) => void) => {
-    if (await copyText(text)) {
-      setCopiedFn(true);
-      setTimeout(() => setCopiedFn(false), 2000);
-    } else {
-      showToast('Could not copy the password. Select it and copy it yourself.', 'warning');
-    }
-  };
-
   const closeResetModal = () => {
     setResetTarget(null);
     setTempPassword('');
     setResetError('');
-    setCopied(false);
     setResetLinkSent(false);
     setResetLinkError('');
   };
@@ -279,43 +269,6 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
     setDeletingUser(u);
   };
 
-  const handleCreateUser = async () => {
-    setCreatingUser(true);
-    setCreateUserError('');
-    try {
-      const payload = {
-        email: createUserForm.email.trim(),
-        displayName: createUserForm.displayName.trim() || undefined,
-        platformRole: createUserForm.platformRole,
-      };
-
-      if (createUserMode === 'invite') {
-        const { user: newUser, expiresInDays } = await adminService.inviteUser(payload);
-        setCreateUserSuccess(
-          `Invitation sent to ${newUser.email}. The link expires in ${expiresInDays} days.`
-        );
-        setUsers(prev => [newUser, ...prev]);
-      } else {
-        const { user: newUser, emailSent, temporaryPassword } = await adminService.createUser(payload);
-        if (emailSent) {
-          // The user has their password by email; the admin doesn't need it
-          setCreateUserSuccess(`User created. Sign-in details were emailed to ${newUser.email}.`);
-        } else {
-          setNewUserPassword(temporaryPassword ?? '');
-        }
-        setUsers(prev => [newUser, ...prev]);
-      }
-    } catch (err: unknown) {
-      const e = err as { response?: { data?: { message?: string } } };
-      setCreateUserError(
-        apiErrorMessage(e) ??
-          (createUserMode === 'invite' ? 'Failed to send invitation.' : 'Failed to create user.')
-      );
-    } finally {
-      setCreatingUser(false);
-    }
-  };
-
   const handleResendInvite = async (userId: string) => {
     setResendingInviteId(userId);
     setResendInviteResult(null);
@@ -333,15 +286,6 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
     }
   };
 
-  const closeCreateUserModal = () => {
-    setCreateUserOpen(false);
-    setCreateUserForm({ email: '', displayName: '', platformRole: 'USER' });
-    setCreateUserError('');
-    setNewUserPassword('');
-    setNewUserPasswordCopied(false);
-    setCreateUserSuccess('');
-  };
-
   const handleResetMfa = async (userId: string) => {
     setIsResettingMfa(true);
     setResetMfaError('');
@@ -351,7 +295,7 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
       setResetMfaConfirmId(null);
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      setResetMfaError(apiErrorMessage(e) ?? 'Failed to reset MFA.');
+      setResetMfaError(apiErrorMessage(e) ?? 'Failed to reset two-factor authentication.');
     } finally {
       setIsResettingMfa(false);
     }
@@ -422,7 +366,7 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
     if (u.isApproved === false) add('role', u.platformRole === PlatformRole.ADMIN ? 'Remove admin rights' : 'Make administrator', () => openRoleChange(u), { disabled: isSelf });
     if (!u.lastLoginAt && serverConfig?.smtp.configured) add('invite', 'Resend invitation', () => void handleResendInvite(u.id), { disabled: resendingInviteId === u.id, title: 'Email a fresh invitation link (invalidates any previous one).' });
     if (u.signInLockedUntil) add('lock', 'Clear sign-in lock', () => setLockToClear(u), { title: 'Let this account sign in again at once (asks to confirm).' });
-    if (u.mfaEnabled) add('mfa', 'Reset MFA', () => { closeResetModal(); closeDeleteModal(); setResetMfaError(''); setResetMfaConfirmId(u.id); }, { disabled: isSelf, title: isSelf ? 'Cannot reset your own MFA here.' : undefined });
+    if (u.mfaEnabled) add('mfa', 'Reset two-factor', () => { closeResetModal(); closeDeleteModal(); setResetMfaError(''); setResetMfaConfirmId(u.id); }, { disabled: isSelf, title: isSelf ? 'Cannot reset your own two-factor authentication here.' : undefined });
     add('password', 'Reset password', () => openReset(u), { disabled: isSelf, title: isSelf ? 'Cannot reset your own password here.' : undefined });
     items.push({ kind: 'separator', id: 'before-delete' });
     add('delete', 'Delete user', () => void openDeleteModal(u), { tone: 'danger', disabled: isSelf || loadingDeleteWarning === u.id, title: isSelf ? 'Cannot delete your own account.' : undefined });
@@ -456,7 +400,7 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
           u.email,
           isPending ? `Signed up ${daysAgo(u.createdAt)}` : `Joined ${shortDay(u.createdAt)}`,
           !isPending && (u.lastLoginAt ? `Last login ${daysAgo(u.lastLoginAt)}` : 'Never signed in'),
-          !isPending && (u.mfaEnabled ? 'MFA on' : 'MFA off'),
+          !isPending && (u.mfaEnabled ? 'Two-factor on' : 'Two-factor off'),
           u.templateEditor && 'Templates',
           u.globalAssetManager && 'Global assets',
           resendInviteResult?.id === u.id && <span role="status">{resendInviteResult.message}</span>,
@@ -488,14 +432,6 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
     );
   };
 
-  const passwordBox = (password: string, done: boolean, setDone: (v: boolean) => void) => (
-    <div className="flex items-center gap-2 rounded-ui bg-surface-dark p-2 pl-4">
-      <code className="min-w-0 flex-1 font-mono text-xl break-all text-ink select-all">{password}</code>
-      <Button variant="soft" icon={done ? Check : Copy} onClick={() => void handleCopyToClipboard(password, setDone)}>{done ? 'Copied' : 'Copy'}</Button>
-    </div>
-  );
-  const SHOWN_ONCE = 'Share this temporary password securely. It is shown only once, and they will be asked to change it at their first sign-in.';
-
   if (!active) return null;
 
   return (
@@ -504,11 +440,16 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
       <div className="flex flex-wrap gap-2">
         <div className="flex min-w-60 flex-1"><SearchBox well aria-label="Search by name or email" placeholder="Search by name or email" value={userSearch} onChange={setUserSearch} /></div>
         <div className="flex gap-2 max-sm:w-full [&>button]:h-11 [&>button]:max-sm:flex-1">
-          {/* Only offered when email can be delivered: the invitation link is the sole way into an invited account. */}
-          {smtp && <Button variant="soft" icon={Mail} onClick={() => { setCreateUserMode('invite'); setCreateUserOpen(true); }}>Invite user</Button>}
+          {/* Only when email can be delivered: the invitation link is the sole way into an invited account. */}
+          {serverConfig && <Button variant="soft" icon={Mail} disabled={!smtp} aria-describedby={smtp ? undefined : 'invite-user-needs'} onClick={() => { setCreateUserMode('invite'); setCreateUserOpen(true); }}>Invite user</Button>}
           <Button variant="primary" icon={UserPlus} onClick={() => { setCreateUserMode('create'); setCreateUserOpen(true); }}>Create user</Button>
         </div>
       </div>
+      {serverConfig && !smtp && (
+        <p id="invite-user-needs" className="mt-3 text-sm text-ink-muted sm:text-right">
+          Invite user needs email (<button type="button" className="touch-hit relative font-semibold text-brand-ink underline underline-offset-2" onClick={onOpenSettings}>Settings</button>).
+        </p>
+      )}
       {usersError && <p role="alert" className="mt-4 text-sm text-danger-ink">{usersError}</p>}
 
       <div {...handlers}>
@@ -531,62 +472,19 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
         <ScenesMenu key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`} label={`More for ${menuUser.displayName}`} sheetTitle={menuUser.displayName} asPanel items={userMenu(menuUser)} opened={menu} align={menu.align} onClose={() => setMenu(null)} />
       )}
 
-      <Modal
+      <CreateUserDialog
         open={createUserOpen}
-        onClose={closeCreateUserModal}
-        title={createUserMode === 'invite' ? 'Invite user' : 'Create user'}
-        icon={createUserMode === 'invite' ? Mail : UserPlus}
-        closeDisabled={!!newUserPassword || creatingUser}
-      >
-        {createUserSuccess ? (
-          /* Invited, or created with the details emailed: no password to show */
-          <>
-            <p role="status" className="text-sm text-ink">{createUserSuccess}</p>
-            <p className="mt-2 text-sm text-ink-muted">
-              {createUserMode === 'invite'
-                ? 'They choose their own password, so no one else ever sees it.'
-                : 'They are asked to replace the temporary password at their first sign-in.'}
-            </p>
-            <Button variant="primary" className="mt-4 w-full" onClick={closeCreateUserModal}>Done</Button>
-          </>
-        ) : newUserPassword ? (
-          <>
-            <ModalLead>{SHOWN_ONCE}</ModalLead>
-            {passwordBox(newUserPassword, newUserPasswordCopied, setNewUserPasswordCopied)}
-            <Button variant="primary" className="mt-4 w-full" onClick={closeCreateUserModal}>Done</Button>
-          </>
-        ) : (
-          <>
-            <ModalLead>
-              {createUserMode === 'invite'
-                ? 'They receive an email with a link to choose their own password. No password is created, so nobody else ever sees one.'
-                : smtp
-                  ? 'A temporary password is generated and emailed to them. They must replace it before they can use the account.'
-                  : 'A temporary password is generated for you to pass on. They must replace it before they can use the account.'}
-            </ModalLead>
-            {createUserError && <p role="alert" className="mb-3 text-sm text-danger-ink">{createUserError}</p>}
-            <FieldLabel htmlFor="create-user-email">Email</FieldLabel>
-            <Input id="create-user-email" type="email" className="mt-3 h-11 text-base" value={createUserForm.email} onChange={(e) => setCreateUserForm((f) => ({ ...f, email: e.target.value }))} placeholder="new.player@example.org" data-autofocus />
-            <FieldLabel htmlFor="create-user-name" className="mt-6">Display name <span className="font-normal text-ink-muted">(optional)</span></FieldLabel>
-            <Input id="create-user-name" className="mt-3 h-11 text-base" value={createUserForm.displayName} onChange={(e) => setCreateUserForm((f) => ({ ...f, displayName: e.target.value }))} placeholder="Defaults to email username" maxLength={50} />
-            <div className="mt-6">
-              <ChoiceSegments label="Platform role" value={createUserForm.platformRole} options={[['USER', 'User'], ['ADMIN', 'Admin']] as const} onChange={(platformRole) => setCreateUserForm((f) => ({ ...f, platformRole }))} />
-            </div>
-            <div className={cn(DIALOG_ACTIONS, 'pt-4')}>
-              <Button variant="soft" onClick={closeCreateUserModal} disabled={creatingUser}>Cancel</Button>
-              <Button variant="primary" onClick={() => void handleCreateUser()} loading={creatingUser} disabled={creatingUser || !createUserForm.email.trim()}>
-                {createUserMode === 'invite' ? 'Send invitation' : 'Create user'}
-              </Button>
-            </div>
-          </>
-        )}
-      </Modal>
+        mode={createUserMode}
+        smtp={smtp}
+        onClose={() => setCreateUserOpen(false)}
+        onCreated={(newUser) => setUsers((prev) => [newUser, ...prev])}
+      />
 
       <Modal open={!!resetTarget} onClose={closeResetModal} title="Reset password" icon={KeyRound}>
         {tempPassword ? (
           <>
             <ModalLead>{SHOWN_ONCE}</ModalLead>
-            {passwordBox(tempPassword, copied, setCopied)}
+            <CopyBox value={tempPassword} what="password" />
             <Button variant="primary" className="mt-4 w-full" onClick={closeResetModal}>Done</Button>
           </>
         ) : (
@@ -630,10 +528,10 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
 
       <ConfirmDialog
         isOpen={!!mfaUser}
-        title="Reset MFA"
+        title="Reset two-factor"
         icon={Shield}
-        message={`Reset MFA for ${mfaUser?.displayName ?? ''}? This clears their authenticator app enrollment. They sign in with their password alone until they set it up again. An administrator is asked to set it up within 7 days.`}
-        confirmLabel="Reset MFA"
+        message={`Reset two-factor authentication for ${mfaUser?.displayName ?? ''}? This clears their authenticator app enrollment. They sign in with their password alone until they set it up again. An administrator is asked to set it up within 7 days.`}
+        confirmLabel="Reset two-factor"
         variant="danger"
         isLoading={isResettingMfa}
         problem={resetMfaError || undefined}

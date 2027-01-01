@@ -1,14 +1,12 @@
-// Modified for Mistwarden on 2026-11-24: Mistwarden lantern, wordmark and night scene on the welcome page.
-import { lazy, Suspense, useState, useEffect } from 'react';
-import { Routes, Route, Navigate, useNavigate } from 'react-router';
+// Modified for Mistwarden on 2026-11-24: Mistwarden night scene behind every page outside a campaign.
+// Modified for Mistwarden on 2027-01-01: the welcome page is gone; the address leads to the sign-in page.
+import { lazy, Suspense } from 'react';
+import { Routes, Route, Navigate } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'framer-motion';
-import { Loader2 } from 'lucide-react';
 import { NightScene } from '@/components/common/MistwardenArt';
-import AuthPage, { AUTH_BUTTON, AuthLead } from '@/components/common/AuthCard';
-import { api } from '@/services/api';
 import { queryClient } from '@/lib/queryClient';
-import { AuthProvider, useAuth } from '@/contexts/AuthContext';
+import { AuthProvider } from '@/contexts/AuthContext';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import ThemeSyncBridge from '@/contexts/ThemeSyncBridge';
@@ -16,7 +14,8 @@ import { PlatformRole } from '@/types/user.types';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import ErrorBoundary from '@/components/common/ErrorBoundary';
 import ToastContainer from '@/components/common/ToastContainer';
-import Button from '@/components/ui/Button';
+import PageLoader from '@/components/common/PageLoader';
+import HomePage from '@/pages/HomePage';
 
 // Lazy-loaded pages — each becomes its own JS chunk so the browser only downloads
 // code for the page the user actually visits.
@@ -25,6 +24,7 @@ const RegisterPage        = lazy(() => import('@/pages/auth/RegisterPage'));
 const ForgotPasswordPage  = lazy(() => import('@/pages/auth/ForgotPasswordPage'));
 const ResetPasswordPage   = lazy(() => import('@/pages/auth/ResetPasswordPage'));
 const ChangePasswordPage  = lazy(() => import('@/pages/auth/ChangePasswordPage'));
+const JoinPage            = lazy(() => import('@/pages/auth/JoinPage'));
 const MFAVerifyPage       = lazy(() => import('@/pages/auth/MFAVerifyPage'));
 const MFASetupPage     = lazy(() => import('@/pages/MFASetupPage'));
 const SetupWizardPage  = lazy(() => import('@/pages/SetupWizardPage'));
@@ -106,19 +106,6 @@ const SheetEditorDev    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/S
 const MapTools          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/MapTools')) : null;
 const AreaLook          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AreaLook')) : null;
 
-/** Minimal full-screen spinner shown while a lazy page chunk loads. */
-function PageLoader() {
-  return (
-    <div
-      className="min-h-page flex items-center justify-center"
-      aria-live="polite"
-      aria-label="Loading page"
-    >
-      <Loader2 className="w-8 h-8 text-brand-ink animate-spin" aria-hidden="true" />
-    </div>
-  );
-}
-
 function App() {
   return (
     <ErrorBoundary>
@@ -149,13 +136,14 @@ function App() {
         <Suspense fallback={<PageLoader />}>
         <Routes>
           {/* Public Routes */}
-          <Route path="/" element={<WelcomePage />} />
+          <Route path="/" element={<HomePage />} />
           <Route path="/setup" element={<SetupWizardPage />} />
           <Route path="/auth/login" element={<LoginPage />} />
           <Route path="/auth/register" element={<RegisterPage />} />
           <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/accept-invite" element={<ResetPasswordPage invite />} />
+          <Route path="/join" element={<JoinPage />} />
           <Route path="/auth/mfa-verify" element={<MFAVerifyPage />} />
           <Route path="/auth/mfa-setup" element={<MFASetupPage />} />
           {/* Signed in, but the account still has to replace an admin-issued
@@ -333,60 +321,6 @@ function App() {
       </QueryClientProvider>
       </MotionConfig>
     </ErrorBoundary>
-  );
-}
-
-function WelcomePage() {
-  const { authenticated } = useAuth();
-  const navigate = useNavigate();
-  const [registrationAllowed, setRegistrationAllowed] = useState(false);
-  // null = still checking. On a brand-new install (no admin account yet) the
-  // root URL must send the visitor straight to the setup wizard instead of a
-  // login prompt they can't use.
-  const [needsSetup, setNeedsSetup] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    api.checkSetupStatus()
-      .then((data) => { if (!cancelled) setNeedsSetup(data.needsSetup); })
-      // If the status check fails (backend unreachable), don't trap the visitor
-      // on a spinner — fall through to the normal welcome screen.
-      .catch(() => { if (!cancelled) setNeedsSetup(false); });
-    return () => { cancelled = true; };
-  }, []);
-
-  useEffect(() => {
-    api.getRegistrationStatus()
-      .then((data) => setRegistrationAllowed(data.allowRegistration))
-      .catch(() => setRegistrationAllowed(false));
-  }, []);
-
-  if (authenticated) {
-    return <Navigate to="/dashboard" replace />;
-  }
-
-  // Wait for the setup check before deciding welcome-vs-wizard, so a fresh
-  // install never flashes the login screen first.
-  if (needsSetup === null) {
-    return <PageLoader />;
-  }
-
-  if (needsSetup) {
-    return <Navigate to="/setup" replace />;
-  }
-
-  return (
-    <AuthPage>
-      <AuthLead className="mt-0! text-center">The game table for your group.</AuthLead>
-      <Button variant="soft-accent" className={AUTH_BUTTON} onClick={() => navigate('/auth/login')}>
-        Sign in
-      </Button>
-      {registrationAllowed && (
-        <Button variant="soft" className="mt-2 w-full" onClick={() => navigate('/auth/register')}>
-          Create account
-        </Button>
-      )}
-    </AuthPage>
   );
 }
 

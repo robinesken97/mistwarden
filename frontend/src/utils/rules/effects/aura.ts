@@ -57,12 +57,12 @@ export const opposed = (a: Side | null | undefined, b: Side | null | undefined):
 export const allied = (a: Side | null | undefined, b: Side | null | undefined): boolean => !!a && a === b && a !== 'neutral';
 
 /**
- * Whether a generic aura reaches a creature: its holder unless it reaches enemies only, a neutral creature where it reaches all,
+ * Whether a generic aura reaches a creature: its holder unless it reaches enemies or the others only, a neutral creature where it reaches all or the others,
  * and else by side. Allies where `reach` is absent.
  */
 export function auraReaches(reach: AuraReach | undefined, creature: Side | undefined, holder: Side | undefined, isHolder: boolean): boolean {
-  if (isHolder) return reach !== 'enemies';
-  if (reach === 'all') return true;
+  if (isHolder) return reach !== 'enemies' && reach !== 'others';
+  if (reach === 'all' || reach === 'others') return true;
   return reach === 'enemies' ? opposed(creature, holder) : allied(creature, holder);
 }
 

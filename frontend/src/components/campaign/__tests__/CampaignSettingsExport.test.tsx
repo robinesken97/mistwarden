@@ -24,7 +24,7 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'dm', p
 vi.mock('react-router', () => ({ useNavigate: () => vi.fn() }));
 // The Players section asks whether the server has an AI (a react-query hook, which needs a provider).
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
-vi.mock('@/services/api', () => ({ default: { downloadCampaignExport, listCampaignInvitations: vi.fn().mockResolvedValue({ invitations: [] }) } }));
+vi.mock('@/services/api', () => ({ default: { downloadCampaignExport, getInviteLink: vi.fn().mockResolvedValue({ link: null, waiting: 0 }), listCampaignInvitations: vi.fn().mockResolvedValue({ invitations: [] }) } }));
 
 import CampaignSettings from '../CampaignSettings';
 
@@ -69,4 +69,18 @@ describe('Export Campaign', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /Export campaign/ })).toBeTruthy());
     expect(showToast).not.toHaveBeenCalled();
   });
+});
+
+it('names beside the button what an export leaves out', () => {
+  render(<CampaignSettings onClose={() => undefined} onDeleted={() => undefined} />);
+  const note = screen.getByText(/It is no full backup\./);
+  for (const left of ['characters', 'notes', 'handouts', 'sessions', 'chat and dice log', 'secrets of items', 'saved rolls', 'running effects and clocks', 'initiative order', 'favorite creatures', 'members and invitations', 'choice of books', 'files nothing in the archive uses']) expect(note).toHaveTextContent(left);
+});
+
+it('says before a deletion, and again when asked, that everyone\u2019s notes and handouts go', () => {
+  render(<CampaignSettings onClose={() => undefined} onDeleted={() => undefined} />);
+  expect(screen.getByText(/everyone\u2019s notes and handouts for good/)).toBeInTheDocument();
+  fireEvent.change(screen.getByPlaceholderText('The Keep'), { target: { value: 'The Keep' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Delete campaign' }));
+  expect(screen.getByText(/permanently delete "The Keep", with everyone\u2019s notes and handouts\?/)).toBeInTheDocument();
 });

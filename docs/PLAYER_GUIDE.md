@@ -37,13 +37,21 @@ No technical knowledge required. Let's go.
 
 ## Getting Your Account
 
-Your platform administrator sets up your account, or your Dungeon Master (DM) if they're also the admin. Depending on how their instance is configured, you'll get one of two things by email.
+Your platform administrator sets up your account, or your Dungeon Master (DM) if they're also the admin. Or your DM sends you a link to their campaign, and you make the account yourself.
 
-**If you receive an invitation link** (most common):
+**If your DM sends you a link or a QR code:**
+
+1. Open it. The page names the campaign and the DM
+2. Press **Create account**, fill in your name, email and a password of your own, then press **Create account and join**. If you have an account already, press **Sign in** instead
+3. You are in the campaign. The next window lets you bring one of your characters or make a new one; **Later** or **Cancel** puts it off
+
+If the page says your account has to be approved, ask your DM when that is done, then sign in: the invitation is on your dashboard. Opening the link again works, too. Signed in with somebody else's account? Press **Use another account** under **Not you?**. If it says the link does not work, it has run out, is used up or was turned off; ask your DM for a new one.
+
+**If you receive an invitation by email:**
 
 1. Click **Accept Invitation** in the email
 2. Choose your own password — nobody else ever sees it
-3. Sign in with your email and that password
+3. Press **Sign in**: your email is filled in, so only that password is left to type
 
 The link is valid for **7 days**. If it expires, ask your administrator to send another.
 
@@ -66,10 +74,11 @@ Either way you end up with a password only you know. Pick something you'll actua
 Your DM invites you by typing part of your display name into a search and picking your account from the people who match. Two people can have the same display name, and your profile picture is how your DM tells you apart. Here's what happens next:
 
 1. **Log in** to Mistwarden
-2. On your **Dashboard**, a **Pending invitations** section appears above **Your campaigns**. An invitation sent while the dashboard is open shows up when you come back to the tab, or within a minute
-3. Each invitation shows the campaign name and, after **DM:**, who runs the campaign
-4. Click **View** to open it. Under **Select characters**, tick the characters you want to bring, if you have any created already, then click **Accept**. Only characters of the campaign's game system are offered, and only ones not already in a campaign: a 5E campaign takes 5E characters, and a campaign set to Flexible takes Flexible characters
-5. Or click **Decline** if it's not for you. An invitation runs out after 14 days, and the DM can withdraw it before you answer; either way it leaves your dashboard
+2. Tell your DM your display name, if they do not know it: while you have no campaign, your **Dashboard** shows it
+3. On your **Dashboard**, a **Pending invitations** section appears above **Your campaigns**. An invitation sent while the dashboard is open shows up when you come back to the tab, or within a minute
+4. Each invitation shows the campaign name and, after **DM:**, who runs the campaign
+5. Click **View** to open it. Under **Select characters**, tick the characters you want to bring, if you have any created already, then click **Accept**. Only characters of the campaign's game system are offered, and only ones not already in a campaign: a 5E campaign takes 5E characters, and a campaign set to Flexible takes Flexible characters
+6. Or click **Decline** if it's not for you. An invitation runs out after 14 days, and the DM can withdraw it before you answer; either way it leaves your dashboard
 
 *Screenshot pending — Pending invitations section.*
 
@@ -168,7 +177,7 @@ The top bar shows:
 - A connection status, only while the page is connecting or disconnected, with **Retry**
 - **Music**, which shows what plays (see [Sound and weather on the map](#sound-and-weather-on-the-map)). On a phone it is in **⋯**
 - **Keyboard shortcuts**, a keyboard icon on a wide screen (every key the map takes: see [Keyboard Shortcuts](#keyboard-shortcuts))
-- **⋯**, with **Tour** (a guided tour of your token, the dice and your character sheet: see [The guided tour](#the-guided-tour)), **Members and colour**, **Display on this device** and **Campaign info**; on a tablet or phone with a mouse or trackpad it also holds **Keyboard shortcuts**
+- **⋯**, with **Tour** (a guided tour of your token, the dice and your character sheet: see [The guided tour](#the-guided-tour)), **Player guide** (this guide), **Members and colour**, **Display on this device**, **Campaign info**, **Profile** (your account, your font and **Sign out**; its way back leads to the table) and, unless you own the campaign, **Leave campaign**; on a tablet or phone with a mouse or trackpad it also holds **Keyboard shortcuts**
 
 *Screenshot pending — Campaign header with status indicators.*
 
@@ -480,9 +489,11 @@ What you write in the **Notes** tab is yours alone. Keep up to 1,000 notes for a
 
 **Write in Markdown.** A `#` makes a heading, `**bold**` makes bold, a `-` starts a list, and `[text](https://…)` makes a link. The buttons under the text do the same for what you have selected: heading, bold, italic, list, quote and link. A note with text opens laid out: the pencil switches to editing, and the eye switches back to the preview.
 
-Notes save themselves a moment after you stop typing — there's no Save button to forget. **My notes** lists them: search by name, or narrow the list to **Notes** or **Session notes**. Tap a note to open it, and **All notes** goes back. The **+** button starts a **New note** or a **New session note**, and a note's **...** menu moves it to a folder or deletes it. Lore your DM shares with you is listed too, marked **From the DM**, for reading only.
+Notes save themselves a moment after you stop typing — there's no Save button to forget. **My notes** lists them: search by name, or narrow the list to **Notes** or **Session notes**. Tap a note to open it, and **All notes** goes back. The **+** button starts a **New note** or a **New session note**, and a note's **...** menu moves it to a folder or deletes it. The **...** beside a folder's name makes a note in it and moves the folder. Lore your DM shares with you is listed too, marked **From the DM**, for reading only.
 
 A single note can hold about fifty pages of text, so a long campaign journal is fine. The counter under the note turns red as you near the limit, and the box takes no text past it.
+
+**Keep a copy.** **Download my notes** in the **+** menu saves all your notes here, with your saved rolls, as one Markdown file (plain text you can open in any text editor). Only what you wrote is in it, not lore your DM shares. It can be used 60 times an hour. If the DM deletes the campaign, everyone's notes go with it.
 
 ### If you leave or are removed
 
@@ -928,7 +939,7 @@ In the message box:
 
 **Someone edited my character.** Only you and your campaign's DM can edit your characters. If you have concerns, speak with your platform administrator.
 
-**I want to stop playing in a campaign.** Pick **Leave campaign** in **⋯ › Campaign info**: see [Leaving a campaign](#leaving-a-campaign).
+**I want to stop playing in a campaign.** Pick **Leave campaign** in **⋯** or in **⋯ › Campaign info**: see [Leaving a campaign](#leaving-a-campaign).
 
 **I need to switch characters.** From the My Characters page, unassign your current character from the campaign (**Change campaign**, then **Unassigned**) and assign the new one. Let your DM know so they can update the token.
 

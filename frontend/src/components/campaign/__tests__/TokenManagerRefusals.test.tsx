@@ -89,3 +89,14 @@ it('says why removing a token was refused', async () => {
   await userEvent.click(within(await screen.findByRole('dialog', { name: 'Remove token' })).getByRole('button', { name: 'Remove' }));
   expect(await screen.findByText('Token not found')).toBeInTheDocument();
 });
+
+it('words the form for a finger: Round for the shape, and no right click for showing a hidden token', async () => {
+  render(<TokenManager isOpen onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'New token' }));
+  const form = screen.getByRole('dialog', { name: 'Add token' });
+  await waitForDialogFocus(form);
+  expect(form).toHaveTextContent('Round cuts the picture to a circle with a ring.');
+  fireEvent.click(screen.getByRole('radio', { name: 'NPC' }));
+  expect(form).toHaveTextContent('Show it later with Reveal to Players, in the bar at the token.');
+  expect(form).not.toHaveTextContent(/Pog|right-click/i);
+});
