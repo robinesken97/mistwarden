@@ -653,6 +653,7 @@
       [class~='text-[0.75rem]'],
       [class~='text-[0.8125rem]'],
       [class~='text-[0.875rem]'],
+      [class~='[&>span]:text-[.625rem]'],
       [class~='max-[374px]:text-[0.875rem]']
     ) {
     font-size: 1rem;
