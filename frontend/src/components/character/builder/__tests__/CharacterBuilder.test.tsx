@@ -410,7 +410,7 @@ describe('the draft on this device', () => {
     const onCreated = vi.fn();
     const { dialog } = open({ onCreated });
     expect(await dialog.findByRole('radiogroup', { name: 'Method' })).toBeInTheDocument();
-    await userEvent.click(dialog.getByRole('button', { name: 'Species (done)' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Race (done)' }));
     expect((await dialog.findByText('Elf', { selector: '[aria-pressed="true"] *, [aria-checked="true"] *' }))).toBeInTheDocument();
 
     api.getStarterSheet.mockResolvedValue({ data: STARTER });
