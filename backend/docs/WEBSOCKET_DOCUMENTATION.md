@@ -1749,8 +1749,9 @@ _Who may send it is read from the shared permission predicates each handler call
 | `map.ping` | Any member | user points at a location. |
 | `presence.request` | Any member | — |
 | `reaction.resolve` | GM and players | the holder's player or the DM uses a reaction card or lets it pass (ReactionResolveSchema). |
-| `reactions.request_state` | Any member | the open reaction cards, contests, the DM's Turn Undead cards and event prompts, save prompts, roll requests (services/rollRequests.ts) and combat events (open, or of the fight's round; services/combatEvents.ts) of this member, sent again after a reload. |
+| `reactions.request_state` | Any member | the open reaction cards, contests, the DM's Turn Undead cards and event prompts, save prompts, roll requests (services/rollRequests.ts), rest cards (services/restOffers.ts) and combat events (open, or of the fight's round; services/combatEvents.ts) of this member, sent again after a reload. |
 | `ready.fire` | GM only | the DM says a readied trigger happened, and the token's player is offered the reaction (ReadyFireSchema). |
+| `rest.decline` | Any member | "Not now" on the card the DM's rest sent (`{ offerId }`), by who plays the character. |
 | `spirit_layer.style_change` | GM only | GM changes the realm atmosphere style. |
 | `spirit_layer.toggle` | GM only | GM toggles spirit layer visibility for the campaign. |
 | `spirit_layer.token.toggle` | GM only | GM toggles visibility of a specific token. |
@@ -1871,6 +1872,8 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `presence.state` | The campaign; the sender | `events.ts` |
 | `reaction.offer` | The GM and the tokens' players; the sender | `economy.ts` |
 | `reaction.resolved` | The GM and the tokens' players | `reactions.ts` |
+| `rest.offer` | One socket; the sender | `economy.ts` |
+| `rest.over` | One socket | `restOffers.ts` |
 | `roster.updated` | Members the handler picks; one user's sockets; the campaign | `utils.ts` |
 | `scores.changed` | One user's sockets | `campaignScores.ts` |
 | `session.ended` | The campaign | `sessionEnd.ts` |

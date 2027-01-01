@@ -54,6 +54,7 @@ import { lastingChanges } from '../utils/rules/effects/lasting';
 import { sayClosed } from '../services/lastingChanges';
 import { forgetLevelTraining } from '../services/levelTraining';
 import { tellSecondLongRest } from '../services/longRest';
+import { closeForRest, restIsOffered, restTaken, type HeldOffer } from '../services/restOffers';
 import { campaignConcentrationMode } from '../websocket/handlers/characters';
 import { resendInitiative } from '../websocket/handlers/initiative';
 import { markDeathSaveRolled } from '../websocket/initiativeState';
@@ -720,7 +721,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         message: parsed.error.issues[0]?.message ?? 'Invalid character data',
       });
     }
-    const { name, data, tokenImageUrl, gameSystem, npc, rest, updatedAt: loadedAt, choiceChanges } = parsed.data;
+    const { name, data, tokenImageUrl, gameSystem, npc, rest, restOffer, updatedAt: loadedAt, choiceChanges } = parsed.data;
 
     // Find character first to check authorization
     const character = await prisma.character.findUnique({
@@ -1104,6 +1105,11 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
 
     const withCampaign = { campaign: { select: { id: true, name: true, requireLevelUpApproval: true, trackEncumbrance: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true, optionalRules: true } } } as const;
     let updatedCharacter;
+    // A rest closes the card the DM's rest sent for it, under the row's lock: one card is one rest (services/restOffers.ts).
+    const rests = rest !== undefined && settlesHitPoints && character.campaignId !== null ? { kind: rest, campaignId: character.campaignId } : null;
+    let restCard: HeldOffer | null = null;
+    const notOffered = () => res.status(410).json({ error: 'Gone', code: 'REST_NOT_OFFERED', message: 'This rest was already taken or is over. Nothing was changed.' });
+    if (restOffer !== undefined && !(rests && restIsOffered(restOffer, id, rests.campaignId, rests.kind))) return notOffered();
     // Without the version it was loaded from, the save is written over whatever is stored, as before (utils/unversionedWrite.ts).
     if (loadedAt === undefined) noteUnversionedWrite('PUT /api/characters/:id', { userId, userAgent: req.get('user-agent') });
     if (loadedAt !== undefined) {
@@ -1111,12 +1117,13 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       // Checked in the write itself, so a change landing after the read above
       // is caught too. Without it, a sheet open while the GM took hit points
       // put the old number back on its next save.
-      const { count, held } = await prisma.$transaction(async (tx) => {
+      const { count, held, over } = await prisma.$transaction(async (tx): Promise<{ count: number; held: string | null; over?: true }> => {
         if (settlesHitPoints) {
           await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
           const fresh = await tx.character.findUniqueOrThrow({ where: { id }, select: { data: true, updatedAt: true } });
           // Another version by now: the 409 below, whatever the save asks.
           if (fresh.updatedAt.getTime() !== new Date(loadedAt).getTime()) return { count: 0, held: null };
+          if (restOffer !== undefined && !restIsOffered(restOffer, id, rests!.campaignId, rests!.kind)) return { count: 0, held: null, over: true };
           await holdHitPoints(tx, fresh.data);
           const held = await holdCurses(tx, fresh.data);
           if (held !== null) return { count: 0, held };
@@ -1131,8 +1138,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           data: updateData,
         });
         if (count > 0) await curses?.written(tx);
+        if (count > 0 && rests) restCard = closeForRest(rests.campaignId, id, rests.kind);
         return { count, held: null };
       });
+      if (over) return notOffered();
       if (held !== null) return cursed(held);
       if (count === 0) return changedMeanwhile();
       updatedCharacter = await prisma.character.findUniqueOrThrow({ where: { id }, include: withCampaign });
@@ -1156,6 +1165,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           include: withCampaign,
         });
         await curses?.written(tx);
+        if (rests) restCard = closeForRest(rests.campaignId, id, rests.kind);
         return written;
       });
       if (typeof txResult === 'string') return cursed(txResult);
@@ -1192,8 +1202,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       }
     }
 
-    // A second long rest within 24 hours is told to the DM (services/longRest.ts).
-    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId && !isGm) await tellSecondLongRest(updatedCharacter.campaignId, updatedCharacter.name, character.data, sheetData);
+    if (rests) await restTaken(rests.campaignId, updatedCharacter, rests.kind, restCard);
+
+    // A second long rest within 24 hours is told to the DM (services/longRest.ts); of one the DM passed, they were asked.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId && !isGm && !restCard) await tellSecondLongRest(updatedCharacter.campaignId, updatedCharacter.name, character.data, sheetData);
 
     // Lasting changes this save ended (a rest's) go from the DMs' open card of them, as those the DM ends do.
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId) {

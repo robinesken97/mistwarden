@@ -522,6 +522,7 @@ export const SOCKET_CEILINGS = {
     refusal: 'Too many requests for forms at once. Wait a moment, then try again.',
   },
   'time.pass': gmEvent('time passes'),
+  'rest.decline': gmEvent('rest answers'),
   // The turn economy (Mistwarden, 2026-12-14): a tap each on the turn card, a reaction card or a contest.
   'economy.use': gmEvent('actions'),
   'economy.set': gmEvent('changes to the turn'),
