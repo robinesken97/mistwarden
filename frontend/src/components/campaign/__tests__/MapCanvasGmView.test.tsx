@@ -385,6 +385,17 @@ describe('Lighting preview', () => {
     expect(within(grid).queryByRole('switch', { name: 'Lighting preview' })).toBeNull();
   });
 
+  // Flames are made from the lights handed to drawDynamicLighting alone, so one left out here makes none.
+  it('hands a player no light of a bearer a wall hides, so it makes no flame', async () => {
+    h.set({ userRole: 'PLAYER', currentMap: mapWith({ lightingEnabled: true, globalIllumination: false, wallSegments: [{ id: 'w1', x1: 500, y1: 0, x2: 500, y2: 1000, type: 'wall' }] as unknown as CampaignMap['wallSegments'] }) });
+    const torch = { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true };
+    const mine = { ...token('tok-me', 'Me', 5, 5), controlledBy: 'me', light: torch } as Token;
+    const sneak = { ...token('sneak', 'Sneak', 15, 5), light: torch } as Token;
+    await shown(mine, sneak);
+    const [, state] = last(vi.mocked(drawDynamicLighting).mock.calls);
+    expect(state.enabledLights.map((l) => l.id)).toEqual(['carried:tok-me']);
+  });
+
   it('changes nothing on a player\'s screen, nor do Markers', async () => {
     window.localStorage.setItem('mistwarden.gmLightingPreview', 'on');
     window.localStorage.setItem('mistwarden.gmMarkers', 'on');

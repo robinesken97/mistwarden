@@ -1874,6 +1874,46 @@ describe('drawDynamicLighting', () => {
       expect(painted).toHaveLength(3);
     });
 
+    it('makes no flame for a light whose circle misses every sight', () => {
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+        return recordingContext(this).ctx;
+      } as never);
+      const s = scene(); // dim radius 2 squares: 100 map pixels
+      const flames = document.createElement('div');
+      const sight = (right: number) => [{ ...s.vision.tokenSight[0], poly: { ...s.vision.tokenSight[0].poly, points: [{ x: 0, y: 0 }, { x: right, y: 0 }, { x: right, y: 150 }, { x: 0, y: 150 }] } }];
+      const at = (x: number) => s.draw({ flames, enabledLights: [{ ...s.light, x }], tokenSight: sight(50) });
+
+      at(140);
+      expect(flames.children).toHaveLength(1);
+      at(160);
+      expect(flames.children).toHaveLength(0);
+    });
+
+    it('clips a player\'s flame to what the walls let them see, and out of magical darkness', () => {
+      const ops: Array<ReturnType<typeof recordingContext>['calls']> = [];
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+        const recorder = recordingContext(this);
+        ops.push(recorder.calls);
+        return recorder.ctx;
+      } as never);
+      const s = scene();
+      const wall = { id: 'w', x1: 100, y1: 0, x2: 100, y2: 150, type: 'wall' } as WallSegment;
+      const vision = computeVisionState([s.viewer], [s.light], [wall], viewport, { globalIllumination: false });
+      const flames = document.createElement('div');
+      const walled = { flames, tokenSight: vision.tokenSight, lightVision: vision.lightVision };
+      s.draw(walled);
+
+      const path = (calls: (typeof ops)[number]) => calls.filter((c) => c.method === 'moveTo' || c.method === 'lineTo').map((c) => c.args);
+      expect(path(ops[0]).slice(0, vision.tokenSight[0].poly.points.length)).toEqual(vision.tokenSight[0].poly.points.map((p) => [p.x, p.y]));
+      expect(Math.max(...vision.tokenSight[0].poly.points.map((p) => p.x))).toBeLessThanOrEqual(100.5);
+      const evenodd = (calls: (typeof ops)[number]) => calls.filter((c) => c.method === 'clip' && c.args[0] === 'evenodd').length;
+      expect(evenodd(ops[0])).toBe(0);
+
+      // Magical darkness appears: the flame is painted again, clear of it.
+      s.draw({ ...walled, darkness: [{ kind: 'circle', centre: { x: 10, y: 10 }, radius: 20 }] });
+      expect(ops.slice(1).map(evenodd)).toContain(1);
+    });
+
     it('still lays the darkness and the remembered ground over the map on every frame', () => {
       const s = scene();
       s.draw();

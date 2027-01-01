@@ -140,6 +140,15 @@ describe('co-GM mode on a token this server did not create, on the map players s
     expect(put.body).toEqual({ hp: { current: 3, max: 10, temp: 0 }, conditions: ['prone'], position: { x: 2, y: 3 } });
   });
 
+  it('keeps a carried light\'s flicker setting unless one is given', async () => {
+    const lit = { ...token, light: { brightRadius: 4, dimRadius: 8, color: '#ffaa00', enabled: true, flicker: false } };
+    const h = harness({ allowAnyEdit: true, playerVisible: true }, { [`GET /api/campaigns/${C}/maps/${MAP}`]: () => ({ map: { id: MAP, name: 'Crypt', width: 10, height: 10, gridSize: 50, tokens: [lit] } }) });
+    const change = (light: Record<string, unknown>) => h.call('update_token', h.parsed('update_token', { campaignId: C, mapId: MAP, tokenId: TOKEN, light }));
+    await change({ brightRadius: 2, dimRadius: 4 });
+    await change({ brightRadius: 2, dimRadius: 4, flicker: true });
+    expect(h.sent(`PUT /api/campaigns/${C}/maps/${MAP}/tokens/${TOKEN}`).map((c) => (c.body?.light as { flicker?: boolean }).flicker)).toEqual([false, true]);
+  });
+
   it('refuses a rename, a mixed change, and a delete', async () => {
     const h = harness({ coGm: true });
     expect((await h.call('update_token', { campaignId: C, mapId: MAP, tokenId: TOKEN, name: 'Big rat' })).text).toMatch(/not created by this MCP server/);

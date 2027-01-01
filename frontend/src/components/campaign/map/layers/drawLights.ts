@@ -608,16 +608,32 @@ function drawLighting(ctx: CanvasRenderingContext2D, state: LightingDrawState, v
   clipGlows(ctx);
 
   ctx.globalCompositeOperation = 'lighter';
+  // A glow outside the box of every sight polygon is clipped away whole: no canvas for its flame.
+  const boxes = state.tokenSight.filter(({ poly }) => poly.points.length >= 3).map(({ poly }) => {
+    const xs = poly.points.map((p) => p.x);
+    const ys = poly.points.map((p) => p.y);
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+  });
+  const inSight = ({ x, y, brightRadius, dimRadius }: LightSource) =>
+    boxes.some((b) => Math.hypot(x - Math.max(b.left, Math.min(x, b.right)), y - Math.max(b.top, Math.min(y, b.bottom))) < Math.max(brightRadius, dimRadius) * viewport.gridSize);
   const glowing = state.compositeCache.current?.glowing;
   for (const [i, light] of state.enabledLights.entries()) {
     if (glowing && !glowing[i]) continue;
     if (state.flames && !state.still && flickers(light)) {
       // In the GM's preview the flames lie over the darkness, not under it: none shows past a wall.
-      flames.list.push({ light, reach: state.gmPreview ? state.lightVision[i]?.poly.points : undefined });
+      if (inSight(light)) flames.list.push({ light, reach: state.gmPreview ? state.lightVision[i]?.poly.points : undefined });
     } else paintGlow(ctx, light, viewport.gridSize);
   }
-  flames.clip = clipGlows;
-  flames.seen = [...state.tokenSight.map((source) => source.poly), ...(state.fog ?? [])];
+  // A flame lies over the darkness canvas, so it is kept out of magical darkness here, as drawCoverage keeps the light.
+  flames.clip = (c) => {
+    clipGlows(c);
+    for (const outline of state.darkness ?? []) {
+      traceArea(c, outline);
+      c.rect(0, 0, mapWidthPx, mapHeightPx);
+      c.clip('evenodd');
+    }
+  };
+  flames.seen = [...state.tokenSight.map((source) => source.poly), ...(state.fog ?? []), state.darkness];
   ctx.globalCompositeOperation = 'source-over';
   ctx.restore(); // the sight clip around the light glows
 
