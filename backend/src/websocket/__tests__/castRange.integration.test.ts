@@ -46,7 +46,8 @@ beforeAll(async () => {
     { userId: aliceId, campaignId, role: 'PLAYER', characterIds: [casterId] },
   ] });
   const spell = { campaignId, level: 1, school: 'Evocation', classes: ['Wizard'], duration: 'Instantaneous', castingTime: '1 action', components: 'V, S' };
-  await prisma.spellTemplate.createMany({ data: [{ ...spell, name: BOLT, range: '30 feet' }, { ...spell, name: OWN, range: 'Self' }] });
+  await prisma.spellTemplate.createMany({ data: [{ ...spell, name: BOLT, range: '30 feet' }, { ...spell, name: OWN, range: 'Self' },
+    { ...spell, name: 'Spiritual Weapon', range: '30 feet', attackType: 'MELEE' }, { ...spell, name: 'Chain Lightning', range: '30 feet' }] });
   // 6 squares are 30 feet.
   const tokens = [
     { ...creature('pc', 0), characterId: casterId, controlledBy: aliceId, type: 'player', disposition: 'friendly' },
@@ -103,6 +104,17 @@ describe('a spell cast past its range', () => {
     const groupId = first.groupId;
     expect(await ray('far', { groupId })).toEqual({ ok: false, error: FAR, anyway: true, range: true });
     expect(await ray('far', { groupId, beyondRange: true })).toMatchObject({ ok: true, groupId });
+  });
+
+  it('judges no attack of a thing the spell made, which strikes from its own space', async () => {
+    await effects('auto');
+    expect(await cast(alice, 'far', { kind: 'attack', targetTokenIds: undefined, targetTokenId: 'far', roll: { expression: '1d20+5' } }, 'Spiritual Weapon')).toMatchObject({ ok: true });
+  });
+
+  it('judges the first target alone where the others are measured from it', async () => {
+    await effects('auto');
+    expect(await cast(alice, 'near', { targetTokenIds: ['near', 'far'] }, 'Chain Lightning')).toMatchObject({ ok: true });
+    expect(await cast(alice, 'far', { targetTokenIds: ['far', 'near'] }, 'Chain Lightning')).toEqual({ ok: false, error: 'Out of range: Chain Lightning reaches 30 ft' });
   });
 
   it('manual: warns and goes on', async () => {
