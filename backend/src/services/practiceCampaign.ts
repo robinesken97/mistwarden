@@ -1379,7 +1379,7 @@ export type PracticeMoment = (typeof PRACTICE_MOMENTS)[number];
 /** What the Wolf's Bite takes in a moment set for the tour: less than the Scout has, and a save of DC 10. */
 const PRACTICE_BITE = 6;
 
-/** Whether the table stands so that the step can be played: `fight`, the two stand in a fight under way; `damage`, the Bite has hit and, where the campaign asks first, still waits; `turn`, the Wolf's turn is ready to end; `reaction`, the Scout can leave the Wolf on its own turn. */
+/** Whether the table stands so that the step can be played: `fight`, the two stand in a fight under way; `damage`, the Bite has hit and, where the campaign asks first, still waits; `turn`, the Wolf's turn is ready to end and no save is owed, whose card lies over Initiative on a phone; `reaction`, the Scout can leave the Wolf on its own turn. */
 async function momentStands(campaignId: string, gmId: string, moment: PracticeMoment): Promise<boolean> {
   const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { currentMapId: true, automation: true } });
   const courtyard = await findCourtyard(campaignId);
@@ -1388,7 +1388,8 @@ async function momentStands(campaignId: string, gmId: string, moment: PracticeMo
   const held = seededTokens(campaignId, readTokens(courtyard.tokens));
   const [wolf, scout] = [held.get('Wolf'), held.get('Scout')];
   const sheet = scout?.characterId ? await prisma.character.findUnique({ where: { id: scout.characterId }, select: { name: true, data: true } }) : null;
-  const hp = (sheet?.data as { hp?: { current?: number } } | null)?.hp?.current ?? 0;
+  const data = sheet?.data as { hp?: { current?: number }; concentration?: { pendingSaves?: unknown[] } | null } | null;
+  const hp = data?.hp?.current ?? 0;
   if (!wolf || !scout || sheet?.name !== PRACTICE_SCOUT_NAME || hp <= 0 || (wolf.hp?.current ?? 0) <= 0) return false;
   const waits = await prisma.combatEvent.findFirst({
     where: { campaignId, unansweredAt: null, AND: [{ data: { path: ['actor', 'tokenId'], equals: wolf.id } }, { data: { path: ['stage'], equals: 'resolved' } }, { data: { path: ['targets', '0', 'outcome'], equals: 'hit' } }] },
@@ -1401,7 +1402,7 @@ async function momentStands(campaignId: string, gmId: string, moment: PracticeMo
       const mode = attackDamageMode(campaign.automation);
       return mode === 'manual' || (mode === 'suggest' ? !!waits : hp < SCOUT_HP);
     }
-    case 'turn': return onTurn(wolf) && !waits;
+    case 'turn': return onTurn(wolf) && !waits && !data?.concentration?.pendingSaves?.length;
     case 'reaction': {
       const beside = Math.max(Math.abs(wolf.position.x - scout.position.x), Math.abs(wolf.position.y - scout.position.y)) <= 1;
       const reacted = order.combatants.find((c) => c.tokenId === wolf.id)?.economy?.reaction === true;

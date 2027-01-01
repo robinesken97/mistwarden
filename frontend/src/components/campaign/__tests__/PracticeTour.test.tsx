@@ -13,7 +13,7 @@ import { useOpenSheet } from '@/stores/openSheetStore';
 import type { Campaign } from '@/types';
 import { optionalStorage } from '@/utils/optionalStorage';
 import PracticeTour, { wayChanges } from '../PracticeTour';
-import { FIGHT_TOUR, GM_TOUR, loadTour, saveDone, saveTour, SIDE_TOUR, startTour } from '../tour/tourSteps';
+import { BUILD_TOUR, FIGHT_TOUR, loadTour, MAP_TOUR, pageDom, saveDone, saveTour, SIDE_TOUR, startTour, TOUR_OWN_VIEW_EVENT } from '../tour/tourSteps';
 
 const { save, fight, campaigns, update, toast } = vi.hoisted(() => ({ save: vi.fn(), fight: vi.fn(), campaigns: vi.fn(), update: vi.fn(), toast: { showToast: vi.fn(), dismissToast: vi.fn() } }));
 vi.mock('../useCampaignSave', () => ({ useCampaignSave: () => ({ shown: {}, save }) }));
@@ -36,6 +36,8 @@ const way = (name: string) => screen.getByRole('radio', { name });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // No page to wait for.
+  vi.spyOn(pageDom, 'wait').mockResolvedValue();
   save.mockResolvedValue(true);
   fight.mockResolvedValue(undefined);
   campaigns.mockResolvedValue([practice(), campaign({}), campaign({ id: 'theirs', name: 'Not mine', userRole: 'PLAYER' })]);
@@ -50,35 +52,52 @@ describe('the list', () => {
     act(() => toast.showToast.mock.lastCall![3].onClick());
     await screen.findByRole('list', { name: 'Chapters' });
     expect(toast.dismissToast).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'The map and tools' }));
-    await screen.findByRole('dialog', { name: GM_TOUR[0].title });
+    fireEvent.click(screen.getByRole('button', { name: 'On the map' }));
+    await screen.findByRole('dialog', { name: MAP_TOUR[0].title });
     expect(toast.showToast).toHaveBeenCalledTimes(1);
   });
 
-  it('names the three tours with the steps they have, and ticks a finished one', async () => {
+  it('names the chapters with the steps they have, and ticks a finished one', async () => {
     saveDone('p1', 'side');
     tour();
     act(() => startTour());
     const rows = within(await screen.findByRole('list', { name: 'Chapters' })).getAllByRole('listitem');
     expect(rows.map((r) => r.textContent)).toEqual([
-      expect.stringContaining(`The map and tools${GM_TOUR.length} steps`),
+      expect.stringContaining(`On the map${MAP_TOUR.length} steps`),
+      expect.stringContaining(`Build a scene${BUILD_TOUR.length} steps`),
       expect.stringContaining(`One fight, three ways${FIGHT_TOUR.length} steps`),
       expect.stringContaining(`The player’s side${SIDE_TOUR.length} steps`),
     ]);
-    expect(rows.map((r) => within(r).queryByText('Done') !== null)).toEqual([false, false, true]);
+    expect(rows.map((r) => within(r).queryByText('Done') !== null)).toEqual([false, false, false, true]);
+  });
+
+  it('has the two chapters that only explain in any other campaign, and changes nothing there', async () => {
+    const own = vi.fn();
+    window.addEventListener(TOUR_OWN_VIEW_EVENT, own);
+    render(<PracticeTour campaign={campaign({ automation: AUTOMATION_PRESETS.table })} userId="u1" />);
+    act(() => startTour());
+    expect(within(await screen.findByRole('list', { name: 'Chapters' })).getAllByRole('listitem')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Build a scene' }));
+    await screen.findByRole('dialog', { name: BUILD_TOUR[0].title });
+    expect(fight).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    expect(own).not.toHaveBeenCalled();
+    window.removeEventListener(TOUR_OWN_VIEW_EVENT, own);
   });
 
   it('comes back to the chapter a reload was in, and starts nothing by itself', async () => {
     saveTour('p1', 'fight', 3);
     tour();
     expect(await screen.findByRole('dialog', { name: FIGHT_TOUR[3].title })).toBeInTheDocument();
-    expect(fight).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    await waitFor(() => expect(fight.mock.calls).toEqual([['p1', 'turn']]));
   });
 
-  it.each([['The map and tools', undefined], ['One fight, three ways', 'scout'], ['The player’s side', 'scout']])('puts the Scout’s sheet in the Sheet panel where the steps of %s use it', async (name, sheet) => {
+  it.each([['map', 1, undefined], ['fight', 1, 'scout'], ['fight', 2, 'scout'], ['side', 3, 'scout']] as const)('puts the Scout’s sheet in the Sheet panel where a step uses it: %s %i', async (kind, step, sheet) => {
     useOpenSheet.setState({ asked: null });
+    saveTour('p1', kind, step);
     tour();
-    await chapter(name);
+    await screen.findByRole('dialog');
     expect(useOpenSheet.getState().asked?.characterId).toBe(sheet);
   });
 
@@ -102,14 +121,13 @@ describe('the list', () => {
     await screen.findByRole('dialog', { name: SIDE_TOUR[SIDE_TOUR.length - 1].title });
     fireEvent.click(screen.getByRole('button', { name: /^(Done|Finish)$/ }));
     act(() => startTour());
-    expect(within((await screen.findAllByRole('listitem'))[2]).getByText('Done')).toBeInTheDocument();
+    expect(within((await screen.findAllByRole('listitem'))[3]).getByText('Done')).toBeInTheDocument();
   });
 
-  it.each(['The map and tools', 'The player’s side'])('plays %s with the app’s dice, and leaves a mix of the DM’s own alone', async (name) => {
+  it.each(['On the map', 'Build a scene', 'The player’s side'])('plays %s with the app’s dice, and leaves a mix of the DM’s own alone', async (name) => {
     const { unmount } = tour(AUTOMATION_PRESETS.table);
     await chapter(name);
     await waitFor(() => expect(save).toHaveBeenCalledWith({ automation: expect.objectContaining(AUTOMATION_PRESETS.digital) }, expect.any(String)));
-    expect(fight).not.toHaveBeenCalled();
     unmount();
     save.mockClear();
     const { container } = tour({ ...AUTOMATION_PRESETS.digital, concentration: 'suggest' });
@@ -130,7 +148,7 @@ describe('the way to play', () => {
     expect(deriveAutomationPreset(sent)).toBe(preset);
     expect(sent.reactionTimeout).toBe(30);
     expect(readSheetView('scout').realDice).toBe(realDice);
-    expect(fight).toHaveBeenLastCalledWith('p1');
+    expect(fight.mock.calls).toEqual([['p1', 'start'], ['p1']]);
   });
 
   it('takes real dice off the Scout’s sheet for a chapter that presses its rolls, when another device switched the way back', async () => {
@@ -152,7 +170,7 @@ describe('the way to play', () => {
     tour();
     await screen.findByRole('dialog', { name: FIGHT_TOUR[FIGHT_TOUR.length - 1].title });
     fireEvent.click(way('Hybrid'));
-    await waitFor(() => expect(fight).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(fight.mock.calls).toEqual([['p1', 'save'], ['p1', 'start'], ['p1']]));
     expect(loadTour('p1', 'fight')).toBe(FIGHT_TOUR.length - 1);
   });
 
@@ -173,10 +191,55 @@ describe('the way to play', () => {
 
   it('leaves the fight alone when the settings were not saved', async () => {
     save.mockResolvedValue(false);
+    saveTour('p1', 'fight', FIGHT_TOUR.length - 1);
+    tour();
+    await screen.findByRole('radio', { name: 'Hybrid' });
+    fireEvent.click(way('Hybrid'));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    await waitFor(() => expect(way('Digital')).toBeChecked());
+    expect(fight).not.toHaveBeenCalled();
+  });
+});
+
+describe('a step finds the table ready, whatever was skipped', () => {
+  it('asks for the moment each step of the fight is about', async () => {
     tour();
     await chapter('One fight, three ways');
-    await waitFor(() => expect(save).toHaveBeenCalled());
-    expect(fight).not.toHaveBeenCalled();
+    for (const step of FIGHT_TOUR.slice(1)) {
+      fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+      await screen.findByRole('dialog', { name: step.title });
+      if (step.moment) await waitFor(() => expect(fight).toHaveBeenLastCalledWith('p1', step.moment), { timeout: 3000 });
+    }
+    expect(fight.mock.calls.map(([, moment]) => moment)).toEqual(['start', 'damage', 'save', 'turn', 'reaction']);
+  });
+
+  it('asks for no save while the one of the hit before still waits', async () => {
+    saveTour('p1', 'fight', 2);
+    const note = document.createElement('div');
+    note.dataset.tour = 'con-save';
+    note.getBoundingClientRect = () => ({ left: 0, top: 0, right: 9, bottom: 9, width: 9, height: 9 }) as DOMRect;
+    document.body.append(note);
+    tour();
+    await screen.findByRole('dialog', { name: FIGHT_TOUR[2].title });
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    await waitFor(() => expect(fight).toHaveBeenCalledTimes(1));
+    expect(fight).toHaveBeenLastCalledWith('p1', 'turn');
+    note.remove();
+  });
+
+  it('leaves a player’s view where a step is not about it', async () => {
+    const own = vi.fn();
+    window.addEventListener(TOUR_OWN_VIEW_EVENT, own);
+    for (const [index, step] of SIDE_TOUR.entries()) {
+      saveTour('p1', 'side', index);
+      own.mockClear();
+      const { unmount } = tour();
+      await screen.findByRole('dialog', { name: step.title });
+      expect(own.mock.calls.length, step.id).toBe(step.keeps === 'view' ? 0 : 1);
+      unmount();
+    }
+    expect(SIDE_TOUR.filter((s) => s.keeps).map((s) => s.id)).toEqual(['view', 'token', 'sheet', 'log', 'turn', 'back']);
+    window.removeEventListener(TOUR_OWN_VIEW_EVENT, own);
   });
 });
 

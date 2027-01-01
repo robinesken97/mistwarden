@@ -7,6 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useStatBlockCards } from '../map/statCardSlots';
@@ -19,7 +20,7 @@ vi.mock('@/contexts/ToastContext', () => ({ useToast: () => toast }));
 import { saveTour, SIDE_TOUR, startTour, TOUR_KEY } from '../tour/tourSteps';
 
 const SIDE_LOG = SIDE_TOUR.find(({ id }) => id === 'log')!;
-const tour = (practice = false) => <TableTour campaignId="c1" kind="gm" practice={practice} live={false} userId="u1" role="GM" />;
+const tour = (practice = false) => <TableTour campaignId="c1" kind="map" practice={practice} live={false} userId="u1" role="GM" />;
 
 beforeEach(() => { toast.showToast.mockClear(); toast.dismissToast.mockClear(); });
 afterEach(() => window.localStorage.clear());
@@ -29,14 +30,14 @@ describe('TableTour', () => {
     render(tour());
     expect(screen.queryByRole('dialog')).toBeNull();
     act(() => startTour());
-    expect(await screen.findByRole('dialog', { name: 'The DM’s tour' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'On the map' })).toBeInTheDocument();
   });
 
   it('offers itself in one line that starts it, until it was started once', async () => {
     const first = render(tour());
     expect(toast.showToast).toHaveBeenCalledExactlyOnceWith('New here? The tour shows you around.', 'info', 0, expect.objectContaining({ label: 'Take the tour' }));
     act(() => toast.showToast.mock.calls[0][3].onClick());
-    expect(await screen.findByRole('dialog', { name: 'The DM’s tour' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'On the map' })).toBeInTheDocument();
     first.unmount();
     window.localStorage.removeItem(TOUR_KEY);
     render(tour());
@@ -76,7 +77,7 @@ describe('TableTour', () => {
     render(tour(true));
     act(() => startTour());
     // The first step says what the practice campaign is for, and asks for nothing.
-    expect(await screen.findByText(/Nothing here matters/)).toBeInTheDocument();
+    expect(await screen.findByText(/Skip without trying/)).toBeInTheDocument();
     expect(screen.queryByText(/Try it/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(await screen.findByText(/Try it/)).toBeInTheDocument();
@@ -97,7 +98,7 @@ describe('TableTour', () => {
   });
 
   it('leaves the tour of another campaign where it was', () => {
-    saveTour('c2', 'gm', 3);
+    saveTour('c2', 'map', 3);
     render(tour());
     expect(JSON.parse(window.localStorage.getItem(TOUR_KEY)!)).toMatchObject({ campaignId: 'c2', step: 3 });
   });
@@ -106,7 +107,7 @@ describe('TableTour', () => {
     render(tour());
     act(() => startTour());
     fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
-    expect(JSON.parse(window.localStorage.getItem(TOUR_KEY)!)).toMatchObject({ campaignId: 'c1', kind: 'gm', step: 1 });
+    expect(JSON.parse(window.localStorage.getItem(TOUR_KEY)!)).toMatchObject({ campaignId: 'c1', kind: 'map', step: 1 });
     // No map on this page: after a moment's looking, the card in the bottom left corner, clear of a dialog.
     const card = await screen.findByRole('dialog', { name: 'The map' });
     expect(card.className).not.toContain('top-1/2');
@@ -137,7 +138,7 @@ describe('TableTour', () => {
 
   it("stands in the upper left corner of the map's free part, not beside the map", async () => {
     useTableChrome.setState({ mapCover: { top: 60, right: 0, bottom: 80, left: 300 } });
-    saveTour('c1', 'gm', 1);
+    saveTour('c1', 'map', 1);
     render(<LayoutProvider compact={false}><div data-tour="map" />{tour()}</LayoutProvider>);
     const map = document.querySelector('[data-tour="map"]')!;
     at(map, 0, 0, 1024, 768);
@@ -149,15 +150,19 @@ describe('TableTour', () => {
     // A phone's too, and folded it stays in that corner.
     cleanup();
     useTableChrome.setState({ mapCover: { top: 60, right: 0, bottom: 80, left: 0 } });
-    render(<LayoutProvider compact><div data-tour="map" />{tour()}</LayoutProvider>);
+    render(<LayoutProvider compact><div data-tour="map" /><div data-rail-columns="1" />{tour()}</LayoutProvider>);
+    at(document.querySelector('[data-rail-columns]')!, 330, 170, 52, 480);
     const small = document.querySelector('[data-tour="map"]')!;
     at(small, 0, 0, 390, 844);
     document.elementFromPoint = () => small;
     const onPhone = await screen.findByRole('dialog', { name: 'The map' });
+    // The rail leaves a part narrower than the card: it stands at the top all the same, off what the fight has at its foot.
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(352);
     await waitFor(() => expect(onPhone.style.top).toBe('76px'));
     fireEvent.click(screen.getByRole('button', { name: 'Fold the step away' }));
     await waitFor(() => expect(onPhone.style.top).toBe('76px'));
     expect(onPhone.style.left).toBe('16px');
+    vi.restoreAllMocks();
     Reflect.deleteProperty(document, 'elementFromPoint');
     useTableChrome.setState({ mapCover: { top: 0, right: 0, bottom: 0, left: 0 } });
   });
@@ -225,10 +230,36 @@ describe('TableTour', () => {
     Reflect.deleteProperty(document, 'elementFromPoint');
   });
 
+  it('makes room on a small map for the creature’s sheet and the choice of a target, and points at the attack’s card', async () => {
+    saveTour('c1', 'map', 1);
+    const page = (children?: ReactNode) => <LayoutProvider compact><div data-tour="map" />{children}{tour()}</LayoutProvider>;
+    const { rerender } = render(page());
+    let over: Element = document.querySelector('[data-tour="map"]')!;
+    at(over, 0, 0, 390, 844);
+    document.elementFromPoint = () => over;
+    await screen.findByRole('dialog', { name: 'The map' });
+    const open = (is: boolean) => waitFor(() => expect(screen.queryByRole('button', { name: 'Fold the step away' }) !== null).toBe(is));
+    await open(true);
+    rerender(page(<div data-stat-id="wolf" data-holds="block" />));
+    await open(false);
+    rerender(page());
+    await open(true);
+    act(() => useTargets.setState({ choice: {} as TargetChoice }));
+    await open(false);
+    act(() => useTargets.setState({ choice: null }));
+    await open(true);
+    rerender(page(<div data-tour="combat-card attack-result" />));
+    over = document.querySelector('[data-tour~="combat-card"]')!;
+    at(over, 10, 500, 370, 200);
+    await waitFor(() => expect(document.querySelector<HTMLElement>('.outline-brand')?.style.top).toBe('496px'));
+    await open(true);
+    Reflect.deleteProperty(document, 'elementFromPoint');
+  });
+
   it('comes back to the step it was on after a reload', async () => {
-    saveTour('c1', 'gm', 0);
+    saveTour('c1', 'map', 0);
     render(tour());
-    expect(await screen.findByRole('dialog', { name: 'The DM’s tour' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'On the map' })).toBeInTheDocument();
   });
 
   it('ends on Escape and forgets its place', async () => {

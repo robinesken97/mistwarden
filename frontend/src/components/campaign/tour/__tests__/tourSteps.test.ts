@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import {
-  clearTour, FIGHT_TOUR, GM_TOUR, loadDone, loadTour, NO_TARGET_HINT, NO_TOKEN_HINT, NOT_LIVE_HINT, PLAYER_TOUR, revealStep, saveDone, saveTour, stepNote,
+  BUILD_TOUR, clearTour, FIGHT_TOUR, MAP_TOUR, loadDone, loadTour, NO_TARGET_HINT, NO_TOKEN_HINT, NOT_LIVE_HINT, PLAYER_TOUR, revealStep, saveDone, saveTour, stepNote,
   TOUR_KEY, TOURS, type TourDom, type TourStep,
 } from '../tourSteps';
 
@@ -157,6 +157,20 @@ describe('finding a step’s target', () => {
     expect(page.pressed).toEqual([]);
   });
 
+  it('opens the sheet’s tab for the row a step asks for, and points at the sheet where it has no such row', async () => {
+    const anchors: Parameters<typeof fakePage>[0] = {
+      'panel-sheet': { shown: true },
+      'sheet-tab-spells': { shown: true, onPress: () => { anchors['spell-burning-hands'].shown = true; } },
+      'spell-burning-hands': { shown: false },
+    };
+    const cast = { ...step(['panel-sheet'], ['tab-sheet']), spot: { anchor: 'spell-burning-hands', openers: ['tab-sheet', 'sheet-tab-spells'] } };
+    const page = fakePage(anchors);
+    await expect(revealStep(cast, page.dom)).resolves.toBe(page.element('spell-burning-hands'));
+    expect(page.pressed).toEqual(['sheet-tab-spells']);
+    const without = fakePage({ 'panel-sheet': { shown: true } });
+    await expect(revealStep(cast, without.dom)).resolves.toBe(without.element('panel-sheet'));
+  });
+
   it('stops pressing once the tour has moved on', async () => {
     const page = fakePage({ panel: { shown: false }, tab: { shown: true } });
     await expect(revealStep(step(['panel'], ['tab']), page.dom, () => true)).resolves.toBeNull();
@@ -168,13 +182,13 @@ describe('what a step asks for', () => {
   const outside = { practice: false, ownsToken: true, live: true, aims: true };
 
   it('only explains outside the practice campaign, in both tours', () => {
-    for (const tour of [GM_TOUR, PLAYER_TOUR]) {
+    for (const tour of [MAP_TOUR, BUILD_TOUR, PLAYER_TOUR]) {
       for (const each of tour) expect(stepNote(each, outside)).toBeNull();
     }
   });
 
   it('asks for the thing to be tried in the practice campaign', () => {
-    const fog = GM_TOUR.find((s) => s.id === 'fog')!;
+    const fog = BUILD_TOUR.find((s) => s.id === 'fog')!;
     expect(stepNote(fog, { ...outside, practice: true })).toEqual({ kind: 'task', text: fog.task });
   });
 
@@ -191,7 +205,7 @@ describe('what a step asks for', () => {
   });
 
   it('says that no target is chosen where attacks stay at the table, in both tours', () => {
-    for (const tour of [GM_TOUR, PLAYER_TOUR]) {
+    for (const tour of [MAP_TOUR, PLAYER_TOUR]) {
       const target = tour.find((s) => s.id === 'target')!;
       expect(stepNote(target, { ...outside, practice: true, aims: false })).toEqual({ kind: 'hint', text: NO_TARGET_HINT });
       expect(stepNote(target, { ...outside, practice: true })).toEqual({ kind: 'task', text: target.task });
@@ -199,12 +213,14 @@ describe('what a step asks for', () => {
   });
 
   it('covers what each tour promises', () => {
-    expect(GM_TOUR.map((s) => s.id)).toEqual(['intro', 'map', 'grid', 'fog', 'walls', 'lights', 'tokens', 'assign', 'initiative', 'log', 'rest', 'area', 'press', 'target', 'place-area', 'handouts', 'scenes', 'view', 'session', 'display', 'end']);
+    expect(MAP_TOUR.map((s) => s.id)).toEqual(['intro', 'map', 'grid', 'measure', 'press', 'target', 'area', 'log', 'initiative', 'rest', 'display', 'end']);
+    expect(BUILD_TOUR.map((s) => s.id)).toEqual(['intro', 'fog', 'walls', 'lights', 'tokens', 'assign', 'handouts', 'scenes', 'view', 'session', 'end']);
     expect(PLAYER_TOUR.map((s) => s.id)).toEqual(['intro', 'token', 'press', 'log', 'sheet', 'target', 'place-area', 'rest', 'turn', 'end']);
   });
 
   it('stays short', () => {
-    expect(GM_TOUR.length).toBeLessThanOrEqual(21);
+    expect(MAP_TOUR.length).toBeLessThanOrEqual(12);
+    expect(BUILD_TOUR.length).toBeLessThanOrEqual(12);
     expect(PLAYER_TOUR.length).toBeLessThanOrEqual(10);
     expect(TOURS.fight.length).toBeLessThanOrEqual(6);
     expect(TOURS.side.length).toBeLessThanOrEqual(9);
@@ -236,10 +252,10 @@ describe('where the tour is kept', () => {
   afterEach(() => window.localStorage.clear());
 
   it('keeps the step on this device, for this campaign and this tour', () => {
-    saveTour('c1', 'gm', 4);
-    expect(JSON.parse(window.localStorage.getItem(TOUR_KEY)!)).toEqual({ campaignId: 'c1', kind: 'gm', step: 4 });
-    expect(loadTour('c1', 'gm')).toBe(4);
-    expect(loadTour('c2', 'gm')).toBeNull();
+    saveTour('c1', 'map', 4);
+    expect(JSON.parse(window.localStorage.getItem(TOUR_KEY)!)).toEqual({ campaignId: 'c1', kind: 'map', step: 4 });
+    expect(loadTour('c1', 'map')).toBe(4);
+    expect(loadTour('c2', 'map')).toBeNull();
     expect(loadTour('c1', 'player')).toBeNull();
   });
 
@@ -252,19 +268,19 @@ describe('where the tour is kept', () => {
 
   it('ignores a place it cannot use: not JSON, past the last step, not a whole number', () => {
     window.localStorage.setItem(TOUR_KEY, '{not json');
-    expect(loadTour('c1', 'gm')).toBeNull();
+    expect(loadTour('c1', 'map')).toBeNull();
     saveTour('c1', 'player', TOURS.player.length);
     expect(loadTour('c1', 'player')).toBeNull();
-    window.localStorage.setItem(TOUR_KEY, JSON.stringify({ campaignId: 'c1', kind: 'gm', step: 1.5 }));
-    expect(loadTour('c1', 'gm')).toBeNull();
+    window.localStorage.setItem(TOUR_KEY, JSON.stringify({ campaignId: 'c1', kind: 'map', step: 1.5 }));
+    expect(loadTour('c1', 'map')).toBeNull();
   });
 
   it('remembers the finished tours of one campaign, each once, and reads past rubbish', () => {
     expect(loadDone('c1')).toEqual([]);
     saveDone('c1', 'fight');
-    saveDone('c1', 'gm');
+    saveDone('c1', 'map');
     saveDone('c1', 'fight');
-    expect(loadDone('c1')).toEqual(['fight', 'gm']);
+    expect(loadDone('c1')).toEqual(['fight', 'map']);
     expect(loadDone('c2')).toEqual([]);
     window.localStorage.setItem('mistwarden.tour-done:c1', '{');
     expect(loadDone('c1')).toEqual([]);

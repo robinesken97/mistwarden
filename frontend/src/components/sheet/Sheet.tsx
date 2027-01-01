@@ -154,7 +154,7 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
   // A roll mode left on is seen, and ended, in the head.
   const { rollMode = 'normal', onRollModeChange } = props;
   const mode = onRollModeChange && rollMode !== 'normal' ? { label: getModeLabels(props.character.gameSystem)[rollMode], onEnd: () => onRollModeChange('normal') } : undefined;
-  const headTabs = tabs.map((t) => ({ id: t.id, label: t.label, icon: TAB_ICON[t.id], ...(t.badge && { badge: Number(t.badge) }) }));
+  const headTabs = tabs.map((t) => ({ id: t.id, label: t.label, icon: TAB_ICON[t.id], tour: `sheet-tab-${t.id}`, ...(t.badge && { badge: Number(t.badge) }) }));
   const ac = head.facts.find((f) => f.id === 'ac')?.figure;
   // In a form the hit points that can be changed are the form's: where they are not pressable here, they say where.
   const hpHint = !core.held || (core.form && props.live) ? undefined

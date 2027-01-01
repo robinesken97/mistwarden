@@ -280,6 +280,7 @@ import { CLIMB_SETTLED_MS, clearClimb, clearOwnClimbs, FIRST_LEVEL, hasLevels, h
 import { useTokenImages } from './map/useTokenImages';
 import { useAssetFramings, framingFor } from '@/hooks/useAssetFraming';
 import { useTopBand, useMeasuredHeight, BAND_GAP } from './map/toolbarLayout';
+import { TOUR_OWN_VIEW_EVENT } from './tour/tourSteps';
 import { openRect } from './map/mapCover';
 import { ABOVE_PHONE_TABS_CLASS, CARD_COLUMN, TABLE_CARD } from '@/constants/layout';
 import { playedGameSystem } from '@/constants/game-systems';
@@ -880,6 +881,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const shownHp = useMemo(() => (previewing ? previewHp(characterHpCache, tableEffects) : characterHpCache), [previewing, characterHpCache, tableEffects]);
   // Opening a map to prepare turns it off, so Back to the table comes back
   // to the GM's own view.
+  useEffect(() => {
+    const own = () => setGmPreviewPlayerView(false);
+    window.addEventListener(TOUR_OWN_VIEW_EVENT, own);
+    return () => window.removeEventListener(TOUR_OWN_VIEW_EVENT, own);
+  }, []);
   useEffect(() => {
     if (isPreparing) setGmPreviewPlayerView(false);
   }, [isPreparing]);
@@ -6390,7 +6396,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   ];
   const railTools = [
     ...(mapToolsShown ? [
-      <RailCell key="ruler" label="Measure" shortcut={keyOf('measure')} icon={Ruler} pressed={showRuler} onNameHeld={railHint.dismiss} onClick={mapControlActions.toggleRuler}>
+      <RailCell key="ruler" label="Measure" shortcut={keyOf('measure')} icon={Ruler} tour="measure" pressed={showRuler} onNameHeld={railHint.dismiss} onClick={mapControlActions.toggleRuler}>
         {/* The Teleport card (p08) stands beside Measure: it has no cell of its own. One child, so the cell's name still shows when neither is up. */}
         {besideCell('measure') || besideCell('teleport')}
       </RailCell>,

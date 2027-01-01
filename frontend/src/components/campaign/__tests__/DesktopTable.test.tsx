@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, cleanup, waitFor, act, renderHook } from '@testing-library/react';
 import { TOUCH_ONLY } from '@/hooks/useMediaQuery';
 import DesktopTable from '../DesktopTable';
-import { FIGHT_TOUR, GM_TOUR, PLAYER_TOUR, SIDE_TOUR } from '../tour/tourSteps';
+import { BUILD_TOUR, FIGHT_TOUR, MAP_TOUR, PLAYER_TOUR, SIDE_TOUR } from '../tour/tourSteps';
 import { holdNotices, useHeld } from '@/components/ui/noticeFold';
 import { railWidth } from '../map/railLayout';
 import { TableHosts } from '../tableHosts';
@@ -1013,7 +1013,7 @@ describe('the tour’s anchors', () => {
   const written = Object.values(sources).join('\n');
   // What the page's own parts carry, which the table only places (mocked here), by how their source names it.
   const PARTS: Record<string, RegExp> = {
-    map: /data-tour="map"/, grid: /tour="grid"/, aoe: /tour="aoe"/, 'gm-tools': /tour="gm-tools"/, fog: /tour: 'fog'/, walls: /tour: 'walls'/, lights: /tour: 'lights'/,
+    map: /data-tour="map"/, grid: /tour="grid"/, measure: /tour="measure"/, aoe: /tour="aoe"/, 'gm-tools': /tour="gm-tools"/, fog: /tour: 'fog'/, walls: /tour: 'walls'/, lights: /tour: 'lights'/,
     'as-player': /tour="as-player"/, 'token-roster': /data-tour="token-roster"/, 'start-session': /data-tour="start-session"/,
     'panel-log': /data-tour="panel-log"/, 'panel-initiative': /data-tour="panel-initiative"/, 'panel-handouts': /data-tour="panel-handouts"/, 'panel-session': /data-tour="panel-session"/,
   };
@@ -1024,7 +1024,7 @@ describe('the tour’s anchors', () => {
   });
 
   it.each(['wide', 'tablet', 'phone', 'phone-landscape'] as const)('has a target for every step of every tour in the %s layout', (layout) => {
-    for (const [role, tour] of [['GM', GM_TOUR], ['GM', FIGHT_TOUR], ['GM', SIDE_TOUR], ['PLAYER', PLAYER_TOUR]] as const) {
+    for (const [role, tour] of [['GM', MAP_TOUR], ['GM', BUILD_TOUR], ['GM', FIGHT_TOUR], ['GM', SIDE_TOUR], ['PLAYER', PLAYER_TOUR]] as const) {
       state.role = role;
       stubWidth(layout === 'wide');
       renderTable({ gameSystem: 'FIFTH_EDITION', layout: layout === 'wide' ? undefined : layout as 'phone' });

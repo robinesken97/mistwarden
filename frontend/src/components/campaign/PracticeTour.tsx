@@ -1,9 +1,13 @@
 // Added for Mistwarden on 2027-01-01.
 /**
- * The practice campaign's Tour for its DM: a list of three tours, and around
- * the fight's what the other two have not.
+ * The DM's Tour: a list of chapters, two in any campaign and two more in the
+ * practice campaign, where each step finds the table ready for it.
  *
- * - The way to play (Digital, Hybrid, At the table: the automation's presets)
+ * - A step says how the practice fight has to stand (tourSteps.ts `moment`),
+ *   and the server puts it there unless it stands so already. A view through
+ *   a player and a scene being prepared are left where a step is not about
+ *   them (`keeps`). So every step can be played, whatever was skipped.
+ * - The fight's way to play (Digital, Hybrid, At the table: the automation's presets)
  *   is switched on the fight's own card. A switch saves the preset in this
  *   practice campaign, sets "Roll real dice" on the Scout's sheet to match on
  *   this device, and has the server put the fight back to its start. What the
@@ -14,7 +18,7 @@
  */
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Check, Crown, Dices, Map as MapIcon, PenLine, Signpost, Swords, UserRound, WandSparkles, type LucideIcon } from 'lucide-react';
+import { BrickWall, Check, Crown, Dices, Map as MapIcon, PenLine, Signpost, Swords, UserRound, WandSparkles, type LucideIcon } from 'lucide-react';
 import { Change, ListBody, ListScroll, RingSymbol } from '@/components/common/ChangeList';
 import OpenRow, { ROW_CHEVRON } from '@/components/common/OpenRow';
 import { facts } from '@/components/common/rowParts';
@@ -26,30 +30,35 @@ import Modal from '@/components/ui/Modal';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { SEG } from '@/components/ui/SettingsBlocks';
 import { AUTOMATION_ALWAYS, AUTOMATION_GROUPS, AUTOMATION_PRESETS, deriveAutomationPreset, withAutomationDefaults, type AutomationKey, type AutomationPreset, type AutomationValues } from '@/constants/automation';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
 import campaignService from '@/services/campaign.service';
 import { useGameStore } from '@/stores/gameStore';
 import { openSheet } from '@/stores/openSheetStore';
+import { cancelTargets } from '@/stores/targetStore';
 import { CampaignRole, CampaignStatus, type Campaign } from '@/types';
 import { apiErrorMessage } from '@/utils/errors';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { AUTOMATION_MODES, DICE_OPTIONS } from './AutomationTiles';
 import TableTour, { useTourOffer } from './TableTour';
 import { useCampaignSave } from './useCampaignSave';
-import { clearTour, FIGHT_TOUR, loadDone, loadTour, saveDone, saveTour, TOUR_NAMES, TOUR_START_EVENT, TOURS, type PlayWay, type TourKind } from './tour/tourSteps';
+import {
+  clearTour, CON_SAVE, FIGHT_TOUR, findShown, loadDone, loadTour, pageDom, PANEL_SHEET, saveDone, saveTour, TOUR_NAMES, TOUR_OWN_VIEW_EVENT, TOUR_START_EVENT, TOURS, type PlayWay, type TourKind,
+} from './tour/tourSteps';
 
 type Chapter = Exclude<TourKind, 'player'>;
 
 const CHAPTERS: ReadonlyArray<{ kind: Chapter; icon: LucideIcon; title: string; says: string }> = [
-  { kind: 'gm', icon: MapIcon, title: 'The map and tools', says: 'Fog, walls, dice' },
+  { kind: 'map', icon: MapIcon, title: TOUR_NAMES.map, says: 'Move, measure, dice' },
+  { kind: 'build', icon: BrickWall, title: TOUR_NAMES.build, says: 'Fog, walls, light' },
   { kind: 'fight', icon: Swords, title: TOUR_NAMES.fight, says: 'Switch any time' },
   { kind: 'side', icon: UserRound, title: TOUR_NAMES.side, says: 'No second account' },
 ];
 
 const WAYS: ReadonlyArray<{ key: PlayWay; name: string; icon: LucideIcon; note: string }> = [
   { key: 'digital', name: 'Digital', icon: WandSparkles, note: 'The app rolls the dice and applies every rule.' },
-  { key: 'hybrid', name: 'Hybrid', icon: Dices, note: 'You roll real dice. The app tracks slots, uses, durations and saves.' },
+  { key: 'hybrid', name: 'Hybrid', icon: Dices, note: 'Players roll real dice. The app rolls for your creatures and keeps track of slots, uses, durations and saves.' },
   { key: 'table', name: 'At the table', icon: PenLine, note: 'Dice and rules stay at the table. The app is only sheet and map.' },
 ];
 const WAY_OPTIONS = WAYS.map((w) => [w.key, w.name] as const);
@@ -91,12 +100,14 @@ export function wayChanges(stored: Campaign['automation'], way: PlayWay): Array<
 }
 
 export default function PracticeTour({ campaign, userId }: { campaign: Campaign; userId?: string }) {
-  const { id } = campaign;
+  const { id, isPractice } = campaign;
   const { showToast } = useToast();
+  const table = useOptionalCampaign();
+  const chapters = CHAPTERS.filter(({ kind }) => isPractice || kind === 'map' || kind === 'build');
   const { shown, save } = useCampaignSave();
   const [listed, setListed] = useState(false);
   // The tour a reload was in the middle of.
-  const [chapter, setChapter] = useState<Chapter | null>(() => CHAPTERS.find(({ kind }) => loadTour(id, kind) !== null)?.kind ?? null);
+  const [chapter, setChapter] = useState<Chapter | null>(() => chapters.find(({ kind }) => loadTour(id, kind) !== null)?.kind ?? null);
   // Counts the starts: each is a new card.
   const [start, setStart] = useState(0);
   // The step on screen, held here as well: a browser may refuse to store it. Unset after a reload, which reads the stored one.
@@ -162,15 +173,40 @@ export default function PracticeTour({ campaign, userId }: { campaign: Campaign;
   const begin = (kind: Chapter) => {
     saveTour(id, kind, 0);
     setAt(0);
-    // Their steps show the Sheet panel: the Scout's sheet stands in it, not the last one opened or none.
-    if (scout && kind !== 'gm') {
+    setListed(false);
+    setChapter(kind);
+    setStart((n) => n + 1);
+  };
+
+  // The step on screen finds the table ready: the DM's own view of the table's scene, the Scout's sheet in the Sheet panel, and the fight where it has to stand.
+  const asked = useRef(0);
+  const ready = (index: number) => {
+    setAt(index);
+    const step = chapter && TOURS[chapter][index];
+    if (!isPractice || !step) return;
+    if (step.keeps !== 'view') window.dispatchEvent(new Event(TOUR_OWN_VIEW_EVENT));
+    if (step.keeps !== 'scene' && table?.isPreparing) void table.backToTable();
+    if (scout && (step.ways?.[way].targets ?? step.targets).includes(PANEL_SHEET.targets[0])) {
       const { tokens, tokensMapId } = useGameStore.getState();
       const token = Object.values(tokens).find((t) => t.characterId === scout);
       openSheet({ characterId: scout, tokenId: token?.id, mapId: token && (tokensMapId ?? undefined), quiet: true });
     }
-    setListed(false);
-    setChapter(kind);
-    setStart((n) => n + 1);
+    const ask = ++asked.current;
+    const { moment } = step;
+    if (!moment) return;
+    // A target still to be chosen is the step before's: its bar lay over this one.
+    cancelTargets();
+    running.current = running.current.then(async () => {
+      // A save already asked for, by the hit of the step before, is the one to play.
+      const waits = () => findShown([CON_SAVE], pageDom) !== null;
+      if (moment === 'save') await pageDom.wait(waits);
+      if (ask !== asked.current || (moment === 'save' && waits())) return;
+      try {
+        await api.restartPracticeFight(id, moment);
+      } catch (err) {
+        showToast(apiErrorMessage(err) ?? 'Failed to set up this step.', 'error');
+      }
+    });
   };
 
   const playAs = (next: PlayWay, fight: boolean) => {
@@ -194,8 +230,9 @@ export default function PracticeTour({ campaign, userId }: { campaign: Campaign;
 
   const choose = (kind: Chapter) => {
     begin(kind);
-    if (kind === 'fight') playAs(way, true);
-    // The other two press the Wolf's Bite and the Shortbow on the map: a way with real dice, left on by the fight, asks for no target there.
+    if (!isPractice) return;
+    if (kind === 'fight') playAs(way, false);
+    // The others press the Wolf's Bite and the Shortbow on the map: a way with real dice, left on by the fight, asks for no target there.
     else if (preset === 'hybrid' || preset === 'table') playAs('digital', false);
     // Its switch on the sheet is this device's own: it stays on here when the way was switched back on another.
     else if (scout && readSheetView(scout).realDice) {
@@ -205,9 +242,10 @@ export default function PracticeTour({ campaign, userId }: { campaign: Campaign;
   };
 
   const switchTo = (next: PlayWay) => {
-    // The fight is back at its start, and so is the tour; its first and last steps hold for any way.
-    if (at && at < FIGHT_TOUR.length - 1) begin('fight');
-    playAs(next, true);
+    // The fight is back at its start, and so is the tour, whose first step asks for that itself; the first and last steps hold for any way.
+    const middle = !!at && at < FIGHT_TOUR.length - 1;
+    if (middle) begin('fight');
+    playAs(next, !middle);
   };
 
   const { name: wayName, note: wayNote, icon: WayIcon } = WAYS.find((w) => w.key === way)!;
@@ -246,11 +284,11 @@ export default function PracticeTour({ campaign, userId }: { campaign: Campaign;
       {/* Away while a window of its own is open: it stands over them and takes Escape first. It comes back to its step. */}
       {chapter && !choosing && !target && (
         <TableTour
-          key={`${chapter}:${start}`} campaignId={id} kind={chapter} practice live={campaign.status === CampaignStatus.ACTIVE} userId={userId} role="GM"
+          key={`${chapter}:${start}`} campaignId={id} kind={chapter} practice={isPractice === true} live={campaign.status === CampaignStatus.ACTIVE} userId={userId} role="GM"
           name={CHAPTERS.find(({ kind }) => kind === chapter)!.title}
           way={chapter === 'fight' ? way : undefined}
           extra={chapter === 'fight' ? fightControls : undefined}
-          start={at} onStep={setAt}
+          start={at} onStep={ready}
           onFinish={() => saveDone(id, chapter)} onEnd={() => setChapter(null)}
         />
       )}
@@ -260,11 +298,11 @@ export default function PracticeTour({ campaign, userId }: { campaign: Campaign;
           <ListScroll>
             <RowGroup title="Chapters">
               <ul aria-label="Chapters">
-                {CHAPTERS.map(({ kind, icon: Icon, title, says }) => (
+                {chapters.map(({ kind, icon: Icon, title, says }) => (
                   <li key={kind} data-row-item="">
                     <OpenRow
                       lead={<RingSymbol><Icon /></RingSymbol>} title={title} line={facts(`${TOURS[kind].length} steps`, says)} label={title} onOpen={() => choose(kind)}
-                      trailing={<>{loadDone(id).includes(kind) && <><Check className="size-5 text-brand" aria-hidden="true" /><span className="sr-only">Done</span></>}{ROW_CHEVRON}</>}
+                      trailing={<>{loadDone(id).includes(kind) && <><Check className="size-5 text-brand-ink" aria-hidden="true" /><span className="sr-only">Done</span></>}{ROW_CHEVRON}</>}
                     />
                   </li>
                 ))}

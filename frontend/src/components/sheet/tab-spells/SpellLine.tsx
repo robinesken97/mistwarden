@@ -32,6 +32,7 @@ import { useAskTwice } from '@/hooks/useAskTwice';
 import { spellTextQuery } from '@/utils/spellTextQuery';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import { cn } from '@/utils/cn';
+import { tourAnchor } from '@/components/campaign/tour/tourSteps';
 import { rangeInBrief, spellSource, spellSymbol } from '@/utils/libraryRowContent';
 import { libraryChanged } from '@/utils/libraryRows';
 import { formatFormula } from '@/utils/rollFormula';
@@ -295,7 +296,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
     <>
       <SheetRow symbol={<SpellSymbol row={row} />} tone={tone} aiming={aiming} mark={markOf(time)} title={spell.name}
         parts={parts} trailing={trailing} dim={!prepare && !running && !!offReason} open={open} onToggle={onToggle}
-        rowProps={linked ? { onPointerDown: () => void client.prefetchQuery(spellTextQuery(campaignId, linked.id)) } : undefined}
+        rowProps={{ ...{ 'data-tour': tourAnchor('spell', spell.name) }, ...(linked && { onPointerDown: () => void client.prefetchQuery(spellTextQuery(campaignId, linked.id)) }) }}
         details={{ school: kind, facts, actions: body, source: linked ? (spellSource(linked).label === 'SRD' ? 'SRD 5.1' : spellSource(linked).label) : undefined }} />
       {panel}
     </>

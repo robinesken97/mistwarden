@@ -40,6 +40,8 @@ export default function SecretRollWindow({ socket, userId, gm }: Props) {
     if (!socket || !userId) return;
     const show = (data: DiceRolledEvent) => {
       if (data.userId !== userId) return;
+      // Under a tour's card no window comes up by itself: the step says what to press, and the log keeps the roll.
+      if (data.secret && document.querySelector('[data-tour-card]')) return;
       if (data.secret) setRoll(data);
       // An open roll of one's own since: the one that waited is old news.
       else if (gm && cardStands(useCombatEvents.getState())) setRoll(null);

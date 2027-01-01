@@ -396,11 +396,11 @@ function CampaignPageContent() {
       {/* p10: a creature stepped on a trigger: the DM's card, Resolve or Skip */}
       {userRole === 'GM' && <TableTriggerPrompts />}
 
-      {/* Mistwarden, 2026-11-28: the guided tour, started from its Tour button; the practice campaign's DM chooses among three. */}
-      {campaign.isPractice && userRole === 'GM' ? <PracticeTour campaign={campaign} userId={user?.id} /> : (
+      {/* Mistwarden, 2026-11-28: the guided tour, started from its Tour button; the DM chooses a chapter. */}
+      {userRole === 'GM' ? <PracticeTour campaign={campaign} userId={user?.id} /> : (
         <TableTour
           campaignId={campaign.id}
-          kind={userRole === 'GM' ? 'gm' : 'player'}
+          kind="player"
           practice={campaign.isPractice === true}
           live={campaign.status === CampaignStatus.ACTIVE}
           userId={user?.id}

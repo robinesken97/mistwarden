@@ -12,6 +12,8 @@ import { useState } from 'react';
 import { ChevronUp } from 'lucide-react';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import { eventTitle, notSetCards, ResultCard, SavePromptCard, SavesCard, WaitingHitCard } from '@/components/campaign/combat/CombatCards';
+import { ATTACK_RESULT, COMBAT_CARD } from '@/components/campaign/tour/tourSteps';
+import { cn } from '@/utils/cn';
 import Button from '@/components/ui/Button';
 import { useSheetOf } from '@/hooks/useSheetOf';
 import { cardKey, eventsAwaitingApply, eventsInProgress, promptKey, targetTokenId, useCombatEvents } from '@/stores/combatEventsStore';
@@ -112,7 +114,7 @@ export function GmCombatCards({ socket, automation }: Props) {
   const putAway = () => setLater(new Set(later).add(cardKey(event)));
   const close = () => useCombatEvents.getState().close(event.id);
   return (
-    <TableNotice key={cardKey(event)} data-combat-card>
+    <TableNotice key={cardKey(event)} data-combat-card data-tour={cn(COMBAT_CARD, event.stage === 'resolved' && ATTACK_RESULT)}>
       {event.stage === 'resolved' || event.stage === 'applied'
         ? <ResultCard event={event} effectsMode={automation?.effects ?? 'suggest'} busy={busy} onApply={() => void act(socket.applyCombatEvent(event.id))} onDone={close} onLater={putAway} />
         : waiting.includes(event) ? <WaitingHitCard event={event} busy={busy} onLater={putAway} onResolve={() => void act(socket.resolveCombatEvent(event.id))} />

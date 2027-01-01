@@ -51,6 +51,7 @@ import { spellKey } from '@/utils/spellKinds';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { usePending } from '@/hooks/usePending';
 import { cn } from '@/utils/cn';
+import { tourAnchor } from '@/components/campaign/tour/tourSteps';
 import SheetRow, { SheetRowButton, type SheetDetails } from '../../SheetRow';
 import type { OpenRow } from '../../types';
 import {
@@ -468,7 +469,7 @@ export default function AttackBlock(p: AttackBlockProps) {
   const switches = offers.length + (quiet ? 0 : menu.length) + spellRows.length > 0;
   return (
     // Opened, the whole attack stands on the lighter surface: it brings its own space, and no hairline runs beside it.
-    <div ref={entry} data-attack-entry={named} data-attack-open={open || undefined} data-attack-aiming={aiming || undefined}
+    <div ref={entry} data-tour={tourAnchor('attack', attack.name)} data-attack-entry={named} data-attack-open={open || undefined} data-attack-aiming={aiming || undefined}
       {...hold}
       className={cn('border-hairline pb-3 [[data-attack-entry]+&]:border-t', open && 'flow-root border-t-0! pb-0! last:pb-1! [&+[data-attack-entry]]:border-t-transparent',
         aiming && '-mx-2 mt-2 mb-1 rounded-xl border-t-transparent! bg-fill p-2! [&+[data-attack-entry]]:border-t-transparent')}>

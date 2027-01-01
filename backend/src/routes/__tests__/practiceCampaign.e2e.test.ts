@@ -503,6 +503,9 @@ describe('POST /api/campaigns/:campaignId/practice/fight', () => {
       expect(await scoutHp()).toBe(8);
       expect(await pending()).toHaveLength(1);
 
+      // The save, skipped, is not left over the next step.
+      expect((await fight('turn')).body.message).toBe('Practice fight put back');
+      expect(await pending()).toHaveLength(0);
       expect((await fight('turn')).body.message).toBe('Practice fight ready');
       expect(getState(campaignId).currentTokenId).toBe((await named('Wolf')).id);
 

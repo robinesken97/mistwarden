@@ -282,6 +282,17 @@ it.each([
   expect(dialog()).not.toBeInTheDocument();
 });
 
+it('stays closed while the card of a tour stands', () => {
+  foot({ role: CampaignRole.GM });
+  const card = document.body.appendChild(document.createElement('div'));
+  card.setAttribute('data-tour-card', '');
+  arrive(rolled({ id: 'r1' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  card.remove();
+  arrive(rolled({ id: 'r2' }));
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+});
+
 it('does not open again after Apply for a save the DM saw on the card', () => {
   foot({ role: CampaignRole.GM });
   const cards = (events: object) => act(() => useCombatEvents.setState({ events: events as never }));

@@ -27,10 +27,10 @@ import { useTableChrome } from '@/stores/tableChromeStore';
 import { useTargets } from '@/stores/targetStore';
 import { usesCombatEvents } from '@/utils/combatCast';
 import { controlsToken } from '@/utils/tokenOwnership';
-import { openRect } from './map/mapCover';
+import { clearOf, openRect } from './map/mapCover';
 import { useStatBlockCards } from './map/statCardSlots';
 import {
-  clearTour, findShown, loadTour, offersTour, pageDom, revealStep, saveTour, startTour, stepNote, TOUR_NAMES, TOUR_START_EVENT, tourAnswered, TOURS, type PlayWay, type TourKind,
+  clearTour, COMBAT_CARD, findShown, loadTour, offersTour, pageDom, revealStep, saveTour, startTour, stepNote, TOUR_NAMES, TOUR_START_EVENT, tourAnswered, TOURS, type PlayWay, type TourKind,
 } from './tour/tourSteps';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
@@ -70,19 +70,28 @@ interface Box {
   /** The columns its card stands beside: those of the panel it is in, else its own. */
   from: number;
   to: number;
-  /** The map, whose card stands in its corner. */
+  /** The map, whose card stands in its corner, and whose ring runs inside its edge. */
   map: boolean;
+  /** The map, below 1,024 px, with a creature's open sheet over it. */
+  covered: boolean;
 }
 
-/** Where a target is. The map runs under the table's bars and panels: of it, the part between them. */
+/** What lies on the map: the table's cards (the rail, a creature's sheet, a notice) and a folded rail. */
+const ON_MAP = '[data-table-card], [data-rail-columns]';
+/** A creature's sheet opened from the map, not its head alone (StatBlockCards.tsx). */
+const OPEN_BLOCK = '[data-stat-id][data-holds="block"]';
+
+/** Where a target is. The map runs under the table's bars, panels and cards: of it, the part they leave free. */
 function boxOf(el: Element, compact: boolean): Box {
   const { top, left, width, height } = el.getBoundingClientRect();
   if (el.matches('[data-tour~="map"]')) {
     const open = openRect({ width, height }, useTableChrome.getState().mapCover);
-    return { top: top + open.y, left: left + open.x, width: open.width, height: open.height, from: left + open.x, to: left + open.x + open.width, map: true };
+    const cards = Array.from(document.querySelectorAll(ON_MAP)).map((card) => card.getBoundingClientRect());
+    const free = clearOf({ ...open, x: left + open.x, y: top + open.y }, cards);
+    return { top: free.y, left: free.x, width: free.width, height: free.height, from: free.x, to: free.x + free.width, map: true, covered: compact && !!document.querySelector(OPEN_BLOCK) };
   }
   const column = (compact ? el : el.closest('[data-tour^="panel-"]') ?? el).getBoundingClientRect();
-  return { top, left, width, height, from: Math.min(left, column.left), to: Math.max(left + width, column.right), map: false };
+  return { top, left, width, height, from: Math.min(left, column.left), to: Math.max(left + width, column.right), map: false, covered: false };
 }
 
 const sameBox = (a: Box | null, b: Box | null) =>
@@ -112,7 +121,7 @@ function cardPlace(target: Box | null, hasTargets: boolean, cardHeight: number, 
   const height = roomFoot();
   if (!target) return hasTargets ? { top: Math.max(GAP, height - cardHeight - GAP), left: GAP } : null;
   const foot = Math.max(GAP, height - cardHeight - GAP);
-  if (target.map && target.width >= cardWidth + 2 * GAP) return { top: Math.min(target.top + GAP, foot), left: target.left + GAP };
+  if (target.map) return { top: Math.min(target.top + GAP, foot), left: Math.max(GAP, Math.min(target.left + GAP, width - cardWidth - GAP)) };
   const level = Math.min(Math.max(target.top, GAP), foot);
   if (target.from - GAP - cardWidth >= GAP) return { top: level, left: target.from - GAP - cardWidth };
   if (target.to + GAP + cardWidth <= width - GAP) return { top: level, left: target.to + GAP };
@@ -145,7 +154,9 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
   const base = index !== null ? steps[index] ?? null : null;
   const step = useMemo(() => (way && base?.ways ? { ...base, ...base.ways[way] } : base), [base, way]);
   // What a step points at, apart from its words: switching the way rewrites the card in place.
-  const { id, targets, openers, folds } = step ?? {};
+  const { id, targets: places, openers, folds } = step ?? {};
+  const spot = practice ? step?.spot : undefined;
+  const targets = useMemo(() => (spot && places ? [spot.anchor, ...places] : places), [spot, places]);
   const compact = useCompactLayout();
   const aims = usesCombatEvents(useOptionalCampaign()?.campaign?.automation, true);
   const ownsToken = useGameStore((s) => Object.values(s.tokens).some((t) => controlsToken(t, userId, role)));
@@ -199,28 +210,28 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
 
   // As a step opens, or the layout changes under it: its openers pressed, once.
   useEffect(() => {
-    if (!targets) return undefined;
+    if (!places) return undefined;
     let cancelled = false;
     setRevealed(false);
-    // Below 1,024 px an open creature's sheet lies over what the step opens, and over the map.
-    if (compact && (openers || folds)) useStatBlockCards.setState({ cards: [], head: null });
+    // An open creature's sheet lies over the map, and below 1,024 px over what the step opens too.
+    if (folds || (compact && openers)) useStatBlockCards.setState({ cards: [], head: null });
     const press = (el: Element) => {
       const anchor = el.getAttribute('data-tour') ?? '';
       if (anchor.startsWith('show-')) unfolded.current.add(anchor);
       pageDom.press(el);
     };
-    void revealStep({ targets, openers, folds }, { ...pageDom, press }, () => cancelled).then(() => {
+    void revealStep({ targets: places, openers, folds, spot }, { ...pageDom, press }, () => cancelled).then(() => {
       if (!cancelled) setRevealed(true);
     });
     return () => { cancelled = true; };
-  }, [id, targets, openers, folds, compact]);
+  }, [id, places, openers, folds, spot, compact]);
 
   // Then the target followed, found again where it is redrawn.
   useEffect(() => {
     if (!targets || !revealed) return undefined;
     found.current = false;
     const follow = () => {
-      const el = findShown(targets, pageDom);
+      const el = findShown(compact && targets.includes('map') ? [COMBAT_CARD, ...targets] : targets, pageDom);
       // Its menu hangs where the card stood.
       const next = el && !el.matches('[aria-haspopup][aria-expanded="true"]') ? boxOf(el, compact) : null;
       if (next) found.current = true;
@@ -236,10 +247,13 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     };
   }, [id, targets, revealed, compact]);
 
+  // On the map too: a creature's open sheet leaves no room for the card, and the target to press lay under it.
+  const choosing = useTargets((state) => state.choice !== null);
+  const busy = !!box?.covered || (compact && !!box?.map && choosing);
   useEffect(() => {
-    if (box) setFolded((was) => (was === 'covered' ? false : was));
-    else if (compact && found.current) setFolded((was) => was || 'covered');
-  }, [box, compact]);
+    if (box && !busy) setFolded((was) => (was === 'covered' ? false : was));
+    else if (busy || (compact && found.current)) setFolded((was) => was || 'covered');
+  }, [box, busy, compact]);
 
   // The card takes the focus as each step shows, so a screen reader reads it.
   useEffect(() => {
@@ -288,6 +302,8 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     ? { top: compact || box?.map ? useTableChrome.getState().mapCover.top + GAP : Math.max(GAP, window.innerHeight / 2 - cardSize.height / 2), left: box?.map ? box.left + GAP : GAP }
     : cardPlace(box, step.targets.length > 0, cardSize.height, cardSize.width);
 
+  // Round a control; inside the map's edge, whose own ends are the cards and the window.
+  const out = box?.map ? -4 : 4;
   // On the body, over the sheets and dialogs drawn there (FloatingLayer.tsx).
   return (
     <FloatingLayer>
@@ -297,7 +313,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
         <div
           aria-hidden="true"
           className="absolute rounded-ui outline-3 outline-brand"
-          style={{ top: box.top - 4, left: box.left - 4, width: box.width + 8, height: box.height + 8, boxShadow: '0 0 0 100vmax rgb(0 0 0 / 0.35)' }}
+          style={{ top: box.top - out, left: box.left - out, width: box.width + 2 * out, height: box.height + 2 * out, boxShadow: '0 0 0 100vmax rgb(0 0 0 / 0.35)' }}
         />
       )}
       <div

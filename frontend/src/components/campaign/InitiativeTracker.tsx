@@ -365,7 +365,10 @@ function CombatantRow({
     </button>
   );
 
-  const shown = entry.hp && (entry.hp.form ?? entry.hp);
+  // A bound token's own numbers stand still: its sheet has the ones in play.
+  const sheetHp = useGameStore((st) => (entry.characterId ? st.characterHp[entry.characterId] : undefined));
+  const hp = entry.hp && (sheetHp ?? entry.hp);
+  const shown = hp && (hp.form ?? hp);
   return (
     <div data-row-item="" className={cn(UNFOLD_SURFACE, open ? cn(OPEN_ROW, '[.group-head+&]:mt-4 [--turn-gap:var(--color-fill-on)]') : isActive && ACTIVE_ROW)}>
     <Row
@@ -443,16 +446,16 @@ function CombatantRow({
       line={(shown || hidden || controller || entry.form) && (
         <span className="library-row-parts">
           {shown && (
-            <span title={entry.hp!.form ? `Hit points ${entry.form ? `as ${entry.form}` : 'of the form'}.` : undefined}>
-              {entry.hp!.form && <PawPrint aria-hidden="true" className="mr-1.5 inline-block size-3.5 align-[-0.125rem]" />}
+            <span title={hp!.form ? `Hit points ${entry.form ? `as ${entry.form}` : 'of the form'}.` : undefined}>
+              {hp!.form && <PawPrint aria-hidden="true" className="mr-1.5 inline-block size-3.5 align-[-0.125rem]" />}
               <span aria-hidden="true" className={cn('mr-1.5 inline-block size-2.5 rounded-full', TIER_DOT[hpTier(shown.max > 0 ? shown.current / shown.max : 0)])} />
-              {shown.current}{entry.hp!.temp > 0 && <span className="font-semibold text-info-ink"> +{entry.hp!.temp}</span>} / {shown.max}
+              {shown.current}{hp!.temp > 0 && <span className="font-semibold text-info-ink"> +{hp!.temp}</span>} / {shown.max}
             </span>
           )}
           {/* A form taken (Wild Shape, Polymorph, a Shapechanger's); the server sends it only where this viewer may know it. */}
           {entry.form && <span>as {entry.form}</span>}
           {/* In a form the character's own hit points are the second part: kept, and not the ones in play. */}
-          {entry.hp?.form && <span title={`${name}’s own hit points, kept while the form lasts.`}>Own {entry.hp.current}</span>}
+          {hp?.form && <span title={`${name}’s own hit points, kept while the form lasts.`}>Own {hp.current}</span>}
           {hidden && <HiddenMark />}
           {controller && <span>Controlled by {controller}</span>}
         </span>
