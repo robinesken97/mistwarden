@@ -109,7 +109,7 @@ export interface EffectDraft {
   minLevel: string;
   attuned: boolean;
 }
-export const SUMMON_NUMBERS = [['hp', 'Hit points'], ['hpPerHitDie', 'Hit points for each Hit Die'], ['toHit', 'To hit'], ['damage', 'Damage'], ['saves', 'Saving throws'], ['tempHp', 'Temporary hit points on arrival']] as const;
+export const SUMMON_NUMBERS = [['hp', 'Hit points'], ['hpPerHitDie', 'Per Hit Die'], ['toHit', 'To hit'], ['damage', 'Damage'], ['saves', 'Saving throws'], ['tempHp', 'Temporary hit points']] as const;
 export type SummonNumber = (typeof SUMMON_NUMBERS)[number][0];
 const NO_GIVES: Record<SummonNumber, string> = { hp: '', hpPerHitDie: '', toHit: '', damage: '', saves: '', tempHp: '' };
 const namesOf = (text: string): string[] => [...new Set(text.split(',').map((n) => n.trim()).filter(Boolean))];

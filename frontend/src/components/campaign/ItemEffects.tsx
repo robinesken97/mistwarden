@@ -171,7 +171,7 @@ export function EffectWindow({ itemName, was, wasTrigger, start, onSave, onRemov
       </>)}
       {draft.what === 'summonBuff' && (<>
         <Block>
-          <Hint className="mb-3">For the creatures its holder summons or that are bound to them. Write a number, PB, or a level such as Wizard level.</Hint>
+          <Hint className="mb-3">For the creatures its holder summons or that are bound to them. Write a number, PB, or a level such as Wizard level. Temporary hit points come as the creature arrives.</Hint>
           <div className="field-row grid grid-cols-2 gap-x-2 gap-y-6">
             {SUMMON_NUMBERS.map(([key, label]) => (
               <EditorField key={key} label={label} htmlFor={`${id}-${key}`}>
@@ -192,14 +192,13 @@ export function EffectWindow({ itemName, was, wasTrigger, start, onSave, onRemov
         </EditorField>
       </>)}
       {draft.what === 'itemGate' && (<>
-        <EditorField label="Classes" htmlFor={`${id}-classes`}>
-          <input id={`${id}-classes`} type="text" maxLength={300} placeholder="Any class" value={draft.classes} onChange={(e) => set({ classes: e.target.value })} className={cn(FIELD_BOX, 'w-full min-w-0')} />
+        <EditorField label="Classes" hint="With commas between them." hintId={`${id}-commas`} htmlFor={`${id}-classes`}>
+          <input id={`${id}-classes`} aria-describedby={`${id}-commas`} type="text" maxLength={300} placeholder="Any class" value={draft.classes} onChange={(e) => set({ classes: e.target.value })} className={cn(FIELD_BOX, 'w-full min-w-0')} />
         </EditorField>
-        <Hint>With commas between them: Cleric, Druid.</Hint>
         <EditorField label="From level" htmlFor={`${id}-minLevel`}>
           <input id={`${id}-minLevel`} inputMode="numeric" maxLength={2} placeholder="Any" value={draft.minLevel} onChange={(e) => { const n = e.target.value.replace(/\D/g, ''); set({ minLevel: Number(n) > 20 ? '20' : n }); }} className={cn(NUMBER_BOX, 'w-full!')} />
         </EditorField>
-        <EditorSwitch label="Attunement" hint="No spell is cast from it without attunement either." checked={draft.attuned} onChange={(attuned) => set({ attuned })} />
+        <EditorSwitch label="Attunement" hint="Spells cast from it need it too." checked={draft.attuned} onChange={(attuned) => set({ attuned })} />
       </>)}
       {draft.what === 'bonus' && (<>
         <Pick label="To" list={BONUS_TARGETS} value={draft.stat} other={targetLabel} onChange={(stat) => set({ stat, ...(!takesDice(stat) && { dice: '', die: '' }) })} />
