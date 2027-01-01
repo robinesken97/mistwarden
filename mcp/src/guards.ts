@@ -159,7 +159,8 @@ export function assertBackedUp(manifest: Manifest, maxAgeHours: number, now = Da
 
 /**
  * The real path of `requested` (absolute, or relative to the root), refused
- * unless it is a file below the root once symbolic links are followed.
+ * unless it is a file below the root once symbolic links are followed, with no
+ * part below the root starting with a dot.
  */
 export async function resolveInRoot(fileRoot: string | null, requested: string): Promise<string> {
   if (!fileRoot) {
@@ -175,6 +176,9 @@ export async function resolveInRoot(fileRoot: string | null, requested: string):
   const relative = path.relative(root, real);
   if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) {
     throw new GuardError(`Refused: ${requested} is outside MISTWARDEN_MCP_FILE_ROOT (${root}).`);
+  }
+  if (relative.split(path.sep).some((part) => part.startsWith('.'))) {
+    throw new GuardError(`Refused: ${requested} is hidden (a name starting with a dot).`);
   }
   if (!(await stat(real)).isFile()) throw new GuardError(`Not a file: ${requested}`);
   return real;
