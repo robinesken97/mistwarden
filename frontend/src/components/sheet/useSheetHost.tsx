@@ -6,6 +6,7 @@
  * (CharacterSheetViewerModal).
  */
 
+import type { Shown } from '@/utils/shown';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import type { TabId } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterEditor';
@@ -44,14 +45,14 @@ interface SheetHostOptions {
   rollToken?: Pick<DiceRollEvent, 'tokenId' | 'mapId'>;
   onCharacterChanged?: (character: Character) => void;
   /** Whether the sheet can be seen now: one kept in a folded panel leaves death saves to the table's notice. */
-  visible?: boolean;
+  shown?: Shown;
   /** The character where the caller holds it, to read it again itself. */
   state?: [Character, Dispatch<SetStateAction<Character>>];
   /** Rolls of the caller's own, with or without a table (the play page's): they stand in for the socket's. */
   own?: PlayRolls & Pick<SheetActionsOptions, 'logLine' | 'spendHitDie' | 'socket'>;
 }
 
-export function useSheetHost({ character: initialCharacter, membership, campaign, publicName, secretRolls = false, rollToken, onCharacterChanged, visible = true, state, own }: SheetHostOptions) {
+export function useSheetHost({ character: initialCharacter, membership, campaign, publicName, secretRolls = false, rollToken, onCharacterChanged, shown, state, own }: SheetHostOptions) {
   const { user } = useAuth();
   // Optional: this modal opens both from the campaign roster, where there is a
   // websocket, and from the character gallery, where there is not. Live updates
@@ -169,7 +170,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
     setCharacter,
     campaign,
     canEdit,
-    visible,
+    shown,
     // Without a campaign the owner is their own GM: they give themselves inspiration and XP, which the server accepts from the owner.
     isGm: (isGmViewer && !previewing) || (!character.campaignId && character.userId === user?.id),
     // The server rolls the die and heals, filed as this sheet files its rolls.

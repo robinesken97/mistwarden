@@ -5,7 +5,7 @@
  * `hold` keeps it open on every tab: what only the open head has (the form's switch, the hit point panel) must stay in sight.
  */
 
-import { useCallback, useLayoutEffect, useRef, useState, type UIEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject, type UIEvent } from 'react';
 import type { SheetTabId } from './types';
 
 const SHORT = 800;
@@ -16,9 +16,8 @@ const SCROLLED = 24;
 /** The collapsed head's height, what the body gains less is scrolled away. */
 const SHRUNK = 60;
 
-export function useCollapse(tab: SheetTabId, hold = false, wide = false) {
+export function useCollapse(tab: SheetTabId, hold: boolean, wide: boolean, head: RefObject<HTMLDivElement | null>) {
   const root = useRef<HTMLDivElement>(null);
-  const head = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement | null>(null);
   const [short, setShort] = useState(false);
   const [low, setLow] = useState(false);
@@ -70,5 +69,5 @@ export function useCollapse(tab: SheetTabId, hold = false, wide = false) {
     head.current?.focus({ preventScroll: true });
   }, [collapsed]);
 
-  return { root, head, body, collapsed, low, onScroll, open };
+  return { root, body, collapsed, low, onScroll, open };
 }

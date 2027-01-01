@@ -13,6 +13,7 @@
 // ============================================
 
 import { useState, useEffect, useCallback, useMemo, lazy, memo, Suspense, type ComponentProps } from 'react';
+import { useAfterPaint } from '@/hooks/useAfterPaint';
 import CreatureConcentrationNotices from '@/components/campaign/CreatureConcentrationNotices';
 import { TableCharacterNotices, TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { TableTurnPrompts } from '@/components/campaign/TurnPrompts';
@@ -115,7 +116,8 @@ const PartyPart = memo(function PartyPart({ isGM, standIn, onEditToken }: { isGM
 
 /** The Library panel: each library's content, drawn in the panel slot (wide) or a sheet (compact). */
 const LibraryPart = memo(function LibraryPart({ isGM }: { isGM: boolean }) {
-  const library = useTableChrome((s) => s.library ?? s.libraryLeaving);
+  // After the tab pressed shows chosen: a library can take a while to draw.
+  const library = useAfterPaint(useTableChrome((s) => s.library ?? s.libraryLeaving));
   const libraryClose = useTableChrome((s) => s.libraryClose);
   const tabbed = useMemo(() => ({ title: 'Library', subtitle: wideTabSubtitle('library', isGM), icon: LibraryBig, tabs: <LibraryTabs isGM={isGM} /> }), [isGM]);
   return (

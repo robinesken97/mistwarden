@@ -18,12 +18,14 @@
 // name.
 // ============================================
 
-import { useEffect } from 'react';
+import { memo, useEffect } from 'react';
+import { useAfterPaint } from '@/hooks/useAfterPaint';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { cn } from '@/utils/cn';
+import { PANEL_AWAY } from '@/constants/layout';
 import { type SessionTab } from './sessionTabs';
 import LogPanel from './log/LogPanel';
 import HandoutsPanel from './HandoutsPanel';
@@ -62,9 +64,11 @@ const LOG = <LogPanel />;
 const INITIATIVE = <InitiativeTracker />;
 const NOTES = <PersonalNotes />;
 const SESSION = <SessionControls />;
+const Handouts = memo(HandoutsPanel);
 
 export default function SessionPanels() {
-  const activeTab = useGameStore((s) => s.sessionTab);
+  // After the tab itself shows chosen (DesktopTable's `drawn`).
+  const activeTab = useAfterPaint(useGameStore((s) => s.sessionTab));
   // The panel head's place for Handouts' list toggle, while its tab is the one shown.
   const handoutsHead = useTableChrome((s) => (s.panelHeader?.tab === 'handouts' ? s.panelHeader.el : null));
   useUnreadChatCount();
@@ -87,7 +91,7 @@ export default function SessionPanels() {
         data-tour="panel-log"
         {...panel('log')}
         // No padding of its own: the list and the foot bring theirs, and the foot's rule runs from edge to edge.
-        className={cn('absolute inset-0', clipped, activeTab === 'log' ? 'animate-fade-in' : 'invisible')}
+        className={cn('absolute inset-0', clipped, activeTab === 'log' ? 'animate-fade-in' : PANEL_AWAY)}
       >
         {LOG}
       </div>
@@ -99,7 +103,7 @@ export default function SessionPanels() {
         className={cn(
           // The tracker scrolls its own list: its foot stays at the panel's end.
           'absolute inset-0 overflow-hidden',
-          activeTab === 'initiative' ? 'animate-fade-in' : 'invisible'
+          activeTab === 'initiative' ? 'animate-fade-in' : PANEL_AWAY
         )}
       >
         {INITIATIVE}
@@ -109,7 +113,7 @@ export default function SessionPanels() {
         id="session-tabpanel-notes"
         {...panel('notes')}
         // No padding of its own: the tabs' band runs from edge to edge, and each tab brings its own.
-        className={cn('absolute inset-0', clipped, activeTab === 'notes' ? 'animate-fade-in' : 'invisible')}
+        className={cn('absolute inset-0', clipped, activeTab === 'notes' ? 'animate-fade-in' : PANEL_AWAY)}
       >
         {NOTES}
       </div>
@@ -119,9 +123,9 @@ export default function SessionPanels() {
         data-tour="panel-handouts"
         {...panel('handouts')}
         // No padding of its own: the search row stays put and the list scrolls under it (LibraryScroll), as Scenes'.
-        className={cn('absolute inset-0', clipped, activeTab === 'handouts' ? 'animate-fade-in' : 'invisible')}
+        className={cn('absolute inset-0', clipped, activeTab === 'handouts' ? 'animate-fade-in' : PANEL_AWAY)}
       >
-        <HandoutsPanel headSlot={handoutsHead} />
+        <Handouts headSlot={handoutsHead} />
       </div>
 
       {isGM && (
@@ -130,7 +134,7 @@ export default function SessionPanels() {
           data-tour="panel-session"
           {...panel('session')}
           // No top padding: the first group head brings its own air.
-          className={cn('absolute inset-0 px-4 pb-4 overflow-y-auto scroll-py-u8', activeTab === 'session' ? 'animate-fade-in' : 'invisible')}
+          className={cn('absolute inset-0 px-4 pb-4 overflow-y-auto scroll-py-u8', activeTab === 'session' ? 'animate-fade-in' : PANEL_AWAY)}
         >
           {SESSION}
         </div>

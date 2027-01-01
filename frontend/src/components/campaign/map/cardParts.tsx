@@ -26,6 +26,7 @@ import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { NO_COVER, useTableChrome } from '@/stores/tableChromeStore';
 import InkIcon from '@/components/sheet-head/InkIcon';
 import HeadTabs from '@/components/sheet-head/HeadTabs';
+import { useShowsFirst } from '@/hooks/useAfterPaint';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
 import type { MenuItem } from '@/components/ui/menu';
 import { justShown, pressIsEarly } from '@/components/character-sheets/fifth-edition/components/justShown';
@@ -585,13 +586,15 @@ export function RailCard({ title, line, label = title, icon: Icon, onClose, clos
 
 /** A card's tabs (GM tools' Fog · Walls · Lights · Terrain): the sheet's tab band (sheet-head/HeadTabs), a tab's count as its badge. */
 export function CardTabs<T extends string>({ label, tabs, value, onChange }: { label: string; tabs: { value: T; label: string; icon: LucideIcon; count?: number; tour?: string }[]; value: T; onChange: (value: T) => void }) {
+  // The tab shows pressed at once, and what it opens, drawn with the map's whole component, right after that frame.
+  const [next, press] = useShowsFirst<T | null>(null);
   return (
     <HeadTabs
       id={useId()}
       label={label}
       tabs={tabs.map((t) => ({ id: t.value, label: t.label, icon: t.icon, badge: t.count, tour: t.tour }))}
-      active={value}
-      onSelect={onChange}
+      active={next ?? value}
+      onSelect={(tab) => press(tab, () => onChange(tab))}
       flush
       controls={null}
       className="-mx-u16"

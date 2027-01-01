@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /** The Spells tab: the figures, the action filter, a group per level with its slots, and what the old spell block could do. */
 
-import { Fragment, useCallback, useId, useState, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { BookOpen, MoreHorizontal, ShieldCheck, X } from 'lucide-react';
 import { useLinkedSpells } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
@@ -31,7 +31,8 @@ import {
 import { rageCastingHint } from '@/utils/rules/effects/turn';
 import { arcaneRecovery, levelName, type SlotPool } from '@/utils/sheetMechanics';
 import { classSymbol } from '@/utils/libraryRowContent';
-import { useTabFoot } from '../SheetFrame';
+import { TAB_AWAY_SELECTOR, useTabFoot } from '../SheetFrame';
+import Later from '@/components/ui/Later';
 import { AddSpellRow, AddSpellWindow, openPicks, SpellPickRow, SpellPickWindow } from './AddSpell';
 import ClassHead, { ClassMark, OPEN_CLASSES_MAX, workings } from './ClassHead';
 import { RollPartsTip } from '@/components/character-sheets/RollPartsTip';
@@ -109,6 +110,23 @@ export function Slots({ level, pools, onMark, multi = false }: { level: number; 
       })}
     </Wrap>
   );
+}
+
+/**
+ * The closing buttons, in `foot`. Outside the tab they must leave with it: the tab stays mounted, hidden, while another is
+ * shown. Asked here and not in the tab, which would draw all its rows each time it comes or goes.
+ */
+function WhileShown({ root, foot, children }: { root: HTMLElement | null; foot: HTMLElement | null; children: ReactNode }) {
+  const hidden = useSyncExternalStore(
+    useCallback((changed: () => void) => {
+      const observer = new MutationObserver(changed);
+      if (root?.parentElement) observer.observe(root.parentElement, { attributes: true, attributeFilter: ['hidden', 'data-tab-away'] });
+      return () => observer.disconnect();
+    }, [root]),
+    () => !!root?.closest(TAB_AWAY_SELECTOR),
+  );
+  if (hidden) return null;
+  return foot ? createPortal(children, foot) : children;
 }
 
 export default function SpellsTab({ data, live, core, roll, openRow, props }: TabProps) {
@@ -197,15 +215,6 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
 
   // The closing buttons stand under the scrolling list, not in it.
   const foot = useTabFoot(root);
-  // Outside the tab they must leave with it: the tab stays mounted, hidden, while another is shown.
-  const hidden = useSyncExternalStore(
-    useCallback((changed: () => void) => {
-      const observer = new MutationObserver(changed);
-      if (root?.parentElement) observer.observe(root.parentElement, { attributes: true, attributeFilter: ['hidden'] });
-      return () => observer.disconnect();
-    }, [root]),
-    () => !!root?.closest('[hidden]'),
-  );
 
   const close = (save: boolean) => {
     if (save) for (const { index, name, on } of state.changes) live?.setPrepared(index, name, on);
@@ -220,10 +229,12 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
     </>
   ) : null;
 
+  // Each row's place in the whole list, for the ones off the screen to come after the first (Later).
+  const placeOf = new Map(groups.flatMap((group) => group.rows).map((row, i) => [row, i]));
   const line = (row: SpellsRow) => {
     const key = row.innate ? `${row.spell.name} (${row.innate.source})` : `${row.spell.name}#${row.slotsBy ?? ''}${row.index}`;
     return (
-      <SpellLine key={key} rowKey={key} aim={preparing || (props.realDice && !row.linked?.attackType) ? null : aim} row={row} sheet={data} live={live} mods={mods} castBlock={castBlock} campaignId={campaignId}
+      <Later key={key} index={placeOf.get(row) ?? 0}><SpellLine rowKey={key} aim={preparing || (props.realDice && !row.linked?.attackType) ? null : aim} row={row} sheet={data} live={live} mods={mods} castBlock={castBlock} campaignId={campaignId}
         unprepared={!row.innate && isUnprepared(data, row, prepares, edition)} castWith={castWith(row)} open={openRow.key === key} onToggle={() => openRow.toggle(key)} onRepick={setPicking}
         onRollAttack={props.onRoll && !props.realDice ? roll.rollSpellAttack : undefined} onRollDamage={props.onRoll && !props.realDice ? roll.roll : undefined}
         prepare={preparing ? {
@@ -231,7 +242,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
           locked: !!row.spell.alwaysPrepared,
           full: isFull(classOf(row)),
           set: (on) => setDraft(new Map(draft).set(spellKey(row.spell), on)),
-        } : undefined} />
+        } : undefined} /></Later>
     );
   };
 
@@ -392,8 +403,8 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
       {adding && live?.changeSpells && <AddSpellWindow sheet={data} campaignId={campaignId} changeSpells={live.changeSpells} onClose={() => setAdding(false)} />}
       {picking && live?.changeSpells && <SpellPickWindow sheet={data} pickKey={picking} campaignId={campaignId} changeSpells={live.changeSpells} onClose={() => setPicking(null)} />}
 
-      {preparing && !hidden && (() => {
-        const bar = (
+      {preparing && (
+        <WhileShown root={root} foot={foot}>
           <div data-prepare-bar="" className="sticky bottom-0 z-20 flex-none border-t border-hairline bg-fill p-4">
             {over && <p data-over-max="" role="status" className="mb-3 text-sm text-warning-ink">{OVER_MAX}</p>}
             <div className="grid grid-cols-2 gap-2">
@@ -404,9 +415,8 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
               </Button>
             </div>
           </div>
-        );
-        return foot ? createPortal(bar, foot) : bar;
-      })()}
+        </WhileShown>
+      )}
     </div>
   );
 }

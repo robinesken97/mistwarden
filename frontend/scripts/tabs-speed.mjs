@@ -14,7 +14,7 @@
  * Every tab and tool is pressed twice, the whole round once and then again, in a page of its own per run; the table
  * shows the median of the runs:
  *   chosen   from the press (the event's own time stamp) to the end of the first frame that shows it chosen
- *   done     to the end of the frame after the last change inside the panel, the card or the window, with no request open
+ *   done     to the end of the frame after the last change on the screen inside the panel, the card or the window, no request open
  *   blocked  the longest task in between (50 ms is the shortest a browser reports; '-' is none)
  *   drawn    components that rendered, counted in a page of its own, since counting takes time
  *   map      'page' the campaign page rendered, 'map' the map's component did, 'canvas' it drew a picture again
@@ -45,16 +45,18 @@ const C = `/api/campaigns/${args.campaign}`;
 
 /** What is pressed: a name, what to press, where its content stands, and what must be open before it. */
 const PANEL = '#wide-panel';
-const tab = (name, id) => ({ name, press: `#session-tab-${id}`, root: PANEL });
-const inside = (name, press, before) => ({ name, press, root: PANEL, before: `#session-tab-${before}` });
+/** Where a tab's own content stands; `ready` is in the page, and not hidden, before `done` is read. */
+const CONTENT = { party: '[data-tour="panel-party"]', sheet: '[data-tour="panel-sheet"] [data-sheet]', scenes: '[data-table-part="library"] [id^="scenes-tab-"]', library: '[data-table-part="library"] [id^="library-tab-"]' };
+const tab = (name, id) => ({ name, press: `#session-tab-${id}`, root: PANEL, ready: CONTENT[id] ?? `#session-tabpanel-${id}` });
+const inside = (name, press, before, ready) => ({ name, press, root: PANEL, before: `#session-tab-${before}`, ready });
 const tool = (name, label = name) => ({ name, press: `[data-rail-body] button[aria-label="${label}"]`, root: '[data-rail-body]' });
 const GROUPS = [
   [tab('Initiative', 'initiative'), tab('Party', 'party'), tab('Log', 'log'), tab('Notes', 'notes'), tab('Handouts', 'handouts'), tab('Session', 'session'),
     tab('Scenes', 'scenes'), tab('Library', 'library'), tab('Sheet', 'sheet')],
-  ['tokens', 'creatures', 'spells', 'items', 'options', 'tables'].map((id) => inside(`Library: ${id}`, `#library-tab-${id}`, 'library')),
+  ['tokens', 'creatures', 'spells', 'items', 'options', 'tables'].map((id) => inside(`Library: ${id}`, `#library-tab-${id}`, 'library', `#library-tab-${id}[aria-selected=true]`)),
   ['sessions', 'mine'].map((id) => inside(`Notes: ${id}`, `#notes-tab-${id}`, 'notes')),
   ['tokens', 'templates', 'scenes'].map((id) => inside(`Scenes: ${id}`, `#scenes-tab-${id}`, 'scenes')),
-  ['spells', 'inventory', 'effects', 'sheet'].map((id) => inside(`Sheet: ${id}`, `#wide-panel [role=tab][id$="-tab-${id}"]`, 'sheet')),
+  ['spells', 'inventory', 'effects', 'sheet'].map((id) => inside(`Sheet: ${id}`, `#wide-panel [role=tab][id$="-tab-${id}"]`, 'sheet', `[data-sheet-tab="${id}"]:not([hidden], [data-tab-away])`)),
   // The creature's card: a token's stat block on the map (openCreature).
   ['info', 'effects', 'block'].map((id) => ({ name: `Creature card: ${id}`, press: `[role=tablist][aria-label$="stat block"] [id$="-tab-${id}"]`, root: 'body', creature: true })),
   [tool('Measure'), tool('Spell area'), tool('Draw'), tool('Active effects'), tool('DM tools'), tool('Grid')],
@@ -74,28 +76,48 @@ function instrument({ counting }) {
   /** Runs `then` once the frame being made is on the screen. */
   const painted = (then) => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => then(performance.now()); c.port2.postMessage(0); });
   const isOn = (el) => el?.getAttribute('aria-selected') === 'true' || el?.getAttribute('aria-pressed') === 'true' || el?.getAttribute('aria-expanded') === 'true';
-  S.arm = ({ selector, root, opens }) => {
-    const press = (S.press = { at: null, chosen: null, last: null, open: 0 });
+  const inSight = (el) => !!el && !el.closest('.panel-away, [data-tab-away]') && getComputedStyle(el).visibility === 'visible' && el.getClientRects().length > 0;
+  const onScreen = (el) => {
+    if (!inSight(el)) return false;
+    const box = el.getBoundingClientRect();
+    const view = el.closest('#wide-panel')?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight };
+    return box.bottom > view.top && box.top < view.bottom;
+  };
+  S.arm = ({ selector, root, opens, ready }) => {
+    const press = (S.press = { at: null, chosen: null, last: null, ready: null });
     const before = opens ? document.querySelectorAll('[role=dialog]').length : 0;
     const find = () => [...document.querySelectorAll(selector.replace(/:has-text\("(.+)"\)/, ''))].find((el) => !selector.includes(':has-text') || el.textContent.includes(selector.match(/:has-text\("(.+)"\)/)[1]));
+    // A Library tab's old row of tabs marks the press too, in a panel named for what it still shows: a new row has come.
+    const old = ready?.startsWith('#library-tab-') ? document.querySelector('[data-table-part="library"] section') : null;
+    const there = () => !ready || ([...document.querySelectorAll(ready)].some(inSight) && !(old && old.isConnected));
     const on = () => (opens ? document.querySelectorAll('[role=dialog]').length > before || isOn(find()) : isOn(find()));
     const first = (e) => {
       press.at = e.timeStamp;
+      const wait = () => { if (there()) painted((now) => { press.ready = now; }); else if (performance.now() - press.at < 8000) requestAnimationFrame(wait); else press.ready = NaN; };
+      requestAnimationFrame(wait);
       const look = () => painted((now) => { if (press.chosen !== null) return; if (on()) press.chosen = now; else if (now - press.at < 5000) look(); });
       look();
     };
     window.addEventListener('click', first, { capture: true, once: true });
     press.watch = new MutationObserver((changes) => {
-      if (press.at === null || !changes.some((c) => (c.target.nodeType === 1 ? c.target : c.target.parentElement)?.closest(root))) return;
+      if (press.at === null) return;
+      // What came is looked at itself, not the list it came to: rows under the screen's edge are not waited for.
+      const changed = new Set(changes.flatMap((c) => {
+        const came = [...c.addedNodes].filter((n) => n.nodeType === 1);
+        return came.length ? came : [c.target.nodeType === 1 ? c.target : c.target.parentElement];
+      }).filter((el) => el?.closest(root)));
+      if (!changed.size) return;
+      const before = press.last;
       press.last = Infinity;
-      painted((now) => { press.last = now; });
+      // A tab not shown may change too; that is not the content waited for.
+      painted((now) => { press.last = [...changed].some(onScreen) ? now : press.last === Infinity ? before : press.last; });
     });
     press.watch.observe(document.body, { childList: true, characterData: true, subtree: true });
   };
   S.read = () => {
-    const { at, chosen, last, watch } = S.press;
+    const { at, chosen, last, ready, watch } = S.press;
     watch.disconnect();
-    const end = Math.max(chosen ?? 0, last ?? 0);
+    const end = Math.max(chosen ?? 0, last ?? 0, ready || 0);
     const blocked = Math.max(0, ...S.tasks.filter(([from, long]) => from + long > at && from <= end).map(([, long]) => long));
     return { chosen: chosen === null ? null : chosen - at, done: end - at, blocked, wipes: S.wipes };
   };
@@ -169,7 +191,7 @@ async function openTable(counting) {
 async function settle(page, sent, quiet = 250) {
   const until = Date.now() + 8000;
   while (Date.now() < until) {
-    const idle = await page.evaluate((ms) => { const p = window.__speed.press; return !p || (p.at !== null && p.chosen !== null && p.last !== Infinity && performance.now() - Math.max(p.chosen, p.last ?? 0) > ms); }, quiet);
+    const idle = await page.evaluate((ms) => { const p = window.__speed.press; return !p || (p.at !== null && p.chosen !== null && p.ready !== null && p.last !== Infinity && performance.now() - Math.max(p.chosen, p.last ?? 0, p.ready || 0) > ms); }, quiet);
     if (idle && sent.open <= 0) return;
     await page.waitForTimeout(50);
   }
@@ -193,7 +215,7 @@ async function pressOne({ page, sent }, target, counting) {
   if (!target.window && await isOn(page, selector)) return null;
   await el.scrollIntoViewIfNeeded();
   sent.list.length = 0;
-  await page.evaluate(({ arm, count }) => { window.__speed.wipes = 0; if (count) window.__speed.zero(); window.__speed.arm(arm); }, { arm: { selector, root: target.root, opens: !!target.window }, count: counting });
+  await page.evaluate(({ arm, count }) => { window.__speed.wipes = 0; if (count) window.__speed.zero(); window.__speed.arm(arm); }, { arm: { selector, root: target.root, opens: !!target.window, ready: target.ready }, count: counting });
   const box = await el.boundingBox();
   const at = [box.x + box.width / 2, box.y + box.height / 2];
   if (args.touch) await page.touchscreen.tap(...at); else await page.mouse.click(...at);

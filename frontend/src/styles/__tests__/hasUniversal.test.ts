@@ -21,8 +21,8 @@ function selectorsOf(css: string): string[] {
     if (c === ';') from = i + 1;
     else if (c === '{') {
       const own = text.slice(from, i).trim();
-      const above = parents.at(-1) ?? '';
-      const whole = own.startsWith('@') ? above : own.includes('&') ? own.replaceAll('&', above) : `${above} ${own}`.trim();
+      const above = parents[parents.length - 1] ?? '';
+      const whole = own.startsWith('@') ? above : own.includes('&') ? own.split('&').join(above) : `${above} ${own}`.trim();
       parents.push(whole);
       if (!own.startsWith('@')) found.push(whole);
       from = i + 1;
@@ -45,7 +45,7 @@ function branches(selector: string): string[] {
 }
 
 const stylesAnything = (selector: string) => branches(selector).some((s) => {
-  const last = s.split(/[\s>+~]+/).at(-1) ?? '';
+  const last = /[^\s>+~]*$/.exec(s)![0];
   const ahead = s.slice(0, s.length - last.length);
   // `:first-child` alone is anything too.
   return ahead.includes(':has(') && (last === '*' || /^:(?!is\(|where\()/.test(last));
