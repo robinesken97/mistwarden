@@ -13,6 +13,7 @@ import { GameSystemSchema } from './gameSystem';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 import { ImportVibeSettingsSchema, INSPIRATION_EFFECTS, ADVANCEMENT_MODES, RulesSchema, ContentPolicySchema, OptionalRulesSchema, AutomationSchema, AbilityMethodsSchema, UpdateCampaignSchema } from './campaigns';
 import { EditionSchema } from './librarySources';
+import { ShelteredAreasSchema, WeatherSchema } from '../utils/weather';
 import { DifficultCellsSchema } from './movement';
 import { SPIRIT_STYLE_PATTERN } from '../utils/styleAllowlists';
 import { NpcStatBlockSchema } from './statBlock';
@@ -369,6 +370,9 @@ export const ImportMapSchema = z.object({
   difficultCells: DifficultCellsSchema.optional().catch(undefined),
   // Absent before scene conditions, or unusable: none.
   sceneConditions: SceneConditionsSchema.optional().catch(undefined),
+  // Absent before the weather belonged to the scene (campaignImporter.ts takes the campaign's then), or unusable: none.
+  weather: WeatherSchema.nullable().optional().catch(null),
+  shelteredAreas: ShelteredAreasSchema.optional().catch(undefined),
   lights: z.unknown().optional(),
 }).strip();
 

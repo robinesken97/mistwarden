@@ -303,6 +303,8 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
       // Absent in archives from before C-p08: none.
       ...(map.difficultCells !== undefined ? { difficultCells: map.difficultCells as unknown as Prisma.InputJsonValue } : {}),
       ...(map.sceneConditions !== undefined ? { sceneConditions: fromZero(map.sceneConditions) as unknown as Prisma.InputJsonValue } : {}),
+      ...(map.weather ? { weather: map.weather } : {}),
+      ...(map.shelteredAreas ? { shelteredAreas: map.shelteredAreas } : {}),
       lights: lights as unknown as Prisma.InputJsonValue,
     },
   };

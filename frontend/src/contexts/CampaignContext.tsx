@@ -223,10 +223,6 @@ interface CampaignContextState {
   setActiveSession: (session: OpenSession | null) => void;
   /** Update campaign.status in local state — called by session WebSocket listeners */
   updateCampaignStatus: (status: CampaignStatus) => void;
-  /** Active particle effect name ('rain' | 'mist' | 'leaves' | 'sparkles' | 'snow' | null) */
-  activeAtmosphereEffect: string | null;
-  /** Update atmosphere effect — called by AtmospherePlayer on WS broadcast */
-  updateAtmosphereEffect: (effect: string | null) => void;
 }
 
 // ============================================
@@ -244,16 +240,6 @@ export const CampaignContext = createContext<CampaignContextState | undefined>(
 
 interface CampaignProviderProps {
   children: ReactNode;
-}
-
-/**
- * The atmosphere fields this context reads out of a campaign's `vibeSettings`
- * blob. Declared locally rather than as `Record<string, any>` so each optional
- * hop is checked — the reads below already guard with `??`, and the type now
- * says so.
- */
-interface VibeSettingsBlob {
-  atmosphereEffect?: string | null;
 }
 
 /** The tint of the vibe in force: the period named `currentVibe`, or none. */
@@ -317,8 +303,6 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   const [activeVibeEffect, setActiveVibeEffect] = useState<{ hue: string; filter: string } | null>(null);
   // Current open session (for SessionControls)
   const [activeSession, setActiveSession] = useState<OpenSession | null>(null);
-  // Atmosphere state — effect + audio
-  const [activeAtmosphereEffect, setActiveAtmosphereEffect] = useState<string | null>(null);
   // Each load is numbered and only the newest is applied, so the answer for
   // a campaign the page has already left cannot write over the next one.
   const loadSeq = useRef(0);
@@ -375,9 +359,6 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   // server holds it: on the first load, and after a reconnect, when the GM
   // may have changed them while this page was away.
   const applyCampaignEffects = useCallback((data: Campaign) => {
-    // Initialize atmosphere state from saved campaign vibeSettings
-    const vs = data.vibeSettings as VibeSettingsBlob | undefined;
-    setActiveAtmosphereEffect(vs?.atmosphereEffect ?? null);
     // The music comes from the server's atmosphere.state, with its clock
     // (AtmospherePlayer), asked for on every join.
 
@@ -927,11 +908,6 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
 
   const clearPreparingEnded = useCallback(() => setPreparingEnded(null), []);
 
-  // Update atmosphere effect (called by AtmospherePlayer on WS broadcast)
-  const updateAtmosphereEffect = useCallback((effect: string | null) => {
-    setActiveAtmosphereEffect(effect);
-  }, []);
-
   // Listen for real-time character HP updates. They go to the game store,
   // where only the roster and the map's HP bars read them: a new context
   // value for every hit of a fight re-rendered everything on the page.
@@ -1134,8 +1110,6 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
     activeSession,
     setActiveSession,
     updateCampaignStatus,
-    activeAtmosphereEffect,
-    updateAtmosphereEffect,
   }), [
     campaign,
     trackEncumbrance,
@@ -1170,8 +1144,6 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
     updateVibeSettings,
     activeSession,
     updateCampaignStatus,
-    activeAtmosphereEffect,
-    updateAtmosphereEffect,
   ]);
 
   return (
