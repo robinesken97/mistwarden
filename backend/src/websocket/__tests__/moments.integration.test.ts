@@ -209,6 +209,23 @@ describe('after a cast', () => {
     expect(offers).toHaveLength(1);
   });
 
+  it('once a turn in a fight, and on the own turn alone, where it says so', async () => {
+    await store([onMoment('Test Mending', { on: 'castSpell', oncePerTurn: true, ownTurn: true, action: { heal: 4 } })]);
+    fight('hero', 'orc');
+    await cast('Test Spark');
+    await eventually(hp, (n) => n === 24);
+    await cast('Test Spark');
+    await settled();
+    expect(await hp()).toBe(24);
+    fight('hero', 'orc');
+    await cast('Test Spark');
+    await eventually(hp, (n) => n === 28);
+    fight('orc', 'hero');
+    await cast('Test Spark');
+    await settled();
+    expect(await hp()).toBe(28);
+  });
+
   it('a secret cast, and an effect hidden from the players, are the DM\'s to apply', async () => {
     await store([onMoment('Test Mending', { on: 'castSpell', action: { heal: 4 } })]);
     await cast('Test Spark', { secret: true }, gm);

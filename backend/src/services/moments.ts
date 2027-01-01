@@ -71,7 +71,7 @@ export interface MomentAbout {
 
 // ── What a combat event sets off waits for the whole of it ──
 
-interface Blow { spell?: SpellFacts; secret: boolean; later: Array<() => Promise<void>> }
+interface Blow { spell?: SpellFacts; secret: boolean; later: Array<() => Promise<void>>; /** All of it has run: what comes now waits for nothing. */ over?: true }
 const blows = new AsyncLocalStorage<Blow>();
 
 /** Land an event (services/combatEvents.ts applyEvent), and then run what its damage set off. `spell`: the one it deals its damage by; `secret`: the DM's alone. */
@@ -81,6 +81,7 @@ export async function afterTheBlow<T>({ spell, secret }: { spell: SpellFacts | n
     return await blows.run(blow, land);
   } finally {
     for (const run of blow.later) await run();
+    blow.over = true;
   }
 }
 
@@ -103,8 +104,8 @@ type Onto = { feet: number } | { tokenId: string } | { among: Token[] } | { othe
 interface Ready { plan: PlannedFollowUp; onto: Onto; /** Of an effect hidden from the players. */ hidden: boolean }
 
 /** What a trigger does, as what follows a hit is planned; an effect for its holder goes by the trigger's own source. */
-function planOf(sourced: SourcedTrigger, sheet: unknown): PlannedFollowUp | null {
-  const [plan] = triggerFollowUps([sourced], sheet, undefined);
+function planOf(sourced: SourcedTrigger, sheet: unknown, ownTurn = true): PlannedFollowUp | null {
+  const [plan] = triggerFollowUps([sourced], sheet, undefined, false, false, undefined, { ownTurn });
   if (!plan) return null;
   const { trigger } = sourced;
   const outward = !!trigger.foesWithin || (trigger.on === 'passes' && !plan.gains);
@@ -126,7 +127,7 @@ function wordsOf(plan: PlannedFollowUp, { trigger }: SourcedTrigger): string {
 export async function atMoment(io: Server, campaignId: string, holder: MomentHolder, facts: MomentFacts, about: MomentAbout = {}): Promise<void> {
   const run = () => bestEffort(`moments.${facts.on}`, () => moment(io, campaignId, holder, facts, about));
   const blow = blows.getStore();
-  if (blow) blow.later.push(() => blows.exit(run));
+  if (blow && !blow.over) blow.later.push(() => blows.exit(run));
   else await run();
 }
 
@@ -244,13 +245,17 @@ async function readyAt(campaignId: string, { token }: MomentHolder, facts: Momen
   const all = of(held);
   if (all.length === 0) return [];
   const open = of(held.filter((h) => !h.hidden)).map((t) => JSON.stringify(t));
+  const fight = getState(campaignId);
   return all.flatMap((sourced) => {
-    const plan = planOf(sourced, sheet);
+    const plan = planOf(sourced, sheet, !fight.active || fight.currentTokenId === token.id);
     const { foesWithin, on } = sourced.trigger;
     const onto: Onto = foesWithin ? { feet: foesWithin } : on === 'passes' && !plan?.gains && about.creature ? { tokenId: about.creature.tokenId } : undefined;
     return plan ? [{ plan, onto, hidden: !open.includes(JSON.stringify(sourced)) }] : [];
   });
 }
+
+/** The turn each creature last had a feature's once-a-turn trigger in, by campaign, token and feature. In memory, as the follow-ups of a hit are. */
+const usedInTurn = new Map<string, string>();
 
 async function moment(io: Server, campaignId: string, holder: MomentHolder, facts: MomentFacts, about: MomentAbout): Promise<void> {
   const ready = await readyAt(campaignId, holder, facts, about);
@@ -259,6 +264,13 @@ async function moment(io: Server, campaignId: string, holder: MomentHolder, fact
   const unseen = about.secret === true || (!!about.creature && !(await sentToItsPlayers(campaignId, holder.token, about.creature.tokenId)));
   for (const { plan: planned, onto, hidden } of ready) {
     const plan = about.with && planned.effect ? { ...planned, effect: { ...planned.effect, source: { ...planned.effect.source, id: cameWith(about.with) } } } : planned;
+    // One asked about has had its turn too, whatever the answer: as a hit's is.
+    const { active, turnId } = getState(campaignId);
+    const key = JSON.stringify([campaignId, holder.token.id, holder.token.characterId ?? null, plan.name]);
+    if (plan.oncePerTurn && active && turnId) {
+      if (usedInTurn.get(key) === turnId) continue;
+      usedInTurn.set(key, turnId);
+    }
     if (unseen || hidden) {
       await tellGms(campaignId, plan.name, `${plan.name}: ${tokenDisplayName(holder.token)}: ${plan.does}. ${hidden ? 'The effect' : 'What set it off'} is hidden from the players, so nothing was done: apply it by hand.`, holder.token.id || undefined);
       continue;

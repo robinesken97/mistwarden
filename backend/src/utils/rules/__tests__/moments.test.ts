@@ -41,12 +41,17 @@ describe('what may be stored', () => {
     const effect: Effect = { name: 'Test Feature', source, modifiers: [], trigger: { on: 'castSpell', spell: { least: 1, most: 5, schools: ['evocation'], list: 'Cleric' }, foesWithin: 10, save: { ability: 'dex', dc: 'sourceSpellDC', half: true }, action: { damage: { count: 1, sides: 6 }, type: 'fire' } } };
     expect(effectSchema.parse(effect)).toEqual(effect);
   });
+  it('once a turn goes with damage too, where no attack rolls it', () => {
+    expect(stores({ on: 'castSpell', oncePerTurn: true, ownTurn: true, foesWithin: 10, action: { damage: 2, type: 'fire' } })).toBe(true);
+    expect(stores({ on: 'hit', oncePerTurn: true, action: { damage: 2, type: 'fire' } })).toBe(false);
+  });
   it.each([
     { on: 'hit', spell: {}, action: { heal: 1 } }, { on: 'hit', foesWithin: 10, action: { push: 5 } }, { on: 'castSpell', foesWithin: 10, action: { heal: 1 } }, { on: 'castSpell', action: { push: 10 } },
     { on: 'used', action: { heal: 1 } }, { on: 'castSpell', used: 'Rage', action: { heal: 1 } },
     { on: 'zeroHp', feet: 10, action: { heal: 1 } }, { on: 'castSpell', foe: true, action: { heal: 1 } },
     { on: 'castSpell', runUp: 20, action: { heal: 1 } }, { on: 'passes', action: { push: 5 } }, { on: 'passes', foesWithin: 10, action: { damage: 1, type: 'fire' } },
     { on: 'castSpell', second: 5, action: { damage: 1, type: 'fire' } }, { on: 'hit', second: 5, action: { heal: 1 } },
+    { on: 'castSpell', critical: true, action: { heal: 1 } }, { on: 'diesNear', melee: true, action: { heal: 1 } },
     { on: 'castSpell', spell: { least: 12 }, action: { heal: 1 } }, { on: 'castSpell', spell: { schools: ['cookery'] }, action: { heal: 1 } },
   ])('refused: %j', (trigger) => { expect(stores(trigger)).toBe(false); });
 });
