@@ -59,6 +59,10 @@ export const RulesSchema = z.object({
   areaHit: z.enum(AREA_HITS, { error: 'areaHit must be touch or centre' }).optional(),
   lineHit: z.enum(LINE_HITS, { error: 'lineHit must be centre, third, quarter or touch' }).optional(),
   wallsStopAreas: z.boolean({ error: 'wallsStopAreas must be true or false' }).optional(),
+  autoSuccess: z.boolean({ error: 'autoSuccess must be true or false' }).optional(),
+  proficiencyDie: z.boolean({ error: 'proficiencyDie must be true or false' }).optional(),
+  skillOtherAbility: z.boolean({ error: 'skillOtherAbility must be true or false' }).optional(),
+  containerCapacity: z.boolean({ error: 'containerCapacity must be true or false' }).optional(),
 }, { error: 'rules must be an object' }).strict();
 export type CampaignRules = z.infer<typeof RulesSchema>;
 

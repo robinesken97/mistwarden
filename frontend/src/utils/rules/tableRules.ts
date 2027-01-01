@@ -57,6 +57,12 @@
  * - wallsStopAreas: a spell's area does not reach a square with total cover from its
  *   point of origin (SRD 5.1 "Areas of Effect"), but for a spell that spreads around
  *   corners (utils/areaGeometry.ts areaPath). On (SRD).
+ * - autoSuccess: an ability check the DM asks for needs no luck where the DC is low for the creature (automaticSuccess
+ *   below, services/rollRequests.ts). Off (SRD): every check is rolled.
+ * - proficiencyDie: in a check or save the DM asks for, a die stands in for the proficiency bonus (proficiencyDieSides).
+ *   Off (SRD): the bonus is added.
+ * - skillOtherAbility: the DM may ask for a skill with another ability than its own (SRD 5.1, "Variant: Skills with
+ *   Different Abilities"). On, as the SRD offers it.
  *
  * ---------------------------------------------------------------------------
  * DUPLICATED FILE — it exists in
@@ -121,6 +127,14 @@ export interface TableRules {
   lineHit: LineHitRule;
   /** True: walls and closed doors stop a spell's area (SRD). */
   wallsStopAreas: boolean;
+  /** True: a requested ability check succeeds without luck where its DC is low for the creature. */
+  autoSuccess: boolean;
+  /** True: a die is rolled in place of the proficiency bonus in a requested check or save. */
+  proficiencyDie: boolean;
+  /** True: a skill check may be asked with another ability than the skill's own (SRD variant). */
+  skillOtherAbility: boolean;
+  /** True: the inventory says when a container holds more than it can (SRD 5.1, "Container Capacity"). */
+  containerCapacity: boolean;
 }
 
 export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
@@ -128,6 +142,7 @@ export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
   unseenKillFeatures: true, playersPushFreely: false, castInForm: false, waterCombat: true,
   waterFire: true, longCasting: true, longRestLimit: true,
   instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true,
+  autoSuccess: false, proficiencyDie: false, skillOtherAbility: true, containerCapacity: false,
 };
 export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (keyof TableRules)[];
 
@@ -155,6 +170,10 @@ export function tableRulesOf(stored: unknown): TableRules {
   if ((AREA_HITS as readonly unknown[]).includes(map.areaHit)) out.areaHit = map.areaHit as AreaHitRule;
   if ((LINE_HITS as readonly unknown[]).includes(map.lineHit)) out.lineHit = map.lineHit as LineHitRule;
   if (typeof map.wallsStopAreas === 'boolean') out.wallsStopAreas = map.wallsStopAreas;
+  if (typeof map.autoSuccess === 'boolean') out.autoSuccess = map.autoSuccess;
+  if (typeof map.proficiencyDie === 'boolean') out.proficiencyDie = map.proficiencyDie;
+  if (typeof map.skillOtherAbility === 'boolean') out.skillOtherAbility = map.skillOtherAbility;
+  if (typeof map.containerCapacity === 'boolean') out.containerCapacity = map.containerCapacity;
   return out;
 }
 
@@ -320,4 +339,77 @@ export function loadSpeedPenalty(rules: Pick<TableRules, 'encumbrance'> & CoinRu
 /** Whether the load gives disadvantage on Strength, Dexterity and Constitution checks, attacks and saves (heavily encumbered, variant only). */
 export function heavyLoad(rules: Pick<TableRules, 'encumbrance'> & CoinRule, tracks: boolean, inventory: unknown, strengthScore: number, currency?: unknown): boolean {
   return rules.encumbrance === 'variant' && tracks && loadLevel(carriedWeight(inventory, rules, currency), strengthScore) === 'heavy';
+}
+
+// ---------------------------------------------------------------------------
+// Optional check rules
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether a check succeeds with no roll under `autoSuccess`: a DC of at most the ability score less 5, or, with
+ * proficiency, a DC of at most 10 (15 from level 11). Not for saves, attacks or contests.
+ */
+export function automaticSuccess({ dc, score, proficient, level }: { dc: number; score: number | null; proficient: boolean; level: number }): boolean {
+  return (score !== null && dc <= score - 5) || (proficient && dc <= (level >= 11 ? 15 : 10));
+}
+
+/** The die that stands in for a proficiency bonus of +2 to +6 (d4 to d12), or null for any other number. */
+export function proficiencyDieSides(bonus: number): number | null {
+  return Number.isInteger(bonus) && bonus >= 2 && bonus <= 6 ? bonus * 2 : null;
+}
+
+/**
+ * The proficiency dice in place of a breakdown's proficiency terms: one die for the bonus, two where it is doubled
+ * (expertise). Any other term, a half proficiency too, stays a number. `removed` is what the flat bonus loses.
+ */
+export function proficiencyDice<T extends { amount: number; kind?: string; dice?: string }>(terms: readonly T[], bonus: number): { terms: T[]; dice: string; removed: number } {
+  const sides = proficiencyDieSides(bonus);
+  let dice = '';
+  let removed = 0;
+  const out = terms.map((term) => {
+    const times = term.amount === bonus ? 1 : term.amount === bonus * 2 ? 2 : 0;
+    if (!sides || !times || (term.kind !== 'proficiency' && term.kind !== 'expertise')) return term;
+    dice += `+${times}d${sides}`;
+    removed += term.amount;
+    return { ...term, amount: 0, dice: `${times}d${sides}` };
+  });
+  return { terms: out, dice, removed };
+}
+
+// ---------------------------------------------------------------------------
+// Containers (SRD 5.1, "Container Capacity")
+// ---------------------------------------------------------------------------
+
+/** The pounds of gear a container holds, by its name in lower case. Those the table measures in liquid are left out. */
+export const CONTAINER_CAPACITY_LB: Readonly<Record<string, number>> = {
+  backpack: 30, basket: 40, chest: 300, pouch: 6, sack: 30, 'bag of holding': 500,
+};
+
+interface StoredRow { name?: unknown; weight?: unknown; quantity?: unknown; containedIn?: unknown }
+const nameKey = (v: unknown): string => (typeof v === 'string' ? v.trim().toLowerCase() : '');
+
+/** What a row of this name holds, in pounds; null where it is no container. */
+export const containerCapacityOf = (name: unknown): number | null => CONTAINER_CAPACITY_LB[nameKey(name)] ?? null;
+
+/**
+ * Each container with something kept in it: what it holds and what it may. A row is in the container it names
+ * (`containedIn`); two rows of one name, or a row of several, hold that many times as much.
+ */
+export function containerLoads(inventory: unknown): Array<{ name: string; weight: number; capacity: number }> {
+  const rows = (Array.isArray(inventory) ? inventory : []).filter((r): r is StoredRow => !!r && typeof r === 'object');
+  const holders = new Map<string, { name: string; weight: number; capacity: number }>();
+  for (const row of rows) {
+    const each = containerCapacityOf(row.name);
+    if (each === null) continue;
+    const key = nameKey(row.name);
+    const count = typeof row.quantity === 'number' && row.quantity >= 0 ? row.quantity : 1;
+    const held = holders.get(key) ?? { name: (row.name as string).trim(), weight: 0, capacity: 0 };
+    holders.set(key, { ...held, capacity: held.capacity + each * count });
+  }
+  for (const row of rows) {
+    const held = holders.get(nameKey(row.containedIn));
+    // A container does not count in one of its own name.
+    if (held && nameKey(row.name) !== nameKey(row.containedIn)) held.weight += carriedWeight([row]);
+  }
+  return [...holders.values()].filter((h) => h.weight > 0);
 }

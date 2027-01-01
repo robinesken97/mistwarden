@@ -135,4 +135,8 @@ export interface RuleParams {
   areaHit?: 'touch' | 'centre';
   lineHit?: 'centre' | 'third' | 'quarter' | 'touch';
   wallsStopAreas?: boolean;
+  autoSuccess?: boolean;
+  proficiencyDie?: boolean;
+  skillOtherAbility?: boolean;
+  containerCapacity?: boolean;
 }

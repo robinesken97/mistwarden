@@ -445,6 +445,22 @@ export default function RulesSettings() {
               </SettingsSegRow>
             </RowGroup>
           )}
+          {is5e && (
+            <RowGroup as="div" role="group" aria-label="Checks" title="Checks" note="For the checks and saves you ask for.">
+              <SettingsRow label="Automatic success" hint="No luck needed where the DC is at most the ability score less 5, or 10 or less with proficiency (15 from level 11). Checks only.">
+                <OnOff label="Automatic success" checked={table.autoSuccess} onChange={(v) => saveTable({ autoSuccess: v },
+                  v ? 'Easy checks succeed by themselves now.' : 'Every check is rolled now.')} />
+              </SettingsRow>
+              <SettingsRow label="Proficiency die" hint="A die is rolled in place of the proficiency bonus: +2 a d4, up to +6 a d12. Characters only.">
+                <OnOff label="Proficiency die" checked={table.proficiencyDie} onChange={(v) => saveTable({ proficiencyDie: v },
+                  v ? 'Proficiency is rolled as a die now.' : 'Proficiency is a fixed bonus now.')} />
+              </SettingsRow>
+              <SettingsRow label="Skills with another ability" hint="You may ask for a skill with an ability other than its own, such as Strength (Intimidation).">
+                <OnOff label="Skills with another ability" checked={table.skillOtherAbility} onChange={(v) => saveTable({ skillOtherAbility: v },
+                  v ? 'Skills may use another ability now.' : 'Skills use their own ability now.')} />
+              </SettingsRow>
+            </RowGroup>
+          )}
           {/* Last in its section: no row after it may read as its member. */}
           {is5e && (
             <RowGroup as="div" role="group" aria-label="Optional rules" title="Optional rules" note="Rules the 2014 books leave to the DM.">
