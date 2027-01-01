@@ -748,7 +748,8 @@ async function passivesOf(
 ): Promise<{ plain: (watcherId: string) => Passive; against: (watcherId: string, hidingId: string) => PassiveAgainst; counted: () => string[]; knack: (watcherId: string, does: Knack) => boolean }> {
   const chosen = new Map(Object.entries(modes ?? {}));
   const looks = tokens.length > 0 && !!shown?.hiding.length && conditionsOnRollsMode(table.automation) === 'auto';
-  const lit = looks ? await litMap(campaignId, shown!.mapId, { evenUnlit: true }) : null;
+  const read = looks ? await litMap(campaignId, shown!.mapId, { evenUnlit: true }) : null;
+  const lit: LitMap | null = read && { ...read, lines: true };
   const scene = looks ? (await sceneOf(campaignId, shown!.mapId, 'sightPerceptionDisadvantage')).map((c) => c.label) : [];
   const inScene = scene.map((label): RollModeReason => ({ label, effect: 'dis' }));
   const places = new Map((lit ? readTokens(lit.tokens) : []).map((t) => [t.id, t]));
