@@ -415,6 +415,10 @@ export const SOCKET_CEILINGS = {
   'trap.state': gmEvent('trap changes'),
   'trap.disarm': gmEvent('trap checks'),
   'trap.sense': gmEvent('trap checks'),
+  'door.try': {
+    windows: [{ limit: 5, windowMs: SECOND }],
+    refusal: 'Too many tries at a door at once. Wait a moment, then try again.',
+  },
   'door.knock': {
     windows: [{ limit: 5, windowMs: SECOND }],
     refusal: 'Too many doors knocked at once. Wait a moment, then try again.',

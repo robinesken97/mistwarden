@@ -400,7 +400,7 @@ describe('the door menu on the compact layout', () => {
     renderWithDoor('door-locked');
     rightClickDoor();
     expect(sheetNamed('Locked Door')).toBeInTheDocument();
-    expect(sheetLabels()).toEqual(['This door is locked.']);
+    expect(sheetLabels()).toEqual(['Force it', 'Pick the lock', 'This door is locked.']);
   });
 
   it('sends Open Door and closes', () => {
