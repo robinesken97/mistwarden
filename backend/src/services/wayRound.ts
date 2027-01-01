@@ -18,7 +18,7 @@ import { segmentCrosses } from './forcedMove';
 interface Pt { x: number; y: number }
 
 /** How many squares longer than the carried way a way round may be. */
-export const WAY_SLACK = 3;
+const WAY_SLACK = 3;
 /** The most squares the searches of one drop look at, all its tokens together, so that none holds the map's lock for long. */
 // shortcut: a drop whose way round is not found among these is refused; search from both ends if a rough drag through a large maze comes to it.
 const WAY_SQUARES_MAX = 10_000;
@@ -46,7 +46,7 @@ function stepsOf(frame: GridFrame): Pt[] {
 }
 
 /** Whether a body gets from `from` to `to`. `carried`: the points it was carried over between the two, null where nobody knows them (an arrow key, a request): the straight line is its way then. */
-export type GetsThere = (from: Pt, to: Pt, carried: readonly Pt[] | null) => boolean;
+type GetsThere = (from: Pt, to: Pt, carried: readonly Pt[] | null) => boolean;
 
 /** The judge of one drop, for each of its tokens in turn. `blocking`: the segments that stop a body. */
 export function waysRound(blocking: WallSegment[], frame: GridFrame): GetsThere {

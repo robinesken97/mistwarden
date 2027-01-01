@@ -152,8 +152,8 @@ export const wallsStopPlayersOn = (map: { lightingEnabled: boolean }, rules: unk
 
 /**
  * Judges the tokens of one player's move: why it is refused from one centre to another, or null. `carried`: the points a drag
- * took the token over, null where they are not known. At a locked door always, unless it was carried round; with `wallsStop`
- * at anything that stops a body, where no way leads round (services/wayRound.ts). `door`: the locked door on the straight
+ * took the token over, null where they are not known. At a locked door, unless it was carried round; with `wallsStop`
+ * at anything that stops a body, where no way leads round that is short enough (services/wayRound.ts). `door`: the locked door on the straight
  * line, for what the refusal may say of it (websocket/handlers/walls.ts lockedDoorRefusal).
  */
 export function moveJudge(walls: readonly WallSegment[], frame: GridFrame, wallsStop: boolean): (from: Pt, to: Pt, carried: readonly Pt[] | null) => { refused: string; door?: WallSegment } | null {

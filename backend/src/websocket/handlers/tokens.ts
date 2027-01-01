@@ -217,11 +217,13 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
     const shown = (t: Token) => tokenForRecipient(t, viewer, false, sheetIdSent, map.sides);
     const open = (t: Token) => !cover.covers(t, viewer, member.userId);
     if (!map.lightingEnabled) return { sees: open, shown };
-    const sight = playerSightOnLitMap(
+    // Worked out when first asked for, and not for their own token, which is always in their sight: a refused drop is mostly the mover's.
+    let sight: ReturnType<typeof playerSightOnLitMap> | undefined;
+    const sightNow = () => (sight ??= playerSightOnLitMap(
       forRole(cover), viewer, map.wallSegments as unknown as WallSegment[],
       map, map.lights, effectiveGlobalIllumination(map.globalIllumination, map.campaign)
-    );
-    return { sees: (t) => open(t) && sight.seesToken(t), shown };
+    ));
+    return { sees: (t) => open(t) && (playsToken(viewer, t) || sightNow().seesToken(t)), shown };
   }
 
   /**

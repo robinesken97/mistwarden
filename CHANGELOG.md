@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- Walls stop the tokens players move. On a scene with dynamic lighting a player's drop behind a wall, a window or a shut door is undone, unless a short way round exists or the token was dragged along a clear one. **Walls stop players' tokens** in the campaign's **Rules** settings, on by default, switches it off. The DM moves every token as before.
 - The practice campaign has a third scene, **Practice yard**, with three sheets and foes of two sizes to try the rules added since 2.0.0: moving the cheapest way, **Spike Growth** and **Moonbeam**, Colossus Slayer, Horde Breaker, Halfling Nimbleness, Mire the Mind and sample features for auras, reactions, teleport, turning, marks and more. Its note says where to look. **Reset campaign** adds the scene to a practice campaign you already have.
 - **Travel day** has **Travel by**: foot or wagon, mount (with an hour at a gallop at a fast pace), ship with its vessel's speed and no march, or swimming, where a character without a swimming speed saves after every hour (the app’s own addition, not an SRD rule).
 - Time you let pass does more by itself. A stable character at 0 hit points regains 1 after 1d4 hours. A candle, torch, lamp or lantern that a token of the current scene carries burns down and goes out. A random table named **Random encounters** is rolled for you alone, once for every 4 hours begun. Needs a database migration.
