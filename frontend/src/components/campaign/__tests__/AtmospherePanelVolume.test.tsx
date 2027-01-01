@@ -23,12 +23,12 @@ import type { NowPlaying } from '@/types';
 const emitAtmosphereControl = vi.fn();
 
 vi.mock('@/contexts/CampaignContext', () => ({
-  useCampaign: () => ({ campaign: { id: 'c1', name: 'The Table' }, userRole: 'GM', currentVibe: null, activeAtmosphereEffect: null }),
+  useCampaign: () => ({ campaign: { id: 'c1', name: 'The Table' }, userRole: 'GM', currentVibe: null }),
 }));
 // The server's config: YouTube off, so the Music section is the playlists alone (Mistwarden).
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
-  useWebSocket: () => ({ socket: { emitAtmosphereControl, emitAtmosphereEffectSet: vi.fn() }, isConnected: true }),
+  useWebSocket: () => ({ socket: { emitAtmosphereControl }, isConnected: true }),
 }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'dm', platformRole: 'USER' } }),

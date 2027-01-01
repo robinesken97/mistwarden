@@ -32,7 +32,7 @@ describe('the builder on a small screen', () => {
     unmount();
     screenOf();
     render(builder);
-    expect(await screen.findByText('No species yet')).toBeInTheDocument();
+    expect(await screen.findByText('No race yet')).toBeInTheDocument();
   });
 
   it('an own class has its starting level under its row', async () => {
@@ -54,7 +54,7 @@ describe('the builder on a small screen', () => {
     render(<QueryClientProvider client={new QueryClient()}><CharacterBuilder campaign={null} onClose={() => {}} onCreated={() => {}} /></QueryClientProvider>);
     const over = (pick: HTMLElement, text: HTMLElement) => expect(pick.compareDocumentPosition(text)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     await userEvent.click(await screen.findByRole('button', { name: /^Elf/ }));
-    over(screen.getByText('Subspecies'), screen.getByText('Long text of the elf.'));
+    over(screen.getByText('Subrace'), screen.getByText('Long text of the elf.'));
     await userEvent.click(screen.getAllByRole('button', { name: /Class/ })[0]);
     await userEvent.click(await screen.findByRole('button', { name: /^Rogue/ }));
     over(screen.getByText('Starting level'), await screen.findByText('Long text of the rogue.'));

@@ -838,7 +838,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
               <RowGroup
                 title="Export"
                 icon={Download}
-                note={<>A .mistwarden archive with maps, creatures, tokens and their files. Characters stay private. Audio adds the tracks your atmosphere plays.</>}
+                note={<>A .mistwarden archive with scenes, creatures, tokens and their files. Characters stay private. Audio adds the tracks your atmosphere plays.</>}
               >
                 <SettingsRow label="Include audio" hint="The atmosphere music, a larger file.">
                   <OnOff label="Include audio" checked={exportIncludeAudio} onChange={setExportIncludeAudio} />
@@ -869,7 +869,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
               <RowGroup
                 title="Delete campaign"
                 icon={Trash2}
-                note="Removes maps, tokens, chat and sessions for good. Characters and uploads stay with their owners."
+                note="Removes scenes, tokens, chat and sessions for good. Characters and uploads stay with their owners."
                 className="md:col-span-2 [&_.group-head]:text-danger-ink! [&_.group-head_svg]:text-danger-ink!"
               >
                 <div className="md:grid md:grid-cols-2 md:items-end md:gap-x-8">

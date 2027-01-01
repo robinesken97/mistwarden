@@ -139,7 +139,7 @@ export default function AreaCard({ area, covers, move, onClose, onDelete, setOff
       {trap && !picking && <TrapControls key={trap.area.id} {...trap} />}
       {/* mb-2: the hint is trimmed to its letters, so with the card's 16 it has 24 to Delete area. */}
       {setOff && !picking && <div className={cn('flex flex-col gap-3', onDelete && 'mb-2')}>
-        <Button type="button" variant="soft" className="w-full" onClick={setOff.run}>Set off trigger</Button>
+        <Button type="button" variant="soft" className="w-full" onClick={setOff.run}>Set off trap</Button>
         <Hint>{setOff.who ? `${setOff.who} sets it off.` : 'No creature selected, so nobody is named.'}</Hint>
       </div>}
       {onDelete && !picking && <Button type="button" variant="soft" className="w-full text-danger-ink!" onClick={onDelete}>Delete area</Button>}

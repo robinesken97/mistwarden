@@ -28,8 +28,11 @@ import { clearState as clearCombatState, getState as getCombatState } from '../w
 import { isSmtpConfigured, sendCampaignInvitationEmail } from '../services/email';
 import { DEFAULT_VIBE_SETTINGS } from '../utils/vibe-presets';
 import { issueMessages } from '../validators/issueMessages';
-import { saveVibeSettings, vibeAudioRefusal, switchVibe } from '../services/vibeSave';
-import { ATMOSPHERE_EFFECTS, applyAtmosphereEffect, setCampaignAmbientAudio } from '../services/atmosphereAudio';
+import { announceVibeSave, saveVibeSettings, vibeAudioRefusal, switchVibe } from '../services/vibeSave';
+import { vibeSettingsFor } from '../services/nowPlaying';
+import { setCampaignAmbientAudio } from '../services/atmosphereAudio';
+import { setSceneWeather } from '../services/sceneWeather';
+import { WEATHER_NAMES } from '../utils/weather';
 import { sendChatMessage } from '../services/chat';
 import { rollForMember } from '../services/dice';
 import {
@@ -95,7 +98,7 @@ import { standInOf } from '../utils/standIns';
 import { PLAYER_COLORS } from '../utils/memberColors';
 import { lockMemberColors } from '../services/memberColor';
 import { resendAreas } from '../services/mapAreas';
-import { openPracticeCampaign, resetPracticeCampaign, seedPracticeTable, PRACTICE_WEATHER } from '../services/practiceCampaign';
+import { openPracticeCampaign, resetPracticeCampaign, seedPracticeTable } from '../services/practiceCampaign';
 import { practiceCampaignLimiter } from '../middleware/practiceCampaignLimiter';
 import { currentMapChanged } from '../websocket/handlers/drawings';
 import { zonesAfterAreaRule, zonesAfterMembers } from '../services/areaZones';
@@ -266,6 +269,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     const scenes = await scenePictures(memberships.filter((m) => m.role === 'GM').map((m) => m.campaign.currentMapId));
     const campaigns = memberships.map((m) => ({
       ...m.campaign,
+      vibeSettings: vibeSettingsFor(m.campaign.vibeSettings, m.role === 'GM'),
       memberships: m.campaign.memberships.map((other) => membershipForReader(other, { userId, role: m.role }, readable.get(m.campaignId))),
       ...(m.role === 'GM' && m.campaign.currentMapId && { currentMapImageUrl: scenes.get(m.campaign.currentMapId) }),
       userRole: m.role,
@@ -413,13 +417,9 @@ router.post('/:campaignId/practice/reset', campaignGM, practiceCampaignLimiter, 
       const map = await prisma.map.findUnique({ where: { id: outcome.mapId } });
       if (map) await broadcastMapData(getSocketInstance(), campaignId, map);
       broadcastToCampaign(campaignId, 'gallery.changed', { campaignId });
-      // The atmosphere is set again too: the vibe and its periods, and the weather.
+      // The vibe and its periods are set again too; the weather comes with the map.
       const atmosphere = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { vibeSettings: true, currentVibe: true } });
-      const timestamp = new Date().toISOString();
-      broadcastToCampaign(campaignId, 'vibe.settings.updated', {
-        campaignId, vibeSettings: atmosphere?.vibeSettings, currentVibe: atmosphere?.currentVibe ?? null, updatedBy: req.session.userId, timestamp,
-      });
-      broadcastToCampaign(campaignId, 'atmosphere.effect.updated', { effect: PRACTICE_WEATHER, setBy: req.session.userId, timestamp });
+      if (atmosphere) await announceVibeSave(getSocketInstance(), campaignId, req.session.userId!, atmosphere);
       broadcastToCampaign(campaignId, 'dice.historyCleared', undefined);
     } catch (err) {
       logger.warn('Practice campaign reset, but not sent to the table', { err, campaignId });
@@ -532,6 +532,7 @@ router.get('/:campaignId', campaignMember, async (req: AuthenticatedRequest, res
     return res.status(200).json({
       campaign: {
         ...campaignRest,
+        vibeSettings: vibeSettingsFor(campaignRest.vibeSettings, role === 'GM'),
         memberships: campaignRest.memberships.map((m) => membershipForReader(m, reader, readableIds)),
         maps,
         characters,
@@ -1052,14 +1053,13 @@ router.put('/:campaignId/vibe/current', campaignGM, gmActionLimiter, async (req:
 });
 
 const AtmosphereEffectSchema = z.object({
-  effect: z.enum(ATMOSPHERE_EFFECTS, { error: `effect must be one of ${ATMOSPHERE_EFFECTS.join(', ')}, or null` }).nullable(),
+  effect: z.enum(WEATHER_NAMES, { error: `effect must be one of ${WEATHER_NAMES.join(', ')}, or null` }).nullable(),
 }, { error: 'effect is required' });
 
 /**
  * PUT /api/campaigns/:campaignId/atmosphere/effect
- * Set the weather over the map, or clear it with null (GM only), as the
- * socket's atmosphere.effect.set does. An unknown effect is refused here,
- * where the socket clears the weather instead.
+ * Set the weather of the scene the table is on by name, or clear it with null
+ * (GM only). Its wind, direction and density stay; PUT /maps/:id sets those.
  */
 router.put('/:campaignId/atmosphere/effect', campaignGM, gmActionLimiter, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -1067,7 +1067,9 @@ router.put('/:campaignId/atmosphere/effect', campaignGM, gmActionLimiter, async 
     if (!parsed.success) {
       return res.status(400).json({ error: 'Validation Error', message: parsed.error.issues[0]?.message ?? 'Invalid effect' });
     }
-    await applyAtmosphereEffect(getSocketInstance(), req.params.campaignId, req.session.userId!, parsed.data.effect);
+    if (!(await setSceneWeather(getSocketInstance(), req.params.campaignId, parsed.data.effect))) {
+      return res.status(409).json({ error: 'Conflict', message: 'The weather belongs to a scene: show one to the table first.' });
+    }
     return res.status(200).json({ effect: parsed.data.effect });
   } catch (error) {
     logger.error('Error setting the atmosphere effect', { err: error });

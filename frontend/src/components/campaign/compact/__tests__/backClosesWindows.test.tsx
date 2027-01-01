@@ -79,7 +79,7 @@ function MapLibrary({ open, onClose }: { open: boolean; onClose: () => void }) {
     <SlideOver open={open} onClose={onClose}>
       <SlideOverTitle>Map Library</SlideOverTitle>
       <SlideOverClose />
-      <input aria-label="Map name" />
+      <input aria-label="Scene name" />
     </SlideOver>
   );
 }
@@ -491,7 +491,7 @@ describe('a window on the desktop', () => {
       const [open, setOpen] = useState(true);
       return (
         <LayoutProvider compact={false}>
-          <Modal open={open} onClose={() => setOpen(false)} title="Map Library"><input aria-label="Map name" /></Modal>
+          <Modal open={open} onClose={() => setOpen(false)} title="Map Library"><input aria-label="Scene name" /></Modal>
         </LayoutProvider>
       );
     }

@@ -361,7 +361,7 @@ src/
 │                      character range (and weight, where a family has no variable
 │                      font), and their OFL.txt
 ├── index.css          Tailwind, its @theme keys, the theme variables and the shared classes
-└── styles/            The atmosphere and spirit-layer effect stylesheets, and the Markdown
+└── styles/            The spirit-layer effect stylesheet, and the Markdown
                        styles of notes and the document reader
 ```
 

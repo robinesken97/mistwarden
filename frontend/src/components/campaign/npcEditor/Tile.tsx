@@ -68,7 +68,7 @@ export default function Tile({ label, icon: Icon, value, draft, unit, title, sig
   );
 }
 
-/** The flying height in feet, 0 or more, saved on blur. */
+/** The height off the ground in feet, 0 or more, saved on blur. */
 export function FlyingTile({ elevation, onSave }: { elevation: number; onSave: (feet: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
   const done = () => {
@@ -76,5 +76,5 @@ export function FlyingTile({ elevation, onSave }: { elevation: number; onSave: (
     setDraft(null);
     if (feet !== elevation) onSave(feet);
   };
-  return <Tile label="Flying height" icon={Feather} value={String(elevation)} draft={draft} unit="ft" title="Press to type the height." onType={setDraft} onDone={done} />;
+  return <Tile label="Height" icon={Feather} value={String(elevation)} draft={draft} unit="ft" title="Press to type the height." onType={setDraft} onDone={done} />;
 }

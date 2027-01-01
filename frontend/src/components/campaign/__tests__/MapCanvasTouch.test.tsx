@@ -92,7 +92,6 @@ vi.mock('@/contexts/CampaignContext', async () => {
         setPlayerSpiritVisible: noop,
         activeVibeEffect: null,
         updateVibe: noop,
-        activeAtmosphereEffect: null,
         characterHpCache: {},
       };
     },
@@ -931,7 +930,7 @@ describe('a long-press', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     hold(1, px(150, 104)).lift();
 
-    expect(byRightClick).toEqual(['Open Door', 'Lock Door']);
+    expect(byRightClick).toEqual(['Open Door', 'Lock Door', 'Lock and secret']);
     expect(menuLabels()).toEqual(byRightClick);
     expect(sentOf('map.ping')).toEqual([]);
   });
