@@ -686,6 +686,10 @@ export function attackReach(attack: OptionAttack): AttackReach {
   return { reach: attack.range ?? 5, ...(thrown && { range: pair(thrown) }) };
 }
 
+/** How many feet farther melee attacks reach by these modifiers (`reach`), all added up; what is for the own turn alone only where it is that. */
+export const longerReach = (mods: readonly SourcedModifier[], ownTurn: boolean): number =>
+  mods.reduce((feet, { modifier: m }) => (m.kind === 'reach' && (ownTurn || !m.ownTurn) ? feet + m.feet : feet), 0);
+
 /** The effect Reckless Attack puts on its holder. */
 export const RECKLESS = 'Reckless';
 

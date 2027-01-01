@@ -84,6 +84,7 @@ describe('in words', () => {
     [{ kind: 'weaponType', type: 'radiant', on: 'melee', when: ['state:rage'] }, 'Weapon damage is radiant', 'While in use, while rage, with a melee weapon'],
     [{ kind: 'spellMod', mod: { do: 'saveHinder' } }, 'Disadvantage for others on saves against your spells', 'While in use'],
     [{ kind: 'knack', does: 'noCriticals' }, 'Critical hits against you are normal hits', 'While in use'],
+    [{ kind: 'reach', feet: 5, ownTurn: true }, 'Melee attacks reach 5 ft farther', 'While in use, on your own turn'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 
   it('has words for the SRD items that only change numbers, and goes by the name where it has none', () => {

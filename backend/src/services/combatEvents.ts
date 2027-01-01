@@ -128,7 +128,7 @@ import { characterSheets, sidesKnownTo, sidesOf } from './sides';
 import { spellTraits, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { cantripSaveHalf } from '../utils/rules/effects/spellMods';
 import { rageCastingHint } from '../utils/rules/effects/turn';
-import { attackIgnores, spellIgnores, critDiceOf, critExpression, critRangeOf, isHeavy, srdWeaponByName } from '../utils/rules/effects/attacks';
+import { attackIgnores, spellIgnores, critDiceOf, critExpression, critRangeOf, isHeavy, longerReach, srdWeaponByName } from '../utils/rules/effects/attacks';
 import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
@@ -1516,13 +1516,15 @@ async function entryTextOf(name: string, actor: Token | null, sheet: unknown): P
 }
 
 /** How far a melee attack reaches, in feet: as its request says, else its stat block entry's text ("reach 10 ft."), else the SRD's weapon of that name; 5 where nothing says. */
-async function meleeReachOf(request: CombatAttackRequest, actor: Token, sheet: unknown): Promise<number> {
+async function meleeReachOf(campaignId: string, request: CombatAttackRequest, actor: Token, sheet: unknown): Promise<number> {
   const { range, thrown } = request.weaponAttack ?? {};
-  if (typeof range === 'number' && !thrown) return range;
+  const fight = getCombatState(campaignId);
+  const longer = longerReach(await attackerModifiers(campaignId, actor), !fight.active || fight.currentTokenId === actor.id);
+  if (typeof range === 'number' && !thrown) return range + longer;
   const name = request.weapon?.name;
-  if (!name) return 5;
+  if (!name) return 5 + longer;
   const told = /\breach\s+(\d+)\s*(?:ft|feet)/i.exec(await entryTextOf(name, actor, sheet))?.[1];
-  return told ? Number(told) : srdWeaponByName(name)?.properties.includes('reach') ? 10 : 5;
+  return (told ? Number(told) : srdWeaponByName(name)?.properties.includes('reach') ? 10 : 5) + longer;
 }
 
 /**
@@ -2936,7 +2938,7 @@ async function openMissedWindow(io: Server, asked: Asked, event: CombatEvent, re
   if (!option) return false;
   const sides = await sidesOf(campaignId, [actor, token]);
   if (!opposed(sides.get(actor.id), sides.get(token.id))) return false;
-  const others = await redirectTargets(campaignId, table.map, table.tokens, actor, token, await meleeReachOf(request, actor, (await sheetOf(campaignId, actor))?.data));
+  const others = await redirectTargets(campaignId, table.map, table.tokens, actor, token, await meleeReachOf(campaignId, request, actor, (await sheetOf(campaignId, actor))?.data));
   if (others.length === 0) return false;
   event.stage = 'awaitingReaction';
   event.redirect = { request, by: { userId: asked.member.userId, role: asked.member.role === 'GM' ? 'GM' : 'PLAYER' } };
@@ -3043,7 +3045,7 @@ async function divertPicks(campaignId: string, event: CombatEvent, token: Token,
   const dead = await Promise.all(others.map((t) => isDead(campaignId, t)));
   const standing = others.filter((_, i) => !dead[i]);
   if (to === 'cover') return standing.filter((t) => withinReach(token, t, 5, map) && (coverFrom({ token: attacker }, token, map, [], [t]) ?? 'none') !== 'none').slice(0, 20);
-  const reach = event.attackKind === 'melee' ? await meleeReachOf(event.announced!.request as CombatAttackRequest, attacker, (await sheetOf(campaignId, attacker))?.data) : Infinity;
+  const reach = event.attackKind === 'melee' ? await meleeReachOf(campaignId, event.announced!.request as CombatAttackRequest, attacker, (await sheetOf(campaignId, attacker))?.data) : Infinity;
   const [nearest] = standing.map((t) => ({ t, feet: tokenDistanceFt(attacker, t, map) })).sort((a, b) => a.feet - b.feet);
   return nearest && nearest.feet <= reach ? [nearest.t] : [];
 }
@@ -4113,7 +4115,7 @@ async function eventStandsBeside(campaignId: string, card: ReactionOffer, key: s
   const [attacker, reactor] = [event?.actor?.tokenId, card.reactorTokenId].map((id) => table?.tokens.find((t) => t.id === id));
   if (!event?.redirect || !table || !attacker || !reactor) return false;
   const { request } = event.redirect as { request: CombatAttackRequest };
-  return (await redirectTargets(campaignId, table.map, table.tokens, attacker, reactor, await meleeReachOf(request, attacker, (await sheetOf(campaignId, attacker))?.data))).some((t) => key.endsWith(`>${t.id}`));
+  return (await redirectTargets(campaignId, table.map, table.tokens, attacker, reactor, await meleeReachOf(campaignId, request, attacker, (await sheetOf(campaignId, attacker))?.data))).some((t) => key.endsWith(`>${t.id}`));
 }
 
 /** The reaction a card's answer names, checked against the creature as it is now: a slot spent or a spell unprepared since the card was offered counts. */

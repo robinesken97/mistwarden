@@ -1702,6 +1702,7 @@ What a feature, an item or a spell does is data: an `Effect` holding modifiers, 
 - `{ kind: 'weaponType', type: 'radiant', on: 'melee', when: ['state:<key>'] }`: the damage of these weapons is of that type. `on` and `onWeapon` narrow it, and without them it is every weapon.
 - `{ kind: 'spellMod', mod: { do: 'saveHinder' } }`: everyone else has disadvantage on saves against the holder's spells.
 - `{ kind: 'knack', does: 'noCriticals' }`: a critical hit against the holder is a normal hit.
+- `{ kind: 'reach', feet: 5, ownTurn: true }`: melee attacks reach that much farther. Without `ownTurn` opportunity attacks do too.
 
 <!-- end of effect blocks -->
 

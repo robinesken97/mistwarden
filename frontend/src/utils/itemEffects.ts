@@ -258,6 +258,7 @@ export function modifierTitle(m: Modifier): string | null {
     case 'proficiency': return proficiencyTitle(m);
     case 'weaponType': return `Weapon damage is ${m.type}`;
     case 'spellMod': return m.mod.do === 'saveHinder' ? 'Disadvantage for others on saves against your spells' : null;
+    case 'reach': return `Melee attacks reach ${m.feet} ft farther`;
     case 'knack': return KNACK_WORDS[m.does] ?? null;
     case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;
@@ -358,6 +359,7 @@ export function modifierLine(m: Modifier): string {
     m.kind === 'zeroHpStay' && m.cost && `for ${typeof m.cost.amount === 'object' ? '' : `${m.cost.amount ?? 1} `}${[m.cost.from].flat()[0]}`,
     m.kind === 'conditionImmunity' && m.suspends && 'what already does so is suspended',
     m.kind === 'weaponType' && m.on && `with ${{ heavyMelee: 'a heavy melee weapon', ranged: 'a ranged weapon', strengthMelee: 'a melee weapon and Strength', melee: 'a melee weapon', any: 'any weapon' }[m.on]}`,
+    m.kind === 'reach' && m.ownTurn && 'on your own turn',
     ...(m.kind === 'reaction' ? reactionLine(m.reaction) : []),
   ].filter(Boolean).join(', ');
 }

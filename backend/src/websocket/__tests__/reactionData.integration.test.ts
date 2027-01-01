@@ -224,6 +224,28 @@ describe('an opportunity attack on a creature that moves inside the reach', () =
   });
 });
 
+describe('a longer melee reach', () => {
+  /** The orc walks from 10 feet off to 15: out of a longer reach, and never in one of 5 feet. */
+  const leaves = async (modifiers: unknown[]) => {
+    clear();
+    fight();
+    await setSheet(aliceId, ward(modifiers));
+    await setTokens((t) => at('orc', 1, 3)(at('dog', 9, 9)(at('bob', 9, 1)(t))));
+    move('orc', 1, 4);
+  };
+
+  it('is that of an opportunity attack, but for one that is for the own turn alone', async () => {
+    for (const modifiers of [[], [{ kind: 'reach', feet: 5, ownTurn: true }]]) {
+      await leaves(modifiers);
+      await quiet();
+      expect(offersTo('gm')).toEqual([]);
+    }
+    await leaves([{ kind: 'reach', feet: 5 }]);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    expect(offersTo('alice')[0].text).toBe('Orc leaves your reach.');
+  });
+});
+
 describe('an opportunity attack on a creature that comes into reach', () => {
   const guardian = (weapon = 'Glaive', more: object = {}) => ward([opportunity({ do: 'onEnter', wields: 'reach' })], { ...plain(), inventory: [armed(weapon, more)] });
 
