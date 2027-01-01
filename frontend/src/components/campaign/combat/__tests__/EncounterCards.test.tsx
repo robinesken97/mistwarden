@@ -2,8 +2,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { SpottedPair } from '@/types/encounters';
+import { LayoutProvider } from '@/contexts/LayoutContext';
 import { InitiativePromptCard, InitiativeWaitCard, SpottedCard, SpottedStrip } from '../EncounterCards';
-import { wholeRowsClip, wholeRowsHeight, wholeRowsPad } from '../WholeRowsList';
+import { wholeRowsClip, wholeRowsHeight, wholeRowsLine, wholeRowsPad } from '../WholeRowsList';
 
 const pair = (creature: string, character: string, hidden = false): SpottedPair => ({
   creature: { tokenId: creature, name: creature, hidden }, character: { tokenId: character, name: character }, creatureSees: true, characterSees: true, distanceFt: 30, isNew: false,
@@ -15,8 +16,14 @@ describe('SpottedCard', () => {
     render(<SpottedCard event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Aria', true)], surprise: { surprised: ['Wolf'], unknown: ['Aria'] } }} onStart={onStart} onDismiss={vi.fn()} />);
     expect(screen.queryByRole('switch', { name: 'Ogre surprised' })).toBeNull();
     fireEvent.click(screen.getByText('Add someone surprised'));
-    expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Aria surprised', 'Wolf surprised', 'Ogre surprised']);
+    expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Wolf surprised', 'Ogre surprised']);
     fireEvent.click(screen.getByRole('switch', { name: 'Ogre surprised' }));
+    // What the server cannot say: nothing chosen yet, then a no, which the switch in its place turns into a yes.
+    expect(screen.getByText('You decide')).toBeTruthy();
+    expect(screen.getAllByRole('radio').map((b) => b.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+    fireEvent.click(screen.getByRole('radio', { name: 'Not surprised' }));
+    expect(screen.getByText('Not surprised.')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('switch', { name: 'Aria surprised', checked: false }));
     fireEvent.click(screen.getByRole('switch', { name: 'Aria surprised' }));
     fireEvent.click(screen.getByRole('checkbox', { name: /Wolf/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Roll initiative' }));
@@ -37,6 +44,20 @@ describe('SpottedStrip', () => {
     expect(on.onLook).toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(on.onDismiss).toHaveBeenCalled();
+  });
+});
+
+describe('SpottedStrip on a phone', () => {
+  const say = (surprise: { surprised: string[]; unknown: string[] }) => {
+    const { container, unmount } = render(<LayoutProvider compact layout="phone"><SpottedStrip event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Aria', true)], surprise }} onStart={vi.fn()} onDismiss={vi.fn()} onLook={vi.fn()} /></LayoutProvider>);
+    const line = container.querySelector('.row-line')?.textContent;
+    unmount();
+    return line;
+  };
+  it('says one thing: the open decision, else who would be surprised, else when it comes back', () => {
+    expect([say({ surprised: ['Wolf'], unknown: ['Aria'] }), say({ surprised: ['Wolf'], unknown: [] }), say({ surprised: [], unknown: [] })]).toEqual([
+      'Aria: you decide on surprise.', 'Wolf would be surprised.', 'It comes back when they meet again or somebody new comes into sight.',
+    ]);
   });
 });
 
@@ -88,6 +109,9 @@ describe('InitiativePromptCard', () => {
 describe('WholeRowsList', () => {
   it('ends the list under the last row that fits whole, at least under the first', () => {
     expect([200, 130, 129, 40].map((room) => wholeRowsHeight([65, 130, 195], room))).toEqual([195, 130, 65, 65]);
+  });
+  it('has the line for more only where at least two rows stay hidden', () => {
+    expect([150, 129, 40].map((room) => wholeRowsLine([65, 130, 195], room))).toEqual([false, true, true]);
   });
   it('adds blank under the last row so that the end starts with a whole row', () => {
     expect([[[65, 130, 195], 130], [[65, 130, 195], 100], [[65, 130], 200]].map(([ends, height]) => wholeRowsPad(ends as number[], height as number))).toEqual([0, 35, 0]);

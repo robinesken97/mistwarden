@@ -54,7 +54,7 @@ const few = (all: readonly string[]) => {
 export function spottedNote({ open, fresh, surprised }: { open: readonly string[]; fresh: number; surprised: readonly string[] }): string {
   return [
     open.length > 0 && `${few(open)}: you decide on surprise.`,
-    fresh > 0 && `${fresh} creature${fresh === 1 ? '' : 's'} just joined.`,
+    fresh > 0 && `${fresh}\u00a0creature${fresh === 1 ? '' : 's'} just joined.`,
     surprised.length > 0 ? `${few(surprised)} would be surprised.` : open.length === 0 && 'Nobody would be surprised.',
   ].filter(Boolean).join(' ');
 }

@@ -30,7 +30,7 @@ describe('encounterCard', () => {
   });
 
   it('names an open decision before who is new and who would be surprised', () => {
-    expect(spottedNote({ open: ['wolf'], fresh: 1, surprised: ['ogre'] })).toBe('wolf: you decide on surprise. 1 creature just joined. ogre would be surprised.');
+    expect(spottedNote({ open: ['wolf'], fresh: 1, surprised: ['ogre'] })).toBe('wolf: you decide on surprise. 1\u00a0creature just joined. ogre would be surprised.');
     expect(spottedNote({ open: [], fresh: 0, surprised: [] })).toBe('Nobody would be surprised.');
     expect([areSurprised([]), areSurprised(['Goblin 3']), areSurprised(['a', 'b', 'c'])]).toEqual([false, 'Goblin\u00a03 is surprised.', 'a, b and 1 more are surprised.']);
   });

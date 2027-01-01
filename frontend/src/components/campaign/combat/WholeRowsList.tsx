@@ -4,7 +4,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { SCROLL_TO_EDGE_CARD } from '@/components/ui/Modal';
-import { useScrollMore } from '@/components/ui/ScrollCue';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
 
 /** A head that is shut (FoldHead) is the last of its group and counts as a row. */
@@ -12,6 +12,9 @@ const ROWS = '.row, .library-row, .row-group > .group-head:last-child';
 
 /** Where a list of `room` px ends so that no row is cut: under the last row that fits whole, at least under the first. `ends`: each row's lower edge. */
 export const wholeRowsHeight = (ends: readonly number[], room: number) => Math.max(ends[0] ?? room, ...ends.filter((end) => end <= room));
+
+/** Whether the line "More below" is worth its place: with it in `room` at least two rows stay hidden. */
+export const wholeRowsLine = (ends: readonly number[], room: number) => ends.filter((end) => end > wholeRowsHeight(ends, room)).length > 1;
 
 /** Blank under the last row, so that the list scrolled to its end starts with a whole row: a row starts where the one before it ends. */
 export const wholeRowsPad = (ends: readonly number[], height: number) => {
@@ -30,12 +33,14 @@ const endsOf = (el: HTMLElement) => {
   return [...el.querySelectorAll(ROWS)].map((r) => (r.matches('.group-head') ? r.parentElement! : r).getBoundingClientRect().bottom - top);
 };
 const clip = (el: HTMLElement) => {
+  // Without a height of its own the one row that is left over shows its upper part under the fade.
+  if (!el.style.maxHeight) { el.style.clipPath = ''; return; }
   const cut = wholeRowsClip(endsOf(el), el.scrollTop, el.clientHeight);
   // One more for the whole row's hairline: blank stands under it, and the line of the button.
   el.style.clipPath = cut > 1 ? `inset(0 0 ${cut + 1}px 0)` : '';
 };
 
-/** For PromptCard `row` with `grouped`. With more rows than fit, a line under them says so and goes on by a page, or back to the top from the end. */
+/** For PromptCard `row` with `grouped`. With two rows or more that do not fit, a line under them says so and goes on by a page, or back to the top from the end; a single one shows its upper part instead. */
 export default function WholeRowsList({ children }: { children: ReactNode }) {
   const own = useRef<HTMLLIElement | null>(null);
   const go = useRef<HTMLButtonElement>(null);
@@ -54,10 +59,11 @@ export default function WholeRowsList({ children }: { children: ReactNode }) {
         const over = el.scrollHeight > el.clientHeight + 1;
         const room = el.clientHeight - line;
         if (below) below.style.display = '';
-        setScrolls(over);
-        if (over) el.style.maxHeight = `${wholeRowsHeight(endsOf(el), room)}px`;
+        const lined = over && wholeRowsLine(endsOf(el), room);
+        setScrolls(lined);
+        if (lined) el.style.maxHeight = `${wholeRowsHeight(endsOf(el), room)}px`;
       }
-      el.style.paddingBottom = `${wholeRowsPad(endsOf(el), el.clientHeight)}px`;
+      el.style.paddingBottom = el.style.maxHeight && `${wholeRowsPad(endsOf(el), el.clientHeight)}px`;
       clip(el);
     };
     fit();
@@ -76,7 +82,7 @@ export default function WholeRowsList({ children }: { children: ReactNode }) {
       <li ref={ref} data-scroll="rows" onScroll={(e) => clip(e.currentTarget)}
         className={cn('-ml-2 min-h-0 max-h-[70dvh] snap-y snap-mandatory list-none overflow-y-auto overscroll-contain pl-2 [&_.group-head]:scroll-mt-4 [&_.group-head]:snap-start [&_.library-row]:snap-start [&_.row]:snap-start',
           // The card's own 16 px counts toward the first head's 28.
-          '[&_.row-group:first-child>.group-head:first-child]:[--sub-above:1rem]', SCROLL_TO_EDGE_CARD)}>
+          '[&_.row-group:first-child>.group-head:first-child]:[--sub-above:1rem]', SCROLL_TO_EDGE_CARD, !scrolls && scrollFade(more, { axis: 'y' }))}>
         {children}
       </li>
       {scrolls && (
