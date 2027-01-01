@@ -45,8 +45,8 @@ export default function HitPointRow({ onDamage, onHeal, items, needsAmount = fal
 
   return (
     <div className="@container">
-      {/* On touch the words are 16 px: the number gives way sooner, so "Damage" keeps 8 px to its box. */}
-      <div className="grid grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] gap-2 @max-[18.125rem]:grid-cols-[4rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] pointer-coarse:@max-[19.75rem]:grid-cols-[4rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem]">
+      {/* On touch the words are 16 px: the number gives way sooner, and a button is never narrower than its word and 8 px on each side. */}
+      <div className="grid grid-cols-[5.5rem_minmax(max-content,1fr)_minmax(max-content,1fr)_2.75rem] gap-2 @max-[18.125rem]:grid-cols-[minmax(2.75rem,4rem)_minmax(max-content,1fr)_minmax(max-content,1fr)_2.75rem] pointer-coarse:@max-[19.75rem]:grid-cols-[minmax(2.75rem,4rem)_minmax(max-content,1fr)_minmax(max-content,1fr)_2.75rem]">
         <input
           inputMode="numeric"
           value={typed}
@@ -60,8 +60,8 @@ export default function HitPointRow({ onDamage, onHeal, items, needsAmount = fal
           aria-label={label}
           className={cn(NUMBER_BOX, 'rounded-[10px]')}
         />
-        <Button variant="soft" className="min-w-0 px-1" onClick={damage}>Damage</Button>
-        <Button variant="soft" className="min-w-0 px-1" onClick={() => { if (amount > 0) { onHeal(amount); clear(); } }}>Heal</Button>
+        <Button variant="soft" className="px-2!" onClick={damage}>Damage</Button>
+        <Button variant="soft" className="px-2!" onClick={() => { if (amount > 0) { onHeal(amount); clear(); } }}>Heal</Button>
         <ScenesMenu
           label="More for the hit points"
           title="More for the hit points."

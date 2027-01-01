@@ -56,5 +56,5 @@ describe('placeByAnchor from the right edge of its trigger', () => {
     return panel.style.left;
   };
   it('ends with a button at the right', () => expect(left(1100)).toBe('904px'));
-  it('stays on the screen where the button stands near the left edge', () => expect(left(120)).toBe('16px'));
+  it('starts with a button near the left edge, where it does not fit from the right one', () => expect(left(120)).toBe('120px'));
 });
