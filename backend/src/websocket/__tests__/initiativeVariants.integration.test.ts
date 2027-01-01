@@ -11,17 +11,19 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
-import { clearState, deathSaveRolledNow, getState, markDeathSaveRolled, setState, type CombatantEntry } from '../initiativeState';
+import { clearState, deathSaveRolledNow, getState, markDeathSaveRolled, playerHasRolled, setState, type CombatantEntry } from '../initiativeState';
 
 jest.setTimeout(30000);
 
 const runId = randomUUID().slice(0, 8);
 let server: WsTestServer;
 let gmId: string;
+let playerId: string;
 let campaignId: string;
 let mapId: string;
 let charId: string;
 let gm: ClientSocket;
+let player: ClientSocket;
 
 const ask = (event: string, payload: Record<string, unknown> = {}) => gm.timeout(8000).emitWithAck(event, payload) as Promise<{ ok: boolean; error?: string }>;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -47,8 +49,8 @@ const step = async (event: 'initiative.next' | 'initiative.previous') => {
   await sleep(100);
   return now();
 };
-const roll = async (tokenId: string) => {
-  gm.emit('initiative.roll', { tokenId, mapId });
+const roll = async (tokenId: string, by = gm) => {
+  by.emit('initiative.roll', { tokenId, mapId });
   await until(() => getState(campaignId).combatants.some((c) => c.tokenId === tokenId && c.initiative !== null));
   await sleep(200);
 };
@@ -61,7 +63,8 @@ const start = async () => {
 beforeAll(async () => {
   gmId = (await prisma.user.create({ data: { email: `ivar-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Ivar' } })).id;
   campaignId = (await prisma.campaign.create({ data: { name: `Ivar ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
-  await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });
+  playerId = (await prisma.user.create({ data: { email: `ivar-p-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Ivar p' } })).id;
+  await prisma.campaignMembership.createMany({ data: [{ userId: gmId, campaignId, role: 'GM', characterIds: [] }, { userId: playerId, campaignId, role: 'PLAYER', characterIds: [] }] });
   charId = (await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Wren', gameSystem: 'FIFTH_EDITION', data: toJson({
     classes: [{ name: 'Rogue', level: 17 }], featuresAndTraits: [{ name: "Thief's Reflexes" }], stats: { dexterity: { score: 18 } }, hp: { current: 60, maximum: 60, temporary: 0 },
   }) } })).id;
@@ -74,11 +77,12 @@ beforeAll(async () => {
     tokens: toJson([tok('thief', { characterId: charId, type: 'player', statBlock: null }), tok('orc'), tok('ogre'),
       // Three of one library creature, the third with its name hidden.
       ...['imp1', 'imp2', 'imp3'].map((id) => tok(id, { creatureTemplateId: 'imp', nameHidden: id === 'imp3' })),
-      tok('ally', { disposition: 'friendly' }), tok('sick', { conditions: ['poisoned'], hiddenConditions: ['poisoned'] })]),
+      tok('ally', { disposition: 'friendly', controlledBy: playerId }), tok('sick', { conditions: ['poisoned'], hiddenConditions: ['poisoned'] })]),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
   gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+  player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
 });
 
 beforeEach(async () => {
@@ -88,13 +92,14 @@ beforeEach(async () => {
 
 afterAll(async () => {
   gm?.disconnect();
+  player?.disconnect();
   await server?.close();
   clearState(campaignId);
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
   await prisma.map.deleteMany({ where: { campaignId } });
   await prisma.character.deleteMany({ where: { campaignId } });
   await prisma.campaign.deleteMany({ where: { id: campaignId } });
-  await prisma.user.deleteMany({ where: { id: gmId } });
+  await prisma.user.deleteMany({ where: { id: { in: [gmId, playerId] } } });
 });
 
 describe('Thief\'s Reflexes', () => {
@@ -211,7 +216,7 @@ describe('a value the DM hides', () => {
 });
 
 describe('side initiative', () => {
-  it('rolls once for a side, and again only when the DM rolls one that has its value', async () => {
+  it('rolls once for a side, never what the other side has', async () => {
     await variant('side');
     order(['thief', null], ['orc', null], ['ogre', null]);
     await roll('orc');
@@ -220,6 +225,30 @@ describe('side initiative', () => {
     await roll('thief');
     expect(values().thief).not.toBe(others);
     expect(values().ogre).toBe(others);
+  });
+
+  it('leaves a side its value at a player\'s roll', async () => {
+    await variant('side');
+    order(['thief', null], ['orc', null], ['ally', null]);
+    await roll('thief');
+    // Not a number a d20 gives: only a kept value reads so afterwards.
+    setState(campaignId, { ...getState(campaignId), combatants: getState(campaignId).combatants.map((c) => (c.tokenId === 'orc' ? c : { ...c, initiative: 40 })) });
+    await roll('ally', player);
+    await until(() => playerHasRolled(campaignId, 'ally'));
+    await sleep(200);
+    expect(playerHasRolled(campaignId, 'ally')).toBe(true);
+    expect(values()).toEqual({ thief: 40, orc: null, ally: 40 });
+  });
+
+  it('rolls a side anew when the DM rolls for one that has its value', async () => {
+    await variant('side');
+    order(['thief', 40], ['orc', 50], ['ogre', 50]);
+    await roll('ogre');
+    await until(() => values().orc !== 50);
+    const { thief, orc, ogre } = values();
+    expect(thief).toBe(40);
+    expect(ogre).toBeLessThanOrEqual(21);
+    expect(orc).toBe(ogre);
   });
 
   it('keeps one that stands at its second turn there when an ally joins its side', async () => {
