@@ -2,7 +2,7 @@
 /**
  * A token's picture as a banner over its card's full width, its foot fading into the card, name and second line on the fade: the
  * DM's creature block and the token card share it. A press shows the whole picture over the map. Without a picture the card keeps
- * its symbol or letter and none of this is drawn.
+ * its symbol or letter and none of this is drawn, nor with one that does not load (usePortrait).
  *
  * How it is cut, in this order: as the DM set it for the card ("Picture in the card"), round the part the token's own framing
  * shows, else as utils/pictureCut.ts finds the figure.
@@ -11,14 +11,14 @@
  * token none or its stand-in's. Only the DM's block may pass the library creature's own.
  */
 
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Image } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import { useAssetFraming } from '@/hooks/useAssetFraming';
 import { pictureCut, SAMPLE, tidyCut, type Pixels, type PictureCut } from '@/utils/pictureCut';
 import { tokenKind, tokenRing } from '@/utils/tokenColours';
 import { cn } from '@/utils/cn';
-import type { Framing } from '@/utils/framing';
+import { isDefaultFraming, type Framing } from '@/utils/framing';
 import type { Token } from '@/types';
 
 /** The 32 px head buttons keep that box in `finger-controls` too, their hit area overhangs it (hit-44), so the X stands alike at every size. */
@@ -40,22 +40,31 @@ function pixelsOf(img: HTMLImageElement): Pixels | null {
 }
 
 interface Seen { src: string; pixels: Pixels | null; width: number; height: number }
+/** The picture looked at last: the same card opened again has it at once, without a fade. */
+let last: Seen | null = null;
 
-/** The cut of a banner's picture, its shape and what to put on its <img>. Null until the picture is there. */
-export function usePictureCut(src: string, byHand?: Framing | null): { cut: PictureCut | null; aspect: number; img: { crossOrigin?: 'anonymous'; onLoad: (e: { currentTarget: HTMLImageElement }) => void; onError: () => void } } {
+/** The picture a card's head draws as its banner, and what tells that it does not load: then there is none, and the head has its symbol. */
+export function usePortrait<T extends string | null | undefined>(src: T): [T | undefined, () => void] {
+  const [broken, setBroken] = useState<T>();
+  return [src === broken ? undefined : src, () => setBroken(src)];
+}
+
+/** The cut of a banner's picture, its shape and what to put on its <img>. Null until the picture is there; `onFail` when it will not be. */
+export function usePictureCut(src: string, byHand?: Framing | null, onFail?: () => void): { cut: PictureCut | null; aspect: number; img: { crossOrigin?: 'anonymous'; onLoad: (e: { currentTarget: HTMLImageElement }) => void; onError: () => void } } {
   const framing = useAssetFraming(src);
-  const [seen, setSeen] = useState<Seen | null>(null);
+  const [seen, setSeen] = useState(last);
   // An address on another site that lets nobody read its pixels is loaded plainly.
   const [shut, setShut] = useState<string | null>(null);
   const known = seen?.src === src ? seen : null;
   const set = tidyCut(byHand === undefined ? framing?.card : byHand);
+  const found = useMemo(() => known && pictureCut(known.pixels, known.width, known.height, framing), [known, framing]);
   return {
-    cut: known && { ...pictureCut(known.pixels, known.width, known.height, framing), ...set },
+    cut: found && { ...found, ...set },
     aspect: known ? known.width / known.height : 1,
     img: {
       crossOrigin: shut === src ? undefined : 'anonymous',
-      onLoad: ({ currentTarget: img }) => setSeen({ src, pixels: pixelsOf(img), width: img.naturalWidth || 1, height: img.naturalHeight || 1 }),
-      onError: () => setShut(src),
+      onLoad: ({ currentTarget: img }) => setSeen((last = { src, pixels: pixelsOf(img), width: img.naturalWidth || 1, height: img.naturalHeight || 1 })),
+      onError: () => (shut === src ? onFail?.() : setShut(src)),
     },
   };
 }
@@ -71,7 +80,8 @@ export function BannerPicture({ src, cut, aspect, img }: { src: string } & Retur
     '--side': sideCut ? `clamp(0px, (100cqw - ${zoom * aspect} * 100cqh) * 99, 26%)` : '0px',
     '--foot': zoom < 1 && sideCut ? '20%' : '0px',
     '--rim': pct(rim),
-    ...(disc && { maskImage: `radial-gradient(ellipse ${pct(disc.rx)} ${pct(disc.ry)} at ${pct(disc.x)} ${pct(disc.y)}, #000 62%, transparent 84%)` }),
+    // To the rim at its top, where the heads are, and softly at its sides.
+    ...(disc && { maskImage: `radial-gradient(ellipse ${pct(disc.rx)} ${pct(disc.ry)} at ${pct(disc.x)} ${pct(disc.y)}, #000 88%, transparent 99%), linear-gradient(to right, transparent ${pct(disc.x - disc.rx)}, #000 ${pct(disc.x - disc.rx * 0.6)}, #000 ${pct(disc.x + disc.rx * 0.6)}, transparent ${pct(disc.x + disc.rx)})` }),
   };
   return (
     <span className={cn('portrait-ground absolute inset-0 block overflow-hidden transition-opacity duration-300 motion-reduce:transition-none', !cut && 'opacity-0')} data-cut={kind} data-tone={tone} style={{ backgroundColor: ground }}>
@@ -86,6 +96,10 @@ interface PortraitHeadProps {
   src: string;
   name: string;
   token: Pick<Token, 'type' | 'disposition'>;
+  /** The DM sees the whole picture of any token. A player does where the DM framed none: what the framing leaves out may be a caption. */
+  gmView: boolean;
+  /** The picture does not load (usePortrait). */
+  onFail: () => void;
   /** Pin and Close, in the card's top right corner. */
   buttons?: ReactNode;
   /** Name and second line. */
@@ -93,18 +107,23 @@ interface PortraitHeadProps {
 }
 
 /** The caller's head pads 16 px at the sides and over it, the banner reaches the card's edge through them. */
-export default function PortraitHead({ src, name, token, buttons, children }: PortraitHeadProps) {
+export default function PortraitHead({ src, name, token, gmView, onFail, buttons, children }: PortraitHeadProps) {
   const [shown, setShown] = useState(false);
-  const picture = usePictureCut(src);
+  const picture = usePictureCut(src, undefined, onFail);
+  const framed = !isDefaultFraming(useAssetFraming(src));
+  // In a phone's sheet it runs up under the handle to the sheet's own corners, 12 px taller for it.
+  const banner = 'portrait-banner absolute inset-x-0 top-0 h-44 max-sm:h-36 max-sm:in-data-sheet:h-39 overflow-hidden rounded-t-2xl in-data-sheet:rounded-none';
   return (
     <>
-      <div className="relative -mx-4 -mt-4 px-4 pt-31 max-sm:pt-24">
-        <button
-          type="button" onClick={() => setShown(true)} aria-haspopup="dialog" aria-label={`Show the picture of ${name}`} title="Show the whole picture."
-          className="portrait-banner pointer-events-auto absolute inset-x-0 top-0 h-44 max-sm:h-36 cursor-zoom-in overflow-hidden rounded-t-2xl outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-brand"
-        >
-          <BannerPicture src={src} {...picture} />
-        </button>
+      <div className="relative -mx-4 -mt-4 px-4 pt-31 max-sm:pt-24 max-sm:in-data-sheet:pt-27">
+        {gmView || !framed ? (
+          <button
+            type="button" onClick={() => setShown(true)} aria-haspopup="dialog" aria-label={`Show the picture of ${name}`} title="Show the whole picture."
+            className={cn(banner, 'pointer-events-auto cursor-zoom-in outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-brand')}
+          >
+            <BannerPicture src={src} {...picture} />
+          </button>
+        ) : <div className={banner}><BannerPicture src={src} {...picture} /></div>}
         {buttons && <div className={cn(BUTTONS, 'portrait-buttons absolute top-4 right-4')}>{buttons}</div>}
         {/* They begin at one height, so a long name grows down, never up over a face. Not part of the button: the block is dragged by them. */}
         <div className="relative">{children}</div>

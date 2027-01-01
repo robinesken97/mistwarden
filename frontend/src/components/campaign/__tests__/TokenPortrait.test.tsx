@@ -1,12 +1,14 @@
 // Added for Mistwarden on 2027-01-01.
 /**
  * A token's picture large in its card's head (TokenPortrait.tsx): only where the card was given a picture, only that picture, and
- * a press opens it whole.
+ * a press opens it whole, for a player not past the DM's own framing.
  */
 
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { TokenLayer, TokenType, type Token } from '@/types';
+import { rememberFraming, resetFramingsForTests } from '@/hooks/useAssetFraming';
+import { api } from '@/services/api';
 import TokenDetailsCard from '../TokenDetailsCard';
 
 const owl = {
@@ -14,7 +16,7 @@ const owl = {
   layer: TokenLayer.TOKEN, visible: true, type: TokenType.NPC, conditions: [], rotation: 0, controlledBy: null, characterId: null,
 } as unknown as Token;
 
-const card = (props: { imageSrc?: string; onClose?: () => void }) => render(<TokenDetailsCard token={owl} hp={null} mayMove {...props} />);
+const card = (props: { imageSrc?: string; onClose?: () => void; gmView?: boolean }) => render(<TokenDetailsCard token={owl} hp={null} mayMove {...props} />);
 const portrait = () => screen.queryByRole('button', { name: 'Show the picture of Owl' });
 
 describe('the banner', () => {
@@ -51,5 +53,71 @@ describe('the banner', () => {
     fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(onClose).not.toHaveBeenCalled();
+  });
+  describe('of a picture the DM framed', () => {
+    const ID = '11111111-1111-4111-8111-111111111111';
+    beforeEach(() => vi.spyOn(api, 'getAssetFramings').mockResolvedValue({ framings: {} }));
+    afterEach(() => { resetFramingsForTests(); vi.restoreAllMocks(); });
+    const framed = (zoom: number, gmView: boolean) => {
+      rememberFraming(ID, { focusX: 0.5, focusY: 0.2, zoom });
+      return card({ imageSrc: `/api/assets/${ID}`, onClose: vi.fn(), gmView });
+    };
+
+    it('opens the whole of it for the DM alone: the framing may leave a caption out', () => {
+      const { container, unmount } = framed(2, false);
+      expect(container.querySelector('.portrait-picture')).toBeInTheDocument();
+      expect(portrait()).toBeNull();
+      unmount();
+
+      framed(2, true);
+      expect(portrait()).toBeInTheDocument();
+    });
+
+    it('opens the whole of it for a player where the framing shows all', () => {
+      framed(1, false);
+      expect(portrait()).toBeInTheDocument();
+    });
+  });
+
+  describe('of a picture that loads badly', () => {
+    const shown = (container: HTMLElement) => container.querySelector<HTMLImageElement>('.portrait-picture')!;
+    const load = (img: HTMLImageElement) => {
+      Object.defineProperties(img, { naturalWidth: { value: 300 }, naturalHeight: { value: 300 } });
+      fireEvent.load(img);
+    };
+
+    it('loads one from another site plainly when that site lets nobody read its pixels', () => {
+      const { container } = card({ imageSrc: 'https://pictures.test/owl.webp', onClose: vi.fn() });
+      expect(shown(container)).toHaveAttribute('crossorigin', 'anonymous');
+
+      fireEvent.error(shown(container));
+      expect(shown(container)).not.toHaveAttribute('crossorigin');
+
+      load(shown(container));
+      expect(container.querySelector('.portrait-ground')).not.toHaveClass('opacity-0');
+    });
+
+    it('cuts one whose pixels may not be read as a painting', () => {
+      const drawing = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn(), getImageData: () => { throw new DOMException('tainted', 'SecurityError'); } } as unknown as CanvasRenderingContext2D);
+      const { container } = card({ imageSrc: 'blob:tainted', onClose: vi.fn() });
+      load(shown(container));
+
+      expect(container.querySelector('.portrait-ground')).toHaveAttribute('data-cut', 'plain');
+      expect(container.querySelector('.portrait-ground')).not.toHaveClass('opacity-0');
+      drawing.mockRestore();
+    });
+
+    it('goes back to the symbol when it does not load at all, and takes the next picture', () => {
+      const { container, rerender } = card({ imageSrc: 'blob:gone', onClose: vi.fn() });
+      fireEvent.error(shown(container));
+      fireEvent.error(shown(container));
+
+      expect(portrait()).toBeNull();
+      expect(container.querySelector('img[src="blob:gone"]')).toBeNull();
+      expect(screen.getByText('Owl')).toBeInTheDocument();
+
+      rerender(<TokenDetailsCard token={owl} hp={null} mayMove imageSrc="blob:new" onClose={vi.fn()} />);
+      expect(portrait()).toBeInTheDocument();
+    });
   });
 });

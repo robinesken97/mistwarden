@@ -5,7 +5,7 @@
  */
 
 import { useCallback, useRef, useState } from 'react';
-import { Image as ImageIcon, Upload } from 'lucide-react';
+import { Crop, Image as ImageIcon, Save, Upload } from 'lucide-react';
 import AssetGrid from '@/components/assets/AssetGrid';
 import FramingDialog, { CardPictureDialog } from '@/components/assets/FramingDialog';
 import { SearchBox } from '@/components/ui/SearchBox';
@@ -199,11 +199,11 @@ export default function PictureWindow({ token: current, campaign, type, icon, di
           <div className="flex flex-col gap-2">
             <div className="grid grid-cols-2 gap-2">
               <Button variant="soft" icon={Upload} loading={isUploadingImage} onClick={() => imageFileRef.current?.click()}>{isUploadingImage ? 'Uploading' : 'Upload'}</Button>
-              {framedAssetId && <Button variant="soft" onClick={() => setFramingOpen('circle')}>Adjust framing</Button>}
+              {framedAssetId && <Button variant="soft" icon={Crop} onClick={() => setFramingOpen('circle')}>Adjust framing</Button>}
             </div>
-            {framedAssetId && <Button variant="soft" onClick={() => setFramingOpen('card')}>Picture in the card</Button>}
+            {framedAssetId && <Button variant="soft" icon={ImageIcon} onClick={() => setFramingOpen('card')}>Picture in the card</Button>}
             {current.creatureTemplateId && current.imageUrl && (
-              <Button variant="soft" loading={isSavingToCreature} onClick={handleSaveImageToCreature}>Save image to creature template</Button>
+              <Button variant="soft" icon={Save} loading={isSavingToCreature} onClick={handleSaveImageToCreature}>Save image to creature template</Button>
             )}
           </div>
         </div>

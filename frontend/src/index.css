@@ -897,10 +897,13 @@ select:not([multiple], [size]) {
 }
 
 /* A token's picture in the head of its card (campaign/TokenPortrait.tsx). The banner's foot fades into the card, whatever its theme: the
-   mask lets the surface through, so that the name keeps 4.5:1 over white art and black. With reduced motion it is there at once. */
+   mask lets the surface through, so that the name keeps 4.5:1 over white art and black. */
 .portrait-banner {
   mask-image: linear-gradient(to top, transparent, rgb(0 0 0 / 0.08) 1.75rem, rgb(0 0 0 / 0.26) 3.3rem, rgb(0 0 0 / 0.74) 4.625rem, #000 5.9375rem);
-  animation: portrait-fade 0.3s ease-out;
+}
+/* On a light card a dark picture's last trace is a grey band: there it goes out higher and over a longer way. */
+:root[data-scheme='light'] .portrait-banner {
+  mask-image: linear-gradient(to top, transparent 1rem, rgb(0 0 0 / 0.04) 2.25rem, rgb(0 0 0 / 0.14) 3.3rem, rgb(0 0 0 / 0.42) 4.5rem, rgb(0 0 0 / 0.78) 5.75rem, #000 7.25rem);
 }
 /* A figure on nothing stands on the card's own fill, with a breath of its colours. */
 .portrait-ground { container-type: size; background: var(--color-fill); }
@@ -914,9 +917,8 @@ select:not([multiple], [size]) {
   position: absolute; width: auto; max-width: none;
   mask-image: linear-gradient(to right, transparent var(--rim), #000 calc(var(--rim) + var(--side)), #000 calc(100% - var(--rim) - var(--side)), transparent calc(100% - var(--rim))), linear-gradient(to top, transparent, #000 var(--foot));
   mask-composite: intersect;
-}
-@keyframes portrait-fade {
-  from { opacity: 0; }
+  /* Where an edge falls between two pixels the mask leaves a hair of it. */
+  clip-path: inset(0 1px);
 }
 /* Pin and Close over a picture stand on the card's own ground, so they read on a light one and a dark one. */
 .portrait-buttons > button {

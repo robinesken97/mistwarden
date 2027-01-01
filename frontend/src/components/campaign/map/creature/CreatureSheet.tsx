@@ -37,7 +37,7 @@ import type socketClient from '@/services/socket';
 import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
 import { STEP_ICON, useMoveMenu } from '@/components/campaign/tokenCard/moveModes';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
-import PortraitHead from '@/components/campaign/TokenPortrait';
+import PortraitHead, { usePortrait } from '@/components/campaign/TokenPortrait';
 import ConditionsSection from '@/components/campaign/tokenCard/ConditionsSection';
 import EffectsSection from '@/components/campaign/tokenCard/EffectsSection';
 import { proficiencyWorkings, rolledRows } from '@/components/campaign/npc-stat-blocks/statBlockProficiency';
@@ -157,7 +157,7 @@ export default function CreatureSheet({ token, statBlock: current, gameSystem, o
   const name = tokenDisplayName(token);
   // The picture the map draws for the block shown (a turned creature's own page: its own), else the library creature's, which the DM alone is shown.
   const library = useLibraryCreature(shownToken.imageUrl ? undefined : shownToken);
-  const picture = shownToken.imageUrl || library?.imageUrl;
+  const [picture, pictureFailed] = usePortrait(shownToken.imageUrl || library?.imageUrl);
   const id = `creature-${token.id}`;
   const bonus = initiativeBonus(statBlock);
   const facts = acAndSpeedFacts(statBlock);
@@ -207,7 +207,7 @@ export default function CreatureSheet({ token, statBlock: current, gameSystem, o
     >
       <div {...grip} title={grip ? 'Drag to move' : undefined} className={cn('shrink-0 px-4', picture ? 'rounded-[inherit] pt-4' : 'pt-3', grip && 'cursor-grab touch-none select-none active:cursor-grabbing', !combatant && 'pb-1')}>
         {picture ? (
-          <PortraitHead src={picture} name={name} token={token} buttons={buttons}>
+          <PortraitHead src={picture} name={name} token={token} gmView onFail={pictureFailed} buttons={buttons}>
             <HeadName creature name={name} type={type} />
           </PortraitHead>
         ) : (

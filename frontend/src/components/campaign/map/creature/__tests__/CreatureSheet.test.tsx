@@ -70,6 +70,14 @@ describe('the picture in the creature block\'s head (TokenPortrait)', () => {
     expect(asked).not.toHaveBeenCalled();
   });
 
+  it('gives way to the symbol when it does not load', () => {
+    const card = open({ imageUrl: 'blob:gone' });
+    fireEvent.error(picture(card)!.querySelector('.portrait-picture')!);
+    fireEvent.error(picture(card)!.querySelector('.portrait-picture')!);
+    expect(picture(card)).toBeNull();
+    expect(card).toHaveTextContent('Mage');
+  });
+
   it('is the library creature\'s where the token has none, else the symbol stays', async () => {
     library('/library.webp');
     const card = open({ creatureTemplateId: 'lib' } as never);

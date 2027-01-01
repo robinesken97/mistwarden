@@ -20,14 +20,27 @@ function at(cut: PictureCut, aspect: number, x: number, y: number) {
 const disc = (x: number, y: number) => Math.hypot(x - 47.5, y - 47.5) < 47;
 
 describe('pictureCut', () => {
-  it('takes a disc for a round token, on nothing or on white corners, and pushes its rim over the top', () => {
+  it('takes a disc for a round token, on nothing or on white corners, and shows all of it to the top', () => {
     for (const corner of [CLEAR, [255, 255, 255, 255] as Colour]) {
       const cut = pictureCut(picture(96, 96, (x, y) => (disc(x, y) ? SKIN : corner)), 512, 512);
       expect(cut.kind).toBe('round');
       expect(cut.disc!.x).toBeCloseTo(0.5, 1);
-      expect(at(cut, 1, 0.5, 0).y).toBeLessThan(-10);
-      expect(at(cut, 1, 0.5, 0.5)).toEqual({ x: 192, y: expect.closeTo(82, 0) });
+      expect(at(cut, 1, 0.5, 0).y).toBeCloseTo(0, -1);
+      expect(Math.abs(at(cut, 1, 0.5, 0.5).y - 88)).toBeLessThan(5);
     }
+  });
+
+  it('leaves an even rim out of the art, and takes plain corners round anything else for nothing', () => {
+    const art = (x: number, y: number): Colour => [(x * 53 + y * 91) % 256, (x * 31) % 256, (y * 17) % 256, 255];
+    const white: Colour = [255, 255, 255, 255];
+    const from = (x: number, y: number) => Math.hypot(x - 47.5, y - 47.5);
+    const rimmed = pictureCut(picture(96, 96, (x, y) => (from(x, y) < 42 ? art(x, y) : from(x, y) < 48 ? [60, 50, 40, 255] : white)), 512, 512);
+    expect(rimmed.kind).toBe('round');
+    expect(rimmed.disc!.ry).toBeGreaterThan(0.4);
+    expect(rimmed.disc!.ry).toBeLessThan(0.46);
+    const cross = pictureCut(picture(96, 96, (x, y) => (x < 20 || x > 75) && (y < 20 || y > 75) ? white : art(x, y)), 512, 512);
+    expect(cross).toMatchObject({ kind: 'plain' });
+    expect(cross.ground).toBeUndefined();
   });
 
   it('puts the head of a standing figure over the name, not the tip of its staff, and its own middle on the banner\'s', () => {
@@ -41,8 +54,30 @@ describe('pictureCut', () => {
     expect(Math.abs(head.x - 192)).toBeLessThan(45);
   });
 
+  it('keeps air over what sticks out, where the picture has it, and the head over the name all the same', () => {
+    // A spear 60 rows long beside a head that begins at row 40.
+    const guard = (from: number) => picture(60, 96, (x, y) => ((x === 44 && y >= from) || (y >= 40 && y < 52 && x > 15 && x < 26) || (y >= 52 && x > 9 && x < 32) ? SKIN : CLEAR));
+    const spear = pictureCut(guard(10), 600, 960);
+    expect(at(spear, 60 / 96, 0, 10 / 96).y).toBeCloseTo(14, 0);
+    expect(at(spear, 60 / 96, 0, 50 / 96).y).toBeLessThan(117);
+    // Cut by its own source there is no air to keep.
+    expect(at(pictureCut(guard(0), 600, 960), 60 / 96, 0, 0).y).toBeCloseTo(0, 0);
+  });
+
+  it('moves a wide beast aside from the X, or draws it smaller', () => {
+    const wolf = pictureCut(picture(96, 48, (x, y) => (x > 1 && x < 95 && y > 8 && y < 44 && (y < 30 || x < 20 || x > 76) ? SKIN : CLEAR)), 960, 480);
+    expect(at(wolf, 2, 95 / 96, 0).x).toBeLessThanOrEqual(328.5);
+    expect(at(wolf, 2, 2 / 96, 0).x).toBeGreaterThanOrEqual(11.5);
+  });
+
+  it('draws a wide close-up small enough that its eyes stand over the name', () => {
+    const eye = (x: number, y: number) => y >= 30 && y < 42 && (Math.abs(x - 30) < 7 || Math.abs(x - 66) < 7);
+    const art = picture(96, 54, (x, y) => (eye(x, y) ? [(x % 2) * 255, (y % 2) * 255, 0, 255] : [x * 2, 200 - x, y * 4, 255]));
+    expect(at(pictureCut(art, 1280, 720), 96 / 54, 0, 42 / 54).y).toBeLessThan(117);
+  });
+
   it('shows a wide beast whole', () => {
-    const cut = pictureCut(picture(96, 48, (x, y) => (x > 5 && x < 90 && y > 8 && y < 40 ? SKIN : CLEAR)), 960, 480);
+    const cut = pictureCut(picture(96, 48, (x, y) => (x > 5 && x < 90 && y > 8 && y < 40 && (y < 28 || x < 20 || x > 76) ? SKIN : CLEAR)), 960, 480);
     expect(at(cut, 2, 6 / 96, 0).x).toBeGreaterThan(0);
     expect(at(cut, 2, 90 / 96, 0).x).toBeLessThan(384);
     expect(at(cut, 2, 0, 9 / 48).y).toBeGreaterThan(8);
@@ -68,7 +103,7 @@ describe('pictureCut', () => {
 
   it('leaves a painted frame out', () => {
     const cut = pictureCut(picture(96, 96, (x, y) => (Math.min(x, y, 95 - x, 95 - y) < 6 ? [180, 140, 70, 255] : [30, 30, (x * 7 + y * 3) % 200, 255])), 512, 512);
-    expect(cut).toMatchObject({ kind: 'plain', rim: 6 / 96 });
+    expect(cut).toMatchObject({ kind: 'plain', rim: 7 / 96 });
     expect(at(cut, 1, 0.5, 6 / 96).y).toBeLessThanOrEqual(0);
   });
 
@@ -79,7 +114,7 @@ describe('pictureCut', () => {
 
   it('puts the part the token\'s own framing shows over the name', () => {
     const cut = pictureCut(null, 512, 512, { focusX: 0.52, focusY: 0.5, zoom: 2 });
-    expect(at(cut, 1, 0.51, 0.25)).toEqual({ x: expect.closeTo(192, 0), y: expect.closeTo(-4, 0) });
+    expect(at(cut, 1, 0.51, 0.25)).toEqual({ x: expect.closeTo(192, 0), y: expect.closeTo(0, 0) });
   });
 });
 

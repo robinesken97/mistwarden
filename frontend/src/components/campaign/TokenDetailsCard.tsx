@@ -34,7 +34,7 @@ import { INK } from '@/components/sheet-head/types';
 import { cn } from '@/utils/cn';
 import { TABLE_CARD } from '@/constants/layout';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
-import PortraitHead from './TokenPortrait';
+import PortraitHead, { usePortrait } from './TokenPortrait';
 import ApplyEffectDialog from './ApplyEffectDialog';
 import { BlockStack } from '@/components/ui/Block';
 import ActionsSlot from './tokenCard/ActionsSlot';
@@ -138,7 +138,8 @@ function Sections({ slot, className, onEnd, onAccept, onHide }: { slot: TokenCar
   );
 }
 
-export default function TokenDetailsCard({ token, hp, imageSrc, mayMove, formSpeeds, onClose, docked = false, above, terrain, onRoll, onEndEffect, onAcceptEffect, onHideEffect, gmView = false }: TokenDetailsCardProps) {
+export default function TokenDetailsCard({ token, hp, imageSrc: drawn, mayMove, formSpeeds, onClose, docked = false, above, terrain, onRoll, onEndEffect, onAcceptEffect, onHideEffect, gmView = false }: TokenDetailsCardProps) {
+  const [imageSrc, pictureFailed] = usePortrait(drawn);
   // `undefined` means "not in the turn order": the row is left out rather
   // than shown blank. `null` means it is, but nothing has rolled.
   const initiative = useTokenInitiative(token.id);
@@ -215,7 +216,7 @@ export default function TokenDetailsCard({ token, hp, imageSrc, mayMove, formSpe
   // The pressed token's picture large over its name; the hover card stays small.
   const banner = !!imageSrc && !!onClose;
   const head = (size: string) => banner ? (
-    <PortraitHead src={imageSrc} name={name} token={token} buttons={<IconButton ghost size="hit" icon={X} label="Close details" title="Close details" onClick={onClose} />}>
+    <PortraitHead src={imageSrc} name={name} token={token} gmView={gmView} onFail={pictureFailed} buttons={<IconButton ghost size="hit" icon={X} label="Close details" title="Close details" onClick={onClose} />}>
       <h2 className={cn('font-body text-xl leading-6 font-bold break-words text-ink', INK)}>{name}</h2>
       {/* The rows' line of parts, a short hairline between two; 12 px of ink over each line. */}
       {facts.length > 0 && <div className="parts-line mt-3 text-sm [--row-l2:.75rem]"><div className="library-row-parts">{facts}</div></div>}
@@ -242,7 +243,7 @@ export default function TokenDetailsCard({ token, hp, imageSrc, mayMove, formSpe
   // while a held token has moved), and Close; the sections under it.
   if (!docked) {
     return (
-      <div data-token-card={onClose ? '' : undefined} className={`absolute bottom-2 left-2 z-20 flex ${banner ? 'w-96' : 'w-max'} max-w-[calc(100%-1rem)] max-h-[calc(100%-1rem)] flex-col p-4 ${TABLE_CARD} pointer-events-none`}>
+      <div data-token-card={onClose ? '' : undefined} className={`absolute bottom-2 left-2 z-20 flex ${onClose ? 'w-96' : 'w-max'} max-w-[calc(100%-1rem)] max-h-[calc(100%-1rem)] flex-col p-4 ${TABLE_CARD} pointer-events-none`}>
         {head('w-11 h-11')}
         {actions}
         {sections('w-[24rem] min-w-[calc(100%+1.25rem)] max-w-[calc(100%+1.25rem)]')}
