@@ -823,7 +823,7 @@ Roll history for a campaign, newest first; rolls with the same timestamp are ord
 
 Rolls made before the GM last cleared the history are excluded (see `Campaign.rollHistoryClearedAt`). They remain in the table: clearing hides rolls from this endpoint rather than deleting them, so the secret-roll audit trail survives an accidental Clear.
 
-In the web client, a player's rolls while the session is **paused** are made in their own browser and never sent, so they never appear here. The GM's rolls are sent as usual, and the server takes a `dice.roll` whatever the session's state, so a script's rolls while paused are kept and listed.
+The server takes a `dice.roll` whatever the session's state: rolls made while it is **paused** are kept and listed.
 
 ### The GM's table actions over REST
 
@@ -836,7 +836,7 @@ What the web client sends over the socket, for a script or the MCP bridge that h
 | `PUT /api/campaigns/:campaignId/vibe/current` | `{ period }` | `vibe.update` | `200 { period }`; the chat gets the system message; music and a mood in force are left alone |
 | `PUT /api/campaigns/:campaignId/atmosphere/effect` | `{ effect }`, one of `rain`, `mist`, `leaves`, `sparkles`, `snow`, `wind`, or `null` | `atmosphere.effect.set` | `200`; an unknown effect is a `400` here, where the socket clears the weather |
 | `PUT /api/campaigns/:campaignId/atmosphere/audio` | `{ assetId, volume?, loop? }`, `assetId` null to stop | `atmosphere.audio.set` | `200`; a track the GM may not read is a `404` |
-| `GET /api/campaigns/:campaignId/atmosphere/queue` | | `atmosphere.state.request` | `200 { state }`: what plays, the queue and the playlist it goes back to, as members are sent it (no file ids) |
+| `GET /api/campaigns/:campaignId/atmosphere/queue` | | `atmosphere.state.request` | `200 { state }`: what plays, the queue and the playlist it goes back to, as the GM is sent it (no file ids, every title) |
 | `POST /api/campaigns/:campaignId/atmosphere/queue` | `{ assetId }` or `{ videoId, title? }`, and `at`: `next` or `end` (default) | `atmosphere.queue` `add` | `201 { state }`; a track the GM may not read, a bad video id, YouTube off or a full queue (50) is a `400` |
 | `POST /api/campaigns/:campaignId/youtube/lookup` | `{ url }` | | `200 { videoId, title }`; the GM, or a player while **Players may add** is on (else `403`); a link that is not one video is a `400`, a video YouTube refuses a `422`, YouTube off a `404` |
 | `POST /api/campaigns/:campaignId/maps/:id/areas` | `{ area, anyway? }` as `area:add` carries it | `area:add` | `201 { id }`; refused with `anyway: true` where the creature it names concentrates on another spell: sent again with `anyway: true` it ends that one; an area for the GM alone reaches no player |
@@ -1150,11 +1150,13 @@ Save a character. Every field is optional, but `data` is the **whole sheet**: it
 
 A character that had the value of an unreleased game system before 1.7.0 now has no game system, so it saves as a Flexible sheet like any other with none.
 
-A level-up's save may send `choiceChanges` as `POST` does: they are applied to the sheet of this save, and what they write is added to the level-up's entry, so that **Undo last level-up** takes it back. `choiceChanges` without a level-up answers `400`.
+A level-up's save may send `choiceChanges` as `POST` does: they are applied to the sheet of this save, and what they write is added to the level-up's entry, so that **Undo level-up** takes it back. `choiceChanges` without a level-up answers `400`.
 
 Send `updatedAt` exactly as `GET /api/characters/:id` gave it, and the save is refused with **409 Conflict** if the character has changed since (another save, or hit points changed at the table). Nothing is written; load the character again and make the change on the new version. Leave `updatedAt` out and the save is made whatever changed in between, for clients from before the check; the server logs the first such save per route while it runs, and the web client always sends it. A successful save returns the character with its new `updatedAt`.
 
 A 5E sheet's lasting changes (the entries of `activeEffects` with `lasting`, given by the GM over the socket: `character.lasting.give`) are the GM's: a save by anyone else keeps those stored, whatever it sends for them, also on a character in no campaign. Send `"rest": "short"` or `"rest": "long"` when the save is that rest, and those it ends (`lasting.ends` is `shortRest`, with a long one `longRest` too) are gone where the sheet sent leaves them out. Current hit points are stored no higher than a maximum such a change lowers.
+
+In a campaign, a 5E save with `rest` also closes the character's open rest card of that kind and says in the chat who rested. `restOffer`, the `offerId` of that card (`rest.offer`, sent to the character's player after the GM's `time.pass` with `rest`), makes the save count only while the card is open: once it is closed nothing is written and the answer is **410**, with `code: "REST_TAKEN"` where that card's rest was saved already, else `"REST_NOT_OFFERED"`. It needs `data`, `rest` and `updatedAt`. With a long rest, `healHitPoints: true` has the server fill the hit points, a form's too, to the maximum it works out, in the same save, where the campaign's long rest restores them; not for a player whose character is at 0.
 
 **Request:**
 ```json
@@ -1629,6 +1631,8 @@ An asset's `tags` are sent to an administrator, to its uploader and to the DM
 of the campaign it is in, and to everyone for a `GLOBAL` asset. For anyone
 else `tags` is an empty list, and `search` does not find the asset by them.
 `GET /api/assets/:id` and `PATCH /api/assets/:id/scope` answer by the same rule.
+
+A token picture or sound of a campaign you do not run, unless you uploaded it, has a plain name (`Token`, `Audio`) in `GET /api/assets/:id` and its download. So has any other track the DM plays, or has next, from their own library or the server's, while the DM has **Players see titles** off (the default).
 
 **Response:** the assets, shortened here, and the page they are on.
 

@@ -73,6 +73,12 @@ describe('importedTableMusic', () => {
     expect(importedTableMusic(vibe, ambient)).toEqual({ assetId: NEW, volume: 0.5, loop: true, playersMayQueue: true });
   });
 
+  it('keeps the switch for players seeing titles the same way, alone or with the other', () => {
+    expect(importedTableMusic({ atmosphereAudio: { playersSeeTitles: true, queue } }, undefined)).toEqual({ playersSeeTitles: true });
+    expect(importedTableMusic({ atmosphereAudio: { playersSeeTitles: true, playersMayQueue: true } }, undefined)).toEqual({ playersMayQueue: true, playersSeeTitles: true });
+    expect(importedTableMusic({ atmosphereAudio: { playersSeeTitles: 1 } }, undefined)).toBeUndefined();
+  });
+
   it('keeps the switch with no track playing, and leaves it out while off', () => {
     expect(importedTableMusic({ atmosphereAudio: { playersMayQueue: true, queue } }, undefined)).toEqual({ playersMayQueue: true });
     expect(importedTableMusic({ atmosphereAudio: { playersMayQueue: 'yes', queue } }, undefined)).toBeUndefined();
@@ -81,12 +87,12 @@ describe('importedTableMusic', () => {
 });
 
 describe('vibeSettingsForArchive', () => {
-  it('leaves the live queue out of an export and keeps the switch', () => {
+  it('leaves the live queue out of an export and keeps the switches', () => {
     const vibe = {
       periods: [],
-      atmosphereAudio: { assetId: OLD, volume: 0.5, playersMayQueue: true, fromQueue: true, queue: [{ id: 'q', assetId: OLD, title: 'x', addedBy: 'p1' }], resume: { playlistId: 'pl' } },
+      atmosphereAudio: { assetId: OLD, volume: 0.5, playersMayQueue: true, playersSeeTitles: true, fromQueue: true, byPlayer: true, queue: [{ id: 'q', assetId: OLD, title: 'x', addedBy: 'p1' }], resume: { playlistId: 'pl' } },
     };
-    expect(vibeSettingsForArchive(vibe)).toEqual({ periods: [], atmosphereAudio: { assetId: OLD, volume: 0.5, playersMayQueue: true } });
+    expect(vibeSettingsForArchive(vibe)).toEqual({ periods: [], atmosphereAudio: { assetId: OLD, volume: 0.5, playersMayQueue: true, playersSeeTitles: true } });
     expect(vibe.atmosphereAudio.queue).toHaveLength(1);
     expect(vibeSettingsForArchive(null)).toBeNull();
     expect(vibeSettingsForArchive({ periods: [] })).toEqual({ periods: [] });

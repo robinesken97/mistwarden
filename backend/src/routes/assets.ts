@@ -41,7 +41,7 @@ import { maySeeDocument } from '../utils/documentViewers';
 import { UpdateAssetScopeSchema } from '../validators/assetScope';
 import { AssetFramingSchema } from '../validators/assetFraming';
 import { campaignSockets, getSocketInstance } from '../websocket/utils';
-import { playlistChanged } from '../services/nowPlaying';
+import { playlistChanged, trackNameHidden } from '../services/nowPlaying';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { removeAvatars, clearAvatarIfNoneLeft } from '../services/avatars';
 import path from 'path';
@@ -161,10 +161,14 @@ async function canReadAssetFile(
   return canReadAsset(asset, req.session.userId!, req.session.platformRole === 'ADMIN');
 }
 
-/** Whether the list keeps this token picture or sound from the caller: they may see or hear it in play, but are not told its name. */
+/**
+ * Whether the caller is not told the name of this token picture or sound, though they may see or hear it in play: the
+ * list keeps it from them, or the DM plays it with the titles kept from players (trackNameHidden), from any library.
+ */
 async function keptNameless(asset: AssetAccessFacts, req: AuthenticatedRequest): Promise<boolean> {
   const isAdmin = req.session.platformRole === 'ADMIN';
   if (!mayReadAssetName(asset, await assetTagReaderFor(req.session.userId!, isAdmin))) return true;
+  if (await trackNameHidden(asset, req.session.userId!, isAdmin)) return true;
   return asset.type === 'TOKEN' && (await creaturePictureIdsHiddenFrom(req.session.userId!, isAdmin, asset.id)).length > 0;
 }
 

@@ -301,16 +301,15 @@ describe('after a rejoin', () => {
     expect(keys(log.now())).toEqual(rollKeys(...range(20, 29), ...range(31, 120)));
   });
 
-  it('drops what the DM cleared meanwhile, and keeps a pause\'s rolls and what came during the read', async () => {
+  it('drops what the DM cleared meanwhile, and keeps what came during the read', async () => {
     stored = [rollItem(1), messageItem(2)];
     const log = await open();
-    await act(async () => log.now().addLocalRoll(roll(3, { id: undefined, userId: 'me' })));
     stored = [messageItem(2)];
     const answer = held();
     await rejoin(log);
     await sent('dice.rolled', roll(4));
     await answer();
-    expect(log.now().rolls.map((r) => r.timestamp)).toEqual([at(4), at(3)]);
+    expect(log.now().rolls.map((r) => r.timestamp)).toEqual([at(4)]);
   });
 
   it('reads again once the page has joined, where it read before', async () => {
@@ -370,7 +369,6 @@ describe('cleared, or another reader', () => {
   it('drops rolls and events when the dice history is cleared, a page on its way too', async () => {
     stored = [...range(1, 60).map((n) => rollItem(n)), eventItem(61), messageItem(62)];
     const log = await open();
-    await act(async () => log.now().addLocalRoll(roll(63, { id: undefined, userId: 'me' })));
     const older = held();
     await act(async () => { void log.now().loadOlder(); });
     stored = [messageItem(62)];
@@ -532,18 +530,6 @@ describe('what came last', () => {
     // A change of an entry that stands is nothing new.
     await sent('combat.event', event(2, { targets: [] }));
     expect(log.now().latest?.key).toBe(latest?.key);
-  });
-
-  it('puts a roll of this browser last, also where its clock is slow, under a key of its own', async () => {
-    stored = [rollItem(30)];
-    const log = await open();
-    await act(async () => { log.now().addLocalRoll(roll(5, { id: undefined, userId: 'me' })); log.now().addLocalRoll(roll(5, { id: undefined, userId: 'me' })); });
-    const [first, ...local] = keys(log.now());
-    expect(first).toBe('r-0030');
-    expect(new Set(local).size).toBe(2);
-    expect(log.now().latest?.own).toBe(true);
-    await sent('dice.rolled', roll(31));
-    expect(keys(log.now())).toEqual(['r-0030', ...local, 'r-0031']);
   });
 });
 

@@ -20,14 +20,13 @@ const live = (): SheetLive => ({ followSheet: vi.fn(), typeStat: vi.fn() } as un
 const fact = (word: string) => document.querySelector(`[data-head-facts] [aria-label^="${word} "]`)!;
 
 describe('armor in use without armor data', () => {
-  it('keeps a typed number, offers no Use computed, and says why', () => {
+  it('keeps a typed number, offers no way back, and says why', () => {
     const chain = [{ name: 'Mithral Armor', equipped: true, notes: 'AC 16, Heavy Armor' }];
     render(<WideSheet character={withDex({ inventory: chain, armorClass: 16 })} live={live()} />);
     expect(fact('AC').getAttribute('aria-label')).toMatch(/^AC 16/);
-    fireEvent.click(screen.getByRole('button', { name: 'Sheet menu' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: /Armor Class/ }));
+    fireEvent.click(fact('AC'));
     expect(document.body.textContent).toContain('Armor data is missing, so it cannot be worked out.');
-    expect(screen.queryByRole('button', { name: /Use computed/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Back to/ })).toBeNull();
   });
 });
 

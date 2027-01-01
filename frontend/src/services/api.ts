@@ -1163,11 +1163,11 @@ class ApiClient {
   async endSession(
     campaignId: string,
     sessionId: string,
-    saveState: boolean = true,
     notes?: string,
   ): Promise<{ message: string; stateSaved: boolean }> {
     const response = await this.client.put(`/api/campaigns/${campaignId}/sessions/${sessionId}/end`, {
-      saveState,
+      // Nothing reads a saved state, so none is asked for.
+      saveState: false,
       notes,
     });
     return response.data;

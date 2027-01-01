@@ -14,8 +14,10 @@ import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useDiceMacros } from '@/hooks/useDiceMacros';
 import { useLogStream } from '@/hooks/useLogStream';
 import { useTableChrome } from '@/stores/tableChromeStore';
-import { CampaignRole, CampaignStatus } from '@/types';
+import { CampaignRole } from '@/types';
 import { cn } from '@/utils/cn';
+import AskCheckDialog from '../AskCheckDialog';
+import StealthWindow from '../StealthWindow';
 import LogList from './LogList';
 import { useLogReroll } from './useLogReroll';
 import { useLogSummon } from './useLogSummon';
@@ -29,8 +31,11 @@ export default function LogPanel() {
   const { campaign, userRole } = useCampaign();
   const stream = useLogStream(campaign?.id);
   const saved = useDiceMacros(campaign?.id);
-  // A paused table's players roll in this tab only, and a spectator not at all: neither rerolls.
-  const off = userRole === CampaignRole.SPECTATOR || (campaign?.status === CampaignStatus.PAUSED && userRole !== CampaignRole.GM);
+  // A spectator rolls nothing, so rerolls nothing.
+  const off = userRole === CampaignRole.SPECTATOR;
+  // The DM's checks are asked for here, where the answers appear, in a fight and outside one.
+  const asks = userRole === CampaignRole.GM && campaign?.gameSystem === 'FIFTH_EDITION';
+  const [window, setWindow] = useState<'check' | 'stealth' | null>(null);
   const [flood, setFlood] = useState(false);
   const reroll = useLogReroll({ rolls: stream.rolls, user, campaign, socket, off, waiting: flood || status !== 'connected' });
   const summon = useLogSummon({ blocks: stream.blocks, campaign, role: userRole });
@@ -51,6 +56,7 @@ export default function LogPanel() {
           socket={socket}
           hasRolls={stream.rolls.length > 0}
           onRemoveJoinLeave={stream.removeJoinLeave}
+          onCompareStealth={asks ? () => setWindow('stealth') : undefined}
         />,
         head,
       )}
@@ -63,13 +69,15 @@ export default function LogPanel() {
           user={user}
           socket={socket}
           connected={status === 'connected'}
-          addLocalRoll={stream.addLocalRoll}
+          onAskCheck={asks ? () => setWindow('check') : undefined}
           saved={saved}
           onFlood={setFlood}
         >
           {(roll) => <LogComposer ref={composer} campaign={campaign} user={user} onSend={stream.send} roll={roll} offline={status !== 'connected'} />}
         </LogFoot>
       </div>
+      {asks && window === 'check' && <AskCheckDialog onClose={() => setWindow(null)} />}
+      {asks && window === 'stealth' && <StealthWindow onClose={() => setWindow(null)} />}
     </div>
   );
 }

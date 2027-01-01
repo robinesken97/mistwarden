@@ -248,7 +248,10 @@ describe('the Campaign settings page', () => {
 });
 
 /** The Rules tab, where the table's switches are now: each an On/Off pill named for its setting. */
-const openRules = () => fireEvent.click(screen.getByRole('tab', { name: 'Rules' }));
+const openRules = () => {
+  fireEvent.click(screen.getByRole('tab', { name: 'Rules' }));
+  for (const group of ['Combat', 'Map']) fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${group}(,|$)`) }));
+};
 const pill = (name: string) => screen.getByRole('switch', { name });
 
 // Players may draw on the map unless the GM turns it off here; it takes
@@ -691,7 +694,7 @@ describe('the tabs by role', () => {
     expect(screen.queryByRole('tablist', { name: 'Settings sections' })).toBeNull();
     expect(screen.getByRole('heading', { level: 3, name: 'Members' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 3, name: 'General' })).toBeNull();
-    expect(screen.getByRole('heading', { level: 2, name: 'Campaign settings' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Members and colour' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /the GM$/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();
@@ -700,6 +703,15 @@ describe('the tabs by role', () => {
 
 // Everything on the Campaign tab saves at once; there is no Save button.
 describe('the Campaign tab saves at once', () => {
+  it('sets when a forgotten session ends by itself', async () => {
+    current = campaign();
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
+    const select = Array.from(document.querySelectorAll('select')).find((el) => Array.from(el.options).some((o) => o.textContent === '48 hours'))!;
+    expect(select.value).toBe('24');
+    fireEvent.change(select, { target: { value: '48' } });
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { endSessionAfterHours: 48 }));
+  });
+
   it('saves the name when its box is left, and has no Save button', async () => {
     current = campaign();
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
@@ -806,7 +818,7 @@ describe('the member rows', () => {
     current = campaign();
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-    expect(headings).toEqual(['General', 'Chat and players', 'Members', 'Invitations', 'Export', 'Delete campaign']);
+    expect(headings).toEqual(['General', 'Session', 'Chat and players', 'Members', 'Invitations', 'Export', 'Delete campaign']);
     expect(screen.getByRole('button', { name: 'Delete campaign' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText(/to confirm/), { target: { value: 'The Keep' } });
     expect(screen.getByRole('button', { name: 'Delete campaign' })).not.toBeDisabled();
@@ -854,6 +866,17 @@ describe('the member rows', () => {
   it('opens on the tab it is asked for, as a hint that leads to the rules does', () => {
     render(<CampaignSettings initialTab="rules" onClose={onClose} onDeleted={() => undefined} />);
     expect(screen.getByRole('tab', { name: 'Rules' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('radiogroup', { name: 'Reactions' })).toBeNull();
+  });
+
+  it('opens at the rule it is asked for', () => {
+    render(<CampaignSettings initialTab="rules" initialRule="reactions" onClose={onClose} onDeleted={() => undefined} />);
+    expect(screen.getByRole('radiogroup', { name: 'Reactions' })).toBeInTheDocument();
+  });
+
+  it('says at the description that everyone reads it', () => {
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
+    expect(screen.getByText('Everyone in the campaign can read this.')).toBeInTheDocument();
   });
 });
 

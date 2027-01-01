@@ -81,6 +81,11 @@ export interface DrawControlsProps {
   /** For the GM: the other members with drawings on the map, each to clear alone. */
   members: MemberDrawings[];
   onClearMember: (authorId: string) => void;
+  /** Takes back this member's last own drawing or erasing here, and does it again. */
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
   onClose: () => void;
   /** The user's player colour (utils/playerColor.ts), the first swatch and where new drawings start; the laser always has it. */
   playerColour: string;
@@ -110,9 +115,9 @@ export function ClearDrawingsDialogs({ asking, onAnswered, clearable, onClear, o
     <>
       <ConfirmDialog
         isOpen={asking === 'all'}
-        title="Clear every drawing on this map?"
+        title="Clear every drawing on this scene?"
         icon={Trash2}
-        message={`This erases all ${clearable === 1 ? '1 drawing' : `${clearable} drawings`} on this map, yours and the players', for everyone. It cannot be undone.`}
+        message={`This erases all ${clearable === 1 ? '1 drawing' : `${clearable} drawings`} on this scene, yours and the players', for everyone. It cannot be undone.`}
         confirmLabel="Clear drawings"
         onConfirm={() => {
           onAnswered();
@@ -125,7 +130,7 @@ export function ClearDrawingsDialogs({ asking, onAnswered, clearable, onClear, o
         title={member ? `Clear ${drawingsOf(member)}?` : ''}
         icon={Trash2}
         message={member
-          ? `This erases ${member.name === null ? 'the' : `${member.name}'s`} ${howMany(member.count)}${member.name === null ? ' of someone who has left' : ''} on this map, for everyone. Nobody else's are touched. It cannot be undone.`
+          ? `This erases ${member.name === null ? 'the' : `${member.name}'s`} ${howMany(member.count)}${member.name === null ? ' of someone who has left' : ''} on this scene, for everyone. Nobody else's are touched. It cannot be undone.`
           : ''}
         confirmLabel={member ? `Clear ${member.name === null ? 'their drawings' : drawingsOf(member)}` : ''}
         onConfirm={() => {
@@ -152,6 +157,7 @@ export const drawSwatches = (playerColour: string): Swatch[] => [
 /** Draw's card body (the rail's pencil; on a phone the same body as a strip). */
 export default function DrawControls({
   kind, onKindChange, settings, onSettingsChange, isGM, onlyErase = false, polygonCorners, onPolygonDone, onPolygonCancel, clearable, onClear, members, onClearMember, playerColour,
+  canUndo = false, canRedo = false, onUndo, onRedo,
 }: DrawControlsProps) {
   const [asking, setAsking] = useState<ClearAsking>(null);
   // Six columns: two rows of thirds, then Text and Eraser half each.
@@ -215,6 +221,12 @@ export default function DrawControls({
         )}
       </>)}
 
+      {(onUndo || onRedo) && (
+        <ButtonRow>
+          <CardButton onClick={() => onUndo?.()} disabled={!canUndo} title="Undo your last drawing or erasing.">Undo</CardButton>
+          <CardButton onClick={() => onRedo?.()} disabled={!canRedo} title="Draw or erase it again.">Redo</CardButton>
+        </ButtonRow>
+      )}
       <ButtonRow more={isGM && <CardMore actions={members.map((member) => ({
         id: member.authorId, label: `Clear ${drawingsOf(member)} (${member.count})`, run: () => setAsking(member),
       }))} />}>

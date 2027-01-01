@@ -166,11 +166,11 @@ const WORDS: ReadonlyMap<string, string> = new Map([
 const NAMES: ReadonlyMap<string, string> = new Map([
   ['hp.current', 'Current HP'],
   ['hp.maximum', 'Max HP'],
-  ['hp.temporary', 'Temporary HP'],
+  ['hp.temporary', 'Temporary hit points'],
   ['deathSaves.successes', 'Death save successes'],
   ['deathSaves.failures', 'Death save failures'],
   ['spellcasting.slots', 'Spell slots'],
-  ['spellcasting.pactSlots', 'Pact slots'],
+  ['spellcasting.pactSlots', 'Spell slots (Pact Magic)'],
   ['spellcasting.createdSlots', 'Created spell slots'],
 ]);
 

@@ -18,8 +18,8 @@
  * Outside the practice campaign the tours only explain; in it, a step can
  * also ask for the thing to be tried (`task`).
  *
- * A tour starts only from a button (startTour), never by itself; the first
- * visit to a table offers it in one line (TourOffer.tsx). Its
+ * A tour starts only from its button (startTour), never by itself: the first
+ * visits offer it until that is answered (offersTour). Its
  * place is kept on this device (localStorage, as the display settings are),
  * so a reload comes back to the same step.
  */
@@ -98,7 +98,7 @@ export const GM_TOUR: readonly TourStep[] = [
     id: 'grid',
     title: 'The grid',
     folds: true,
-    body: 'The Grid button on the map’s right edge opens the grid’s popover: show or hide the squares on your screen, and as DM set their colour, opacity, width and snapping for everyone on the scene. On a phone it stands low on the rail too. Grid settings there opens the scene’s square size.',
+    body: 'The Grid button on the map’s right edge opens the grid’s popover: show or hide the squares on your screen, and as DM set their color, opacity, width and snapping for everyone on the scene. On a phone it stands low on the rail too. Grid settings there opens the scene’s square size.',
     task: 'Hide the grid, then show it again.',
     targets: ['grid'],
     openers: RAIL_CELL,
@@ -125,7 +125,7 @@ export const GM_TOUR: readonly TourStep[] = [
     id: 'lights',
     title: 'Lights',
     folds: true,
-    body: 'Place lights and set how far and in what colour they shine. With Global light off, players see only what is lit or what their tokens see.',
+    body: 'Place lights and set how far and in what color they shine. With Global light off, players see only what is lit or what their tokens see.',
     task: 'Select the lantern by the storehouse door and change how far it shines.',
     targets: ['lights'],
     openers: MAP_TOOLS,
@@ -141,7 +141,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'assign',
     title: 'Give a token to a player',
-    body: 'The Token roster under Party lists the tokens on this map. Edit token, in a row’s menu, chooses who controls one: that player can then move it. A player joins first, through Invite player, the last row under Players.',
+    body: 'The Token roster under Party lists the tokens on this scene. Edit token, in a row’s menu, chooses who controls one: that player can then move it. A player joins first, through Invite player, the last row under Players.',
     task: 'Invite a second account, then use Edit token to make that player the Warden’s controller. Or reset the practice campaign: the reset gives that player the Scout and Practice Scout, its character.',
     targets: ['token-roster'],
     openers: PARTY,
@@ -156,11 +156,18 @@ export const GM_TOUR: readonly TourStep[] = [
   },
   {
     id: 'log',
-    title: 'The log',
-    body: 'Every roll and message is in the Log, secret rolls too. The eye hides those on your screen. More beside it clears join and leave messages or the roll history.',
+    title: 'Dice and chat',
+    body: 'Every roll and message is under Dice. Press a die to roll it. Secret rolls keeps your rolls from the players until you press it again, and Ask for a check sends players a card to roll.',
     task: 'Roll a d20.',
     targets: ['panel-log'],
     openers: RAIL('log'),
+  },
+  {
+    id: 'rest',
+    title: 'Time and rest',
+    body: 'Pass time lets minutes, a short rest or a long rest go by. It is at the foot of Initiative, and under More there once creatures are in the order. After a rest each player gets a card for their own character.',
+    targets: ['pass-time', 'panel-initiative'],
+    openers: RAIL('initiative'),
   },
   {
     id: 'area',
@@ -206,7 +213,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'scenes',
     title: 'Scenes',
-    body: 'Scenes holds the campaign’s maps: a tab, or on a phone a tile in the More menu. In a scene’s menu, Set active moves the table there and Open to prepare shows it to you alone.',
+    body: 'Scenes holds the campaign’s maps: a tab, or on a phone a tile in the More menu. Show to players, on a scene’s row, moves everyone there. A press on the row opens it for you alone.',
     task: 'Open the Practice wilds to prepare, then go Back to the table.',
     targets: ['tool-maps', 'tab-scenes'],
     openers: MORE_MENU,
@@ -266,8 +273,8 @@ export const PLAYER_TOUR: readonly TourStep[] = [
   },
   {
     id: 'log',
-    title: 'The log',
-    body: 'Rolls and messages are in the Log. Press a die, or the calculator key to write a roll such as 2d6+3. To whisper, choose someone beside the message box: only you two see it.',
+    title: 'Dice and chat',
+    body: 'Rolls and messages are under Dice. Press a die, or the calculator key to write a roll such as 2d6+3. To whisper, choose someone beside the message box: only you two see it.',
     task: 'Roll a d20, then say hello to the table.',
     targets: ['panel-log'],
     openers: RAIL('log'),
@@ -278,6 +285,13 @@ export const PLAYER_TOUR: readonly TourStep[] = [
     body: 'Your character’s sheet stands beside the map. Press an ability, a skill or an attack to roll it. Every character opens from Party too.',
     task: 'Roll a skill from your sheet.',
     targets: ['panel-sheet'],
+    openers: RAIL('sheet'),
+  },
+  {
+    id: 'rest',
+    title: 'Rest',
+    body: 'When the party rests, a card asks whether your character rests too. It shows what comes back before you confirm. Short rest and Long rest are also on your sheet.',
+    targets: ['rest', 'panel-sheet'],
     openers: RAIL('sheet'),
   },
   {
@@ -309,7 +323,7 @@ export const PLAYER_TOUR: readonly TourStep[] = [
 
 export const TOURS: Record<TourKind, readonly TourStep[]> = { gm: GM_TOUR, player: PLAYER_TOUR };
 
-export const NO_TOKEN_HINT = 'No token on this map is yours yet. The DM gives you one. Skip this step until then.';
+export const NO_TOKEN_HINT = 'No token on this scene is yours yet. The DM gives you one. Skip this step until then.';
 export const NOT_LIVE_HINT = 'Tokens wait for the DM to start the session. Skip this step, or try it once the session is live.';
 
 /** The line under a step's text: what to try (in the practice campaign), or why it cannot be tried yet. */
@@ -433,6 +447,12 @@ export function loadTour(campaignId: string, kind: TourKind): number | null {
   }
 }
 
+const TOUR_OFFERED_KEY = 'mistwarden.tourOffered';
+
+/** Whether this device still has the offer of the tour: until it is started or the offer is closed (tourAnswered). */
+export const offersTour = (): boolean => !optionalStorage.getItem(TOUR_OFFERED_KEY);
+export const tourAnswered = (): void => optionalStorage.setItem(TOUR_OFFERED_KEY, '1');
+
 export function saveTour(campaignId: string, kind: TourKind, step: number): void {
   optionalStorage.setItem(TOUR_KEY, JSON.stringify({ campaignId, kind, step }));
 }
@@ -440,8 +460,3 @@ export function saveTour(campaignId: string, kind: TourKind, step: number): void
 export function clearTour(): void {
   optionalStorage.removeItem(TOUR_KEY);
 }
-
-/** Where this device keeps that it has offered a tour (TourOffer.tsx). */
-export const tourOfferedKey = (kind: TourKind) => `mistwarden.tourOffered.${kind}`;
-export const tourOffered = (kind: TourKind): boolean => optionalStorage.getItem(tourOfferedKey(kind)) === 'yes';
-export const keepTourOffered = (kind: TourKind): void => optionalStorage.setItem(tourOfferedKey(kind), 'yes');

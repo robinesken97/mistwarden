@@ -1,7 +1,7 @@
 // The log's foot: what a key sends, who may roll, and who sees a secret roll's result.
 import { it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { CampaignRole, CampaignStatus, type DiceMacro, type DiceRollAck, type DiceRollEvent, type DiceRolledEvent } from '@/types';
+import { CampaignRole, type DiceMacro, type DiceRollAck, type DiceRollEvent, type DiceRolledEvent } from '@/types';
 import { cardKey, useCombatEvents } from '@/stores/combatEventsStore';
 import LogFoot from '../LogFoot';
 
@@ -35,16 +35,15 @@ const saved = {
   loading: false, error: null, setError: vi.fn(), saving: false, deletingId: null,
   load: vi.fn(async () => {}), add: vi.fn(async () => true), update: vi.fn(async () => true), remove: vi.fn(async () => {}),
 };
-const addLocalRoll = vi.fn();
 
-const foot = (over: { role?: CampaignRole; status?: CampaignStatus; connected?: boolean; onFlood?: (flooded: boolean) => void; children?: React.ReactNode } = {}) => render(
+const foot = (over: { role?: CampaignRole; connected?: boolean; onFlood?: (flooded: boolean) => void; onAskCheck?: () => void; userId?: string; children?: React.ReactNode } = {}) => render(
   <LogFoot
-    campaign={{ status: over.status ?? CampaignStatus.ACTIVE }}
+    campaign={{ id: 'c1' }}
     role={over.role ?? CampaignRole.PLAYER}
-    user={{ id: 'me', displayName: 'Me' }}
+    user={{ id: over.userId ?? 'me', displayName: 'Me' }}
     socket={socket}
     connected={over.connected ?? true}
-    addLocalRoll={addLocalRoll}
+    onAskCheck={over.onAskCheck}
     saved={saved}
     onFlood={over.onFlood}
   >{over.children}</LogFoot>
@@ -72,33 +71,57 @@ beforeEach(() => {
   vi.clearAllMocks();
   useCombatEvents.getState().reset();
   listeners.clear();
+  window.localStorage.clear();
   rollDice.mockResolvedValue({ ok: true, id: 'x' });
 });
 
-it('sends a dice key with the calculator\'s secret switch, character and purpose, and resets the switch', async () => {
+it('sends a dice key with the calculator\'s character and purpose', async () => {
   foot();
   expect(saved.load).toHaveBeenCalled();
   calculator();
   type('Character', 'Odo');
   type('Purpose', 'Perception');
-  fireEvent.click(screen.getByRole('switch', { name: 'Secret roll' }));
   calculator();
   // The closed calculator says what it still adds.
-  expect(key('Calculator: secret roll on, 2 things set.')).toBeInTheDocument();
+  expect(key('Calculator: 2 things set.')).toBeInTheDocument();
   fireEvent.click(key('d20'));
-  await waitFor(() => expect(sent()).toEqual([{ expression: '1d20', characterName: 'Odo', purpose: 'Perception', secret: true }]));
-  await waitFor(() => expect(key('Calculator: 2 things set.')).toBeInTheDocument());
+  await waitFor(() => expect(sent()).toEqual([{ expression: '1d20', characterName: 'Odo', purpose: 'Perception', secret: false }]));
 });
 
-it('keeps the secret switch on when the server refuses the roll', async () => {
-  rollDice.mockResolvedValue({ ok: false, error: 'Invalid dice expression.' });
-  foot();
-  calculator();
-  fireEvent.click(screen.getByRole('switch', { name: 'Secret roll' }));
-  fireEvent.click(key('d20'));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Invalid dice expression.');
-  expect(screen.getByRole('switch', { name: 'Secret roll' })).toBeChecked();
-  expect(key('d20')).toBeEnabled();
+it('keeps every roll secret from one press of Secret rolls to the next, through a reload too', async () => {
+  const view = foot();
+  const secret = () => key('Secret rolls');
+  expect(secret()).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(secret());
+  expect(secret()).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('Your rolls from here are hidden from other players. The DM sees them.')).toBeInTheDocument();
+  for (const die of ['d20', 'd6']) { await act(async () => { fireEvent.click(key(die)); }); }
+  expect(sent().map((r) => r.secret)).toEqual([true, true]);
+  view.unmount();
+  foot({ role: CampaignRole.GM });
+  expect(secret()).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('Your rolls from here are hidden from the players.')).toBeInTheDocument();
+  fireEvent.click(secret());
+  await act(async () => { fireEvent.click(key('d8')); });
+  expect(sent()[2].secret).toBe(false);
+});
+
+it('keeps Secret rolls to the account that pressed it', () => {
+  const view = foot();
+  fireEvent.click(key('Secret rolls'));
+  view.unmount();
+  foot({ userId: 'other' });
+  expect(key('Secret rolls')).toHaveAttribute('aria-pressed', 'false');
+});
+
+it('offers Ask for a check where it may be asked, and a spectator neither', () => {
+  const onAskCheck = vi.fn();
+  const view = foot({ role: CampaignRole.GM, onAskCheck });
+  fireEvent.click(key('Ask for a check'));
+  expect(onAskCheck).toHaveBeenCalledTimes(1);
+  view.unmount();
+  foot({ role: CampaignRole.SPECTATOR });
+  for (const name of ['Ask for a check', 'Secret rolls']) expect(screen.queryByRole('button', { name })).toBeNull();
 });
 
 it('shows the seven dice in their order', () => {
@@ -121,26 +144,17 @@ it('stops the calculator\'s boxes at the longest the server takes, and holds the
   for (const name of ['Dice expression', 'Character', 'Purpose']) expect(box(name)).toHaveAttribute('readonly');
 });
 
-it.each([['4d1dl1', 3], ['1d1*2', 2], ['1d1+5*2', 11], ['7/2', 3]])('rolls %s on a paused table as the server\'s parser reads it', (expression, result) => {
-  foot({ status: CampaignStatus.PAUSED });
-  calculator();
-  type('Dice expression', expression);
-  fireEvent.click(key('Roll'));
-  expect(addLocalRoll).toHaveBeenCalledWith(expect.objectContaining({ expression, result }));
-  expect(rollDice).not.toHaveBeenCalled();
-});
-
-it('says why a paused table cannot roll what the server would refuse', () => {
-  foot({ status: CampaignStatus.PAUSED });
+it('says why it cannot roll what the server would refuse', () => {
+  foot();
   calculator();
   type('Dice expression', '1d20 5');
   fireEvent.click(key('Roll'));
   expect(screen.getByRole('alert')).toHaveTextContent('Invalid dice expression: Missing an operator between "1d20" and "5"');
-  expect(addLocalRoll).not.toHaveBeenCalled();
+  expect(rollDice).not.toHaveBeenCalled();
 });
 
-it('rolls a saved roll as the typed character, and a paused one on the own screen under its name', async () => {
-  const view = foot();
+it('rolls a saved roll as the typed character', async () => {
+  foot();
   calculator();
   type('Character', 'Grik');
   const pick = () => {
@@ -149,11 +163,6 @@ it('rolls a saved roll as the typed character, and a paused one on the own scree
   };
   pick();
   await waitFor(() => expect(sent()[0]).toMatchObject({ characterName: 'Grik', purpose: 'Longsword' }));
-  view.unmount();
-  foot({ status: CampaignStatus.PAUSED });
-  calculator();
-  pick();
-  expect(addLocalRoll).toHaveBeenCalledWith(expect.objectContaining({ expression: '1d20+5', purpose: 'Longsword' }));
 });
 
 it('keeps the message draft and the fields when the calculator opens and closes', () => {
@@ -188,25 +197,10 @@ it('gives a spectator nothing to roll with', () => {
   expect(rollDice).not.toHaveBeenCalled();
 });
 
-it('keeps a player\'s roll on their own screen while the session is paused', () => {
-  foot({ status: CampaignStatus.PAUSED });
-  // The page's banner says the pause.
-  expect(screen.queryByText(/paused/i)).toBeNull();
-  fireEvent.click(key('d6'));
-  expect(rollDice).not.toHaveBeenCalled();
-  expect(addLocalRoll).toHaveBeenCalledWith(expect.objectContaining({ expression: '1d6', userId: 'me' }));
-});
-
 it('is off without a connection, and says so', () => {
   foot({ connected: false });
   expect(screen.getByText('Not connected to server.')).toBeInTheDocument();
   for (const name of ['d20', 'd100', 'Write a roll']) expect(key(name)).toBeDisabled();
-});
-
-it('still rolls on the own screen where the session is paused and the connection is gone', () => {
-  foot({ status: CampaignStatus.PAUSED, connected: false });
-  fireEvent.click(key('d6'));
-  expect(addLocalRoll).toHaveBeenCalledWith(expect.objectContaining({ expression: '1d6' }));
 });
 
 it('waits out the server\'s rate limit', async () => {
