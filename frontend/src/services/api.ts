@@ -1463,7 +1463,7 @@ class ApiClient {
   }
 
   /** Set how a token picture sits in its circle, or how its card cuts it, null for the automatic cut (its owner, its campaign's GM or an admin). */
-  async setAssetFraming(id: string, framing: import('@/utils/framing').Framing | { card: import('@/utils/framing').Framing | null }): Promise<{ message: string; asset: Asset }> {
+  async setAssetFraming(id: string, framing: import('@/utils/framing').Framing | { card: import('@/utils/pictureCut').CardFraming | null }): Promise<{ message: string; asset: Asset }> {
     const response = await this.client.patch(`/api/assets/${id}/framing`, framing);
     return response.data;
   }
