@@ -54,6 +54,7 @@
 
 import Unfold from '@/components/ui/Unfold';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { tabShown, useTabShown } from '@/hooks/useTabShown';
 import Markdown from '@/components/common/Markdown';
 import { ArrowDown, ArrowLeftRight, ArrowUp, CalendarDays, ChevronLeft, Download, Ellipsis, Eye, FolderInput, Loader2, NotebookPen, Pencil, Plus, ScrollText, Sparkles, Trash2 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -240,7 +241,6 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   // each time it comes back and after a reconnect: the GM may have shared, edited
   // or unshared lore meanwhile, and an open note of the GM's that is no longer
   // shared closes.
-  const onScreen = useGameStore((s) => s.sessionShown && s.sessionTab === 'notes');
   const openRef = useRef<string | null>(null);
   openRef.current = readOnly ? selectedId : null; // only the DM's lore can vanish from under the reader
   const readAgain = () => {
@@ -249,12 +249,13 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
       if (openRef.current && fetched && !fetched.some((n) => n.id === openRef.current)) deselect();
     });
   };
+  useTabShown('notes', readAgain);
   const firstRun = useRef(true);
   useEffect(() => {
     if (firstRun.current) { firstRun.current = false; return; }
-    if (onScreen) readAgain();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the tab comes on screen or the campaign changes
-  }, [onScreen, loadList]);
+    if (tabShown('notes')) readAgain();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the campaign changes
+  }, [loadList]);
   const { joinedEpoch } = useWebSocket();
   useOnRejoin(joinedEpoch, readAgain);
   // The DM shared, hid or deleted lore.

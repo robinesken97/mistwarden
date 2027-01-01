@@ -64,6 +64,21 @@ describe('no :has() rule styles just anything', () => {
     expect(selectorsOf(STYLESHEETS[path]!).filter(stylesAnything)).toEqual([]);
   });
 
+  it('nor does an arbitrary variant', () => {
+    const variant = /\[(&[^\s'"`]*:has\([^\s'"`]*)\]:/g;
+    const found = Object.entries(SOURCES).flatMap(([path, text]) => [...text.matchAll(variant)].map((m) => m[1]!.replace(/_/g, ' ')).filter(stylesAnything).map((s) => `${path}: ${s}`));
+    expect(found).toEqual([]);
+  });
+
+  // `body:has(...)` and `.x:has(~ * ...)` search the page to its end wherever they find nothing (utils/pageMarks.ts).
+  it('none searches the whole page at the table', () => {
+    for (const [path, css] of Object.entries(STYLESHEETS)) {
+      if (path.endsWith('/print.css')) continue;
+      const wide = selectorsOf(css).filter((s) => /(^|[\s,(])(html|body|:root)[^\s>+~,]*:has\(/.test(s) || (s.includes(':has(~') && !/:not\(:where\(\[data-at-table\] \*\)\):has\(~/.test(s)));
+      expect(wide, path).toEqual([]);
+    }
+  });
+
   it('nor does a utility class', () => {
     // Put together here, so that Tailwind does not read them out of this file.
     const behindHas = new RegExp(String.raw`[\w@/-]*\bhas-\[[^\s'"\x60]*\]:\*{1,2}:[^\s'"\x60]+`, 'g');

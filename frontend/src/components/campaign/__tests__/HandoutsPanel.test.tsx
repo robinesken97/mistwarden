@@ -23,6 +23,13 @@ vi.mock('@/services/api', () => {
   return { api: client, default: client };
 });
 
+/** The names of the rows drawn, by their "..." button. */
+const rowDraws: string[] = [];
+vi.mock('../panelList', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../panelList')>();
+  return { ...real, RowMore: (props: Parameters<typeof real.RowMore>[0]) => { rowDraws.push(props.name); return real.RowMore(props); } };
+});
+
 import api from '@/services/api';
 
 const m = (fn: unknown) => fn as ReturnType<typeof vi.fn>;
@@ -263,4 +270,23 @@ it('reads the open lore note again after a reconnect, though the date in its row
   joinedEpoch = 2;
   view.rerender(panel());
   expect(await screen.findByText('The DM rewrote it.')).toBeInTheDocument();
+});
+
+it('draws no row again for another visit that reads the same, and only the one that changed otherwise', async () => {
+  await shown();
+  await screen.findByRole('button', { name: 'Open Letter' });
+  rowDraws.length = 0;
+  const visit = async () => {
+    await act(async () => { useGameStore.setState({ sessionTab: 'log' }); });
+    await act(async () => { useGameStore.setState({ sessionTab: 'handouts' }); });
+  };
+  const reads = m(api.listGallery).mock.calls.length;
+  m(api.listGallery).mockResolvedValue({ pictures: [{ ...PICTURE }], folders: ['Secret Cult'] });
+  await visit();
+  await waitFor(() => expect(m(api.listGallery).mock.calls.length).toBe(reads + 1));
+  expect(rowDraws).toEqual([]);
+  m(api.listGallery).mockResolvedValue({ pictures: [{ ...PICTURE, name: 'Crypt by night' }], folders: ['Secret Cult'] });
+  await visit();
+  await screen.findByRole('button', { name: 'Open Crypt by night' });
+  expect(rowDraws).toEqual(['Crypt by night']);
 });

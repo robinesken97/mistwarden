@@ -220,8 +220,9 @@
   /* With viewport-fit=cover (index.html) a page runs under a notch, a
      home-screen app's status bar and the home indicator: every page but the
      table keeps clear of them here. The table pads its own top, and its bar,
-     sheets, header, dock and strips their own sides and foot. */
-  body:not(:has([data-table-page])) {
+     sheets, header, dock and strips their own sides and foot (data-at-table:
+     utils/pageMarks.ts). */
+  body:not([data-at-table]) {
     padding-top: env(safe-area-inset-top);
     padding-right: env(safe-area-inset-right);
     padding-bottom: env(safe-area-inset-bottom);
@@ -1117,7 +1118,7 @@ select:not([multiple], [size]) {
 :is(.row, [data-row]):not(.row-flush) + :is(.row, [data-row]):not(.row-flush),
 [data-row-item] + [data-row-item] > :first-child { border-top: 1px solid var(--row-rule); }
 /* The atmosphere card lies over the side panel; what would show under its foot is hidden while it is open. */
-body:has([data-hides-panel]) #wide-panel { visibility: hidden; }
+body[data-panel-hidden] #wide-panel { visibility: hidden; }
 /* A table panel not shown (constants/layout PANEL_AWAY). Visibility is inherited, so a change of it restyles all 1,000 to 1,600 elements of a
    panel, twice at every tab; its content put aside keeps its layout and its scroll places as well, and restyles nothing.
    The box itself is still there for a press, over the panel that shows, so it is clipped to nothing. */

@@ -76,6 +76,7 @@ import CampaignSettingsLayer from '@/components/campaign/CampaignSettingsLayer';
 import { useStandInMenu } from '@/components/campaign/useStandInMenu';
 import FirstCharacter from '@/components/campaign/FirstCharacter';
 import { playsSheet, useStandIns } from '@/utils/standIns';
+import { atTable } from '@/utils/pageMarks';
 
 // ============================================
 // The table's parts. A tab, a window opened or a tool must not draw all of them anew, so each reads what it shows by
@@ -354,7 +355,7 @@ function CampaignPageContent() {
     // shell is the dynamic viewport height, since on a phone or a tablet the
     // browser's toolbar comes and goes and h-screen (100vh) is the height
     // without it. The shell clears a notch or a home-screen app's status bar.
-    <div data-table-page="" className="flex-1 min-h-0 flex flex-col bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
+    <div ref={atTable} data-table-page="" className="flex-1 min-h-0 flex flex-col bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
       {/* A sheet's Place area places on the map shown (utils/spells.ts). */}
       <SpellAreaCampaign.Provider value={viewedMap && campaign ? campaign.id : null}>
       <TableHosts parts={tableParts}>

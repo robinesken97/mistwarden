@@ -53,10 +53,13 @@ async function main(): Promise<void> {
   const size = SIZES[argument('size') ?? 'owner'];
   const creds = argument('creds');
   if (!size || !creds) throw new Error('Usage: measure-tabs-seed.ts --size owner|double|fresh --creds <file to write>');
+  // As the library's seed names its pictures, which is how `empty` finds them.
+  await prisma.$executeRaw`UPDATE "Asset" SET "filePath" = regexp_replace("filePath", '^.*/measure/', 'measure/') WHERE "filePath" LIKE '%/measure/%'`;
   await empty();
   const password = `Measured-${randomBytes(9).toString('base64url')}1!`;
   const { dm, player, campaignId, largestMapId } = await fill(password, size);
-  await prisma.systemSettings.updateMany({ data: { setupCompleted: true } });
+  // Set up already; the backend makes this row as it starts, if there is none.
+  if (!(await prisma.systemSettings.updateMany({ data: { setupCompleted: true } })).count) await prisma.systemSettings.create({ data: { setupCompleted: true } });
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: largestMapId, status: 'ACTIVE' } });
 
   // Small pictures where the rows say there are some, and one of the scene's own size for the table.
@@ -71,6 +74,9 @@ async function main(): Promise<void> {
   fs.writeFileSync(path.join(folder, 'table.webp'), await picture(2000, 1500));
   const url = `/api/assets/maps/${shown.id}`;
   await prisma.map.update({ where: { id: largestMapId }, data: { imageUrl: url, baseLayerUrl: url } });
+
+  // The pictures are there to be read, wherever the uploads folder is.
+  await prisma.$executeRaw`UPDATE "Asset" SET "filePath" = ${`${getUploadsDirectory()}/`} || "filePath" WHERE "filePath" LIKE 'measure/%'`;
 
   const book = await prisma.spellTemplate.findMany({ where: { level: { gte: 1, lte: 5 } }, orderBy: [{ level: 'asc' }, { name: 'asc' }], take: SPELLS });
   const { id: casterId } = await prisma.character.create({ data: { name: 'Sample Caster', userId: player.id, campaignId, gameSystem: SYSTEM, data: caster(book) } });

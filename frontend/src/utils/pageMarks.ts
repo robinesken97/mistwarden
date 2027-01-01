@@ -1,0 +1,16 @@
+// Added for Mistwarden on 2027-01-01.
+/**
+ * What the styles of the whole page go by, set on <body> while the element that says it is there. A `body:has(...)` says the
+ * same without a line of script, but the browser then searches the whole page at every element that comes or goes: 3 ms each
+ * time with a full campaign on the table, for every tab and tool.
+ */
+const mark = (name: string) => (element: HTMLElement | null) => {
+  if (!element) return undefined;
+  document.body.toggleAttribute(name, true);
+  return () => { document.body.toggleAttribute(name, false); };
+};
+
+/** The ref of the campaign's table: it keeps clear of a notch itself, and the page's background picture lies under it unseen. */
+export const atTable = mark('data-at-table');
+/** The ref of a card that lies over the side panel, which hides while it is open. */
+export const hidesPanel = mark('data-panel-hidden');

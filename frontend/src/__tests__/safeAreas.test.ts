@@ -26,7 +26,7 @@ describe('the safe areas', () => {
   });
 
   it('pads every page but the table by the insets, at the body', () => {
-    const rule = /body:not\(:has\(\[data-table-page\]\)\)\s*\{([^}]*)\}/.exec(indexCss)?.[1] ?? '';
+    const rule = /body:not\(\[data-at-table\]\)\s*\{([^}]*)\}/.exec(indexCss)?.[1] ?? '';
     for (const side of ['top', 'right', 'bottom', 'left']) {
       expect(rule).toContain(`padding-${side}: env(safe-area-inset-${side})`);
     }
@@ -34,7 +34,7 @@ describe('the safe areas', () => {
 
   // The shell around the table, which the signed-in banners share, pads it.
   it('has the table pad its own top, its parts their sides and foot', () => {
-    expect(campaignPage).toContain('data-table-page=""');
+    expect(campaignPage).toContain('ref={atTable} data-table-page=""');
     const shell = /div:has\(> \[data-table-page\]\)\s*\{([^}]*)\}/.exec(indexCss)?.[1] ?? '';
     expect(shell).toContain('padding-top: env(safe-area-inset-top)');
     expect(shell).toContain('height: 100dvh');

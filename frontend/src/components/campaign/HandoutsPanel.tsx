@@ -10,8 +10,9 @@
 // list toggle into the wrapper's.
 // ============================================
 
+import Later from '@/components/ui/Later';
 import Unfold from '@/components/ui/Unfold';
-import { useRef, useState } from 'react';
+import { memo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, Eye, EyeOff, FileText, FileUp, Folder, FolderInput, Image as ImageIcon, ImagePlus, Library, List, Loader2, Pencil, Plus, ScrollText, Trash2, Users } from 'lucide-react';
 import AssetUploadModal from '@/components/assets/AssetUploadModal';
@@ -32,6 +33,7 @@ import { matchesSearch } from '@/utils/folders';
 import { handoutDate, handoutLead, timeGroups, type HandoutRow } from '@/utils/handouts';
 import { BigPicture, HandoutDialogs, HandoutRing, type HandoutDialog } from './HandoutsDialogs';
 import { LibraryScroll } from './LibraryScroll';
+import { sameData } from './log/sameData';
 import { CAP, CHOSEN, FolderHead, LIST_SCROLL, ListSearch, NONE, PLUS_BUTTON, RowMore, SEGMENTS, useRowMenu } from './panelList';
 import PersonalNotes from './PersonalNotes';
 import ScenesMenu from './ScenesMenu';
@@ -133,68 +135,26 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
 
   // ---- rows ----
 
-  const lead = (row: HandoutRow) => row.kind === 'picture'
-    ? <span className={PICTURE_RING}><img src={row.picture.thumbnailUrl} alt="" loading="lazy" className="size-full object-cover" /></span>
-    : <HandoutRing icon={row.kind === 'lore' ? ScrollText : FileText} />;
-
-  const whoSelect = (row: HandoutRow) => {
-    const Icon = SEEN_ICON[row.seen];
-    const said = handoutLead(row, true, nameOf);
-    return (
-      <Select
-        aria-label={`Who sees ${row.name}: ${said}`}
-        title={`Who sees it: ${said}.`}
-        value={row.seen}
-        display={<Icon className="size-5" aria-hidden="true" />}
-        className={WHO}
-        menuLook={{ align: 'end' }}
-        disabled={h.busyKey === row.key}
-        onChange={() => undefined}
-        onPick={(to) => {
-          if (to === 'players') {
-            h.loadClassLines();
-            setDialog({ type: 'who', key: row.key });
-          } else if (to !== row.seen) void h.setSeen(row, to as 'everyone' | 'hidden');
-        }}
-      >
-        <option value="everyone">Everyone</option>
-        {row.kind !== 'lore' && <option value="players">Players</option>}
-        <option value="hidden">Hidden</option>
-      </Select>
-    );
+  /** What a row's controls do, the newest each time: a row is drawn again for what it shows, not for these. */
+  const acts = useRef<RowActs>(null!);
+  acts.current = {
+    open: openRow,
+    see: (row, to) => {
+      if (to === 'players') {
+        h.loadClassLines();
+        setDialog({ type: 'who', key: row.key });
+      } else if (to !== row.seen) void h.setSeen(row, to as 'everyone' | 'hidden');
+    },
   };
-
-  const line = (row: HandoutRow, underToday: boolean) => (
-    <span className="library-row-parts text-sm">
-      <span>{handoutLead(row, h.isGM, nameOf)}</span>
-      {h.isGM && !inFolders && row.folder && <span>{row.folder}</span>}
-      {row.date && <span>{handoutDate(row.date, now, underToday)}</span>}
-    </span>
-  );
-
+  // Each row's place among all drawn, for those under the screen's edge to come after the first (ui/Later).
+  let place = 0;
   const list = (rows: HandoutRow[], underToday = false) => (
     <div className="row-list">
       {rows.map((row) => (
-        <Row
-          key={row.key}
-          data-menu={h.isGM ? row.key : undefined}
-          lead={lead(row)}
-          title={row.name}
-          line={line(row, underToday)}
-          fill="hover:before:bg-ink/[.06]"
-          trailing={h.isGM ? (
-            <span className="relative z-10 -my-0.5 -mr-3 flex items-center gap-1">
-              {row.mine && whoSelect(row)}
-              {h.busyKey === row.key ? (
-                <span role="status" aria-label={`Working on ${row.name}`} className="grid size-11 place-items-center text-ink-secondary"><Loader2 className="size-5 animate-spin" aria-hidden="true" /></span>
-              ) : (
-                <RowMore name={row.name} menuKey={row.key} open={menu?.key === row.key} onPress={toggleMenu} />
-              )}
-            </span>
-          ) : undefined}
-        >
-          <button type="button" aria-label={`Open ${row.name}`} onClick={() => openRow(row)} className="absolute inset-0 rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" />
-        </Row>
+        <Later key={row.key} index={place++}>
+          <HandoutLine row={row} said={handoutLead(row, h.isGM, nameOf)} saidToGm={h.isGM ? handoutLead(row, true, nameOf) : ''} folder={h.isGM && !inFolders ? row.folder : ''}
+            date={row.date ? handoutDate(row.date, now, underToday) : ''} isGM={h.isGM} busy={h.busyKey === row.key} menuOpen={menu?.key === row.key} onMenu={toggleMenu} acts={acts} />
+        </Later>
       ))}
     </div>
   );
@@ -211,9 +171,10 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
     );
   };
 
+  const isShown = new Set(shown);
   const groups = inFolders
     ? h.folders
-      .map((folder) => ({ folder, rows: folder.rows.filter((r) => shown.includes(r)) }))
+      .map((folder) => ({ folder, rows: folder.rows.filter((r) => isShown.has(r)) }))
       .filter((g) => g.rows.length > 0)
       .map((g) => folderGroup(g.folder, g.rows))
     : timeGroups(shown, now).map((period) => (
@@ -303,6 +264,65 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
     </div>
   );
 }
+
+interface RowActs {
+  open: (row: HandoutRow) => void;
+  /** Who sees it, picked at the row: 'players' asks which. */
+  see: (row: HandoutRow, to: string) => void;
+}
+
+/** One handout. Memoised by what it shows: every visit to the tab reads the lists again, and a real campaign has hundreds of rows. */
+const HandoutLine = memo(function HandoutLine({ row, said, saidToGm, folder, date, isGM, busy, menuOpen, onMenu, acts }: {
+  row: HandoutRow; said: string; saidToGm: string; folder: string; date: string; isGM: boolean; busy: boolean; menuOpen: boolean;
+  onMenu: (from: HTMLElement) => void; acts: RefObject<RowActs>;
+}) {
+  const SeenIcon = SEEN_ICON[row.seen];
+  return (
+    <Row
+      data-menu={isGM ? row.key : undefined}
+      lead={row.kind === 'picture'
+        ? <span className={PICTURE_RING}><img src={row.picture.thumbnailUrl} alt="" loading="lazy" className="size-full object-cover" /></span>
+        : <HandoutRing icon={row.kind === 'lore' ? ScrollText : FileText} />}
+      title={row.name}
+      line={(
+        <span className="library-row-parts text-sm">
+          <span>{said}</span>
+          {folder && <span>{folder}</span>}
+          {date && <span>{date}</span>}
+        </span>
+      )}
+      fill="hover:before:bg-ink/[.06]"
+      trailing={isGM ? (
+        <span className="relative z-10 -my-0.5 -mr-3 flex items-center gap-1">
+          {row.mine && (
+            <Select
+              aria-label={`Who sees ${row.name}: ${saidToGm}`}
+              title={`Who sees it: ${saidToGm}.`}
+              value={row.seen}
+              display={<SeenIcon className="size-5" aria-hidden="true" />}
+              className={WHO}
+              menuLook={{ align: 'end' }}
+              disabled={busy}
+              onChange={() => undefined}
+              onPick={(to) => acts.current.see(row, to)}
+            >
+              <option value="everyone">Everyone</option>
+              {row.kind !== 'lore' && <option value="players">Players</option>}
+              <option value="hidden">Hidden</option>
+            </Select>
+          )}
+          {busy ? (
+            <span role="status" aria-label={`Working on ${row.name}`} className="grid size-11 place-items-center text-ink-secondary"><Loader2 className="size-5 animate-spin" aria-hidden="true" /></span>
+          ) : (
+            <RowMore name={row.name} menuKey={row.key} open={menuOpen} onPress={onMenu} />
+          )}
+        </span>
+      ) : undefined}
+    >
+      <button type="button" aria-label={`Open ${row.name}`} onClick={() => acts.current.open(row)} className="absolute inset-0 rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" />
+    </Row>
+  );
+}, sameData);
 
 /** What a row's press opens: a picture big, a document in the reader. It closes when a reload no longer lists it. */
 function HandoutOpened({ h }: { h: ReturnType<typeof useHandouts> }) {
