@@ -2314,7 +2314,7 @@ Under **Weather of this scene**, in the **Atmosphere** card:
 - **The kind**, a tile each: **None**, **Rain**, **Storm** (rain with lightning), **Snow**, **Mist**, **Sand**, **Ash**, **Leaves** or **Sparkles**. With **None** the three settings below are not shown. A mood sets the kind too, on the scene the table is on; wind, direction and density stay as they are.
 - **Wind**: **Calm**, **Breezy** or **Gale**.
 - **Direction**: where it blows to, such as **To the south-east** (**To SE** where the row is half as wide). North is the top of the map.
-- **Density**: **Light**, **Medium** or **Heavy**.
+- **Density**: **Low**, **Mid** or **High**.
 - **Sheltered areas**: no weather falls inside them, such as in a house or a cave. A press on the row puts the card away and takes up their tool on the map: drag a sheltered area, which snaps to whole squares, and tap one to remove it. **Clear all** removes every one and asks once more. **Esc** or **×** puts the tool away.
 
 **What players learn of sheltered areas.** Never their outlines: a player is sent only the dry ground their tokens see or have seen, by the same sight, walls, light and fog that decide which tokens they see. On a scene without fog and without dynamic lighting they see the whole picture, and so all of the dry ground. **Player preview** shows your own view of them.

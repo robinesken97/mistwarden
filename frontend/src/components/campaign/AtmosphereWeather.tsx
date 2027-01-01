@@ -83,7 +83,7 @@ export default function AtmosphereWeather({ campaignId, onEditShelters }: { camp
         {!off && (
           <div data-row="" className="row-pair row-pair-segments">
             {steps('wind', 'Wind', ['Calm', 'Breezy', 'Gale'])}
-            {steps('density', 'Density', ['Light', 'Medium', 'Heavy'])}
+            {steps('density', 'Density', ['Low', 'Mid', 'High'])}
           </div>
         )}
         {/* Half the card's width is too narrow for the areas' note, so it goes where the pair is side by side. */}

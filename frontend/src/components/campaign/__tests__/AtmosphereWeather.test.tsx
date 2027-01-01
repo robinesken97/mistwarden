@@ -42,7 +42,7 @@ describe('the rows', () => {
     expect(optionLabels(box('Direction'))).toHaveLength(8);
     expect(optionLabels(box('Direction'))[4]).toBe('To the south');
     expect(screen.getByRole('radio', { name: 'Breezy' })).toBeChecked();
-    expect(screen.getByRole('radio', { name: 'Medium' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Mid' })).toBeChecked();
   });
 
   it('hold Wind beside Density and Direction beside Sheltered areas', () => {
@@ -56,7 +56,7 @@ describe('the rows', () => {
     fireEvent.click(kind('Snow'));
     fireEvent.click(screen.getByRole('radio', { name: 'Gale' }));
     chooseOption(box('Direction'), '45');
-    fireEvent.click(screen.getByRole('radio', { name: 'Heavy' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'High' }));
     expect(useWeatherStore.getState().scene?.weather).toEqual({ kind: 'snow', wind: 1, direction: 45, density: 1 });
     await waitFor(() => expect(updateMap).toHaveBeenCalledTimes(4));
     expect(updateMap.mock.calls.map((c) => c[2])).toEqual([{ weather: { kind: 'snow' } }, { weather: { wind: 1 } }, { weather: { direction: 45 } }, { weather: { density: 1 } }]);
@@ -65,7 +65,7 @@ describe('the rows', () => {
   it('show a value between two steps as the nearest', () => {
     show({ kind: 'ash', wind: 0.1, direction: 350, density: 0.8 });
     expect(screen.getByRole('radio', { name: 'Calm' })).toBeChecked();
-    expect(screen.getByRole('radio', { name: 'Heavy' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'High' })).toBeChecked();
     expect(box('Direction')).toHaveTextContent(/^To the northTo N$/);
   });
 
