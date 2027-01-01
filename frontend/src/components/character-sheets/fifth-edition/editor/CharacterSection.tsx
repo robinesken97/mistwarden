@@ -177,7 +177,7 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
             <div className="field-row grid grid-cols-[2.75rem_1fr] gap-x-2">
               <input type="color" title="Pick a custom color" aria-label="Pick a custom color" value={colour.hex || '#b91c1c'}
                 onChange={(e) => colour.custom(e.target.value)} className="h-11 w-11 cursor-pointer rounded-xl border border-ink/20 bg-surface-dark p-1" />
-              <input type="text" aria-label="Custom colour hex code" placeholder="#b91c1c" value={colour.hex}
+              <input type="text" aria-label="Custom color hex code" placeholder="#b91c1c" value={colour.hex}
                 onChange={(e) => { if (e.target.value === '' || /^#[0-9A-Fa-f]{0,6}$/.test(e.target.value)) colour.custom(e.target.value); }}
                 className={cn(FIELD_BOX, 'w-full')} />
             </div>

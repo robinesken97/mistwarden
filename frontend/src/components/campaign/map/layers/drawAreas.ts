@@ -210,7 +210,7 @@ function drawTrigger(ctx: CanvasRenderingContext2D, area: MapArea, path: ReturnT
   drawStateGlyph(ctx, 'glyph', (box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2, side * 0.55, TRIGGER_INK, 1.75 / zoom);
   if (names) {
     const fontSize = Math.max(10, 12 / zoom);
-    const text = `${area.label ?? 'Trigger'}${area.hiddenFromPlayers ? ', DM only' : ''}`;
+    const text = `${area.label ?? 'Trap'}${area.hiddenFromPlayers ? ', DM only' : ''}`;
     drawMapTip(ctx, text, (box.minX + box.maxX) / 2, box.maxY + fontSize * 1.4, fontSize, 1 / zoom, { tone: 'accent' });
   }
   ctx.restore();
@@ -220,7 +220,7 @@ function drawTrigger(ctx: CanvasRenderingContext2D, area: MapArea, path: ReturnT
 function triggerBox(area: MapArea, box: Box, zoom: number): Box {
   const fontSize = Math.max(10, 12 / zoom);
   // Generous: a letter is under one font size wide.
-  const reach = fontSize * (`${area.label ?? 'Trigger'}, DM only`.length / 2 + 3);
+  const reach = fontSize * (`${area.label ?? 'Trap'}, DM only`.length / 2 + 3);
   const x = (box.minX + box.maxX) / 2;
   const edge = 4 / zoom;
   return { minX: Math.min(box.minX - edge, x - reach), maxX: Math.max(box.maxX + edge, x + reach), minY: box.minY - edge, maxY: box.maxY + fontSize * 3 };

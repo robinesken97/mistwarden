@@ -9,6 +9,7 @@
 
 import Unfold, { UNFOLD_SURFACE } from '@/components/ui/Unfold';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
+import { spotOnScreen } from './map/placeSpot';
 import { CREATURE_DISC, HP_HUES, hpTier, hueColour, tokenRing } from '@/utils/tokenColours';
 import { createPortal, flushSync } from 'react-dom';
 import { useState, useEffect, useEffectEvent, useMemo, useRef, type HTMLAttributes, type ReactNode, type SyntheticEvent } from 'react';
@@ -244,8 +245,8 @@ export default function CampaignRoster({ standIn }: {
    *
    * The drag works too, but only if you can see both the roster and the map at
    * once — and it is the only way there was, so a GM with the roster open over
-   * the map had no way to place anyone. Placed at the centre of the map, the
-   * same as the creature library, because a menu click has no cursor position.
+   * the map had no way to place anyone. Placed in the middle of what the screen
+   * shows, as from the creature library, because a menu click has no cursor position.
    */
   const handleAddTokenToMap = async () => {
     if (!contextMenu || !campaign || !viewedMap) return;
@@ -255,10 +256,7 @@ export default function CampaignRoster({ standIn }: {
     handleCloseContextMenu();
     if (!character) return;
 
-    const position = {
-      x: Math.floor(viewedMap.width / 2),
-      y: Math.floor(viewedMap.height / 2),
-    };
+    const position = spotOnScreen(viewedMap, { width: 1, height: 1 });
 
     try {
       const result = await api.addToken(

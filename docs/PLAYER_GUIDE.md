@@ -180,7 +180,7 @@ On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a deskto
 - Press the open tab again, or the panel's **Fold panel** button, to fold the panel away and give the map the room. It starts folded under 1,280 pixels and open from 1,280; your device remembers your choice.
 - From top to bottom, the rail on the map's right edge has **Measure**, **Spell area**, **Ping**, **Draw**, **Laser pointer** and **Select tokens**, then **Grid**, **Zoom out**, **Zoom in** and **Fit map**. The top cell, **Hide tools** (an arrow up), folds the rail away; **Show tools** brings it back. Folded, only that cell stands there, plus the cell of a tool that is on or of a card or popover that is open. The choice is kept on this device. On a short screen it becomes two columns, the tools on the inside.
 - **Grid** opens a small panel beside the rail; **Measure**, **Spell area** and **Draw** open their tools in a card left of the rail.
-- With a mouse, point at a cell to see its name. On a touch screen, press and hold a cell for its name; the first time, a hint says "Press and hold for names.".
+- With a mouse, point at a cell to see its name. On a touch screen, press and hold a cell for its name; on your first three visits a hint says "Press and hold for names.".
 - Your token's card, with its picture, name, **HP** and conditions, sits at the map's bottom left while it is selected or hovered. Your own character's token opens its **Sheet** instead.
 
 ### On a phone
@@ -408,7 +408,7 @@ On a tablet or a phone your finger does what the mouse does, and a little more:
 | Open a token's menu | Press and hold the token for half a second: the menu a right-click opens there opens, with the same items, and the token is selected. Lift your finger and tap an item. |
 | Open a character's or a combatant's menu | Press and hold its row in the **Party** tab or the initiative tracker for half a second: the menu a right-click opens there opens. A tap on a character still opens its sheet, and sliding your finger scrolls the panel. |
 | Roll from your sheet with advantage | Tap a stat to roll it. Press and hold it for half a second for **Normal**, **Advantage** and **Disadvantage** (**Fortune** and **Misfortune** in Fantasy d20), or set **Roll mode** for a run of rolls (in the 5E sheet's **...** menu). See [Rolling from your sheet](#rolling-from-your-sheet). |
-| Open or close a door | Tap it, as you would click it. Press and hold it for its menu. |
+| Open or close a door | Tap it, as you would click it. A locked one opens its menu. Press and hold any door for its menu. |
 | Measure a distance | With **Measure** up, tap the square, or slide one finger to it; the line stays after you lift (see [Measuring and Spell Areas](#measuring-and-spell-areas)). |
 | Aim a spell area | With **Spell area** up, slide your finger from the square it comes from towards the target (see [Measuring and Spell Areas](#measuring-and-spell-areas)). Set **Snap** to **Off** to place it off the grid, as **Alt** does with a mouse. |
 | Point at the map | Tap the spot twice, quickly, on empty ground: everyone sees your ping where the second tap lands, as with **Tab**. It works while no tool is up; two taps on a token select it, and ping nothing. Or press and hold the spot for half a second, on empty ground or on a token that has no menu for you. Or tap **Ping** on the map's rail, then tap the spot; you can move the map first. Tap **Ping** again to put it away. |
@@ -458,7 +458,7 @@ Things worth knowing:
 - **You can't reveal fog yourself.** Only the DM can, so there's nothing you can accidentally break by moving around.
 - **With dynamic lighting on, you see through the tokens you control.** If you control none on the map, the whole map is black and a line at its foot says **You have no token on this map to see through. Ask your DM for one.** Your DM can give you control of a token, and the line goes. In the spirit realm only a token there counts, so the line says the same about the spirit realm.
 - **Walls stop your token.** With dynamic lighting on, you can't drop your token behind a wall, a window or a shut door: it goes back to where it stood, and you read **A wall or a shut door is in the way.** You need not follow every corner, a rough drag is enough where a short way round exists. For a longer way round, drag the token along it. Your DM can switch this off.
-- **You open and close the doors you can see.** Click a door to open or close it, or right-click it for **Open Door** or **Close Door**. With dynamic lighting on, that means a door your character can see: one in the dark, or behind a wall, can't be clicked until you can see it. With fog of war on, it means a door beside a square the DM has revealed to you. A locked door looks like any closed door until you try it, and then you are told it is locked. Nor can you move your token through a locked door: the move is refused. Drag it round the door through an open way and the move is taken. The refusal reads the same at every wall and door. A door your own character shut with Arcane Lock opens for you, and for the creatures you named, as an unlocked one does. To cast Knock on a door, tell the DM: they cast it for you.
+- **You open and close the doors you can see.** Click a door to open or close it, or right-click it for **Open Door** or **Close Door**. With dynamic lighting on, that means a door your character can see: one in the dark, or behind a wall, can't be clicked until you can see it. With fog of war on, it means a door beside a square the DM has revealed to you. A locked door looks like any closed door until you try it. Then you are told it is locked, and its menu opens with **Force it** and **Pick the lock**. Nor can you move your token through a locked door: the move is refused. Drag it round the door through an open way and the move is taken. A door your character cannot see is not named: you are only told that something blocks the way. A door your own character shut with Arcane Lock opens for you, and for the creatures you named, as an unlocked one does. To cast Knock on a door, tell the DM: they cast it for you.
 
 ### Sound and weather on the map
 
@@ -552,6 +552,8 @@ If you ping repeatedly in quick succession, some will be quietly ignored — tha
 Pick a **Color** (**Your color**, your player colour, comes first and is where the pen starts), a **Width**, and for shapes **Fill** and **Snap to grid**. **Clear mine** erases every drawing of yours on the map. You can erase only your own drawings; the DM can erase anyone's.
 
 While the tools are up, a press draws, so it does not move your token. Put them away to move it. With a mouse the right button moves the map; on a touch screen, two fingers do.
+
+**Undo** and **Redo**, at the foot of the card, take back your own last drawing or erasing and make it again. A clear cannot be taken back.
 
 You can draw while your DM lets players draw (**Players may draw**, on unless they turn it off), except while the session is paused or has ended. Then, while the map holds drawings of yours, **Draw** offers only the eraser and **Clear mine**, so you can still tidy up; with none, it is gone from the rail. A spectator has no **Draw**. A ping is different: anyone can ping, a spectator too, at any time.
 
@@ -898,6 +900,8 @@ On the map, once you've clicked it. Press `?` on the map, or press the keyboard 
 | Turn **Spell area** on or off | `A` |
 | Ping the next spot you click, or put **Ping** away | `P` |
 | Open **Draw**, or put it away | `D` |
+| Undo your last drawing or erasing, while **Draw** is up | `Ctrl + Z` |
+| Redo a drawing or an erasing, while **Draw** is up | `Ctrl + Y` `Ctrl + Shift + Z` |
 | Turn the **Laser pointer** on or off | `L` |
 | Open or close the **Grid** card | `G` |
 
