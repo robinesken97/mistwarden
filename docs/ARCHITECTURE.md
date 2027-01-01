@@ -702,6 +702,13 @@ erDiagram
         float durationSeconds
     }
 
+    TimeClock {
+        string campaignId PK
+        string key PK
+        int minutes
+        string source
+    }
+
     CampaignTable {
         string id PK
         string campaignId FK
@@ -1088,6 +1095,7 @@ erDiagram
     Asset ||--o{ AtmospherePlaylistTrack : "played as"
     Campaign ||--o{ AtmosphereMood : "sets"
     Campaign ||--o{ CampaignTable : "keeps"
+    Campaign ||--o{ TimeClock : "counts"
     Campaign ||--o{ ItemSecret : "keeps"
     Character ||--o{ ItemSecret : "carries"
     User ||--o{ AtmosphereMood : "keeps"
