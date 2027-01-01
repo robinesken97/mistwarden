@@ -4,11 +4,18 @@
  * (components/sheet/tab-inventory). `set` writes one field by its path within the row; '' is the whole row.
  */
 
+import { useState } from 'react';
 import { Weight, Shield } from 'lucide-react';
 import { Select } from '@/components/ui/Input';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { CoinIcon } from '@/components/ui/Price';
 import { EditorField } from '@/components/campaign/EditorWindow';
+import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import LibraryField from '@/components/ui/LibraryField';
+import { slotPart } from '@/components/ui/nameSymbol';
+import { spellSymbol } from '@/utils/libraryRowContent';
+import { levelInWords } from '@/utils/spells';
+import { scrollSpellOf } from '@/utils/rules/itemUse';
 import CheckChip from '@/components/ui/CheckChip';
 import NumberField from '@/components/ui/NumberField';
 import { FIELD_BOX, NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
@@ -16,7 +23,8 @@ import { cn } from '@/utils/cn';
 import type { FifthEditionInventoryItem } from '@/types/game-systems';
 import { appliedItem } from '@/utils/libraryRows';
 import { MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE, takenOffRow } from '@/utils/rules/fifthEdition';
-import { LinkedItem } from './LibraryLink';
+import { LinkedItem, useLibraryReadable, useLinkedSpells } from './LibraryLink';
+import { SpellPicker } from './LibraryPicker';
 
 /** A row typed by hand, before anything is written in it. */
 export const NEW_ITEM: FifthEditionInventoryItem = { name: '', quantity: 1, weight: 0, notes: '', equipped: false, requiresAttunement: false, attuned: false, value: 0 };
@@ -31,12 +39,46 @@ interface Props {
   set: (path: string, value: unknown) => void;
 }
 
+/** A Spell Scroll's spell, picked from the library; a name that gives it ("Spell Scroll (Fireball)") fills the field too. */
+function ScrollSpell({ item, scroll, campaignId, set }: {
+  item: FifthEditionInventoryItem; scroll: NonNullable<ReturnType<typeof scrollSpellOf>>; campaignId: string | null; set: Props['set'];
+}) {
+  const [picking, setPicking] = useState(false);
+  const [spell] = useLinkedSpells(campaignId, scroll.spell ? [{ byName: scroll.spell }] : []).linked;
+  const level = scroll.level ?? spell?.level;
+  if (!useLibraryReadable(campaignId)) return null;
+  return (
+    <EditorField label="Spell">
+      <LibraryField
+        symbol={scroll.spell && <SymbolDisc {...spellSymbol(spell ?? { name: scroll.spell })} className="size-10" />}
+        name={scroll.spell ?? undefined}
+        parts={level === undefined ? [] : [level > 0 ? slotPart(levelInWords(level)) : levelInWords(level)]}
+        placeholder="Choose a spell"
+        onClick={() => setPicking(true)}
+      />
+      {picking && (
+        <SpellPicker campaignId={campaignId} title="Choose a spell" action="Use" chosenId={spell?.id} initialLevel={scroll.level ?? undefined}
+          onClose={() => setPicking(false)}
+          onPick={(picked) => {
+            // The level the name or subtype gives is the scroll's own: an upcast scroll stays one.
+            const written = scrollSpellOf({ ...item, scroll: undefined })?.level ?? 0;
+            set('scroll', { spell: picked.name, level: Math.max(written, picked.level) });
+            setPicking(false);
+            return '';
+          }} />
+      )}
+    </EditorField>
+  );
+}
+
 const BOX = cn(FIELD_BOX, 'w-full');
 const NUMBER = cn(NUMBER_BOX, 'w-full');
 
 export default function ItemFields({ item, id, campaignId, set }: Props) {
+  const scroll = scrollSpellOf(item);
   return (
     <>
+      {scroll && <ScrollSpell item={item} scroll={scroll} campaignId={campaignId ?? null} set={set} />}
       <div className="field-row grid grid-cols-3 gap-2">
         <EditorField label="Quantity" htmlFor={`${id}-quantity`}>
           <NumberField id={`${id}-quantity`} min={0} value={item.quantity} onChange={(v) => set('quantity', v)} className={NUMBER} fallback={1} placeholder="1" />

@@ -26,7 +26,7 @@ import { PrintCard } from './PrintCard';
 import { PrintPages, type PrintBlock, type Section } from './PrintPages';
 import { FeatureSymbol } from './PrintFeatures';
 import { Flow } from './PrintFlow';
-import { Ability, Circles, Ico, Parts, PrintPicture } from './PrintSymbol';
+import { Ability, Circles, Ico, Parts, PrintPicture, SpellPicture } from './PrintSymbol';
 import Markdown from '@/components/common/Markdown';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import StateIcon from '@/components/ui/StateIcon';
@@ -35,7 +35,7 @@ import {
   classPreparedMax, fifthEditionPreparedMax, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier,
   hasSpellcasting, sheetAbilityModifier, slotChips, spellcastingAbilityKey, spellcastingAbilityModifier, spellIsToPrepare,
 } from '@/utils/rules/fifthEdition';
-import { classPicture, spellSymbol } from '@/utils/libraryRowContent';
+import { classPicture } from '@/utils/libraryRowContent';
 import { collectSheetFeatures } from '@/utils/featureEntries';
 import { groupFeatures } from '@/utils/featureGroups';
 import { originSymbol } from '@/utils/optionIcons';
@@ -189,11 +189,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return <><Glyph aria-hidden="true" className="pp-stat" />{label}</>;
 }
 
-/** The spell's own symbol, as its row in the Spells tab shows it. */
-function SpellMark({ spell }: { spell: PrintSpell }) {
-  const { icon: Icon, src } = spellSymbol(spell.library ?? { name: spell.row.name });
-  return Icon ? <Ico><Icon className="size-full" /></Ico> : <PrintPicture src={src} />;
-}
+const SpellMark = ({ spell }: { spell: PrintSpell }) => <SpellPicture spell={spell.library ?? { name: spell.row.name }} />;
 
 const concentrates = (spell: PrintSpell) => spell.library?.concentration ?? spell.row.concentration;
 const isRitual = (spell: PrintSpell) => spell.library?.ritual ?? spell.row.ritual;
