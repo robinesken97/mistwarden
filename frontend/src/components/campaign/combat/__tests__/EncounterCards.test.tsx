@@ -37,7 +37,7 @@ describe('SpottedStrip', () => {
   it('says what the press shows, starts with all as the server holds them, or opens the card', () => {
     const on = { onStart: vi.fn(), onDismiss: vi.fn(), onLook: vi.fn() };
     render(<SpottedStrip {...on} event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Aria', true)], surprise: { surprised: ['Wolf'], unknown: ['Aria'] } }} />);
-    expect(screen.getByText('Aria: you decide on surprise. Wolf would be surprised. Roll initiative shows Ogre to the players.')).toBeTruthy();
+    expect(screen.getByText('Aria: you decide on surprise. Wolf notices no opponent and would be surprised. Roll initiative shows Ogre to the players. Who is undecided then is not surprised.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Roll initiative' }));
     expect(on.onStart).toHaveBeenCalledWith({ mapId: 'm', tokenIds: ['Wolf', 'Ogre', 'Aria'], show: ['Ogre'], surprised: ['Wolf'] });
     fireEvent.click(screen.getByRole('button', { name: 'Look' }));
@@ -48,15 +48,15 @@ describe('SpottedStrip', () => {
 });
 
 describe('SpottedStrip on a phone', () => {
-  const say = (surprise: { surprised: string[]; unknown: string[] }) => {
-    const { container, unmount } = render(<LayoutProvider compact layout="phone"><SpottedStrip event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Aria', true)], surprise }} onStart={vi.fn()} onDismiss={vi.fn()} onLook={vi.fn()} /></LayoutProvider>);
+  const say = (surprise: { surprised: string[]; unknown: string[] }, hidden = true) => {
+    const { container, unmount } = render(<LayoutProvider compact layout="phone"><SpottedStrip event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Aria', hidden)], surprise }} sneaks={false} onStart={vi.fn()} onDismiss={vi.fn()} onLook={vi.fn()} /></LayoutProvider>);
     const line = container.querySelector('.row-line')?.textContent;
     unmount();
     return line;
   };
-  it('says one thing: the open decision, else who would be surprised, else when it comes back', () => {
-    expect([say({ surprised: ['Wolf'], unknown: ['Aria'] }), say({ surprised: ['Wolf'], unknown: [] }), say({ surprised: [], unknown: [] })]).toEqual([
-      'Aria: you decide on surprise.', 'Wolf would be surprised.', 'It comes back when they meet again or somebody new comes into sight.',
+  it('says on surprise and why, and whom the press shows where it shows somebody', () => {
+    expect([say({ surprised: ['Wolf'], unknown: [] }), say({ surprised: [], unknown: [] }, false)]).toEqual([
+      'Wolf notices no opponent and would be surprised. Roll initiative shows Ogre to the players.', 'Nobody is sneaking, so nobody is surprised.',
     ]);
   });
 });

@@ -2,7 +2,12 @@
 /** What the encounter cards show and send, worked out from `encounter.spotted` (types/encounters.ts). */
 
 import type { EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, SpottedPair } from '@/types/encounters';
+import type { HiddenCreature } from '@/types/initiativeTools';
+import type { InitiativeResolution } from '@/utils/rules/initiative';
 import { listed } from '@/utils/listed';
+
+/** The Initiative tab's command that brings a dismissed encounter back. */
+export const LOOK_AGAIN = 'Look for encounters';
 
 /** A hostile creature with every character it met, the nearest first. */
 export interface MetCreature {
@@ -50,22 +55,31 @@ const few = (all: readonly string[]) => {
   return names.length > 2 ? `${names[0]}, ${names[1]} and ${names.length - 2} more` : listed(names);
 };
 
-/** Under the card's lead: what waits for the DM first, then who is new and who would be surprised. */
-export function spottedNote({ open, fresh, surprised }: { open: readonly string[]; fresh: number; surprised: readonly string[] }): string {
+/** Whether anybody who met has a Stealth total: without one nobody can be surprised. */
+export const someoneSneaks = ({ pairs }: Pick<EncounterSpottedEvent, 'pairs'>, hidden: ReadonlyArray<Pick<HiddenCreature, 'tokenId'>>): boolean =>
+  hidden.some(({ tokenId }) => pairs.some((p) => p.creature.tokenId === tokenId || p.character.tokenId === tokenId));
+
+/**
+ * Under the card's lead: what waits for the DM first, then who is new and who would be surprised, and why. `sneaks`: someoneSneaks, left out
+ * where it is not known; `byHand`: the DM changed a mark, so the reason is not the server's any more.
+ */
+export function spottedNote({ open, fresh, surprised, sneaks, byHand = false }: { open: readonly string[]; fresh: number; surprised: readonly string[]; sneaks?: boolean; byHand?: boolean }): string {
+  const nobody = byHand || sneaks === undefined ? 'Nobody would be surprised.' : sneaks ? 'Everyone notices an opponent, so nobody is surprised.' : 'Nobody is sneaking, so nobody is surprised.';
   return [
     open.length > 0 && `${few(open)}: you decide on surprise.`,
     fresh > 0 && `${fresh}\u00a0creature${fresh === 1 ? '' : 's'} just joined.`,
-    surprised.length > 0 ? `${few(surprised)} would be surprised.` : open.length === 0 && 'Nobody would be surprised.',
+    surprised.length > 0 ? `${few(surprised)} ${byHand ? '' : `${surprised.length === 1 ? 'notices' : 'notice'} no opponent and `}would be surprised.` : open.length === 0 && nobody,
   ].filter(Boolean).join(' ');
 }
 
-/** What one press does to what the players see: whom it shows, and who stays under the painted fog all the same. */
-export function pressDoes(joining: ReadonlyArray<Pick<MetCreature, 'name' | 'hidden' | 'underFog'>>): string {
+/** What one press does: whom it shows to the players, who stays under the painted fog all the same, and what becomes of a surprise nobody decided (`open`). */
+export function pressDoes(joining: ReadonlyArray<Pick<MetCreature, 'name' | 'hidden' | 'underFog'>>, open = false): string {
   const shown = few(joining.filter((c) => c.hidden && !c.underFog).map((c) => c.name));
   const fogged = joining.filter((c) => c.underFog).map((c) => c.name);
   return [
     shown ? `Roll initiative shows ${shown} to the players.` : 'Roll initiative asks the players to roll.',
     fogged.length > 0 && `${few(fogged)} ${fogged.length === 1 ? 'stays' : 'stay'} under the fog.`,
+    open && 'Who is undecided then is not surprised.',
   ].filter(Boolean).join(' ');
 }
 
@@ -107,6 +121,9 @@ export function typedInitiative(text: string): number | null {
   const total = /^-?\d{1,2}$/.test(text) ? Number(text) : NaN;
   return total >= -20 ? total : null;
 }
+
+/** What a creature adds to its d20, as the player's card says it; undefined where that is not known or nothing is rolled. */
+export const initiativeBonus = (known: InitiativeResolution | null): string | undefined => (known?.kind === 'roll' ? /[+-]\d+$/.exec(known.expression)?.[0] ?? '+0' : undefined);
 
 /** The button under the totals: what is typed is used, the server rolls the rest. */
 export function rollLabel(typed: readonly number[], left: number, alone: boolean): string {

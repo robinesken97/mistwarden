@@ -17,6 +17,7 @@ import CreatureConcentrationNotices from '@/components/campaign/CreatureConcentr
 import { TableCharacterNotices, TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { TableTurnPrompts } from '@/components/campaign/TurnPrompts';
 import { TableTriggerPrompts } from '@/components/campaign/map/TriggerPrompts';
+import TableEncounters from '@/components/campaign/combat/TableEncounters';
 import { isCampaignOwner } from '@/utils/campaignRoles';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocation, useNavigate } from 'react-router';
@@ -394,6 +395,8 @@ function CampaignPageContent() {
       {user && <TableTurnPrompts userId={user.id} isGm={userRole === 'GM'} automation={campaign?.automation} />}
       {/* p10: a creature stepped on a trigger: the DM's card, Resolve or Skip */}
       {userRole === 'GM' && <TableTriggerPrompts />}
+      {/* An encounter in sight for the DM, and a player asked for initiative */}
+      {(userRole === 'GM' || userRole === 'PLAYER') && <TableEncounters isGm={userRole === 'GM'} campaign={campaign} />}
 
       {/* Mistwarden, 2026-11-28: the guided tour, started from its Tour button. */}
       <TableTour

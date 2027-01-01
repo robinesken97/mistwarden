@@ -56,7 +56,7 @@ export default function EncounterSample({ state, player, strip }: { state: strin
   const wait = (ids: string[], rolled: typeof ROLLED, failed: typeof FAILED = []) => (
     <InitiativeWaitCard missing={missing(ids)} rolled={rolled} creatures={CREATURES} failed={failed} surprised={['gob3']} nameOf={(id) => NAMES[id]} playerOf={(id) => PLAYERS[id]} onRoll={() => setAt('ready')} onRetry={() => setAt('waiting')} onCallOff={() => setAt('')} onStart={() => setAt('')} />
   );
-  const spot = SPOTTED[at] && { event: SPOTTED[at], onStart: () => setAt('waiting'), onDismiss: () => setAt('') };
+  const spot = SPOTTED[at] && { event: SPOTTED[at], sneaks: at !== 'one', onStart: () => setAt('waiting'), onDismiss: () => setAt('') };
   if (spot && !looked) return <SpottedStrip {...spot} onLook={() => setLooked(true)} />;
   const card = spot ? <SpottedCard key={at} {...spot} />
     : at === 'waiting' ? wait(['borin', 'cael'], ROLLED)

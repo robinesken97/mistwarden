@@ -64,7 +64,7 @@ const aOrAn = (label: string) => (/^[AEIOU]/.test(label) ? 'an' : 'a');
 export const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** Sends one thing at a time and says a refusal as a toast; resolves with the answer, or null where it was refused. */
-function useAsk() {
+export function useAsk() {
   const { showToast } = useToast();
   const [busy, setBusy] = useState(false);
   const ask = async <T extends { ok: true }>(work: Promise<T | { ok: false; error: string }>, onRefused?: (error: string) => void): Promise<T | null> => {

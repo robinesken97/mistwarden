@@ -6,10 +6,10 @@
 // - SpottedStrip: the same told in one small banner at the top of the map, the creatures still in sight: Roll initiative for all, or Look for the card.
 // - InitiativeWaitCard: the DM after the press: what did not work and who has not rolled, every total so far folded, Start combat, Call it off.
 // - InitiativePromptCard: a player asked: one big d20, their creatures, Roll, or the total typed from real dice; then what was rolled.
-// They show what the events carried and call back. Nothing mounts them yet but the sample table (/dev/themes-table?encounter=).
+// They show what the events carried and call back: TableEncounters mounts them, and the sample table (/dev/themes-table?encounter=).
 // ============================================
 
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { CloudFog, Plus, Swords, X, Zap } from 'lucide-react';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { CARD, CreatureSymbol, inSlot, many, WIDE_CARD, Word } from '@/components/campaign/combat/TableCards';
@@ -35,7 +35,7 @@ import { isPhoneLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import type { EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, InitiativeMissingEvent } from '@/types/encounters';
 import { cn } from '@/utils/cn';
-import { areSurprised, encounterStart, failedWords, metCharacters, metCreatures, oneSided, pressDoes, rollLabel, sightOf, spottedNote, surpriseReason, typedInitiative, type MetCreature } from '@/utils/encounterCard';
+import { areSurprised, encounterStart, failedWords, LOOK_AGAIN, metCharacters, metCreatures, oneSided, pressDoes, rollLabel, sightOf, spottedNote, surpriseReason, typedInitiative, type MetCreature } from '@/utils/encounterCard';
 import { listed } from '@/utils/listed';
 
 /** A row's second line as whole parts, short hairlines between them. */
@@ -65,37 +65,51 @@ function Meets({ creatures, characters }: { creatures: ReadonlyArray<{ name: str
   return <><What>{one ? creatures[0].name : many(creatures.length, 'creature')}</What> {one ? 'meets' : 'meet'} <Who>{listed(characters.map((c) => c.name))}</Who>.</>;
 }
 
-export interface SpottedProps { event: EncounterSpottedEvent; busy?: boolean; onStart: (start: EncounterStartEvent) => void; onDismiss: () => void }
+export interface SpottedProps { event: EncounterSpottedEvent; /** Whether anybody who met has a Stealth total; left out while it is not known. */ sneaks?: boolean; busy?: boolean; onStart: (start: EncounterStartEvent) => void; onDismiss: () => void }
 
 /** Over the map under the top cards and beside the tool rail, as wide as its words: the map and the rail stay where they are. */
-export function SpottedStrip({ event, busy = false, onStart, onDismiss, onLook }: SpottedProps & { onLook: () => void }) {
+export function SpottedStrip({ event, sneaks, busy = false, onStart, onDismiss, onLook }: SpottedProps & { onLook: () => void }) {
   const phone = isPhoneLayout(useTableLayout());
   const cover = useTableChrome((st) => st.mapCover);
   const rail = useTableChrome((st) => st.rail);
+  // Under a toast in its place and a phone's video, as the notices stand; those and an open stat block begin below it (stripRoom).
+  const above = useTableChrome((st) => st.toastRoom + st.videoRoom);
+  const self = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = self.current;
+    if (!el) return;
+    const measure = () => useTableChrome.setState({ stripRoom: el.offsetHeight + 8 });
+    measure();
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    watch?.observe(el);
+    return () => { watch?.disconnect(); useTableChrome.setState({ stripRoom: 0 }); };
+  }, []);
   const { surprise } = event;
   const creatures = metCreatures(event.pairs);
   const characters = metCharacters(event.pairs);
   const namesOf = (ids: readonly string[]) => [...creatures, ...characters].filter((c) => ids.includes(c.tokenId)).map((c) => c.name);
   const open = namesOf(surprise.unknown);
   const surprised = namesOf(surprise.surprised);
-  // A phone has two muted lines: the open decision, else who would be surprised, else what the X does. The card has the rest.
-  const note = !phone ? `${spottedNote({ open, fresh: creatures.filter((c) => c.isNew).length, surprised })} ${pressDoes(creatures)}`
-    : open.length + surprised.length > 0 ? spottedNote({ open, fresh: 0, surprised: open.length > 0 ? [] : surprised }) : COMES_BACK;
+  // A phone leaves out who just joined, and what the press does where it shows nobody.
+  const note = [
+    spottedNote({ open, fresh: phone ? 0 : creatures.filter((c) => c.isNew).length, surprised, sneaks }),
+    (!phone || open.length > 0 || creatures.some((c) => c.hidden || c.underFog)) && pressDoes(creatures, open.length > 0),
+  ].filter(Boolean).join(' ');
   const button = 'min-h-10 pointer-coarse:min-h-11 px-4! py-0! rounded-xl! text-sm';
   return (
-    <section data-table-card="" data-over-map="" aria-label="Encounter" style={{ top: cover.top + 8, left: cover.left + 8, right: cover.right + rail + (rail ? 16 : 8) }}
-      className={cn(TABLE_CARD, 'absolute z-[31] mx-auto flex w-fit max-w-4xl flex-wrap items-center gap-x-4 gap-y-3 py-2 pr-2 pl-4 text-pretty', phone && 'pb-4')}>
-      <div className={cn('min-w-0 flex-1', phone ? 'py-2 pr-2' : 'py-1')}>
+    <section ref={self} data-table-card="" data-over-map="" aria-label="Encounter" style={{ top: cover.top + above + 8, left: cover.left + 8, right: cover.right + rail + (rail ? 16 : 8) }}
+      className={cn(TABLE_CARD, 'absolute z-[31] mx-auto flex w-fit flex-wrap items-center gap-4 p-4 text-pretty')}>
+      <div className="min-w-0 flex-1">
         <RowText title={<span className={cn('font-semibold text-ink', phone && 'block pr-7')}><Meets creatures={creatures} characters={characters} /></span>} line={note} />
       </div>
-      <div className={cn('flex gap-2', phone && 'order-last grid basis-full grid-cols-2 pr-2')}>
+      <div className={cn('flex gap-2', phone && 'order-last grid basis-full grid-cols-2')}>
         {!phone && <Button variant="soft" className={button} title={COMES_BACK} disabled={busy} onClick={onDismiss}>Dismiss</Button>}
         {/* A decision is open: the answer comes first, and the card asks for it. */}
         <Button variant={open.length > 0 ? 'soft-accent' : 'soft'} className={button} disabled={busy} onClick={onLook}>Look</Button>
         <Button variant={open.length > 0 ? 'soft' : 'soft-accent'} className={button} loading={busy} onClick={() => onStart(encounterStart(event, new Set(), (id) => surprise.surprised.includes(id)))}>Roll initiative</Button>
       </div>
       {/* Its middle on the title's first line; the note runs its full width under it. */}
-      {phone && <IconButton icon={X} size="box" ghost label="Dismiss" title={COMES_BACK} disabled={busy} onClick={onDismiss} className="absolute! top-0 right-1" />}
+      {phone && <IconButton icon={X} size="box" ghost label="Dismiss" title={COMES_BACK} disabled={busy} onClick={onDismiss} className="absolute! top-0.5 right-0.5" />}
     </section>
   );
 }
@@ -104,7 +118,7 @@ export function SpottedStrip({ event, busy = false, onStart, onDismiss, onLook }
 const focusSwitch = (el: HTMLElement | null) => el?.querySelector('button')?.focus({ preventScroll: true });
 
 /** Keyed by `encounterId`: what the DM changed stays while the encounter grows. */
-export function SpottedCard({ event, busy = false, onStart, onDismiss }: SpottedProps) {
+export function SpottedCard({ event, sneaks, busy = false, onStart, onDismiss }: SpottedProps) {
   const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(() => new Set());
   const [byHand, setByHand] = useState<Readonly<Record<string, boolean>>>({});
   const [everyone, setEveryone] = useState(false);
@@ -140,6 +154,7 @@ export function SpottedCard({ event, busy = false, onStart, onDismiss }: Spotted
       note={spottedNote({
         open: open.map((c) => c.name),
         fresh: creatures.filter((c) => c.isNew).length, surprised: candidates.filter((c) => isSurprised(c.tokenId)).map((c) => c.name),
+        sneaks, byHand: Object.keys(byHand).length > 0,
       })}
       row={(
         <WholeRowsList>
@@ -154,7 +169,7 @@ export function SpottedCard({ event, busy = false, onStart, onDismiss }: Spotted
                     {asked && (
                       // Yes or no, nothing chosen yet: the accent asks for it. Then it is the switch every other row has.
                       <ChoiceSegments label={`Is ${c.name} surprised?`} hideLabel value={null} options={[['yes', 'Surprised'], ['no', 'Not surprised']]} disabled={busy} onChange={(v) => mark(c.tokenId)(v === 'yes')}
-                        className="col-span-2 col-start-2 mt-3 mb-1 rounded-[10px] ring-1 ring-brand [&_button]:text-brand-ink [&_button+button]:rounded-l-none [&_button+button]:shadow-[-1px_0_0_var(--color-brand)]" />
+                        className="col-span-2 col-start-2 mt-3 mb-1 rounded-[10px] ring-1 ring-brand ring-inset [&_button]:text-brand-ink [&_button+button]:rounded-l-none [&_button+button]:shadow-[-1px_0_0_var(--color-brand)]" />
                     )}
                   </Row>
                 );
@@ -177,8 +192,8 @@ export function SpottedCard({ event, busy = false, onStart, onDismiss }: Spotted
       secondary={{ label: 'Dismiss', onClick: onDismiss, disabled: busy }}
       className={cn(WIDE_CARD, 'text-pretty')}
     >
-      {joining.length > 0 && <Hint>{pressDoes(joining)}</Hint>}
-      <Hint>{`Dismiss closes this until ${AGAIN}`}</Hint>
+      {joining.length > 0 && <Hint>{pressDoes(joining, open.length > 0)}</Hint>}
+      <Hint>{`Dismiss closes this until ${AGAIN} To have it back at once: ${LOOK_AGAIN}, in the Initiative tab.`}</Hint>
     </PromptCard>
   );
 }

@@ -7,7 +7,7 @@ import { TokenLayer, TokenType, type CombatantEntry, type Token } from '@/types'
 
 const seat = vi.hoisted(() => ({ role: 'GM', campaign: {} as Record<string, unknown> }));
 const socket = vi.hoisted(() => ({
-  emit: vi.fn(), on: vi.fn(), off: vi.fn(), emitInitiativeStart: vi.fn(), emitInitiativeEnd: vi.fn(), suggestSurprise: vi.fn(), rollInitiativeGroup: vi.fn(),
+  emit: vi.fn(), on: vi.fn(), off: vi.fn(), emitInitiativeStart: vi.fn(), emitInitiativeEnd: vi.fn(), suggestSurprise: vi.fn(), rollInitiativeGroup: vi.fn(), resetEncounters: vi.fn(),
 }));
 const showToast = vi.hoisted(() => vi.fn());
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: seat.role, currentMap: { id: 'map-1' }, viewedMap: { id: 'map-1' }, campaign: seat.campaign }) }));
@@ -50,14 +50,14 @@ describe('the menu of the fight', () => {
     order([]);
     render(<InitiativeTracker />);
     expect(screen.getByRole('button', { name: 'Pass time' })).toBeInTheDocument();
-    expect(menu()).toEqual(['Ask for a check', 'Compare Stealth', 'Award XP']);
+    expect(menu()).toEqual(['Ask for a check', 'Compare Stealth', 'Look for encountersBrings a dismissed one back.', 'Award XP']);
   });
 
   it('leaves out XP at milestones, and all of it in another system', () => {
     seat.campaign = { ...seat.campaign, advancement: 'milestone' };
     order([HERO]);
     const { unmount } = render(<InitiativeTracker />);
-    expect(menu()).toEqual(['Ask for a check', 'Compare Stealth', 'Pass time']);
+    expect(menu()).toEqual(['Ask for a check', 'Compare Stealth', 'Look for encountersBrings a dismissed one back.', 'Pass time']);
     unmount();
     seat.campaign = { id: 'c1', gameSystem: 'FANTASY_D20', advancement: 'xp', rules: {} };
     order([]);
@@ -81,6 +81,14 @@ describe('the menu of the fight', () => {
     expect(screen.getByText('Asking')).toBeInTheDocument();
     choose('Compare Stealth');
     expect(screen.getByText('Stealth window')).toBeInTheDocument();
+  });
+
+  it('has the map looked at anew for an encounter that was dismissed', async () => {
+    socket.resetEncounters.mockResolvedValue({ ok: true });
+    order([]);
+    render(<InitiativeTracker />);
+    choose('Look for encounters');
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/^Looked again\./), 'info'));
   });
 
   it('rates the fight while it is set up, and no longer once it runs', () => {

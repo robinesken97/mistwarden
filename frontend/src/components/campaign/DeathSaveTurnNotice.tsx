@@ -117,8 +117,8 @@ export function TableNoticeHost() {
   const layout = useTableLayout();
   const table = cover.top > 0;
   const held = useHeld();
-  // Under the top cards, over what is held open below: a phone's stat block, the dock's sheet.
-  const toastRoom = useTableChrome((st) => st.toastRoom);
+  // Under the top cards (a toast, an encounter's strip), over what is held open below: a phone's stat block, the dock's sheet.
+  const toastRoom = useTableChrome((st) => st.toastRoom + st.stripRoom);
   // A phone's panel as its head alone stands on the cards (DesktopTable).
   const sheetHead = useTableChrome((st) => st.sheetHead);
   // A phone's video stands between those and the cards: the oldest scroll out where it is (AtmosphereYouTube).
