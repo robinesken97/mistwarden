@@ -92,6 +92,7 @@ describe('in words', () => {
     [{ kind: 'turn', hook: { at: 'turnStart', do: 'heal', dice: { count: 1, sides: 6 }, amount: 2 }, when: ['state:test'] }, 'Regain 1d6 + 2 hit points', 'While in use, while test, as your turn starts'],
     [{ kind: 'saveAttack', area: { shape: 'sphere', feet: 10 }, ability: 'wis', dc: 13, action: 'action', damage: { dice: { count: 1, sides: 6 }, type: 'radiant' }, hinders: ['undead', 'fiend'], passed: { modifiers: [{ kind: 'bonus', target: 'speed.walk', amount: -10 }], rounds: 1 } }, 'WIS save asked of each creature in an area', 'While in use, disadvantage for undead, fiend, on a success −10 to walking speed'],
     [{ kind: 'actSurprised', state: 'rage' }, 'Acts while surprised once rage begins', 'While in use'],
+    [{ kind: 'grantMore', of: 'Bardic Inspiration', plus: 2, tempHp: 5 }, '+2 with the die, 5 temporary hit points', 'While in use, for who gets your Bardic Inspiration die'],
     [{ kind: 'size', steps: 1 }, 'One size larger', 'While in use'],
     [{ kind: 'terrain', ignores: 'named', named: ['ice', 'snow'] }, 'No extra movement on difficult terrain named ice, snow', 'While in use'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });

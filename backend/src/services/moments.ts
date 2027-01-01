@@ -25,9 +25,9 @@ import { takeNamedCost } from '../utils/featureSpend';
 import { collectSheetFeatures } from '../utils/featureEntries';
 import { gainsText, costText, triggerFollowUps, type PlannedFollowUp } from '../utils/hitFollowUps';
 import { damageByType, type DamageRollPart } from '../utils/rules/effects/damageParts';
-import { collectTriggers, type SourcedTrigger } from '../utils/rules/effects/evaluate';
+import { collectModifiers, collectTriggers, type SourcedTrigger } from '../utils/rules/effects/evaluate';
 import { opposed } from '../utils/rules/effects/aura';
-import { namedLeft } from '../utils/rules/effects/dice';
+import { grantExtras, namedLeft } from '../utils/rules/effects/dice';
 import { MOMENT_FEET_MAX, momentTriggers, type MomentFacts, type SpellFacts } from '../utils/rules/effects/moments';
 import type { Effect } from '../utils/rules/effects/model';
 import type { HitPart } from '../utils/rules/effects/res';
@@ -98,8 +98,8 @@ export async function holderOfCharacter(campaignId: string, characterId: string)
 
 // ── A moment ──
 
-/** On whom a plan falls: each foe within `feet` of the holder, one creature (by its token's id), the one picked `among` several, else the holder. */
-type Onto = { feet: number } | { tokenId: string } | { among: Token[] } | undefined;
+/** On whom a plan falls: each foe within `feet` of the holder, one creature (by its token's id), the one picked `among` several, `other` than the holder, else the holder. */
+type Onto = { feet: number } | { tokenId: string } | { among: Token[] } | { other: MomentHolder } | undefined;
 interface Ready { plan: PlannedFollowUp; onto: Onto; /** Of an effect hidden from the players. */ hidden: boolean }
 
 /** What a trigger does, as what follows a hit is planned; an effect for its holder goes by the trigger's own source. */
@@ -211,6 +211,26 @@ export async function afterWalk(io: Server, { campaignId, mapId, tokenId, from, 
       await atMoment(io, campaignId, { token, mapId }, { on: 'passes', away }, { creature: { tokenId: t.id } });
     }
   });
+}
+
+/** A die granted to another character: what the giver's features add for who got it, beside the die (model.ts `grantMore`). Not waited for. */
+export function afterGrant(io: Server, campaignId: string, giverId: string, recipientId: string, granting: string): void {
+  inBackground('what a granted die brings', () => bestEffort('moments.grant', async () => {
+    const [giver, other] = [await holderOfCharacter(campaignId, giverId), await holderOfCharacter(campaignId, recipientId)];
+    const sheet = giver && (await sheetOf(campaignId, giver.token))?.data;
+    if (!giver || !other || !sheet) return;
+    const held = await heldEffectsOn(prisma, campaignId, { characterId: giverId });
+    const { more } = grantExtras(collectModifiers({ sheet, applied: held.filter((h) => !h.hidden).map((h) => h.effect), mind: formOf(sheet)?.mind }), granting, sheet);
+    const mode = await campaignEffectsMode(campaignId);
+    for (const { name, tempHp, gives } of more) {
+      const source = { kind: 'feature' as const, name };
+      const plan = planOf({ source, effectName: name, trigger: { on: 'used', action: gives ? { modifiers: gives.modifiers } : { tempHp: tempHp! }, ...(gives && { duration: gives.duration }) } }, sheet);
+      if (!plan) continue;
+      if (mode === 'auto') await act(io, campaignId, giver, plan, { other });
+      else if (mode === 'suggest' && getState(campaignId).active && giver.mapId) await ask(io, campaignId, giver, { ...plan, does: `${tokenPublicName(other.token)} ${plan.does}` }, { other }, {});
+      else await tell(io, campaignId, other, plan, `${plan.does} (apply it by hand)`);
+    }
+  }));
 }
 
 /** What an effect that came with the row `id` carries as its source's id. */
@@ -352,6 +372,11 @@ async function act(io: Server, campaignId: string, holder: MomentHolder, plan: P
   const byHand = () => tell(io, campaignId, holder, plan, `${plan.does} (apply it by hand)`);
   const { token } = holder;
   if (onto && 'feet' in onto) return onFoes(io, campaignId, holder, plan, onto.feet);
+  // What it has is for the other, who is told as of its own.
+  if (onto && 'other' in onto) {
+    if (!plan.effect) return act(io, campaignId, onto.other, plan, undefined);
+    return (await put(io, campaignId, holder, plan.effect, [onto.other.token], 'target')) ? tell(io, campaignId, onto.other, plan, plan.does) : tell(io, campaignId, onto.other, plan, `${plan.does} (apply it by hand)`);
+  }
   if (onto && 'tokenId' in onto) {
     const other = holder.mapId ? (await mapTokens(campaignId, holder.mapId))?.tokens.find((t) => t.id === onto.tokenId) : undefined;
     if (!other || !(await isDown(campaignId, other))) await onCreatures(io, campaignId, holder, plan, other ? [other] : []);

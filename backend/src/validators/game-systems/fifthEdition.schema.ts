@@ -12,7 +12,7 @@ import {
 } from './sheetText';
 import { fifthEditionFeatureEntrySchema, featureUsesFields, notOverspent } from './featureEntry.schema';
 import { FEATURE_USES_MAX, FORETOLD_MAX } from '../../utils/featureEntries';
-import { ABILITY_KEYS, CASTER_KINDS, FIFTH_EDITION_ABILITY_NAMES, GRANT_DIE_SIDES, GRANTED_DICE_MAX, GRANTED_DIE_TEXT_MAX, REROLL_ROLL_KINDS, type RerollRollKind } from '../../utils/rules/fifthEdition';
+import { ABILITY_KEYS, CASTER_KINDS, FIFTH_EDITION_ABILITY_NAMES, GRANT_DIE_SIDES, GRANTED_DICE_MAX, GRANTED_PLUS_MAX, GRANTED_DIE_TEXT_MAX, REROLL_ROLL_KINDS, type RerollRollKind } from '../../utils/rules/fifthEdition';
 import { isExactAssetAddress } from '../../utils/asset-urls';
 import { isNumberless } from '../../utils/concentrationSaves';
 import { alliesAndOrganizationsSchema } from './alliesAndOrganizations.schema';
@@ -819,6 +819,8 @@ export const fifthEditionCharacterDataSchema = z.object({
         featureName: z.string().trim().min(1).max(GRANTED_DIE_TEXT_MAX),
         // The rolls it may be added to (a cantrip's die: Guidance, checks); absent: any.
         on: z.array(z.enum(REROLL_ROLL_KINDS as [RerollRollKind, ...RerollRollKind[]])).min(1).max(REROLL_ROLL_KINDS.length).optional(),
+        // A number that goes with it (rules/effects/model.ts `grantMore`).
+        plus: z.number().int().min(1).max(GRANTED_PLUS_MAX).optional(),
       })
     )
     .max(GRANTED_DICE_MAX)

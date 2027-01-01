@@ -258,6 +258,7 @@ export function modifierTitle(m: Modifier): string | null {
     case 'proficiency': return proficiencyTitle(m);
     case 'weaponType': return `Weapon damage is ${m.type}`;
     case 'spellMod': return m.mod.do === 'saveHinder' ? 'Disadvantage for others on saves against your spells' : m.mod.do === 'noConcentration' ? `Casts ${m.mod.spell} without concentration` : m.mod.do === 'range' ? `Range of ${m.mod.spell} ${m.mod.feet} ft` : null;
+    case 'grantMore': return [m.plus !== undefined && `+${amountOf(m.plus)} with the die`, m.tempHp !== undefined && `${amountOf(m.tempHp)} temporary hit points`, m.gives?.modifiers.map((x) => (x.kind === 'condition' ? capital(x.condition) : modifierTitle(x))).filter(Boolean).join(', ')].filter(Boolean).join(', ') || null;
     case 'actSurprised': return `Acts while surprised once ${m.state.replace(/-/g, ' ')} begins`;
     case 'saveAttack': return `${m.ability ? `${SHORT(m.ability)} save` : 'A save'} asked of ${m.area?.shape === 'one' ? 'a creature' : 'each creature in an area'}`;
     case 'turn': return m.hook.do === 'heal' ? `Regain ${[m.hook.dice && amountOf(m.hook.dice), m.hook.amount !== undefined && amountOf(m.hook.amount)].filter(Boolean).join(' + ')} hit points` : null;
@@ -368,6 +369,7 @@ export function modifierLine(m: Modifier): string {
     m.kind === 'reach' && m.ownTurn && 'on your own turn',
     m.kind === 'saveAttack' && m.hinders && `disadvantage for ${m.hinders.join(', ')}`,
     m.kind === 'saveAttack' && m.passed && `on a success ${low(m.passed.modifiers.map((x) => (x.kind === 'condition' ? capital(x.condition) : modifierTitle(x))).filter(Boolean).join(', ') || 'an effect')}`,
+    m.kind === 'grantMore' && `for who gets your ${m.of} die`,
     m.kind === 'turn' && m.hook.do === 'heal' && `as your turn starts${m.hook.atMostHalf ? ', with half of your hit points or fewer' : ''}`,
     m.kind === 'spellMod' && m.mod.do === 'range' && 'if it is higher',
     ...(m.kind === 'reaction' ? reactionLine(m.reaction) : []),

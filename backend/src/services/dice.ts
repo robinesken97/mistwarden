@@ -108,7 +108,7 @@ import { leastDamageDie } from '../utils/rules/effects/res';
 import { attackerModifiers } from './hitFollowUps';
 import { afterUse } from './moments';
 import { keptD20 } from '../utils/rules/combatResolve';
-import { dieRollsNone, extraD20Expression, rerollLogText, rerollReason, rerollsFor, withGrantedDie, type DieDo } from '../utils/rules/fifthEdition';
+import { dieRollsNone, extraD20Expression, rerollLogText, rerollReason, grantedDieText, readGrantedDice, rerollsFor, sameGrantedDie, withGrantedDie, type DieDo } from '../utils/rules/fifthEdition';
 import { playsSheet, sheetPlayers } from '../utils/standIns';
 
 export interface DiceRoller {
@@ -422,7 +422,11 @@ export async function rollForMember(
     if (!extra) return { ok: false, status: 400, error: 'An extra d20 is rolled for a d20 test, with the d20 first' };
     expression = extra;
   }
-  if (grantedDie) expression = grantedDie.alone ? `1d${grantedDie.die}` : withGrantedDie(expression, grantedDie.die);
+  // The number that goes with a granted die is read off the sheet that holds it, never taken from the client.
+  const heldDie = grantedDie && readGrantedDice((await prisma.character.findUnique({ where: { id: grantedDie.characterId }, select: { data: true } }))?.data)[grantedDie.index];
+  const plus = heldDie && sameGrantedDie(heldDie, grantedDie) ? heldDie.plus : undefined;
+  const dieWords = grantedDie && grantedDieText({ die: grantedDie.die, plus });
+  if (grantedDie) expression = grantedDie.alone ? `1${dieWords}` : withGrantedDie(expression, grantedDie.die, plus);
   // A dice action is a roll of its own: none of the others come with it. What it rolls is read off the feature, never taken from the client.
   let action: { do: DieDo; sides: number | undefined; flat: number | undefined; name: string } | undefined;
   if (dieAction) {
@@ -516,7 +520,7 @@ export async function rollForMember(
   const spentText = (whole: boolean) => [
     ...(foretold ? [`Foretold ${foretold.value}`] : []),
     ...(extraD20 ? [`Extra d20${whole ? `: ${extraD20.featureName}` : ''}`] : []),
-    ...(grantedDie ? [`+d${grantedDie.die}${whole ? ` ${grantedDie.featureName} from ${grantedDie.from}` : ''}`] : []),
+    ...(grantedDie ? [`+${dieWords}${whole ? ` ${grantedDie.featureName} from ${grantedDie.from}` : ''}`] : []),
     ...(action ? [action.do === 'hit' || action.do === 'straight' ? `${action.do === 'hit' ? MISS_HITS : NO_DISADVANTAGE}${whole ? `: ${action.name}` : ''}` : action.do === 'set20' ? `The d20 counts as 20${whole ? `: ${action.name}` : ''}` : action.do === 'reroll' ? `Rerolled${whole ? `: ${action.name}` : ''}, the new roll counts` : `${action.do === 'add' ? '+' : '-'}${dieAmount(action)}${whole ? ` ${action.name}` : ''}`] : []),
     ...(rerolled.length ? [rerollLogText(rerolled)] : []),
   ];
@@ -799,7 +803,7 @@ export async function rollForMember(
   // The sheets open on it show the spent value gone.
   for (const character of spent.values()) await emitCharacterUpdated(roller.campaignId, character, { characterId: character.id, userId: roller.userId, tokensChanged: false });
   if (grantedDie && attacked?.ok && attacked.event) {
-    await dieOnAttack(io, { campaignId: roller.campaignId, userId: roller.userId, role: roller.role }, attacked.event, grantedDie.characterId, { name: grantedDie.featureName, dice: `1d${grantedDie.die}`, total: rollResult.total }, secret);
+    await dieOnAttack(io, { campaignId: roller.campaignId, userId: roller.userId, role: roller.role }, attacked.event, grantedDie.characterId, { name: grantedDie.featureName, dice: `1${dieWords}`, total: rollResult.total }, secret);
   }
   return { ok: true, roll: copyFor(rollerReader) };
 }

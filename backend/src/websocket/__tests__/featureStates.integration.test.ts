@@ -17,6 +17,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
 import { toJson } from '../../utils/prisma-json';
 import { switchableStates } from '../../utils/rules/effects/evaluate';
+import { modifierSchema } from '../../validators/effects';
 import { clearOffers } from '../../services/reactions';
 import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
 import { clearState, getState, setState } from '../initiativeState';
@@ -507,6 +508,61 @@ describe('the other features, the same way', () => {
     await call(gm, 'economy.set', { tokenId: 'hero', patch: { bonus: false } });
     expect(await give()).toMatchObject({ ok: false });
     expect([await used(), economy()?.bonus]).toEqual([1, false]);
+  });
+});
+
+describe('more with a die granted to another', () => {
+  const singer = (more: Extra, of = 'Bardic Inspiration', when?: string[]) => sheet('Bard', 5, { featuresAndTraits: [
+    { name: 'Bardic Inspiration', description: '', uses: { max: 4, used: 0, recharge: 'long' }, grant: { die: 8 } },
+    { name: 'Test Chorus', description: '', effects: [{ name: 'Test Chorus', source: { kind: 'feature', name: 'Test Chorus' }, modifiers: [modifierSchema.parse({ kind: 'grantMore', of, ...more, ...(when && { when }) })] }] },
+  ] });
+  const give = () => call(player, 'character.die.grant', { fromCharacterId: heroId, featureIndex: 0, featureName: 'Bardic Inspiration', toCharacterId: friendId });
+  const friend = async () => (await prisma.character.findUniqueOrThrow({ where: { id: friendId } })).data as { grantedDice?: unknown[]; hp: { temporary: number } };
+  const said: string[] = [];
+  beforeAll(() => { player.on('effect.hook', (e: { text: string }) => { said.push(e.text); }); });
+  beforeEach(() => { said.length = 0; });
+
+  it('its number is kept with the die, and rolled with it', async () => {
+    await begin(singer({ plus: { ability: 'cha' } }));
+    expect(await give()).toMatchObject({ ok: true });
+    expect((await friend()).grantedDice).toEqual([{ die: 8, from: 'Vela', featureName: 'Bardic Inspiration', plus: 4 }]);
+    const die = { characterId: friendId, index: 0, die: 8, from: 'Vela', featureName: 'Bardic Inspiration' };
+    await call(player, 'dice.roll', { expression: '1d20+1', kind: 'check', grantedDie: die });
+    expect((await prisma.diceRoll.findFirstOrThrow({ where: { campaignId }, orderBy: { rolledAt: 'desc' } })).expression).toBe('1d20+1+1d8+4');
+    expect((await friend()).grantedDice ?? []).toEqual([]);
+  });
+
+  it('temporary hit points and an effect come to who got it as it is granted', async () => {
+    await begin(singer({ tempHp: 5, gives: { modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }], duration: { rounds: 1 } } }));
+    await give();
+    await eventually(friend, (f) => f.hp.temporary === 5);
+    await eventually(() => rowsOn({ targetCharacterId: friendId }), (r) => r.length === 1 && (r[0].effect as { name?: string }).name === 'Test Chorus');
+  });
+
+  it('not with another feature\'s die, nor while its state is off', async () => {
+    for (const data of [singer({ plus: 2, tempHp: 5 }, 'Cutting Words'), singer({ plus: 2, tempHp: 5 }, 'Bardic Inspiration', ['state:test-stance'])]) {
+      await store(sheet('Fighter', 3), friendId);
+      await begin(data);
+      await give();
+      await new Promise((r) => setTimeout(r, 300));
+      expect(await friend()).toMatchObject({ grantedDice: [{ die: 8, from: 'Vela', featureName: 'Bardic Inspiration' }], hp: { temporary: 0 } });
+      expect((await friend()).grantedDice![0]).not.toHaveProperty('plus');
+    }
+  });
+
+  it('by hand it is said, and asked on suggest', async () => {
+    await automation({ effects: 'manual' });
+    await begin(singer({ tempHp: 5 }));
+    await give();
+    await eventually(() => said, (s) => s.includes('Test Chorus: gains 5 temporary hit points (apply it by hand)'));
+    await automation({ effects: 'suggest' });
+    await store(sheet('Fighter', 3), friendId);
+    await begin(singer({ tempHp: 5 }));
+    await give();
+    const [card] = await eventually(() => seenByPlayer.flatMap((s) => { const [event, offer] = JSON.parse(s) as [string, { id: string; text: string }]; return event === 'reaction.offer' ? [offer] : []; }), (o) => o.length === 1);
+    expect([card.text, (await friend()).hp.temporary]).toEqual(['Test Chorus: Tam gains 5 temporary hit points?', 0]);
+    expect(await call(player, 'reaction.resolve', { id: card.id, choice: 'use' })).toMatchObject({ ok: true });
+    expect((await friend()).hp.temporary).toBe(5);
   });
 });
 
