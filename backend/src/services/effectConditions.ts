@@ -53,6 +53,7 @@ import { endFormsOfRows, isFormRow } from './transform';
 import { resendEffects } from './effects';
 // A cycle too (areaZones.ts imports effects.ts), used at call time only.
 import { aurasAfterEffects, zonesAfterConditions } from './areaZones';
+import { changesSize, settleSizes } from './effectSize';
 import { effectChangesReach, effectTouchesAura } from '../utils/rules/effects/aura';
 // A cycle (areaConcentration.ts reaches this file), used at call time only.
 import { endConcentrationOfEffects } from './areaConcentration';
@@ -75,7 +76,7 @@ export const ENDED_ROW_SELECT = { id: true, campaignId: true, targetCharacterId:
 const givenBy = (row: Pick<EndedRow, 'effect' | 'setConditions'>): string[] => [...lower([...row.setConditions, ...effectConditions(readEffects([row.effect])?.[0])])];
 
 /** Whether an ended row still has something to do once its transaction commits: conditions to clear or to bring back, control to give back, an end hook to run, a form to end, an aura to take off, a concentration to end, a summoned creature whose time it counted. */
-export const endsWithWork = (row: EndedRow): boolean => givenBy(row).length > 0 || maySuspend(row) || row.control !== null || endHookEffect(row) !== null || isFormRow(row) || touchesAura(row) || row.concentrationOf !== null || isSummonClock(row);
+export const endsWithWork = (row: EndedRow): boolean => givenBy(row).length > 0 || maySuspend(row) || changesSize(row) || row.control !== null || endHookEffect(row) !== null || isFormRow(row) || touchesAura(row) || row.concentrationOf !== null || isSummonClock(row);
 
 /** Whether an aura may have ended with a row: it gave its creature one (a generic aura from a spell), or a state an aura may wait for. The map's zones are worked out again once it is gone. */
 const touchesAura = (row: Pick<EndedRow, 'effect'>): boolean => { const e = readEffects([row.effect])?.[0]; return !!e && (effectTouchesAura(e) || effectChangesReach(e)); };
@@ -382,6 +383,7 @@ export async function setEffectConditions(io: Server, campaignId: string, ids: r
       if (unsure.length > 0) await tellGm(io, campaignId, row, effect, `${unsure[0].source}: ${[...new Set(unsure.map((u) => u.condition))].join(', ')} does not hold if it comes from ${unsure[0].by.join(', ')}. What it comes from is not known: take it off by hand if so`);
     }
     await settleSuspended(io, campaignId, rows, rows.map((r) => r.id));
+    await settleSizes(campaignId, rows);
   });
 }
 
@@ -418,6 +420,7 @@ export async function clearEffectConditions(rows: readonly EndedRow[], opts: { e
     });
   }
   await settleSuspended(getSocketInstance(), rows[0]?.campaignId, rows.filter((r) => !r.pending), []);
+  await settleSizes(rows[0]?.campaignId, rows.filter((r) => !r.pending));
   const setting = rows.filter((r) => !r.pending && givenBy(r).length > 0);
   if (setting.length === 0) return;
   await bestEffort('effects.conditions.clear', async () => {

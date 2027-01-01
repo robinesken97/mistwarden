@@ -61,6 +61,7 @@ import type { GridType } from '../utils/tokenCentre';
 import type { Token } from '../websocket/shared';
 import { frameOf } from './areaZones';
 import { creatureTypeOf, knownTypeOf } from './areaTriggers';
+import { sizeEffectsOn } from './effectSize';
 import { tellGms } from './falls';
 import { giveLasting } from './lastingChanges';
 import { sheetReadByAll } from './sheetHp';
@@ -170,11 +171,11 @@ export async function withPlainDamage(campaignId: string, actor: Token | null, r
 const SIZE_ORDER: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
 
 /** A creature's size as the map and its sheet, form or stat block tell it. */
-async function sizeOn(mapId: string, token: Token, beside: Token, sheet: unknown): Promise<CreatureSize | null | undefined> {
+async function sizeOn(campaignId: string, mapId: string, token: Token, beside: Token, sheet: unknown): Promise<CreatureSize | null | undefined> {
   const map = await prisma.map.findUnique({ where: { id: mapId } });
   const form = sheet ? await formCreatureOf(sheet) : null;
   const line = String(form?.creatureType ?? ((form?.statBlock ?? token.statBlock) as { creatureType?: unknown } | null | undefined)?.creatureType ?? '');
-  return map && targetContext(beside, { ...token, ...(!form && { species: (sheet as { race?: unknown } | null | undefined)?.race }), ...(line && { statBlock: { creatureType: line } }) } as Token, { ...frameOf(map), gridType: map.gridType as GridType, tokens: [] }).size;
+  return map && targetContext(beside, { ...token, ...(!form && { species: (sheet as { race?: unknown } | null | undefined)?.race }), ...(line && { statBlock: { creatureType: line } }) } as Token, { ...frameOf(map), gridType: map.gridType as GridType, tokens: [] }, await sizeEffectsOn(campaignId, token)).size;
 }
 
 /** Whether the text's "Large or smaller", "creature other than an elf or undead" holds for this target; the word for what is not known. */
@@ -190,9 +191,9 @@ async function fits(campaignId: string, plan: PlannedFollowUp, event: CombatEven
   if (plan.needsForm && (target.type === 'object' || (Array.isArray(block?.traits) && block.traits.some((t) => typeof t?.name === 'string' && /^\s*amorphous\b/i.test(t.name))))) return false;
   const line = String(form?.creatureType ?? block?.creatureType ?? '');
   if (maxSize) {
-    const size = await sizeOn(event.targets[0].creature.mapId, target, actor, sheet);
+    const size = await sizeOn(campaignId, event.targets[0].creature.mapId, target, actor, sheet);
     if (!size) return 'size';
-    const own = maxSize === 'oneLarger' ? await sizeOn(event.targets[0].creature.mapId, actor, target, (await sheetOf(campaignId, actor))?.data) : undefined;
+    const own = maxSize === 'oneLarger' ? await sizeOn(campaignId, event.targets[0].creature.mapId, actor, target, (await sheetOf(campaignId, actor))?.data) : undefined;
     if (maxSize === 'oneLarger' && !own) return 'size';
     if (SIZE_ORDER.indexOf(size) > (own ? SIZE_ORDER.indexOf(own) + 1 : SIZE_ORDER.indexOf(maxSize as CreatureSize))) return false;
   }

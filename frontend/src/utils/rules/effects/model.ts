@@ -368,6 +368,8 @@ export type Modifier =
   /** On a creature another marked: the next hit on it by an ally of who marked it, not by that one, deals this besides, and the effect is over (services/markedFoes.ts). */
   | { kind: 'nextHitTaken'; damage: DiceFormula; type: DamageType }
   | { kind: 'weaponDiceTwice'; oneOf?: DamageType; when?: StateTag[] }
+  /** The creature is so many size categories larger (or smaller) while the effect is on it, its token too (services/effectSize.ts): an effect of the table's alone, as a state's `size` makes one. */
+  | { kind: 'size'; steps: 1 | -1 }
   /** A character's creature type, in place of humanoid, wherever a rule asks for it (evaluate.ts sheetCreatureType); always on. The last one counts. */
   | { kind: 'creatureType'; type: string }
   /** A small rule of its holder's own (KNACKS). */
@@ -473,7 +475,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'knack', 'teleport', 'turning'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'knack', 'teleport', 'turning'];
 
 /**
  * A spell modifier, by what it does:
@@ -917,14 +919,14 @@ export type StateEnd = (typeof STATE_ENDS)[number];
  * (`state:<key>`), of this feature or another; `duration` is a count of rounds or a rest; `ends` what ends it sooner. The holder
  * may always end it by hand. states.ts makes the effect that switches it on. `turnEnd`: it lasts to the end of its holder's turn
  * in its last round (2: "until the end of your next turn"). `condition`: its holder has it while the state is on (Empty Body:
- * invisible). `cost`: what another feature pays as it is switched on (Draconic Presence: 5 sorcery points). `concentration`: it is held as
+ * invisible). `size`: it is one size category larger or smaller meanwhile, its token too. `cost`: what another feature pays as it is switched on (Draconic Presence: 5 sorcery points). `concentration`: it is held as
  * a concentration spell is; `action`: what of the turn switching it on takes; the server takes all three, and a use of the feature where it counts them (services/featureStates.ts).
  * `noSpells`: its holder can neither cast nor concentrate meanwhile (Rage). `note`: said as its holder's turn starts, for what the table has to watch (what ends it).
  * `foeWithin`: switching it on names one creature within that many feet; its holder's attacks against that one have advantage, and
  * it is over as that one falls to 0 hit points or unconscious. What the feature gives against that one alone asks for `vsMarked`
  * beside the state. `noAdvantage`: naming it gives no advantage by itself. `once`: it is over sooner, once its holder has made such a roll.
  */
-export interface FeatureState { key: string; duration: { rounds: number } | { until: 'short' | 'long' }; ends?: StateEnd[]; turnEnd?: true; condition?: EffectCondition; cost?: FeatureCost; action?: 'action' | 'bonus'; concentration?: true; noSpells?: true; note?: string; foeWithin?: number; noAdvantage?: true; once?: OnceRoll[] }
+export interface FeatureState { key: string; duration: { rounds: number } | { until: 'short' | 'long' }; ends?: StateEnd[]; turnEnd?: true; condition?: EffectCondition; size?: 1 | -1; cost?: FeatureCost; action?: 'action' | 'bonus'; concentration?: true; noSpells?: true; note?: string; foeWithin?: number; noAdvantage?: true; once?: OnceRoll[] }
 /** A state's key: lower case letters, digits and dashes, a letter first. */
 export const STATE_KEY = /^[a-z][a-z0-9-]{0,39}$/;
 
@@ -978,6 +980,8 @@ export interface Effect {
   userTempHp?: number;
   /** Instances only, set by the server alone and sent to the DM only: the conditions it gives that a `conditionImmunity` with `suspends` holds back for now, out of `modifiers` meanwhile. */
   suspended?: Array<Extract<Modifier, { kind: 'condition' }>>;
+  /** Instances only, set by the server alone and never sent: the footprint each token of the creature had before effects changed its size, and the one they gave it (services/effectSize.ts). */
+  sized?: Array<{ tokenId: string; was: { width: number; height: number }; set: { width: number; height: number } }>;
   /** Definitions: the state this feature can switch on (states.ts stateEffect). */
   state?: FeatureState;
   /** Instances: the creature is in this state while the effect is on it. `foe`: it names a creature (`markTargetId`) and gives no advantage against it. */

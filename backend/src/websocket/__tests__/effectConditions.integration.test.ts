@@ -23,7 +23,7 @@ import { toJson } from '../../utils/prisma-json';
 import { conditionsThroughSheet, coupledCharacter } from '../../utils/sheetConditions';
 import { changeInventory } from '../../services/itemGive';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
-import { collectModifiers, deriveAttacks, readEffects, switchableStates, type Effect } from '../../utils/rules/effects';
+import { collectModifiers, deriveAttacks, readEffects, stateEffect, switchableStates, type Effect } from '../../utils/rules/effects';
 import { clearState } from '../initiativeState';
 
 jest.setTimeout(30000);
@@ -396,5 +396,45 @@ describe('a feature\'s state', () => {
     expect(await prisma.activeEffect.count({ where: { campaignId, pending: false } })).toBe(0);
     const stray = { ...effect, inState: { key: 'sacred-weapon', rounds: 5 } };
     expect(await call(player, 'effect.apply', { targets: [{ characterId: charA }], sourceCharacterId: charA, effect: stray })).toMatchObject({ ok: false, error: expect.stringContaining('rounds') });
+  });
+});
+
+describe('a state that changes its creature\'s size', () => {
+  const giant = (extra: Record<string, unknown> = {}) => stateEffect({ name: 'Test Growth', source: { kind: 'feature', name: 'Test Growth' }, modifiers: [], state: { key: 'test-growth', duration: { rounds: 10 }, size: 1, ...extra } } as Effect);
+  const tokensNow = async () => (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Array<{ id: string; size: { width: number; height: number } }>;
+  const sideOf = async (id: string) => (await tokensNow()).find((t) => t.id === id)!.size.width;
+  const resize = async (id: string, side: number) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((await tokensNow()).map((t) => (t.id === id ? { ...t, size: { width: side, height: side } } : t))) } });
+
+  it('gives the token the next footprint and its own again at the end, and players no word of the bookkeeping', async () => {
+    const states = collect<unknown>(player, 'effects.state');
+    const [id] = await apply([{ characterId: charA }], giant());
+    expect([await sideOf('tokA'), await sideOf('gob')]).toEqual([2, 1]);
+    await end(id);
+    states.stop();
+    expect(await sideOf('tokA')).toBe(1);
+    expect(JSON.stringify(states.got)).not.toContain('sized');
+  });
+
+  it('two together are two sizes, whichever ends first', async () => {
+    const [grown] = await apply([{ tokenId: 'gob' }], giant());
+    const [more] = await apply([{ tokenId: 'gob' }], { ...giant(), name: 'Test Swelling', inState: { key: 'test-swelling' } });
+    expect(await sideOf('gob')).toBe(3);
+    await end(grown);
+    expect(await sideOf('gob')).toBe(2);
+    await end(more);
+    expect(await sideOf('gob')).toBe(1);
+  });
+
+  it('leaves a size the DM gave meanwhile, and a Small creature that grows to Medium on its square', async () => {
+    const [id] = await apply([{ tokenId: 'gob' }], giant());
+    await resize('gob', 4);
+    await end(id);
+    expect(await sideOf('gob')).toBe(4);
+    await resize('gob', 1);
+    await setSheet({ race: 'Halfling' });
+    const [small] = await apply([{ characterId: charA }], giant());
+    expect(await sideOf('tokA')).toBe(1);
+    await end(small);
+    expect(await sideOf('tokA')).toBe(1);
   });
 });

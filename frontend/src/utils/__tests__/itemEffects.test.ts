@@ -89,6 +89,7 @@ describe('in words', () => {
     [{ kind: 'spellMod', mod: { do: 'range', spell: 'eldritch blast', feet: 300 } }, 'Range of eldritch blast 300 ft', 'While in use, if it is higher'],
     [{ kind: 'proficiency', what: 'tool', key: '*', level: 'expertise' }, 'Expertise in every tool', 'While in use'],
     [{ kind: 'creatureType', type: 'fey' }, 'Creature type: fey', 'While in use'],
+    [{ kind: 'size', steps: 1 }, 'One size larger', 'While in use'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 
   it('has words for the SRD items that only change numbers, and goes by the name where it has none', () => {

@@ -271,3 +271,14 @@ it('expertise with every tool doubles the bonus of those the character is profic
   const lute = { ...sheet([], { kind: 'proficiency', what: 'tool', key: 'lute', level: 'expertise' }), proficiencyBonus: 3 };
   expect(['Lute', 'Flute'].map((name) => fifthEditionCustomSkillBonus(lute, { name, ability: 'charisma', proficient: true }))).toEqual([6, 3]);
 });
+
+it('a creature an effect makes a size larger counts as that size, whatever tells its own', () => {
+  const token = (id: string, more: object = {}) => ({ id, position: { x: 0, y: 0 }, size: { width: 1, height: 1 }, conditions: [], visible: true, layer: 'token', ...more }) as unknown as ContextToken;
+  const grown = (steps: 1 | -1, more: object = {}): ContextEffect[] => [{ targetTokenId: 't', effect: { name: 'Test Growth', source: { kind: 'feature', name: 'Test Growth' }, modifiers: [{ kind: 'size', steps }] }, ...more }];
+  const sizeOf = (more: object, effects: ContextEffect[] = []) => targetContext(token('a'), token('t', more), { feetPerSquare: 5, diagonalRule: 'flat', tokens: [] }, effects).size;
+  const ogre = { statBlock: { creatureType: 'Large giant' }, size: { width: 2, height: 2 } };
+  expect([sizeOf(ogre), sizeOf(ogre, grown(1)), sizeOf(ogre, grown(-1)), sizeOf(ogre, grown(1, { pending: true }))]).toEqual(['Large', 'Huge', 'Medium', 'Large']);
+  expect(sizeOf({ species: 'Halfling' }, grown(1))).toBe('Medium');
+  // A footprint the server has resized already tells the size by itself.
+  expect(sizeOf({ size: { width: 2, height: 2 } }, grown(1))).toBe('Large');
+});

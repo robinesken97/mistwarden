@@ -487,6 +487,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   // On the attacker's side: the target's resistance ignored, or its immunity counted as a resistance (effects/res.ts defensesAgainst).
   z.object({ kind: z.literal('concentrationHinder') }).strict(),
   z.object({ kind: z.literal('shieldSave') }).strict(),
+  z.object({ kind: z.literal('size'), steps: z.union([z.literal(1), z.literal(-1)]) }).strict(),
   z.object({ kind: z.literal('creatureType'), type: z.string().refine((t) => CREATURE_TYPES.includes(t), { message: 'A creature type' }) }).strict(),
   z.object({ kind: z.literal('knack'), does: z.enum(KNACKS), when: stateWhen }).strict(),
   // A melee weapon's damage dice rolled twice, once a turn (services/combatEvents.ts diceTwice).
@@ -602,6 +603,7 @@ const featureState = z.object({
   ends: stateEnds,
   turnEnd: z.literal(true).optional(),
   condition: z.enum(EFFECT_CONDITIONS).optional(),
+  size: z.union([z.literal(1), z.literal(-1)]).optional(),
   cost: fromReader(readFeatureCost, 'cost').optional(),
   action: z.enum(['action', 'bonus']).optional(),
   concentration: z.literal(true).optional(),

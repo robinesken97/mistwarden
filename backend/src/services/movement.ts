@@ -164,7 +164,7 @@ export async function moveSight(campaignId: string, mapId: string, by: { userId?
   if (!map || !acting || !moving.some((id) => coupledIds(tokens, id).includes(acting.id)) || movementRule(map.campaign.automation) === 'manual') return null;
   const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
   const [seen, sheets, sides] = await Promise.all([seenBy(campaignId, members), sheetsOf(campaignId, tokens), sidesOf(campaignId, tokens)]);
-  const grid = { ...map, tokens, gridType: map.gridType as Parameters<typeof sizeBySheet>[3]['gridType'] };
+  const grid = { ...map, tokens, gridType: map.gridType as Parameters<typeof sizeBySheet>[4]['gridType'] };
   const own = acting.characterId ? sheets.get(acting.characterId) : undefined;
   const shown = new Map([...seen].map(([userId, s]): [string, Shown] => [userId, s.sent]));
   const readers = [...shown].filter(([userId, sent]) => sent.has(acting.id) || userId === by.userId).map(([userId]) => sidesKnownTo(userId, tokens, sides));
@@ -175,7 +175,7 @@ export async function moveSight(campaignId: string, mapId: string, by: { userId?
     dead: deadAmong(tokens, sheets),
     enters: entersSpaces(own ? (await formCreatureOf(own))?.statBlock ?? acting.statBlock : acting.statBlock),
     foes: new Set(foes.map((t) => t.id)),
-    sizes: new Map(await Promise.all([acting, ...foes].map(async (t) => [t.id, await sizeBySheet(t.characterId ? sheets.get(t.characterId) : null, t, acting, grid)] as const))),
+    sizes: new Map(await Promise.all([acting, ...foes].map(async (t) => [t.id, await sizeBySheet(campaignId, t.characterId ? sheets.get(t.characterId) : null, t, acting, grid)] as const))),
   };
 }
 
