@@ -11,6 +11,7 @@ import { DieIcon } from '@/components/ui/DieButton';
 import type { DieFace } from '@/utils/rollFormula';
 import DiceTerm from '@/components/ui/DiceTerm';
 import ElementIcon from '@/components/ui/ElementIcon';
+import { VALUE_WORD } from '@/components/ui/AbilityWord';
 import { elementSymbol } from '@/components/ui/nameSymbol';
 import Markdown from '@/components/common/Markdown';
 import { xpText } from '@/utils/sheetMechanics';
@@ -65,7 +66,7 @@ export default function InfoTab({ token, statBlock }: { token?: Token; statBlock
             {facts.map((fact) => (
               <div key={fact.label} className="contents">
                 <dt className="flex h-5 items-center gap-1.5 whitespace-nowrap text-ink-muted"><span data-ink-gap="" className="flex shrink-0">{fact.icon}</span>{fact.label}</dt>
-                <dd className="min-w-0 break-words text-ink">{fact.value}</dd>
+                <dd className={cn('min-w-0 break-words', VALUE_WORD)}>{fact.value}</dd>
               </div>
             ))}
           </dl>

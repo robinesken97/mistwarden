@@ -19,7 +19,7 @@ const FILLED: Record<CasterKind, string | null> = {
 
 export default function CasterWord({ kind }: { kind: CasterKind }) {
   const filled = FILLED[kind];
-  if (!filled) return <span data-caster={kind} className="text-ink-muted">{CASTER_WORDS[kind]}</span>;
+  if (!filled) return <span data-caster={kind}>{CASTER_WORDS[kind]}</span>;
   return (
     <span data-caster={kind} className={cn('whitespace-nowrap', VALUE_WORD)}>
       <svg viewBox="-1.35 -.35 16.7 16.7" aria-hidden="true" fill="currentColor" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" className={cn('mr-1.5 inline-block size-3.5', ICON_ON_CAPS_14)}>

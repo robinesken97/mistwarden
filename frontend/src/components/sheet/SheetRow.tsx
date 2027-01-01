@@ -10,6 +10,7 @@ import Button, { type ButtonProps } from '@/components/ui/Button';
 import { Row } from '@/components/ui/Row';
 import Tooltip from '@/components/ui/Tooltip';
 import { EMPTY_SLOTS } from '@/components/ui/inkGap';
+import { VALUE_WORD } from '@/components/ui/AbilityWord';
 import TurnSymbol from '@/components/sheet-head/TurnSymbol';
 import { SKETCH_LINE } from '@/components/sheet-head/InkIcon';
 import { RING_TONE, type RingKind } from '@/utils/spellKinds';
@@ -188,7 +189,7 @@ function Details({ id, details: { school, first, facts, text, higher, actions, s
           {facts.map((fact) => (
             <Fragment key={fact.label}>
               <dt className={FACT}><span data-ink-gap="" className="flex shrink-0">{fact.icon}</span><span className={TRIM}>{fact.label}</span></dt>
-              <dd className="text-ink"><span className={VALUE}>{fact.value}</span></dd>
+              <dd className={VALUE_WORD}><span className={VALUE}>{fact.value}</span></dd>
             </Fragment>
           ))}
         </dl>

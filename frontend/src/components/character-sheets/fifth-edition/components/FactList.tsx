@@ -37,6 +37,8 @@ const RULED = [
   'gap-x-[1.5625rem] [&>[data-fact]]:border-t [&>[data-fact]]:py-[calc(.75rem+var(--ov))] [&>[data-fact]]:[--ov:.125rem] supports-[width:1cap]:[&>[data-fact]]:[--ov:calc((.8125rem-1cap)/2)]',
   "[&_dd]:relative [&_dd]:before:absolute [&_dd]:before:inset-y-0 [&_dd]:before:-left-[.8125rem] [&_dd]:before:w-px [&_dd]:before:bg-hairline [&_dd]:before:content-['']",
   'supports-[text-box:trim-both_cap_alphabetic]:[&_dd]:before:inset-y-[calc((1cap-1.25rem)/2)]',
+  // One look for every value of the column, with a symbol or without.
+  '[&_dd]:font-bold [&_dd]:text-ink-secondary',
   EMPTY_SLOTS,
 ].join(' ');
 
