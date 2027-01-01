@@ -405,7 +405,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     : step === 'class' ? !classRow ? 'Choose a class first.'
       : minimumsUnmet ? `${classRow.name} needs higher ability scores in this campaign.`
         : subclassMissing ? `Choose the ${classRow.progression.subclassTitle ?? 'subclass'} first.` : undefined
-      : step === 'hp' ? 'Roll the hit die, enter a roll, or take the average first.'
+      : step === 'hp' ? `Roll the hit die${hpWays.average ? ', enter a roll, or take the average' : ' or enter a roll'} first.`
         : step === 'asi' ? improvement === 'feat' ? 'Choose a feat and its ability first, or skip this step.' : 'Choose the scores to raise first, or skip this step.'
           : undefined;
 

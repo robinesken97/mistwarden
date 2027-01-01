@@ -23,7 +23,7 @@ import { CHOICE_RING } from '@/utils/optionIcons';
 import { cn } from '@/utils/cn';
 import { FIFTH_EDITION_SKILLS, abilityModifier } from '@/utils/rules/fifthEdition';
 import {
-  ABILITIES, POINT_BUY_BUDGET, POINT_BUY_COST, STANDARD_ARRAY, finalScores, flexibleValues, pointBuySpent, skillOrigins,
+  ABILITIES, POINT_BUY_BUDGET, POINT_BUY_COST, STANDARD_ARRAY, finalScores, flexibleValues, pointBuySpent, scoreParts, skillOrigins,
   type AbilityMethod, type BuilderExtra, type BuilderState, type Origin,
 } from '@/utils/characterBuilder';
 import type { Ability, ClassProgression } from '@/utils/levelUp';
@@ -52,6 +52,9 @@ interface StepProps {
 
 const METHODS: Array<[AbilityMethod, string]> = [['standard', 'Standard'], ['pointBuy', 'Point Buy'], ['roll', 'Roll'], ['manual', 'Manual']];
 
+/** The highest score there is (SRD 5.1, Using Ability Scores). */
+const HIGHEST = 30;
+
 const SPLITS: Array<[NonNullable<BuilderState['flexibleSplit']>, string]> = [['two', '+2 and +1'], ['three', '+1 to three']];
 
 /** What choosing a method sets: Standard array and Point buy start the scores over. */
@@ -71,6 +74,8 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   freeFeat?: boolean;
 }) {
   const totals = finalScores(state, numbers, prog, feats);
+  const parts = scoreParts(state, numbers, prog, feats);
+  const over = ABILITIES.find((a) => totals[a] > HIGHEST);
   const spent = pointBuySpent(state.base);
   const main = new Set<Ability>(clsName ? [...(PREREQUISITES[clsName.toLowerCase()]?.all ?? []), ...(PREREQUISITES[clsName.toLowerCase()]?.any ?? [])] : []);
   const [adding, setAdding] = useState<{ ability: Ability; value: number; source: string } | null>(null);
@@ -89,7 +94,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   const canStep = (a: Ability, delta: number) => {
     const next = state.base[a] + delta;
     if (state.method === 'pointBuy') return next >= 8 && next <= 15 && spent - POINT_BUY_COST[state.base[a]] + POINT_BUY_COST[next] <= POINT_BUY_BUDGET;
-    return next >= 1 && next <= 30;
+    return next >= 1 && (delta < 0 || totals[a] + delta <= HIGHEST);
   };
   const set6 = state.method === 'standard' ? [...STANDARD_ARRAY] : rolls;
   const flexible = !!numbers.flexibleAbilities && !state.customOrigin;
@@ -101,7 +106,8 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
       <ChoiceSegments label="Method" hideLabel options={offered} value={state.method} onChange={method} />
       {state.method === 'standard' && <p className={cn(PROSE, 'mt-3')}>Give each score one of 15, 14, 13, 12, 10 and 8.</p>}
       {state.method === 'pointBuy' && <p className={cn(PROSE, 'mt-3')}>Points left: {POINT_BUY_BUDGET - spent} of {POINT_BUY_BUDGET}.</p>}
-      {state.method === 'manual' && <p className={cn(PROSE, 'mt-3')}>Enter each score without its species bonus{speciesName ? ` (${speciesName})` : ''}. The bonus is added on top.</p>}
+      {state.method === 'manual' && <p className={cn(PROSE, 'mt-3')}>Enter each score without its species bonus{speciesName ? ` (${speciesName})` : ''} and without level improvements. Both are added on top.</p>}
+      {over && <p role="alert" className="mt-3 text-sm leading-5 text-danger-ink">{capital(over)} comes to {totals[over]} with what is added on top. A score is {HIGHEST} at most.</p>}
       {state.method === 'roll' && (
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <p className={cn(PROSE, 'min-w-0 flex-1')}>Rolled: {rolls.join(', ')}. Give each score one of them.</p>
@@ -111,7 +117,6 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
       {/* A typed score needs room for its box between the two buttons. */}
       <div className={cn('mt-4 grid gap-2', state.method === 'manual' ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6' : 'grid-cols-3 sm:grid-cols-6')}>
         {ABILITIES.map((a) => {
-          const bonus = totals[a] - state.base[a];
           return (
             <div key={a} title={main.has(a) ? `${capital(a)}, a main ability of your class.` : capital(a)}
               className={cn('flex min-w-0 flex-col items-center gap-3 rounded-xl bg-fill px-2 pt-4 pb-3 short:pt-3', main.has(a) && 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)]')}>
@@ -130,12 +135,13 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
                 <div className="flex h-11 w-full items-center justify-between">
                   <IconButton ghost size="hit" icon={Minus} label={`${capital(a)} lower`} disabled={!canStep(a, -1)} onClick={() => step(a, -1)} />
                   {state.method === 'manual'
-                    ? <NumberField aria-label={`${capital(a)} score`} min={1} max={30} value={state.base[a]} fallback={state.base[a]} onChange={(score) => set({ base: { ...state.base, [a]: score } })} className={cn(NUMBER_BOX, 'w-12 flex-1 px-1! max-w-16')} />
+                    ? <NumberField aria-label={`${capital(a)} score`} min={1} max={HIGHEST - (totals[a] - state.base[a])} aria-invalid={totals[a] > HIGHEST} value={state.base[a]} fallback="before" onChange={(score) => set({ base: { ...state.base, [a]: score } })} className={cn(NUMBER_BOX, 'w-12 flex-1 px-1! max-w-16')} />
                     : <span className={cn(CAP, 'font-bold tabular-nums')}>{state.base[a]}</span>}
                   <IconButton ghost size="hit" icon={Plus} label={`${capital(a)} raise`} disabled={!canStep(a, 1)} onClick={() => step(a, 1)} />
                 </div>
               )}
-              <span className={cn(CAP, 'text-sm whitespace-nowrap text-ink-muted')}>Base {state.base[a]}{bonus ? ` ${bonus > 0 ? '+' : '−'} ${Math.abs(bonus)}` : ''}</span>
+              <span className={cn(CAP, 'text-sm whitespace-nowrap text-ink-muted')}>Base {state.base[a]}</span>
+              {parts[a].map((p) => <span key={p.from} className={cn(CAP, 'text-sm whitespace-nowrap text-ink-muted')}>{p.value > 0 ? '+' : '−'} {Math.abs(p.value)} {p.from}</span>)}
             </div>
           );
         })}

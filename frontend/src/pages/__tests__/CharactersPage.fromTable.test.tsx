@@ -27,9 +27,9 @@ vi.mock('@/components/character/NewCharacterModal', () => ({
   ),
 }));
 vi.mock('@/components/character/builder/CharacterBuilder', () => ({
-  default: ({ campaign, onClose, onCreated }: { campaign: Campaign | null; onClose: () => void; onCreated: (c: unknown) => void }) => (
+  default: ({ campaign, join, onClose, onCreated }: { campaign: Campaign | null; join: boolean; onClose: () => void; onCreated: (c: unknown) => void }) => (
     <>
-      <button onClick={() => onCreated(state.created)}>Build for {campaign?.name ?? 'no campaign'}</button>
+      <button onClick={() => onCreated(state.created)}>Build for {campaign?.name ?? 'no campaign'}{join ? '' : ', books only'}</button>
       <button onClick={onClose}>Leave the builder</button>
     </>
   ),
@@ -120,6 +120,16 @@ describe('a draft on this device', () => {
     await press(/Let's go/);
     expect(screen.getByRole('button', { name: 'Build for Second Table' })).toBeInTheDocument();
     expect(readDraft(draftKey('u1', 'second'))).not.toBeNull();
+  });
+
+  it("keeps whether the character joins, and says when it may exist already", async () => {
+    const key = draftKey('u1', 'second');
+    keepDraft(key, { ...readDraft(key)!, join: false, creating: true });
+    open({ create: true });
+    expect(await screen.findByRole('radio', { name: /Continue where you left off.*may have been created already/ })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Add to this campaign' })).not.toBeChecked();
+    await press(/Let's go/);
+    expect(screen.getByRole('button', { name: 'Build for Second Table, books only' })).toBeInTheDocument();
   });
 
   it('is deleted by Start over', async () => {

@@ -246,14 +246,17 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
     ...(sheet?.spellcasting?.spells ?? []).filter((s) => s.alwaysPrepared).map((s) => s.name),
   ])];
   const prepares = caster && highest && sheet && edition !== '2024' ? classPreparedMax(sheet, className) : undefined;
+  // Spells of 1st level and higher in a wizard's book (SRD 5.1, Wizard: Your Spellbook).
+  const book = caster && className.trim().toLowerCase() === 'wizard' ? 6 + 2 * (classLevel - 1) : undefined;
   // A caster's note stands on the list it explains: under its first head.
   const why = (
     <>
       <span className="parts-line block">{facts(row?.cantripsKnown ? `${row.cantripsKnown} cantrips known` : '', row?.spellsKnown ? `${row.spellsKnown} spells known` : '',
-        prepares ? `${prepares} spells prepared` : '', highest ? slotPart(`slots up to ${levelInWords(highest)}`) : '')}</span>
-      {prepares && <span className="mt-3 block">Up to {prepares} picks of 1st level and higher start prepared. With more, prepare them on the sheet.</span>}
+        prepares ? `You can prepare ${prepares}` : '', highest ? slotPart(`slots up to ${levelInWords(highest)}`) : '')}</span>
+      {book && <span className="mt-3 block">Your spellbook holds {book} spells of 1st level and higher: six at level 1 and two more with each level. Pick them all here.</span>}
+      {prepares && <span className="mt-3 block">Prepared spells are the ones ready to cast, and you can change them after a long rest. {book ? 'Choose them from your spellbook on the sheet.' : `Up to ${prepares} picks of 1st level and higher start prepared. With more, prepare them on the sheet.`}</span>}
       {given.length > 0 && <span className="mt-3 block">Given by {state.cls?.subclass ?? className}, without a pick: {given.join(', ')}.</span>}
-      <span className="mt-3 block">A check takes a pick back.</span>
+      <span className="mt-3 block">The check mark beside a spell removes it.</span>
     </>
   );
   const empty = state.spells.length === 0 && !lessons.some((l) => lessonSpells(l, state).length > 0);

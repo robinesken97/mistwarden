@@ -58,12 +58,14 @@ export default function NewCharacterChooser({ campaigns, campaignId: from, draft
   // '': the instance library, the one taken without a 5E campaign. Without a campaign to come from, one with a draft is first. A practice campaign is chosen only where it is the only one.
   const [campaignId, setCampaignId] = useState(() => (fifth.find((c) => c.id === from) ?? fifth.find((c) => draftOf(c.id)) ?? (draftOf(null) ? undefined : fifth.find((c) => !c.isPractice) ?? fifth[0]))?.id ?? '');
   const campaign = campaigns.find((c) => c.id === campaignId) ?? null;
-  const [join, setJoin] = useState(true);
-  const draft = draftOf(campaignId || null)?.state;
+  const kept = draftOf(campaignId || null);
+  const draft = kept?.state;
+  const [picked, setJoin] = useState<boolean>();
+  const join = picked ?? kept?.join ?? true;
   const way = chosen === 'over' && !draft ? 'guided' : chosen;
   const builds = (w: StartWay) => w === 'guided' || w === 'over';
   const ways: typeof WAYS = draft ? [
-    { id: 'guided', title: 'Continue where you left off', icon: History, text: facts(draft.name.trim(), draft.species && (draft.species.subspecies || draft.species.name), draft.cls && `${draft.cls.name} ${draft.cls.level}`, draft.background?.name) },
+    { id: 'guided', title: 'Continue where you left off', icon: History, text: kept?.creating ? 'It may have been created already. Look in your characters first.' : facts(draft.name.trim(), draft.species && (draft.species.subspecies || draft.species.name), draft.cls && `${draft.cls.name} ${draft.cls.level}`, draft.background?.name) },
     { ...WAYS[0], id: 'over', title: 'Start over', text: 'A new character step by step. The draft above is deleted.' },
     ...WAYS.slice(1),
   ] : WAYS;

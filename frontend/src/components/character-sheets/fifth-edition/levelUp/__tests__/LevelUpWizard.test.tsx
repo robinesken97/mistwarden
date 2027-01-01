@@ -396,6 +396,7 @@ describe('the level-up under the table rules', () => {
     await screen.findByRole('heading', { name: 'Class' });
     await nextUntil('Hit points');
     // Nothing is rolled yet: no number, and no way on until the die is rolled, once.
+    expect(screen.getByText('Roll the hit die or enter a roll first.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Next/ })).toBeDisabled();
     fireEvent.click(rollButton());
     await waitFor(() => expect(screen.getByRole('button', { name: /^Next/ })).toBeEnabled());
