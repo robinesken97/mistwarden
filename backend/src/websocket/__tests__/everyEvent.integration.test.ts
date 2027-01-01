@@ -22,6 +22,7 @@ import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { toJson } from '../../utils/prisma-json';
+import { withMapsLocked } from '../../utils/mapTokens';
 import { createWsTestServer, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { sees } from '../../__tests__/helpers/exploredParts';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
@@ -278,7 +279,8 @@ beforeEach(async () => {
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
   await prisma.deathSaveProposal.deleteMany({ where: { campaignId } });
   await prisma.mapDrawing.deleteMany({ where: { mapId } });
-  await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), wallSegments: toJson([door]) } });
+  // Under the map's lock: a write of the row before, still on its way, would put its own copy back.
+  await withMapsLocked([mapId], (tx) => tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), wallSegments: toJson([door]) } }));
   await automation({});
   for (const [id, name] of [[heroId, 'Fern'], [allyId, 'Wren']]) await prisma.character.update({ where: { id }, data: { data: toJson(sheet(name)) } });
   forgetSentOrders();
