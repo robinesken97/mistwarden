@@ -102,7 +102,7 @@ export default function InvitationLink({ campaignId, onMade }: { campaignId: str
   const usedUp = !!link && link.uses >= link.maxUses;
 
   return (
-    <div ref={boxRef} className="shrink-0">
+    <div ref={boxRef} className="-mt-4 shrink-0">
       <RowGroup title="Invitation link" icon={Link2} note={made
         ? "Send the link to your players, or let them scan the code with their phone's camera. Neither is shown again once this window closes."
         : 'Anyone with the link can join as a player, with an account or by creating one. A campaign has one link at a time.'}>
