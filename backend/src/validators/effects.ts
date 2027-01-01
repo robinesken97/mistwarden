@@ -461,6 +461,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   // A bonus action attack, shove or grapple opened by something done this turn, and Dash, Disengage or Hide as a bonus action: effects/bonusAttacks.ts.
   z.object({ kind: z.literal('bonusAttack'), hook: bonusAttackHook, when: sheetOrStateWhen }).strict(),
   z.object({ kind: z.literal('bonusAction'), does: z.array(z.enum(BONUS_ACTION_MOVES)).min(1).max(BONUS_ACTION_MOVES.length), when: stateWhen }).strict(),
+  z.object({ kind: z.literal('actSurprised'), state: stateKey }).strict(),
   // A save that keeps its holder at 1 hit point instead of 0 (Relentless Rage): effects/relentless.ts.
   z.object({
     kind: z.literal('zeroHpSave'), ability: abilityKey, dc: whole(1, 30), dcStep: whole(1, 10).optional(), dcDamage: z.literal(true).optional(),

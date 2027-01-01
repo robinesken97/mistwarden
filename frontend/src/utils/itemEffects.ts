@@ -258,6 +258,7 @@ export function modifierTitle(m: Modifier): string | null {
     case 'proficiency': return proficiencyTitle(m);
     case 'weaponType': return `Weapon damage is ${m.type}`;
     case 'spellMod': return m.mod.do === 'saveHinder' ? 'Disadvantage for others on saves against your spells' : m.mod.do === 'noConcentration' ? `Casts ${m.mod.spell} without concentration` : m.mod.do === 'range' ? `Range of ${m.mod.spell} ${m.mod.feet} ft` : null;
+    case 'actSurprised': return `Acts while surprised once ${m.state.replace(/-/g, ' ')} begins`;
     case 'saveAttack': return `${m.ability ? `${SHORT(m.ability)} save` : 'A save'} asked of ${m.area?.shape === 'one' ? 'a creature' : 'each creature in an area'}`;
     case 'turn': return m.hook.do === 'heal' ? `Regain ${[m.hook.dice && amountOf(m.hook.dice), m.hook.amount !== undefined && amountOf(m.hook.amount)].filter(Boolean).join(' + ')} hit points` : null;
     case 'reach': return `Melee attacks reach ${m.feet} ft farther`;

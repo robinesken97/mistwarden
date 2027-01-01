@@ -111,13 +111,13 @@ export const healByFeature = (io: Server, member: HealMember, character: Charact
   once(member, data.requestId, () => oneUseAtATime(member.campaignId, () => heal(io, member, character.id, data)));
 
 /** Who uses a feature, on the map (`own`, among all `placed`), and whether it can act: refused as an action is (turnEconomy.ts), the DM warned. */
-export async function featureUser({ campaignId, role }: HealMember, characterId: string): Promise<{ ok: true; placed: PlacedToken[]; own: PlacedToken | undefined; settings: CampaignSettings; warnings: string[] } | { ok: false; error: string }> {
+export async function featureUser({ campaignId, role }: HealMember, characterId: string, /** What it uses ends its surprise. */ wakes = false): Promise<{ ok: true; placed: PlacedToken[]; own: PlacedToken | undefined; settings: CampaignSettings; warnings: string[] } | { ok: false; error: string }> {
   const placed = await placedTokens(campaignId);
   const fight = getState(campaignId);
   const combatant = fight.active ? fight.combatants.find((c) => placed.some((p) => p.token.id === c.tokenId && p.token.characterId === characterId)) : undefined;
   const own = placed.find((p) => (combatant ? p.token.id === combatant.tokenId : p.token.characterId === characterId));
   const settings = await campaignSettings(campaignId);
-  const surprised = surpriseRefusal(combatant, settings.rules, 'act');
+  const surprised = wakes && fight.currentTokenId === combatant?.tokenId ? null : surpriseRefusal(combatant, settings.rules, 'act');
   if (surprised && role !== 'GM') return refuse(surprised);
   const { refusal, warning: unable } = await incapacitatedRefusal(campaignId, role, own?.token ?? { id: '', characterId, conditions: [] });
   if (refusal) return refuse(refusal);

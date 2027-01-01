@@ -13,6 +13,8 @@
  * - With `concentration` the sheet concentrates on the feature from then on (SRD 5.1: "as if you were casting a concentration
  *   spell"), and what it concentrated on before is over with the effects that held. With `noSpells` (Rage) a concentration it holds
  *   ends where the campaign's concentration rule is on Auto.
+ * - On its own first turn a surprised holder whose feature says so (`actSurprised`: Feral Instinct) can switch it on, and is surprised no more. With
+ *   `automation.effects` on `manual`, and for a state started hidden, the mark is the DM's to take off.
  *
  * `undoSwitch` (`effect.end` with `undo`) takes it back: the effect ends, and the use, the points and the action come back; the temporary hit points a rage's start gave go. Only until
  * its clock has run a round or, for one without rounds, for UNDO_MS. A concentration it ended does not come back.
@@ -31,7 +33,7 @@ import { baseFeatureName } from '../utils/rules/effects';
 import { withFeatureTempHp } from '../utils/rules/effects/featureTempHp';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { namedLeft } from '../utils/rules/effects/dice';
-import { sheetStates, switchableStates } from '../utils/rules/effects/evaluate';
+import { collectModifiers, sheetStates, switchableStates } from '../utils/rules/effects/evaluate';
 import { RAGE_STATE } from '../utils/rules/effects/states';
 import { noteSpent } from './turnEvents';
 import { costPayerNames, type FeatureCost } from '../utils/rules/fifthEdition';
@@ -44,7 +46,7 @@ import { FRENZY, slotClaim, takeClaim } from './combatCosts';
 import { concentrationMode } from './creatureConcentration';
 import { rollOneDie } from './effectClock';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
-import { applyEffect, endRows, inForce, markEffect, mayEnd, resendEffects, resolveTargets, type EffectMember, type EffectOutcome, type WithinApply } from './effects';
+import { applyEffect, campaignEffectsMode, endRows, inForce, markEffect, mayEnd, resendEffects, resolveTargets, type EffectMember, type EffectOutcome, type WithinApply } from './effects';
 import { featureUser } from './featureHeal';
 import { placedTokens } from './fogCover';
 import { byHand } from './idleTurn';
@@ -52,7 +54,7 @@ import { resendInitiativeState } from './initiative';
 import { afterUse, cameWith } from './moments';
 import { emitHitPoints } from './sheetHp';
 import { formOf } from './transform';
-import { changeEconomy, mapTokens } from './turnEconomy';
+import { changeEconomy, mapTokens, markSurprised, surpriseRefusal } from './turnEconomy';
 import { giveBack } from './turnCosts';
 
 /** How long a state that counts no rounds can be taken back. */
@@ -114,9 +116,15 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
   if (barred) return { ok: false, error: barred.error };
   if (formOf(sheetAsRead(holder.gameSystem, holder.data))?.mind === 'form') return { ok: false, error: 'A creature in that form does not have its own features' };
   if (!gm && data.dice === 'hand') byHand(campaignId, { characterId: holder.id });
-  const user = state.action ? await featureUser(member, holder.id) : null;
+  const sheetNow = sheetAsRead(holder.gameSystem, holder.data);
+  const wakes = collectModifiers({ sheet: sheetNow }).some(({ modifier: m }) => m.kind === 'actSurprised' && m.state === state.key);
+  const user = state.action || wakes ? await featureUser(member, holder.id, wakes) : null;
   if (user && !user.ok) return user;
   const warnings = [...(user?.warnings ?? [])];
+  const fight = getState(campaignId);
+  const startled = wakes && !!user?.own && fight.active && fight.currentTokenId === user.own.token.id && !!surpriseRefusal(fight.combatants.find((c) => c.tokenId === user.own!.token.id), user.settings.rules, 'act');
+  const ends = startled && !data.hidden && (await campaignEffectsMode(campaignId)) !== 'manual';
+  if (startled && !ends) warnings.push(`${state.name} lets it act while surprised: take the Surprised mark off by hand`);
   if (state.foeWithin) {
     const far = await tooFar(member, holder.id, state.name, state.foeWithin, data.markTarget!, user?.own);
     if (far && !gm) return { ok: false, error: far };
@@ -164,6 +172,7 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
           changed.tempHp = true;
         }
       }
+      if (ends) switched = { ...switched, surprised: true };
       if (Object.keys(switched).length > 0) {
         // As it was put on: the creature it names is on it already.
         const { effect: stored } = await tx.activeEffect.findUniqueOrThrow({ where: { id }, select: { effect: true } });
@@ -183,6 +192,10 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
     if (ended.length > 0) {
       await resendEffects(campaignId, io);
       await clearEffectConditions(ended, { concentration: false });
+    }
+    if (ends && done.created.length > 0) {
+      markSurprised(campaignId, user!.own!.token.id, false);
+      await resendInitiativeState(io, campaignId);
     }
     if (changed.sheet) await emitCharacterUpdated(campaignId, changed.sheet, { characterId: holder.id, userId: member.userId, tokensChanged: false });
     if (changed.tempHp) await emitHitPoints(io, campaignId, holder.id);
@@ -244,7 +257,7 @@ export async function undoSwitch(io: Server, member: EffectMember, id: string): 
   const holderId = row.targetCharacterId;
   if (!(await mayEnd(member, row)) || (await spendRefusal(member, holderId, 'the features'))) return GONE;
   if (!canUndoSwitch(row)) return { ok: false, error: 'It is too late to take that back. End it instead.' };
-  const { name, amount, temp } = switchedOf(row)!;
+  const { name, amount, temp, surprised } = switchedOf(row)!;
   // No rage, no frenzy: it goes too, with no exhaustion after it (services/frenzy.ts).
   const rage = readEffects([row.effect])?.[0]?.inState?.key === RAGE_STATE;
   const came: EndedRow[] = [];
@@ -259,7 +272,14 @@ export async function undoSwitch(io: Server, member: EffectMember, id: string): 
     return { sheet: lost ?? given, tempHp: !!lost };
   });
   if (!outcome) return GONE;
-  const tokenId = getState(campaignId).combatants.find((c) => c.economy?.counted?.some((act) => act.id === id))?.tokenId;
+  const fight = getState(campaignId);
+  const tokenId = fight.combatants.find((c) => c.economy?.counted?.some((act) => act.id === id))?.tokenId;
+  // Surprised again, while the turn that it let it act on still runs.
+  const startled = surprised && fight.active ? fight.combatants.find((c) => c.tokenId === fight.currentTokenId && c.characterId === holderId) : undefined;
+  if (startled) {
+    markSurprised(campaignId, startled.tokenId, true);
+    await resendInitiativeState(io, campaignId);
+  }
   if (tokenId && changeEconomy(campaignId, tokenId, (e) => giveBack(e, id)).ok) await resendInitiativeState(io, campaignId);
   if (outcome.sheet) await emitCharacterUpdated(campaignId, outcome.sheet, { characterId: holderId, userId: member.userId, tokensChanged: false });
   if (outcome.tempHp) await emitHitPoints(io, campaignId, holderId);

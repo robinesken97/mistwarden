@@ -134,6 +134,44 @@ const attack = (targetTokenId: string, more: Extra = {}) => call(player, 'combat
   kind: 'attack', mapId, actorTokenId: 'hero', targetTokenId, weapon: { name: 'Greataxe' }, weaponAttack: { range: 5, properties: [], ability: 'str' }, roll: { expression: '1d20+5' }, ...more,
 });
 
+describe('a rage of a surprised barbarian (Feral Instinct)', () => {
+  const startle = () => { const s = getState(campaignId); s.combatants.find((c) => c.tokenId === 'hero')!.surprised = true; setState(campaignId, s); };
+  const surprised = () => getState(campaignId).combatants.find((c) => c.tokenId === 'hero')?.surprised === true;
+
+  it('from 7th level it can rage first, and then act; taken back, it is surprised again', async () => {
+    const data = rager({}, 7);
+    await begin(data);
+    startle();
+    expect((await attack('orc')).error).toMatch(/^Surprised/);
+    const { applied } = await use(data, 'rage');
+    expect([surprised(), await used()]).toEqual([false, 1]);
+    expect(await undo(applied![0])).toMatchObject({ ok: true });
+    expect([surprised(), await used()]).toEqual([true, 0]);
+    expect((await attack('orc')).error).toMatch(/^Surprised/);
+    expect((await use(data, 'rage')).ok).toBe(true);
+    expect((await attack('orc')).ok).toBe(true);
+  });
+
+  it('not below 7th level, and not before its own turn', async () => {
+    await begin(rager({}, 6));
+    startle();
+    expect((await use(rager({}, 6), 'rage')).error).toMatch(/^Surprised/);
+    await begin(rager({}, 7));
+    fightOf('orc', 'hero');
+    startle();
+    expect((await use(rager({}, 7), 'rage')).ok).toBe(false);
+    expect([surprised(), await used()]).toEqual([true, 0]);
+  });
+
+  it('by hand the mark stays, and whoever rages is told', async () => {
+    await automation({ effects: 'manual' });
+    await begin(rager({}, 7));
+    startle();
+    expect(await use(rager({}, 7), 'rage')).toMatchObject({ ok: true, warning: expect.stringContaining('take the Surprised mark off by hand') });
+    expect(surprised()).toBe(true);
+  });
+});
+
 describe('Rage', () => {
   it('Use takes one use and the bonus action, and starts one rage of a minute, whoever presses again', async () => {
     await begin();
