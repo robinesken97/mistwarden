@@ -203,6 +203,19 @@ describe('a token larger than one square', () => {
         expect(move(walls, [tok('bear', at(8).x, at(8).y, side)], 'bear', at(8, 8 + wide))).toBe(STOPPED);
       }
     });
+
+    it.each([1, 2])('%i wide, does not get through a locked door across it', (wide) => {
+      for (const upright of [true, false]) {
+        const line = (at: number) => (upright ? seg(at, 0, at, 20) : seg(0, 20 - at, 20, 20 - at));
+        const door = upright ? seg(8, 10, 8 + wide, 10, 'door-locked') : seg(10, 12, 10, 12 - wide, 'door-locked');
+        const at = (along: number) => (upright ? { x: 8, y: along } : { x: along, y: 8 });
+        for (const rules of [{}, OFF]) {
+          const go = (from: number, to: number) => move([line(8), line(8 + wide), door], [tok('bear', at(from).x, at(from).y, side)], 'bear', at(to), { rules });
+          expect([go(0, 10), go(0, 14), go(14, 0)]).toEqual([STOPPED, STOPPED, STOPPED]);
+          expect([go(0, 10 - side), go(14, 10)]).toEqual([null, null]);
+        }
+      }
+    });
   });
 
   it('that grew at the map\'s edge is pulled back onto it in its own room', () => {

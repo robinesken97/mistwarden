@@ -268,7 +268,7 @@ export function playerMoveRefused(map: GridFrame & { lightingEnabled: boolean; w
       ? !(wayIsClear(walls, [first.from, first.to]) || clearWay(first))
         || (!wasBeyond && !across(t.position) && !wayIsClear(walls, [first.to, middle.to]) && wayIsClear(walls, [middle.to, middle.to]))
       // Astride a wall it may be on either side of it, as at any wall (pointsOf), and comes before a door by its first square alone.
-      : (hangs ? firstStops : stopsAtLock(middle) && (!astride || firstStops)) || (across(t.position) && (!astride || firstStops));
+      : (hangs || astride ? firstStops : stopsAtLock(middle)) || (across(t.position) && (!astride || firstStops));
     const byWalls = getsThere !== null && t.layer !== 'spirit' && put.some((p) => mountOf(p).id === t.id);
     // Of a token with a locked door under it, only the squares on its own side of the door get anywhere.
     const own = () => {
