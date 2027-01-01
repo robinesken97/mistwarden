@@ -805,6 +805,8 @@ A feature rule can say, beside what the SRD's own features do:
 - extra dice on a spell's damage, on every roll or once a cast; extra healing by a formula; healing dice at their highest on a creature at 0 hit points
 - an aura that gives attackers of its holder's side advantage, hinders saves, changes initiative, stops a creature or speeds it up, or deals damage or gives temporary hit points as a turn starts or ends. While its holder is hidden, players do not read its name
 - crit dice, a damage reroll or a bonus to weapon damage for one damage type
+- healing dice rolled again (`reroll` with `on: ["heal"]`), on every healing roll of the character
+- cantrips, or the spells of one school, cast as a bonus action (`bonusAction` with `castCantrip`, `castEvocation` and so on). In a fight such a spell takes the action while it is free, and the bonus action after that, so take your other action first
 
 A rule for a spell holds one effect, or up to six with names of their own. With several, **Apply effect** asks which one the spell is cast with, and a cast at a target is rolled without one.
 
@@ -1662,14 +1664,24 @@ A character's sheet keeps how much of the campaign's time has passed since its l
 
 **Pass time**, in the tracker's **...** menu or at its foot, lets minutes or a rest pass. In a 5E campaign it also has **Travel day**, which works out a day on the road by the SRD's rules.
 
-1. Set the pace, the hours, **Difficult terrain** and **Hot weather** (a scene with that condition has it on already), and what each character gets to eat and drink. The window says the miles, and lists whose exhaustion or days without food would change, with the saves. **0 to 2** means that failed saves lead to 2.
+1. Set **Travel by**, the pace (a ship has its **Vessel** instead), the hours, **Difficult terrain** and **Hot weather** (a scene with that condition has it on already), and what each character gets to eat and drink. The window says the miles, and lists whose exhaustion or days without food would change, with the saves. **0 to 2** means that failed saves lead to 2.
 2. **Check** asks for a Wisdom (Survival) check to navigate or forage, with your DC and of those you choose. It goes out as the usual check request when you press **Travel**.
 3. **Travelers** says who comes along, and gives one character another ration than the rest. It counts the rations in each pack. Nothing is taken off a sheet.
 4. **Afterwards** lets the hours pass for effects and says the miles in the chat. Both are on to begin with.
 
+**Travel by** changes the rules of the day. **Mount** can add an hour at a gallop at a fast pace, and the riders' exhaustion does not slow the mounts. A **Ship** goes at its vessel's speed for all the hours, with no effect of the pace and no forced march. **Swim** halves the miles unless everyone has a swimming speed, and in difficult terrain leaves a third of them. A character without a swimming speed also makes a DC 10 Constitution save after each full hour, each failure a level of exhaustion. That hourly save is this app's addition and not part of the SRD. A wagon or carriage travels as on foot.
+
 **Travel** rolls the saves. With the campaign's effects on automatic the levels are written at once. On suggest, the window shows them and **Apply** writes them. By hand, nothing is rolled or written, and the hours do not pass. Exhaustion 6 is death and always waits for **Apply**. If a sheet was changed in the meantime, its row says so and waits for you.
 
 If the connection is lost on the way, close the window, reload the page or not: the day is kept, and pressing **Travel** again counts it once. **New day** starts another in its place. If the check could not be asked, **Ask again** sends it from the same window.
+
+### What Else Passing Time Does
+
+Whenever time passes (**Pass time**, a travel day, days of downtime):
+
+- A character that is **stable** at 0 hit points regains 1 after 1d4 hours. The die is rolled as time first passes for it. Where **Death saves** are not automatic, you are told and set it by hand.
+- A **candle** (1 hour), **torch** (1 hour), **lamp** or **lantern** (6 hours) that a token of the current scene carries burns down and goes out. The app knows which it is by the **Light source** chosen for the token. A light lit again after it burned out, or changed to another source, starts fresh. Lights placed on the map never go out, and nothing burns down while the effect clock is kept by hand.
+- With a random table named **Random encounters**, it is rolled once for every 4 hours begun, and the result is told to you alone. Put the chance of nothing happening into its rows. No check under an hour, over a day, or during downtime.
 
 ---
 

@@ -438,6 +438,7 @@ model Campaign {
   playlists           AtmospherePlaylist[]
   moods               AtmosphereMood[]
   tables              CampaignTable[]
+  timeClocks      TimeClock[]
   itemSecrets         ItemSecret[]
   sourceOverrides     CampaignSource[]
   deathSaveProposals  DeathSaveProposal[]
@@ -1966,6 +1967,22 @@ model AiDraft {
 
 // Mistwarden, 2026-12-25: a random table of the DM's (routes/campaignTables.ts).
 // The DM's alone: no player is sent a table or its name.
+// Mistwarden, 2027-01-01: what time the campaign lets pass still counts down
+// or up (services/timePassing.ts). Never sent to anyone.
+model TimeClock {
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  /// "stable:<characterId>" or "light:<tokenId>"
+  key     String
+  /// Stable: the minutes left of the 1d4 hours. Light: the minutes burned.
+  minutes Int
+  /// Light: which gear burns; another one starts over.
+  source  String @default("")
+
+  @@id([campaignId, key])
+}
+
 model CampaignTable {
   id String @id @default(uuid())
 
