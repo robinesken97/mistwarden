@@ -600,6 +600,22 @@ describe('what is found by a typed name in play', () => {
     }
   });
 
+  it('an item typed on a sheet gets the effects of a DM only item from its DM alone', async () => {
+    const key = { kind_owner_name: { kind: 'item', owner: '*', name: nameOf(SECRET, 'item').toLowerCase() } } as const;
+    const effect = { name: 'Veil', source: { kind: 'item', name: nameOf(SECRET, 'item') }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] };
+    await prisma.featureMapping.update({ where: key, data: { mapping: { effects: [effect] } } });
+    try {
+      for (const who of ['player', 'dm'] as const) {
+        const { id } = await prisma.character.create({ data: { userId: ids.player, campaignId: table, name: 'Edda', gameSystem: 'FIFTH_EDITION', data: wholeSheet as never } });
+        const res = await agents[who].put(`/api/characters/${id}`).send({ data: { ...wholeSheet, inventory: [{ name: nameOf(SECRET, 'item'), quantity: 1 }] } });
+        expect([who, res.status, JSON.stringify(res.body).includes('"Veil"')]).toEqual([who, 200, who === 'dm']);
+        await prisma.character.delete({ where: { id } });
+      }
+    } finally {
+      await prisma.featureMapping.update({ where: key, data: { mapping: { effects: [] } } });
+    }
+  });
+
   it('the rule of an item or a feature counts in play only for a sheet that has it', async () => {
     const key = nameOf(SECRET, 'item').toLowerCase();
     const rules = async (sheet: object) => (await rowsInPlay(table, sheet)).some((m) => m.name === key);
