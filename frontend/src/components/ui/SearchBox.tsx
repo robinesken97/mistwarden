@@ -1,7 +1,7 @@
 // The app's one search field: a magnifier, 8 px of ink to the words (in rem, as the symbol grows from 1920 px on), and an
 // X once something is typed.
 
-import { startTransition, useOptimistic, type InputHTMLAttributes } from 'react';
+import { startTransition, useOptimistic, useRef, type InputHTMLAttributes } from 'react';
 import { Search, X } from 'lucide-react';
 import { Input } from '@/components/ui/Input';
 import { cn } from '@/utils/cn';
@@ -19,6 +19,7 @@ interface SearchBoxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'va
 export function SearchBox({ value, onChange, well = false, sync = false, ...props }: SearchBoxProps) {
   const [typed, setTyped] = useOptimistic(value);
   const text = sync ? value : typed;
+  const input = useRef<HTMLInputElement>(null);
   const change = (next: string) => {
     if (sync) onChange(next);
     else startTransition(() => { setTyped(next); onChange(next); });
@@ -26,9 +27,9 @@ export function SearchBox({ value, onChange, well = false, sync = false, ...prop
   return (
     <div className={cn('relative min-w-0 flex-1 rounded-ui', !well && 'bg-fill')}>
       <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-[18px] -translate-y-1/2 text-ink-muted" aria-hidden="true" />
-      <Input type="search" {...props} value={text} onChange={(e) => change(e.target.value)} className={cn('h-11 border-transparent pl-[2.15625rem] text-base [&::-webkit-search-cancel-button]:hidden', !well && 'bg-transparent', text && 'pr-11')} />
+      <Input ref={input} type="search" {...props} value={text} onChange={(e) => change(e.target.value)} className={cn('h-11 border-transparent pl-[2.15625rem] text-base [&::-webkit-search-cancel-button]:hidden', !well && 'bg-transparent', text && 'pr-11')} />
       {/* Always there: an element that comes or goes (or is disabled) makes the browser work out the styles of every row of the list again (index.css :has). */}
-      <button type="button" aria-label="Clear the search" hidden={!text} onClick={() => change('')} className="absolute right-0 top-0 grid size-11 place-items-center rounded-[10px] text-ink-secondary hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
+      <button type="button" aria-label="Clear the search" hidden={!text || props.disabled} onClick={() => { change(''); input.current?.focus(); }} className="absolute right-0 top-0 grid size-11 place-items-center rounded-[10px] text-ink-secondary hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
         <X className="size-5" aria-hidden="true" />
       </button>
     </div>

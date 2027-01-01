@@ -36,3 +36,18 @@ it('empties with its X and follows a value set from outside', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Torch' }));
   expect(screen.getByRole('searchbox')).toHaveValue('torch');
 });
+
+it('hands the focus back to the field from its X, so that arrows and Escape still reach the list', async () => {
+  const Outer = () => { const [s, set] = useState('rope'); return <SearchBox value={s} onChange={set} />; };
+  render(<Outer />);
+  await userEvent.tab();
+  await userEvent.tab();
+  await userEvent.keyboard('{Enter}');
+  expect(screen.getByRole('searchbox')).toHaveValue('');
+  expect(screen.getByRole('searchbox')).toHaveFocus();
+});
+
+it('cannot be emptied while the field is off', () => {
+  render(<SearchBox value="rope" onChange={() => {}} disabled />);
+  expect(screen.queryByRole('button', { name: 'Clear the search' })).toBeNull();
+});
