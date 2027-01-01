@@ -749,7 +749,13 @@ export async function activateMood(io: Server, campaignId: string, userId: strin
     const stored = nextVersion(cur, fresh ?? mine);
     if (await store(campaignId, cur.version, stored)) {
       announce(io, campaignId, stored);
-      await bestEffort('the weather of a mood', async () => { await setSceneWeather(io, campaignId, effect); });
+      await bestEffort('the weather of a mood', async () => {
+        // Two moods at once: the weather is the one's whose tint and music are in force, whichever gets the map's turn last.
+        await setSceneWeather(io, campaignId, effect, async () => {
+          const inForce = (await load(campaignId))?.state.mood;
+          return !!inForce && inForce.id !== mood.id;
+        });
+      });
       logger.info('atmosphere mood activated', { campaignId, moodId, userId });
       return { ok: true, state: stored, ...(notice && { notice }) };
     }

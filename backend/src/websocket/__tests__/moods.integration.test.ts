@@ -10,6 +10,7 @@
 import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { Prisma } from '@prisma/client';
+import * as sceneWeather from '../../services/sceneWeather';
 import { readWeather } from '../../utils/weather';
 import { prisma } from '../../config/database';
 import { createWsTestServer, waitForEvent, expectNoEvent, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
@@ -145,6 +146,23 @@ describe('putting a mood in force', () => {
     expect(after.atmosphereAudio?.version).toBe(2);
     const effectOf: Record<string, string | null> = { [moods.crypt]: 'mist', [moods.storm]: 'rain' };
     expect(await weather()).toBe(effectOf[after.atmosphereAudio!.mood!.id]);
+  });
+
+  it('leaves the weather to the newer mood when the older one\'s comes late', async () => {
+    const real = sceneWeather.setSceneWeather;
+    let late: Promise<unknown> = Promise.resolve();
+    const spy = jest.spyOn(sceneWeather, 'setSceneWeather').mockImplementationOnce((...args) => {
+      late = new Promise((r) => setTimeout(r, 500)).then(() => real(...args));
+      return late as Promise<boolean>;
+    });
+    gm.emit('atmosphere.control', { action: 'mood', moodId: moods.crypt });
+    await new Promise((r) => setTimeout(r, 200));
+    gm.emit('atmosphere.control', { action: 'mood', moodId: moods.storm });
+    await new Promise((r) => setTimeout(r, 600));
+    await late;
+    spy.mockRestore();
+    expect((await stored()).atmosphereAudio?.mood?.id).toBe(moods.storm);
+    expect(await weather()).toBe('rain');
   });
 
   it('ends the tint alone when the DM sends no mood', async () => {

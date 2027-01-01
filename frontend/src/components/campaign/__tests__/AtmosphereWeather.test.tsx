@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2027-01-01.
 /**
- * The weather of the top bar's card: each row saves the whole weather of the scene on screen, at once and in order. Wind and
+ * The weather of the top bar's card: each row saves its own field of the scene on screen's weather, shown at once and sent in order. Wind and
  * density are numbers, so a value between two steps shows as the nearest. Without a kind the rest is off and says why.
  */
 
@@ -41,7 +41,7 @@ describe('the rows', () => {
     expect(screen.getByRole('radio', { name: 'Medium' })).toBeChecked();
   });
 
-  it('save the whole weather, one after the other, and show it at once', async () => {
+  it('save the field that changed, one after the other, and show it at once', async () => {
     show(RAIN);
     chooseOption(box('Weather'), 'snow');
     fireEvent.click(screen.getByRole('radio', { name: 'Gale' }));
@@ -49,7 +49,7 @@ describe('the rows', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Heavy' }));
     expect(useWeatherStore.getState().scene?.weather).toEqual({ kind: 'snow', wind: 1, direction: 45, density: 1 });
     await waitFor(() => expect(updateMap).toHaveBeenCalledTimes(4));
-    expect(updateMap.mock.calls[3]).toEqual(['c1', 'm1', { weather: { kind: 'snow', wind: 1, direction: 45, density: 1 } }]);
+    expect(updateMap.mock.calls.map((c) => c[2])).toEqual([{ weather: { kind: 'snow' } }, { weather: { wind: 1 } }, { weather: { direction: 45 } }, { weather: { density: 1 } }]);
   });
 
   it('show a value between two steps as the nearest', () => {
@@ -63,7 +63,7 @@ describe('the rows', () => {
     show({ ...RAIN, kind: 'none' });
     expect(box('Direction')).toBeDisabled();
     expect(screen.getByRole('radio', { name: 'Gale' })).toBeDisabled();
-    expect(screen.getAllByText('Choose a kind first.')).toHaveLength(3);
+    expect(screen.getAllByText('Choose a kind first.')).toHaveLength(1);
     expect(box('Weather')).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled();
   });

@@ -17,6 +17,7 @@ import { SEGMENT_LABEL, SEGMENT_OFF, SEGMENT_ON, SEGMENT_SIZE, SEGMENT_TRACK } f
 import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import { Row } from '@/components/ui/Row';
 import { cn } from '@/utils/cn';
+import type { Box } from '@/utils/weather';
 import { TABLE_CARD } from '@/constants/layout';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { Select } from '@/components/ui/Input';
@@ -446,15 +447,35 @@ function useBesideRail(align: 'top' | 'bottom') {
   return { ref, box };
 }
 
-/** A column beside the rail that holds a card or popover where useBesideRail says. */
-export function BesideRail({ align = 'bottom', children }: { align?: 'top' | 'bottom'; children: ReactNode }) {
+/** How much of `boxes` lies under a card. */
+const coveredBy = (card: Box, boxes: readonly Box[]) => boxes.reduce((sum, b) =>
+  sum + Math.max(0, Math.min(card.x + card.width, b.x + b.width) - Math.max(card.x, b.x)) * Math.max(0, Math.min(card.y + card.height, b.y + b.height) - Math.max(card.y, b.y)), 0);
+
+/**
+ * A column beside the rail that holds a card or popover where useBesideRail says. `clearOf`: boxes worked on under it, in
+ * pixels from the map view's corner; the card crosses to the view's other side once it covers more of them where it stands.
+ */
+export function BesideRail({ align = 'bottom', clearOf, children }: { align?: 'top' | 'bottom'; clearOf?: readonly Box[]; children: ReactNode }) {
   const { ref, box } = useBesideRail(align);
+  const coverLeft = useTableChrome((st) => st.mapCover.left);
+  const [across, setAcross] = useState(0);
+  // Without boxes (its way out) it stays.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- after every render, as the boxes, the view and the card's own height all move it; it crosses only to cover less, so it ends
+  useLayoutEffect(() => {
+    const view = ref.current?.closest('[data-rail-area=""]')?.getBoundingClientRect();
+    const card = ref.current?.children[1].getBoundingClientRect();
+    if (!clearOf || !view || !card) return;
+    const now = card.left - view.left, home = now - across, far = coverLeft + 8;
+    const covers = (x: number) => coveredBy({ x, y: card.top - view.top, width: card.width, height: card.height }, clearOf);
+    if (covers(across ? home : far) < covers(now)) setAcross(across ? 0 : far - home);
+    else if (across && Math.abs(far - home - across) >= 1) setAcross(far - home);
+  });
   return (
     <div
       ref={ref}
       className="pointer-events-none absolute z-40 flex flex-col"
       // Unplaced for the one frame before it is measured.
-      style={box ? box.style : { visibility: 'hidden', top: 0, right: 0 }}
+      style={box ? { ...box.style, translate: across ? `${across}px` : undefined } : { visibility: 'hidden', top: 0, right: 0 }}
     >
       <div className="min-h-0" style={{ flex: align === 'top' ? `0 1 ${box?.before ?? 0}px` : '1 1 0' }} />
       <div className="pointer-events-auto flex max-h-full min-h-0 shrink-0 flex-col">{children}</div>

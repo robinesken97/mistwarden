@@ -95,7 +95,7 @@ import { DIFFICULT_CELLS_MAX, DifficultCellsSchema, type DifficultCells } from '
 import { echoedOpId } from '../websocket/opId';
 import { inFolderOrder, mapSiblings, orderedFolders, placement, type FolderPlace } from '../utils/folders';
 import { MapSideSchema, pictureSizeProblem, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage, MAX_PINNED_SCENES, SceneConditionsSchema, type SceneCondition } from '../validators/maps';
-import { ShelteredAreasSchema, WeatherSchema, readShelteredAreas, scaledShelteredAreas } from '../utils/weather';
+import { ShelteredAreasSchema, WeatherChangeSchema, readShelteredAreas, readWeather, scaledShelteredAreas, type Weather } from '../utils/weather';
 import { weatherChanged } from '../services/sceneWeather';
 import { fromZero, keptMinutes, readSceneConditions, sceneChangeReachesPlayers } from '../utils/sceneConditions';
 import { playsSheet } from '../utils/standIns';
@@ -1231,7 +1231,7 @@ function mapSettingsSent(map: MapRow) {
  */
 const MAP_EDIT_LOCKED_READ = {
   ...(Object.fromEntries(MAP_FIELDS_THAT_RESEND_THE_MAP.map((key) => [key, true])) as Record<(typeof MAP_FIELDS_THAT_RESEND_THE_MAP)[number], true>),
-  ...GRID_FRAME_SELECT, wallSegments: true, lights: true, fogEnabled: true, fogData: true, tokens: true, sceneConditions: true, difficultCells: true, shelteredAreas: true,
+  ...GRID_FRAME_SELECT, wallSegments: true, lights: true, fogEnabled: true, fogData: true, tokens: true, sceneConditions: true, difficultCells: true, weather: true, shelteredAreas: true,
 } as const satisfies Prisma.MapSelect;
 
 /**
@@ -1461,11 +1461,13 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       sceneSent = scene.data;
     }
 
-    // Mistwarden, 2027-01-01: the scene's weather, and the boxes none of it falls inside, the whole list.
+    // Mistwarden, 2027-01-01: the fields of the scene's weather that change (the others are taken from the stored one, under the lock), and the boxes none of it falls inside, the whole list.
+    let skySent: Partial<Weather> | undefined;
     if (weather !== undefined) {
-      const sky = WeatherSchema.nullable().safeParse(weather);
+      const sky = WeatherChangeSchema.nullable().safeParse(weather);
       if (!sky.success) return res.status(400).json({ error: 'Validation Error', message: `weather: ${sky.error.issues[0]?.message ?? 'invalid'}` });
-      updateData.weather = sky.data === null ? Prisma.DbNull : toJson(sky.data);
+      if (sky.data === null) updateData.weather = Prisma.DbNull;
+      else skySent = sky.data;
     }
     if (shelteredAreas !== undefined) {
       const sheltered = ShelteredAreasSchema.safeParse(shelteredAreas);
@@ -1536,6 +1538,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       fogMoved.explored = [];
       const current = await tx.map.findUniqueOrThrow({ where: { id }, select: MAP_EDIT_LOCKED_READ });
       Object.assign(updateData, await placement(existingMap, place.data, (to) => mapSiblings(tx, existingMap, to)));
+      if (skySent) updateData.weather = toJson({ ...readWeather(current.weather), ...skySent });
       if (sceneSent) updateData.sceneConditions = toJson(keptMinutes(current.sceneConditions, sceneSent));
       if (pinned !== undefined) updateData.pinnedAt = await pinnedAtAfter(tx, campaignId, id, pinned);
       const size = (field: 'width' | 'height' | 'gridSize') =>

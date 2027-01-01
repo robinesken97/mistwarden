@@ -331,7 +331,9 @@ about; the list is not exhaustive.
   (`Campaign.vibeSettings.atmosphereEffect`) moves onto the scene it shows and the
   key is removed; `wind` becomes leaves in a gale to the east, in the moods too
   (`AtmosphereMood.effect`). A campaign without a current scene loses its weather.
-  It runs by itself with the other migrations.
+  It runs by itself with the other migrations. An older version on the migrated
+  database runs, but shows no weather, and moods that had `wind` stay `leaves`;
+  restore the backup to get both back.
 
 ## Data migrations (one-off scripts)
 

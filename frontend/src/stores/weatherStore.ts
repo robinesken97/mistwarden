@@ -30,11 +30,12 @@ let saving = 0;
 let order: Promise<unknown> = Promise.resolve();
 let ask: () => void = () => {};
 
-/** The DM's change, shown at once and saved after the ones before it; rejects, with the server's own state asked for again, when refused. */
-export async function saveSceneWeather(campaignId: string, change: { weather?: Weather; shelteredAreas?: ShelteredArea[] }): Promise<void> {
+/** The DM's change, of the weather only the fields that differ, so a second DM's stays; shown at once and saved after the ones before it; rejects, with the server's own state asked for again, when refused. */
+export async function saveSceneWeather(campaignId: string, change: { weather?: Partial<Weather>; shelteredAreas?: ShelteredArea[] }): Promise<void> {
   const { scene } = useWeatherStore.getState();
   if (!scene) return;
-  const { weather = scene.weather, shelteredAreas: sheltered = scene.sheltered } = change;
+  const weather = { ...scene.weather, ...change.weather };
+  const sheltered = change.shelteredAreas ?? scene.sheltered;
   useWeatherStore.setState({ scene: { ...scene, weather, sheltered } });
   saving++;
   const save = order.then(() => mapService.updateMap(campaignId, scene.mapId, change));

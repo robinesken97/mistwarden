@@ -38,13 +38,12 @@ export default function AtmosphereWeather({ campaignId, onEditShelters }: { camp
   const change = (patch: Partial<Weather>) => {
     if (!weather) return;
     setError(null);
-    saveSceneWeather(campaignId, { weather: { ...weather, ...patch } })
+    saveSceneWeather(campaignId, { weather: patch })
       .catch((err: unknown) => setError(apiErrorMessage(err) || 'Could not save the weather.'));
   };
   const off = !weather || !hasWeather(weather);
-  const why = off ? 'Choose a kind first.' : undefined;
   const steps = (key: 'wind' | 'density', label: string, names: readonly [string, string, string]) => (
-    <SettingsSegRow label={label} hint={why}>
+    <SettingsSegRow label={label}>
       <ChoiceSegments
         label={label}
         hideLabel
@@ -56,10 +55,9 @@ export default function AtmosphereWeather({ campaignId, onEditShelters }: { camp
     </SettingsSegRow>
   );
   return (
-    <RowGroup title="Weather" className="[&_.group-note]:text-center" note="Kept with this scene. Players see the same.">
+    <RowGroup title="Weather" className="[&_.group-note]:text-center" note={!scene ? 'Open a scene first.' : off ? 'Choose a kind first.' : 'Kept with this scene. Players see the same.'}>
       <Row
         title="Kind"
-        line={scene ? undefined : 'Open a scene first.'}
         className={SELECT_ROW}
         trailing={(
           <Select className={SELECT_IN_ROW} aria-label="Weather" disabled={!scene} value={off ? '' : weather.kind} onChange={(e) => change({ kind: (e.target.value || 'none') as Weather['kind'] })}>
@@ -70,7 +68,6 @@ export default function AtmosphereWeather({ campaignId, onEditShelters }: { camp
       {steps('wind', 'Wind', ['Calm', 'Breezy', 'Gale'])}
       <Row
         title="Direction"
-        line={why}
         className={SELECT_ROW}
         trailing={(
           <Select

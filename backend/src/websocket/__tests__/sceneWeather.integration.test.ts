@@ -24,6 +24,9 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { cleanupUsers, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { importCampaign } from '../../services/campaignImporter';
 import { prepareCampaignExport } from '../../services/campaignExporter';
+import * as fogCover from '../../services/fogCover';
+import { setSceneWeather, weatherChanged } from '../../services/sceneWeather';
+import { backgroundWork } from '../../utils/backgroundWork';
 import { toJson } from '../../utils/prisma-json';
 
 jest.setTimeout(60000);
@@ -53,7 +56,9 @@ const ask = async (socket: ClientSocket, id = mapId): Promise<State> => {
   socket.emit('weather:request', { mapId: id });
   return answer;
 };
-const settled = () => new Promise((r) => setTimeout(r, 500));
+const moment = () => new Promise((r) => setTimeout(r, 500));
+/** What a change set going has been sent. */
+const settled = async () => { await moment(); await backgroundWork.finished(); };
 
 beforeAll(async () => {
   gmId = (await createTestUser({ email: `weather-gm-${run}@test.mistwarden.local`, displayName: 'Weather GM' })).id;
@@ -101,6 +106,18 @@ describe('what may be stored', () => {
     expect(await stored()).toEqual({ weather: SKY, shelteredAreas: [LEFT] });
     expect((await set({ weather: null })).status).toBe(200);
     expect(await stored()).toEqual({ weather: null, shelteredAreas: [LEFT] });
+  });
+
+  it('takes the fields a change names and keeps the others', async () => {
+    await set({ weather: SKY });
+    await Promise.all([set({ weather: { kind: 'ash' } }), set({ weather: { density: 1 } })]);
+    expect((await stored()).weather).toEqual({ ...SKY, kind: 'ash', density: 1 });
+  });
+
+  it('is refused as a conflict where the scene went away meanwhile', async () => {
+    const there = jest.spyOn(prisma.campaign, 'findUnique').mockResolvedValueOnce({ currentMapId: randomUUID() } as never);
+    expect(await setSceneWeather(server.io, campaignId, 'rain')).toBe(false);
+    there.mockRestore();
   });
 
   it.each([
@@ -167,6 +184,82 @@ describe('what a player is sent', () => {
     await settled();
     expect(sent).toEqual([]);
     expect(await ask(gmSocket, otherMapId)).toEqual({ mapId: otherMapId, weather: SKY, sheltered: [LEFT] });
+  });
+});
+
+describe('a change while a send is made ready', () => {
+  /** Hold the next answer of a function the send waits for: `reached` once it is asked, `release` lets it go on with what it read before. */
+  const holdNext = (spy: jest.SpyInstance, real: (...args: never[]) => Promise<unknown>) => {
+    let release!: () => void, arrived!: () => void;
+    const reached = new Promise<void>((r) => { arrived = r; });
+    const gate = new Promise<void>((r) => { release = r; });
+    spy.mockImplementationOnce(async (...args: never[]) => {
+      const read = await real(...args);
+      arrived();
+      await gate;
+      return read;
+    });
+    return { reached, release };
+  };
+  const cover = fogCover.fogCoverOf;
+  let spy: jest.SpyInstance;
+  beforeEach(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: true, explorationEnabled: true, weather: toJson(SKY), shelteredAreas: toJson([LEFT, RIGHT]) } });
+    await ask(playerSocket);
+    sent = [];
+    spy = jest.spyOn(fogCover, 'fogCoverOf');
+  });
+  afterEach(() => { spy.mockRestore(); });
+  /** Start a send that is held with the rain and both boxes in hand. */
+  const heldSend = async () => {
+    const held = holdNext(spy, cover as never);
+    weatherChanged(server.io, campaignId, mapId);
+    await held.reached;
+    return held;
+  };
+
+  it('is what the player ends with, and the older one is never sent', async () => {
+    const held = await heldSend();
+    await set({ weather: null, shelteredAreas: [] });
+    await moment();
+    held.release();
+    await settled();
+    expect(sent).toEqual([{ mapId, weather: expect.objectContaining({ kind: 'none' }), sheltered: [] }]);
+  });
+
+  it('counts for one that asked, too', async () => {
+    const held = holdNext(spy, cover as never);
+    playerSocket.emit('weather:request', { mapId });
+    await held.reached;
+    await set({ weather: { kind: 'rain' } });
+    await moment();
+    held.release();
+    await settled();
+    expect(sent.map((s) => s.weather)).toEqual([{ ...SKY, kind: 'rain' }]);
+  });
+
+  it.each([
+    ['fog that closes', () => prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true, fogData: { fogCols: 10, fogRows: 10, cellPx: 50, revealed: Array.from({ length: 100 }, () => false) } } }), []],
+    ['a token that moves', () => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([hero(8)]) } }), [LEFT, RIGHT]],
+    ['a wall that falls', () => prisma.map.update({ where: { id: mapId }, data: { wallSegments: [] } }), [LEFT, RIGHT]],
+  ])('counts for %s, before anyone says so', async (_what, change, sheltered) => {
+    const held = await heldSend();
+    await change();
+    held.release();
+    await settled();
+    expect((sent.at(-1)?.sheltered ?? [ground(LEFT)])).toEqual(sheltered.map(ground));
+  });
+
+  it('brings back nothing of a memory that was reset', async () => {
+    // The left box is remembered; the player is now at the right.
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([hero(8)]) } });
+    const held = await heldSend();
+    gmSocket.emit('exploration:reset', { mapId });
+    await moment();
+    held.release();
+    await settled();
+    expect(sent.map((s) => s.sheltered)).toEqual([[ground(RIGHT)]]);
+    expect((await ask(playerSocket)).sheltered).toEqual([ground(RIGHT)]);
   });
 });
 

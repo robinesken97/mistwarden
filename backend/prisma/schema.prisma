@@ -1146,7 +1146,7 @@ model MapExploration {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   explored  Json // { cols, rows, bits }: a deflated bitmap in base64; rows from before it hold a FogState (utils/exploredMemory.ts)
-  shelterSeen Json? // { frame, cells }: the parts of sheltered areas the server has worked out this player saw (services/sceneWeather.ts)
+  shelterSeen Json? // { frame, runs }: the parts of sheltered areas the server has worked out this player saw (services/sceneWeather.ts)
   updatedAt DateTime @updatedAt
 
   @@unique([mapId, userId])
