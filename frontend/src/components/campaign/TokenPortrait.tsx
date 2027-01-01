@@ -15,10 +15,10 @@ import { useLayoutEffect, useMemo, useState, type CSSProperties, type ReactNode 
 import { Image } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import { framingAssetId, useAssetFraming, useFramingAsked } from '@/hooks/useAssetFraming';
-import { BANNER, pictureCut, SAMPLE, tidyCut, type NameBox, type Pixels, type PictureCut } from '@/utils/pictureCut';
+import { BANNER, pictureCut, SAMPLE, tidyCut, type CardFraming, type NameBox, type Pixels, type PictureCut } from '@/utils/pictureCut';
 import { tokenKind, tokenRing } from '@/utils/tokenColours';
 import { cn } from '@/utils/cn';
-import { isDefaultFraming, type Framing } from '@/utils/framing';
+import { isDefaultFraming } from '@/utils/framing';
 import type { Token } from '@/types';
 
 /** The 32 px head buttons keep that box in `finger-controls` too, their hit area overhangs it (hit-44), so the X stands alike at every size. */
@@ -76,7 +76,7 @@ export function useNameBox(words: HTMLElement | null, name: string | undefined):
 }
 
 /** The cut of a banner's picture, its shape and what to put on its <img>. Null until the picture is there; `onFail` when it will not be. */
-export function usePictureCut(src: string, name?: NameBox, byHand?: Framing | null, onFail?: () => void): { cut: PictureCut | null; aspect: number; img: { crossOrigin?: 'anonymous'; onLoad: (e: { currentTarget: HTMLImageElement }) => void; onError: () => void } } {
+export function usePictureCut(src: string, name?: NameBox, byHand?: CardFraming | null, onFail?: () => void): { cut: PictureCut | null; aspect: number; img: { crossOrigin?: 'anonymous'; onLoad: (e: { currentTarget: HTMLImageElement }) => void; onError: () => void } } {
   const framing = useAssetFraming(src);
   // What the DM's framing leaves out is not drawn for a moment either.
   const asked = useFramingAsked(src);
@@ -102,15 +102,16 @@ const pct = (share: number) => `${+(share * 100).toFixed(3)}%`;
 
 /** The picture in its banner, which gives the size: the ground behind it, the picture cut, its edges running out into the ground. */
 export function BannerPicture({ src, cut, aspect, img }: { src: string } & ReturnType<typeof usePictureCut>) {
-  const { kind = 'plain', disc, ground, tone, sideCut = true, rim = 0, focusX = 0.5, focusY = 0, zoom = 1, window } = cut ?? {};
+  const { kind = 'plain', disc, ground, tone, sideCut = true, rim = 0, focusX = 0.5, focusY = 0, zoom = 1, shift = 0, window } = cut ?? {};
   const { x, y, size, top } = window ?? { x: 0, y: 0, size: 1, top: 0 };
   const soft = window || (sideCut && !disc);
   // How far an edge inside the banner runs out. A picture wider than the banner has none at its sides, whatever the card's width.
   const style: CSSProperties & Record<`--${string}`, string> = {
     height: pct(zoom),
     // The part the DM framed stands on the middle, however near it lies to the picture's side.
-    ...(window ? { left: '50%', top: pct(top), translate: `${pct(-x - size / 2)} ${pct(-y)}` } : { left: pct(focusX), top: pct(focusY), translate: `${pct(-focusX)} ${pct(-focusY)}` }),
-    '--side': soft ? `clamp(0px, (100cqw - ${zoom * aspect * size} * 100cqh) * 99, ${pct(0.26 * size)})` : '0px',
+    ...(window ? { left: '50%', top: pct(top), translate: `${pct(-x - size / 2)} ${pct(-y)}` } : { left: shift ? `calc(${pct(focusX)} + ${+(shift * 100).toFixed(3)}cqh)` : pct(focusX), top: pct(focusY), translate: `${pct(-focusX)} ${pct(-focusY)}` }),
+    // Where the DM's own cut leaves a gap beside the picture, that side runs out as a framed part's does.
+    '--side': shift ? `${+Math.min(26, Math.abs(shift) * 300).toFixed(3)}cqh` : soft ? `clamp(0px, (100cqw - ${zoom * aspect * size} * 100cqh) * 99, ${pct(0.26 * size)})` : '0px',
     '--foot': soft && top + zoom * size < 0.999 ? pct(0.2 * size) : '0px',
     '--head': top ? pct(0.12 * size) : '0px',
     '--l': pct(Math.max(rim, x)), '--r': pct(Math.max(rim, 1 - x - size)), '--t': pct(y), '--b': pct(1 - y - size),

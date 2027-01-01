@@ -40,6 +40,8 @@ interface CharacterSheetEditorModalProps {
   onClose: () => void;
   onSaved?: () => void; // Optional callback after save
   sectionState?: [TabId, (section: TabId) => void];
+  /** As CharacterSheetProps. */
+  isDm?: boolean;
 }
 
 export default function CharacterSheetEditorModal({
@@ -47,6 +49,7 @@ export default function CharacterSheetEditorModal({
   onClose,
   onSaved,
   sectionState,
+  isDm,
 }: CharacterSheetEditorModalProps) {
   const [saving, setSaving] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
@@ -171,6 +174,7 @@ export default function CharacterSheetEditorModal({
             onDirtyChange={setHasUnsavedChanges}
             onDone={onClose}
             sectionState={sectionState}
+            isDm={isDm}
           />
         );
       case 'FANTASY_D20':

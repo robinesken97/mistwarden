@@ -4,7 +4,7 @@
 import { originWords } from '@/utils/originWords';
 import { useState } from 'react';
 import { Footprints, Heart, Shield, Zap } from 'lucide-react';
-import type { FifthEditionSavingThrows, FifthEditionStats } from '@/types/game-systems';
+import type { FifthEditionSavingThrows } from '@/types/game-systems';
 import { DieIcon } from '@/components/ui';
 import type { DieFace } from '@/utils/rollFormula';
 import AbilityIcon from '@/components/ui/AbilityIcon';
@@ -23,7 +23,6 @@ import { conditionState } from '@/utils/tokenStates';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import { inspirationCount } from '@/utils/inspiration';
 import { hitDiceMaximum, hitDieExpression } from '@/utils/hitDice';
-import { abilityCode } from '@/utils/libraryRowMeta';
 import {
   MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE, exhaustionEffects, formatModifier,
   fifthEditionArmorClass, fifthEditionSpeed,
@@ -34,6 +33,7 @@ import { classGivesSave, defaultHitDice, defaultHitPointMaximum, speciesDefaults
 import { cn } from '@/utils/cn';
 import ListLimitNote, { listIsFull } from '../../ListLimitNote';
 import { PROFICIENCY_ICON, SKILL_ICONS } from '../components/skillIcons';
+import AbilityScores from './AbilityScores';
 import { AddRow, classIcon, ListRow, NoRows, NumberEntry, TextEntry, Worked, type EditorForm } from './shared';
 
 const ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'] as const;
@@ -41,7 +41,6 @@ const FACES: readonly number[] = [4, 6, 8, 10, 12, 20];
 // Exhaustion has its own track with six levels.
 const CONDITIONS = FIFTH_EDITION_CONDITIONS.filter((name) => name !== 'Exhausted');
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
-const short = (ability: string) => abilityCode(capital(ability));
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
 
 interface Props {
@@ -51,9 +50,11 @@ interface Props {
   passivePerception: number;
   passiveOtherBonusMin: number;
   exhaustion: number;
+  /** The viewer may change the bonuses on an ability score, not its base alone. */
+  bonusesToo: boolean;
 }
 
-export default function StatsSection({ form, levelBonus, initiativeModifier, passivePerception, passiveOtherBonusMin, exhaustion }: Props) {
+export default function StatsSection({ form, levelBonus, initiativeModifier, passivePerception, passiveOtherBonusMin, exhaustion, bonusesToo }: Props) {
   const { data, errors, update, fieldError, newRow, opened, library } = form;
   const [openDie, setOpenDie] = useState<number | null>(null);
   const hitDice = data.hitDice ?? [];
@@ -76,28 +77,7 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
   return (
     <>
       <EditorHead>Ability scores</EditorHead>
-      <Block>
-        <div className="field-row grid grid-cols-6 gap-x-2">
-          {ABILITIES.map((ability) => {
-            const stat = data.stats?.[ability as keyof FifthEditionStats];
-            return (
-              <div key={ability} className="min-w-0 text-center">
-                <FieldLabel as="div" className="mb-3 justify-center!">
-                  <span className="flex flex-col items-center gap-1">
-                    <AbilityIcon ability={ability} size={14} />
-                    <span className={cn(TRIM, 'text-xs font-bold tracking-[.05em]')}>{short(ability)}</span>
-                  </span>
-                </FieldLabel>
-                <NumberField aria-label={`${capital(ability)} score`} min={1} max={30} fallback={10} value={stat?.score ?? 10}
-                  onChange={(value) => update(`stats.${ability}.score`, value)} aria-invalid={errors[`stats.${ability}`] ? true : undefined}
-                  className={cn(NUMBER_BOX, 'w-full px-1!', errors[`stats.${ability}`] && 'border-danger-ink!')} />
-                <p data-modifier={ability} className={cn(TRIM, 'mt-3 text-sm text-ink-muted')}>{formatModifier(stat?.modifier ?? 0)}</p>
-              </div>
-            );
-          })}
-        </div>
-        {ABILITIES.filter((ability) => errors[`stats.${ability}`]).map((ability) => <div key={ability}>{fieldError(`stats.${ability}`)}</div>)}
-      </Block>
+      <AbilityScores form={form} bonusesToo={bonusesToo} />
 
       <NumberEntry label="Proficiency Bonus" id="fifth-edition-proficiency-bonus" icon={<PROFICIENCY_ICON />} min={2} max={6} fallback={2} value={data.proficiencyBonus}
         onChange={(value) => update('proficiencyBonus', value)}>

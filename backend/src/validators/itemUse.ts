@@ -65,8 +65,8 @@ export const ScrollReadSchema = z.object({
 export type ScrollRead = z.infer<typeof ScrollReadSchema>;
 
 /**
- * `item.use`: use the healer's kit, the antitoxin, the basic poison or the Manual or Tome at `itemIndex`, on the creature of `targetTokenId` (the character
- * itself where unset); `spend: false` keeps the piece in suggest mode. Basic poison names the `weapon` or the ammunition of the
+ * `item.use`: use the healer's kit, the antitoxin, the injury poison or the Manual or Tome at `itemIndex`, on the creature of `targetTokenId` (the character
+ * itself where unset); `spend: false` keeps the piece in suggest mode. A poison names the `weapon` or the ammunition of the
  * same inventory it coats, by its name; a hooded lantern, a torch, a candle or a lamp names its `light` (`hooded` is the lantern's alone); `typed` is a healing potion's total thrown by hand; `slot` 'bonus' takes the bonus action for it where a feature lets (Fast Hands). `requestId`: the client's own id of this use; sent again with it, nothing is spent twice.
  * With `light` `out` the row may be left out (`itemIndex`): whatever light the character's gear set is put out.
  */
@@ -89,3 +89,7 @@ export const ItemUseSchema = z.object({
 export type ItemUseRequest = z.infer<typeof ItemUseSchema>;
 /** The same, its row named. */
 export type ItemUse = ItemUseRequest & { itemIndex: number };
+
+/** `item.drunk`: the character has drunk the potion `itemName`, which its sheet took off already. For the table rule `potionMixing` alone. */
+export const ItemDrunkSchema = z.object({ characterId: id, itemName: name }).strict();
+export type ItemDrunk = z.infer<typeof ItemDrunkSchema>;

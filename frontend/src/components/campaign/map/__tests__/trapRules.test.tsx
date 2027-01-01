@@ -36,6 +36,7 @@ describe('what a trap is sent with', () => {
     expect(trapRuleFields(rules({ attacks: true, attack: { bonus: 5, count: 1, targets: 'random', rangeFt: 30 }, burstFt: 20 }), CARD)).toEqual({ attack: { bonus: 5, count: 1, targets: 'random', rangeFt: 30 } });
     expect(trapRuleFields(rules({ onSave: 'none', extraDice: '3', extraOnSave: 'full' }), { deals: false, saveAbility: null })).toEqual({ extraDamage: '3', extraDamageType: 'poison' });
     expect(trapRuleFields(rules({ escapeAbility: 'str', setOffBy: 'manual', doorId: 'd1' }), CARD)).toEqual({ triggerOn: 'manual' });
+    expect(trapRuleFields(rules({ acts: true, turn: { initiative: 15, actions: 2 } }), CARD)).toEqual({ turnOrder: { initiative: 15, actions: 2 }, onceOnly: false });
     expect(trapRuleFields(rules({ condition: 'prone', lasts: 'rounds', rounds: 3 }), CARD)).toEqual({ condition: 'prone', conditionLasts: 'rounds', conditionRounds: 3 });
   });
 

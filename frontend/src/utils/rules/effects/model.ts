@@ -399,12 +399,14 @@ export type Modifier =
  * - `doorSense`: advantage on its Perception to find secret doors (services/trapDetection.ts);
  * - `critSurprised`: its hit on a surprised creature is a critical hit (services/combatEvents.ts resolveAttack);
  * - `sneakAlone`: Sneak Attack needs no advantage where no creature but the target is within 5 feet of it (targetContext.ts appliesOnTarget);
+ * - `hidesInDim`: it can hide from a creature to which it is only lightly obscured; `hidesBehind`: behind a creature at least one size
+ *   larger than itself. Each stands beside the rule that nobody hides from who sees it clearly (services/stealth.ts hidingPlaces);
  * - `nimble`: it moves through the space of any creature larger than itself, a foe's too (moveSpaces.ts creatureSpaces);
  * - `markMoves`: once the creature a state names falls, the state stays and may name another one (services/unconsciousStates.ts); `when` says which state.
  * - `noCriticals`: a critical hit against it is a normal hit, as against who wears adamantine armor (services/combatEvents.ts resolveAttack);
  * - `guardAfterHit`: once a creature has hit it, +4 Armor Class against that one's attacks for the rest of the turn (services/combatEvents.ts resolveAttack).
  */
-export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree', 'critSurprised', 'sneakAlone', 'nimble', 'guardAfterHit', 'markMoves', 'noCriticals'] as const;
+export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree', 'critSurprised', 'sneakAlone', 'nimble', 'guardAfterHit', 'markMoves', 'noCriticals', 'hidesInDim', 'hidesBehind'] as const;
 export type Knack = (typeof KNACKS)[number];
 /**
  * The weapon a feature names, marked on its inventory row by the field of the same name: a warlock's pact weapon, a paladin's
@@ -881,6 +883,10 @@ export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'
  * Damage behind a save or a cost may leave out its `type`: it is of the hit's own, the first it dealt.
  * `maxSize`: nothing for a larger creature, `'oneLarger'` for one more than one size larger than the holder; `needsForm`: nor for an object or a formless creature; `escape`: the check that frees
  * the creature from what `modifiers` put on it (Effect `escape`). The net has all three.
+ * `also`: what goes on the creature together with `damage`, behind the same save, for `duration` and with `hooks`. `failedBy5`: the
+ * condition a save failed by 5 or more adds to it. Both are of an injury poison (effects/poisons.ts).
+ * `coats`: of a poison in the inventory, nothing by itself: what it does once it is put on a weapon, where it stays for `minutes`, or
+ * until a hit delivers it, or on that many `pieces` of ammunition (itemUse.ts coatEffect). `uses`: on a coat, the hits it has left.
  */
 export interface Trigger {
   on: 'hit' | 'natural1' | 'damaged' | 'zeroHp' | 'castSpell' | 'enterArea' | 'startTurnInArea';
@@ -911,6 +917,10 @@ export interface Trigger {
   needsForm?: true;
   escape?: Effect['escape'];
   mark?: { days: Formula };
+  also?: Modifier[];
+  failedBy5?: EffectCondition;
+  coats?: { minutes?: number; pieces: number };
+  uses?: number;
 }
 
 /** `area`: a zone's or an aura's effect, put on and taken off by the server alone (services/areaZones.ts). */

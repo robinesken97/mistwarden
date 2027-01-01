@@ -17,8 +17,7 @@
 export { Avatar } from '@/components/common/Avatar';
 import Unfold from '@/components/ui/Unfold';
 import { Fragment, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { LIBRARY_SQUARE } from './LibraryScroll';
-import { ArrowDown01, ArrowDown10, ArrowDownAZ, Shield, Sparkles, type LucideIcon } from 'lucide-react';
+import { Shield, Sparkles, type LucideIcon } from 'lucide-react';
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -26,7 +25,6 @@ import { itemSourceTitle, itemSymbol, itemType, LIBRARY_SORTS, pickSource, SCOPE
 import { FILTER_SCOPES, type SpellScopeName } from '@/utils/spells';
 import DiceTerm from '@/components/ui/DiceTerm';
 import { separators } from '@/utils/libraryRowMeta';
-import IconButton from '@/components/ui/IconButton';
 import { inkRef } from '@/components/ui/inkInset';
 import Tooltip from '@/components/ui/Tooltip';
 import { Hint } from '@/components/ui/Block';
@@ -228,8 +226,8 @@ export function RowPill({ full, className, children }: { /** The words in full, 
 /** Where a tab's sort is kept, per device. */
 export const librarySortKey = (tab: string) => `mistwarden.librarySort.${tab}`;
 
-/** A tab's sort, kept per device, and the next one in turn (name, then the value lowest first, then highest first). */
-export function useLibrarySort(tab: string): [LibrarySort, () => void, (to: LibrarySort) => void] {
+/** A tab's sort, kept per device. */
+export function useLibrarySort(tab: string): [LibrarySort, (to: LibrarySort) => void] {
   const [sort, setSort] = useState<LibrarySort>(() => {
     const kept = optionalStorage.getItem(librarySortKey(tab));
     return LIBRARY_SORTS.find((s) => s === kept) ?? 'name';
@@ -238,8 +236,7 @@ export function useLibrarySort(tab: string): [LibrarySort, () => void, (to: Libr
     optionalStorage.setItem(librarySortKey(tab), to);
     setSort(to);
   };
-  const next = () => pick(LIBRARY_SORTS[(LIBRARY_SORTS.indexOf(sort) + 1) % LIBRARY_SORTS.length]!);
-  return [sort, next, pick];
+  return [sort, pick];
 }
 
 /** The order in the list's first group head, after its count: `value` names what "up" and "down" go by ("CR", "Level"). */
@@ -260,23 +257,6 @@ export function LibrarySortSelect({ sort, onPick, value }: { sort: LibrarySort; 
         <option value="down">{value}, highest first</option>
       </Select>
     </>
-  );
-}
-
-const SORT_ICONS = { name: ArrowDownAZ, up: ArrowDown01, down: ArrowDown10 };
-
-/** The sort button right of a tab's search field, as tall as the field (40 px, 44 on a touch screen): its icon and name say the sort in force, a press goes to the next. */
-export function LibrarySortButton({ sort, onNext, value, className = LIBRARY_SQUARE }: { sort: LibrarySort; onNext: () => void; value: string; className?: string }) {
-  const label = sort === 'name' ? 'Sort: name, A to Z' : `Sort: ${value}, ${sort === 'up' ? 'lowest' : 'highest'} first`;
-  return (
-    <IconButton
-      icon={SORT_ICONS[sort]}
-      label={label}
-      title={label}
-      active={sort !== 'name'}
-      onClick={onNext}
-      className={className}
-    />
   );
 }
 

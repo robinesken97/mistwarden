@@ -8,6 +8,12 @@
  *   that holds too little pays nothing and gets nothing: the DM picks another lifestyle. After three days of recuperating the
  *   save is rolled here, for the character's player and the DM to read, and what a success ends is the DM's to do.
  *
+ * The activities with checks (carousing, selling a magic item, gambling, work, religious service, research where the DM asks for
+ * some) are rolled after that too, each for the character's player and the DM. What they bring is added to the purse, and a
+ * complication by its chance is told to the DM alone, with the campaign's table named `Downtime complications` rolled where there
+ * is one. SRD 5.1 prints no numbers for them: cost, days, DCs and gains are the DM's.
+ * shortcut: the gain is a second write of the sheet: should the server stop between the two, the DM adds the coins by hand.
+ *
  * Finished level training is kept on the character's row (`trainedForLevel`), which no sheet save writes (routes/characters.ts).
  *
  * The request's id on each sheet (`downtime.applied`, the last few) says that the days were written there: a repeat takes nothing twice.
@@ -19,7 +25,9 @@ import type { Character } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { ownerStillIn } from '../utils/characterCampaign';
-import { APPLIED_MAX, downtimeOf, keptDowntime, projectsAfter, type DowntimeOutcome } from '../utils/downtime';
+import { APPLIED_MAX, downtimeOf, keptDowntime, projectsAfter, ventureGain, type DowntimeOutcome, type Venture } from '../utils/downtime';
+import { purseOf, purseWith } from '../utils/rules/dayRules';
+import { findSkill, formatModifier, skillLabel } from '../utils/rules/fifthEdition';
 import logger from '../utils/logger';
 import { holdCharacter } from '../utils/memberCharacters';
 import { toJson } from '../utils/prisma-json';
@@ -27,7 +35,12 @@ import { sheetIsDead } from '../utils/rules/hitPoints';
 import { restMinutes, tableRulesOf } from '../utils/rules/tableRules';
 import type { DowntimeApply, DowntimePreview } from '../validators/downtime';
 import { bestEffort, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
-import { passTime, playerController, rollRowSave } from './effectClock';
+import { passTime, playerController, rollOneDie, rollRowSave, skillCheck } from './effectClock';
+import { termsReadBy } from './effects';
+import { gmRoller, rollForMember } from './dice';
+import { rollForGm } from './libraryTables';
+import type { StoredTable, TableRow } from './randomTables';
+import { checkBonus } from './rollRequests';
 import { passControlTime } from './effectControl';
 import { passLongRests } from './longRest';
 import { passCalendar } from './calendar';
@@ -35,7 +48,13 @@ import { passSceneTime } from './sceneSaves';
 
 /** `refused`: the days do not allow it (`reason`). `not-found` names the id alone. `short`: the purse does not pay for it, nothing is written. */
 export type DowntimeStatus = 'ready' | 'applied' | 'short' | 'refused' | 'already-applied' | 'by-hand' | 'dead' | 'not-found';
-export interface DowntimeResult extends Partial<DowntimeOutcome> { characterId: string; name?: string; status: DowntimeStatus; reason?: string; /** The save after recuperating, once rolled; null where the server cannot. */ saved?: { total: number | null; passed: boolean } | null }
+export interface DowntimeResult extends Partial<DowntimeOutcome> { characterId: string; name?: string; status: DowntimeStatus; reason?: string; /** The save after recuperating, once rolled; null where the server cannot. */ ventured?: Ventured; saved?: { total: number | null; passed: boolean } | null }
+
+/** What the checks of an activity came to. A check without a total is the DM's to roll: its bonus cannot be read. */
+export interface Ventured { checks: Array<{ skill: string; dc: number; total: number | null; passed: boolean | null }>; gainCp: number; /** The DM's alone: the d100 came up within the chance; `text` what the table says. */ complication?: { text?: string } }
+
+/** The campaign's own table of this name is the one rolled for a complication. */
+export const COMPLICATION_TABLE = 'Downtime complications';
 
 const NOT_HERE = 'Not a character of this campaign';
 const DAY = 24 * 60;
@@ -88,7 +107,85 @@ async function passDays(campaignId: string, userId: string, days: number): Promi
   }
 }
 
-export async function applyDowntime(campaignId: string, userId: string, request: DowntimeApply): Promise<{ downtimeId: string; days: number; characters: DowntimeResult[]; timePassed: boolean }> {
+/** One check of a character away from the map, as a check the DM asks for is rolled: for its player and the DM, or the DM alone. */
+async function rollVentureCheck(campaignId: string, character: Character, { skill, dc }: { skill: string; dc: number }): Promise<Ventured['checks'][number]> {
+  const unread = { skill, dc, total: null, passed: null };
+  const player = await playerController(campaignId, character.userId);
+  const by = player ?? await gmRoller(campaignId);
+  const { ability } = findSkill(skill)!;
+  const row = { targetCharacterId: character.id, targetTokenId: null };
+  // What only the DM knows of is not in a roll the player reads.
+  const bonus = by && await checkBonus(campaignId, character.data, null, row, { kind: 'skill', ability, skill }, !player);
+  if (!by || !bonus) return unread;
+  const made = await skillCheck(campaignId, { id: '', characterId: character.id, conditions: [] }, skill, ability, `1d20${formatModifier(bonus.total)}`, !player);
+  const label = `${skillLabel(skill)} Check`;
+  const rolled = await rollForMember(getSocketInstance(), by, {
+    expression: made.expression, terms: await termsReadBy(campaignId, by, row, [...bonus.terms, ...(made.terms ?? [])]), characterName: character.name, sheetId: character.id,
+    purpose: `${label} between adventures`, label, kind: 'check', secret: true,
+  }, undefined, undefined, undefined, undefined, made.floor);
+  return rolled.ok ? { skill, dc, total: rolled.roll.result, passed: rolled.roll.result >= dc } : unread;
+}
+
+/** Roll an activity's checks, add what they bring to the purse, and see whether a complication comes of it. */
+async function runVenture(campaignId: string, userId: string, character: Character, venture: Venture): Promise<Ventured> {
+  const checks: Ventured['checks'] = [];
+  for (const check of venture.checks) checks.push(await rollVentureCheck(campaignId, character, check));
+  const gainCp = ventureGain(venture, checks.filter((c) => c.passed).length);
+  if (gainCp > 0) {
+    const updated = await prisma.$transaction(async (tx) => {
+      if ((await holdCharacter(tx, character.id))?.campaignId !== campaignId) return null;
+      const row = await tx.character.findUniqueOrThrow({ where: { id: character.id } });
+      const sheet = (sheetAsRead(row.gameSystem, row.data) ?? {}) as Record<string, unknown>;
+      return tx.character.update({ where: { id: row.id }, data: { data: toJson({ ...sheet, currency: purseWith(purseOf(sheet.currency), gainCp) }) } });
+    });
+    if (updated) await bestEffort('downtime.gain', () => emitCharacterUpdated(campaignId, updated, { characterId: updated.id, userId, tokensChanged: false }));
+  }
+  const happens = venture.complication > 0 && rollOneDie(100) <= venture.complication;
+  return { checks, gainCp, ...(happens && { complication: await complicationOf(campaignId, userId) }) };
+}
+
+/** What the campaign's table says of a complication, for the DM's answer alone; nothing where there is no such table. */
+async function complicationOf(campaignId: string, userId: string): Promise<{ text?: string }> {
+  try {
+    const tables = new Map((await prisma.campaignTable.findMany({ where: { campaignId }, orderBy: { createdAt: 'asc' } }))
+      .map((t): [string, StoredTable] => [t.id, { id: t.id, name: t.name, die: t.die, rows: t.rows as unknown as TableRow[] }]));
+    const table = [...tables.values()].find((t) => t.name.trim().toLowerCase() === COMPLICATION_TABLE.toLowerCase());
+    const text = table && (await rollForGm(campaignId, userId, table, tables, false)).steps.map((s) => s.result).join(' ');
+    return text ? { text } : {};
+  } catch (error) {
+    logger.warn('The table of complications could not be rolled', { err: error, campaignId });
+    return {};
+  }
+}
+
+type Applied = { downtimeId: string; days: number; characters: DowntimeResult[]; timePassed: boolean };
+
+/**
+ * The answers to each `downtimeId`, by campaign, for a request sent again after a lost one: promises, as the repeat may come while the
+ * first is still rolling. Not on the sheet, whose player would read the complication there.
+ * shortcut: kept in memory, so after a restart a repeat does not say what came of an activity.
+ */
+const answersTo = new Map<string, Array<Promise<Applied | null>>>();
+const ANSWERS_KEPT = 1000;
+
+/** Apply the days, once for a `downtimeId`: a repeat changes nothing, and is told what the checks of the first came to. */
+export async function applyDowntime(campaignId: string, userId: string, request: DowntimeApply): Promise<Applied> {
+  const key = `${campaignId}:${request.downtimeId}`;
+  const answers = answersTo.get(key) ?? [];
+  if (answers.length === 0 && answersTo.size >= ANSWERS_KEPT) answersTo.delete(answersTo.keys().next().value!);
+  const applying = applyNow(campaignId, userId, request);
+  answersTo.set(key, [...answers, applying.catch(() => null)].slice(-10));
+  const answer = await applying;
+  for (const result of answer.characters.filter((c) => c.status === 'already-applied')) {
+    for (const other of answersTo.get(key) ?? []) {
+      const ventured = (await other)?.characters.find((c) => c.characterId === result.characterId)?.ventured;
+      if (ventured) result.ventured = ventured;
+    }
+  }
+  return answer;
+}
+
+async function applyNow(campaignId: string, userId: string, request: DowntimeApply): Promise<Applied> {
   const { downtimeId, days } = request;
   const rows = await charactersOf(campaignId, request.characters.map((c) => c.characterId));
   const results = new Map<string, DowntimeResult>();
@@ -124,6 +221,7 @@ export async function applyDowntime(campaignId: string, userId: string, request:
   // Once the days are over, and only for a sheet just written: a repeat rolls nothing.
   for (const character of written) {
     const result = results.get(character.id)!;
+    if (result.venture) await bestEffort('downtime.venture', async () => { result.ventured = await runVenture(campaignId, userId, character, result.venture!); });
     if (!result.save) continue;
     await bestEffort('downtime.save', async () => {
       const keptTo = await playerController(campaignId, character.userId);
