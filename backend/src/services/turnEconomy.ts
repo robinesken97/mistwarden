@@ -246,11 +246,12 @@ export function changeEconomy(campaignId: string, tokenId: string, change: (econ
 /** The combatant's token, if the actor may act for it. */
 async function controlledCombatant(actor: EconomyActor, tokenId: string): Promise<Outcome<{ token: Token; mapId: string }>> {
   const entry = getState(actor.campaignId).combatants.find((c) => c.tokenId === tokenId);
-  if (!entry) return refuse('Only a creature in the fight has a turn to spend');
-  const token = (await mapTokens(actor.campaignId, entry.mapId))?.tokens.find((t) => t.id === tokenId);
-  if (!token) return refuse('Token not found');
-  if (!canControlToken(actor.role, token, actor.userId)) return refuse('You can only act for your own token');
-  return { ok: true, token, mapId: entry.mapId };
+  const token = entry && (await mapTokens(actor.campaignId, entry.mapId))?.tokens.find((t) => t.id === tokenId);
+  if (entry && token && canControlToken(actor.role, token, actor.userId)) return { ok: true, token, mapId: entry.mapId };
+  // One a player is not sent is answered as one that is not in the fight.
+  const nameable = await mayName(actor, tokenId);
+  if (!entry || !nameable) return refuse('Only a creature in the fight has a turn to spend');
+  return refuse(token ? 'You can only act for your own token' : 'Token not found');
 }
 
 /** What Dodge puts on the creature: until its next turn starts (one round on its own clock). SRD 5.1, Actions in Combat. */
@@ -688,8 +689,11 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   const map = await mapTokens(actor.campaignId, data.mapId);
   const attacker = map?.tokens.find((t) => t.id === data.tokenId);
   const target = map?.tokens.find((t) => t.id === data.targetTokenId);
-  if (!attacker) return refuse('Token not found');
-  if (!canControlToken(actor.role, attacker, actor.userId)) return refuse('You can only act for your own token');
+  if (!attacker || !canControlToken(actor.role, attacker, actor.userId)) {
+    // One a player is not sent is answered as one that is not there.
+    const named = await mayName(actor, data.tokenId);
+    return refuse(attacker && named ? 'You can only act for your own token' : 'Token not found');
+  }
   // Asked before it is said whether the target is there: neither the words nor the time tell a player of one they cannot name.
   const nameable = await mayName(actor, data.targetTokenId);
   if (!target || !nameable) return refuse('Token not found');

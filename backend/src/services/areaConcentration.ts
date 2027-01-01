@@ -45,7 +45,7 @@ import { areaRefusal, type Spell } from './creatureConcentration';
 import { isStatBlockCreature, mapOfToken } from './creatureCombat';
 import { readCreatureState } from '../utils/creatureState';
 import type { Token } from '../websocket/shared';
-import { sheetReadByPlayers } from './sheetHp';
+import { sheetReadByPlayers, sheetReadRule } from './sheetHp';
 // A cycle (transform.ts reaches this file), used at call time only.
 import { isFormRow } from './transform';
 import { effectIsWholeSpell, spellEffectFor, srdSpellVariants } from '../utils/rules/effects/srdSpells';
@@ -176,7 +176,7 @@ export async function concentrationRefusal(
   if (!area.concentrationOf) return null;
   const character = await tx.character.findFirst({
     where: { id: area.concentrationOf, campaignId: actor.campaignId },
-    select: { name: true, userId: true, gameSystem: true, data: true },
+    select: { name: true, userId: true, npc: true, gameSystem: true, data: true },
   });
   // A creature's is the DM's to name; a player is answered as for an id that is nobody.
   const creature = !character && actor.role === 'GM' ? tokens.find((t) => t.id === area.concentrationOf) : undefined;
@@ -186,8 +186,14 @@ export async function concentrationRefusal(
     const ask = await areaRefusal(actor.campaignId, creature, spell, anyway);
     return ask === null ? null : { ask };
   }
-  if (!character || character.gameSystem !== 'FIFTH_EDITION') return 'The caster is not a character of this campaign';
-  if (actor.role !== 'GM' && !playsSheet(actor.userId, { id: area.concentrationOf!, userId: character.userId })) return 'An area can be held only by your own character\'s concentration';
+  const nobody = 'The caster is not a character of this campaign';
+  if (!character || character.gameSystem !== 'FIFTH_EDITION') return nobody;
+  const sheet = { id: area.concentrationOf, userId: character.userId, npc: character.npc };
+  if (actor.role !== 'GM' && !playsSheet(actor.userId, sheet)) {
+    // One whose sheet a player is not shown is answered as an id that is nobody.
+    const shown = (await sheetReadRule(actor.campaignId, [sheet], [actor])).whole(actor, sheet);
+    return shown ? 'An area can be held only by your own character\'s concentration' : nobody;
+  }
   const names = await spellNames(tx, [area.spellId ?? null]);
   const name = area.spellId ? names.get(area.spellId) ?? null : null;
   if (!holdsArea(sheetAsRead(character.gameSystem, character.data), { spellId: area.spellId ?? null, label: area.label ?? null }, name)) {
