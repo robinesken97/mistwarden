@@ -48,7 +48,7 @@ import { srdChargedItem } from './effects/chargedItems';
 import { sheetTotalLevel } from './effects/formula';
 import type { Effect } from './effects/model';
 import { SRD_SPELL_NAMES } from './effects/srdSpellNames';
-import { ANTITOXIN, gearKey, GEAR_VIALS, HEALERS_KIT_USES, isBasicPoison } from './gearRules';
+import { ANTITOXIN, CLIMBERS_KIT_FT, GEAR_BONDS, GEAR_LIGHTS, gearKey, GEAR_VIALS, HEALERS_KIT_USES, isBasicPoison, lightSquares } from './gearRules';
 import { abilityModifier, sheetAbilityScore, type FifthEditionAbilityName } from './fifthEdition';
 import { withStoredTotals } from './storedTotals';
 import { deathSaveStatus, makesDeathSave, sheetIsDead, stabilize, type DeathSaves } from './hitPoints';
@@ -57,6 +57,8 @@ import { deathSaveStatus, makesDeathSave, sheetIsDead, stabilize, type DeathSave
 export interface UseRow {
   name: string;
   quantity?: number;
+  /** Shots fired since it was last reloaded (the house rule `firearms`). */
+  shotsFired?: number;
   kind?: string;
   subtype?: string;
   properties?: readonly string[];
@@ -442,8 +444,51 @@ export function onClassList(spellClasses: readonly string[], readerClasses: read
 // ---------------------------------------------------------------------------
 
 /** The gear `item.use` knows. */
-export type UsedGear = 'healersKit' | 'antitoxin' | 'basicPoison';
-const USED_GEAR: ReadonlyMap<string, UsedGear> = new Map([["healer's kit", 'healersKit'], ['antitoxin', 'antitoxin']]);
+export type UsedGear = 'healersKit' | 'antitoxin' | 'basicPoison' | 'huntingTrap' | 'climbersKit' | 'hoodedLantern' | GearRestraint;
+/** The gear that binds a creature. */
+export type GearRestraint = 'manacles' | 'rope' | 'chain';
+export const isRestraint = (gear: UsedGear | null): gear is GearRestraint => gear === 'manacles' || gear === 'rope' || gear === 'chain';
+const USED_GEAR: ReadonlyMap<string, UsedGear> = new Map([
+  ["healer's kit", 'healersKit'], ['antitoxin', 'antitoxin'], ['hunting trap', 'huntingTrap'], ["climber's kit", 'climbersKit'],
+  ['hooded lantern', 'hoodedLantern'], ['lantern, hooded', 'hoodedLantern'], ['manacles', 'manacles'], ['chain', 'chain'], ['rope', 'rope'], ['hempen rope', 'rope'], ['silk rope', 'rope'], ['rope, hempen', 'rope'], ['rope, silk', 'rope'],
+]);
+
+/**
+ * What binding a creature puts on it: restrained until it gets free (services/escape.ts), by the item's DC (rope and chain
+ * burst with Strength; manacles are slipped with Dexterity or broken with Strength, the better of the two).
+ */
+export function restraintEffect(gear: GearRestraint): Effect {
+  const name = { manacles: 'Manacles', rope: 'Rope', chain: 'Chain' }[gear];
+  return {
+    name,
+    source: { kind: 'item', name },
+    modifiers: [{ kind: 'condition', condition: 'restrained' }],
+    duration: { until: 'manual' },
+    escape: gear === 'manacles' ? { dc: GEAR_BONDS.manacles.escape.dc, ofSave: true } : { dc: GEAR_BONDS[gear].burst.dc, ability: 'str', ofSave: true },
+    tone: 'harmful',
+  };
+}
+
+/** How a hooded lantern is left: burning, its hood down (dim light 5 feet), or out. */
+export const LANTERN_MODES = ['lit', 'hooded', 'out'] as const;
+export type LanternMode = (typeof LANTERN_MODES)[number];
+
+/** The light the token of who holds a hooded lantern carries, in grid squares as the map keeps it. */
+export function lanternLight(mode: LanternMode, feetPerSquare: number): { brightRadius: number; dimRadius: number; color: string; enabled: boolean } {
+  const lantern = GEAR_LIGHTS.hoodedLantern;
+  const { bright, dim } = lightSquares(mode === 'hooded' ? lantern.hoodDown : lantern, feetPerSquare > 0 ? feetPerSquare : 5);
+  return { brightRadius: bright, dimRadius: Math.max(0.5, dim), color: '#ffcc66', enabled: mode !== 'out' };
+}
+
+/** What an anchored climber's kit puts on who wears it. */
+export const CLIMBERS_KIT_EFFECT = {
+  name: "Climber's Kit",
+  source: { kind: 'item', name: "Climber's Kit" },
+  modifiers: [],
+  duration: { until: 'manual' },
+  hooks: [{ at: 'turnStart', of: 'target', action: { prompt: `Anchored by a climber's kit: you fall no more than ${CLIMBERS_KIT_FT} feet, and climb no further than that from the anchor. End this to undo the anchor` } }],
+  tone: 'beneficial',
+} satisfies Effect;
 
 /** Which of them a row is, by its name ("Healer's Kit", "Antitoxin (vial)"); null for any other. */
 export const usedGearOf = (row: Pick<UseRow, 'name'>): UsedGear | null => USED_GEAR.get(gearKey(row.name)) ?? (isBasicPoison(row.name) ? 'basicPoison' : null);

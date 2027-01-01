@@ -196,7 +196,7 @@ describe('species and backgrounds', () => {
     expect((await send(full)).body.counts).toMatchObject({ imported: 1 });
     const res = await send(subraces);
     expect(res.body.counts).toMatchObject({ updated: 0, kept: 1 });
-    expect(res.body.rows.find((r: { status: string }) => r.status === 'kept').warnings).toEqual(['Holds only subraces: import it under a source tag of its own.']);
+    expect(res.body.rows.find((r: { status: string }) => r.status === 'kept').warnings).toEqual(['Holds only subspecies: import it under a source tag of its own.']);
     expect(await prisma.speciesTemplate.findFirst({ where: { source, name: `Reedkin ${run}` } })).toMatchObject({ data: expect.objectContaining({ speed: 30, subspecies: [] }) });
     await prisma.speciesTemplate.deleteMany({ where: { source, name: `Reedkin ${run}` } });
   });

@@ -15,6 +15,7 @@
  * nothing to open (a name typed by hand) has no chevron.
  */
 
+import { useOriginWords } from '@/hooks/useOriginWords';
 import { useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Award, ChevronDown, ChevronRight, Feather } from 'lucide-react';
 import Markdown from '@/components/common/Markdown';
@@ -31,6 +32,7 @@ import type { SheetChoices } from '@/hooks/useCharacterChoices';
 import { mappingName, type ChoiceLearnView, type ChoiceView } from '@/utils/rules/effects';
 import { cn } from '@/utils/cn';
 import { usesNotBegun, type FeatureEntry, type FeatureUses } from '@/utils/featureEntries';
+import { kindWord } from '@/utils/featureGroups';
 import type { FeatureGroup, OriginKind } from '@/utils/featureGroups';
 import { CREATED_SLOT_COST, type GrantOption, type PoolView } from '@/utils/featureBlocks';
 import { remainingSlots, type SlotPool } from '@/utils/sheetMechanics';
@@ -344,6 +346,7 @@ const NOTE: Partial<Record<OriginKind, string>> = { Feat: 'Feat', Other: 'Typed 
  * the origin's description, or a plain note.
  */
 function GroupHeader({ group, campaignId }: { group: FeatureGroup; campaignId: string | null }) {
+  const words = useOriginWords();
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const readable = useLibraryReadable(campaignId);
@@ -355,8 +358,8 @@ function GroupHeader({ group, campaignId }: { group: FeatureGroup; campaignId: s
     <>
       <BlockHeader tone="sub" as="h4" className="[--sub-has:var(--row-air)] [overflow-wrap:anywhere]" count={group.level || undefined}
         end={chip
-          ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} kind={group.kind} open={open} onToggle={() => setOpen(!open)} panelId={panelId} />
-          : <span className={GROUP_NOTE}>{NOTE[group.kind] ?? group.kind}</span>}>
+          ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} kind={kindWord(group.kind, words)} open={open} onToggle={() => setOpen(!open)} panelId={panelId} />
+          : <span className={GROUP_NOTE}>{NOTE[group.kind] ?? kindWord(group.kind, words)}</span>}>
         {symbol ? <OriginGlyph kind={symbol} name={group.kind === 'Subclass' ? group.ofClass ?? '' : group.name} symbol={symbol === 'species' ? origin('species', group.name) : undefined}>{group.name}</OriginGlyph> : group.name}
       </BlockHeader>
       {open && chip && <div id={panelId} className={cn('mt-3 mb-2.5 text-sm leading-5 text-ink', PROSE_INK)}><PointerText campaignId={campaignId} library={group.library!} owner={group.name} sentence={`See ${group.name} in the ${group.library}.`} /></div>}
@@ -424,12 +427,13 @@ export function optionSymbolOfFeature(list: readonly ChoiceView[], feature: Feat
 }
 
 export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, onSetUses, pools = [], gifts, poolActions, spellcasting, choices, onChoose, subtitle }: GroupsProps) {
+  const words = useOriginWords();
   // Font of Magic and Sorcery Points are one pool: the first of them on the sheet counts and pays (rules/effects/dice.ts).
   const [, ...pooledAbove] = pools.filter((p) => isSorcery(p.name)).map((p) => p.index);
   return (
     <div>
       {groups.map((group, i) => (
-        <div key={group.key} role="group" aria-label={group.kind === 'Other' ? 'Other features' : group.kind === 'Feat' ? 'Feats' : `${group.kind}: ${group.name}`}>
+        <div key={group.key} role="group" aria-label={group.kind === 'Other' ? 'Other features' : group.kind === 'Feat' ? 'Feats' : `${kindWord(group.kind, words)}: ${group.name}`}>
           <GroupHeader group={group} campaignId={campaignId} />
           {/* The last group's list ends the section (SHEET_ROWS gives its last row's air back); the others end at the next group's header. */}
           <ul className={i === groups.length - 1 ? SHEET_ROWS : undefined}>

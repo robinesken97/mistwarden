@@ -1,36 +1,37 @@
 // Added for Mistwarden on 2026-12-12.
 /**
  * The Rules tab's automation pieces, exported so other boards can reuse them:
- * the preset control, one rule as a row (name, the one-line note, the modes as segments at the right; "Always on" where there is no mode)
- * and a group of rows. They hold no state: the host saves
- * what onChange hands over.
+ * the preset control and one rule as a row (name, the one-line note, the modes as segments under it; "Always on" where there is no mode).
+ * They hold no state: the host saves what onPick and onChange hand over.
  */
 
-import { Fragment } from 'react';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import { RowGroup } from '@/components/ui/Row';
 import { BLOCK_ROW, RowLabel, SEG } from '@/components/ui/SettingsBlocks';
 import {
-  AUTOMATION_ALWAYS, AUTOMATION_GROUPS, AUTOMATION_PRESETS, AUTOMATION_PRESET_NOTES, AUTOMATION_PRESET_OPTIONS, AUTOMATION_TWO_STATE, PLAYER_RESULTS_OPTIONS, REACTION_TIMEOUT_OPTIONS, deriveAutomationPreset,
+  AUTOMATION_ALWAYS, AUTOMATION_DEFAULTS, AUTOMATION_PRESET_NOTES, AUTOMATION_PRESET_OPTIONS, AUTOMATION_TWO_STATE, PLAYER_RESULTS_OPTIONS, REACTION_TIMEOUT_OPTIONS, deriveAutomationPreset,
 } from '@/constants/automation';
-import type { AutomationKey, AutomationValues } from '@/constants/automation';
+import type { AutomationKey, AutomationPreset, AutomationValues } from '@/constants/automation';
 
 export const AUTOMATION_MODES = [['auto', 'Auto'], ['suggest', 'Suggest'], ['manual', 'By hand']] as const;
 const TWO_STATE_MODES = AUTOMATION_MODES.filter(([mode]) => mode !== 'suggest');
 export const DICE_OPTIONS = [['app', 'In app'], ['table', 'At the table']] as const;
 
 
+/** Nothing has been chosen yet: what a new campaign starts with matches no preset, but is no mix of the DM's own either. */
+const untouched = (values: AutomationValues) => (Object.keys(AUTOMATION_DEFAULTS) as Array<keyof AutomationValues>)
+  .every((k) => k === 'reactionTimeout' || k === 'playerResults' || values[k] === AUTOMATION_DEFAULTS[k]);
+
 /** Digital, Hybrid, Table and Custom with the line that says what the preset does. Custom is only what the rows make, so a preset locks it. */
-export function AutomationPresetControl({ values, onPick }: { values: AutomationValues; onPick: (next: AutomationValues) => void }) {
+export function AutomationPresetControl({ values, onPick }: { values: AutomationValues; onPick: (preset: Exclude<AutomationPreset, 'custom'>) => void }) {
   const preset = deriveAutomationPreset(values);
   return (
     <div className={BLOCK_ROW}>
-      <RowLabel label="Preset" hint={AUTOMATION_PRESET_NOTES[preset]} />
+      <RowLabel label="How you play" hint={untouched(values) ? 'What a new campaign starts with. Pick what fits your table: Digital, Hybrid or Table.' : AUTOMATION_PRESET_NOTES[preset]} />
       <ChoiceSegments
-        label="Preset"
+        label="How you play"
         hideLabel
         value={preset}
-        onChange={(p) => { if (p !== 'custom') onPick({ ...values, ...AUTOMATION_PRESETS[p] }); }}
+        onChange={(p) => { if (p !== 'custom' && p !== preset) onPick(p); }}
         options={AUTOMATION_PRESET_OPTIONS}
         disabledValues={preset === 'custom' ? [] : ['custom']}
         className={SEG}
@@ -77,24 +78,5 @@ export function PlayerResultsRow({ values, onChange }: { values: AutomationValue
       <ChoiceSegments label="Player results" hideLabel value={values.playerResults} options={PLAYER_RESULTS_OPTIONS} className={SEG}
         onChange={(playerResults) => onChange({ ...values, playerResults })} />
     </div>
-  );
-}
-
-/** Every group of the automation, a section header (16/600, round 7) over its rows; the time to react after Opportunity attacks, the player results after Effects on others. */
-export function AutomationGroups({ values, onChange }: { values: AutomationValues; onChange: (next: AutomationValues) => void }) {
-  return (
-    <>
-      {AUTOMATION_GROUPS.map(({ title, rules }) => (
-        <RowGroup key={title} as="div" headAs="h4" title={title} role="group" aria-label={title}>
-          {rules.map(({ key, label, note }) => (
-            <Fragment key={key}>
-              <AutomationRuleRow ruleKey={key} label={label} note={note} values={values} onChange={onChange} />
-              {key === 'opportunityAttacks' && <ReactionTimeoutRow values={values} onChange={onChange} />}
-              {key === 'effects' && <PlayerResultsRow values={values} onChange={onChange} />}
-            </Fragment>
-          ))}
-        </RowGroup>
-      ))}
-    </>
   );
 }

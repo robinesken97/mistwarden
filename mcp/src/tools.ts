@@ -1534,7 +1534,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
 
   const moodArgs = {
     hue: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'a colour as #RRGGBB').describe('The tint, #RRGGBB.'),
-    effect: z.string().max(50).nullable().describe('A weather effect (rain, mist, leaves, sparkles, snow, wind), or null for none.'),
+    effect: z.string().max(50).nullable().describe('The weather it sets on the table\'s scene (rain, storm, snow, mist, sand, ash, leaves, sparkles), or null for none.'),
     playlistId: z.string().uuid().nullable().describe('A playlist the mood plays when the DM switches to it, or null.'),
   };
   const moodName = z.string().trim().min(1).max(40);
@@ -1679,8 +1679,8 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
 
     table('set_vibe', 'Switch the time of day (vibe period) by name: its colour reaches every member and the chat gets a note. Music and a mood in force are left alone.', { period: z.string().min(1).max(100) }, async (a) =>
       put(`${c(a)}/vibe/current`, { period: a.period }));
-    table('set_atmosphere', 'Set the weather over the map (effect, null clears it) and/or the ambient track (audioAssetId of an audio asset, null stops it).', {
-      effect: z.string().max(50).nullable().optional().describe('A weather effect name; the server lists the allowed ones when refusing.'),
+    table('set_atmosphere', 'Set the weather of the scene the table is on (effect, null clears it; its wind, direction and density stay) and/or the ambient track (audioAssetId of an audio asset, null stops it).', {
+      effect: z.string().max(50).nullable().optional().describe('rain, storm, snow, mist, sand, ash, leaves or sparkles.'),
       audioAssetId: z.string().uuid().nullable().optional(), volume: z.number().min(0).max(1).optional(), loop: z.boolean().optional(),
     }, async (a) => {
       if (a.effect === undefined && a.audioAssetId === undefined) throw new GuardError('Give effect and/or audioAssetId.');

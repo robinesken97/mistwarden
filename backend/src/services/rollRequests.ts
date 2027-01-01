@@ -25,7 +25,8 @@ import { readTokens } from '../utils/prisma-json';
 import { spendRefusal } from '../utils/featureSpend';
 import { firstDieIs } from '../utils/foretold';
 import {
-  ABILITY_LABELS, abilityModifier, abilityTermOf, breakdown, FIFTH_EDITION_ABILITY_NAMES, ABILITY_KEYS, fifthEditionSkillBreakdown, findSkill, formatModifier, ruledTerms, sheetAbilityModifier, type Breakdown,
+  ABILITY_LABELS, abilityModifier, abilityTermOf, breakdown, FIFTH_EDITION_ABILITY_NAMES, ABILITY_KEYS, fifthEditionSkillBreakdown, findSkill, formatModifier, ruledTerms, sheetAbilityModifier,
+  sheetAbilityScore, sheetProficiencyBonus, totalLevel, type Breakdown,
 } from '../utils/rules/fifthEdition';
 import { checkTerms, collectModifiers, grantedProficiencyTerms, statTerms } from '../utils/rules/effects/evaluate';
 import type { RollTerm } from '../utils/rules/effects/rollTerms';
@@ -44,6 +45,7 @@ import { fifthBlock, listedSkill, sheetHas } from './stealth';
 import { formOf, formViewOf } from './transform';
 import type { EconomyActor, Outcome } from './turnEconomy';
 import { sheetPlayers, tokenPlayers } from '../utils/standIns';
+import { automaticSuccess, proficiencyDice, tableRulesOf, type TableRules } from '../utils/rules/tableRules';
 
 const refuse = (error: string) => ({ ok: false as const, error });
 
@@ -53,7 +55,7 @@ export const OPEN_REQUESTS_MAX = 20;
 export const REQUEST_TTL_MS = 30 * 60 * 1000;
 
 /** What a creature rolled. `total` is null where a condition decided a save without a roll (`automatic`); `success` where there is no DC. */
-export interface CheckResult { total: number | null; success: boolean | null; automatic?: true }
+export interface CheckResult { total: number | null; success: boolean | null; automatic?: true; /** The DM's alone: the automatic success rule decided, whatever was rolled. */ byRule?: true }
 
 interface AskedCreature { creatureId: string; characterId: string | null; tokenId: string | null; name: string; result: CheckResult | null }
 
@@ -159,6 +161,31 @@ export async function checkBonus(campaignId: string, sheet: unknown, token: Toke
   // Half a proficiency a feature gives (Jack of All Trades) goes with the character into its form.
   const granted = view && !(skill && view.skills[skill]?.proficient) ? grantedProficiencyTerms({ what: 'skill', skill: skill ?? null, ability }, 'none', mods, sheet) : [];
   return breakdown([{ label: 'Stat block', amount: base }, ...granted, ...statTerms(targets, mods, sheet ?? {})]);
+}
+
+// ── The campaign's optional check rules (utils/rules/tableRules.ts) ──
+
+const checkRules = async (campaignId: string): Promise<TableRules> =>
+  tableRulesOf((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules);
+
+/**
+ * Whether the automatic success rule passes this check: from a sheet's score and proficiency (`terms`, its breakdown), or
+ * a stat block's score and listed skills. A creature in a form rolls.
+ */
+function passesByRule(sheet: unknown, statBlock: unknown, { kind, ability, skill }: HeldRequest['check'], dc: number, terms: readonly RollTerm[] | undefined): boolean {
+  if (kind === 'save' || (sheet && formOf(sheet))) return false;
+  if (sheet) {
+    const name = nameOf(ability);
+    const stored = num(rec(rec(rec(sheet).stats)[name]).score);
+    const bonus = sheetProficiencyBonus(sheet);
+    return automaticSuccess({
+      dc, score: stored === null ? null : sheetAbilityScore(sheet, name, stored), level: totalLevel(sheet),
+      proficient: !!terms?.some((t) => t.granted || ((t.kind === 'proficiency' || t.kind === 'expertise') && t.amount >= bonus)),
+    });
+  }
+  const block = fifthBlock(statBlock);
+  if (!block) return false;
+  return automaticSuccess({ dc, score: num(rec(block.abilities)[ability]), level: 0, proficient: !!skill && listedSkill(block, skill) !== null });
 }
 
 // ── Who is asked, and who is told ──
@@ -268,6 +295,9 @@ export async function requestCheck(io: Server, actor: EconomyActor, data: CheckR
     else creatures.set(creatureId, { creatureId, characterId, tokenId: token?.id ?? null, name: character?.name ?? token!.name ?? 'Creature', result: null });
   }
   const check = { ...data.check, ability: data.check.ability ?? findSkill((data.check as { skill: string }).skill)!.ability };
+  if (check.kind === 'skill' && check.ability !== findSkill(check.skill)?.ability && !(await checkRules(campaignId)).skillOtherAbility) {
+    return refuse('This campaign asks a skill only with its own ability');
+  }
   const held: HeldRequest = {
     id: randomUUID(), campaignId, check, label: checkLabel(check), dc: data.dc ?? null, showDc: data.showDc === true, creatures: [...creatures.values()], startedAt: Date.now(), prompted: new Map(),
   };
@@ -301,7 +331,7 @@ export async function answerCheck(io: Server, actor: EconomyActor, data: CheckAn
   if (creature.result || rolling.has(creature)) return refuse(gm ? 'That check is rolled already' : NOT_ASKED);
 
   rolling.add(creature);
-  let rolled: Outcome<{ total: number | null; passes?: boolean; rollId?: string }>;
+  let rolled: Outcome<Rolled>;
   try {
     rolled = await rollFor(io, actor, held, creature, players, data);
   } finally {
@@ -310,8 +340,8 @@ export async function answerCheck(io: Server, actor: EconomyActor, data: CheckAn
   if (!rolled.ok) return rolled;
   // Closed while the dice fell: the roll stands in the log, the request does not wait for it.
   if (!requests.has(held.id)) return refuse('The request was closed before the roll was in');
-  const { total, passes, rollId } = rolled;
-  const result: CheckResult = { total, success: passes ?? (held.dc === null || total === null ? null : total >= held.dc), ...(passes !== undefined && { automatic: true }) };
+  const { total, passes, byRule, rollId } = rolled;
+  const result: CheckResult = { total, success: byRule || (passes ?? (held.dc === null || total === null ? null : total >= held.dc)), ...(passes !== undefined && { automatic: true }), ...(byRule && { byRule }) };
   creature.result = result;
 
   const done = held.creatures.every((c) => c.result);
@@ -327,10 +357,11 @@ export async function answerCheck(io: Server, actor: EconomyActor, data: CheckAn
   } : {}));
   return { ok: true, creatureId: creature.creatureId, ...(actor.role === 'GM' ? result : resultFor(held, result)), ...(rollId && { rollId }) };
 }
-type CheckResultSent = { creatureId: string; total: number | null; success?: boolean | null; automatic?: true; rollId?: string };
+type CheckResultSent = { creatureId: string; total: number | null; success?: boolean | null; automatic?: true; byRule?: true; rollId?: string };
+type Rolled = { total: number | null; passes?: boolean; byRule?: true; rollId?: string };
 
 /** The dice of one answer: made by its roller, logged as any roll is. `passes` where a condition decides a save with no dice. */
-async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creature: AskedCreature, players: readonly string[], data: CheckAnswer): Promise<Outcome<{ total: number | null; passes?: boolean; rollId?: string }>> {
+async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creature: AskedCreature, players: readonly string[], data: CheckAnswer): Promise<Outcome<Rolled>> {
   const { campaignId } = actor;
   const { check } = held;
   const { characterId } = creature;
@@ -345,6 +376,10 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
   const row = { targetCharacterId: characterId, targetTokenId: characterId ? null : creature.tokenId };
   const missing = refuse(`${creature.name} has no bonus to read for this: the DM can give one`);
 
+  const rules = await checkRules(campaignId);
+  // The die for the proficiency bonus, on a sheet's own numbers alone: a stat block's are one total, and a form reads as one.
+  const dieFor = character && !formOf(character.data) && rules.proficiencyDie ? sheetProficiencyBonus(character.data) : 0;
+  let byRule = false;
   // Real dice: the total as typed is the roll. Who may answer was settled above; no bonus is read and no reroll rule finds a die.
   const { typed } = data;
   const d20 = data.mode === 'advantage' ? '2d20kh1' : data.mode === 'disadvantage' ? '2d20kl1' : '1d20';
@@ -361,19 +396,32 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
       const bonus = blank ? data.bonus : roller.bonus;
       if (bonus === undefined) return missing;
       const kept = roller?.mode.mode === 'advantage' ? '2d20kh1' : roller?.mode.mode === 'disadvantage' ? '2d20kl1' : '1d20';
-      if (roller && !blank) terms = [...roller.terms, ...ruledTerms(roller.mode)];
-      expression = roller ? `${kept}${roller.dice}${formatModifier(bonus + roller.mode.modifier)}` : `${d20}${formatModifier(bonus)}`;
+      const die = roller && !blank ? proficiencyDice<RollTerm>(roller.terms, dieFor) : null;
+      if (roller && die) terms = [...die.terms, ...ruledTerms(roller.mode)];
+      expression = roller ? `${kept}${roller.dice}${die?.dice ?? ''}${formatModifier(bonus + roller.mode.modifier - (die?.removed ?? 0))}` : `${d20}${formatModifier(bonus)}`;
     }
   } else if (typed) {
     expression = typedExpression(typed);
+    // The total stands as thrown; a low enough DC is passed whatever it says.
+    if (rules.autoSuccess && held.dc !== null) {
+      const worked = await checkBonus(campaignId, character?.data, found?.token ?? null, row, check, hiddenToo);
+      if (passesByRule(character?.data, found?.token.statBlock, check, held.dc, worked?.terms)) byRule = true;
+    }
   } else {
     const worked = await checkBonus(campaignId, character?.data, found?.token ?? null, row, check, hiddenToo);
     const bonus = worked?.total ?? data.bonus;
     if (bonus === undefined) return missing;
+    // A low enough DC needs no luck. Shown, the DC may say so and nothing is rolled; hidden, the dice fall as ever and
+    // the DM alone is told, so the answer says nothing of the DC. A d20 thrown already is kept and logged either way.
+    if (rules.autoSuccess && held.dc !== null && passesByRule(character?.data, found?.token.statBlock, check, held.dc, worked?.terms)) {
+      if (held.showDc && data.face === undefined) return { ok: true, total: null, passes: true };
+      byRule = true;
+    }
+    const die = worked ? proficiencyDice<RollTerm>(worked.terms, dieFor) : null;
     // The skill's name alone picks what a feature gives it; a plain ability check names none.
-    const made = await skillCheck(campaignId, found?.token ?? { id: '', characterId, conditions: [] }, check.skill ?? '', check.ability, `${d20}${formatModifier(bonus)}`, hiddenToo);
+    const made = await skillCheck(campaignId, found?.token ?? { id: '', characterId, conditions: [] }, check.skill ?? '', check.ability, `${d20}${die?.dice ?? ''}${formatModifier(bonus - (die?.removed ?? 0))}`, hiddenToo);
     ({ expression, floor } = made);
-    if (worked) terms = [...worked.terms, ...(made.terms ?? [])];
+    if (die) terms = [...die.terms, ...(made.terms ?? [])];
   }
   // A d20 rolled at the table is the kept one already: advantage and disadvantage were the player's to roll.
   if (data.face !== undefined) expression = expression.replace(/^2d20k[hl]1/, '1d20');
@@ -389,7 +437,7 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
     ...(character ? { sheetId: character.id, ...(ownRules && { characterId: character.id }) } : { tokenId: found!.token.id, mapId: found!.mapId }),
     ...(!open && { secret: true }),
   }, undefined, data.face !== undefined ? firstDieIs(data.face) : undefined, undefined, !open && readers.length ? { sentTo: readers, shapeOnly: [] } : undefined, floor);
-  return rolled.ok ? { ok: true, total: rolled.roll.result, rollId: rolled.roll.id } : refuse(rolled.error);
+  return rolled.ok ? { ok: true, total: rolled.roll.result, rollId: rolled.roll.id, ...(byRule && { byRule }) } : refuse(rolled.error);
 }
 
 /** The DM ends a request: with its verdict from what was rolled, or withdrawn, with none. */

@@ -514,8 +514,8 @@ describe('adventuring gear used (item.use)', () => {
   });
 
   it('refuses another item, a changed inventory, a spectator and a character of someone else', async () => {
-    await own([{ name: 'Rope, Hempen (50 feet)' }]);
-    expect(await use(player)).toEqual({ ok: false, error: 'Rope, Hempen (50 feet) is not used this way' });
+    await own([{ name: 'Backpack' }]);
+    expect(await use(player)).toEqual({ ok: false, error: 'Backpack is not used this way' });
     expect(await use(player, { itemName: "Healer's Kit" })).toEqual({ ok: false, error: 'The inventory changed: open the sheet again' });
     expect(await use(spectator)).toMatchObject({ ok: false });
     expect(await use(player, { characterId: friendId })).toMatchObject({ ok: false });
@@ -555,5 +555,102 @@ describe('a Manual or Tome read (item.use)', () => {
     expect(await read(player, { targetTokenId: 'oswin' })).toMatchObject({ ok: false });
     expect(await read(spectator)).toMatchObject({ ok: false });
     expect((await sheetNow()).stats).toEqual(stats);
+  });
+});
+
+describe('gear used in play: a hunting trap, restraints, a climber\'s kit', () => {
+  const GEAR: Row[] = [{ name: 'Hunting Trap', quantity: 1 }, { name: 'Manacles', quantity: 1 }, { name: "Climber's Kit", quantity: 1 }, { name: 'Rope, hempen (50 feet)', quantity: 1 }, { name: 'Lantern, hooded', quantity: 1 }];
+  let mapId: string;
+  const token = (id: string, x: number, y: number, extra: Record<string, unknown> = {}) => ({
+    id, name: id, imageUrl: '', position: { x, y }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0, conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', ...extra,
+  });
+  const use = (socket: ClientSocket, itemIndex: number, targetTokenId?: string) => call(socket, 'item.use', { characterId: charId, itemIndex, ...(targetTokenId && { targetTokenId }) });
+  const effects = async () => (await prisma.activeEffect.findMany({ where: { campaignId } })).map((r) => r.effect as { name: string; escape?: unknown; modifiers: unknown[] });
+
+  beforeAll(async () => {
+    mapId = (await prisma.map.create({ data: { campaignId, name: 'Woods', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, annotations: [], tokens: [], fogEnabled: false } })).id;
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId, status: 'ACTIVE' } });
+  });
+  beforeEach(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.mapArea.deleteMany({ where: { mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([
+      token('mirela', 4, 4, { characterId: charId, controlledBy: playerId, type: 'player' }),
+      token('awake', 5, 4), token('stunned', 4, 5, { conditions: ['stunned'] }), token('far', 9, 9, { conditions: ['stunned'] }),
+    ]) } });
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...SHEET, inventory: GEAR }) } });
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+    await prisma.map.deleteMany({ where: { campaignId } });
+  });
+
+  it('sets a hunting trap as a trigger on the user\'s square, its DCs kept from the player', async () => {
+    const heard: string[] = [];
+    player.onAny((_e: string, payload: unknown) => heard.push(JSON.stringify(payload) ?? ''));
+    expect(await use(player, 0)).toMatchObject({ ok: true, item: 'huntingTrap', done: true, spent: true, left: 0 });
+    await new Promise((r) => setTimeout(r, 300));
+    player.offAny();
+    expect(await prisma.mapArea.findFirst({ where: { mapId } })).toMatchObject({
+      kind: 'trigger', label: 'Hunting Trap', saveAbility: 'dex', saveDc: 13, damage: '1d4', condition: 'grappled', escapeAbility: 'str', escapeDc: 13, anchorX: 225, anchorY: 775, onceOnly: true, hiddenFromPlayers: false,
+    });
+    expect(heard.join(' ')).toContain('Hunting Trap');
+    expect(heard.join(' ')).not.toMatch(/"saveDc":13|"escapeDc":13/);
+    expect((await inventory()).some((r) => r.name === 'Hunting Trap' && r.quantity !== 0)).toBe(false);
+  });
+
+  it('binds a helpless creature beside the user, not one awake or far off', async () => {
+    expect(await use(player, 1, 'awake')).toEqual({ ok: false, error: 'It must be grappled or helpless first, or ask the DM to bind it' });
+    expect(await use(player, 1, 'far')).toEqual({ ok: false, error: 'Stand within 5 feet of the creature to bind it' });
+    expect(await effects()).toEqual([]);
+    expect(await use(player, 1, 'stunned')).toMatchObject({ ok: true, item: 'manacles', spent: true });
+    expect(await effects()).toMatchObject([{ name: 'Manacles', escape: { dc: 20, ofSave: true }, modifiers: [{ kind: 'condition', condition: 'restrained' }] }]);
+  });
+
+  it('lets the DM bind anyone', async () => {
+    expect(await use(gm, 3, 'awake')).toMatchObject({ ok: true, item: 'rope' });
+    expect(await effects()).toMatchObject([{ name: 'Rope', escape: { dc: 17, ability: 'str' } }]);
+  });
+
+  it('anchors the user with a climber\'s kit, which is not used up', async () => {
+    expect(await use(player, 2)).toMatchObject({ ok: true, item: 'climbersKit', spent: false });
+    expect(await effects()).toMatchObject([{ name: "Climber's Kit" }]);
+    expect(await inventory()).toContainEqual({ name: "Climber's Kit", quantity: 1 });
+  });
+
+  it('leaves a hooded lantern lit, hooded or out on the user\'s token', async () => {
+    const light = async () => ((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Array<{ id: string; light?: unknown }>).find((t) => t.id === 'mirela')!.light;
+    const leave = (mode?: string) => call(player, 'item.use', { characterId: charId, itemIndex: 4, ...(mode && { light: mode }) });
+    expect(await leave()).toMatchObject({ ok: false });
+    for (const [mode, brightRadius, dimRadius, enabled] of [['lit', 6, 12, true], ['hooded', 0, 1, true], ['out', 6, 12, false]] as const) {
+      expect(await leave(mode)).toMatchObject({ ok: true, item: 'hoodedLantern', spent: false });
+      expect(await light()).toEqual({ brightRadius, dimRadius, color: '#ffcc66', enabled });
+    }
+  });
+
+  it('uses the last trap once, however many ask at once', async () => {
+    const [one, two] = await Promise.all([use(player, 0), use(player, 0)]);
+    expect([one.ok, two.ok].sort()).toEqual([false, true]);
+    expect(await prisma.mapArea.count({ where: { mapId } })).toBe(1);
+  });
+
+  it('still knows its own light once it has burned out', async () => {
+    const leave = (mode: string) => call(player, 'item.use', { characterId: charId, itemIndex: 4, light: mode });
+    expect(await leave('lit')).toMatchObject({ ok: true });
+    const tokens = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Array<{ id: string; light?: object }>;
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens.map((t) => (t.light ? { ...t, light: { ...t.light, enabled: false } } : t))) } });
+    expect(await leave('out')).toMatchObject({ ok: true });
+  });
+
+  it('leaves a light the lantern did not set, burning as it is', async () => {
+    const torch = { brightRadius: 4, dimRadius: 8, color: '#ff9933', enabled: true };
+    const tokens = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Array<{ id: string }>;
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens.map((t) => (t.id === 'mirela' ? { ...t, light: torch } : t))) } });
+    const light = async () => ((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Array<{ id: string; light?: unknown }>).find((t) => t.id === 'mirela')!.light;
+    for (const mode of ['lit', 'hooded', 'out']) {
+      expect(await call(player, 'item.use', { characterId: charId, itemIndex: 4, light: mode })).toEqual({ ok: false, error: 'Your token carries another light: the DM takes it off first' });
+      expect(await light()).toEqual(torch);
+    }
   });
 });

@@ -58,7 +58,7 @@ describe('backstory help', () => {
     for (const chip of ['Mira Voss', 'Hill Dwarf', 'Wizard', 'Sage', 'Neutral Good']) expect(screen.getByText(chip)).toBeTruthy();
     expect(screen.getByText('7 of 10 left today.')).toBeTruthy();
     expect(screen.getByText('Your DM can see this draft.')).toBeTruthy();
-    expect(screen.getByText(/your keywords and your character's name, species, class, background and alignment/)).toBeTruthy();
+    expect(screen.getByText(/your keywords and your character's name, race, class, background and alignment/)).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Keywords (optional)'), { target: { value: 'lost her brother' } });
     fireEvent.click(screen.getByRole('radio', { name: 'Long' }));

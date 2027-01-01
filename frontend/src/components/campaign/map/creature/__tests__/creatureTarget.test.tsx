@@ -134,6 +134,21 @@ describe('a creature\'s action with a target on the map', () => {
     expect(row()).toBeNull();
   });
 
+  it('sends the attack of a creature with magic weapons as magical, and no other\'s', async () => {
+    card({ statBlock: { ...block, actions: [{ name: 'Bite', description: bite }], traits: [{ name: 'Magic Weapons', description: 'The drake\'s weapon attacks are magical.' }] } } as Partial<Token>);
+    press('Bite');
+    await choose('orc');
+    expect(sent()).toMatchObject({ traits: { magical: true } });
+    cleanup();
+    useStatBlockCards.setState({ cards: [] });
+    useTargets.setState({ choice: null });
+    card();
+    press('Bite');
+    await choose('orc');
+    expect(socket.requestCombat).toHaveBeenCalledTimes(2);
+    expect(sent()).not.toHaveProperty('traits');
+  });
+
   it('keeps the damage die of an attack a plain roll', () => {
     card();
     press(/^Damage 2d4/);

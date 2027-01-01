@@ -39,6 +39,7 @@ import { afterMaps } from './effectConditions';
 import { passControlTime } from './effectControl';
 import { campaignEffectsMode } from './effects';
 import { passLongRests } from './longRest';
+import { passCalendar } from './calendar';
 import { passSceneTime } from './sceneSaves';
 import { checkEncounters } from './timePassing';
 import { emitHitPoints, exhaustionRuleFor, hpMaxBonuses, withinMaximum } from './sheetHp';
@@ -152,14 +153,13 @@ async function journey(campaignId: string, request: TravelPreview, ready: readon
 }
 
 /** The request with its weather decided: as it says, or, where it says nothing, by the scene the table is on, a condition only the DM knows of included. */
-async function withWeather<T extends TravelPreview>(campaignId: string, request: T): Promise<T & { hotWeather: boolean }> {
-  if (request.hotWeather !== undefined) return { ...request, hotWeather: request.hotWeather };
+async function withWeather<T extends TravelPreview>(campaignId: string, request: T): Promise<T & { hotWeather: boolean; highAltitude: boolean }> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
   const map = campaign?.currentMapId ? await prisma.map.findFirst({ where: { id: campaign.currentMapId, campaignId }, select: { sceneConditions: true } }) : null;
-  return { ...request, hotWeather: sceneWith(map?.sceneConditions, 'hotWeather').length > 0 };
+  return { ...request, hotWeather: request.hotWeather ?? sceneWith(map?.sceneConditions, 'hotWeather').length > 0, highAltitude: sceneWith(map?.sceneConditions, 'highAltitude').length > 0 };
 }
 
-const dayOf = (request: TravelPreview, characterId: string) => ({ hours: request.hours, ...(request.by && { by: request.by }), hotWeather: !!request.hotWeather, ...rationOf(request.perCharacter, characterId)! });
+const dayOf = (request: TravelPreview & { highAltitude?: boolean }, characterId: string) => ({ hours: request.hours, ...(request.by && { by: request.by }), hotWeather: !!request.hotWeather, highAltitude: !!request.highAltitude, ...rationOf(request.perCharacter, characterId)! });
 const always = (passed: boolean): AskSave => () => ({ total: null, passed });
 
 /** Inventory rows that name rations ("Trail rations"), for the DM to see. Nothing is taken off. */
@@ -262,6 +262,7 @@ async function afterStore(campaignId: string, userId: string, request: { passTim
     await passSceneTime(campaignId, minutes);
     await passLongRests(campaignId, userId, (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules, minutes, false);
     await passControlTime(campaignId, minutes);
+    await passCalendar(campaignId, minutes);
     await checkEncounters(campaignId, userId, minutes);
     return true;
   } catch (error) {

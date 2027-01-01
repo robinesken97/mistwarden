@@ -8,6 +8,8 @@
  *   that holds too little pays nothing and gets nothing: the DM picks another lifestyle. After three days of recuperating the
  *   save is rolled here, for the character's player and the DM to read, and what a success ends is the DM's to do.
  *
+ * Finished level training is kept on the character's row (`trainedForLevel`), which no sheet save writes (routes/characters.ts).
+ *
  * The request's id on each sheet (`downtime.applied`, the last few) says that the days were written there: a repeat takes nothing twice.
  * The campaign's time passes with the first request of an id that writes a sheet, the last hours of it as a long rest, so
  * that nothing that lasts until one outlives the days.
@@ -28,16 +30,17 @@ import { bestEffort, emitCharacterUpdated, getSocketInstance } from '../websocke
 import { passTime, playerController, rollRowSave } from './effectClock';
 import { passControlTime } from './effectControl';
 import { passLongRests } from './longRest';
+import { passCalendar } from './calendar';
 import { passSceneTime } from './sceneSaves';
 
-/** `not-found` names the id alone. `short`: the purse does not pay for it, nothing is written. */
-export type DowntimeStatus = 'ready' | 'applied' | 'short' | 'already-applied' | 'by-hand' | 'dead' | 'not-found';
+/** `refused`: the days do not allow it (`reason`). `not-found` names the id alone. `short`: the purse does not pay for it, nothing is written. */
+export type DowntimeStatus = 'ready' | 'applied' | 'short' | 'refused' | 'already-applied' | 'by-hand' | 'dead' | 'not-found';
 export interface DowntimeResult extends Partial<DowntimeOutcome> { characterId: string; name?: string; status: DowntimeStatus; reason?: string; /** The save after recuperating, once rolled; null where the server cannot. */ saved?: { total: number | null; passed: boolean } | null }
 
 const NOT_HERE = 'Not a character of this campaign';
 const DAY = 24 * 60;
 
-type Row = Pick<Character, 'id' | 'name' | 'userId' | 'gameSystem' | 'data'>;
+type Row = Pick<Character, 'id' | 'name' | 'userId' | 'gameSystem' | 'data' | 'trainedForLevel'>;
 
 /** Why nothing can be worked out for this character, or null. */
 function barred(row: Row): Pick<DowntimeResult, 'status' | 'reason'> | null {
@@ -46,7 +49,7 @@ function barred(row: Row): Pick<DowntimeResult, 'status' | 'reason'> | null {
 }
 
 const charactersOf = async (campaignId: string, ids: readonly string[]): Promise<Map<string, Row>> => {
-  const rows = await prisma.character.findMany({ where: { id: { in: [...ids] }, campaignId }, select: { id: true, name: true, userId: true, gameSystem: true, data: true } });
+  const rows = await prisma.character.findMany({ where: { id: { in: [...ids] }, campaignId }, select: { id: true, name: true, userId: true, gameSystem: true, data: true, trainedForLevel: true } });
   // One whose player left is this table's no more (services/travelDay.ts).
   const here = await Promise.all(rows.map(async (row) => ((await ownerStillIn(row.userId, campaignId)) ? [row] : [])));
   return new Map(here.flat().map((row) => [row.id, row]));
@@ -59,8 +62,8 @@ export async function previewDowntime(campaignId: string, request: DowntimePrevi
     if (!row) return { characterId, status: 'not-found', reason: NOT_HERE };
     const why = barred(row);
     if (why) return { characterId, name: row.name, ...why };
-    const outcome = downtimeOf(sheetAsRead(row.gameSystem, row.data), request.days, plan);
-    return { characterId, name: row.name, status: outcome.shortCp ? 'short' : 'ready', ...outcome };
+    const outcome = downtimeOf(sheetAsRead(row.gameSystem, row.data), request.days, plan, row.trainedForLevel);
+    return { characterId, name: row.name, ...outcome, ...(outcome.refused ? { status: 'refused' as const, reason: outcome.refused } : { status: outcome.shortCp ? 'short' as const : 'ready' as const }) };
   }) };
 }
 
@@ -76,6 +79,7 @@ async function passDays(campaignId: string, userId: string, days: number): Promi
     await passSceneTime(campaignId, minutes);
     await passControlTime(campaignId, minutes);
     await passLongRests(campaignId, userId, rules, minutes, false);
+    await passCalendar(campaignId, minutes);
     return true;
   } catch (error) {
     // The sheets are written: the answer says that the time did not pass, and the DM lets it pass by time.pass.
@@ -105,11 +109,12 @@ export async function applyDowntime(campaignId: string, userId: string, request:
       const sheet = (sheetAsRead(row.gameSystem, row.data) ?? {}) as Record<string, unknown>;
       const kept = keptDowntime(sheet);
       if (kept.applied?.includes(downtimeId)) { results.set(characterId, { ...told, status: 'already-applied', reason: 'These days are already applied to the character' }); continue; }
-      const outcome = downtimeOf(sheet, days, plan);
+      const outcome = downtimeOf(sheet, days, plan, row.trainedForLevel);
+      if (outcome.refused) { results.set(characterId, { ...told, ...outcome, status: 'refused', reason: outcome.refused }); continue; }
       if (outcome.shortCp) { results.set(characterId, { ...told, ...outcome, status: 'short' }); continue; }
       const projects = projectsAfter(kept, outcome.project);
       const data = { ...sheet, currency: outcome.purse, downtime: { applied: [downtimeId, ...(kept.applied ?? [])].slice(0, APPLIED_MAX), ...(projects.length > 0 && { projects }) } };
-      written.push(await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } }));
+      written.push(await tx.character.update({ where: { id: characterId }, data: { data: toJson(data), ...(outcome.trainedFor && { trainedForLevel: outcome.trainedFor }) } }));
       results.set(characterId, { ...told, ...outcome, status: 'applied' });
     }
     return before === 0 && written.length > 0;

@@ -312,3 +312,39 @@ describe('a hit that waits for its damage', () => {
     expect(state().aside).toEqual([]);
   });
 });
+
+describe('part of a choice asked about', () => {
+  const rest = (send: NonNullable<Extract<Sent, { ok: true }>['ask']>['send']): Sent => ({ ok: true, eventIds: ['e1'], ask: { text: 'Out of range', range: true, send } });
+
+  it('asks in the bar, and the yes answers the range alone and shows every event', async () => {
+    const again = vi.fn(async (): Promise<Sent> => ({ ok: true, eventIds: ['e2'] }));
+    chooseTargets(choice({ send: vi.fn(async () => rest(again)) }));
+    pressTarget('orc');
+    await settled();
+    expect(state().refusal).toMatchObject({ text: 'Out of range', anyway: true });
+    await sendTargets(true);
+    expect(again).toHaveBeenCalledWith({ beyondRange: true });
+    expect(state()).toMatchObject({ choice: null, refusal: null, result: { eventIds: ['e1', 'e2'] } });
+  });
+
+  it('left unanswered, what was taken is still shown', async () => {
+    chooseTargets(choice({ send: vi.fn(async () => rest(vi.fn())) }));
+    pressTarget('orc');
+    await settled();
+    cancelTargets();
+    expect(state()).toMatchObject({ choice: null, result: { eventIds: ['e1'] } });
+  });
+
+  it('a yes to one question keeps the answer to the one before it', async () => {
+    const send = vi.fn<TargetChoice['send']>()
+      .mockResolvedValueOnce({ ok: false, error: 'Out of range', anyway: true, range: true })
+      .mockResolvedValueOnce({ ok: false, error: 'No component', anyway: true })
+      .mockResolvedValue(ok);
+    chooseTargets(choice({ send }));
+    pressTarget('orc');
+    await settled();
+    await sendTargets(true);
+    await sendTargets(true);
+    expect(send.mock.calls.map((c) => c[2])).toEqual([{}, { beyondRange: true }, { beyondRange: true, anyway: true }]);
+  });
+});

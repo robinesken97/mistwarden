@@ -38,6 +38,8 @@ export interface AuthenticatedSocket extends Socket {
    * member's memory it is sent as it grows.
    */
   previewingMemoryOf?: string;
+  /** The weather:state last sent to this socket, so one that would say the same is not sent; undefined before it asked (services/sceneWeather.ts). */
+  weatherSent?: string;
   /**
    * Put the tokens this socket is carrying in a campaign back where they
    * stand on that table's screens (handlers/tokens.ts), for when the socket

@@ -147,8 +147,8 @@ export function readForetold(raw: unknown): ForetoldFeature | undefined {
 /** The most spells one feature adds to a class's list. */
 export const LIST_SPELLS_MAX = 60;
 
-/** A spell a feature adds to a class's list, by name, or a group that joins it from a level of that class on. */
-export type ListSpell = string | { level: number; spells: string[] };
+/** A spell a feature adds to a class's list, by name; a group that joins it from a level of that class on; or another class's whole list. */
+export type ListSpell = string | { level: number; spells: string[] } | { list: string; level?: number };
 
 const spellNames = (raw: unknown): string[] => (Array.isArray(raw) ? raw.flatMap((n) => (typeof n === 'string' && n.trim() ? [n.trim()] : [])) : []);
 
@@ -156,7 +156,10 @@ const spellNames = (raw: unknown): string[] => (Array.isArray(raw) ? raw.flatMap
 function readListSpells(raw: unknown): ListSpell[] | undefined {
   let left = LIST_SPELLS_MAX;
   const out = (Array.isArray(raw) ? raw : []).flatMap((item): ListSpell[] => {
-    const { level, spells } = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    const { level, spells, list } = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    const from = typeof level === 'number' && Number.isInteger(level) && level >= 1 && level <= 20 ? level : undefined;
+    // A whole list holds no name, so it takes none of the count.
+    if (typeof list === 'string' && list.trim()) return level !== undefined && from === undefined ? [] : [{ list: list.trim(), ...(from && { level: from }) }];
     const names = spellNames(typeof item === 'string' ? [item] : spells).slice(0, left);
     if (names.length === 0) return [];
     if (typeof item !== 'string' && !(typeof level === 'number' && Number.isInteger(level) && level >= 1 && level <= 20)) return [];
@@ -168,7 +171,11 @@ function readListSpells(raw: unknown): ListSpell[] | undefined {
 
 /** The names of those spells on the list at `level`. */
 export const listSpellsAt = (spells: readonly ListSpell[], level: number): string[] =>
-  spells.flatMap((s) => (typeof s === 'string' ? [s] : s.level <= level ? s.spells : []));
+  spells.flatMap((s) => (typeof s === 'string' ? [s] : 'spells' in s && s.level <= level ? s.spells : []));
+
+/** The classes whose whole list is on it at `level`. */
+export const listClassesAt = (spells: readonly ListSpell[], level: number): string[] =>
+  spells.flatMap((s) => (typeof s !== 'string' && 'list' in s && (s.level ?? 1) <= level ? [s.list] : []));
 
 /**
  * Ki was once counted by its uses beside its pool. What was spent there moves

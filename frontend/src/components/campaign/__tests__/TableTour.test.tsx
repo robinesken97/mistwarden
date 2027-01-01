@@ -6,15 +6,19 @@
  * middle (tour/tourSteps.ts finds targets; its own tests cover that).
  */
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useStatBlockCards } from '../map/statCardSlots';
 import TableTour from '../TableTour';
+
+const toast = vi.hoisted(() => ({ showToast: vi.fn(), dismissToast: vi.fn() }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => toast }));
 import { saveTour, SIDE_TOUR, startTour, TOUR_KEY } from '../tour/tourSteps';
 
 const tour = (practice = false) => <TableTour campaignId="c1" kind="gm" practice={practice} live={false} userId="u1" role="GM" />;
 
+beforeEach(() => { toast.showToast.mockClear(); toast.dismissToast.mockClear(); });
 afterEach(() => window.localStorage.clear());
 
 describe('TableTour', () => {
@@ -23,6 +27,30 @@ describe('TableTour', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     act(() => startTour());
     expect(await screen.findByRole('dialog', { name: 'The DM’s tour' })).toBeInTheDocument();
+  });
+
+  it('offers itself in one line that starts it, until it was started once', async () => {
+    const first = render(tour());
+    expect(toast.showToast).toHaveBeenCalledExactlyOnceWith('New here? The tour shows you around.', 'info', 0, expect.objectContaining({ label: 'Take the tour' }));
+    act(() => toast.showToast.mock.calls[0][3].onClick());
+    expect(await screen.findByRole('dialog', { name: 'The DM’s tour' })).toBeInTheDocument();
+    first.unmount();
+    window.localStorage.removeItem(TOUR_KEY);
+    render(tour());
+    expect(toast.showToast).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes the offer along when the table is left, and makes it again on the next visit until it is closed', () => {
+    const first = render(tour());
+    expect(toast.dismissToast).not.toHaveBeenCalled();
+    first.unmount();
+    expect(toast.dismissToast).toHaveBeenCalledWith(toast.showToast.mock.calls[0][3].toastId);
+    const second = render(tour());
+    expect(toast.showToast).toHaveBeenCalledTimes(2);
+    act(() => toast.showToast.mock.calls[1][3].onClose());
+    second.unmount();
+    render(tour());
+    expect(toast.showToast).toHaveBeenCalledTimes(2);
   });
 
   it('lets presses through everywhere but its card', async () => {

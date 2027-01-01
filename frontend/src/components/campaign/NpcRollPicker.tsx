@@ -26,6 +26,7 @@ import { applyRollMode, getModeLabels, ROLL_MODES, systemSupportsAdvantage, type
 import { BlockHeader } from '@/components/ui/Block';
 import RollRowSymbol from '@/components/campaign/RollRowSymbol';
 import { cn } from '@/utils/cn';
+import { attackPressed, useCriticalDamage } from '@/utils/critDamage';
 import { CLOSE_BUTTON_IN_ROW, DIALOG_HEAD_LINE, DialogHeading } from '@/components/ui/Modal';
 
 // ---------------------------------------------------------------------------
@@ -159,10 +160,15 @@ export default function NpcRollPicker({
     return () => document.removeEventListener('keydown', handler);
   }, [onClose, compact]);
 
+  // 5E: the damage of the attack that was just a critical hit rolls its dice twice.
+  const critical = useCriticalDamage(token.id);
+  const combat = (gameSystem ?? 'FIFTH_EDITION') === 'FIFTH_EDITION' ? rolls.combat.map(critical) : rolls.combat;
+
   const handleRollOption = (opt: RollOption) => {
     const { expression, purpose } = opt.supportsAdvantage
       ? applyRollMode(opt.expression, opt.purpose, mode, gameSystem ?? null)
       : opt;
+    attackPressed(token.id, purpose);
     onRoll(expression, purpose, tokenPublicName(token));
     onClose();
   };
@@ -197,7 +203,7 @@ export default function NpcRollPicker({
             <Section title="Abilities"     rolls={rolls.abilities}    onRoll={handleRollOption} compact={compact} />
             <Section title="Saving throws" rolls={rolls.savingThrows} onRoll={handleRollOption} compact={compact} />
             <Section title="Skills"        rolls={rolls.skills}       onRoll={handleRollOption} compact={compact} />
-            <Section title="Combat"        rolls={rolls.combat}       onRoll={handleRollOption} compact={compact} />
+            <Section title="Combat"        rolls={combat}             onRoll={handleRollOption} compact={compact} />
             {/* Always empty for a creature — a stat block has no pool to spend —
                 but listed so the two pickers show the same categories. */}
             <Section title="Hit dice"      rolls={rolls.hitDice}      onRoll={handleRollOption} compact={compact} />

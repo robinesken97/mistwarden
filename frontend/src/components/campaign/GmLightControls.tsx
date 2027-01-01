@@ -14,6 +14,7 @@ import type { LightSource } from '@/types/walls';
 import { GEAR_LIGHTS, lightSquares } from '@/utils/rules/gearRules';
 import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { OnOff } from '@/components/ui/SettingsBlocks';
+import SceneLighting, { type SceneLightingProps } from './map/SceneLighting';
 import { ButtonRow, CardButton, CardMore, CardSelect, ColourGrid, GroupHeading, Seg, Slider, type SegOption } from './map/cardParts';
 import { presetNameOf } from './map/mapControlItems';
 import { flickers } from './map/layers/fireGlow';
@@ -39,6 +40,7 @@ export const LIGHT_PRESETS: Array<{ label: string; bright: number; dim: number }
   { label: 'Torch',     ...lightSquares(GEAR_LIGHTS.torch) },
   { label: 'Lamp',      ...lightSquares(GEAR_LIGHTS.lamp) },
   { label: 'Lantern',   ...lightSquares(GEAR_LIGHTS.hoodedLantern) },
+  { label: 'Lantern, hooded', ...lightSquares(GEAR_LIGHTS.hoodedLantern.hoodDown) },
   { label: 'Campfire',  bright: 8,  dim: 16 },
 ];
 
@@ -74,13 +76,12 @@ interface GmLightControlsProps {
   selectedLight?: LightSource | null;
   onSelectedLightChange?: (light: LightSource) => void;
   onDeleteSelected?: () => void;
-  lightingEnabled?: boolean;
-  /** The map's Global light as it applies now: everything in line of sight counts as lit. */
-  globalIllumination?: boolean;
-  /** The time-of-day period that turns Global light off while in force (lights decide), or none. */
-  lightsDecideBy?: string | null;
-  /** The GM ticked or unticked Global Illumination. Absent: no switch is shown. */
-  onGlobalIlluminationChange?: (on: boolean) => void;
+  /** The scene's lighting switches, over the tool. Absent: none. */
+  lighting?: SceneLightingProps;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
   /** Called when placement defaults change so parent can use them for new lights. */
   onDefaultsChange?: (defaults: LightPlacementDefaults) => void;
   /** Current placement defaults (parent is source of truth). */
@@ -120,10 +121,11 @@ export default function GmLightControls({
   selectedLight = null,
   onSelectedLightChange,
   onDeleteSelected,
-  lightingEnabled = false,
-  globalIllumination = true,
-  lightsDecideBy = null,
-  onGlobalIlluminationChange,
+  lighting,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
   onDefaultsChange,
   placementDefaults = DEFAULT_PLACEMENT,
 }: GmLightControlsProps) {
@@ -186,24 +188,7 @@ export default function GmLightControls({
 
   return (
     <>
-      {onGlobalIlluminationChange && (<>
-        <GroupHeading>For everyone on this scene</GroupHeading>
-        {/* Global light: everything in line of sight counts as lit. Off, lights and darkvision decide, which is when lights matter. */}
-        <BlockRows>
-          <BlockRow label="Global light" hint={!lightingEnabled || lightsDecideBy ? undefined : globalIllumination ? 'Everything in sight counts as lit.' : 'Off. Lights and darkvision decide.'}>
-            <OnOff label="Global light" checked={globalIllumination} disabled={!lightingEnabled || !!lightsDecideBy} onChange={onGlobalIlluminationChange} />
-          </BlockRow>
-        </BlockRows>
-      </>)}
-      {lightingEnabled && lightsDecideBy && (
-        <Hint>Off while {lightsDecideBy.charAt(0).toUpperCase() + lightsDecideBy.slice(1)} is active: lights decide. The scene&apos;s own setting applies again after it.</Hint>
-      )}
-      {!lightingEnabled && (
-        <Hint>Dynamic lighting is off. Turn it on in the scene&apos;s settings for lights to change what players see.</Hint>
-      )}
-      {lightingEnabled && !globalIllumination && lightCount === 0 && (
-        <Hint>No lights placed and Global light is off: players see only their darkvision.</Hint>
-      )}
+      {lighting && <SceneLighting {...lighting} />}
       <Seg label="Mode" options={MODES} value={lightMode} onChange={onLightModeChange} deselect />
       {lightMode && (
         <Hint>{lightMode === 'light-place' ? 'Tap the map to place a light.' : 'Tap a light to change it, drag it to move it.'}</Hint>
@@ -223,7 +208,7 @@ export default function GmLightControls({
               <OnOff label="Flicker" checked={flickers(selectedLight)} onChange={(flicker) => updateSelected({ flicker })} />
             </BlockRow>
           )}
-          <CardSelect label="Preset" title="Candle, Torch, Lamp, Lantern, Campfire or Custom." value={preset} onChange={applyPreset}>
+          <CardSelect label="Preset" title="Candle, Torch, Lamp, Lantern (also hooded), Campfire or Custom." value={preset} onChange={applyPreset}>
             {LIGHT_PRESETS.map((p) => <option key={p.label} value={p.label}>{p.label}</option>)}
             {preset === 'Custom' && <option value="Custom">Custom</option>}
           </CardSelect>
@@ -257,8 +242,13 @@ export default function GmLightControls({
         <ColourGrid label="Color" swatches={LIGHT_SWATCHES} value={displayColor} onChange={setColour} />
       </>)}
 
+      {isEditing && <ButtonRow><CardButton onClick={() => onDeleteSelected?.()} danger>Delete light</CardButton></ButtonRow>}
+
       <ButtonRow more={<CardMore actions={lightCount > 0 ? [{ id: 'clear', label: `Clear all (${lightCount})`, ask: 'Press again to clear all lights.', run: onClearAll }] : []} />}>
-        {isEditing && <CardButton onClick={() => onDeleteSelected?.()} danger>Delete light</CardButton>}
+        {(onUndo || onRedo) && (<>
+          <CardButton onClick={() => onUndo?.()} disabled={!canUndo} title="Undo the last light change.">Undo</CardButton>
+          <CardButton onClick={() => onRedo?.()} disabled={!canRedo} title="Redo the light change.">Redo</CardButton>
+        </>)}
       </ButtonRow>
     </>
   );

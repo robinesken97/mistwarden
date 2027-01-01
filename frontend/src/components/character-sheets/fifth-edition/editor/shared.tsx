@@ -15,6 +15,7 @@ type NumberFieldProps = React.ComponentProps<typeof NumberField>;
 import { AREA_BOX, NUMBER_BOX, FIELD_BOX } from '@/components/campaign/npcEditor/shared';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { classSymbol } from '@/utils/libraryRowContent';
+import type { SheetLibrary } from '@/utils/sheetDefaults';
 import { cn } from '@/utils/cn';
 
 export interface EditorForm {
@@ -25,6 +26,11 @@ export interface EditorForm {
   fieldError: (key: string) => ReactNode;
   newRow: <T extends object>(row: T) => T;
   campaignId: string | null;
+  /** The sheet as the editor opened on it: where nothing works a value out, this is what it goes back to. */
+  opened: FifthEditionCharacterData;
+  /** A row taken out of a list goes from `opened` too, so that the rows after it keep their own. */
+  forgetRow: (list: 'inventory' | 'featuresAndTraits' | 'spells', index: number) => void;
+  library: SheetLibrary;
 }
 
 /** A class's symbol before a label; "Fighter 3 / Wizard 2" typed by hand takes the first one's. */

@@ -31,6 +31,7 @@ import {
   type RiderDamage,
 } from '../fifthEdition';
 import { isNet } from '../worldRules';
+import { ammoKindOf, isMagic, quantityOf, usesAmmunition, weaponAmmoKind, type UseRow } from '../itemUse';
 import { sheetSpellAbility, sheetSpellsNamed, withNamedSpellAbility } from '../spellAbility';
 import { holds, rollDiceTerms, sheetTags, statTerms, type SourcedModifier } from './evaluate';
 import { abilityKeyModifier, formulaValue, isAbilityKey } from './formula';
@@ -711,6 +712,27 @@ function magicStrikeProperty(name: string, properties: readonly string[], mods: 
   return from ? [`magical (${from.source.name})`] : [];
 }
 
+/** The trait of a stat block that makes its weapon attacks magical ("Magic Weapons. The balor's weapon attacks are magical."), by name; undefined for none. */
+export function magicWeaponsTrait(statBlock: unknown): string | undefined {
+  const trait = list(rec(statBlock).traits).map(rec).find((t) => /\bweapon attacks are magical\b/i.test(named(t.description)));
+  return trait ? named(trait.name) || 'Magic Weapons' : undefined;
+}
+
+/** What marks an attack whose ammunition is all magic, read by weaponHitTraits (res.ts). */
+export const MAGIC_AMMUNITION = 'magical (ammunition)';
+
+/**
+ * Whether every piece the inventory holds for this weapon is magic (SRD 5.1, "Ammunition, +1, +2, or +3"), so that whatever it fires
+ * is. False for a weapon that fires none, with none left, or with a plain piece beside a magic one: which is fired is not known then.
+ */
+function firesOnlyMagic(data: unknown, name: string, properties: string[]): boolean {
+  if (!usesAmmunition({ properties })) return false;
+  const kind = weaponAmmoKind({ name });
+  const fits = (list(rec(data).inventory).map(rec) as unknown as UseRow[])
+    .filter((row) => typeof row.name === 'string' && (kind ? ammoKindOf(row) === kind : ammoKindOf(row) !== null) && quantityOf(row) > 0);
+  return fits.length > 0 && fits.every(isMagic);
+}
+
 /** What features let the weapon in inventory row `index` count as (model.ts `weaponAs`), each with the feature that says so. */
 function weaponAsOf(mods: readonly SourcedModifier[], data: unknown, index: number, weapon: { name: string; properties: readonly string[]; magic: boolean }) {
   const own = modsForWeapon(mods, data, index).flatMap(({ source, modifier: m }) => (
@@ -938,6 +960,7 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
         ...stats.properties.map((p) => (p === 'thrown' && stats.range ? `thrown (${stats.range.normal}/${stats.range.long})` : p)),
         ...(stats.ranged && stats.range ? [`range ${stats.range.normal}/${stats.range.long}`] : []),
         ...(as.monk && isMonkWeapon ? [`Monk (${as.monk})`] : []),
+        ...(firesOnlyMagic(sheet, name, stats.properties) ? [MAGIC_AMMUNITION] : []),
       ],
       versatile: bothHands ? undefined : higher(stats.versatile),
       ...(bothHands && { oneHanded: higher(stats.damage) }),

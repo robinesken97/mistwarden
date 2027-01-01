@@ -51,7 +51,7 @@ describe('TokenTransferConfirmation', () => {
     expect(crate).not.toBeChecked();
     fireEvent.click(ogre);
     expect(ogre).not.toBeChecked();
-    fireEvent.click(screen.getByRole('button', { name: 'Switch map' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Switch scene' }));
     expect(onConfirm).toHaveBeenCalledWith(['b']);
   });
 
@@ -72,7 +72,7 @@ describe('TokenTransferConfirmation', () => {
   });
 
   // The dialog's footer in every state: Cancel soft, the main button filled.
-  it('keeps one footer row in every state: Cancel soft, Switch map filled', () => {
+  it('keeps one footer row in every state: Cancel soft, Switch scene filled', () => {
     for (const switching of [false, true]) {
       const { unmount } = render(<TokenTransferConfirmation tokens={tokens} fromMap={null} targetMap={{ name: 'Cellar' } as CampaignMap} onConfirm={vi.fn()} onCancel={vi.fn()} isSwitching={switching} />);
       const cancel = screen.getByRole('button', { name: 'Cancel' });
@@ -124,7 +124,7 @@ describe('TokenTransferConfirmation', () => {
       fireEvent.click(head);
       expect(within(group()).queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
       fireEvent.click(within(group()).getByRole('checkbox', { name: 'Party, all 1' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Switch map' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Switch scene' }));
       expect(onConfirm).toHaveBeenCalledWith(['a']);
     });
 

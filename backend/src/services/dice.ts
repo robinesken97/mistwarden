@@ -77,7 +77,9 @@ import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { rollDice, parseDiceExpression, DiceParserError, type RollResult } from '../utils/dice-parser';
 import { toJson } from '../utils/prisma-json';
-import { campaignSockets, emitCharacterUpdated } from '../websocket/utils';
+import { bestEffort, campaignSockets, emitCharacterUpdated } from '../websocket/utils';
+// A cycle (combatCosts.ts reads this file through turnEconomy.ts), used at call time only.
+import { endHelped } from './combatCosts';
 import type { AuthenticatedSocket } from '../websocket/auth';
 import { DiceRollSchema } from '../validators/dice';
 import { readTokens } from '../utils/prisma-json';
@@ -745,6 +747,12 @@ export async function rollForMember(
     return { ...named, secret: false, ...(shape && { characterName: UNKNOWN_CREATURE, userId: null, userName: null }) };
   };
   const rollerReader = { userId: roller.userId, role: roller.role };
+
+  // A check ends the Help it was made with. Only for a creature the roller may act for; a DM's secret one ends none, as that would show.
+  if (kind === 'check' && !turned && !(secret && roller.role === 'GM')) {
+    const mine = madeFor ?? (own && !lost && !(await ruleRefusal(own.id)) ? own.id : null);
+    await bestEffort('dice.help', () => endHelped(io, roller.campaignId, { characterId: mine ?? actsFor, tokenId: token && canControlToken(roller.role, token, roller.userId) ? token.id : null }));
+  }
 
   if (secret) {
     // Secret roll - send to roller (always)

@@ -68,9 +68,11 @@ import logger from '../utils/logger';
 import { clearAllStealth } from '../services/stealth';
 import { markConditionsHiddenBefore } from '../services/effectConditions';
 import { clearRollRequests } from '../services/rollRequests';
+import { clearRestOffers } from '../services/restOffers';
 import { clearEventPrompts } from '../services/eventPrompts';
 import { loadStandIns } from '../services/standIn';
 import { forgetReported } from '../services/trapDetection';
+import { clearEncounters } from '../services/encounters';
 import { clearAllState as clearCombatStates, loadCombatStates } from '../websocket/initiativeState';
 
 const execFileAsync = promisify(execFile);
@@ -1574,13 +1576,15 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
     // restore ends; ending any that got in regardless is a cheap safety net,
     // since such a socket would keep the identity and campaign role it cached
     // from the replaced database. The in-memory combat state, Stealth
-    // totals, roll requests and reported traps belonged to the old data.
+    // totals, roll requests, reported traps and encounters belonged to the old data.
     await endEveryLiveSocket('The instance was restored from a backup. Sign in again.');
     clearAllCombatState();
     clearAllStealth();
     clearRollRequests();
+    clearRestOffers();
     clearEventPrompts();
     forgetReported();
+    clearEncounters();
     // The restored database may be one that was never set up.
     forgetSetupComplete();
 

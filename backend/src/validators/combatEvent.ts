@@ -91,11 +91,12 @@ export type CastFrom = (typeof CAST_FROM)[number];
  * `spend` false keeps the slot in suggest mode, as for `economy.use`. `castFrom`: checked for a ritual, else the client's word.
  * `goesOn`: no new cast but a spell that runs on the caster gone on with (checked); `slot` is what that takes, for a spell
  * services/runningSpells.ts does not know. `anyway`: cast though a material component is missing (services/castComponents.ts).
+ * `beyondRange`: cast though a target is past the spell's range (services/castRange.ts), a question of its own.
  */
-const turnFields = { requestId: id.optional(), spend: z.boolean().optional(), castFrom: z.enum(CAST_FROM).optional(), anyway: z.literal(true).optional(), goesOn: z.object({ slot: z.enum(['action', 'bonus']).optional() }).strict().optional() };
+const turnFields = { requestId: id.optional(), spend: z.boolean().optional(), castFrom: z.enum(CAST_FROM).optional(), anyway: z.literal(true).optional(), beyondRange: z.literal(true).optional(), goesOn: z.object({ slot: z.enum(['action', 'bonus']).optional() }).strict().optional() };
 /** An attack's besides: `bonus`, the bonus attack it is (without it an off-hand row is known by its name); `feature`, with `bonus` 'unlocked', the feature that opened it (economy.open) where several did; `haste`, Haste's extra action pays for it before the action is used up. */
 const attackTurnFields = { ...turnFields, bonus: z.enum(BONUS_ATTACKS).optional(), haste: z.literal(true).optional(), feature: name.optional() };
-export interface TurnFields { requestId?: string; spend?: boolean; castFrom?: CastFrom; anyway?: true; goesOn?: { slot?: 'action' | 'bonus' }; bonus?: (typeof BONUS_ATTACKS)[number]; haste?: true; feature?: string | { index: number; name: string } }
+export interface TurnFields { requestId?: string; spend?: boolean; castFrom?: CastFrom; anyway?: true; beyondRange?: true; goesOn?: { slot?: 'action' | 'bonus' }; bonus?: (typeof BONUS_ATTACKS)[number]; haste?: true; feature?: string | { index: number; name: string } }
 
 const CombatAttackRequestSchema = z.object({
   kind: z.literal('attack'),
@@ -342,7 +343,7 @@ const announced = z.object({
   empowered: whole(0, 100).optional(),
   overchannel: z.literal(true).optional(),
   frenzy: z.literal(true).optional(),
-  piece: z.object({ characterId: id, row: z.looseObject({ name: z.string() }), ammo: z.literal(true).optional() }).strict().optional(),
+  piece: z.object({ characterId: id, row: z.looseObject({ name: z.string() }), ammo: z.literal(true).optional(), weapon: whole(0, 10_000).optional(), countOnly: z.literal(true).optional() }).strict().optional(),
   empty: z.literal(true).optional(),
   behind: id.optional(),
   stood: z.object({ tokenId: id, x: z.number(), y: z.number(), elevation: z.number().optional() }).strict().optional(),

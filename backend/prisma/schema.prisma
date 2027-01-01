@@ -250,6 +250,10 @@ model Campaign {
   // from every read like combatState.
   combatChangedAt      DateTime?
 
+  // Mistwarden, 2027-01-01: the in-game date ({ day, minute }, utils/calendar.ts),
+  // moved on as time passes (services/calendar.ts). None: no calendar is kept.
+  calendar Json?
+
   // Drawing Settings
   // Players may draw on the map while the session is live; the GM always may.
   playersMayDraw Boolean @default(true)
@@ -470,9 +474,13 @@ model CampaignMembership {
   // memberships every member is sent never carry it.
   noteFolderOrder Json @default("[]")
 
+  // Mistwarden, 2027-01-01: the DM's named counters for this member (renown,
+  // sanity and the like), [{ name, value }]. Omitted from every read like
+  // noteFolderOrder: its own route gives a player theirs and the DM all.
+  scores Json    @default("[]")
   // Mistwarden, 2027-01-01: this member's colour at the table (utils/memberColors.ts),
   // set on joining, no two alike in a campaign.
-  color String?
+  color  String?
 
   // Metadata
   joinedAt DateTime @default(now())
@@ -718,6 +726,8 @@ model Character {
   // Mistwarden, 2026-12-06: per-character GM approval flag for Campaign.requireLevelUpApproval.
   // Cleared automatically when a level-up is applied.
   levelUpApproved Boolean @default(false)
+  /// The level the character has trained for (the table rule levelUpTraining, services/downtime.ts).
+  trainedForLevel Int?
 
   // Mistwarden, 2026-12-18: an NPC sheet (true) or a player's character (false) in its campaign, kept when the GM
   // seat moves (services/sheetHp.ts). Set by the server when the sheet enters a campaign, or by its GM; never in `data`.
@@ -949,6 +959,10 @@ model Map {
   /// The scene's conditions (Mistwarden, 2026-12-26): [{ id, label, shown, effects }] (validators/maps.ts SceneConditionsSchema); one not shown is the DM's alone
   sceneConditions    Json    @default("[]")
 
+  // The weather over the scene and the boxes no weather falls inside, in map pixels (utils/weather.ts). Null: none yet.
+  weather        Json?
+  shelteredAreas Json  @default("[]")
+
   // Metadata
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1142,6 +1156,7 @@ model MapExploration {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   explored  Json // { cols, rows, bits }: a deflated bitmap in base64; rows from before it hold a FogState (utils/exploredMemory.ts)
+  shelterSeen Json? // { frame, runs }: the parts of sheltered areas the server has worked out this player saw (services/sceneWeather.ts)
   updatedAt DateTime @updatedAt
 
   @@unique([mapId, userId])
@@ -1814,7 +1829,7 @@ model AtmosphereMood {
   name       String
   /// The map's tint, #RRGGBB.
   hue        String
-  /// A weather effect (services/atmosphereAudio.ts ATMOSPHERE_EFFECTS), or none.
+  /// The kind of weather it sets on the table's scene (utils/weather.ts WEATHER_KINDS), or none.
   effect     String?
   playlistId String?
   playlist   AtmospherePlaylist? @relation(fields: [playlistId], references: [id], onDelete: SetNull)

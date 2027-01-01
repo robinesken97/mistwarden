@@ -246,7 +246,7 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   // Fiendish Resilience (The Fiend, 10th level): "you can choose one damage type when you finish a short or long rest. You gain resistance
   // to that damage type until you choose a different one with this feature. Damage from magical weapons or silver weapons ignores this resistance."
   'subclass:*:fiendish resilience': {
-    choice: { name: 'Fiendish Resilience', count: 1, options: DAMAGE_TYPES.map((type) => ({ name: type[0].toUpperCase() + type.slice(1) })), write: 'suffix' },
+    choice: { name: 'Fiendish Resilience', count: 1, swap: 'shortRest', options: DAMAGE_TYPES.map((type) => ({ name: type[0].toUpperCase() + type.slice(1) })), write: 'suffix' },
     effects: [{ name: 'Fiendish Resilience', source: { kind: 'feature', name: 'Fiendish Resilience' }, modifiers: [{ kind: 'resist', damage: [], ofPick: true, level: 'resistance', notMagicWeapons: true }] }],
   },
   // Draconic Resilience (Draconic Bloodline, Sorcerer): +1 hit point maximum per sorcerer level (added as each level is taken), and 13 + Dexterity as the Armor Class "when you aren't wearing armor" (a shield adds as it does to any base).
@@ -362,6 +362,6 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   },
   // Thief's Reflexes (Thief, 17th level): two turns in the first round, "your second turn at your initiative minus 10", not while surprised. Said where the combat starts.
   "subclass:thief:thief's reflexes": {
-    effects: [{ name: "Thief's Reflexes", source: { kind: 'feature', name: "Thief's Reflexes" }, modifiers: [{ kind: 'turn', hook: { at: 'combatStart', do: 'prompt', text: 'take a second turn in the first round, at your initiative minus 10, unless you are surprised' } }] }],
+    effects: [{ name: "Thief's Reflexes", source: { kind: 'feature', name: "Thief's Reflexes" }, modifiers: [{ kind: 'turn', hook: { at: 'combatStart', do: 'prompt', text: 'take a second turn in the first round, at your initiative minus 10, unless you are surprised. The initiative order does this' } }] }],
   },
 };

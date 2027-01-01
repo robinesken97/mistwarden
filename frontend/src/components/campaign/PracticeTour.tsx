@@ -33,7 +33,7 @@ import { openSheet } from '@/stores/openSheetStore';
 import { CampaignRole, CampaignStatus, type Campaign } from '@/types';
 import { apiErrorMessage } from '@/utils/errors';
 import { AUTOMATION_MODES, DICE_OPTIONS } from './AutomationTiles';
-import TableTour from './TableTour';
+import TableTour, { useTourOffer } from './TableTour';
 import { useCampaignSave } from './useCampaignSave';
 import { clearTour, FIGHT_TOUR, loadDone, loadTour, saveDone, saveTour, TOUR_NAMES, TOUR_START_EVENT, TOURS, type PlayWay, type TourKind } from './tour/tourSteps';
 
@@ -86,6 +86,8 @@ export default function PracticeTour({ campaign, userId }: { campaign: Campaign;
   const presses = useRef(0);
   const running = useRef(Promise.resolve());
   const way: PlayWay = picked ?? (preset === 'custom' ? 'digital' : preset);
+
+  useTourOffer(listed || chapter !== null);
 
   // The campaigns this person runs besides this one; null until they are read.
   const [own, setOwn] = useState<Campaign[] | null>(null);

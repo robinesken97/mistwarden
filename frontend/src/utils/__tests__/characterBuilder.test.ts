@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { BackgroundRow, FeatRow, SpeciesRow } from '@/types/characterOptions';
 import {
-  POINT_BUY_BUDGET, abilityTotals, asiLevels, backgroundSkillOptions, backgroundSkillPicks, buildCharacter, chosenImprovements, emptyBuilderState, finalScores, mergeSpecies, pointBuySpent, rollAbility, skillOrigins, speciesNumbers, spellsByLevel,
+  POINT_BUY_BUDGET, abilityTotals, asiLevels, backgroundSkillOptions, backgroundSkillPicks, buildCharacter, chosenImprovements, emptyBuilderState, finalScores, mergeSpecies, pointBuySpent, rollAbility, scoreParts, skillOrigins, speciesNumbers, spellsByLevel,
   previewBuild, traitUnder, withClassFields,
   type BuilderState,
 } from '../characterBuilder';
@@ -351,6 +351,7 @@ describe('improvements and feats', () => {
     expect(sheet.initiative).toBe(2);
     expect(sheet.passivePerception).toBe(11);
     expect(sheet.stats.charisma).toEqual({ score: 20, modifier: 5 });
+    expect(scoreParts(s, numbers, FIGHTER.progression, feats)).toMatchObject({ strength: [], constitution: [{ from: 'level 4', value: 2 }], charisma: [{ from: 'level 8', value: 1 }] });
     expect(finalScores(s, numbers, FIGHTER.progression, feats)).toEqual(Object.fromEntries(Object.entries(sheet.stats).map(([a, v]) => [a, v.score])));
   });
 
@@ -387,7 +388,10 @@ describe('improvements and feats', () => {
     /** The sheet, whose scores must be those the ability cards show. */
     const built = (s: BuilderState, species?: SpeciesRow) => {
       const sheet = buildCharacter(STARTER, s, { cls: FIGHTER, feats: rows, species });
-      expect(finalScores(s, speciesNumbers(species, s.species?.subspecies), FIGHTER.progression, rows)).toEqual(Object.fromEntries(Object.entries(sheet.stats).map(([a, v]) => [a, v.score])));
+      const scores = Object.fromEntries(Object.entries(sheet.stats).map(([a, v]) => [a, v.score]));
+      expect(finalScores(s, speciesNumbers(species, s.species?.subspecies), FIGHTER.progression, rows)).toEqual(scores);
+      const parts = scoreParts(s, speciesNumbers(species, s.species?.subspecies), FIGHTER.progression, rows);
+      expect(Object.fromEntries(Object.entries(parts).map(([a, list]) => [a, list.reduce((sum, p) => sum + p.value, s.base[a as keyof typeof s.base])]))).toEqual(scores);
       return sheet;
     };
 
@@ -498,5 +502,39 @@ describe('spells', () => {
       expect(sheet.spellcasting!.cantrips).toEqual(light.length ? [] : ['Light']);
       expect(sheet.spellcasting!.spells).toEqual([...light, expect.objectContaining({ name: 'Glimmer', level: 0, description: 'Faint.' }), expect.objectContaining({ name: 'Kettle', level: 1, description: 'Boils.' })]);
     }
+  });
+});
+
+describe("a variant's traits and a background's feat", () => {
+  const variant: SpeciesRow = {
+    ...HALF_ELF,
+    data: { ...HALF_ELF.data, traits: ['Fey Ancestry', 'Skill Versatility'], subspecies: [
+      { name: 'Variant Half-Elf', abilityBonuses: [], skills: [], languages: [], proficiencies: [], traits: ['Half-Elf Variant'], replacesTraits: ['Skill Versatility'] },
+    ] },
+  };
+
+  it('puts the variant trait in the place of the one it names, with its skill picks', () => {
+    expect(speciesNumbers(variant, 'Variant Half-Elf')).toMatchObject({ traits: ['Fey Ancestry', 'Half-Elf Variant'], skillChoices: undefined });
+    expect(speciesNumbers(variant, undefined)).toMatchObject({ traits: ['Fey Ancestry', 'Skill Versatility'], skillChoices: 2 });
+    const sheet = buildCharacter(STARTER, state({ species: { name: 'Half-Elf', id: 'half-elf', subspecies: 'Variant Half-Elf' } }), { species: variant });
+    expect(sheet.featuresAndTraits).toMatchObject([
+      { name: 'Fey Ancestry', origin: { kind: 'species', owner: 'Half-Elf' } },
+      { name: 'Half-Elf Variant', origin: { kind: 'species', owner: 'Variant Half-Elf' } },
+    ]);
+  });
+
+  it("takes the species' sight where the variant gives up Darkvision, and keeps the variant's own", () => {
+    const trading = (over: object): SpeciesRow => ({ ...ELF, data: { ...ELF.data, subspecies: [{ name: 'Variant Elf', abilityBonuses: [], skills: [], languages: [], proficiencies: [], traits: [], ...over }] } });
+    expect(speciesNumbers(trading({ replacesTraits: ['Darkvision'] }), 'Variant Elf').darkvision).toBeUndefined();
+    expect(speciesNumbers(trading({ replacesTraits: ['Darkvision'], darkvision: 120 }), 'Variant Elf').darkvision).toBe(120);
+    expect(speciesNumbers(trading({ replacesTraits: ['Keen Senses'] }), 'Variant Elf').darkvision).toBe(60);
+  });
+
+  it('gives the feat the background names, once', () => {
+    const background: BackgroundRow = { ...ACOLYTE, data: { ...ACOLYTE.data, feature: undefined, feat: 'Reed Initiate' } };
+    const feats = (over: Partial<BuilderState>) => buildCharacter(STARTER, state({ background: { name: 'Acolyte', id: 'acolyte' }, ...over }), { background })
+      .featuresAndTraits!.map((f) => (typeof f === 'string' ? f : f.name));
+    expect(feats({})).toEqual(['Reed Initiate']);
+    expect(feats({ extraFeats: [{ name: 'reed initiate' }] })).toEqual(['reed initiate']);
   });
 });

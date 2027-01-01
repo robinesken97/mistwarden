@@ -18,6 +18,9 @@
  * they are told to take it off. The caller knows that it fell: the creature may be healed again before this runs.
  *
  * Whatever the campaign's `effects` setting: the state is over by the rules, as one whose rounds ran out is. Never throws.
+ *
+ * `firstAid` is the way back from there: a Medicine check (`check.roll` with the fallen as its target) that makes a dying
+ * character stable.
  */
 
 import type { Server } from 'socket.io';
@@ -30,11 +33,42 @@ import { switchableStates } from '../utils/rules/effects/evaluate';
 import { endsUnconscious, isRageName, namesFoe } from '../utils/rules/effects/states';
 import { hiddenSheetConditions, sheetConditions, sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
+import { healersKitOn } from '../utils/rules/itemUse';
+import { markDeathSaveRolled } from '../websocket/initiativeState';
+import { resendInitiativeState } from './initiative';
 // A cycle (bindingConditions.ts imports this file), used at call time only.
 import { incapacitating, sheetAtZero, unconscious } from './bindingConditions';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { tell } from './effectClock';
 import { endRows, inForce, sendEffectsState } from './effects';
+
+/** SRD 5.1, Stabilizing a Creature: "a successful DC 10 Wisdom (Medicine) check". */
+export const STABILIZE_DC = 10;
+export type FirstAid = 'stable' | 'failed' | 'outOfReach';
+
+/**
+ * What a Medicine check of `total` does for a character: one that is dying is made stable on a success within reach.
+ * Reach and the DC are judged before the sheet is read, so a miss says nothing of whether the creature is dying or dead;
+ * null for a success on one that is not dying.
+ */
+export async function firstAid(io: Server, campaignId: string, userId: string, characterId: string, total: number, inReach: boolean): Promise<FirstAid | null> {
+  if (!inReach) return 'outOfReach';
+  if (total < STABILIZE_DC) return 'failed';
+  const written = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} AND "campaignId" = ${campaignId} FOR UPDATE`;
+    const fresh = await tx.character.findFirst({ where: { id: characterId, campaignId } });
+    if (fresh?.gameSystem !== 'FIFTH_EDITION') return null;
+    const sheet = sheetAsRead(fresh.gameSystem, fresh.data) as object;
+    const help = healersKitOn(sheet);
+    return help.helps ? tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet, deathSaves: help.deathSaves }) } }) : null;
+  });
+  if (!written) return null;
+  // Stable: the death save its turn asked for is not made any more.
+  const marked = markDeathSaveRolled(campaignId, characterId);
+  if (marked === 'marked' || marked === 'owed') await resendInitiativeState(io, campaignId);
+  await emitCharacterUpdated(campaignId, written, { characterId, userId, tokensChanged: false });
+  return 'stable';
+}
 
 /** What a creature has come to: who falls unconscious is incapacitated too. A lost speed ends no effect, its state only stops counting (states.ts statesOn). */
 type Come = Exclude<StateEnd, 'speedZero'>;

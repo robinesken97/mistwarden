@@ -439,7 +439,7 @@ describe('the combat state the server sends and the client reads', () => {
 
   // Fields the server keeps and never sends (projectCombatState names the sent ones one by one): the client type has none of them.
   // Only of CombatState: projectCombatState spreads a CombatantEntry to every player, so a server-only line there would be sent.
-  const serverOnly = new Set(['turnsBegun?: Record<string, number>;', 'stirred?: string[];', "dice?: Record<string, 'screen' | 'hand'>;", "elsewhere?: Record<string, Array<'action' | 'bonus'>>;", 'turns?: BegunTurn[];', 'lairRound?: number;']);
+  const serverOnly = new Set(['turnsBegun?: Record<string, number>;', 'stirred?: string[];', "dice?: Record<string, 'screen' | 'hand'>;", "elsewhere?: Record<string, Array<'action' | 'bonus'>>;", 'turns?: BegunTurn[];', 'lairRolls?: Record<string, number>;', 'lairRound?: number;', 'asked?: string[];']);
 
   it.each(['CombatantEntry', 'CombatState'])('%s has the same fields on both sides', (name) => {
     expect(interfaceFields(client, name)).toEqual(interfaceFields(server, name).filter((line) => name !== 'CombatState' || !serverOnly.has(line)));
@@ -659,6 +659,12 @@ describe('a drawing as a campaign archive carries it', () => {
   it('is stored by the import in columns of MapDrawing, every field of it', () => {
     const columns: string[] = Object.values(Prisma.MapDrawingScalarFieldEnum);
     expect(Object.keys(NewDrawingSchema.shape).filter((field) => !columns.includes(field))).toEqual([]);
+  });
+});
+
+describe('the word for a race or species', () => {
+  it('is decided by the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/originWords.ts')).toBe(read('backend/src/utils/originWords.ts'));
   });
 });
 
@@ -1631,5 +1637,11 @@ describe('the member colours', () => {
   it('are the ones the migration gave the members already there', () => {
     const migration = read('backend/prisma/migrations/20270101000000_member_color/migration.sql');
     expect(migration).toContain(`ARRAY[${PLAYER_COLORS.map((c) => `'${c}'`).join(', ')}]`);
+  });
+});
+
+describe('the in-game date and the firearm properties', () => {
+  it.each(['calendar.ts', 'firearms.ts'])('%s is the same file on the server and the client', (file) => {
+    expect(read(`frontend/src/utils/${file}`)).toBe(read(`backend/src/utils/${file}`));
   });
 });

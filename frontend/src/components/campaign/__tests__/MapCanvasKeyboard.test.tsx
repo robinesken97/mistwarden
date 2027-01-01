@@ -97,7 +97,6 @@ vi.mock('@/contexts/CampaignContext', async () => {
         setPlayerSpiritVisible: noop,
         activeVibeEffect: null,
         updateVibe: noop,
-        activeAtmosphereEffect: null,
         characterHpCache: {},
       };
     },
@@ -1214,7 +1213,7 @@ describe('with part of the map covered', () => {
     h.set({ currentMap: null });
     render(<MapCanvas />);
 
-    const words = screen.getByText('No map loaded').closest<HTMLElement>('.inset-0')!;
+    const words = screen.getByText('No scene is open.').closest<HTMLElement>('.inset-0')!;
     expect(words).toHaveStyle({ padding: '60px 200px 40px 100px' });
   });
 });

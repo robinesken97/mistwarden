@@ -922,6 +922,7 @@ describe('Draconic Presence (Draconic Bloodline)', () => {
 
   describe('an aura that asks its save on entering', () => {
     const rolls = () => prisma.diceRoll.count({ where: { campaignId } });
+    /** What the DM's socket was sent: it arrives a moment after the server has said it, so it is waited for. */
     const said: string[] = [];
     const hear = (p: { text?: string }) => { if (p.text) said.push(p.text); };
     beforeAll(() => { gm.on('effect.hook', hear); });
@@ -973,7 +974,7 @@ describe('Draconic Presence (Draconic Bloodline)', () => {
       expect(await rolls()).toBe(1);
       await walk('weak', 15, 12, [14, 13, 12]);
       expect(await rolls()).toBe(1);
-      expect(said.filter((s) => s.includes('put it on by hand'))).toHaveLength(1);
+      expect(await eventually(() => said.filter((s) => s.includes('put it on by hand')), (list) => list.length > 0)).toHaveLength(1);
       setState(campaignId, { ...getState(campaignId), round: 2 });
       await walk('weak', 12, 15, [13, 14, 15]);
       await walk('weak', 15, 12, [14, 13, 12]);
@@ -1000,10 +1001,11 @@ describe('Draconic Presence (Draconic Bloodline)', () => {
       await stand('hero', 10);
       await aura('enter');
       await walk('weak', 5, 15);
-      expect(said.join()).toMatch(/weak, may have gone through the aura: if it did, ask it for a DC 15 Wisdom save/);
+      // The message comes over the socket: it may arrive after the move is done.
+      await eventually(() => said.join(), (all) => /weak, may have gone through the aura: if it did, ask it for a DC 15 Wisdom save/.test(all));
       await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'manual' } } });
       await walk('weak', 15, 12);
-      expect(said.join()).toMatch(/make a Wisdom saving throw, DC 15, or be frightened/);
+      await eventually(() => said.join(), (all) => /make a Wisdom saving throw, DC 15, or be frightened/.test(all));
       expect([await rolls(), (await tokenNow('weak')).conditions]).toEqual([0, []]);
     });
 

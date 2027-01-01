@@ -247,12 +247,12 @@ export const AreasRequestEventSchema = z.object({ mapId: MapIdSchema });
 
 /** `trigger.resolve`: the DM answers a fired trigger's card (services/areaTriggers.ts). */
 export const TriggerResolveSchema = z.object(
-  { id: z.uuid({ error: 'That trigger is no longer waiting' }), choice: z.enum(['resolve', 'skip'], { error: 'Resolve or skip' }) },
-  { error: 'That trigger is no longer waiting' }
+  { id: z.uuid({ error: 'That trap is no longer waiting' }), choice: z.enum(['resolve', 'skip'], { error: 'Resolve or skip' }) },
+  { error: 'That trap is no longer waiting' }
 );
 
 /** `trigger.fire`: the DM sets a trigger off (a glyph on a chest opened); `tokenId` the creature that set it off (services/areaTriggers.ts). */
 export const TriggerFireSchema = z.object(
-  { mapId: MapIdSchema, areaId: z.uuid({ error: 'That trigger is not on this map' }), tokenId: z.string().min(1).max(100).nullable().default(null) },
-  { error: 'That trigger is not on this map' }
+  { mapId: MapIdSchema, areaId: z.uuid({ error: 'That trap is not on this scene' }), tokenId: z.string().min(1).max(100).nullable().default(null) },
+  { error: 'That trap is not on this scene' }
 );

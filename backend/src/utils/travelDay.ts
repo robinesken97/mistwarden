@@ -57,7 +57,7 @@ export function travelNumbers(sheet: unknown): TravelNumbers {
 }
 
 /** The day of one traveller, or null where a save was left to the DM. */
-export async function travelDay(who: Traveller, day: { hours: number; hotWeather?: boolean; pounds: number; gallons: number; by?: TravelBy }, ask: AskSave): Promise<TravelOutcome | null> {
+export async function travelDay(who: Traveller, day: { hours: number; hotWeather?: boolean; /** Each hour of travel counts as two toward the forced march. */ highAltitude?: boolean; pounds: number; gallons: number; by?: TravelBy }, ask: AskSave): Promise<TravelOutcome | null> {
   const before: TravelNumbers = { exhaustionLevel: who.exhaustionLevel, needsExhaustion: who.needsExhaustion, daysWithoutFood: who.daysWithoutFood };
   const saves: TravelOutcome['saves'] = [];
   const reasons: string[] = who.immune ? [`Immune to exhaustion (${who.immune})`] : [];
@@ -75,13 +75,14 @@ export async function travelDay(who: Traveller, day: { hours: number; hotWeather
   const tiring = day.by === 'swim' && !who.swimSpeed ? 'swim' : 'march';
   const asked = who.immune || day.by === 'ship' ? []
     : tiring === 'swim' ? Array.from({ length: Math.floor(day.hours) }, (_, i) => ({ hour: i + 1, ability: 'con' as const, dc: SWIM_DC, exhaustionLevels: 1 }))
-      : forcedMarchSaves(day.hours);
+      : forcedMarchSaves(day.highAltitude ? day.hours * 2 : day.hours);
   for (const { hour, ability, dc, exhaustionLevels } of asked) {
     if (diedOfExhaustion(level)) break;
     const made = await save({ for: tiring, hour, ability, dc });
     if (!made) return null;
     if (!made.passed) gain(exhaustionLevels);
   }
+  if (saves.length && day.highAltitude && tiring === 'march') reasons.push('High altitude: each hour of travel counts as two toward the forced march');
   if (saves.length) reasons.push(`${tiring === 'swim' ? 'Long swimming' : 'Forced march'}: ${saves.filter((s) => !s.passed).length} of ${saves.length} saves failed`);
   if (diedOfExhaustion(level)) {
     return { saves, food: null, water: null, before, after: { ...before, exhaustionLevel: level }, reasons: [...reasons, 'Exhaustion 6: death'] };

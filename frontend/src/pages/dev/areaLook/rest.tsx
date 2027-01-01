@@ -1,7 +1,7 @@
 // Dev only (/dev/area-look?view=rest): what else is drawn on the map, each with the app's own drawing, on one sheet.
 import { useEffect, useRef } from 'react';
 import courtyard from '../../../../../backend/assets/practice/courtyard.png';
-import AtmosphereOverlay from '@/components/campaign/AtmosphereOverlay';
+import WeatherLayer from '@/components/campaign/map/weather/WeatherLayer';
 import { drawAreas } from '@/components/campaign/map/layers/drawAreas';
 import { createAreaFxCache } from '@/components/campaign/map/layers/drawAreaFx';
 import { createDrawingCache, drawDrawings } from '@/components/campaign/map/layers/drawDrawings';
@@ -13,6 +13,7 @@ import type { AreaFrame } from '@/utils/areaGeometry';
 import type { MapArea } from '@/types/areas';
 import type { Drawing } from '@/types/drawings';
 import type { LightSource } from '@/types/walls';
+import type { WeatherKind } from '@/utils/weather';
 
 const CELL = 70, COLS = 6, ROWS = 4, W = 270, H = 180;
 const FRAME: AreaFrame = { width: COLS, height: ROWS, gridSize: CELL, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0, feetPerSquare: 5, coneRule: 'width-equals-distance' };
@@ -59,7 +60,7 @@ const TILES: Array<[string, Paint]> = [
   }, vp)],
 ];
 
-function Tile({ paint, weather }: { paint?: Paint; weather?: string }) {
+function Tile({ paint, weather }: { paint?: Paint; weather?: WeatherKind }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const map = new Image();
@@ -79,7 +80,7 @@ function Tile({ paint, weather }: { paint?: Paint; weather?: string }) {
   return (
     <div className="relative overflow-hidden" style={{ width: W, height: H }}>
       <canvas ref={ref} className="block" style={{ width: W, height: H }} />
-      {weather && <AtmosphereOverlay effect={weather} />}
+      {weather && <WeatherLayer weather={{ kind: weather, wind: 0.5, direction: 180, density: 0.5 }} zoom={W / (COLS * CELL)} pan={{ x: 0, y: 0 }} map={{ width: COLS * CELL, height: ROWS * CELL }} sheltered={[]} />}
     </div>
   );
 }
@@ -88,7 +89,7 @@ export default function Rest() {
   return (
     <main className="grid grid-cols-2 gap-x-1 gap-y-3 bg-canvas pb-3 text-ink" style={{ width: W * 2 + 4 }}>
       {[...TILES.map(([title, paint]) => ({ title, paint, weather: undefined })),
-        { title: 'Wetter: Regen', paint: undefined, weather: 'rain' }, { title: 'Wetter: Nebel', paint: undefined, weather: 'mist' }].map((t) => (
+        { title: 'Wetter: Regen', paint: undefined, weather: 'rain' as const }, { title: 'Wetter: Nebel', paint: undefined, weather: 'mist' as const }].map((t) => (
         <section key={t.title}>
           <h2 className="px-2 py-1 font-sans text-sm font-bold">{t.title}</h2>
           <Tile paint={t.paint} weather={t.weather} />

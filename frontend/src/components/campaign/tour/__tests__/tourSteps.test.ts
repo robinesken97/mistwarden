@@ -157,13 +157,13 @@ describe('what a step asks for', () => {
   });
 
   it('covers what each tour promises', () => {
-    expect(GM_TOUR.map((s) => s.id)).toEqual(['intro', 'map', 'grid', 'fog', 'walls', 'lights', 'tokens', 'assign', 'initiative', 'log', 'area', 'press', 'target', 'place-area', 'handouts', 'scenes', 'view', 'session', 'display', 'end']);
-    expect(PLAYER_TOUR.map((s) => s.id)).toEqual(['intro', 'token', 'press', 'log', 'sheet', 'target', 'place-area', 'turn', 'end']);
+    expect(GM_TOUR.map((s) => s.id)).toEqual(['intro', 'map', 'grid', 'fog', 'walls', 'lights', 'tokens', 'assign', 'initiative', 'log', 'rest', 'area', 'press', 'target', 'place-area', 'handouts', 'scenes', 'view', 'session', 'display', 'end']);
+    expect(PLAYER_TOUR.map((s) => s.id)).toEqual(['intro', 'token', 'press', 'log', 'sheet', 'rest', 'target', 'place-area', 'turn', 'end']);
   });
 
   it('stays short', () => {
-    expect(GM_TOUR.length).toBeLessThanOrEqual(20);
-    expect(PLAYER_TOUR.length).toBeLessThanOrEqual(9);
+    expect(GM_TOUR.length).toBeLessThanOrEqual(21);
+    expect(PLAYER_TOUR.length).toBeLessThanOrEqual(10);
     expect(TOURS.fight.length).toBeLessThanOrEqual(6);
     expect(TOURS.side.length).toBeLessThanOrEqual(9);
   });

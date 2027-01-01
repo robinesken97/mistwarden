@@ -22,12 +22,14 @@ import type { Token } from '@/types';
 import type { FifthEditionInventoryItem as InventoryItem } from '@/types/game-systems';
 import { carriedGlyph, itemDisplayName } from '@/utils/libraryRowContent';
 import { rowWeaponStats, srdWeaponByName } from '@/utils/rules/effects/attacks';
-import { basicPoisonEffect, usedGearOf, type UsedGear } from '@/utils/rules/itemUse';
+import { basicPoisonEffect, isRestraint, LANTERN_MODES, usedGearOf, type LanternMode, type UsedGear } from '@/utils/rules/itemUse';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 
 type Choice = readonly [value: string, label: string];
 /** The character itself among the targets: it is named to the server by no token. */
 const SELF = 'self';
+
+const LANTERN_WORDS: Record<LanternMode, string> = { lit: 'Lit', hooded: 'Hood down', out: 'Put out' };
 
 /** A sentence with its period, whatever the server ended it with. */
 export const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
@@ -45,9 +47,12 @@ export function coatable(inventory: readonly InventoryItem[]): Choice[] {
  * draw for them (under fog), so no other is ever named here.
  */
 export function gearTargets(gear: UsedGear, self: { id: string; name: string }, tokens: readonly Token[], own: ReadonlySet<string> | null, marked?: string | null): Choice[] {
+  // A trap is set and a kit anchored by who carries it; a restraint goes on somebody else.
+  if (gear === 'huntingTrap' || gear === 'climbersKit' || gear === 'hoodedLantern') return [[SELF, self.name]];
+  const bond = isRestraint(gear);
   const others = tokens.filter((t) => t.type !== 'object' && t.characterId !== self.id
-    && (own === null || (!!t.characterId && own.has(t.characterId)) || (gear === 'healersKit' && t.id === marked)));
-  return [[SELF, self.name], ...others.map((t) => [t.id, tokenDisplayName(t)] as const)];
+    && (own === null || (!!t.characterId && own.has(t.characterId)) || ((gear === 'healersKit' || bond) && t.id === marked)));
+  return [...(bond ? [] : [[SELF, self.name] as const]), ...others.map((t) => [t.id, tokenDisplayName(t)] as const)];
 }
 
 export function useTableItems(socket: typeof socketClient | undefined, characterId: string) {
@@ -62,7 +67,7 @@ export function useTableItems(socket: typeof socketClient | undefined, character
     try { await work(); } finally { out.current = false; setBusy(false); }
   };
   /** Sends one use and says what came of it; true where the server took it. */
-  const use = async (index: number, name: string, how: { targetTokenId?: string; weapon?: string; spend?: boolean; slot?: 'bonus' }, onWhom: string, refused = (text: string) => void showToast(text, 'error')): Promise<boolean> => {
+  const use = async (index: number, name: string, how: { targetTokenId?: string; weapon?: string; spend?: boolean; slot?: 'bonus'; light?: LanternMode; fire?: 'reload' | 'spray' }, onWhom: string, refused = (text: string) => void showToast(text, 'error')): Promise<boolean> => {
     let done = false;
     await once(async () => {
       // Sent again after no answer came, the same use has the same id: the server gives its first answer and takes no second piece.
@@ -72,7 +77,8 @@ export function useTableItems(socket: typeof socketClient | undefined, character
       if (!answer.ok) { refused(sentence(answer.error)); return; }
       done = true;
       if (answer.repeated) showToast(`${EARLIER_COUNTED}: ${answer.left} left.`, 'success');
-      else if (answer.done) showToast(`${how.weapon ? `${onWhom} is coated with ${itemDisplayName(name)}` : `${itemDisplayName(name)} used on ${onWhom}`}.${answer.spent ? ` ${answer.left} left.` : ''}`, 'success');
+      else if (answer.done && how.fire) showToast(how.fire === 'reload' ? `${itemDisplayName(name)} reloaded.` : `A spray from ${itemDisplayName(name)}.`, 'success');
+      else if (answer.done) showToast(`${how.weapon ? `${onWhom} is coated with ${itemDisplayName(name)}` : answer.item === 'huntingTrap' ? `${itemDisplayName(name)} is set` : answer.item === 'climbersKit' ? `${onWhom} is anchored` : how.light ? `${itemDisplayName(name)}: ${LANTERN_WORDS[how.light].toLowerCase()}` : `${itemDisplayName(name)} used on ${onWhom}`}.${answer.spent ? ` ${answer.left} left.` : ''}`, 'success');
       if (answer.warning) showToast(sentence(answer.warning), 'warning');
     });
     return done;
@@ -96,27 +102,29 @@ export function GearPanel({ row, inventory, character, own, suggest, busy, onBac
   suggest: boolean;
   busy: boolean;
   onBack: () => void;
-  onUse: (how: { targetTokenId?: string; weapon?: string; spend?: boolean }, onWhom: string) => void;
+  onUse: (how: { targetTokenId?: string; weapon?: string; spend?: boolean; light?: LanternMode }, onWhom: string) => void;
 }) {
   const gear = usedGearOf(row)!;
   const poison = gear === 'basicPoison';
   const tokens = useGameStore((s) => s.tokens);
   const marked = useAttackTarget(character.id)?.tokenId;
-  const choices = poison ? coatable(inventory) : gearTargets(gear, character, Object.values(tokens), own, marked);
+  const lantern = gear === 'hoodedLantern';
+  const choices: Choice[] = poison ? coatable(inventory) : lantern ? LANTERN_MODES.map((m) => [m, LANTERN_WORDS[m]] as const) : gearTargets(gear, character, Object.values(tokens), own, marked);
   const [picked, setPicked] = useState<string | null>(null);
   // The creature selected on the map, as a contest takes it; what left the list is nobody's any more.
   const value = [picked, marked, choices[0]?.[0]].find((v) => v != null && choices.some(([c]) => c === v)) ?? '';
-  const label = poison ? 'Weapon' : 'Target';
+  const label = poison ? 'Weapon' : lantern ? 'Light' : 'Target';
   const name = itemDisplayName(row.name);
   const use = (spend?: false) => {
     const onWhom = choices.find(([c]) => c === value)![1];
-    onUse({ ...(poison ? { weapon: value } : value !== SELF && { targetTokenId: value }), ...(spend === false && { spend }) }, onWhom);
+    const how = poison ? { weapon: value } : lantern ? { light: value as LanternMode } : value !== SELF && { targetTokenId: value };
+    onUse({ ...how, ...(spend === false && { spend }) }, onWhom);
   };
   return (
     <div role="group" aria-label={poison ? `Coat a weapon with ${name}` : `Use ${name} on`} className="fields-mid @container flex flex-col gap-3"
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onBack(); } }}>
-      {choices.length === 0 ? <Hint className="text-center">No slashing or piercing weapon and no ammunition to coat.</Hint> : (
-        <EditorField label={label} hint={gear === 'healersKit' && own && !marked ? 'Select the creature on the map first.' : undefined}>
+      {choices.length === 0 ? <Hint className="text-center">{poison ? 'No slashing or piercing weapon and no ammunition to coat.' : 'Select the creature on the map first.'}</Hint> : (
+        <EditorField label={label} hint={(gear === 'healersKit' || isRestraint(gear)) && own && !marked ? 'Select the creature on the map first.' : undefined}>
           <Select aria-label={label} className={SELECT_BOX} value={value} disabled={busy} onChange={(e) => setPicked(e.target.value)} autoFocus
             optionIcon={poison ? (v, closed) => { const weapon = inventory.find((i) => i.name === v); return weapon ? <SymbolGlyph src={carriedGlyph(weapon)} className={closed ? 'size-3.5' : 'size-4'} /> : null; } : undefined}>
             {choices.map(([v, words]) => <option key={v} value={v}>{words}</option>)}
@@ -125,7 +133,7 @@ export function GearPanel({ row, inventory, character, own, suggest, busy, onBac
       )}
       <div className={WINDOW_ACTIONS}>
         <Button variant="soft" onClick={onBack}>Cancel</Button>
-        {suggest && choices.length > 0 && <Button variant="soft" disabled={busy} onClick={() => use(false)}>Do not count</Button>}
+        {suggest && choices.length > 0 && !lantern && gear !== 'climbersKit' && <Button variant="soft" disabled={busy} onClick={() => use(false)}>Do not count</Button>}
         {choices.length > 0 && <Button variant="soft-accent" loading={busy} onClick={() => use()}>{poison ? 'Coat' : 'Use'}</Button>}
       </div>
     </div>

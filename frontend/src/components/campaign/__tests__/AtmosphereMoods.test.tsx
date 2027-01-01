@@ -1,9 +1,8 @@
 // Added for Mistwarden on 2026-12-05.
 /**
- * The Atmosphere panel's moods and weather: a tap on a mood asks the server
+ * The Atmosphere panel's moods: a tap on a mood asks the server
  * to put it in force (the one in force shows Active, and a tap on it ends
- * its tint), Edit turns the tiles into doors to the mood dialog, and each
- * weather pill is a radio with an icon and its name.
+ * its tint), and Edit turns the tiles into doors to the mood dialog.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -13,16 +12,14 @@ import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import type { AtmosphereMood, NowPlaying } from '@/types';
 
 const emitAtmosphereControl = vi.fn();
-const emitAtmosphereEffectSet = vi.fn();
-let activeEffect: string | null = 'leaves';
 
 vi.mock('@/contexts/CampaignContext', () => ({
-  useCampaign: () => ({ campaign: { id: 'c1', name: 'The Table' }, userRole: 'GM', currentVibe: null, activeAtmosphereEffect: activeEffect }),
+  useCampaign: () => ({ campaign: { id: 'c1', name: 'The Table' }, userRole: 'GM', currentVibe: null }),
 }));
 // The server's config: YouTube off, so the Music section is the playlists alone (Mistwarden).
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
-  useWebSocket: () => ({ socket: { emitAtmosphereControl, emitAtmosphereEffectSet }, isConnected: true }),
+  useWebSocket: () => ({ socket: { emitAtmosphereControl }, isConnected: true }),
 }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'dm', platformRole: 'USER' } }),
@@ -57,7 +54,6 @@ const playing: NowPlaying = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  activeEffect = 'leaves';
   (api.listMoods as ReturnType<typeof vi.fn>).mockResolvedValue({ moods: MOODS });
   useAtmosphereStore.getState().reset();
   useAtmosphereStore.getState().setNowPlaying(playing, Date.now());
@@ -104,21 +100,5 @@ describe('the moods', () => {
     fireEvent.change(within(dialog).getByLabelText(/^Tint/), { target: { value: '#203020' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(api.createMood).toHaveBeenCalledWith('c1', { name: 'Sewer', hue: '#203020', effect: null, playlistId: null }));
-  });
-});
-
-describe('the weather', () => {
-  it('is one row with a choice of each weather and none', () => {
-    render(<AtmospherePanel isOpen onClose={() => {}} />);
-    const select = screen.getByRole('combobox', { name: 'Weather' });
-    expect(optionLabels(select)).toEqual(['None', 'Rain', 'Mist', 'Leaves', 'Sparkles', 'Snow', 'Wind']);
-    expect(select).toHaveTextContent('Leaves');
-  });
-
-  it('sets the weather, and None clears it', () => {
-    render(<AtmospherePanel isOpen onClose={() => {}} />);
-    chooseOption(screen.getByRole('combobox', { name: 'Weather' }), 'rain');
-    chooseOption(screen.getByRole('combobox', { name: 'Weather' }), '');
-    expect(emitAtmosphereEffectSet.mock.calls.map(([e]) => e)).toEqual([{ effect: 'rain' }, { effect: null }]);
   });
 });

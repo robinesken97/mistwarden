@@ -388,6 +388,117 @@ describe('saves every so many minutes', () => {
   });
 });
 
+describe('extreme heat, extreme cold, a strong wind and high altitude', () => {
+  const heat = (shown = true) => ({ id: 'heat', label: 'Scorching', shown, effects: ['extremeHeat'] });
+  const level = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: brann } })).data as { exhaustionLevel?: number }).exhaustionLevel ?? 0;
+  const pass = (minutes: number) => call(gmSocket, 'time.pass', { minutes });
+  /** Brann's save cannot reach a DC once this many hours of heat have passed. */
+  const HOPELESS = 40 * 60;
+  let sheet: unknown;
+
+  beforeAll(async () => {
+    sheet = (await prisma.character.findUniqueOrThrow({ where: { id: brann } })).data;
+  });
+  beforeEach(async () => { await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } }); });
+  afterAll(async () => { await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } }); });
+  afterEach(async () => {
+    await prisma.character.update({ where: { id: brann }, data: { data: toJson(sheet) } });
+    await scene([]);
+  });
+
+  it('rolls each hour\'s save by itself and writes the exhaustion of a failed one', async () => {
+    await scene([{ ...heat(), passedMinutes: HOPELESS }]);
+    await pass(30);
+    expect(await level()).toBe(0);
+    await pass(30);
+    expect(await level()).toBe(1);
+  });
+
+  it('writes nothing for a condition the players do not know of', async () => {
+    await scene([{ ...heat(false), passedMinutes: HOPELESS }]);
+    heard.length = 0;
+    await pass(60);
+    await barrier();
+    expect(await level()).toBe(0);
+    expect(JSON.stringify(heard)).not.toContain('Scorching');
+  });
+
+  it('lets cold weather gear keep the cold off', async () => {
+    await prisma.character.update({ where: { id: brann }, data: { data: toJson({ ...(sheet as object), inventory: [{ name: 'Cold-weather clothing', quantity: 1 }] }) } });
+    await scene([{ id: 'cold', label: 'Frost', shown: true, effects: ['extremeCold'] }]);
+    const rolls = () => prisma.diceRoll.count({ where: { campaignId } });
+    const before = await rolls();
+    await pass(180);
+    await barrier();
+    // The barrier's own roll and no save.
+    expect(await rolls()).toBe(before + 1);
+  });
+
+  it('asks nothing of the dead or of who cannot be exhausted', async () => {
+    const rolls = () => prisma.diceRoll.count({ where: { campaignId } });
+    const none = async () => {
+      await scene([{ ...heat(), passedMinutes: HOPELESS }]);
+      const before = await rolls();
+      await pass(60);
+      await barrier();
+      // The barrier's own roll and no save.
+      expect(await rolls()).toBe(before + 1);
+      expect(await level()).toBe(0);
+    };
+    await prisma.character.update({ where: { id: brann }, data: { data: toJson({ ...(sheet as object), hp: { current: 0, maximum: 10, temporary: 0 }, deathSaves: { successes: 0, failures: 3 } }) } });
+    await none();
+    await prisma.character.update({ where: { id: brann }, data: { data: toJson(sheet) } });
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: brann, effect: { name: 'Tireless', source: { kind: 'manual', name: 'Tireless' }, modifiers: [{ kind: 'conditionImmunity', conditions: ['exhaustion'] }] } } });
+    await none();
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  });
+
+  it('asks once an hour for the same hazard twice, and counts every hour of a long step', () => {
+    const twice = [{ ...heat(false), passedMinutes: 90 }, { ...heat(), id: 'more', label: 'Glare', passedMinutes: 0 }] as never;
+    const first = sceneMath.passHazardHours(twice, 30);
+    expect(first.hours).toEqual([{ label: 'Glare', shown: true, hazard: 'extremeHeat', from: 2, to: 2 }]);
+    expect(sceneMath.passHazardHours(first.list, 30).hours).toEqual([]);
+    expect(sceneMath.passHazardHours(first.list, 3 * 1440).hours).toMatchObject([{ from: 3, to: 74 }]);
+  });
+
+  it('starts the hours again once time passes without the hazard', async () => {
+    const other = await prisma.map.create({ data: { campaignId, name: 'Dunes', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [], tokens: [], sceneConditions: toJson([{ ...heat(), passedMinutes: 600 }]) } });
+    const kept = async () => ((await prisma.map.findUniqueOrThrow({ where: { id: other.id } })).sceneConditions as Array<{ passedMinutes?: number }>)[0].passedMinutes;
+    try {
+      await scene([{ ...heat(), id: 'here' }]);
+      await pass(1);
+      expect(await kept()).toBe(600);
+      await scene([]);
+      await pass(1);
+      expect(await kept()).toBe(0);
+    } finally {
+      await prisma.map.delete({ where: { id: other.id } });
+    }
+  });
+
+  it('counts an hour of travel at high altitude as two toward the forced march, the miles unchanged', async () => {
+    const day = () => gm.post(`/api/campaigns/${campaignId}/travel/preview`).send({ characterIds: [brann], pace: 'normal', hours: 5, perCharacter: { pounds: 1, gallons: 1 } });
+    const low = (await day()).body;
+    expect(low.characters[0].saves).toEqual([]);
+    await scene([{ id: 'high', label: 'Thin air', shown: true, effects: ['highAltitude'] }]);
+    const high = (await day()).body;
+    expect(high.miles).toBe(low.miles);
+    expect(high.characters[0].saves.map((s: { for: string }) => s.for)).toEqual(['march', 'march']);
+  });
+
+  it('refuses a save of the DM\'s own beside the heat\'s', async () => {
+    expect((await set([{ ...heat(), save: { ability: 'con', dc: 10, everyMinutes: 60 } }])).status).toBe(400);
+  });
+
+  it('counts a strong wind as hearing and ranged, heat as hot weather', () => {
+    const wind = [{ id: 'w', label: 'Gale', shown: true, effects: ['strongWind'] }, heat()];
+    expect(sceneMath.sceneWith(wind, 'hearingPerceptionDisadvantage').map((c) => c.id)).toEqual(['w']);
+    expect(sceneMath.sceneWith(wind, 'rangedDisadvantage').map((c) => c.id)).toEqual(['w']);
+    expect(sceneMath.sceneWith(wind, 'hotWeather').map((c) => c.id)).toEqual(['heat']);
+    expect([sceneMath.hazardDc('extremeHeat', 1), sceneMath.hazardDc('extremeHeat', 3), sceneMath.hazardDc('extremeCold', 3)]).toEqual([5, 7, 10]);
+  });
+});
+
 describe('copies and archives', () => {
   // Its count of minutes starts again wherever it is copied to.
   const timed = (passedMinutes: number) => ({ ...ash(false, ['hotWeather', 'rangedDisadvantage'], 'Embers'), save: { ability: 'con', dc: 10, everyMinutes: 60 }, passedMinutes });

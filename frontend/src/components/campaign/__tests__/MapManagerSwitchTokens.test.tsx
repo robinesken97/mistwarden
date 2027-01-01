@@ -76,7 +76,7 @@ it('stops the switch and says why when the current map\'s tokens cannot be read'
   render(<MapManager isOpen onClose={() => {}} />);
   // Cave is on screen, so only Forest offers the switch, in its ⋯.
   fireEvent.click(await screen.findByRole('button', { name: 'More for Forest' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Set active' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Show to players' }));
 
   expect(await screen.findByText('Too many requests, please slow down')).toBeInTheDocument();
   expect(requests.filter((r) => r.startsWith('put'))).toEqual([]);
