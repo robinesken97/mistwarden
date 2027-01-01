@@ -193,4 +193,13 @@ describe('optional check rules', () => {
     const inventory = [{ name: 'Backpack' }, { name: 'Rations', weight: 2, quantity: 20, containedIn: 'Backpack' }, { name: 'Sack' }, { name: 'Rope', weight: 10 }];
     expect(containerLoads(inventory)).toEqual([{ name: 'Backpack', weight: 40, capacity: 30 }]);
   });
+
+  it('count what a container inside another holds, but not a Bag of Holding\'s, and end where two name each other', () => {
+    const nested = [{ name: 'Backpack' }, { name: 'Sack', weight: 1, containedIn: 'Backpack' }, { name: 'Iron', weight: 20, containedIn: 'Sack' }];
+    expect(containerLoads(nested)).toEqual([{ name: 'Backpack', weight: 21, capacity: 30 }, { name: 'Sack', weight: 20, capacity: 30 }]);
+    const magic = [{ name: 'Chest' }, { name: 'Bag of Holding', weight: 15, containedIn: 'Chest' }, { name: 'Iron', weight: 200, containedIn: 'Bag of Holding' }];
+    expect(containerLoads(magic).find((l) => l.name === 'Chest')?.weight).toBe(15);
+    const round = [{ name: 'Sack', weight: 1, containedIn: 'Pouch' }, { name: 'Pouch', weight: 2, containedIn: 'Sack' }];
+    expect(containerLoads(round).map((l) => l.weight)).toEqual([2, 1]);
+  });
 });

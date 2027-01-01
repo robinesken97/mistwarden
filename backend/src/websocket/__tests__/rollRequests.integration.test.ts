@@ -548,3 +548,17 @@ describe('the optional check rules', () => {
     expect((await told('alice')).find(([e]) => e === 'check.answered')![1]).toEqual({ requestId: request.requestId, creatureId: aliceId, total: 6 });
   });
 });
+
+describe('automatic success with real dice', () => {
+  const rules = (value: object) => prisma.campaign.update({ where: { id: campaignId }, data: { rules: value } });
+  afterEach(() => rules({}));
+
+  it('passes a typed total too, and keeps it as typed', async () => {
+    await rules({ autoSuccess: true });
+    for (const showDc of [false, true]) {
+      const request = await ask([{ characterId: aliceId }], STRENGTH, { dc: 13, showDc });
+      expect(await answer('alice', request, aliceId, { typed: { total: 5 } })).toMatchObject({ ok: true, total: 5 });
+      expect((await told('gm')).at(-1)![1]).toMatchObject({ successes: 1, creatures: [{ result: { total: 5, success: true, byRule: true } }] });
+    }
+  });
+});

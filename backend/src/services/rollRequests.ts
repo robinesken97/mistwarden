@@ -402,14 +402,19 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
     }
   } else if (typed) {
     expression = typedExpression(typed);
+    // The total stands as thrown; a low enough DC is passed whatever it says.
+    if (rules.autoSuccess && held.dc !== null) {
+      const worked = await checkBonus(campaignId, character?.data, found?.token ?? null, row, check, hiddenToo);
+      if (passesByRule(character?.data, found?.token.statBlock, check, held.dc, worked?.terms)) byRule = true;
+    }
   } else {
     const worked = await checkBonus(campaignId, character?.data, found?.token ?? null, row, check, hiddenToo);
     const bonus = worked?.total ?? data.bonus;
     if (bonus === undefined) return missing;
     // A low enough DC needs no luck. Shown, the DC may say so and nothing is rolled; hidden, the dice fall as ever and
-    // the DM alone is told, so the answer says nothing of the DC.
+    // the DM alone is told, so the answer says nothing of the DC. A d20 thrown already is kept and logged either way.
     if (rules.autoSuccess && held.dc !== null && passesByRule(character?.data, found?.token.statBlock, check, held.dc, worked?.terms)) {
-      if (held.showDc) return { ok: true, total: null, passes: true };
+      if (held.showDc && data.face === undefined) return { ok: true, total: null, passes: true };
       byRule = true;
     }
     const die = worked ? proficiencyDice<RollTerm>(worked.terms, dieFor) : null;

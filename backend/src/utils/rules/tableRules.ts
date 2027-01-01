@@ -393,7 +393,8 @@ export const containerCapacityOf = (name: unknown): number | null => CONTAINER_C
 
 /**
  * Each container with something kept in it: what it holds and what it may. A row is in the container it names
- * (`containedIn`); two rows of one name, or a row of several, hold that many times as much.
+ * (`containedIn`); two rows of one name, or a row of several, hold that many times as much. A container kept in another
+ * weighs there with what it holds, but for a Bag of Holding, which weighs the same whatever is in it (SRD 5.1).
  */
 export function containerLoads(inventory: unknown): Array<{ name: string; weight: number; capacity: number }> {
   const rows = (Array.isArray(inventory) ? inventory : []).filter((r): r is StoredRow => !!r && typeof r === 'object');
@@ -406,10 +407,14 @@ export function containerLoads(inventory: unknown): Array<{ name: string; weight
     const held = holders.get(key) ?? { name: (row.name as string).trim(), weight: 0, capacity: 0 };
     holders.set(key, { ...held, capacity: held.capacity + each * count });
   }
-  for (const row of rows) {
-    const held = holders.get(nameKey(row.containedIn));
-    // A container does not count in one of its own name.
-    if (held && nameKey(row.name) !== nameKey(row.containedIn)) held.weight += carriedWeight([row]);
-  }
+  // `seen` stops two containers named as each other's contents from counting round and round.
+  const inside = (key: string, root: string, seen: Set<string>): number => rows.reduce((sum, row) => {
+    const own = nameKey(row.name);
+    // No container counts in one of its own name, nor in what is kept inside it.
+    if (nameKey(row.containedIn) !== key || own === key || own === root) return sum;
+    const nested = holders.has(own) && own !== 'bag of holding' && !seen.has(own) ? inside(own, root, seen.add(own)) : 0;
+    return sum + carriedWeight([row]) + nested;
+  }, 0);
+  for (const [key, held] of holders) held.weight = inside(key, key, new Set([key]));
   return [...holders.values()].filter((h) => h.weight > 0);
 }

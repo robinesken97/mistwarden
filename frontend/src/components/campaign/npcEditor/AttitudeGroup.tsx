@@ -8,9 +8,9 @@ import type { TokenAttitude, TokenDisposition } from '@/types';
 
 /** By attitude, what the creature does at a DC of 0, 10 and 20. */
 export const CONVERSATION_DCS: Readonly<Record<TokenAttitude, ReadonlyArray<readonly [number, string]>>> = {
-  friendly: [[0, 'Does what is asked where it costs and risks nothing.'], [10, 'Takes a small risk or gives something up.'], [20, 'Takes a great risk or gives up much.']],
-  indifferent: [[0, 'Neither helps nor harms.'], [10, 'Does what is asked where it costs and risks nothing.'], [20, 'Takes a small risk or gives something up.']],
-  hostile: [[0, 'Works against the party, even at some risk.'], [10, 'Neither helps nor harms.'], [20, 'Does what is asked where it costs and risks nothing.']],
+  friendly: [[0, 'Gladly helps with anything that asks nothing of it.'], [10, 'Helps though it costs or endangers it a little.'], [20, 'Helps though it costs or endangers it dearly.']],
+  indifferent: [[0, 'Stays out of it.'], [10, 'Does a favour that asks nothing of it.'], [20, 'Helps at a small cost or danger to itself.']],
+  hostile: [[0, 'Acts against the party, even at a risk to itself.'], [10, 'Stays out of it.'], [20, 'Does a favour that asks nothing of it.']],
 };
 
 const WORDS: Readonly<Record<TokenAttitude, string>> = { friendly: 'Friendly', indifferent: 'Indifferent', hostile: 'Hostile' };
