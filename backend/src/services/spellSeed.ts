@@ -67,7 +67,9 @@ export const SRD_CLERIC_SPELLS: readonly string[] = [
 export function spellClassesFromOpen5e(value: string | undefined, name: string): string[] {
   const names = (value ?? '').split(',').map((n) => n.trim().toLowerCase());
   const cleric = SRD_CLERIC_SPELLS.some((s) => s.toLowerCase() === name.trim().toLowerCase());
-  return SRD_SPELL_CLASSES.filter((c) => names.includes(c.toLowerCase()) && (c !== 'Cleric' || cleric));
+  const named = SRD_SPELL_CLASSES.filter((c) => names.includes(c.toLowerCase()));
+  // The only class named stays: a spell without one is on no list.
+  return cleric || named.length === 1 ? named : named.filter((c) => c !== 'Cleric');
 }
 
 // v1 has no area fields; v2 has them for 49 spells, some wrong (spellAreaText.ts).

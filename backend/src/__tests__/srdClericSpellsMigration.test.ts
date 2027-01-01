@@ -19,7 +19,7 @@ it('keeps the list the seed knows', () => {
   expect(named).toEqual(SRD_CLERIC_SPELLS.map((n) => n.toLowerCase()));
 });
 
-it('takes the cleric off imported SRD spells alone, and changes nothing the second time', async () => {
+it('takes the cleric off imported SRD spells alone, leaves none without a class, and changes nothing the second time', async () => {
   const client = new Client({ connectionString: process.env.DATABASE_URL });
   await client.connect();
   try {
@@ -28,6 +28,8 @@ it('takes the cleric off imported SRD spells alone, and changes nothing the seco
       ['a', 'Burning Hands', 'srd', ['Cleric', 'Sorcerer', 'Wizard'], ['Sorcerer', 'Wizard']],
       ['b', "Heroes' Feast", 'srd', ['Cleric', 'Druid'], ['Cleric', 'Druid']],
       ['c', 'Burning Hands', 'custom:mine', ['Cleric'], ['Cleric']],
+      // No other class named, whatever its name: kept, never an empty list.
+      ['d', 'Heroes’ Feast', 'srd', ['Cleric'], ['Cleric']],
     ] as const;
     for (const [id, name, source, classes] of rows) {
       await client.query(
