@@ -407,14 +407,16 @@ async function heldOnMap(tx: Prisma.TransactionClient, campaignId: string, token
 }
 
 /**
- * Whether an aura spares a creature (model.ts AuraGrants `spares`). That it is blinded and deafened counts only where players may
- * know of both: the aura's missing row would tell them.
+ * Whether an aura spares a creature (model.ts AuraGrants `spares`). What makes it so counts only where players may know of it: the
+ * aura's missing row would tell them. So no hidden effect, no condition only the DM sees, and no trait of its stat block.
  * shortcut: sight is judged by the blinded condition, as for Turn Undead; ask services/stealth.ts once a deafened creature in the dark matters.
  */
 function spared({ immuneTo, unaware }: NonNullable<AuraGrants['spares']>, holder: Token | undefined, token: Token, sheet: unknown, applied: readonly HeldEffect[]): boolean {
   const known = (condition: string) => waitedCondition(token, sheet, condition) === 'shown';
   if (unaware && (known('unconscious') || known('petrified') || (known('blinded') && known('deafened')))) return true;
-  return !!immuneTo && immuneConditions([immuneTo], { sheet, statBlock: token.statBlock, applied, from: holder && knownTypeOf(holder, false) }).length > 0;
+  return !!immuneTo && immuneConditions([immuneTo], {
+    sheet, statBlock: { conditionImmunities: token.statBlock?.conditionImmunities }, applied: applied.filter((a) => !a.hidden), from: holder && knownTypeOf(holder, false),
+  }).length > 0;
 }
 
 /** Whether players may not be told a token stands there: hidden, or an obscured shape. */
@@ -495,7 +497,12 @@ async function workOutZones(io: Server, campaignId: string, mapId: string): Prom
       return from === 'shown' ? has : from;
     };
     // shortcut: an immunity another aura gives as it reaches the creature in this same pass counts from the next one (any move on the map).
-    const spares = (w: ZoneTarget) => { const { spares: whom, followTokenId } = areaById.get(w.areaId)!; return !!whom && spared(whom, byId.get(followTokenId ?? ''), byId.get(w.via)!, sheetFor(w), appliedTo(w)); };
+    const spares = (w: ZoneTarget) => {
+      const { spares: whom, followTokenId, label } = areaById.get(w.areaId)!;
+      // Never by what the aura itself gives (nor another of its name): its row would come and go with every pass.
+      const others = appliedTo(w).filter(({ effect }) => effect.source.kind !== 'area' || effect.name !== label);
+      return !!whom && spared(whom, byId.get(followTokenId ?? ''), byId.get(w.via)!, sheetFor(w), others);
+    };
     const hiddenOf = (w: ZoneTarget) => areaById.get(w.areaId)!.audience === 'GM' || heldOf(w) === 'secret';
     const sides = await sidesOf(campaignId, tokens, tx);
     const wanted = zoneTargets(zones.filter((a) => effects.has(a.id)), tokens, frame, characters, sides).filter((w) => heldOf(w) !== 'no' && !spares(w));

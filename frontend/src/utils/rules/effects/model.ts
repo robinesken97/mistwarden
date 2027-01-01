@@ -431,7 +431,7 @@ export const AURA_WEAPON_DIE_SIDES = [4, 6, 8, 10, 12] as const;
  * - `onlyIf`: the whole aura acts only on a creature that has this condition, whoever gave it; as an object only where the holder
  *   is a source of it. What acts on every creature is an aura of an effect of its own;
  * - `spares`: the whole aura does not act on a creature immune to the condition `immuneTo` just then (a rage's immunity counts only
- *   during the rage), nor, with `unaware`, on one that can neither see nor hear.
+ *   during the rage), nor, with `unaware`, on one that can neither see nor hear. What only the DM knows of spares nobody: the missing row would tell it.
  */
 export interface AuraGrants {
   resist?: DamageType[];
