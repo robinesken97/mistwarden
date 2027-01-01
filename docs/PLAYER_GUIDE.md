@@ -202,7 +202,7 @@ To open Mistwarden from your phone's home screen like an app, full screen, see [
 
 ### The guided tour
 
-**Tour**, in the **⋯** menu of the top bar, points at what you play with, one step at a time: your token and pressing it, dice and chat, your character sheet, resting, choosing a target, **Place area** and whose turn it is. On your first visits to a table on a device, a line offers it until you start it or close the line. It starts only when you press it, and opens the tab or panel a step is about. On a tablet or phone it folds an open panel before a step about the map. **Next** goes on, **Back** goes back, and **End tour** (the **✕**) or **Escape** stops it. The arrow beside it folds the card out of the way until the next step, and a reload comes back to the step you were on. If no token is yours yet, the token step says so: your DM gives you one. In a practice campaign each step also asks you to try the thing.
+**Tour**, in the **⋯** menu of the top bar, points at what you play with, one step at a time: your token and pressing it, dice and chat, your character sheet, choosing a target, **Place area**, resting and whose turn it is. On your first visits to a table on a device, a line offers it until you start it or close the line. It starts only when you press it, and opens the tab or panel a step is about. On a tablet or phone it folds an open panel before a step about the map. **Next** goes on, **Back** goes back, and **End tour** (the **✕**) or **Escape** stops it. The arrow beside it folds the card out of the way until the next step, and a reload comes back to the step you were on. If no token is yours yet, the token step says so: your DM gives you one. In a practice campaign each step also asks you to try the thing.
 
 ### Handouts
 

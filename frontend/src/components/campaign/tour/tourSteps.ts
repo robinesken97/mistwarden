@@ -97,7 +97,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'intro',
     title: 'The DM’s tour',
-    body: 'A short walk past the tools you run a game with. Next goes on, Back goes back, and End tour or Escape stops it.',
+    body: 'A short walk past the tools you run a game with. Next goes on, Back goes back, and the cross or Escape ends the tour.',
     task: 'This is the practice campaign, so each step also asks you to try the thing. Nothing here matters: Reset campaign in Campaign Settings puts it all back.',
     targets: [],
   },
@@ -265,7 +265,7 @@ export const PLAYER_TOUR: readonly TourStep[] = [
   {
     id: 'intro',
     title: 'The player’s tour',
-    body: 'A short walk past what you play with: your token, your character sheet and the log with its dice and messages. Next goes on, Back goes back, and End tour or Escape stops it.',
+    body: 'A short walk past what you play with: your token, your character sheet and the log with its dice and messages. Next goes on, Back goes back, and the cross or Escape ends the tour.',
     task: 'This is a practice campaign, so each step also asks you to try the thing.',
     targets: [],
   },
