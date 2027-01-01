@@ -58,8 +58,8 @@ const SheetTab: FC<TabProps> = (props) => {
         {!column && <Features {...props} />}
         {!restInKnows && <Rest {...props} />}
         {!wide && <Senses {...props} />}
-        {/* A viewer's sheet has no "..." and so no Notes window: its content is the last group. */}
-        {!column && !props.props.onRoll && !props.props.live && <NotesContent props={props.props} core={props.core} title="Notes" />}
+        {/* A viewer's sheet has no "..." and so no Biography window: its content is the last group. */}
+        {!column && !props.props.onRoll && !props.props.live && <NotesContent props={props.props} core={props.core} title="Biography" />}
       </>, cn(
         // Its groups run across: each of the first line is a column's top, as the first of the others.
         four && 'col-span-2 grid grid-cols-2 [&>[data-rest]]:col-start-2 items-start content-start gap-x-12 [&>.row-group:nth-child(2)>.group-head]:[--sub-air:1.5rem]!',

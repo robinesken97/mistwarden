@@ -17,6 +17,8 @@ import {
   FIFTH_EDITION_ABILITY_NAMES, MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE, fifthEditionCustomSkillBonus, formatModifier,
 } from '@/utils/rules/fifthEdition';
 import { FIFTH_EDITION_CUSTOM_SKILLS_MAX, FIFTH_EDITION_CUSTOM_SKILL_NAME_MAX } from '@/constants/sheetLimits';
+import BackTo from '@/components/ui/BackTo';
+import { originGivesSkill } from '@/utils/sheetDefaults';
 import { cn } from '@/utils/cn';
 import ListLimitNote, { listIsFull } from '../../ListLimitNote';
 import { SKILL_ICONS } from '../components/skillIcons';
@@ -28,7 +30,7 @@ const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 const skillLabel = (key: string) => capital(key.replace(/([A-Z])/g, ' $1').trim()).replace(' Of ', ' of ');
 
 export default function SkillsSection({ form, abilityOf }: { form: EditorForm; abilityOf: Record<string, string> }) {
-  const { data, update } = form;
+  const { data, update, opened, library } = form;
   const [open, setOpen] = useState<number | null>(null);
   const custom = data.customSkills ?? [];
   const skills = (Object.keys(abilityOf) as (keyof FifthEditionSkills)[]).sort((a, b) => skillLabel(a).localeCompare(skillLabel(b)));
@@ -44,8 +46,17 @@ export default function SkillsSection({ form, abilityOf }: { form: EditorForm; a
           const level = row?.expertise ? 'expertise' : row?.proficient ? 'proficient' : 'none';
           const Icon = SKILL_ICONS[skill];
           const label = skillLabel(skill);
+          const held = opened.skills?.[skill];
+          // Species and background give it for good; what the class let the player choose is known only as it was on opening.
+          const was = held?.expertise ? 'expertise' : held?.proficient || originGivesSkill(data, skill, library) ? 'proficient' : 'none';
+          const back = [
+            ...(level !== was ? [<BackTo key="prof" to={was === 'none' ? 'not proficient' : was} label={label}
+              onClick={() => { update(`skills.${skill}.proficient`, was !== 'none'); update(`skills.${skill}.expertise`, was === 'expertise'); }} />] : []),
+            ...(row?.otherBonus ? [<BackTo key="other" to={0} label={`other bonus to ${label}`} onClick={() => update(`skills.${skill}.otherBonus`, 0)} />] : []),
+          ];
           return (
             <Row key={skill} data-skill-row
+              line={back.length > 0 && <span className="flex flex-wrap gap-2 [&>button]:text-sm!">{back}</span>}
               title={<span className="flex items-center gap-2">
                 <button type="button" id={`skill-prof-${skill}`} aria-label={`${label}: ${level === 'none' ? 'not proficient' : level}`}
                   // Not proficient, proficient, expertise, and round again.
@@ -100,7 +111,9 @@ export default function SkillsSection({ form, abilityOf }: { form: EditorForm; a
                 </EditorField>
                 <NumberEntry label="Other bonus" id={`custom-skill-${index}-other`} aria-label={`Other bonus to ${own.name || `skill ${index + 1}`}`}
                   min={MIN_BONUS_OVERRIDE} max={MAX_BONUS_OVERRIDE} fallback={0} value={own.otherBonus ?? 0}
-                  onChange={(value) => update(`customSkills.${index}.otherBonus`, value)} />
+                  onChange={(value) => update(`customSkills.${index}.otherBonus`, value)}>
+                  {!!own.otherBonus && <BackTo to={0} label={`other bonus to ${own.name || `skill ${index + 1}`}`} onClick={() => update(`customSkills.${index}.otherBonus`, 0)} />}
+                </NumberEntry>
               </div>
               <div className="flex justify-center gap-2">
                 <CheckChip chip="box" checked={!!own.proficient} onChange={(e) => {

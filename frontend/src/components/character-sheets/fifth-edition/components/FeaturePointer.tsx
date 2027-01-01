@@ -120,7 +120,7 @@ export function PointerText({ sentence, ...pointer }: Pointer & { sentence: stri
  * A group's link to its origin's own description: a ghost button naming the kind ("Class", "Subclass"), its 44 px
  * touch area over the line, that opens the description under the group's header; the kind in plain words where the sheet cannot read the library.
  */
-export function OriginLink({ open, onToggle, panelId, kind, ...pointer }: Pointer & { open: boolean; onToggle: () => void; panelId: string; /** What the chip says: "Class", "Species". */ kind: string }) {
+export function OriginLink({ open, onToggle, panelId, kind, ...pointer }: Pointer & { open: boolean; onToggle: () => void; panelId: string; /** What the chip says: "Class", "Race". */ kind: string }) {
   const readable = useLibraryReadable(pointer.campaignId);
   return readable
     ? (

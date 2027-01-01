@@ -4,6 +4,7 @@
 // character: name, species, class, background and alignment, as the chips
 // show; the player adds keywords and a length. Only a campaign has the help.
 
+import { useOriginWords } from '@/hooks/useOriginWords';
 import { useEffect, useId, useState } from 'react';
 import { Flag, Sparkles, User, Shield, Swords, ScrollText } from 'lucide-react';
 import api from '@/services/api';
@@ -29,6 +30,7 @@ interface Props {
 }
 
 export default function BackstoryHelp({ campaignId, fieldId, facts, onUse, onWritten }: Props) {
+  const words = useOriginWords();
   const { status, failed, afterDraft } = useAiHelpStatus(campaignId);
   const [open, setOpen] = useState(false);
   // A draft stands in the panel: Escape, the X or the trigger asks before it is lost.
@@ -93,7 +95,7 @@ export default function BackstoryHelp({ campaignId, fieldId, facts, onUse, onWri
           onClose={askClose}
           onDiscard={done}
           onDraftChange={setDrafted}
-          privacy="your keywords and your character's name, species, class, background and alignment. Nothing else."
+          privacy={`your keywords and your character's name, ${words.one}, class, background and alignment. Nothing else.`}
         >
           <div className="flex flex-col gap-1.5">
             <label htmlFor={keywordsId} className="text-sm text-ink-muted">Keywords (optional)</label>

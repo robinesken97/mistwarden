@@ -106,7 +106,7 @@ export default function CampaignRoster({ onLeft, standIn }: {
   const [contextMenu, setContextMenu] = useState<CharacterMenu | null>(null);
   const menuOpenings = useRef(0);
   const [rollPicker, setRollPicker] = useState<{ x: number; y: number; characterId: string } | null>(null);
-  // The character whose Temporary HP... dialog is open.
+  // The character whose temporary hit points dialog is open.
   const [temporaryHpFor, setTemporaryHpFor] = useState<string | null>(null);
   const [temporaryHpStart, setTemporaryHpStart] = useState<number>();
   // The character Remove from Campaign asks about. Kept apart from the menu,
@@ -285,7 +285,7 @@ export default function CampaignRoster({ onLeft, standIn }: {
   };
 
   /**
-   * What Temporary HP... would grant this viewer on a roster character, with
+   * What Temporary hit points would grant this viewer on a roster character, with
    * the hit points the roster shows, or null (utils/temporaryHp).
    */
   const temporaryHpOf = (characterId: string, viewer: User, membership: CampaignMembership) => {
@@ -335,7 +335,7 @@ export default function CampaignRoster({ onLeft, standIn }: {
     }
     if (temporaryHpOf(menu.characterId, viewer, membership)) {
       items.push({
-        kind: 'command', id: 'temporary-hp', icon: ShieldPlus, label: 'Temporary HP',
+        kind: 'command', id: 'temporary-hp', icon: ShieldPlus, label: 'Temporary hit points',
         run: () => {
           setTemporaryHpFor(menu.characterId);
           handleCloseContextMenu();
@@ -562,7 +562,7 @@ export default function CampaignRoster({ onLeft, standIn }: {
         />
       )}
 
-      {/* Temporary HP..., from a character's menu */}
+      {/* Temporary hit points, from a character's menu */}
       {temporaryHpFor && user && userMembership && (() => {
         const target = temporaryHpOf(temporaryHpFor, user, userMembership);
         const name = roster.flatMap((member) => member.characters).find((c) => c.id === temporaryHpFor)?.name;

@@ -1,13 +1,16 @@
 // Added for Mistwarden on 2026-12-23.
 /**
- * The windows behind the sheet menu: a number typed by hand (Armor Class, Speed, Max hit points), XP, the roll mode, and the notes
- * with the portrait. All write through the live actions the old sheet uses.
+ * The sheet's windows: a number typed by hand (Armor Class, Speed, Hit point maximum), opened where it stands in the head, and behind the
+ * menu XP, the roll mode, and the biography with the portrait. All write through the live actions the old sheet uses.
  */
 
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Dices, Footprints, Heart, Image, NotebookPen, UserRound, Trophy } from 'lucide-react';
 import { RollModeControl } from '@/components/character-sheets/RollModeControl';
 import { Button, Input, Modal } from '@/components/ui';
+import BackTo from '@/components/ui/BackTo';
+import { defaultHitPointMaximum } from '@/utils/sheetDefaults';
+import { hpMaxBonus } from '@/utils/rules/effects';
 import { elementSymbol } from '@/components/ui/nameSymbol';
 import ItemKindIcon from '@/components/ui/ItemKindIcon';
 import { RowGroup } from '@/components/ui/Row';
@@ -56,6 +59,7 @@ function RollModeWindow({ props, onClose }: WindowProps) {
       <div className="flex flex-col gap-3">
         <RollModeControl mode={rollMode} onChange={(mode) => onRollModeChange?.(mode)} gameSystem={character.gameSystem} sheet />
         <p className={HINT}>Every d20 rolled from this sheet, until you change it.</p>
+        <p className={HINT}>For one roll only, press and hold its number on the sheet and choose there.</p>
       </div>
     </Modal>
   );
@@ -117,7 +121,7 @@ function ValueWindow({ stat, props, core, onClose }: WindowProps & { stat: 'armo
       ].filter(Boolean).join(' ') || undefined}
       extra={typed && worked !== undefined && (
         // Not a submit button, or Enter in the field would press it before the typed value is taken.
-        <Button type="button" variant="soft" className="w-full" onClick={() => { live.followSheet(stat); onClose(); }}>Use computed {worked}</Button>
+        <BackTo to={worked} className="self-center" onClick={() => { live.followSheet(stat); onClose(); }} />
       )}
       onDone={(text) => {
         // Left empty, the sheet's own number counts again.
@@ -138,13 +142,23 @@ function MaximumWindow({ props, core, head, onClose }: WindowProps) {
   const { live } = props;
   const stored = core.data.hp?.maximum;
   if (!live || stored === undefined) return null;
+  // What effects add to the stored maximum (Aid: +5): the head shows the sum, so what is typed is that sum.
+  // Exhaustion's half is left out: a maximum typed meanwhile is the one that comes back when it is over.
+  const bonus = hpMaxBonus({ ...core.data, exhaustionLevel: 0 }, core.mods.table);
+  const given = defaultHitPointMaximum(core.data);
   return (
-    <FieldWindow title="Max hit points" icon={Heart} label="Max hit points" start={String(stored)} onClose={onClose}
-      hint={head.hp && head.hp.max !== stored ? `The sheet shows ${head.hp.max} with what acts on it.` : undefined}
+    <FieldWindow title="Hit point maximum" icon={Heart} label="Hit point maximum" start={String(stored + bonus)} onClose={onClose}
+      hint={[
+        bonus ? `Type the total: ${bonus > 0 ? '+' : ''}${bonus} from effects is in it.` : undefined,
+        head.hp && head.hp.max !== stored + bonus ? `The sheet shows ${head.hp.max} while exhausted.` : undefined,
+        given !== undefined && given !== stored ? `Your classes give ${given + bonus}.` : undefined,
+      ].filter(Boolean).join(' ') || undefined}
+      extra={given !== undefined && given !== stored && <BackTo to={given + bonus} className="self-center" onClick={() => { live.setMaxHitPoints(given); onClose(); }} />}
       onDone={(text) => {
         const value = whole(text);
         if (value === null || value < 1) return 'Enter a whole number, 1 or more.';
-        if (value !== stored) live.setMaxHitPoints(value);
+        if (value - bonus < 1) return `The maximum is more than the +${bonus} from effects.`;
+        if (value !== stored + bonus) live.setMaxHitPoints(value - bonus);
         return undefined;
       }} />
   );
@@ -173,7 +187,7 @@ const cap = (word: string) => word[0].toUpperCase() + word.slice(1);
 function NotesWindow({ props, core, onClose }: WindowProps) {
   const { onEdit } = props;
   return (
-    <Modal open onClose={onClose} title="Notes" icon={NotebookPen} size="sm" phoneSheet
+    <Modal open onClose={onClose} title="Biography" icon={NotebookPen} size="sm" phoneSheet
       footer={onEdit && <Button variant="soft" onClick={() => { onClose(); onEdit(); }}>Edit</Button>}>
       <NotesContent props={props} core={core} />
     </Modal>
@@ -181,7 +195,7 @@ function NotesWindow({ props, core, onClose }: WindowProps) {
 }
 
 /**
- * Everything about the character that no tab holds, the old sheet's Notes and its head line. In the Notes window, and as the
+ * Everything about the character that no tab holds, the old sheet's Notes and its head line. In the Biography window, and as the
  * Sheet tab's last group (`title`) for a viewer, whose sheet has no menu. It reads named fields of what the server sent, never `notes`.
  */
 export function NotesContent({ props, core, title }: { props: SheetProps; core: SheetCore; title?: string }) {

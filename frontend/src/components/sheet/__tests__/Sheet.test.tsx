@@ -144,7 +144,7 @@ describe('Sheet', () => {
     const own = { ...aldric, alignment: 'Lawful good', backstory: 'Raised by the order.', personality: { traits: 'Kind.' }, notes: 'SECRET notes', gmNotes: 'SECRET from the GM' };
     const view = render(<Sheet character={character(own)} />);
     const tab = screen.getByRole('tabpanel');
-    for (const text of ['Notes', 'Lawful good', 'Raised by the order.', 'Kind.']) expect(tab.textContent).toContain(text);
+    for (const text of ['Biography', 'Lawful good', 'Raised by the order.', 'Kind.']) expect(tab.textContent).toContain(text);
     expect(document.body.textContent).not.toContain('SECRET');
     // With the live controls the notes stay in the "..." window.
     view.rerender(<Sheet character={character(own)} live={{} as never} />);

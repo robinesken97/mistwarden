@@ -31,7 +31,7 @@ describe('the builder on a small screen', () => {
     unmount();
     screenOf();
     render(builder);
-    expect(await screen.findByText('No species yet')).toBeInTheDocument();
+    expect(await screen.findByText('No race yet')).toBeInTheDocument();
   });
 
   it('an own class has its starting level under its row', async () => {

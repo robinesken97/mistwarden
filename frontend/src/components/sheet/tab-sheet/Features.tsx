@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /** The Sheet tab's Features group (5d S2): one group per origin, rows that open, "Use" and the pools' and choices' controls. */
 
+import { useOriginWords } from '@/hooks/useOriginWords';
 import Unfold from '@/components/ui/Unfold';
 import { useLayoutEffect, useRef, useState, type FC, type ReactElement, type ReactNode } from 'react';
 import { Feather, FlameKindling, Moon } from 'lucide-react';
@@ -24,7 +25,7 @@ import { useLibraryReadable } from '@/components/character-sheets/fifth-edition/
 import { useCharacterChoices, type SheetChoices } from '@/hooks/useCharacterChoices';
 import { useFeatureOriginsQuery } from '@/hooks/useFeatureMappings';
 import { collectSheetFeatures, usesNotBegun, type FeatureEntry } from '@/utils/featureEntries';
-import { groupFeatures, originNames, type FeatureGroup } from '@/utils/featureGroups';
+import { kindWord, groupFeatures, originNames, type FeatureGroup } from '@/utils/featureGroups';
 import { grantOptions, sheetPools, type GrantOption, type PoolView } from '@/utils/featureBlocks';
 import { foretoldRolls } from '@/utils/foretold';
 import { classPicture, smiteIcon } from '@/utils/libraryRowContent';
@@ -223,6 +224,7 @@ function useOneLineHead() {
 
 /** An origin's head: symbol, name, a class's level, and the library chip that opens its description where this sheet can read it. */
 function GroupHead({ group, campaignId }: { group: FeatureGroup; campaignId: string | null }) {
+  const words = useOriginWords();
   const [open, setOpen] = useState(false);
   const readable = useLibraryReadable(campaignId);
   const origin = useOriginSymbol(campaignId);
@@ -236,7 +238,7 @@ function GroupHead({ group, campaignId }: { group: FeatureGroup; campaignId: str
   return (
     <>
       <BlockHeader ref={head} tone="sub" size={16} count={group.level ? `Level ${group.level}` : undefined}
-        end={chip ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} kind={group.kind} open={open} onToggle={() => setOpen(!open)} panelId={panel} />
+        end={chip ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} kind={kindWord(group.kind, words)} open={open} onToggle={() => setOpen(!open)} panelId={panel} />
           : group.kind === 'Other' ? 'Typed by hand' : group.kind === 'Feat' ? 'Feat' : undefined}>
         {title}
       </BlockHeader>
@@ -246,6 +248,7 @@ function GroupHead({ group, campaignId }: { group: FeatureGroup; campaignId: str
 }
 
 const Features: FC<TabProps> = ({ data, core, live, openRow, props }) => {
+  const words = useOriginWords();
   const { character, onSetFeatureUses, onChoicesChanged, foretold } = props;
   const campaignId = character.campaignId ?? null;
   const features = collectSheetFeatures(data);
@@ -292,7 +295,7 @@ const Features: FC<TabProps> = ({ data, core, live, openRow, props }) => {
         </RowGroup>
       )}
       {groups.map((group) => (
-        <RowGroup as="div" key={group.key} role="group" aria-label={group.kind === 'Other' ? 'Other features' : group.kind === 'Feat' ? 'Feats' : `${group.kind}: ${group.name}`}>
+        <RowGroup as="div" key={group.key} role="group" aria-label={group.kind === 'Other' ? 'Other features' : group.kind === 'Feat' ? 'Feats' : `${kindWord(group.kind, words)}: ${group.name}`}>
           <GroupHead group={group} campaignId={campaignId} />
           {group.items.map(({ feature, index }) => (
             <FeatureRow key={index} {...shared} feature={feature} index={index} group={group} pool={pools.find((p) => p.index === index && p.name === feature.name)}

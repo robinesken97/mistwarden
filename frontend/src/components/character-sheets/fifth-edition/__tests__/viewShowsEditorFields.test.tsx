@@ -27,7 +27,7 @@ describe('the read-only sheet', () => {
   it('names the player', () => {
     render(<WideSheet character={fifthEditionCharacter({ playerName: 'Robin' })} />);
     fireEvent.click(screen.getByRole('button', { name: 'Sheet menu' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Notes' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Biography' }));
     expect(within(screen.getByRole('dialog')).getByText('Player').parentElement!.textContent).toBe('PlayerRobin');
   });
 });

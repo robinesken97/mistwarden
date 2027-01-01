@@ -50,7 +50,7 @@ function fifthEditionCharacter(overrides: Record<string, unknown> = {}): Charact
 
 type EditorProps = {
   character: Character;
-  onSave: (data: CharacterData, showToast?: boolean, tokenImageUrl?: string) => Promise<void>;
+  onSave: (data: CharacterData, showToast?: boolean, tokenImageUrl?: string | null) => Promise<void>;
   onCancel: () => void;
 };
 

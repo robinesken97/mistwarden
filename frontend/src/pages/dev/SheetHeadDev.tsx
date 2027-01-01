@@ -67,7 +67,7 @@ const characterFacts = (armor: number, pressable = true) => [ac(armor, pressable
 const RINGS = [
   <HeadState key="conc" label="Concentrating on Bless" tone="concentration" onClick={noop}><StateIcon name="concentrating" size={18} /></HeadState>,
   <HeadState key="deaf" label="Deafened" tone="harm" onClick={noop}><StateIcon name="deafened" size={18} /></HeadState>,
-  <HeadState key="insp" label="Heroic Inspiration" tone="ready" onClick={noop}><Star className="size-4.5" aria-hidden="true" /></HeadState>,
+  <HeadState key="insp" label="Inspiration" tone="ready" onClick={noop}><Star className="size-4.5" aria-hidden="true" /></HeadState>,
 ];
 const more = <IconButton ghost size="hit" icon={MoreHorizontal} label="Sheet menu" />;
 const creatureButtons = <><IconButton ghost size="hit" icon={Pin} label="Pin" /><IconButton ghost size="hit" icon={X} label="Close" /></>;

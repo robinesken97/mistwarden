@@ -133,7 +133,7 @@ describe('Administration › Library', () => {
     renderTab();
     const more = await screen.findByRole('button', { name: 'More for SRD 5.1' });
     expect(screen.queryByRole('table')).toBeNull();
-    expect(more.closest('.row')).toHaveTextContent('2 classes1 species');
+    expect(more.closest('.row')).toHaveTextContent('2 classes1 race');
     await userEvent.click(more);
     expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Edit']);
     await userEvent.keyboard('{Escape}');

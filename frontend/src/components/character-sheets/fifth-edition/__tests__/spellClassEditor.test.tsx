@@ -47,8 +47,8 @@ describe('the class of a spell in the editor', () => {
   it('offers the species, whose cantrip has its own ability', async () => {
     const save = open([{ name: 'Cleric', level: 3 }, { name: 'Sorcerer', level: 3 }], [spell('Fire Bolt', { level: 0 }), spell('Light', { level: 0, ability: 'int' })],
       [{ name: 'Cantrip', origin: { kind: 'species', owner: 'High Elf' } }]);
-    expect(optionLabels(choice(1))).toEqual(['No class', 'Species (Intelligence)', 'Cleric', 'Sorcerer']);
-    chooseOption(choice(1), 'Species (Intelligence)');
+    expect(optionLabels(choice(1))).toEqual(['No class', 'Race (Intelligence)', 'Cleric', 'Sorcerer']);
+    chooseOption(choice(1), 'Race (Intelligence)');
     chooseOption(choice(2), 'Sorcerer');
     const saved = await save();
     expect(saved.map((s) => [s.class, s.ability])).toEqual([[undefined, 'int'], ['Sorcerer', undefined]]);

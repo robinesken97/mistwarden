@@ -1,11 +1,11 @@
 // Added for Mistwarden on 2026-12-25.
 // The sheet editor's "Spells" section: the casting numbers, slots, cantrips and the spell list.
 
+import { originWords } from '@/utils/originWords';
 import { useState } from 'react';
 import { BookOpen, ShieldCheck } from 'lucide-react';
 import CheckChip from '@/components/ui/CheckChip';
 import NumberField from '@/components/ui/NumberField';
-import Button from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { Hint } from '@/components/ui/Block';
 import { RowGroup } from '@/components/ui/Row';
@@ -20,9 +20,11 @@ import { resolveMapping } from '@/utils/rules/effects';
 import { readFeatureEntriesForEditing } from '@/utils/featureEntries';
 import { appliedSpell, libraryChanged } from '@/utils/libraryRows';
 import { SHEET_LIST_MAX, SHEET_LONG_TEXT_MAX, SHEET_SHORT_TEXT_MAX, SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
+import BackTo from '@/components/ui/BackTo';
+import { defaultSlots, defaultSpellcasting, sameAbility, spellDiffers, withSlots } from '@/utils/sheetDefaults';
 import { cn } from '@/utils/cn';
 import ListLimitNote, { listIsFull } from '../../ListLimitNote';
-import { LinkedSpell, useLinkedSpells } from '../components/LibraryLink';
+import { LinkedSpell, useLibraryReadable, useLinkedSpells } from '../components/LibraryLink';
 import type { FifthEditionSpell } from '@/types/game-systems';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { nameSymbol } from '@/components/ui/nameSymbol';
@@ -47,8 +49,8 @@ interface Props {
   onAddFromLibrary: () => void;
 }
 
-/** Which rows their library entry has changed since: only a campaign's rows can, and only then is the library read. */
-function ChangedSpells({ campaignId, rows, children }: { campaignId: string; rows: readonly FifthEditionSpell[]; children: (changed: boolean[]) => React.ReactNode }) {
+/** Which rows their library entry has changed since: only where the library can be read (LibraryLink.tsx useLibraryReadable). */
+function ChangedSpells({ campaignId, rows, children }: { campaignId: string | null; rows: readonly FifthEditionSpell[]; children: (changed: boolean[]) => React.ReactNode }) {
   const { linked } = useLinkedSpells(campaignId, rows);
   return children(rows.map((row, i) => !!linked[i] && libraryChanged(row, linked[i])));
 }
@@ -56,7 +58,10 @@ function ChangedSpells({ campaignId, rows, children }: { campaignId: string; row
 export default function SpellsSection({
   form, spellSaveDC, spellAttackBonus, spellAbilityModifier, dcOtherBonusMin, preparedLimit, cantripsText, cantripsFull, onCantrips, onAddFromLibrary,
 }: Props) {
-  const { data, errors, update, fieldError, newRow, campaignId } = form;
+  const { data, errors, update, fieldError, newRow, campaignId, opened, forgetRow, library } = form;
+  const readable = useLibraryReadable(campaignId);
+  const given = defaultSpellcasting(data);
+  const classSlots = defaultSlots(data, library);
   const [open, setOpen] = useState<number | null>(null);
   const casting = castingClasses(data);
   const speciesAbility = readFeatureEntriesForEditing(data.featuresAndTraits)
@@ -103,6 +108,7 @@ export default function SpellsSection({
       {spells.length === 0 && <NoRows>No spells added yet.</NoRows>}
       {spells.map((spell, index) => {
         const error = errors[`spellcasting.spells.${index}.name`];
+        const was = opened.spellcasting?.spells?.[index];
         const picked = casting.find((c) => c.name.toLowerCase() === spell.class?.trim().toLowerCase());
         return (
           <ListRow key={index}
@@ -120,7 +126,7 @@ export default function SpellsSection({
             open={open === index || !!error}
             onToggle={() => setOpen(open === index ? null : index)}
             removeLabel={`Remove ${spell.name || 'spell'}`}
-            onRemove={() => { setOpen(null); update('spellcasting.spells', spells.filter((_, at) => at !== index)); }}
+            onRemove={() => { setOpen(null); forgetRow('spells', index); update('spellcasting.spells', spells.filter((_, at) => at !== index)); }}
           >
             <div className="field-row grid grid-cols-[5rem_minmax(0,1fr)] gap-x-2">
               <NumberEntry label="Level" id={`spell-${index}-level`} aria-label={`Level of spell ${index + 1}`} title="Spell Level" min={0} max={9} fallback={0}
@@ -147,7 +153,7 @@ export default function SpellsSection({
                     update(`spellcasting.spells.${index}`, { ...spell, class: chosen?.name, ability });
                   }}>
                   <option value="">{spell.ability && !spell.class && spell.ability !== speciesAbility ? ABILITY_LABELS[spell.ability] : 'No class'}</option>
-                  {speciesAbility && <option value=" species">{`Species (${ABILITY_LABELS[speciesAbility]})`}</option>}
+                  {speciesAbility && <option value=" species">{`${originWords(library.edition).One} (${ABILITY_LABELS[speciesAbility]})`}</option>}
                   {casting.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
                 </Select>
               </EditorField>
@@ -156,10 +162,13 @@ export default function SpellsSection({
               <EditorField label="Description" htmlFor={`spell-${index}-text`}>
                 <textarea id={`spell-${index}-text`} aria-label={`Description of spell ${index + 1}`} rows={5} maxLength={SHEET_LONG_TEXT_MAX}
                   value={spell.description} onChange={(e) => update(`spellcasting.spells.${index}.description`, e.target.value)} className={AREA_BOX} />
+                {was?.description !== undefined && was.description !== spell.description && (
+                  <BackTo to="the text from before" label={`Description of ${spell.name}`} onClick={() => update(`spellcasting.spells.${index}.description`, was.description)} />
+                )}
               </EditorField>
             )}
-            {campaignId && spell.librarySpellId && (
-              <LinkedSpell campaignId={campaignId} row={spell} onApply={(lib) => update(`spellcasting.spells.${index}`, appliedSpell(spell, lib))} />
+            {readable && spell.librarySpellId && (
+              <LinkedSpell campaignId={campaignId} row={spell} differs={spellDiffers} onApply={(lib) => update(`spellcasting.spells.${index}`, appliedSpell(spell, lib))} />
             )}
           </ListRow>
         );
@@ -184,29 +193,35 @@ export default function SpellsSection({
         <TextEntry label="Ability" id="spellcasting-ability" icon={nameSymbol(data.spellcasting?.ability ?? '', { what: 'ability' })} aria-label="Spellcasting Ability" placeholder="e.g., Intelligence" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.spellcasting?.ability || ''} onChange={(value) => update('spellcasting.ability', value)} />
       </div>
+      {given && (data.spellcasting?.class?.trim().toLowerCase() !== given.class.toLowerCase() || !sameAbility(data.spellcasting?.ability, given.ability)) && (
+        <BackTo to={`${given.class}, ${given.ability}`} label="Spellcasting" onClick={() => { update('spellcasting.class', given.class); update('spellcasting.ability', given.ability); }} />
+      )}
       <Hint>The class is the heading on your sheet. Leave both blank if you don&apos;t cast.</Hint>
       <div className="field-row grid grid-cols-2 gap-x-2">
         <Worked label="Spell Save DC" id="fifth-edition-spell-dc-label" icon={<ShieldCheck />} value={spellSaveDC} title={`8 + ${abilitySum}`} />
         <NumberEntry label="Other bonus" id="spell-dc-other" aria-label="Spell save DC other bonus" min={dcOtherBonusMin} max={MAX_BONUS_OVERRIDE} fallback={0}
           value={data.spellcasting?.spellSaveDCOtherBonus} onChange={(v) => update('spellcasting.spellSaveDCOtherBonus', v)}>
           {fieldError('spellcasting.spellSaveDCOtherBonus')}
+          {!!data.spellcasting?.spellSaveDCOtherBonus && <BackTo to={0} label="Spell save DC other bonus" onClick={() => update('spellcasting.spellSaveDCOtherBonus', 0)} />}
         </NumberEntry>
       </div>
       <div className="field-row grid grid-cols-2 gap-x-2">
         <Worked label="Spell Attack Bonus" id="fifth-edition-spell-attack-label" value={formatModifier(spellAttackBonus)} title={abilitySum} />
         <NumberEntry label="Other bonus" id="spell-attack-other" aria-label="Spell attack other bonus" min={MIN_BONUS_OVERRIDE} max={MAX_BONUS_OVERRIDE} fallback={0}
-          value={data.spellcasting?.spellAttackOtherBonus} onChange={(v) => update('spellcasting.spellAttackOtherBonus', v)} />
+          value={data.spellcasting?.spellAttackOtherBonus} onChange={(v) => update('spellcasting.spellAttackOtherBonus', v)}>
+          {!!data.spellcasting?.spellAttackOtherBonus && <BackTo to={0} label="Spell attack other bonus" onClick={() => update('spellcasting.spellAttackOtherBonus', 0)} />}
+        </NumberEntry>
       </div>
       <Hint>Both are worked out from your proficiency bonus and spellcasting ability. Use &quot;Other bonus&quot; for anything else that changes them: a Wand of the War Mage, a Robe of the Archmagi.</Hint>
 
       {preparedLimit.prepares && (
-        <NumberEntry label="Most spells you can prepare" id="fifth-edition-prepared-max" min={0} max={99} fallback={0} value={preparedLimit.max}
+        <NumberEntry label="Number of prepared spells" id="fifth-edition-prepared-max" min={0} max={99} fallback={0} value={preparedLimit.max}
           onChange={(v) => { update('preparedMax', v); update('preparedMaxMode', 'manual'); }}
           hint={preparedLimit.mode === 'computed' && preparedLimit.computed
             ? `Worked out from your classes: ${preparedLimit.computed.terms.map((term) => `${term.label} ${term.amount}`).join(' + ')}.`
             : 'Typed by hand. Going over it is allowed, and the sheet only says so.'}>
           {preparedLimit.mode === 'manual' && preparedLimit.computed && (
-            <Button type="button" variant="soft" onClick={() => update('preparedMaxMode', 'computed')}>Follow my classes</Button>
+            <BackTo to={preparedLimit.computed.total} label="Number of prepared spells" onClick={() => update('preparedMaxMode', 'computed')} />
           )}
         </NumberEntry>
       )}
@@ -224,10 +239,10 @@ export default function SpellsSection({
       </RowGroup>
 
       {/* Pact Magic's slots, kept apart: all of one level, back on a short rest. A total of 0 stores none. */}
-      <RowGroup title="Pact slots">
+      <RowGroup title="Spell slots (Pact Magic)">
         <div className="field-row grid grid-cols-3 gap-x-2">
           {([['total', 'Total', SPELL_SLOTS_MAX], ['expended', 'Used', pact?.total ?? 0], ['level', 'Level', 5]] as const).map(([key, label, most]) => (
-            <NumberEntry key={key} label={label} id={`pact-slots-${key}`} aria-label={`Pact slots ${label.toLowerCase()}`} min={key === 'level' ? 1 : 0} max={most}
+            <NumberEntry key={key} label={label} id={`pact-slots-${key}`} aria-label={`Pact Magic slots ${label.toLowerCase()}`} min={key === 'level' ? 1 : 0} max={most}
               value={key === 'level' ? pact?.level ?? 1 : Math.min(pact?.[key] ?? 0, key === 'expended' ? most : SPELL_SLOTS_MAX)} fallback={key === 'level' ? 1 : 0}
               onChange={(v) => {
                 update(`spellcasting.pactSlots.${key}`, v);
@@ -237,9 +252,15 @@ export default function SpellsSection({
         </div>
       </RowGroup>
       <Hint>{data.slotsMode === 'manual' ? 'Typed by hand: a level-up leaves the totals as they are.' : 'A level-up sets the totals from your classes.'}</Hint>
-      {data.slotsMode === 'manual' && <Button type="button" variant="soft" onClick={() => update('slotsMode', 'computed')}>Set by level-ups</Button>}
+      {data.slotsMode === 'manual' && (
+        <BackTo to="the slots of your classes" onClick={() => {
+          // Until the library is read only the next level-up can set them.
+          if (classSlots && data.spellcasting) update('spellcasting', withSlots(data.spellcasting, classSlots));
+          update('slotsMode', 'computed');
+        }} />
+      )}
 
-      {campaignId ? <ChangedSpells campaignId={campaignId} rows={spells}>{list}</ChangedSpells> : list([])}
+      {readable ? <ChangedSpells campaignId={campaignId} rows={spells}>{list}</ChangedSpells> : list([])}
     </>
   );
 }

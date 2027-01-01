@@ -47,7 +47,7 @@ export function effectSummary(effect: Pick<Effect, 'modifiers' | 'hooks'> & { so
     } else if (modifier.kind === 'roll' && modifier.on.kind === 'attackAgainst' && modifier.mode === 'adv') out.push({ text: 'Attacks on you have advantage' });
   }
   if (lowered.has('attack') && lowered.has('save')) out.push({ text: 'Attacks and saves' });
-  if (!out.length && effect.hooks?.some((hook) => 'tempHp' in hook.action)) out.push({ heart: true, text: 'Temp HP each turn' });
+  if (!out.length && effect.hooks?.some((hook) => 'tempHp' in hook.action)) out.push({ heart: true, text: 'Temporary hit points each turn' });
   const fact = !out.length && effect.source?.kind === 'spell' ? spellFact(effect.source.name) : undefined;
   if (fact) out.push({ text: fact });
   return out;

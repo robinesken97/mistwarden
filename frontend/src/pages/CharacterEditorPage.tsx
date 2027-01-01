@@ -141,7 +141,7 @@ export default function CharacterEditorPage() {
   // ============================================
 
   const handleSave = useCallback(
-    async (data: CharacterData, doShowToast = true, tokenImageUrl?: string) => {
+    async (data: CharacterData, doShowToast = true, tokenImageUrl?: string | null) => {
       if (!character) return;
       const editingFrom = editingFromRef.current ?? character;
       // Only a newly uploaded picture. Sending back the one this page loaded
@@ -249,7 +249,7 @@ export default function CharacterEditorPage() {
   // ============================================
 
   const handleSheetSave = useCallback(
-    async (data: CharacterData, showToast?: boolean, tokenImageUrl?: string) => {
+    async (data: CharacterData, showToast?: boolean, tokenImageUrl?: string | null) => {
       // Save immediately when user clicks save in character sheet
       // Pass tokenImageUrl through so token images are persisted
       await handleSave(data, showToast ?? true, tokenImageUrl);

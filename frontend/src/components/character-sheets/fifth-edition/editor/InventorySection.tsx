@@ -13,7 +13,8 @@ import ItemFields, { NEW_ITEM } from '../components/ItemFields';
 import type { FifthEditionInventoryItem } from '@/types/game-systems';
 import { SHEET_SHORT_TEXT_MAX } from '@/constants/sheetLimits';
 import { libraryChanged } from '@/utils/libraryRows';
-import { useLinkedItems } from '../components/LibraryLink';
+import { useLibraryReadable, useLinkedItems } from '../components/LibraryLink';
+import BackTo from '@/components/ui/BackTo';
 import { AddRow, ListRow, NoRows, NumberEntry, TextEntry, type EditorForm } from './shared';
 
 const COINS: readonly [Coin, string][] = [['cp', 'Copper'], ['sp', 'Silver'], ['ep', 'Electrum'], ['gp', 'Gold'], ['pp', 'Platinum']];
@@ -24,14 +25,15 @@ interface Props {
   onAddFromLibrary: () => void;
 }
 
-/** Which rows their library entry has changed since: only a campaign's rows can, and only then is the library read. */
-function ChangedItems({ campaignId, rows, children }: { campaignId: string; rows: readonly FifthEditionInventoryItem[]; children: (changed: boolean[]) => React.ReactNode }) {
+/** Which rows their library entry has changed since: only where the library can be read (LibraryLink.tsx useLibraryReadable). */
+function ChangedItems({ campaignId, rows, children }: { campaignId: string | null; rows: readonly FifthEditionInventoryItem[]; children: (changed: boolean[]) => React.ReactNode }) {
   const { linked } = useLinkedItems(campaignId, rows);
   return children(rows.map((row, i) => !!linked[i] && libraryChanged(row, linked[i])));
 }
 
 export default function InventorySection({ form, onRemove, onAddFromLibrary }: Props) {
-  const { data, errors, update, newRow, campaignId } = form;
+  const { data, errors, update, newRow, campaignId, opened } = form;
+  const readable = useLibraryReadable(campaignId);
   const [open, setOpen] = useState<number | null>(null);
   const items = data.inventory ?? [];
 
@@ -58,6 +60,9 @@ export default function InventorySection({ form, onRemove, onAddFromLibrary }: P
           >
             <TextEntry label="Name" id={`item-${index}-name`} aria-label={`Name of item ${index + 1}`} placeholder="Item Name"
               autoFocus={!item.name} maxLength={SHEET_SHORT_TEXT_MAX} onFocus={() => setOpen(index)} value={item.name || ''} onChange={(value) => update(`inventory.${index}.name`, value)} error={error} />
+            {!!opened.inventory?.[index]?.name && opened.inventory[index].name !== item.name && (
+              <BackTo to={opened.inventory[index].name} label="Name" onClick={() => update(`inventory.${index}.name`, opened.inventory![index].name)} />
+            )}
             <ItemFields item={item} id={`item-${index}`} campaignId={campaignId}
               set={(path, value) => update(path ? `inventory.${index}.${path}` : `inventory.${index}`, value)} />
           </ListRow>
@@ -84,7 +89,7 @@ export default function InventorySection({ form, onRemove, onAddFromLibrary }: P
         ))}
       </div>
 
-      {campaignId ? <ChangedItems campaignId={campaignId} rows={items}>{list}</ChangedItems> : list([])}
+      {readable ? <ChangedItems campaignId={campaignId} rows={items}>{list}</ChangedItems> : list([])}
     </>
   );
 }

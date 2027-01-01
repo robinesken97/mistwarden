@@ -22,6 +22,7 @@ import { FIELD_BOX, NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEdit
 import { cn } from '@/utils/cn';
 import type { FifthEditionInventoryItem } from '@/types/game-systems';
 import { appliedItem } from '@/utils/libraryRows';
+import { itemAsInLibrary, itemDiffers } from '@/utils/sheetDefaults';
 import { MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE, takenOffRow } from '@/utils/rules/fifthEdition';
 import { LinkedItem, useLibraryReadable, useLinkedSpells } from './LibraryLink';
 import { SpellPicker } from './LibraryPicker';
@@ -76,6 +77,7 @@ const NUMBER = cn(NUMBER_BOX, 'w-full');
 
 export default function ItemFields({ item, id, campaignId, set }: Props) {
   const scroll = scrollSpellOf(item);
+  const readable = useLibraryReadable(campaignId ?? null);
   return (
     <>
       {scroll && <ScrollSpell item={item} scroll={scroll} campaignId={campaignId ?? null} set={set} />}
@@ -134,15 +136,15 @@ export default function ItemFields({ item, id, campaignId, set }: Props) {
         )}
         {item.armor && (
           <>
-            <EditorField label={item.armor.kind === 'shield' ? 'Adds' : 'Base AC'} icon={<Shield />} htmlFor={`${id}-armor-base`}>
-              <NumberField id={`${id}-armor-base`} min={0} max={30} value={item.armor.base} onChange={(v) => set('armor.base', v)} className={NUMBER} fallback={0} />
+            <EditorField label={item.armor.kind === 'shield' ? 'Armor Class' : 'Base AC'} icon={<Shield />} htmlFor={`${id}-armor-base`}>
+              <NumberField id={`${id}-armor-base`} min={0} max={30} signed={item.armor.kind === 'shield'} value={item.armor.base} onChange={(v) => set('armor.base', v)} className={NUMBER} fallback={0} />
             </EditorField>
             <EditorField label="Magic bonus" htmlFor={`${id}-armor-bonus`}>
               <NumberField id={`${id}-armor-bonus`} min={-5} max={10} value={item.armor.bonus ?? 0}
                 onChange={(v) => set('armor.bonus', v === 0 ? undefined : v)} className={NUMBER} fallback={0} />
             </EditorField>
             {item.armor.kind !== 'shield' && (
-              <EditorField label="Strength needed" icon={<AbilityIcon ability="strength" />} htmlFor={`${id}-armor-str`}>
+              <EditorField label="Strength" icon={<AbilityIcon ability="strength" />} htmlFor={`${id}-armor-str`}>
                 <NumberField id={`${id}-armor-str`} min={0} max={30} value={item.armor.strengthReq ?? 0}
                   onChange={(v) => set('armor.strengthReq', v === 0 ? undefined : v)} className={NUMBER} fallback={0} />
               </EditorField>
@@ -172,8 +174,9 @@ export default function ItemFields({ item, id, campaignId, set }: Props) {
           Heals when used
         </CheckChip>
       </div>
-      {campaignId && item.libraryItemId && (
-        <LinkedItem campaignId={campaignId} row={item} onApply={(lib) => set('', appliedItem(item, lib))} />
+      {readable && item.libraryItemId && (
+        <LinkedItem campaignId={campaignId ?? null} row={item} onApply={(lib) => set('', appliedItem(item, lib))}
+          differs={itemDiffers} onReset={(lib) => set('', itemAsInLibrary(item, lib))} />
       )}
     </>
   );

@@ -21,7 +21,7 @@ export interface HeadFact {
   label?: string;
   /** Present: the fact is a button. */
   buttonProps?: HeadButtonProps;
-  /** What the figure of a fact that is no button is made of: shown on hover, keyboard focus and a press and hold. */
+  /** What the figure is made of, where no roll says it: shown on hover, keyboard focus and a press and hold. */
   parts?: RollWorkings;
   /** Small marks right of the figure, on the middle of its capitals; they take no room. */
   mark?: ReactNode;
@@ -68,7 +68,7 @@ export default function HeadFacts({ facts }: { facts: HeadFact[] }) {
           );
           const column = 'flex flex-col items-center gap-[0.53125rem]';
           return buttonProps ? (
-            <button key={id} type="button" aria-label={said} aria-describedby={describedBy} {...buttonProps} className={cn(column, PRESS, '-mx-1.5 -my-1.5 px-1.5 py-1.5')}>{content}</button>
+            <button key={id} type="button" aria-label={said} aria-describedby={describedBy} {...(parts && { 'data-roll-parts': workingsAttribute(parts), ...told })} {...buttonProps} className={cn(column, PRESS, '-mx-1.5 -my-1.5 px-1.5 py-1.5')}>{content}</button>
           ) : (
             <div key={id} role="group" aria-label={said} aria-describedby={describedBy} className={cn(column, parts && PARTS)}
               {...(parts && { tabIndex: 0, 'data-roll-parts': workingsAttribute(parts), ...told })}>{content}</div>

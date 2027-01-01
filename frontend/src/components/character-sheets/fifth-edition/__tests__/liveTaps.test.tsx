@@ -304,10 +304,10 @@ describe('inventory', () => {
 
 describe('XP by campaign', () => {
   const sheet = () => fifthEditionCharacter({ level: 3, experiencePoints: 1200 });
-  /** The XP line stands in the Notes window, which the sheet menu opens. */
+  /** The XP line stands in the Biography window, which the sheet menu opens. */
   const notes = () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sheet menu' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Notes' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Biography' }));
     return screen.getByRole('dialog').textContent;
   };
   it('milestone hides the XP line', () => {

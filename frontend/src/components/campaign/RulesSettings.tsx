@@ -6,6 +6,7 @@
  * shown at once, put back with a toast when the server refuses it.
  */
 
+import { originWords } from '@/utils/originWords';
 import { useState } from 'react';
 import { Book, BookOpen, SlidersHorizontal, Swords, UserRound, Users, WandSparkles } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -156,6 +157,7 @@ function BookGroup({ title, note, sources, disabled, onToggle }: {
 
 export default function RulesSettings() {
   const { campaign } = useCampaign();
+  const words = originWords(campaign?.edition);
   const { showToast } = useToast();
   const queryClient = useQueryClient();
   const { shown, save } = useCampaignSave();
@@ -331,7 +333,7 @@ export default function RulesSettings() {
                 v ? 'Sheets show what characters carry now.' : 'Sheets hide what characters carry now.')} />
             </SettingsRow>
           )}
-          <SettingsRow label="Players read book texts" hint="Spells, classes, species, feats.">
+          <SettingsRow label="Players read book texts" hint={`Spells, classes, ${words.many}, feats.`}>
             <OnOff label="Players read book texts" checked={playersReadImportedTexts} onChange={(v) => void save({ playersReadImportedTexts: v }, 'Could not change who reads book texts.',
               v ? 'Players can read book texts now.' : 'Only you can read book texts now.')} />
           </SettingsRow>

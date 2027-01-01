@@ -40,7 +40,7 @@ vi.mock('@/hooks/queries', () => ({
 
 type EditorProps = {
   character: Character;
-  onSave: (data: CharacterData, showToast?: boolean, tokenImageUrl?: string) => Promise<void>;
+  onSave: (data: CharacterData, showToast?: boolean, tokenImageUrl?: string | null) => Promise<void>;
   onCancel: () => void;
 };
 

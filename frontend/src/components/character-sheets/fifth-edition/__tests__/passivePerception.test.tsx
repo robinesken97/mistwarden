@@ -61,9 +61,9 @@ function characterWith(
   } as unknown as Character;
 }
 
-/** The number in the "Passive senses" row's "Perception N". */
+/** The number in the "Passive checks" row's "Perception N". */
 function renderedPassivePerception(): number {
-  return Number(/Passive senses.*?Perception (-?\d+)/.exec(document.body.textContent!)![1]);
+  return Number(/Passive checks.*?Perception (-?\d+)/.exec(document.body.textContent!)![1]);
 }
 
 describe('5E passive Perception on the sheet', () => {

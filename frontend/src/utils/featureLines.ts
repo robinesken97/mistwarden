@@ -364,7 +364,7 @@ const LINES: Readonly<Record<string, Line>> = {
   'subclass:thief:fast hands': 'Use Cunning Action for Sleight of Hand, thieves\' tools or an object.',
   'subclass:thief:second-story work': 'Climbing costs no extra movement, and your running jumps go farther.',
   'subclass:thief:supreme sneak': 'You have advantage on Stealth if you move at most half your speed.',
-  'subclass:thief:use magic device': 'Use magic items whatever class, species or level they require.',
+  'subclass:thief:use magic device': 'Use magic items whatever they require of their user.',
   "subclass:thief:thief's reflexes": 'Take two turns in the first round, the second at your initiative minus 10.',
 
   'subclass:draconic bloodline:dragon ancestor': 'Choose a dragon, whose damage type your later features use.',

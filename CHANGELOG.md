@@ -6,6 +6,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- The 5E sheet has a way back from values typed by hand: a **Back to ...** button with the value under Armor Class, Speed, hit point maximum, Hit Dice, other bonuses, spell slots, items and spells of the library, feature uses, own attacks and more, only while they differ.
+- In the 5E sheet's head, Armor Class and Speed are changed by pressing them, and **Temporary** stands beside **Damage** and **Heal**. **Short rest** and **Long rest** are in the sheet's menu too, and XP just added can be undone.
 - A player's token beside a shut door can force it or pick its lock from the door menu (**Force it**, **Pick the lock**): the server rolls Strength, or Dexterity with thieves' tools, against the door's DC and opens or unlocks it. A crowbar gives advantage and a portable ram +4. The DC is never told; a door without one is the DM's to decide.
 - Gear used from the inventory in play: a **Hunting Trap** is set on your square (a DC 13 save, 1d4 piercing, held until freed, 1 more at each failed try), **Manacles**, **Rope** and **Chain** restrain a creature until it gets free (a player's only one that is grappled or helpless, within 5 feet), and a **Climber's Kit** anchors you, so the DM's fall notice counts no more than 25 feet.
 - A **Hooded Lantern** is used from the inventory as **Lit**, **Hood down** (dim light 5 feet) or **Put out**, and its light goes with your token. The light presets have **Lantern, hooded**.
@@ -79,6 +81,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- The app says **Race** and **Subrace** in a campaign of the 2014 rules and without one, and **Species** in a campaign of the 2024 rules: in the builder, the sheet, its editor and print, the library and the settings. What is stored and imported is unchanged.
+- 5E sheet and editor: **Notes** in the sheet's menu is **Biography**, **Hit point maximum** is one window everywhere and takes the total shown, and words follow the SRD (Inspiration, temporary hit points, Spell slots (Pact Magic), At dawn). The **Play** button and **Import file** in the character chooser are gone: press the row, and use **Import** on the page.
 - The MCP server's file reading skips hidden files and folders, and `share_document` reads only `.md` and `.txt` files.
 - The backend log writes `[Hidden]` for values under keys such as `password` or `token`.
 - The setup docs run `chmod 600 .env` after copying the example file.

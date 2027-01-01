@@ -2,13 +2,14 @@
 /**
  * "New character: how do you want to start?" (sketch nacht/skizzen/bauen, the chooser):
  * Guided (the builder, with a 5E campaign's sources or, with no campaign,
- * the instance library's), Blank sheet (the dialog that was there before) or
- * Import file, as rows to choose one of.
+ * the instance library's) or Blank sheet (the dialog that was there before),
+ * as rows to choose one of. Importing a file has its own button on the page.
  */
 
+import { originWords } from '@/utils/originWords';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, FileText, Upload, User, WandSparkles, type LucideIcon } from 'lucide-react';
+import { BookOpen, FileText, User, WandSparkles, type LucideIcon } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
 import Modal from '@/components/ui/Modal';
@@ -24,12 +25,11 @@ import { sourceAbbreviation } from '@/utils/sourceAbbreviation';
 import { PartsLine } from '@/components/ui/TermParts';
 import { ChoiceList, ChoiceRow } from './lists';
 
-export type StartWay = 'guided' | 'blank' | 'import';
+export type StartWay = 'guided' | 'blank';
 
 const WAYS: Array<{ id: StartWay; title: string; text: string; icon: LucideIcon }> = [
-  { id: 'guided', title: 'Guided', text: 'Species, class, background, abilities, skills, equipment and spells step by step.', icon: WandSparkles },
+  { id: 'guided', title: 'Guided', text: ', class, background, abilities, skills, equipment and spells step by step.', icon: WandSparkles },
   { id: 'blank', title: 'Blank sheet', text: 'Fill in everything yourself, for finished characters from paper.', icon: FileText },
-  { id: 'import', title: 'Import file', text: 'A Mistwarden character file (JSON) from a backup or another instance.', icon: Upload },
 ];
 
 /** A source as the campaign's pills name it. */
@@ -71,7 +71,7 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
           <ChoiceList>
             {WAYS.map((w) => (
               <ChoiceRow key={w.id} radio selected={w.id === way} onClick={() => setWay(w.id)} onDoubleClick={() => onChoose(w.id, campaign, join)}
-                lead={<SymbolDisc icon={w.icon} ring={CHOICE_RING} className="size-10" />} title={w.title} line={w.text} />
+                lead={<SymbolDisc icon={w.icon} ring={CHOICE_RING} className="size-10" />} title={w.title} line={w.id === 'guided' ? `${originWords(campaign?.edition).One}${w.text}` : w.text} />
             ))}
           </ChoiceList>
         </div>

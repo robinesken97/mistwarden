@@ -17,6 +17,7 @@ import { FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
 import type { PaperSize } from '@/utils/printSpells';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import { PageNumber, PrintArt } from './PrintArt';
+import { useOriginWords } from '@/hooks/useOriginWords';
 import { half } from './PrintPages';
 import { actionLists } from './PrintActions';
 import { BlankEquipment, treasureHead, treasureRow } from './PrintEquipment';
@@ -35,7 +36,7 @@ const Entry = ({ label, className }: { label: string; className?: string }) => (
   <div className={className ? `pp-entry ${className}` : 'pp-entry'}><span className="pp-muted pp-small">{label}</span><i /></div>
 );
 
-function first() {
+function first(race: string) {
   const tiles = [
     ['AC', <Shield key="s" />], ['Hit Points', <Heart key="s" />], ['Hit Dice', <DieIcon key="s" face={8} className="text-current" />], ['Speed', <Footprints key="s" />],
     ['Initiative', <Zap key="s" />], ['Prof.', <CircleCheckBig key="s" />], ['Passive Perc.', <Ico key="s">{(() => { const Glyph = SKILL_ICONS.perception!; return <Glyph />; })()}</Ico>],
@@ -45,7 +46,7 @@ function first() {
       <header className="pp-head">
         <div>
           <Entry label="Name" />
-          <div className="pp-identity">{['Class and Level', 'Species', 'Background', 'Player'].map((label) => <Entry key={label} label={label} />)}</div>
+          <div className="pp-identity">{['Class and Level', race, 'Background', 'Player'].map((label) => <Entry key={label} label={label} />)}</div>
         </div>
         <div className="pp-tiles" data-tight style={{ '--pp-cols': '1fr 2.4fr 1fr 1fr 1.1fr 1fr 1.3fr' } as React.CSSProperties}>
           {tiles.map(([label, symbol]) => (
@@ -178,7 +179,8 @@ export function BlankSheet({ art = true, paper = 'a4', grappleSave = false, note
   }, []);
   useLayoutEffect(level);
   useEffect(() => { void document.fonts?.ready.then(level); }, [level]);
-  const pages = [first(), second(grappleSave), <BlankEquipment key="e" />, fourth(), fifth(), ...Array.from({ length: notes }, () => <><Head>Notes</Head><Lines /></>)];
+  const words = useOriginWords();
+  const pages = [first(words.One), second(grappleSave), <BlankEquipment key="e" />, fourth(), fifth(), ...Array.from({ length: notes }, () => <><Head>Notes</Head><Lines /></>)];
   return (
     <div ref={root} className="pp-pages pp-blank-sheet">
       {pages.map((page, i) => (

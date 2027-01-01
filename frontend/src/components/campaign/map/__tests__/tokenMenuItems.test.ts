@@ -206,16 +206,16 @@ describe("the DM's items", () => {
 
 // Granted to the character's sheet on a character's token, and to the
 // token's own hit points on a creature's (utils/temporaryHp decides who).
-describe('Temporary HP', () => {
+describe('Temporary hit points', () => {
   it("follows a character's rolls, for a player on their own character", () => {
     const pc = token({ characterId: 'char-1', type: TokenType.PLAYER });
     expect(labels(tokenMenuItems(pc, context({ role: CampaignRole.PLAYER, mayViewSheet: true, mayRoll: true, mayGrantTemporaryHp: true }))))
-      .toEqual(['View Character Sheet', 'Roll', 'Temporary HP', '---', TURNS]);
+      .toEqual(['View Character Sheet', 'Roll', 'Temporary hit points', '---', TURNS]);
   });
 
   it("follows a creature's Roll for the DM", () => {
     expect(labels(tokenMenuItems(token(), context({ mayGrantTemporaryHp: true }))))
-      .toEqual(['Roll', 'Apply effect', 'Temporary HP', ...GM_REST]);
+      .toEqual(['Roll', 'Apply effect', 'Temporary hit points', ...GM_REST]);
   });
 
   it("is never a player's on a creature, whatever the context says", () => {

@@ -1399,10 +1399,10 @@ describe('when the map on screen changes', () => {
   });
 });
 
-// Temporary HP grants a creature's to its token, through the token
+// Temporary hit points grants a creature's to its token, through the token
 // update route, and a character's to its sheet, over the socket. The rule
 // for a second grant is the dialog's (TemporaryHpDialog.test.tsx).
-describe('Temporary HP', () => {
+describe('Temporary hit points', () => {
   const box = () => screen.getByLabelText(/^Temporary hit points for /);
   async function grant(amount: string) {
     fireEvent.change(box(), { target: { value: amount } });
@@ -1416,7 +1416,7 @@ describe('Temporary HP', () => {
     // The server sets the temporary hit points on those stored (F13): 3 damage landed meanwhile stays.
     h.api.updateToken.mockResolvedValueOnce({ message: 'ok', token: { hp: { current: 4, max: 7, temp: 5 } } });
     rightClick(0, 19);
-    await choose('Temporary HP');
+    await choose('Temporary hit points');
     await grant('5');
 
     expect(h.api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', { hpChange: { temp: 5 } });
@@ -1428,7 +1428,7 @@ describe('Temporary HP', () => {
     render(<MapCanvas />);
     show(goblin({ hp: { current: 7, max: 7, temp: 4 } }));
     rightClick(0, 19);
-    await choose('Temporary HP');
+    await choose('Temporary hit points');
     await grant('9');
     expect(h.api.updateToken).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Take 9' })); });
@@ -1447,7 +1447,7 @@ describe('Temporary HP', () => {
     render(<MapCanvas />);
     show(hero('char-mine', 'me'));
     rightClick(2, 19);
-    await choose('Temporary HP');
+    await choose('Temporary hit points');
     await grant('6');
 
     expect(sentOf('character.hp.temporary')).toEqual([{ characterId: 'char-mine', temporary: 6 }]);
@@ -1465,12 +1465,12 @@ describe('Temporary HP', () => {
     render(<MapCanvas />);
     show(hero('char-alice', 'alice'));
     rightClick(2, 19);
-    expect(screen.queryByText('Temporary HP')).toBeNull();
+    expect(screen.queryByText('Temporary hit points')).toBeNull();
     fireEvent.keyDown(document, { key: 'Escape' });
 
     h.set({ userRole: 'GM', memberships: [MEMBERS.me('GM')], gameSystem: 'HORROR_D100' });
     show(goblin({ hp: { current: 7, max: 7, temp: 0 } }));
     rightClick(0, 19);
-    expect(screen.queryByText('Temporary HP')).toBeNull();
+    expect(screen.queryByText('Temporary hit points')).toBeNull();
   });
 });
