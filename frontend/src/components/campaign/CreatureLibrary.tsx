@@ -151,7 +151,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   /** Every type this campaign's creatures have (the server's, not just the loaded pages'), for the type filter. */
   const [kinds, setKinds] = useState<string[]>([]);
   // By CR the server sorts, as the list comes a page at a time.
-  const [sort, , pickSort] = useLibrarySort('creatures');
+  const [sort, pickSort] = useLibrarySort('creatures');
   /** Every import's source this campaign may list, for the source filter (the list's own pages may not hold them all). */
   const [importedSources, setImportedSources] = useState<string[]>([]);
 

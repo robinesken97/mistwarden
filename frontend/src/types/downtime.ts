@@ -2,8 +2,14 @@
 // The days between adventures as the server takes and answers them (backend validators/downtime.ts, services/downtime.ts). The DM only. Money in copper pieces.
 import type { Lifestyle, SpellSchool } from '@/utils/rules/dayRules';
 
+/** The activities whose checks and numbers are the DM's. */
+export type VentureKind = 'carousing' | 'sellingItem' | 'gambling' | 'work' | 'religiousService';
+export interface VentureCheck { skill: string; dc: number }
+
 export type DowntimeActivity =
-  | { kind: 'none' | 'recuperating' | 'researching' }
+  | { kind: 'none' | 'recuperating' }
+  | { kind: 'researching'; checks?: VentureCheck[]; complication?: number }
+  | { kind: VentureKind; name?: string; checks: VentureCheck[]; costCp: number; daysNeeded: number; gainCp: number; complication: number }
   | { kind: 'crafting'; name: string; valueCp: number; crafters?: number }
   | { kind: 'profession'; organization?: boolean; performance?: boolean }
   | { kind: 'training'; name: string }
@@ -35,6 +41,9 @@ export interface DowntimeResult {
   save?: { ability: 'con'; dc: number };
   /** The save after recuperating, once rolled; null where the server could not. */
   saved?: { total: number | null; passed: boolean } | null;
+  /** What the checks came to, once rolled. `total` null: the DM rolls it. `complication`: one came of it, with what the campaign's table says. */
+  ventured?: { checks: Array<VentureCheck & { total: number | null; passed: boolean | null }>; gainCp: number; complication?: { text?: string } };
+  venture?: object;
   notes?: string[];
 }
 export interface DowntimePreview { days: number; characters: DowntimeResult[] }

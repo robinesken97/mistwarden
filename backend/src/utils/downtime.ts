@@ -10,11 +10,17 @@ import {
   RESEARCH_CP_PER_DAY, spellcastingServiceCost, spellCopying, DOWNTIME_HOURS_PER_DAY, TRAINING_CP_PER_DAY, TRAINING_DAYS, type Cost, type Lifestyle, type Purse,
 } from './rules/dayRules';
 import { hasFeature } from './rules/effects/castingOptions';
+import { skillLabel } from './rules/fifthEdition';
 import { sheetLevel } from './levelUpRules';
 
 /** Something learned or made over more than one stretch of days: `days` done `of` those it takes. */
 export interface DowntimeProject { kind: 'training' | 'crafting' | 'magicItem' | 'level'; name: string; days: number; of: number }
 export interface DowntimeKept { /** The ids of the last stretches of days applied, the latest first. */ applied?: string[]; projects?: DowntimeProject[] }
+
+/** An activity's checks. `complication`: its chance in percent. `gainCp` is for each check passed, with `all` once where all of them are. */
+export interface Venture { checks: Array<{ skill: string; dc: number }>; gainCp: number; all?: true; complication: number }
+/** The coins so many passed checks bring. */
+export const ventureGain = ({ checks, gainCp, all }: Venture, passed: number): number => (all ? (passed === checks.length ? gainCp : 0) : gainCp * passed);
 
 export interface DowntimeOutcome {
   costs: Array<{ what: string; cp: number; /** The least it costs: the DM may ask for more. */ atLeast?: true }>;
@@ -33,6 +39,8 @@ export interface DowntimeOutcome {
   refused?: string;
   /** The save after recuperating. */
   save?: { ability: 'con'; dc: number };
+  /** The checks the activity asks for, and what they may bring (ventureGain). */
+  venture?: Venture;
   notes: string[];
 }
 
@@ -42,6 +50,8 @@ export const APPLIED_MAX = 10;
 export const PROJECTS_MAX = 20;
 
 const LEVEL_MAX = 20;
+/** What the coins of each activity with checks go into. */
+const VENTURE_COST = { carousing: 'Carousing', sellingItem: 'Finding a buyer', gambling: 'Stake', work: 'Work', religiousService: 'Offerings' } as const;
 
 /** Whether the sheet halves copying evocation spells: the feature Evocation Savant, or the wizard's School of Evocation from its 2nd level (SRD 5.1). */
 function evocationSavant(sheet: unknown): boolean {
@@ -89,6 +99,7 @@ export function downtimeOf(sheet: unknown, days: number, plan: Omit<DowntimePlan
   const { projects = [] } = keptDowntime(sheet);
   let project: DowntimeOutcome['project'];
   let save: DowntimeOutcome['save'];
+  let venture: Venture | undefined;
   let trainedFor: number | undefined;
   let refused: string | undefined;
   /** So many of the days go into it; what is left of them is free. */
@@ -131,12 +142,24 @@ export function downtimeOf(sheet: unknown, days: number, plan: Omit<DowntimePlan
   } else if (activity.kind === 'researching') {
     add('Research', exact(days * RESEARCH_CP_PER_DAY));
     notes.push('What it brings to light is yours to say');
+    if (activity.checks) venture = { checks: activity.checks, gainCp: 0, complication: activity.complication ?? 0 };
   } else if (activity.kind === 'recuperating') {
     const rested = recuperating(days);
     if (rested.save) {
       save = rested.save;
       notes.push('On a success: end one effect that prevents regaining hit points, or advantage for 24 hours on saves against one disease or poison');
     } else notes.push('Fewer than 3 days: no saving throw');
+  }
+  if ('daysNeeded' in activity && 'checks' in activity) {
+    const sells = activity.kind === 'sellingItem';
+    add(VENTURE_COST[activity.kind], exact(activity.costCp));
+    if (activity.daysNeeded > days) refused = `That takes ${daysWord(activity.daysNeeded)}`;
+    venture = { checks: activity.checks, gainCp: activity.gainCp, ...(sells && { all: true as const }), complication: activity.complication };
+    if (activity.gainCp > 0) notes.push(sells ? `${activity.name} sells for ${coinWords(activity.gainCp)} where every check is passed. Take it off the sheet then` : `Each check passed brings ${coinWords(activity.gainCp)}`);
+  }
+  if (venture) {
+    notes.push(`Checks: ${venture.checks.map(({ skill, dc }) => `${skillLabel(skill)} DC ${dc}`).join(', ')}`);
+    if (venture.complication > 0) notes.push(`${venture.complication}% chance of a complication`);
   }
   if (hirelings?.skilled) add(`${hirelings.skilled} skilled ${hirelings.skilled === 1 ? 'hireling' : 'hirelings'}`, hirelingCost('skilled', hirelings.skilled, days));
   if (hirelings?.untrained) add(`${hirelings.untrained} untrained ${hirelings.untrained === 1 ? 'hireling' : 'hirelings'}`, hirelingCost('untrained', hirelings.untrained, days));
@@ -151,6 +174,6 @@ export function downtimeOf(sheet: unknown, days: number, plan: Omit<DowntimePlan
   const after = payFrom(before, totalCp);
   return {
     costs, totalCp, purseCp: purseCp(before), purse: after ?? before, ...(!after && { shortCp: totalCp - purseCp(before) }),
-    ...(refused && { refused }), ...(project && { project }), ...(trainedFor && { trainedFor }), ...(save && { save }), notes,
+    ...(refused && { refused }), ...(project && { project }), ...(trainedFor && { trainedFor }), ...(save && { save }), ...(venture && { venture }), notes,
   };
 }

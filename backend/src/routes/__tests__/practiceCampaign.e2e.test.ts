@@ -26,6 +26,7 @@ import { deriveAttacks } from '../../utils/rules/effects/attacks';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { EffectApplySchema } from '../../validators/effects';
 import { applyEffect } from '../../services/effects';
+import * as unansweredCards from '../../services/unansweredCards';
 import { Server } from 'socket.io';
 import { getState, setState } from '../../websocket/initiativeState';
 import { setSocketInstance } from '../../websocket/utils';
@@ -240,11 +241,16 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
     await prisma.map.create({ data: { campaignId, name: 'Extra', imageUrl: '', baseLayerUrl: '', width: 5, height: 5, tokens: [], annotations: [] } });
     await prisma.character.update({ where: { id: heroId }, data: { data: { characterName: 'Changed' } } });
     setState(campaignId, { active: true, round: 3, currentTokenId: 'gone', combatants: [] });
-    // An attack nobody applied yet.
+    // An attack nobody applied yet: its cards are closed on every page before it goes.
     await prisma.combatEvent.create({ data: { campaignId, data: {} } });
+    const waiting = jest.spyOn(unansweredCards, 'closeUnanswered').mockImplementation(async () => {
+      expect(await prisma.combatEvent.count({ where: { campaignId } })).toBe(1);
+    });
 
     const res = await gm.agent.post(`/api/campaigns/${campaignId}/practice/reset`);
     expect(res.status).toBe(200);
+    expect(waiting.mock.calls).toEqual([[expect.any(Date), campaignId, true]]);
+    waiting.mockRestore();
 
     const after = await contentOf(campaignId);
     expect(after.maps).toHaveLength(4);
