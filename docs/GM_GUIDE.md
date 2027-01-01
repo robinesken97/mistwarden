@@ -1642,6 +1642,17 @@ The first time long casting times, fire under water or the limit on long rests a
 
 A character's sheet keeps how much of the campaign's time has passed since its last long rest. **Long rest** in **Pass time** asks you first if a character finished one too recently, and **Rest anyway** goes on. If a player takes a second one from the sheet, you are told and the rest stands. The app only knows the time you let pass, so nothing is said if you pass none. The rule holds for the normal length of rests; **One long rest a day** in the Rules tab switches it off.
 
+### What a Rest Brings Back
+
+A rest taken from the sheet gives back uses, pools, charges and slots by itself. A feature's **Recharge** can also say that its uses come back only once all are spent, or after 1d4 rests. The charges an item regains by a die, such as 1d6+1, are rolled with the rest and said in the log. With **Ammunition and charges** not on **Auto**, or with dice rolled by hand, the sheet names the roll to make instead.
+
+Two optional rules in the Rules tab are off until you switch them on:
+
+- **Healer's kit for Hit Dice.** The first Hit Die a character spends after a rest takes one use of a healer's kit from their inventory. Without one a player is refused; you are not.
+- **Hit Dice in a fight.** On their turn a character may spend up to half of their Hit Dice with an action, once between rests. A short rest gives back a quarter of all Hit Dice, a long rest gives back all.
+
+Both rules hold at the table, with dice rolled on screen or by hand. A sheet used away from the table, or while the session is paused, still takes the healer's kit, but it knows of no fight, so no turn, action or limit of half is checked there.
+
 ### Days Between Adventures
 
 **Pass time** in a 5E campaign also has **Days of downtime**. Set the days, the lifestyle and what the characters do, and the window lists what each one pays.

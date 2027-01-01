@@ -60,7 +60,7 @@ export type BlocksMode = Partial<Record<FeatureBlockKey, StatMode | 'later'>>;
  * `distinct` keeps one tracker per full name ("Mystic Arcanum (7th level)");
  * `unlimitedFrom`: from that level in the class `max` counts by, nothing is counted (Rage: 20).
  */
-export interface MappingUses { max: Formula; recharge: FeatureRecharge; column?: string; distinct?: true; unlimitedFrom?: number }
+export interface MappingUses { max: Formula; recharge: FeatureRecharge; refill?: 'empty' | 'afterRests'; column?: string; distinct?: true; unlimitedFrom?: number }
 
 /**
  * Spells a feature lets a character learn when it is gained (the level-up's

@@ -11,7 +11,7 @@ import { Select } from '@/components/ui/Select';
 import { RowGroup } from '@/components/ui/Row';
 import { EditorField, EditorHead } from '@/components/campaign/EditorWindow';
 import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
-import { readFeatureEntriesForEditing, FEATURE_USES_MAX, FORETOLD_MAX, type FeatureRecharge } from '@/utils/featureEntries';
+import { readFeatureEntriesForEditing, FEATURE_USES_MAX, FORETOLD_MAX, type FeatureRecharge, type FeatureRefill } from '@/utils/featureEntries';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { FIFTH_EDITION_PROFICIENCY_BOX_MAX } from '@/constants/sheetLimits';
 import { cn } from '@/utils/cn';
@@ -24,7 +24,13 @@ const PROFICIENCIES = [
   ['tools', 'Tools', "Thieves' Tools, Smith's Tools, Calligrapher's Supplies, Musical Instruments, Vehicles (Land/Water)"],
   ['languages', 'Languages', 'Common, Elvish, Dwarvish, Draconic'],
 ] as const;
-const RECHARGE = [['short', 'Short rest'], ['long', 'Long rest'], ['dawn', 'Dawn'], ['none', 'By hand']] as const;
+// A value past the rest's name is the uses' `refill` ("long:empty").
+const RECHARGE = [
+  ['short', 'Short rest'], ['long', 'Long rest'], ['dawn', 'Dawn'], ['none', 'By hand'],
+  ['short:empty', 'Short rest, once all are spent'], ['long:empty', 'Long rest, once all are spent'], ['dawn:empty', 'Dawn, once all are spent'],
+  ['short:afterRests', 'After 1d4 short or long rests'], ['long:afterRests', 'After 1d4 long rests'],
+] as const;
+const rechargeOf = (uses: { recharge: FeatureRecharge; refill?: FeatureRefill }) => (uses.refill ? `${uses.recharge}:${uses.refill}` : uses.recharge);
 
 export default function FeaturesSection({ form }: { form: EditorForm }) {
   const { data, update } = form;
@@ -58,7 +64,7 @@ export default function FeaturesSection({ form }: { form: EditorForm }) {
               title={feature.name || 'New feature'}
               parts={[
                 uses ? `${uses.max} ${uses.max === 1 ? 'use' : 'uses'}` : null,
-                uses ? RECHARGE.find(([value]) => value === uses.recharge)?.[1] : null,
+                uses ? RECHARGE.find(([value]) => value === rechargeOf(uses))?.[1] : null,
                 feature.foretold ? `${feature.foretold.count} foretold` : null,
               ].filter(Boolean)}
               open={open === index}
@@ -74,13 +80,16 @@ export default function FeaturesSection({ form }: { form: EditorForm }) {
                   onChange={(max) => change(index, (f) => {
                     const { uses: held, ...other } = f;
                     const rest = { ...other, blocksMode: { ...f.blocksMode, uses: 'manual' as const } };
-                    return max > 0 ? { ...rest, uses: { max, used: Math.min(held?.used ?? 0, max), recharge: held?.recharge ?? 'long' } } : rest;
+                    return max > 0 ? { ...rest, uses: { ...held, max, used: Math.min(held?.used ?? 0, max), recharge: held?.recharge ?? 'long' } } : rest;
                   })} />
                 <EditorField label="Recharge">
-                  <Select aria-label={`Feature ${index + 1} recharge`} className={cn(SELECT_BOX, 'text-left')} disabled={!uses} value={uses?.recharge ?? 'long'}
-                    onChange={(e) => change(index, (f) => (f.uses
-                      ? { ...f, uses: { ...f.uses, recharge: e.target.value as FeatureRecharge }, blocksMode: { ...f.blocksMode, uses: 'manual' as const } }
-                      : f))}>
+                  <Select aria-label={`Feature ${index + 1} recharge`} className={cn(SELECT_BOX, 'text-left')} disabled={!uses} value={uses ? rechargeOf(uses) : 'long'}
+                    onChange={(e) => change(index, (f) => {
+                      if (!f.uses) return f;
+                      const [recharge, refill] = e.target.value.split(':') as [FeatureRecharge, FeatureRefill?];
+                      const { refill: _was, restsLeft: _waited, ...held } = f.uses;
+                      return { ...f, uses: { ...held, recharge, ...(refill && { refill }) }, blocksMode: { ...f.blocksMode, uses: 'manual' as const } };
+                    })}>
                     {RECHARGE.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </Select>
                 </EditorField>

@@ -443,6 +443,14 @@ export default function RulesSettings() {
                   className={SEG}
                 />
               </SettingsSegRow>
+              <SettingsRow label="Healer's kit for Hit Dice" hint="After a rest, the first Hit Die spent takes one use of a healer's kit from the character.">
+                <OnOff label="Healer's kit for Hit Dice" checked={table.healersKitForHitDice} onChange={(v) => saveTable({ healersKitForHitDice: v },
+                  v ? 'Hit Dice need a healer\'s kit now.' : 'Hit Dice need nothing now.')} />
+              </SettingsRow>
+              <SettingsRow label="Hit Dice in a fight" hint="An action spends up to half of them, once between rests. A short rest gives back a quarter, a long rest all.">
+                <OnOff label="Hit Dice in a fight" checked={table.hitDiceInFight} onChange={(v) => saveTable({ hitDiceInFight: v },
+                  v ? 'Hit Dice can be spent with an action now.' : 'Hit Dice follow the usual rest rules now.')} />
+              </SettingsRow>
             </RowGroup>
           )}
           {/* Last in its section: no row after it may read as its member. */}

@@ -62,6 +62,7 @@ export const featureMappingSchema = z.object({
   uses: z.object({
     max: formulaSchema,
     recharge: z.enum(FEATURE_RECHARGES as [FeatureRecharge, ...FeatureRecharge[]]),
+    refill: z.enum(['empty', 'afterRests']).optional(),
     column: z.string().trim().min(1).max(40).optional(),
     distinct: z.literal(true).optional(),
     unlimitedFrom: z.number().int().min(1).max(20).optional(),
