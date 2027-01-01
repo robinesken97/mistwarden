@@ -45,6 +45,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- A species, background, feat or subclass that several of your books print stands in the lists once: the fullest book's, with the subspecies of the others under it, each with its book's short name. Where the books really differ, the opened entry has a **Version** list. Characters made before keep what they have.
 - The panels beside the table's tabs and the Library's sheet open and close with a short movement, and what a panel shows fades in from one tab to the next. With reduced motion on they change at once.
 - While nothing plays, the Atmosphere button in the table's top bar (**Music** for a player) is the music note alone, and thin lines part the bar's groups of buttons.
 

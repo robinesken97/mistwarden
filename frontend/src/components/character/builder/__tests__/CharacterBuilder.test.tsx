@@ -11,6 +11,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GameSystem, type Campaign } from '@/types';
 import { chooseOption, optionLabels } from '@/test/select';
 import NewCharacterChooser from '../NewCharacterChooser';
+import { onePerName } from '@/utils/onePerName';
 import CharacterBuilder from '../CharacterBuilder';
 
 const api = vi.hoisted(() => ({
@@ -72,8 +73,9 @@ describe('New character', () => {
     expect(source).toHaveValue('');
     expect(optionLabels(source)).toEqual(['Instance library (no campaign)']);
     expect(await screen.findByText('SRD 5.1')).toBeInTheDocument();
-    expect(api.listCampaignCharacterOptions).toHaveBeenLastCalledWith(null);
-    expect(api.listCampaignClasses).toHaveBeenLastCalledWith(null);
+    // Every row, so that a book whose rows are merged away is still named.
+    expect(api.listCampaignCharacterOptions).toHaveBeenLastCalledWith(null, true);
+    expect(api.listCampaignClasses).toHaveBeenLastCalledWith(null, true);
     expect(screen.queryByRole('switch', { name: 'Add to this campaign' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
     expect(onChoose).toHaveBeenCalledWith('guided', null, true);
@@ -159,6 +161,23 @@ describe('New character', () => {
     expect(body.data.skills.perception.proficient).toBe(true);
     expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1' }));
   });
+  it('shows a species of several books once, with the version and the added subspecies named by book', async () => {
+    const book = { ...ELF, id: 'elf-book', source: 'custom:abc', data: { ...ELF.data, traits: ['Darkvision', 'Keen Senses'] } };
+    const other = { ...ELF, id: 'elf-other', source: 'custom:def', data: { ...ELF.data, speed: 35 } };
+    const adds = { ...ELF, id: 'elf-adds', source: 'custom:ghi', data: { ...ELF.data, size: undefined, traits: [], subspecies: [{ name: 'Marsh Elf', abilityBonuses: [], skills: [], languages: [], proficiencies: [], traits: [] }] } };
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: onePerName([ELF, book, other, adds]), backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    api.getStarterSheet.mockResolvedValue({ data: STARTER });
+    wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
+    const dialog = screen.getByRole('dialog', { name: 'New character' });
+    await userEvent.click(await within(dialog).findByText('Elf'));
+    expect(optionLabels(within(dialog).getByLabelText('Version'))).toEqual(['ABC', 'DEF']);
+    expect(optionLabels(within(dialog).getByLabelText('Subspecies'))).toEqual(['None', 'Marsh Elf (GHI)']);
+    chooseOption(within(dialog).getByLabelText('Version'), 'elf-other');
+    expect(within(dialog).getByText('35 ft')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Version')).toHaveValue('elf-other');
+  });
+
   it("picks a background's skills in selects, each offered once", async () => {
     const lamplighter = {
       id: 'lamp', name: 'Lamplighter', source: 'custom', gameSystem: 'FIFTH_EDITION', campaignId: 'c1', description: '', featureTexts: {},

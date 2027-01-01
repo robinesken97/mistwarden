@@ -14,6 +14,7 @@
 import type { FeaturePicks } from '@/utils/featureChoices';
 import type { FifthEditionAppearance, FifthEditionCharacterData, FifthEditionInventoryItem, FifthEditionPersonality } from '@/types/game-systems/fifthEdition';
 import type { BackgroundRow, FeatRow, SpeciesNumbers, SpeciesRow } from '@/types/characterOptions';
+import { pickedRow } from './onePerName';
 import {
   ABILITY_LABELS,
   FIFTH_EDITION_SKILLS,
@@ -71,7 +72,7 @@ export interface Improvement { mode: 'one' | 'two' | 'feat'; abilities: Array<Ab
 export interface BuilderState {
   /** Null when skipped; a name without a row is the player's own. */
   species: { name: string; id?: string; subspecies?: string } | null;
-  cls: { name: string; id?: string; level: number; subclass?: string; hitDie: number } | null;
+  cls: { name: string; id?: string; level: number; subclass?: string; /** The book of its version, where several say different things (utils/onePerName.ts). */ subclassSource?: string; hitDie: number } | null;
   background: { name: string; id?: string } | null;
   method: AbilityMethod;
   base: Record<Ability, number>;
@@ -129,36 +130,6 @@ export const emptyBuilderState = (): BuilderState => ({
   equipmentChoices: [], items: [], gold: null, spells: [],
   name: '',
 });
-
-const ownNumbers = (r: SpeciesRow) => !!(r.data.size || r.data.speed || r.data.abilityBonuses.length || r.data.abilityChoices || r.data.flexibleAbilities || r.data.traits.length);
-
-/**
- * One row per species name: a row that only adds subspecies (a book's extra
- * subraces) joins the row with its own numbers (the SRD's first), which keeps
- * its bonuses, speed and traits and gains the others' subspecies, each
- * remembering its own row. The stored rows stay as they are.
- */
-export function mergeSpecies(rows: SpeciesRow[]): SpeciesRow[] {
-  const groups = new Map<string, SpeciesRow[]>();
-  for (const r of rows) {
-    const key = r.name.trim().toLowerCase();
-    groups.set(key, [...(groups.get(key) ?? []), r]);
-  }
-  return [...groups.values()].map((group) => {
-    if (group.length === 1) return group[0];
-    const base = group.find((r) => r.source === 'srd' && ownNumbers(r)) ?? group.find(ownNumbers) ?? group[0];
-    const subspecies = [...base.data.subspecies];
-    let { featureTexts, shorts } = base;
-    for (const other of group.filter((r) => r !== base)) {
-      for (const sub of other.data.subspecies) {
-        if (!subspecies.some((s) => s.name.toLowerCase() === sub.name.toLowerCase())) subspecies.push({ ...sub, from: other });
-      }
-      if (other.featureTexts) featureTexts = { ...other.featureTexts, ...featureTexts };
-      if (other.shorts) shorts = { ...other.shorts, ...shorts };
-    }
-    return { ...base, featureTexts, ...(shorts ? { shorts } : {}), data: { ...base.data, subspecies } };
-  });
-}
 
 /** A trait shown under its group's name without that name again: "Hill Dwarf: Ability Score Increase" under Hill Dwarf. */
 export const traitUnder = (group: string, trait: string) =>
@@ -240,7 +211,7 @@ export const chosenSpeciesFeats = (state: BuilderState, numbers: SpeciesNumbers)
 
 /** The score a feat raises: its only one, or the player's pick if the feat offers it. */
 export function featBonus(chosen: BuilderFeat, rows: FeatRow[] | undefined): Partial<Record<Ability, number>> | undefined {
-  const bonus = chosen.id ? rows?.find((f) => f.id === chosen.id)?.data.abilityBonus : undefined;
+  const bonus = chosen.id ? pickedRow(rows, chosen)?.data.abilityBonus : undefined;
   if (!bonus) return undefined;
   const ability = bonus.from.length === 1 ? bonus.from[0] : bonus.from.find((a) => a === chosen.ability);
   return ability && { [ability]: bonus.value };
@@ -319,21 +290,25 @@ export function skillOrigins(state: BuilderState, numbers: SpeciesNumbers, backg
   return out;
 }
 
-/** A row's text for the sheet: its own, or for an imported book's a pointer, so the sheet never hands a book's text to players. */
-function textFor(row: { name: string; source: string; featureTexts: Record<string, string> | null } | undefined, name: string, library: string): string {
+/** A row's text for the sheet: its own, or for an imported book's a pointer, so the sheet never hands a book's text to players. The SRD's text shown in a book's place is written out. */
+function textFor(row: { name: string; source: string; textsOf?: string; featureTexts: Record<string, string> | null } | undefined, name: string, library: string): string {
   if (!row) return '';
-  if (row.source.startsWith(IMPORTED_SPELL_PREFIX)) return `See ${row.name} in the ${library}.`;
-  return featureText(row.featureTexts, name) ?? '';
+  const text = featureText(row.featureTexts, name) ?? '';
+  return row.source.startsWith(IMPORTED_SPELL_PREFIX) && !(row.textsOf === 'srd' && text) ? `See ${row.name} in the ${library}.` : text;
 }
+
+/** The book an origin names: none for the SRD's row, or the player's own entry. */
+const bookOf = (row: { source?: string } | undefined) => (row?.source && row.source !== 'srd' ? { source: row.source } : {});
 
 /** A feat as the sheet's feature: a library feat's text (by textFor's rule) and uses, or the player's own text. */
 export function feat(chosen: BuilderFeat, rows: FeatRow[] | undefined) {
-  const row = chosen.id ? rows?.find((f) => f.id === chosen.id) : undefined;
+  const row = chosen.id ? pickedRow(rows, chosen) : undefined;
   return {
     name: chosen.name.trim(),
     // A feat's text is its description.
     description: row ? textFor({ ...row, featureTexts: { [row.name]: row.description ?? '' } }, row.name, 'character options') : chosen.description?.trim() ?? '',
     ...(row?.data.uses ? { uses: { max: row.data.uses.max, used: 0, recharge: row.data.uses.recharge } } : {}),
+    ...bookOf(row),
   };
 }
 
@@ -533,14 +508,14 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
   const features = [
     ...numbers.traits.map((name) => ({ name, description: textFor(ownerOf(name), name, 'character options') })),
     ...(background?.data.feature ? [{ name: background.data.feature, description: textFor(background, background.data.feature, 'character options') }] : []),
-    ...feats,
+    ...feats.map(({ source: _source, ...f }) => f),
   ];
   // Where each came from, in the same order: a species' own trait is the species', a subspecies' its own.
   const ownTraits = species?.data.traits.length ?? 0;
   const featureOrigins: FeatureOrigin[] = [
-    ...numbers.traits.map((_, i) => ({ kind: 'species' as const, owner: i < ownTraits || !sub ? species!.name : sub.name })),
-    ...(background?.data.feature ? [{ kind: 'background' as const, owner: background.name }] : []),
-    ...feats.map((f) => ({ kind: 'feat' as const, owner: f.name })),
+    ...numbers.traits.map((_, i) => ({ kind: 'species' as const, owner: i < ownTraits || !sub ? species!.name : sub.name, ...bookOf(i < ownTraits || !sub?.from ? species : sub.from) })),
+    ...(background?.data.feature ? [{ kind: 'background' as const, owner: background.name, ...bookOf(background) }] : []),
+    ...feats.map((f) => ({ kind: 'feat' as const, owner: f.name, ...bookOf(f) })),
   ];
   const languages = [...new Set([
     ...numbers.languages, ...(background?.data.languages ?? []), ...state.languages,

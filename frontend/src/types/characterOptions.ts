@@ -3,6 +3,7 @@
 
 import type { Ability } from '@/utils/levelUp';
 import type { FeatureRecharge } from '@/utils/featureEntries';
+import type { OnePerName } from '@/utils/onePerName';
 
 export interface SpeciesNumbers {
   abilityBonuses: Array<{ ability: Ability; value: number }>;
@@ -28,9 +29,9 @@ export interface SpeciesData extends SpeciesNumbers {
   speed?: number;
   /**
    * `replacesAbilityBonuses`: its ability bonuses stand in place of the species', not beside them.
-   * `from`: set by the builder on a subspecies merged in from another row of the same name (its texts and source).
+   * `from`: the row of the same name a subspecies was merged in from (utils/onePerName.ts): its book, and the texts of that subspecies.
    */
-  subspecies: Array<SpeciesNumbers & { name: string; replacesAbilityBonuses?: boolean; from?: CharacterOptionRow<SpeciesData> }>;
+  subspecies: Array<SpeciesNumbers & { name: string; replacesAbilityBonuses?: boolean; from?: Pick<CharacterOptionRow<SpeciesData>, 'id' | 'name' | 'source' | 'campaignId' | 'featureTexts' | 'shorts'> }>;
 }
 
 export interface BackgroundData {
@@ -68,11 +69,16 @@ export interface CharacterOptionRow<T> {
   featureTexts: Record<string, string> | null;
   /** A feature's own short line by its name (a feat's by the feat's), null where the texts are (utils/featureLines.ts). */
   shorts?: Record<string, string> | null;
+  /** "srd": these are the SRD row's texts, the book's own held back (utils/onePerName.ts). */
+  textsOf?: string;
+  edition?: string;
+  /** The campaign prefers another edition's row of this name. */
+  otherEdition?: boolean;
 }
 
-export type SpeciesRow = CharacterOptionRow<SpeciesData>;
-export type BackgroundRow = CharacterOptionRow<BackgroundData>;
-export type FeatRow = CharacterOptionRow<FeatData>;
+export type SpeciesRow = OnePerName<CharacterOptionRow<SpeciesData>>;
+export type BackgroundRow = OnePerName<CharacterOptionRow<BackgroundData>>;
+export type FeatRow = OnePerName<CharacterOptionRow<FeatData>>;
 
 export interface CharacterOptions {
   species: SpeciesRow[];

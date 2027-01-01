@@ -15553,7 +15553,8 @@ paths:
         multiclass minimums and proficiencies where the class states its own,
         subclass level and per level its feature names, cantrips and spells known, pact slots and
         the table's other columns) but no `description` or `featureTexts`. A
-        subclass names its class by `className`.
+        subclass names its class by `className` and stands once per class and
+        name, the books whose features differ under `versions`.
       operationId: listCampaignClasses
       security:
         - cookieAuth: []
@@ -15687,6 +15688,11 @@ paths:
         equipment and feature; a feat's prerequisite), `description` and
         `featureTexts`, and `shorts`, a feature's own short line by its name. An imported row (`source` `custom:<tag>`) comes with
         its texts null, its `data` kept, as a class does.
+        One row per name (backend/src/utils/onePerName.ts): of the books the
+        campaign lists the fullest, the subspecies only another book has in
+        its `data.subspecies` with that book's row under `from`, and the
+        books whose numbers differ under `versions`. `textsOf` `srd` marks
+        texts taken from the SRD's row of that name.
       operationId: listCampaignCharacterOptions
       security:
         - cookieAuth: []
@@ -15694,7 +15700,7 @@ paths:
         - name: all
           in: query
           required: false
-          description: '`1` keeps both rows when a book row and an SRD row share a name (the Options tab''s Source filter).'
+          description: '`1` gives every book''s row of a name (the Options tab''s Source filter).'
           schema:
             type: string
       responses:
