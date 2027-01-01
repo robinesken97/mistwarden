@@ -33,6 +33,14 @@ export const WallSegmentSchema = z.object({
 /** `door.knock`: Knock cast on one door of a map (services/doorLocks.ts). */
 export const DoorKnockSchema = z.object({ mapId: z.uuid({ error: 'Map not found' }), doorId: z.uuid({ error: 'Wall segment not found' }) }, { error: 'Map not found' });
 
+/** `door.try`: a locked door of the current map forced or picked (services/doorTry.ts). */
+export const DoorTrySchema = z.object({
+  doorId: z.uuid({ error: 'Wall segment not found' }),
+  how: z.enum(['force', 'pick'], { error: 'A door is forced or picked' }),
+  requestId: z.string().min(1).max(100).optional(),
+}, { error: 'Wall segment not found' }).strict();
+export type DoorTry = z.infer<typeof DoorTrySchema>;
+
 /**
  * Ids are unique within a map's list: an edit, a delete and sight all find a
  * wall or light by id, and two sharing one were each handled as the other.

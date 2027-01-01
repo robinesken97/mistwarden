@@ -1,4 +1,5 @@
 import { io, Socket } from 'socket.io-client';
+import { randomId } from '@/utils/uuid';
 import type { ManagerOptions, SocketOptions } from 'socket.io-client';
 import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
@@ -1703,6 +1704,14 @@ class SocketClient {
   /** GM: Knock on a door; the door itself comes as `wall:updated`. */
   knockDoor(data: DoorKnockEvent): Promise<DoorKnockAck> {
     return this.askFor<DoorKnockAck>('door.knock', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** A player forces or picks a locked door (`door.try`). The door comes as `wall:updated`; what the table is to be told of the try goes to the `error` listeners, as a refusal does. */
+  async tryDoor(doorId: string, how: 'force' | 'pick'): Promise<void> {
+    const answer = await this.askAndSayRefusal<{ ok: true; opened: boolean; total: number; warning?: string }>('door.try', { doorId, how, requestId: randomId() });
+    if (!answer.ok) return;
+    const said = answer.opened ? (how === 'pick' ? 'The lock is open.' : 'The door gives way.') : `The door holds (${answer.total}).`;
+    for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: answer.warning ? `${said} ${answer.warning}` : said });
   }
 
   /** GM: who would notice a secret door in passing. */

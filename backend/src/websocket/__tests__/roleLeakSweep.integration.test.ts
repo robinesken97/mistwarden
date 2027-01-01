@@ -2526,6 +2526,36 @@ describe('a secret door beside a plain wall', () => {
   });
 });
 
+describe('a locked door a player forces', () => {
+  const DOOR = randomUUID();
+  const door = { id: DOOR, x1: 100, y1: 500, x2: 100, y2: 550, type: 'door-locked', lockDc: 27, breakDc: 28 };
+  let got: Record<Who, Array<[string, unknown]>>;
+  let reply: Reply;
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, fogEnabled: false, wallSegments: toJson([door]) } });
+    // Out of a fight: one an earlier block left running has her action spent.
+    const fight = getState(campaignId);
+    const running = fight.active;
+    fight.active = false;
+    for (const who of WHO) heard[who] = [];
+    reply = await ask('alice', 'door.try', { doorId: DOOR, how: 'force' });
+    await barrier();
+    fight.active = running;
+    got = Object.fromEntries(WHO.map((who) => [who, [...heard[who]]])) as typeof got;
+  });
+  afterAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true, wallSegments: toJson([]) } });
+  });
+
+  it('rolls for her, so what follows is meaningful', () => {
+    expect(reply).toMatchObject({ ok: true, how: 'force' });
+  });
+
+  it.each(MEMBERS)('%s is told nothing of the lock or its DC', (who) => {
+    expect(JSON.stringify(got[who])).not.toMatch(/lockDc|breakDc|DC 2[78]|door-locked/);
+  });
+});
+
 /**
  * What an NPC sheet's items do, used by the GM (services/itemUse.ts, 2026-12-22): a scroll's ability check is rolled and logged,
  * with the sheet's name, the spell and the DC. It is the GM's alone, whether the page says how it files its rolls or, an old one, does not.

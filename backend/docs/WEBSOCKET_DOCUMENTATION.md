@@ -1681,6 +1681,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `dice.roll` | GM and players | User rolls dice Validates expression, calculates result, saves to database, and broadcasts. |
 | `door.knock` | GM only | Knock cast on a door (services/doorLocks.ts): a mundane lock is unlocked, an Arcane Lock suppressed for 10 minutes. |
 | `door.notice` | GM only | who would notice a secret door in passing, as trap.notice tells it of a trap (DoorNoticeSchema); only answers. |
+| `door.try` | Any member | a player's creature beside a locked door of the current map forces it or picks it against its DC (DoorTrySchema, services/doorTry.ts). |
 | `drawing:add` | GM, or a player while **Players may draw** is on and the session is live | Draw on a map: the GM, or a player while Players may draw is on and the session is live. |
 | `drawing:clear` | GM only | GM erases every drawing on one layer of a map, the markup layer so far, or one member's. |
 | `drawing:clear_mine` | GM, or the drawing's player | Erase every drawing of the sender's on a map's markup layer, at any time; never a spectator. |

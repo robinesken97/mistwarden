@@ -429,3 +429,64 @@ describe('Knock', () => {
     expect(await call(rogue, 'door.knock', { mapId, doorId: WALL })).toEqual(refused);
   });
 });
+
+describe('door.try: a player forces or picks a locked door', () => {
+  const picker = `char-picker-${runId}`;
+  const sheet = (inventory: string[]) => ({
+    stats: { strength: { score: 10 }, dexterity: { score: 10 } }, level: 1, inventory: inventory.map((name) => ({ name, quantity: 1 })),
+    proficiencies: { tools: "Thieves' tools" },
+  });
+  const carry = (inventory: string[]) => prisma.character.update({ where: { id: picker }, data: { data: sheet(inventory) } });
+  const arm = (x = 4, y = 5) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok(rogueToken, x, y, { controlledBy: rogueUserId, characterId: picker })]) } });
+  const attempt = (how: 'force' | 'pick', socket = rogue) => call(socket, 'door.try', { doorId: DOOR, how });
+
+  beforeAll(async () => {
+    await prisma.character.create({ data: { id: picker, campaignId, userId: rogueUserId, name: 'Picker', gameSystem: 'FIFTH_EDITION', data: {} } });
+  });
+  // The tries' budget: five a second.
+  beforeEach(async () => { await carry([]); await arm(); await sleep(1100); });
+
+  it('forces it open at a DC the check meets, and never names the DC', async () => {
+    // A d20 is at least 1: DC 1 is always met.
+    await setDoor({ breakDc: 1, stuck: true });
+    const heard: string[] = [];
+    rogue.onAny((_e: string, payload: unknown) => heard.push(JSON.stringify(payload) ?? ''));
+    const opened = gmHears((d) => d.type === 'door-open');
+    expect(await attempt('force')).toMatchObject({ ok: true, opened: true, how: 'force' });
+    await opened;
+    await sleep(200);
+    rogue.offAny();
+    expect(await storedDoor()).not.toHaveProperty('stuck');
+    expect(heard.join(' ')).not.toMatch(/breakDc|lockDc|DC \d/);
+  });
+
+  it('holds at a DC the check misses', async () => {
+    await setDoor({ lockDc: 30 });
+    expect(await attempt('force')).toMatchObject({ ok: true, opened: false });
+    expect((await storedDoor()).type).toBe('door-locked');
+  });
+
+  it('picks the lock with thieves\' tools alone, and leaves the door shut', async () => {
+    await setDoor({ lockDc: 1 });
+    expect(await attempt('pick')).toEqual({ ok: false, error: "You need thieves' tools to pick a lock" });
+    await carry(["Thieves' Tools"]);
+    expect(await attempt('pick')).toMatchObject({ ok: true, opened: true });
+    expect((await storedDoor()).type).toBe('door-closed');
+    expect(await attempt('pick')).toEqual({ ok: false, error: 'That door is not locked' });
+  });
+
+  it('is refused away from the door, to the GM, and on a secret door', async () => {
+    await arm(1, 5);
+    expect(await attempt('force')).toEqual({ ok: false, error: 'Stand next to the door first' });
+    expect(await attempt('force', gm)).toMatchObject({ ok: false });
+    await arm();
+    await setDoor({ secret: true, lockDc: 1 });
+    expect(await attempt('force')).toEqual({ ok: false, error: 'You cannot see that door' });
+    expect((await storedDoor()).type).toBe('door-locked');
+  });
+
+  it('asks the DM where the door has no DC', async () => {
+    await setDoor({});
+    expect(await attempt('force')).toEqual({ ok: false, error: 'The DM decides this one: they have been told' });
+  });
+});
