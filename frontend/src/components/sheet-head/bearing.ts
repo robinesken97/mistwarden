@@ -62,3 +62,11 @@ export function bearing(el: Element): { left: number; right: number } {
 export function endOnInk(el: HTMLElement | null): void {
   if (el) el.style.marginRight = `${-bearing(el).right}px`;
 }
+
+/** A ref for a centred figure: its ink stands on the middle, not its advance (a 1 carries more air on its right). In em, so it holds at another size. Give the element a key of its text: a ref is read once. */
+export function centreOnInk(el: HTMLElement | null): void {
+  if (!el) return;
+  const { left, right } = bearing(el);
+  const size = parseFloat(getComputedStyle(el).fontSize) || 16;
+  el.style.marginInline = `${-left / size}em ${-right / size}em`;
+}

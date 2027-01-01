@@ -15,7 +15,7 @@ import type { RollOption } from '@/utils/characterRolls';
 import { actionRolls, buildNpcRolls } from '@/utils/npcRolls';
 import { ABILITY_KEYS, ABILITY_LABELS, abilityModifier, formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
 import type { Ability } from '@/utils/levelUp';
-import AbilityWord from '@/components/ui/AbilityWord';
+import AbilityWord, { VALUE_WORD } from '@/components/ui/AbilityWord';
 import { elementSymbol, symbolPart } from '@/components/ui/nameSymbol';
 import { SAVE_ICON } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { runInName } from './buildStatBlock';
@@ -140,7 +140,7 @@ export default function FifthEditionStatBlock({ statBlock, tokenName, headless =
         ['Hit Points', <Heart className={FACT_ICON} />, statBlock.hpMax != null && `${statBlock.hpMax}${statBlock.hitDice ? ` (${statBlock.hitDice})` : ''}`],
         speedFact(statBlock),
         ['Challenge', elementSymbol('challenge', 14, FACT_ICON), statBlock.challengeRating && (
-          <>{statBlock.challengeRating}{statBlock.xp != null && <span className="ml-3">{elementSymbol('xp', 14, PART_ICON)}{xpText(statBlock.xp)} XP</span>}</>
+          <>{statBlock.challengeRating}{statBlock.xp != null && <span className={cn('ml-3', VALUE_WORD)}>{elementSymbol('xp', 14, PART_ICON)}{xpText(statBlock.xp)} XP</span>}</>
         )],
       ])}</FactList>
 
