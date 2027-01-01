@@ -160,12 +160,14 @@ describe('POST /api/campaigns/practice', () => {
     const yardSheets = PRACTICE_YARD_SHEETS.map(({ name }) => campaign.characters.find((c) => c.name === name)!);
     expect(onYard.filter((t) => t.characterId).map((t) => t.characterId)).toEqual(yardSheets.map((c) => c.id));
     expect(onYard.find((t) => t.name === 'Ogre')!.size).toEqual({ width: 2, height: 2 });
-    expect(yard.areas.map((a) => a.label).sort()).toEqual(['Moonbeam', 'Spike Growth']);
+    expect(yard.areas.map((a) => [a.label, a.remainingRounds]).sort()).toEqual([['Moonbeam', 10], ['Spike Growth', 100]]);
     // A hand-written feature the sheet checks would drop silently is a feature nobody can try.
     for (const [i, { sheet }] of PRACTICE_YARD_SHEETS.entries()) {
       const stored = (yardSheets[i].data as { featuresAndTraits: unknown[] }).featuresAndTraits;
       expect(stored).toEqual(sheet.featuresAndTraits.map((f) => expect.objectContaining(f)));
     }
+    const spellsOf = (i: number) => (yardSheets[i].data as { spellcasting: { spells: Array<{ name: string; concentration: boolean }> } }).spellcasting.spells.map((s) => [s.name, s.concentration]);
+    expect([spellsOf(1), spellsOf(2)]).toEqual([[['Eldritch Blast', false], ['Hypnotic Pattern', true]], [['Hunter\'s Mark', true]]]);
     // The SRD features carry no effects of their own: the rules find them by name and origin.
     const readOf = (name: string) => sheetModifiers(campaign.characters.find((c) => c.name === name)!.data).map(({ modifier }) => modifier);
     expect(readOf('Practice Adept')).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'knack', does: 'nimble' }), expect.objectContaining({ kind: 'spell', spell: 'Slow' })]));

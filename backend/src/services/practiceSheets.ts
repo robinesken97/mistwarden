@@ -15,7 +15,7 @@ const stats = (str: number, dex: number, con: number, int: number, wis: number, 
 
 const slots = (first: number) => Object.fromEntries(Array.from({ length: 9 }, (_, i) => [String(i + 1), { total: i === 0 ? first : 0, expended: 0 }]));
 
-const spell = (name: string, level: number) => ({ name, level, ritual: false, concentration: false, prepared: true });
+const spell = (name: string, level: number, concentration = false) => ({ name, level, ritual: false, concentration, prepared: true });
 
 const effect = (name: string, modifiers: object[], more: object = {}) => ({ name, source: { kind: 'feature', name }, modifiers, ...more });
 
@@ -77,7 +77,7 @@ const ADEPT = {
   inventory: [{ name: 'Longsword', quantity: 1, weight: 3, equipped: true, chosenWeapon: true }],
   spellcasting: {
     class: 'Warlock', ability: 'charisma', slots: slots(0), pactSlots: { total: 2, expended: 0, level: 3 },
-    spells: [spell('Eldritch Blast', 0), spell('Hold Person', 2)],
+    spells: [spell('Eldritch Blast', 0), spell('Hypnotic Pattern', 3, true)],
   },
   featuresAndTraits: [
     { name: 'Halfling Nimbleness', description: 'Move through the space of any larger creature.', origin: { kind: 'species', owner: 'Halfling' } },
@@ -113,9 +113,9 @@ const HUNTER = {
   inventory: [
     { name: 'Shortsword', quantity: 1, weight: 2, equipped: true },
     { name: 'Longbow', quantity: 1, weight: 2, equipped: true },
-    { name: 'Arrows', quantity: 20, weight: 1 },
+    { name: 'Arrows', quantity: 20, weight: 0.05 },
   ],
-  spellcasting: { class: 'Ranger', ability: 'wisdom', slots: slots(3), spells: [spell('Hunter\'s Mark', 1)] },
+  spellcasting: { class: 'Ranger', ability: 'wisdom', slots: slots(3), spells: [spell('Hunter\'s Mark', 1, true)] },
   featuresAndTraits: [
     // A Hunter picks one of the two; the sample has both.
     { name: 'Colossus Slayer', description: '1d8 more on a hurt target.', origin: { kind: 'subclass', owner: 'Hunter' }, rider: { dice: { count: 1, sides: 8 }, oncePer: 'turn', needs: ['hurt'] } },

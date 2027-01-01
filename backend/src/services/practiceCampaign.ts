@@ -2,7 +2,7 @@
 /**
  * The practice campaign: one per user, opened from the dashboard, with
  * something of every feature to try, and a reset that puts it back as it
- * was. Two scenes: the courtyard (square grid, walls, doors, a light, fog,
+ * was. Three scenes: the courtyard (square grid, walls, doors, a light, fog,
  * one spell area of each element, a Grease zone, a running concentration
  * effect), the yard (three sheets of the GM's with the newer kinds of
  * feature, foes of two sizes, Spike Growth and Moonbeam; practiceSheets.ts)
@@ -170,9 +170,10 @@ const NOTE_TEXT = [
   '- Try View to look through a player\'s eyes and see the scene as they do.',
   '',
   'The third scene, Practice yard, is for the newer rules. Open it, clear the Initiative tracker and put its tokens in for a new fight:',
-  '- Moves: with Movement on Automatic, a move takes the cheapest way. Walk Practice Adept, a Halfling, through the Ogre. Walk anyone through Spike Growth: it deals its damage along the way. Moonbeam burns what enters it.',
+  '- Moves: with Movement on Automatic, a move takes the cheapest way. Walk Practice Adept, a Halfling, through the Wolf or the Skeleton. Walk anyone through Spike Growth: it deals its damage along the way. Moonbeam burns what enters it.',
   '- Practice Guardian, Practice Adept and Practice Hunter are yours. Each feature on their sheets says what to try; those named Sample are made up: auras, reactions, damage back, staying at 1 hit point, teleport, turning, points added to a miss, marks.',
   '- Practice Hunter has Colossus Slayer (the Skeleton is hurt) and Horde Breaker (the Wolf stands beside it). Practice Adept has Mire the Mind on its sheet.',
+  '- The yard shows the courtyard\'s picture again, but has no walls or doors: nothing drawn there blocks a move or sight.',
   '',
   'New around the table: fold the rail with its top button, point with the Laser pointer under Draw, choose a Color theme under ⋯ › Display on this device, switch the time of day from the top bar. In Campaign Settings › Rules, Player results can put a player\'s hit on without waiting for your Apply.',
   '',
@@ -310,7 +311,7 @@ const SCOUT_SHEET = {
     charisma: { score: 10, modifier: 0 },
   },
 };
-const SCOUT_INVENTORY = [{ name: 'Shortbow', quantity: 1, weight: 2, equipped: true }, { name: 'Arrows', quantity: 20, weight: 1 }];
+const SCOUT_INVENTORY = [{ name: 'Shortbow', quantity: 1, weight: 2, equipped: true }, { name: 'Arrows', quantity: 20, weight: 0.05 }];
 
 /** Practice Scout's spells, a cantrip and one with an area, as SRD 5.1 has them: the library's own where the instance has them, else copies in the campaign's. */
 const SCOUT_SPELLS = [
@@ -651,7 +652,7 @@ const yardArea = (label: string, col: number, row: number, sizeFt: number, rules
 /** SRD 5.1 Spike Growth (dice along the way walked) and Moonbeam (on entering and at a turn's start). */
 const YARD_AREAS = [
   yardArea('Spike Growth', 15, 9, 20, { effect: 'difficult', difficultTerrain: true, damage: '2d4', damageType: 'piercing', damageWhen: 'moved' }),
-  yardArea('Moonbeam', 11, 3, 5, { element: 'radiant', effect: 'damage', damage: '2d10', damageType: 'radiant', saveAbility: 'con', saveDc: 13 }),
+  yardArea('Moonbeam', 11, 3, 5, { element: 'radiant', effect: 'damage', damage: '2d10', damageType: 'radiant', saveAbility: 'con', saveDc: 13, remainingRounds: 10 }),
 ];
 
 function yardSource(mapAssetId: string, creatures: Record<string, LinkedCreature>) {
