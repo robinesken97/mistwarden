@@ -663,7 +663,7 @@ export type FeatureTurnHook =
 export type KillHook = { do: 'tempHp'; amount: Formula; min?: number; hostile?: true };
 
 /** The moments a reaction window opens at, in the order the server asks them (services/combatEvents.ts, one window at a time per event). */
-export const REACTION_MOMENTS = ['castSpell', 'allyAttacked', 'attacked', 'hit', 'allyHit', 'missed', 'saved', 'damaged', 'allyDamaged', 'attackOver', 'foeHit', 'savePassed'] as const;
+export const REACTION_MOMENTS = ['castSpell', 'allyAttacked', 'attacked', 'hit', 'allyHit', 'missed', 'saved', 'saveFailed', 'allySaveFailed', 'damaged', 'allyDamaged', 'attackOver', 'foeHit', 'savePassed'] as const;
 /** The moments no combat event brings (services/combatEvents.ts offerAtMoment): a foe's turn starts or ends, or it comes near. */
 export const TURN_MOMENTS = ['turnStart', 'turnEnd', 'comesNear'] as const;
 export type TurnMoment = (typeof TURN_MOMENTS)[number];
@@ -730,6 +730,8 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  * - `missed`, an attack missed it: `redirect`, the attacker repeats that attack against another creature of the holder's choice
  *   (Stand Against the Tide), at no cost of the attacker's;
  * - `saved`, the holder made a Dexterity save that halves the damage: `evade`, it takes none;
+ * - `saveFailed`, the holder's save of an event failed, or `allySaveFailed`, one near it did: `plus`, `amount` or `dice` more on it, or `reroll`, its
+ *   d20 is rolled again and the new one stands; with `natural1` only where it showed a 1, with `free` at the cost of a use alone;
  * - `damaged`, a creature damaged the holder: `save`, that creature makes one or takes `dice`, `perSlot` more of them for each
  *   slot level above the spell's own, `half` of it on a success (Hellish Rebuke), `amount` more or in place of the dice ('same': as much
  *   as was just taken), against 8 + proficiency + the ability `dc` where it names one, else the spell save DC; or `damage`, that
@@ -773,6 +775,8 @@ export type ReactionHook = ReactionNeeds & (
   | { on: 'attacked'; do: 'divert'; to: 'nearest'; ability: AbilityKey; dc?: AbilityKey; immuneTo?: 'charmed' | 'frightened'; oncePerTarget?: OncePer }
   | { on: 'missed'; do: 'redirect' }
   | { on: 'saved'; do: 'evade' }
+  | { on: 'saveFailed' | 'allySaveFailed'; do: 'plus'; amount?: Formula; dice?: DiceFormula; free?: true }
+  | { on: 'saveFailed' | 'allySaveFailed'; do: 'reroll'; natural1?: true; free?: true }
   | { on: 'damaged' | 'allyDamaged'; do: 'save'; ability: AbilityKey; dice?: DiceFormula; amount?: Formula | 'same'; type: DamageType; dc?: AbilityKey; perSlot?: number; half?: true }
   | { on: 'damaged'; do: 'damage'; amount: Formula | 'same'; type: DamageType }
   | { on: TurnMoment; do: 'save'; ability: AbilityKey; dc?: AbilityKey; dice?: DiceFormula; die?: LevelFormula; type?: DamageType; gives?: EffectCondition[]; stops?: true; move?: number; maxSize?: CreatureSize }

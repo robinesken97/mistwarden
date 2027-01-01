@@ -370,13 +370,20 @@ const modifierUnion = z.discriminatedUnion('kind', [
       z.object({ on: z.literal('missed'), do: z.literal('redirect'), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('turnEnd'), do: z.literal('move'), ...reactionNeeds, feet: whole(5, 1000) }).strict(),
       z.object({ on: z.literal('saved'), do: z.literal('evade'), ...reactionNeeds }).strict(),
+      z.object({ on: z.enum(['saveFailed', 'allySaveFailed']), do: z.literal('plus'), amount: formulaSchema.optional(), dice: diceFormula.optional(), free: z.literal(true).optional(), ...reactionNeeds }).strict()
+        .refine((r) => (r.amount === undefined) !== (r.dice === undefined), { error: 'More on the save is an amount or dice, one of them' })
+        .refine((r) => !r.free || !!r.costs, { path: ['free'], error: 'free costs a use' }),
       z.object({ do: z.literal('ac'), amount: formulaSchema.refine((a) => typeof a !== 'number' || (a >= 1 && a <= 10), { error: 'From 1 to 10' }).optional(), dice: diceFormula.optional(), rounds: whole(1, 10).optional(), orHalve: z.literal(true).optional(), onMiss: z.literal(true).optional(), ...hitOf }).strict()
         .refine((r) => !r.onMiss || !!r.costs, { error: 'onMiss says when its cost is taken' })
         .refine((r) => (r.amount === undefined) !== (r.dice === undefined), { error: 'More Armor Class is an amount or dice, one of them' })
         .refine((r) => r.rounds === undefined || (r.on === 'hit' && r.amount !== undefined), { path: ['rounds'], error: 'Only an amount for the holder lasts' })
         .refine(ofAlly, SELF_OF_ALLY),
       z.object({ do: z.literal('halve'), ...hitOf, ...savesToo, ...ofTypes }).strict().refine(ofAlly, SELF_OF_ALLY),
-      z.object({ on: z.literal('hit'), do: z.literal('reroll'), ...reactionNeeds }).strict(),
+      z.discriminatedUnion('on', [
+        z.object({ on: z.literal('hit'), do: z.literal('reroll'), ...reactionNeeds }).strict(),
+        z.object({ on: z.enum(['saveFailed', 'allySaveFailed']), do: z.literal('reroll'), natural1: z.literal(true).optional(), free: z.literal(true).optional(), ...reactionNeeds }).strict()
+          .refine((r) => !r.free || !!r.costs, { path: ['free'], error: 'free costs a use' }),
+      ]),
       z.object({ on: z.literal('hit'), do: z.literal('none'), ends: stateKey.optional(), ...reactionNeeds, ...savesToo }).strict(),
       z.object({ do: z.literal('reduce'), amount: formulaSchema.optional(), dice: diceFormula.optional(), die: levelFormula.optional(), perSlotLevel: whole(1, 20).optional(), back: z.object({ type: damageType, with: shortText.min(1).max(60) }).strict().optional(), ...hitOf, ...savesToo, ...ofTypes }).strict()
         .refine((r) => r.amount !== undefined || r.dice !== undefined || r.perSlotLevel !== undefined, { error: 'A reduction needs dice or an amount' })

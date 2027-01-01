@@ -88,12 +88,12 @@ export function wieldedWith(sheet: unknown, wanted: WeaponProperty | readonly st
 
 /** Whether a reaction answers this moment: its own, the holder's own hit (`self`), a save of its own that lets damage through (`saves`). */
 const answers = ({ on: own, self, saves }: ReactionHook, on: ReactionMoment): boolean =>
-  own === on || (on === 'hit' && own === 'allyHit' && self === true) || (on === 'saved' && saves === true && (own === 'hit' || (own === 'allyHit' && self === true)));
+  own === on || (on === 'hit' && own === 'allyHit' && self === true) || (on === 'saved' && own === 'saveFailed') || (on === 'saved' && saves === true && (own === 'hit' || (own === 'allyHit' && self === true)));
 
 const isTurnMoment = (on: ReactionMoment): on is TurnMoment => (TURN_MOMENTS as readonly string[]).includes(on);
 
 /** What tells the reactions of one feature apart, by what they do where they deal no damage. */
-const DOES: Partial<Record<ReactionHook['do'], string>> = { ac: 'Armor Class', halve: 'half the damage', none: 'no damage', reduce: 'less damage', miss: 'a miss', instead: 'take the damage', reroll: 'a new d20', attack: 'attack', normal: 'a normal hit', elsewhere: 'another target', divert: 'another target' };
+const DOES: Partial<Record<ReactionHook['do'], string>> = { ac: 'Armor Class', halve: 'half the damage', none: 'no damage', reduce: 'less damage', miss: 'a miss', instead: 'take the damage', reroll: 'a new d20', plus: 'more on the save', attack: 'attack', normal: 'a normal hit', elsewhere: 'another target', divert: 'another target' };
 const apart = (hook: ReactionHook): string => ('type' in hook && hook.type ? hook.type : DOES[hook.do] ?? hook.do);
 
 /** The reactions the sheet can take when `on` happens to its holder, each once; `mods` are the modifiers it counts (the sheet's own by default). */

@@ -1996,6 +1996,83 @@ describe('a critical hit made a normal one', () => {
   });
 });
 
+describe('a failed save changed', () => {
+  const table = (sheet: object) => ({ ...sheet, dice: 'table' });
+  const more = (hook: object, entry: object = {}) => table(ward([reaction({ on: 'saveFailed', do: 'plus', ...hook })], plain(), { entry }));
+  const saveOf = async (who: 'alice' | 'bob', answer: object, extra: Record<string, unknown> = {}) => {
+    const tokenId = who === 'alice' ? 'pc' : 'bob';
+    const { eventId } = await fireball({ dc: 15, targetTokenIds: [tokenId], ...extra });
+    await until(() => copies(who).some((e) => e.id === eventId), 'the event');
+    expect(await ask(who, 'combat.save', { eventId, tokenId, ...answer })).toMatchObject({ ok: true });
+    return eventId!;
+  };
+
+  it('is made by what the holder adds, and takes half of the damage then', async () => {
+    await setSheet(aliceId, more({ amount: 4 }));
+    const id = await saveOf('alice', { choice: 'typed', total: 11 });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(offersTo('alice')[0]).toMatchObject({ text: "You failed the save against Orc's Fireball.", options: [{ name: NAME }] });
+    expect(await use('alice')).toEqual({ ok: true });
+    await settled(id);
+    expect(last('gm', id)!.targets[0]).toMatchObject({ outcome: 'success', roll: { total: 15 }, damage: { amount: 14, half: true }, reactions: [{ name: NAME }] });
+    expect(last('gm', id)!.targets[0].reactions![0]).not.toHaveProperty('failed');
+    expect(await hpOf(aliceId)).toBe(286);
+    expect(economy('pc')).toMatchObject({ reaction: true });
+  });
+
+  it('stays failed where that is not enough, and takes the whole', async () => {
+    await setSheet(aliceId, more({ amount: 4 }));
+    const id = await saveOf('alice', { choice: 'typed', total: 10 });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    await use('alice');
+    await settled(id);
+    expect(last('gm', id)!.targets[0]).toMatchObject({ outcome: 'fail', damage: { amount: 28 }, reactions: [{ name: NAME, failed: true }] });
+  });
+
+  it('is asked of a save that harms nobody, and not after one made', async () => {
+    await setSheet(aliceId, more({ amount: 4 }));
+    const hold = { ability: 'wis', damage: undefined, onSuccess: undefined, spell: { name: 'Hold Person', slotLevel: 2 } };
+    await settled(await saveOf('alice', { choice: 'typed', total: 15 }, hold));
+    expect(offersTo('alice')).toEqual([]);
+    const id = await saveOf('alice', { choice: 'typed', total: 14 }, hold);
+    await until(() => offersTo('alice').length === 1, 'the card');
+    await use('alice');
+    await settled(id);
+    expect(last('gm', id)!.targets[0]).toMatchObject({ outcome: 'success' });
+    expect(last('gm', id)!.targets[0]).not.toHaveProperty('consequences');
+  });
+
+  it('costs a use alone where it is free, and is offered without a reaction left', async () => {
+    await setSheet(aliceId, more({ dice: { count: 4, sides: 1 }, free: true, costs: NAME }, { uses: { max: 1, current: 1, recharge: 'long' } }));
+    mark('pc', { reaction: true });
+    const id = await saveOf('alice', { choice: 'typed', total: 11 });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await use('alice')).toEqual({ ok: true });
+    await settled(id);
+    expect(last('gm', id)!.targets[0]).toMatchObject({ outcome: 'success', roll: { total: 15 } });
+    clear();
+    await settled(await saveOf('alice', { choice: 'typed', total: 11 }));
+    expect(offersTo('alice')).toEqual([]);
+  });
+
+  it('is rolled again for a creature near the holder where its d20 showed a 1', async () => {
+    await setSheet(aliceId, ward([reaction({ on: 'allySaveFailed', do: 'reroll', natural1: true, feet: 30, sees: true })]));
+    await setSheet(bobId, table(plain()));
+    await settled(await saveOf('bob', { choice: 'typed', total: 3 }, { dc: 40 }));
+    expect(offersTo('gm')).toEqual([]);
+    const id = await saveOf('bob', { choice: 'typed', total: 3, natural: 1 }, { dc: 40 });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(offersTo('bob')).toEqual([]);
+    expect(offersTo('alice')[0]).toMatchObject({ text: 'The save of Brannoc near you failed.', options: [{ name: NAME }] });
+    expect(await use('alice')).toEqual({ ok: true });
+    await settled(id);
+    const after = last('gm', id)!.targets[0];
+    expect(after.roll!.total - after.roll!.face!).toBe(2);
+    expect(after).toMatchObject({ outcome: 'fail', reactions: [{ name: NAME, failed: true, by: { tokenId: 'pc' } }] });
+    expect(economy('pc')).toMatchObject({ reaction: true });
+  });
+});
+
 describe('a turn that starts or ends near a creature, and one that comes near', () => {
   const next = () => ask('gm', 'initiative.next', { skipCards: true });
   const spores = (on: string, more: object = {}) => reaction({ on, do: 'save', ability: 'con', dc: 'cha', dice: { count: 1, sides: 4 }, type: 'necrotic', feet: 10, sees: true, ...more });

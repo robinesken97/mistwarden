@@ -297,6 +297,7 @@ describe('reactions of one feature, for others, and of a type of damage', () => 
       { on: 'attacked', do: 'divert', to: 'cover' }, { on: 'attacked', do: 'divert', to: 'nearest', ability: 'wis', immuneTo: 'charmed', oncePerTarget: 'long', feet: 30 },
       { on: 'turnStart', do: 'save', ability: 'con', dc: 'wis', dice: { count: 1, sides: 4 }, die: { class: 'druid', steps: [{ level: 2, value: 4 }, { level: 6, value: 6 }] }, type: 'necrotic', feet: 10, sees: true },
       { on: 'turnEnd', do: 'save', ability: 'str', move: 30, maxSize: 'Huge', feet: 30 }, { on: 'comesNear', do: 'save', ability: 'wis', gives: ['charmed', 'incapacitated'], stops: true, feet: 30 }, { on: 'turnEnd', do: 'move', feet: 5 },
+      { on: 'saveFailed', do: 'plus', amount: 4 }, { on: 'saveFailed', do: 'plus', dice: { count: 1, sides: 4 }, free: true, costs: 'Test Pool' }, { on: 'allySaveFailed', do: 'reroll', natural1: true, feet: 30 },
       { on: 'allyHit', do: 'normal', self: true, feet: 30, costs: 'Test Pool' }, { on: 'allyHit', do: 'elsewhere', feet: 30 },
       { on: 'savePassed', do: 'save', ability: 'wis', gives: ['charmed'], atAsker: true },
       { on: 'savePassed', do: 'damage', abilities: ['int', 'wis', 'cha'], dice: { count: 2, sides: 8 }, amount: { ability: 'cha' }, type: 'force', feet: 30 },
@@ -316,6 +317,7 @@ describe('reactions of one feature, for others, and of a type of damage', () => 
       { on: 'attacked', do: 'divert', to: 'cover', ability: 'wis' }, { on: 'attacked', do: 'divert', to: 'nearest' }, { on: 'hit', do: 'divert', to: 'cover' },
       { on: 'turnStart', do: 'save', ability: 'con', feet: 10 }, { on: 'turnStart', do: 'save', ability: 'con', dice: { count: 1, sides: 4 }, feet: 10 }, { on: 'turnEnd', do: 'save', ability: 'str', move: 30 }, { on: 'turnEnd', do: 'save', ability: 'str', move: 30, stops: true, feet: 30 },
       { on: 'turnStart', do: 'move', feet: 5 }, { on: 'turnEnd', do: 'move' },
+      { on: 'saveFailed', do: 'plus' }, { on: 'saveFailed', do: 'plus', amount: 4, free: true }, { on: 'hit', do: 'reroll', natural1: true }, { on: 'hit', do: 'plus', amount: 4 },
       { on: 'allyHit', do: 'elsewhere' }, { on: 'hit', do: 'normal' }, { on: 'savePassed', do: 'damage', abilities: ['wis'], type: 'force' }, { on: 'savePassed', do: 'damage', amount: 5, type: 'force' },
       { on: 'castSpell', do: 'save', ability: 'cha', gives: ['charmed'] }, { on: 'damaged', do: 'save', ability: 'wis', amount: 5, type: 'fire', alone: true },
     ]) expect([bad, hook(bad).success]).toEqual([bad, false]);

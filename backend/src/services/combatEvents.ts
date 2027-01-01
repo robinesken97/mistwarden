@@ -2769,7 +2769,7 @@ function blockReactions(token: Token, on: ReactionMoment): ReactionOption[] {
 }
 
 /** Whether it costs a use alone and no reaction. */
-const isFree = ({ hook }: ReactionOption): boolean => hook.do === 'd20' && hook.free === true;
+const isFree = ({ hook }: ReactionOption): boolean => 'free' in hook && hook.free === true;
 
 /** The reactions a creature can take at this moment: none where it is out of the fight, its reaction is used, it is surprised, incapacitated, at 0 hit points or under an effect that takes its reactions. */
 async function reactionsOf(campaignId: string, token: Token, on: ReactionMoment, rules: Record<string, unknown>, rows: Awaited<ReturnType<typeof mappingRows>>): Promise<ReactionOption[]> {
@@ -3006,7 +3006,7 @@ interface Protector { token: Token; near: Array<{ ally: Token; options: Reaction
  * Nobody opposed to that creature, nor a friend of who harms it unless that creature's as well; as at `allyAttacked`, no player's
  * creature of a secret event, and none for one its player is not sent. `fits`: what the window now open can still change.
  */
-async function protectorsOf(campaignId: string, event: CombatEvent, on: 'allyHit' | 'allyDamaged', harmed: readonly CombatTarget[], rules: Record<string, unknown>, rows: Awaited<ReturnType<typeof mappingRows>>, fits: (o: ReactionOption, target: CombatTarget) => boolean = () => true): Promise<Protector[]> {
+async function protectorsOf(campaignId: string, event: CombatEvent, on: 'allyHit' | 'allyDamaged' | 'allySaveFailed', harmed: readonly CombatTarget[], rules: Record<string, unknown>, rows: Awaited<ReturnType<typeof mappingRows>>, fits: (o: ReactionOption, target: CombatTarget) => boolean = () => true): Promise<Protector[]> {
   const mapId = harmed[0]?.creature.mapId;
   const here = getCombatState(campaignId).combatants.filter((c) => c.mapId === mapId && c.tokenId !== event.actor?.tokenId && !economyOf(c).reaction && !harmed.some((t) => reactedTo(t, c.tokenId)));
   if (here.length === 0) return [];
@@ -3025,7 +3025,7 @@ async function protectorsOf(campaignId: string, event: CombatEvent, on: 'allyHit
       const ally = target.creature.tokenId === tokenId ? undefined : tokens.find((t) => t.id === target.creature.tokenId);
       if (!ally || ally.type === 'object' || opposed(sides.get(token.id), sides.get(ally.id)) || (actor && together(token, actor) && !together(token, ally))) continue;
       const open = all.filter((o) => fits(o, target));
-      const options = open.length > 0 ? await neededHold(campaignId, event, on, token, open, on === 'allyHit' ? ally : actor) : [];
+      const options = open.length > 0 ? await neededHold(campaignId, event, on, token, open, on === 'allyDamaged' ? actor : ally) : [];
       if (options.length > 0 && (await sentToItsPlayers(campaignId, token, ally.id))) near.push({ ally, options });
     }
     if (near.length > 0) found.push({ token, near });
@@ -3039,7 +3039,7 @@ interface EventCard { token: Token; options: ReactionOption[]; near: Protector['
 function withProtectors(cards: EventCard[], protectors: readonly Protector[]): void {
   for (const { token, near } of protectors) {
     const own = cards.find((c) => c.token.id === token.id);
-    if (own) own.near = near;
+    if (own) own.near = [...own.near, ...near];
     else cards.push({ token, options: [], near });
   }
 }
@@ -3770,25 +3770,37 @@ const closeMoment = (campaignId: string, on: TurnMoment): EventCardClose => (io,
 async function openSavedWindow(io: Server, campaignId: string, event: CombatEvent): Promise<boolean> {
   const { against } = event;
   const fight = getCombatState(campaignId);
-  if (against?.kind !== 'dc' || !fight.active || !event.damage) return false;
+  if (against?.kind !== 'dc' || !fight.active) return false;
   const halved = (t: CombatTarget) => t.outcome === 'success' && !t.passedBy && t.damage?.half === true && (t.ability ?? against.ability) === 'dex';
   // By the save alone, not by what it took: that nothing came through is a defense told to nobody.
-  const harmed = event.targets.filter((t) => !t.leftOut && (t.outcome === 'fail' || (t.outcome === 'success' && onSuccessOf(event, t) !== 'none')));
-  if (harmed.length === 0) return false;
+  const harmed = !event.damage ? [] : event.targets.filter((t) => !t.leftOut && (t.outcome === 'fail' || (t.outcome === 'success' && onSuccessOf(event, t) !== 'none')));
+  // By a roll: nothing changes a save a condition failed.
+  const failed = event.targets.filter((t) => !t.leftOut && t.outcome === 'fail' && !!t.roll);
+  if (harmed.length === 0 && failed.length === 0) return false;
   const { automation, rules } = await campaignSettings(campaignId);
   const mode = modeOf(automation, 'reactions');
   if (mode === 'manual') return false;
   const [tokens, rows] = [await eventTokens(campaignId, event), await mappingRows()];
   const actor = tokens.find((t) => t.id === event.actor?.tokenId);
+  const changes = ({ hook }: ReactionOption, target: CombatTarget) => failed.includes(target) && (hook.do !== 'reroll' || (typeof target.roll?.face === 'number' && (!('natural1' in hook) || !hook.natural1 || target.roll.face === 1)));
   const cards: EventCard[] = [];
-  for (const target of harmed) {
+  for (const target of new Set([...harmed, ...failed])) {
     const token = tokens.find((t) => t.id === target.creature.tokenId);
-    if (!token || !target.damage?.amount || token.id === event.actor?.tokenId || (event.secret && token.controlledBy)) continue;
-    const open = (await reactionsOf(campaignId, token, 'saved', rules, rows)).filter((o) => o.hook.do !== 'evade' || halved(target));
+    if (!token || token.id === event.actor?.tokenId || (event.secret && token.controlledBy)) continue;
+    const open = (await reactionsOf(campaignId, token, 'saved', rules, rows)).filter((o) => (o.hook.on === 'saveFailed' ? changes(o, target) && !(target.roll?.secret && token.controlledBy) : !!target.damage?.amount && (o.hook.do !== 'evade' || halved(target))));
     const options = open.length > 0 ? await neededHold(campaignId, event, 'saved', token, open, actor) : [];
     if (options.length > 0) cards.push({ token, options, near: [] });
   }
-  withProtectors(cards, await protectorsOf(campaignId, event, 'allyHit', harmed, rules, rows));
+  if (harmed.length > 0) withProtectors(cards, await protectorsOf(campaignId, event, 'allyHit', harmed, rules, rows));
+  // A failure its player is not told, or a roll they are not sent, is not theirs to answer.
+  for (const protector of failed.length > 0 ? await protectorsOf(campaignId, event, 'allySaveFailed', failed, rules, rows, changes) : []) {
+    const near: Protector['near'] = [];
+    for (const one of protector.near) {
+      const target = failed.find((t) => t.creature.tokenId === one.ally.id);
+      if (!protector.token.controlledBy || (!target?.roll?.secret && await outcomeTold(campaignId, event, protector.token, one.ally.id, 'fail'))) near.push(one);
+    }
+    if (near.length > 0) withProtectors(cards, [{ ...protector, near }]);
+  }
   if (cards.length === 0) return false;
   event.stage = 'awaitingReaction';
   await storeEvent(campaignId, event);
@@ -3803,7 +3815,8 @@ async function openSavedWindow(io: Server, campaignId: string, event: CombatEven
       const what = event.actor ? `${name ?? UNKNOWN_CREATURE}'s ${(name && (event.spell?.name ?? event.feature?.name)) || 'effect'}` : '';
       return {
         triggerTokenId: name ? event.actor!.tokenId : null, triggerName: name ?? (event.actor ? UNKNOWN_CREATURE : null),
-        text: evades ? `${who} made the save${what && ` against ${what}`}: half the damage.` : `${what || 'An effect'} damages ${harmedWords(options.length > 0, near, dm)}.`,
+        text: options.some((o) => o.hook.on === 'saveFailed') ? `${who} failed the save${what && ` against ${what}`}.`
+          : options.length === 0 && near.every((n) => n.options.every((o) => o.hook.on === 'allySaveFailed')) ? `The save of ${harmedWords(false, near, dm)} failed.` : evades ? `${who} made the save${what && ` against ${what}`}: half the damage.` : `${what || 'An effect'} damages ${harmedWords(options.length > 0, near, dm)}.`,
       };
     };
     const offer = await offerReaction(io, campaignId, token, {
@@ -3945,7 +3958,7 @@ async function readyToReact(campaignId: string, card: ReactionOffer, on: Reactio
   if (!key || !card.options?.some((o) => o.key === key)) return refuse('Pick one of the reactions offered');
   const { rules } = await campaignSettings(campaignId);
   const sheet = await sheetOf(campaignId, token);
-  const option = (sheet ? await sheetReactions(campaignId, token, sheet.data, on, await mappingRows()) : blockReactions(token, on)).find((o) => o.key === key || ((o.hook.do === 'redirect' || o.hook.do === 'elsewhere' || o.hook.do === 'divert' || on === 'allyHit' || on === 'allyDamaged' || on === 'savePassed') && key.startsWith(`${o.key}>`)));
+  const option = (sheet ? await sheetReactions(campaignId, token, sheet.data, on, await mappingRows()) : blockReactions(token, on)).find((o) => o.key === key || ((o.hook.do === 'redirect' || o.hook.do === 'elsewhere' || o.hook.do === 'divert' || on === 'allyHit' || on === 'allyDamaged' || on === 'allySaveFailed' || on === 'savePassed') && key.startsWith(`${o.key}>`)));
   if (option?.hook.do === 'redirect' && !(await eventStandsBeside(campaignId, card, key))) return refuse('That creature is out of reach now');
   if (!option || (await sayable(campaignId, card.mapId, token, sheet, [option])).length === 0) return refuse('That reaction cannot be taken now');
   const slotLevel = option.slotLevels ? answer.slotLevel ?? option.slotLevels[0] : undefined;
@@ -4020,8 +4033,7 @@ async function rollExtraD20(io: Server, asked: Asked, event: CombatEvent, token:
 }
 
 /** One d20 for the attack, rolled for the creature attacked; secret as the attack's own roll. Null where it could not be rolled. */
-async function oneMoreD20(io: Server, campaignId: string, event: CombatEvent, token: Token, name: string): Promise<{ id: string; face: number } | null> {
-  const hidden = event.roll?.secret === true;
+async function oneMoreD20(io: Server, campaignId: string, event: CombatEvent, token: Token, name: string, hidden = event.roll?.secret === true): Promise<{ id: string; face: number } | null> {
   const roller = (hidden ? null : await playerController(campaignId, token.controlledBy ?? null)) ?? await gmRoller(campaignId);
   const roll = roller && await rollReaction(io, campaignId, event, { token, name }, { ...roller }, { expression: '1d20', kind: 'custom', purpose: name }, undefined, hidden);
   const face = roll ? keptD20(roll.breakdown) : null;
@@ -4037,6 +4049,16 @@ async function rerollHit(io: Server, campaignId: string, event: CombatEvent, tar
   // shortcut: a natural critical hit on a creature whose state makes every hit one is an ordinary hit after this; keep the state on the event once a table meets it.
   await judgeAgain(campaignId, event, target, token, target.critical === true && target.automatic?.some((a) => a.result === 'critical') === true);
   return extra.id;
+}
+
+/** A failed save by its roll as a reaction made it: a success takes of the event's damage what a passed save does, less what other reactions took off. */
+async function judgeSaveAgain(campaignId: string, event: CombatEvent, target: CombatTarget, token: Token): Promise<void> {
+  target.outcome = saveResult(target.roll!.total, event.against?.kind === 'dc' ? event.against.dc : null);
+  if (target.outcome !== 'success') return;
+  delete target.damage;
+  delete target.consequences;
+  await saveDamage(campaignId, event, target, token);
+  if (target.damage && target.reactions?.some((r) => r.damage)) await redamageAfterReactions(campaignId, event, target, token);
 }
 
 /** What the attack comes to against `token` by its roll as it now is. `byState`: every hit on that one is critical. */
@@ -4131,10 +4153,13 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
   if (answered && (target!.outcome === 'miss' || target!.reactions?.some((r) => r.damage === 'none'))) return refuse('That reaction is over');
   const harmed = target && target.creature.tokenId !== card.reactorTokenId ? (await eventTokens(campaignId, event)).find((t) => t.id === target.creature.tokenId) : undefined;
   if (on === 'allyHit' && !harmed) return refuse('That reaction is over');
-  const ready = await readyToReact(campaignId, card, on, answer);
+  const asHarmed = await readyToReact(campaignId, card, on, answer);
+  const ready = !asHarmed.ok && on === 'allyHit' && event.against?.kind === 'dc' ? await readyToReact(campaignId, card, 'allySaveFailed', answer) : asHarmed;
   if (!ready.ok) return ready;
   const { option, token, sheet, slotLevel } = ready;
   const { hook } = option;
+  const ofSave = hook.on === 'saveFailed' || hook.on === 'allySaveFailed';
+  if (ofSave && (target?.outcome !== 'fail' || !target.roll)) return refuse('That save is made already');
   const onto = hook.do === 'elsewhere' || hook.do === 'divert' ? (hook.do === 'divert' ? await divertPicks(campaignId, event, token, hook) : await hitPicks(campaignId, event, token, hook.feet ?? 5))
     .find((t) => (hook.do === 'divert' && hook.to === 'nearest') || t.id === pickedOn(card, answer, option)) : undefined;
   if ((hook.do === 'elsewhere' || hook.do === 'divert') && !onto) return refuse('That creature is out of reach now');
@@ -4191,6 +4216,21 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
     if (hook.do === 'none' && hook.ends) await endStates(io, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id }, { spent: hook.ends });
   } else if (hook.do === 'disadvantage') {
     add(target!, { disadvantage: true });
+  } else if (ofSave && target?.roll) {
+    // The one that failed rolls its new d20, the reactor its bonus.
+    const saver = harmed ?? token;
+    const { roll } = target;
+    const { amount, dice } = hook.do === 'plus' ? hook : {};
+    const extra = hook.do === 'reroll' ? await oneMoreD20(io, campaignId, event, saver, option.name, roll.secret === true) : null;
+    const expression = dice && reactionDice({ dice }, sheet?.data);
+    const rolled = expression ? await rollReaction(io, campaignId, event, { token, name: option.name }, actor, { expression, kind: 'custom', purpose: option.name }, undefined, roll.secret === true) : null;
+    if (extra) {
+      const first = roll.rollId ? await prisma.diceRoll.findUnique({ where: { id: roll.rollId }, select: { breakdown: true } }) : null;
+      Object.assign(roll, withRerolledD20(roll, extra.face, first?.breakdown as Parameters<typeof withRerolledD20>[2]));
+    } else roll.total += amount === undefined ? rolled?.result ?? 0 : formulaValue(amount, sheet?.data);
+    await judgeSaveAgain(campaignId, event, target, saver);
+    const rollId = extra?.id ?? rolled?.id;
+    add(target, { ...(target.outcome === 'fail' && { failed: true as const }), ...(rollId && { rollId }) });
   } else if (hook.do === 'reroll' && target) {
     const rollId = await rerollHit(io, campaignId, event, target, token, option.name);
     add(target, { ...(rollId && { rollId }) });
