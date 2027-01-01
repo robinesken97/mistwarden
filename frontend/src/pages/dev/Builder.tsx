@@ -7,6 +7,7 @@
 //   ?empty      nothing chosen
 //   ?c=chooser  the question before the builder
 //   ?draft      a draft on this device: the chooser's two ways, and the question on closing
+//   ?draft=sent the same, sent off without an answer: the chooser says so
 //   ?manual     the scores are typed
 //   ?c=error    the options do not load
 //   ?c=grants   a rogue dwarf: choices that features give, on the skills step
@@ -213,7 +214,7 @@ export default function Builder() {
   return (
     <QueryClientProvider client={CLIENT}>
       {q.get('c') === 'chooser'
-        ? <NewCharacterChooser campaigns={[CAMPAIGN]} draftOf={q.has('draft') ? () => ({ state: CHOSEN, step: 4, rolls: [], skipped: [] }) : undefined} onClose={noop} onChoose={noop} />
+        ? <NewCharacterChooser campaigns={[CAMPAIGN]} draftOf={q.has('draft') ? () => ({ state: CHOSEN, step: 4, rolls: [], skipped: [], creating: q.get('draft') === 'sent' }) : undefined} onClose={noop} onChoose={noop} />
         : <CharacterBuilder campaign={CAMPAIGN} draft={q.has('draft') ? 'dev-draft' : undefined} initial={INITIAL} onClose={noop} onCreated={noop} />}
     </QueryClientProvider>
   );

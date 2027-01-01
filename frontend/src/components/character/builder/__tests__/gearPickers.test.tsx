@@ -64,7 +64,10 @@ describe("a caster's spells in two columns", () => {
     const state = { ...emptyBuilderState(), cls: { name: 'Wizard', level: 1, hitDie: 6 }, spells: [spell('Hush Bell', 0), spell('Sleet Lance', 1)] };
     render(<QueryClientProvider client={new QueryClient()}><SpellsStep state={state} set={() => {}} campaignId={null} prog={prog} className="Wizard" /></QueryClientProvider>);
     const notes = [...document.querySelectorAll('.group-note')];
-    expect(notes).toHaveLength(2);
+    expect(notes).toHaveLength(3);
+    // The sentences stand under "Add spells", not over the picks.
+    expect(notes[2].textContent).toMatch(/^Your spellbook holds 6 spells/);
+    expect(notes[0].textContent).not.toMatch(/spellbook/);
     expect(notes[1].textContent).toBe(notes[0].textContent);
     expect(notes[1].querySelector('.invisible')).toHaveAttribute('aria-hidden', 'true');
   });
