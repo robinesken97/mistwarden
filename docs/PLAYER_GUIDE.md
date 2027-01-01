@@ -865,6 +865,14 @@ On the map, once you've clicked it. Press `?` on the map, or press the keyboard 
 | Show these shortcuts | `?` |
 | Turn the **Select** tool on or off: drag a box round tokens to select them, then drag one of them to move them all | `S` |
 | Add a token to the selection, or take it out (Cmd or Ctrl + click works too) | `Shift + click` |
+| Turn **Measure** on or off | `M` |
+| Turn **Spell area** on or off | `A` |
+| Ping the next spot you click, or put **Ping** away | `P` |
+| Open **Draw**, or put it away | `D` |
+| Turn the **Laser pointer** on or off | `L` |
+| Open or close the **Grid** card | `G` |
+
+A tool's letter is the one its button on the rail names when you point at it, and `S` is one of them. These letters also work before you click the map and after you click a button on the rail, not while you type or while a window is open. While **Mapmaker** is on they are Mapmaker's.
 
 **Shift+Tab** moves the keyboard from the map back to the page's controls.
 
