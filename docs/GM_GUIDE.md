@@ -263,7 +263,7 @@ You can change a map's **Width**, **Height** and **Grid size** later with **Edit
 | Width and Height (grid squares) | 1 | 500 |
 | Grid size (pixels per square, not necessarily whole) | 10 | 500 |
 | Grid offset X and Y (pixels) | -500 | 500 |
-| Feet per square (**Grid scale**) | 1 | 100 |
+| Feet per square (**Grid scale**) | 1 | 100, or 30 miles on a travel map |
 
 Create scene and Edit scene offer nothing outside these, and applying a **Grid detected** suggestion keeps it inside them. A Universal VTT file whose map is more than 500 squares on a side is refused when you import it. A map you draw in Mistwarden has a limit of its own besides (see [Drawing a map](#drawing-a-map)).
 
@@ -1177,7 +1177,7 @@ An archive exported by an older version imports into a newer one, with its game 
 - **Moved:** a token that is not on a whole square, or that hangs off the edge of its map, is put on the nearest whole square inside it. On a map whose tokens do not snap, a token between squares keeps its place, to a hundredth of a square.
 - **Left out on its own:** a token that Mistwarden cannot store (one with no position, for example), and any tokens past the first 1,000 on a map. The rest of the map is imported. A stat block that cannot be stored even when shortened is left off its token or template, which are kept; a creature, which needs one, is left out.
 - **Walls, doors and lights left behind:** a wall, door or light that Mistwarden cannot store, one more than 500 squares outside its map, and any past the first 5,000 walls and doors or the first 200 lights on a map are not imported. The rest of the map is. The window lists these under **Changed to fit**, as a note on the map they belonged to, and not under **Left out**.
-- **Left out whole:** a map larger than the map limits (more than 500 squares on a side, a grid size outside 10 to 500, or more than 100 feet per square). Make the map smaller on the server it came from, export again and import that.
+- **Left out whole:** a map larger than the map limits (more than 500 squares on a side, a grid size outside 10 to 500, or more than 30 miles per square). Make the map smaller on the server it came from, export again and import that.
 - **Files built too deeply:** a data file built far more deeply than any export writes, as a damaged or hand-made file can be, costs only what it holds. For a map, that map is left out; the creatures file leaves out every creature, and the token templates file every template, each listed under **Left out**. In the campaign's own files (its settings and the lists of what the archive holds) it stops the import, with a message naming the file.
 - **Pictures and sound** that are missing from the archive, larger than an upload of their kind may be, or not a format the upload window accepts, are left out, and whatever used them arrives without them. So is a picture over the size and frame limits an upload has (see [Asset Types](USER_GUIDE.md#asset-types) in the User Guide), with the limit it is over as the reason.
 
@@ -1766,6 +1766,20 @@ Both rules hold at the table, with dice rolled on screen or by hand. A sheet use
 **Travel** rolls the saves. With the campaign's effects on automatic the levels are written at once. On suggest, the window shows them and **Apply** writes them. By hand, nothing is rolled or written, and the hours do not pass. Exhaustion 6 is death and always waits for **Apply**. If a sheet was changed in the meantime, its row says so and waits for you.
 
 If the connection is lost on the way, close the window, reload the page or not: the day is kept, and pressing **Travel** again counts it once. **New day** starts another in its place. If the check could not be asked, **Ask again** sends it from the same window.
+
+### A Travel Map
+
+A map whose **Grid scale** is set to **Miles** is a travel map. The whole party is one token there, which the app puts in the middle; drag it to where they start. In a 5E campaign you draw their way from it and press **Travel**.
+
+- The party walks until the day's eight hours are over, until something comes, or until the way ends. Time passes with every walk, and the fog opens a mile and a half round their trail. Players see the trail, the party and the fog. The way ahead, the stops and the places you keep hidden are yours alone.
+- **Random encounters:** a random table of this name is rolled for each four hours begun, before they walk. A row that gives creatures always stops them. A row without creatures stops them too, unless it is empty or begins with "No", "None", "Nothing" or "Quiet".
+- **Food and water** count once a calendar day, however often they stop. Hours past eight are a forced march, counted over the whole day. Without a calendar, a day ends only with **Rest, go on**.
+- **Rest, go on** lets the night pass. The party sets out at eight the next morning, and each player gets the card for a long rest.
+- **Who travels:** the players' characters. An NPC sheet of yours comes along once you pick it under **Travelers**. In a scene it is hidden until you show it, unless the players saw its token elsewhere.
+- **Fight** puts the characters into the scene you choose and the creatures there hidden. Only you see it until you bring everyone. When the table comes back from that scene to the travel map, the encounter counts as fought.
+- **Places** are object tokens. A hidden one keeps the ground round it under the fog, one to three squares as you set it, because its name may be printed on the picture. Players can see that the fog stays there. Showing, moving or deleting the place opens that ground as far as the party has seen it.
+- **Take back the last walk** puts back the party, the trail, the fog, the date, the sheets and the effects that ran out. It works as long as nothing else has happened since. If someone changed a sheet or an effect while the party walked, you are told that this walk cannot be taken back. Lines in the log stay.
+- **Back to feet:** set **Grid scale** to feet again and the party's token and its trail go. Other tokens and their lights are as they were.
 
 ### A Rest for the Whole Party
 

@@ -48,6 +48,7 @@ import { fromZero } from '../utils/sceneConditions';
 import { RETIRED_GAME_SYSTEM } from '../legacy/retiredGameSystem';
 import { spellAreaJson } from './spellSeed';
 import { withSpellMechanics } from './spellMechanics';
+import { importedTravel, importedTravelFrom, type ArchiveIds } from './travelArchive';
 
 // ── The report ──────────────────────────────────────────────────────────────
 
@@ -166,6 +167,8 @@ export interface MapContext {
   isMapPicture: (ref: string) => boolean;
   /** Whether the asset the archive names `ref` was imported as a token picture. */
   isTokenPicture: (ref: string) => boolean;
+  /** The id the scene in this file of the archive gets (`map-3`), or null for no scene of it. Left out, none is known. */
+  sceneOf?: ArchiveIds['sceneOf'];
   report: ImportReport;
 }
 
@@ -221,7 +224,12 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
   };
   // Absent in archives from before snapping could be turned off: snapped, as those maps were.
   const snapTokens = map.snapTokens !== false || isHexGrid(grid);
-  const tokens = ctx.importTokens ? prepareTokens(map.tokens, grid, snapTokens, name, ctx) : [];
+  // The ids the tokens had in the archive: a journey names the place it has reached by one.
+  const tokenIds = new Map<string, string>();
+  const tokens = ctx.importTokens ? prepareTokens(map.tokens, grid, snapTokens, name, ctx, tokenIds) : [];
+  const ids: ArchiveIds = { sceneOf: ctx.sceneOf ?? (() => null), tokenOf: (id) => tokenIds.get(id) };
+  const travel = importedTravel(map.travel, tokens.find((t) => t.party)?.position, grid, ids);
+  const travelFrom = importedTravelFrom(map.travelFrom, ids);
   // Walls get new ids: a glyph on a door follows its door to the new one.
   const wallIds = new Map<string, string>();
   const wallSegments = prepareWalls(map.wallSegments, map, say, wallIds);
@@ -305,6 +313,8 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
       ...(map.sceneConditions !== undefined ? { sceneConditions: fromZero(map.sceneConditions) as unknown as Prisma.InputJsonValue } : {}),
       ...(map.weather ? { weather: map.weather } : {}),
       ...(map.shelteredAreas ? { shelteredAreas: map.shelteredAreas } : {}),
+      ...(travel && { travel: toJson(travel) }),
+      ...(travelFrom && { travelFrom: toJson(travelFrom) }),
       lights: lights as unknown as Prisma.InputJsonValue,
     },
   };
@@ -316,7 +326,9 @@ function prepareTokens(
   map: GridFrame,
   snap: boolean,
   mapName: string,
-  ctx: MapContext
+  ctx: MapContext,
+  /** Filled with archive id → new id. */
+  newIds: Map<string, string>
 ): PlacedToken[] {
   const { report } = ctx;
   const say = (what: string) => report.warn(`Map "${label(mapName, `Map ${ctx.index + 1}`)}": ${what}`);
@@ -375,13 +387,19 @@ function prepareTokens(
       tally.pictures++;
     }
 
+    const id = randomUUID();
+    const had = (entry as { id?: unknown }).id;
+    if (typeof had === 'string') newIds.set(had, id);
     // Nor are the features of its summoner.
     const without = withoutBoons(token);
     tokens.push({
       ...without,
+      // One party a map: a second one of the archive is a plain token.
+      party: token.party && !tokens.some((t) => t.party) ? true : undefined,
+      sceneId: token.sceneId ? ctx.sceneOf?.(token.sceneId) ?? null : undefined,
       // A substance is an object's alone, as the token routes hold it.
       object: token.type === 'object' ? token.object : undefined,
-      id: randomUUID(),
+      id,
       imageUrl,
       position,
       // Whom a companion grows with is a character of the campaign it came from, as its sheet is.

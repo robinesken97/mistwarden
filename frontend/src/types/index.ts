@@ -1177,6 +1177,10 @@ export interface CampaignMap {
   /** Boxes no weather falls inside. The DM's alone: a player is always sent an empty list here. */
   shelteredAreas?: ShelteredArea[];
   lights?: import('./walls').LightSource[];
+  /** A travel map's journey (types/travel.ts). Absent on any other map and on older payloads. */
+  travel?: import('./travel').MapTravel;
+  /** The travel map a fight on the way was opened from: the DM goes back to it in one press. The DM's alone. */
+  travelFrom?: { mapId: string; name: string };
   createdAt: string;
   updatedAt: string;
 }
@@ -1193,6 +1197,12 @@ export interface Token {
   icon?: TokenIcon | null;
   /** The GM keeps the name from the table: a player is sent it blank, and never this flag. GM only. */
   nameHidden?: boolean;
+  /** The whole party's one token on a travel map: everyone sees from it, and its route is drawn from it. GM only on write. */
+  party?: boolean;
+  /** A place's own scene, opened from the Travel card. The DM's alone. */
+  sceneId?: string | null;
+  /** How many hexes round a hidden place stay under the fog (1 to 3, 1 without it). The DM's alone. */
+  hiddenGround?: number;
   characterId: string | null;
   name: string;
   imageUrl: string;
@@ -1336,6 +1346,8 @@ export interface RosterMember {
     tokenImageUrl: string | null;
     /** The member who stands in for the owner, by name. */
     standIn?: { name: string; online: boolean };
+    /** Whether its sheet is an NPC's: to the DM alone. */
+    npc?: boolean;
     gameSystem: GameSystem | null;
     userId: string;
     hp: CharacterHpInfo | null;
@@ -1840,6 +1852,9 @@ export interface UpdateTokenRequest {
   rotation?: number;
   conditions?: string[];
   metadata?: Record<string, unknown>;
+  /** A place of a travel map: the scene it opens, and the ground that stays under the fog while it is hidden. */
+  sceneId?: string | null;
+  hiddenGround?: number;
   // Token type system
   type?: TokenType;
   disposition?: TokenDisposition | null;

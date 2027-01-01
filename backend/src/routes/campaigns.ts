@@ -591,6 +591,7 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
         tokenImageUrl: true,
         gameSystem: true,
         userId: true,
+        npc: true,
         data: true,
       },
     });
@@ -601,16 +602,18 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
     const rule = await sheetReadRule(campaignId, characters, [reader]);
     const hpFor = await hitPointsSent(campaignId, characters);
     const isGm = reader.role === 'GM';
+    // Which are an NPC's, as the server judges it (services/sides.ts), goes to the GM alone.
+    const played = isGm ? await characterSheets(campaignId, characters) : null;
     const roster = memberships.map((membership) => {
       const memberCharacters = characters
         .filter((c) => membership.characterIds.includes(c.id) && rule.whole(reader, c))
-        .map(({ data, ...char }) => {
+        .map(({ data, npc: _npc, ...char }) => {
           const sheet = readJsonObject(sheetAsRead(char.gameSystem, data));
           // The die it holds, as anyone reading the sheet whole sees it: who gives one is told before the server refuses.
           const held = char.gameSystem === 'FIFTH_EDITION' && sheet ? readGrantedDice(sheet).find(isInspirationDie) : undefined;
           // Mistwarden, 2026-11-27: the symbol the class gives a token with no
           // picture (utils/tokenIcons.ts), never the sheet's own text.
-          return { ...char, hp: hpFor(char.id, isGm), icon: classIcon(sheet?.class), ...classesOf(char.gameSystem, data), ...(held && { inspirationDie: { die: held.die, from: held.from } }) };
+          return { ...char, ...(played && { npc: !played.has(char.id) }), hp: hpFor(char.id, isGm), icon: classIcon(sheet?.class), ...classesOf(char.gameSystem, data), ...(held && { inspirationDie: { die: held.die, from: held.from } }) };
         });
 
       return {
