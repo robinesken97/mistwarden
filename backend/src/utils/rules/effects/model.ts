@@ -732,7 +732,9 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  * - `foeHit`, somebody else hit a foe of the holder's: `attack`, on that foe;
  * - `savePassed`, the holder or a creature within `feet` made a save against being charmed or frightened: `save`, another creature
  *   within `feet` that the holder picks makes one, against the DC as above, or has the condition for a minute (one of `gives`, as the
- *   holder picks), and saves again as each of its turns ends;
+ *   holder picks), and saves again as each of its turns ends; with `atAsker` it is who asked the holder itself for that save that makes one,
+ *   once, and however the holder's came out, as one immune to the condition answers, too; or `damage`, who asked for a save with one of
+ *   `abilities` that the holder or that creature made takes it;
  * - `castSpell` too: `save`, its caster makes one against the DC as above or the spell fails, with `alone` only a spell that targets the holder alone.
  * An amount is a formula on the holder's sheet. A spell's reaction costs a slot of the spell's level (the spell's row on the sheet).
  */
@@ -748,7 +750,8 @@ export type ReactionHook = ReactionNeeds & (
   | { on: 'allyAttacked' | 'attacked'; do: 'disadvantage' }
   | { on: 'castSpell' | 'allyAttacked' | 'attacked' | 'damaged' | 'foeHit'; do: 'attack' }
   | { on: 'attackOver'; do: 'attack'; minSize?: CreatureSize }
-  | { on: 'savePassed'; do: 'save'; ability: AbilityKey; dc?: AbilityKey; gives: Array<'charmed' | 'frightened'> }
+  | { on: 'savePassed'; do: 'save'; ability: AbilityKey; dc?: AbilityKey; gives: Array<'charmed' | 'frightened'>; atAsker?: true }
+  | { on: 'savePassed'; do: 'damage'; abilities: AbilityKey[]; dice?: DiceFormula; amount?: Formula; type: DamageType }
   | { on: 'castSpell'; do: 'save'; ability: AbilityKey; dc?: AbilityKey; alone?: true }
   | { on: 'attacked'; do: 'd20'; free?: true }
   | { on: 'missed'; do: 'redirect' }

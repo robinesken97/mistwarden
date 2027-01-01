@@ -380,14 +380,18 @@ const modifierUnion = z.discriminatedUnion('kind', [
         .refine((r) => !r.whole || !r.half, { error: 'All of the damage or half of it' }),
       z.object({ on: z.literal('allyHit'), do: z.enum(['normal', 'elsewhere']), ...reactionNeeds, self: z.literal(true).optional() }).strict()
         .refine((r) => r.do !== 'elsewhere' || r.feet !== undefined, { path: ['feet'], error: 'How near the creature hit in its place stands' }),
-      z.object({ on: z.literal('damaged'), do: z.literal('damage'), amount: z.union([formulaSchema, z.literal('same')]), type: damageType, ...reactionNeeds }).strict(),
+      z.discriminatedUnion('on', [
+        z.object({ on: z.literal('damaged'), do: z.literal('damage'), amount: z.union([formulaSchema, z.literal('same')]), type: damageType, ...reactionNeeds }).strict(),
+        z.object({ on: z.literal('savePassed'), do: z.literal('damage'), abilities: z.array(abilityKey).min(1).max(6), dice: diceFormula.optional(), amount: formulaSchema.optional(), type: damageType, ...reactionNeeds }).strict()
+          .refine((r) => r.dice !== undefined || r.amount !== undefined, { error: 'Damage needs dice or an amount' }),
+      ]),
       z.object({ on: z.literal('castSpell'), do: z.literal('counter'), level: whole(0, 9), ...reactionNeeds }).strict(),
       z.object({ on: z.enum(['allyAttacked', 'attacked']), do: z.literal('disadvantage'), ...reactionNeeds, ...unlessShared, toAttacker: z.literal(true).optional() }).strict()
         .refine((r) => (!r.unlessShared && !r.toAttacker) || r.on === 'allyAttacked', { error: 'unlessShared and toAttacker are for an attack on another creature' }),
       // Four shapes of one `do`, told apart by `on`.
       z.discriminatedUnion('on', [
         z.object({ on: z.literal('castSpell'), do: z.literal('save'), ability: abilityKey, dc: abilityKey.optional(), alone: z.literal(true).optional(), ...reactionNeeds }).strict(),
-        z.object({ on: z.literal('savePassed'), do: z.literal('save'), ability: abilityKey, dc: abilityKey.optional(), gives: z.array(z.enum(['charmed', 'frightened'])).min(1).max(2), ...reactionNeeds }).strict(),
+        z.object({ on: z.literal('savePassed'), do: z.literal('save'), ability: abilityKey, dc: abilityKey.optional(), gives: z.array(z.enum(['charmed', 'frightened'])).min(1).max(2), atAsker: z.literal(true).optional(), ...reactionNeeds }).strict(),
         z.object({ on: z.enum(['damaged', 'allyDamaged']), do: z.literal('save'), ability: abilityKey, dice: diceFormula.optional(), amount: z.union([formulaSchema, z.literal('same')]).optional(), type: damageType, dc: abilityKey.optional(), perSlot: whole(1, 10).optional(), half: z.literal(true).optional(), ...reactionNeeds, ...savesToo }).strict()
           .refine((r) => r.dice !== undefined || r.amount !== undefined, { error: 'Damage needs dice or an amount' })
           .refine((r) => !r.saves || r.on === 'allyDamaged', { path: ['saves'], error: 'Damage to the holder counts from a save too' }),

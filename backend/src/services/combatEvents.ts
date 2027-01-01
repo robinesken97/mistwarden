@@ -158,7 +158,7 @@ import {
   charismaCount, empoweredReroll, hasFeature, knownMetamagic, metamagicSetProblem, overchannelProblem, sculptCount, sculptProblem, OVERCHANNEL, SCULPT_SPELLS,
 } from '../utils/rules/effects/castingOptions';
 import { saveAttackEffect } from '../utils/rules/effects/saveAttack';
-import { REACTION_MOMENTS, readEffects, type AbilityKey, type Effect, type Formula, type ReactionMoment } from '../utils/rules/effects/model';
+import { AURA_SAVE_CONDITIONS, REACTION_MOMENTS, readEffects, type AbilityKey, type Effect, type Formula, type ReactionMoment } from '../utils/rules/effects/model';
 import { againstFoe, namesFoe } from '../utils/rules/effects/states';
 import { FOLLOW_UPS_MAX } from '../utils/hitFollowUps';
 import { baseEntryName, entriesOf } from '../utils/creatureActions';
@@ -3448,7 +3448,7 @@ const closeDamaged = (campaignId: string): EventCardClose => (io, card, choice, 
     // As much as the damage it answers: what its hit points are told of it, not what a hidden maximum took.
     const told = target.damage.told ?? target.damage.amount;
     const damageFor = 'amount' in option.hook && option.hook.amount === 'same' ? await readersOfDamage(campaignId, event, target.creature.tokenId, told) : undefined;
-    if (option.hook.do === 'damage') {
+    if (option.hook.do === 'damage' && option.hook.on !== 'savePassed') {
       const { amount, type } = option.hook;
       const attacker = (await eventTokens(campaignId, event)).find((t) => t.id === card.triggerTokenId);
       if (!attacker) return refuse('That reaction is over');
@@ -3520,12 +3520,31 @@ async function creaturesToTurn(campaignId: string, mapId: string, tokens: readon
   return near.filter((_, i) => seen[i]).slice(0, 20);
 }
 
-/** Who can answer a save made against being charmed or frightened: the creature that made it and those near it. */
+/** Who asked for the save, where a `savePassed` reaction may turn on it: alive, no friend of the holder's, and sent to everyone who reads the card. */
+async function saveAsker(campaignId: string, event: CombatEvent, tokens: readonly Token[], token: Token): Promise<Token[]> {
+  const asker = tokens.find((t) => t.id === event.actor?.tokenId);
+  if (!asker || asker.id === token.id) return [];
+  const sides = await sidesOf(campaignId, tokens);
+  return !allied(sides.get(token.id), sides.get(asker.id)) && (await sentToItsPlayers(campaignId, token, asker.id)) && !(await isDead(campaignId, asker)) ? [asker] : [];
+}
+
+type SavePassedHook = Extract<ReactionOption['hook'], { on: 'savePassed' }>;
+const turnsOn = (campaignId: string, event: CombatEvent, tokens: readonly Token[], token: Token, passed: Token, hook: SavePassedHook): Promise<Token[]> =>
+  (hook.do === 'damage' || hook.atAsker ? saveAsker(campaignId, event, tokens, token) : creaturesToTurn(campaignId, event.targets[0].creature.mapId, tokens, token, passed, hook.feet));
+
+/** Who can answer a save made: the creature that made it and those near it. One that turns a charm back (`atAsker`) answers its own save however it came out. */
 async function answersToSave(campaignId: string, event: CombatEvent, tokens: readonly Token[], rules: Record<string, unknown>, rows: Awaited<ReturnType<typeof mappingRows>>): Promise<AfterCard[]> {
-  const passed = event.targets.filter((t) => t.outcome === 'success' && !t.leftOut && !t.passedBy);
-  const against = passed.length > 0 ? await eventSaveTags(event) : {};
-  if (!against.vsCharmed && !against.vsFrightened) return [];
-  const { mapId } = passed[0].creature;
+  if (event.against?.kind !== 'dc') return [];
+  const { ability } = event.against;
+  const tags = await eventSaveTags(event);
+  const passed = (t: CombatTarget) => t.outcome === 'success' && !t.leftOut && !t.passedBy;
+  const fits = (hook: ReactionOption['hook'], target: CombatTarget, own: boolean): hook is SavePassedHook => {
+    if (hook.on !== 'savePassed') return false;
+    if (hook.do === 'damage') return passed(target) && hook.abilities.includes(target.ability ?? ability);
+    if (hook.atAsker) return own && hook.gives.some((g) => tags[AURA_SAVE_CONDITIONS[g]]);
+    return passed(target) && (tags.vsCharmed === true || tags.vsFrightened === true);
+  };
+  const { mapId } = event.targets[0].creature;
   const cards: AfterCard[] = [];
   for (const { tokenId } of getCombatState(campaignId).combatants.filter((c) => c.mapId === mapId)) {
     const token = tokens.find((t) => t.id === tokenId);
@@ -3533,21 +3552,23 @@ async function answersToSave(campaignId: string, event: CombatEvent, tokens: rea
     const all = await reactionsOf(campaignId, token, 'savePassed', rules, rows);
     if (all.length === 0) continue;
     // Its own save first: that one it knows of whatever it sees.
-    for (const { creature } of [...passed].sort((a, b) => Number(b.creature.tokenId === tokenId) - Number(a.creature.tokenId === tokenId))) {
-      const trigger = tokens.find((t) => t.id === creature.tokenId);
-      if (!trigger) continue;
-      const open = trigger.id === tokenId ? all : await neededHold(campaignId, event, 'savePassed', token, all, trigger);
-      if (open.length === 0 || !(await sentToItsPlayers(campaignId, token, trigger.id)) || !(await outcomeTold(campaignId, event, token, trigger.id, 'success'))) continue;
+    for (const target of [...event.targets].sort((a, b) => Number(b.creature.tokenId === tokenId) - Number(a.creature.tokenId === tokenId))) {
+      const trigger = tokens.find((t) => t.id === target.creature.tokenId);
+      const fitting = trigger ? all.filter((o) => fits(o.hook, target, trigger.id === tokenId)) : [];
+      if (!trigger || fitting.length === 0) continue;
+      const open = trigger.id === tokenId ? fitting : await neededHold(campaignId, event, 'savePassed', token, fitting, trigger);
+      if (open.length === 0 || !(await sentToItsPlayers(campaignId, token, trigger.id)) || !(await outcomeTold(campaignId, event, token, trigger.id, target.outcome))) continue;
       const options: AfterCard['options'] = [];
       for (const o of open) {
         const { hook } = o;
         if (hook.on !== 'savePassed') continue;
-        for (const t of await creaturesToTurn(campaignId, mapId, tokens, token, trigger, hook.feet)) {
-          for (const gives of hook.gives) options.push({ key: `${o.key}>${gives}>${t.id}`, name: `${o.name}: ${tokenPublicName(t)}${hook.gives.length > 1 ? `, ${gives}` : ''}` });
+        const does = hook.do === 'damage' ? ['damage'] : hook.gives;
+        for (const t of await turnsOn(campaignId, event, tokens, token, trigger, hook)) {
+          for (const gives of does) options.push({ key: `${o.key}>${gives}>${t.id}`, name: `${o.name}: ${tokenPublicName(t)}${does.length > 1 ? `, ${gives}` : ''}` });
         }
       }
       if (options.length === 0) continue;
-      cards.push({ on: 'savePassed', token, trigger, options, words: (name) => (trigger.id === tokenId ? 'You made the save.' : `${name} made the save near you.`) });
+      cards.push({ on: 'savePassed', token, trigger, options, words: (name) => (trigger.id === tokenId ? (target.outcome === 'success' ? 'You made the save.' : 'You failed the save.') : `${name} made the save near you.`) });
       break;
     }
   }
@@ -3590,14 +3611,25 @@ const closeAfter = (campaignId: string, on: AfterCard['on']): EventCardClose => 
     if (!trigger) return refuse('That reaction is over');
     const ready = await readyToReact(campaignId, card, on, answer);
     if (!ready.ok) return ready;
-    const { option: { hook, name }, sheet, token } = ready;
+    const { option: { hook, name, feature }, sheet, token } = ready;
     if (hook.on === 'savePassed') {
       const [gives, picked] = (answer.option ?? card.options![0].key).slice(ready.option.key.length + 1).split('>');
+      const event = await readEvent(campaignId, card.eventId!);
+      const onto = event && (await turnsOn(campaignId, event, tokens, token, trigger, hook)).find((t) => t.id === picked);
+      if (!event || !onto) return refuse('That creature is out of reach now');
+      if (hook.do === 'damage') {
+        const spent = await payReaction(io, campaignId, card, ready, actor);
+        if (!spent.ok) return spent;
+        await endOffer(io, card.id, choice, by);
+        const expression = reactionDice(hook, sheet?.data);
+        const roll = expression && await rollReaction(io, campaignId, event, { token, name }, actor, { expression, kind: 'custom', purpose: name });
+        if (roll) await bestEffort('combat.reflect', () => strikeBack(io, campaignId, { holder: token, attacker: onto, mapId: card.mapId, sheet, backs: [{ name: feature ?? name, back: { kind: 'reflect', on: 'hit', amount: roll.result, type: hook.type }, hidden: false }] }, { parts: [], taken: 0 }, { secret: event.secret }));
+        return { ok: true };
+      }
       const condition = hook.gives.find((g) => g === gives);
       const dc = sheet && reactionDc(sheet.data, hook.dc);
       if (!condition || !dc) return refuse('That reaction cannot be taken now');
-      if (!(await creaturesToTurn(campaignId, card.mapId, tokens, token, trigger, hook.feet)).some((t) => t.id === picked)) return refuse('That creature is out of reach now');
-      const effect = saveAttackEffect(name, { attack: { condition: { gives: condition, rounds: 10, repeat: true } }, ability: hook.ability, dc })!;
+      const effect = saveAttackEffect(name, { attack: { condition: { gives: condition, rounds: 10, ...(!hook.atAsker && { repeat: true as const }) } }, ability: hook.ability, dc })!;
       const asked = await resolveRequest(io, { campaignId, userId: actor.userId, role: actor.role }, { kind: 'save', mapId: card.mapId, actorTokenId: token.id, targetTokenIds: [picked], ability: hook.ability },
         { pay: () => payReaction(io, campaignId, card, ready, actor), onSuccess: 'none', dc, feature: { name, effect } });
       if (!asked.ok) return asked;

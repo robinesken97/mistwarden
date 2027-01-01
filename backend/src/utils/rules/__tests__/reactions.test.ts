@@ -293,6 +293,9 @@ describe('reactions of one feature, for others, and of a type of damage', () => 
       { on: 'attackOver', do: 'attack', feet: 5, minSize: 'Large' }, { on: 'foeHit', do: 'attack', feet: 5, sees: true },
       { on: 'savePassed', do: 'save', ability: 'wis', dc: 'cha', gives: ['charmed', 'frightened'], feet: 120, sees: true },
       { on: 'castSpell', do: 'save', ability: 'cha', dc: 'cha', alone: true, sees: true, costs: 'Test Pool' },
+      { on: 'allyHit', do: 'normal', self: true, feet: 30, costs: 'Test Pool' }, { on: 'allyHit', do: 'elsewhere', feet: 30 },
+      { on: 'savePassed', do: 'save', ability: 'wis', gives: ['charmed'], atAsker: true },
+      { on: 'savePassed', do: 'damage', abilities: ['int', 'wis', 'cha'], dice: { count: 2, sides: 8 }, amount: { ability: 'cha' }, type: 'force', feet: 30 },
     ];
     for (const reaction of good) {
       const read = hook(reaction, { when: ['state:rage'] });
@@ -305,6 +308,7 @@ describe('reactions of one feature, for others, and of a type of damage', () => 
       { on: 'allyDamaged', do: 'damage', amount: 5, type: 'fire' }, { on: 'hit', do: 'halve', types: ['sharp'] },
       { on: 'foeHit', do: 'attack', minSize: 'Large' }, { on: 'foeHit', do: 'attack', marked: true }, { on: 'attackOver', do: 'attack', minSize: 'Big' }, { on: 'attackOver', do: 'damage', amount: 5, type: 'fire' },
       { on: 'savePassed', do: 'save', ability: 'wis', gives: [] }, { on: 'savePassed', do: 'save', ability: 'wis', gives: ['stunned'] }, { on: 'savePassed', do: 'attack' },
+      { on: 'allyHit', do: 'elsewhere' }, { on: 'hit', do: 'normal' }, { on: 'savePassed', do: 'damage', abilities: ['wis'], type: 'force' }, { on: 'savePassed', do: 'damage', amount: 5, type: 'force' },
       { on: 'castSpell', do: 'save', ability: 'cha', gives: ['charmed'] }, { on: 'damaged', do: 'save', ability: 'wis', amount: 5, type: 'fire', alone: true },
     ]) expect([bad, hook(bad).success]).toEqual([bad, false]);
     expect(hook(good[0], { when: ['noHeavyArmor'] }).success).toBe(false);

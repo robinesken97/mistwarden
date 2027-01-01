@@ -1724,6 +1724,73 @@ describe('a save in answer to one made against being charmed or frightened', () 
   });
 });
 
+describe('a save answered at who asked for it', () => {
+  const rebuke = (more: object = {}) => ward([reaction({ on: 'savePassed', do: 'damage', abilities: ['int', 'wis', 'cha'], dice: { count: 2, sides: 1 }, amount: { ability: 'cha' }, type: 'force', feet: 30, sees: true, ...more })]);
+  const back = (more: object[] = []) => ward([reaction({ on: 'savePassed', do: 'save', ability: 'wis', dc: 'cha', gives: ['charmed'], atAsker: true }), ...more]);
+  const orcAsks = async (targetTokenIds: string[], extra: Record<string, unknown> = {}) => {
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds, ability: 'wis', dc: 1, spell: { name: 'Charm Person', slotLevel: 1 }, ...extra });
+    await until(() => !!last('gm', eventId!), 'the event');
+    for (const [who, tokenId] of [['alice', 'pc'], ['bob', 'bob']] as const) if (targetTokenIds.includes(tokenId)) await ask(who, 'combat.save', { eventId, tokenId, choice: 'roll' });
+    await settled(eventId!);
+    return eventId!;
+  };
+  const none = (what: string) => expect([what, offersTo('gm').filter((o) => o.reactorTokenId === 'pc')]).toEqual([what, []]);
+
+  it('deals its damage to the asker after the holder\'s own save and one made near it', async () => {
+    await automation({ effects: 'auto' });
+    await setSheet(aliceId, rebuke());
+    const full = await tokenHp('orc');
+    await orcAsks(['bob']);
+    expect(cardsOf('alice')).toEqual([['pc', 'Brannoc made the save near you.']]);
+    expect(offersTo('alice')[0].options!.map((o) => o.name)).toEqual([`${NAME}: Orc`]);
+    expect(await use('alice')).toEqual({ ok: true });
+    expect(economy('pc')).toMatchObject({ reaction: true });
+    // 2d1 and a Charisma modifier of its sheet's.
+    const took = full - await tokenHp('orc');
+    expect(took).toBeGreaterThan(1);
+    changeEconomy(campaignId, 'pc', (e) => ({ ...e, reaction: false }));
+    await orcAsks(['pc'], { spell: { name: 'Fireball', slotLevel: 3 } });
+    expect(cardsOf('alice').at(-1)).toEqual(['pc', 'You made the save.']);
+    expect(await use('alice')).toEqual({ ok: true });
+    expect(await tokenHp('orc')).toBe(full - 2 * took);
+  });
+
+  it('is not offered for another ability, a failed save, one asked by a friend or by a creature its player is not sent', async () => {
+    await setSheet(aliceId, rebuke());
+    await orcAsks(['pc'], { ability: 'dex' });
+    none('dex');
+    await orcAsks(['pc'], { dc: 30 });
+    none('failed');
+    await orcAsks(['pc'], { actorTokenId: 'dog' });
+    none('a friend');
+    await setTokens(at('orc', 5, 1, { visible: false }));
+    await orcAsks(['pc']);
+    none('hidden');
+  });
+
+  it('turns a charm back on who tried it, however the save came out, with one save and no second', async () => {
+    await automation({ effects: 'auto', playerResults: 'apply' });
+    await setTokens(at('orc', 5, 1, { statBlock: { ac: 13, savingThrows: { wis: -40 } } }));
+    await setSheet(aliceId, back([{ kind: 'conditionImmunity', conditions: ['charmed'] }]));
+    await orcAsks(['pc'], { dc: 30 });
+    expect(offersTo('alice')[0].options!.map((o) => o.name)).toEqual([`${NAME}: Orc`]);
+    expect(await use('alice')).toEqual({ ok: true });
+    await until(() => copies('gm').some((e) => e.feature?.name === NAME && e.targets[0].outcome === 'fail'), 'the save');
+    await quiet();
+    const [row] = await prisma.activeEffect.findMany({ where: { campaignId, targetTokenId: 'orc' } });
+    expect(row.effect).toMatchObject({ name: NAME, modifiers: [{ kind: 'condition', condition: 'charmed' }], duration: { rounds: 10 } });
+    expect(row.effect).not.toHaveProperty('hooks');
+  });
+
+  it('turns back no fright and no charm of another\'s', async () => {
+    await setSheet(aliceId, back());
+    await orcAsks(['pc'], { spell: { name: 'Fear', slotLevel: 3 } });
+    none('fright');
+    await orcAsks(['bob']);
+    none('another');
+  });
+});
+
 describe('a save asked of the caster, or the spell fails', () => {
   const words = (more: object = {}) => ward([reaction({ on: 'castSpell', do: 'save', ability: 'cha', dc: 'cha', feet: 30, sees: true, alone: true, ...more })]);
   const orcSaves = (cha: number, more: object = {}) => setTokens(at('orc', 5, 1, { statBlock: { ac: 13, savingThrows: { dex: 0, cha } }, ...more }));

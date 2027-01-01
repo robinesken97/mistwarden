@@ -255,7 +255,7 @@ function reactionTitle(r: Reaction): string | null {
   const fixed = 'amount' in r && whole(r.amount) ? r.amount : null;
   const much = [dice, fixed].filter(Boolean).join(' + ');
   if (r.do === 'attack' && (r.on === 'attackOver' || r.on === 'foeHit')) return 'an attack on that creature';
-  if (r.do === 'save' && r.on === 'savePassed') return `${SHORT(r.ability)} save or ${r.gives.join(' or ')}`;
+  if (r.do === 'save' && r.on === 'savePassed') return `${SHORT(r.ability)} save or ${r.gives.join(' or ')}${r.atAsker ? ' for who asked' : ''}`;
   if (r.do === 'save' && r.on === 'castSpell') return `${SHORT(r.ability)} save or the spell fails`;
   const typed = 'type' in r && ('amount' in r && r.amount === 'same' ? `the damage taken as ${r.type}` : `${much && `${much} `}${r.type} damage`);
   switch (r.do) {
@@ -266,15 +266,20 @@ function reactionTitle(r: Reaction): string | null {
     case 'instead': return r.half ? 'take half of the damage in its place' : 'take the damage in its place';
     case 'normal': return 'a critical hit is a normal one';
     case 'elsewhere': return 'the attack hits another creature in its place';
-    case 'damage': return `${typed} back`;
+    case 'damage': return r.on === 'savePassed' ? `${typed} to who asked for the save` : `${typed} back`;
     case 'save': return `${SHORT(r.ability)} save against ${typed}`;
     default: return null;
   }
 }
 
+const savePassedLine = (r: Reaction): string => {
+  if ('abilities' in r) return `when you or another creature saves with ${r.abilities.map(SHORT).join(' or ')}`;
+  return 'atAsker' in r && r.atAsker ? `when you save against being ${r.gives.join(' or ')}` : 'when you or another creature saves against being charmed or frightened';
+};
+
 /** What a reaction answers, and what it asks for: the parts of its second line. */
 const reactionLine = (r: Reaction): Array<string | false | undefined> => [
-  { hit: 'when hit', allyHit: `when ${r.self ? 'you or another creature' : 'another creature'} is hit`, damaged: 'when damaged', allyDamaged: 'when another creature is damaged', attackOver: 'when a foe attacked you', foeHit: 'when another creature hits a foe', savePassed: 'when you or another creature saves against being charmed or frightened' }[r.on as string],
+  { hit: 'when hit', allyHit: `when ${r.self ? 'you or another creature' : 'another creature'} is hit`, damaged: 'when damaged', allyDamaged: 'when another creature is damaged', attackOver: 'when a foe attacked you', foeHit: 'when another creature hits a foe', savePassed: savePassedLine(r) }[r.on as string],
   r.saves && 'or a save lets damage through',
   'types' in r && !!r.types && `${r.types.join(', ')} damage only`,
   r.attack && `${r.attack} attacks only`,
