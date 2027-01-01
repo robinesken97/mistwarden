@@ -19,7 +19,7 @@ import type { HitPart } from './rules/effects/res';
 import type { FollowUpLasting } from './rules/effects/combatEvent';
 import type { SourcedTrigger } from './rules/effects/evaluate';
 import { DICE_SIDES } from './rules/effects/model';
-import type { AbilityKey, DiceFormula, Effect, EffectCondition, Formula, Modifier, TurnHook } from './rules/effects/model';
+import type { AbilityKey, DamageType, DiceFormula, Effect, EffectCondition, Formula, Modifier, TurnHook } from './rules/effects/model';
 
 /** What a follow-up keeps on a character's sheet, its dice not rolled yet. `diesAtZero` of a maximum is only said: it always does (services/lastingChanges.ts). */
 export type PlannedLasting = Exclude<FollowUpLasting, { kind: 'score' } | { kind: 'hpMax' }>
@@ -68,8 +68,8 @@ export interface PlannedFollowUp {
   hidden?: true;
   /** What it leaves on a character until a rest or a spell ends it. */
   lasting?: PlannedLasting;
-  /** Hit points it gives the attacker, `temp`orary ones or healing: a number or dice. */
-  gains?: { expression: string; temp?: true };
+  /** Hit points it gives the attacker, `temp`orary ones or healing: a number or dice, or what the hit dealt (model.ts Trigger `healDealt`). */
+  gains?: { expression: string; temp?: true } | { dealt: 'all' | 'half'; type?: DamageType };
   /** What it does, in words. */
   does: string;
   /** What is left to the DM. */
@@ -122,7 +122,7 @@ function wordsOf(plan: Pick<PlannedFollowUp, 'save' | 'effect' | 'clock' | 'dama
     ...(plan.effect ? [effectText(plan.effect, plan.clock)] : []),
     ...(plan.push ? [plan.pull ? `pulled ${plan.push} feet closer` : `pushed ${plan.push} feet away`] : []),
     ...(plan.lasting ? [lastingText(plan.lasting)] : []),
-    ...(plan.gains ? [`the attacker ${gainsText(plan.gains.expression, plan.gains.temp)}`] : []),
+    ...(plan.gains ? [`the attacker ${'dealt' in plan.gains ? `regains ${plan.gains.dealt === 'half' ? 'half ' : ''}the ${plan.gains.type ? `${plan.gains.type} ` : ''}damage dealt` : gainsText(plan.gains.expression, plan.gains.temp)}`] : []),
   ].join('; ');
   const save = plan.save ? `${ABILITY_LABELS[plan.save.ability]} saving throw, DC ${plan.save.dc}` : '';
   return cut([save, gives].filter(Boolean).join(': '));
@@ -283,6 +283,10 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
       return { ...plan, does: wordsOf(plan), notes: [...said, ...(lost > 0 ? ['A saving throw it makes again has no known DC: roll it by hand.'] : [])] };
     }
     if ('prompt' in a) return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: [cut(a.prompt)] };
+    if ('healDealt' in a) {
+      const plan = { ...base, ...save, gains: { dealt: a.healDealt, ...(a.type && { type: a.type }) } };
+      return { ...plan, does: wordsOf(plan), notes: [] };
+    }
     if ('heal' in a || 'tempHp' in a) {
       const plan = { ...base, ...save, gains: 'heal' in a ? { expression: diceText(a.heal, sheet) } : { expression: diceText(a.tempHp, sheet), temp: true as const } };
       return { ...plan, does: wordsOf(plan), notes: [] };

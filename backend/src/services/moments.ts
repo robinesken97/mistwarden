@@ -116,8 +116,12 @@ function planOf(sourced: SourcedTrigger, sheet: unknown, ownTurn = true): Planne
   return { ...plan, damage, plain: [], effect: own, does: wordsOf(plan, sourced) };
 }
 
+/** Hit points of a number or dice. What a hit dealt (`healDealt`) goes with a hit alone: at a moment there is none. */
+const given = (plan: PlannedFollowUp) => (plan.gains && 'expression' in plan.gains ? plan.gains : undefined);
+
 function wordsOf(plan: PlannedFollowUp, { trigger }: SourcedTrigger): string {
-  const does = plan.gains ? gainsText(plan.gains.expression, plan.gains.temp)
+  const gains = given(plan);
+  const does = gains ? gainsText(gains.expression, gains.temp)
     : plan.effect && !trigger.foesWithin && trigger.on !== 'passes' ? `gains ${plan.name}`
       : plan.does.replace(/ with the hit$/, '') || plan.notes.join('. ');
   return trigger.foesWithin ? `each foe within ${trigger.foesWithin} feet: ${does}` : does;
@@ -396,17 +400,18 @@ async function act(io: Server, campaignId: string, holder: MomentHolder, plan: P
     return;
   }
   if (plan.save) return byHand();
-  if (plan.gains) {
-    const parts = await rolled(io, campaignId, holder, [{ expression: plan.gains.expression, type: null }], plan.gains.temp ? 'custom' : 'heal', plan.name);
+  const gains = given(plan);
+  if (gains) {
+    const parts = await rolled(io, campaignId, holder, [{ expression: gains.expression, type: null }], gains.temp ? 'custom' : 'heal', plan.name);
     if (!parts) return byHand();
     const amount = totalOf(parts);
     if (amount <= 0) return;
-    const words = gainsText(amount, plan.gains.temp);
+    const words = gainsText(amount, gains.temp);
     if (!token.characterId) {
-      const healed = !plan.gains.temp && (await healToken(io, campaignId, token.id, amount));
+      const healed = !gains.temp && (await healToken(io, campaignId, token.id, amount));
       return tell(io, campaignId, holder, plan, healed ? words : `${words} (apply it by hand)`);
     }
-    if (plan.gains.temp) {
+    if (gains.temp) {
       const got = await grantCharacterTemporaryHp(io, campaignId, token.characterId, amount);
       return tell(io, campaignId, holder, plan, got ? (got.kept ? `would give ${amount} temporary hit points, ${got.temp} kept` : words) : `${words} (apply it by hand)`);
     }

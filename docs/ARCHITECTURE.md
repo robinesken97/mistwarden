@@ -1706,7 +1706,7 @@ User edits sheet → editor calls onSave(data, showToast?, tokenImageUrl?)
 
 ### Effect blocks
 
-What a feature, an item or a spell does is data: an `Effect` holding modifiers, each of one kind (`backend/src/utils/rules/effects/model.ts`, its twin in `frontend/src`, checked by `backend/src/validators/effects.ts`). The model file explains every kind. These are the ones a feature of a DM's own book is most often missing, by the modifier's JSON:
+What a feature, an item or a spell does is data: an `Effect` holding modifiers, each of one kind, and at most one trigger (`backend/src/utils/rules/effects/model.ts`, its twin in `frontend/src`, checked by `backend/src/validators/effects.ts`). The model file explains every kind. These are the ones a feature of a DM's own book is most often missing, by the modifier's JSON:
 
 - `{ kind: 'conditionImmunity', conditions: ['charmed'], suspends: true, when: ['state:<key>'] }`: while the state is on, an effect that already charms the creature is suspended, and goes on afterwards.
 - `when: ['state:<key>']` on `bonusAction`, `opportunity` and `proficiency` as on most other kinds: it counts only while the state is on.
@@ -1733,6 +1733,11 @@ What a feature, an item or a spell does is data: an `Effect` holding modifiers, 
 - `{ kind: 'grantMore', of: 'Bardic Inspiration', plus: 2, tempHp: 5, gives: { modifiers: [...], duration: { rounds: 1 } } }`: who gets that die from the holder has the number with it as it is rolled, and the temporary hit points and the effect as it is granted. Each of the three may stand alone.
 - `{ kind: 'situation', on: { kind: 'check', ability: 'int', skill: 'history' }, does: 'expertise', text: 'about the origin of stonework' }`: a switch under **Situation** in the roll menu of that check, for what the app cannot know. `adv` gives advantage, `double` doubles the proficiency bonus where the check has it, `expertise` whether or not it has it. Stonecunning, Favored Enemy and Natural Explorer have it.
 - `{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsHurt'] }`: by the target's state. `vsNotActed`: it has not taken a turn yet; `vsSurprised`; `vsHurt`: it misses hit points; `vsAlone`: none of its side that can act is within 5 feet of it. Each only as far as the roller is sent it: of hit points they are not sent the roll says "if".
+- `trigger: { on: 'hit', action: { healDealt: 'half', type: 'necrotic' } }`: the attacker regains half of the necrotic damage the hit dealt a creature, after its defenses. An object gives nothing. `'all'` is the whole of it, and without `type` every damage type counts.
+- `{ kind: 'summonBuff', hp: { class: 'wizard' }, hpPerHitDie: 1, toHit: 1, damage: { proficiency: true }, magical: true, saves: 1, tempHp: 5, spells: ['Animate Dead'], types: ['undead'] }`: what the holder gives the creatures it summons or that are bound to it (`growth.owner`), each number on the holder's sheet. Every field may be left out. `services/companions.ts` writes it into the creature's stat block and names it there (`growth.boons`), by `automation.effects`: switched on, asked of the DM with a card, or left to the switch in the token's editor (`boons` on the token).
+- A stat block's `growth: { owner, ac, hpMax, attack, saveDc, damage, saves }`: a companion's numbers as formulas on its owner's sheet (`utils/companionGrowth.ts`), worked out again at every change of that sheet. A hit point maximum the DM typed on the token is never lowered by it.
+- `{ kind: 'itemGate', classes: ['Cleric', 'Druid'], level: 5, attuned: true }` on an item: for anyone else its own effects do nothing and no spell is cast from it. Armor and weapons still work as such.
+- `check: { kind: 'skill', skill: 'perception', sight: true }` in `check.request`: no effect but a field of the check. A blinded creature fails it, by `automation.conditionsOnRolls`.
 
 <!-- end of effect blocks -->
 

@@ -10,16 +10,19 @@ import type { DiceGroup } from '@/components/ui/DiceTerm';
 import { DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, type DamageType, MOMENTS, USED_ACTIONS, type DiceFormula, type Effect, type EffectCondition, type Formula, type Knack, type Modifier, type RollSelector, type SENSES, type SpellMatch, type StatTarget, type Trigger, type When } from './rules/effects/model';
 import type { BonusActionMove } from './rules/effects/bonusAttacks';
 import { CONTEXT_WORDS } from './rules/effects/evaluate';
+import { readFormulaText } from './formulaText';
+import { formulaText } from './growthDrafts';
 import { ABILITY_KEYS, FIFTH_EDITION_SKILLS } from './rules/fifthEdition';
 import { INITIATIVE_ROLL } from './rules/initiative';
 import type { SpellKind } from './spellKinds';
 import { rollHelps } from './tokenStates';
 
 type Sense = (typeof SENSES)[number];
-export type EffectKind = 'bonus' | 'set' | 'roll' | 'resist' | 'conditionImmunity' | 'sense' | 'natural1';
+export type EffectKind = 'bonus' | 'set' | 'roll' | 'resist' | 'conditionImmunity' | 'sense' | 'natural1' | 'healDealt' | 'summonBuff' | 'itemGate';
 /** What the window's first field offers, in the drawing's order. */
 export const EFFECT_KINDS: ReadonlyArray<[EffectKind, string]> = [
   ['bonus', 'Bonus'], ['set', 'Set a value'], ['roll', 'Advantage or disadvantage'], ['resist', 'Damage resistance'], ['conditionImmunity', 'Condition immunity'], ['sense', 'Sense'], ['natural1', 'On a Natural 1'],
+  ['healDealt', 'Healing on a hit'], ['summonBuff', 'Summoned creatures'], ['itemGate', 'Who can use it'],
 ];
 
 export type Option = [value: string, label: string];
@@ -93,10 +96,28 @@ export interface EffectDraft {
   /** What a natural 1 does, and its text. */
   does: 'damage' | 'condition' | 'text';
   text: string;
+  /** How much of the damage dealt a hit heals, and of which type alone ('' for every type). */
+  share: 'all' | 'half';
+  only: DamageType | '';
+  /** What a summoner's creatures get, each number as text ("PB", "Wizard level"). */
+  gives: Record<SummonNumber, string>;
+  magical: boolean;
+  /** Names, with commas between them. */
+  spells: string;
+  types: string[];
+  classes: string;
+  /** '' for no level. */
+  minLevel: string;
+  attuned: boolean;
 }
+export const SUMMON_NUMBERS = [['hp', 'Hit points'], ['hpPerHitDie', 'Per Hit Die'], ['toHit', 'To hit'], ['damage', 'Damage'], ['saves', 'Saving throws'], ['tempHp', 'Temporary hit points']] as const;
+export type SummonNumber = (typeof SUMMON_NUMBERS)[number][0];
+const NO_GIVES: Record<SummonNumber, string> = { hp: '', hpPerHitDie: '', toHit: '', damage: '', saves: '', tempHp: '' };
+const namesOf = (text: string): string[] => [...new Set(text.split(',').map((n) => n.trim()).filter(Boolean))];
 export const NEW_EFFECT: EffectDraft = {
   what: 'bonus', stat: 'ac', setStat: 'score.str', amount: 1, dice: '', die: '', value: 19, ifHigher: true, roll: rollKey({ kind: 'save' }), mode: 'adv', level: 'resistance', type: 'fire',
   conditions: [], sense: 'darkvision', feet: 60, when: IN_USE, does: 'damage', text: '',
+  share: 'half', only: '', gives: NO_GIVES, magical: false, spells: '', types: [], classes: '', minLevel: '', attuned: false,
 };
 export const DICE: readonly string[] = DICE_SIDES.filter((s) => s > 3 && s !== 20).map((s) => `d${s}`);
 
@@ -106,7 +127,7 @@ const hasDice = (d: EffectDraft) => d.what === 'bonus' && takesDice(d.stat) && (
 
 /** When the drafted effect can wait: only what the rules ask for this kind. None for a kind that always holds. */
 export function whenOptions(d: EffectDraft): Option[] {
-  if (d.what === 'conditionImmunity' || d.what === 'sense' || d.what === 'natural1') return [];
+  if (!['bonus', 'set', 'roll', 'resist'].includes(d.what)) return [];
   const kind = d.what === 'roll' ? rollOf(d.roll).kind : null;
   const tags = [
     // Dice are rolled whatever is worn.
@@ -137,6 +158,13 @@ export function effectDraft(m: Modifier): EffectDraft | null {
       return !m.when && m.conditions.every((c) => (EFFECT_CONDITIONS as readonly string[]).includes(c)) ? { ...d, what: 'conditionImmunity', conditions: m.conditions } : null;
     case 'sense':
       return m.when ? null : { ...d, what: 'sense', sense: m.sense, feet: m.feet };
+    case 'summonBuff': {
+      const gives = Object.fromEntries(SUMMON_NUMBERS.map(([key]) => [key, m[key] === undefined ? '' : formulaText(m[key]!)]));
+      if (Object.values(gives).includes(null)) return null;
+      return { ...d, what: 'summonBuff', gives: gives as Record<SummonNumber, string>, magical: m.magical === true, spells: m.spells?.join(', ') ?? '', types: m.types ?? [] };
+    }
+    case 'itemGate':
+      return { ...d, what: 'itemGate', classes: m.classes?.join(', ') ?? '', minLevel: m.level ? String(m.level) : '', attuned: m.attuned === true };
     default:
       return null;
   }
@@ -148,7 +176,7 @@ export function draftModifier(d: EffectDraft, was?: Modifier): Modifier | string
   const { when: _when, ...rest } = (kept ?? {}) as Record<string, unknown>;
   const tags = JSON.parse(d.when) as When;
   const when = tags.length > 0 ? { when: tags } : {};
-  if (d.what === 'natural1') return 'A Natural 1 is no modifier.'; // draftNatural1
+  if (d.what === 'natural1' || d.what === 'healDealt') return 'A trigger is no modifier.'; // draftNatural1, draftHealDealt
   switch (d.what) {
     case 'bonus': {
       const dice = takesDice(d.stat) && d.die ? { count: Number(d.dice || 1), sides: Number(d.die.slice(1)) } : null;
@@ -169,6 +197,23 @@ export function draftModifier(d: EffectDraft, was?: Modifier): Modifier | string
     case 'resist': return { ...rest, kind: 'resist', damage: [d.type], level: d.level, ...when } as Modifier;
     case 'conditionImmunity': return d.conditions.length > 0 ? { ...rest, kind: 'conditionImmunity', conditions: d.conditions } as Modifier : 'Choose a condition.';
     case 'sense': return { ...rest, kind: 'sense', sense: d.sense, feet: d.feet } as Modifier;
+    case 'summonBuff': {
+      const numbers: Record<string, unknown> = {};
+      for (const [key, label] of SUMMON_NUMBERS) {
+        if (!d.gives[key].trim()) continue;
+        const formula = readFormulaText(d.gives[key]);
+        if (formula === null) return `${label}: write a number, PB, or a level such as Wizard level.`;
+        if (formula !== 0) numbers[key] = formula;
+      }
+      if (Object.keys(numbers).length === 0 && !d.magical) return 'Give the creatures something.';
+      const spells = namesOf(d.spells);
+      return { kind: 'summonBuff', ...numbers, ...(d.magical && { magical: true }), ...(spells.length > 0 && { spells }), ...(d.types.length > 0 && { types: d.types }) } as Modifier;
+    }
+    case 'itemGate': {
+      const [classes, level] = [namesOf(d.classes), Number(d.minLevel)];
+      if (classes.length === 0 && !level && !d.attuned) return 'Name a class, a level or attunement.';
+      return { kind: 'itemGate', ...(classes.length > 0 && { classes }), ...(level > 0 && { level }), ...(d.attuned && { attuned: true }) };
+    }
   }
 }
 
@@ -201,8 +246,16 @@ export function draftNatural1(d: EffectDraft): Trigger | string {
   return count > 0 ? on({ damage: { count, sides: Number(d.die.slice(1)) as (typeof DICE_SIDES)[number] }, type: d.type }) : 'Give at least one die.';
 }
 
-/** A new effect of the item that waits for a natural 1. */
-export const newNatural1 = (trigger: Trigger): Effect => ({ name: '', source: { kind: 'item', name: '' }, modifiers: [], trigger });
+/** The fields a stored healing by the damage dealt fills, or null for another effect or one with more to it. */
+export function healDealtDraft({ modifiers, trigger, hooks }: Effect): EffectDraft | null {
+  const action = trigger?.on === 'hit' && Object.keys(trigger).length === 2 ? trigger.action : null;
+  if (!action || !('healDealt' in action) || modifiers.length > 0 || hooks?.length) return null;
+  return { ...NEW_EFFECT, what: 'healDealt', share: action.healDealt, only: action.type ?? '' };
+}
+export const draftHealDealt = (d: EffectDraft): Trigger => ({ on: 'hit', action: { healDealt: d.share, ...(d.only && { type: d.only }) } });
+
+/** A new effect of the item that waits for a natural 1, or for a hit. */
+export const newTrigger = (trigger: Trigger): Effect => ({ name: '', source: { kind: 'item', name: '' }, modifiers: [], trigger });
 
 // ── In words ──
 
@@ -268,6 +321,17 @@ export function modifierTitle(m: Modifier): string | null {
     case 'size': return `One size ${m.steps > 0 ? 'larger' : 'smaller'}`;
     case 'terrain': return `No extra movement ${m.ignores === 'named' ? `on difficult terrain named ${m.named?.join(', ')}` : { nonmagical: 'on nonmagical difficult terrain', dashing: 'on difficult terrain while you dash', magical: 'on difficult terrain a spell makes', creatures: 'in the spaces of other creatures' }[m.ignores]}`;
     case 'knack': return KNACK_WORDS[m.does] ?? null;
+    case 'summonBuff': {
+      const text = (key: SummonNumber) => (m[key] === undefined ? null : formulaText(m[key]!) ?? 'more');
+      const plus = (key: SummonNumber, words: string) => { const n = text(key); return n && `${/^-/.test(n) ? n.replace('-', '−') : `+${n}`} ${words}`; };
+      return `Summoned creatures: ${[
+        plus('hp', 'hit points'), plus('hpPerHitDie', 'hit points for each Hit Die'), plus('toHit', 'to hit'), plus('damage', 'damage'), m.magical && 'magical attacks', plus('saves', 'to saving throws'),
+        m.tempHp !== undefined && `${text('tempHp')} temporary hit points`,
+      ].filter(Boolean).join(', ')}`;
+    }
+    case 'itemGate': return `Only ${[
+      m.classes ? `for ${m.classes.join(' or ')}${m.level ? ` from level ${m.level}` : ''}` : m.level && `from level ${m.level}`, m.attuned && 'while attuned',
+    ].filter(Boolean).join(', ')}`;
     case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;
   }
@@ -350,6 +414,8 @@ export function modifierLine(m: Modifier): string {
     ].filter(Boolean).join(', ');
   }
   if (m.kind === 'extraAttack') return EXTRA_AFTER[m.after];
+  if (m.kind === 'itemGate') return 'For anyone else its effects do nothing.';
+  if (m.kind === 'summonBuff') return ['While in use', m.spells && `summoned with ${m.spells.join(' or ')}`, m.types && `${m.types.join(' or ')} only`].filter(Boolean).join(', ');
   const tags = JSON.parse(whenOf(m as { when?: When })) as string[];
   return [
     'While in use', ...tags.map((t) => low(tagWords(t))),
@@ -409,7 +475,7 @@ export function triggerLine(t: Trigger): string {
 }
 
 /** One row of the group: a modifier, or a whole effect that has none (a trigger). */
-export interface EffectLine { effect: number; modifier: number | null; m: Modifier | null; natural1?: EffectDraft; title: string; /** Damage a row deals: the row writes it as dice with the type's symbol, the title stays the words. */ damage?: DiceGroup; line: string; ring: SpellKind }
+export interface EffectLine { effect: number; modifier: number | null; m: Modifier | null; natural1?: EffectDraft; healDealt?: EffectDraft; title: string; /** Damage a row deals: the row writes it as dice with the type's symbol, the title stays the words. */ damage?: DiceGroup; line: string; ring: SpellKind }
 
 /**
  * A row's ring: what the effect does to its holder (rules §5): helps green, harms red, else neither. `of` is the effect the row
@@ -423,7 +489,7 @@ export function effectRing(m: Modifier | null, of: Pick<Effect, 'tone' | 'trigge
     if (natural1 || hooks.some((h) => 'damage' in h.action)) return 'harms';
     if (trigger && ('foesWithin' in trigger || trigger.on === 'passes' || 'runUp' in trigger || 'second' in trigger)) return 'helps';
     if (trigger && (MOMENTS as readonly string[]).includes(trigger.on)) return 'damage' in trigger.action ? 'harms' : 'helps';
-    return [...hooks.map((h) => h.action), ...(trigger ? [trigger.action] : [])].some((a) => 'heal' in a || 'tempHp' in a) ? 'helps' : 'plain';
+    return [...hooks.map((h) => h.action), ...(trigger ? [trigger.action] : [])].some((a) => 'heal' in a || 'healDealt' in a || 'tempHp' in a) ? 'helps' : 'plain';
   }
   switch (m.kind) {
     case 'bonus': return typeof m.amount === 'number' && m.amount < 0 ? 'harms' : 'helps';
@@ -433,6 +499,7 @@ export function effectRing(m: Modifier | null, of: Pick<Effect, 'tone' | 'trigge
     case 'set': return m.ifHigher ? 'helps' : 'plain';
     case 'resist': return m.level === 'vulnerability' ? 'harms' : 'helps';
     case 'condition': return m.condition === 'invisible' ? 'plain' : 'harms';
+    case 'itemGate': return 'plain';
     default: return 'helps';
   }
 }
@@ -441,6 +508,8 @@ export function effectRing(m: Modifier | null, of: Pick<Effect, 'tone' | 'trigge
 export const effectLines = (effects: readonly Effect[]): EffectLine[] => effects.flatMap((effect, i): EffectLine[] => {
   const other = { title: effect.name || 'Another effect', line: 'While in use, as it was set.' };
   if (effect.modifiers.length === 0) {
+    const heals = healDealtDraft(effect);
+    if (heals) return [{ effect: i, modifier: null, m: null, ring: effectRing(null, effect), healDealt: heals, title: `Regain ${heals.share === 'half' ? 'half ' : ''}the ${heals.only ? `${heals.only} ` : ''}damage dealt`, line: 'On a hit' }];
     const d = natural1Draft(effect);
     const does = d && (d.does === 'text' ? d.text : d.does === 'condition' ? capital(d.conditions.join(', ')) : `${d.dice}${d.die} ${d.type} damage`);
     const damage = d?.does === 'damage' ? { expression: `${d.dice}${d.die}`, type: d.type } : undefined;

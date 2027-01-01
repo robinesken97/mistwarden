@@ -390,7 +390,18 @@ export type Modifier =
   /** Surprised, its holder can act on its first turn all the same once it switches on the state of this key, before anything else (Feral Instinct: rage; services/featureStates.ts). */
   | { kind: 'actSurprised'; state: string }
   /** A small rule of its holder's own (KNACKS). */
-  | { kind: 'knack'; does: (typeof KNACKS)[number]; when?: StateTag[] };
+  | { kind: 'knack'; does: (typeof KNACKS)[number]; when?: StateTag[] }
+  /**
+   * What its holder gives the creatures it summons or commands, each number on the holder's sheet (summonBuff.ts, services/companions.ts): `hp` more hit
+   * points and `hpPerHitDie` for each of the creature's Hit Dice, `toHit` and `damage` on its attacks, `magical` ones, `saves` on its saving throws, and
+   * `tempHp` as it arrives. `spells`: only those summoned by one of these; `types`: only creatures of these types.
+   */
+  | { kind: 'summonBuff'; hp?: Formula; hpPerHitDie?: Formula; toHit?: Formula; damage?: Formula; magical?: true; saves?: Formula; tempHp?: Formula; spells?: string[]; types?: string[] }
+  /**
+   * On an item: who can use what it does beside being a weapon or armor (itemGate.ts). One of these `classes`, of at least `level` in it, or a
+   * character of that level where no class is named; `attuned`: and attuned to it, for a spell cast from it too. Every one on the item must hold.
+   */
+  | { kind: 'itemGate'; classes?: string[]; level?: number; attuned?: true };
 /**
  * What a `knack` does:
  * - `neverSurprised`: no suggestion names its holder as surprised while it is conscious (services/stealth.ts suggestSurprise);
@@ -494,7 +505,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'situation', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'situation', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning', 'summonBuff', 'itemGate'];
 
 /**
  * A spell modifier, by what it does:
@@ -917,8 +928,11 @@ export interface Trigger {
   foe?: true;
   runUp?: number;
   second?: number;
-  /** `push`: the creature is pushed that many feet straight away from the holder (services/forcedMove.ts). */
-  action: HookAction | { damage: Formula | DiceFormula; type?: undefined } | { modifiers: Modifier[] } | { push: number };
+  /**
+   * `push`: the creature is pushed that many feet straight away from the holder (services/forcedMove.ts). `healDealt`, of a hit alone: the holder
+   * regains what the hit dealt a creature, or half of it, after its defenses, and nothing for an object; with `type` only what it dealt of that damage type.
+   */
+  action: HookAction | { damage: Formula | DiceFormula; type?: undefined } | { modifiers: Modifier[] } | { push: number } | { healDealt: 'all' | 'half'; type?: DamageType };
   when?: StateTag[];
   save?: { ability: AbilityKey; dc: Formula | 'sourceSpellDC'; half?: true };
   duration?: EffectDuration;

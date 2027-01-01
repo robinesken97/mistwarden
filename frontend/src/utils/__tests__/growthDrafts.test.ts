@@ -7,7 +7,7 @@ const stored: CompanionGrowth = { ac: { sum: [11, { proficiency: true }] }, hpMa
 
 describe('growth drafts', () => {
   it('shows each number as text', () => {
-    expect(growthDrafts(stored)).toEqual({ ac: '11 + PB', hpMax: '5 + 5 x Ranger level', attack: '', saveDc: 'Set by an import.', damage: '', owner: 'c1' });
+    expect(growthDrafts(stored)).toEqual({ ac: '11 + PB', hpMax: '5 + 5 x Ranger level', attack: '', saveDc: 'Set by an import.', damage: '', saves: '', owner: 'c1' });
   });
 
   it('writes a class name with capitals at its words only', () => {

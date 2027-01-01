@@ -255,8 +255,8 @@ export interface CombatFollowUp {
   pull?: true;
   /** What applying the event keeps on the character's sheet until a rest or a spell ends it. */
   lasting?: FollowUpLasting;
-  /** Hit points the attacker gets as the event is applied, `temp`orary ones or healing. */
-  gains?: { amount: number; temp?: true };
+  /** Hit points the attacker gets as the event is applied, `temp`orary ones or healing. `dealt`: what the hit dealt, whole or half, of `type` alone where given; `amount` is 0 until the damage is applied. */
+  gains?: { amount: number; temp?: true; dealt?: 'all' | 'half'; type?: DamageType };
   /** They are given. */
   gained?: true;
 }

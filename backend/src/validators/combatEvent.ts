@@ -287,7 +287,7 @@ const followUp = z.object({
   push: whole(5, 1000).optional(),
   pull: z.literal(true).optional(),
   lasting: lasting.optional(),
-  gains: z.object({ amount, temp: z.literal(true).optional() }).strict().optional(),
+  gains: z.object({ amount, temp: z.literal(true).optional(), dealt: z.enum(['all', 'half']).optional(), type: damageType.optional() }).strict().optional(),
   gained: z.literal(true).optional(),
   second: whole(5, 60).optional(),
   spread: z.literal(true).optional(),

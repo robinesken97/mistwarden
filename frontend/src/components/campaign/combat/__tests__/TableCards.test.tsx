@@ -53,6 +53,28 @@ beforeEach(() => {
   useGameStore.setState({ tokens: { wight: { id: 'wight', name: 'Wight', type: 'npc' } as unknown as Token, cleric: { id: 'cleric', name: 'Ilse', type: 'player' } as unknown as Token } });
 });
 
+describe('creatures a feature of their summoner would change', () => {
+  const ARRIVED = { id: 'b1', labels: ['Lantern Warden'], who: { name: 'Ash Hound', tokenId: 'hound', mapId: 'm1' }, note: '+8 hit points, +1 to hit', boons: { mapId: 'm1', tokenIds: ['hound'] } };
+
+  it.each([['Apply', ['b1', true]], ['Leave as it is', ['b1']]])('says what it gives, and %s closes it', async (name, sent) => {
+    store().eventArrived(ARRIVED);
+    show(true);
+    expect(screen.getByRole('region', { name: 'Summoned creatures: Ash Hound' })).toHaveTextContent('Lantern Warden changes Ash Hound');
+    expect(screen.getByText('+8 hit points, +1 to hit')).toBeInTheDocument();
+    await press(name);
+    expect(socket.closeEventPrompt).toHaveBeenCalledExactlyOnceWith(...sent);
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('stays where the server refuses', async () => {
+    socket.closeEventPrompt.mockResolvedValue({ ok: false, error: 'Failed to close it' });
+    store().eventArrived(ARRIVED);
+    show(true);
+    await press('Apply');
+    expect(cards()).toHaveLength(1);
+  });
+});
+
 describe('the DM\'s rest', () => {
   const OFFER = { offerId: 'o1', characterId: 'brann', name: 'Brann', rest: 'long' as const };
 
