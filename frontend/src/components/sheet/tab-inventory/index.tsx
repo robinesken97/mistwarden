@@ -29,7 +29,7 @@ import ScenesMenu from '@/components/campaign/ScenesMenu';
 import { NEW_ITEM } from '@/components/character-sheets/fifth-edition/components/ItemFields';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import Markdown from '@/components/common/Markdown';
-import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
+import { ICON_ON_CAPS_14, ICON_ON_CAPS_18, VALUE_WORD } from '@/components/ui/AbilityWord';
 import DcPart, { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import AutomationHint from '@/components/ui/AutomationHint';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -366,9 +366,9 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     if (core.form || !(carriedFlask(data, name)?.index === index || (equipped && isNet(name)))) return undefined;
     return sheetDerivedAttacks(data, linked.map((l) => l ?? null), { applied: core.mods.applied }).find((a) => a.derivedFrom.inventoryIndex === index);
   };
-  const throwIt = (index: number, thrown: DerivedAttack, today: () => void, bonus?: true) => {
+  const throwIt = (index: number, thrown: DerivedAttack, today: (() => void) | null, bonus?: true) => {
     const { name } = inventory[index];
-    if (!aim) return today();
+    if (!aim) return today?.();
     aim({ key: `item:${index}`, name, symbol: <SymbolGlyph src={carriedGlyph(inventory[index], linked[index] ?? null)} /> }, attackReach(thrown), () => ({
       attack: { name: thrown.name, attackBonus: thrown.attackBonus, range: thrown.range ?? undefined, riders: [], properties: thrown.properties, ability: thrown.ability, ...(thrown.damageRoll && { damageRoll: thrown.damageRoll, damageType: thrown.damageType ?? undefined }) },
       once: [], hit: () => {}, ...(bonus && { turn: { bonus: 'feature' as const } }),
@@ -386,6 +386,9 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const mainHand = equipPlaces(inventory).main;
   const slotWarnings = equipSlotWarnings(inventory);
   const onAttack = props.onRoll && !props.realDice && !core.locked ? roll.rollItemAttack : undefined;
+  // Real dice: a throw at a target alone, its d20 typed in the bar.
+  const throws = !!onAttack || (!!props.realDice && !!aim && !core.locked);
+  const rollThrow = (thrown: DerivedAttack) => onAttack ? () => onAttack(`1d20${thrown.attackBonus >= 0 ? '+' : ''}${thrown.attackBonus}`, attackPurpose(thrown.name)) : null;
 
   // The campaign's container rule (SRD 5.1, "Container Capacity"): what each holds, said where it is more than it can.
   const containers = showWeight && tableRulesOf(props.rollRules?.rules).containerCapacity;
@@ -506,8 +509,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     if (ammo && table) acts.push({ id: 'recover', word: 'Recover', label: `Recover ${name}`, loading: items!.busy === 'recover' && !!spent, disabled: !spent || !!table.noSearch || !!items!.busy, run: () => table.recover() });
     if (arms && reloadSize(row) !== null) acts.push({ id: 'reload', word: 'Reload', label: `Reload ${shownName}`, disabled: !shotsFired(row) || kit!.gear.busy, run: () => void kit!.gear.use(index, name, { fire: 'reload' }, shownName) });
     if (arms && spraysFire(row) && row.equipped) acts.push({ id: 'spray', word: 'Spray', label: `Spray fire with ${shownName} at the creature selected on the map`, disabled: !selected || kit!.gear.busy, run: () => void kit!.gear.use(index, name, { fire: 'spray', targetTokenId: selected! }, shownName) });
-    const thrown = onAttack && thrownOf(index);
-    if (thrown) acts.push({ id: 'throw', word: 'Throw', label: `Throw ${name}`, run: () => throwIt(index, thrown, () => onAttack(`1d20${thrown.attackBonus >= 0 ? '+' : ''}${thrown.attackBonus}`, attackPurpose(thrown.name))) });
+    const thrown = throws ? thrownOf(index) : undefined;
+    if (thrown) acts.push({ id: 'throw', word: 'Throw', label: `Throw ${name}`, run: () => throwIt(index, thrown, rollThrow(thrown)) });
     else if (onAttack && attack && row.equipped) acts.push({ id: 'attack', word: 'Attack', label: `Attack with ${name}`, run: () => onAttack(`1d20${attack.attackBonus >= 0 ? '+' : ''}${attack.attackBonus}`, attackPurpose(attack.name)) });
     if (live.markWeapon) for (const mark of weaponMarksOf(data)) if (canCarryMark(row, link, mark)) acts.push({ id: mark, word: MARK_NAMES[mark], label: `${MARK_NAMES[mark]}: ${name}`, on: !!row[mark], run: () => live.markWeapon!(index, name, mark, !row[mark]) });
     // Attuning may put the item on and giving it up may take it off: in a fight that is charged as any change of equipment.
@@ -575,7 +578,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     const weapon = weaponFacts(row, link, attacks);
     const out: SheetFact[] = [];
     const spell = pickedScrollSpell(row);
-    if (spell) out.push({ icon: <WandSparkles aria-hidden="true" />, label: 'Spell', value: <span><CastSymbol name={spell} className={cn('mr-1.5 inline-block size-3.5', ICON_ON_CAPS_14)} />{spell}</span> });
+    if (spell) out.push({ icon: <WandSparkles aria-hidden="true" />, label: 'Spell', value: <span className={VALUE_WORD}><CastSymbol name={spell} className={cn('mr-1.5 inline-block size-3.5', ICON_ON_CAPS_14)} />{spell}</span> });
     const rarity = link?.rarity ?? row.rarity;
     if (rarity) out.push({ icon: <Sparkles aria-hidden="true" />, label: 'Rarity', value: <span className="capitalize">{rarity}</span> });
     if (weapon) {
@@ -797,8 +800,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       setAskingGear({ index, was: JSON.stringify(inventory[index]), bonus: true });
       if (openRow.key !== menu!.key) openRow.toggle(menu!.key);
     } });
-    const thrown = place && onAttack && carriedFlask(data, name)?.index === index ? thrownOf(index) : undefined;
-    if (thrown) acts.push({ id: 'throw-bonus', kind: 'command', label: 'Throw as a bonus action', ...off, run: () => throwIt(index, thrown, () => onAttack!(`1d20${thrown.attackBonus >= 0 ? '+' : ''}${thrown.attackBonus}`, attackPurpose(thrown.name)), true) });
+    const thrown = (props.realDice ? aim : place) && throws && carriedFlask(data, name)?.index === index ? thrownOf(index) : undefined;
+    if (thrown) acts.push({ id: 'throw-bonus', kind: 'command', label: 'Throw as a bonus action', ...off, run: () => throwIt(index, thrown, rollThrow(thrown), true) });
     return acts;
   };
 

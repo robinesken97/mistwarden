@@ -29,7 +29,7 @@
 
 import { askedRoll, ruledD20 } from '@/components/sheet/askedRoll';
 import { useEscape } from '@/components/character/useEscape';
-import { typedMark, useAskRoll } from '@/components/sheet/useAskRoll';
+import { typedMark, typedOf, useAskRoll } from '@/components/sheet/useAskRoll';
 import { useEffectsOfToken } from '@/stores/gameStore';
 import type { TypedRoll } from '@/types';
 import { formatFormula } from '@/utils/rollFormula';
@@ -181,8 +181,11 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
     // With the character's switch for real dice its attack is typed, and asked before the reaction is spent.
     const attack = choice === 'use' && weapon && weapon.bonus !== null ? `1d20${formatModifier(weapon.bonus)}` : null;
     let typed: TypedRoll | null = null;
+    let faces: number[] | null = null;
     if (attack && weapon && reactor?.characterId && readSheetView(reactor.characterId).realDice) {
-      typed = await asked.typedRoll(attack, attackPurpose(weapon.name), { icon: <Sword aria-hidden="true" className="size-5" /> });
+      const d20 = offer.triggerTokenId ? melee.d20For(weapon.name, offer.triggerTokenId) : null;
+      if (d20) faces = await asked.faces(d20, attackPurpose(weapon.name), { icon: <Sword aria-hidden="true" className="size-5" /> });
+      typed = d20 ? faces && typedOf(d20, faces) : await asked.typedRoll(attack, attackPurpose(weapon.name), { icon: <Sword aria-hidden="true" className="size-5" /> });
       if (!typed) return;
     }
     setBusy(true);
@@ -200,7 +203,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
         ...tokenRollFields(offer.reactorTokenId, offer.mapId), ...(reactor?.characterId && { characterId: reactor.characterId }),
       });
       // A character's goes to the mover as its sheet's row would send it: hit against its AC, damage and what follows.
-      const struck = offer.triggerTokenId ? melee.strike(weapon.name, offer.triggerTokenId) : null;
+      const struck = offer.triggerTokenId ? melee.strike(weapon.name, offer.triggerTokenId, faces ?? undefined) : null;
       if (struck) {
         const sent = await struck;
         // The reaction is spent: what is refused is rolled plainly, what the server may have taken is not.
@@ -484,7 +487,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
           <>
             <Block>
               <BlockHeader tone="sub">{`Result on ${target.name}`}</BlockHeader>
-              <PartsLine spoken parts={facts} />
+              <PartsLine spoken plain parts={facts} />
             </Block>
             <div className={cn('grid gap-3', (release || breakFree) && 'grid-cols-2')}>
               {release && (

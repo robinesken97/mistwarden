@@ -351,10 +351,8 @@ describe('the contest and reaction cards with the switch for real dice', () => {
     expect(socket.rollContest).toHaveBeenCalledExactlyOnceWith({ contestId: 'c1', side: 'attacker', skill: 'athletics', typed: { total: 10 } });
   });
 
-  it('asks for the reaction\'s attack before it spends the reaction, and logs the typed total', async () => {
+  it('asks for the reaction\'s attack before it spends the reaction, and logs the typed total where no map shows the two', async () => {
     ok.mockClear();
-    // On a map, where the attack would else go to the server's own roll.
-    table.map = { id: 'm1', gridSize: 50 };
     wrap(<ReactionCard offer={offer} isGm={false} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Attack' }));
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
@@ -364,6 +362,22 @@ describe('the contest and reaction cards with the switch for real dice', () => {
     expect(socket.resolveReaction).toHaveBeenCalledExactlyOnceWith('r1', 'use');
     expect(ok).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ expression: '25', purpose: 'Longsword Attack (typed, natural 20)', characterId: 'char-brann' }));
     expect(socket.requestCombat).not.toHaveBeenCalled();
+  });
+
+  it('sends the reaction\'s attack at the mover with the d20 as it fell, asked before the reaction is spent', async () => {
+    ok.mockClear();
+    table.map = { id: 'm1', gridSize: 50 };
+    wrap(<ReactionCard offer={offer} isGm={false} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Attack' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(socket.resolveReaction).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Attack' }));
+    const window = within(await screen.findByRole('dialog'));
+    expect(window.getByText(/The app adds the bonus\. On a hit it asks for the damage\.$/)).toBeInTheDocument();
+    await userEvent.type(window.getByRole('textbox', { name: 'Your d20' }), '20{Enter}');
+    expect(socket.resolveReaction).toHaveBeenCalledExactlyOnceWith('r1', 'use');
+    expect(socket.requestCombat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind: 'attack', targetTokenId: 'fanatic', typed: [20] }), true);
+    expect(ok).not.toHaveBeenCalled();
   });
 
   it('says what was typed where the card closes under the number window', async () => {

@@ -17,5 +17,9 @@ export const typedRollFields = {
 export const TypedRollSchema = z.object(typedRollFields).strict();
 export type TypedRoll = z.infer<typeof TypedRollSchema>;
 
+const wrongFace = { error: 'A d20 shows 1 to 20' };
+/** What an attack's d20s showed, in the order thrown: two with advantage or disadvantage, three where a feature adds one. */
+export const typedFaces = z.array(z.number(wrongFace).int(wrongFace).min(1, wrongFace).max(20, wrongFace)).min(1).max(3);
+
 /** A check the server rolls, thrown by hand instead (stealth.roll, effect.escape, effect.dispel): `ask` only answers what it would roll, `typed` is the total thrown. */
 export const byHandFields = { ask: z.boolean().optional(), typed: TypedRollSchema.optional() };

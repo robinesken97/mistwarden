@@ -75,7 +75,8 @@ import { extractAssetId, normalizeAssetUrl } from '../utils/asset-urls';
 import { encodeMessageCursor, decodeMessageCursor } from '../utils/messageCursor';
 import { MULTIPART_FIELD_LIMITS, MULTIPART_NAME_CHARSET } from '../utils/multipartLimits';
 import { invitationEmailLimiter } from '../middleware/invitationEmailLimiter';
-import { countWaiting, createInviteLink, endInviteLink, readInviteLink, withdrawInvitation } from '../services/inviteLinks';
+import { countWaiting, createInviteLink, endInviteLink, linkMayCreateAccount, readInviteLink, withdrawInvitation } from '../services/inviteLinks';
+import { getSystemSettings } from '../services/systemSettings';
 import { MAX_DISPLAY_NAME_LENGTH } from '../validators/users';
 import { INVITE_SEARCH_MIN_LENGTH, INVITE_SEARCH_MAX_RESULTS } from '../validators/inviteSearchLimits';
 import { escapeLikePattern } from '../utils/likePattern';
@@ -1744,14 +1745,15 @@ router.delete('/:campaignId/invitations/:invitationId', campaignGM, async (req: 
 /**
  * GET /api/campaigns/:campaignId/invite-link
  * The campaign's invitation link: until when, for how many, and how many have
- * used it; null without one. Never the link itself, of which only a hash is kept.
+ * joined with it; null without one. Never the link itself, of which only a hash is kept.
  * `waiting`: how many accounts made with a link wait for approval.
+ * `canCreateAccount`: whether somebody without an account can make one with a link.
  * Requires: Campaign GM role
  */
 router.get('/:campaignId/invite-link', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const [link, waiting] = await Promise.all([readInviteLink(req.params.campaignId), countWaiting(req.params.campaignId)]);
-    return res.json({ link, waiting });
+    const [link, waiting, settings] = await Promise.all([readInviteLink(req.params.campaignId), countWaiting(req.params.campaignId), getSystemSettings()]);
+    return res.json({ link, waiting, canCreateAccount: linkMayCreateAccount(settings) });
   } catch (error) {
     logger.error('Error reading the invitation link', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the invitation link.' });

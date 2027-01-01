@@ -467,7 +467,7 @@ export function MusicSources({ campaignId, userId, forPlayer = false }: { campai
   return (
     <>
       <RowGroup title={forPlayer ? 'Add to the queue' : 'Music'}>
-        <div role="tablist" aria-label="Music source" onKeyDown={onKeyDown} className={cn('grid grid-cols-2', SEGMENT_TRACK)}>
+        <div data-box="" role="tablist" aria-label="Music source" onKeyDown={onKeyDown} className={cn('grid grid-cols-2', SEGMENT_TRACK)}>
           {SOURCES.map(({ id: tab, label, icon: Icon }) => {
             const on = tab === source;
             return (

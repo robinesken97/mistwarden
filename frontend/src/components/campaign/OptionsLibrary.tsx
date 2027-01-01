@@ -27,6 +27,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import { preferNonSrd } from '@/utils/preferNonSrd';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
+import AbilityWord from '@/components/ui/AbilityWord';
+import CasterWord from '@/components/ui/CasterWord';
+import { DieWord } from '@/components/ui/DieButton';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
@@ -35,9 +38,9 @@ import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import { FILTER_SCOPES, spellScope } from '@/utils/spells';
 import {
   classPicture, fromSources, itemSourceTitle, optionSource,
-  type OptionKind, type RowLine,
+  type OptionKind,
 } from '@/utils/libraryRowContent';
-import { CASTER_WORDS, classPrimary, featMeta, speciesSize, speciesSpecial } from '@/utils/libraryRowMeta';
+import { classPrimary, featMeta, speciesSize, speciesSpecial } from '@/utils/libraryRowMeta';
 import type { CharacterOptions, FeatRow, SpeciesRow } from '@/types/characterOptions';
 import { groupSpecies, subraceAbilities, subraceKeyTrait, subraceTotals, type Subrace } from '@/utils/speciesGroups';
 import { traitUnder } from '@/utils/characterBuilder';
@@ -80,7 +83,7 @@ export interface OptionEntry {
   name: string;
   /** Where it comes from; none (the SRD's own conditions) is drawn as the SRD. */
   from: { source: string; campaignId: string | null };
-  line: RowLine;
+  line: { value: ReactNode; facts: ReactNode[] };
   /** The row's drawing in place of the line icon: a species', a feat's, or a class's. */
   picture?: string;
   /** A condition: a core rule, shown with no source. */
@@ -137,7 +140,7 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
       return (classes ?? []).map((r) => ({
         id: r.id, name: r.name, from: r, picture: classPicture(r), readable: readsImported || !r.source.startsWith('custom:'),
         // Hit die | caster kind | primary abilities: the abilities (one to three) last, in the column that takes the rest, so no gap opens before them and no hairline trails.
-        line: { value: `d${r.progression.hitDie}`, facts: [CASTER_WORDS[r.progression.casterKind], classPrimary(r)] },
+        line: { value: <DieWord die={r.progression.hitDie} />, facts: [<CasterWord kind={r.progression.casterKind} />, ...classPrimary(r).map((a) => <AbilityWord ability={a} inherit />)] },
         text: () => <ClassText campaignId={campaignId} row={r} />,
       }));
     case 'conditions':
@@ -315,7 +318,7 @@ function OptionsLibraryContent() {
 const PROSE = 'prose-notes text-sm leading-5 text-ink! empty:hidden [&_p]:my-3 [&>:first-child]:mt-0 [&>:last-child]:mb-0';
 
 /** A line's facts as a row's parts: what one string joins with a middle dot stands on its own too. */
-const lineParts = (...facts: string[]) => facts.flatMap((f) => f.split(/\s*\u00b7\s*/)).filter(Boolean);
+const lineParts = (...facts: ReactNode[]) => facts.flatMap((f) => (typeof f === 'string' ? f.split(/\s*\u00b7\s*/) : [f])).filter(Boolean);
 
 /** An option's symbol inside the row's grey ring: its drawing, else the line icon of its kind. */
 function OptionSymbol({ kind, name, picture }: { kind: OptionKind; name: string; picture?: string }) {
