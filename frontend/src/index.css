@@ -951,7 +951,7 @@ select:not([multiple], [size]) {
    33.2 px ink block, title caps 11.3 + 12 + second line 9.9, on whole pixels). An unfilled trailing control (a switch, a
    ghost select) gives its overhang back, so it never sets the row height; a filled box keeps 12 px to the hairline from
    its frame and the row grows. Hairlines: over every row that follows a row, nowhere else. A group after a group: a
-   hairline with 16 px of ink on both sides (row air + 4), then the sub-header, then 16 px (--sub-gap) to what it heads. */
+   hairline with 16 px of ink on both sides (row air + 4), then the sub-header, then 16 px from its line (--head-line-gap) to what it heads. */
 :root {
   --row-air: .75rem;
   --row-l2: .75rem;
@@ -970,6 +970,8 @@ select:not([multiple], [size]) {
   /* A sub-header's box, about its capitals; and the ink from it to its group's first ink: a row's, a ring's or a control's. */
   --row-sub: .6875rem;
   --sub-gap: 1rem;
+  /* The same under a group head, from its line: 16 px less the half of its capitals that stands under the line. */
+  --head-line-gap: .68rem;
   /* The rhythm of stacked blocks (SettingsCard in a BLOCKS column), ink to ink: a head to its note 12, head or note to the
      first content 24, block to block 60, no hairlines between (Robin 15.12.). */
   --row-note: .75rem;
@@ -1136,12 +1138,12 @@ body:has([data-hides-panel]) #wide-panel { visibility: hidden; }
 /* A group head (rules §2, ui/Block BlockHeader tone="sub"): hairline, word, hairline over the full width, 12 px from line
    to word, the lines on the middle of the whole head: of the capitals, or of all its lines where the word wraps. 28 px of ink above
    it: --sub-above and --sub-air are what stands there already (a column's gap, the air of a row before it). */
-.row-sub.group-head { --row-sub: 1cap; display: flex; align-items: center; gap: .75rem; height: auto; min-height: var(--row-sub); margin-top: calc(var(--grp-head) - var(--sub-above, 0rem) - var(--sub-air, 0rem)); margin-bottom: calc(var(--sub-gap) - var(--sub-has, 0rem)); }
+.row-sub.group-head { --row-sub: 1cap; --sub-gap: var(--head-line-gap); display: flex; align-items: center; gap: .75rem; height: auto; min-height: var(--row-sub); margin-top: calc(var(--grp-head) - var(--sub-above, 0rem) - var(--sub-air, 0rem)); margin-bottom: calc(var(--sub-gap) - var(--sub-has, 0rem)); }
 .group-line { flex: 1 1 0; min-width: 1.5rem; height: 1px; background: var(--row-rule); }
 /* Beside an opened row, which stands 8 px past the text lines on each side, the head runs as wide (§1: stacked boxes share their edges). */
 .group-head:has(+ [data-open], + * > [data-open]:first-child), [data-open] + .group-head, .row-group:has(> [data-open]:last-child) + .row-group > .group-head:first-child { margin-inline: -.5rem; }
 /* A group head with buttons beside it, or one that is pressed: the row takes the head's air. */
-.group-head-row { display: flex; align-items: center; gap: .75rem; margin-top: calc(var(--grp-head) - var(--sub-above, 0rem)); margin-bottom: var(--sub-gap); }
+.group-head-row { --sub-gap: var(--head-line-gap); display: flex; align-items: center; gap: .75rem; margin-top: calc(var(--grp-head) - var(--sub-above, 0rem)); margin-bottom: var(--sub-gap); }
 .group-head-row > .row-sub.group-head { flex: 1; margin: 0; }
 /* What stands beside the head adds no height, so the head's ink stays where the row is measured. */
 .group-head-row > :not(.group-head) { margin-block: -.25rem; }
