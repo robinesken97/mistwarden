@@ -69,9 +69,9 @@ connected. The same entry by hand, in a project's `.mcp.json`:
 | `MISTWARDEN_MCP_COGM` | off | `1`, co-GM mode: game state of anything in the campaign, also on the map the players see, and the table tools. |
 | `MISTWARDEN_MCP_PLAYER_VISIBLE` | off | `1` registers the player-visible and table tools and allows any change to the map the players currently see. |
 | `MISTWARDEN_MCP_ALLOW_ANY_EDIT` | off | `1` lets the update and delete tools touch objects this server did not create. |
-| `MISTWARDEN_MCP_BACKUP_MAX_AGE_HOURS` | `6` | How recent a `create_backup` of the campaign must be before a delete tool runs. |
+| `MISTWARDEN_MCP_BACKUP_MAX_AGE_HOURS` | `6` | How recent a `create_backup` of the campaign must be before a delete tool or `apply_map_plan` runs. |
 | `MISTWARDEN_SESSION_FILE` | `~/.config/mistwarden-mcp/session.json` | Session file; the manifests sit in the same folder. |
-| `MISTWARDEN_MCP_BACKUP_DIR` | `backups/` beside the session file | Where `create_backup` saves exports. |
+| `MISTWARDEN_MCP_BACKUP_DIR` | `backups/` beside the session file | Where `create_backup` saves exports and `apply_map_plan` its undo files. |
 
 ### What each mode allows
 
@@ -141,6 +141,7 @@ Every delete also needs a recent backup (below), whatever the switches.
   the local test stack an export of a small campaign took about 0.01 s
   (220 KB with one 4096 px picture); it grows with the size of the pictures,
   which the server keeps up to its `MAP_PICTURE_MAX_SIDE` setting.
+  `apply_map_plan` needs the same recent backup, whatever its plan holds.
   The server allows only a few exports per hour, so call it once per batch,
   not before every change.
 - **GM-only by default.** The tools that show something to the players at
@@ -308,7 +309,10 @@ music or switches a mood; changing the playlist playing now or the mood in
 force needs `MISTWARDEN_MCP_COGM=1` or `MISTWARDEN_MCP_PLAYER_VISIBLE=1`, and
 deletes need a recent backup.
 Walls and lights: `add_walls`, `update_wall` (type only), `delete_walls`,
-`add_light`, `update_light`, `delete_light`.
+`add_light`, `update_light`, `delete_light`, `apply_map_plan` (many changes to
+one map from a file, see [Map plans](#map-plans)). `add_walls` takes `secret`,
+`findDc` and `lockDc` for doors; `update_wall` cannot, since the server's route
+for one wall takes only the type.
 Fog: `fog_reveal_rect`, `fog_hide_rect`, `fog_reveal_all`, `fog_hide_all`.
 Notes: `create_note`, `update_note`. Gallery: `add_gallery_picture`.
 Characters: `update_character` (named fields; own characters with co-GM, anyone's with edit-any).
@@ -337,6 +341,53 @@ Not offered, on purpose: accounts, sign-in, users, administration and setup,
 deleting a campaign, handing over the GM seat, removing members, changing
 roles, importing a campaign.
 
+## Map plans
+
+`apply_map_plan` applies one JSON file below `MISTWARDEN_MCP_FILE_ROOT` to one
+map. Positions are map pixels from the top-left corner, light radii squares.
+
+```json
+{
+  "mapId": "66666666-7777-4888-9999-000000000000",
+  "mapName": "Crypt",
+  "expect": { "walls": 42, "lights": 1 },
+  "removeWalls": [{ "id": "bbbbbbbb-0000-4000-8000-000000000001", "x1": 0, "y1": 0, "x2": 140, "y2": 0, "type": "wall" }],
+  "retype": [{ "id": "bbbbbbbb-0000-4000-8000-000000000002", "from": "wall", "to": "door-closed", "secret": true, "findDc": 15 }],
+  "addWalls": [{ "x1": 280, "y1": 0, "x2": 420, "y2": 0, "type": "door-locked", "lockDc": 13 }],
+  "removeLights": [{ "id": "cccccccc-0000-4000-8000-000000000001", "x": 70, "y": 70 }],
+  "addLights": [{ "x": 210, "y": 210, "brightRadius": 4, "dimRadius": 8, "color": "#ffcc66" }],
+  "settings": { "lightingEnabled": true, "globalIllumination": false, "fogEnabled": false, "explorationEnabled": true }
+}
+```
+
+`mapId`, `mapName` and `expect` (the walls, doors and windows counted, and the
+lights the map has now) are required; the lists, `settings` and each setting may
+be left out. Wall types are `wall`, `door-closed`, `door-open`, `door-locked` and
+`window`; `secret` (only `true`), `findDc` and `lockDc` (1 to 30) are optional
+and for doors. An unknown key is refused.
+
+- It is a dry run unless the call passes `dryRun: false`: counts and settings
+  before and after, every mismatch and every guard that would refuse.
+- The map's id, name and counts must match, and each wall or light to remove or
+  retype must be there exactly as named. One mismatch, and nothing is written. A
+  second run of the same plan is refused this way.
+- It never touches the map the players see now, whatever the switches. What it
+  removes or retypes must be in the manifest (for `settings`, the map), unless
+  `MISTWARDEN_MCP_ALLOW_ANY_EDIT=1`.
+- It first saves `map-<map id>-<time>.json` (mode 0600) in the backup folder,
+  with all walls, lights and the four settings before and after. `undo: true`
+  with that file as `path` puts them back under the same guards, as long as the
+  map is still as the plan left it. Without this file nothing is written.
+- It saves the walls as one list, then the lights, then the settings, each only
+  if it changes. Each list is stored whole or not at all. It then reads the map
+  again; if a step failed or something differs, the answer names the parts
+  written and the way back.
+- Switching the fog off or on leaves the revealed squares as they are.
+- The server has no check for two people saving the same list at once. Do not
+  edit a map in the browser while a plan is applied to it: a change made in the
+  moment between reading and saving is lost.
+- A door retyped to `door-open` sets off a trigger tied to it, as opening it does.
+
 ## Example
 
 > Read `Mistvale/chapter-2.md` and `Mistvale/maps/crypt.jpg` (squares are
@@ -353,7 +404,8 @@ to check it before the session.
 
 ## Limits
 
-- **No undo.** Mistwarden has no server-side undo. Restore from a backup if a
+- **No undo.** Mistwarden has no server-side undo. Only `apply_map_plan` keeps
+  a file to go back with. Otherwise restore from a backup if a
   build went wrong; deleting is possible only for what this server created.
 - **Rate limits** per address: 300 requests a minute in general, 30 uploads a
   minute, a few exports an hour.

@@ -18,7 +18,7 @@ const server = new McpServer(
     instructions:
       'Builds scenes in a self-hosted Mistwarden campaign as its GM, and with the co-GM switch helps run the game. ' +
       'Everything is GM-only unless the player-visible or co-GM switch is on; secret rolls and reading never reach players. ' +
-      'Call create_backup before a batch of changes: there is no undo, and the delete tools refuse without a recent backup. ' +
+      'Call create_backup before a batch of changes: there is no undo (apply_map_plan alone keeps an undo file), and it and the delete tools refuse without a recent backup. ' +
       'Walls, lights, fog and spell areas use map pixels (top-left origin); tokens use grid cells (bottom-left origin).',
   },
 );

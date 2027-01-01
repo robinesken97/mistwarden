@@ -16,8 +16,11 @@ import { readTextFile, searchFiles, walkFiles } from './files.ts';
 import {
   assertBackedUp, assertEditable, assertNewName, assertNotLive, assertPlayable, assertTableAction, assertUuid, GuardError, inMap, Manifest, resolveInRoot,
 } from './guards.ts';
-import { type Api, ApiError, callScope, newCallScope } from './http.ts';
+import { type Api, ApiError, callScope, newCallScope, SentTooLate } from './http.ts';
 import { pictureInfo } from './image.ts';
+import {
+  countsOf, differences, doorFields, type MapState, type MapUndo, parsePlan, parseUndo, type Part, PARTS, plannedState, same, stateOf, touchedIds, undoMismatches, unsavable, wallType,
+} from './mapPlan.ts';
 
 // ---- Shapes the server answers with (only the fields used here) -----------
 
@@ -131,6 +134,14 @@ function placesIn<T>(items: readonly T[], groupOf: (item: T) => string): number[
 
 const BACKUP_FIRST = 'Before a batch of changes to a campaign, call create_backup once: there is no undo.';
 const BACKUP_NEEDED = 'Refused unless create_backup succeeded for this campaign within the last hours (MISTWARDEN_MCP_BACKUP_MAX_AGE_HOURS, default 6).';
+
+let lastInTurn: Promise<unknown> = Promise.resolve();
+/** One after the other: two plans for a map side by side would each replace what the other wrote. */
+function inTurn<T>(fn: () => Promise<T>): Promise<T> {
+  const run = lastInTurn.then(fn);
+  lastInTurn = run.catch(() => undefined);
+  return run;
+}
 
 /** A read made once per tool call: later uses in the same call get the same answer. */
 function once<T>(key: string, load: () => Promise<T>): Promise<T> {
@@ -745,11 +756,9 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
 
   // ---- Walls, doors, lights ----
 
-  const wallType = z.enum(['wall', 'door-closed', 'door-open', 'door-locked', 'window']);
-
-  tool('add_walls', `Add wall segments, doors and windows to a map in one batch (up to 5000 per map). ${COORDS} Each segment runs from (x1,y1) to (x2,y2) in map pixels; a door is a segment of type door-closed/door-open/door-locked across the doorway. Segments may reach up to 500 squares past the map edge; ones further out are skipped and reported. ${BACKUP_FIRST}`, {
+  tool('add_walls', `Add wall segments, doors and windows to a map in one batch (up to 5000 per map). ${COORDS} Each segment runs from (x1,y1) to (x2,y2) in map pixels; a door is a segment of type door-closed/door-open/door-locked across the doorway, and may be secret (secret, findDc) or have a lock DC (lockDc). Segments may reach up to 500 squares past the map edge; ones further out are skipped and reported. ${BACKUP_FIRST}`, {
     campaignId: campaignIdArg, mapId: mapIdArg,
-    walls: z.array(z.object({ x1: pixel('Start x'), y1: pixel('Start y'), x2: pixel('End x'), y2: pixel('End y'), type: wallType.optional().describe('Default wall.') })).min(1).max(5000),
+    walls: z.array(z.object({ x1: pixel('Start x'), y1: pixel('Start y'), x2: pixel('End x'), y2: pixel('End y'), type: wallType.optional().describe('Default wall.'), ...doorFields })).min(1).max(5000),
   }, async ({ campaignId, mapId, walls }) => {
     const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
     assertNotLive(ctx.settings, campaign.currentMapId, mapId);
@@ -833,6 +842,159 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     await manifest.remove('light', [inMap(mapId, lightId)]);
     return { deleted: lightId };
   });
+
+  tool('apply_map_plan', `Apply a local plan file (.json) to ONE map in one go: remove, retype and add walls, doors and windows, remove and add lights, and set lightingEnabled, globalIllumination, fogEnabled and explorationEnabled. A dry run unless dryRun: false: it answers with the counts before and after, every mismatch between plan and map, and every guard that would refuse, and writes nothing. Any mismatch or refusal: nothing is written at all. Everything else about untouched walls and lights stays as it is.
+The plan: {"mapId", "mapName", "expect": {"walls": n, "lights": n}, "removeWalls": [{id,x1,y1,x2,y2,type}], "retype": [{id,from,to,secret?,findDc?,lockDc?}], "addWalls": [{x1,y1,x2,y2,type,secret?,findDc?,lockDc?}], "removeLights": [{id,x,y}], "addLights": [{x,y,brightRadius,dimRadius,color}], "settings": {lightingEnabled?,globalIllumination?,fogEnabled?,explorationEnabled?}}. Positions in MAP PIXELS (origin top-left), radii in SQUARES; expect is how many walls (doors and windows counted) and lights the map has now; unknown keys are refused. Switching the fog leaves the revealed squares as they are.
+Never the map the players see now, whatever the switches. Walls and lights to remove or retype must be this server's own, and for settings the map too (unless MISTWARDEN_MCP_ALLOW_ANY_EDIT=1). ${BACKUP_NEEDED}
+Before writing it saves an undo file beside the backups and names it in the answer. undo: true with that file as path puts walls, lights and settings back, under the same guards (also a dry run unless dryRun: false), only while the map is as the plan left it. A door retyped to door-open sets off a trigger tied to it, as opening it does.`, {
+    campaignId: campaignIdArg,
+    path: z.string().describe('The plan file, relative to MISTWARDEN_MCP_FILE_ROOT or absolute inside it; with undo: true, the undo file an earlier answer named (undoFile).'),
+    dryRun: z.boolean().optional().describe('Default true: check and count, write nothing.'),
+    undo: z.boolean().optional().describe('Put the map back as it was before a plan; path is then its undo file.'),
+  }, ({ campaignId, path: requested, dryRun = true, undo = false }) => inTurn(async () => {
+    const source = undo ? await resolveInRoot(ctx.settings.backupDir, requested, 'the backup folder') : await resolveInRoot(ctx.settings.fileRoot, requested);
+    if (path.extname(source).toLowerCase() !== '.json') throw new GuardError('Refused: a plan or undo file is a .json file.');
+    const content = await readFile(source, 'utf8');
+    const plan = undo ? null : parsePlan(content);
+    const undoing = undo ? parseUndo(content) : null;
+    if (undoing && undoing.campaignId !== campaignId) throw new GuardError('Refused: this undo file belongs to another campaign.');
+    const mapId = (plan ?? undoing)!.mapId;
+
+    let readAt = 0;
+    /** Campaign and map as they are now, not as read earlier in the call. */
+    const read = async () => {
+      callScope.getStore()?.memo.clear();
+      const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
+      readAt = Date.now();
+      return { shown: campaign.currentMapId === mapId, manifest, map: await getMap(ctx, campaignId, mapId) };
+    };
+    const SHOWN = 'Refused: this is the map the players currently see. apply_map_plan never changes it, whatever the switches.';
+
+    const { shown, manifest, map } = await read();
+    if (map.id !== mapId) throw new GuardError(`Refused: the server answered with map ${map.id}, not ${mapId}.`);
+    const from = stateOf(map);
+    const { to, mismatches } = plan ? plannedState(map, plan) : { to: undoing!.before, mismatches: undoMismatches(map, undoing!) };
+    mismatches.push(...unsavable(map, from, to));
+
+    const refusals: string[] = shown ? [SHOWN] : [];
+    const guard = (check: () => void) => {
+      try { check(); } catch (err) { refusals.push((err as Error).message); }
+    };
+    const touched = touchedIds(from, to);
+    for (const kind of ['wall', 'light'] as const) {
+      const foreign = touched[kind].filter((one) => !manifest.has(kind, inMap(mapId, one)));
+      if (foreign.length > 1 && !ctx.settings.allowAnyEdit) refusals.push(`${foreign.length} ${kind}s to remove or change were not created by this MCP server.`);
+      if (foreign.length > 0) guard(() => assertEditable(manifest, kind, inMap(mapId, foreign[0]), ctx.settings.allowAnyEdit));
+    }
+    if (!same(from.settings, to.settings)) guard(() => assertEditable(manifest, 'map', mapId, ctx.settings.allowAnyEdit));
+    guard(() => assertBackedUp(manifest, ctx.settings.backupMaxAgeHours));
+
+    if (dryRun) {
+      return {
+        dryRun: true, undo, map: { id: mapId, name: map.name }, before: countsOf(from), after: countsOf(to), mismatches, refusals,
+        result: mismatches.length + refusals.length === 0 ? 'Ready: dryRun: false would write this.' : 'dryRun: false would write nothing.',
+      };
+    }
+    if (mismatches.length + refusals.length > 0) {
+      throw new GuardError([`Nothing was written to "${map.name}" (${mapId}):`, ...refusals, ...mismatches].join('\n- '));
+    }
+
+    let undoFile = source;
+    const record: MapUndo = undoing ?? {
+      kind: 'mistwarden-map-undo', campaignId, mapId, mapName: map.name, savedAt: new Date().toISOString(), before: from, after: to,
+      owned: { wall: touched.wall.filter((w) => manifest.has('wall', inMap(mapId, w))), light: touched.light.filter((l) => manifest.has('light', inMap(mapId, l))) },
+    };
+    if (plan) {
+      undoFile = path.join(ctx.settings.backupDir, `map-${mapId}-${record.savedAt.replace(/[:.]/g, '-')}.json`);
+      try {
+        await writePrivateJson(undoFile, record);
+      } catch (err) {
+        throw new GuardError(`Nothing was written to "${map.name}": its undo file could not be saved (${(err as Error).message}).`);
+      }
+    }
+
+    const route = `/api/campaigns/${campaignId}/maps/${mapId}`;
+    const sent = new Set<Part>();
+    const accepted = new Set<Part>();
+    /** One whole list, or the changed settings. The server replaces a list with no check of its version, so it goes out only right after a read. */
+    const put = async (part: Part): Promise<MapState[Part]> => {
+      const send = async () => {
+        const options = { notAfter: readAt + 10_000 };
+        if (part === 'wallSegments') return (await ctx.api.json<{ segments: MapState['wallSegments'] }>('PUT', `${route}/walls`, { json: { segments: to.wallSegments }, ...options })).segments;
+        if (part === 'lights') return (await ctx.api.json<{ lights: MapState['lights'] }>('PUT', `${route}/lights`, { json: { lights: to.lights }, ...options })).lights;
+        const changed = Object.fromEntries(Object.entries(to.settings).filter(([k, v]) => v !== from.settings[k as keyof MapState['settings']]));
+        await ctx.api.json('PUT', route, { json: changed, ...options });
+        return to.settings;
+      };
+      try {
+        return await send();
+      } catch (err) {
+        if (!(err instanceof SentTooLate)) throw err;
+        // The read waits out the rate limit; then the part must still be as it was.
+        const again = await read();
+        if (again.shown) throw new GuardError(SHOWN);
+        if (!same(stateOf(again.map)[part], from[part])) throw new GuardError(`The ${part} were changed by someone else while this waited for the rate limit, so they were not written.`);
+        return send();
+      }
+    };
+
+    const problems: string[] = [];
+    try {
+      for (const part of PARTS) {
+        if (same(from[part], to[part])) continue;
+        sent.add(part);
+        let stored = await put(part);
+        // A door put back with an Arcane Lock is locked by the server as it goes on, once; sent again it stays as it was.
+        if (undo && !same(stored, to[part])) stored = await put(part);
+        accepted.add(part);
+        if (plan && !same(stored, to[part])) {
+          // Undo compares with what the server made of it.
+          record.after = { ...record.after, [part]: stored };
+          await writePrivateJson(undoFile, record);
+        }
+      }
+    } catch (err) {
+      problems.push((err as Error).message);
+    }
+
+    // What the map holds now decides what is reported and what the manifest keeps, whatever the requests answered.
+    let now: MapState | null = null;
+    try {
+      callScope.getStore()?.memo.clear();
+      const again = await getMap(ctx, campaignId, mapId);
+      now = stateOf(again);
+      if (!same(again.fogData, map.fogData)) problems.push('The revealed squares of the fog (fogData) are not as they were. This tool never writes them.');
+    } catch (err) {
+      problems.push(`The map could not be read again: ${(err as Error).message}`);
+    }
+    const parts = Object.fromEntries(PARTS.map((p) => {
+      if (same(from[p], to[p])) return [p, 'not part of this change'];
+      if (!now) return [p, accepted.has(p) ? 'written (the server said so; not read again)' : sent.has(p) ? 'UNKNOWN: sent, with no clear answer' : 'not written'];
+      return [p, same(now[p], to[p]) ? 'written' : same(now[p], from[p]) ? 'not written' : 'differs from both the map before and the plan'];
+    }));
+    if (now) {
+      const here = now;
+      problems.push(...differences(to, here, PARTS.filter((p) => !same(here[p], from[p]) || problems.length === 0)));
+    }
+    try {
+      for (const [kind, list] of [['wall', 'wallSegments'], ['light', 'lights']] as const) {
+        const before = new Set(from[list].map((r) => r.id));
+        const mine = undoing ? undoing.owned[kind] : to[list].map((r) => r.id).filter((one) => !before.has(one));
+        const present = now && new Set(now[list].map((r) => r.id));
+        await manifest.add(kind, mine.filter((one) => !present || present.has(one)).map((one) => inMap(mapId, one)));
+        if (present) await manifest.remove(kind, [...before].filter((one) => !present.has(one)).map((one) => inMap(mapId, one)));
+      }
+    } catch (err) {
+      problems.push(`The manifest could not be saved: ${(err as Error).message}`);
+    }
+
+    const report = { undo, map: { id: mapId, name: map.name }, before: countsOf(from), after: now && countsOf(now), parts, undoFile };
+    if (problems.length === 0) return report;
+    const back = undo
+      ? 'Run the same undo again: parts already put back are left alone.'
+      : `To go back to the map as it was: apply_map_plan with undo: true, path: "${undoFile}", dryRun: false. It leaves parts that were not written alone.`;
+    throw new Error(`"${map.name}" is not as intended. ${back}\n${JSON.stringify({ ...report, problems }, null, 2)}`);
+  }));
 
   // ---- Fog ----
 

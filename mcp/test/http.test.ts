@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-11-27.
 import { describe, expect, it } from 'vitest';
-import { Api, ApiError, callScope, MAX_REQUESTS_PER_CALL, newCallScope, SessionExpired } from '../src/http.ts';
+import { Api, ApiError, callScope, MAX_REQUESTS_PER_CALL, newCallScope, SentTooLate, SessionExpired } from '../src/http.ts';
 
 const session = { baseUrl: 'http://mistwarden.test/', cookie: 'sid=abc' };
 
@@ -42,6 +42,17 @@ describe('Api', () => {
     expect(await api.json('GET', '/api/x')).toEqual({ done: 1 });
     expect(calls).toHaveLength(2);
     expect(waits).toEqual([3000]);
+  });
+
+  it('does not send a request that would go out past its notAfter', async () => {
+    const { calls, fetchImpl } = scripted([json(200, {}, { 'ratelimit-limit': '300', 'ratelimit-remaining': '2', 'ratelimit-reset': '7' }), json(200, {})]);
+    const { waits, sleep } = clock();
+    const api = new Api(session, { fetch: fetchImpl, sleep, reserve: 5 });
+    await api.json('GET', '/a');
+    await expect(api.json('PUT', '/b', { json: {}, notAfter: Date.now() + 1000 })).rejects.toBeInstanceOf(SentTooLate);
+    expect(waits).toEqual([]);
+    await api.json('PUT', '/b', { json: {}, notAfter: Date.now() + 60_000 });
+    expect(calls).toHaveLength(2);
   });
 
   it('backs off exponentially when a 429 names no wait', async () => {

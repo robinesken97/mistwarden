@@ -24,6 +24,9 @@ export class ApiError extends Error {
 
 export class SessionExpired extends Error {}
 
+/** A request held back past its `notAfter`: it was not sent. */
+export class SentTooLate extends Error {}
+
 export interface ApiOptions {
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
@@ -37,6 +40,8 @@ export interface ApiOptions {
 export interface RequestBody {
   json?: unknown;
   form?: FormData;
+  /** Not sent after this time (ms since 1970): a list built from a read must not wait out a rate limit and then replace newer changes. */
+  notAfter?: number;
 }
 
 const seconds = (value: string | null): number | null => {
@@ -76,6 +81,9 @@ export class Api {
     }
     for (let attempt = 0; ; attempt++) {
       const wait = this.pauseUntil - Date.now();
+      if (body.notAfter !== undefined && Date.now() + Math.max(wait, 0) > body.notAfter) {
+        throw new SentTooLate(`${method} ${path} was not sent: waiting for the rate limit would have made the map it was built from too old.`);
+      }
       if (wait > 0) await this.sleep(wait);
 
       const session = typeof this.session === 'function' ? await this.session() : this.session;
