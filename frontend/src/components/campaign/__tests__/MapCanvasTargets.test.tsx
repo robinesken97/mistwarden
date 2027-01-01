@@ -620,8 +620,8 @@ describe('an upright phone\'s target bar, which comes up over the map\'s foot', 
     HTMLDivElement.prototype.getBoundingClientRect = original;
     useTableChrome.setState({ notices: 0 });
   });
-  const open = () => {
-    render(<LayoutProvider compact><MapCanvas /></LayoutProvider>, { wrapper });
+  const open = (layout: 'phone' | 'tablet' = 'phone') => {
+    render(<LayoutProvider compact layout={layout}><MapCanvas /></LayoutProvider>, { wrapper });
     // Their centres are at y 675: in sight, and under a bar that reaches 300 up.
     show(token('pc', 'Aldra', 2, { position: { x: 2, y: 6 }, type: TokenType.PLAYER, controlledBy: 'me' }), token('wolf', 'Wolf', 3, { position: { x: 3, y: 6 } }));
     choose();
@@ -635,6 +635,15 @@ describe('an upright phone\'s target bar, which comes up over the map\'s foot', 
     // Two squares over the bar's edge at 500, and two more for whoever stands under it.
     pressAt(300);
     await vi.waitFor(() => expect(send).toHaveBeenCalledWith(['wolf'], undefined, {}));
+  });
+
+  it('leaves the view alone on a tablet, whatever comes up over its foot', async () => {
+    const cover = useTableChrome.getState().mapCover;
+    open('tablet');
+    act(() => { useTableChrome.setState({ mapCover: { ...cover, bottom: 300 } }); });
+    pressAt(675);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(['wolf'], undefined, {}));
+    act(() => { useTableChrome.setState({ mapCover: cover }); });
   });
 
   it('leaves the view alone once the attack is sent', async () => {

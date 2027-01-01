@@ -4904,7 +4904,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const aimFoot = openArea.y + openArea.height - (tableLayout === 'phone' ? Math.max(0, notices - mapCover.bottom) : 0);
   const followAim = useEffectEvent(() => {
     // Once it is sent, the attack's own card may cover the place.
-    const actor = aimedFrom && !useTargets.getState().sending ? tokens.find((t) => t.id === aimedFrom) : undefined;
+    const actor = tableLayout === 'phone' && aimedFrom && !useTargets.getState().sending ? tokens.find((t) => t.id === aimedFrom) : undefined;
     if (!actor || !currentMap) return;
     const view = mapControls.viewRef.current;
     const at = tokenCentre(actor, gridFrame(currentMap)).y * view.zoom + view.pan.y;

@@ -1097,7 +1097,7 @@ export default function DesktopTable({
             style={docked ? { bottom: dockFoot } : { left: coverLeft + 8 }}
             className={docked
               ? cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'z-40')
-              : cn(TABLE_CARD, 'absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-[34] w-96')}
+              : cn(TABLE_CARD, 'absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-[34] w-96 overflow-hidden')}
           />
         )}
         {librarySheet}

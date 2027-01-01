@@ -5,11 +5,13 @@
  * the fight back), and the way taken to a campaign of the DM's own.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { AUTOMATION_PRESETS, deriveAutomationPreset, withAutomationDefaults } from '@/constants/automation';
 import { readSheetView, useSheetView } from '@/components/sheet/useSheetView';
 import { useOpenSheet } from '@/stores/openSheetStore';
 import type { Campaign } from '@/types';
+import { optionalStorage } from '@/utils/optionalStorage';
 import PracticeTour, { wayChanges } from '../PracticeTour';
 import { FIGHT_TOUR, GM_TOUR, loadTour, saveDone, saveTour, SIDE_TOUR, startTour } from '../tour/tourSteps';
 
@@ -78,6 +80,20 @@ describe('the list', () => {
     tour();
     await chapter(name);
     expect(useOpenSheet.getState().asked?.characterId).toBe(sheet);
+  });
+
+  it('shows the chosen chapter, and goes on in it, where the browser refuses storage', async () => {
+    const get = vi.spyOn(optionalStorage, 'getItem').mockReturnValue(null);
+    const set = vi.spyOn(optionalStorage, 'setItem').mockImplementation(() => undefined);
+    tour();
+    await chapter('One fight, three ways');
+    await screen.findByRole('dialog', { name: FIGHT_TOUR[0].title });
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await screen.findByRole('dialog', { name: FIGHT_TOUR[1].title });
+    fireEvent.click(way('Hybrid'));
+    expect(await screen.findByRole('dialog', { name: FIGHT_TOUR[0].title })).toBeInTheDocument();
+    get.mockRestore();
+    set.mockRestore();
   });
 
   it('ticks a chapter at its last step', async () => {
@@ -161,6 +177,56 @@ describe('the way to play', () => {
     await chapter('One fight, three ways');
     await waitFor(() => expect(save).toHaveBeenCalled());
     expect(fight).not.toHaveBeenCalled();
+  });
+});
+
+describe('what the DM had before', () => {
+  /** The table, whose campaign takes what is saved. */
+  function Table({ had }: { had: unknown }) {
+    const [automation, setAutomation] = useState(had);
+    save.mockImplementation(async (patch: { automation: unknown }) => { setAutomation(patch.automation); return true; });
+    return <PracticeTour campaign={practice(automation)} userId="u1" />;
+  }
+  const mix = withAutomationDefaults({ ...AUTOMATION_PRESETS.digital, concentration: 'suggest', reactionTimeout: '60s' });
+  const saved = () => save.mock.calls.map(([patch]) => patch.automation);
+  const lastSaved = () => save.mock.lastCall?.[0].automation;
+  const endTour = () => fireEvent.click(screen.getByRole('button', { name: 'End tour' }));
+
+  it('comes back as the fight ends, with real dice on the Scout’s sheet', async () => {
+    renderHook(() => useSheetView('scout')).result.current.set({ realDice: true });
+    render(<Table had={mix} />);
+    await chapter('One fight, three ways');
+    await waitFor(() => expect(saved()).toHaveLength(1));
+    await screen.findByRole('radio', { name: 'Hybrid' });
+    fireEvent.click(way('Hybrid'));
+    await waitFor(() => expect(deriveAutomationPreset(lastSaved())).toBe('hybrid'));
+    endTour();
+    await waitFor(() => expect(lastSaved()).toEqual(mix));
+    expect(readSheetView('scout').realDice).toBe(true);
+    expect(window.localStorage.getItem('mistwarden.tour-own:p1')).toBeNull();
+  });
+
+  it('comes back from a chapter played with the app’s dice, also when the list is closed on the way to the next', async () => {
+    render(<Table had={withAutomationDefaults(AUTOMATION_PRESETS.table)} />);
+    await chapter('The player’s side');
+    await waitFor(() => expect(deriveAutomationPreset(lastSaved())).toBe('digital'));
+    act(() => startTour());
+    await screen.findByRole('list', { name: 'Chapters' });
+    expect(saved()).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(deriveAutomationPreset(lastSaved())).toBe('table'));
+  });
+
+  it('stays away when the DM set something else meanwhile, and comes back after a reload that ended the tour', async () => {
+    const own = { rules: AUTOMATION_PRESETS.table, realDice: false, set: 'digital' };
+    window.localStorage.setItem('mistwarden.tour-own:p1', JSON.stringify(own));
+    const { unmount } = render(<Table had={mix} />);
+    await waitFor(() => expect(window.localStorage.getItem('mistwarden.tour-own:p1')).toBeNull());
+    expect(save).not.toHaveBeenCalled();
+    unmount();
+    window.localStorage.setItem('mistwarden.tour-own:p1', JSON.stringify(own));
+    render(<Table had={withAutomationDefaults(AUTOMATION_PRESETS.digital)} />);
+    await waitFor(() => expect(deriveAutomationPreset(lastSaved())).toBe('table'));
   });
 });
 

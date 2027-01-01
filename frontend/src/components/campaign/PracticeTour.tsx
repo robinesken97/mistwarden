@@ -6,25 +6,26 @@
  * - The way to play (Digital, Hybrid, At the table: the automation's presets)
  *   is switched on the fight's own card. A switch saves the preset in this
  *   practice campaign, sets "Roll real dice" on the Scout's sheet to match on
- *   this device, and has the server put the fight back to its start.
+ *   this device, and has the server put the fight back to its start. What the
+ *   DM had set before comes back when the chapter ends.
  * - The last card takes the way to a campaign the person runs: choose it, see
  *   each setting that changes, apply. That is the campaign's own save
  *   (PUT /api/campaigns/:id), which only its DM may do.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Check, Crown, Dices, Map as MapIcon, PenLine, Signpost, Swords, UserRound, WandSparkles, type LucideIcon } from 'lucide-react';
 import { Change, ListBody, ListScroll, RingSymbol } from '@/components/common/ChangeList';
 import OpenRow, { ROW_CHEVRON } from '@/components/common/OpenRow';
 import { facts } from '@/components/common/rowParts';
 import GameSystemBadge from '@/components/common/GameSystemBadge';
-import { useSheetView } from '@/components/sheet/useSheetView';
+import { readSheetView, useSheetView } from '@/components/sheet/useSheetView';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import Modal from '@/components/ui/Modal';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { SEG } from '@/components/ui/SettingsBlocks';
-import { AUTOMATION_ALWAYS, AUTOMATION_GROUPS, AUTOMATION_PRESETS, deriveAutomationPreset, withAutomationDefaults, type AutomationKey, type AutomationValues } from '@/constants/automation';
+import { AUTOMATION_ALWAYS, AUTOMATION_GROUPS, AUTOMATION_PRESETS, deriveAutomationPreset, withAutomationDefaults, type AutomationKey, type AutomationPreset, type AutomationValues } from '@/constants/automation';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
 import campaignService from '@/services/campaign.service';
@@ -32,6 +33,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { openSheet } from '@/stores/openSheetStore';
 import { CampaignRole, CampaignStatus, type Campaign } from '@/types';
 import { apiErrorMessage } from '@/utils/errors';
+import { optionalStorage } from '@/utils/optionalStorage';
 import { AUTOMATION_MODES, DICE_OPTIONS } from './AutomationTiles';
 import TableTour, { useTourOffer } from './TableTour';
 import { useCampaignSave } from './useCampaignSave';
@@ -55,6 +57,26 @@ const WAY_OPTIONS = WAYS.map((w) => [w.key, w.name] as const);
 /** The practice campaign's character in the fight (backend services/practiceCampaign.ts). */
 const SCOUT = 'Practice Scout';
 
+/** What the practice campaign and the Scout's sheet had before a chapter set a way of its own. */
+interface OwnChoice {
+  rules: Partial<AutomationValues>;
+  realDice: boolean;
+  /** The way the tour set since. Another one in its place is the DM's own doing, and stays. */
+  set: AutomationPreset;
+}
+const RULES = Object.keys(AUTOMATION_PRESETS.digital) as Array<keyof (typeof AUTOMATION_PRESETS)['digital']>;
+const rulesOf = (values: AutomationValues): Partial<AutomationValues> => Object.fromEntries(RULES.map((key) => [key, values[key]]));
+const ownKey = (campaignId: string) => `mistwarden.tour-own:${campaignId}`;
+/** Kept over a reload, which comes back to the chapter it was in. */
+function loadOwnChoice(campaignId: string): OwnChoice | null {
+  try {
+    const saved = JSON.parse(optionalStorage.getItem(ownKey(campaignId)) ?? 'null') as OwnChoice | null;
+    return saved?.rules ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
 const wordOf = (values: AutomationValues, key: AutomationKey): string =>
   key === 'dice' ? DICE_OPTIONS.find(([v]) => v === values.dice)![1] : AUTOMATION_MODES.find(([v]) => v === values[key])![1];
 
@@ -75,8 +97,10 @@ export default function PracticeTour({ campaign, userId }: { campaign: Campaign;
   const [listed, setListed] = useState(false);
   // The tour a reload was in the middle of.
   const [chapter, setChapter] = useState<Chapter | null>(() => CHAPTERS.find(({ kind }) => loadTour(id, kind) !== null)?.kind ?? null);
-  // Counts the starts: each is a new card, from the place just saved.
+  // Counts the starts: each is a new card.
   const [start, setStart] = useState(0);
+  // The step on screen, held here as well: a browser may refuse to store it. Unset after a reload, which reads the stored one.
+  const [at, setAt] = useState<number>();
   const scout = campaign.characters?.find((c) => c.name === SCOUT)?.id;
   const { set: setScoutView } = useSheetView(scout ?? '');
   const values = withAutomationDefaults({ ...campaign.automation, ...shown.automation });
@@ -85,6 +109,14 @@ export default function PracticeTour({ campaign, userId }: { campaign: Campaign;
   const [picked, setPicked] = useState<PlayWay | null>(null);
   const presses = useRef(0);
   const running = useRef(Promise.resolve());
+  const now = useRef(values);
+  useEffect(() => { now.current = values; });
+  const before = useRef(loadOwnChoice(id));
+  const keepOwn = (choice: OwnChoice | null) => {
+    before.current = choice;
+    if (choice) optionalStorage.setItem(ownKey(id), JSON.stringify(choice));
+    else optionalStorage.removeItem(ownKey(id));
+  };
   const way: PlayWay = picked ?? (preset === 'custom' ? 'digital' : preset);
 
   useTourOffer(listed || chapter !== null);
@@ -111,8 +143,25 @@ export default function PracticeTour({ campaign, userId }: { campaign: Campaign;
     return () => window.removeEventListener(TOUR_START_EVENT, open);
   }, []);
 
+  // No chapter runs and none is being chosen: what the DM had before comes back, unless they set something else meanwhile.
+  const giveBack = useEffectEvent(() => {
+    running.current = running.current.then(async () => {
+      const had = before.current;
+      if (!had) return;
+      if (deriveAutomationPreset(now.current) === had.set) {
+        const same = RULES.every((key) => now.current[key] === had.rules[key]);
+        if (!same && !(await save({ automation: { ...now.current, ...had.rules } }, 'Failed to put your way to play back.'))) return;
+        if (scout) setScoutView({ realDice: had.realDice });
+      }
+      keepOwn(null);
+    });
+  });
+  const over = chapter === null && !listed;
+  useEffect(() => { if (over) giveBack(); }, [over]);
+
   const begin = (kind: Chapter) => {
     saveTour(id, kind, 0);
+    setAt(0);
     // Their steps show the Sheet panel: the Scout's sheet stands in it, not the last one opened or none.
     if (scout && kind !== 'gm') {
       const { tokens, tokensMapId } = useGameStore.getState();
@@ -130,7 +179,9 @@ export default function PracticeTour({ campaign, userId }: { campaign: Campaign;
     running.current = running.current.then(async () => {
       if (press !== presses.current) return;
       try {
-        if (!(await save({ automation: { ...values, ...AUTOMATION_PRESETS[next] } }, 'Failed to switch the way to play.'))) return;
+        const had = before.current;
+        keepOwn({ ...(had ?? { rules: rulesOf(now.current), realDice: !!scout && readSheetView(scout).realDice === true }), set: next });
+        if (!(await save({ automation: { ...now.current, ...AUTOMATION_PRESETS[next] } }, 'Failed to switch the way to play.'))) { keepOwn(had); return; }
         if (scout) setScoutView({ realDice: next !== 'digital' });
         if (fight) await api.restartPracticeFight(id);
       } catch (err) {
@@ -147,13 +198,15 @@ export default function PracticeTour({ campaign, userId }: { campaign: Campaign;
     // The other two press the Wolf's Bite and the Shortbow on the map: a way with real dice, left on by the fight, asks for no target there.
     else if (preset === 'hybrid' || preset === 'table') playAs('digital', false);
     // Its switch on the sheet is this device's own: it stays on here when the way was switched back on another.
-    else if (scout) setScoutView({ realDice: false });
+    else if (scout && readSheetView(scout).realDice) {
+      if (!before.current) keepOwn({ rules: rulesOf(values), realDice: true, set: preset });
+      setScoutView({ realDice: false });
+    }
   };
 
   const switchTo = (next: PlayWay) => {
     // The fight is back at its start, and so is the tour; its first and last steps hold for any way.
-    const at = loadTour(id, 'fight') ?? 0;
-    if (at > 0 && at < FIGHT_TOUR.length - 1) begin('fight');
+    if (at && at < FIGHT_TOUR.length - 1) begin('fight');
     playAs(next, true);
   };
 
@@ -197,7 +250,8 @@ export default function PracticeTour({ campaign, userId }: { campaign: Campaign;
           name={CHAPTERS.find(({ kind }) => kind === chapter)!.title}
           way={chapter === 'fight' ? way : undefined}
           extra={chapter === 'fight' ? fightControls : undefined}
-          onFinish={() => saveDone(id, chapter)}
+          start={at} onStep={setAt}
+          onFinish={() => saveDone(id, chapter)} onEnd={() => setChapter(null)}
         />
       )}
 

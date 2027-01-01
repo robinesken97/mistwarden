@@ -49,6 +49,12 @@ export interface TableTourProps {
   extra?: (last: boolean) => ReactNode;
   /** Gone through to the end, by Finish. */
   onFinish?: () => void;
+  /** Over, by Finish, its cross or Escape. */
+  onEnd?: () => void;
+  /** The step it opens on; unset, the place kept on this device. A browser that refuses storage keeps none. */
+  start?: number;
+  /** The step on screen, each time it changes. */
+  onStep?: (index: number) => void;
 }
 
 const OFFER_ID = 'tour-offer';
@@ -133,9 +139,9 @@ export function useTourOffer(started: boolean, role?: string | null) {
   useEffect(() => { if (started) { tourAnswered(); withdraw(); } }, [started]);
 }
 
-export default function TableTour({ campaignId, kind, practice, live, userId, role, name = TOUR_NAMES[kind], way, extra, onFinish }: TableTourProps) {
+export default function TableTour({ campaignId, kind, practice, live, userId, role, name = TOUR_NAMES[kind], way, extra, onFinish, onEnd, start, onStep }: TableTourProps) {
   const steps = TOURS[kind];
-  const [index, setIndex] = useState<number | null>(() => loadTour(campaignId, kind));
+  const [index, setIndex] = useState<number | null>(() => start ?? loadTour(campaignId, kind));
   const base = index !== null ? steps[index] ?? null : null;
   const step = useMemo(() => (way && base?.ways ? { ...base, ...base.ways[way] } : base), [base, way]);
   // What a step points at, apart from its words: switching the way rewrites the card in place.
@@ -155,9 +161,9 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
 
   // Started by a Tour button, from the first step.
   useEffect(() => {
-    const start = () => setIndex(0);
-    window.addEventListener(TOUR_START_EVENT, start);
-    return () => window.removeEventListener(TOUR_START_EVENT, start);
+    const begin = () => setIndex(0);
+    window.addEventListener(TOUR_START_EVENT, begin);
+    return () => window.removeEventListener(TOUR_START_EVENT, begin);
   }, []);
 
   useTourOffer(index !== null, role);
@@ -165,8 +171,11 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
   // The place, kept on this device; forgotten as the tour ends, and not as
   // another campaign opens with no tour of its own.
   const running = index !== null;
+  const stepped = useEffectEvent((at: number) => onStep?.(at));
   useEffect(() => {
-    if (index !== null) saveTour(campaignId, kind, index);
+    if (index === null) return;
+    saveTour(campaignId, kind, index);
+    stepped(index);
   }, [campaignId, kind, index]);
   const end = () => {
     clearTour();
@@ -177,6 +186,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
   const [folded, setFolded] = useState<boolean | 'covered'>(false);
   const found = useRef(false);
   useEffect(() => setFolded(false), [index]);
+  const ended = useEffectEvent(() => onEnd?.());
   useEffect(() => {
     if (running) return;
     for (const anchor of unfolded.current) {
@@ -184,6 +194,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
       if (fold) pageDom.press(fold);
     }
     unfolded.current.clear();
+    ended();
   }, [running]);
 
   // As a step opens, or the layout changes under it: its openers pressed, once.
