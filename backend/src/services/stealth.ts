@@ -279,6 +279,8 @@ async function skillBonus({ token, character, applied }: Creature, skill: SkillD
 interface Kept { mapId: string; total: number; /** Who rolled it. */ by: string; /** Who rolled those it took the place of: their sheets show theirs until told of an end. */ before: string[] }
 /** Campaign id → token id → its Stealth total and the map it was rolled on. */
 const totals = new Map<string, Map<string, Kept>>();
+/** Campaign id → token id → what the total was of a creature that attacked out of hiding while no fight ran: for who is surprised as one starts, and nothing else. */
+const ambushes = new Map<string, Map<string, { mapId: string; total: number }>>();
 type Hiding = Pick<Token, 'id' | 'visible' | 'controlledBy' | 'characterId' | 'summon'>;
 
 /** Whether a member's sheet shows a total these users rolled: their own alone. A player whose token was hidden from them since, or given to another, is told nothing of it. */
@@ -299,12 +301,32 @@ function tellSheets(campaignId: string, token: Hiding, by: readonly string[], ke
 /** `stealth.kept`: a token's total as it stands now, to its roller. */
 export interface StealthKept { tokenId: string; mapId: string; total: number }
 
+const keptListeners = new Set<(campaignId: string, token: Token) => void>();
+/** Hear of every total kept; the roller waits for the call, so a listener works later. The returned function stops it. */
+export function onStealthKept(listener: (campaignId: string, token: Token) => void): () => void {
+  keptListeners.add(listener);
+  return () => { keptListeners.delete(listener); };
+}
+
+/** Whether one of these tokens of the map shown hides. */
+export const anyHiding = (campaignId: string, map: { mapId: string; tokens: readonly Token[] }, among: readonly Token[]): boolean => {
+  const stands = standing(campaignId, map);
+  return among.some((t) => stands.has(t.id));
+};
+
+/** The fight has started: who attacked before it counts no more. */
+export function forgetAmbushes(campaignId: string): void {
+  ambushes.delete(campaignId);
+}
+
 /** Keep a token's total in place of the one before. */
 export function keepStealth(campaignId: string, { token, mapId }: { token: Token; mapId: string }, total: number, by: string): void {
   const kept = totals.get(campaignId) ?? new Map<string, Kept>();
   const old = kept.get(token.id);
+  ambushes.get(campaignId)?.delete(token.id);
   totals.set(campaignId, kept.set(token.id, { mapId, total, by, before: old ? [...new Set([...old.before, old.by])] : [] }));
   tellSheets(campaignId, token, [by], { tokenId: token.id, mapId, total });
+  for (const listener of keptListeners) listener(campaignId, token);
 }
 
 /** Forget a token's total, if it has one, and tell the sheets that show it. */
@@ -327,7 +349,11 @@ export async function openStealth(campaignId: string, role: string | undefined, 
 export async function endAllStealth(campaignId: string, party = false): Promise<void> {
   const map = await shownMap(campaignId);
   const sides = party && map ? await sidesOf(campaignId, map.tokens) : null;
-  for (const token of map?.tokens ?? []) if (!sides || sides.get(token.id) === 'party') endStealth(campaignId, token);
+  for (const token of map?.tokens ?? []) {
+    if (sides && sides.get(token.id) !== 'party') continue;
+    endStealth(campaignId, token);
+    ambushes.get(campaignId)?.delete(token.id);
+  }
   if (!party) clearStealth(campaignId);
 }
 
@@ -335,6 +361,7 @@ export async function endAllStealth(campaignId: string, party = false): Promise<
 export async function endStealthElsewhere(campaignId: string): Promise<void> {
   await bestEffort('stealth.map', async () => {
     const shown = await shownMap(campaignId);
+    for (const [tokenId, a] of ambushes.get(campaignId) ?? []) if (a.mapId !== shown?.mapId) ambushes.get(campaignId)!.delete(tokenId);
     const left = [...new Set([...(totals.get(campaignId)?.values() ?? [])].map((t) => t.mapId))].filter((id) => id !== shown?.mapId);
     const maps = left.length ? await prisma.map.findMany({ where: { id: { in: left }, campaignId }, select: { id: true, tokens: true } }) : [];
     for (const map of maps) for (const token of readTokens(map.tokens)) if (totals.get(campaignId)?.get(token.id)?.mapId === map.id) endStealth(campaignId, token);
@@ -344,11 +371,13 @@ export async function endStealthElsewhere(campaignId: string): Promise<void> {
 /** Forget a campaign's Stealth totals (the end of the fight). */
 export function clearStealth(campaignId: string): void {
   totals.delete(campaignId);
+  ambushes.delete(campaignId);
 }
 
 /** Forget every campaign's (a restore replaces them all). */
 export function clearAllStealth(): void {
   totals.clear();
+  ambushes.clear();
 }
 
 /**
@@ -360,14 +389,17 @@ export function clearAllStealth(): void {
 export async function endHiding(campaignId: string, token: Pick<Token, 'id' | 'name' | 'visible' | 'controlledBy' | 'characterId' | 'summon'>, by: 'attack' | 'spell'): Promise<void> {
   // Read before it is known whether the creature hides, so that the time the answer takes does not tell.
   const mode = modeOf((await campaignSettings(campaignId)).automation, 'standardActions');
-  const total = totals.get(campaignId)?.get(token.id)?.total;
+  const { total, mapId } = totals.get(campaignId)?.get(token.id) ?? {};
   if (total === undefined || mode === 'manual') return;
   if (by === 'spell' && mode === 'suggest') {
     void tellGms(campaignId, 'Hiding', `${token.name} cast a spell aloud: clear its Stealth of ${total} if it was heard.`, token.id);
     return;
   }
   endStealth(campaignId, token);
-  void tellGms(campaignId, 'Hiding', `${token.name} ${by === 'attack' ? 'attacked' : 'cast a spell aloud'} and is no longer hiding (Stealth ${total} cleared).${token.visible === false ? ' Its token is still hidden from the players.' : ''}`, token.id);
+  // An ambush: the fight it opens has not started, and who did not notice it coming is still surprised.
+  const ambush = by === 'attack' && !getState(campaignId).active;
+  if (ambush) ambushes.set(campaignId, (ambushes.get(campaignId) ?? new Map<string, { mapId: string; total: number }>()).set(token.id, { mapId: mapId!, total }));
+  void tellGms(campaignId, 'Hiding', `${token.name} ${by === 'attack' ? 'attacked' : 'cast a spell aloud'} and is no longer hiding (Stealth ${total} cleared${ambush ? ', but it still counts for who is surprised as the fight starts' : ''}).${token.visible === false ? ' Its token is still hidden from the players.' : ''}`, token.id);
 }
 
 /** The map the table is on and its tokens, or null for none. */
@@ -538,6 +570,11 @@ export interface Looking { viewer: Token; targets: readonly Token[] }
 function isOut({ token, character }: Creature, played: boolean): boolean {
   if (character?.gameSystem !== 'FIFTH_EDITION') return typeof token.hp?.current === 'number' && token.hp.current <= 0;
   return sheetIsDead(character.data) || (!played && (currentHpInPlay(rec(character.data).hp) ?? 1) <= 0);
+}
+
+/** Of these tokens, the creatures that are a threat still (isOut). */
+export async function livingOf(campaignId: string, tokens: readonly Token[], played: ReadonlySet<string>): Promise<Token[]> {
+  return (await creaturesOf(campaignId, tokens, true)).filter((c) => !isOut(c, played.has(c.token.id))).map((c) => c.token);
 }
 
 /**
@@ -793,6 +830,7 @@ export async function clearStealthOf(actor: EconomyActor, data: StealthClear): P
   const found = await ownToken(actor, data.tokenId);
   if (!found.ok) return found;
   endStealth(actor.campaignId, found.token);
+  if (actor.role === 'GM') ambushes.get(actor.campaignId)?.delete(data.tokenId);
   return { ok: true };
 }
 
@@ -938,7 +976,8 @@ export async function surpriseAmong(campaignId: string, creatures: ReadonlyArray
   const table = await campaignSettings(campaignId);
   if (!surpriseSkipsTurn(table.rules)) return { suggestion: { surprised: [], unknown: [] }, why: [] };
   const map = await shownMap(campaignId);
-  const stands = standing(campaignId, map);
+  const ambushers = [...(ambushes.get(campaignId) ?? [])].filter(([, a]) => a.mapId === map?.mapId).map(([tokenId, a]) => [tokenId, a.total] as const);
+  const stands = new Map([...ambushers, ...standing(campaignId, map)]);
   const maps = await prisma.map.findMany({ where: { id: { in: [...new Set(creatures.map((c) => c.mapId))] }, campaignId }, select: { id: true, tokens: true } });
   const byMap = new Map(maps.map((m) => [m.id, new Map(readTokens(m.tokens).map((t) => [t.id, t]))]));
   const fighting = creatures.flatMap(({ tokenId, mapId }) => {

@@ -1156,7 +1156,11 @@ Both are sent after `initiative.state`, and to a socket only when they changed f
 
 A pair is told once, and again only after neither saw the other when the server looked, after a fight started or ended, after the table went to another map, or after `encounter.reset`. A pair already in the order together is not told. Pairs keep the distance and sight they were told with. A GM's `initiative.request_state` is answered with the open encounter too. It is kept in memory: after a restart of the server those in sight are told once more.
 
-`encounter.closed` `{ encounterId, reason }`, to the GMs alone: no longer open, in every tab. `reason` is `dismissed`, `reset`, `started` (by `encounter.start` or `initiative.start`), `ended` (`initiative.end`), `map` (the table went to another one), `session` (the session ended; a pause keeps it) or `off` (the setting).
+`encounter.near { encounterId, mapId, groups: [{ creatures, nearestFt, isNew }] }`, to the GMs alone, comes before that, so that the party can be asked for Stealth in time (`stealth.ask.party`). The same look tells it where hostile creatures are within 60 feet of a player's character, no creature of either side sees one of the other, no encounter is open and nobody of the party has a standing Stealth total. Hostile creatures no more than 30 feet apart are one group and named together (`creatures` as `pairs[].creature` above); the dead and those in the order already are left out. A group is told once, and again only after none of it was near when the server looked, or by what tells a pair again. It is the whole open hint each time and takes the place of an encounter: one of the two is open at most, `encounter.dismiss`, `encounter.reset` and a GM's `initiative.request_state` work on it as on an encounter, and it closes with `encounter.closed`. `automation.encountersNear: 'off'` switches it off alone; it is off wherever `automation.encounters` is.
+
+`encounter.attack { mapId, attacker: { tokenId, name }, target: { tokenId, name } }`, to the GMs alone: an attack, a grapple or a shove was made while no fight runs, by whomever. `encounter.start` takes the two as `tokenIds`. Where the attacker was hiding, its total no longer hides it, but still counts for `surprise.suggest` and `surpriseWhy` on that map until the fight starts, the table goes to another map, the GM clears it or the creature hides anew.
+
+`encounter.closed` `{ encounterId, reason }`, to the GMs alone: no longer open, in every tab. `reason` is `spotted` (a hint gave way to an encounter), `sneaking` (one of the party hides, a hint alone), `dismissed`, `reset`, `started` (by `encounter.start` or `initiative.start`), `ended` (`initiative.end`), `map` (the table went to another one), `session` (the session ended; a pause keeps it) or `off` (the setting).
 
 - `encounter.dismiss { encounterId }` (GM only) → `{ ok: true, dismissed }`; `dismissed` is false where that encounter is not open any more.
 - `encounter.reset {}` (GM only) → `{ ok: true }`: all that was told is forgotten and the map looked at anew.
@@ -1898,7 +1902,9 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `drawings:state` | Map readers, as their role sees it; the sender | `drawings.ts` |
 | `effect.hook` | Members the handler picks; the GM and the tokens' players | `areaZones.ts` |
 | `effects.state` | Members the handler picks | `effects.ts` |
+| `encounter.attack` | Members the handler picks | `encounters.ts` |
 | `encounter.closed` | Members the handler picks | `encounters.ts` |
+| `encounter.near` | Members the handler picks; one socket | `encounters.ts` |
 | `encounter.spotted` | Members the handler picks; one socket | `encounters.ts` |
 | `event.prompt` | Members the handler picks; the sender | `economy.ts` |
 | `event.prompt.close` | Members the handler picks | `eventPrompts.ts` |

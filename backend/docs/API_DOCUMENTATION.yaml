@@ -2876,6 +2876,16 @@ paths:
                         Read in 5E campaigns alone; left out, `suggest`.
                         Anything else answers 400 with "automation.encounters
                         must be off or suggest".
+                    encountersNear:
+                      type: string
+                      enum: ['off', 'suggest']
+                      description: >-
+                        Whether the GM is told over the socket
+                        (`encounter.near`) that hostile creatures are within
+                        60 feet of a player's character before either side
+                        sees the other. Off wherever `encounters` is; left
+                        out, `suggest`. Anything else answers 400 with
+                        "automation.encountersNear must be off or suggest".
                 abilityMethods:
                   type: array
                   minItems: 1

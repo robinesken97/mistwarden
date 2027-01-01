@@ -41,8 +41,21 @@ export interface SurpriseWhy {
   opponents: Array<{ tokenId: string; total: number | null; passive: number | null; unaware?: true; byHearingOnly?: true; notices: boolean | null }>;
 }
 
-/** `encounter.closed`. */
-export interface EncounterClosedEvent { encounterId: string; reason: 'dismissed' | 'reset' | 'started' | 'ended' | 'map' | 'session' | 'off' }
+/**
+ * `encounter.near`: hostile creatures within 60 feet of a player's character, and neither side sees the other yet. The whole open hint each time,
+ * as `encounter.spotted`; there is one of the two open at most. `encounter.dismiss` takes its id.
+ */
+export interface EncounterNearEvent {
+  encounterId: string;
+  mapId: string;
+  groups: Array<{ creatures: SpottedPair['creature'][]; /** From the nearest of them to the nearest character. */ nearestFt: number; isNew: boolean }>;
+}
+
+/** `encounter.attack`: an attack was made while no fight runs. `encounter.start` takes the two as its `tokenIds`. */
+export interface EncounterAttackEvent { mapId: string; attacker: { tokenId: string; name: string }; target: { tokenId: string; name: string } }
+
+/** `encounter.closed`, for either. `spotted` and `sneaking`: a hint alone. */
+export interface EncounterClosedEvent { encounterId: string; reason: 'spotted' | 'sneaking' | 'dismissed' | 'reset' | 'started' | 'ended' | 'map' | 'session' | 'off' }
 
 /** `encounter.dismiss`; `dismissed` false: it was not open any more. */
 export interface EncounterDismissEvent { encounterId: string }

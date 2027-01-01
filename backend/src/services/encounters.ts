@@ -15,6 +15,14 @@
  * again only after neither saw the other at a look, after a fight started or ended, after the table went to another map, or after `encounter.reset`.
  * The open one goes again to a GM's page that asks for the order (`initiative.request_state`, on load and after a reconnect).
  *
+ * Before that (`encounter.near`, `automation.encountersNear`, on wherever the above is): hostile creatures within NEAR_FT of a player's
+ * character, while nobody of either side sees the other and nobody of the party has a Stealth total, so that the DM can ask for Stealth in time. Worked
+ * out in the same look and open in the same place: one of the two at most. Creatures no more than GROUP_FT apart are one group, which is
+ * told once, and again only after all of it was farther away, or by what tells a pair again. It closes as the sides see each other
+ * (`spotted`, and encounter.spotted follows), as one of the party hides (`sneaking`), and as an encounter does.
+ *
+ * `encounter.attack`: an attack was made and no fight runs, for the DM to start one.
+ *
  * No player is sent anything, and nothing a player is sent waits for it: a look only reads, and every emit here goes through tellDms.
  *
  * Kept in memory: after a restart those in sight are told once more.
@@ -38,7 +46,7 @@ import { addCombatants, askInitiative, FIGHT_RUNS, resendInitiativeState, rollIn
 import { playedTokens } from './initiativeAsks';
 import { resendSheetHp } from './sheetHp';
 import { sidesOf } from './sides';
-import { surpriseAmong, whoSeesWhom, type SurpriseSuggestion, type SurpriseWhy } from './stealth';
+import { anyHiding, livingOf, onStealthKept, surpriseAmong, whoSeesWhom, type SurpriseSuggestion, type SurpriseWhy } from './stealth';
 import { campaignSettings, mapTokens, surpriseSkipsTurn, type EconomyActor, type Outcome } from './turnEconomy';
 
 /** How long after the first write a look begins: after the answer to it, and with what follows at once. */
@@ -71,13 +79,27 @@ export interface EncounterSpotted {
   surpriseWhy: SurpriseWhy[];
 }
 
-/** Why an encounter is open no longer. */
-export type EncounterCloseReason = 'dismissed' | 'reset' | 'started' | 'ended' | 'map' | 'session' | 'off';
+/** How near a hostile creature is to a character as the DM is told of it. */
+export const NEAR_FT = 60;
+/** Creatures this near to one another are one group. */
+export const GROUP_FT = 30;
+
+/** Hostile creatures that stand together. `nearestFt`: from the nearest of them to the nearest character, when told. */
+export interface NearGroup { creatures: SpottedPair['creature'][]; nearestFt: number; /** As SpottedPair's. */ isNew: boolean }
+/** `encounter.near`: the whole open hint each time, to the GMs alone. */
+export interface EncounterNear { encounterId: string; mapId: string; groups: NearGroup[] }
+/** `encounter.attack`: to the GMs alone. */
+export interface AttackOutsideFight { mapId: string; attacker: { tokenId: string; name: string }; target: { tokenId: string; name: string } }
+
+/** Why an encounter, or the hint before it, is open no longer. */
+export type EncounterCloseReason = 'spotted' | 'sneaking' | 'dismissed' | 'reset' | 'started' | 'ended' | 'map' | 'session' | 'off';
 /** `encounter.closed`: to the GMs alone. */
 export interface EncounterClosed { encounterId: string; reason: EncounterCloseReason }
 
-interface Met { mapId: string; /** The pairs told and not out of sight since (pairKey). */ told: Set<string>; open: EncounterSpotted | null }
+interface Met { mapId: string; /** The pairs told and not out of sight since (pairKey). */ told: Set<string>; /** The creatures near, as their group was told or seen. */ near: Set<string>; open: EncounterSpotted | EncounterNear | null }
 const met = new Map<string, Met>();
+
+const isHint = (open: Met['open']): open is EncounterNear => !!open && 'groups' in open;
 
 const pairKey = (creatureId: string, characterId: string): string => `${creatureId}|${characterId}`;
 
@@ -117,7 +139,9 @@ export async function closeStaleEncounter(io: Server, campaignId: string): Promi
     : campaign.status !== 'ACTIVE' && campaign.status !== 'PAUSED' ? 'session'
     : isOff(campaign.automation) ? 'off' : null;
   // Another look may have begun anew meanwhile.
-  if (reason && met.get(campaignId) === now) await forgetEncounters(io, campaignId, reason);
+  if (met.get(campaignId) !== now) return;
+  if (reason) await forgetEncounters(io, campaignId, reason);
+  else if (isHint(now.open) && isNearOff(campaign?.automation)) await closeOpen(io, campaignId, 'off');
 }
 
 /** closeStaleEncounter for a route, which has no socket server in hand; the change it follows is saved whatever comes of it. */
@@ -134,18 +158,49 @@ export function clearEncounters(campaignId?: string): void {
 // ── Looking ──
 
 /** What a look needs of the campaign: the map its table is on. Null where nothing is to be looked at. */
-async function tableToLookAt(mapId: string): Promise<{ campaignId: string; on: boolean } | null> {
+async function tableToLookAt(mapId: string): Promise<{ campaignId: string; on: boolean; near: boolean } | null> {
   const map = await prisma.map.findUnique({ where: { id: mapId }, select: { campaignId: true, lightingEnabled: true, campaign: { select: { currentMapId: true, status: true, gameSystem: true, automation: true } } } });
   if (!map || map.campaign.currentMapId !== mapId) return null;
   const { status, gameSystem, automation } = map.campaign;
   if (!map.lightingEnabled || status !== 'ACTIVE' || gameSystem !== 'FIFTH_EDITION') return null;
-  return { campaignId: map.campaignId, on: !isOff(automation) };
+  return { campaignId: map.campaignId, on: !isOff(automation), near: !isNearOff(automation) };
 }
 
 /** Whether the campaign switched the notice off. */
 function isOff(automation: unknown): boolean {
   return (automation as { encounters?: unknown } | null)?.encounters === 'off';
 }
+
+/** Whether it switched off the hint before it, alone. */
+function isNearOff(automation: unknown): boolean {
+  return (automation as { encountersNear?: unknown } | null)?.encountersNear === 'off';
+}
+
+/** The groups of hostile creatures with one within NEAR_FT of a player's character, the dead left out on both sides. */
+async function groupsNear(campaignId: string, map: NonNullable<Awaited<ReturnType<typeof mapTokens>>>, hostile: readonly Token[], characters: readonly Token[], fogged: ReadonlyMap<string, boolean>): Promise<NearGroup[]> {
+  const sheeted = characters.filter((t) => t.characterId);
+  const near = (a: Token, b: Token, feet: number) => a.layer === b.layer && tokenDistanceFt(a, b, map) <= feet;
+  // Mostly nobody is near, and nothing is read.
+  if (!hostile.some((h) => sheeted.some((c) => near(h, c, NEAR_FT)))) return [];
+  const living = new Set((await livingOf(campaignId, [...hostile, ...sheeted], new Set(sheeted.map((t) => t.id)))).map((t) => t.id));
+  const [party, rest] = [sheeted.filter((t) => living.has(t.id)), new Set(hostile.filter((t) => living.has(t.id)))];
+  const groups: NearGroup[] = [];
+  for (const first of rest) {
+    rest.delete(first);
+    const group = [first];
+    // Grows while it is gone through.
+    for (const member of group) for (const other of rest) if (near(member, other, GROUP_FT)) { rest.delete(other); group.push(other); }
+    const nearestFt = Math.min(...group.flatMap((h) => party.filter((c) => c.layer === h.layer).map((c) => tokenDistanceFt(h, c, map))));
+    if (nearestFt <= NEAR_FT) groups.push({ creatures: group.map((t) => creatureOf(t, fogged)), nearestFt, isNew: true });
+  }
+  return groups;
+}
+
+/** A hostile creature as the DMs are told of it. */
+const creatureOf = (token: Token, fogged: ReadonlyMap<string, boolean>): SpottedPair['creature'] => {
+  const hidden = token.visible === false;
+  return { tokenId: token.id, name: token.name, hidden, ...(!hidden && fogged.get(token.id) && { underFog: true as const }) };
+};
 
 /** The hostile creatures and the characters among these tokens. */
 async function partiesOf(campaignId: string, tokens: readonly Token[]): Promise<{ hostile: Token[]; characters: Token[] }> {
@@ -167,7 +222,7 @@ export async function lookForEncounters(io: Server, mapId: string): Promise<void
   if (!table.on) return forgetEncounters(io, campaignId, 'off');
   if (met.get(campaignId)?.mapId !== mapId) {
     await closeOpen(io, campaignId, 'map');
-    met.set(campaignId, { mapId, told: new Set(), open: null });
+    met.set(campaignId, { mapId, told: new Set(), near: new Set(), open: null });
   }
   // A fight, a reset or another map meanwhile puts another in its place: this look is then of no use.
   const now = met.get(campaignId)!;
@@ -193,9 +248,8 @@ export async function lookForEncounters(io: Server, mapId: string): Promise<void
       inSight.add(key);
       // Both in the order already: the DM is setting up that fight.
       if (now.told.has(key) || (inOrder.has(creature.id) && inOrder.has(character.id))) continue;
-      const hidden = creature.visible === false;
       fresh.push({
-        creature: { tokenId: creature.id, name: creature.name, hidden, ...(!hidden && fogged.get(creature.id) && { underFog: true as const }) },
+        creature: creatureOf(creature, fogged),
         character: { tokenId: character.id, name: character.name },
         creatureSees, characterSees, distanceFt: tokenDistanceFt(creature, character, stored), isNew: true,
       });
@@ -203,18 +257,37 @@ export async function lookForEncounters(io: Server, mapId: string): Promise<void
   }
   const isFresh = new Set(fresh.map((p) => pairKey(p.creature.tokenId, p.character.tokenId)));
   // One that comes into sight again while the encounter is open takes the place of what was told of it.
-  const kept = (before?.pairs ?? []).filter((p) => !isFresh.has(pairKey(p.creature.tokenId, p.character.tokenId)) && fogged.has(p.creature.tokenId) && fogged.has(p.character.tokenId));
+  const opened = before && !isHint(before) ? before : null;
+  const kept = (opened?.pairs ?? []).filter((p) => !isFresh.has(pairKey(p.creature.tokenId, p.character.tokenId)) && fogged.has(p.creature.tokenId) && fogged.has(p.character.tokenId));
   const pairs = [...fresh, ...kept.map((p) => ({ ...p, isNew: false }))];
   const among = [...new Set(pairs.flatMap((p) => [p.creature.tokenId, p.character.tokenId]))].map((tokenId) => ({ tokenId, mapId }));
   const surprise = fresh.length > 0 ? await surpriseAmong(campaignId, among) : null;
+  const groups = table.near ? await groupsNear(campaignId, stored, hostile.filter((t) => !inOrder.has(t.id)), characters, fogged) : [];
 
   // From here on nothing is awaited until it is stored.
   if (met.get(campaignId) !== now || getState(campaignId).active) return;
   // Dismissed meanwhile: what was told before must not come back with what is new.
   if (now.open !== before) return lookSoon(mapId);
   now.told = inSight;
-  if (!surprise) return;
-  now.open = { encounterId: before?.encounterId ?? randomUUID(), mapId, pairs, surprise: surprise.suggestion, surpriseWhy: surprise.why };
+  const hint = isHint(before) ? before : null;
+  const isNews = (g: NearGroup) => !g.creatures.some((c) => now.near.has(c.tokenId));
+  const nearNow = new Set(groups.flatMap((g) => g.creatures.map((c) => c.tokenId)));
+  if (!surprise) {
+    const sneaks = anyHiding(campaignId, { mapId, tokens: stored.tokens }, characters);
+    const news = opened || inSight.size > 0 || sneaks ? [] : groups.filter(isNews);
+    // Those nobody was told of because the party sneaks are news once it does not; those seen are not.
+    now.near = sneaks && !opened && inSight.size === 0 ? new Set([...nearNow].filter((id) => now.near.has(id))) : nearNow;
+    if (hint && (inSight.size > 0 || sneaks || !table.near)) return closeOpen(io, campaignId, inSight.size > 0 ? 'spotted' : sneaks ? 'sneaking' : 'off');
+    if (news.length === 0) return;
+    const again = new Set(news.flatMap((g) => g.creatures.map((c) => c.tokenId)));
+    const near: EncounterNear = { encounterId: hint?.encounterId ?? randomUUID(), mapId, groups: [...news, ...(hint?.groups ?? []).filter((g) => !g.creatures.some((c) => again.has(c.tokenId))).map((g) => ({ ...g, isNew: false }))] };
+    now.open = near;
+    return tellDms(io, campaignId, (gm) => gm.emit('encounter.near', near));
+  }
+  now.near = nearNow;
+  if (hint) await closeOpen(io, campaignId, 'spotted');
+  if (met.get(campaignId) !== now || getState(campaignId).active) return;
+  now.open = { encounterId: opened?.encounterId ?? randomUUID(), mapId, pairs, surprise: surprise.suggestion, surpriseWhy: surprise.why };
   const spotted = now.open;
   await tellDms(io, campaignId, (gm) => gm.emit('encounter.spotted', spotted));
 }
@@ -244,10 +317,27 @@ function lookSoon(mapId: string): void {
   });
 }
 
+/** One of the party hides: the hint has done its work. */
+function closeHintAsPartyHides(campaignId: string, token: Token): void {
+  if (!isHint(met.get(campaignId)?.open ?? null)) return;
+  void bestEffort('the hint as the party hides', async () => {
+    if ((await partiesOf(campaignId, [token])).characters.length > 0 && isHint(met.get(campaignId)?.open ?? null)) await closeOpen(getSocketInstance(), campaignId, 'sneaking');
+  });
+}
+
+/** An attack was made: where no fight runs the DMs are told who attacked whom, as `encounter.start` takes them. */
+export async function tellAttackOutsideFight(io: Server, campaignId: string, mapId: string, attacker: Token, target: Token): Promise<void> {
+  if (getState(campaignId).active) return;
+  const attack: AttackOutsideFight = { mapId, attacker: { tokenId: attacker.id, name: attacker.name }, target: { tokenId: target.id, name: target.name } };
+  await tellDms(io, campaignId, (gm) => gm.emit('encounter.attack', attack));
+}
+
 let unhook: (() => void) | null = null;
 /** Look after every write to a map, once per process. */
 export function registerEncounterHooks(): void {
-  unhook ??= onMapWritten(lookSoon);
+  if (unhook) return;
+  const stops = [onMapWritten(lookSoon), onStealthKept(closeHintAsPartyHides)];
+  unhook = () => stops.forEach((stop) => stop());
 }
 
 /** Send the open encounter again to one socket of a GM, if it still holds; anybody else is sent nothing. */
@@ -257,8 +347,9 @@ export async function resendEncounter(io: Server, campaignId: string, socket: { 
   if (socket.campaignId !== campaignId) return;
   const open = met.get(campaignId)?.open;
   if (!open || socket.role !== 'GM') return;
-  const again: EncounterSpotted = { ...open, pairs: open.pairs.map((p) => ({ ...p, isNew: false })) };
-  socket.emit('encounter.spotted', again);
+  const told = <T extends { isNew: boolean }>(list: readonly T[]) => list.map((entry) => ({ ...entry, isNew: false }));
+  if (isHint(open)) socket.emit('encounter.near', { ...open, groups: told(open.groups) });
+  else socket.emit('encounter.spotted', { ...open, pairs: told(open.pairs) });
 }
 
 /** `encounter.dismiss`: the open encounter closes for every GM; its pairs are not told again while they stay in sight. */

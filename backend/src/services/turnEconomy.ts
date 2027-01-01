@@ -95,6 +95,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
 import { asHidden, FOG_SELECT } from './fogCover';
 import { applyEffect, endRows, mayName, seenBy, sendEffectsState, termsReadBy, type EffectMember } from './effects';
+import { tellAttackOutsideFight } from './encounters';
 import { checkBonus } from './rollRequests';
 import { takeOffCondition } from './effectConditions';
 import { incapacitating, sheetAtZero } from './bindingConditions';
@@ -875,6 +876,7 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   contests.set(held.contest.id, held);
   // A grapple and a shove are attacks: they give the position away.
   await bestEffort('stealth.attack', () => endHiding(actor.campaignId, attacker, 'attack'));
+  await tellAttackOutsideFight(io, actor.campaignId, data.mapId, attacker, target);
   stirred(actor.campaignId, { tokenId: attacker.id });
   wardsAnswered(actor.campaignId, attacker.id);
   await bestEffort('combat.ward', () => endWardOf(io, actor.campaignId, attacker, 'attack', null));

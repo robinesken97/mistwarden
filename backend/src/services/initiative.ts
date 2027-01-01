@@ -92,7 +92,7 @@ import { settleAfterFight } from './heldSpells';
 import { dropFlurryMarks, onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
 import { onCreatureCombatStart } from './creatureCombat';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
-import { endAllStealth } from './stealth';
+import { endAllStealth, forgetAmbushes } from './stealth';
 import { forgetAsksTold, playedTokens, tellAsks, tellMissing, type InitiativeAsk, type InitiativeMissing } from './initiativeAsks';
 import { budgetsOf } from './movement';
 import { sheetHpRule, sheetIdsSentTo, sheetReadByAll, sheetReadRule } from './sheetHp';
@@ -1189,6 +1189,7 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   if (startsBelow(state)) state.lairRound = 1;
   const lair = state.lairRound ? lairNotice(state, lairs, 1, false, null) : null;
   setCombatState(actor.campaignId, startTurn(state));
+  forgetAmbushes(actor.campaignId);
   await broadcastInitiativeState(io, actor.campaignId);
   // Whoever meets after this fight meets anew.
   await forgetEncounters(io, actor.campaignId, 'started');
