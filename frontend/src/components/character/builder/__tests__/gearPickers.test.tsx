@@ -120,3 +120,18 @@ describe('a line with "Any other musical instrument"', () => {
     expect(startingItems(state, cls, undefined)).toEqual([expect.objectContaining({ name: 'Flute', quantity: 1, libraryItemId: 'lib-flute' })]);
   });
 });
+
+// Mistwarden (2027-01-01): what a newcomer asks on this step.
+describe("a caster's note", () => {
+  it('says how many are prepared and what comes without a pick', () => {
+    const prog = { hitDie: 8, savingThrows: [], casterKind: 'full' as const, subclassLevel: 1, levels: [{ features: [], cantripsKnown: 3 }] };
+    const sheet = {
+      classes: [{ name: 'Cleric', level: 1, subclass: 'Life Domain' }], level: 1, stats: { wisdom: { score: 16, modifier: 3 } },
+      spellcasting: { class: 'Cleric', ability: 'wisdom', cantrips: [], slots: {}, spells: [{ name: 'Bless', level: 1, prepared: true, alwaysPrepared: true }, { name: 'Sleet Lance', level: 1, prepared: false }] },
+    } as unknown as React.ComponentProps<typeof SpellsStep>['sheet'];
+    const state = { ...emptyBuilderState(), cls: { name: 'Cleric', level: 1, hitDie: 8, subclass: 'Life Domain' } };
+    render(<QueryClientProvider client={new QueryClient()}><SpellsStep state={state} set={() => {}} campaignId={null} prog={prog} className="Cleric" sheet={sheet} /></QueryClientProvider>);
+    expect(screen.getByText('4 spells prepared')).toBeInTheDocument();
+    expect(screen.getByText('Given by Life Domain, without a pick: Bless.')).toBeInTheDocument();
+  });
+});

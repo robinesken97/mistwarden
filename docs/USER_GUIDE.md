@@ -359,6 +359,8 @@ Give the character a name and click **Create Character**. The dialog closes and 
 
 The guided way ends with **Create character** too. **Create as it is** ends it early with what you have chosen so far: the rest is then filled in with **Edit**, as the steps do not come back.
 
+Until then your choices are kept on the device you build on, so a reload or a closed tab loses nothing, and **Save as draft** in the question on closing leaves them there. **Create character** then offers **Continue where you left off**, or **Start over**, which deletes the draft. There is one draft for each campaign, a picture is not in it, and another device does not see it.
+
 ### The Character Editor
 
 The Character Editor is where you fill in every detail about your character — stats, skills, equipment, backstory, the works. What you see here depends on your game system. On a screen less than 640 pixels wide, or less than 500 pixels tall such as a phone turned sideways, a sheet and its editor take the whole screen.
