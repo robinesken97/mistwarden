@@ -248,16 +248,19 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
   const prepares = caster && highest && sheet && edition !== '2024' ? classPreparedMax(sheet, className) : undefined;
   // Spells of 1st level and higher in a wizard's book (SRD 5.1, Wizard: Your Spellbook).
   const book = caster && className.trim().toLowerCase() === 'wizard' ? 6 + 2 * (classLevel - 1) : undefined;
-  // A caster's note stands on the list it explains: under its first head.
+  const tips = [
+    book && `Your spellbook holds ${book} spells of 1st level and higher: six at level 1 and two more with each level. Pick them all here.`,
+    prepares && `Prepared spells are the ones ready to cast, and you can change them after a long rest. ${book ? 'Choose them from your spellbook on the sheet.' : `Up to ${prepares} picks of 1st level and higher start prepared. With more, prepare them on the sheet.`}`,
+    given.length > 0 && `Given by ${state.cls?.subclass ?? className}, without a pick: ${given.join(', ')}.`,
+  ].filter((t): t is string => !!t);
+  const told = (list: string[]) => list.map((t) => <span key={t}>{t}</span>);
+  // A caster's note stands on the list it explains: under its first head. Side by side, its sentences have the room under "Add spells".
   const why = (
-    <>
+    <span className="flex flex-col gap-3">
       <span className="parts-line block">{facts(row?.cantripsKnown ? `${row.cantripsKnown} cantrips known` : '', row?.spellsKnown ? `${row.spellsKnown} spells known` : '',
         prepares ? `You can prepare ${prepares}` : '', highest ? slotPart(`slots up to ${levelInWords(highest)}`) : '')}</span>
-      {book && <span className="mt-3 block">Your spellbook holds {book} spells of 1st level and higher: six at level 1 and two more with each level. Pick them all here.</span>}
-      {prepares && <span className="mt-3 block">Prepared spells are the ones ready to cast, and you can change them after a long rest. {book ? 'Choose them from your spellbook on the sheet.' : `Up to ${prepares} picks of 1st level and higher start prepared. With more, prepare them on the sheet.`}</span>}
-      {given.length > 0 && <span className="mt-3 block">Given by {state.cls?.subclass ?? className}, without a pick: {given.join(', ')}.</span>}
-      <span className="mt-3 block">The check mark beside a spell removes it.</span>
-    </>
+      {told([...(wide ? [] : tips), ...(state.spells.length > 0 ? ['The check mark beside a spell removes it.'] : [])])}
+    </span>
   );
   const empty = state.spells.length === 0 && !lessons.some((l) => lessonSpells(l, state).length > 0);
   const listed = empty || state.spells.length > 0;
@@ -275,7 +278,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
   ));
   const aside = (
     <>
-      <RowGroup title="Add spells" note={caster ? (listed ? undefined : why)
+      <RowGroup title="Add spells" note={caster ? (wide && tips.length > 0 ? <span className="flex flex-col gap-3">{!listed && why}{told(tips)}</span> : listed ? undefined : why)
         : className ? `Not needed: ${className} casts no spells at level ${classLevel}. Spells from elsewhere can still be added.` : 'No class chosen. Spells can still be added.'}>
         <BlockRows>
           <Ruled><AddRow label="From the Spell Library" onClick={() => setBefore(state.spells)} /></Ruled>

@@ -562,7 +562,7 @@ describe('scores from paper', () => {
     await userEvent.click(await screen.findByText('Elf'));
     await userEvent.click(screen.getByRole('button', { name: 'Abilities' }));
     await userEvent.click(screen.getByRole('radio', { name: 'Manual' }));
-    expect(screen.getByText('Enter each score without its species bonus (Elf) and without level improvements. Both are added on top.')).toBeInTheDocument();
+    expect(screen.getByText('Enter each score without its species bonus (Elf) and level improvements. Both are added on top.')).toBeInTheDocument();
     const box = screen.getByRole('spinbutton', { name: 'Dexterity score' });
     await userEvent.clear(box);
     await userEvent.type(box, '17');
