@@ -17,6 +17,7 @@ import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampai
 import { captureLogs } from '../../__tests__/helpers/logCapture';
 import { prisma as appPrisma } from '../../config/database';
 import { getSystemSettings } from '../../services/systemSettings';
+import { BadInviteLinkError, registerByLink } from '../../services/inviteLinks';
 import { BAD_INVITE_LINK_MESSAGE } from '../../middleware/inviteLinkLimiter';
 
 jest.setTimeout(60000);
@@ -237,6 +238,29 @@ describe('creating an account with the link', () => {
     expect(res.headers['set-cookie']).toBeDefined();
     expect(await prisma.campaignMembership.count({ where: { campaignId: id, userId: res.body.user.id, role: 'PLAYER' } })).toBe(1);
     expect(await uses(id)).toBe(1);
+  });
+
+  it('is an ordinary account, whatever else the request asks for', async () => {
+    const { token } = await makeLink(await table('Ordinary'));
+    const res = await register(token, { platformRole: 'ADMIN', globalAssetManager: true, templateEditor: true, role: 'GM' });
+    expect(res.status).toBe(201);
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: res.body.user.id }, include: { campaignMemberships: true } })).toMatchObject({
+      platformRole: 'USER', globalAssetManager: false, templateEditor: false, campaignMemberships: [{ role: 'PLAYER' }],
+    });
+  });
+
+  it.each(['ended', 'used up', 'replaced'])('refuses a link %s between opening the page and sending the form', async (how) => {
+    const id = await table(`Between ${how}`);
+    const { token } = await makeLink(id, { maxUses: 1 });
+    expect((await open(token)).body.canCreateAccount).toBe(true);
+    if (how === 'ended') await gm.agent.delete(`/api/campaigns/${id}/invite-link`);
+    else if (how === 'replaced') await makeLink(id);
+    else await join(token, ben.agent);
+    refused(await register(token));
+    // And as late as after the route's own first look, where only the transaction can see it.
+    const prepared = { email: testEmail('late').toLowerCase(), displayName: 'Late', passwordHash: 'x' };
+    await expect(registerByLink(token, prepared, true)).rejects.toBeInstanceOf(BadInviteLinkError);
+    expect(await prisma.user.count({ where: { email: { in: [prepared.email, emails[emails.length - 1]] } } })).toBe(0);
   });
 
   it('follows the administrator\'s setting, and open registration keeps it possible', async () => {
