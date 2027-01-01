@@ -239,6 +239,8 @@ describe('a drop while the DM closes a door on a lit map', () => {
       where: { id: mapId },
       data: { lightingEnabled: true, globalIllumination: true, wallSegments: toJson(door('door-open')), tokens: toJson([hero(), otherToken()]) },
     });
+    // Who is sent the drop is asked here, so the door must not refuse it (the table rule wallsStopPlayers).
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { wallsStopPlayers: false } } });
     const page = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
     const other = await server.connectAndAuth(await server.loginAs(otherPlayerId), campaignId);
     const gmPage = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
@@ -256,6 +258,7 @@ describe('a drop while the DM closes a door on a lit map', () => {
       page.disconnect();
       other.disconnect();
       gmPage.disconnect();
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
     }
   });
 });
