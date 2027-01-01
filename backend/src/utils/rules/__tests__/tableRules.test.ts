@@ -18,13 +18,13 @@ describe('tableRules, kept in step', () => {
 
 describe('the table rules, read', () => {
   it('default to the SRD 5.1 rule, and areas to touched squares, whatever is stored or not', () => {
-    expect(TABLE_RULE_DEFAULTS).toEqual({ restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple', unseenKillFeatures: true, playersPushFreely: false, castInForm: false, waterCombat: true, waterFire: true, longCasting: true, longRestLimit: true, instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true });
+    expect(TABLE_RULE_DEFAULTS).toEqual({ restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple', unseenKillFeatures: true, playersPushFreely: false, castInForm: false, waterCombat: true, waterFire: true, longCasting: true, longRestLimit: true, instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true, lastingInjuries: false, shockPrompts: false, heroPoints: false, mobAttacks: false, firearms: false, rearAdvantage: false });
     for (const stored of [undefined, null, {}, [], 'x', { exhaustion: '2024-stacking', equipCostWeapon: 'bonus' }]) expect(tableRulesOf(stored)).toEqual(TABLE_RULE_DEFAULTS);
   });
 
   it('take each stored choice, and count one that is no choice as left out', () => {
-    expect(tableRulesOf({ restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant', unseenKillFeatures: false, playersPushFreely: true, castInForm: true, waterCombat: false, waterFire: false, longCasting: false, longRestLimit: false, instantDeath: true, materialComponents: 'costly', coinWeight: true, areaHit: 'centre', lineHit: 'quarter', wallsStopAreas: false }))
-      .toEqual({ restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant', unseenKillFeatures: false, playersPushFreely: true, castInForm: true, waterCombat: false, waterFire: false, longCasting: false, longRestLimit: false, instantDeath: true, materialComponents: 'costly', coinWeight: true, areaHit: 'centre', lineHit: 'quarter', wallsStopAreas: false });
+    expect(tableRulesOf({ restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant', unseenKillFeatures: false, playersPushFreely: true, castInForm: true, waterCombat: false, waterFire: false, longCasting: false, longRestLimit: false, instantDeath: true, materialComponents: 'costly', coinWeight: true, areaHit: 'centre', lineHit: 'quarter', wallsStopAreas: false, lastingInjuries: true, shockPrompts: true, heroPoints: true, mobAttacks: true, firearms: true, rearAdvantage: true }))
+      .toEqual({ restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant', unseenKillFeatures: false, playersPushFreely: true, castInForm: true, waterCombat: false, waterFire: false, longCasting: false, longRestLimit: false, instantDeath: true, materialComponents: 'costly', coinWeight: true, areaHit: 'centre', lineHit: 'quarter', wallsStopAreas: false, lastingInjuries: true, shockPrompts: true, heroPoints: true, mobAttacks: true, firearms: true, rearAdvantage: true });
     expect(tableRulesOf({ restVariant: 'epic' }).restVariant).toBe('epic');
     // `none` was the first name of slow natural healing: it still reads.
     expect(tableRulesOf({ longRestHealing: 'none' }).longRestHealing).toBe('slow');
@@ -32,7 +32,7 @@ describe('the table rules, read', () => {
   });
 
   it('name exactly their keys', () => {
-    expect([...TABLE_RULE_KEYS].sort()).toEqual(['areaHit', 'castInForm', 'coinWeight', 'encumbrance', 'freeFeatAtLevel1', 'instantDeath', 'levelUpHp', 'lineHit', 'longCasting', 'longRestHealing', 'longRestLimit', 'materialComponents', 'multiclassMinimums', 'playersPushFreely', 'restVariant', 'unseenKillFeatures', 'wallsStopAreas', 'waterCombat', 'waterFire']);
+    expect([...TABLE_RULE_KEYS].sort()).toEqual(['areaHit', 'castInForm', 'coinWeight', 'encumbrance', 'firearms', 'freeFeatAtLevel1', 'heroPoints', 'instantDeath', 'lastingInjuries', 'levelUpHp', 'lineHit', 'longCasting', 'longRestHealing', 'longRestLimit', 'materialComponents', 'mobAttacks', 'multiclassMinimums', 'playersPushFreely', 'rearAdvantage', 'restVariant', 'shockPrompts', 'unseenKillFeatures', 'wallsStopAreas', 'waterCombat', 'waterFire']);
   });
 });
 
