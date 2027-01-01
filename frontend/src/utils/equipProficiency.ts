@@ -54,6 +54,6 @@ export function equipProficiency(
   if (!category) return null;
   if (!text.weapons.trim()) return null;
   const have = proficiencyWords(text.weapons);
-  const proficient = have.some((t) => t === `${category} weapon` || t === category || t === 'all weapon' || t === 'weapon' || t === name);
+  const proficient = have.some((t) => t === `${category} weapon` || t === category || t === 'weapon' || t === name);
   return { what: 'weapon', category: `${category} weapon`, proficient, effect: WEAPON_EFFECT };
 }

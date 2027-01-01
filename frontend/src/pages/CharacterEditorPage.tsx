@@ -14,6 +14,7 @@ import NewCharacterTemplateModal from '@/components/character/NewCharacterTempla
 import CharacterSheetSkeleton from '@/components/skeletons/CharacterSheetSkeleton';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import SignedOutNotice from '@/components/common/SignedOutNotice';
+import { useTable } from '@/hooks/useTable';
 import { useUnsavedWorkGuard } from '@/hooks/useUnsavedWorkGuard';
 import { reportSignedIn, reportSignedOut } from '@/services/unsavedWork';
 import { useAuth } from '@/contexts/AuthContext';
@@ -37,6 +38,8 @@ import type { CharacterData } from '@/types';
 export default function CharacterEditorPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  // Where the sheet was opened from goes along, so its way back stays the table's.
+  const { route } = useTable();
   const { user } = useAuth();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
@@ -303,7 +306,7 @@ export default function CharacterEditorPage() {
       setConfirmLeave(true);
       return;
     }
-    navigate('/characters');
+    navigate('/characters', { state: route });
   };
 
   const handleCancel = () => {
@@ -370,7 +373,7 @@ export default function CharacterEditorPage() {
       confirmLabel="Leave"
       cancelLabel="Stay"
       variant="warning"
-      onConfirm={() => navigate('/characters')}
+      onConfirm={() => navigate('/characters', { state: route })}
       onCancel={() => setConfirmLeave(false)}
     />
     <div className="touch-fingers min-h-page bg-canvas">
@@ -459,7 +462,7 @@ export default function CharacterEditorPage() {
             onSave={handleSheetSave}
             onCancel={handleCancel}
             // Only 5E has a page for the sheet itself.
-            onEditEnd={character.gameSystem === GameSystem.FIFTH_EDITION ? () => navigate(`/characters/${character.id}/play`, { replace: true }) : undefined}
+            onEditEnd={character.gameSystem === GameSystem.FIFTH_EDITION ? () => navigate(`/characters/${character.id}/play`, { replace: true, state: route }) : undefined}
           />
         </InstanceLibraryContext.Provider>
       </div>

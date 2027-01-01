@@ -83,6 +83,8 @@ export interface RollOption {
   attack?: string;
   /** A 5E weapon's damage roll: its typed parts, sent with the roll. */
   damageParts?: DamageRollPart[];
+  /** A damage that comes with a saving throw of the entry's, not with its attack roll: a critical hit leaves it be. */
+  bySave?: true;
 }
 
 export interface CharacterRolls {

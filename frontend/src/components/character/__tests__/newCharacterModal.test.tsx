@@ -151,7 +151,7 @@ describe('the note under the form', () => {
   it('says what happens after Create, which opens no editor', () => {
     show();
     expect(screen.queryByText(/redirected/)).toBeNull();
-    expect(screen.getByText(/appears in your list/)).toHaveTextContent(/Choose Edit Character from its card's menu/);
+    expect(screen.getByText('After creation its sheet opens. Choose Edit in its menu to fill in the rest.')).toBeInTheDocument();
   });
 });
 

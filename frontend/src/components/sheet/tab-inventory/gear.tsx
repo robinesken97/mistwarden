@@ -67,7 +67,7 @@ export function useTableItems(socket: typeof socketClient | undefined, character
     try { await work(); } finally { out.current = false; setBusy(false); }
   };
   /** Sends one use and says what came of it; true where the server took it. */
-  const use = async (index: number, name: string, how: { targetTokenId?: string; weapon?: string; spend?: boolean; slot?: 'bonus'; light?: LanternMode }, onWhom: string, refused = (text: string) => void showToast(text, 'error')): Promise<boolean> => {
+  const use = async (index: number, name: string, how: { targetTokenId?: string; weapon?: string; spend?: boolean; slot?: 'bonus'; light?: LanternMode; fire?: 'reload' | 'spray' }, onWhom: string, refused = (text: string) => void showToast(text, 'error')): Promise<boolean> => {
     let done = false;
     await once(async () => {
       // Sent again after no answer came, the same use has the same id: the server gives its first answer and takes no second piece.
@@ -77,6 +77,7 @@ export function useTableItems(socket: typeof socketClient | undefined, character
       if (!answer.ok) { refused(sentence(answer.error)); return; }
       done = true;
       if (answer.repeated) showToast(`${EARLIER_COUNTED}: ${answer.left} left.`, 'success');
+      else if (answer.done && how.fire) showToast(how.fire === 'reload' ? `${itemDisplayName(name)} reloaded.` : `A spray from ${itemDisplayName(name)}.`, 'success');
       else if (answer.done) showToast(`${how.weapon ? `${onWhom} is coated with ${itemDisplayName(name)}` : answer.item === 'huntingTrap' ? `${itemDisplayName(name)} is set` : answer.item === 'climbersKit' ? `${onWhom} is anchored` : how.light ? `${itemDisplayName(name)}: ${LANTERN_WORDS[how.light].toLowerCase()}` : `${itemDisplayName(name)} used on ${onWhom}`}.${answer.spent ? ` ${answer.left} left.` : ''}`, 'success');
       if (answer.warning) showToast(sentence(answer.warning), 'warning');
     });

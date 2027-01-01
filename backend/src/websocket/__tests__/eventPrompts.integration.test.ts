@@ -262,3 +262,31 @@ describe('the table rule for morale checks', () => {
     expect(await cards()).toMatchObject([{ labels: ['Morale check'], who: { characterId: npcId } }]);
   });
 });
+
+describe('the house rules\' cards', () => {
+  const rules = (more: object) => prisma.campaign.update({ where: { id: campaignId }, data: { rules: toJson(more) } });
+  afterAll(() => rules({}));
+
+  it('are the DM\'s alone, for a character, with the table of their name', async () => {
+    await list();
+    await rules({ lastingInjuries: true, shockPrompts: true });
+    const table = await prisma.campaignTable.create({ data: { campaignId, name: 'Shock effects', die: '1d4', rows: toJson([]) } });
+    await changeCharacterHitPoints(io(), campaignId, heroId, -16);
+    expect(await cards()).toEqual([{ id: expect.any(String), labels: ['Shock'], who: { characterId: heroId, name: 'Hero' }, save: { ability: 'con', dc: 15 }, tableId: table.id, note: expect.any(String) }]);
+    heard.gm = [];
+    await changeCharacterHitPoints(io(), campaignId, heroId, -15);
+    expect(await cards()).toMatchObject([{ labels: ['Lasting injury'] }]);
+    heard.gm = [];
+    // An NPC's sheet is a creature: no card.
+    await changeCharacterHitPoints(io(), campaignId, npcId, -31);
+    expect(await cards()).toEqual([]);
+    await prisma.campaignTable.delete({ where: { id: table.id } });
+  });
+
+  it('are not made while the rules are off', async () => {
+    await list();
+    await rules({});
+    await changeCharacterHitPoints(io(), campaignId, heroId, -31);
+    expect(await cards()).toEqual([]);
+  });
+});

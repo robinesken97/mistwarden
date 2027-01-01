@@ -263,8 +263,8 @@ describe("a 5E sheet's portrait", () => {
 
 describe('what the asset library tells a member', () => {
   it('never includes where a file is stored on the server', async () => {
-    // Token art: a map picture no map shows is not listed to a player at all.
-    const id = await makeAsset('TOKEN', 'CAMPAIGN', gmId, 'listed-art');
+    // Their own token art: nobody else's is listed to a player, nor a map picture no map shows.
+    const id = await makeAsset('TOKEN', 'CAMPAIGN', playerId, 'listed-art');
     const list = await player.get(`/api/assets?campaignId=${campaignId}`);
     expect(list.status).toBe(200);
     const listed = list.body.assets.find((a: { id: string }) => a.id === id);

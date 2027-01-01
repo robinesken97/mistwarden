@@ -36,6 +36,8 @@ interface NewCharacterModalProps {
   onSuccess: (character: Character, templateFailure?: TemplatePublishFailure) => void;
   /** If provided, character will be assigned to this campaign */
   campaign?: Campaign;
+  /** The campaign chosen to begin with; another, or none, can still be chosen. */
+  initialCampaign?: Campaign | null;
   /** If provided, this game system will be pre-selected and locked */
   preselectedGameSystem?: GameSystem | null;
 }
@@ -93,16 +95,17 @@ export default function NewCharacterModal({
   onSuccess,
   campaign,
   preselectedGameSystem,
+  initialCampaign,
 }: NewCharacterModalProps) {
   const [name, setName] = useState('');
   const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(
-    campaign?.id || null
+    campaign?.id || initialCampaign?.id || null
   );
   const [gameSystem, setGameSystem] = useState<GameSystem | null>(
-    preselectedGameSystem || playedGameSystem(campaign?.gameSystem)
+    preselectedGameSystem || playedGameSystem((campaign ?? initialCampaign)?.gameSystem)
   );
   const [selectedTemplate, setSelectedTemplate] = useState<string>('blank');
-  const [availableCampaigns, setAvailableCampaigns] = useState<Campaign[]>([]);
+  const [availableCampaigns, setAvailableCampaigns] = useState<Campaign[]>(initialCampaign ? [initialCampaign] : []);
   const [loading, setLoading] = useState(false);
   const [loadingCampaigns, setLoadingCampaigns] = useState(false);
   const [error, setError] = useState('');
@@ -381,10 +384,7 @@ export default function NewCharacterModal({
   );
   const note = (
     <Hint className="text-center">
-      After
-      creation, the character appears in your list. Choose Edit
-      Character from its card&apos;s menu to fill in the rest of
-      its sheet.
+      After creation its sheet opens. Choose Edit in its menu to fill in the rest.
     </Hint>
   );
 
