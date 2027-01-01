@@ -7,7 +7,8 @@
 //   ?empty      nothing chosen
 //   ?c=chooser  the question before the builder
 //   ?c=error    the options do not load
-//   ?c=books    an elf from two books that differ, a third that only adds subspecies
+//   ?c=books    an elf from two books that differ, a third that only adds subspecies, and a half-elf from three;
+//               &shown=players leaves the book to the players, &shown=custom:chv is an administrator's pick, &shown=each every row by itself (before)
 //   ?c=grants   a rogue dwarf: choices that features give, on the skills step
 //   ?cls=X&lv=N a human of that class; ?cls=Bard&lv=10 has Magical Secrets on the spells step
 // The page marks <html data-ready> once nothing loads any more.
@@ -163,12 +164,18 @@ const CHOSEN: BuilderState = {
 
 // ?c=books: invented books, as the server answers them (utils/onePerName.ts).
 const ELF = OPTIONS.species.find((s) => s.name === 'Elf')!;
+const HALF_ELF = OPTIONS.species.find((s) => s.name === 'Half-Elf')!;
+const SHOWN = q.get('shown');
 const BOOK_ELVES = [
   { ...ELF, id: 'elf-lrp', source: 'custom:lrp', data: { ...ELF.data, traits: [...ELF.data.traits, 'Lantern Sight'] }, featureTexts: { ...ELF_TEXTS, 'Lantern Sight': 'You see the colour of a flame you lit yourself from a mile away.' } },
   { ...ELF, id: 'elf-chv', source: 'custom:chv', data: { ...ELF.data, speed: 35 } },
+  { ...HALF_ELF, id: 'half-elf-lrp', source: 'custom:lrp', data: { ...HALF_ELF.data, traits: ['Lantern Sight'] } },
+  { ...HALF_ELF, id: 'half-elf-chv', source: 'custom:chv', data: { ...HALF_ELF.data, size: undefined, speed: undefined, abilityBonuses: [], abilityChoices: undefined, traits: [], subspecies: [sub('Harbour Half-Elf', { wisdom: 1 }), sub('Reed Half-Elf')] } },
   { ...ELF, id: 'elf-bam', source: 'custom:bam', featureTexts: { 'Marsh Step': 'Mud and shallow water do not slow you.' }, data: { ...ELF.data, size: undefined, speed: undefined, abilityBonuses: [], traits: [], skills: [], languages: [], darkvision: undefined, subspecies: [{ ...sub('Marsh Elf', { wisdom: 1 }), traits: ['Marsh Step'] }, { ...sub('Hollow Elf', { charisma: 1 }) }] } },
 ];
-if (q.get('c') === 'books') Object.assign(CHOSEN, { species: { name: 'Elf', id: 'elf-lrp', subspecies: 'Marsh Elf' } });
+const BOOK_ROWS = [...OPTIONS.species, ...BOOK_ELVES].map((s) => (SHOWN === 'players' ? { ...s, playersChoose: true } : s.source === SHOWN ? { ...s, pinned: true } : s));
+const BOOK_SPECIES = SHOWN === 'each' ? BOOK_ROWS : onePerName(BOOK_ROWS);
+if (q.get('c') === 'books') Object.assign(CHOSEN, { species: { name: 'Elf', id: SHOWN === 'custom:chv' ? 'elf-chv' : 'elf-lrp', subspecies: 'Marsh Elf' } });
 
 // ?c=grants: a rogue dwarf, so that the skills step has choices that features give.
 if (GRANTS) Object.assign(CHOSEN, { species: { name: 'Dwarf', id: 's-dwarf', subspecies: 'Hill Dwarf' }, cls: { name: 'Rogue', id: 'cl-rogue', level: 1, hitDie: 8 }, classSkills: ['Stealth', 'Deception'], improvements: {}, languages: [], grantPicks: {} });
@@ -197,8 +204,9 @@ Object.assign(api, {
     const wizard = cls.name === 'Wizard';
     return { ...cls, description: wizard ? 'A scholar of magic who learns spells from a spellbook and prepares them anew each day.' : '', subclasses: wizard ? [EVOCATION] : cls.name === 'Bard' ? [LORE] : [], featureTexts: wizard ? WIZARD_TEXTS : {} };
   },
-  listCampaignCharacterOptions: q.get('c') === 'error' ? fail : async () => (q.get('c') === 'books' ? { ...OPTIONS, species: onePerName([...OPTIONS.species, ...BOOK_ELVES]) } : OPTIONS),
+  listCampaignCharacterOptions: q.get('c') === 'error' ? fail : async () => (q.get('c') === 'books' ? { ...OPTIONS, species: BOOK_SPECIES } : OPTIONS),
   listFeatureMappings: async () => [],
+  getCampaignSources: async () => ({ sources: [['srd', 'SRD 5.1'], ['custom:lrp', 'Lantern Road Primer'], ['custom:chv', 'Chronicle of the Harbour Vale'], ['custom:bam', 'Beasts and Marshes']].map(([tag, name]) => ({ tag, name, edition: '2014' })) }),
   listCampaignSpells: async () => [...SPELLS, ...OTHERS],
   getCampaignSpell: async (_campaignId: string | null, id: string) => ({ ...[...SPELLS, ...OTHERS].find((s) => s.id === id)!, description: 'A sample spell.' }),
   listCampaignItems: async () => WEAPONS,

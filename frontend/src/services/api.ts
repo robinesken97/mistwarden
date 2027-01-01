@@ -1954,11 +1954,12 @@ class ApiClient {
     return response.data;
   }
 
-  /** A source's display title (null clears it) and edition. Administrators only. */
+  /** The book every list shows for a name. Administrators only. */
   async setAdminShownVersion(data: ShownVersionBody): Promise<void> {
     await this.client.put('/api/admin/library/versions', data);
   }
 
+  /** A source's display title (null clears it) and edition. Administrators only. */
   async updateAdminLibrarySource(tag: string, data: { name?: string | null; edition?: LibraryEdition }): Promise<Omit<LibrarySource, 'counts'>> {
     const response = await this.client.patch(`/api/admin/library/${encodeURIComponent(tag)}`, data);
     return response.data;

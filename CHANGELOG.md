@@ -45,8 +45,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
-- A species, background, feat or subclass that several of your books print stands in the lists once: the fullest book's, with the subspecies of the others under it, each with its book's short name. Where the books really differ, the opened entry has a **Version** list. Characters made before keep what they have.
-- **Administration > Library > Shown version**: for each name whose books differ, an administrator lets the players choose or picks the book everyone builds with.
+- A species, background, feat or subclass that several of your books print stands in the lists once: the fullest book's, with the subspecies of the others under it, each with its book's name. Characters made before keep the book they were made with, in a level-up too.
+- **Administration > Library > In two books**: for each name whose books differ, an administrator can pick another book than the fullest, or let the players choose: the opened entry then has a **Version** list.
 - The way to a first character is shorter: accepting an invitation opens the campaign, or a new character for it, every **Create character** opens the window with the campaign chosen, also for a blank sheet, and the new character's sheet opens once it is made. Coming from the table, **Back to the table** leads back there.
 - In the character builder **Save as draft** is now **Create as it is**, and asks first: it made the character, and the steps did not come back. **Level up** is in the sheet's menu without a campaign too, with the reason it is off, and **Level** in the editor says what it does not change.
 - In the character builder the starting level, the subclass and the subspecies stand over the long text, where they are seen without scrolling.

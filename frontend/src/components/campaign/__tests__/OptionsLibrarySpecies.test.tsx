@@ -174,10 +174,17 @@ describe('Library › Options › Species', () => {
     expect(screen.getByText(/You build gadgets/)).toBeInTheDocument();
   });
 
-  it('chooses between the books of a name that say different things, inside the opened entry', async () => {
+  it('shows the fullest book, and lets players choose the book inside the opened entry where an administrator leaves it to them', async () => {
     const other = row({ id: 'e2', name: 'Elf', source: 'custom:other', data: { size: 'Medium', speed: 35, traits: ['Swift'], subspecies: [] }, description: 'Another elf.' });
     const tome = row({ id: 'e1', name: 'Elf', source: 'custom:tome', data: { size: 'Medium', speed: 30, traits: ['Trance', 'Keen Senses'], subspecies: [] }, description: 'Elf text.' });
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [other, tome], backgrounds: [], feats: [] });
+    const { unmount } = renderLibrary();
+    await userEvent.click(await screen.findByRole('button', { name: /^Elf/ }));
+    expect(screen.getByText('Elf text.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Version')).toBeNull();
+    unmount();
+
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [other, tome].map((s) => ({ ...s, playersChoose: true })), backgrounds: [], feats: [] });
     renderLibrary();
     await userEvent.click(await screen.findByRole('button', { name: /^Elf/ }));
     expect(screen.getByText('Elf text.')).toBeInTheDocument();

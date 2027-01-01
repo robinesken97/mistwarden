@@ -46,11 +46,11 @@ export interface LibraryDuplicate {
   className?: string;
   sources: string[];
   shown: string[];
-  /** Per edition, where the books differ: those with a version of their own, and the one every list shows (null: the players choose). */
-  versions?: { edition: LibraryEdition; sources: string[]; shown: string | null }[];
+  /** Per edition, where the books differ: those with a version of their own, the fullest of them, and the book picked for every list (null: the fullest, "players": the players choose). */
+  versions?: { edition: LibraryEdition; fullest: string; sources: string[]; shown: string | null }[];
 }
 
-/** PUT /api/admin/library/versions: the book shown for a name, null for the players' choice. */
+/** PUT /api/admin/library/versions: the book shown for a name, "players" for the players' choice, null for the fullest again. */
 export interface ShownVersionBody {
   kind: LibraryDuplicate['kind'];
   name: string;

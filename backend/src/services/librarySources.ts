@@ -28,7 +28,7 @@ import { z } from 'zod';
 import { prisma } from '../config/database';
 import { issueMessages } from '../validators/issueMessages';
 import { preferBookRows } from '../utils/preferBookRows';
-import { onePerName, rowVersions, shownKey } from '../utils/onePerName';
+import { nameKey, onePerName, rowVersions, shownKey } from '../utils/onePerName';
 import { EditionSchema, SourceNameSchema, type Edition } from '../validators/librarySources';
 import { CONTENT_POLICIES, type ContentPolicy } from '../validators/campaigns';
 
@@ -88,9 +88,10 @@ type MergedKind = (typeof MERGED_KINDS)[number];
 /**
  * Each row with what utils/onePerName.ts merges by: its book's edition,
  * `otherEdition` on one the campaign prefers another edition to (without a
- * campaign none is preferred), and `pinned` on the one an administrator shows.
+ * campaign none is preferred), `pinned` on the one an administrator shows, and
+ * `playersChoose` where that is left to the players.
  */
-export async function withEditions<T extends { name: string; className?: string; source: string; campaignId: string | null }>(kind: MergedKind, rows: T[], library: CampaignLibrary | null): Promise<Array<T & { edition: string; otherEdition?: true; pinned?: true }>> {
+export async function withEditions<T extends { name: string; className?: string; source: string; campaignId: string | null }>(kind: MergedKind, rows: T[], library: CampaignLibrary | null): Promise<Array<T & { edition: string; otherEdition?: true; pinned?: true; playersChoose?: true }>> {
   const [sources, picks] = await Promise.all([
     prisma.librarySource.findMany({ select: { tag: true, edition: true } }),
     prisma.shownVersion.findMany({ where: { key: { startsWith: `${kind}|` } } }),
@@ -100,10 +101,12 @@ export async function withEditions<T extends { name: string; className?: string;
   const own = library ? preferredEdition(library.policy) : '2014';
   return rows.map((r) => {
     const edition = (!r.campaignId && editionOf.get(r.source)) || own;
+    const pick = r.campaignId ? undefined : picked.get(shownKey(kind, { ...r, edition: editionOf.get(r.source) ?? '2014' }));
     return {
       ...r, edition,
       ...(library && !library.prefers(r) && { otherEdition: true as const }),
-      ...(!r.campaignId && picked.get(shownKey(kind, { ...r, edition: editionOf.get(r.source) ?? '2014' })) === r.source && { pinned: true as const }),
+      ...(pick === r.source && { pinned: true as const }),
+      ...(pick === PLAYERS_CHOOSE && { playersChoose: true as const }),
     };
   });
 }
@@ -269,13 +272,16 @@ export async function setCampaignSource(campaignId: string, tag: string, input: 
   return { status: 200, body: { tag, edition: sourceEdition, allowed, isDefault } };
 }
 
+/** An administrator's choice that leaves the book to the players, where else a source's tag stands. */
+const PLAYERS_CHOOSE = 'players';
+
 /**
  * Names in two or more sources of one kind (the instance's rows), and the
  * sources a list shows: for classes the book's over the SRD's
  * (preferBookRows), for MERGED_KINDS one per edition (utils/onePerName.ts);
  * creatures, spells and items list every one. Where the books of a merged
- * name differ, `versions` has them per edition, with the one an administrator
- * shows. Random tables are left out: a row names one by its source and key.
+ * name differ, `versions` has them per edition, with the `fullest` and what an
+ * administrator chose: a book, "players", or null for the fullest. Random tables are left out: a row names one by its source and key.
  * shortcut: reads every instance row's name, and the merged kinds' data; fine for a library of tens of
  * thousands, else group in SQL.
  */
@@ -300,22 +306,26 @@ async function duplicateGroups() {
     const kind = KINDS[i];
     const byKey = new Map<string, typeof rows>();
     for (const row of rows) {
-      const key = `${(row.className ?? '').toLowerCase()}\n${row.name.toLowerCase()}`;
+      const key = nameKey(row);
       byKey.set(key, [...(byKey.get(key) ?? []), row]);
     }
     return [...byKey.values()]
       .filter((group) => new Set(group.map((r) => r.source)).size > 1)
       .map((group) => {
-        const entries = isMerged(kind) ? onePerName(group as Array<(typeof group)[number] & { id: string }>) : [];
-        const versions = entries.filter((e) => e.versions).map((e) => ({
-          edition: e.edition!, sources: rowVersions(e).map((r) => r.source).sort(), shown: picked.get(shownKey(kind, e)) ?? null,
-        }));
+        // As they stand without an administrator's choice: the base is the fullest.
+        const entries = isMerged(kind) ? onePerName((group as Array<(typeof group)[number] & { id: string }>).map((r) => ({ ...r, pinned: false }))) : [];
+        const versions = entries.filter((e) => e.versions).map((e) => {
+          const sources = rowVersions(e).map((r) => r.source);
+          const pick = picked.get(shownKey(kind, e));
+          // A book that tells the name no differently any more is no choice.
+          return { edition: e.edition!, fullest: e.source, sources: sources.sort(), shown: pick === PLAYERS_CHOOSE || sources.includes(pick!) ? pick! : null };
+        });
         return {
           kind,
           name: group[0].name,
           ...(group[0].className ? { className: group[0].className } : {}),
           sources: [...new Set(group.map((r) => r.source))].sort(),
-          shown: [...new Set((isMerged(kind) ? entries : kind === 'classes' ? preferBookRows(group) : group).map((r) => r.source))].sort(),
+          shown: [...new Set((isMerged(kind) ? entries.map((e) => ({ source: versions.find((v) => v.edition === e.edition && v.shown !== PLAYERS_CHOOSE)?.shown ?? e.source })) : kind === 'classes' ? preferBookRows(group) : group).map((r) => r.source))].sort(),
           ...(versions.length > 0 && { versions }),
         };
       });
@@ -347,7 +357,7 @@ const ShownVersionSchema = z.object({
   name: z.string().trim().min(1).max(200),
   className: z.string().trim().min(1).max(200).optional(),
   edition: EditionSchema,
-  /** The book every list shows, or null: the players choose. */
+  /** The book every list shows, "players" to let them choose, or null: the fullest book. */
   source: z.string().max(200).nullable(),
 }).strict();
 
@@ -360,7 +370,7 @@ export async function setShownVersion(input: unknown): Promise<Outcome> {
   if (source === null) {
     await prisma.shownVersion.deleteMany({ where: { key } });
   } else {
-    const offered = (await duplicateGroups()).some((d) => d.kind === kind && d.versions?.some((v) => shownKey(kind, { ...d, edition: v.edition }) === key && v.sources.includes(source)));
+    const offered = (await duplicateGroups()).some((d) => d.kind === kind && d.versions?.some((v) => shownKey(kind, { ...d, edition: v.edition }) === key && (source === PLAYERS_CHOOSE || v.sources.includes(source))));
     if (!offered) return refused('That book has no version of its own of this name');
     await prisma.shownVersion.upsert({ where: { key }, create: { key, source }, update: { source } });
   }

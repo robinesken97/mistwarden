@@ -1631,8 +1631,8 @@ model LibrarySource {
 }
 
 /// Mistwarden, 2027-01-01: the book an administrator shows for a name several
-/// books tell differently (services/librarySources.ts setShownVersion); no row
-/// means the players choose. No relation to the source: the choice outlives
+/// books tell differently (services/librarySources.ts setShownVersion), or
+/// "players" where they choose; no row means the fullest. No relation to the source: the choice outlives
 /// the book's deletion and holds again once it is imported anew.
 model ShownVersion {
   /// kind|class|name|edition (utils/onePerName.ts shownKey)

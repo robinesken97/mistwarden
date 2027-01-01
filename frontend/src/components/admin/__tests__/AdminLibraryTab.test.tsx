@@ -113,21 +113,26 @@ describe('Administration › Library', () => {
     expect(shared.querySelector('.row-trail')).toHaveTextContent('ABC');
   });
 
-  it('lets an administrator show one book of a name whose books differ, and leave it to the players again', async () => {
-    const entry = (shown: string | null) => ({ ...LIBRARY, duplicates: [...LIBRARY.duplicates, { kind: 'species', name: 'Moss Folk', sources: ['custom:abc', 'custom:zed'], shown: ['custom:abc'], versions: [{ edition: '2014', sources: ['custom:abc', 'custom:zed'], shown }] }] });
+  it('shows the fullest book of a name whose books differ until an administrator picks another or lets the players choose', async () => {
+    const entry = (shown: string | null) => ({ ...LIBRARY, duplicates: [...LIBRARY.duplicates, { kind: 'species', name: 'Moss Folk', sources: ['custom:abc', 'custom:zed'], shown: ['custom:abc'], versions: [{ edition: '2014', fullest: 'custom:abc', sources: ['custom:abc', 'custom:zed'], shown }] }] });
     api.getAdminLibrary.mockResolvedValue(entry(null));
     renderTab();
-    const select = await screen.findByRole('combobox', { name: 'Shown version of Moss Folk' });
-    expect(select).toHaveTextContent('Players choose');
-    expect(within(screen.getByRole('heading', { name: /^In two books/ }).closest('section') as HTMLElement).queryByText('Moss Folk')).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Let the players choose/ })).toBeNull();
+    const select = await screen.findByRole('combobox', { name: 'Shown book of Moss Folk' });
+    expect(select).toHaveTextContent('Fullest book');
+    expect(select.closest('.row')).toHaveTextContent('SpeciesIn ABC and ZED');
+    expect(screen.queryByRole('button', { name: /^Back to the fullest book/ })).toBeNull();
     api.getAdminLibrary.mockResolvedValue(entry('custom:zed'));
     await userEvent.click(select);
+    // The default stands first, the players' choice last.
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Fullest bookABC', 'Zed AlmanacZED', 'Players choose']);
     await userEvent.click(screen.getByRole('option', { name: /Zed Almanac/ }));
     const body = { kind: 'species', name: 'Moss Folk', edition: '2014' };
     await waitFor(() => expect(api.setAdminShownVersion).toHaveBeenLastCalledWith({ ...body, source: 'custom:zed' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Let the players choose for Moss Folk' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Back to the fullest book for Moss Folk' }));
     await waitFor(() => expect(api.setAdminShownVersion).toHaveBeenLastCalledWith({ ...body, source: null }));
+    await userEvent.click(select);
+    await userEvent.click(screen.getByRole('option', { name: 'Players choose' }));
+    await waitFor(() => expect(api.setAdminShownVersion).toHaveBeenLastCalledWith({ ...body, source: 'players' }));
   });
 
   it('deletes a book from its ⋯ after a confirmation naming what it removes', async () => {

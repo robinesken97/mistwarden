@@ -294,7 +294,8 @@ export function skillOrigins(state: BuilderState, numbers: SpeciesNumbers, backg
 function textFor(row: { name: string; source: string; textsOf?: string; featureTexts: Record<string, string> | null } | undefined, name: string, library: string): string {
   if (!row) return '';
   const text = featureText(row.featureTexts, name) ?? '';
-  return row.source.startsWith(IMPORTED_SPELL_PREFIX) && !(row.textsOf === 'srd' && text) ? `See ${row.name} in the ${library}.` : text;
+  const book = row.textsOf === 'srd' && !text ? row.source : row.textsOf ?? row.source;
+  return book.startsWith(IMPORTED_SPELL_PREFIX) ? `See ${row.name} in the ${library}.` : text;
 }
 
 /** The book an origin names: none for the SRD's row, or the player's own entry. */

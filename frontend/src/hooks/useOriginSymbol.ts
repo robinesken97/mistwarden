@@ -2,7 +2,8 @@
 /**
  * The drawing of a sheet's species or feat. A sheet knows both by name alone,
  * so the campaign's library row of that name gives the symbol an administrator
- * picked (a subspecies its species') or the feat's kind; without one (a name
+ * picked (a subspecies its species') or the feat's kind, the first that has
+ * one where several books have the name; without one (a name
  * typed by hand, offline, no provider) the name alone decides.
  */
 
@@ -15,8 +16,8 @@ import { originSymbol } from '@/utils/optionIcons';
 export function useOriginSymbol(campaignId: string | null) {
   const client = useContext(QueryClientContext);
   const { data } = useQuery({
-    queryKey: ['character-options', campaignId ?? 'instance'],
-    queryFn: () => api.listCampaignCharacterOptions(campaignId),
+    queryKey: ['character-options', campaignId ?? 'instance', 'all'],
+    queryFn: () => api.listCampaignCharacterOptions(campaignId, true),
     staleTime: 5 * 60_000,
     retry: 1,
     enabled: !!client,

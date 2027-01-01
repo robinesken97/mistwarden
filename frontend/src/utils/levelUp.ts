@@ -43,7 +43,7 @@ import { ROW_PATH, equal, isObject, rowKey, sheetChanges } from '@/utils/rules/s
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { IMPORTED_SPELL_PREFIX, levelInWords } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
-import { readFeatureEntries, type FeatureEntry, type FeatureUses, type ListSpell } from '@/utils/featureEntries';
+import { collectSheetFeatures, readFeatureEntries, type FeatureEntry, type FeatureUses, type ListSpell } from '@/utils/featureEntries';
 import { applyGrants, grantOffers, grantSources, multiclassSource, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
 import { baseFeatureName, mappedEntry, mappingName, readFeatureOrigin, recountedUses, resolveMapping, withAlwaysPrepared, withoutLaterSpells, type FeatureOrigin, type LearnSpells, type MappingRow, type ProfGrant } from '@/utils/rules/effects';
 
@@ -290,6 +290,22 @@ export function withSubclassCasting(cls: LibraryClass, subclass?: LibrarySubclas
 /** The row of a class's subclass by its name, never another class's of the same name. */
 const subclassRow = (rows: readonly LibrarySubclass[] | undefined, className: string, name: string | undefined): LibrarySubclass | undefined =>
   (name ? rows?.find((s) => sameName(s.name, name) && (!s.className || sameName(s.className, className))) : undefined);
+
+/**
+ * Of the books' rows of a subclass a character holds, the one it was built with: the book its features name. An older sheet names
+ * none (nor does one built with the SRD's): then the row whose features up to `level` the sheet has, and no more; of several alike the
+ * first by source, a switched-off book's (`unlisted`) and another edition's last.
+ */
+export function heldSubclassRow<T extends LibrarySubclass & { unlisted?: boolean; otherEdition?: boolean }>(rows: readonly T[], sheet: FifthEditionCharacterData, name: string, level: number): T | undefined {
+  const features = collectSheetFeatures(sheet);
+  const source = features.find((f) => f.origin?.kind === 'subclass' && sameName(f.origin.owner, name) && f.origin.source)?.origin?.source;
+  const named = source ? rows.find((r) => r.source === source) : undefined;
+  if (named) return named;
+  const has = new Set(features.map((f) => baseFeatureName(f.name)));
+  const fit = (r: T) => r.progression.features.filter((f) => f.level <= level).reduce((n, f) => n + (has.has(baseFeatureName(f.name)) ? 1 : -1), 0);
+  const late = (r: T) => (r.unlisted ? 2 : 0) + (r.otherEdition ? 1 : 0);
+  return [...rows].sort((a, b) => fit(b) - fit(a) || late(a) - late(b) || (a.source < b.source ? -1 : a.source > b.source ? 1 : 0))[0];
+}
 
 /** The choices with the subclass the levelled class has already, by its row in `subclasses`, where none is chosen now: its features come at later levels too. */
 function withHeldSubclass(sheet: FifthEditionCharacterData, choices: LevelUpChoices): LevelUpChoices {

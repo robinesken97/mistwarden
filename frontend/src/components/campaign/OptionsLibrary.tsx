@@ -41,6 +41,7 @@ import { CASTER_WORDS, classPrimary, featMeta, speciesSize, speciesSpecial } fro
 import type { BackgroundRow, CharacterOptions, FeatRow, SpeciesRow } from '@/types/characterOptions';
 import { onePerName, rowVersions } from '@/utils/onePerName';
 import { subraceAbilities, subraceKeyTrait, subraceTotals, type Subrace } from '@/utils/speciesGroups';
+import { BooksOf } from '@/hooks/useBookTitle';
 import { traitUnder } from '@/utils/characterBuilder';
 import type { ClassListRow } from '@/types/classes';
 import VersionSelect from '@/components/character/builder/VersionSelect';
@@ -81,7 +82,7 @@ export interface OptionEntry {
   id: string;
   name: string;
   /** Where it comes from; none (the SRD's own conditions) is drawn as the SRD. */
-  from: { source: string; campaignId: string | null; pinned?: boolean };
+  from: { source: string; campaignId: string | null; pinned?: boolean; playersChoose?: boolean };
   line: RowLine;
   /** The row's drawing in place of the line icon: a species', a feat's, or a class's. */
   picture?: string;
@@ -170,7 +171,7 @@ export function speciesEntries(options: CharacterOptions | undefined, sources: r
     const speed = same.find((r) => r.data.speed)?.data.speed;
     const subraces: Subrace[] = (main.data.subspecies ?? []).map((sub) => ({ sub, row: sub.from ?? main }));
     return {
-      id: main.id, name: main.name.trim(), from: main, picture: originSymbol('species', main).src, readable: main.description !== null, srdTexts: !!main.textsOf,
+      id: main.id, name: main.name.trim(), from: main, picture: originSymbol('species', main).src, readable: main.description !== null, srdTexts: main.textsOf === 'srd',
       speciesBase: same.find((r) => r.data.abilityBonuses?.length),
       line: { value: speciesSize(same.find((r) => r.data.size)?.data.size), facts: [speed ? `${speed} ft` : '', subraces.length ? `${subraces.length} subspecies` : speciesSpecial(main.data, main.featureTexts)] },
       text: () => <OptionText description={main.description} featureTexts={main.featureTexts} omit={subraceKeys(main)} />,
@@ -257,14 +258,16 @@ function OptionsLibraryContent() {
   const category = onTables ? 'Tables' : OPTION_SEGMENTS.find(([v]) => v === segment)![1];
   const sources = onTables ? tables.sources : rows.map((e) => e.from);
   const scopes = FILTER_SCOPES.filter((k) => sources.some((from) => spellScope(from) === k));
-  const versionOf = (e: OptionEntry) => ({ id: e.id, source: e.from.source, pinned: e.from.pinned });
+  const versionOf = (e: OptionEntry) => ({ id: e.id, source: e.from.source, playersChoose: e.from.playersChoose });
   // The opened entry as the chosen book tells it.
   const entryDetails = (e: OptionEntry) => {
     const v = rowVersions(e).find((x) => x.id === versionId) ?? e;
     return {
       actions: (
         <>
-          <VersionSelect id="library-version" entry={{ ...versionOf(e), versions: e.versions?.map(versionOf) }} value={v.id} onChange={(x) => setVersionId(x.id)} />
+          <BooksOf.Provider value={campaignId}>
+            <VersionSelect id="library-version" entry={{ ...versionOf(e), versions: e.versions?.map(versionOf) }} value={v.id} onChange={(x) => setVersionId(x.id)} />
+          </BooksOf.Provider>
           <div className={PROSE}>{v.text()}</div>
           {!!v.subraces?.length && <SubraceList subraces={v.subraces} species={v.speciesBase} name={v.name} picture={v.picture} sourceOf={sourceOf} />}
         </>
@@ -416,6 +419,6 @@ function SubraceText({ r }: { r: Subrace }) {
   const parts = [sub.name, ...(sub.traits ?? []).filter((t) => t !== sub.name)]
     .map((key) => [traitUnder(sub.name, key), row.featureTexts?.[key]?.trim() ?? ''] as const)
     .filter(([, text]) => text !== '');
-  if (parts.length === 0) return row.textsOf ? <p className="text-ink-muted">Description available to the DM</p> : null;
+  if (parts.length === 0) return row.textsOf === 'srd' ? <p className="text-ink-muted">Description available to the DM</p> : null;
   return <>{parts.map(([name, text]) => <Markdown key={name} terms>{`**${name}.** ${text}`}</Markdown>)}</>;
 }
