@@ -110,14 +110,14 @@ describe('SetupWizardPage', () => {
   });
 
   // Nothing used the timezone the wizard asked for, so it no longer asks.
-  it('asks for the instance name and no timezone, and sends none', async () => {
+  it('asks for the server name and no timezone, and sends none', async () => {
     setupService.initializeSetup.mockResolvedValue({ message: 'Setup completed successfully', user: { id: 'u1', platformRole: 'ADMIN' } });
     await openAccountStep();
     fillAccount(true);
     fireEvent.click(screen.getByRole('button', { name: /next/i }));
     await screen.findByText('System configuration');
 
-    expect(screen.getByLabelText(/Instance name/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Server name/)).toBeInTheDocument();
     expect(screen.queryByLabelText(/Timezone/)).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /next/i }));

@@ -120,6 +120,8 @@ interface CampaignContextState {
 
   // Actions
   loadCampaign: (id: string) => Promise<void>;
+  /** Load the page's campaign again after it failed to. */
+  retryLoad: () => void;
   /**
    * Re-read the campaign after a change to it (settings, members, the GM
    * seat) and replace it in place: the table stays as it is, and the map,
@@ -388,6 +390,9 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   const loadCampaign = useCallback(async (campaignId: string) => {
     const seq = ++loadSeq.current;
     const isNewest = () => seq === loadSeq.current;
+    // Asked for again: an earlier refusal's way back to the dashboard no longer counts.
+    if (redirectTimer.current) clearTimeout(redirectTimer.current);
+    redirectTimer.current = null;
     setLoading(true);
     setError(null);
 
@@ -474,6 +479,10 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
       if (isNewest()) setLoading(false);
     }
   }, [applyCampaignEffects, setPrepared, putTableMap]);
+
+  const retryLoad = useCallback(() => {
+    if (id) void loadCampaign(id);
+  }, [id, loadCampaign]);
 
   /** The campaign as it is now, or null when a newer re-read has started or the page has moved on. */
   const rereadCampaign = useCallback(async (campaignId: string) => {
@@ -1097,6 +1106,7 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
     loading,
     error,
     loadCampaign,
+    retryLoad,
     refreshCampaign,
     refreshCurrentMap,
     catchUpAfterReconnect,
@@ -1136,6 +1146,7 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
     loading,
     error,
     loadCampaign,
+    retryLoad,
     refreshCampaign,
     refreshCurrentMap,
     setCurrentMap,

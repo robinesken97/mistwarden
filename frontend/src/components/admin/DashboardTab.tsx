@@ -1,4 +1,4 @@
-// Added for Mistwarden on 2026-12-25: the Dashboard tab of the Admin page, out of pages/AdminPage.
+// Added for Mistwarden on 2026-12-25: the Overview tab of the Admin page, out of pages/AdminPage.
 /** What runs on this server: the counts, the health of its parts and its uploads by type. */
 
 import WarningCard from '@/components/admin/WarningCard';
@@ -14,7 +14,7 @@ import { Row, RowGroup } from '@/components/ui/Row';
 import { RingSymbol, Value } from '@/components/common/ChangeList';
 import { ADMIN_SIZES, HeadRefresh, LoadError, LoadingRows, TYPE_ICONS } from './adminShared';
 
-export default function DashboardTab({ active, headSlot }: { active: boolean; headSlot: HTMLElement | null }) {
+export default function DashboardTab({ active, headSlot, onWaiting }: { active: boolean; headSlot: HTMLElement | null; /** Told how many accounts wait for approval. */ onWaiting: (count: number) => void }) {
   const [stats, setStats] = useState<SystemStats | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsError, setStatsError] = useState('');
@@ -48,13 +48,15 @@ export default function DashboardTab({ active, headSlot }: { active: boolean; he
     setStatsError('');
     void loadHealth();
     try {
-      setStats(await adminService.getStats());
+      const read = await adminService.getStats();
+      setStats(read);
+      onWaiting(read.pendingApprovals ?? 0);
     } catch (err: unknown) {
       setStatsError(apiErrorMessage(err) ?? (err instanceof Error ? err.message : 'Failed to load stats.'));
     } finally {
       setStatsLoading(false);
     }
-  }, [loadHealth]);
+  }, [loadHealth, onWaiting]);
 
   useEffect(() => {
     if (active && !stats && !statsLoading) loadStats();

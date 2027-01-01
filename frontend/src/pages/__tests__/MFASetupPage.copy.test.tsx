@@ -37,7 +37,7 @@ async function reachBackupCodes() {
   render(<MemoryRouter><MFASetupPage /></MemoryRouter>);
   fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'MyPassword123!' } });
   fireEvent.click(screen.getByRole('button', { name: /continue/i }));
-  await waitFor(() => expect(screen.getByAltText('MFA QR Code')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByAltText('Two-factor QR code')).toBeInTheDocument());
   fireEvent.change(screen.getByPlaceholderText('000000'), { target: { value: '123456' } });
   fireEvent.click(screen.getByRole('button', { name: /verify and enable/i }));
   await screen.findByText('ABCD-EFGH');
@@ -95,7 +95,7 @@ describe('Copy on the manual entry key', () => {
     render(<MemoryRouter><MFASetupPage /></MemoryRouter>);
     fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'MyPassword123!' } });
     fireEvent.click(screen.getByRole('button', { name: /continue/i }));
-    await screen.findByAltText('MFA QR Code');
+    await screen.findByAltText('Two-factor QR code');
 
     fireEvent.click(screen.getByTitle('Copy secret'));
 

@@ -134,3 +134,12 @@ describe('Color theme', () => {
     expect(screen.getByRole('combobox', { name: 'Color theme' })).toHaveTextContent('Slate Modern');
   });
 });
+
+it('says that the color theme holds on all devices', () => {
+  render(
+    <AuthContext.Provider value={{ user: { id: 'u', preferences: {} } } as never}>
+      <ThemeChoice />
+    </AuthContext.Provider>,
+  );
+  expect(screen.getByText('On all your devices.')).toBeInTheDocument();
+});

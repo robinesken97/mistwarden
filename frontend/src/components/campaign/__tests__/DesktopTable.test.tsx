@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, cleanup, waitFor, act, renderHook } from '@testing-library/react';
 import DesktopTable from '../DesktopTable';
-import { GM_TOUR, PLAYER_TOUR } from '../tour/tourSteps';
+import { GM_TOUR, keepTourOffered, PLAYER_TOUR, startTour, TOUR_START_EVENT } from '../tour/tourSteps';
 import { holdNotices, useHeld } from '@/components/ui/noticeFold';
 import { railWidth } from '../map/railLayout';
 import { TableHosts } from '../tableHosts';
@@ -70,7 +70,7 @@ function SheetPart() {
   return <div data-testid="sheet-part">Sheet part{slot ? createPortal(bar, slot) : bar}</div>;
 }
 
-type Layout = 'wide' | 'phone' | 'tablet';
+type Layout = 'wide' | 'phone' | 'phone-landscape' | 'tablet';
 function renderTable({ isOwner = false, layout, status, gameSystem }: { isOwner?: boolean; layout?: Layout; status?: string; gameSystem?: string } = {}) {
   const props = {
     onOpenTool: vi.fn(),
@@ -105,6 +105,7 @@ beforeEach(() => {
   state.infoProps.length = 0;
   useAtmosphereStore.getState().reset();
   window.localStorage.clear();
+  for (const kind of ['gm', 'player'] as const) keepTourOffered(kind);
   useGameStore.getState().clearGameState();
   useTableChrome.setState({ library: null, libraryTab: null, waiting: 0 });
   useOpenSheet.setState({ asked: null, raised: 0, shown: null });
@@ -404,7 +405,7 @@ describe('the dock', () => {
     state.role = 'PLAYER';
     renderTable({ layout: 'phone', status: 'PAUSED' });
     const header = document.querySelector('header')!;
-    const banner = document.querySelector('[data-table-card].absolute.top-17')!;
+    const banner = document.querySelector('.absolute.top-17')!;
     expect(header).toHaveClass('top-2');
     expect(banner).not.toBeNull();
     for (const el of [header, banner]) expect(`${el.className} ${el.getAttribute('style') ?? ''}`).not.toContain('safe-area-inset-top');
@@ -809,11 +810,35 @@ describe('the top bar buttons', () => {
 
 describe('the ⋯ list', () => {
   // Keyboard shortcuts is a button in the wide layout's bar.
-  const everyone = ['Tour', 'Display on this device', 'Campaign info'];
+  const rows = (guide: string) => ['Tour', guide, 'Display on this device', 'Campaign info', 'Profile'];
+  const everyone = rows('Player guide');
 
   it("gives the DM only everyone's rows on the wide layout, where the DM's are in the bar", () => {
     renderTable();
-    expect(rowNames(openList('More'))).toEqual(everyone);
+    expect(rowNames(openList('More'))).toEqual(rows('DM guide'));
+  });
+
+  it.each([['GM', 'DM guide', 'GM_GUIDE.md'], ['PLAYER', 'Player guide', 'PLAYER_GUIDE.md']])('opens a %s the %s in a tab of its own', (role, label, file) => {
+    state.role = role;
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    renderTable();
+    fireEvent.click(within(openList('More')).getByRole('button', { name: label }));
+    expect(open).toHaveBeenCalledWith(expect.stringContaining(`/docs/${file}`), '_blank', 'noopener,noreferrer');
+    open.mockRestore();
+  });
+
+  it('opens the profile, which leads back to this table', () => {
+    const left = vi.fn();
+    state.leavePage = left;
+    renderTable();
+    fireEvent.click(within(openList('More')).getByRole('button', { name: 'Profile' }));
+    expect(left).toHaveBeenCalledWith('/profile', { table: '/campaigns/campaign-1' });
+    state.leavePage = () => undefined;
+  });
+
+  it.each([['tablet', true], ['phone', false], ['phone-landscape', false]] as const)('offers Keyboard shortcuts on a %s: %s', (layout, offered) => {
+    renderTable({ layout });
+    expect(rowNames(openList('More')).includes('Keyboard shortcuts')).toBe(offered);
   });
 
   it.each(['PLAYER', 'SPECTATOR'] as const)("gives a %s Members, everyone's rows and Leave campaign after them, which asks first", async (role) => {
@@ -853,6 +878,49 @@ describe('the ⋯ list', () => {
 
     fireEvent.click(within(list).getByRole('button', { name: 'Display on this device' }));
     expect(rowNames(screen.getByRole('group', { name: 'More' }))).toContain('Tour');
+  });
+});
+
+describe('the tour, offered at the first visit', () => {
+  const offer = () => screen.queryByRole('region', { name: 'Guided tour' });
+  beforeEach(() => window.localStorage.clear());
+
+  it('stands until it is closed, and not again on the next visit', () => {
+    state.role = 'PLAYER';
+    renderTable({ layout: 'phone' });
+    expect(offer()!.textContent).toContain('New here?');
+    fireEvent.click(screen.getByRole('button', { name: 'Close the tour offer' }));
+    expect(offer()).toBeNull();
+    cleanup();
+    renderTable({ layout: 'phone' });
+    expect(offer()).toBeNull();
+  });
+
+  it('starts the tour and goes', () => {
+    const started = vi.fn();
+    window.addEventListener(TOUR_START_EVENT, started);
+    renderTable();
+    fireEvent.click(screen.getByRole('button', { name: 'Take the tour' }));
+    expect(started).toHaveBeenCalledTimes(1);
+    expect(offer()).toBeNull();
+    window.removeEventListener(TOUR_START_EVENT, started);
+  });
+
+  it('goes as the tour is started from ⋯, for that role alone', () => {
+    renderTable();
+    act(() => startTour());
+    expect(offer()).toBeNull();
+    cleanup();
+    state.role = 'PLAYER';
+    renderTable();
+    expect(offer()).not.toBeNull();
+  });
+
+  it('stands under the paused banner', () => {
+    state.role = 'PLAYER';
+    renderTable({ status: 'PAUSED' });
+    expect(offer()).not.toBeNull();
+    expect(screen.getByText(/Session is paused/)).toBeTruthy();
   });
 });
 

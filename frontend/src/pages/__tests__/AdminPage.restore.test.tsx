@@ -47,7 +47,7 @@ it('points Go to sign in at the sign-in page', async () => {
   const input = document.querySelector<HTMLInputElement>('input[type="file"]');
   expect(input).not.toBeNull();
   fireEvent.change(input!, { target: { files: [new File(['zip'], 'backup.zip', { type: 'application/zip' })] } });
-  await userEvent.click(await screen.findByRole('button', { name: /Restore instance/ }));
+  await userEvent.click(await screen.findByRole('button', { name: /Restore server/ }));
   const confirm = await screen.findByRole('button', { name: 'Restore backup' });
   // What the server does (routes/admin.ts restore), before it is asked to.
   expect(screen.getByRole('list', { name: 'Replaced' })).toHaveTextContent('None deleted');

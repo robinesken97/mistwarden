@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-25: the Settings tab of the Admin page, out of pages/AdminPage.
-/** The instance's settings, and what its environment variables set, read only. */
+/** The server's settings, and what its environment variables set, read only. */
 
 import { useState, useEffect, type Dispatch, type SetStateAction } from 'react';
 import { Clock, Mail, Settings, Upload } from 'lucide-react';
@@ -114,14 +114,14 @@ export default function SettingsTab({ active, settings, setSettings, settingsLoa
   return (
     <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
       <div>
-        <RowGroup title="Instance" icon={Settings} headAs="h2">
+        <RowGroup title="Server" icon={Settings} headAs="h2">
           {settingsLoading && !settings ? (
             <LoadingRows label="Loading settings" />
           ) : !settings ? (
             <SettingsLoadFailed message={settingsLoadError} onRetry={onRetry} />
           ) : (
             <>
-              <SettingsField label="Instance name" htmlFor="admin-instance-name" hint="Shown in the browser tab and in the emails the instance sends." className="fields-mid mb-3">
+              <SettingsField label="Server name" htmlFor="admin-instance-name" hint="Shown in the browser tab and in the emails the server sends." className="fields-mid mb-3">
                 <Input id="admin-instance-name" className="h-11 text-base" value={settingsForm.instanceName} maxLength={100} onChange={(e) => setSettingsForm((f) => ({ ...f, instanceName: e.target.value }))} placeholder="Mistwarden" />
               </SettingsField>
               <SettingsRow label="Allow public registration" hint="Anyone can create an account on the registration page." hintId="allowRegistration-help">
@@ -136,8 +136,8 @@ export default function SettingsTab({ active, settings, setSettings, settingsLoa
           )}
         </RowGroup>
 
-        <RowGroup title="Email (SMTP)" icon={Mail} headAs="h2" note={READ_ONLY}>
-          {configLoading ? <LoadingRows label="Loading server configuration" count={1} /> : !smtp ? configLost('Could not load SMTP configuration.') : (
+        <RowGroup title="Email" icon={Mail} headAs="h2" note={READ_ONLY}>
+          {configLoading ? <LoadingRows label="Loading server configuration" count={1} /> : !smtp ? configLost('Could not load the email settings.') : (
             <>
               <Row
                 title={smtp.configured ? 'Configured' : 'Not configured'}

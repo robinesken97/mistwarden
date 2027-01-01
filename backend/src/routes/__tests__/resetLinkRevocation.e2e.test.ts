@@ -135,3 +135,17 @@ it('does not spend the link on a password that is too weak', async () => {
   expect((await resetWith(token, 'weak')).status).toBe(400);
   expect((await resetWith(token)).status).toBe(200);
 });
+
+// The sign-in page fills in an invited account's email; a reset link never says whose it is.
+it('names the account to an accepted invitation alone', async () => {
+  const invitee = await user('invitee');
+  await prisma.user.update({ where: { id: invitee.id }, data: { lastLoginAt: null } });
+  expect((await resetWith(await link(invitee.id))).body).not.toHaveProperty('email');
+
+  const accepted = await resetWith(await link(invitee.id, 24 * 7), 'YetAnotherPass77!');
+  expect(accepted.status).toBe(200);
+  expect(accepted.body.email).toBe(invitee.email);
+
+  await prisma.user.update({ where: { id: invitee.id }, data: { lastLoginAt: new Date() } });
+  expect((await resetWith(await link(invitee.id, 24 * 7), 'OneMoreGoodPass88!')).body).not.toHaveProperty('email');
+});

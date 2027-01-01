@@ -68,7 +68,7 @@ describe('leaving with the backup codes on screen', () => {
 
     fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'MyPassword123!' } });
     fireEvent.click(screen.getByRole('button', { name: /continue/i }));
-    await waitFor(() => expect(screen.getByAltText('MFA QR Code')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByAltText('Two-factor QR code')).toBeInTheDocument());
     fireEvent.change(screen.getByPlaceholderText('000000'), { target: { value: '123456' } });
     fireEvent.click(screen.getByRole('button', { name: /verify and enable/i }));
     await screen.findByText('ABCD-EFGH');

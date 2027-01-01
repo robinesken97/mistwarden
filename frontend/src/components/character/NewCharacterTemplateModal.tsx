@@ -114,7 +114,7 @@ export default function NewCharacterTemplateModal({
       }
     >
       <ModalLead>
-        Templates are visible to everyone on this instance. Anyone can copy one into a character
+        Templates are visible to everyone on this server. Anyone can copy one into a character
         of their own. Only you can edit or remove it.
       </ModalLead>
       {/* Fields 24 px apart, a field's last ink to the next label (rules §1, Robin 16.12.). */}

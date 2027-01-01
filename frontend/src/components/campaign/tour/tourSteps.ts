@@ -18,7 +18,8 @@
  * Outside the practice campaign the tours only explain; in it, a step can
  * also ask for the thing to be tried (`task`).
  *
- * A tour starts only from its button (startTour), never by itself. Its
+ * A tour starts only from a button (startTour), never by itself; the first
+ * visit to a table offers it in one line (TourOffer.tsx). Its
  * place is kept on this device (localStorage, as the display settings are),
  * so a reload comes back to the same step.
  */
@@ -439,3 +440,8 @@ export function saveTour(campaignId: string, kind: TourKind, step: number): void
 export function clearTour(): void {
   optionalStorage.removeItem(TOUR_KEY);
 }
+
+/** Where this device keeps that it has offered a tour (TourOffer.tsx). */
+export const tourOfferedKey = (kind: TourKind) => `mistwarden.tourOffered.${kind}`;
+export const tourOffered = (kind: TourKind): boolean => optionalStorage.getItem(tourOfferedKey(kind)) === 'yes';
+export const keepTourOffered = (kind: TourKind): void => optionalStorage.setItem(tourOfferedKey(kind), 'yes');

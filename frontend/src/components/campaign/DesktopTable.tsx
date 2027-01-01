@@ -50,8 +50,8 @@
 import { createPortal } from 'react-dom';
 import { createElement, Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type UIEvent } from 'react';
 import {
-  ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, LogOut, Map as MapIcon, MonitorCog, Music,
-  PanelLeftClose, PauseCircle, ScrollText, Settings, Users, Signpost, Skull, Sparkles, Wand, X, type LucideIcon,
+  BookOpen, ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, LogOut, Map as MapIcon, MonitorCog, Music,
+  PanelLeftClose, PauseCircle, ScrollText, Settings, Users, Signpost, Skull, Sparkles, UserRound, Wand, X, type LucideIcon,
 } from 'lucide-react';
 import { useLeavePage } from '@/hooks/useLeaveGuard';
 import { nearestDockSnap, useDockPanel, useWidePanel } from '@/hooks/useWidePanel';
@@ -70,6 +70,8 @@ import { useSheet } from '@/components/campaign/compact/BottomSheet';
 import { sheetOpened, UNDER_EVERY_SHEET } from '@/components/campaign/compact/sheetHistory';
 import { DisplaySettings, DISPLAY_SETTINGS_LABEL } from '@/components/campaign/DisplaySettings';
 import { startTour } from '@/components/campaign/tour/tourSteps';
+import TourOffer, { useTourOffer } from '@/components/campaign/tour/TourOffer';
+import { DM_GUIDE, PLAYER_GUIDE } from '@/constants/guides';
 import { type SessionToolKey } from '@/components/campaign/SessionToolbar';
 import { partHoldingFocus, useTableSlot } from '@/components/campaign/tableHosts';
 import { LIBRARY_ICONS } from '@/components/campaign/libraryIcons';
@@ -246,9 +248,11 @@ export default function DesktopTable({
   onLeft,
 }: DesktopTableProps) {
   const leavePage = useLeavePage();
-  const { userRole, viewedMap } = useCampaign();
+  const { userRole, viewedMap, isPreparing } = useCampaign();
   const { status } = useWebSocket();
   const isGM = userRole === 'GM';
+  const tourOffer = useTourOffer(isGM ? 'gm' : 'player');
+  const guide = isGM ? DM_GUIDE : PLAYER_GUIDE;
   const { data: serverConfig } = useServerConfigQuery();
   const mapSlot = useTableSlot('map');
   const sessionSlot = useTableSlot('session');
@@ -943,10 +947,13 @@ export default function DesktopTable({
               </>
             )}
             {(!isGM || phone) && <MenuSeparator />}
-            {layout !== 'wide' && <MenuRow icon={Keyboard} label="Keyboard shortcuts" onSelect={onOpenShortcuts} />}
+            {/* A phone has no keys to press. */}
+            {layout === 'tablet' && <MenuRow icon={Keyboard} label="Keyboard shortcuts" onSelect={onOpenShortcuts} />}
             <MenuRow icon={Signpost} label="Tour" tour="tour-button" onSelect={startTour} />
+            <MenuRow icon={BookOpen} label={guide.label} onSelect={() => { window.open(guide.url, '_blank', 'noopener,noreferrer'); }} />
             <MenuRow icon={MonitorCog} label={DISPLAY_SETTINGS_LABEL} tour="display" more keepOpen expanded={false} onSelect={() => setMoreView('display')} />
             <MenuRow icon={Info} label="Campaign info" more onSelect={() => setInfoOpen(true)} />
+            <MenuRow icon={UserRound} label="Profile" onSelect={() => leavePage('/profile', { table: `/campaigns/${campaign.id}` })} />
             {mayLeave && (
               <>
                 <MenuSeparator />
@@ -1033,6 +1040,8 @@ export default function DesktopTable({
 
   // Seen by players while the session is paused.
   const paused = campaign.status === CampaignStatus.PAUSED && !isGM;
+  // Not over the banner of a map the DM prepares, which stands in the same place.
+  const offersTour = !!userRole && !isPreparing && tourOffer.offered;
 
   return (
     <>
@@ -1040,9 +1049,14 @@ export default function DesktopTable({
       <div ref={area} className={cn('relative flex min-h-0 flex-1 overflow-hidden', docked && 'flex-col')}>
         {topCards}
         {/* Under the top cards, between the panel and the map's tools. */}
-        {paused && (
-          <div ref={floatingBanner} data-table-card className={cn(TABLE_CARD, 'absolute top-17 z-[31] overflow-hidden', EDGE_RIGHT)} style={{ left: coverLeft + 8 }}>
-            <SessionPausedBanner spectator={userRole === 'SPECTATOR'} />
+        {(paused || offersTour) && (
+          <div ref={floatingBanner} className={cn('absolute top-17 z-[31] flex flex-col gap-2', EDGE_RIGHT)} style={{ left: coverLeft + 8 }}>
+            {paused && (
+              <div data-table-card className={cn(TABLE_CARD, 'overflow-hidden')}>
+                <SessionPausedBanner spectator={userRole === 'SPECTATOR'} />
+              </div>
+            )}
+            {offersTour && <div data-table-card className={TABLE_CARD}><TourOffer onClose={tourOffer.close} /></div>}
           </div>
         )}
         {layout === 'wide' && tabs}

@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- An easier way from the first visit to the table: a new player's dashboard shows the name to give the DM, **Practice campaign** keeps its row until it has been opened once, the first visit to a table offers the tour, and **⋯** and the foot of the dashboard link the player and DM guides. **Invite player** says how someone gets an account, and lets an administrator create it there. The shield on the dashboard and the **Users** tab show how many accounts wait for approval.
 - A player's token beside a shut door can force it or pick its lock from the door menu (**Force it**, **Pick the lock**): the server rolls Strength, or Dexterity with thieves' tools, against the door's DC and opens or unlocks it. A crowbar gives advantage and a portable ram +4. The DC is never told; a door without one is the DM's to decide.
 - Gear used from the inventory in play: a **Hunting Trap** is set on your square (a DC 13 save, 1d4 piercing, held until freed, 1 more at each failed try), **Manacles**, **Rope** and **Chain** restrain a creature until it gets free (a player's only one that is grappled or helpless, within 5 feet), and a **Climber's Kit** anchors you, so the DM's fall notice counts no more than 25 feet.
 - A **Hooded Lantern** is used from the inventory as **Lit**, **Hood down** (dim light 5 feet) or **Put out**, and its light goes with your token. The light presets have **Lantern, hooded**.
@@ -79,6 +80,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- The server's address opens the sign-in page at once; the start page with one button is gone. **Create account** keeps the page you came from, and an invited person finds their email filled in after choosing a password. **Profile** is in the table's **⋯**, a campaign that fails to load has **Try again**, phones are no longer offered **Keyboard shortcuts**, and the admin area speaks of **Server**, **Role**, **Email** and two-factor, its first tab being **Overview**.
 - The MCP server's file reading skips hidden files and folders, and `share_document` reads only `.md` and `.txt` files.
 - The backend log writes `[Hidden]` for values under keys such as `password` or `token`.
 - The setup docs run `chmod 600 .env` after copying the example file.

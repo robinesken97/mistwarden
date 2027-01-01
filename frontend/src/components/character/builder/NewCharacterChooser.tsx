@@ -29,7 +29,7 @@ export type StartWay = 'guided' | 'blank' | 'import';
 const WAYS: Array<{ id: StartWay; title: string; text: string; icon: LucideIcon }> = [
   { id: 'guided', title: 'Guided', text: 'Species, class, background, abilities, skills, equipment and spells step by step.', icon: WandSparkles },
   { id: 'blank', title: 'Blank sheet', text: 'Fill in everything yourself, for finished characters from paper.', icon: FileText },
-  { id: 'import', title: 'Import file', text: 'A Mistwarden character file (JSON) from a backup or another instance.', icon: Upload },
+  { id: 'import', title: 'Import file', text: 'A Mistwarden character file (JSON) from a backup or another server.', icon: Upload },
 ];
 
 /** A source as the campaign's pills name it. */
@@ -80,7 +80,7 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
         <div className="fields-mid mt-6 flex flex-col gap-6">
           <EditorField label="Books from">
             <Select aria-label="Books from" value={campaignId} onChange={(e) => setCampaignId(e.target.value)} className={SELECT_BOX}>
-              <option value="">Instance library (no campaign)</option>
+              <option value="">Server library (no campaign)</option>
               {fifth.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
           </EditorField>
@@ -92,7 +92,7 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
         </div>
       )}
       {way === 'guided' && (
-        <RowGroup title={campaign ? 'Sources of this campaign' : 'Sources of the instance library'} icon={BookOpen}>
+        <RowGroup title={campaign ? 'Sources of this campaign' : 'Sources of the server library'} icon={BookOpen}>
           {sources.data?.length === 0
             ? <Row lead={<SymbolDisc icon={BookOpen} ring={CHOICE_RING} className="size-10" />} off title="No books yet" line="An administrator imports the SRD from the Spell Library's import menu." />
             : <PartsLine center spoken parts={(sources.data ?? []).map(sourceName)} />}

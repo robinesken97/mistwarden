@@ -42,7 +42,7 @@ import { formatFileSize, formatRelativeTime } from '@/utils/format';
 const GROUPS = [
   [AssetScope.USER, 'Yours alone until a DM shares it with a campaign.'],
   [AssetScope.CAMPAIGN, 'Members of that table can read it.'],
-  [AssetScope.GLOBAL, 'Everyone on this instance can read it.'],
+  [AssetScope.GLOBAL, 'Everyone on this server can read it.'],
 ] as const;
 
 const PER_PAGE = 24;

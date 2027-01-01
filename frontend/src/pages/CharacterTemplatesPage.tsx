@@ -138,7 +138,7 @@ export default function CharacterTemplatesPage() {
       rowsEnd
       icon={Copy}
       title="Character templates"
-      subtitle="Starter sheets shared across this instance. Copy one, or publish your own."
+      subtitle="Starter sheets shared across this server. Copy one, or publish your own."
       name="Dashboard"
       back={{ label: 'Dashboard', onClick: () => navigate('/dashboard') }}
     >

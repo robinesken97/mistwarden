@@ -156,6 +156,14 @@ describe('GET /api/admin/stats', () => {
     expect(Array.isArray(res.body.assetBreakdown)).toBe(true);
   });
 
+  it('counts the accounts that wait for approval', async () => {
+    const before = (await admin.get('/api/admin/stats')).body.pendingApprovals as number;
+    const pending = await account({ isApproved: false });
+    expect((await admin.get('/api/admin/stats')).body.pendingApprovals).toBe(before + 1);
+    expect((await admin.post(`/api/admin/users/${pending.id}/approve`)).status).toBe(200);
+    expect((await admin.get('/api/admin/stats')).body.pendingApprovals).toBe(before);
+  });
+
   // No per-user quota is enforced; the dashboard warns once the disk is over 80% full.
   it('says how full the disk holding the uploads is', async () => {
     const res = await admin.get('/api/admin/stats');

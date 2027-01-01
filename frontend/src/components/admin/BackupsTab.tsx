@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-25: the Backups tab of the Admin page, out of pages/AdminPage.
-/** Copies of the whole instance: make one, download or delete one, restore from one. */
+/** Copies of the whole server: make one, download or delete one, restore from one. */
 
 import WarningCard from '@/components/admin/WarningCard';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -123,7 +123,7 @@ export default function BackupsTab({ active, headSlot }: { active: boolean; head
     <>
       <HeadRefresh slot={headSlot} onRefresh={() => void loadBackups()} busy={backupsLoading} />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <p className="min-w-0 flex-1 basis-56 text-sm text-ink-muted">Copies of the whole instance: database, files and settings.</p>
+        <p className="min-w-0 flex-1 basis-56 text-sm text-ink-muted">Copies of the whole server: database, files and settings.</p>
         <Button variant="primary" className="h-11 max-sm:w-full" icon={Plus} onClick={() => void handleCreateBackup()} loading={creatingBackup} disabled={creatingBackup}>Create backup</Button>
       </div>
       {backupCreateError && <p role="alert" className="mt-3 text-sm text-danger-ink">{backupCreateError}</p>}
@@ -197,7 +197,7 @@ export default function BackupsTab({ active, headSlot }: { active: boolean; head
             <WarningCard className="mb-1" icon={TriangleAlert} title="Restoring replaces the current database.">
               It copies the backup's uploaded files over yours. A backup of the database as it is now is saved to the backup list first,
               so the database can be put back if this turns out to be the wrong file.{' '}
-              <strong>Restore only backups made by this dashboard or the backup script, on an instance you trust:</strong>{' '}
+              <strong>Restore only backups made by this dashboard or the backup script, on a server you trust:</strong>{' '}
               the database carries out the file's instructions with full rights.
             </WarningCard>
             <input
@@ -217,7 +217,7 @@ export default function BackupsTab({ active, headSlot }: { active: boolean; head
             />
             {restoreError && <p role="alert" className="mb-3 text-sm text-danger-ink">{restoreError}</p>}
             <Button variant="soft" className="mt-2 h-11 w-full text-danger-ink!" icon={RotateCcw} loading={restoring} disabled={!restoreFile || restoring} onClick={handleRestoreBackup}>
-              {restoring ? 'Restoring.' : 'Restore instance'}
+              {restoring ? 'Restoring.' : 'Restore server'}
             </Button>
           </>
         )}

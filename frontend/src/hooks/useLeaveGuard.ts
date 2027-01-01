@@ -109,9 +109,9 @@ export function useLeaveGuard(active: boolean, ask: () => Promise<boolean>, { ho
  * (useLeaveGuard). It takes the place of a sheet's or a dialog's history
  * entry, so Back from where it goes comes straight back here.
  */
-export function useLeavePage(): (to: string) => void {
+export function useLeavePage(): (to: string, state?: unknown) => void {
   const navigate = useNavigate();
-  return useCallback((to: string) => {
-    leavePageWith(() => navigate(to, { replace: onSheetEntry() }));
+  return useCallback((to: string, state?: unknown) => {
+    leavePageWith(() => navigate(to, { replace: onSheetEntry(), state }));
   }, [navigate]);
 }

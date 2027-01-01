@@ -57,6 +57,7 @@ const STATS = {
     { type: 'AUDIO', count: 12, sizeBytes: 590 * MB }, { type: 'AVATAR', count: 6, sizeBytes: 4 * MB },
     { type: 'DOCUMENT', count: 5, sizeBytes: 48 * MB },
   ],
+  pendingApprovals: EMPTY ? 0 : 1,
   uploadsDisk: { totalBytes: 233_000 * MB, freeBytes: (STATE === 'degraded' ? 18_000 : 190_000) * MB, usedPercent: STATE === 'degraded' ? 92 : 18, warning: STATE === 'degraded' },
 };
 const HEALTH = STATE === 'degraded'

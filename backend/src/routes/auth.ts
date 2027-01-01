@@ -643,6 +643,9 @@ router.post('/reset-password', hashingPerAddress, credentialLimiter, async (req:
 
     return res.status(200).json({
       message: 'Password has been reset successfully',
+      // Whoever holds an invitation's link has just set its first password: the
+      // sign-in page fills the address in. A reset link does not say whose it is.
+      ...(wasInvitation && account.lastLoginAt === null && { email: account.email }),
     });
   } catch (error) {
     if (answeredBusy(res, error)) return;

@@ -80,7 +80,7 @@ describe('MFASetupPage', () => {
     fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'MyPassword123!' } });
     fireEvent.click(screen.getByRole('button', { name: /continue/i }));
 
-    await waitFor(() => expect(screen.getByAltText('MFA QR Code')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByAltText('Two-factor QR code')).toBeInTheDocument());
     expect(setupMFA).toHaveBeenCalledWith('MyPassword123!');
     expect(screen.getByText('SECR').closest('code')?.textContent).toBe('SECRETKEY');
   });
@@ -95,7 +95,7 @@ describe('MFASetupPage', () => {
 
     fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'MyPassword123!' } });
     fireEvent.click(screen.getByRole('button', { name: /continue/i }));
-    await waitFor(() => expect(screen.getByAltText('MFA QR Code')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByAltText('Two-factor QR code')).toBeInTheDocument());
     fireEvent.change(screen.getByPlaceholderText('000000'), { target: { value: '123456' } });
     fireEvent.click(screen.getByRole('button', { name: /verify and enable/i }));
 
@@ -114,6 +114,6 @@ describe('MFASetupPage', () => {
 
     await waitFor(() => expect(screen.getByText('Incorrect password')).toBeInTheDocument());
     expect(screen.getByLabelText('Current password')).toBeInTheDocument();
-    expect(screen.queryByAltText('MFA QR Code')).not.toBeInTheDocument();
+    expect(screen.queryByAltText('Two-factor QR code')).not.toBeInTheDocument();
   });
 });

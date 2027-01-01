@@ -77,7 +77,7 @@ export function RoleChangeDialog({ user, onConfirm, onCancel }: { user: User | n
             <ListGroup
               name="Can then"
               rows={[
-                { id: 'all', symbol: symbol(Shield), title: 'Manage the instance', parts: ['Users, campaigns, assets, settings'] },
+                { id: 'all', symbol: symbol(Shield), title: 'Manage the server', parts: ['Users, campaigns, assets, settings'] },
                 { id: 'delete', symbol: symbol(Trash2), title: "Delete others' work" },
                 { id: 'restore', symbol: symbol(DatabaseBackup), title: 'Restore backups' },
               ]}

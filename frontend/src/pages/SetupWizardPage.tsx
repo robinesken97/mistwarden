@@ -168,9 +168,9 @@ export default function SetupWizardPage() {
     const errors: Record<string, string> = {};
 
     if (!systemConfig.instanceName) {
-      errors.instanceName = 'Instance name is required.';
+      errors.instanceName = 'Server name is required.';
     } else if (systemConfig.instanceName.length < 2) {
-      errors.instanceName = 'Instance name must be at least 2 characters.';
+      errors.instanceName = 'Server name must be at least 2 characters.';
     }
 
     setFieldErrors(errors);
@@ -473,23 +473,23 @@ interface Step3Props {
 function Step3SystemConfig({ data, setData, fieldErrors }: Step3Props) {
   return (
     <>
-      <AuthLead>Customize your Mistwarden instance.</AuthLead>
+      <AuthLead>Customize your Mistwarden server.</AuthLead>
       <AuthField
         id="instanceName"
-        label="Instance name"
+        label="Server name"
         type="text"
         value={data.instanceName}
         onChange={(e) => setData({ ...data, instanceName: e.target.value })}
         error={fieldErrors.instanceName}
         placeholder="Mistwarden"
       >
-        <Hint>Shown in the browser tab and in the emails the instance sends.</Hint>
+        <Hint>Shown in the browser tab and in the emails the server sends.</Hint>
       </AuthField>
       <Row
         flush
         className="mt-4"
         title={<span aria-hidden="true">Public registration</span>}
-        line={<span id="enableRegistration-help">Allow anyone to create an account on this instance. You can change this later in system settings. Recommended: keep this off for private instances.</span>}
+        line={<span id="enableRegistration-help">Allow anyone to create an account on this server. You can change this later in system settings. Recommended: keep this off for private servers.</span>}
         trailing={<OnOff label="Public registration" checked={data.enableRegistration} onChange={(v) => setData({ ...data, enableRegistration: v })} describedBy="enableRegistration-help" />}
       />
     </>
@@ -518,8 +518,8 @@ function Step4Review({ adminData, systemConfig }: Step4Props) {
         {fact('Password', '••••••••••••')}
         {fact('Setup token', 'Entered')}
       </RowGroup>
-      <RowGroup title="Instance settings" headAs="h2">
-        {fact('Instance name', systemConfig.instanceName)}
+      <RowGroup title="Server settings" headAs="h2">
+        {fact('Server name', systemConfig.instanceName)}
         {fact('Public registration', systemConfig.enableRegistration ? 'Enabled' : 'Disabled')}
       </RowGroup>
       <AuthLead>

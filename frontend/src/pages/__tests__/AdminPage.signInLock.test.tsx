@@ -74,12 +74,12 @@ async function usersTab() {
 }
 
 describe('a sign-in lock in the user list', () => {
-  it('says nothing about MFA on an account still waiting for approval', async () => {
+  it('says nothing about two-factor authentication on an account still waiting for approval', async () => {
     adminService.getUsers.mockResolvedValue([sam, { ...kim, isApproved: false }]);
     const row = await usersTab();
 
-    expect(row('Kim Player')).not.toHaveTextContent(/MFA/);
-    expect(row('Sam Player')).toHaveTextContent('MFA off');
+    expect(row('Kim Player')).not.toHaveTextContent(/Two-factor/);
+    expect(row('Sam Player')).toHaveTextContent('Two-factor off');
   });
 
   it('shows when a locked account opens again, and offers to clear it on that row alone', async () => {

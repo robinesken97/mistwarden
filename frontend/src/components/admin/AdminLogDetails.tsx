@@ -12,7 +12,7 @@ const FIELD_LABELS: Record<string, string> = {
   displayName: 'Display name',
   avatarUrl: 'Avatar',
   bio: 'Bio',
-  instanceName: 'Instance Name',
+  instanceName: 'Server name',
   timezone: 'Timezone',
   allowRegistration: 'Allow Public Registration',
   requireAdminApproval: 'Require Admin Approval',

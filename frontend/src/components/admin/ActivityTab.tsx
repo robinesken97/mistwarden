@@ -56,7 +56,7 @@ export default function ActivityTab({ active, headSlot }: { active: boolean; hea
     const level = LEVELS[log.level] ?? LEVELS.INFO;
     const open = openLog === log.id;
     // A line keeps only the account's id, so a deleted account names no one.
-    const who = log.actor?.displayName ?? (log.userId ? 'Deleted account' : 'The instance');
+    const who = log.actor?.displayName ?? (log.userId ? 'Deleted account' : 'The server');
     return (
       <OpenRow
         key={log.id}
@@ -120,7 +120,7 @@ export default function ActivityTab({ active, headSlot }: { active: boolean; hea
                   title={u.displayName}
                   line={(
                     <>
-                      {facts(u.email, roleWord(u.platformRole), u.mfaEnabled ? 'MFA on' : 'MFA off', `Joined ${daysAgo(u.createdAt) === 'today' ? 'today' : shortDay(u.createdAt)}`)}
+                      {facts(u.email, roleWord(u.platformRole), u.mfaEnabled ? 'Two-factor on' : 'Two-factor off', `Joined ${daysAgo(u.createdAt) === 'today' ? 'today' : shortDay(u.createdAt)}`)}
                       <span className="mt-3 block">{u.lastLoginAt ? `Last login ${daysAgo(u.lastLoginAt)}` : 'Never signed in'}</span>
                     </>
                   )}
