@@ -39,6 +39,7 @@ export const LIGHT_PRESETS: Array<{ label: string; bright: number; dim: number }
   { label: 'Torch',     ...lightSquares(GEAR_LIGHTS.torch) },
   { label: 'Lamp',      ...lightSquares(GEAR_LIGHTS.lamp) },
   { label: 'Lantern',   ...lightSquares(GEAR_LIGHTS.hoodedLantern) },
+  { label: 'Lantern, hooded', ...lightSquares(GEAR_LIGHTS.hoodedLantern.hoodDown) },
   { label: 'Campfire',  bright: 8,  dim: 16 },
 ];
 
@@ -223,7 +224,7 @@ export default function GmLightControls({
               <OnOff label="Flicker" checked={flickers(selectedLight)} onChange={(flicker) => updateSelected({ flicker })} />
             </BlockRow>
           )}
-          <CardSelect label="Preset" title="Candle, Torch, Lamp, Lantern, Campfire or Custom." value={preset} onChange={applyPreset}>
+          <CardSelect label="Preset" title="Candle, Torch, Lamp, Lantern (also hooded), Campfire or Custom." value={preset} onChange={applyPreset}>
             {LIGHT_PRESETS.map((p) => <option key={p.label} value={p.label}>{p.label}</option>)}
             {preset === 'Custom' && <option value="Custom">Custom</option>}
           </CardSelect>

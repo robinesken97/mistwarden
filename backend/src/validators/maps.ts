@@ -260,8 +260,16 @@ export function tooManyTokensMessage(count: number): string {
 
 // ── The scene's conditions (Mistwarden, 2026-12-26) ──
 
-/** What a condition of the scene does: disadvantage on ranged attacks, on Perception checks by sight or by hearing, and heat that doubles the water a day of travel asks (services/travelDay.ts). */
-export const SCENE_EFFECTS = ['rangedDisadvantage', 'sightPerceptionDisadvantage', 'hearingPerceptionDisadvantage', 'hotWeather'] as const;
+/**
+ * What a condition of the scene does: disadvantage on ranged attacks, on Perception checks by sight or by hearing, and heat
+ * that doubles the water a day of travel asks (services/travelDay.ts). Optional scene rules: a strong wind hinders
+ * shots and hearing (utils/sceneConditions.ts), extreme heat and extreme cold ask a save every hour
+ * (services/sceneSaves.ts), and at high altitude an hour of travel counts as two toward a forced march.
+ */
+export const SCENE_EFFECTS = ['rangedDisadvantage', 'sightPerceptionDisadvantage', 'hearingPerceptionDisadvantage', 'hotWeather', 'strongWind', 'extremeHeat', 'extremeCold', 'highAltitude'] as const;
+/** The effects that ask their own save every hour. */
+export const SCENE_HAZARDS = ['extremeHeat', 'extremeCold'] as const;
+export type SceneHazard = (typeof SCENE_HAZARDS)[number];
 export type SceneEffect = (typeof SCENE_EFFECTS)[number];
 export const MAX_SCENE_CONDITIONS = 5;
 const SCENE_LABEL_MAX = 60;
@@ -283,7 +291,9 @@ const SceneConditionSchema = z.object({
   save: SceneSaveSchema.optional(),
   /** Minutes since its last save, the server's own count: one sent is ignored (utils/sceneConditions.ts keptMinutes), whatever it is. */
   passedMinutes: z.int().min(0).optional().catch(undefined),
-}, { error: 'each is { id, label, shown, effects, save? }' }).strict();
+}, { error: 'each is { id, label, shown, effects, save? }' }).strict()
+  .refine((c) => SCENE_HAZARDS.filter((h) => c.effects.includes(h)).length <= 1, 'extreme heat and extreme cold are two conditions')
+  .refine((c) => !c.save || !SCENE_HAZARDS.some((h) => c.effects.includes(h)), 'extreme heat and cold ask their own save: add another condition for yours');
 export type SceneCondition = z.infer<typeof SceneConditionSchema>;
 
 /** `Map.sceneConditions`, the whole list as the DM sets it. */
