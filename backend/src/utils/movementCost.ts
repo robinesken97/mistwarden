@@ -169,6 +169,24 @@ export function moveMultiplier(difficult: boolean, slowed: boolean, ground = 1):
 
 export const cellKey = (cell: Cell): string => `${cell.x},${cell.y}`;
 
+/** The kinds of difficult terrain that cost a creature nothing more: what a spell's area makes, other creatures' spaces, areas whose name has one of these words. */
+export interface FreeGround { magical?: true; creatures?: true; named?: string[] }
+
+/** What `terrain` modifiers free a creature of, kind by kind; null for none. Land's Stride and a dash are no kind (`strides`, services/creatureSpeeds.ts). */
+export function freeGround(terrain: ReadonlyArray<{ ignores: string; named?: readonly string[] }>): FreeGround | null {
+  const has = (kind: string) => terrain.some((t) => t.ignores === kind);
+  const named = [...new Set(terrain.flatMap((t) => (t.ignores === 'named' ? t.named ?? [] : [])).map((word) => word.trim().toLowerCase()).filter(Boolean))];
+  return has('magical') || has('creatures') || named.length > 0
+    ? { ...(has('magical') && { magical: true as const }), ...(has('creatures') && { creatures: true as const }), ...(named.length > 0 && { named }) } : null;
+}
+
+/** Whether an area's difficult terrain is of such a kind. `magical`: a spell made it (utils/areaGeometry.ts areaIsMagical). */
+export function isFreeArea(free: FreeGround | null | undefined, area: { label?: string | null; magical: boolean }): boolean {
+  if (!free) return false;
+  const label = ` ${(area.label ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  return (free.magical === true && area.magical) || (free.named ?? []).some((word) => label.includes(` ${word.replace(/[^\p{L}\p{N}]+/gu, ' ')} `));
+}
+
 /** A map's stored difficult squares as a set of cellKey, the malformed ones left out. */
 export function difficultCellSet(stored: unknown): Set<string> {
   const cells = Array.isArray(stored) ? stored : [];

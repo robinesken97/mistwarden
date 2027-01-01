@@ -33,7 +33,7 @@ import type { EffectView } from '@/types/effects';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { dieForExpression } from '@/utils/rollFormula';
 import {
-  attackNotes, attackOptions, critDiceOf, critExpression, optionRider, readDamageType,
+  attackNotes, attackOptions, critDiceOf, critExpression, longerReach, optionRider, readDamageType,
   type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { alwaysPicks } from '@/utils/featureBlocks';
@@ -179,7 +179,8 @@ export default function AttackBlock(p: AttackBlockProps) {
   const rolls = useStacked();
   // The player's option switches on this attack, by option name: all off until switched on. Reckless is the table's effect, not kept here.
   const [optionOn, setOptionOn] = useState<Record<string, boolean>>({});
-  const { asOption, attrs: reachAndRange } = weaponRoll(attack, derived, mods);
+  const { asOption, attrs: reachAndRange } = weaponRoll(attack, derived, mods, !othersTurn);
+  const longer = longerReach(mods, !othersTurn);
   // A variant row costs a bonus action: an attack that takes the whole action is not offered there.
   const offers = derived?.spellAttack ? [] : attackOptions(asOption, mods).filter((o) => (!o.reckless || reckless) && !(p.variant && (o.sweep || o.forgo)));
   const isOptionOn = (o: AttackOptionOffer) => (o.reckless ? reckless!.on : !!optionOn[o.name]);
@@ -435,7 +436,7 @@ export default function AttackBlock(p: AttackBlockProps) {
 
   // Open, the facts below say the reach or the range: the line drops what repeats it.
   const parts: ReactNode[] = [
-    ...attackLine(attack).filter((part) => !open || (part !== `Melee ${attack.range} ft` && part !== `Ranged ${attack.range} ft`)),
+    ...attackLine(attack, longer).filter((part) => !open || (part !== `Melee ${(attack.range ?? 5) + longer} ft` && part !== `Ranged ${attack.range} ft`)),
     ...(p.variant ? [p.variant.fact] : []),
   ];
   // Said before the roll, as other missing things are; the attack is rolled all the same (SRD 5.1, Ammunition).
@@ -447,7 +448,7 @@ export default function AttackBlock(p: AttackBlockProps) {
   const details: SheetDetails = {
     facts: [
       ...(derived?.attacksPerAction ? [{ label: 'Attacks per action', value: `${derived.attacksPerAction.count}, ${derived.attacksPerAction.from}` }] : []),
-      ...(attack.range != null ? [{ label: attack.range <= 10 ? 'Reach' : 'Range', value: `${attack.range} ft` }] : []),
+      ...(attack.range != null ? [{ label: attack.range <= 10 ? 'Reach' : 'Range', value: `${attack.range <= 10 ? attack.range + longer : attack.range} ft` }] : []),
     ],
     text: prose || undefined,
     // Parts is its own paragraph, so it cannot stand in `text`'s.

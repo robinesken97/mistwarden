@@ -1706,8 +1706,21 @@ User edits sheet → editor calls onSave(data, showToast?, tokenImageUrl?)
 
 ### Effect blocks
 
-What a feature, an item or a spell does is data: an `Effect` holding modifiers, each of one kind, and at most one trigger (`backend/src/utils/rules/effects/model.ts`, its twin in `frontend/src`, checked by `backend/src/validators/effects.ts`). The model file explains every kind. These act on a character's creatures, on a hit and on who may use an item:
+What a feature, an item or a spell does is data: an `Effect` holding modifiers, each of one kind, and at most one trigger (`backend/src/utils/rules/effects/model.ts`, its twin in `frontend/src`, checked by `backend/src/validators/effects.ts`). The model file explains every kind. These are the ones a feature of a DM's own book is most often missing, by the modifier's JSON:
 
+- `{ kind: 'conditionImmunity', conditions: ['charmed'], suspends: true, when: ['state:<key>'] }`: while the state is on, an effect that already charms the creature is suspended, and goes on afterwards.
+- `when: ['state:<key>']` on `bonusAction`, `opportunity` and `proficiency` as on most other kinds: it counts only while the state is on.
+- `{ kind: 'bonus', target: 'damage.all', amount: 2, when: ['thrown'] }` (or `attack.all`): for thrown weapons alone, a melee weapon's only where it is thrown.
+- `{ kind: 'weaponType', type: 'radiant', on: 'melee', when: ['state:<key>'] }`: the damage of these weapons is of that type. `on` and `onWeapon` narrow it, and without them it is every weapon.
+- `{ kind: 'spellMod', mod: { do: 'saveHinder' } }`: everyone else has disadvantage on saves against the holder's spells.
+- `{ kind: 'knack', does: 'noCriticals' }`: a critical hit against the holder is a normal hit. An effect hidden from the players stays out of a roll they read, and the DM is told.
+- `{ kind: 'reach', feet: 5, ownTurn: true }`: melee attacks reach that much farther. Without `ownTurn` opportunity attacks do too.
+- `{ kind: 'spellMod', mod: { do: 'noConcentration', spell: 'bless' } }`: the holder casts that spell without concentration.
+- `{ kind: 'spellMod', mod: { do: 'range', spell: 'eldritch blast', feet: 300 } }`: that spell reaches so far where its own range is shorter.
+- `{ kind: 'proficiency', what: 'tool', key: '*', level: 'expertise' }`: double proficiency bonus with every tool the character is proficient with, or with the one named.
+- `{ kind: 'creatureType', type: 'fey' }`: a character is of that type, not a humanoid, for spells, features, items and traps that ask.
+- `state: { key: 'giant', duration: { rounds: 10 }, size: 1 }` on a feature's effect, or `{ kind: 'size', steps: 1 }` in an effect of the table's: one size category larger, or smaller with `-1`. The token changes with it, in a form too. A copy of the map and an export hold it at its own size, as effects stay behind.
+- `{ kind: 'terrain', ignores: 'named', named: ['ice'] }`: difficult terrain of an area with that word in its name costs nothing extra. Or `ignores: 'magical'` for what a spell makes, `'creatures'` for other creatures' spaces.
 - `trigger: { on: 'hit', action: { healDealt: 'half', type: 'necrotic' } }`: the attacker regains half of the necrotic damage the hit dealt after the target's defenses. `'all'` is the whole of it, and without `type` every damage type counts.
 - `{ kind: 'summonBuff', hp: { class: 'wizard' }, hpPerHitDie: 1, toHit: 1, damage: { proficiency: true }, magical: true, saves: 1, tempHp: 5, spells: ['Animate Dead'], types: ['undead'] }`: what the holder gives the creatures it summons or that are bound to it (`growth.owner`), each number on the holder's sheet. Every field may be left out. `services/companions.ts` writes it into the creature's stat block and names it there (`growth.boons`), by `automation.effects`: switched on, asked of the DM with a card, or left to the switch in the token's editor (`boons` on the token).
 - A stat block's `growth: { owner, ac, hpMax, attack, saveDc, damage, saves }`: a companion's numbers as formulas on its owner's sheet (`utils/companionGrowth.ts`), worked out again at every change of that sheet. A hit point maximum the DM typed on the token is never lowered by it.

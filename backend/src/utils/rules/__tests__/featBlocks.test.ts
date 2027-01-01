@@ -1,15 +1,16 @@
 // Added for Mistwarden on 2026-12-26.
 /** Blocks that wait on what a creature wears and holds: the sheet tags for them, and a bonus attack settled by them. */
-import { deriveAttacks } from '../effects/attacks';
+import { attackNotes, deriveAttacks } from '../effects/attacks';
 import { appliesOnTarget, targetContext, type ContextEffect, type ContextToken } from '../targetContext';
-import { bonusHooks } from '../effects/bonusAttacks';
-import { collectModifiers, sheetRollReasons, sheetTags } from '../effects/evaluate';
-import type { Modifier } from '../effects/model';
-import { attackSpellRange } from '../effects/spellMods';
-import { fifthEditionArmorClassBreakdown, fifthEditionShieldBonus, readDamageRider, srdRider } from '../fifthEdition';
+import { bonusActionMoves, bonusHooks } from '../effects/bonusAttacks';
+import { collectModifiers, grantedProficiencyTerms, sheetRollReasons, sheetTags } from '../effects/evaluate';
+import type { Effect, Modifier } from '../effects/model';
+import { attackSpellRange, spellRangeOf } from '../effects/spellMods';
+import { fifthEditionArmorClassBreakdown, fifthEditionCustomSkillBonus, fifthEditionShieldBonus, readDamageRider, srdRider } from '../fifthEdition';
 import { defensesAgainst, hitAfterDefenses, leastDamageDie } from '../effects/res';
 import { rollDice } from '../../dice-parser';
 import { damageRiderSchema } from '../../../validators/game-systems/featureEntry.schema';
+import { modifierSchema } from '../../../validators/effects';
 
 const shield = { name: 'Shield', quantity: 1, equipped: true, armor: { kind: 'shield', base: 2 } };
 const plate = { name: 'Plate', quantity: 1, equipped: true, armor: { kind: 'heavy', base: 18 } };
@@ -180,4 +181,104 @@ describe('what the target and the fight say of an attack', () => {
     // A sheet's stored copy from before reads it from the SRD table.
     expect(srdRider('Colossus Slayer', { dice: { count: 1, sides: 8 }, oncePer: 'turn' })).toMatchObject({ needs: ['hurt'] });
   });
+});
+
+describe('blocks that count only while a state is on', () => {
+  const stance: Effect = { name: 'Test Stance', source: { kind: 'feature', name: 'Test Stance' }, modifiers: [], duration: { rounds: 10 }, inState: { key: 'test-stance' } };
+  const wait = { when: ['state:test-stance' as const] };
+  const read = (modifier: Modifier, on: boolean) => collectModifiers({ sheet: sheet([], modifier), applied: on ? [stance] : [] });
+
+  it('a bonus action, an opportunity rule and a proficiency', () => {
+    const dash: Modifier = { kind: 'bonusAction', does: ['dash'], ...wait };
+    expect([true, false].map((on) => bonusActionMoves(read(dash, on)))).toEqual([[{ feature: 'Test Drill', does: ['dash'] }], []]);
+    const moving: Modifier = { kind: 'opportunity', rule: { do: 'onMove' }, ...wait };
+    expect([true, false].map((on) => read(moving, on).filter((m) => m.modifier.kind === 'opportunity').length)).toEqual([1, 0]);
+    const wise: Modifier = { kind: 'proficiency', what: 'save', key: 'wis', level: 'proficient', ...wait };
+    expect([true, false].map((on) => grantedProficiencyTerms({ what: 'save', ability: 'wis' }, 'none', read(wise, on), sheet([])).length)).toEqual([1, 0]);
+  });
+
+  it('are kept with their state on a sheet, and take nothing else to wait for', () => {
+    for (const modifier of [{ kind: 'bonusAction', does: ['dash'] }, { kind: 'opportunity', rule: { do: 'onMove' } }, { kind: 'proficiency', what: 'save', key: 'wis', level: 'proficient' }]) {
+      expect(modifierSchema.parse({ ...modifier, ...wait })).toEqual({ ...modifier, ...wait });
+      expect(modifierSchema.safeParse({ ...modifier, when: ['inDimLight'] }).success).toBe(false);
+    }
+  });
+});
+
+describe('a bonus for thrown weapons alone', () => {
+  const thrown = (target: 'attack.all' | 'damage.all', amount: number): Modifier => ({ kind: 'bonus', target, amount, when: ['thrown'] });
+  const rowOf = (name: string) => {
+    const data = sheet([weapon(name)], thrown('damage.all', 2), thrown('attack.all', 1));
+    return deriveAttacks(data, collectModifiers({ sheet: data }))[0];
+  };
+  const plain = (name: string) => deriveAttacks(sheet([weapon(name)]), [])[0];
+
+  it('is in a dart\'s numbers, beside a javelin\'s for its throw, and nowhere on a mace or a bow', () => {
+    expect([rowOf('Dart').attackBonus - plain('Dart').attackBonus, rowOf('Dart').damageRoll, rowOf('Dart').whenThrown]).toEqual([1, '1d4+5', undefined]);
+    expect([rowOf('Javelin').attackBonus, rowOf('Javelin').damageRoll]).toEqual([plain('Javelin').attackBonus, plain('Javelin').damageRoll]);
+    expect(rowOf('Javelin').whenThrown).toEqual([{ name: 'Test Drill', toHit: 0, damage: 2, reckless: false }, { name: 'Test Drill', toHit: 1, damage: 0, reckless: false }]);
+    for (const name of ['Mace', 'Longbow']) expect(rowOf(name)).toEqual(plain(name));
+    expect(attackNotes(rowOf('Javelin'), []).prose).toEqual(['+2 damage when thrown (Test Drill)', '+1 to hit when thrown (Test Drill)']);
+  });
+
+  it('is a number on every attack or damage roll', () => {
+    expect(modifierSchema.safeParse(thrown('damage.all', 2)).success).toBe(true);
+    expect(modifierSchema.safeParse({ kind: 'bonus', target: 'ac', amount: 1, when: ['thrown'] }).success).toBe(false);
+    expect(modifierSchema.safeParse({ kind: 'bonus', target: 'damage.all', dice: { count: 1, sides: 4 }, when: ['thrown'] }).success).toBe(false);
+  });
+});
+
+describe('a weapon\'s damage of another type', () => {
+  const stance: Effect = { name: 'Test Stance', source: { kind: 'feature', name: 'Test Stance' }, modifiers: [], inState: { key: 'test-stance' } };
+  const typeOf = (name: string, modifier: Modifier, applied: Effect[] = [stance]) => {
+    const data = sheet([weapon('Mace'), weapon('Longbow')], modifier, { kind: 'bonus', target: 'damage.all', amount: 1, damageType: 'bludgeoning' });
+    const row = deriveAttacks(data, collectModifiers({ sheet: data, applied })).find((a) => a.name === name)!;
+    return [row.damageType, row.damage.total];
+  };
+  const radiant: Modifier = { kind: 'weaponType', type: 'radiant', when: ['state:test-stance'] };
+
+  it('is its type while the block is on, for what asks for a type too', () => {
+    expect(typeOf('Mace', radiant)).toEqual(['radiant', 3]);
+    expect(typeOf('Mace', radiant, [])).toEqual(['bludgeoning', 4]);
+  });
+
+  it('is of the weapons it names alone, never of an unarmed strike', () => {
+    expect(typeOf('Mace', { ...radiant, on: 'ranged' })[0]).toBe('bludgeoning');
+    expect(typeOf('Longbow', { ...radiant, on: 'ranged' })[0]).toBe('radiant');
+    expect(typeOf('Unarmed Strike', radiant)[0]).toBe('bludgeoning');
+    expect(modifierSchema.parse(radiant)).toEqual(radiant);
+    expect(modifierSchema.safeParse({ ...radiant, type: 'holy' }).success).toBe(false);
+  });
+});
+
+it('one named spell has a fixed longer range, never a shorter one, and no other spell has it', () => {
+  const far: Modifier = { kind: 'spellMod', mod: { do: 'range', spell: 'eldritch blast', feet: 300 } };
+  const mods = collectModifiers({ sheet: sheet([], far) });
+  const of = (name: string, range: string, attackType: string | null = 'ranged', more = mods) => spellRangeOf({ name, range, attackType }, more);
+  expect([of('Eldritch Blast', '120 feet'), of('Eldritch Blast', 'Touch', null), of('Eldritch Blast', '1 mile'), of('Eldritch Blast', 'Self')]).toEqual(['300 feet', '300 feet', '1 mile', 'Self']);
+  expect(of('Fire Bolt', '120 feet')).toBe('120 feet');
+  expect(of('Eldritch Blast', '120 feet', 'ranged', collectModifiers({ sheet: sheet([], far, { kind: 'spellMod', mod: { do: 'doubleRange' } }) }))).toBe('600 feet');
+  expect(modifierSchema.parse(far)).toEqual(far);
+});
+
+it('expertise with every tool doubles the bonus of those the character is proficient with, and of no other skill', () => {
+  const data = { ...sheet([], { kind: 'proficiency', what: 'tool', key: '*', level: 'expertise' }), proficiencyBonus: 3 };
+  const of = (name: string, more: object) => fifthEditionCustomSkillBonus(data, { name, ability: 'dexterity', ...more });
+  expect(of("Smith's tools", { proficient: true })).toBe(9);
+  expect(of("Smith's tools", {})).toBe(3);
+  expect(of("Smith's tools", { proficient: true, expertise: true })).toBe(9);
+  expect(of('Falconry', { proficient: true })).toBe(6);
+  const lute = { ...sheet([], { kind: 'proficiency', what: 'tool', key: 'lute', level: 'expertise' }), proficiencyBonus: 3 };
+  expect(['Lute', 'Flute'].map((name) => fifthEditionCustomSkillBonus(lute, { name, ability: 'charisma', proficient: true }))).toEqual([6, 3]);
+});
+
+it('a creature an effect makes a size larger counts as that size, whatever tells its own', () => {
+  const token = (id: string, more: object = {}) => ({ id, position: { x: 0, y: 0 }, size: { width: 1, height: 1 }, conditions: [], visible: true, layer: 'token', ...more }) as unknown as ContextToken;
+  const grown = (steps: 1 | -1, more: object = {}): ContextEffect[] => [{ targetTokenId: 't', effect: { name: 'Test Growth', source: { kind: 'feature', name: 'Test Growth' }, modifiers: [{ kind: 'size', steps }] }, ...more }];
+  const sizeOf = (more: object, effects: ContextEffect[] = []) => targetContext(token('a'), token('t', more), { feetPerSquare: 5, diagonalRule: 'flat', tokens: [] }, effects).size;
+  const ogre = { statBlock: { creatureType: 'Large giant' }, size: { width: 2, height: 2 } };
+  expect([sizeOf(ogre), sizeOf(ogre, grown(1)), sizeOf(ogre, grown(-1)), sizeOf(ogre, grown(1, { pending: true }))]).toEqual(['Large', 'Huge', 'Medium', 'Large']);
+  expect(sizeOf({ species: 'Halfling' }, grown(1))).toBe('Medium');
+  // A footprint the server has resized already tells the size by itself.
+  expect(sizeOf({ size: { width: 2, height: 2 } }, grown(1))).toBe('Large');
 });

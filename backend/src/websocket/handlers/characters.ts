@@ -68,7 +68,7 @@ import { hitPointsFell, stirred } from '../../services/idleTurn';
 import { slotClaim, takeClaim } from '../../services/combatCosts';
 import { featureUser } from '../../services/featureHeal';
 import { droppedToZero, mayNameAttacker, onReducedToZero, type KilledCreature } from '../../services/featureKill';
-import { characterModifiers, hindersConcentration } from '../../services/hitFollowUps';
+import { bluntingOf, characterModifiers, hindersConcentration, tellBluntKept } from '../../services/hitFollowUps';
 import { say } from '../../services/featureTurn';
 import { tableRulesOf } from '../../utils/rules/tableRules';
 import { enduresFall, killsOutright, useSpentText, zeroHpSaveCounted, zeroHpSaveOf, type Endures, type ZeroHpSave } from '../../utils/rules/effects/relentless';
@@ -1000,6 +1000,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const buffers = !setting && delta < 0 && (await campaignBuffersMode(socket.campaignId, character.gameSystem));
       const attacker = await characterModifiers(socket.campaignId, attackerCharacterId);
       const hindered = hindersConcentration(attacker);
+      const blunting = critical ? await bluntingOf(socket.campaignId, { id: '', characterId }) : {};
 
       // Read and written under the row's lock, afresh. Reading before the
       // lock and writing the whole sheet back undid any save that landed in
@@ -1013,9 +1014,9 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         const { read, bonus } = await sheetWithinMaximum(tx, socket.campaignId!, characterId, character.gameSystem, fresh.data);
         const hitBy = hit && character.gameSystem === 'FIFTH_EDITION' ? await defendHit(tx, socket.campaignId!, characterId, read, -delta, hit, buffers, attacker) : null;
         const change = hitBy ? 0 - hitBy.amount : delta;
-        // Adamantine armor turns a critical hit into a normal one: at 0 hit points one death save failure, not two.
+        // Adamantine armor, or a feature that says so, turns a critical hit into a normal one: at 0 hit points one death save failure, not two.
         // shortcut: the attacker's roll has doubled the dice already (it does not know the target's armor); the doubled amount stands. Read the target's armor in the roll popup's target context to undo it.
-        const crit = critical && !(character.gameSystem === 'FIFTH_EDITION' && wearsAdamantine(read));
+        const crit = critical && !blunting.open && !(character.gameSystem === 'FIFTH_EDITION' && wearsAdamantine(read));
         const stoodAt = hpCurrentOf(read);
         const isGm = socket.role === 'GM';
         // Healing does not bring a dead character back, by an amount or a typed number above where it stands; the GM may.
@@ -1058,6 +1059,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         await propose(campaignId, characterId, { kind: 'hp', reason: outcome.deathSave.reason as 'damage' | 'critical' | 'healed' }, outcome.deathSave);
         await sendProposals(io, campaignId, characterId);
       }
+      // A critical hit counts at 0 hit points alone, as two failures: an effect hidden from the players that would make it a normal one is the DM's to count.
+      if (outcome.crit && blunting.hidden && outcome.deathSave) await tellBluntKept(campaignId, blunting.hidden, { id: '' }, character.name);
       // The save owed is on the sheet: sent as a sheet change, which every open sheet and prompt reads.
       if (outcome.owesSave) await emitCharacterUpdated(campaignId, outcome.updated, { characterId, userId: socket.userId, tokensChanged: false });
       // A form brought to 0 ends: its tokens look as before, its row ends (services/transform.ts).

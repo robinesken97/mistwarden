@@ -7,7 +7,7 @@
 
 import type { TypedRoll } from '.';
 import type { D20Ruling } from './tableCards';
-import type { MoveMode } from '@/utils/movementCost';
+import type { FreeGround, MoveMode } from '@/utils/movementCost';
 import type { WeaponMatch } from '@/utils/rules/effects/bonusAttacks';
 import type { DamageType } from '@/utils/rules/effects/model';
 
@@ -36,6 +36,8 @@ export interface TurnEconomy {
   walkFt?: number | null;
   /** Sent as `budgetFt` is: nonmagical difficult terrain costs it no extra movement (Land's Stride); `all`: no difficult terrain does, this turn. */
   strides?: true | 'all';
+  /** The kinds of difficult terrain that cost it nothing more (utils/movementCost.ts FreeGround). */
+  free?: FreeGround;
   /** Sent as `budgetFt` is: standing up costs it 5 feet. */
   rises?: true;
   /** Sent as `budgetFt` is: it moves through the space of any larger creature (Halfling Nimbleness). */

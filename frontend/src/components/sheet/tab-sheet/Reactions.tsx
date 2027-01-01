@@ -28,7 +28,7 @@ const Reactions: FC<TabProps> = ({ core, props, roll, openRow }) => {
   const worked = list.some((a) => a.name === names[0]) ? undefined : derived.find((d) => d.name === names[0]);
   const attack = list.find((a) => a.name === names[0]) ?? worked;
   const mods = sheetAttackModifiers(core.data, core.mods.applied);
-  const weapon = attack && weaponRoll(attack, worked, mods);
+  const weapon = attack && weaponRoll(attack, worked, mods, false);
   const expression = attack && `1d20${attackRollDice(weapon!.asOption, mods, core.data)}${attack.attackBonus >= 0 ? '+' : ''}${attack.attackBonus}`;
   const purpose = attack && attackPurpose(attack.name);
   const hints = core.mods.leftOut({ kind: 'attack' });

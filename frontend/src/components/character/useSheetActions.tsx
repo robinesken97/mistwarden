@@ -73,6 +73,7 @@ import { heldForm, type SheetForm } from '@/components/character-sheets/fifth-ed
 import { concentrationJudged, concentrationSaveRoll, useConcentrationSave } from './useConcentrationSave';
 import { DEAD_NOT_HEALED, deathSavesMode, effectiveMaxHitPoints, sheetIsDead } from '@/utils/rules/hitPoints';
 import { collectModifiers, hpMaxBonus } from '@/utils/rules/effects/evaluate';
+import { castsFreely, withoutConcentration } from '@/utils/rules/effects/spellMods';
 import { maximizedDice, OVERCHANNEL, overchannelSelfDamage } from '@/utils/rules/effects/castingOptions';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { useEffectsOfCharacter, useGameStore, useTokenConditions } from '@/stores/gameStore';
@@ -514,7 +515,11 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // is spent by then, so the player has to hear of it. By hand (the Effects rule on manual) nothing is put in force; on suggest the cast window
   // asked before (effectAsks).
   const effectsRule = withAutomationDefaults(automation as CampaignAutomation | null | undefined).effects;
-  const effectOf = (request: CastRequest) => (effectsRule === 'manual' || request.noEffect ? undefined : casterEffect(request, mappings));
+  const effectOf = (request: CastRequest) => {
+    const effect = effectsRule === 'manual' || request.noEffect ? undefined : casterEffect(request, mappings);
+    // A feature may cast it without concentration (rules/effects/spellMods.ts castsFreely).
+    return effect?.concentration && castsFreely(collectModifiers({ sheet: sheetNow, applied: inForce }), request.name) ? withoutConcentration(effect) : effect;
+  };
   const putInForce = async (request: CastRequest, hidden: boolean): Promise<string | null> => {
     const effect = effectOf(request);
     if (!effect) return null;

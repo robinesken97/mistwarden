@@ -122,6 +122,7 @@ import type { RollModeReason } from '../utils/rules/fifthEdition';
 import { clearedByHand, giveBack, NOT_OPEN, takeTurn, surge } from './turnCosts';
 // A cycle (combatCosts.ts reads this file's settings), used at call time only.
 import { actionEvent, attackActionCount, effectsKnownOn, FRENZY, lacksBonusAction } from './combatCosts';
+import { sizeEffectsOn } from './effectSize';
 // A cycle (heldSpells.ts reads this file), used at call time only.
 import { castLong, readySpell, settleHeldSpell } from './heldSpells';
 import { equipCost, equipRulesOf, type EquipCost } from '../utils/rules/equipCosts';
@@ -735,16 +736,17 @@ export const SIZE_ORDER: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', '
  * footprint (utils/rules/targetContext.ts, which sizes its second token). Null where nothing tells it.
  */
 export async function sizeOf(campaignId: string, token: Token, other: Token, map: TableMap): Promise<CreatureSize | null> {
-  return sizeBySheet(await tokenSheet(campaignId, token), token, other, map);
+  return sizeBySheet(campaignId, await tokenSheet(campaignId, token), token, other, map);
 }
 /** The same where the token's sheet (null without one) is read already. */
-export async function sizeBySheet(sheet: unknown, token: Token, other: Token, map: TableMap): Promise<CreatureSize | null> {
+export async function sizeBySheet(campaignId: string, sheet: unknown, token: Token, other: Token, map: TableMap): Promise<CreatureSize | null> {
+  const effects = await sizeEffectsOn(campaignId, token);
   if (sheet && formOf(sheet)) {
     const form = await formCreatureOf(sheet);
     const line = form?.creatureType ?? (form?.statBlock as { creatureType?: unknown } | null | undefined)?.creatureType;
-    return targetContext(other, { ...token, statBlock: { creatureType: line } } as Token, map).size;
+    return targetContext(other, { ...token, statBlock: { creatureType: line } } as Token, map, effects).size;
   }
-  return targetContext(other, { ...token, species: (sheet as { race?: unknown } | null)?.race } as Token, map).size;
+  return targetContext(other, { ...token, species: (sheet as { race?: unknown } | null)?.race } as Token, map, effects).size;
 }
 
 /** How many sizes `token` is larger than `other` (negative: smaller); 0 where a size is unknown. */
