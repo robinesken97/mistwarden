@@ -695,6 +695,11 @@ class SocketClient {
     return this.askFor<DoneAck>('item.identify.ask', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
+  /** A potion was drunk and is off the sheet: the server looks whether another may still work (the table rule `potionMixing`) and tells the DM alone. */
+  potionDrunk(data: { characterId: string; itemName: string }): Promise<DoneAck> {
+    return this.askFor<DoneAck>('item.drunk', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
   /** Use a feature that heals (types/featureHeal.ts); a player may be asked back (`ask`) and send it again with `anyway` and a new `requestId`. */
   healByFeature(data: FeatureHealRequest): Promise<FeatureHealAck> {
     return this.askFor<FeatureHealAck>('feature.heal', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');

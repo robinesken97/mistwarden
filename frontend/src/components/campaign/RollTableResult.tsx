@@ -21,6 +21,7 @@ import { usePending } from '@/hooks/usePending';
 import { useGameStore } from '@/stores/gameStore';
 import { Hint } from '@/components/ui/Block';
 import { asSentence } from '@/utils/format';
+import { appliedLine, doesWords } from '@/utils/tableResults';
 import EffectTargets, { targetRefs } from './EffectTargets';
 import type { AppliedTo, Coin, GiveLootRequest, TableRoll } from '@/types/rollTables';
 import { apiErrorMessage } from '@/utils/errors';
@@ -31,13 +32,6 @@ import { formatCount } from '@/utils/format';
 
 const COINS: readonly Coin[] = ['pp', 'gp', 'ep', 'sp', 'cp'];
 const times = (name: string, count: number) => (count === 1 ? name : `${name} × ${count}`);
-
-/** What a result does to a creature, a few words each. */
-const doesWords = ({ damage = [], healing = 0, effects = [] }: Pick<TableRoll, 'damage' | 'healing' | 'effects'>): string[] => [
-  ...damage.filter((d) => d.amount > 0).map((d) => `${d.amount}${d.type ? ` ${d.type}` : ''} damage`),
-  ...(healing > 0 ? [`${healing} hit points back`] : []),
-  ...effects.map((e) => e.name),
-];
 
 /** A step's second line: which table it was where there are several, the dice in its text, and what it gave. */
 function stepLine(step: TableRoll['steps'][number], several: boolean): string {
@@ -116,8 +110,8 @@ function Happens({ campaignId, roll }: { campaignId: string; roll: TableRoll }) 
   if (applied) {
     return (
       <RowGroup title="Applied">
-        {applied.map(({ name, done, problems }, i) => (
-          <Row key={i} lead={<RingSymbol><Zap aria-hidden="true" /></RingSymbol>} title={name} line={[done.join(', '), ...problems].filter(Boolean).map(asSentence).join(' ')} />
+        {applied.map((to, i) => (
+          <Row key={i} lead={<RingSymbol><Zap aria-hidden="true" /></RingSymbol>} title={to.name} line={appliedLine(to)} />
         ))}
       </RowGroup>
     );

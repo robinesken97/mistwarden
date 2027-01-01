@@ -557,6 +557,7 @@ export const SOCKET_CEILINGS = {
   'item.charges.cast': gmEvent('spells cast from items'),
   'item.scroll.read': gmEvent('scrolls read'),
   'item.use': gmEvent('items used'),
+  'item.drunk': gmEvent('potions drunk'),
   // A tap on an item, and a card on the DM's screen.
   'item.identify.ask': {
     windows: [{ limit: 5, windowMs: 10 * SECOND }],

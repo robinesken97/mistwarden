@@ -84,3 +84,7 @@ export const ItemUseSchema = z.object({
   requestId: id.optional(),
 }).strict();
 export type ItemUse = z.infer<typeof ItemUseSchema>;
+
+/** `item.drunk`: the character has drunk the potion `itemName`, which its sheet took off already. For the table rule `potionMixing` alone. */
+export const ItemDrunkSchema = z.object({ characterId: id, itemName: name }).strict();
+export type ItemDrunk = z.infer<typeof ItemDrunkSchema>;

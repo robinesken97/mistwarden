@@ -51,7 +51,9 @@ import { Prisma, type Character } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { getState, markDeathSaveRolled } from '../websocket/initiativeState';
-import { emitCharacterUpdated } from '../websocket/utils';
+import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
+import { promptAbout } from './eventPrompts';
+import { itemPrompt } from './optionalPrompts';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { creatureTypeOf } from './areaTriggers';
 import { rolledToken, rollForMember } from './dice';
@@ -384,6 +386,13 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
     if (!still.ok) return refuse('The scroll was used or moved meanwhile');
     return { ok: true, ...afterUse(fresh, useUpOne(inventory, data.itemIndex), data.itemIndex), ...base, usedUp: true };
   });
+  if (done.ok && reading.outcome === 'failed') {
+    // The DMs' alone, and not waited for (the table rule `scrollMishaps`).
+    void bestEffort('scroll.mishap', async () => {
+      const prompt = await itemPrompt(actor.campaignId, 'scrollMishaps', 'Failed scroll', `The Spell Scroll of ${spellName} failed: ${check ? `${check.total} against DC ${check.dc}` : 'the check was not made'}.`);
+      if (prompt) await promptAbout(io, actor.campaignId, prompt, character);
+    });
+  }
   // A scroll that is cast takes its slot as the cast is told (combat.request); a failed one is told as no cast.
   if (done.ok && reading.outcome === 'failed') {
     const taken = await scrollTime(io, actor, character, library?.castingTime ?? null);

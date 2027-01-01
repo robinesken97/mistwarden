@@ -17,7 +17,8 @@ import type { CheckPrompt, CheckState, LairNotice, UndeadTurnCard } from '@/type
 
 const rollCampaignTable = vi.hoisted(() => vi.fn());
 const getCharacter = vi.hoisted(() => vi.fn());
-vi.mock('@/services/api', async (original) => ({ ...(await original<object>()), api: { rollCampaignTable, getCharacter } }));
+const applyTableResult = vi.hoisted(() => vi.fn());
+vi.mock('@/services/api', async (original) => ({ ...(await original<object>()), api: { rollCampaignTable, getCharacter, applyTableResult } }));
 
 import { lairOptions, TableCards, type TableCardSocket } from '../TableCards';
 
@@ -279,11 +280,29 @@ describe('a moment of the DM\'s own rules', () => {
     expect(screen.getByRole('button', { name: 'Asked' })).toBeDisabled();
     rollCampaignTable.mockResolvedValue({ steps: [{ tableName: 'Injuries', roll: 4, result: 'A limp for 3 days' }], truncated: false });
     await press('Roll on table');
-    expect(rollCampaignTable).toHaveBeenCalledExactlyOnceWith('c1', 't1');
+    expect(rollCampaignTable).toHaveBeenCalledExactlyOnceWith('c1', 't1', false, [{ characterId: 'brann' }]);
     expect(await screen.findByText('Injuries, 4: A limp for 3 days')).toBeInTheDocument();
     await press('Close');
     expect(socket.closeEventPrompt).toHaveBeenCalledExactlyOnceWith('p1');
     expect(cards()).toHaveLength(0);
+  });
+
+  it('applies what the table does to the card\'s creature, unless it was done with the roll', async () => {
+    const result = { steps: [{ tableName: 'Potions mixed', roll: 1, result: 'It burns' }], truncated: false, damage: [{ amount: 7, type: 'poison' }] };
+    const done = [{ name: 'Brann', done: ['7 poison damage'], problems: [] }];
+    store().eventArrived({ id: 'p1', labels: ['Potions mixed'], who: card.who, tableId: 't1' });
+    show(true);
+    rollCampaignTable.mockResolvedValue(result);
+    applyTableResult.mockResolvedValue(done);
+    await press('Roll on table');
+    expect(await screen.findByText('Brann gets 7 poison damage.')).toBeInTheDocument();
+    await press('Apply');
+    expect(applyTableResult).toHaveBeenCalledExactlyOnceWith('c1', { requestId: expect.any(String), targets: [{ characterId: 'brann' }], damage: result.damage });
+    expect(await screen.findByText('Applied to Brann: 7 poison damage.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+    rollCampaignTable.mockResolvedValue({ ...result, applied: done });
+    await press('Roll on table');
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
   });
 
   it('gives each of several entries its own, a creature without a sheet by its token, and says a table that was not rolled', async () => {

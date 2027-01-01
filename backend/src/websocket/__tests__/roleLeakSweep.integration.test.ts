@@ -3645,6 +3645,45 @@ describe('a healer\'s kit used on creatures the players know little of', () => {
 });
 
 /**
+ * Potions mixed in an NPC (services/potions.ts, 2027-01-01): the card, the potions' names and the table are the DMs' alone, as the one
+ * for Alice's own potions is.
+ */
+describe('a potion drunk while another may still work', () => {
+  const FIRST = 'Elixir of Glasswort';
+  const SECOND = 'Elixir of Duskmint';
+  const TABLE = `Potions mixed`;
+  const told = {} as Record<Who, string>;
+  const answers: Reply[] = [];
+
+  beforeAll(async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { potionMixing: true } } });
+    await prisma.campaignTable.create({ data: { campaignId, name: TABLE, die: 'd4', rows: toJson([{ from: 1, to: 4, text: 'Fizz' }]) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const itemName of [FIRST, SECOND]) await ask('gm', 'item.drunk', { characterId: npcId, itemName });
+    for (const itemName of [FIRST, SECOND]) answers.push(await ask('alice', 'item.drunk', { characterId: wizardId, itemName }));
+    await until(() => of('gm', 'event.prompt').length >= 2, 'the cards');
+    await barrier();
+    for (const who of WHO) told[who] = JSON.stringify(heard[who]);
+  });
+  afterAll(async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+    await prisma.campaignTable.deleteMany({ where: { campaignId, name: TABLE } });
+    await prisma.timeClock.deleteMany({ where: { campaignId } });
+  });
+
+  it('the GM is sent both cards, so their absence is meaningful', () => {
+    for (const sentinel of [FIRST, SECOND, TABLE, NPC_NAME]) expect(told.gm).toContain(sentinel);
+  });
+
+  it('answers Alice alike whether two met or not', () => expect(answers).toEqual([{ ok: true }, { ok: true }]));
+
+  it.each(MEMBERS)('%s is sent nothing of it', (who) => {
+    for (const sentinel of [FIRST, SECOND, TABLE, NPC_NAME]) expect(told[who]).not.toContain(sentinel);
+  });
+});
+
+/**
  * A weapon coated with an injury poison (services/itemUse.ts coatWeapon, 2027-01-01). What the DM puts on an NPC's blade is the
  * DM's alone: its name, its DC and its dice reach nobody else, as it is put on and as a hit takes it off.
  */

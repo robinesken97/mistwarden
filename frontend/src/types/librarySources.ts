@@ -155,6 +155,8 @@ export interface RuleParams {
   moralePrompts?: boolean;
   /** The house rules that are off by default (utils/rules/tableRules.ts OPTIONAL_TABLE_RULES). */
   lastingInjuries?: boolean;
+  potionMixing?: boolean;
+  scrollMishaps?: boolean;
   shockPrompts?: boolean;
   fortuneDice?: boolean;
   crowdAttacks?: boolean;
