@@ -171,6 +171,20 @@ describe('hit point changes', () => {
     expect((await stored()).deathSaves).toEqual(saves);
   });
 
+  it.each([[true, 2], [false, 1]])('an effect that makes it a normal hit, hidden from the players (%s), leaves %i failures, and the DM reads of one left out', async (hidden, failures) => {
+    await setMode('auto');
+    const gm = await connect('gm');
+    const told: string[] = [];
+    gm.on('effect.hook', (h: { text: string }) => told.push(h.text));
+    const { id } = await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: characterId, hidden, effect: { name: 'Test Shell', source: { kind: 'feature', name: 'Test Shell' }, modifiers: [{ kind: 'knack', does: 'noCriticals' }] } } });
+    const updated = waitForEvent<HpUpdated>(gm, 'character.hp.updated');
+    gm.emit('character.hp.update', { characterId, delta: -2, critical: true });
+    expect((await updated).deathSave).toMatchObject({ proposed: { failures } });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(told.some((t) => t.includes('Test Shell') && t.includes('left out'))).toBe(hidden);
+    await prisma.activeEffect.delete({ where: { id } });
+  });
+
   it('takes `critical` as true or false only, and never for a typed number', async () => {
     const gm = await connect('gm');
     const refused = waitForEvent<{ message: string }>(gm, 'error');

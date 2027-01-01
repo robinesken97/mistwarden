@@ -97,6 +97,19 @@ export async function attackerModifiers(campaignId: string, actor: Pick<Token, '
 export const characterModifiers = (campaignId: string, characterId: string | null | undefined): Promise<SourcedModifier[]> =>
   attackerModifiers(campaignId, characterId ? { id: '', characterId } : undefined);
 
+/** What makes a critical hit on a creature a normal one (`noCriticals`), by name: `open` of what players may know of, `hidden` of an effect they are not shown, which stays out of a roll they read. */
+export async function bluntingOf(campaignId: string, token: Pick<Token, 'id' | 'characterId'>): Promise<{ open?: string; hidden?: string }> {
+  const sheet = (await sheetOf(campaignId, token))?.data;
+  const held = await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id });
+  const by = (on: typeof held) => collectModifiers({ sheet, applied: on.map((h) => h.effect), mind: formOf(sheet)?.mind }).find(({ modifier: m }) => m.kind === 'knack' && m.does === 'noCriticals')?.source.name;
+  const open = by(held.filter((h) => !h.hidden));
+  return open ? { open } : { hidden: by(held) };
+}
+
+/** The GMs are told of such a hidden effect left out: what it makes a normal hit. */
+export const tellBluntKept = (campaignId: string, name: string, token: Pick<Token, 'id'>, who: string): Promise<void> =>
+  tellGms(campaignId, name, `${name}: the critical hit on ${who} would be a normal hit, which is left out: the effect is hidden from players who read it. Count it by hand.`, token.id);
+
 /** Whether damage dealt with these modifiers gives disadvantage on the save that keeps a concentration (model.ts `concentrationHinder`). */
 export const hindersConcentration = (attacker: readonly SourcedModifier[]): boolean => attacker.some((m) => m.modifier.kind === 'concentrationHinder');
 

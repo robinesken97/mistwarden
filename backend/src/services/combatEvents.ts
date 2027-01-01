@@ -185,7 +185,7 @@ import { memberSent } from './forcedMove';
 import { againstSent, anyReads, bestSaveAbility, coverGiven, d20Ruling, effectsOn, holdersSavedAgainst, playerController, rollRowSave, saveRoller, saveTags, skillCheck, tellDiceKept, tellModeKept, type SaveTags } from './effectClock';
 import { promptBluntedCritical } from './eventPrompts';
 import { markUsedOn, tellMarks, usedOnBefore } from './oncePerTarget';
-import { attackerModifiers, hitBefore, isDead, isMeleeAttack, noteHit, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, saveReaders, withPlainDamage } from './hitFollowUps';
+import { attackerModifiers, bluntingOf, hitBefore, isDead, isMeleeAttack, noteHit, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, saveReaders, tellBluntKept, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
 import { transformable, transformLeftOut } from './castForms';
 import { hinderedBy } from './spellHinder';
@@ -1702,7 +1702,7 @@ async function resolveAttack(
   const byState: CombatAutomatic[] = [...(request.autoCrit ? await autoCritOf(asked, token) : []), ...(surprised ? [{ result: 'critical' as const, reason: 'Surprised' }] : [])];
   const result = attackResult(event.roll, ac, critMin, byState.length > 0);
   target.outcome = result.outcome;
-  const blunted = result.critical && await bluntedBy(campaignId, token);
+  const blunted = result.critical && await bluntedBy(campaignId, event, token, audience.event);
   if (blunted) {
     result.critical = false;
     target.byTraits = [...(target.byTraits ?? []), `${blunted}: the critical hit is a normal one`];
@@ -1766,12 +1766,15 @@ async function rollsThird({ actor, member: { campaignId }, table }: Asked, reque
   return (!!request.spell || (!!ability && ability !== 'str')) && hasKnack(await attackerModifiers(campaignId, actor), 'bestOfThree');
 }
 
-/** What makes a critical hit against `token` a normal one: its feature (`noCriticals`) or the adamantine armor it wears; null for nothing. */
-async function bluntedBy(campaignId: string, token: Token): Promise<string | null> {
-  const own = (await attackerModifiers(campaignId, token)).find(({ modifier: m }) => m.kind === 'knack' && m.does === 'noCriticals')?.source.name;
-  if (own) return own;
+/** What makes a critical hit against `token` a normal one: its feature (`noCriticals`) or the adamantine armor it wears; null for nothing. An effect hidden from the players counts in a roll the GMs alone read; of any other they are told. */
+async function bluntedBy(campaignId: string, event: CombatEvent, token: Token, audience?: CombatRoll['audience']): Promise<string | null> {
+  const { open, hidden } = await bluntingOf(campaignId, token);
+  if (open) return open;
   const sheet = (await sheetOf(campaignId, token))?.data;
-  return sheet && !formOf(sheet) && wearsAdamantine(sheet) ? 'Adamantine armor' : null;
+  if (sheet && !formOf(sheet) && wearsAdamantine(sheet)) return 'Adamantine armor';
+  if (!hidden || !(await anyReads(campaignId, audience ?? (await audiences(campaignId, event)).event))) return hidden ?? null;
+  await tellBluntKept(campaignId, hidden, token, tokenDisplayName(token));
+  return null;
 }
 
 /** Whether a reaction can still change this hit before its damage is rolled: a new d20, a critical hit made a normal one, another creature hit. */
@@ -4242,7 +4245,7 @@ async function judgeAgain(campaignId: string, event: CombatEvent, target: Combat
   const judged = attackResult(event.roll!, typeof target.ac === 'number' ? target.ac : null, critMin, byState);
   const { outcome } = judged;
   // A hit a reaction made a normal one stays that, whatever is rolled again and whoever is hit then.
-  const critical = judged.critical && !target.reactions?.some((r) => r.normal) && !(await bluntedBy(campaignId, token));
+  const critical = judged.critical && !target.reactions?.some((r) => r.normal) && !(await bluntedBy(campaignId, event, token));
   if (critical) target.critical = true;
   else delete target.critical;
   if (event.hit) delete event.hit.critDice;
