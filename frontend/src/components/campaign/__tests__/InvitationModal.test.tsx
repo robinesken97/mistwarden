@@ -98,6 +98,17 @@ describe('InvitationModal', () => {
     expect(screen.getByRole('button', { name: 'Accept' })).toHaveAttribute('type', 'button');
   });
 
+  // A new player has no character yet: the way to one leads through the invitation, for its campaign.
+  it('offers a player with no character to bring to make one, accepting first', async () => {
+    listCharacters.mockResolvedValue({ characters: [] });
+    acceptInvitation.mockResolvedValue({});
+    const onAccept = vi.fn();
+    render(<InvitationModal invitation={invitationTo(GameSystem.FIFTH_EDITION)} onClose={vi.fn()} onAccept={onAccept} onDecline={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept and create character' }));
+    await vi.waitFor(() => expect(onAccept).toHaveBeenCalledWith(true));
+    expect(acceptInvitation).toHaveBeenCalledWith('inv-1', []);
+  });
+
   // Several can come along: choose two, take one back, and exactly the one left is sent.
   it('sends the characters left chosen when the invitation is accepted', async () => {
     listCharacters.mockResolvedValue({ characters: [character('Dwarf', GameSystem.FIFTH_EDITION), character('Elf', GameSystem.FIFTH_EDITION), character('Gnome', GameSystem.FIFTH_EDITION)] });

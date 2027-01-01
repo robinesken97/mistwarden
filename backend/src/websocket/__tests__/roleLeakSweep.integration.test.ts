@@ -1187,9 +1187,9 @@ describe('the tags of the DM\'s asset', () => {
     expect(await reads('gm')).toMatchObject({ listed: { tags: [TAG] }, alone: { tags: [TAG] }, found: 1 });
   });
 
-  it.each(MEMBERS)('%s reads the asset without them, and does not find it by them', async (who) => {
+  it.each(MEMBERS)('%s is not told of the asset in the list, reads it alone without them, and does not find it by them', async (who) => {
     const got = await reads(who);
-    expect(got).toMatchObject({ listed: { tags: [] }, alone: { tags: [] }, found: 0 });
+    expect(got).toMatchObject({ listed: undefined, alone: { tags: [] }, found: 0 });
     expect(JSON.stringify(got)).not.toContain(TAG);
   });
 });
