@@ -283,3 +283,36 @@ describe('concentration.dismiss', () => {
     expect((await stored()).concentration?.pendingSaves).toEqual([{ dc: 11, damage: 22 }]);
   });
 });
+
+describe('a feature that keeps concentration', () => {
+  const focus = { kind: 'feat', owner: '*', name: 'test focus' };
+  const map = (mapping: object) => prisma.featureMapping.upsert({ where: { kind_owner_name: focus }, create: { ...focus, mapping }, update: { mapping } });
+  const held = (used: number) => ({ ...sheet(30, [{ dc: 40, damage: 80 }]), featuresAndTraits: [{ name: 'Test Focus', description: '', uses: { max: 1, used, recharge: 'long' } }] });
+  const roll = async () => {
+    const owner = await connect('owner');
+    const result = waitForEvent<{ passed: boolean; ended: boolean }>(owner, 'concentration.result');
+    owner.emit('concentration.roll', { characterId });
+    return result;
+  };
+  const used = async () => ((await stored()) as unknown as { featuresAndTraits: Array<{ uses: { used: number } }> }).featuresAndTraits[0].uses.used;
+  afterAll(() => prisma.featureMapping.deleteMany({ where: focus }));
+
+  it('turns a failed save into a kept one for a use, and with none left lets it end', async () => {
+    await map({ keepsConcentration: {}, uses: { max: 1, recharge: 'long' } });
+    await setMode('auto');
+    await setSheet(held(0));
+    expect(await roll()).toMatchObject({ passed: true, ended: false });
+    expect((await stored()).concentration).toMatchObject({ spell: 'Bless', pendingSaves: [] });
+    expect(await used()).toBe(1);
+    await setSheet(held(1));
+    expect(await roll()).toMatchObject({ passed: false, ended: true });
+  });
+
+  it('keeps only the spells it names, and spends nothing on another', async () => {
+    await map({ keepsConcentration: { spells: ['Haste'] }, uses: { max: 1, recharge: 'long' } });
+    await setMode('auto');
+    await setSheet(held(0));
+    expect(await roll()).toMatchObject({ passed: false, ended: true });
+    expect(await used()).toBe(0);
+  });
+});

@@ -19,8 +19,10 @@ import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { resyncFeatures, type MappingRow, type OriginLibrary, type ResyncResult } from '../utils/rules/effects';
-import { sheetClassLevels } from '../utils/rules/fifthEdition';
-import type { FeatureMapping } from '../utils/rules/effects/srdFeatures';
+import { sheetClassLevel, sheetClassLevels } from '../utils/rules/fifthEdition';
+import { mappingKeyParts, SRD_FEATURES, type FeatureMapping } from '../utils/rules/effects/srdFeatures';
+import { replacedFeatures } from '../utils/rules/effects/evaluate';
+import { mappingName } from '../utils/rules/effects/resync';
 import { fifthEditionFeatureEntrySchema } from '../validators/game-systems/featureEntry.schema';
 import { featureMappingSchema, riderWarnings, type FeatureMappingWrite } from '../validators/featureMappings';
 
@@ -53,6 +55,33 @@ export async function setFeatureMapping(input: FeatureMappingWrite): Promise<{ s
   // A spell's rider without a type is the weapon's by its own text (Hunter's Mark).
   const warnings = input.kind === 'spell' ? [] : riderWarnings(input.mapping);
   return { status: 200, body: { mapping: { kind: row.kind, owner: row.owner, name: row.name, source: row.source, mapping: row.mapping, updatedAt: row.updatedAt }, ...(warnings.length > 0 && { warnings }) } };
+}
+
+// ── The mappings a sheet's features have ──
+
+/**
+ * The mappings that apply to the sheet and hold what `has` asks for: the instance's rows over the SRD table's of the same key.
+ * A class's or subclass's by the sheet's class levels, any other's where the sheet lists the feature.
+ */
+export function mappingsOnSheet(sheet: unknown, rows: readonly MappingRow[], has: (mapping: FeatureMapping) => boolean): Array<{ name: string; mapping: FeatureMapping }> {
+  const all = new Map<string, FeatureMapping>(Object.entries(SRD_FEATURES));
+  for (const row of rows) all.set(`${row.kind}:${row.owner}:${row.name}`.toLowerCase(), row.mapping);
+  const s = rec(sheet);
+  const replaced = replacedFeatures(sheet);
+  const listed = new Set((Array.isArray(s.featuresAndTraits) ? s.featuresAndTraits : []).map((e) => mappingName(typeof e === 'string' ? e : String(rec(e).name ?? ''))));
+  const subclasses = (Array.isArray(s.classes) ? s.classes : []).map(rec).flatMap((c) =>
+    typeof c.subclass === 'string' && typeof c.level === 'number' ? [{ subclass: c.subclass.trim().toLowerCase(), level: c.level }] : []);
+  return [...all.entries()].flatMap(([key, mapping]) => {
+    if (!has(mapping)) return [];
+    const { kind, owner, name } = mappingKeyParts(key);
+    const from = mapping.level ?? 1;
+    const applies = kind === 'class' && owner !== '*'
+      ? sheetClassLevel(sheet, owner) >= from && !replaced.has(`${owner}:${name}`)
+      : kind === 'subclass' && owner !== '*'
+        ? subclasses.some((c) => c.subclass === owner && c.level >= from)
+        : listed.has(name);
+    return applies ? [{ name, mapping }] : [];
+  });
 }
 
 // ── The library a sheet's origins are read from ──

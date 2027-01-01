@@ -23,6 +23,7 @@ import { withinCeiling } from '../shared';
 import { campaignSockets, emitCharacterUpdated, notifyCharacterChanged, stillInCampaign } from '../utils';
 import type { AuthenticatedFields } from '../auth';
 import { characterInCampaign } from '../../utils/characterCampaign';
+import { revivedSheet } from '../../utils/rules/effects/revival';
 import {
   applyHitPointChange,
   effectiveMaxHitPoints,
@@ -33,6 +34,7 @@ import {
   deathSaveStatus,
   DEAD_NOT_HEALED,
   sheetIsDead,
+  diedOfExhaustion,
   type AutomationMode,
   type DeathSaveChange,
   type DeathSaves,
@@ -50,7 +52,7 @@ import { keptD20 } from '../../utils/rules/combatResolve';
 import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend';
 import { ackFrom, refuseRequest, type SocketAck } from '../ack';
 import { campaignEffectsMode, inForce, termsReadBy } from '../../services/effects';
-import { endConcentrationOf } from '../../services/concentration';
+import { endConcentrationOf, keepByFeature } from '../../services/concentration';
 import { concentrationMode } from '../../services/creatureConcentration';
 import { secretSources } from '../../services/effectConditions';
 import { fellUnconscious, settleHitPoints } from '../../services/bindingConditions';
@@ -662,7 +664,7 @@ const killedCharacter = (character: Pick<Character, 'id' | 'name'>): KilledCreat
  * the campaign's `deathSaves` mode gives, a concentration save owed for damage,
  * and the same sends. False when the character has no hit points to change.
  */
-export async function changeCharacterHitPoints(io: Server, campaignId: string, characterId: string, delta: number, hit?: TypedHit, attackerCharacterId?: string | null, /** A critical hit: two death save failures at 0 hit points (services/combatEvents.ts). */ critical = false, /** Run last in the transaction that writes the change: a throw takes it back (services/combatEvents.ts landed). */ within?: (tx: Prisma.TransactionClient, change: { taken: number; gained: number; /** `taken` or `gained`, whichever it was, as who is sent the hit points is told it (services/sheetHp.ts hitPointsSent). */ told: number; /** The feature that kept it at 1 hit point, for the DMs (combatEvent.ts `byTraits`). */ keptBy: string | null; /** It died outright (Instant Death). */ killed: boolean; /** What a buffer pool took of `taken`. */ warded: number }) => Promise<void>, /** The blow knocks out instead of killing (a combat event's `knockOut`). */ knockOut = false, /** The damage types, where the damage comes past its defenses already and `hit` says none. */ types?: readonly DamageType[], /** It drops to 0 hit points without taking damage (services/suffocating.ts). */ noDamage = false): Promise<{ taken: number; /** The hit points healing gave, its own and its form's: a maximum caps it. */ gained: number; defense: HitDefense | null; secret: boolean; /** It is dead, so the healing gave nothing. */ dead?: true } | false> {
+export async function changeCharacterHitPoints(io: Server, campaignId: string, characterId: string, delta: number, hit?: TypedHit, attackerCharacterId?: string | null, /** A critical hit: two death save failures at 0 hit points (services/combatEvents.ts). */ critical = false, /** Run last in the transaction that writes the change: a throw takes it back (services/combatEvents.ts landed). */ within?: (tx: Prisma.TransactionClient, change: { taken: number; gained: number; /** `taken` or `gained`, whichever it was, as who is sent the hit points is told it (services/sheetHp.ts hitPointsSent). */ told: number; /** The feature that kept it at 1 hit point, for the DMs (combatEvent.ts `byTraits`). */ keptBy: string | null; /** It died outright (Instant Death). */ killed: boolean; /** What a buffer pool took of `taken`. */ warded: number }) => Promise<void>, /** The blow knocks out instead of killing (a combat event's `knockOut`). */ knockOut = false, /** The damage types, where the damage comes past its defenses already and `hit` says none. */ types?: readonly DamageType[], /** It drops to 0 hit points without taking damage (services/suffocating.ts). */ noDamage = false, /** Healing that brings a dead character back (srdFeatures.ts `revives`); not one dead of exhaustion. */ revive?: { source: string; penalty?: number }): Promise<{ taken: number; /** The hit points healing gave, its own and its form's: a maximum caps it. */ gained: number; defense: HitDefense | null; secret: boolean; /** It is dead, so the healing gave nothing. */ dead?: true } | false> {
   const character = await prisma.character.findFirst({ where: { id: characterId, campaignId } });
   if (!character) return false;
   const { mode, instantDeath } = await zeroRules(campaignId, character.gameSystem);
@@ -673,7 +675,9 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
     if (!fresh) return { gone: true as const };
-    const { read, bonus } = await sheetWithinMaximum(tx, campaignId, characterId, character.gameSystem, fresh.data);
+    const { read: stored, bonus } = await sheetWithinMaximum(tx, campaignId, characterId, character.gameSystem, fresh.data);
+    const revived = !!revive && delta > 0 && character.gameSystem === 'FIFTH_EDITION' && sheetIsDead(stored) && !diedOfExhaustion((stored as { exhaustionLevel?: unknown }).exhaustionLevel);
+    const read = revived ? revivedSheet(stored, revive.source, randomUUID(), revive.penalty) : stored;
     const hitBy = hit && delta < 0 && character.gameSystem === 'FIFTH_EDITION' ? await defendHit(tx, campaignId, characterId, read, -delta, hit, buffers, attacker) : null;
     // Healing gives a dead character nothing (sheetIsDead); reviving it is the GM's, by the hit points themselves.
     const dead = delta > 0 && character.gameSystem === 'FIFTH_EDITION' && sheetIsDead(read);
@@ -692,7 +696,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     // Damage without the hit points lost above the maximum they know. At 0 whole: they see everything gone, as after any blow larger than what was left.
     const unseen = applied.hp.current > 0 ? stood - applied.hp.current + toldChange : 0;
     await within?.(tx, { taken: -change, gained, told: change < 0 ? Math.max(0, -change - unseen) : Math.max(0, toldChange) + inForm, keptBy: applied.endured?.as === 'used' ? applied.endured.by : null, killed: applied.killed === true, warded: applied.buffered ?? 0 });
-    return { ...applied, updated, gained, owesSave: data !== applied.data || applied.buffered !== undefined || applied.endured?.as === 'used', taken: 0 - change, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, before, stoodSheet: read, dead };
+    return { ...applied, updated, gained, owesSave: revived || data !== applied.data || applied.buffered !== undefined || applied.endured?.as === 'used', taken: 0 - change, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, before, stoodSheet: read, dead, revived };
   }));
   if ('gone' in outcome) return false;
   if (outcome.taken > 0) stirred(campaignId, { characterId });
@@ -1728,7 +1732,9 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         return;
       }
       const total = rolled.roll.result;
-      const passed = total >= taken.save.dc;
+      // A feature of the holder's may keep it after all (services/concentration.ts keepByFeature).
+      const keptBy = total >= taken.save.dc ? null : await keepByFeature(characterId, taken.spell);
+      const passed = total >= taken.save.dc || keptBy !== null;
       // A held spell is lost by a failed save in every mode that keeps one: there is nothing to go on holding.
       const holding = !!(taken.sheet as ConcentrationSheet)?.concentration?.holding;
       const ends = !passed && (holding || await campaignConcentrationMode(socket.campaignId) === 'auto');
@@ -1740,6 +1746,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       // Ended only while it still holds the spell the save was for.
       const { character: updated } = await endConcentrationOf(socket.campaignId, { characterId }, (sheet) => ends && (sheet as ConcentrationSheet)?.concentration?.spell === taken.spell);
       await emitCharacterUpdated(socket.campaignId, updated, { characterId, userId: socket.userId, tokensChanged: false });
+      if (keptBy) await say(io, socket.campaignId, character, keptBy, `concentration on ${taken.spell} is kept`, !shared);
       const { hidden, ...numbers } = taken.save;
       const result = { characterId, spell: taken.spell, total, passed, ended: ends };
       for (const s of stillInCampaign(await campaignSockets(io, socket.campaignId), socket.campaignId)) {
