@@ -33,6 +33,7 @@ import { inSendTurn, wholeMapSent, type SendTurn } from '../utils/mapTokens';
 // A cycle (mapAreas.ts imports this file), used at call time only.
 import { resendFollowingAreas } from '../services/mapAreas';
 import { tokenSheetIdsSentTo } from '../services/sheetHp';
+import { weatherChanged } from '../services/sceneWeather';
 
 /** `Token.turned`. */
 export interface TurnedToken {
@@ -345,7 +346,6 @@ export const SOCKET_CEILINGS = {
   // to a script as the players' events. map.change is the costly one: the
   // whole map, rebuilt for and sent to every member.
   'map.change': gmEvent('map updates'),
-  'atmosphere.effect.set': atmosphere,
   'atmosphere.audio.set': atmosphere,
   'atmosphere.control': atmosphere,
   // The queue (Mistwarden): a player's adds are held lower in services/nowPlaying.ts.
@@ -602,7 +602,7 @@ export const SOCKET_EVENTS_PER_SECOND = 500;
  * (SOCKET_CEILINGS, stateRequestAllowed).
  */
 export const REJOIN_EVENTS: ReadonlySet<string> = new Set([
-  'authenticate', 'walls:request', 'lights:request', 'fog:request_state', 'exploration:request', 'drawings:request', 'areas:request',
+  'authenticate', 'walls:request', 'lights:request', 'fog:request_state', 'exploration:request', 'weather:request', 'drawings:request', 'areas:request',
   'presence.request', 'initiative.request_state', 'effects.request_state', 'reactions.request_state',
 ]);
 /** What a socket past it is told, once in REFUSAL_NOTICE_MS. */
@@ -878,6 +878,8 @@ async function sendMap(io: Server, campaignId: string, mapId: string, turn: Send
     s.emit('map.changed', { mapId: map.id, mapData, spiritVisible });
     if (member.role !== 'GM') count += 1;
   }
+  // What a player sees decides what they are sent of the sheltered areas.
+  weatherChanged(io, campaignId, mapId);
   return count;
 }
 

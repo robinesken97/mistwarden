@@ -11,6 +11,7 @@ import type { Side } from './rules/effects/aura';
 import { tokenSentTo, hiddenByInvisibility } from './tokenMask';
 import type { CharacterHpInfo } from './characterHp';
 import { sceneConditionsSentTo, type SceneConditionShown } from './sceneConditions';
+import { readShelteredAreas, type ShelteredArea } from './weather';
 import type { SceneCondition } from '../validators/maps';
 import logger from './logger';
 import type { Token } from '../websocket/shared';
@@ -958,12 +959,14 @@ export const MAP_FIELDS_SENT_TO_EVERYONE = [
   'nightImageUrl',
   // Difficult terrain: every member's path costs count it (Mistwarden, C-p08).
   'difficultCells',
+  // Every member draws the weather of the scene they are on (services/sceneWeather.ts).
+  'weather',
 ] as const satisfies readonly (keyof MapRow)[];
 
 /** Decided for each recipient by filterMapData; MapFieldsDecided says what each may be. */
 export const MAP_FIELDS_DECIDED_PER_RECIPIENT = [
   'tokens', 'wallSegments', 'lights', 'fogData', 'spiritLayerUrl', 'annotations', 'folder', 'sortIndex', 'pinnedAt',
-  'sceneConditions',
+  'sceneConditions', 'shelteredAreas',
 ] as const satisfies readonly (keyof MapRow)[];
 
 /**
@@ -1010,6 +1013,8 @@ interface MapFieldsDecided {
   pinnedAt: Date | null;
   /** The GM's as stored; anyone else's the entries shown, without the word that there are others (utils/sceneConditions.ts). */
   sceneConditions: SceneCondition[] | SceneConditionShown[];
+  /** The GM's; empty for anyone else, who is sent what they see of them by weather:state (services/sceneWeather.ts). */
+  shelteredAreas: ShelteredArea[];
 }
 
 /** The fields decided for one recipient, every one of the list's and nothing else. */
@@ -1141,6 +1146,7 @@ export function filterMapData(
     sortIndex: userRole === 'GM' ? mapData.sortIndex : null,
     pinnedAt: userRole === 'GM' ? mapData.pinnedAt : null,
     sceneConditions: sceneConditionsSentTo(userRole, mapData.sceneConditions),
+    shelteredAreas: userRole === 'GM' ? readShelteredAreas(mapData.shelteredAreas) : [],
   };
   return { ...mapFieldsSentToEveryone(mapData), ...decided };
 }

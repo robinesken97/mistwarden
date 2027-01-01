@@ -555,6 +555,9 @@ describe('filterMapData on a whole map', () => {
       { id: 'ash', label: 'Ashfall', shown: true, effects: ['sightPerceptionDisadvantage'] },
       { id: 'probe', label: 'Hidden Heat', shown: false, effects: ['hotWeather'] },
     ],
+    // Every member draws it: sent to all as stored.
+    weather: { kind: 'rain', wind: 0.5, direction: 180, density: 0.5 },
+    shelteredAreas: [{ id: 'inn', x: 0, y: 0, width: 100, height: 100 }],
     id: 'map-1',
     campaignId: 'campaign-1',
     name: 'The Crypt',
@@ -607,6 +610,8 @@ describe('filterMapData on a whole map', () => {
     pinnedAt: null,
     // The shown one, and not that it is the DM's to hide.
     sceneConditions: [{ id: 'ash', label: 'Ashfall', effects: ['sightPerceptionDisadvantage'] }],
+    // What they see of them is weather:state's to say.
+    shelteredAreas: [],
   };
 
   it('sends the DM the stored map, without its annotations', () => {

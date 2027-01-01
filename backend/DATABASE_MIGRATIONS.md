@@ -324,6 +324,14 @@ about; the list is not exhaustive.
   every member already there one: the twelve table colors in the order they
   joined, and past those a color worked out from their place. No other column is
   changed; it runs by itself with the other migrations.
+- `20270101120000_scene_weather` - The weather belongs to the scene. Adds
+  `Map.weather` (kind, wind, direction, density), `Map.shelteredAreas` (boxes no
+  weather falls inside) and `MapExploration.shelterSeen` (what each player saw of
+  them, kept by the server). **Changes rows:** the weather a campaign had
+  (`Campaign.vibeSettings.atmosphereEffect`) moves onto the scene it shows and the
+  key is removed; `wind` becomes leaves in a gale to the east, in the moods too
+  (`AtmosphereMood.effect`). A campaign without a current scene loses its weather.
+  It runs by itself with the other migrations.
 
 ## Data migrations (one-off scripts)
 

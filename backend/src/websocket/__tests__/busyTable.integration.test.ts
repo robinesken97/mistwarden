@@ -313,7 +313,7 @@ describe('a fast combat', () => {
     play.push(repeat(10, 100, (i) => send(gm.id, gmLaptop, 'character.hp.update', { characterId: players[i % 4].characterId, delta: -1 })));
     play.push(repeat(3, 1000, (i) => send(gm.id, gmLaptop, 'dice.roll', { expression: '1d20+4', purpose: `Goblin ${i} Scimitar Attack` })));
     play.push(repeat(4, 500, (i) => send(gm.id, gmLaptop, 'chat.message', { content: `The goblins shriek ${i}` })));
-    play.push(repeat(2, 1000, (i) => send(gm.id, gmLaptop, 'atmosphere.effect.set', { effect: i % 2 ? 'mist' : 'rain' })));
+    play.push(repeat(2, 1000, () => send(gm.id, gmLaptop, 'weather:request', { mapId })));
     // The GM marks up the map, a shape a second, half of them for the GM alone.
     play.push((async () => {
       for (let i = 0; i < 4; i += 1) {

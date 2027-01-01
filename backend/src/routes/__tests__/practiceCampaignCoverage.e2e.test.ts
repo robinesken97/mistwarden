@@ -30,7 +30,7 @@ import { TOKEN_DISPLAY_MODES, TOKEN_DISPOSITIONS, TOKEN_TYPES } from '../../vali
 import { underFogOf } from '../../services/fogCover';
 import { WallSegmentSchema } from '../../validators/walls';
 import { GRID_TYPES } from '../../utils/tokenCentre';
-import { ATMOSPHERE_EFFECTS } from '../../services/atmosphereAudio';
+import { readWeather } from '../../utils/weather';
 import {
   PRACTICE_CHARACTER_NAME, PRACTICE_COURTYARD_NAME, PRACTICE_LINKED_ITEM, PRACTICE_MOUNT_NAME, PRACTICE_NOTE_FOLDER, PRACTICE_REVEALED_NAME,
   PRACTICE_SCENE_FOLDER, PRACTICE_SESSION_NUMBER, PRACTICE_WILDS_FOLDER, PRACTICE_WILDS_NAME,
@@ -127,7 +127,6 @@ describe('the practice campaign', () => {
     const areas = c.maps.flatMap((m) => m.areas);
     const drawings = c.maps.flatMap((m) => m.drawings);
     const walls = c.maps.flatMap((m) => m.wallSegments as Array<{ type: string }>);
-    const vibe = c.vibeSettings as { atmosphereEffect?: string };
 
     const missing = [
       ...lacking('area element', AREA_ELEMENTS, areas.map((a) => a.element)),
@@ -172,8 +171,8 @@ describe('the practice campaign', () => {
     ];
     expect(missing).toEqual([]);
 
-    // One weather effect is on at a time: the one set must be one of them.
-    expect(ATMOSPHERE_EFFECTS).toContain(vibe.atmosphereEffect);
+    // One weather at a time, on the scene the campaign opens on.
+    expect(readWeather(c.maps.find((m) => m.id === c.currentMapId)?.weather).kind).not.toBe('none');
     expect(c.currentVibe).not.toBeNull();
     expect(c.spiritLayerStyle).not.toBe('wispy');
     expect(c.maps.some((m) => m.fogEnabled && m.fogData !== null && (m.lights as unknown[]).length > 0)).toBe(true);

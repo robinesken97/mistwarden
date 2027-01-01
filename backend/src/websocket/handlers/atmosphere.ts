@@ -1,5 +1,5 @@
 // ============================================
-// Atmosphere handlers: atmosphere.effect.set / atmosphere.audio.set, and the
+// Atmosphere handlers: weather:request (services/sceneWeather.ts), atmosphere.audio.set, and the
 // now-playing state (services/nowPlaying.ts): atmosphere.control (the GM's),
 // atmosphere.queue (the queue; players too, where the GM allows), atmosphere.track.ended, atmosphere.listening, atmosphere.state.request
 // ============================================
@@ -7,8 +7,9 @@
 import { Server } from 'socket.io';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
-import { ATMOSPHERE_EFFECTS, applyAtmosphereEffect, setCampaignAmbientAudio } from '../../services/atmosphereAudio';
-import { withinCeiling } from '../shared';
+import { setCampaignAmbientAudio } from '../../services/atmosphereAudio';
+import { stateRequestAllowed, withinCeiling } from '../shared';
+import { sendWeatherTo } from '../../services/sceneWeather';
 import { campaignSockets } from '../utils';
 import { activateMood, changeQueue, controlNowPlaying, playPlaylist, playYouTube, retintMood, sendNowPlaying, trackEnded, type ControlAction, type QueueRequest } from '../../services/nowPlaying';
 
@@ -33,27 +34,15 @@ async function tellListeners(io: Server, campaignId: string): Promise<void> {
 
 export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSocket): void {
   /**
-   * ATMOSPHERE.EFFECT.SET — GM sets a visual particle overlay on the map canvas.
-   * Valid: 'rain' | 'mist' | 'leaves' | 'sparkles' | 'snow' | 'wind' | null (clear)
+   * weather:request — the weather of a map and its sheltered areas, as far as the asker may know of them: answered with weather:state.
    */
-  socket.on('atmosphere.effect.set', async (data: { effect: string | null }) => {
+  socket.on('weather:request', async (data: { mapId?: unknown }) => {
     try {
-      if (!socket.campaignId) return;
-      if (!withinCeiling(socket, 'atmosphere.effect.set')) return;
-
-      if (socket.role !== 'GM') {
-        socket.emit('error', { message: 'Only the DM can set atmosphere effects' });
-        return;
-      }
-
-      const effect = data.effect === null || (ATMOSPHERE_EFFECTS as readonly string[]).includes(data.effect)
-        ? data.effect
-        : null;
-
-      await applyAtmosphereEffect(io, socket.campaignId, socket.userId, effect);
+      if (!socket.campaignId || typeof data?.mapId !== 'string') return;
+      if (!stateRequestAllowed(socket, 'weather:request')) return;
+      await sendWeatherTo(socket, data.mapId);
     } catch (error) {
-      logger.error('atmosphere.effect.set failed', { err: error });
-      socket.emit('error', { message: 'Failed to set atmosphere effect.' });
+      logger.error('weather:request failed', { err: error });
     }
   });
 

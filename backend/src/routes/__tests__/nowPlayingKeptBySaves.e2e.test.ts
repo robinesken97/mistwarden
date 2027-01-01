@@ -70,6 +70,9 @@ beforeAll(async () => {
   t.c = await track('c', campaignId);
   gm = request.agent(app);
   expect((await gm.post('/api/auth/login').send({ email: d.email, password: TEST_PASSWORD })).status).toBe(200);
+  // The scene the weather belongs to.
+  const map = await prisma.map.create({ data: { campaignId, name: 'Scene', imageUrl: '', baseLayerUrl: '', width: 10, height: 10, gridSize: 50, annotations: [], tokens: [] } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: map.id } });
 });
 
 afterAll(async () => {

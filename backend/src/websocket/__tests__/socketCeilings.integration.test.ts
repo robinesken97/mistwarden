@@ -520,7 +520,6 @@ describe("the DM's events", () => {
   });
 
   it.each([
-    ['atmosphere.effect.set', { effect: 'rain' }, 'atmosphere.effect.updated'],
     ['dice.clearHistory', undefined, 'dice.historyCleared'],
     ['initiative.end', undefined, 'initiative.state'],
   ])('%s takes 50 a second', async (event, payload, reply) => {

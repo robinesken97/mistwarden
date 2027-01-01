@@ -287,6 +287,8 @@ export async function prepareCampaignExport(
       explorationEnabled: map.explorationEnabled,
       difficultCells: map.difficultCells || [],
       sceneConditions: map.sceneConditions || [],
+      weather: map.weather,
+      shelteredAreas: map.shelteredAreas,
       lights: map.lights || [],
     });
   }

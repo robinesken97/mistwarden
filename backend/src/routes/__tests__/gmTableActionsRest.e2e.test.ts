@@ -213,16 +213,13 @@ describe('vibe', () => {
 });
 
 describe('atmosphere', () => {
-  it('sets the weather for every player with the fields the socket sends, and refuses an unknown one', async () => {
-    const viaSocket = waitForEvent<Payload>(p1, 'atmosphere.effect.updated');
-    gm.emit('atmosphere.effect.set', { effect: 'snow' });
-    const socketShape = keys(await viaSocket);
-
-    const heard = waitForEvent<Payload>(p1, 'atmosphere.effect.updated');
+  it('sets the weather of the scene for every player, and refuses an unknown one', async () => {
+    const asked = waitForEvent<Payload>(p1, 'weather:state');
+    p1.emit('weather:request', { mapId: (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).currentMapId });
+    await asked;
+    const heard = waitForEvent<Payload>(p1, 'weather:state');
     expect((await gmRest.put(`${base()}/atmosphere/effect`).send({ effect: 'rain' })).status).toBe(200);
-    const event = await heard;
-    expect(event).toMatchObject({ effect: 'rain', setBy: ids.gm });
-    expect(keys(event)).toEqual(socketShape);
+    expect(await heard).toMatchObject({ weather: { kind: 'rain' }, sheltered: [] });
 
     expect((await gmRest.put(`${base()}/atmosphere/effect`).send({ effect: 'lava' })).status).toBe(400);
   });

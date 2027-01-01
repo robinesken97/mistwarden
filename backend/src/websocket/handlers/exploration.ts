@@ -25,6 +25,7 @@ import { toJson } from '../../utils/prisma-json';
 import { addParts, addRuns, emptyParts, memoryFrame, newParts, partRaster } from '../../utils/exploredParts';
 import { readMemory, sentMemory, storedMemory } from '../../utils/exploredMemory';
 import { canReadMap } from '../../services/permissions';
+import { weatherChanged } from '../../services/sceneWeather';
 import { inBackgroundAfter, type WaitingWork } from '../../utils/backgroundWork';
 
 const MAP_SELECT = {
@@ -194,6 +195,7 @@ export async function resetExploration(io: Server, campaignId: string, mapId: st
     await tx.mapExploration.deleteMany({ where: { mapId } });
   });
   await emitToMapReaders(io, campaignId, mapId, 'exploration:state', { mapId, userId: null, ...partRaster(map), whole: true, runs: [] });
+  weatherChanged(io, campaignId, mapId);
   return true;
 }
 

@@ -95,6 +95,8 @@ export function preserveAtmosphereAudio(incoming: unknown, stored?: unknown): un
 
   const next: Record<string, unknown> = { ...(incoming as Record<string, unknown>) };
   delete next.atmosphereAudio;
+  // The campaign's weather of before 2.1.0: it belongs to the scene now (Map.weather).
+  delete next.atmosphereEffect;
 
   if (stored && typeof stored === 'object' && !Array.isArray(stored)) {
     const current = (stored as Record<string, unknown>).atmosphereAudio;

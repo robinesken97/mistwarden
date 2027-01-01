@@ -40,9 +40,11 @@ import { prisma } from '../config/database';
 import { readJsonObject } from '../utils/prisma-json';
 import { canReadAsset } from './permissions';
 import { HEX_COLOR_PATTERN } from '../utils/styleAllowlists';
-import { ATMOSPHERE_EFFECTS } from './atmosphereAudio';
+import { WEATHER_NAMES } from '../utils/weather';
+import { setSceneWeather } from './sceneWeather';
 import { cleanTitle, isVideoId, youtubeEnabled } from './youtube';
 import { RateLimiter } from '../websocket/shared';
+import { bestEffort } from '../websocket/utils';
 import logger from '../utils/logger';
 
 // 'vibe': a period's track, from before periods stopped playing music; kept so a stored state still reads.
@@ -234,12 +236,12 @@ async function load(campaignId: string): Promise<Loaded | null> {
  * Write `next` only while the stored version is still `expected`, with the
  * other keys of the column in `also` (a mood's weather) in the same statement.
  */
-async function store(campaignId: string, expected: number, next: NowPlaying, also: Record<string, unknown> = {}): Promise<boolean> {
+async function store(campaignId: string, expected: number, next: NowPlaying): Promise<boolean> {
   const written = await prisma.$executeRaw`
     UPDATE "Campaign"
     SET "vibeSettings" = jsonb_set(
           CASE WHEN jsonb_typeof("vibeSettings") = 'object' THEN "vibeSettings" ELSE '{}'::jsonb END,
-          '{atmosphereAudio}', ${JSON.stringify(next)}::jsonb, true) || ${JSON.stringify(also)}::jsonb,
+          '{atmosphereAudio}', ${JSON.stringify(next)}::jsonb, true),
         "updatedAt" = NOW()
     WHERE id = ${campaignId}
       AND COALESCE(CASE WHEN jsonb_typeof("vibeSettings"->'atmosphereAudio'->'version') = 'number'
@@ -720,15 +722,15 @@ export async function reorderPlaylist(io: Server, campaignId: string, playlistId
 // ── Moods ─────────────────────────────────────────────────────────
 
 /**
- * Put a mood of the campaign in force, in one write: its tint, its weather,
- * and its playlist from the start (one already playing goes on where it is).
+ * Put a mood of the campaign in force: its tint, its weather on the scene the
+ * table is on, and its playlist from the start (one already playing goes on where it is).
  * A mood without a playlist, or with none of its tracks playable, leaves the
  * music as it is. Every member is sent atmosphere.state and the weather.
  */
 export async function activateMood(io: Server, campaignId: string, userId: string, moodId: string): Promise<ControlOutcome> {
   const mood = await prisma.atmosphereMood.findFirst({ where: { id: moodId, campaignId } });
   if (!mood) return { ok: false, message: 'Mood not found' };
-  const effect = mood.effect && (ATMOSPHERE_EFFECTS as readonly string[]).includes(mood.effect) ? mood.effect : null;
+  const effect = WEATHER_NAMES.find((name) => name === mood.effect) ?? null;
   const playlist = await loadPlaylist(campaignId, mood.playlistId, userId);
   const playable = playlist && playlist.tracks.length > 0 ? playlist : null;
   // A user's own playlist plays only for them (a GM since handed over, or a second GM from an older version).
@@ -745,9 +747,9 @@ export async function activateMood(io: Server, campaignId: string, userId: strin
       ? playlistState({ ...stopped(mine, userId) }, playable, playOrder(playable.tracks.map((t) => t.id), playable.shuffle), 0, Date.now())
       : null;
     const stored = nextVersion(cur, fresh ?? mine);
-    if (await store(campaignId, cur.version, stored, { atmosphereEffect: effect })) {
+    if (await store(campaignId, cur.version, stored)) {
       announce(io, campaignId, stored);
-      io.to(campaignId).emit('atmosphere.effect.updated', { effect, setBy: userId, timestamp: new Date().toISOString() });
+      await bestEffort('the weather of a mood', async () => { await setSceneWeather(io, campaignId, effect); });
       logger.info('atmosphere mood activated', { campaignId, moodId, userId });
       return { ok: true, state: stored, ...(notice && { notice }) };
     }
