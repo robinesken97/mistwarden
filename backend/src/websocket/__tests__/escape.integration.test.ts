@@ -234,6 +234,36 @@ describe('a grapple won in a contest', () => {
     }
   });
 
+  it('leaves them out where another player reads the check and is not sent who holds it, asked or made, and where its own player is a GM by now', async () => {
+    const ward = { name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: [{ kind: 'bonus', target: 'check.all', dice: { count: 1, sides: 6 }, when: ['vsMarked'] }], inState: { key: 'test-ward', foe: true }, markTargetId: 'ogre' };
+    const member = { userId_campaignId: { userId: otherId, campaignId } };
+    const both = async (ogre: object, socket = player) => {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.diceRoll.deleteMany({ where: { campaignId } });
+      await place({}, ogre);
+      await held(ward);
+      const id = await grapple();
+      const asked = await escape(socket, id, { ask: true }) as Answer & { expression?: string };
+      await escape(socket, id);
+      return [asked.expression, (await rolls()).find((r) => r.purpose?.startsWith('Escape'))?.expression].map((x) => x?.includes('1d6'));
+    };
+    // A shape to all but its own player.
+    const own = { obscured: true, controlledBy: playerId };
+    expect(await both(own)).toEqual([false, false]);
+    await prisma.campaignMembership.delete({ where: member });
+    try {
+      expect(await both(own)).toEqual([true, true]);
+    } finally {
+      await prisma.campaignMembership.create({ data: { userId: otherId, campaignId, role: 'PLAYER', characterIds: [] } });
+    }
+    await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: playerId, campaignId } }, data: { role: 'GM' } });
+    try {
+      expect(await both({ obscured: true }, gm)).toEqual([false, false]);
+    } finally {
+      await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: playerId, campaignId } }, data: { role: 'PLAYER' } });
+    }
+  });
+
   it('of a creature no player has, adds them only where every player is sent who holds it', async () => {
     const on = { targetCharacterId: null, targetTokenId: 'brann' };
     const rolledWith = async (ogre: object) => {

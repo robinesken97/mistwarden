@@ -68,7 +68,7 @@ import { gmRoller, rollForMember } from './dice';
 import { NAMED, applyEffect, campaignEffectsMode, endRows, resendEffects, sentToItsPlayers } from './effects';
 import { endOffer, offerOpen, offerReaction, reactionTimeoutMs, type EventCardClose, type OfferWords, type ReactionOffer } from './reactions';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
-import { askerTags, playerController, rollRowSave, saveTags } from './effectClock';
+import { playerController, rollRowSave, saveTags } from './effectClock';
 import { say } from './featureTurn';
 import { claimNextHits } from './markedFoes';
 import { flaskPlans } from './thrownFlasks';
@@ -230,7 +230,7 @@ async function rollSaveOf(io: Server, campaignId: string, event: CombatEvent, to
   const { ability, dc } = plan.save!;
   const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id, hidden: event.secret };
   return rollRowSave(io, campaignId, row, ability, 'Save', dc, undefined, {
-    tags: { ...saveTags({ damage: plan.damage.map((d) => d.type), effect: plan.effect ?? undefined }), ...(event.actor && (await askerTags(campaignId, row, [event.actor.tokenId]))) },
+    tags: saveTags({ damage: plan.damage.map((d) => d.type), effect: plan.effect ?? undefined }), ...(event.actor && { askers: [event.actor.tokenId] }),
     ...(await saveReaders(campaignId, event, token)),
   });
 }

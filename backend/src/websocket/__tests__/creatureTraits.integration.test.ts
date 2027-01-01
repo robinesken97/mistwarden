@@ -210,9 +210,9 @@ describe('Pack Tactics', () => {
       expect((await bite()).d20).toBe('2d20kh1');
       await place({ prey: { controlledBy: aliceId }, packmate: { obscured: true } });
       expect((await bite()).d20).toBe('1d20');
-      // No player to tell: the DM's own creatures.
+      // Nor between the DM's own creatures: the player reads that roll too.
       await place({ packmate: { obscured: true } });
-      expect((await bite()).d20).toBe('2d20kh1');
+      expect((await bite()).d20).toBe('1d20');
     });
 
     it('does not count an ally that player does not see in the dark', async () => {
@@ -222,6 +222,23 @@ describe('Pack Tactics', () => {
       await lit(false);
       expect((await bite()).d20).toBe('1d20');
     });
+  });
+
+  it('does not count an ally that another player who reads the roll is not sent, and tells the DM', async () => {
+    const bobId = (await createTestUser({ email: `traits-bob-${runId}@test.mistwarden.local`, displayName: 'Traits bob' })).id;
+    await prisma.campaignMembership.create({ data: { userId: bobId, campaignId, role: 'PLAYER', characterIds: [] } });
+    await place({ wolf: { controlledBy: aliceId }, packmate: { controlledBy: aliceId }, prey: { controlledBy: bobId } });
+    // Between the prey and the packmate.
+    const wall = (on: boolean) => prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: on, globalIllumination: on, wallSegments: toJson(on ? [{ id: 'w1', x1: 150, y1: 0, x2: 150, y2: 500, type: 'wall' }] : []) } });
+    try {
+      expect((await bite(undefined, { who: alice })).d20).toBe('2d20kh1');
+      await wall(true);
+      expect((await bite(undefined, { who: alice })).d20).toBe('1d20');
+      await until(() => notices().some((t) => t.startsWith('Pack Tactics: Wolf would have advantage on this attack')), 'the notice');
+    } finally {
+      await wall(false);
+      await prisma.user.delete({ where: { id: bobId } });
+    }
   });
 
   it('cancels a disadvantage, and leaves an advantage and a settled roll as sent', async () => {

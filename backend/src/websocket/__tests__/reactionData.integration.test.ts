@@ -2117,7 +2117,7 @@ describe('a critical hit made a normal one', () => {
     }
   });
 
-  it('is refused on a card that stays open for something else, before anything is paid', async () => {
+  it('is refused on a card that stays open for something else, before anything is spent', async () => {
     const hooks = [reaction({ on: 'allyHit', do: 'normal', feet: 30, costs: NAME }), reaction({ on: 'allyHit', do: 'ac', amount: 1, feet: 30 })];
     await setSheet(bobId, ward(hooks, plain(), { entry: { uses: { max: 1, used: 0, recharge: 'long' } } }));
     const { eventId } = await orcAttack('dog', { autoCrit: true });
@@ -2210,7 +2210,7 @@ describe('a failed save changed', () => {
     expect(economy('pc')).toMatchObject({ reaction: true });
   });
 
-  it('is refused before anything is paid once another rolled the 1 again', async () => {
+  it('is refused before anything is spent once another rolled the 1 again', async () => {
     const lucky = ward([reaction({ on: 'allySaveFailed', do: 'reroll', natural1: true, feet: 30, sees: true })]);
     const { id: caelId } = await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Cael', gameSystem: 'FIFTH_EDITION', npc: false, data: toJson(lucky) } });
     await setTokens(at('dog', 2, 1, { characterId: caelId, controlledBy: ids.alice, type: 'player', hp: null }));

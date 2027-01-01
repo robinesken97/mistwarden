@@ -36,7 +36,7 @@ import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { HUNTING_TRAP } from '../utils/rules/gearRules';
 import { tellGms } from './falls';
 import { gmRoller, rollForMember, type DiceRoller } from './dice';
-import { modsAgainst, playerController, readersSent, skillCheck, tellDiceKept } from './effectClock';
+import { modsAgainst, playerController, readersSent, skillCheck, tellDiceKept, type RollReads } from './effectClock';
 import { endEffect, inForce, termsReadBy } from './effects';
 import { memberSent, playersSeeing, sightAudience } from './forcedMove';
 import { resendInitiativeState } from './initiative';
@@ -125,6 +125,13 @@ export async function rollCheck(io: Server, campaignId: string, roller: DiceRoll
   return rolled.ok ? { ok: true, total: rolled.roll.result } : refuse(rolled.error);
 }
 
+/** Who reads the check of `token` that rollCheck makes: who is sent the creature, a shape too, and who rolls it. */
+async function checkReads(campaignId: string, token: Token, roller: { userId: string }, dmOnly: boolean): Promise<RollReads> {
+  const sight = dmOnly || token.visible === false ? null : await playersSeeing(campaignId, token.id);
+  const sentTo = new Set([roller.userId, ...(sight?.full ?? []), ...(sight?.shape ?? [])]);
+  return (userId) => sentTo.has(userId);
+}
+
 async function tryEscape(io: Server, actor: EconomyActor, data: EffectEscape): Promise<Outcome<Escaped | Asked>> {
   const { campaignId } = actor;
   const gm = actor.role === 'GM';
@@ -154,7 +161,7 @@ async function tryEscape(io: Server, actor: EconomyActor, data: EffectEscape): P
   const either: readonly EscapeCheck[] = effect.source.kind === 'area' || (effect.source.kind === 'item' && effect.source.name === 'Manacles') ? [{ ability: 'str' }, { ability: 'dex' }] : [ATHLETICS, ACROBATICS];
   // Who holds it, for dice against a marked creature: kept out where a player who reads the roll is not sent that one, whoever rolls: the roll would tell of it.
   const by = placed.find((p) => (row.sourceTokenId ? p.token.id === row.sourceTokenId : !!row.sourceCharacterId && p.token.characterId === row.sourceCharacterId))?.token;
-  const foe = by && (row.hidden || (by.visible !== false && (await readersSent(campaignId, own.token, by.id)))) ? [by.id, ...(by.characterId ? [by.characterId] : [])] : [];
+  const foe = by && (await readersSent(campaignId, by.id, await checkReads(campaignId, own.token, actor, row.hidden))) ? [by.id, ...(by.characterId ? [by.characterId] : [])] : [];
   const mine = await bestCheck(campaignId, own.token, ability ? [{ ability }] : either, row.hidden);
   const grappler = contest ? placed.find((p) => (row.sourceTokenId ? p.token.id === row.sourceTokenId : !!row.sourceCharacterId && p.token.characterId === row.sourceCharacterId)) : undefined;
   const theirs = grappler && await bestCheck(campaignId, grappler.token, [ATHLETICS], row.hidden);

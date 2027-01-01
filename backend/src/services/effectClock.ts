@@ -50,6 +50,7 @@ import { ABILITY_LABELS, conditionsOnRollsMode, exhaustionRuleOf, sheetAbilitySc
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { traitReasons } from '../utils/rules/creatureTraits';
+import { COVER_BONUS, coverLabel } from '../utils/rules/optionalRules';
 import { objectFailsSave, objectOf } from '../utils/rules/worldRules';
 import { formDefenses, formSaveReasons } from '../utils/creatureForms';
 import { formOfToken } from '../utils/creatureState';
@@ -117,7 +118,6 @@ import { suffocated, suffocatingTurns } from './suffocating';
 import { sheetNamedTo, sheetReadByAll } from './sheetHp';
 import { castingSheet } from './spellAbility';
 import { playersSeeNumbers } from './mapAreas';
-import { everyPlayerSees } from './forcedMove';
 import { tellGms } from './falls';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { formCreatureOf, formOf, formViewOf } from './transform';
@@ -399,7 +399,7 @@ async function auraSaveHook(io: Server, campaignId: string, row: HookRow, effect
   const owed = `make a ${ABILITY_LABELS[save.ability]} saving throw, DC ${save.dc}, or be ${save.gives} until the aura ends`;
   const mode = await campaignEffectsMode(campaignId);
   if (mode === 'manual') return say(owed);
-  const saved = await rollRowSave(io, campaignId, { ...row, hidden }, save.ability, name, save.dc, undefined, { tags: { ...(await askerTags(campaignId, row, [holder.id])), ...saveTags({ effect: { modifiers: [{ kind: 'condition', condition: save.gives }] } }) } });
+  const saved = await rollRowSave(io, campaignId, { ...row, hidden }, save.ability, name, save.dc, undefined, { askers: [holder.id], namedBy: holder.id, tags: saveTags({ effect: { modifiers: [{ kind: 'condition', condition: save.gives }] } }) });
   if (!saved || saved.passed === null) return say(`${owed} (roll it by hand)`);
   if (saved.passed) {
     if (mark) await markSafe(io, campaignId, target, source, mark);
@@ -553,21 +553,27 @@ export function saveTags(from: { spell?: boolean; /** The spell's name, or that 
 export const holdersSavedAgainst = (effects: readonly Effect[]): string[] =>
   effects.flatMap((e) => (e.modifiers.some((m) => m.kind === 'roll' && m.on.kind === 'save' && m.when?.includes('vsAuraHolder')) ? auraHolderOf(e) ?? [] : []));
 
-/** Whether who reads an open roll of `token` is sent the creature `tokenId`: its players, or every player for one that has none. A hidden token's roll is the GMs' alone (services/dice.ts). */
-export const readersSent = async (campaignId: string, token: Token, tokenId: string): Promise<boolean> =>
-  (tokenPlayers(token).length > 0 ? sentToItsPlayers(campaignId, token, tokenId) : token.visible === false || everyPlayerSees(campaignId, tokenId));
+/** Who reads a roll, the GMs aside. */
+export type RollReads = (userId: string, role: string) => boolean;
+
+/** Whether every member who reads a roll is sent the creature `tokenId`. One the GMs alone read names nobody to anyone. */
+export async function readersSent(campaignId: string, tokenId: string, reads: RollReads): Promise<boolean> {
+  const readers = (await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } })).filter((m) => reads(m.userId, m.role));
+  const seen = await seenBy(campaignId, readers);
+  return readers.every(({ userId }) => seen.get(userId)?.tokenIds.has(tokenId) === true);
+}
 
 const foeIds = (foe: Token): string[] => [foe.id, ...(foe.characterId ? [foe.characterId] : [])];
 
 /**
- * `mods` of `token` as they count in a roll of its own against `foe`: what a state gives against that creature alone stays out where a
- * player who reads it is not sent that one, as the roll would tell which one it is. `kept` is what stays out; `secret`: the GMs alone read the roll.
+ * A creature's `mods` as they count in a roll of its own against `foe`: what a state gives against that creature alone stays out where a
+ * player who reads it is not sent that one, as the roll would tell which one it is. `kept` is what stays out.
  * shortcut: a second token of a named character counts as that one, also where its name is kept from the players; keep the two apart once a table hides one so.
  */
-export async function againstSent(campaignId: string, token: Token, foe: Token, mods: readonly SourcedModifier[], secret: boolean): Promise<{ mods: SourcedModifier[]; kept: SourcedModifier[] }> {
+export async function againstSent(campaignId: string, foe: Token, mods: readonly SourcedModifier[], reads: RollReads): Promise<{ mods: SourcedModifier[]; kept: SourcedModifier[] }> {
   const all = againstFoe(mods, foeIds(foe));
   const open = againstFoe(mods, []);
-  return all.length === open.length || secret || (await readersSent(campaignId, token, foe.id)) ? { mods: all, kept: [] } : { mods: open, kept: all.filter((m) => !open.includes(m)) };
+  return all.length === open.length || (await readersSent(campaignId, foe.id, reads)) ? { mods: all, kept: [] } : { mods: open, kept: all.filter((m) => !open.includes(m)) };
 }
 
 /** The GMs are told of the dice against the creature a state names that stay out of a roll (`kept`): one line for attacks, saves and checks. */
@@ -576,6 +582,10 @@ export async function tellDiceKept(campaignId: string, kept: readonly SourcedMod
     await tellGms(campaignId, name, `${name}: ${tokenDisplayName(token)} adds dice to this ${roll}, which are left out: ${tokenDisplayName(foe)} is hidden from players who read it. Add them by hand.`, token.id);
   }
 }
+
+/** The GMs are told of the advantage or disadvantage against who asks a save (`name` gives it) that stays out of it. */
+export const tellModeKept = (campaignId: string, name: string, mode: 'advantage' | 'disadvantage', token: Token): Promise<void> =>
+  tellGms(campaignId, name, `${name}: ${tokenDisplayName(token)} has ${mode} on this save, which is left out: who asks it is hidden from players who read it.`, token.id);
 
 /** What counts against `foe` of all that `token` has, its sheet's and the table's that players may know of. */
 export async function modsAgainst(campaignId: string, token: Token, foe: Token): Promise<SourcedModifier[]> {
@@ -587,10 +597,10 @@ export async function modsAgainst(campaignId: string, token: Token, foe: Token):
 
 /**
  * The tags of a save that one of `by` (token or character ids) asks through a spell or a feature of its own (a cast's:
- * services/combatEvents.ts casterTags): of a creature in its aura, and of one whose state names it. None where a player of that
- * creature is not sent who asks: the roll would tell of it, and the GMs are told of the dice left out.
+ * services/combatEvents.ts casterTags): of a creature in its aura, and of one whose state names it. None where a player who
+ * `reads` the save is not sent who asks: the roll would tell of it, and the GMs are told of what is left out.
  */
-export async function askerTags(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'> & { hidden?: boolean }, by: ReadonlyArray<string | null | undefined>): Promise<SaveTags> {
+async function askerTags(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, by: ReadonlyArray<string | null | undefined>, reads: RollReads): Promise<SaveTags> {
   const held = await effectsOn(campaignId, row, true);
   const holders = holdersSavedAgainst(held);
   const named = new Set(held.flatMap((e) => e.markTargetId ?? []));
@@ -601,22 +611,23 @@ export async function askerTags(campaignId: string, row: Pick<ActiveEffect, 'tar
   const target = tokens.find((t) => (row.targetCharacterId ? t.characterId === row.targetCharacterId : t.id === row.targetTokenId));
   if (!target) return {};
   const foe = asks.find((t) => named.has(t.id) || (!!t.characterId && named.has(t.characterId)));
-  // A hidden row's save is the GMs' alone to read.
-  const told = !!foe && (row.hidden || (await readersSent(campaignId, target, foe.id)));
+  const told = !!foe && (await readersSent(campaignId, foe.id, reads));
   if (foe && !told) await tellDiceKept(campaignId, await modsAgainst(campaignId, target, foe), (t) => t.startsWith('save.'), 'save', target, foe);
+  const holderTold = !!holder && (await readersSent(campaignId, holder.id, reads));
+  if (holder && !holderTold) await tellModeKept(campaignId, held.find((e) => holdersSavedAgainst([e]).includes(holder.id))!.name, 'disadvantage', target);
   return {
-    ...(holder && (await sentToItsPlayers(campaignId, target, holder.id)) && { vsAuraHolder: true }),
+    ...(holderTold && { vsAuraHolder: true }),
     ...(told && { vsMarked: true, foe: foeIds(foe) }),
   };
 }
 
-/** Whether an effect on the row's creature gives it half cover (`cover`), for a roll its players read: not one the DM alone knows of, nor an aura whose holder they are not sent. `inAc`: it goes into an Armor Class, which every player reads where the campaign shows target numbers: then none of them may miss the holder. */
-export async function coverGiven(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, token: Token, inAc = false): Promise<boolean> {
-  const toAll = inAc && await playersSeeNumbers(prisma, campaignId);
+/** Whether an effect on the row's creature gives it half cover (`cover`), as players may read it: not one the DM alone knows of, nor an aura whose holder they are not sent. `reads`: who reads the save it goes into; without, an Armor Class, which every player reads where the campaign shows target numbers, else its own players work it out. */
+export async function coverGiven(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, token: Token, reads?: RollReads): Promise<boolean> {
+  const sent = async (holder: string) => (reads || (await playersSeeNumbers(prisma, campaignId)) ? readersSent(campaignId, holder, reads ?? (() => true)) : sentToItsPlayers(campaignId, token, holder));
   for (const effect of await effectsOn(campaignId, row, false)) {
     if (!effect.modifiers.some((m) => m.kind === 'cover')) continue;
     const holder = auraHolderOf(effect);
-    if (!holder || holder === token.id || (await (toAll ? everyPlayerSees(campaignId, holder) : sentToItsPlayers(campaignId, token, holder)))) return true;
+    if (!holder || holder === token.id || (await sent(holder))) return true;
   }
   return false;
 }
@@ -820,11 +831,13 @@ export async function rollRowSave(
    * is not sent (areaZones.ts zoneDamage): secret, made as this player's, or the GM's alone where null. `audience`: the
    * players sent that creature, who read a save that would be public without `keptTo` (a character's own sheet, as its
    * player rolls it) as they read the zone's damage; a plain creature's or an NPC sheet's save stays the GM's.
-   * `tags`: what the save is against (saveTags).
+   * `tags`: what the save is against (saveTags). `askers`: who asks it (askerTags), `namedBy`: the creature its effect's name tells of, `coverOn`: the
+   * creature where an effect may give it half cover (coverGiven); each counted or named only where every player who reads the save is sent the one it tells of.
    */
-  asked?: { roller?: DiceRoller; face?: number; typed?: TypedRoll; combat?: CombatRoll; disadvantage?: string; /** What gives this save advantage (Turn Resistance); never named in the roll. */ advantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience; /** Who reads the creature's name on a save everybody is sent (forcedMove.ts sightNamed). */ namedTo?: NamedTo; tags?: SaveTags },
+  asked?: { roller?: DiceRoller; face?: number; typed?: TypedRoll; combat?: CombatRoll; disadvantage?: string; /** What gives this save advantage (Turn Resistance); never named in the roll. */ advantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience; /** Who reads the creature's name on a save everybody is sent (forcedMove.ts sightNamed). */ namedTo?: NamedTo; tags?: SaveTags; askers?: ReadonlyArray<string | null | undefined>; namedBy?: string; coverOn?: Token },
 ): Promise<{ total: number | null; passed: boolean | null; named: string[]; rollId?: string; face?: number | null; /** Whether the roll was posted secret; absent where none was rolled (a condition decided). */ secret?: boolean; /** The stat block traits its mode counted (SaveRoller): for the GMs alone. */ traits?: string[]; /** Those whose advantage was not rolled: the d20 was made at the table (`face`). For the GMs alone. */ traitsNotRolled?: string[] } | null> {
-  const rollerWith = (hiddenToo: boolean) => saveRoller(campaignId, row, ability, [...(asked?.disadvantage ? [{ label: asked.disadvantage, effect: 'dis' as const }] : []), ...(asked?.advantage ? [{ label: asked.advantage, effect: 'adv' as const }] : [])], hiddenToo, asked?.tags);
+  let tags = asked?.tags;
+  const rollerWith = (hiddenToo: boolean) => saveRoller(campaignId, row, ability, [...(asked?.disadvantage ? [{ label: asked.disadvantage, effect: 'dis' as const }] : []), ...(asked?.advantage ? [{ label: asked.advantage, effect: 'adv' as const }] : [])], hiddenToo, tags);
   let roller = await rollerWith(true);
   if (!roller) return null;
   // A plain creature's save outside a combat event (a trigger's, a zone's, a turn hook's) is a secret roll, made as its
@@ -845,7 +858,12 @@ export async function rollRowSave(
   // A save a player reads leaves GM-only effects out whole; one the GMs alone read (a creature's, a GM's secret event's) counts them.
   const read = by.role !== 'GM' || !!audience?.sentTo.length
     || (asked?.combat ? (await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } })).some((m) => asked.combat!.audience(m.userId, m.role)) : !secret);
-  if (read) roller = await rollerWith(false) ?? roller;
+  const sentTo = new Set([by.userId, ...(audience?.sentTo ?? [])]);
+  const reads: RollReads = asked?.combat ? asked.combat.audience : secret ? (userId) => sentTo.has(userId) : () => true;
+  if (asked?.askers) tags = { ...tags, ...(await askerTags(campaignId, row, asked.askers, reads)) };
+  if (read || asked?.askers) roller = await rollerWith(!read) ?? roller;
+  if (asked?.namedBy && !(await readersSent(campaignId, asked.namedBy, reads))) effectName = 'Save';
+  if (!cover && asked?.coverOn && (await coverGiven(campaignId, row, asked.coverOn, reads))) cover = { label: coverLabel('half', 'Dex save'), amount: COVER_BONUS.half };
   const named = roller.mode.reasons.filter((r) => !r.conditional && (r.effect === 'fail' || r.effect === 'success')).map((r) => r.label);
   if (roller.mode.autoFail) return { total: null, passed: false, named: roller.mode.reasons.filter((r) => !r.conditional && r.effect === 'fail').map((r) => r.label) };
   if (roller.mode.autoSuccess) return { total: null, passed: true, named };
@@ -898,7 +916,8 @@ async function saveHook(io: Server, campaignId: string, row: HookRow, effect: Ef
   const mode = await campaignEffectsMode(campaignId);
   if (mode === 'manual') return tellIt(owed);
   const saved = await rollRowSave(io, campaignId, row, a.save.ability, effect.name, dc, undefined, {
-    tags: { ...saveTags({ spell: effect.source.kind === 'spell', named: effect.source.name, magic: await sourceIsMagical(campaignId, effect.source), effect }), ...(await askerTags(campaignId, row, [row.sourceTokenId, row.sourceCharacterId])) },
+    askers: [row.sourceTokenId, row.sourceCharacterId],
+    tags: saveTags({ spell: effect.source.kind === 'spell', named: effect.source.name, magic: await sourceIsMagical(campaignId, effect.source), effect }),
   });
   if (!saved) return tellIt(`${owed} (roll it by hand)`);
   const { total, passed, named } = saved;

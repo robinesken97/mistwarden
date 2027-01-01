@@ -123,6 +123,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- A roll that players read no longer counts or names a creature one of them is not sent: an ally for a trait such as Pack Tactics, a creature whose aura or spell asks for the save, or one a feature names. The DM is told what was left out.
 - Asked to act with, grapple with, or have an area follow or be held by a creature a player is not shown, the server answers them as for one that is not there. The DM setting off a trap that is not on one of their campaign's maps is told so.
 - In the character editor on a phone, **Character** no longer runs to the edge of its highlight.
 - On the printed sheet the circle to tick stands level with the shield and the word beside it, a weapon’s name keeps the baseline of its table row at every zoom, and a negative modifier is written with a real minus sign.

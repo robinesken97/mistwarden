@@ -918,3 +918,69 @@ describe('dice on a save against the creature a state names', () => {
     expect(seenByPlayer.join('\n')).not.toMatch(/adds dice|"marked"|1d6\+/);
   });
 });
+
+describe('a save another player reads too, against a creature that one is not sent', () => {
+  const BITE = { ac: 10, creatureType: 'Medium beast', actions: [{ name: 'Bite', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) piercing damage. If the target is a creature, it must succeed on a DC 11 Strength saving throw or be knocked prone.' }] };
+  const told: string[] = [];
+  const listen = (e: { text: string }) => { told.push(e.text); };
+  let otherId: string;
+  const role = (userId: string, as: 'PLAYER' | 'SPECTATOR') => prisma.campaignMembership.update({ where: { userId_campaignId: { userId, campaignId } }, data: { role: as } });
+  /** The orc is a mere shape to all but the hero's player, where `known`. The hero's state names it, and the hero stands in its aura. */
+  const setUp = async (known: boolean) => {
+    await begin(sheet('Ranger', 7));
+    await place(hero(), foe('orc', 2, { obscured: true, statBlock: BITE, ...(known && { controlledBy: playerId }) }));
+    await prisma.activeEffect.createMany({ data: [
+      { name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: [{ kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 6 }, when: ['vsMarked'] }], inState: { key: 'test-ward', foe: true }, markTargetId: 'orc' },
+      { name: 'Test Dread', source: { kind: 'area', name: 'Test Dread', id: 'aura:orc:orc:x' }, modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'dis', when: ['vsAuraHolder'] }] },
+    ].map((effect) => ({ campaignId, targetCharacterId: heroId, appliedById: gmId, effect: toJson(effect) })) });
+    await prisma.diceRoll.deleteMany({ where: { campaignId } });
+    told.length = 0;
+  };
+  /** The save of an event, and one that a hit asks for beside its own. */
+  const saves = {
+    event: async () => {
+      const asked = await call(gm, 'combat.request', { kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds: ['hero'], ability: 'dex', dc: 12, spell: { name: 'Test Dread' }, secret: false });
+      expect(asked).toMatchObject({ ok: true });
+      // Of a creature no player has, it is rolled already.
+      await call(gm, 'combat.resolve', { eventId: asked.eventId });
+    },
+    hit: () => call(gm, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'hero', weapon: { name: 'Bite' }, weaponAttack: { range: 5, properties: [] }, roll: { expression: '1d1+29' }, damage: { expression: '1d1', parts: [{ expression: '1d1', type: 'piercing' }] }, secret: false }),
+  };
+  const rolledBy = async (kind: keyof typeof saves) => {
+    await saves[kind]();
+    return (await eventually(() => prisma.diceRoll.findFirst({ where: { campaignId, kind: 'save' } }), (r) => !!r))!.expression;
+  };
+
+  beforeAll(async () => {
+    otherId = (await createTestUser({ email: `fstates-o-${runId}@test.mistwarden.local` })).id;
+    gm.on('effect.hook', listen);
+  });
+  afterEach(async () => {
+    await prisma.campaignMembership.deleteMany({ where: { campaignId, userId: otherId } });
+    await role(playerId, 'PLAYER');
+  });
+  afterAll(async () => {
+    gm.off('effect.hook', listen);
+    await cleanupUsers([otherId]);
+  });
+  const join = () => prisma.campaignMembership.create({ data: { userId: otherId, campaignId, role: 'PLAYER', characterIds: [] } });
+
+  it.each(['event', 'hit'] as const)('counts neither its dice nor its aura, and tells the DM (%s)', async (kind) => {
+    await setUp(true);
+    // Who reads it is the hero's player alone, and they are sent the creature.
+    expect(await rolledBy(kind)).toMatch(/^2d20kl1.*1d6/);
+    expect(told.join('\n')).not.toContain('Test');
+    await join();
+    await setUp(true);
+    expect(await rolledBy(kind)).toMatch(/^1d20(?!.*1d6)/);
+    await eventually(() => told.join('\n'), (t) => t.includes('adds dice to this save') && /disadvantage on this save/.test(t));
+  });
+
+  it('nor where the creature\'s own player is one no more', async () => {
+    await join();
+    await role(playerId, 'SPECTATOR');
+    await setUp(false);
+    expect(await rolledBy('event')).toMatch(/^1d20(?!.*1d6)/);
+    await eventually(() => told.join('\n'), (t) => t.includes('adds dice to this save'));
+  });
+});
