@@ -726,8 +726,8 @@ describe('the dependency check SECURITY.md describes', () => {
 
   // The check reported and passed whatever it found, while the advisories it
   // found then were being cleared. SECURITY.md now says it fails the run.
-  it('fails the run on a high or critical advisory in what an instance runs, in both projects', () => {
-    expect(productionAudits.map((step) => /working-directory: (\w+)/.exec(step)?.[1]).sort()).toEqual(['backend', 'frontend']);
+  it('fails the run on a high or critical advisory in what an instance or the MCP server runs', () => {
+    expect(productionAudits.map((step) => /working-directory: (\w+)/.exec(step)?.[1]).sort()).toEqual(['backend', 'frontend', 'mcp']);
     for (const step of productionAudits) {
       expect(step).toMatch(/--audit-level=high\b/);
       expect(step).not.toMatch(/continue-on-error:\s*true/);
