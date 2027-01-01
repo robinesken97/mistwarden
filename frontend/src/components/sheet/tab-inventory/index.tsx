@@ -197,7 +197,7 @@ function Purse({ currency, live }: { currency: FifthEditionCurrency; live?: Shee
   // Into gold unless another is chosen; gold itself into silver.
   const target = coin ? (into && into !== coin.key ? into : coin.key === 'gp' ? 'sp' : 'gp') : 'gp';
   const traded = coin && typed ? coinExchange(coin.key, target, typed) : null;
-  const affords = !!coin && !!traded && traded.got > 0 && traded.paid <= (currency[coin.key] ?? 0);
+  const affords = !!coin && !!traded && traded.got > 0 && traded.given <= (currency[coin.key] ?? 0);
   return (
     <div>
       <div className="grid grid-cols-5 gap-2" data-purse={stacked ? 'stacked' : 'beside'}>
@@ -231,7 +231,7 @@ function Purse({ currency, live }: { currency: FifthEditionCurrency; live?: Shee
           </Select>
           <Button type="button" variant="soft" className="col-span-2" disabled={!affords}
             onClick={() => { live!.exchangeCoins?.(coin.key, target, typed!); setPicked(null); }}>
-            {affords ? `Exchange ${traded!.paid} ${coin.key} for ${traded!.got} ${target}` : 'Exchange'}
+            {affords ? `Exchange ${traded!.given} ${coin.key} for ${traded!.got} ${target}` : 'Exchange'}
           </Button>
         </form>
       )}

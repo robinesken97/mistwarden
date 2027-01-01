@@ -107,6 +107,16 @@ it('sprays a burst as a save for the area, and tells the player nothing of a cre
   expect(heard.filter((h) => h.includes('Lurker'))).toEqual([]);
 });
 
+it('refuses a burst by a player whose character cannot act', async () => {
+  const conditions = (held: string[]) => prisma.map.findUniqueOrThrow({ where: { id: mapId } }).then((map) => prisma.map.update({
+    where: { id: mapId }, data: { tokens: toJson((map.tokens as Array<{ id: string }>).map((t) => (t.id === 'vex' ? { ...t, conditions: held } : t))) },
+  }));
+  await conditions(['Stunned']);
+  expect(await use({ fire: 'burst', targetTokenId: 'brigand' })).toMatchObject({ ok: false });
+  expect((await inventory())[1]!.quantity).toBe(30);
+  await conditions([]);
+});
+
 it('refuses a burst at a creature the player is not sent, with too few rounds, or with too few loaded', async () => {
   expect(await use({ fire: 'burst', targetTokenId: 'Lurker' })).toEqual({ ok: false, error: 'Select the creature to spray on the map' });
   await prisma.character.update({ where: { id: charId }, data: { data: sheet({}, 9) } });

@@ -771,20 +771,20 @@ export function changeCoins(sheet: Sheet, coin: keyof NonNullable<Sheet['currenc
 export const COIN_VALUE = { cp: 1, sp: 10, ep: 50, gp: 100, pp: 1000 } as const;
 
 /**
- * What changing `amount` coins of `from` into `to` comes to, at no fee: `got` coins of `to` for `paid` of `from`.
- * Only whole coins: what would buy no whole one is not paid.
+ * What changing `amount` coins of `from` into `to` comes to, at no fee: `got` coins of `to` for `given` of `from`.
+ * Only whole coins: what would buy no whole one is not given.
  */
-export function coinExchange(from: keyof typeof COIN_VALUE, to: keyof typeof COIN_VALUE, amount: number): { paid: number; got: number } {
+export function coinExchange(from: keyof typeof COIN_VALUE, to: keyof typeof COIN_VALUE, amount: number): { given: number; got: number } {
   const got = from === to || amount <= 0 ? 0 : Math.floor((Math.floor(amount) * COIN_VALUE[from]) / COIN_VALUE[to]);
-  return { got, paid: Math.ceil((got * COIN_VALUE[to]) / COIN_VALUE[from]) };
+  return { got, given: Math.ceil((got * COIN_VALUE[to]) / COIN_VALUE[from]) };
 }
 
 /** Coins changed into another kind. */
 export function exchangeCoins(sheet: Sheet, from: keyof typeof COIN_VALUE, to: keyof typeof COIN_VALUE, amount: number): Sheet {
-  const { paid, got } = coinExchange(from, to, amount);
+  const { given, got } = coinExchange(from, to, amount);
   if (got < 1) throw new Error('That buys no whole coin.');
-  if (paid > (sheet.currency?.[from] ?? 0)) throw new Error('Not enough coins.');
-  return changeCoins(changeCoins(sheet, from, -paid), to, got);
+  if (given > (sheet.currency?.[from] ?? 0)) throw new Error('Not enough coins.');
+  return changeCoins(changeCoins(sheet, from, -given), to, got);
 }
 
 /** A condition put on or taken off, matched without regard to case. */

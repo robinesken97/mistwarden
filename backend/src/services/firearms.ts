@@ -97,6 +97,9 @@ async function burst(io: Server, actor: ItemActor, character: Character, data: I
   const table = mapId ? await tableMap(actor.campaignId, mapId) : null;
   const own = table?.tokens.find((t) => t.characterId === character.id && canControlToken(actor.role, t, actor.userId));
   if (!table || !own) return refuse('The character has no token on the map');
+  // Asked in the DM's name below, which would only warn of it.
+  const able = await incapacitatedRefusal(actor.campaignId, actor.role, own);
+  if (able.refusal) return refuse(able.refusal);
   // A creature the asker is not sent is one that is not there.
   const target = data.targetTokenId ? (await rolledToken(actor, data.targetTokenId, table.map.id))?.token : undefined;
   if (!target) return refuse('Select the creature to spray on the map');
