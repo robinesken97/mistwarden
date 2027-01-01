@@ -541,7 +541,11 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
           /* Invited, or created with the details emailed: no password to show */
           <>
             <p role="status" className="text-sm text-ink">{createUserSuccess}</p>
-            <p className="mt-2 text-sm text-ink-muted">They choose their own password, so no one else ever sees it.</p>
+            <p className="mt-2 text-sm text-ink-muted">
+              {createUserMode === 'invite'
+                ? 'They choose their own password, so no one else ever sees it.'
+                : 'They are asked to replace the temporary password at their first sign-in.'}
+            </p>
             <Button variant="primary" className="mt-4 w-full" onClick={closeCreateUserModal}>Done</Button>
           </>
         ) : newUserPassword ? (

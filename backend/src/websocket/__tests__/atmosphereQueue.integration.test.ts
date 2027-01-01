@@ -15,7 +15,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, expectNoEvent, waitForEvent, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { canReadAsset } from '../../services/permissions';
-import { MAX_PLAYER_TITLE, MAX_QUEUE_PER_PLAYER, readNowPlaying, type NowPlaying } from '../../services/nowPlaying';
+import { mayAddTrack, MAX_PLAYER_TITLE, MAX_QUEUE_PER_PLAYER, readNowPlaying, type NowPlaying } from '../../services/nowPlaying';
 
 jest.setTimeout(30000);
 
@@ -395,6 +395,44 @@ describe('the titles players see', () => {
     // A control of the DM's makes them the state's setBy; the track stays the player's.
     expect((await both(gm, 'atmosphere.control', { action: 'pause' })).player).toMatchObject({ title: 'mine', setBy: userIds[0] });
     expect((await both(gm, 'atmosphere.control', { action: 'next' })).player).toMatchObject({ assetId: files.q2, title: null });
+  });
+});
+
+describe('a track of the DM\'s whose title is kept from players', () => {
+  const add = (from: ClientSocket, assetId: string) => refused(from, 'atmosphere.queue', { action: 'add', assetId });
+
+  it('is not a player\'s to add, playing or next, so no name of it is stored or sent as theirs', async () => {
+    await queue(gm, { action: 'players', value: true });
+    await queue(gm, { action: 'add', assetId: files.q1 });
+    await queue(gm, { action: 'add', assetId: files.q2 });
+    // Both files are open to p1 now, for the sound.
+    expect([await mayRead(userIds[1], files.q1), await mayRead(userIds[1], files.q2)]).toEqual([true, true]);
+    const before = await stored();
+    for (const assetId of [files.q1, files.q2]) expect(await add(p1, assetId)).toBe('Audio asset not found');
+    expect(await stored()).toEqual(before);
+  });
+
+  it('is not theirs to play, queue or put in a playlist in a campaign of their own either; the server library is', async () => {
+    const shared = (await prisma.asset.create({
+      data: { type: 'AUDIO', scope: 'GLOBAL', filename: 's.ogg', originalName: 's.ogg', mimeType: 'audio/ogg', fileSize: 1, filePath: '/nonexistent/s.ogg', name: `shared ${runId}` },
+    })).id;
+    const own = (await prisma.campaign.create({ data: { name: `Own ${runId}`, ownerId: userIds[1], vibeSettings: {} } })).id;
+    await prisma.campaignMembership.create({ data: { userId: userIds[1], campaignId: own, role: 'GM', characterIds: [] } });
+    const dm = await server.connectAndAuth(await server.loginAs(userIds[1]), own);
+    try {
+      await queue(gm, { action: 'add', assetId: files.q1 });
+      await queue(gm, { action: 'add', assetId: shared });
+      expect(await add(dm, files.q1)).toBe('Audio asset not found');
+      expect(await refused(dm, 'atmosphere.audio.set', { assetId: files.q1 })).toBe('Audio asset not found');
+      expect(await mayAddTrack(own, await prisma.asset.findUnique({ where: { id: files.q1 } }), userIds[1], true)).toBe(false);
+      const plays = waitForEvent<Sent>(dm, 'atmosphere.state');
+      dm.emit('atmosphere.queue', { action: 'add', assetId: shared });
+      expect((await plays).state.title).toBe(`shared ${runId}`);
+    } finally {
+      dm.disconnect();
+      await prisma.campaign.delete({ where: { id: own } });
+      await prisma.asset.delete({ where: { id: shared } });
+    }
   });
 });
 

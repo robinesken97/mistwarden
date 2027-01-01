@@ -9534,9 +9534,6 @@ paths:
         every asset on the instance unless `usable=true` asks for the same
         rule. A personal asset that is only *used* in one of the caller's
         campaigns is not listed, though the file routes serve it to them.
-        A campaign's AUDIO assets that the caller did not upload are left out
-        for a member who is not its GM while the GM keeps the titles of the
-        music from players (`playersSeeTitles` off, the default).
 
         For anyone but a platform admin, and for an admin who sends
         `usable=true` without `campaignId`, a campaign's map pictures are
@@ -10093,9 +10090,10 @@ paths:
         A campaign asset with no campaign recorded is its uploader's and an
         admin's alone. `campaign` and `campaignId` name the asset's campaign
         only to that campaign's members and to admins; anyone else is sent
-        both as `null`. An audio file the GM plays, or has next, is named
-        `Music from the DM`, with no description or tags, to a member who is
-        not the GM while `playersSeeTitles` is off.
+        both as `null`. A campaign's token picture or sound is named `Token`
+        or `Audio`, with no description or tags, to a caller who neither runs
+        the campaign nor uploaded it. So is any other track a GM plays, or has
+        next, to that campaign's other members while `playersSeeTitles` is off.
       operationId: getAssetById
       security:
         - cookieAuth: []
@@ -10703,8 +10701,8 @@ paths:
         uploader and for a document shared with the caller's campaign, so it
         can serve a file whose metadata `GET /api/assets/{id}` refuses.
         Served with `Content-Disposition: attachment` and the asset's
-        original filename (`track` and its extension for an audio file whose
-        title the GM keeps from the caller, see `GET /api/assets/{id}`).
+        original filename (`token` or `audio` and its extension for one whose
+        name is kept from the caller, see `GET /api/assets/{id}`).
         The content type is chosen from the stored file's extension, which
         the upload forced to match the content. 404 also when the row exists but the file is missing from disk.
       operationId: downloadAsset

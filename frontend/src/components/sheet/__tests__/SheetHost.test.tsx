@@ -71,7 +71,8 @@ vi.mock('@/components/character/CharacterSheetViewerModal', () => ({
     <div role="dialog" aria-label={`Window of ${character.name}`} data-secret={secretRolls}><button type="button" onClick={onClose}>Close</button></div>
   ),
 }));
-vi.mock('react-router', async (original) => ({ ...(await original<typeof import('react-router')>()), useNavigate: () => vi.fn() }));
+vi.mock('react-router', async (original) => ({ ...(await original<typeof import('react-router')>()), useNavigate: () => navigate }));
+const navigate = vi.hoisted(() => vi.fn());
 vi.mock('@/components/ui/Tooltip', () => ({ default: ({ children }: { children: ReactNode }) => children }));
 
 const pc = (id: string, name: string, userId: string, gameSystem = 'FIFTH_EDITION') => ({ id, name, userId, gameSystem });
@@ -289,7 +290,8 @@ describe('which sheet stands there', () => {
     table.user = 'ben';
     table.characters = [pc('aldric', 'Aldric', 'ann')];
     await mount();
-    expect(screen.getByRole('button', { name: 'Create character' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Create character' }));
+    expect(navigate).toHaveBeenCalledWith('/characters', { state: { create: true, table: 'camp-1' } });
   });
 
   it('another player\'s and a spectator\'s look is read-only, with nothing to roll', async () => {

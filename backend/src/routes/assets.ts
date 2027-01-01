@@ -32,6 +32,7 @@ import {
 import {
   canReadAsset, type AssetAccessFacts, canPlaceAssetAtScope, mayChangeAsset, mapPictureAssetIdsHiddenFrom,
   assetChangeFactsFor, assetTagReaderFor, readableTagsWhere, withReadableTags, creaturePictureIdsHiddenFrom,
+  listedAssetsWhere, mayReadAssetName,
 } from '../services/permissions';
 import { assetUsageFor } from '../services/assetUsage';
 import { mayRemoveAsset } from '../services/assetRemoval';
@@ -40,7 +41,7 @@ import { maySeeDocument } from '../utils/documentViewers';
 import { UpdateAssetScopeSchema } from '../validators/assetScope';
 import { AssetFramingSchema } from '../validators/assetFraming';
 import { campaignSockets, getSocketInstance } from '../websocket/utils';
-import { campaignsHidingTitles, playlistChanged, trackNameHidden } from '../services/nowPlaying';
+import { playlistChanged, trackNameHidden } from '../services/nowPlaying';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { removeAvatars, clearAvatarIfNoneLeft } from '../services/avatars';
 import path from 'path';
@@ -160,9 +161,15 @@ async function canReadAssetFile(
   return canReadAsset(asset, req.session.userId!, req.session.platformRole === 'ADMIN');
 }
 
-/** Whether the list keeps this creature's picture from the caller: they may see it on a map, but are not told its name. */
-async function hiddenCreaturePicture(asset: Pick<AssetAccessFacts, 'id' | 'type'>, req: AuthenticatedRequest): Promise<boolean> {
-  return asset.type === 'TOKEN' && (await creaturePictureIdsHiddenFrom(req.session.userId!, req.session.platformRole === 'ADMIN', asset.id)).length > 0;
+/**
+ * Whether the caller is not told the name of this token picture or sound, though they may see or hear it in play: the
+ * list keeps it from them, or the DM plays it with the titles kept from players (trackNameHidden), from any library.
+ */
+async function keptNameless(asset: AssetAccessFacts, req: AuthenticatedRequest): Promise<boolean> {
+  const isAdmin = req.session.platformRole === 'ADMIN';
+  if (!mayReadAssetName(asset, await assetTagReaderFor(req.session.userId!, isAdmin))) return true;
+  if (await trackNameHidden(asset, req.session.userId!, isAdmin)) return true;
+  return asset.type === 'TOKEN' && (await creaturePictureIdsHiddenFrom(req.session.userId!, isAdmin, asset.id)).length > 0;
 }
 
 /**
@@ -302,9 +309,10 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     const facts = isAdmin ? undefined : await assetChangeFactsFor(userId);
     const tagReader = await assetTagReaderFor(userId, isAdmin, facts);
 
-    // Conditions that must all hold, each with an OR of its own: the search
-    // and the map pictures kept from a member.
-    const conditions: Prisma.AssetWhereInput[] = [];
+    // Conditions that must all hold, each with an OR of its own: the token
+    // pictures and sounds the caller is not told of, the search, and the map
+    // pictures kept from a member.
+    const conditions: Prisma.AssetWhereInput[] = [listedAssetsWhere(tagReader)];
 
     // Search: a name in part, matched as typed (a % or _ in it is not a
     // wildcard), or a tag whole, whatever its case. Tags are kept as typed and
@@ -347,15 +355,6 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
       if (hidden.length > 0) conditions.push({ OR: [{ scope: { not: 'CAMPAIGN' } }, { id: { notIn: hidden } }] });
     };
 
-    // The campaign's audio, whose ids and names would tell a player what the GM plays, while the GM keeps the
-    // titles from players (Atmosphere panel, Players see titles). A member's own uploads stay listed.
-    const hideTracks = async (memberCampaignIds: string[]) => {
-      const hiding = await campaignsHidingTitles(memberCampaignIds);
-      if (hiding.length > 0) {
-        conditions.push({ OR: [{ type: { not: 'AUDIO' } }, { scope: { not: 'CAMPAIGN' } }, { campaignId: { notIn: hiding } }, { uploadedById: userId }] });
-      }
-    };
-
     // Admin-only: filter by uploader. `none` lists the assets whose uploader's
     // account was deleted, which with no campaign are readable by admins alone.
     if (uploadedBy && isAdmin) {
@@ -381,10 +380,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
             message: 'You do not have access to this campaign',
           });
         }
-        if (membership.role !== 'GM') {
-          await hideMapPictures([campaignId]);
-          await hideTracks([campaignId]);
-        }
+        if (membership.role !== 'GM') await hideMapPictures([campaignId]);
       }
 
       where.campaignId = campaignId;
@@ -405,15 +401,13 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
         { scope: 'USER', uploadedById: userId },       // User's own personal assets
         ...campaignIds.map((cId: string) => ({ scope: 'CAMPAIGN' as const, campaignId: cId })), // Campaign assets
       ];
-      const notRun = userMemberships.filter((m) => m.role !== 'GM').map((m) => m.campaignId);
-      await hideMapPictures(notRun);
-      if (!isAdmin) await hideTracks(notRun);
+      await hideMapPictures(userMemberships.filter((m) => m.role !== 'GM').map((m) => m.campaignId));
     }
     if (!type || type === 'TOKEN') {
       const creatures = await creaturePictureIdsHiddenFrom(userId, isAdmin);
       if (creatures.length > 0) conditions.push({ id: { notIn: creatures } });
     }
-    if (conditions.length > 0) where.AND = conditions;
+    where.AND = conditions;
     // Admin with no campaignId: no OR filter — sees all assets across all scopes/users
 
     // Get total count for pagination
@@ -929,10 +923,8 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       });
     }
 
-    const shown = (await hiddenCreaturePicture(asset, req))
-      ? { ...asset, name: 'Token', originalName: 'token', description: null, tags: [] }
-      : (await trackNameHidden(asset, userId, req.session.platformRole === 'ADMIN'))
-      ? { ...asset, name: 'Music from the DM', originalName: 'track', filename: 'track', description: null, tags: [] }
+    const shown = (await keptNameless(asset, req))
+      ? { ...asset, name: asset.type === 'AUDIO' ? 'Audio' : 'Token', originalName: asset.type.toLowerCase(), description: null, tags: [] }
       : withReadableTags(asset, await assetTagReaderFor(userId, req.session.platformRole === 'ADMIN'));
 
     // Which campaign an asset is in is for its members. A reader whose
@@ -1154,9 +1146,7 @@ router.get('/:id/download', authenticated, async (req: AuthenticatedRequest, res
     }
 
     // Send file with original name
-    const name = (await hiddenCreaturePicture(asset, req)) ? `token${path.extname(asset.filePath)}`
-      : (await trackNameHidden(asset, req.session.userId!, req.session.platformRole === 'ADMIN')) ? `track${path.extname(asset.filePath)}`
-      : downloadNameOf(asset.originalName);
+    const name = (await keptNameless(asset, req)) ? `${asset.type.toLowerCase()}${path.extname(asset.filePath)}` : downloadNameOf(asset.originalName);
     return res.download(downloadPath, name, SERVER_BUILT_PATH);
   } catch (error) {
     logger.error('Error downloading asset', { err: error });

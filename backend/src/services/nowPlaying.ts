@@ -295,12 +295,6 @@ export async function sendByRole(io: Server, campaignId: string, send: (socket: 
   for (const s of await campaignSockets(io, campaignId)) send(s as unknown as Pick<Socket, 'emit'>, (s as unknown as { role?: string }).role === 'GM');
 }
 
-/** Which of these campaigns keep the titles of the GM's music from their players. */
-export async function campaignsHidingTitles(campaignIds: string[]): Promise<string[]> {
-  const campaigns = await prisma.campaign.findMany({ where: { id: { in: campaignIds } }, select: { id: true, vibeSettings: true } });
-  return campaigns.filter((c) => !readNowPlaying(readJsonObject(c.vibeSettings)?.atmosphereAudio).playersSeeTitles).map((c) => c.id);
-}
-
 /**
  * Whether this audio file's name is kept from the reader: a campaign where they are not the GM plays it, or has it
  * next, by the GM's choice and with the titles switched off. Never the uploader's own, nor an admin's.
@@ -410,6 +404,17 @@ export async function mayPlayAsset(campaignId: string, asset: AssetFacts | null,
     && asset.type === 'AUDIO'
     && !(asset.scope === 'CAMPAIGN' && asset.campaignId !== campaignId)
     && (await canReadAsset(asset, userId, false));
+}
+
+/**
+ * Whether `userId` may put this track on, in the queue or in a playlist: one they may play, whose name is not kept from
+ * them. Stored there it is named as theirs, which would tell a player the title of what their DM plays, here or, for
+ * someone who runs this campaign, at a table where they are a player. The server library names its tracks to everyone, so
+ * a GM keeps the use of them whatever another table plays.
+ */
+export async function mayAddTrack(campaignId: string, asset: AssetFacts | null, userId: string, isGM: boolean): Promise<boolean> {
+  if (!asset || !(await mayPlayAsset(campaignId, asset, userId))) return false;
+  return (isGM && asset.scope === 'GLOBAL') || !(await trackNameHidden(asset, userId, false));
 }
 
 // ── Playlists ─────────────────────────────────────────────────────
@@ -646,7 +651,7 @@ export async function changeQueue(io: Server, campaignId: string, userId: string
     item = { id: randomUUID(), assetId: null, videoId: req.videoId, title: (isGM ? title : title?.slice(0, MAX_PLAYER_TITLE).trim()) || 'YouTube video', addedBy: userId, byPlayer: !isGM };
   } else {
     const asset = typeof req.assetId === 'string' ? await prisma.asset.findUnique({ where: { id: req.assetId } }).catch(() => null) : null;
-    if (!(await mayPlayAsset(campaignId, asset, userId))) return refuse('Audio asset not found');
+    if (!(await mayAddTrack(campaignId, asset, userId, isGM))) return refuse('Audio asset not found');
     item = { id: randomUUID(), assetId: asset!.id, videoId: null, title: asset!.name, addedBy: userId, byPlayer: !isGM };
   }
   if (current.queue.length >= MAX_QUEUE) return refuse(`The queue holds at most ${MAX_QUEUE} items`);
