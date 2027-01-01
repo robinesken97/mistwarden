@@ -212,11 +212,12 @@ import { asksCritical, canReact, cardsOfTurn, giveFreeMove, isDown, skipPastTurn
 import { sheetConditions } from '../utils/sheetConditions';
 import { clearEffectConditions, secretSources, type EndedRow } from './effectConditions';
 import { resendInitiativeState } from './initiative';
-import { mappingRows } from './featureMappings';
+import { mappingRows, rowsInPlay, spellRowsInPlay } from './featureMappings';
+import { askedByToken } from './heldEntries';
 import { closedUnanswered, eventSheetIds, maskedFor, projectCombatEvent, restTold, toldAtOnce, type CombatViewer } from './combatEventView';
 import { formCreatureOf, formOf, formSheetModifiers, formViewOf, sheetHitAfterDefenses } from './transform';
 import { visibleFrom } from './spellLibrary';
-import { campaignLibrary } from './librarySources';
+import { campaignLibrary, SERVER } from './librarySources';
 import { castingSheet } from './spellAbility';
 import { endStates } from './unconsciousStates';
 import { sheetSpellAbility, sheetSpellsNamed } from '../utils/rules/spellAbility';
@@ -264,22 +265,22 @@ export async function spellSaveEffect(campaignId: string, spell: CombatSaveReque
   return { damage: 'half', from: 'default' };
 }
 
-/** The library row of a spell a request names, as spellSaveEffect picks it; null where the library has none. */
+/** The library row of a spell a request names, as spellSaveEffect picks it; null where the library has none. A DM only row (services/librarySources.ts) by its id alone, which services/heldEntries.ts askedSpell leaves to who may cast it. */
 export async function spellRowOf(campaignId: string, spell: NonNullable<CombatSaveRequest['spell']>) {
-  const library = await campaignLibrary(campaignId);
+  const library = await campaignLibrary(campaignId, SERVER);
   const named = { name: { equals: spell.name, mode: 'insensitive' as const } };
   const rows = await prisma.spellTemplate.findMany({
     // By name too where an id is sent: an id no longer there (deleted, imported again) still finds the spell.
     where: { AND: [visibleFrom(campaignId), library.hidden, { OR: [...(spell.id ? [{ id: spell.id }] : []), named] }] },
     select: {
-      id: true, name: true, campaignId: true, source: true, saveEffect: true, saveAbility: true,
+      id: true, name: true, campaignId: true, source: true, dmOnly: true, saveEffect: true, saveAbility: true,
       level: true, school: true, classes: true, concentration: true, area: true, range: true, duration: true, castingTime: true, components: true,
       ritual: true, projectiles: true, projectilesPerSlot: true, description: true, attackType: true, healing: true, damage: true, noCastDamage: true,
     },
     orderBy: [{ source: 'asc' }, { id: 'asc' }],
   });
   const rank = (r: { campaignId: string | null; source: string }) => (r.campaignId ? 0 : r.source === 'srd' ? 2 : 1);
-  const byName = preferBookRows(rows.filter((r) => r.name.toLowerCase() === spell.name.toLowerCase()), library.prefers);
+  const byName = preferBookRows(rows.filter((r) => r.name.toLowerCase() === spell.name.toLowerCase() && !library.dmOnly.kept(r)), library.prefers);
   return rows.find((r) => r.id === spell.id) ?? byName.sort((a, b) => rank(a) - rank(b))[0] ?? null;
 }
 
@@ -996,9 +997,17 @@ type RequestAnswer = CombatOutcomeOf<{ eventId: string; groupId: string | null; 
 
 const once = answeredOnce<RequestAnswer>();
 
+/** A request with the spell it names as its asker may cast it (services/heldEntries.ts askedSpell). */
+export async function requestAsked<T extends CombatRequest>(member: CombatMember, request: T): Promise<T> {
+  if (!request.spell) return request;
+  const gm = member.role === 'GM';
+  const actor = gm || !request.actorTokenId ? undefined : (await tableMap(member.campaignId, request.mapId))?.tokens.find((t) => t.id === request.actorTokenId);
+  return { ...request, spell: await askedByToken(member.campaignId, request.spell, gm, actor?.characterId) };
+}
+
 /** A request that carries an id is acted on once: again with the same id it is answered as the first was. One refused is asked anew. */
 export const requestCombat = (io: Server, member: CombatMember, request: CombatRequest & TurnFields): Promise<RequestAnswer & Repeated> =>
-  once(member, request.requestId, () => resolveRequest(io, member, request));
+  once(member, request.requestId, async () => resolveRequest(io, member, await requestAsked(member, request)));
 
 /** A request that is itself a reaction already chosen on a card: `pay` spends it, in place of anything of the turn, once nothing else refuses it. */
 interface AsReaction { pay: () => Promise<CombatOutcomeOf>; onSuccess: 'half' | 'none'; /** The feature's own DC, in place of the spell save DC. */ dc?: number; /** An attack its target turned on another creature: it is not turned again. */ redirected?: { note?: string }; /** The feature that asks for the save, with what a failure leaves. */ feature?: { name: string; effect?: Effect; move?: number }; /** Who may read its damage (CombatEvent.damageFor). */ damageFor?: string[] }
@@ -2088,11 +2097,11 @@ async function aimedAtOne(campaignId: string, { targets, area, spell, groupId }:
 
 /** What the event's save is against, for this creature; `told`: whether every player who reads it is sent who casts, `tell`: the GMs are told what stays out of it (casterTags). */
 const saveTagsFor = async (campaignId: string, event: CombatEvent, token: Token, told: boolean, tell: boolean): Promise<SaveTags> => ({
-  ...(await eventSaveTags(event)),
+  ...(await eventSaveTags(campaignId, event)),
   ...((await aimedAtOne(campaignId, event)) && { onlyTarget: true }),
   ...(await casterTags(campaignId, event, token, told, tell)),
 });
-const eventSaveTags = async (event: CombatEvent) => saveTags({ spell: !!event.spell, named: event.spell?.name, damage: event.damage?.parts.map((p) => p.type), effect: event.spell ? spellEffectFor(event.spell.name, await mappingRows()) : readEffects([event.feature?.effect])?.[0] });
+const eventSaveTags = async (campaignId: string, event: CombatEvent) => saveTags({ spell: !!event.spell, named: event.spell?.name, damage: event.damage?.parts.map((p) => p.type), effect: event.spell ? spellEffectFor(event.spell.name, await spellRowsInPlay(campaignId, event.spell)) : readEffects([event.feature?.effect])?.[0] });
 
 /** Roll one target's save (the server, or its player as `asked` says) and fill its outcome and damage. */
 async function rollSave(io: Server, campaignId: string, event: CombatEvent, target: CombatTarget, token: Token, answer: { roller?: CombatMember; face?: number; typed?: TypedRoll; ability?: AbilityKey } | undefined, audience: SaveAudience): Promise<void> {
@@ -2655,7 +2664,7 @@ export const harmsItsTarget = (effect: Effect): boolean =>
 async function spellEffectOf(campaignId: string, event: CombatEvent): Promise<Effect | null> {
   if (event.feature) return readEffects([event.feature.effect])?.[0] ?? null;
   if (!event.spell || GM_JUDGES.has(event.spell.name.trim().toLowerCase()) || transformSpell(event.spell.name)) return null;
-  const effect = spellEffectFor(event.spell.name, await mappingRows(), event.spell.slotLevel ?? undefined);
+  const effect = spellEffectFor(event.spell.name, await spellRowsInPlay(campaignId, event.spell), event.spell.slotLevel ?? undefined);
   // Who an attack or a save caught takes what harms only; the targets of the rest were chosen for it.
   if (!effect || (event.against && !harmsItsTarget(effect))) return null;
   // An attack spell that also asks a save (its row says so): the save decides, not the hit.
@@ -2851,7 +2860,7 @@ async function sheetReactions(campaignId: string, token: Token, sheet: unknown, 
   // The table's effects on it tell the states it is in, and give no reaction of their own.
   const applied = (await heldOn(campaignId, token)).map(({ effect }) => ({ ...effect, modifiers: effect.modifiers.filter((m) => m.kind !== 'reaction') }));
   // Wild Shape keeps its features, not its items (formSheetModifiers: gear merges into the form).
-  const options = reactionOptions(sheet, on, rows, form ? formSheetModifiers(sheet, form.mind, applied) : collectModifiers({ sheet, applied }));
+  const options = reactionOptions(sheet, on, await rowsInPlay(campaignId, sheet, rows), form ? formSheetModifiers(sheet, form.mind, applied) : collectModifiers({ sheet, applied }));
   return form ? options.filter((o) => o.source !== 'spell' && !o.hook.shield && !o.hook.wields) : options;
 }
 
@@ -3687,7 +3696,7 @@ const turnsOn = (campaignId: string, event: CombatEvent, tokens: readonly Token[
 async function answersToSave(campaignId: string, event: CombatEvent, tokens: readonly Token[], rules: Record<string, unknown>, rows: Awaited<ReturnType<typeof mappingRows>>): Promise<AfterCard[]> {
   if (event.against?.kind !== 'dc') return [];
   const { ability } = event.against;
-  const tags = await eventSaveTags(event);
+  const tags = await eventSaveTags(campaignId, event);
   const passed = (t: CombatTarget) => t.outcome === 'success' && !t.leftOut && !t.passedBy;
   const fits = (hook: ReactionOption['hook'], target: CombatTarget, own: boolean): hook is SavePassedHook => {
     if (hook.on !== 'savePassed') return false;

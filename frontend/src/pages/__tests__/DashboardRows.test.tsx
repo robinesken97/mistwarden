@@ -10,6 +10,7 @@ import { CampaignRole, CampaignStatus, type Campaign } from '@/types';
 const api = vi.hoisted(() => ({ openPracticeCampaign: vi.fn(), listOwnPlaylists: vi.fn(async () => ({ playlists: [] })), deleteCampaign: vi.fn(async () => undefined) }));
 const state = vi.hoisted(() => ({
   platformRole: 'USER',
+  mayCreate: undefined as boolean | undefined,
   waiting: 0,
   campaigns: [] as unknown[],
   characters: [] as unknown[],
@@ -36,7 +37,7 @@ vi.mock('@/hooks/queries', () => ({
 }));
 vi.mock('@tanstack/react-query', async (original) => ({ ...(await original<object>()), useQueryClient: () => ({ invalidateQueries: vi.fn(), setQueryData: state.setQueryData }) }));
 vi.mock('react-router', () => ({ useNavigate: () => state.navigate }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me', displayName: 'Me', platformRole: state.platformRole }, logout: state.logout }) }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me', displayName: 'Me', platformRole: state.platformRole, mayCreateCampaigns: state.mayCreate }, logout: state.logout }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('@/contexts/ThemeContext', () => ({ useTheme: () => ({ mascotUrl: '' }) }));
 vi.mock('@/services/api', () => ({ default: api, api }));
@@ -59,10 +60,35 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.platformRole = 'USER';
   state.waiting = 0;
+  state.mayCreate = undefined;
   state.failing = null;
   state.pending = null;
   state.characters = [];
   state.campaigns = [campaign('mine', 'My Harbour', 'me', CampaignRole.GM), campaign('theirs', 'Their Winter', 'them', CampaignRole.PLAYER)];
+});
+
+describe('where only administrators create campaigns', () => {
+  const ASK = 'Ask your DM for an invitation.';
+  const offered = () => ['Create campaign', 'Import campaign', 'Practice campaign'].filter((name) => screen.queryAllByRole('button', { name }).length > 0);
+
+  it('says whom to ask in place of the button, and keeps the practice campaign', () => {
+    state.mayCreate = false;
+    const { unmount } = render(<DashboardPage />);
+    expect([screen.queryAllByText(ASK).length, offered()]).toEqual([1, ['Practice campaign']]);
+    expect(screen.queryByRole('button', { name: 'More for Create campaign' })).toBeNull();
+    unmount();
+    state.campaigns = [];
+    render(<DashboardPage />);
+    expect([screen.queryAllByText(ASK).length, offered()]).toEqual([1, ['Practice campaign']]);
+    expect(screen.queryByText(/its Dungeon Master/)).toBeNull();
+  });
+
+  it('changes nothing where creating is allowed', () => {
+    state.mayCreate = true;
+    state.campaigns = [];
+    render(<DashboardPage />);
+    expect([screen.queryByText(ASK), offered()]).toEqual([null, ['Create campaign', 'Import campaign', 'Practice campaign']]);
+  });
 });
 
 describe('a campaign row', () => {

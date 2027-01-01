@@ -16,18 +16,19 @@ This guide focuses on DM-specific features. For general platform features (chara
 3. [Setting Up Tokens](#setting-up-tokens)
 4. [The Creature Library](#the-creature-library)
 5. [The Spell Library](#the-spell-library)
-6. [The Item Library](#the-item-library)
-7. [Saved Tokens](#saved-tokens)
-8. [Campaign Export & Import](#campaign-export--import)
-9. [Managing Your Players](#managing-your-players)
-10. [Running a Session](#running-a-session)
-11. [Combat and Initiative](#combat-and-initiative)
-12. [Fog of War](#fog-of-war)
-13. [Walls & Dynamic Lighting](#walls--dynamic-lighting)
-14. [The spirit layer](#the-spirit-layer)
-15. [Atmosphere Controls](#atmosphere-controls)
-16. [Session State and Continuity](#session-state-and-continuity)
-17. [Tips and Best Practices](#tips-and-best-practices)
+6. [Entries Only the DM Sees](#entries-only-the-dm-sees)
+7. [The Item Library](#the-item-library)
+8. [Saved Tokens](#saved-tokens)
+9. [Campaign Export & Import](#campaign-export--import)
+10. [Managing Your Players](#managing-your-players)
+11. [Running a Session](#running-a-session)
+12. [Combat and Initiative](#combat-and-initiative)
+13. [Fog of War](#fog-of-war)
+14. [Walls & Dynamic Lighting](#walls--dynamic-lighting)
+15. [The spirit layer](#the-spirit-layer)
+16. [Atmosphere Controls](#atmosphere-controls)
+17. [Session State and Continuity](#session-state-and-continuity)
+18. [Tips and Best Practices](#tips-and-best-practices)
 
 ---
 
@@ -35,7 +36,7 @@ This guide focuses on DM-specific features. For general platform features (chara
 
 ### Creating a Campaign
 
-From the **Dashboard**, click **Create campaign** under **Your campaigns**. Fill in:
+From the **Dashboard**, click **Create campaign** under **Your campaigns**. Where the page says **Ask your DM for an invitation.** instead, only administrators create campaigns on your server. Fill in:
 
 - **Campaign name** — The title your players will see
 - **Game system** — The rules you're playing under.
@@ -819,7 +820,8 @@ A description holds the words on the group first, then the kind, the creature it
 
 - An imported creature names its book, or the **tag** where the book has no name, after **Source:** in its open row, where others say **SRD 5.1** or **This campaign**. Every campaign's DM can place and duplicate them; no player can read them. A campaign archive leaves them out, since they belong to no campaign, but it carries what the campaign made from them: a copy made with **Duplicate** is the campaign's own, and a placed token keeps its stat block on the map. Its description is the exception: unless typed on the token, it is read from the library creature, so it goes when that creature is deleted and is not in an archive
 - Importing a file again keeps the creatures the tag already holds as they are, and only gives one with no description, lair actions or regional effects the file's; with **Replace entries this tag already holds** on, it updates them in place, keeping their pictures, favourites and, where the file has none, their descriptions. A creature of the same name as an SRD one is kept beside it, and listed first
-- **Delete book** in the book's **...** menu in **Administration › Library** removes every row it brought, creatures included. Tokens already placed keep their stat blocks, without the description read from the library
+- **DM only** in **Administration › Library** keeps a book or a single entry from players (see [Entries Only the DM Sees](#entries-only-the-dm-sees))
+- **Delete book** in the book's **...** menu in **Administration › Library** removes every row it brought, creatures included, and its **DM only** switch with it. Tokens already placed keep their stat blocks, without the description read from the library
 - **Match token pictures**, in the menu of the Creature Library's **+**, gives each imported creature without a picture the server's **global** token picture of the same name (case, spaces and punctuation aside), such as one uploaded in a ZIP of tokens. A creature with none shows the symbol of its type. Run it again after uploading more
 
 ### Tables and rules of your own books
@@ -1031,6 +1033,21 @@ What is read: a heading per spell (any level), its level and school in italics (
 
 The SRD credit its licence asks for is shown at the foot of the library whenever it may list an SRD spell.
 
+## Entries Only the DM Sees
+
+An adventure book spoils its own treasures and villains when players can read them in the library. An administrator can keep a whole book, or a single entry, from players: **Administration › Library › DM only** has a switch for each book and a search for single entries.
+
+- A book's switch also covers what is imported into it later. Switch a single entry off and players may see it again, while the rest of the book stays hidden.
+- Players do not find a **DM only** entry anywhere: not in the library, not in the character builder, with or without a campaign.
+- In your own campaign you see it as before. Open its row: **DM only** stands under its source.
+- **Show** lets the players of this campaign see it, and **Hide** takes it back. It is in the **...** menu of an item, a spell or a creature, and a button in the open row of a class, race, background or feat. Other campaigns are not affected.
+- What a character already has stays readable on its sheet, for everybody who may read the sheet. So you can give a player a **DM only** item without showing it in the library. A scroll or a staff you give casts its **DM only** spell too.
+- A name typed on a sheet does not open a **DM only** entry while an entry players may see has the same name. The sheet then shows the one players may see.
+- Where several books tell one name, players get a version that is not **DM only**, whatever book was picked before. You see that one too, and **Version** in the opened row, or in the character builder, has the **DM only** one beside it.
+- Your own version of an item that you made before the administrator hid it stays as you set it. Use **Hide** if the players should not see it.
+
+This is for keeping surprises, not for secrets: whoever runs a campaign of their own on the server sees these entries there. An administrator can close that with **Who can create campaigns** under **Administration › Settings**.
+
 ## The Item Library
 
 The Item Library holds the items of your campaign: the server's items (which an administrator adds or imports for every campaign) and the campaign's own. Open it with **Library › Items**, or **⋯ › Items** on a phone. Only you see this tab; players add the items they may see to their 5E sheets with **Add item** on the sheet's **Inventory** tab, and never see a hidden one.
@@ -1127,7 +1144,7 @@ A large campaign takes as long to export as your connection needs; nothing gives
 - Session records and recaps
 - Chat history and the dice log
 - Effects in force, running clocks and the initiative order
-- What is secret about an item, favorite creatures, and which books the campaign allows
+- What is secret about an item, favorite creatures, which books the campaign allows, and which **DM only** entries you show the players
 - Files nothing in the archive uses
 - SRD creatures (they're re-imported on the target instance)
 - User accounts or membership data

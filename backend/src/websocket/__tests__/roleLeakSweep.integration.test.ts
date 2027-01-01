@@ -2622,6 +2622,66 @@ describe('the beasts a character may become', () => {
 });
 
 /**
+ * DM only entries of the server's library (Mistwarden, 2027-01-01, services/librarySources.ts) on the live events that
+ * answer with library entries: the shapes a character may take, the shape itself and a hit made with an item. What each
+ * route answers is in routes/__tests__/dmOnlyEntries.e2e.test.ts.
+ */
+describe('a beast and a weapon the administrator keeps from players', () => {
+  const TAG = `custom:dmonly-${runId}`;
+  const BEAST = `Gloam Marten ${runId}`;
+  const BLADE = `Gloam Blade ${runId}`;
+  const SECRETS = new RegExp([TAG, BEAST, BLADE].join('|'));
+  let druidId = '', beastId = '', bladeId = '';
+  const options = async (who: Who) => JSON.stringify(await ask(who, 'character.form.options', { characterId: druidId }));
+  const start = (who: Who) => ask(who, 'character.form.start', { characterId: druidId, creatureId: beastId, source: { kind: 'feature' } });
+
+  beforeAll(async () => {
+    const druid = toJson(sheet('Rowan', { class: 'Druid', classes: [{ name: 'Druid', level: 2 }], level: 2, featuresAndTraits: [{ name: 'Wild Shape', uses: { max: 2, used: 0, recharge: 'short' } }] }));
+    druidId = (await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Rowan', gameSystem: 'FIFTH_EDITION', data: druid } })).id;
+    await prisma.librarySource.create({ data: { tag: TAG, edition: '2014', name: TAG, dmOnly: true } });
+    beastId = (await prisma.creatureTemplate.create({ data: {
+      name: BEAST, gameSystem: 'FIFTH_EDITION', source: TAG, challengeRating: '1/4', creatureType: 'Medium beast',
+      statBlock: { ac: 12, hpMax: 9, speed: '40 ft.', abilities: { str: 10, dex: 12, con: 12, int: 3, wis: 12, cha: 6 } },
+    } })).id;
+    bladeId = (await prisma.itemTemplate.create({ data: { name: BLADE, gameSystem: 'FIFTH_EDITION', source: TAG, kind: 'weapon', damage: '1d6 slashing', damageType: 'slashing' } })).id;
+  });
+  afterAll(async () => {
+    await prisma.campaignShownEntry.deleteMany({ where: { campaignId } });
+    await prisma.creatureTemplate.deleteMany({ where: { source: TAG } });
+    await prisma.itemTemplate.deleteMany({ where: { source: TAG } });
+    await prisma.librarySource.deleteMany({ where: { tag: TAG } });
+    await prisma.character.deleteMany({ where: { id: druidId } });
+  });
+
+  it('are offered to the DM alone, and taken by no player who knows the id', async () => {
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect(await options('gm')).toContain(BEAST);
+    expect(await options('alice')).not.toMatch(SECRETS);
+    expect((await start('alice')).ok).toBe(false);
+    sockets.alice.emit('character.hp.update', { characterId: druidId, delta: -1, itemId: bladeId });
+    await until(() => of('alice', 'error').length > 0, 'the hit refused');
+    expect(of('alice', 'error')).toEqual([expect.objectContaining({ message: 'Item not found' })]);
+    await barrier();
+    for (const who of MEMBERS) expect(JSON.stringify(heard[who])).not.toMatch(SECRETS);
+  });
+
+  it('say nothing to anybody as the DM shows one, which is offered from then on', async () => {
+    const agent = request.agent(app);
+    await agent.post('/api/auth/login').send({ email: email('gm'), password: TEST_PASSWORD }).expect(200);
+    const shown = (on: boolean) => agent.put(`/api/campaigns/${campaignId}/sources/entries/shown`).send({ kind: 'creatures', id: beastId, shown: on }).expect(200);
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    await shown(true);
+    await barrier();
+    for (const who of MEMBERS) expect(JSON.stringify(heard[who])).not.toMatch(SECRETS);
+    expect(await options('alice')).toContain(BEAST);
+    await shown(false);
+    expect(await options('alice')).not.toMatch(SECRETS);
+  });
+});
+
+/**
  * A form's hit points (Mistwarden, 2026-12-20): the bars, their numbers and the party overview show a character's form's
  * hit points (utils/characterHp.ts `form`), so they go out with the hit points, to exactly whom the hit points go. The GM
  * turns the Warden's bar on, so every member is sent its sheet's hit points but not its sheet (services/sheetHp.ts),

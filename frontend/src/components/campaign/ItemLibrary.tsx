@@ -47,7 +47,7 @@ import FoldHead from './npcEditor/FoldHead';
 import { FIELD_BOX, NUMBER_BOX } from './npcEditor/shared';
 import { ICON_ON_CAPS_14, ICON_ON_CAPS_18, VALUE_WORD } from '@/components/ui/AbilityWord';
 import type { MenuAction, MenuItem } from '@/components/ui/menu';
-import { fromSources, itemDisplayName, itemKindWord, itemMeta, itemSourceTitle, itemSymbol, itemType, libraryItemFacts, pounds, type SourceGroup } from '@/utils/libraryRowContent';
+import { dmOnlyNote, fromSources, itemDisplayName, itemKindWord, itemMeta, itemSourceTitle, itemSymbol, itemType, libraryItemFacts, pounds, type SourceGroup } from '@/utils/libraryRowContent';
 import Price from '@/components/ui/Price';
 import { nameSymbol } from '@/components/ui/nameSymbol';
 import { Block, BlockStack, Hint } from '@/components/ui/Block';
@@ -299,6 +299,7 @@ function ItemLibraryContent() {
                         </BlockStack>
                       ) : undefined,
                       source: itemSourceLine(i, titles),
+                      note: dmOnlyNote(i),
                     }}
                   />
                 );

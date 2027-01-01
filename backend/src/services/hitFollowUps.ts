@@ -41,7 +41,7 @@ import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
 import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocket/handlers/characters';
 import { healToken } from '../websocket/handlers/damage';
 import { getState as getCombatState } from '../websocket/initiativeState';
-import { mappingRows, mappingsOnSheet } from './featureMappings';
+import { rowsInPlay, mappingsOnSheet } from './featureMappings';
 import { FOLLOW_UPS_MAX, actionFollowUps, asPull, costText, gainsText, missingPlainDamage, triggerFollowUps, type HitFacts, type PlannedFollowUp } from '../utils/hitFollowUps';
 import { collectModifiers, collectTriggers, type SourcedModifier, type SourcedTrigger } from '../utils/rules/effects/evaluate';
 import { SRD_FEATURES } from '../utils/rules/effects/srdFeatures';
@@ -164,7 +164,7 @@ async function plansOf(campaignId: string, actor: Token, by: { hit: boolean; mel
   const triggers = by.hit ? triggerFollowUps(collectTriggers({ sheet, applied: await heldBy(campaignId, actor), mind: form?.mind }, 'hit'), sheet, by.spell ? undefined : by.entry, by.melee, by.opportunity, by.bonus, { ...by.facts, ownTurn: !fight.active || fight.currentTokenId === actor.id, firstRound: fight.active && fight.round === 1 }) : [];
   if (by.hit && !by.spell && entry.length === 0 && by.entry && isNet(by.entry) && !triggers.some((t) => t.name === 'Net') && !netSwitchedOff(sheet)) triggers.push(...triggerFollowUps(NET_TRIGGERS, sheet, undefined));
   // A feature of the attacker's may pull where its trigger pushes (srdFeatures.ts `pulls`).
-  const pulls = new Set(sheet && triggers.some((p) => p.push) ? mappingsOnSheet(sheet, await mappingRows(), (m) => !!m.pulls).map((m) => m.name) : []);
+  const pulls = new Set(sheet && triggers.some((p) => p.push) ? mappingsOnSheet(sheet, await rowsInPlay(campaignId, sheet), (m) => !!m.pulls).map((m) => m.name) : []);
   return [...entry, ...triggers.filter((p) => { const once = onceIn(campaignId, p); return !once || usedInTurn.get(turnKey(campaignId, actor, p)) !== once; }).map((p) => asPull(p, pulls))].slice(0, FOLLOW_UPS_MAX);
 }
 

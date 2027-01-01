@@ -70,6 +70,9 @@ import { applyEffect, endEffect, resolveTargets, termsReadBy } from './effects';
 import { resendInitiativeState } from './initiative';
 import { canControlToken } from './permissions';
 import { emitTokensChanged, sheetReadByAll } from './sheetHp';
+import { spellRead } from './heldEntries';
+import { sheetSpellLinks } from './itemLinks';
+import { dmOnlyRule } from './librarySources';
 import { visibleFrom } from './spellLibrary';
 import { formOf } from './transform';
 import { campaignSettings, emitToTokenPeople, incapacitatedRefusal, surpriseRefusal } from './turnEconomy';
@@ -341,15 +344,17 @@ export function readerClasses(sheet: Record<string, unknown>): string[] {
 /** The highest spell slot level a sheet holds, pact slots included; 0 for none. */
 export const highestSlotLevel = (sheet: unknown): number => slotChips(sheet).reduce((max, chip) => Math.max(max, chip.level), 0);
 
-/** A spell by its name as the campaign's members see the library: the campaign's own, then the instance's, then the SRD's. */
-async function librarySpell(campaignId: string, name: string): Promise<{ level: number; classes: string[]; castingTime: string | null } | null> {
+/** A spell by its name as the campaign's members see the library: the campaign's own, then the instance's, then the SRD's. A DM only one where the reader's sheet links it, or for the DM where there is no other. */
+async function librarySpell(campaignId: string, name: string, gm: boolean, sheet: unknown): Promise<{ id: string; level: number; classes: string[]; castingTime: string | null } | null> {
   const rows = await prisma.spellTemplate.findMany({
     where: { AND: [visibleFrom(campaignId), { name: { equals: name.trim(), mode: 'insensitive' } }] },
-    select: { level: true, classes: true, castingTime: true, campaignId: true, source: true, id: true },
+    select: { level: true, classes: true, castingTime: true, campaignId: true, source: true, id: true, dmOnly: true },
     orderBy: [{ source: 'asc' }, { id: 'asc' }],
   });
   const rank = (r: (typeof rows)[number]) => (r.campaignId ? 0 : r.source !== 'srd' ? 1 : 2);
-  return [...rows].sort((a, b) => rank(a) - rank(b))[0] ?? null;
+  const rule = await dmOnlyRule(campaignId, { userId: '', isGm: gm });
+  const links = sheetSpellLinks(sheet);
+  return rule.open(rows.filter((r) => rule.sees || !rule.kept(r) || links.includes(r.id))).sort((a, b) => rank(a) - rank(b))[0] ?? null;
 }
 
 export async function readSpellScroll(io: Server, actor: ItemActor, character: Character, data: ScrollRead, rollerSocket?: { emit(event: string, data: unknown): unknown }): Promise<Outcome<ScrollAnswer>> {
@@ -360,7 +365,7 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
   if (!scroll) return refuse(`${at.row.name} is no Spell Scroll`);
   if (!scroll.spell) return refuse('The scroll names no spell: name its spell first');
   const spellName = scroll.spell;
-  const library = await librarySpell(actor.campaignId, spellName);
+  const library = await librarySpell(actor.campaignId, spellName, actor.role === 'GM', sheet);
   const level = scroll.level ?? library?.level ?? null;
   if (level === null) return refuse(`The level of ${spellName} is not known: add it to the scroll or the Spell Library`);
 
@@ -404,6 +409,8 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
     if (!still.ok) return refuse('The scroll was used or moved meanwhile');
     return { ok: true, ...afterUse(fresh, useUpOne(inventory, data.itemIndex), data.itemIndex), ...base, usedUp: true };
   });
+  // The scroll that linked the spell is gone; the cast is asked for next (services/heldEntries.ts).
+  if (done.ok && reading.outcome !== 'failed' && library) spellRead(actor.campaignId, character.id, actor.userId, library.id);
   if (done.ok && reading.outcome === 'failed') {
     // The DMs' alone, and not waited for (the table rule `scrollMishaps`).
     void bestEffort('scroll.mishap', async () => {

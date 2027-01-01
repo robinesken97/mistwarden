@@ -14,6 +14,7 @@ import { verifyTotpOnce, forgetTotpSteps, newTotpSecret, totpSetupUri } from '..
 import { requireAuth, withinSignInLimitOr401 } from '../middleware/auth';
 import { prisma } from '../config/database';
 import { getSystemSettings, getAppearanceSettings } from '../services/systemSettings';
+import { mayCreateCampaigns } from '../services/campaignCreators';
 import rateLimit from 'express-rate-limit';
 import { failureLimiter } from '../middleware/failureLimiter';
 import { answeredBadLink, inviteLinkLimiter, refuseDeadInviteLink } from '../middleware/inviteLinkLimiter';
@@ -75,7 +76,8 @@ export async function recordSignIn(req: Request, userId: string): Promise<void> 
  * which an administrator without MFA must set it up (services/adminMfaPolicy),
  * null for everyone else, which the pages show as a banner, and how many MFA
  * backup codes are left (null with MFA off), which the profile shows. Only
- * the count leaves the server, never the codes' hashes.
+ * the count leaves the server, never the codes' hashes. `mayCreateCampaigns`:
+ * whether the dashboard offers it to create a campaign (services/campaignCreators.ts).
  */
 export async function clientUser(user: Parameters<typeof sanitizeUser>[0]) {
   const deadline = await adminMfaDeadline(user);
@@ -83,6 +85,7 @@ export async function clientUser(user: Parameters<typeof sanitizeUser>[0]) {
     ...sanitizeUser(user),
     adminMfaDeadline: deadline ? deadline.toISOString() : null,
     mfaBackupCodesRemaining: user.mfaEnabled ? user.mfaBackupCodes.length : null,
+    mayCreateCampaigns: await mayCreateCampaigns(user),
   };
 }
 
