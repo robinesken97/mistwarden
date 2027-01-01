@@ -50,7 +50,7 @@ function fifthEditionCharacter(overrides: Record<string, unknown> = {}): Charact
 
 type EditorProps = {
   character: Character;
-  onSave: (data: CharacterData, showToast?: boolean, tokenImageUrl?: string) => Promise<void>;
+  onSave: (data: CharacterData, showToast?: boolean, tokenImageUrl?: string | null) => Promise<void>;
   onCancel: () => void;
 };
 
@@ -67,7 +67,7 @@ function open({ Editor, character }: (typeof EDITORS)[number], sheet: Record<str
   return onSave;
 }
 
-const hexBox = () => screen.getByLabelText('Custom colour hex code') as HTMLInputElement;
+const hexBox = () => screen.getByLabelText('Custom color hex code') as HTMLInputElement;
 const savedColour = (onSave: ReturnType<typeof open>) =>
   (onSave.mock.calls[0][0] as unknown as { themeColor?: string }).themeColor;
 

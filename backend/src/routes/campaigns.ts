@@ -28,7 +28,8 @@ import { clearState as clearCombatState, getState as getCombatState } from '../w
 import { isSmtpConfigured, sendCampaignInvitationEmail } from '../services/email';
 import { DEFAULT_VIBE_SETTINGS } from '../utils/vibe-presets';
 import { issueMessages } from '../validators/issueMessages';
-import { saveVibeSettings, vibeAudioRefusal, switchVibe } from '../services/vibeSave';
+import { announceVibeSave, saveVibeSettings, vibeAudioRefusal, switchVibe } from '../services/vibeSave';
+import { vibeSettingsFor } from '../services/nowPlaying';
 import { ATMOSPHERE_EFFECTS, applyAtmosphereEffect, setCampaignAmbientAudio } from '../services/atmosphereAudio';
 import { sendChatMessage } from '../services/chat';
 import { rollForMember } from '../services/dice';
@@ -265,6 +266,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     const scenes = await scenePictures(memberships.filter((m) => m.role === 'GM').map((m) => m.campaign.currentMapId));
     const campaigns = memberships.map((m) => ({
       ...m.campaign,
+      vibeSettings: vibeSettingsFor(m.campaign.vibeSettings, m.role === 'GM'),
       memberships: m.campaign.memberships.map((other) => membershipForReader(other, { userId, role: m.role }, readable.get(m.campaignId))),
       ...(m.role === 'GM' && m.campaign.currentMapId && { currentMapImageUrl: scenes.get(m.campaign.currentMapId) }),
       userRole: m.role,
@@ -415,9 +417,7 @@ router.post('/:campaignId/practice/reset', campaignGM, practiceCampaignLimiter, 
       // The atmosphere is set again too: the vibe and its periods, and the weather.
       const atmosphere = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { vibeSettings: true, currentVibe: true } });
       const timestamp = new Date().toISOString();
-      broadcastToCampaign(campaignId, 'vibe.settings.updated', {
-        campaignId, vibeSettings: atmosphere?.vibeSettings, currentVibe: atmosphere?.currentVibe ?? null, updatedBy: req.session.userId, timestamp,
-      });
+      if (atmosphere) await announceVibeSave(getSocketInstance(), campaignId, req.session.userId!, atmosphere);
       broadcastToCampaign(campaignId, 'atmosphere.effect.updated', { effect: PRACTICE_WEATHER, setBy: req.session.userId, timestamp });
       broadcastToCampaign(campaignId, 'dice.historyCleared', undefined);
     } catch (err) {
@@ -531,6 +531,7 @@ router.get('/:campaignId', campaignMember, async (req: AuthenticatedRequest, res
     return res.status(200).json({
       campaign: {
         ...campaignRest,
+        vibeSettings: vibeSettingsFor(campaignRest.vibeSettings, role === 'GM'),
         memberships: campaignRest.memberships.map((m) => membershipForReader(m, reader, readableIds)),
         maps,
         characters,

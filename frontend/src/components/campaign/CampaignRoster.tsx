@@ -9,6 +9,7 @@
 
 import Unfold, { UNFOLD_SURFACE } from '@/components/ui/Unfold';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
+import { spotOnScreen } from './map/placeSpot';
 import { CREATURE_DISC, HP_HUES, hpTier, hueColour, tokenRing } from '@/utils/tokenColours';
 import { createPortal, flushSync } from 'react-dom';
 import { useState, useEffect, useEffectEvent, useMemo, useRef, type HTMLAttributes, type ReactNode, type SyntheticEvent } from 'react';
@@ -103,7 +104,7 @@ export default function CampaignRoster({ standIn }: {
   const [contextMenu, setContextMenu] = useState<CharacterMenu | null>(null);
   const menuOpenings = useRef(0);
   const [rollPicker, setRollPicker] = useState<{ x: number; y: number; characterId: string } | null>(null);
-  // The character whose Temporary HP... dialog is open.
+  // The character whose temporary hit points dialog is open.
   const [temporaryHpFor, setTemporaryHpFor] = useState<string | null>(null);
   const [temporaryHpStart, setTemporaryHpStart] = useState<number>();
   // The character Remove from Campaign asks about. Kept apart from the menu,
@@ -244,8 +245,8 @@ export default function CampaignRoster({ standIn }: {
    *
    * The drag works too, but only if you can see both the roster and the map at
    * once — and it is the only way there was, so a GM with the roster open over
-   * the map had no way to place anyone. Placed at the centre of the map, the
-   * same as the creature library, because a menu click has no cursor position.
+   * the map had no way to place anyone. Placed in the middle of what the screen
+   * shows, as from the creature library, because a menu click has no cursor position.
    */
   const handleAddTokenToMap = async () => {
     if (!contextMenu || !campaign || !viewedMap) return;
@@ -255,10 +256,7 @@ export default function CampaignRoster({ standIn }: {
     handleCloseContextMenu();
     if (!character) return;
 
-    const position = {
-      x: Math.floor(viewedMap.width / 2),
-      y: Math.floor(viewedMap.height / 2),
-    };
+    const position = spotOnScreen(viewedMap, { width: 1, height: 1 });
 
     try {
       const result = await api.addToken(
@@ -283,7 +281,7 @@ export default function CampaignRoster({ standIn }: {
   };
 
   /**
-   * What Temporary HP... would grant this viewer on a roster character, with
+   * What Temporary hit points would grant this viewer on a roster character, with
    * the hit points the roster shows, or null (utils/temporaryHp).
    */
   const temporaryHpOf = (characterId: string, viewer: User, membership: CampaignMembership) => {
@@ -333,7 +331,7 @@ export default function CampaignRoster({ standIn }: {
     }
     if (temporaryHpOf(menu.characterId, viewer, membership)) {
       items.push({
-        kind: 'command', id: 'temporary-hp', icon: ShieldPlus, label: 'Temporary HP',
+        kind: 'command', id: 'temporary-hp', icon: ShieldPlus, label: 'Temporary hit points',
         run: () => {
           setTemporaryHpFor(menu.characterId);
           handleCloseContextMenu();
@@ -559,7 +557,7 @@ export default function CampaignRoster({ standIn }: {
         />
       )}
 
-      {/* Temporary HP..., from a character's menu */}
+      {/* Temporary hit points, from a character's menu */}
       {temporaryHpFor && user && userMembership && (() => {
         const target = temporaryHpOf(temporaryHpFor, user, userMembership);
         const name = roster.flatMap((member) => member.characters).find((c) => c.id === temporaryHpFor)?.name;

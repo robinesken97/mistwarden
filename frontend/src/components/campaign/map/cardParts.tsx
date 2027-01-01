@@ -362,12 +362,12 @@ export function ColourGrid({ label, swatches, value, onChange, valueName, hex = 
           );
         })}
         {custom && <label
-          title="Pick a custom colour"
+          title="Pick a custom color"
           className={cn(SWATCH, 'colour-wheel cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand', !named && SWATCH_ON)}
         >
           <input
             type="color"
-            aria-label="Pick a custom colour"
+            aria-label="Pick a custom color"
             value={/^#[0-9a-f]{6}$/.test(lower) ? lower : '#000000'}
             onClick={() => setWheel(true)}
             onChange={(e) => { setDraft(null); onChange(e.target.value.toLowerCase()); }}
@@ -378,7 +378,7 @@ export function ColourGrid({ label, swatches, value, onChange, valueName, hex = 
       {custom && hex && (wheel || (!named && swatches.length > 0)) && (
         <input
           type="text"
-          aria-label="Custom colour hex code"
+          aria-label="Custom color hex code"
           value={draft ?? lower}
           maxLength={7}
           spellCheck={false}
