@@ -107,6 +107,7 @@ export function Seg<T extends string | number | boolean>({ label, caption, optio
         aria-disabled={disabled || undefined}
         data-tour={tour}
         onKeyDown={onKeyDown}
+        data-box=""
         className={cn('grid shrink-0', SEGMENT_TRACK)}
         style={{ gridTemplateColumns: `repeat(${columns ?? options.length}, minmax(0, 1fr))` }}
       >
