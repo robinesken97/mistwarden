@@ -55,9 +55,10 @@ import { getState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
 import { emitCharacterUpdated } from '../websocket/utils';
 import { creatureTypeOf } from './areaTriggers';
+import { sheetCreatureType } from '../utils/rules/effects/evaluate';
 import { slotClaim, takeClaim } from './combatCosts';
 import { noteSpent } from './turnEvents';
-import { harmsItsTarget, hitPointsOf } from './combatEvents';
+import { harmsItsTarget, hitPointsOf, sheetOf } from './combatEvents';
 import { rollForMember } from './dice';
 import { clearEffectConditions, effectConditions, secretConditions, takeOffCondition, type EndedRow } from './effectConditions';
 import { answeredOnce, type Repeated } from './answeredOnce';
@@ -88,7 +89,7 @@ const refuse = (error: string, ask?: 'range' | 'cures') => ({ ok: false as const
 /** One creature healed: its token where one was named, its character where it has one. */
 type PlacedToken = { token: Token; mapId: string };
 /** `at`: the tokens it is measured to: those named, else the character's that the asker is sent. */
-interface Patient { named: Array<{ tokenId?: string; characterId?: string }>; token: Token | null; at: PlacedToken[]; characterId: string | null; points: number; cures: number; /** The spell it ends, settled before anything is spent (`spellToEnd`); null for none. */ spell?: string | null }
+interface Patient { named: Array<{ tokenId?: string; characterId?: string }>; token: Token | null; at: PlacedToken[]; characterId: string | null; points: number; cures: number; /** Its creature type; null where nothing says. */ type: string | null; /** The spell it ends, settled before anything is spent (`spellToEnd`); null for none. */ spell?: string | null }
 
 const once = answeredOnce<HealAnswer>();
 const queues = new Map<string, Promise<unknown>>();
@@ -346,7 +347,7 @@ async function patientsOf(member: HealMember, healerId: string, feature: Feature
     if (feature.others && character === healerId) return refuse('That is for another creature, not its user');
     const at = placed.filter((p) => (tokenId ? p.token.id === tokenId : p.token.characterId === character && (!sent || sent.has(p.token.id))));
     const key = character ?? tokenId!;
-    const known = patients.get(key) ?? { named: [], token: at[0]?.token ?? null, at: [], characterId: character, points: 0, cures: 0 };
+    const known = patients.get(key) ?? { named: [], token: at[0]?.token ?? null, at: [], characterId: character, points: 0, cures: 0, type: character ? sheetCreatureType((await sheetOf(member.campaignId, { characterId: character }))?.data) : at[0] ? creatureTypeOf(at[0].token) : null };
     patients.set(key, { ...known, at: [...known.at, ...at], named: [...known.named, tokenId ? { tokenId } : { characterId }], points: known.points + points, cures: known.cures + cures });
   }
   if (atMost && patients.size > atMost) return refuse(`That reaches at most ${atMost} ${atMost === 1 ? 'creature' : 'creatures'}`);
@@ -397,10 +398,7 @@ const hiddenHarm = async (member: HealMember, feature: FeatureHeal, patient: Pat
   (await ailmentsOf(prisma, member.campaignId, feature, patient)).find((s) => s.harms)?.row?.id;
 
 /** Whether the feature works on this creature: not on the types it names. The type is the GM's to know. */
-const works = (feature: FeatureHeal, { token, characterId }: Patient): boolean => {
-  const type = !characterId && token ? creatureTypeOf(token) : null;
-  return !(type && (feature.notOn as readonly string[] | undefined)?.includes(type));
-};
+const works = (feature: FeatureHeal, { type }: Patient): boolean => !(type && (feature.notOn as readonly string[] | undefined)?.includes(type));
 
 /** Hit points to one creature, written into `got`, with `first` run in the transaction that writes them. */
 async function giveTo(io: Server, campaignId: string, feature: FeatureHeal, patient: Patient, points: number, got: Healed, first: (tx: Prisma.TransactionClient) => Promise<void>, revive?: { source: string; penalty?: number }): Promise<void> {
@@ -508,7 +506,7 @@ function gmLine(feature: FeatureHeal, patient: Patient, got: { gained: number; d
     ...(got && !feature.temp && !healsNothing(feature) && (feature.points === undefined || patient.points > 0) ? [`${got.gained} hit points${got.dead ? ` (${DEAD_HEALS_NOTHING})` : ''}`] : []),
     ...(feature.gives ? [`gets ${feature.gives.name ?? 'its effect'}`] : []),
     ...(cured ? [cured.length > 0 ? `ended ${cured.join(', ')}` : healsNothing(feature) ? 'nothing ended' : 'no disease or poison ended'] : []),
-    ...(works(feature, patient) ? [] : [`no effect on ${creatureTypeOf(patient.token!) === 'undead' ? 'an undead' : 'a construct'}`]),
+    ...(works(feature, patient) ? [] : [`no effect on ${patient.type === 'undead' ? 'an undead' : 'a construct'}`]),
   ];
   return `${nameOf(patient)}: ${said.join(', ') || 'nothing'}`;
 }

@@ -8,6 +8,7 @@
 
 import type { DiceGroup } from '@/components/ui/DiceTerm';
 import { DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, type DamageType, type Effect, type EffectCondition, type Knack, type Modifier, type RollSelector, type SENSES, type StatTarget, type Trigger, type When } from './rules/effects/model';
+import type { BonusActionMove } from './rules/effects/bonusAttacks';
 import { CONTEXT_WORDS } from './rules/effects/evaluate';
 import { ABILITY_KEYS, FIFTH_EDITION_SKILLS } from './rules/fifthEdition';
 import { INITIATIVE_ROLL } from './rules/initiative';
@@ -212,6 +213,7 @@ const LEVEL = { resistance: 'Resistance', immunity: 'Immunity', vulnerability: '
 const MODE: Partial<Record<string, string>> = { adv: 'Advantage on', dis: 'Disadvantage on', noAdv: 'No advantage on', fail: 'Automatic failure on', success: 'Automatic success on' };
 /** What a knack does, for the ones the effect rows name. */
 const KNACK_WORDS: Partial<Record<Knack, string>> = {
+  noCriticals: 'Critical hits against you are normal hits',
   critSurprised: 'Hits on a surprised creature are critical', sneakAlone: 'Sneak Attack while only the target is within 5 ft',
   nimble: 'Moves through the space of any larger creature', guardAfterHit: '+4 Armor Class against a creature that hit, for the rest of the turn', markMoves: 'Moves to another creature once its target falls',
 };
@@ -220,6 +222,16 @@ const EXTRA_AFTER = {
   nearTarget: 'Once per turn, with the same weapon on another creature within 5 ft of the first', flurry: 'Each strike against another creature',
 } as const;
 const count = (n: unknown): string | null => (whole(n) ? String(n) : null);
+
+const MOVE_WORDS: Partial<Record<BonusActionMove, string>> = { useObject: 'Use an Object', sleightOfHand: 'Sleight of Hand', thievesTools: 'Thieves\' tools', castCantrip: 'a cantrip' };
+const moveLabel = (move: BonusActionMove): string => MOVE_WORDS[move] ?? (move.startsWith('cast') ? `a spell of ${low(move.slice(4))}` : capital(move));
+const PROFICIENCY_LEVEL = { half: 'Half proficiency', halfUp: 'Half proficiency, rounded up,', proficient: 'Proficiency', expertise: 'Expertise' } as const;
+/** "Expertise in every tool", "Proficiency in WIS saves". */
+function proficiencyTitle({ what, key, level }: Extract<Modifier, { kind: 'proficiency' }>): string {
+  const ability = (ABILITY_KEYS as readonly string[]).includes(key) ? `${SHORT(key)} ` : '';
+  const on = key === '*' ? `every ${what}` : what === 'save' ? `${ability}saves` : what === 'skill' ? (ability ? `${ability}checks` : skillName(key)) : low(key);
+  return `${PROFICIENCY_LEVEL[level]} in ${on}`;
+}
 
 /** What a modifier does, as a row's title ("+1 to Armor Class"); null for one the app has no words for. */
 export function modifierTitle(m: Modifier): string | null {
@@ -242,6 +254,14 @@ export function modifierTitle(m: Modifier): string | null {
     case 'turning': return `Turns ${m.one ? 'one of ' : ''}${m.types.join(', ')}`;
     case 'extraAttack': return m.after === 'flurry' ? `Up to ${m.attacks} more strikes with Flurry of Blows` : `One more weapon attack${m.dice ? `, +${m.dice.count}d${m.dice.sides} damage` : ''}`;
     case 'opportunity': return m.rule.do === 'onMove' ? 'Opportunity attack on a creature that moves within your reach' : null;
+    case 'bonusAction': return `Bonus action: ${m.does.map(moveLabel).join(', ')}`;
+    case 'proficiency': return proficiencyTitle(m);
+    case 'weaponType': return `Weapon damage is ${m.type}`;
+    case 'spellMod': return m.mod.do === 'saveHinder' ? 'Disadvantage for others on saves against your spells' : m.mod.do === 'noConcentration' ? `Casts ${m.mod.spell} without concentration` : m.mod.do === 'range' ? `Range of ${m.mod.spell} ${m.mod.feet} ft` : null;
+    case 'reach': return `Melee attacks reach ${m.feet} ft farther`;
+    case 'creatureType': return `Creature type: ${m.type}`;
+    case 'size': return `One size ${m.steps > 0 ? 'larger' : 'smaller'}`;
+    case 'terrain': return `No extra movement ${m.ignores === 'named' ? `on difficult terrain named ${m.named?.join(', ')}` : { nonmagical: 'on nonmagical difficult terrain', dashing: 'on difficult terrain while you dash', magical: 'on difficult terrain a spell makes', creatures: 'in the spaces of other creatures' }[m.ignores]}`;
     case 'knack': return KNACK_WORDS[m.does] ?? null;
     case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;
@@ -340,6 +360,10 @@ export function modifierLine(m: Modifier): string {
     m.kind === 'zeroHpSave' && m.notFrom && `not from ${m.notFrom.join(', ')} damage`,
     m.kind === 'zeroHpSave' && m.notCritical && 'not from a critical hit',
     m.kind === 'zeroHpStay' && m.cost && `for ${typeof m.cost.amount === 'object' ? '' : `${m.cost.amount ?? 1} `}${[m.cost.from].flat()[0]}`,
+    m.kind === 'conditionImmunity' && m.suspends && 'what already does so is suspended',
+    m.kind === 'weaponType' && m.on && `with ${{ heavyMelee: 'a heavy melee weapon', ranged: 'a ranged weapon', strengthMelee: 'a melee weapon and Strength', melee: 'a melee weapon', any: 'any weapon' }[m.on]}`,
+    m.kind === 'reach' && m.ownTurn && 'on your own turn',
+    m.kind === 'spellMod' && m.mod.do === 'range' && 'if it is higher',
     ...(m.kind === 'reaction' ? reactionLine(m.reaction) : []),
   ].filter(Boolean).join(', ');
 }

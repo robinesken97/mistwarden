@@ -486,6 +486,65 @@ describe('a hit on a surprised creature', () => {
   });
 });
 
+describe('a critical hit on a creature that takes none', () => {
+  it('is a normal hit while its feature says so, which the DM alone reads', async () => {
+    const struck = async () => {
+      fight();
+      await place({ troll: { conditions: ['Paralyzed'] } });
+      const { eventId } = await swing({ ...HIT, autoCrit: true });
+      return ((await prisma.combatEvent.findUniqueOrThrow({ where: { id: eventId! } })).data as { targets: Array<{ outcome: string; critical?: true; automatic?: unknown; byTraits?: string[] }> }).targets[0];
+    };
+    expect(await struck()).toMatchObject({ outcome: 'hit', critical: true });
+    const { id } = await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'troll', effect: { name: 'Test Shell', source: { kind: 'feature', name: 'Test Shell' }, modifiers: [{ kind: 'knack', does: 'noCriticals' }] } } });
+    const plain = await struck();
+    expect(plain).toMatchObject({ outcome: 'hit', byTraits: ['Test Shell: the critical hit is a normal one'] });
+    expect(plain).not.toHaveProperty('critical');
+    expect(plain).not.toHaveProperty('automatic');
+    await prisma.activeEffect.delete({ where: { id } });
+  });
+});
+
+describe('such a feature that is hidden from the players', () => {
+  const hide = (hidden: boolean) => prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'troll', hidden, effect: { name: 'Test Shell', source: { kind: 'feature', name: 'Test Shell' }, modifiers: [{ kind: 'knack', does: 'noCriticals' }] } } });
+  const told: string[] = [];
+  const listen = (h: { text: string }) => { told.push(h.text); };
+  const LEFT_OUT = /Test Shell: the critical hit on .* would be a normal hit, which is left out/;
+  /** Paralyzed, so the hit is critical. `unseen`: by a creature no player is sent either, so the DM alone reads the roll. */
+  const struck = async (unseen = false) => {
+    told.length = 0;
+    fight(unseen ? 'mira' : 'brann');
+    await place({ troll: { conditions: ['Paralyzed'], visible: !unseen }, mira: { visible: !unseen, controlledBy: null } });
+    const { eventId } = await swing({ ...HIT, autoCrit: true, ...(unseen && { actorTokenId: 'mira' }) }, unseen ? gm : player);
+    await new Promise((r) => setTimeout(r, 200));
+    return ((await prisma.combatEvent.findUniqueOrThrow({ where: { id: eventId! } })).data as { targets: Array<{ outcome: string; critical?: true; byTraits?: string[] }> }).targets[0];
+  };
+  beforeAll(() => { gm.on('effect.hook', listen); });
+  afterEach(() => prisma.activeEffect.deleteMany({ where: { campaignId } }));
+  afterAll(() => { gm.off('effect.hook', listen); });
+
+  it('stays out of a hit that players read, and the DM reads why', async () => {
+    await hide(true);
+    const target = await struck();
+    expect(target).toMatchObject({ outcome: 'hit', critical: true });
+    expect(JSON.stringify(target)).not.toContain('Test Shell');
+    expect(told.join('\n')).toMatch(LEFT_OUT);
+  });
+
+  it('counts where the DM alone reads the roll', async () => {
+    await hide(true);
+    const target = await struck(true);
+    expect(target).toMatchObject({ outcome: 'hit', byTraits: ['Test Shell: the critical hit is a normal one'] });
+    expect(target).not.toHaveProperty('critical');
+    expect(told.join('\n')).not.toMatch(LEFT_OUT);
+  });
+
+  it('tells the DM nothing where the players are shown it', async () => {
+    await hide(false);
+    expect(await struck()).not.toHaveProperty('critical');
+    expect(told.join('\n')).not.toMatch(LEFT_OUT);
+  });
+});
+
 describe('one more attack by a feature', () => {
   const USED = 'The attacks of this turn are used';
   const give = (extra: Extra, more: Extra = {}) => setSheet({ ...classes('Fighter', 1), featuresAndTraits: [{ name: 'Test Extra', description: '', effects: [{ name: 'Test Extra', source: { kind: 'feature', name: 'Test Extra' }, modifiers: [extra] }] }], ...more });
