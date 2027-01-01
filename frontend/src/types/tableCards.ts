@@ -10,7 +10,7 @@ import type { AbilityKey } from '@/utils/rules/effects/model';
 import type { CreatureRef } from './effects';
 
 /** What a request asks: `skill` with a skill check. */
-export interface AskedCheck { kind: 'ability' | 'skill' | 'save'; ability: AbilityKey; skill?: string }
+export interface AskedCheck { kind: 'ability' | 'skill' | 'save'; ability: AbilityKey; skill?: string; /** A blinded creature fails it. */ sight?: true }
 
 /** For real dice, what the server would do to the d20: kept high or low, and a flat number (2024 exhaustion). No reason is sent. `plus`: a bonus of the roller's own feature that counts on this save, by name. */
 export interface D20Ruling { mode?: 'advantage' | 'disadvantage'; modifier?: number; plus?: { label: string; amount: number } }
@@ -56,7 +56,7 @@ export interface CheckAnswer { requestId: string; creatureId: string; face?: num
 /** A player is told `success` only with the DC shown, or where a condition decided the save. */
 export type CheckAnswerAck = { ok: true; creatureId: string; total: number | null; success?: boolean | null; automatic?: true; rollId?: string } | { ok: false; error: string };
 /** `check.request`: the DM asks up to 20 creatures for one roll each. */
-export interface CheckRequest { targets: CreatureRef[]; check: { kind: 'ability' | 'save'; ability: AbilityKey } | { kind: 'skill'; skill: string; ability?: AbilityKey }; dc?: number; showDc?: boolean }
+export interface CheckRequest { targets: CreatureRef[]; check: { kind: 'save'; ability: AbilityKey } | { kind: 'ability'; ability: AbilityKey; sight?: true } | { kind: 'skill'; skill: string; ability?: AbilityKey; sight?: true }; dc?: number; showDc?: boolean }
 export type CheckRequestAck = { ok: true; request: CheckState } | { ok: false; error: string };
 
 /** `rest.offer`: the DM's rest, for one character of this player (backend services/restOffers.ts). Its sheet takes it. */
@@ -74,6 +74,8 @@ export interface EventPromptCard extends EventAsks {
   entries?: Array<EventAsks & { label: string }>;
   /** On the card that counts the rest: how many were not made. */
   more?: number;
+  /** Creatures a feature of their summoner would change, which closing the card with `apply` does. */
+  boons?: { mapId: string; tokenIds: string[] };
 }
 
 /** What a roll on a random table gave (POST .../tables/:tableId/roll), the parts a card reads. */

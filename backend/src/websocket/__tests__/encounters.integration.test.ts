@@ -321,7 +321,8 @@ describe('the hint that hostile creatures are near', () => {
   it('goes as one of the party sneaks, and is not given while one does', async () => {
     await look();
     await call(player, 'stealth.roll', { tokenId: 'brann' });
-    await settled();
+    // Closed after the roll is answered, which waits for nothing of it.
+    await until('the hint closes', () => closed().length > 0);
     expect(closed()).toEqual(['sneaking']);
     clearEncounters(campaignId);
     await look();

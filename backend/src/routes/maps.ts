@@ -82,7 +82,8 @@ import { afterFogChange, afterFogEdited, fogChange, fogHasChanged, sendFogChange
 import { areasFor, areaStored, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, resendEffects, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
-import { grownToken } from '../services/companions';
+import { askBoons, grownToken } from '../services/companions';
+import { growthOf, withoutBoons } from '../utils/companionGrowth';
 import { afterSummonMarked, castSummons, isStoredSummon, planSummon, summonDisposition, writeSummonClock, type SummonPlan } from '../services/summons';
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_SHARE_FULL } from '../validators/areas';
 import { forgetQueuedReveals, lockMemories, resetExploration } from '../websocket/handlers/exploration';
@@ -1841,7 +1842,8 @@ function nameOrCopyName(source: string, taken: readonly string[]): string {
 function copiedTokens(tokens: readonly Token[], keepReveals: boolean, map: Parameters<typeof allInTrueForm>[1]): Token[] {
   const newIds = new Map(tokens.map((t) => [t.id, randomUUID()]));
   return allInTrueForm([...tokens], map).map(({ creatureState: _spent, summon: _spell, xpPaid: _paid, ...t }) => ({
-    ...t,
+    // What its summoner's features gave it stays behind with the spell; a companion bound to its character keeps it.
+    ...((t.statBlock?.growth as { owner?: string } | undefined)?.owner || (growthOf(t.statBlock) && t.controlledBy && !_spell) ? t : withoutBoons(t)),
     id: newIds.get(t.id)!,
     ...(t.mountedOn ? { mountedOn: newIds.get(t.mountedOn) ?? null } : {}),
     ...(t.initiative !== undefined ? { initiative: null } : {}),
@@ -2256,6 +2258,7 @@ async function tokenToAdd(campaignId: string, userId: string, tokenData: Record<
     ...(shapes.value.ignoresMagicalDarkness && { ignoresMagicalDarkness: true }),
     ...(newHidden.length > 0 && { hiddenConditions: newHidden }),
     ...(shapes.value.object && { object: shapes.value.object }),
+    ...(shapes.value.boons && { boons: shapes.value.boons }),
   };
 
   // A token coupled to its character's sheet carries the sheet's
@@ -2310,7 +2313,7 @@ async function addTokenLocked(
   }
   await writeSummonClock(tx, campaignId, null, marked.plan);
   // A companion's numbers are its owner's (services/companions.ts).
-  const token = await grownToken(tx, campaignId, { ...newToken, conditions, ...(marks.length > 0 && { hiddenConditions: marks }), position: roundTokenPosition(clampTokenPosition(requested, size, fresh)), ...(marked.plan && { summon: marked.plan.summon }) });
+  const token = await grownToken(tx, campaignId, { ...newToken, conditions, ...(marks.length > 0 && { hiddenConditions: marks }), position: roundTokenPosition(clampTokenPosition(requested, size, fresh)), ...(marked.plan && { summon: marked.plan.summon }) }, undefined, true);
   // A character in a form stands with the form's senses (services/transform.ts).
   const [sensed] = await withFormSight(tx, campaignId, [token], fresh.feetPerSquare);
   return { done: { token: sensed, sheet, summoned: marked.plan } };
@@ -2321,6 +2324,7 @@ async function afterTokensAdded(campaignId: string, mapId: string, userId: strin
   resendSoonIfCurrent(campaignId, mapId);
   const summoned = added.find((a) => a.summoned)?.summoned;
   if (summoned) await afterSummonMarked(campaignId, summoned);
+  await askBoons(campaignId, mapId, added.map((a) => a.token as Token));
   for (const { sheet } of added) if (sheet) await afterSheetConditions(campaignId, sheet, userId);
 
   // A player's spirit-layer token placed on the map the table is on moves
@@ -2605,7 +2609,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // `size`, `sightRadius` and `light` are here because each decides what
       // the server sends this player: a token always sees half its own footprint, so a
       // player who could enlarge their token would enlarge their sight.
-      const restrictedFields = ['hp', 'hpChange', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'summon', 'object', 'attitude'];
+      const restrictedFields = ['hp', 'hpChange', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'summon', 'object', 'attitude', 'boons'];
       for (const field of restrictedFields) {
         if (updates[field] !== undefined) {
           return res.status(403).json({ error: 'Forbidden', message: `Only the DM can update token field: ${field}` });
@@ -2721,6 +2725,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       ...(shapes.value.seesInvisible !== undefined && { seesInvisible: shapes.value.seesInvisible }),
       ...(shapes.value.ignoresMagicalDarkness !== undefined && { ignoresMagicalDarkness: shapes.value.ignoresMagicalDarkness }),
       ...(shapes.value.object !== undefined && { object: shapes.value.object }),
+      ...(shapes.value.boons !== undefined && { boons: shapes.value.boons }),
     };
 
     // Merged into the token as it is under the map's lock, so a move that
@@ -2910,7 +2915,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         next = next.map((t) => (t.id === tokenId ? { ...t, summon: summoned?.summon } : t));
       }
       // A companion's numbers follow its stat block, its controller and its summoner (services/companions.ts).
-      if (isGM && (changes.statBlock || changes.controlledBy !== undefined || summon !== undefined)) next = await Promise.all(next.map((t) => (t.id === tokenId ? grownToken(tx, campaignId, t, updates.statBlock !== undefined ? current.statBlock ?? null : undefined) : t)));
+      if (isGM && (changes.statBlock !== undefined || changes.controlledBy !== undefined || summon !== undefined || changes.boons !== undefined)) next = await Promise.all(next.map((t) => (t.id === tokenId ? grownToken(tx, campaignId, t, updates.statBlock !== undefined ? current.statBlock ?? null : undefined, !!summon || changes.boons === 'on') : t)));
       // Hit points the GM lowered are damage: the save its concentration owes, in the same write (services/creatureConcentration.ts).
       const { token, owes } = withSaveOwed({ ...current, hp: hpWas }, next.find((t) => t.id === tokenId)!);
       next = next.map((t) => (t.id === tokenId ? token : t));
@@ -2932,6 +2937,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // Judged here for a move as well: a move's own follower would judge the old square with the size the token has now.
     if (across.length > 0) await bestEffort('what follows a token across the fog', async () => afterFogEdited(getSocketInstance(), campaignId, mapId, was, updatedMap));
     if (summon !== undefined) await afterSummonMarked(campaignId, summoned);
+    if (summon) await askBoons(campaignId, mapId, [updatedToken]);
     if (broken) await creatureFormBroken(getSocketInstance(), campaignId, mapId, tokenId, broken);
     if (atZero) await creatureAtZero(getSocketInstance(), campaignId, mapId, updatedToken, formEnded);
     if (updatedSheet) await afterSheetConditions(campaignId, updatedSheet, userId);

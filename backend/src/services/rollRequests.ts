@@ -18,6 +18,9 @@
  * A Stealth check is kept as `stealth.roll` keeps one (services/stealth.ts keepStealth) and as secret: its roller and the GMs read it,
  * nobody else, not even another player of that creature.
  *
+ * A check that needs sight (`check.sight`; SRD 5.1, Blinded) fails without a roll for a blinded creature where the campaign's
+ * `conditionsOnRolls` is `auto`. With `suggest`, and where only the DM knows of the blindness, it is rolled and the DM is told.
+ *
  * Requests are kept in memory, as open contests are (services/turnEconomy.ts): one is gone with a server restart.
  */
 
@@ -28,10 +31,11 @@ import { readTokens } from '../utils/prisma-json';
 import { spendRefusal } from '../utils/featureSpend';
 import { firstDieIs } from '../utils/foretold';
 import {
-  ABILITY_LABELS, abilityModifier, abilityTermOf, breakdown, FIFTH_EDITION_ABILITY_NAMES, ABILITY_KEYS, fifthEditionSkillBreakdown, findSkill, formatModifier, ruledTerms, sheetAbilityModifier,
+  ABILITY_LABELS, abilityModifier, abilityTermOf, breakdown, conditionsOnRollsMode, FIFTH_EDITION_ABILITY_NAMES, ABILITY_KEYS, fifthEditionSkillBreakdown, findSkill, formatModifier, ruledTerms, sheetAbilityModifier,
   sheetAbilityScore, sheetProficiencyBonus, totalLevel, type Breakdown,
 } from '../utils/rules/fifthEdition';
 import { checkTerms, collectModifiers, grantedProficiencyTerms, statTerms } from '../utils/rules/effects/evaluate';
+import { sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import type { RollTerm } from '../utils/rules/effects/rollTerms';
 import type { AbilityKey, StatTarget } from '../utils/rules/effects/model';
 import type { AskedCheck, CheckAnswer, CheckClose, CheckRequest } from '../validators/rollRequests';
@@ -40,6 +44,7 @@ import type { Token } from '../websocket/shared';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import { typedExpression, typedRefusal, typedWords } from './typedRolls';
 import { rollForMember } from './dice';
+import { tellGms } from './falls';
 import { d20Ruling, effectsOn, saveRoller, skillCheck, type D20Ruling } from './effectClock';
 import { seenBy, termsReadBy, type Seen } from './effects';
 import { playersAmong } from './permissions';
@@ -63,7 +68,7 @@ export interface CheckResult { total: number | null; success: boolean | null; au
 interface AskedCreature { creatureId: string; characterId: string | null; tokenId: string | null; name: string; result: CheckResult | null }
 
 interface HeldRequest {
-  id: string; campaignId: string; check: Required<Pick<AskedCheck, 'kind' | 'ability'>> & { skill?: string }; label: string;
+  id: string; campaignId: string; check: Required<Pick<AskedCheck, 'kind' | 'ability'>> & { skill?: string; sight?: true }; label: string;
   dc: number | null; showDc: boolean; creatures: AskedCreature[]; startedAt: number;
   /** Who was sent each creature's prompt, by its id: told of its end too where they are no longer its player (its token hidden since). */
   prompted: Map<string, Set<string>>;
@@ -372,6 +377,20 @@ export async function answerCheck(io: Server, actor: EconomyActor, data: CheckAn
 type CheckResultSent = { creatureId: string; total: number | null; success?: boolean | null; automatic?: true; byRule?: true; rollId?: string };
 type Rolled = { total: number | null; passes?: boolean; byRule?: true; rollId?: string };
 
+/** Whether a creature is blinded for a check that needs sight: it `fails`, or the DM is told (`tell`) where the table only suggests it or the roll's readers do not know. Null where it sees, or conditions are kept by hand. */
+async function blindedFor(campaignId: string, sheet: unknown, token: Token | null, row: { targetCharacterId: string | null; targetTokenId: string | null }, hiddenToo: boolean): Promise<'fails' | 'tell' | null> {
+  const table = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } });
+  const mode = conditionsOnRollsMode(table?.automation);
+  if (mode === 'manual') return null;
+  const isBlinded = (c: unknown) => typeof c === 'string' && c.trim().toLowerCase() === 'blinded';
+  const blinded = async (all: boolean): Promise<boolean> => {
+    const marked = sheet ? rec(all ? sheet : sheetWithoutHiddenConditions(sheet)).conditions : token?.conditions.filter((c) => all || !token.hiddenConditions?.includes(c));
+    return (Array.isArray(marked) && marked.some(isBlinded)) || (await effectsOn(campaignId, row, all)).some((e) => !e.off && e.modifiers.some((m) => m.kind === 'condition' && m.condition === 'blinded'));
+  };
+  if (await blinded(hiddenToo)) return mode === 'auto' ? 'fails' : 'tell';
+  return !hiddenToo && (await blinded(true)) ? 'tell' : null;
+}
+
 /** The dice of one answer: made by its roller, logged as any roll is. `passes` where a condition decides a save with no dice. */
 async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creature: AskedCreature, players: readonly string[], data: CheckAnswer): Promise<Outcome<Rolled>> {
   const { campaignId } = actor;
@@ -399,6 +418,9 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
   let expression: string;
   let floor: Awaited<ReturnType<typeof skillCheck>>['floor'];
   let terms: RollTerm[] | undefined;
+  const sightless = check.kind !== 'save' && check.sight ? await blindedFor(campaignId, character?.data, found?.token ?? null, row, hiddenToo) : null;
+  if (sightless === 'fails') return { ok: true, total: null, passes: false };
+  if (sightless === 'tell') await tellGms(campaignId, held.label, `${creature.name} is blinded: a check that needs sight fails.`, creature.tokenId ?? undefined);
   if (check.kind === 'save') {
     const roller = await saveRoller(campaignId, row, check.ability, data.mode ? [{ label: 'Chosen', effect: data.mode === 'advantage' ? 'adv' : 'dis' }] : [], hiddenToo);
     if (roller?.mode.autoFail || roller?.mode.autoSuccess) return { ok: true, total: null, passes: !roller.mode.autoFail };
