@@ -92,12 +92,12 @@ export default function AtmospherePlayer() {
     };
   }, [socket]);
 
-  // The state and the server's clock, on every join (the first and after a drop).
+  // The state and the server's clock, on every join (the first and after a drop), and in a new role: the DM's has every title.
   useEffect(() => {
     if (!socket || joinedEpoch === 0) return;
     socket.emitAtmosphereStateRequest();
     if (engineRef.current) socket.emitAtmosphereListening(engineRef.current.unlocked);
-  }, [socket, joinedEpoch]);
+  }, [socket, joinedEpoch, userRole]);
 
   useEffect(() => {
     engineRef.current?.update(nowPlaying, clockOffset);

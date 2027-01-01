@@ -40,7 +40,7 @@ import { maySeeDocument } from '../utils/documentViewers';
 import { UpdateAssetScopeSchema } from '../validators/assetScope';
 import { AssetFramingSchema } from '../validators/assetFraming';
 import { campaignSockets, getSocketInstance } from '../websocket/utils';
-import { playlistChanged } from '../services/nowPlaying';
+import { campaignsHidingTitles, playlistChanged, trackNameHidden } from '../services/nowPlaying';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { removeAvatars, clearAvatarIfNoneLeft } from '../services/avatars';
 import path from 'path';
@@ -347,6 +347,15 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
       if (hidden.length > 0) conditions.push({ OR: [{ scope: { not: 'CAMPAIGN' } }, { id: { notIn: hidden } }] });
     };
 
+    // The campaign's audio, whose ids and names would tell a player what the GM plays, while the GM keeps the
+    // titles from players (Atmosphere panel, Players see titles). A member's own uploads stay listed.
+    const hideTracks = async (memberCampaignIds: string[]) => {
+      const hiding = await campaignsHidingTitles(memberCampaignIds);
+      if (hiding.length > 0) {
+        conditions.push({ OR: [{ type: { not: 'AUDIO' } }, { scope: { not: 'CAMPAIGN' } }, { campaignId: { notIn: hiding } }, { uploadedById: userId }] });
+      }
+    };
+
     // Admin-only: filter by uploader. `none` lists the assets whose uploader's
     // account was deleted, which with no campaign are readable by admins alone.
     if (uploadedBy && isAdmin) {
@@ -372,7 +381,10 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
             message: 'You do not have access to this campaign',
           });
         }
-        if (membership.role !== 'GM') await hideMapPictures([campaignId]);
+        if (membership.role !== 'GM') {
+          await hideMapPictures([campaignId]);
+          await hideTracks([campaignId]);
+        }
       }
 
       where.campaignId = campaignId;
@@ -393,7 +405,9 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
         { scope: 'USER', uploadedById: userId },       // User's own personal assets
         ...campaignIds.map((cId: string) => ({ scope: 'CAMPAIGN' as const, campaignId: cId })), // Campaign assets
       ];
-      await hideMapPictures(userMemberships.filter((m) => m.role !== 'GM').map((m) => m.campaignId));
+      const notRun = userMemberships.filter((m) => m.role !== 'GM').map((m) => m.campaignId);
+      await hideMapPictures(notRun);
+      if (!isAdmin) await hideTracks(notRun);
     }
     if (!type || type === 'TOKEN') {
       const creatures = await creaturePictureIdsHiddenFrom(userId, isAdmin);
@@ -917,6 +931,8 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
 
     const shown = (await hiddenCreaturePicture(asset, req))
       ? { ...asset, name: 'Token', originalName: 'token', description: null, tags: [] }
+      : (await trackNameHidden(asset, userId, req.session.platformRole === 'ADMIN'))
+      ? { ...asset, name: 'Music from the DM', originalName: 'track', filename: 'track', description: null, tags: [] }
       : withReadableTags(asset, await assetTagReaderFor(userId, req.session.platformRole === 'ADMIN'));
 
     // Which campaign an asset is in is for its members. A reader whose
@@ -1138,7 +1154,9 @@ router.get('/:id/download', authenticated, async (req: AuthenticatedRequest, res
     }
 
     // Send file with original name
-    const name = (await hiddenCreaturePicture(asset, req)) ? `token${path.extname(asset.filePath)}` : downloadNameOf(asset.originalName);
+    const name = (await hiddenCreaturePicture(asset, req)) ? `token${path.extname(asset.filePath)}`
+      : (await trackNameHidden(asset, req.session.userId!, req.session.platformRole === 'ADMIN')) ? `track${path.extname(asset.filePath)}`
+      : downloadNameOf(asset.originalName);
     return res.download(downloadPath, name, SERVER_BUILT_PATH);
   } catch (error) {
     logger.error('Error downloading asset', { err: error });

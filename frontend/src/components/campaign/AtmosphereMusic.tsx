@@ -43,6 +43,9 @@ const SEEK_STEP = 5;
 /** A group's lead or empty line, centred under its head as the sketch has it. */
 export const NOTE_CENTRED = '[&_.group-note]:text-center';
 
+/** What a player reads for a track of the DM's whose title is kept from players. */
+const FROM_THE_DM = 'Music from the DM';
+
 /** The row's second line in parts, a short hairline between them. */
 export const parts = (list: ReadonlyArray<string | false | null | undefined>) => (
   <span className="library-row-parts">{list.filter(Boolean).map((p) => <span key={p as string}>{p}</span>)}</span>
@@ -154,7 +157,7 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
     <RowGroup title="Now playing">
       <Row
         lead={<RingSymbol ring="border-brand text-brand-ink">{playing ? EQ : <Music />}</RingSymbol>}
-        title={state.title ?? 'Audio track'}
+        title={state.title ?? (readOnly && !state.playersSeeTitles ? FROM_THE_DM : 'Audio track')}
         line={parts(sourceParts(state, moodName))}
       />
 
@@ -234,7 +237,7 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
  * What plays next, in order, and the playlist it goes back to. The GM drags
  * an item by its grip (or moves it with the arrow keys) and takes any out;
  * a player takes out their own while the GM lets players add; the GM's switch
- * opens the queue to players. The server checks all of it again.
+ * opens the queue to players, and a second one shows them the titles. The server checks all of it again.
  */
 export function QueueList({ isGM, userId }: { isGM: boolean; userId: string | undefined }) {
   const { socket } = useWebSocket();
@@ -273,6 +276,7 @@ export function QueueList({ isGM, userId }: { isGM: boolean; userId: string | un
         <ol aria-label="Queue">
           {queue.map((item, i) => {
             const by = nameOf(item.addedBy);
+            const title = item.title ?? FROM_THE_DM;
             const mayRemove = isGM || (open && item.addedBy === userId);
             const ring = <RingSymbol>{item.videoId ? <SquarePlay /> : <Music />}</RingSymbol>;
             return (
@@ -287,13 +291,14 @@ export function QueueList({ isGM, userId }: { isGM: boolean; userId: string | un
                 fill={over === item.id ? 'before:bg-brand/8' : undefined}
                 lead={isGM ? (
                   <span className="flex items-center gap-3">
-                    <Grip name={item.title} hintId={hintId} onStep={(step) => move(item.id, i + step)} />
+                    <Grip name={title} hintId={hintId} onStep={(step) => move(item.id, i + step)} />
                     {ring}
                   </span>
                 ) : ring}
-                title={item.title}
-                line={parts([item.videoId ? 'YouTube' : 'Audio', by && `Added by ${by}`])}
-                trailing={mayRemove ? <span className="-my-2 -mr-2 flex"><IconButton ghost icon={X} label={`Take ${item.title} out of the queue`} onClick={() => socket?.emitAtmosphereQueue({ action: 'remove', itemId: item.id })} /></span> : undefined}
+                title={title}
+                // Without its title an item of the DM's does not say what it is either.
+                line={parts([item.title !== null && (item.videoId ? 'YouTube' : 'Audio'), by && `Added by ${by}`])}
+                trailing={mayRemove ? <span className="-my-2 -mr-2 flex"><IconButton ghost icon={X} label={`Take ${title} out of the queue`} onClick={() => socket?.emitAtmosphereQueue({ action: 'remove', itemId: item.id })} /></span> : undefined}
               />
             );
           })}
@@ -306,6 +311,13 @@ export function QueueList({ isGM, userId }: { isGM: boolean; userId: string | un
           title="Players may add"
           line="Players can put music in the queue."
           trailing={<OnOff label="Players may add" title="Let players add music to the queue" checked={open} onChange={(on) => socket?.emitAtmosphereQueue({ action: 'players', value: on })} />}
+        />
+      )}
+      {isGM && (
+        <Row
+          title="Players see titles"
+          line="YouTube videos always show their own title."
+          trailing={<OnOff label="Players see titles" title="Let players read the titles of your music" checked={!!state?.playersSeeTitles} onChange={(on) => socket?.emitAtmosphereQueue({ action: 'titles', value: on })} />}
         />
       )}
     </RowGroup>
