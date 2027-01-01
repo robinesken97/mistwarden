@@ -131,6 +131,13 @@ down from anyone. It fails when the table has a GM-only event it has no
 payload for, so an event the handlers make the GM's alone needs two lines
 there: its payload, and the event a player hears when the GM sends it.
 
+Of the events players may send, those whose rule lives in a service (areas,
+the turn economy, contests, teleport and push, combat, items, checks, hiding
+and forms) are tested from the table in `playerEvents.integration.test.ts`
+beside it: each is sent by someone who has joined no campaign, the DM of
+another campaign, a spectator, another player, the DM and the player it is
+about. A new event of these families fails there until it has a row.
+
 `backend/src/__tests__/documentedFacts.test.ts` reads these files too: every
 route the YAML's prose names in backticks, such as `` `GET /api/campaigns` ``,
 must be one of its documented paths, and the header of `redocly.yaml` must say
