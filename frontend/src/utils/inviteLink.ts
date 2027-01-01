@@ -53,3 +53,34 @@ export function forgetInvite(): void {
     // Nothing was kept there.
   }
 }
+
+const WAITING_KEY = 'mistwarden.invite-waiting';
+
+/**
+ * That an account was made here through a link and waits for approval, for a
+ * reload of the page that says so: the campaign's name, no token, no address.
+ */
+export function rememberWaiting(campaignName: string): void {
+  try {
+    sessionStorage.setItem(WAITING_KEY, campaignName);
+  } catch {
+    // The page says it until it is reloaded.
+  }
+}
+
+/** The campaign an account made in this tab waits for, or null. */
+export function waitingFor(): string | null {
+  try {
+    return sessionStorage.getItem(WAITING_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function forgetWaiting(): void {
+  try {
+    sessionStorage.removeItem(WAITING_KEY);
+  } catch {
+    // Nothing was kept there.
+  }
+}

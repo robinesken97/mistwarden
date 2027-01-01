@@ -707,7 +707,7 @@ Make the campaign's invitation link. **Requires GM role.** A campaign has one; a
 
 Turn the link off. **Requires GM role.** Answers the same when there is none.
 
-Removing a member turns it off too, and so does withdrawing the invitation of an account that waits for approval. Both answers carry `inviteLinkEnded`.
+Removing a member turns it off too, and so does withdrawing the invitation of an account made through the link that had to wait for approval, approved meanwhile or not. Both answers carry `inviteLinkEnded`.
 
 ### `PUT /api/campaigns/:campaignId/gm`
 

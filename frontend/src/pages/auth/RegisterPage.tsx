@@ -18,7 +18,8 @@ import AuthPage, { AUTH_BODY, AUTH_BUTTON, AUTH_LINK, AUTH_LINK_BUTTON, AuthFiel
 import { Hourglass, UserPlus } from 'lucide-react';
 import PasswordStrengthIndicator from '@/components/PasswordStrengthIndicator';
 import { apiErrorMessage, apiErrorStatus, apiErrorText } from '@/utils/errors';
-import { forgetInvite } from '@/utils/inviteLink';
+import { forgetInvite, rememberWaiting } from '@/utils/inviteLink';
+import WaitingForApproval from './WaitingForApproval';
 import type { SignInInvite } from './LoginPage';
 import { DISPLAY_NAME_MIN_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '@/constants/accountLimits';
 
@@ -116,7 +117,10 @@ export default function RegisterPage({ invite }: { invite?: SignInInvite & { tok
       if (result.pendingApproval) {
         // Account submitted — waiting for admin approval
         // The place is kept on the server; this tab has nothing left to do with the link.
-        if (invite) forgetInvite();
+        if (invite) {
+          forgetInvite();
+          rememberWaiting(invite.campaignName);
+        }
         setPendingApproval(true);
         return;
       }
@@ -141,20 +145,14 @@ export default function RegisterPage({ invite }: { invite?: SignInInvite & { tok
     }
   };
 
+  if (pendingApproval && invite) return <WaitingForApproval campaignName={invite.campaignName} />;
   if (pendingApproval) {
     return (
-      <AuthPage icon={Hourglass} title={invite ? 'Almost there' : 'Registration submitted'}>
+      <AuthPage icon={Hourglass} title="Registration submitted">
         <div className={AUTH_BODY}>
-          {invite ? (
-            <>
-              <AuthLead tone="ink">Your DM or an administrator has to approve your account. Then sign in here.</AuthLead>
-              <AuthLead>Your place in <strong>{invite.campaignName}</strong> is kept: the invitation is on your dashboard when you sign in.</AuthLead>
-            </>
-          ) : (
-            <AuthLead>
-              Your account has been created and is <strong>pending admin approval</strong>. You will be able to sign in once an administrator approves your account.
-            </AuthLead>
-          )}
+          <AuthLead>
+            Your account has been created and is <strong>pending admin approval</strong>. You will be able to sign in once an administrator approves your account.
+          </AuthLead>
           <Link to="/auth/login" className={AUTH_LINK_BUTTON}>
             Back to sign in
           </Link>

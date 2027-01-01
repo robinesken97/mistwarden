@@ -6,17 +6,21 @@
  * held up. A registration without a link is neither held nor counted.
  */
 
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { addressKey, failureLimiter } from './failureLimiter';
-import { BadInviteLinkError } from '../services/inviteLinks';
+import { BadInviteLinkError, checkInviteLink } from '../services/inviteLinks';
 
 export const BAD_INVITE_LINKS_PER_WINDOW = 20;
 
+/** What a request gives as its link's token; undefined for none. */
+function givenToken(req: Request): unknown {
+  const body: unknown = req.body;
+  return typeof body === 'object' && body !== null ? (body as { inviteToken?: unknown }).inviteToken : undefined;
+}
+
 /** Whether the request carries a link, good or not, or is for a route that needs one. */
 function usesLink(req: Request): boolean {
-  if (!req.path.endsWith('/register')) return true;
-  const body: unknown = req.body;
-  return typeof body === 'object' && body !== null && (body as { inviteToken?: unknown }).inviteToken !== undefined;
+  return !req.path.endsWith('/register') || givenToken(req) !== undefined;
 }
 
 export const inviteLinkLimiter = failureLimiter({
@@ -35,4 +39,24 @@ export function answeredBadLink(req: Request, res: Response, error: unknown): bo
   inviteLinkLimiter.recordFailure(req);
   res.status(404).json({ error: 'Not Found', message: BAD_INVITE_LINK_MESSAGE });
   return true;
+}
+
+/**
+ * Before a registration is counted or a password hashed: refuse one with a
+ * link that does not work. The transaction that makes the account looks at the
+ * link again. A registration without a link goes on.
+ */
+export async function refuseDeadInviteLink(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const token = givenToken(req);
+  if (token === undefined) {
+    next();
+    return;
+  }
+  try {
+    await checkInviteLink(typeof token === 'string' ? token : '');
+  } catch (error) {
+    if (!answeredBadLink(req, res, error)) next(error);
+    return;
+  }
+  next();
 }
