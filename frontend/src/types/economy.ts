@@ -25,6 +25,8 @@ export interface TurnEconomy {
   bonus: boolean;
   reaction: boolean;
   movementFt: number;
+  /** The creatures a won overrun lets it move through this turn, by token id; the DM and the token's player see it. */
+  passes?: string[];
   /**
    * The feet it may move this turn, its speed with Dash, as the server holds it to them; null for an unknown speed.
    * Sent in a running fight to the DM and the token's player alone, and only while the movement rule is on.

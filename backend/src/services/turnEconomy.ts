@@ -828,7 +828,9 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
         undo = (now) => (now.straight ? null : { ...now, straight });
         return rest;
       }
-      const { economy, problems } = takeTurn(e, contestId, { kind: 'attack', count, contest: true }, spend);
+      // An overrun and a climb take the whole action, not one attack of it.
+      const whole = data.kind === 'overrun' || data.kind === 'climb';
+      const { economy, problems } = takeTurn(e, contestId, whole ? { kind: 'slot', slot: 'action' } : { kind: 'attack', count, contest: true }, spend);
       return problems.length > 0 ? used(economy) : economy;
     });
     if (!changed.ok) return changed;

@@ -155,6 +155,8 @@ export function useMovePath(
   const strides = moved ? moved.strides : sheetStrides;
   const acts = !!moved;
   const nimble = moved?.nimble === true;
+  // A won overrun opens that creature's space, as the server counts it. A string, so a resent fight re-renders nothing.
+  const passes = useGameStore((s) => (token ? s.combat.combatants.find((c) => c.tokenId === token.id)?.economy?.passes?.join(' ') ?? '' : ''));
   // Those the DM hides cost and block nothing: every player reads the feet.
   // shortcut: a player's page has no foe's stat block, so its size goes by its footprint; and a creature dragged along still
   // stands in the way here. The server's count is right.
@@ -169,10 +171,10 @@ export function useMovePath(
       return t.id === token.id && nimble && size === 'Medium' ? 'Small' : size;
     };
     return creatureSpaces(token, others, {
-      isFoe: (t) => opposed(sides.get(t.id), sides.get(token.id)), sizeOf,
+      isFoe: (t) => opposed(sides.get(t.id), sides.get(token.id)) && !passes.split(' ').includes(t.id), sizeOf,
       nimble, enters: entersSpaces(token.statBlock), feetPerSquare: feet,
     });
-  }, [acts, token, tokens, creatures, nimble, map?.feetPerSquare]);
+  }, [acts, token, tokens, creatures, nimble, passes, map?.feetPerSquare]);
   const difficult = useMemo(() => (strides === 'all' ? NO_CELLS : strides ? magic.cells : new Set([...difficultCellSet(cells), ...areaCells, ...spaces.slow])), [strides, magic.cells, cells, areaCells, spaces]);
   const ground = strides === 'all' ? NO_COSTS : strides ? magic.costs : costly;
   // Dragging a creature costs double, whatever a foot costs (SRD 5.1, Grappling), as the server counts it on the creature's turn.

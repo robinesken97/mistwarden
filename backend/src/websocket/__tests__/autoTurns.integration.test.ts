@@ -177,6 +177,34 @@ describe('optional combat actions', () => {
     expect(economy('brann')).toMatchObject({ bonus: true, action: false, passes: ['cultist'] });
   });
 
+  it('takes the whole action for an overrun and a climb, not one attack, and gives it back where Sanctuary holds', async () => {
+    await setRules({ overrun: true, climbOnto: true });
+    await setSheet({ classes: [{ name: 'Fighter', level: 5 }], features: [] });
+    await placeTokens({ cultist: { size: { width: 2, height: 2 } } });
+    await automation({ standardActions: 'auto', effects: 'auto' });
+    const ward = await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'cultist', appliedById: gmId, effect: toJson({
+      name: 'Sanctuary', source: { kind: 'spell', name: 'Sanctuary' }, modifiers: [{ kind: 'ward', ability: 'wis', dc: 40 }], duration: { until: 'manual' },
+    }) } });
+    for (const kind of ['overrun', 'climb']) {
+      expect((await contest({ kind })).error).toContain('failed the save');
+      expect(economy('brann')).toMatchObject({ action: false });
+      expect(economy('brann')!.counted ?? []).toEqual([]);
+    }
+    await prisma.activeEffect.delete({ where: { id: ward.id } });
+    expect((await contest({ kind: 'climb' })).error).toBeUndefined();
+    expect(economy('brann')).toMatchObject({ action: true });
+    expect(economy('brann')!.attacks).toBeUndefined();
+    expect((await contest({ kind: 'overrun' })).error).toContain('action is used');
+  });
+
+  it('lets no player pose an effect as a mark', async () => {
+    const answer = await call(player, 'effect.apply', {
+      targets: [{ characterId: charId }], effect: { name: MARKED, source: { kind: 'feature', name: 'Mark', id: 'brann' }, modifiers: [], duration: { rounds: 1 } },
+    });
+    expect(answer.error).toBe('Only a won contest or the DM can put that on a creature');
+    expect(await effects()).toHaveLength(0);
+  });
+
   it('climbs only onto a bigger creature', async () => {
     await setRules({ climbOnto: true });
     expect((await contest({ kind: 'climb' })).error).toBe('The target is not big enough to climb onto');
