@@ -1842,7 +1842,7 @@ function copiedTokens(tokens: readonly Token[], keepReveals: boolean, map: Param
   const newIds = new Map(tokens.map((t) => [t.id, randomUUID()]));
   return allInTrueForm([...tokens], map).map(({ creatureState: _spent, summon: _spell, xpPaid: _paid, ...t }) => ({
     // What its summoner's features gave it stays behind with the spell; a companion bound to its character keeps it.
-    ...(growthOf(t.statBlock) || (t.statBlock?.growth as { owner?: string } | undefined)?.owner ? t : withoutBoons(t)),
+    ...((t.statBlock?.growth as { owner?: string } | undefined)?.owner || (growthOf(t.statBlock) && t.controlledBy && !_spell) ? t : withoutBoons(t)),
     id: newIds.get(t.id)!,
     ...(t.mountedOn ? { mountedOn: newIds.get(t.mountedOn) ?? null } : {}),
     ...(t.initiative !== undefined ? { initiative: null } : {}),
@@ -2913,7 +2913,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         next = next.map((t) => (t.id === tokenId ? { ...t, summon: summoned?.summon } : t));
       }
       // A companion's numbers follow its stat block, its controller and its summoner (services/companions.ts).
-      if (isGM && (changes.statBlock || changes.controlledBy !== undefined || summon !== undefined || changes.boons !== undefined)) next = await Promise.all(next.map((t) => (t.id === tokenId ? grownToken(tx, campaignId, t, updates.statBlock !== undefined ? current.statBlock ?? null : undefined, !!summon || changes.boons === 'on') : t)));
+      if (isGM && (changes.statBlock !== undefined || changes.controlledBy !== undefined || summon !== undefined || changes.boons !== undefined)) next = await Promise.all(next.map((t) => (t.id === tokenId ? grownToken(tx, campaignId, t, updates.statBlock !== undefined ? current.statBlock ?? null : undefined, !!summon || changes.boons === 'on') : t)));
       // Hit points the GM lowered are damage: the save its concentration owes, in the same write (services/creatureConcentration.ts).
       const { token, owes } = withSaveOwed({ ...current, hp: hpWas }, next.find((t) => t.id === tokenId)!);
       next = next.map((t) => (t.id === tokenId ? token : t));

@@ -19,7 +19,7 @@ import { isDeepStrictEqual } from 'util';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
-import { grownStatBlock, growthOf, hitPointsAfter, withoutBoons } from '../utils/companionGrowth';
+import { grownStatBlock, growthOf, hitPointsAfter, hitPointsWithout, withoutBoons } from '../utils/companionGrowth';
 import { printedStatBlock } from '../utils/companionPrinted';
 import { boonWords, boonsOn, creatureBoons, type CreatureBoon } from '../utils/rules/effects/summonBuff';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
@@ -35,7 +35,7 @@ import { campaignEffectsMode } from './effects';
 import { remindOfBoons } from './eventPrompts';
 import { resendInitiativeState } from './initiative';
 
-type Db = Pick<Prisma.TransactionClient, 'character'>;
+type Db = Pick<Prisma.TransactionClient, 'character' | 'campaign'>;
 type Owner = { id: string; sheet: unknown };
 
 /** The character a stat block names as the one it is bound to. */
@@ -69,12 +69,14 @@ const boonsFor = (token: Token, owner: Owner): CreatureBoon[] => creatureBoons(o
  */
 export async function grownToken<T extends Token>(db: Db, campaignId: string, token: T, before: unknown = token.statBlock, arrives = false): Promise<T> {
   // In a spell's form the stat block is another creature's (services/transform.ts turnToken).
-  if (!follows(token)) return token;
-  const owner = await ownerOf(db, campaignId, token);
-  // Nobody's: what grew stays as it is, unless the GM edits it; what a summoner gave goes.
-  if (!owner) return growthOf(token.statBlock) || boonsOn(token.statBlock).length === 0 ? token : (withoutBoons(token) as T);
+  const owner = follows(token) ? await ownerOf(db, campaignId, token) : null;
+  if (!owner) {
+    // Nobody's: what grew stays as it is, unless the GM edits it; what a summoner gave goes, of a stat block just edited or taken off too.
+    if (boonsOn(token.statBlock).length > 0) return withoutBoons(token) as T;
+    return token.hp && boonsOn(before).length > 0 ? { ...token, hp: hitPointsWithout(token.hp, before) } : token;
+  }
   const offered = token.boons === 'off' ? [] : boonsFor(token, owner);
-  const on = offered.length > 0 && (token.boons === 'on' || (await campaignEffectsMode(campaignId)) === 'auto');
+  const on = offered.length > 0 && (token.boons === 'on' || (await campaignEffectsMode(campaignId, db)) === 'auto');
   const boons = on ? offered : [];
   const statBlock = grownStatBlock(token.statBlock, owner.sheet, boons) as Token['statBlock'];
   const given = arrives ? Math.max(0, ...boons.map((b) => b.tempHp ?? 0)) : 0;

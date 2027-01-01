@@ -73,6 +73,11 @@ function grownSaves(block: Record<string, unknown>, grow: ((printed: number) => 
 
 const sumOf = (boons: readonly CreatureBoon[], key: 'hp' | 'toHit' | 'damage' | 'saves'): number => boons.reduce((sum, b) => sum + (b[key] ?? 0), 0);
 
+/** What a text's attacks get: a bonus to damage is theirs alone, never a breath's or a trait's. */
+const givenToHits = (text: string, toHit: number, damage: number) => ({
+  ...(toHit !== 0 && { attack: (n: number) => n + toHit }), ...(damage !== 0 && / to hit\b/.test(text) && /\bHit:/i.test(text) && { damage: (n: number) => n + damage }),
+});
+
 /** The stat block as it stands with this owner's sheet and what its summoner gives it; the same object where nothing changes. */
 export function grownStatBlock<T>(statBlock: T, owner: unknown, boons: readonly CreatureBoon[] = []): T {
   const growth = growthOf(statBlock) ?? {};
@@ -98,8 +103,7 @@ export function grownStatBlock<T>(statBlock: T, owner: unknown, boons: readonly 
       const { description } = rec(entry);
       if (typeof description !== 'string') return entry;
       const own = withTextNumbers(description, grow);
-      // A feature's bonus to damage is its attacks', never a breath's or a trait's.
-      const grown = boons.length === 0 ? own : withTextNumbers(own, { ...(given.toHit !== 0 && { attack: (n) => n + given.toHit }), ...(given.damage !== 0 && / to hit\b/.test(own) && /\bHit:/i.test(own) && { damage: (n) => n + given.damage }) });
+      const grown = boons.length === 0 ? own : withTextNumbers(own, givenToHits(own, given.toHit, given.damage));
       return grown === description ? entry : { ...rec(entry), description: grown, printed: description };
     });
   }
@@ -138,11 +142,53 @@ export function hitPointsAfter<T extends HitPointsKept>(hp: T, before: unknown, 
   return grownHitPoints(hp, Math.max(1, next + has));
 }
 
-/** A creature without what its summoner gave it: a copy, or one in another campaign. What grew with an owner is as printed until somebody owns it. */
+/** The hit points of a creature whose stat block no longer says what it was given (the GM wrote another, or took it off): less that much. */
+export function hitPointsWithout<T extends HitPointsKept>(hp: T, before: unknown): T {
+  const given = sumOf(boonsOn(before), 'hp');
+  return given === 0 ? hp : grownHitPoints(hp, Math.max(1, hp.max - given));
+}
+
+/** The stat block without what its summoner's features gave it, what grew with an owner kept: there is no owner's sheet to work it out again, so what was given is taken off. */
+function withoutGiven<T>(statBlock: T): T {
+  const boons = boonsOn(statBlock);
+  if (boons.length === 0 || !growthOf(statBlock)) return boons.length === 0 ? statBlock : printedStatBlock(statBlock);
+  const [block, was] = [rec(statBlock), rec(printedStatBlock(statBlock))];
+  const [hp, toHit, damage, more] = [sumOf(boons, 'hp'), sumOf(boons, 'toHit'), sumOf(boons, 'damage'), sumOf(boons, 'saves')];
+  const next: Record<string, unknown> = { ...block };
+  const printed: Record<string, unknown> = {};
+  if (typeof block.hpMax === 'number' && hp !== 0) next.hpMax = Math.max(1, block.hpMax - hp);
+  for (const key of GROWN_FIELDS) if (next[key] !== was[key]) printed[key] = was[key] ?? null;
+  if (more !== 0) {
+    // A save the stat block did not list, back at its ability's modifier, is not listed again.
+    const listed = rec(was.savingThrows);
+    const own = Object.entries(rec(block.savingThrows)).flatMap(([key, n]) => {
+      const score = rec(block.abilities)[key];
+      const less = (n as number) - more;
+      return listed[key] === undefined && typeof score === 'number' && less === abilityModifier(score) ? [] : [[key, less] as const];
+    });
+    if (own.length > 0 || was.savingThrows !== undefined) next.savingThrows = Object.fromEntries(own);
+    else delete next.savingThrows;
+  }
+  if (!isDeepStrictEqual(next.savingThrows, was.savingThrows)) printed.savingThrows = was.savingThrows ?? null;
+  for (const list of GROWN_LISTS) {
+    if (!Array.isArray(block[list])) continue;
+    next[list] = (block[list] as unknown[]).map((entry, i) => {
+      const { description } = rec(entry);
+      if (typeof description !== 'string') return entry;
+      const before = rec((was[list] as unknown[])[i]);
+      const own = withTextNumbers(description, givenToHits(description, -toHit, -damage));
+      return own === before.description ? before : { ...rec(entry), description: own, printed: before.description };
+    });
+  }
+  next.growth = { ...rec(was.growth), ...(Object.keys(printed).length > 0 && { printed }) };
+  return next as T;
+}
+
+/** A creature without what its summoner gave it: a copy, or one in another campaign. What grew with an owner stays. */
 export function withoutBoons<T extends { statBlock?: unknown; hp?: HitPointsKept | null; boons?: unknown }>({ boons: _set, ...token }: T): Omit<T, 'boons'> {
   if (boonsOn(token.statBlock).length === 0) return token;
   const given = sumOf(boonsOn(token.statBlock), 'hp');
-  return { ...token, statBlock: printedStatBlock(token.statBlock), ...(token.hp && { hp: grownHitPoints(token.hp, Math.max(1, token.hp.max - given)) }) };
+  return { ...token, statBlock: withoutGiven(token.statBlock), ...(token.hp && { hp: grownHitPoints(token.hp, Math.max(1, token.hp.max - given)) }) };
 }
 
 /** The twelve classes of the rules; a library may name more. */
