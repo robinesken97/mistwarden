@@ -109,6 +109,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - An aura of a feature of your own books can act on every creature but its holder.
 - An effect a feature of your own books gives to allies can be bound to its user's rage, cost no action, and give the user temporary hit points for each creature chosen.
 - Weather is drawn anew, on the map itself, so it moves and zooms with it: **Rain**, **Storm** with lightning, **Snow**, **Mist**, **Sand**, **Ash**, **Leaves** and **Sparkles**, each with its **Wind**, **Direction** and **Density** in the top bar's **Atmosphere** card. **Sheltered areas**, which you draw on the map, stay dry; players are sent only the dry ground they see or have seen. With reduced motion it stands still and never flashes. Needs a database migration.
+- **From walls** in the sheltered areas' card marks every room that walls, windows and doors close in with one press, so that it does not rain into buildings. Walled yards and rooms behind secret doors are left out and named, and a press adds them; **Undo** takes a press back. The MCP server does the same with `shelter_rooms`, with a dry run.
 
 ### Changed
 
@@ -139,6 +140,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- A token that grew to three or more squares a side beside a locked door moves in its own room and does not get past the door. Getting on a mount is stopped by walls and locked doors as a move is.
+- A rest from the DM's card counts once even where the server restarts between the save and its answer, and with nobody on the map the card goes to the character played last. Needs a database migration.
 - A scroll of a spell your domain, oath or other class feature keeps always prepared is read as one of your class's spells, on the class's list or not.
 - **Invite player** counts only those who joined with the link, not somebody who declined or whose account was deleted; names a place held for an approved account; and no longer promises an account where the server lets the link create none. Needs a migration.
 - In the **Party** tab the menu of a character says **Remove character from campaign**, apart from removing the player.
