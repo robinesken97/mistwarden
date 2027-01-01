@@ -30,6 +30,9 @@ const RULE = { kind: 'class', owner: 'warden', name: 'iron vow', source: null, m
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // The dates below are written without their year, which holds within 2026.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-28T12:00:00Z'));
   api.getEncounterTable.mockResolvedValue({ table: null, updatedAt: null });
   api.putEncounterTable.mockResolvedValue({ table: {}, updatedAt: '2026-12-20T12:00:00Z' });
   api.deleteEncounterTable.mockResolvedValue(undefined);

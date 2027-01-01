@@ -31,7 +31,7 @@ export interface CheckPrompt {
 }
 
 /** `total` null: a condition decided a save without a roll (`automatic`). `success` null: no DC. */
-export interface CheckResult { total: number | null; success: boolean | null; automatic?: true }
+export interface CheckResult { total: number | null; success: boolean | null; automatic?: true; /** The DM's alone: the automatic success rule decided, whatever was rolled. */ byRule?: true }
 
 /** `check.state`: a whole request, to the DMs. */
 export interface CheckState {
@@ -56,6 +56,9 @@ export type CheckAnswerAck = { ok: true; creatureId: string; total: number | nul
 /** `check.request`: the DM asks up to 20 creatures for one roll each. */
 export interface CheckRequest { targets: CreatureRef[]; check: { kind: 'ability' | 'save'; ability: AbilityKey } | { kind: 'skill'; skill: string; ability?: AbilityKey }; dc?: number; showDc?: boolean }
 export type CheckRequestAck = { ok: true; request: CheckState } | { ok: false; error: string };
+
+/** `rest.offer`: the DM's rest, for one character of this player (backend services/restOffers.ts). Its sheet takes it. */
+export interface RestOffer { offerId: string; characterId: string; name: string; rest: 'short' | 'long' }
 
 /** What one entry of the DM's own rules asks for. */
 export interface EventAsks { save?: { ability: AbilityKey; dc?: number }; tableId?: string; note?: string }

@@ -22,9 +22,9 @@ import ReactionChoice from './ReactionChoice';
 import TableCardsSample from './TableCardsSample';
 import { ContestCard, ReactionCard } from '@/components/campaign/TurnPrompts';
 import { turnSheetKey } from '@/hooks/useSheetOf';
-import { AutomationGroups, AutomationPresetControl } from '@/components/campaign/AutomationTiles';
+import { AutomationPresetControl, AutomationRuleRow, ReactionTimeoutRow } from '@/components/campaign/AutomationTiles';
 import { SettingsCard } from '@/components/ui/SettingsBlocks';
-import { AUTOMATION_DEFAULTS } from '@/constants/automation';
+import { AUTOMATION_DEFAULTS, AUTOMATION_GROUPS, AUTOMATION_PRESETS } from '@/constants/automation';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { CampaignContext } from '@/contexts/CampaignContext';
 
@@ -121,8 +121,9 @@ export default function ActTurn() {
           </div>
           <div data-act="automation">
             <SettingsCard title="Automation" note="What the table does for you, and what stays with the players and the DM. A number can always be typed over, for real dice.">
-              <AutomationPresetControl values={automation} onPick={setAutomation} />
-              <AutomationGroups values={automation} onChange={setAutomation} />
+              <AutomationPresetControl values={automation} onPick={(preset) => setAutomation((a) => ({ ...a, ...AUTOMATION_PRESETS[preset] }))} />
+              {AUTOMATION_GROUPS.flatMap((g) => g.rules).map(({ key, label, note }) => <AutomationRuleRow key={key} ruleKey={key} label={label} note={note} values={automation} onChange={setAutomation} />)}
+              <ReactionTimeoutRow values={automation} onChange={setAutomation} />
             </SettingsCard>
           </div>
         </div>}

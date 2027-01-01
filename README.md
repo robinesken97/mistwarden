@@ -77,6 +77,7 @@ Hidden tokens, the DM's notes and stat blocks never leave the server. A player i
 git clone https://github.com/robinesken97/mistwarden.git
 cd mistwarden
 cp .env.example .env
+chmod 600 .env
 # Edit .env: set DATABASE_PASSWORD and SESSION_SECRET (openssl rand -hex 32)
 docker compose up -d --build
 ```

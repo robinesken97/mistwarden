@@ -11,9 +11,11 @@ import { Select } from '@/components/ui/Select';
 import { RowGroup } from '@/components/ui/Row';
 import { EditorField, EditorHead } from '@/components/campaign/EditorWindow';
 import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
-import { readFeatureEntriesForEditing, FEATURE_USES_MAX, FORETOLD_MAX, type FeatureRecharge } from '@/utils/featureEntries';
+import { readFeatureEntriesForEditing, FEATURE_USES_MAX, FORETOLD_MAX, type FeatureRecharge, type FeatureRefill } from '@/utils/featureEntries';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { FIFTH_EDITION_PROFICIENCY_BOX_MAX } from '@/constants/sheetLimits';
+import BackTo from '@/components/ui/BackTo';
+import { defaultUses } from '@/utils/sheetDefaults';
 import { cn } from '@/utils/cn';
 import ListLimitNote, { listIsFull } from '../../ListLimitNote';
 import { AddRow, AreaEntry, ListRow, NoRows, NumberEntry, TextEntry, type EditorForm } from './shared';
@@ -24,10 +26,17 @@ const PROFICIENCIES = [
   ['tools', 'Tools', "Thieves' Tools, Smith's Tools, Calligrapher's Supplies, Musical Instruments, Vehicles (Land/Water)"],
   ['languages', 'Languages', 'Common, Elvish, Dwarvish, Draconic'],
 ] as const;
-const RECHARGE = [['short', 'Short rest'], ['long', 'Long rest'], ['dawn', 'Dawn'], ['none', 'By hand']] as const;
+// A value past the rest's name is the uses' `refill` ("long:empty").
+const RECHARGE = [
+  ['short', 'Short rest'], ['long', 'Long rest'], ['dawn', 'At dawn'], ['none', 'By hand'],
+  ['short:empty', 'Short rest, once all are spent'], ['long:empty', 'Long rest, once all are spent'], ['dawn:empty', 'At dawn, once all are spent'],
+  ['short:afterRests', 'After 1d4 short or long rests'], ['long:afterRests', 'After 1d4 long rests'],
+] as const;
+const rechargeOf = (uses: { recharge: FeatureRecharge; refill?: FeatureRefill }) => (uses.refill ? `${uses.recharge}:${uses.refill}` : uses.recharge);
 
 export default function FeaturesSection({ form }: { form: EditorForm }) {
-  const { data, update } = form;
+  const { data, update, opened, forgetRow, library } = form;
+  const before = readFeatureEntriesForEditing(opened.featuresAndTraits);
   const [open, setOpen] = useState<number | null>(null);
   const features = readFeatureEntriesForEditing(data.featuresAndTraits);
   const groups = readProficiencyGroups(data);
@@ -48,51 +57,73 @@ export default function FeaturesSection({ form }: { form: EditorForm }) {
 
   return (
     <>
-      <RowGroup title="Features and traits" note="Class features, racial traits and feats. A description is optional: leave it blank for anything that is just a name.">
+      <RowGroup title="Features and traits" note={`Class features, ${library.edition === '2024' ? 'species' : 'racial'} traits and feats. A description is optional: leave it blank for anything that is just a name.`}>
         {features.length === 0 && <NoRows>No features added yet.</NoRows>}
         {features.map((feature, index) => {
           const uses = feature.uses;
+          const was = before[index];
+          // What the library counts; for a feature it knows nothing of, what was there on opening.
+          const counted = defaultUses(data, features, index, library);
+          const given = counted ?? (was && { uses: was.uses });
+          const sayUses = (u: typeof uses) => (u ? `${u.max}, ${RECHARGE.find(([value]) => value === rechargeOf(u))![1].toLowerCase()}` : 'no uses');
           return (
             <ListRow key={index}
               symbol={symbolOf(index, feature.name)}
               title={feature.name || 'New feature'}
               parts={[
                 uses ? `${uses.max} ${uses.max === 1 ? 'use' : 'uses'}` : null,
-                uses ? RECHARGE.find(([value]) => value === uses.recharge)?.[1] : null,
+                uses ? RECHARGE.find(([value]) => value === rechargeOf(uses))?.[1] : null,
                 feature.foretold ? `${feature.foretold.count} foretold` : null,
               ].filter(Boolean)}
               open={open === index}
               onToggle={() => setOpen(open === index ? null : index)}
               removeLabel={`Remove ${feature.name || 'feature'}`}
-              onRemove={() => { setOpen(null); update('featuresAndTraits', features.filter((_, i) => i !== index)); }}
+              onRemove={() => { setOpen(null); forgetRow('featuresAndTraits', index); update('featuresAndTraits', features.filter((_, i) => i !== index)); }}
             >
               <TextEntry label="Name" id={`feature-${index}-name`} aria-label={`Feature ${index + 1} name`} placeholder="Feature name, e.g. Darkvision"
                 autoFocus={!feature.name} value={feature.name} onChange={(value) => change(index, (f) => ({ ...f, name: value }))} />
+              {was?.name && was.name !== feature.name && <BackTo to={was.name} label="Name" onClick={() => change(index, (f) => ({ ...f, name: was.name }))} />}
               <div className="field-row grid grid-cols-2 gap-x-2">
                 <NumberEntry label="Uses" id={`feature-${index}-uses`} aria-label={`Feature ${index + 1} uses`} min={0} max={FEATURE_USES_MAX} fallback={0}
                   value={uses?.max ?? 0}
                   onChange={(max) => change(index, (f) => {
                     const { uses: held, ...other } = f;
                     const rest = { ...other, blocksMode: { ...f.blocksMode, uses: 'manual' as const } };
-                    return max > 0 ? { ...rest, uses: { max, used: Math.min(held?.used ?? 0, max), recharge: held?.recharge ?? 'long' } } : rest;
+                    return max > 0 ? { ...rest, uses: { ...held, max, used: Math.min(held?.used ?? 0, max), recharge: held?.recharge ?? 'long' } } : rest;
                   })} />
                 <EditorField label="Recharge">
-                  <Select aria-label={`Feature ${index + 1} recharge`} className={cn(SELECT_BOX, 'text-left')} disabled={!uses} value={uses?.recharge ?? 'long'}
-                    onChange={(e) => change(index, (f) => (f.uses
-                      ? { ...f, uses: { ...f.uses, recharge: e.target.value as FeatureRecharge }, blocksMode: { ...f.blocksMode, uses: 'manual' as const } }
-                      : f))}>
+                  <Select aria-label={`Feature ${index + 1} recharge`} className={cn(SELECT_BOX, 'text-left')} disabled={!uses} value={uses ? rechargeOf(uses) : 'long'}
+                    onChange={(e) => change(index, (f) => {
+                      if (!f.uses) return f;
+                      const [recharge, refill] = e.target.value.split(':') as [FeatureRecharge, FeatureRefill?];
+                      const { refill: _was, restsLeft: _waited, ...held } = f.uses;
+                      return { ...f, uses: { ...held, recharge, ...(refill && { refill }) }, blocksMode: { ...f.blocksMode, uses: 'manual' as const } };
+                    })}>
                     {RECHARGE.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </Select>
                 </EditorField>
               </div>
+              {given && sayUses(uses) !== sayUses(given.uses) && (
+                <BackTo to={sayUses(given.uses)} label="Uses" onClick={() => change(index, ({ uses: held, ...f }) => ({
+                  ...f, ...(given.uses && { uses: { ...given.uses, used: Math.min(held?.used ?? given.uses.used, given.uses.max) } }),
+                  blocksMode: counted ? { ...f.blocksMode, uses: 'computed' as const } : was?.blocksMode,
+                }))} />
+              )}
               <NumberEntry label="Foretold rolls" id={`feature-${index}-foretold`} aria-label={`Feature ${index + 1} foretold rolls`} min={0} max={FORETOLD_MAX} fallback={0}
                 value={feature.foretold?.count ?? 0}
                 onChange={(count) => change(index, (f) => {
                   const { foretold: _none, ...rest } = f;
                   return count > 0 ? { ...rest, foretold: { count } } : rest;
-                })} />
+                })}>
+                {was && (was.foretold?.count ?? 0) !== (feature.foretold?.count ?? 0) && (
+                  <BackTo to={was.foretold?.count ?? 0} label="Foretold rolls" onClick={() => change(index, ({ foretold: _typed, ...f }) => ({ ...f, ...(was.foretold && { foretold: was.foretold }) }))} />
+                )}
+              </NumberEntry>
               <AreaEntry label="Description" id={`feature-${index}-description`} aria-label={`Feature ${index + 1} description`} placeholder="Description (optional)"
                 value={feature.description ?? ''} onChange={(value) => change(index, (f) => ({ ...f, description: value }))} />
+              {was && (was.description ?? '') !== (feature.description ?? '') && (
+                <BackTo to={was.description ? 'the text from before' : 'no text'} label="Description" onClick={() => change(index, (f) => ({ ...f, description: was.description }))} />
+              )}
             </ListRow>
           );
         })}

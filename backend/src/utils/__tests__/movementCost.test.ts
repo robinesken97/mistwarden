@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-14 (C-p08).
-import { difficultCellSet, gridFeet, movementBudgetFt, movementLeftFt, movementRule, pathCostFt, stepCosts, straightPath } from '../movementCost';
+import { cheapestWay, difficultCellSet, gridFeet, movementBudgetFt, movementLeftFt, movementRule, pathCostFt, stepCosts, straightPath, wallSteps } from '../movementCost';
 import { sightLineBlocked } from '../raycasting';
 import { areaDifficultCells } from '../areaGeometry';
 import type { WallSegment } from '../../types/walls';
@@ -61,6 +61,7 @@ describe('the movement rule', () => {
     expect([movementRule(undefined), movementRule(null), movementRule({}), movementRule({ dice: 'table' })]).toEqual(['auto', 'auto', 'auto', 'auto']);
     expect(movementRule({ deathSaves: 'manual', effects: 'manual', dice: 'table', reactionTimeout: '30s', playerResults: 'wait' })).toBe('manual');
     expect(movementRule({ deathSaves: 'manual', effects: 'suggest', dice: 'table' })).toBe('auto');
+    expect([movementRule({ deathSaves: 'manual', encounters: 'suggest' }), movementRule({ deathSaves: 'manual', encounters: 'off' })]).toEqual(['manual', 'manual']);
   });
 });
 
@@ -105,5 +106,47 @@ describe('difficult terrain from an area', () => {
   it('costs double, the same as a painted square', () => {
     const difficult = new Set([...difficultCellSet([{ x: 5, y: 0 }]), ...areaDifficultCells([square(3, 0)], frame)]);
     expect(stepCosts({ x: 1, y: 0 }, straightPath({ x: 1, y: 0 }, { x: 6, y: 0 }), { feetPerSquare: 5, difficult })).toEqual([5, 10, 5, 10, 5]);
+  });
+});
+
+describe('a diagonal past a wall corner', () => {
+  // Squares of 50 px on a map 10 high: cell (x, 0) spans x*50..x*50+50 across and 450..500 down.
+  const frame = { width: 10, height: 10, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 };
+  /** A wall that ends at the point the squares (0,0), (1,0), (0,1) and (1,1) share, coming from below. */
+  const stub = { x1: 50, y1: 450, x2: 50, y2: 500 };
+  const rules = (walls: Parameters<typeof wallSteps>[0]) => ({ feetPerSquare: 5, difficult: new Set<string>(), walls: wallSteps(walls, frame) });
+  const at = (x: number, y: number) => ({ x, y });
+
+  it('counts two squares, and one where no wall reaches the corner', () => {
+    expect(pathCostFt(at(0, 0), [at(1, 1)], rules([stub]))).toBe(10);
+    expect(pathCostFt(at(0, 0), [at(1, 1)], rules([]))).toBe(5);
+    expect(pathCostFt(at(2, 2), [at(3, 3)], rules([stub]))).toBe(5);
+  });
+
+  it('says nothing of a wall that runs on between the two squares', () => {
+    expect(rules([{ x1: 50, y1: 0, x2: 50, y2: 500 }]).walls.cuts(at(0, 0), at(1, 1), null)).toBe(false);
+  });
+
+  it('says nothing of a long slanted wall beside the diagonal', () => {
+    // Parallel to the step from (2,2) to (3,3), a third of a square off it, its ends far away.
+    const slanted = { x1: 25, y1: 450, x2: 425, y2: 50 };
+    expect(rules([slanted]).walls.cuts(at(2, 2), at(3, 3), null)).toBe(false);
+  });
+
+  it('says nothing of a curve drawn in short pieces, but of where it ends', () => {
+    // A quarter circle of radius 5 squares round the map's bottom left, in 18 pieces.
+    const point = (i: number) => ({ x: 250 * Math.sin((i * Math.PI) / 36), y: 500 - 250 * Math.cos((i * Math.PI) / 36) });
+    const curve = Array.from({ length: 18 }, (_, i) => ({ x1: point(i).x, y1: point(i).y, x2: point(i + 1).x, y2: point(i + 1).y }));
+    const { walls } = rules(curve);
+    for (let x = 1; x < 5; x++) for (let y = 1; y < 5; y++) expect([x, y, walls.cuts(at(x, y), at(x + 1, y - 1), null), walls.cuts(at(x, y), at(x + 1, y + 1), null)]).toEqual([x, y, false, false]);
+  });
+
+  it('holds for any square of a large creature', () => {
+    expect(rules([{ x1: 100, y1: 400, x2: 100, y2: 450 }]).walls.cuts(at(0, 0), at(1, 1), { width: 2, height: 2 })).toBe(true);
+  });
+
+  it('is not saved by a way that steps through a wall', () => {
+    const way = cheapestWay(at(0, 0), at(1, 1), rules([stub]), frame, 30)!;
+    expect(way.costFt).toBe(10);
   });
 });

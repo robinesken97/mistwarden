@@ -4,8 +4,9 @@
 //
 // A cell's name shows beside it: with a mouse on hover or keyboard focus,
 // on a touch screen while a finger presses and holds it, which then does
-// nothing else. The first visit on a touch screen shows "Press and hold for
-// names" beside the rail until it is closed or a name has been held up.
+// nothing else. The first three visits on a touch screen show "Press and hold
+// for names" beside the rail until it is closed; once a name has been held up
+// it does not come back.
 //
 // The top cell folds the rail away; folded, only it and the cells of what is
 // on or open stand. The choice is kept on this device.
@@ -24,13 +25,17 @@ import { still, UNFOLD_MS } from '../../ui/Unfold';
 const HOLD_MS = 500;
 /** How long a held name stays after the finger lifts. */
 const NAME_STAYS_MS = 1500;
+/** How many visits have shown the hint. */
 export const RAIL_HINT_KEY = 'mistwarden.railHintSeen';
+const HINT_VISITS = 3;
 export const RAIL_FOLDED_KEY = 'mistwarden.railFolded';
 
 export interface RailCellProps {
   label: string;
   icon: LucideIcon;
   onClick: () => void;
+  /** The tool's letter (map/keyboard.ts), said with its name. */
+  shortcut?: string;
   /** A toggle's state: aria-pressed, and drawn pressed. */
   pressed?: boolean;
   /** A cell that opens a popover or card: aria-expanded, and drawn pressed while open. */
@@ -47,7 +52,7 @@ export interface RailCellProps {
   children?: ReactNode;
 }
 
-export function RailCell({ label, icon: Icon, onClick, pressed, expanded, quiet, disabled, tour, buttonRef, iconClassName, onNameHeld, children }: RailCellProps) {
+export function RailCell({ label, icon: Icon, onClick, shortcut, pressed, expanded, quiet, disabled, tour, buttonRef, iconClassName, onNameHeld, children }: RailCellProps) {
   const [named, setNamed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
@@ -73,6 +78,7 @@ export function RailCell({ label, icon: Icon, onClick, pressed, expanded, quiet,
         ref={buttonRef}
         type="button"
         aria-label={label}
+        aria-keyshortcuts={shortcut}
         aria-pressed={pressed}
         aria-expanded={expanded}
         // The floating tools card draws a pressed cell its own way (MapRail).
@@ -112,7 +118,7 @@ export function RailCell({ label, icon: Icon, onClick, pressed, expanded, quiet,
           role="tooltip"
           className="pointer-events-none absolute right-[calc(100%+8px)] top-1/2 -translate-y-1/2 z-70 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium bg-ink text-canvas shadow-lg"
         >
-          {label}
+          {label}{shortcut && ` (${shortcut})`}
         </span>
       )}
       {children}
@@ -195,14 +201,24 @@ export function RailSlide({ leaving, fresh, from, children }: { leaving: boolean
   );
 }
 
-/** The one-time hint on a touch screen, left of the rail's top. */
+/** The hint on a touch screen, left of the rail's top, on the first three visits. */
 export function useRailHint(coarse: boolean) {
-  const [seen, setSeen] = useState(() => optionalStorage.getItem(RAIL_HINT_KEY) === '1');
-  const dismiss = () => {
-    setSeen(true);
-    optionalStorage.setItem(RAIL_HINT_KEY, '1');
+  const [visits] = useState(() => Number(optionalStorage.getItem(RAIL_HINT_KEY)) || 0);
+  const [closed, setClosed] = useState(false);
+  const due = coarse && visits < HINT_VISITS;
+  useEffect(() => {
+    if (due) optionalStorage.setItem(RAIL_HINT_KEY, String(visits + 1));
+  }, [due, visits]);
+  return {
+    shown: due && !closed,
+    /** Closed for this visit. */
+    close: () => setClosed(true),
+    /** A name was held up: the hint has done its work. */
+    dismiss: () => {
+      setClosed(true);
+      optionalStorage.setItem(RAIL_HINT_KEY, String(HINT_VISITS));
+    },
   };
-  return { shown: coarse && !seen, dismiss };
 }
 
 export function RailHint({ onDismiss }: { onDismiss: () => void }) {

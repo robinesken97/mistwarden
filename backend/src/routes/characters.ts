@@ -4,7 +4,7 @@ import { authenticated } from '../middleware/compose';
 import { prisma } from '../config/database';
 import { ownerStillIn, mayReadCharacter } from '../utils/characterCampaign';
 import { removeForetold } from '../utils/foretold';
-import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
+import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie, passInspiration } from '../utils/featureSpend';
 import { syncAccess, syncFeatures } from '../services/featureMappings';
 import { withEffectsOnSave } from '../services/itemEffects';
 import { FeatureSyncSchema } from '../validators/featureMappings';
@@ -48,11 +48,13 @@ import { broadcastMapData } from '../websocket/shared';
 import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
 } from '../utils/gmNotes';
-import { sheetKeepingTravelFields } from '../utils/travelFields';
+import { sheetKeepingDowntime, sheetKeepingTravelFields } from '../utils/travelFields';
 import { keepLasting } from '../utils/lastingChanges';
 import { lastingChanges } from '../utils/rules/effects/lasting';
 import { sayClosed } from '../services/lastingChanges';
+import { forgetLevelTraining } from '../services/levelTraining';
 import { tellSecondLongRest } from '../services/longRest';
+import { cardState, closeForRest, restTaken, type HeldOffer } from '../services/restOffers';
 import { campaignConcentrationMode } from '../websocket/handlers/characters';
 import { resendInitiative } from '../websocket/handlers/initiative';
 import { markDeathSaveRolled } from '../websocket/initiativeState';
@@ -60,8 +62,8 @@ import logger from '../utils/logger';
 import { noteUnversionedWrite } from '../utils/unversionedWrite';
 import { cutText } from '../utils/cutText';
 import { readTokens, toJson, readJsonObject, sheetPortrait } from '../utils/prisma-json';
-import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
-import { DEAD_NOT_HEALED, deathSavesAfterHitPoints, deathSavesMode, sheetIsDead, type DeathSaves } from '../utils/rules/hitPoints';
+import { currentHpInPlay, extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
+import { DEAD_NOT_HEALED, deathSavesAfterHitPoints, deathSavesMode, effectiveMaxHitPoints, sheetIsDead, type DeathSaves } from '../utils/rules/hitPoints';
 import { collectModifiers, hpMaxBonus, sheetSenses } from '../utils/rules/effects/evaluate';
 import { isRaging } from '../utils/rules/effects/turn';
 import { hitPointsFell, stirred } from '../services/idleTurn';
@@ -72,9 +74,9 @@ import { withMapsLocked } from '../utils/mapTokens';
 import { settleHitPoints, sheetOffAtZero } from '../services/bindingConditions';
 import { hiddenSheetConditions, reconcileSheetConditions, sameConditions, sheetConditions, sheetKeepingHiddenConditions, sheetWithoutHiddenConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
-import { classMinimums, tableRulesOf } from '../utils/rules/tableRules';
+import { classMinimums, longRestHeals, tableRulesOf } from '../utils/rules/tableRules';
 import { listClasses } from './campaignClasses';
-import { addedLevelUps, addsLevelUpOrClass, changesLevels, levelUpRefusal, optionalFeatureRefusal } from '../utils/levelUpRules';
+import { addedLevelUps, addsLevelUpOrClass, changesLevels, levelUpRefusal, optionalFeatureRefusal, sheetLevel } from '../utils/levelUpRules';
 import { optionalRulesOf } from '../utils/rules/optionalRules';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { getCharacterTemplate } from '../utils/character-templates';
@@ -86,21 +88,6 @@ import { playsSheet } from '../utils/standIns';
 
 const router = Router();
 
-/**
- * Whether an incoming 5E character sheet save increases the character's level
- * or appends a new level-up entry. Used to enforce Campaign.requireLevelUpApproval
- * and clear Character.levelUpApproved once applied.
- */
-function totalLevel(sheet: ReturnType<typeof readJsonObject>): number {
-  const level = typeof sheet?.level === 'number' ? sheet.level : 1;
-  const classes = Array.isArray(sheet?.classes) ? sheet.classes : [];
-  const sum = classes.reduce((n: number, c) => {
-    const l = (c as { level?: unknown } | null)?.level;
-    return n + (typeof l === 'number' ? l : 0);
-  }, 0);
-  return Math.max(level, sum);
-}
-
 /** Whether the incoming sheet has a level-up entry the stored one lacks. */
 const addsLevelUp = (stored: unknown, next: unknown): boolean =>
   addedLevelUps(readJsonObject(stored as Prisma.JsonValue), readJsonObject(next as Prisma.JsonValue)).length > 0;
@@ -109,10 +96,15 @@ const addsLevelUp = (stored: unknown, next: unknown): boolean =>
 function fifthEditionLevelsGained(storedData: Prisma.JsonValue, nextData: unknown): number {
   const prev = readJsonObject(storedData);
   const next = readJsonObject(nextData as Prisma.JsonValue);
-  const gained = totalLevel(next) - totalLevel(prev);
+  const gained = sheetLevel(next) - sheetLevel(prev);
   return gained > 0 ? gained : addsLevelUp(storedData, nextData) ? 1 : 0;
 }
 
+/**
+ * Whether an incoming 5E character sheet save increases the character's level
+ * or appends a new level-up entry. Used to enforce Campaign.requireLevelUpApproval
+ * (and clear Character.levelUpApproved once applied) and the level-up training rule.
+ */
 function isFifthEditionLevelUp(storedData: Prisma.JsonValue, nextData: unknown): boolean {
   return fifthEditionLevelsGained(storedData, nextData) > 0;
 }
@@ -729,7 +721,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         message: parsed.error.issues[0]?.message ?? 'Invalid character data',
       });
     }
-    const { name, data, tokenImageUrl, gameSystem, npc, rest, updatedAt: loadedAt, choiceChanges } = parsed.data;
+    const { name, data, tokenImageUrl, gameSystem, npc, rest, restOffer, healHitPoints, updatedAt: loadedAt, choiceChanges } = parsed.data;
 
     // Find character first to check authorization
     const character = await prisma.character.findUnique({
@@ -877,8 +869,16 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       if (!isGm && character.campaignId !== null) {
         const campaignSettings = await prisma.campaign.findUnique({
           where: { id: character.campaignId },
-          select: { requireLevelUpApproval: true },
+          select: { requireLevelUpApproval: true, rules: true },
         });
+        // The table rule: a level only once it is trained, at a price (services/downtime.ts). Nothing is used up, so a level undone may be taken again.
+        if (tableRulesOf(campaignSettings?.rules).levelUpTraining && sheetLevel(readJsonObject(sheetData as Prisma.JsonValue)) > (character.trainedForLevel ?? 0)) {
+          return res.status(403).json({
+            error: 'Forbidden',
+            code: 'LEVEL_UP_TRAINING_REQUIRED',
+            message: 'This level needs training first. Your DM enters it under Days of downtime.',
+          });
+        }
         if (campaignSettings?.requireLevelUpApproval) {
           if (!character.levelUpApproved) {
             return res.status(403).json({
@@ -1014,6 +1014,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     if (weaponLetGo) sheetData = withoutSacredWeapon(sheetData);
     // Hit points lost while concentrating owe a Constitution save, noted on the sheet for its prompt (utils/concentrationSaves.ts); a player's, by the number they were sent.
     const settlesHitPoints = sheetSystem === 'FIFTH_EDITION' && data !== undefined;
+    // A long rest that asks for it is filled in this one save, to a maximum only the server knows: an answer lost on the way leaves
+    // no half of a rest. A player's character at 0 hit points has no long rest (SRD 5.1); the DM may give one all the same.
+    const restores = healHitPoints === true && rest === 'long' && settlesHitPoints && character.campaignId !== null && (isGm || (currentHpInPlay(hpOf(character.data)) ?? 1) > 0)
+      && longRestHeals(tableRulesOf((await prisma.campaign.findUnique({ where: { id: character.campaignId }, select: { rules: true } }))?.rules).longRestHealing);
     const holdHitPoints = async (tx: Prisma.TransactionClient, storedData: Prisma.JsonValue) => {
       if (!settlesHitPoints) return;
       // Only the DM gives or removes a lasting change (utils/lastingChanges.ts); in no campaign all of the sheet is its owner's.
@@ -1023,6 +1027,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         ? (await hpMaxBonuses(tx, campaignId, [{ id, gameSystem, data: sheetData }])).get(id)?.all ?? 0
         : hpMaxBonus(sheetData);
       sheetData = withConcentrationSaveAsShown(withinMaximum(character.data, bonus), withinMaximum(sheetData, bonus), capped, isGm);
+      const maximum = (hpOf(sheetData) as { maximum?: unknown } | undefined)?.maximum;
+      if (restores && typeof maximum === 'number') sheetData = withCurrentHp(sheetData, effectiveMaxHitPoints(maximum, bonus));
     };
     // Curses (services/itemCurses.ts), against the sheet stored now, its row locked: a player's save keeps the ones shown and
     // breaks free of none, and one that attunes or puts on an item may reveal its curse. The name of the item it may not give up.
@@ -1043,13 +1049,16 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // does not have.
     const sheetToStore = (storedData: Prisma.JsonValue) => {
       // The form stored now: one that started or ended since the read above is not put back.
-      const formed = sheetSystem === 'FIFTH_EDITION' ? withStoredForm(storedData, sheetData) : sheetData;
+      const kept = sheetSystem === 'FIFTH_EDITION' ? withStoredForm(storedData, sheetData) : sheetData;
+      const form = restores ? formOf(storedData) : null;
+      const formed = form ? { ...(kept as object), hp: { ...(hpOf(kept) as object), form: { ...form, current: form.maximum } } } : kept;
       // Hit points the save did not name came with the form read above: where that form is over, its end wrote newer ones.
       if (!namesHp && hpOf(formed) !== undefined && !formOf(storedData)) Object.assign(formed as object, { hp: hpOf(storedData) });
       const withRecord = sheetKeepingConversionRecord(sheetSystem, formed, storedData);
       // A 5E save that does not name the food count and its like keeps the stored ones: an older client drops them.
       // Which conditions only the DM sees is the server's to say (utils/sheetConditions.ts).
-      const whole = sheetSystem === 'FIFTH_EDITION' ? sheetKeepingHiddenConditions(sheetKeepingTravelFields(withRecord, storedData), storedData, isGm) : withRecord;
+      const travelled = sheetSystem === 'FIFTH_EDITION' ? sheetKeepingTravelFields(withRecord, storedData) : withRecord;
+      const whole = sheetSystem === 'FIFTH_EDITION' ? sheetKeepingHiddenConditions(isGm ? travelled : sheetKeepingDowntime(travelled, storedData), storedData, isGm) : withRecord;
       return keepsGmNotes ? sheetKeepingGmNotes(character.gameSystem, whole, storedData) : whole;
     };
     if (data !== undefined) {
@@ -1104,6 +1113,15 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
 
     const withCampaign = { campaign: { select: { id: true, name: true, requireLevelUpApproval: true, trackEncumbrance: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true, optionalRules: true } } } as const;
     let updatedCharacter;
+    // A rest closes the card the DM's rest sent for it, under the row's lock: one card is one rest (services/restOffers.ts).
+    const rests = rest !== undefined && settlesHitPoints && character.campaignId !== null ? { kind: rest, campaignId: character.campaignId } : null;
+    let restCard: HeldOffer | null = null;
+    const card = () => (restOffer === undefined ? 'open' : rests ? cardState(restOffer, id, rests.campaignId, rests.kind) : 'over');
+    const notOffered = (state: 'taken' | 'over') => res.status(410).json(state === 'taken'
+      ? { error: 'Gone', code: 'REST_TAKEN', message: 'This rest was taken already. It counts once.' }
+      : { error: 'Gone', code: 'REST_NOT_OFFERED', message: 'The DM no longer offers this rest. Nothing was changed.' });
+    const before = card();
+    if (before !== 'open') return notOffered(before);
     // Without the version it was loaded from, the save is written over whatever is stored, as before (utils/unversionedWrite.ts).
     if (loadedAt === undefined) noteUnversionedWrite('PUT /api/characters/:id', { userId, userAgent: req.get('user-agent') });
     if (loadedAt !== undefined) {
@@ -1111,12 +1129,14 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       // Checked in the write itself, so a change landing after the read above
       // is caught too. Without it, a sheet open while the GM took hit points
       // put the old number back on its next save.
-      const { count, held } = await prisma.$transaction(async (tx) => {
+      const { count, held, over } = await prisma.$transaction(async (tx): Promise<{ count: number; held: string | null; over?: 'taken' | 'over' }> => {
         if (settlesHitPoints) {
           await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
           const fresh = await tx.character.findUniqueOrThrow({ where: { id }, select: { data: true, updatedAt: true } });
           // Another version by now: the 409 below, whatever the save asks.
           if (fresh.updatedAt.getTime() !== new Date(loadedAt).getTime()) return { count: 0, held: null };
+          const state = card();
+          if (state !== 'open') return { count: 0, held: null, over: state };
           await holdHitPoints(tx, fresh.data);
           const held = await holdCurses(tx, fresh.data);
           if (held !== null) return { count: 0, held };
@@ -1131,8 +1151,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           data: updateData,
         });
         if (count > 0) await curses?.written(tx);
+        if (count > 0 && rests) restCard = closeForRest(rests.campaignId, id, rests.kind);
         return { count, held: null };
       });
+      if (over) return notOffered(over);
       if (held !== null) return cursed(held);
       if (count === 0) return changedMeanwhile();
       updatedCharacter = await prisma.character.findUniqueOrThrow({ where: { id }, include: withCampaign });
@@ -1156,6 +1178,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           include: withCampaign,
         });
         await curses?.written(tx);
+        if (rests) restCard = closeForRest(rests.campaignId, id, rests.kind);
         return written;
       });
       if (typeof txResult === 'string') return cursed(txResult);
@@ -1192,8 +1215,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       }
     }
 
-    // A second long rest within 24 hours is told to the DM (services/longRest.ts).
-    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId && !isGm) await tellSecondLongRest(updatedCharacter.campaignId, updatedCharacter.name, character.data, sheetData);
+    if (rests) await restTaken(rests.campaignId, updatedCharacter, rests.kind, restCard);
+
+    // A second long rest within 24 hours is told to the DM (services/longRest.ts); of one the DM passed, they were asked.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId && !isGm && !restCard) await tellSecondLongRest(updatedCharacter.campaignId, updatedCharacter.name, character.data, sheetData);
 
     // Lasting changes this save ended (a rest's) go from the DMs' open card of them, as those the DM ends do.
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId) {
@@ -1586,6 +1611,52 @@ router.post('/:id/granted-dice/spend', authenticated, async (req: AuthenticatedR
 });
 
 /**
+ * POST /api/characters/:id/inspiration/give  { to }
+ * Hands one Inspiration of this character to `to`, a player's 5E character of the same campaign (utils/featureSpend.ts).
+ * Authorization: who plays the giving character, or the GM of its campaign; not a spectator. Spending one is an ordinary
+ * sheet save.
+ */
+router.post('/:id/inspiration/give', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.session.userId!;
+    const to = (req.body as { to?: unknown } | undefined)?.to;
+    if (typeof to !== 'string' || !to || to === req.params.id) {
+      return res.status(400).json({ error: 'Validation Error', message: 'to must name another character' });
+    }
+    const select = { userId: true, campaignId: true, gameSystem: true, npc: true } as const;
+    const character = await prisma.character.findUnique({ where: { id: req.params.id }, select });
+    const campaignId = character?.campaignId ?? null;
+    const membership = campaignId
+      ? await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId, campaignId } } })
+      : null;
+    const mine = playsSheet(userId, character && { id: req.params.id, userId: character.userId });
+    const gmOf = membership?.role === 'GM' && !!campaignId && (await ownerStillIn(character!.userId, campaignId));
+    // Anyone else is answered as if it were not there.
+    if (!character || !campaignId || !membership || membership.role === 'SPECTATOR' || (!mine && !gmOf)) {
+      return res.status(404).json({ error: 'Not Found', message: 'Character not found' });
+    }
+    // A player character alone receives it: an NPC sheet, or one of another campaign, is not there to a giver.
+    const target = await prisma.character.findFirst({ where: { id: to, campaignId, gameSystem: 'FIFTH_EDITION' }, select });
+    const owner = target && target.npc !== true
+      ? await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId: target.userId, campaignId } }, select: { role: true } })
+      : null;
+    if (owner?.role !== 'PLAYER' || character.gameSystem !== 'FIFTH_EDITION') {
+      return res.status(404).json({ error: 'Not Found', message: 'Character not found' });
+    }
+    const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { inspirationAsPoints: true } });
+    const given = await prisma.$transaction((tx) => passInspiration(tx, req.params.id, to, campaign?.inspirationAsPoints === true));
+    if (!given.ok) return res.status(given.status).json({ error: given.status === 404 ? 'Not Found' : 'Validation Error', message: given.error });
+    for (const sheet of [given.from, given.to]) {
+      await bestEffort('character.updated after giving Inspiration', () => emitCharacterUpdated(campaignId, sheet, { characterId: sheet.id, userId, tokensChanged: false }));
+    }
+    return res.status(200).json({ character: await characterSentTo(given.from, membership.role === 'GM', userId) });
+  } catch (error) {
+    logger.error('Error giving Inspiration', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to give the Inspiration.' });
+  }
+});
+
+/**
  * POST /api/characters/:id/feature-dice/spend  { use: 'die' | 'extraD20', featureIndex, featureName, kind, picks? }
  * Pays for a feature's dice action ('die', rules/fifthEdition.ts DieAction) or a use that rolls an extra d20 ('extraD20')
  * outside a table roll: by a sheet with no table, which rolls the die itself. Answers the character and, for 'die', what
@@ -1856,19 +1927,21 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
     }
     const ownerId = character.userId;
 
-    // While its campaign requires level-up approval, only that campaign's GM
+    // While its campaign requires level-up approval or training (the table rule levelUpTraining), only that campaign's GM
     // may move a character out of it: otherwise a player could level it up
     // outside and assign it back.
     if (character.campaignId && (unassigning || campaignId !== character.campaignId)) {
       const current = await prisma.campaign.findUnique({
         where: { id: character.campaignId },
-        select: { requireLevelUpApproval: true },
+        select: { requireLevelUpApproval: true, rules: true },
       });
-      if (current?.requireLevelUpApproval && !(await isGmOf(userId, character.campaignId))) {
+      const training = tableRulesOf(current?.rules).levelUpTraining;
+      if ((current?.requireLevelUpApproval || training) && !(await isGmOf(userId, character.campaignId))) {
         return res.status(403).json({
           error: 'Forbidden',
-          code: 'LEVEL_UP_APPROVAL_LOCKED',
-          message: 'Only the DM can take this character out of a campaign that requires level-up approval',
+          ...(current?.requireLevelUpApproval
+            ? { code: 'LEVEL_UP_APPROVAL_LOCKED', message: 'Only the DM can take this character out of a campaign that requires level-up approval' }
+            : { code: 'LEVEL_UP_TRAINING_LOCKED', message: 'Only the DM can take this character out of a campaign where level-ups need training' }),
         });
       }
     }
@@ -1884,6 +1957,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
         if (leftCampaignId) await removeFromMemberCharacters(tx, ownerId, leftCampaignId, id);
         // What was on it, and what it cast, belongs to the campaign it leaves.
         const effects = await endEffectsLeaving(tx, { id });
+        await forgetLevelTraining(tx, { id });
         const updatedCharacter = await tx.character.update({
           where: { id },
           data: { campaignId: null, levelUpApproved: false },
@@ -1972,6 +2046,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
         await clearGmNotes(tx, id);
         await dropItemSecretsOfOthers(tx, id, campaignId);
         await dropLinksOnMove(tx, id, campaignId, { userId, isGm: membership.role === 'GM' });
+        await forgetLevelTraining(tx, { id });
       }
       const updatedCharacter = await tx.character.update({
         where: { id },

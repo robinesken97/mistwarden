@@ -246,6 +246,8 @@ export interface CombatFollowUp {
   hidden?: true;
   /** Feet it is pushed straight away from the attacker as the event is applied. */
   push?: number;
+  /** The push goes toward the attacker instead: it is pulled. */
+  pull?: true;
   /** What applying the event keeps on the character's sheet until a rest or a spell ends it. */
   lasting?: FollowUpLasting;
   /** Hit points the attacker gets as the event is applied, `temp`orary ones or healing. */
@@ -396,7 +398,7 @@ export interface CombatAnnounced {
   /** The attack starts a frenzy. */
   frenzy?: true;
   /** The flask taken for the throw (services/itemUse.ts ThrownPiece), to be given back where it cannot be rolled. */
-  piece?: { characterId: string; row: { name: string }; ammo?: true };
+  piece?: { characterId: string; row: { name: string }; ammo?: true; weapon?: number; countOnly?: true };
   /** An area with nobody in it: nothing follows but the spell being countered, and nobody is told that there was nobody. */
   empty?: true;
   /** A later attack of one cast: it waits for this event's `castSpell` window, not for one of its own. */

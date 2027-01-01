@@ -1,9 +1,11 @@
 // Added for Mistwarden on 2026-12-06.
 /** The builder's ability scores and skills steps (sketch nacht/skizzen/bauen): tiles, ruled rows and group heads. */
 
+import { useOriginWords } from '@/hooks/useOriginWords';
 import { useState } from 'react';
 import { Check, Dices, Languages, Lock, Minus, Plus, Star, X, type LucideIcon } from 'lucide-react';
 import { Input, Select } from '@/components/ui/Input';
+import NumberField from '@/components/ui/NumberField';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import AbilityWord from '@/components/ui/AbilityWord';
@@ -13,7 +15,7 @@ import { Row, RowGroup } from '@/components/ui/Row';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { moveFocus } from '@/components/ui/menu';
 import { EditorField } from '@/components/campaign/EditorWindow';
-import { FIELD_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
+import { FIELD_BOX, NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { ABILITY_ICONS, PREREQUISITES } from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
@@ -22,11 +24,11 @@ import { CHOICE_RING } from '@/utils/optionIcons';
 import { cn } from '@/utils/cn';
 import { FIFTH_EDITION_SKILLS, abilityModifier } from '@/utils/rules/fifthEdition';
 import {
-  ABILITIES, POINT_BUY_BUDGET, POINT_BUY_COST, STANDARD_ARRAY, finalScores, flexibleValues, pointBuySpent, skillOrigins,
+  ABILITIES, POINT_BUY_BUDGET, POINT_BUY_COST, STANDARD_ARRAY, finalScores, flexibleValues, pointBuySpent, scoreParts, skillOrigins,
   type AbilityMethod, type BuilderExtra, type BuilderState, type Origin,
 } from '@/utils/characterBuilder';
 import type { Ability, ClassProgression } from '@/utils/levelUp';
-import type { GrantOffer } from '@/utils/profGrants';
+import { SRD_LANGUAGES, type GrantOffer } from '@/utils/profGrants';
 import type { ChoiceView, MappingRow } from '@/utils/rules/effects';
 import { addPicks, type FeaturePicks } from '@/utils/featureChoices';
 import { ChoicePart, GrantPicker, HEAD_UNDER_ROW } from '@/components/character/FeatureChoice';
@@ -53,6 +55,9 @@ interface StepProps {
 
 const METHODS: Array<[AbilityMethod, string]> = [['standard', 'Standard'], ['pointBuy', 'Point Buy'], ['roll', 'Roll'], ['manual', 'Manual']];
 
+/** The highest score there is (SRD 5.1, Using Ability Scores). */
+const HIGHEST = 30;
+
 const SPLITS: Array<[NonNullable<BuilderState['flexibleSplit']>, string]> = [['two', '+2 and +1'], ['three', '+1 to three']];
 
 /** What choosing a method sets: Standard array and Point buy start the scores over. */
@@ -73,7 +78,10 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   /** Editing a character: `state.base` and what the sheet has on top of it, per score; nothing is worked out (no method, no improvements). `standardBase`: what was set at creation. `onParts`: the DM, who corrects a bonus. */
   stored?: { standardBase?: Partial<Record<Ability, number>>; parts: Partial<Record<Ability, ScorePart[]>>; onParts?: (ability: Ability, parts: ScorePart[]) => void; onAdd?: (ability: Ability) => void };
 }) {
+  const words = useOriginWords();
   const totals = finalScores(state, numbers, prog, feats);
+  const parts = scoreParts(state, numbers, prog, feats);
+  const over = ABILITIES.find((a) => totals[a] > HIGHEST);
   const spent = pointBuySpent(state.base);
   const main = new Set<Ability>(clsName ? [...(PREREQUISITES[clsName.toLowerCase()]?.all ?? []), ...(PREREQUISITES[clsName.toLowerCase()]?.any ?? [])] : []);
   const [shown, setShown] = useState<Ability | null>(null);
@@ -93,7 +101,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   const canStep = (a: Ability, delta: number) => {
     const next = state.base[a] + delta;
     if (state.method === 'pointBuy') return next >= 8 && next <= 15 && spent - POINT_BUY_COST[state.base[a]] + POINT_BUY_COST[next] <= POINT_BUY_BUDGET;
-    return next >= 1 && next <= 30;
+    return next >= 1 && (delta < 0 || totals[a] + delta <= HIGHEST);
   };
   const set6 = state.method === 'standard' ? [...STANDARD_ARRAY] : rolls;
   const flexible = !!numbers.flexibleAbilities && !state.customOrigin;
@@ -131,18 +139,17 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
       <ChoiceSegments label="Method" hideLabel options={offered} value={state.method} onChange={method} />
       {state.method === 'standard' && <p className={cn(PROSE, 'mt-3')}>Give each score one of 15, 14, 13, 12, 10 and 8.</p>}
       {state.method === 'pointBuy' && <p className={cn(PROSE, 'mt-3')}>Points left: {POINT_BUY_BUDGET - spent} of {POINT_BUY_BUDGET}.</p>}
-      {state.method === 'manual' && <p className={cn(PROSE, 'mt-3')}>Enter the scores your table agreed on.</p>}
+      {state.method === 'manual' && <p className={cn(PROSE, 'mt-3')}>Enter each score without its species bonus{speciesName ? ` (${speciesName})` : ''} and level improvements. Both are added on top.</p>}
+      {over && <p role="alert" className="mt-3 text-sm leading-5 text-danger-ink">{capital(over)} comes to {totals[over]} with what is added on top. A score is {HIGHEST} at most.</p>}
       {state.method === 'roll' && (
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <p className={cn(PROSE, 'min-w-0 flex-1')}>Rolled: {rolls.join(', ')}. Give each score one of them.</p>
           <Button type="button" variant="soft" icon={Dices} onClick={onRoll} className="whitespace-nowrap">Roll again</Button>
         </div>
       )}
-      <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
+      {/* A typed score needs room for its box between the two buttons. */}
+      <div className={cn('mt-4 grid gap-2', state.method === 'manual' ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6' : 'grid-cols-3 sm:grid-cols-6')}>
         {ABILITIES.map((a) => {
-          const bonus = totals[a] - state.base[a];
-          const lower = <IconButton ghost size="hit" icon={Minus} label={`${capital(a)} lower`} disabled={!canStep(a, -1)} onClick={() => step(a, -1)} />;
-          const raise = <IconButton ghost size="hit" icon={Plus} label={`${capital(a)} raise`} disabled={!canStep(a, 1)} onClick={() => step(a, 1)} />;
           return (
             <div key={a} title={main.has(a) ? `${capital(a)}, a main ability of your class.` : capital(a)}
               className={cn('flex min-w-0 flex-col items-center gap-3 rounded-xl bg-fill px-2 pt-4 pb-3 short:pt-3', main.has(a) && 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)]')}>
@@ -159,12 +166,15 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
                 </Select>
               ) : (
                 <div className="flex h-11 w-full items-center justify-between">
-                  {lower}
-                  <span className={cn(CAP, 'font-bold')}>{state.base[a]}</span>
-                  {raise}
+                  <IconButton ghost size="hit" icon={Minus} label={`${capital(a)} lower`} disabled={!canStep(a, -1)} onClick={() => step(a, -1)} />
+                  {state.method === 'manual'
+                    ? <NumberField aria-label={`${capital(a)} score`} min={1} max={HIGHEST - (totals[a] - state.base[a])} aria-invalid={totals[a] > HIGHEST} value={state.base[a]} fallback="before" onChange={(score) => set({ base: { ...state.base, [a]: score } })} className={cn(NUMBER_BOX, 'w-12 flex-1 px-1! max-w-16')} />
+                    : <span className={cn(CAP, 'font-bold tabular-nums')}>{state.base[a]}</span>}
+                  <IconButton ghost size="hit" icon={Plus} label={`${capital(a)} raise`} disabled={!canStep(a, 1)} onClick={() => step(a, 1)} />
                 </div>
               )}
-              <span className={cn(CAP, 'text-sm whitespace-nowrap text-ink-muted')}>Base {state.base[a]}{bonus ? ` ${bonus > 0 ? '+' : '−'} ${Math.abs(bonus)}` : ''}</span>
+              <span className={cn(CAP, 'text-sm whitespace-nowrap text-ink-muted')}>Base {state.base[a]}</span>
+              {parts[a].map((p) => <span key={p.from} className={cn(CAP, 'text-sm whitespace-nowrap text-ink-muted')}>{p.value > 0 ? '+' : '−'} {Math.abs(p.value)} {p.from}</span>)}
             </div>
           );
         })}
@@ -175,15 +185,15 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   const fixed = state.customOrigin ? [] : numbers.abilityBonuses;
   const aside = (
     <>
-      <RowGroup title="Species bonus" count={speciesName || undefined}>
+      <RowGroup title={`${words.One} bonus`} count={speciesName || undefined}>
         {flexible && (
           <div className="flex flex-col gap-6">
-            <ChoiceSegments label="Species bonus split" hideLabel options={SPLITS} value={state.flexibleSplit ?? 'two'} onChange={(flexibleSplit) => set({ flexibleSplit, speciesChoices: [] })} />
+            <ChoiceSegments label={`${words.One} bonus split`} hideLabel options={SPLITS} value={state.flexibleSplit ?? 'two'} onChange={(flexibleSplit) => set({ flexibleSplit, speciesChoices: [] })} />
             {/* One column per pick, so three fit one line at 360 px; a score already picked is not offered again. */}
             <div className="fields-mid field-row grid gap-2" style={{ gridTemplateColumns: `repeat(${flexibleValues(state).length}, minmax(0, 1fr))` }}>
               {flexibleValues(state).map((v, i) => (
                 <EditorField key={i} label={`+${v} to`}>
-                  <Select aria-label={`Species +${v}, pick ${i + 1}`} value={state.speciesChoices[i] ?? ''} className={SELECT} onChange={(e) => pick(i, e.target.value as Ability | '')}
+                  <Select aria-label={`${words.One} +${v}, pick ${i + 1}`} value={state.speciesChoices[i] ?? ''} className={SELECT} onChange={(e) => pick(i, e.target.value as Ability | '')}
                     display={state.speciesChoices[i] ? SHORT[state.speciesChoices[i]] : undefined}>
                     <option value="">Choose</option>
                     {ABILITIES.filter((a) => a === state.speciesChoices[i] || !state.speciesChoices.slice(0, flexibleValues(state).length).includes(a))
@@ -230,7 +240,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
             })}
           </div>
         )}
-        {numbers.flexibleAbilities && <p className={cn(PROSE, 'mt-4')}>Your species places its bonuses freely: +2 and +1 to two scores, or +1 to three.</p>}
+        {numbers.flexibleAbilities && <p className={cn(PROSE, 'mt-4')}>Your {words.one} places its bonuses freely: +2 and +1 to two scores, or +1 to three.</p>}
         {/* Kept while on, so a custom origin set before a flexible subspecies was chosen can still be turned off. */}
         {(!numbers.flexibleAbilities || state.customOrigin) && (
           <SettingsRow label="Custom origin" hint="Place +2 and +1 where you like." className="mt-2">
@@ -273,8 +283,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   );
 }
 
-const LANGUAGES = ['Common', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc', 'Abyssal', 'Celestial', 'Draconic', 'Deep Speech', 'Infernal', 'Primordial', 'Sylvan', 'Undercommon'];
-const ORIGIN_WORD: Record<Origin, string> = { background: 'Background', class: 'Class', species: 'Species', extra: 'Extra' };
+const ORIGIN_WORD: Record<Exclude<Origin, 'species'>, string> = { background: 'Background', class: 'Class', extra: 'Extra' };
 const SKILL_GROUPS = ABILITIES.map((a) => [a, FIFTH_EDITION_SKILLS.filter((d) => d.ability === SHORT[a].toLowerCase())] as const).filter(([, defs]) => defs.length);
 
 export function SkillsStep({ state, set, numbers, speciesName, background, prog, offers, choices, picks, sheet, rows, campaignId }: StepProps & {
@@ -282,6 +291,7 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
   /** The sheet's choices the features bring (a Fighting Style), on `sheet`: the builder's sheet with the picks so far. */
   choices: ChoiceView[]; picks: FeaturePicks; sheet: unknown; rows: readonly MappingRow[]; campaignId: string | null;
 }) {
+  const words = useOriginWords();
   const origins = skillOrigins(state, numbers, background);
   const choice = prog?.skillChoices;
   const pickable = (label: string) => !!choice && (choice.from.length === 0 || choice.from.includes(label));
@@ -304,7 +314,7 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
   // Free language picks: the background's and the species', each a select; `i` is its place in the saved list.
   const free = [
     ...Array.from({ length: background?.data.languageChoices ?? 0 }, () => state.background?.name || 'your background'),
-    ...Array.from({ length: numbers.languageChoices ?? 0 }, () => speciesName || 'your species'),
+    ...Array.from({ length: numbers.languageChoices ?? 0 }, () => speciesName || `your ${words.one}`),
   ].map((from, i) => ({ from, i }));
   const backgroundFree = background?.data.languageChoices ?? 0;
   const shownFree = [...free.slice(backgroundFree), ...free.slice(0, backgroundFree)];
@@ -325,12 +335,12 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
   const classCount = choice?.count ?? 0;
   const speciesCount = numbers.skillChoices ?? 0;
   const toPick = classCount + speciesCount;
-  const list = classCount && speciesCount ? 'the class and species lists' : classCount ? 'the class list' : 'the species';
+  const list = classCount && speciesCount ? `the class and ${words.one} lists` : classCount ? 'the class list' : `the ${words.one}`;
 
   const skillRow = (def: (typeof FIFTH_EDITION_SKILLS)[number]) => {
     const origin = origins.get(def.label);
     const own = state.classSkills.includes(def.label) || state.speciesSkills.includes(def.label) || isExtra(def.label);
-    const offeredBy = !origin && (pickable(def.label) ? 'Class list' : numbers.skillsFrom?.includes(def.label) && speciesCount ? 'Species list' : '');
+    const offeredBy = !origin && (pickable(def.label) ? 'Class list' : numbers.skillsFrom?.includes(def.label) && speciesCount ? `${words.One} list` : '');
     const Icon = SKILL_ICONS[def.key];
     return (
       <div key={def.key} data-row-item="">
@@ -339,7 +349,7 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
           className={cn('w-full text-left focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', BARE_ROW)}
           trailing={(
             <>
-              <span className={cn(CAP, 'w-23 text-center text-base', offeredBy ? 'text-ink-secondary' : 'text-ink-muted')}>{origin ? ORIGIN_WORD[origin] : offeredBy}</span>
+              <span className={cn(CAP, 'w-23 text-center text-base', offeredBy ? 'text-ink-secondary' : 'text-ink-muted')}>{origin ? (origin === 'species' ? words.One : ORIGIN_WORD[origin]) : offeredBy}</span>
               <span className="grid w-5 place-items-center">
                 {origin && (own ? <Check className="size-5 text-brand-ink" aria-hidden="true" />
                   : <span title="Given, not a choice." className="text-ink-muted"><Lock className="size-4.5" aria-hidden="true" /><span className="sr-only">Given, not a choice.</span></span>)}
@@ -360,7 +370,7 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
               <Select id={`builder-language-${i}`} aria-label={`Free choice from ${from}`} value={state.languages[i] ?? ''} className={SELECT}
                 onChange={(e) => { const next = [...state.languages]; next[i] = e.target.value; set({ languages: next }); }}>
                 <option value="">Choose a language</option>
-                {LANGUAGES.filter((l) => !fixedLanguages.includes(l)).map((l) => <option key={l} value={l}>{l}</option>)}
+                {SRD_LANGUAGES.filter((l) => !fixedLanguages.includes(l)).map((l) => <option key={l} value={l}>{l}</option>)}
               </Select>
             </EditorField>
           </div>

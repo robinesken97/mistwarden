@@ -42,6 +42,7 @@ import { registerItemUseHandlers } from './handlers/itemUse';
 import { registerItemSecretHandlers } from './handlers/itemSecrets';
 import { registerFeatureHealHandlers } from './handlers/featureHeal';
 import { registerFogCrossing } from '../services/fogChange';
+import { registerWeatherHooks } from '../services/sceneWeather';
 import { registerReactionHooks } from '../services/reactions';
 import { registerDamageHandlers } from './handlers/damage';
 import { registerCreatureCombatHandlers } from './handlers/creatureCombat';
@@ -54,6 +55,8 @@ import { registerSummonHooks } from '../services/summons';
 import { registerCompanionHooks } from '../services/companions';
 import { registerTriggerHooks } from '../services/areaTriggers';
 import { registerTrapHooks } from '../services/trapDetection';
+import { registerEncounterHooks } from '../services/encounters';
+import { registerEncounterHandlers } from './handlers/encounters';
 import { registerMovementHooks } from '../services/movement';
 import { registerDeathSaveHooks } from '../services/deathSavePrompt';
 import { registerFrenzyHooks } from '../services/frenzy';
@@ -79,6 +82,7 @@ import { registerFormHooks } from '../services/transform';
 export function registerEventHandlers(io: Server): void {
   // First, so that a token gone under the painted fog has left the players' order before anything else follows its move; each hooked once per process.
   registerFogCrossing();
+  registerWeatherHooks();
   // Opportunity attacks and grapple ends follow token moves (services/reactions.ts).
   registerReactionHooks();
   // Zones and auras follow token moves (services/areaZones.ts).
@@ -89,6 +93,8 @@ export function registerEventHandlers(io: Server): void {
   // Triggers fire on token moves (services/areaTriggers.ts).
   registerTriggerHooks();
   registerTrapHooks();
+  // Who meets whom is looked at after a map was written to (services/encounters.ts).
+  registerEncounterHooks();
   // A creature healed or stable owes no death save (services/deathSavePrompt.ts); before the next hook, which sends the order.
   registerDeathSaveHooks();
   registerFrenzyHooks();
@@ -404,6 +410,7 @@ export function registerEventHandlers(io: Server): void {
     registerSuffocatingHandlers(io, socket);
     registerEconomyHandlers(io, socket);
     registerStealthHandlers(io, socket);
+    registerEncounterHandlers(io, socket);
     registerRollRequestHandlers(io, socket);
     registerCheckHandlers(io, socket);
     registerItemUseHandlers(io, socket);

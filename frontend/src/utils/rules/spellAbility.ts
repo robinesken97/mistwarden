@@ -21,7 +21,7 @@ import {
 import { innateSpells } from './effects/innate';
 import { resolveMapping } from './effects/resync';
 import { mappingKeyParts, type FeatureOrigin } from './effects/srdFeatures';
-import { collectSheetFeatures, listSpellsAt } from '../featureEntries';
+import { collectSheetFeatures, listClassesAt, listSpellsAt, type ListSpell } from '../featureEntries';
 
 /** SRD 5.1, "Spellcasting Ability" of each class. */
 const CLASS_ABILITY: Record<string, AbilityKey> = {
@@ -96,7 +96,12 @@ export interface JoinedSpell { name: string; feature: string; classes: string[] 
  * subclass's feature adds to that class, any other's to every class the character casts with. An entry without an origin is read as
  * a class's or subclass's of the sheet where the SRD table has it there.
  */
-export function joinedSpells(data: unknown): JoinedSpell[] {
+export const joinedSpells = (data: unknown): JoinedSpell[] => joined(data, listSpellsAt);
+
+/** The whole class lists the features add, the same way: `name` is the class whose list it is. */
+export const joinedLists = (data: unknown): JoinedSpell[] => joined(data, listClassesAt);
+
+function joined(data: unknown, at_: (spells: readonly ListSpell[], level: number) => string[]): JoinedSpell[] {
   const sheetClasses = list(rec(data).classes).map(rec);
   const names = sheetClassLevels(data).map((c) => c.name);
   const owners: FeatureOrigin[] = [
@@ -115,7 +120,7 @@ export function joinedSpells(data: unknown): JoinedSpell[] {
     const own = origin?.kind === 'class' || origin?.kind === 'subclass';
     const at = new Map<string, JoinedSpell>();
     for (const c of classes) {
-      for (const name of listSpellsAt(spells, sheetClassLevel(data, own ? c : ANY_CLASS))) {
+      for (const name of at_(spells, sheetClassLevel(data, own ? c : ANY_CLASS))) {
         const known = at.get(lower(name));
         if (known) known.classes.push(c);
         else at.set(lower(name), { name, feature: f.name, classes: [c] });
@@ -128,8 +133,11 @@ export function joinedSpells(data: unknown): JoinedSpell[] {
 /** The class lists a library spell is on for this character: its own (`classes`) and those a feature adds it to. */
 export function spellLists(data: unknown, spell: { name: string; classes?: readonly string[] | null }): string[] {
   const own = spell.classes ?? [];
-  const joined = joinedSpells(data).filter((j) => same(j.name, spell.name)).flatMap((j) => j.classes);
-  return [...own, ...new Set(joined.filter((c) => !own.some((o) => same(o, c))))];
+  const added = [
+    ...joinedSpells(data).filter((j) => same(j.name, spell.name)),
+    ...joinedLists(data).filter((j) => own.some((o) => same(o, j.name))),
+  ].flatMap((j) => j.classes);
+  return [...own, ...new Set(added.filter((c) => !own.some((o) => same(o, c))))];
 }
 
 /** The only one of `classes` whose list has a library spell: the library's own lists first, what the features add only where none of them has it. */

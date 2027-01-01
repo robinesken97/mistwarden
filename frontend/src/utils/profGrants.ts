@@ -12,6 +12,9 @@
  * already, a name outside the list) is dropped, so the level-up can prepare on
  * every render.
  *
+ * A skill or a tool given outright to a character who has it already is offered
+ * as a pick of another one in its place (SRD 5.1: skills and tools alone).
+ *
  * A sentence that offers a choice ("Artisan's tools of your choice: ..."),
  * as a species' text may stand in a box, is never a held proficiency, and
  * goes as the thing is chosen.
@@ -30,13 +33,13 @@ import { INSTRUMENTS } from '@/utils/rules/spellComponents';
 import { flattenProficiencyGroups, readProficiencyGroups, type ProficiencyGroups } from '@/utils/proficiencies';
 
 /** The SRD's languages, for a pick that names none. */
-export const SRD_LANGUAGES = ['Common', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc', 'Abyssal', 'Celestial', 'Draconic', 'Deep Speech', 'Infernal', 'Primordial', 'Sylvan', 'Undercommon'];
+export const SRD_LANGUAGES = ['Common', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc', 'Abyssal', 'Celestial', 'Draconic', 'Deep Speech', 'Infernal', 'Primordial', 'Sylvan', 'Undercommon', 'Aquan', 'Auran', 'Ignan', 'Terran'];
 
 /** A feature of the sheet, or a class's first level (`multiclass`), that may give proficiencies. */
-export interface GrantSource { id: string; feature: string; grants: ProfGrant[]; classList?: string[] }
+export interface GrantSource { id: string; feature: string; grants: ProfGrant[]; classList?: string[]; /** Gained twice already: a pick of another in its place. */ instead?: string; /** What the same class gives beside it: giving it again is no second. */ carried?: readonly string[] }
 
 /** One choice the player makes: `count` of `from` (free text where absent), `chosen` so far. */
-export interface GrantOffer { id: string; feature: string; what: GrantWhat; expertise: boolean; count: number; from?: string[]; chosen: string[] }
+export interface GrantOffer { id: string; feature: string; what: GrantWhat; expertise: boolean; count: number; from?: string[]; chosen: string[]; /** The proficiency held twice that this pick stands in for. */ instead?: string }
 
 /** Picks by offer id. */
 export type GrantPicks = Record<string, string[]>;
@@ -78,6 +81,13 @@ export function multiclassSource(className: string, rows: readonly MappingRow[],
 
 /** SRD 5.1, "Tools": the artisan's tools. */
 const ARTISAN_TOOLS = ["Alchemist's supplies", "Brewer's supplies", "Calligrapher's supplies", "Carpenter's tools", "Cartographer's tools", "Cobbler's tools", "Cook's utensils", "Glassblower's tools", "Jeweler's tools", "Leatherworker's tools", "Mason's tools", "Painter's supplies", "Potter's tools", "Smith's tools", "Tinker's tools", "Weaver's tools", "Woodcarver's tools"];
+/** SRD 5.1, "Tools": what may stand in for a tool gained twice. */
+const ALL_TOOLS = [...ARTISAN_TOOLS, ...INSTRUMENTS.map((name) => name.charAt(0).toUpperCase() + name.slice(1)), 'Disguise kit', 'Forgery kit', 'Herbalism kit', "Navigator's tools", "Poisoner's kit", "Thieves' tools"];
+
+/** The pick that stands in for `name`, a skill, tool or language gained twice from places no grant tells of (the builder's species and background). */
+export const twiceSource = (what: 'skill' | 'tool', name: string): GrantSource =>
+  ({ id: `twice:${what}:${lower(name)}`, feature: `${name}, gained twice`, instead: name, grants: [{ what, pick: { count: 1, ...(what === 'tool' && { from: ALL_TOOLS }) } }] });
+
 const NUMBERS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4 };
 
 /**
@@ -190,11 +200,17 @@ const fitting = (chosen: readonly string[] | undefined, options: readonly string
 };
 
 /**
+ * What a species', background's or class's own row wrote on the sheet already, by the kind of source: a feature of that same
+ * row that gives it again is the same proficiency, not a second.
+ */
+export type Carried = Partial<Record<FeatureOrigin['kind'], readonly string[]>>;
+
+/**
  * Works the sources through: the sheet with every fixed grant and every pick
  * written, and the choices still to make or made. Proficiencies first, in
  * order, then expertise (which doubles what is held by then).
  */
-function run(sheet: FifthEditionCharacterData, sources: readonly GrantSource[], picks: GrantPicks): { sheet: FifthEditionCharacterData; offers: GrantOffer[] } {
+function run(sheet: FifthEditionCharacterData, sources: readonly GrantSource[], picks: GrantPicks, carried: Carried): { sheet: FifthEditionCharacterData; offers: GrantOffer[] } {
   let out = sheet;
   const offers: GrantOffer[] = [];
   const allSkills = FIFTH_EDITION_SKILLS.map((d) => d.label);
@@ -203,7 +219,19 @@ function run(sheet: FifthEditionCharacterData, sources: readonly GrantSource[], 
       source.grants.forEach((grant, gi) => {
         const expertise = grant.level === 'expertise';
         if (expertise !== expertisePass) return;
-        for (const name of grant.give ?? []) out = give(out, grant.what, name, expertise);
+        const twice: string[] = [];
+        for (const name of grant.give ?? []) {
+          const same = [...(carried[source.id.split(':')[0] as FeatureOrigin['kind']] ?? []), ...(source.carried ?? [])].some((c) => boxHas(c, name));
+          if (!expertise && !same && (grant.what === 'skill' || grant.what === 'tool') && heldAs(out, grant.what, name)) twice.push(name);
+          out = give(out, grant.what, name, expertise);
+        }
+        for (const name of twice) {
+          const id = `${source.id}/${gi}/${lower(name)}`;
+          const options = (grant.what === 'skill' ? allSkills : ALL_TOOLS).filter((s) => !heldAs(out, grant.what, s));
+          const picked = fitting(picks[id], options, 1);
+          for (const chosen of picked) out = give(out, grant.what, chosen, false);
+          offers.push({ id, feature: source.feature, what: grant.what, expertise, count: 1, from: options, chosen: picked, instead: name });
+        }
         if (!grant.pick) return;
         const id = `${source.id}/${gi}`;
         const listed = grant.pick.from ?? (grant.pick.fromClassList && source.classList?.length ? source.classList : undefined);
@@ -214,7 +242,7 @@ function run(sheet: FifthEditionCharacterData, sources: readonly GrantSource[], 
           : grant.what === 'language' ? (listed ?? SRD_LANGUAGES).filter((s) => !heldAs(out, 'language', s)) : listed?.filter((s) => !heldAs(out, grant.what, s));
         const picked = chosen(options);
         for (const name of picked) out = give(out, grant.what, name, expertise, picked.length >= grant.pick.count ? grant.pick.from : undefined);
-        offers.push({ id, feature: source.feature, what: grant.what, expertise, count: grant.pick.count, ...(options ? { from: options } : {}), chosen: picked });
+        offers.push({ id, feature: source.feature, what: grant.what, expertise, count: grant.pick.count, ...(options ? { from: options } : {}), chosen: picked, ...(source.instead && { instead: source.instead }) });
       });
     }
   }
@@ -222,20 +250,20 @@ function run(sheet: FifthEditionCharacterData, sources: readonly GrantSource[], 
 }
 
 /** The sheet with the sources' fixed grants and the picks written. */
-export const applyGrants = (sheet: FifthEditionCharacterData, sources: readonly GrantSource[], picks: GrantPicks = {}): FifthEditionCharacterData => run(sheet, sources, picks).sheet;
+export const applyGrants = (sheet: FifthEditionCharacterData, sources: readonly GrantSource[], picks: GrantPicks = {}, carried: Carried = {}): FifthEditionCharacterData => run(sheet, sources, picks, carried).sheet;
 
 /** The choices the sources offer on this sheet, with what `picks` chose; `from` lists what may still be chosen. */
-export const grantOffers = (sheet: FifthEditionCharacterData, sources: readonly GrantSource[], picks: GrantPicks = {}): GrantOffer[] => run(sheet, sources, picks).offers;
+export const grantOffers = (sheet: FifthEditionCharacterData, sources: readonly GrantSource[], picks: GrantPicks = {}, carried: Carried = {}): GrantOffer[] => run(sheet, sources, picks, carried).offers;
 
 /** What an offer asks for, as a phrase after "Choose": "two skills to double", "one tool". */
 export function offerLabel(o: GrantOffer): string {
   const words = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
-  return `${words[o.count] ?? o.count} ${offerNoun(o)}`;
+  return `${words[o.count] ?? o.count} ${offerNoun(o)}${o.instead ? ` in place of ${o.instead}` : ''}`;
 }
 
 /** The group head over an offer's options, the count beside it saying how many: "Skills", "Tool". */
 export function offerHead(o: GrantOffer): string {
-  return offerNoun({ ...o, expertise: false }).replace(/^./, (c) => c.toUpperCase());
+  return `${offerNoun({ ...o, expertise: false }).replace(/^./, (c) => c.toUpperCase())}${o.instead ? ` in place of ${o.instead}` : ''}`;
 }
 
 function offerNoun(o: GrantOffer): string {

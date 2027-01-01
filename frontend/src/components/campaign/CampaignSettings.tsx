@@ -17,7 +17,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   X,
-  Crown,
+  CirclePlay, Crown,
   Download,
   Ellipsis,
   RotateCcw,
@@ -37,6 +37,7 @@ import {
   Mail,
   Scale,
   Settings,
+  Palette,
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -49,9 +50,14 @@ import { CampaignRole } from '@/types';
 import type { MenuItem } from '@/components/ui/menu';
 import type { AccessRevoked, AssignableCampaignRole, CampaignMembership, CampaignInvitationSummary, UpdateCampaignRequest } from '@/types';
 import Button from '@/components/ui/Button';
+import { ColourGrid } from './map/cardParts';
+import { PLAYER_COLOR_NAMES, PLAYER_COLORS } from '@/utils/memberColors';
+import { playerColor } from '@/utils/playerColor';
 import { RingSymbol } from '@/components/common/ChangeList';
 import { Row, RowGroup, RowText } from '@/components/ui/Row';
 import IconButton from '@/components/ui/IconButton';
+import { MEMBERS_LABEL } from './campaignNames';
+import { GHOST_IN_ROW } from './map/cardParts';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import { FIELD, NEXT_COLUMN, OnOff, ROW, RowLabel, SettingsField, SettingsRow } from '@/components/ui/SettingsBlocks';
 import PageFrame from '@/components/ui/PageFrame';
@@ -76,6 +82,8 @@ interface CampaignSettingsProps {
   onClose: () => void;
   /** The tab it opens on (an Automation hint opens Rules); Campaign by default. */
   initialTab?: SettingsTabId;
+  /** The rule the Rules tab opens at, by its key. */
+  initialRule?: string;
   /**
    * Told once the campaign is deleted, with the notice every tab of the
    * campaign is sent too (useAccessRevoked says it once, whichever comes
@@ -99,6 +107,8 @@ export const NUMBER_BOX = 'min-h-11 w-16! shrink-0 bg-surface-dark! px-2! text-c
 const ROLE_SLOT = 64;
 const PILL_SLOT = 44;
 const ACTION_SLOT = 44;
+/** A member's colour as it stands in their row, and in the button that changes it. */
+const colourName = (colour: string) => PLAYER_COLOR_NAMES[(PLAYER_COLORS as readonly string[]).indexOf(colour)] ?? 'Custom';
 /** An icon slot's button: 44 px, no outline; 8 px of it given back above and below (an unfilled control never sets the row height). */
 const SLOT_BUTTON = '-my-2 -mr-3 size-11! pointer-coarse:size-11! border-transparent!';
 /** The role picker in its slot: a ghost select as wide as the slot, its words 8 px in (as a pill's beside it), 44 px high. */
@@ -127,7 +137,7 @@ const RESET_STARTS_OVER = [
 ];
 const RESET_STAYS = [resetRow(Users, 'Members and their other characters'), resetRow(Radio, 'A session still open')];
 
-export default function CampaignSettings({ onClose, onDeleted, initialTab = 'campaign' }: CampaignSettingsProps) {
+export default function CampaignSettings({ onClose, onDeleted, initialTab = 'campaign', initialRule }: CampaignSettingsProps) {
   const { campaign, refreshCampaign, userRole } = useCampaign();
 
   /**
@@ -182,6 +192,8 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
   // The role each Role picker shows while its change is on its way, by member;
   // the membership's own role otherwise.
   const [pendingRoles, setPendingRoles] = useState<Record<string, AssignableCampaignRole>>({});
+  // Whose colors are open, under their row.
+  const [colourOf, setColourOf] = useState<string | null>(null);
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [inviteKey, setInviteKey] = useState(0);
   // The invitations that still stand, for the GM to see and withdraw.
@@ -250,9 +262,10 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       (stayed.querySelector<HTMLElement>('[aria-haspopup="menu"]') ?? firstControl(stayed))?.focus();
       return;
     }
-    const after = rows.slice(Math.max(removed.index, 0));
-    const before = rows.slice(0, Math.max(removed.index, 0)).reverse();
-    for (const row of [...after, ...before]) {
+    // The index counts every row, so your own is left out only after the cut (its ⋯ holds your color only).
+    const at = Math.max(removed.index, 0);
+    const near = [...rows.slice(at), ...rows.slice(0, at).reverse()].filter((row) => row.dataset.memberRow !== user?.id);
+    for (const row of near) {
       const control = firstControl(row);
       if (control) {
         control.focus();
@@ -260,7 +273,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       }
     }
     inviteButtonRef.current?.focus();
-  }, [removingMemberId]);
+  }, [removingMemberId, user?.id]);
 
   // A name or description still being typed when the page closes (Escape does not leave the box) is saved too.
   const commitGeneralRef = useRef<() => void>(() => undefined);
@@ -397,6 +410,16 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
     }
   };
 
+  const handleColor = async (userId: string, color: string) => {
+    try {
+      await api.changeCampaignMemberColor(campaign.id, userId, color);
+      await refreshCampaign();
+      setColourOf(null);
+    } catch (err) {
+      showToast(apiErrorMessage(err) ?? 'Failed to change the color.', 'error');
+    }
+  };
+
   /**
    * Hand the game to someone else. One action on the server: they become GM and
    * you become a player. Ownership of the campaign does not move, so if you own
@@ -476,6 +499,9 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
   const menuItems = (membership: CampaignMembership): MenuItem[] => {
     const name = membership.user?.displayName ?? 'this player';
     const items: MenuItem[] = [];
+    if (isGmViewer || membership.userId === user?.id) {
+      items.push({ kind: 'command', id: 'color', label: 'Color', icon: Palette, run: () => setColourOf((open) => (open === membership.userId ? null : membership.userId)) });
+    }
     if (membership.role !== 'GM' && (isGmViewer || isOwner)) {
       items.push({
         kind: 'command', id: 'make-dm', label: 'Make DM', icon: Crown, title: `Make ${name} the DM`,
@@ -502,14 +528,13 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
   const tab: SettingsTabId = tabs.some((t) => t.id === activeTab) ? activeTab : 'campaign';
 
   // Whether the viewer may do anything with a member (the GM, or an owner who may take the seat back): else no action column.
-  const mayActOnMembers = isGmViewer || isOwner;
 
   return (
     <>
       <PageFrame
         floating
         icon={Settings}
-        title="Campaign settings"
+        title={isGmViewer ? 'Campaign settings' : isOwner ? 'Owner settings' : MEMBERS_LABEL}
         subtitle={campaign.name}
         headActions={(
           <button type="button" onClick={onClose} aria-label="Back to the table" title="Back to the table." className={CLOSE_BUTTON}>
@@ -522,7 +547,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       <div {...(tabs.length > 1 ? sheetTabPanel('settings', tab) : {})} className="pb-4">
         {tab === 'rules' && (
           <>
-            <RulesSettings />
+            <RulesSettings rule={initialRule} />
             <p className="mt-4 text-sm text-ink-muted">Changes apply at once for everyone in the campaign. Saved automatically.</p>
           </>
         )}
@@ -547,7 +572,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                       placeholder="My Campaign"
                     />
                   </SettingsField>
-                  <SettingsField label="Description" htmlFor="cs-description" grow className="fields-mid" hint={<span className="block text-right">{description.length} of {CAMPAIGN_LIMITS.maxDescriptionLength}</span>}>
+                  <SettingsField label="Description" htmlFor="cs-description" grow className="fields-mid" hint={<span className="flex justify-between gap-4"><span>Everyone in the campaign can read this.</span><span className="shrink-0">{description.length} of {CAMPAIGN_LIMITS.maxDescriptionLength}</span></span>}>
                     <Textarea
                       id="cs-description"
                       value={description}
@@ -561,6 +586,18 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                 </RowGroup>
 
                 {/* ════ CHAT AND PLAYERS ════ */}
+                <RowGroup title="Session" icon={CirclePlay}>
+                  <SettingsRow label="End a forgotten session" hint="After this long without play.">
+                    <Select className={GHOST_IN_ROW} aria-label="End a forgotten session" value={String(campaign.endSessionAfterHours ?? 24)}
+                      onChange={(e) => void save({ endSessionAfterHours: Number(e.target.value) }, 'Failed to save the session setting.', 'Session setting saved')}>
+                      <option value="0">Off</option>
+                      <option value="12">12 hours</option>
+                      <option value="24">24 hours</option>
+                      <option value="48">48 hours</option>
+                    </Select>
+                  </SettingsRow>
+                </RowGroup>
+
                 <RowGroup title="Chat and players" icon={MessageSquare}>
                     <SettingsRow label="Message cooldown" hint="Stops players from sending messages too quickly.">
                       <OnOff
@@ -634,6 +671,9 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                   const memberName = membership.user?.displayName ?? 'this member';
                   const line = memberLine(membership, isSelf);
                   const items = menuItems(membership);
+                  // Their color at the table rings their picture; ⋯ › Color picks another.
+                  const colour = membership.color ?? playerColor(membership.userId);
+                  const mayColour = isSelf || isGmViewer;
                   // Role: a picker for the GM beside everyone but the GM, the campaign's owner included; otherwise the same words without a chevron.
                   const role = isGmViewer && !isGm ? (
                     // Left enabled while busy: a browser moves the focus off a
@@ -666,15 +706,15 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                     <StaticLibraryRow
                       key={membership.userId}
                       data-member-row={membership.userId}
-                      symbol={<Avatar name={membership.user?.displayName ?? '?'} />}
+                      symbol={<span className="size-10" title={`Color: ${colourName(colour)}.`}><Avatar name={membership.user?.displayName ?? '?'} ring={colour} /></span>}
                       name={membership.user?.displayName ?? 'Unknown'}
                       parts={line ? [line] : []}
                       slots={[
                         // A viewer with no picker anywhere sees pills only: the slot as wide as the widest pill, so they end at the row's edge.
                         { width: isGmViewer ? ROLE_SLOT : PILL_SLOT, node: role },
-                        // One ⋯ menu: Make DM (anyone who is not the DM yet, a spectator included, to the DM or the owner) and Remove (not yourself, the GM or the owner).
-                        // A viewer who may do nothing with anyone (a player) has no action column.
-                        ...(mayActOnMembers ? [{
+                        // One ⋯ menu: Color (your own, or anyone's to the DM), Make DM (anyone who is not the DM yet, a spectator included,
+                        // to the DM or the owner) and Remove (not yourself, the GM or the owner).
+                        {
                           width: ACTION_SLOT,
                           node: items.length > 0 && (
                             <ScenesMenu
@@ -687,9 +727,27 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                               <Ellipsis className="size-5" aria-hidden="true" />
                             </ScenesMenu>
                           ),
-                        }] : []),
+                        },
                       ]}
-                    />
+                    >
+                      {colourOf === membership.userId && mayColour && (
+                        // Under the name, except where six 44 px swatches would touch.
+                        <div data-card-body="" className="flex flex-col pb-3 pl-13 max-[389px]:pl-0">
+                          <ColourGrid
+                            label="Color"
+                            custom={false}
+                            valueName={colourName(colour)}
+                            swatches={PLAYER_COLORS.map((value, i) => ({
+                              name: PLAYER_COLOR_NAMES[i],
+                              value,
+                              taken: memberships.find((m) => m.color === value && m.userId !== membership.userId)?.user?.displayName,
+                            }))}
+                            value={colour}
+                            onChange={(next) => { if (next !== colour) void handleColor(membership.userId, next); }}
+                          />
+                        </div>
+                      )}
+                    </StaticLibraryRow>
                   );
                 })}
                 {/* Invite: the list's last row, so it sits in the rows' rhythm instead of beside the title. */}
@@ -753,7 +811,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
               <RowGroup
                 title="Export"
                 icon={Download}
-                note={<>A .mistwarden archive with maps, creatures, tokens and their files. Characters stay private. Audio adds the tracks your atmosphere plays.</>}
+                note={<>A .mistwarden archive with scenes, creatures, tokens and their files. Characters stay private. Audio adds the tracks your atmosphere plays.</>}
               >
                 <SettingsRow label="Include audio" hint="The atmosphere music, a larger file.">
                   <OnOff label="Include audio" checked={exportIncludeAudio} onChange={setExportIncludeAudio} />
@@ -784,7 +842,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
               <RowGroup
                 title="Delete campaign"
                 icon={Trash2}
-                note="Removes maps, tokens, chat and sessions for good. Characters and uploads stay with their owners."
+                note="Removes scenes, tokens, chat and sessions for good. Characters and uploads stay with their owners."
                 className="md:col-span-2 [&_.group-head]:text-danger-ink! [&_.group-head_svg]:text-danger-ink!"
               >
                 <div className="md:grid md:grid-cols-2 md:items-end md:gap-x-8">

@@ -99,7 +99,6 @@ vi.mock('@/contexts/CampaignContext', async () => {
         setPlayerSpiritVisible: noop,
         activeVibeEffect: null,
         updateVibe: noop,
-        activeAtmosphereEffect: null,
         characterHpCache: {},
       };
     },
@@ -1140,6 +1139,17 @@ describe('the laser pointer', () => {
     // The lift lets it go: the other screens keep its head a moment as a dot.
     expect(ends()).toHaveLength(1);
     expect(frames()[frames().length - 1].preview).toMatchObject({ laser: true, end: true });
+  });
+
+  it('keeps the player colour whatever colour was picked for the pen', () => {
+    render(<MapCanvas />);
+    draw('Rectangle');
+    choose('Color', 'Blue', screen.getByRole('region', { name: 'Drawing tools' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Laser pointer' }));
+
+    stroke(px(100, 100), px(200, 150));
+
+    expect(frames().every((f) => f.preview.color === MY_COLOUR)).toBe(true);
   });
 
   it('goes to everyone though Only me was chosen for the pen', () => {

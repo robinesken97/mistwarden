@@ -3,7 +3,8 @@
 // Manages campaign state and data
 // ============================================
 
-import { clearLastDamageCrit, noteRoll, watchCritEnd } from '@/utils/critDamage';
+import { clearLastDamageCrit, noteRoll, setCritViewer, watchCritEnd } from '@/utils/critDamage';
+import { setMemberColors } from '@/utils/playerColor';
 import {
   createContext,
   useContext,
@@ -222,10 +223,6 @@ interface CampaignContextState {
   setActiveSession: (session: OpenSession | null) => void;
   /** Update campaign.status in local state — called by session WebSocket listeners */
   updateCampaignStatus: (status: CampaignStatus) => void;
-  /** Active particle effect name ('rain' | 'mist' | 'leaves' | 'sparkles' | 'snow' | null) */
-  activeAtmosphereEffect: string | null;
-  /** Update atmosphere effect — called by AtmospherePlayer on WS broadcast */
-  updateAtmosphereEffect: (effect: string | null) => void;
 }
 
 // ============================================
@@ -243,16 +240,6 @@ export const CampaignContext = createContext<CampaignContextState | undefined>(
 
 interface CampaignProviderProps {
   children: ReactNode;
-}
-
-/**
- * The atmosphere fields this context reads out of a campaign's `vibeSettings`
- * blob. Declared locally rather than as `Record<string, any>` so each optional
- * hop is checked — the reads below already guard with `??`, and the type now
- * says so.
- */
-interface VibeSettingsBlob {
-  atmosphereEffect?: string | null;
 }
 
 /** The tint of the vibe in force: the period named `currentVibe`, or none. */
@@ -316,8 +303,6 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   const [activeVibeEffect, setActiveVibeEffect] = useState<{ hue: string; filter: string } | null>(null);
   // Current open session (for SessionControls)
   const [activeSession, setActiveSession] = useState<OpenSession | null>(null);
-  // Atmosphere state — effect + audio
-  const [activeAtmosphereEffect, setActiveAtmosphereEffect] = useState<string | null>(null);
   // Each load is numbered and only the newest is applied, so the answer for
   // a campaign the page has already left cannot write over the next one.
   const loadSeq = useRef(0);
@@ -374,9 +359,6 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   // server holds it: on the first load, and after a reconnect, when the GM
   // may have changed them while this page was away.
   const applyCampaignEffects = useCallback((data: Campaign) => {
-    // Initialize atmosphere state from saved campaign vibeSettings
-    const vs = data.vibeSettings as VibeSettingsBlob | undefined;
-    setActiveAtmosphereEffect(vs?.atmosphereEffect ?? null);
     // The music comes from the server's atmosphere.state, with its clock
     // (AtmospherePlayer), asked for on every join.
 
@@ -688,9 +670,16 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
       const { name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement, automation, rules, optionalRules, playersSeeTargetNumbers, spiritLayerTool } = data;
       setCampaign((prev) => (prev ? { ...prev, name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement: advancement as Advancement, automation: automation as CampaignAutomation, rules: rules as Partial<RuleParams>, ...(optionalRules !== undefined && { optionalRules: optionalRules as Partial<OptionalRules> }), playersSeeTargetNumbers, spiritLayerTool } : null));
     };
+    // The in-game date moves as time passes (backend services/calendar.ts).
+    const handleCalendar = (data: { campaignId: string; calendar: Campaign['calendar'] }) => {
+      if (shownCampaignId.current !== data?.campaignId) return;
+      setCampaign((prev) => (prev ? { ...prev, calendar: data.calendar } : null));
+    };
     socketClient.on('campaign.settings.updated', handleSettings);
+    socketClient.on('calendar.updated', handleCalendar);
     return () => {
       socketClient.off('campaign.settings.updated', handleSettings);
+      socketClient.off('calendar.updated', handleCalendar);
     };
   }, []);
 
@@ -919,11 +908,6 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
 
   const clearPreparingEnded = useCallback(() => setPreparingEnded(null), []);
 
-  // Update atmosphere effect (called by AtmospherePlayer on WS broadcast)
-  const updateAtmosphereEffect = useCallback((effect: string | null) => {
-    setActiveAtmosphereEffect(effect);
-  }, []);
-
   // Listen for real-time character HP updates. They go to the game store,
   // where only the roster and the map's HP bars read them: a new context
   // value for every hit of a fight re-rendered everything on the page.
@@ -938,6 +922,9 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
       socketClient.off('character.hp.updated', handleHpUpdated);
     };
   }, []);
+
+  // Whose critical hit doubles the dice of a stat block's damage (utils/critDamage.ts).
+  useEffect(() => { setCritViewer(user?.id ?? null); }, [user?.id]);
 
   // Every roll at the table, in order, for the damage controls' Crit pre-set (utils/critDamage.ts):
   // heard here, where it is always mounted, not in the Log, which may be closed.
@@ -1083,6 +1070,9 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   const viewedMap = preparedMap ?? currentMap;
   const isPreparing = preparedMap !== null;
   const trackEncumbrance = showsItemWeight(campaign);
+  // Before the page under it draws: pings, drawings and the pointer read them by user id.
+  setMemberColors(campaign?.memberships);
+
   const value: CampaignContextState = useMemo(() => ({
     campaign,
     trackEncumbrance,
@@ -1120,8 +1110,6 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
     activeSession,
     setActiveSession,
     updateCampaignStatus,
-    activeAtmosphereEffect,
-    updateAtmosphereEffect,
   }), [
     campaign,
     trackEncumbrance,
@@ -1156,8 +1144,6 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
     updateVibeSettings,
     activeSession,
     updateCampaignStatus,
-    activeAtmosphereEffect,
-    updateAtmosphereEffect,
   ]);
 
   return (

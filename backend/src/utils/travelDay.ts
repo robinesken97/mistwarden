@@ -12,6 +12,13 @@ import { exhaustionLevel, MAX_EXHAUSTION_LEVEL } from './rules/fifthEdition';
 import { diedOfExhaustion } from './rules/hitPoints';
 import { forcedMarchSaves } from './rules/worldRules';
 
+/** How the group travels. Left out: on foot, or in a land vehicle, which travels at the pace (SRD 5.1, Mounts and Vehicles). */
+export const TRAVEL_BY = ['foot', 'mount', 'ship', 'swim'] as const;
+export type TravelBy = (typeof TRAVEL_BY)[number];
+
+/** The DC of the save after each hour of swimming without a swimming speed. */
+export const SWIM_DC = 10;
+
 /** What the sheet keeps and a day changes. */
 export interface TravelNumbers { exhaustionLevel: number; needsExhaustion: number; daysWithoutFood: number }
 
@@ -19,9 +26,11 @@ export interface Traveller extends TravelNumbers {
   constitutionModifier: number;
   /** Why it cannot be exhausted, or null. */
   immune: string | null;
+  /** It has a swimming speed, so swimming tires it no more than walking. */
+  swimSpeed?: boolean;
 }
 
-export interface TravelSave { for: 'march' | 'water'; /** The hour of travel at whose end a march save is made. */ hour?: number; ability: 'con'; dc: number }
+export interface TravelSave { for: 'march' | 'swim' | 'water'; /** The hour of travel at whose end a march save is made. */ hour?: number; ability: 'con'; dc: number }
 export interface SaveAnswer { total: number | null; passed: boolean }
 /** Answers a save made at this exhaustion level; null where nobody but the DM can. */
 export type AskSave = (save: TravelSave, level: number) => Promise<SaveAnswer | null> | SaveAnswer | null;
@@ -48,7 +57,7 @@ export function travelNumbers(sheet: unknown): TravelNumbers {
 }
 
 /** The day of one traveller, or null where a save was left to the DM. */
-export async function travelDay(who: Traveller, day: { hours: number; hotWeather?: boolean; pounds: number; gallons: number }, ask: AskSave): Promise<TravelOutcome | null> {
+export async function travelDay(who: Traveller, day: { hours: number; hotWeather?: boolean; /** Each hour of travel counts as two toward the forced march. */ highAltitude?: boolean; pounds: number; gallons: number; by?: TravelBy }, ask: AskSave): Promise<TravelOutcome | null> {
   const before: TravelNumbers = { exhaustionLevel: who.exhaustionLevel, needsExhaustion: who.needsExhaustion, daysWithoutFood: who.daysWithoutFood };
   const saves: TravelOutcome['saves'] = [];
   const reasons: string[] = who.immune ? [`Immune to exhaustion (${who.immune})`] : [];
@@ -62,13 +71,19 @@ export async function travelDay(who: Traveller, day: { hours: number; hotWeather
     return answer;
   };
 
-  for (const { hour, ability, dc, exhaustionLevels } of who.immune ? [] : forcedMarchSaves(day.hours)) {
+  // A ship carries its passengers: nobody marches. A swimmer without a swimming speed saves after every hour.
+  const tiring = day.by === 'swim' && !who.swimSpeed ? 'swim' : 'march';
+  const asked = who.immune || day.by === 'ship' ? []
+    : tiring === 'swim' ? Array.from({ length: Math.floor(day.hours) }, (_, i) => ({ hour: i + 1, ability: 'con' as const, dc: SWIM_DC, exhaustionLevels: 1 }))
+      : forcedMarchSaves(day.highAltitude ? day.hours * 2 : day.hours);
+  for (const { hour, ability, dc, exhaustionLevels } of asked) {
     if (diedOfExhaustion(level)) break;
-    const made = await save({ for: 'march', hour, ability, dc });
+    const made = await save({ for: tiring, hour, ability, dc });
     if (!made) return null;
     if (!made.passed) gain(exhaustionLevels);
   }
-  if (saves.length) reasons.push(`Forced march: ${saves.filter((s) => !s.passed).length} of ${saves.length} saves failed`);
+  if (saves.length && day.highAltitude && tiring === 'march') reasons.push('High altitude: each hour of travel counts as two toward the forced march');
+  if (saves.length) reasons.push(`${tiring === 'swim' ? 'Long swimming' : 'Forced march'}: ${saves.filter((s) => !s.passed).length} of ${saves.length} saves failed`);
   if (diedOfExhaustion(level)) {
     return { saves, food: null, water: null, before, after: { ...before, exhaustionLevel: level }, reasons: [...reasons, 'Exhaustion 6: death'] };
   }

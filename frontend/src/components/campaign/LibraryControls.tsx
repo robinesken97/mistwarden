@@ -1,11 +1,11 @@
 // Added for Mistwarden on 2026-12-11.
 // ============================================
-// LibrarySearchRow, LibraryFilterRow, LibraryEmpty: what every Library tab
+// LibrarySearch, LibraryFilterRow, LibraryEmpty: what every Library tab
 // draws the same, under its header
 //
 // A Library tab's top (LibrarySearch) is the first thing in its scrolling list
 // (LibraryScroll's `head`): the 44 px search field with one "+" for new and
-// imports, under it the filters, then the line the list starts under. LibrarySearchRow (field and square buttons) is Scenes' and keeps its look.
+// imports, under it the filters, then the line the list starts under.
 //
 // The filter row (FilterSelect, in LibraryRow.tsx) is one track of equal parts
 // with hairlines between them, a single filter as wide as its word; inside a
@@ -21,49 +21,14 @@
 // ============================================
 
 import { Children, Fragment, useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
-import { Plus, Search, type LucideIcon } from 'lucide-react';
-import { Input } from '@/components/ui/Input';
+import { Plus, type LucideIcon } from 'lucide-react';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { cn } from '@/utils/cn';
 import { tabKeyTarget } from '@/utils/tabKeys';
 import type { MenuAction, MenuItem } from '@/components/ui/menu';
 import { ListSearch, PLUS_BUTTON } from './panelList';
 import ScenesMenu from './ScenesMenu';
-import { LibraryActions, type LibraryAdd } from './LibraryScroll';
-
-export interface LibrarySearchRowProps {
-  /** What the field searches, plural and lower case: "creatures" gives "Search creatures". */
-  noun: string;
-  value: string;
-  onChange: (value: string) => void;
-  /** Sort's place: the tab's sort button, or Scenes' folder toggle. */
-  lead?: ReactNode;
-  add?: LibraryAdd;
-  imports?: MenuAction[];
-  /** Out of sight, such as an import's file input. */
-  children?: ReactNode;
-  /** The hits, shown at the field's right end (the Gallery's); none where it is left out. */
-  count?: number;
-}
-
-export function LibrarySearchRow({ noun, value, onChange, lead, add, imports, children, count }: LibrarySearchRowProps) {
-  return (
-    <div className="shrink-0 border-b border-hairline px-4 py-3">
-      <div className="flex gap-2">
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-[18px] -translate-y-1/2 text-stone-gray" aria-hidden="true" />
-          <Input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={`Search ${noun}`} aria-label={`Search ${noun}`} className={cn('h-10 border-transparent pl-10 text-sm', count !== undefined && 'pr-10')} />
-          {count !== undefined && (
-            <span role="status" aria-label={`${count} ${noun} found`} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm tabular-nums text-ink-muted [text-box:trim-both_cap_alphabetic]">{count}</span>
-          )}
-        </div>
-        {lead}
-        <LibraryActions add={add} imports={imports} />
-        {children}
-      </div>
-    </div>
-  );
-}
+import { type LibraryAdd } from './LibraryScroll';
 
 /** The one "+": it makes or imports at once where the tab has one such action, and opens a menu of them where it has more. */
 function LibraryPlus({ add, imports = [] }: { add?: LibraryAdd; imports?: MenuAction[] }) {
@@ -97,7 +62,17 @@ function LibraryPlus({ add, imports = [] }: { add?: LibraryAdd; imports?: MenuAc
 }
 
 /** A Library tab's top: the search field with its "+", and the filters under it. */
-export function LibrarySearch({ noun, value, onChange, add, imports, filters, children }: Omit<LibrarySearchRowProps, 'lead' | 'count'> & { filters?: ReactNode }) {
+export function LibrarySearch({ noun, value, onChange, add, imports, filters, children }: {
+  /** What the field searches, plural and lower case: "creatures" gives "Search creatures". */
+  noun: string;
+  value: string;
+  onChange: (value: string) => void;
+  add?: LibraryAdd;
+  imports?: MenuAction[];
+  filters?: ReactNode;
+  /** Out of sight, such as an import's file input. */
+  children?: ReactNode;
+}) {
   return (
     <ListSearch label={`Search ${noun}`} value={value} onChange={onChange} buttons={<>{children}<LibraryPlus add={add} imports={imports} /></>}>
       {filters && <div className="mt-3">{filters}</div>}

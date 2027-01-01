@@ -54,6 +54,7 @@ cd Mistwarden
 
 ```bash
 cp .env.example .env
+chmod 600 .env
 ```
 
 Edit `.env` and fill in all required values. At minimum (the production stack refuses to start while `DATABASE_PASSWORD` is still the placeholder from `.env.example`, and while `SESSION_SECRET` is a placeholder, is the example value shown here, or is shorter than 32 characters):
@@ -815,6 +816,7 @@ sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE cozyvtt TO cozyvtt;"
 # Backend
 cd backend
 cp .env.example .env
+chmod 600 .env
 # Edit .env: set DATABASE_URL, SESSION_SECRET (openssl rand -hex 32) and
 # NODE_ENV=production, and put your site's address, such as
 # https://your-domain.com, in CORS_ORIGIN and APP_URL (email links use APP_URL)
@@ -1620,7 +1622,7 @@ tail -n 20 backend/logs/error.log
 
 An error the backend has no way to recover from is written here too, as a line ending in `; stopping` (`Uncaught exception; stopping` or `Unhandled promise rejection; stopping`). The backend then exits, and Docker starts it again. If you see one, the line's stack trace is what to attach to a bug report. The log files are closed as the backend exits, so a further error in the second it takes to stop appears only in `docker compose logs backend`, as `Uncaught exception while stopping` or `Unhandled promise rejection while stopping`.
 
-**What the logs hold.** Email addresses are cut to their first letter and their domain, such as `a***@example.com`, which is enough to tell accounts apart. Accounts, campaigns and maps are mostly named by their internal ids, and a few lines include a campaign's name. A value longer than 8,000 characters keeps only its first and last 4,000, so one oversized request cannot produce a huge line. The database's own errors are logged the same way, as `Database error` lines whose `target` names the kind of record and the operation, such as `character.findUnique`. Log files written by older versions can still hold full email addresses. To remove them, stop the backend, delete the files, and start it again; it begins new ones:
+**What the logs hold.** A value logged under a key ending in `password`, `secret`, `token`, `apiKey`, `authorization` or `cookie` is written as `[Hidden]`; the setup token line stays readable. Email addresses are cut to their first letter and their domain, such as `a***@example.com`, which is enough to tell accounts apart. Accounts, campaigns and maps are mostly named by their internal ids, and a few lines include a campaign's name. A value longer than 8,000 characters keeps only its first and last 4,000, so one oversized request cannot produce a huge line. The database's own errors are logged the same way, as `Database error` lines whose `target` names the kind of record and the operation, such as `character.findUnique`. Log files written by older versions can still hold full email addresses. To remove them, stop the backend, delete the files, and start it again; it begins new ones:
 
 ```bash
 docker compose stop backend

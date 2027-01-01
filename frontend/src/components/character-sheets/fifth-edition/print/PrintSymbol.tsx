@@ -7,7 +7,9 @@ import DiceTerm from '@/components/ui/DiceTerm';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { weaponFactIcon } from '@/components/ui/TermParts';
 import { diceExpressionProblem } from '@/utils/diceExpression';
+import { spellSymbol, type SpellIconInput } from '@/utils/libraryRowContent';
 import { readDamageType } from '@/utils/rules/effects/res';
+import { formatModifier } from '@/utils/rules/fifthEdition';
 import type { DamageType } from '@/utils/rules/effects';
 
 // The library drawings, inline: they print black and stay vectors, which a CSS mask (the screen's SymbolGlyph) or an <img> filter would not.
@@ -20,6 +22,9 @@ const BY_NAME = new Map(Object.entries(URLS).map(([path, url]) => [path.split('/
 export function placedDrawing(name: string, x: number, y: number, size: number): string {
   return (BY_NAME.get(name) ?? '').replace(/^.*?(<svg)([^>]*>)/s, (_, svg: string, rest: string) => `${svg} x="${x}" y="${y}" width="${size}" height="${size}"${rest.replace(/ (width|height)="[^"]*"/g, '')}`);
 }
+
+/** A modifier as the paper writes it: with a real minus sign, not the keyboard's hyphen. */
+export const paperModifier = (n: number) => formatModifier(n).replace('-', '\u2212');
 
 /** A symbol before its word; hidden from screen readers, which read the word. */
 export function Ico({ children }: { children: ReactNode }) {
@@ -111,7 +116,7 @@ export function levelSymbols(root: ParentNode): void {
       if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
       el.style.top = `${(parseFloat(el.style.top || getComputedStyle(el).top) || 0) + by}px`;
     };
-    for (const mark of page.querySelectorAll<HTMLElement | SVGSVGElement>('.pp-ico > svg, .pp-stat svg, svg.lucide, .pp-circles, .pp-coins .rounded-full')) {
+    for (const mark of page.querySelectorAll<HTMLElement | SVGSVGElement>('.pp-ico > svg, .pp-stat svg, svg.lucide, .pp-circles, .pp-mark i, .pp-coins .rounded-full, .pp-values [data-dice-term] svg')) {
       // In the Inventory's tables every mark stays on its row's middle, as the row put it.
       if (mark.closest('.pp-inv')) continue;
       const box = mark.getBoundingClientRect();
@@ -122,8 +127,10 @@ export function levelSymbols(root: ParentNode): void {
         const line = word!.box.top - zero;
         let row = word!.node.parentElement!;
         while (row !== page && getComputedStyle(row).display.startsWith('inline')) row = row.parentElement!;
-        const whole = Math.round(line);
-        if (row !== page && !rows.has(row) && getComputedStyle(row).position !== 'absolute') down(row, whole - line);
+        // A table cell stays where it is: moved alone it would leave the baseline of its row.
+        const stays = row.matches('td, th');
+        const whole = stays ? line : Math.round(line);
+        if (row !== page && !stays && !rows.has(row) && getComputedStyle(row).position !== 'absolute') down(row, whole - line);
         rows.add(row);
         // A box trimmed to its capitals (the Inventory's columns) says where they stand: no need to reckon them from the font.
         const style = getComputedStyle(row);
@@ -137,7 +144,8 @@ export function levelSymbols(root: ParentNode): void {
         middle = Math.round(circle.top - zero) + circle.height / 2;
       }
       const { top, height } = mark.getBoundingClientRect();
-      const place = Math.round(middle - height / 2);
+      // On a whole pixel, and a drawing's view box takes the rest; the Mark's small ring has none to take it.
+      const place = mark.matches('.pp-mark i') ? middle - height / 2 : Math.round(middle - height / 2);
       down(mark, place - (top - zero));
       if (!(mark instanceof SVGSVGElement)) continue;
       const view = mark.viewBox.baseVal;
@@ -238,4 +246,10 @@ export function Legend({ types, words }: { types: readonly DamageType[]; words: 
 export function FactIcon({ word }: { word: string }) {
   const icon = weaponFactIcon(word);
   return typeof icon === 'string' ? <PrintPicture src={icon} /> : icon ? <Ico>{createElement(icon)}</Ico> : null;
+}
+
+/** A spell's own symbol, as its row in the Spells tab shows it. */
+export function SpellPicture({ spell }: { spell: SpellIconInput }) {
+  const { icon: Icon, src } = spellSymbol(spell);
+  return Icon ? <Ico><Icon className="size-full" /></Ico> : <PrintPicture src={src} />;
 }

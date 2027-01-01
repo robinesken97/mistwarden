@@ -33,6 +33,7 @@ import { resendInitiativeState } from './initiative';
 import { resendAreasOf } from './mapAreas';
 import { canReadMap } from './permissions';
 import { resendSheetHp, sheetReadRule, tokenSheetIdsSentTo } from './sheetHp';
+import { weatherChanged } from './sceneWeather';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 
 /** What a change of the fog does, as read under the lock. */
@@ -87,6 +88,7 @@ export async function sendFogChange(io: Server, campaignId: string, mapId: strin
     if (tokens && (tokens.appeared.length > 0 || tokens.gone.length > 0)) s.emit('fog:cells', { ...cells, tokens });
     else emitNewestState(s, 'fog:cells', cells, mapId);
   }
+  weatherChanged(io, campaignId, mapId);
 }
 
 /** After sendFogChange, the map's turn to send handed on: what hangs on the tokens that came or went. */

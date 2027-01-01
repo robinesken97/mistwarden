@@ -13,6 +13,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Lightbulb, Palette, Sun, SunMedium } from 'lucide-react';
 import type { CarriedLight } from '@/types/walls';
 import { LIGHT_COLOR_PRESETS, LIGHT_PRESETS } from './GmLightControls';
+import { flickers } from './map/layers/fireGlow';
 import { presetNameOf } from './map/mapControlItems';
 import { NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
 import { Hint } from '@/components/ui/Block';
@@ -118,6 +119,11 @@ export default function TokenLightField({ value, onChange }: TokenLightFieldProp
         <OnOff label="Carries a light" checked={lit} onChange={(on) => change({ enabled: on })} />
       </SettingsRow>
       {lit && <LightFields light={light} change={change} />}
+      {lit && (
+        <SettingsRow bare className="min-h-0!" label="Flicker" hint="The glow moves like a flame.">
+          <OnOff label="Flicker" checked={flickers(light)} onChange={(flicker) => change({ flicker })} />
+        </SettingsRow>
+      )}
     </div>
   );
 }

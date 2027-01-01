@@ -84,7 +84,6 @@ vi.mock('@/contexts/CampaignContext', async () => {
         setPlayerSpiritVisible: noop,
         activeVibeEffect: null,
         updateVibe: noop,
-        activeAtmosphereEffect: null,
         characterHpCache: {},
       };
     },
@@ -292,7 +291,7 @@ describe('Set off on a tapped trigger', () => {
     act(() => { useGameStore.getState().setTokens([token] as never, 'map-a'); });
     fire('areas:state', { mapId: 'map-a', areas: [trigger(patch)] });
   }
-  const setOff = async () => { await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Set off trigger' })); }); };
+  const setOff = async () => { await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Set off trap' })); }); };
   const sentFire = (tokenId: string | null) => expect(h.fireTrigger).toHaveBeenCalledWith({ mapId: 'map-a', areaId: 'area-1', tokenId });
 
   it('sends no creature when none is selected', async () => {
@@ -342,12 +341,12 @@ describe('Set off on a tapped trigger', () => {
     let answer!: (ack: unknown) => void;
     h.fireTrigger.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
     tapArea();
-    const button = screen.getByRole('button', { name: 'Set off trigger' });
+    const button = screen.getByRole('button', { name: 'Set off trap' });
     fireEvent.click(button);
     fireEvent.click(button);
     expect(h.fireTrigger).toHaveBeenCalledTimes(1);
     await act(async () => { answer({ ok: true, id: 'area-1' }); });
-    expect(screen.queryByRole('button', { name: 'Set off trigger' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Set off trap' })).toBeNull();
   });
 
   it('forgets that creature on Escape', async () => {
@@ -371,10 +370,10 @@ describe('Set off on a tapped trigger', () => {
 
   it('says why the server refused', async () => {
     open('GM');
-    h.fireTrigger.mockResolvedValue({ ok: false, error: 'That trigger is not on this map' });
+    h.fireTrigger.mockResolvedValue({ ok: false, error: 'That trap is not on this scene' });
     tapArea();
     await setOff();
-    expect(screen.getByText('That trigger is not on this map')).toBeInTheDocument();
+    expect(screen.getByText('That trap is not on this scene')).toBeInTheDocument();
     await setOff();
     expect(h.fireTrigger).toHaveBeenCalledTimes(2);
   });
@@ -382,12 +381,12 @@ describe('Set off on a tapped trigger', () => {
   it('is not a player\'s, on a trigger they are sent', () => {
     open('PLAYER', creature('tok-bandit'), { hiddenFromPlayers: false, authorId: 'me' });
     tapArea();
-    expect(screen.queryByRole('button', { name: 'Set off trigger' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Set off trap' })).toBeNull();
   });
 
   it('is not on an area that is no trigger', () => {
     tapped('GM', 'me');
-    expect(screen.queryByRole('button', { name: 'Set off trigger' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Set off trap' })).toBeNull();
   });
 
   it('ends when an action asks for its target: the next press moves nothing', async () => {

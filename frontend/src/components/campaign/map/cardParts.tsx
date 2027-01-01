@@ -17,6 +17,7 @@ import { SEGMENT_LABEL, SEGMENT_OFF, SEGMENT_ON, SEGMENT_SIZE, SEGMENT_TRACK } f
 import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import { Row } from '@/components/ui/Row';
 import { cn } from '@/utils/cn';
+import type { Box } from '@/utils/weather';
 import { TABLE_CARD } from '@/constants/layout';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { Select } from '@/components/ui/Input';
@@ -301,6 +302,8 @@ export function CardSelect({ label, hint, title, value, onChange, children }: { 
 export interface Swatch {
   name: string;
   value: string;
+  /** Who holds it: not to be had, marked with their initial. */
+  taken?: string;
 }
 
 const HEX = /^#?([0-9a-f]{6})$/i;
@@ -348,22 +351,24 @@ export function ColourGrid({ label, swatches, value, onChange, valueName, hex = 
               type="button"
               role="radio"
               aria-checked={on}
-              aria-label={s.name}
-              title={s.name}
+              aria-label={s.taken ? `${s.name}, taken by ${s.taken}` : s.name}
+              title={s.taken ? `${s.name}, taken by ${s.taken}.` : s.name}
+              disabled={!!s.taken}
               onClick={() => { setDraft(null); setWheel(false); onChange(s.value.toLowerCase()); }}
               className={cn(SWATCH, on && SWATCH_ON)}
               style={{ background: s.value }}
             >
+              {s.taken && <span aria-hidden="true" className="text-sm font-semibold text-black/75 [text-box:trim-both_cap_alphabetic]">{[...s.taken][0]}</span>}
             </button>
           );
         })}
         {custom && <label
-          title="Pick a custom colour"
+          title="Pick a custom color"
           className={cn(SWATCH, 'colour-wheel cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand', !named && SWATCH_ON)}
         >
           <input
             type="color"
-            aria-label="Pick a custom colour"
+            aria-label="Pick a custom color"
             value={/^#[0-9a-f]{6}$/.test(lower) ? lower : '#000000'}
             onClick={() => setWheel(true)}
             onChange={(e) => { setDraft(null); onChange(e.target.value.toLowerCase()); }}
@@ -374,7 +379,7 @@ export function ColourGrid({ label, swatches, value, onChange, valueName, hex = 
       {custom && hex && (wheel || (!named && swatches.length > 0)) && (
         <input
           type="text"
-          aria-label="Custom colour hex code"
+          aria-label="Custom color hex code"
           value={draft ?? lower}
           maxLength={7}
           spellCheck={false}
@@ -442,15 +447,63 @@ function useBesideRail(align: 'top' | 'bottom') {
   return { ref, box };
 }
 
-/** A column beside the rail that holds a card or popover where useBesideRail says. */
-export function BesideRail({ align = 'bottom', children }: { align?: 'top' | 'bottom'; children: ReactNode }) {
+/** How much of `boxes` lies under a card, or less than 8 px from it. */
+const coveredBy = (card: Box, boxes: readonly Box[]) => boxes.reduce((sum, b) =>
+  sum + Math.max(0, Math.min(card.x + card.width, b.x + b.width) - Math.max(card.x, b.x) + 8) * Math.max(0, Math.min(card.y + card.height, b.y + b.height) - Math.max(card.y, b.y) + 8), 0);
+
+/** How far apart the places are that a card tries, in pixels. */
+const STEP = 16;
+
+/** The place nearest `home` in `room` where a card covers least of `boxes`. */
+function clearPlace(home: Box, room: Box, boxes: readonly Box[]): { x: number; y: number } {
+  let best = { x: home.x, y: home.y, covers: coveredBy(home, boxes), away: 0 };
+  for (let x = home.x; x >= room.x; x -= STEP) {
+    for (let y = room.y; y + home.height <= room.y + room.height; y += STEP) {
+      const covers = coveredBy({ ...home, x, y }, boxes);
+      const away = home.x - x + Math.abs(y - home.y);
+      if (covers < best.covers || (covers === best.covers && away < best.away)) best = { x, y, covers, away };
+    }
+  }
+  return best;
+}
+
+/**
+ * A column beside the rail that holds a card or popover where useBesideRail says. `clearOf`: boxes worked on under it, in
+ * pixels from the map view's corner; the card opens at the nearest place free of them and of `keepFree` (tokens, doors),
+ * and looks for another once it grows or one of the boxes worked on comes under it: a token that walks there does not chase it.
+ */
+export function BesideRail({ align = 'bottom', clearOf, keepFree, children }: { align?: 'top' | 'bottom'; clearOf?: readonly Box[]; keepFree?: readonly Box[]; children: ReactNode }) {
   const { ref, box } = useBesideRail(align);
+  const coverLeft = useTableChrome((st) => st.mapCover.left);
+  // How far from its home beside the rail, and the tallest it was when that was chosen.
+  const [moved, setMoved] = useState({ x: 0, y: 0, tall: 0 });
+  // Without boxes (its way out) it stays.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- after every render, as the boxes, the view and the card's own height all move it; it moves only to cover less, so it ends
+  useLayoutEffect(() => {
+    const column = ref.current?.getBoundingClientRect();
+    const view = ref.current?.closest('[data-rail-area=""]')?.getBoundingClientRect();
+    const rail = ref.current?.closest('nav')?.getBoundingClientRect();
+    const card = ref.current?.children[1].getBoundingClientRect();
+    if (!clearOf || !box || !column || !view || !rail || !card) return;
+    const { width, height } = card;
+    const home = { x: rail.left - 8 - width - view.left, y: card.top - view.top - moved.y, width, height };
+    const now = { ...home, x: home.x + moved.x, y: home.y + moved.y };
+    const room = { x: coverLeft + 8, y: column.top - view.top - moved.y, width: home.x - coverLeft - 8, height: column.height };
+    const grown = height > moved.tall + 1;
+    const off = grown ? [...clearOf, ...(keepFree ?? [])] : clearOf;
+    const fits = now.x >= room.x - 1 && now.y >= room.y - 1 && now.y + height <= room.y + room.height + 1;
+    const covers = fits ? coveredBy(now, off) : Infinity;
+    const place = covers > 0 ? clearPlace(home, room, [...clearOf, ...(keepFree ?? [])]) : now;
+    const goes = covers > 0 && coveredBy({ ...home, ...place }, off) < covers;
+    const next = { x: goes ? Math.round(place.x - home.x) : moved.x, y: goes ? Math.round(place.y - home.y) : moved.y, tall: Math.max(moved.tall, height) };
+    if (next.x !== moved.x || next.y !== moved.y || next.tall !== moved.tall) setMoved(next);
+  });
   return (
     <div
       ref={ref}
       className="pointer-events-none absolute z-40 flex flex-col"
       // Unplaced for the one frame before it is measured.
-      style={box ? box.style : { visibility: 'hidden', top: 0, right: 0 }}
+      style={box ? { ...box.style, translate: moved.x || moved.y ? `${moved.x}px ${moved.y}px` : undefined } : { visibility: 'hidden', top: 0, right: 0 }}
     >
       <div className="min-h-0" style={{ flex: align === 'top' ? `0 1 ${box?.before ?? 0}px` : '1 1 0' }} />
       <div className="pointer-events-auto flex max-h-full min-h-0 shrink-0 flex-col">{children}</div>
@@ -461,6 +514,8 @@ export function BesideRail({ align = 'bottom', children }: { align?: 'top' | 'bo
 
 export interface RailCardProps {
   title: string;
+  /** One line under the title: what the card is for. */
+  line?: string;
   /** The region's name, where it is not the title ("Drawing tools"). */
   label?: string;
   /** The title's tile (every card has one, rules §1 Type): a line icon, or a drawn symbol. */
@@ -487,7 +542,7 @@ export interface RailCardProps {
  * with a fade where there is more. As a strip on a phone it is at most half
  * the map's height (the dock is its size container).
  */
-export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel = 'Close', closeTour, tabs, children, strip = false, foot, headProps, className }: RailCardProps) {
+export function RailCard({ title, line, label = title, icon: Icon, onClose, closeLabel = 'Close', closeTour, tabs, children, strip = false, foot, headProps, className }: RailCardProps) {
   // Its last 1rem is padding or the air under the last row (.row-list's margins): hidden alone, that is no more to show.
   const { ref: bodyCue, more } = useScrollMore<HTMLDivElement>(undefined, 'y', parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
   return (
@@ -505,7 +560,12 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
         {/* The head as the spell area card's: the title's tile, then the X, whose box ends on the card's edge (CLOSE_BUTTON) and whose fill keeps 9 px from it. */}
         <div {...headProps} className={cn('-mx-u16 flex items-center gap-u12 border-b border-hairline px-u16 pb-u16', headProps?.className)}>
           {Icon && <TitleTile icon={Icon} className="bg-fill-on [&>svg]:size-5.5" />}
-          <h3 className={cn('m-0 min-w-0 flex-1 break-words leading-6', CARD_TITLE_CLASS)}>{title}</h3>
+          {line ? (
+            <div className="flex min-w-0 flex-1 flex-col gap-3 [&>*]:m-0 [&>*]:break-words [&>*]:[text-box:trim-both_cap_alphabetic]">
+              <h3 className={cn('leading-6', CARD_TITLE_CLASS)}>{title}</h3>
+              <p className="text-sm leading-5 text-ink-muted">{line}</p>
+            </div>
+          ) : <h3 className={cn('m-0 min-w-0 flex-1 break-words leading-6', CARD_TITLE_CLASS)}>{title}</h3>}
           <button type="button" data-tour={closeTour} onClick={onClose} aria-label={closeLabel} title={closeLabel} className={cn(CLOSE_BUTTON, '-my-0.5 -ml-u8')}>
             <X className="size-[1.125rem]" aria-hidden="true" />
           </button>

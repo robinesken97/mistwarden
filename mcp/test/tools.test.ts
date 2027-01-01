@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-11-28.
 // The tools against a stub of the REST API: which are registered under which
 // switch, and what the guards let through to the server.
-import { mkdir, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -104,6 +104,29 @@ describe('switches', () => {
   });
 });
 
+describe('local files', () => {
+  it('share_document takes .md and .txt only, and no hidden file or folder', async () => {
+    const files = path.join(dir, 'files');
+    await mkdir(path.join(files, '.private'), { recursive: true });
+    await writeFile(path.join(files, '.private', 'a.md'), 'text');
+    await writeFile(path.join(files, '.b.md'), 'text');
+    await writeFile(path.join(files, 'c.json'), '{}');
+    await writeFile(path.join(files, 'd.TXT'), 'text');
+    await symlink(path.join(files, '.b.md'), path.join(files, 'link.md'));
+    await symlink(path.join(files, 'c.json'), path.join(files, 'json.md'));
+    const h = harness({ playerVisible: true }, {
+      'POST /api/assets/documents': () => ({ asset: { id: TOKEN } }),
+      [`POST /api/campaigns/${C}/documents`]: () => ({}),
+    });
+    const share = (file: string) => h.call('share_document', { campaignId: C, name: 'Handout', path: file });
+    for (const file of ['.private/a.md', '.b.md', 'link.md']) expect((await share(file)).text).toMatch(/hidden/);
+    for (const file of ['c.json', 'json.md']) expect((await share(file)).text).toMatch(/only \.md and \.txt/);
+    expect(h.sent('POST /api/assets/documents')).toEqual([]);
+    expect((await share('d.TXT')).isError).toBe(false);
+    expect(h.sent('POST /api/assets/documents').map((c) => c.body?.content)).toEqual(['text']);
+  });
+});
+
 describe('queue_music', () => {
   const refusal = () => new Response(JSON.stringify({ error: 'Validation Error', message: 'YouTube is switched off on this server' }), { status: 400, headers: { 'content-type': 'application/json' } });
 
@@ -138,6 +161,15 @@ describe('co-GM mode on a token this server did not create, on the map players s
     expect(r.isError).toBe(false);
     const [put] = h.sent(`PUT /api/campaigns/${C}/maps/${MAP}/tokens/${TOKEN}`);
     expect(put.body).toEqual({ hp: { current: 3, max: 10, temp: 0 }, conditions: ['prone'], position: { x: 2, y: 3 } });
+  });
+
+  it('keeps a carried light\'s flicker setting unless one is given', async () => {
+    const lit = { ...token, light: { brightRadius: 4, dimRadius: 8, color: '#ffaa00', enabled: true, flicker: false } };
+    const h = harness({ allowAnyEdit: true, playerVisible: true }, { [`GET /api/campaigns/${C}/maps/${MAP}`]: () => ({ map: { id: MAP, name: 'Crypt', width: 10, height: 10, gridSize: 50, tokens: [lit] } }) });
+    const change = (light: Record<string, unknown>) => h.call('update_token', h.parsed('update_token', { campaignId: C, mapId: MAP, tokenId: TOKEN, light }));
+    await change({ brightRadius: 2, dimRadius: 4 });
+    await change({ brightRadius: 2, dimRadius: 4, flicker: true });
+    expect(h.sent(`PUT /api/campaigns/${C}/maps/${MAP}/tokens/${TOKEN}`).map((c) => (c.body?.light as { flicker?: boolean }).flicker)).toEqual([false, true]);
   });
 
   it('refuses a rename, a mixed change, and a delete', async () => {

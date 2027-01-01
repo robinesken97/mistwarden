@@ -22,13 +22,18 @@
  */
 
 import { randomUUID } from 'crypto';
+import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
+import { TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { hashPassword } from '../../services/auth';
 import { toJson } from '../../utils/prisma-json';
-import { zonesAfterCharacter, featureAuraId, syncZones } from '../../services/areaZones';
+import { zonesAfterCharacter, zonesAfterConditions, featureAuraId, syncZones } from '../../services/areaZones';
 import { clearEffectConditions, endConcentration, type EndedRow } from '../../services/effects';
 import { onTurnChange, passTime, runHook } from '../../services/effectClock';
+import { PRACTICE_STAT_BLOCKS } from '../../services/practiceCampaign';
 import { rollInitiative } from '../../services/initiative';
 import { clearState, setState } from '../initiativeState';
 import { endStatesOfUnconscious } from '../../services/unconsciousStates';
@@ -510,6 +515,133 @@ describe('at a creature\'s turn, and as it rolls initiative', () => {
     await prisma.character.update({ where: { id: allyChar }, data: { data: toJson({ ...allySheet(), conditions: ['frightened'] }) } });
     await zonesAfterCharacter(getSocketInstance(), campaignId, allyChar);
     expect((await rowsOn({ characterId: allyChar })).map((r) => r.hidden)).toEqual([false]);
+  });
+
+  describe('limits on whom it acts', () => {
+    const foeRows = (n: number) => eventually(() => rowsOn({ tokenId: foe }), (r) => r.length === n);
+    const setFoe = async (change: Record<string, unknown>) => {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((await tokensNow()).map((t) => (t.id === foe ? { ...t, ...change } : t))) } });
+      await zonesAfterConditions(getSocketInstance(), campaignId, mapId);
+    };
+    const scare = (source: object, hidden = false) => call(gm, 'effect.apply', {
+      targets: [{ tokenId: foe }], effect: { name: `Fear of ${JSON.stringify(source)}`, source: { kind: 'spell', name: 'Test Fear' }, modifiers: [{ kind: 'condition', condition: 'frightened' }] }, ...source, hidden,
+    });
+
+    it('only on who is frightened of its holder: not of another, nor of nobody known', async () => {
+      await cast({ speed: 0, onlyIf: { condition: 'frightened', ofHolder: true } }, 'enemies');
+      const other = await scare({ sourceTokenId: near });
+      expect(other).toMatchObject({ ok: true });
+      await eventually(tokensNow, (t) => JSON.stringify(t.find((x) => x.id === foe)?.conditions) === '["Frightened"]');
+      await sleep(200);
+      expect(await rowsOn({ tokenId: foe })).toEqual([]);
+      // A second fear, of the holder by its character: the condition stays as it was, the aura begins, and ends with that fear alone.
+      const own = await scare({ sourceCharacterId: clericChar });
+      expect((await foeRows(1))[0].hidden).toBe(false);
+      await call(gm, 'effect.end', { id: own.applied![0] });
+      await foeRows(0);
+      expect((await tokensNow()).find((t) => t.id === foe)?.conditions).toEqual(['Frightened']);
+      // Known to the DM alone that it is the holder: so is the row.
+      await scare({ sourceTokenId: cleric }, true);
+      expect((await foeRows(1))[0].hidden).toBe(true);
+    });
+
+    it('by the DM\'s word on a fear ticked by hand, set and taken back', async () => {
+      await cast({ speed: 0, onlyIf: { condition: 'frightened', ofHolder: true } }, 'enemies');
+      await setFoe({ conditions: ['Frightened'] });
+      expect(await rowsOn({ tokenId: foe })).toEqual([]);
+      expect(await call(gm, 'condition.source', { tokenId: foe, condition: 'frightened', sourceTokenId: cleric })).toMatchObject({ ok: true });
+      expect((await foeRows(1))[0].hidden).toBe(false);
+      expect(await call(gm, 'condition.source', { tokenId: foe, condition: 'frightened', sourceTokenId: null })).toMatchObject({ ok: true });
+      await foeRows(0);
+    });
+
+    it('not on who is immune to fear, and only while it is: by stat block, by an effect, by a rage', async () => {
+      await cast({ attackOthersDisadvantage: true, spares: { immuneTo: 'frightened' } }, 'all');
+      expect(effectOf((await foeRows(1))[0]).modifiers).toEqual([{ kind: 'roll', on: { kind: 'attack' }, mode: 'dis', when: ['notVsMarker'] }]);
+      await setFoe({ statBlock: { conditionImmunities: 'charmed, frightened' } });
+      await foeRows(0);
+      await setFoe({ statBlock: { conditionImmunities: 'charmed' } });
+      await foeRows(1);
+      const brave = await call(gm, 'effect.apply', { targets: [{ tokenId: foe }], effect: { name: 'Test Courage', source: { kind: 'spell', name: 'Test Courage' }, modifiers: [{ kind: 'conditionImmunity', conditions: ['frightened'] }] } });
+      await foeRows(0);
+      await call(gm, 'effect.end', { id: brave.applied![0] });
+      await foeRows(1);
+      // A sheet whose feature makes it immune while it rages.
+      const berserker = (raging: boolean) => toJson({
+        ...allySheet(), featuresAndTraits: [{ name: 'Mindless Rage', description: '' }], activeEffects: raging ? [{ name: 'Rage' }] : [],
+      });
+      for (const raging of [false, true]) {
+        await prisma.character.update({ where: { id: allyChar }, data: { data: berserker(raging) } });
+        await zonesAfterCharacter(getSocketInstance(), campaignId, allyChar);
+        expect(await rowsOn({ characterId: allyChar })).toHaveLength(raging ? 0 : 1);
+      }
+    });
+
+    const immune = (name: string, hidden = false) => call(gm, 'effect.apply', {
+      targets: [{ tokenId: foe }], hidden, effect: { name, source: { kind: 'spell', name }, modifiers: [{ kind: 'conditionImmunity', conditions: ['frightened'] }] },
+    });
+
+    it('still on who is immune by what the DM alone knows of, and by what all know of not, as that is hidden and shown', async () => {
+      await cast({ attackOthersDisadvantage: true, spares: { immuneTo: 'frightened' } }, 'all');
+      const secret = await immune('Secret Courage', true);
+      expect(secret).toMatchObject({ ok: true });
+      await sleep(300);
+      expect((await rowsOn({ tokenId: foe })).map((r) => r.hidden)).toEqual([false]);
+      const known = await immune('Test Courage');
+      await foeRows(0);
+      await call(gm, 'effect.end', { id: known.applied![0] });
+      await foeRows(1);
+      expect(await call(gm, 'effect.hide', { id: secret.applied![0], hidden: false })).toMatchObject({ ok: true });
+      await foeRows(0);
+      expect(await call(gm, 'effect.hide', { id: secret.applied![0], hidden: true })).toMatchObject({ ok: true });
+      await foeRows(1);
+    });
+
+    it('with a row only the DM sees once the holder\'s fear is hidden, another\'s shown', async () => {
+      await cast({ speed: 0, onlyIf: { condition: 'frightened', ofHolder: true } }, 'enemies');
+      await scare({ sourceTokenId: near });
+      const own = await scare({ sourceTokenId: cleric });
+      expect((await foeRows(1))[0].hidden).toBe(false);
+      for (const hidden of [true, false]) {
+        expect(await call(gm, 'effect.hide', { id: own.applied![0], hidden })).toMatchObject({ ok: true });
+        await eventually(() => rowsOn({ tokenId: foe }), (r) => r.length === 1 && r[0].hidden === hidden);
+      }
+    });
+
+    it('never by the immunity it gives itself, nor one of its name: its rows stay', async () => {
+      const grants: AuraGrants = { conditionImmunity: ['frightened'], spares: { immuneTo: 'frightened' } };
+      await cast(grants, 'all');
+      await call(gm, 'effect.apply', { targets: [{ tokenId: near }], effect: ring(grants, 'all') });
+      const ids = async () => (await rowsOn({ tokenId: foe })).map((r) => r.id).sort();
+      await foeRows(2);
+      const before = await ids();
+      for (let i = 0; i < 2; i += 1) {
+        await syncZones(getSocketInstance(), campaignId, mapId);
+        expect(await ids()).toEqual(before);
+      }
+    });
+
+    it('by a stat block the DM edits, at once', async () => {
+      await cast({ attackOthersDisadvantage: true, spares: { immuneTo: 'frightened' } }, 'all');
+      const { email } = await prisma.user.update({ where: { id: gmId }, data: { passwordHash: await hashPassword(TEST_PASSWORD) } });
+      const agent = request.agent(createTestApp());
+      await agent.post('/api/auth/login').send({ email, password: TEST_PASSWORD }).expect(200);
+      for (const [conditionImmunities, rows] of [['charmed, frightened', 0], ['charmed', 1]] as const) {
+        await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${foe}`).send({ statBlock: { ...PRACTICE_STAT_BLOCKS.Wolf, conditionImmunities } }).expect(200);
+        expect(await rowsOn({ tokenId: foe })).toHaveLength(rows);
+      }
+    });
+
+    it('not on who neither sees nor hears, unless the DM alone knows of it', async () => {
+      await cast({ attackOthersDisadvantage: true, spares: { unaware: true } }, 'enemies');
+      for (const [change, rows] of [
+        [{ conditions: ['Blinded'] }, 1], [{ conditions: ['Deafened'] }, 1], [{ conditions: ['Blinded', 'Deafened'] }, 0],
+        [{ conditions: ['Blinded', 'Deafened'], hiddenConditions: ['Deafened'] }, 1],
+      ] as const) {
+        await setFoe({ hiddenConditions: [], ...change });
+        await foeRows(rows);
+      }
+    });
   });
 
   it('with effects on suggest only says the damage a player\'s own aura deals to another\'s creature; the DM\'s own and the SRD\'s act', async () => {

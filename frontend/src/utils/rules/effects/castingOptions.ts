@@ -23,12 +23,14 @@
  */
 
 import { collectSheetFeatures } from '../../featureEntries';
+import { isOneAction } from '../castingTime';
+import { bonusActionMoves } from './bonusAttacks';
 import { readChoicePicks } from './choices';
 import { namedLeft } from './dice';
 import { baseFeatureName } from './srdFeatures';
 import { sheetAbilityModifier, sheetClassLevels } from '../fifthEdition';
 import { spellLists } from '../spellAbility';
-import { replacedFeatures } from './evaluate';
+import { replacedFeatures, type SourcedModifier } from './evaluate';
 
 export const METAMAGIC = ['Careful Spell', 'Distant Spell', 'Empowered Spell', 'Extended Spell', 'Heightened Spell', 'Quickened Spell', 'Subtle Spell', 'Twinned Spell'] as const;
 export type Metamagic = (typeof METAMAGIC)[number];
@@ -141,7 +143,7 @@ export function metamagicProblem(option: Metamagic, spell: CastFacts): string | 
     case 'Extended Spell':
       return extendedDuration(spell.duration) ? null : `${option} needs a duration of a minute or more, below 24 hours`;
     case 'Quickened Spell':
-      return /^1\s*action$/i.test((spell.castingTime ?? '').trim()) ? null : `${option} needs a casting time of 1 action`;
+      return isOneAction(spell.castingTime) ? null : `${option} needs a casting time of 1 action`;
     case 'Twinned Spell':
       return spell.area || /^self/i.test((spell.range ?? '').trim()) ? `${option} needs a spell on one creature, not self` : null;
     default:
@@ -211,6 +213,18 @@ export function empoweredReroll(count: number, reason = 'Empowered Spell'): (sid
     left -= 1;
     return reason;
   };
+}
+
+// ── A spell as a bonus action ──
+
+/**
+ * The feature that lets its holder cast this spell of 1 action as a bonus action (a `bonusAction` modifier: `castCantrip`, or
+ * `cast` and a school), or undefined. `level` is the spell's own, so a slot makes no levelled spell of a cantrip.
+ */
+export function bonusCastFeature(mods: readonly SourcedModifier[], spell: { level: number; school?: string | null; castingTime?: string | null }): string | undefined {
+  if (!isOneAction(spell.castingTime)) return undefined;
+  const school = (spell.school ?? '').trim().toLowerCase();
+  return bonusActionMoves(mods).find(({ does }) => does.some((move) => (move === 'castCantrip' ? spell.level === 0 : move.toLowerCase() === `cast${school}`)))?.feature;
 }
 
 // ── Rituals ──

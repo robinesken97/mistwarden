@@ -21,6 +21,7 @@ import { ownerStillIn } from '../utils/characterCampaign';
 import { resyncFeatures, type MappingRow, type OriginLibrary, type ResyncResult } from '../utils/rules/effects';
 import { sheetClassLevels } from '../utils/rules/fifthEdition';
 import type { FeatureMapping } from '../utils/rules/effects/srdFeatures';
+export { mappingsOnSheet } from '../utils/rules/effects/mappingsOnSheet';
 import { fifthEditionFeatureEntrySchema } from '../validators/game-systems/featureEntry.schema';
 import { featureMappingSchema, riderWarnings, type FeatureMappingWrite } from '../validators/featureMappings';
 

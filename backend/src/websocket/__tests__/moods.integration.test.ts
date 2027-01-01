@@ -9,6 +9,9 @@
 
 import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
+import { Prisma } from '@prisma/client';
+import * as sceneWeather from '../../services/sceneWeather';
+import { readWeather } from '../../utils/weather';
 import { prisma } from '../../config/database';
 import { createWsTestServer, waitForEvent, expectNoEvent, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import type { NowPlaying } from '../../services/nowPlaying';
@@ -16,11 +19,12 @@ import type { NowPlaying } from '../../services/nowPlaying';
 jest.setTimeout(30000);
 
 interface StatePayload { state: NowPlaying; serverNow: number }
-interface Stored { atmosphereAudio?: NowPlaying; atmosphereEffect?: string | null }
+interface Stored { atmosphereAudio?: NowPlaying }
 
 const runId = randomUUID().slice(0, 8);
 let server: WsTestServer;
 let campaignId: string;
+let mapId: string;
 let playlistId: string;
 const userIds: string[] = [];
 const tracks: string[] = [];
@@ -31,21 +35,28 @@ let p2: ClientSocket;
 
 const PERIODS = { enabled: true, periods: [{ name: 'night', hue: '#1A1A2E', filter: 'brightness(0.6)', audio: null }] };
 
+/** The music state as the table is sent it: what the server keeps to itself left out. */
+const sent = ({ byPlayer: _byPlayer, ...state }: NowPlaying) => state;
+
 const stored = async () => {
   const c = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } });
   return { ...(c.vibeSettings as unknown as Stored), currentVibe: c.currentVibe };
 };
+/** The weather stored with the scene the table is on. */
+const weather = async () => readWeather((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).weather).kind;
 
-/** The GM puts a mood in force; resolves with what a player was sent. */
-async function activate(moodId: string | null): Promise<{ state: NowPlaying; effect: string | null }> {
-  const sent = Promise.all([
+/** The GM puts a mood in force; resolves with the state the GM was sent. */
+async function activate(moodId: string | null): Promise<{ state: NowPlaying }> {
+  const heard = Promise.all([
     waitForEvent<StatePayload>(p1, 'atmosphere.state'),
     waitForEvent<StatePayload>(p2, 'atmosphere.state'),
     waitForEvent<StatePayload>(gm, 'atmosphere.state'),
   ]);
-  const effect = moodId ? waitForEvent<{ effect: string | null }>(p1, 'atmosphere.effect.updated') : Promise.resolve({ effect: null });
   gm.emit('atmosphere.control', { action: 'mood', moodId });
-  return { state: (await sent)[0].state, effect: (await effect).effect };
+  const { state } = (await heard)[2];
+  // The scene's weather is written right after the music.
+  await new Promise((r) => setTimeout(r, 100));
+  return { state };
 }
 
 beforeAll(async () => {
@@ -68,6 +79,8 @@ beforeAll(async () => {
       },
     })).id);
   }
+  mapId = (await prisma.map.create({ data: { campaignId, name: 'Crypt', imageUrl: '', baseLayerUrl: '', width: 10, height: 10, gridSize: 50, tokens: [], annotations: [] } })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   playlistId = (await prisma.atmospherePlaylist.create({
     data: { campaignId, name: 'Crypt', tracks: { create: tracks.map((assetId, position) => ({ assetId, position })) } },
   })).id;
@@ -80,6 +93,8 @@ beforeAll(async () => {
   gm = await server.connectAndAuth(cookies[0], campaignId);
   p1 = await server.connectAndAuth(cookies[1], campaignId);
   p2 = await server.connectAndAuth(cookies[2], campaignId);
+  p1.emit('weather:request', { mapId });
+  await waitForEvent(p1, 'weather:state');
 });
 
 afterAll(async () => {
@@ -93,26 +108,27 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await prisma.campaign.update({ where: { id: campaignId }, data: { vibeSettings: PERIODS, currentVibe: 'night' } });
+  await prisma.map.update({ where: { id: mapId }, data: { weather: Prisma.DbNull } });
 });
 
 describe('putting a mood in force', () => {
-  it('stores its tint, its weather and its playlist in one version, and every member is sent them', async () => {
-    const { state, effect } = await activate(moods.crypt);
+  it('stores its tint and its playlist in one version and its weather on the scene, and every member is sent them', async () => {
+    const sky = waitForEvent<{ mapId: string; weather: unknown }>(p1, 'weather:state');
+    const { state } = await activate(moods.crypt);
     expect(state).toMatchObject({ version: 1, mood: { id: moods.crypt, hue: '#3b2a5e' }, source: 'playlist', playlistId, assetId: tracks[0] });
-    expect(effect).toBe('mist');
+    expect(await sky).toMatchObject({ mapId, weather: { kind: 'mist', wind: 0.5, direction: 180, density: 0.5 } });
     const after = await stored();
-    expect(after.atmosphereAudio).toEqual(state);
-    expect(after.atmosphereEffect).toBe('mist');
+    expect(sent(after.atmosphereAudio!)).toEqual(state);
+    expect(await weather()).toBe('mist');
     // The vibe period stays as it was; the mood's tint is drawn over it.
     expect(after.currentVibe).toBe('night');
   });
 
   it('keeps the music as it is for a mood without a playlist, and clears the weather for one without weather', async () => {
     const first = await activate(moods.crypt);
-    const { state, effect } = await activate(moods.tavern);
-    expect(effect).toBeNull();
+    const { state } = await activate(moods.tavern);
     expect(state).toMatchObject({ mood: { id: moods.tavern, hue: '#7a4a1e' }, assetId: tracks[0], startedAt: first.state.startedAt, version: first.state.version + 1 });
-    expect((await stored()).atmosphereEffect).toBeNull();
+    expect(await weather()).toBe('none');
   });
 
   it('goes on with its playlist where it is when the playlist is already playing', async () => {
@@ -132,7 +148,36 @@ describe('putting a mood in force', () => {
     const after = await stored();
     expect(after.atmosphereAudio?.version).toBe(2);
     const effectOf: Record<string, string | null> = { [moods.crypt]: 'mist', [moods.storm]: 'rain' };
-    expect(after.atmosphereEffect).toBe(effectOf[after.atmosphereAudio!.mood!.id]);
+    expect(await weather()).toBe(effectOf[after.atmosphereAudio!.mood!.id]);
+  });
+
+  it('leaves the weather to the newer mood when the older one\'s comes late', async () => {
+    const real = sceneWeather.setSceneWeather;
+    let late: Promise<unknown> = Promise.resolve();
+    const spy = jest.spyOn(sceneWeather, 'setSceneWeather').mockImplementationOnce((...args) => {
+      late = new Promise((r) => setTimeout(r, 500)).then(() => real(...args));
+      return late as Promise<boolean>;
+    });
+    gm.emit('atmosphere.control', { action: 'mood', moodId: moods.crypt });
+    await new Promise((r) => setTimeout(r, 200));
+    gm.emit('atmosphere.control', { action: 'mood', moodId: moods.storm });
+    await new Promise((r) => setTimeout(r, 600));
+    await late;
+    spy.mockRestore();
+    expect((await stored()).atmosphereAudio?.mood?.id).toBe(moods.storm);
+    expect(await weather()).toBe('rain');
+  });
+
+  it.each([
+    ['fails', () => jest.spyOn(sceneWeather, 'setSceneWeather').mockRejectedValueOnce(new Error('gone')), /weather could not be set/],
+    ['has no scene', () => jest.spyOn(sceneWeather, 'setSceneWeather').mockResolvedValueOnce(false), /show a scene to the table first/],
+  ])('tells the DM when its weather %s, and stands', async (_how, fail, said) => {
+    const spy = fail();
+    const told = waitForEvent<{ message: string }>(gm, 'error');
+    const { state } = await activate(moods.storm);
+    expect((await told).message).toMatch(said);
+    expect(state.mood?.id).toBe(moods.storm);
+    spy.mockRestore();
   });
 
   it('ends the tint alone when the DM sends no mood', async () => {
@@ -140,7 +185,7 @@ describe('putting a mood in force', () => {
     const { state } = await activate(null);
     expect(state.mood).toBeNull();
     expect(state.assetId).toBe(tracks[0]);
-    expect((await stored()).atmosphereEffect).toBe('mist');
+    expect(await weather()).toBe('mist');
   });
 
   it('stays through a switch of the time of day, music and all, even to a period with an old track', async () => {
@@ -155,7 +200,7 @@ describe('putting a mood in force', () => {
     await switched;
     await unchanged;
     const after = await stored();
-    expect(after.atmosphereAudio).toEqual(state);
+    expect(sent(after.atmosphereAudio!)).toEqual(state);
     expect(after.currentVibe).toBe('day');
   });
 
@@ -184,10 +229,10 @@ describe('putting a mood in force', () => {
     const mood = await prisma.atmosphereMood.create({ data: { campaignId, name: 'Borrowed', hue: '#445566', effect: 'snow', playlistId: theirs.id } });
     try {
       const told = waitForEvent<{ message: string }>(gm, 'error');
-      const { state, effect } = await activate(mood.id);
+      const { state } = await activate(mood.id);
       expect(state).toMatchObject({ mood: { id: mood.id, hue: '#445566' }, assetId: null });
-      expect(effect).toBe('snow');
       expect((await told).message).toBe('Borrowed is in force without its music: its playlist is another DM\'s own.');
+      expect(await weather()).toBe('snow');
     } finally {
       await prisma.atmosphereMood.delete({ where: { id: mood.id } });
       await prisma.atmospherePlaylist.delete({ where: { id: theirs.id } });

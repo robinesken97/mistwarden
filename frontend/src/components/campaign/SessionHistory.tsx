@@ -105,7 +105,7 @@ export default function SessionHistory({ drafts }: { drafts?: RecapDrafts } = {}
       setSessions((prev) => prev.map((s) => (s.id === sessionId ? session : s)));
       dropDraft(sessionId);
     } catch (err) {
-      setError(apiErrorMessage(err) ?? 'Could not save those notes.');
+      setError(apiErrorMessage(err) ?? 'Could not save the recap.');
     } finally {
       setSavingId(null);
     }
@@ -135,7 +135,7 @@ export default function SessionHistory({ drafts }: { drafts?: RecapDrafts } = {}
             // The GM's own line breaks survive: these are usually written as a short list of what happened.
             text: editing ? undefined : session.notes
               ? <span className={cn('mt-px block leading-5 whitespace-pre-wrap wrap-break-word', CAP)}>{session.notes}</span>
-              : <span className={cn('mt-px block text-ink-muted', CAP)}>No notes were written.</span>,
+              : <span className={cn('mt-px block text-ink-muted', CAP)}>No recap was written.</span>,
             // The buttons and the field take the opened box's width, not the text column's.
             actions: editing ? (
               <div className="mr-1 -ml-12 flex flex-col gap-3">
@@ -143,21 +143,22 @@ export default function SessionHistory({ drafts }: { drafts?: RecapDrafts } = {}
                   value={draft}
                   onChange={(e) => { const { value } = e.target; setDrafts((all) => ({ ...all, [session.id]: value })); }}
                   maxLength={MAX_SESSION_NOTES}
-                  aria-label={`Notes for session ${n}`}
-                  placeholder="What happened this session? Leave empty to clear these notes."
+                  aria-label={`Recap for session ${n}`}
+                  placeholder="What happened this session? Leave empty to clear the recap."
                   className="h-37 resize-none rounded-[10px]! border-ink/20! bg-surface-dark! p-3! text-base leading-6"
                 />
                 <p className={cn('text-sm text-ink-muted', CAP)}>
-                  {draft.trim() ? `${groupThousands(draft.length)} / ${groupThousands(MAX_SESSION_NOTES)}` : 'Saving empty will clear these notes.'}
+                  {draft.trim() ? `${groupThousands(draft.length)} / ${groupThousands(MAX_SESSION_NOTES)}` : 'Saving empty will clear the recap.'}
                 </p>
+                <p className={cn('text-sm text-ink-muted', CAP)}>Everyone in the campaign can read this.</p>
                 <div className="mt-1 grid grid-cols-2 gap-2">
                   <Button variant="soft" className={ON_OPEN} aria-label="Cancel editing" onClick={() => dropDraft(session.id)} disabled={savingId === session.id}>Cancel</Button>
-                  <Button variant="soft-accent" aria-label="Save notes" onClick={() => { void saveNotes(session.id); }} loading={savingId === session.id}>Save</Button>
+                  <Button variant="soft-accent" aria-label="Save recap" onClick={() => { void saveNotes(session.id); }} loading={savingId === session.id}>Save</Button>
                 </div>
               </div>
             ) : isGM ? (
               <div className="mr-1 -ml-12 grid pt-[5px]">
-                <Button variant="soft" className={ON_OPEN} aria-label={`Edit notes for session ${n}`} onClick={() => setDrafts((all) => ({ ...all, [session.id]: session.notes ?? '' }))}>Edit</Button>
+                <Button variant="soft" className={ON_OPEN} aria-label={`Edit recap for session ${n}`} onClick={() => setDrafts((all) => ({ ...all, [session.id]: session.notes ?? '' }))}>Edit</Button>
               </div>
             ) : undefined,
           }}

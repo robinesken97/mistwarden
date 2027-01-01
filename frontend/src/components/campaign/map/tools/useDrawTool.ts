@@ -35,6 +35,7 @@ import type { MapControls, MapTool, PointerAt } from './types';
 import type { MapLayer } from '../useRenderLoop';
 import type { ActivePreview } from '../layers/drawDrawings';
 import type { MapDrawings } from '../useMapDrawings';
+import { playerColor } from '@/utils/playerColor';
 import { drawingAt, hitTolerance } from '../drawingHitTest';
 import { snapToGrid } from '../drawingGeometry';
 import { previewKey } from '../drawingPreviews';
@@ -241,11 +242,13 @@ export function useDrawTool(options: DrawToolOptions) {
     const { settings: look } = latest.current;
     const previewId = randomId();
     const now = Date.now();
+    // The laser is the pointer's own colour (the server sets it for the others), never the pen's.
+    const color = strokeKind === 'laser' ? playerColor(userId ?? '') : look.color;
     return {
-      mapId: forMap, kind: strokeKind, previewId, audience: audience(), color: look.color, width: look.width, fill: look.fill,
+      mapId: forMap, kind: strokeKind, previewId, audience: audience(), color, width: look.width, fill: look.fill,
       points: [at], start: at, end: at, unsent: [at], changed: true, lastFrameAt: 0,
       trail: strokeKind === 'laser'
-        ? { key: previewKey(userId ?? 'me', previewId), kind: 'pen', color: look.color, width: look.width, audience: 'ALL', laser: true, points: [at], times: [now], lastAt: now }
+        ? { key: previewKey(userId ?? 'me', previewId), kind: 'pen', color, width: look.width, audience: 'ALL', laser: true, points: [at], times: [now], lastAt: now }
         : null,
     };
   }, [userId, audience]);

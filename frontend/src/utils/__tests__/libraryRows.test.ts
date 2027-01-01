@@ -7,6 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   appliedItem, appliedSpell, canEquip, libraryChanged, linkedItem, linkedSpell, withLibraryItem, withLibrarySpell, inventoryParts,
+  pickedScrollSpell,
 } from '../libraryRows';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
@@ -88,6 +89,11 @@ describe('a row that goes by a name of its own', () => {
   it('nor does one that shows a curse', () => {
     const cursed = { ...picked, curse: { text: 'Kept close', bindsAttunement: true, bindsWearing: false } };
     expect(withLibraryItem([cursed], item())).toEqual([cursed, picked]);
+  });
+
+  it('nor does a scroll with a spell picked: the new one is blank', () => {
+    const filled = { ...picked, scroll: { spell: 'Fireball' } };
+    expect(withLibraryItem([filled], item())).toEqual([filled, picked]);
   });
 
   it('keeps its name when the library is applied again, and takes the rest', () => {
@@ -253,5 +259,16 @@ describe('an SRD healing potion picked from the library', () => {
   it('keeps the roll drinking it makes, which the library does not store', () => {
     const potion = (name: string) => withLibraryItem([], item({ id: 'potion', name, kind: 'potion', subtype: null, damage: null, properties: [] }))[0].useRoll;
     expect([potion('Potion of Healing'), potion('Potion of Supreme Healing'), potion('Potion of Flying')]).toEqual(['2d4+2', '10d4+20', undefined]);
+  });
+});
+
+describe('the spell picked onto a scroll', () => {
+  const row = { name: 'Spell Scroll', quantity: 1, weight: 0, notes: '', equipped: false, requiresAttunement: false, attuned: false, value: 0 };
+
+  it('is added beside a name that does not say it, and only then', () => {
+    expect(pickedScrollSpell({ ...row, scroll: { spell: 'Fireball' } })).toBe('Fireball');
+    expect(pickedScrollSpell({ ...row, name: 'Spell Scroll (Fireball)', scroll: { spell: 'Fireball' } })).toBeUndefined();
+    expect(pickedScrollSpell({ ...row, name: 'Spell Scroll (Fireball)', scroll: { spell: 'Fly' } })).toBe('Fly');
+    expect(pickedScrollSpell({ ...row, name: 'Spell Scroll (Fireball)' })).toBeUndefined();
   });
 });

@@ -52,8 +52,8 @@ export function TwoUp<T>({ items, render }: { items: T[]; render: (item: T) => R
 }
 
 /** One choice. `open`: what stands under the chosen row on a phone, on the lighter surface with the lilac edge. */
-/** A row of the skill list: the bare 20 px symbol, a 44 px row, its name in normal weight. Skills, tools, weapons, armor and languages offered look like this; spells, features and feats keep a ring. */
-export const BARE_ROW = '[--row-ring:1.25rem]! min-h-11! py-2! [&>.row-text]:min-h-0! [&_.row-title]:font-normal!';
+/** A row of the skill list: the bare 20 px symbol, a 44 px row (12 px round a name over two lines), its name in normal weight. Skills, tools, weapons, armor and languages offered look like this; spells, features and feats keep a ring. */
+export const BARE_ROW = '[--row-ring:1.25rem]! min-h-11! py-2! [&>.row-text]:min-h-0! [&>.row-text]:py-1 [&_.row-title]:font-normal!';
 export const bareSymbol = (Icon: LucideIcon) => <Icon className="size-5 text-ink-secondary" aria-hidden="true" />;
 
 export function ChoiceRow({ lead, bare, title, line, selected, onClick, onDoubleClick, open, lit, radio, opens, disabled }: {
@@ -137,13 +137,14 @@ export function LibraryText({ text, className }: { text: string; className?: str
   return <div className={cn('prose-notes min-w-0 overflow-x-auto text-sm leading-5', className)} style={{ color: 'inherit' }}><Markdown terms>{text}</Markdown></div>;
 }
 
-export function DetailHead({ ring, title, intro }: { ring: ReactNode; title: string; intro?: string | null }) {
+export function DetailHead({ ring, title, intro, children }: { ring: ReactNode; title: string; intro?: string | null; /** What there is to choose, over the text, where it is seen without scrolling. */ children?: ReactNode }) {
   return (
     // On a phone it follows its list in one column: space parts the two.
-    <div className={cn('flex gap-3 max-sm:mt-5', intro ? 'items-start' : 'items-center')}>
+    <div className={cn('flex gap-3 max-sm:mt-5', intro || children ? 'items-start' : 'items-center')}>
       {ring}
-      <div className={cn('flex min-w-0 flex-1 flex-col gap-3', intro && 'pt-0.5')}>
+      <div className={cn('flex min-w-0 flex-1 flex-col gap-3', !!(intro || children) && 'pt-0.5')}>
         <h3 className={cn(CAP, 'font-body text-xl leading-5 font-bold text-ink break-words')}>{title}</h3>
+        {children && <div className={cn('flex flex-col gap-4 pt-3', intro && 'pb-1.5')}>{children}</div>}
         {intro && <LibraryText text={intro} className="text-ink-muted" />}
       </div>
     </div>

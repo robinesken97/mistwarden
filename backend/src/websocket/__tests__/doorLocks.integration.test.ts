@@ -23,6 +23,7 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { passTime } from '../../services/effectClock';
+import { backgroundWork } from '../../utils/backgroundWork';
 import type { WallSegment } from '../../types/walls';
 
 jest.setTimeout(30000);
@@ -44,6 +45,8 @@ const wizardToken = `wizard-${runId}`;
 const rogueToken = `rogue-${runId}`;
 const DOOR = randomUUID();
 const WALL = randomUUID();
+/** What a refused walk says, at any door or wall. */
+const IN_THE_WAY = 'A wall or a shut door is in the way.';
 /** A door on the line x = 5 squares, across rows 5 and 6 (rows count up from the map's foot: y 650 to 750 px); a creature at (4, 5) stands west of it. */
 const door = (over: Partial<WallSegment> = {}): WallSegment => ({ id: DOOR, x1: 250, y1: 650, x2: 250, y2: 750, type: 'door-locked', ...over });
 const tok = (id: string, x: number, y: number, extra: Record<string, unknown> = {}) => ({
@@ -114,9 +117,9 @@ function gmHears(matches: (door: WallSegment) => boolean): Promise<WallSegment> 
   });
 }
 
-/** A drop of a token from where it stands: the refusal (after the token is put back), or null once `token.moved` says it went there. */
+/** A drop of a token from where it stands: the refusal (sent once the token is put back), or null once `token.moved` says it went there. */
 function drop(socket: ClientSocket, tokenId: string, x: number, y: number, carried: Array<[number, number]> = []): Promise<string | null> {
-  const answer = answered(socket, 'token.moved', (d) => d.tokenId === tokenId && d.x === x && d.y === y);
+  const answer = answered(socket, 'token.moved', (d) => d.tokenId === tokenId && d.x === x && d.y === y, false);
   socket.emit('token.move.start', { tokenId, mapId });
   for (const [cx, cy] of carried) socket.emit('token.move', { tokenId, mapId, x: cx, y: cy });
   socket.emit('token.move.end', { tokenId, mapId, x, y });
@@ -159,6 +162,10 @@ beforeEach(async () => {
 afterAll(async () => {
   for (const socket of open) socket.disconnect();
   await server?.close();
+  // What a changed door still looks up by itself (zones, sight), and the sockets' leaving, before the database closes:
+  // a query after the file's end opened a connection in a torn-down environment and failed the run.
+  await sleep(500);
+  await backgroundWork.finished();
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
   await prisma.map.deleteMany({ where: { campaignId } });
   await prisma.campaign.deleteMany({ where: { id: campaignId } });
@@ -178,7 +185,7 @@ describe('a locked door', () => {
   });
 
   it('no player walks a token through, by the socket or REST; the GM does', async () => {
-    expect(await drop(rogue, rogueToken, 6, 5)).toBe('That door is locked');
+    expect(await drop(rogue, rogueToken, 6, 5)).toBe(IN_THE_WAY);
     expect(await positionOf(rogueToken)).toEqual({ x: 4, y: 5 });
     // Beside the door, not through it, is a move like any other.
     expect(await drop(rogue, rogueToken, 4, 6)).toBeNull();
@@ -188,7 +195,7 @@ describe('a locked door', () => {
     expect((await agent.post('/api/auth/login').send({ email: `lock-rogue-${runId}@test.mistwarden.local`, password: TEST_PASSWORD })).status).toBe(200);
     const rest = await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${rogueToken}`).send({ position: { x: 6, y: 6 } });
     expect(rest.status).toBe(403);
-    expect(rest.body.message).toBe('That door is locked');
+    expect(rest.body.message).toBe(IN_THE_WAY);
 
     expect(await drop(gm, rogueToken, 6, 5)).toBeNull();
     expect(await positionOf(rogueToken)).toEqual({ x: 6, y: 5 });
@@ -196,7 +203,7 @@ describe('a locked door', () => {
 
   it('lets a drag carried round it through, judged by the way the token was carried', async () => {
     // Straight from start to drop the line crosses the door; through it, so does the way carried.
-    expect(await drop(rogue, rogueToken, 6, 5, [[5, 5]])).toBe('That door is locked');
+    expect(await drop(rogue, rogueToken, 6, 5, [[5, 5]])).toBe(IN_THE_WAY);
     // North past the door's end, east, and back down.
     const round: Array<[number, number]> = [[4, 6], [4, 7], [5, 7], [6, 7], [6, 6]];
     expect(await drop(rogue, rogueToken, 6, 5, round)).toBeNull();
@@ -206,7 +213,7 @@ describe('a locked door', () => {
   it('takes no way through a wall for a way round', async () => {
     // A wall from the door's end northwards, across row 7.
     await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([door(), { id: WALL, x1: 250, y1: 500, x2: 250, y2: 650, type: 'wall' }]) } });
-    expect(await drop(rogue, rogueToken, 6, 5, [[4, 7], [6, 7]])).toBe('That door is locked');
+    expect(await drop(rogue, rogueToken, 6, 5, [[4, 7], [6, 7]])).toBe(IN_THE_WAY);
     expect(await positionOf(rogueToken)).toEqual({ x: 4, y: 5 });
   });
 
@@ -219,10 +226,12 @@ describe('a locked door', () => {
     rogue.on('error', heard);
     try {
       await drop(rogue, rogueToken, 6, 5, [[4, -3], [6, -3]]);
+      // A frame's own error comes before the drop's.
+      for (let i = 0; i < 100 && !errors.includes(IN_THE_WAY); i++) await sleep(25);
     } finally {
       rogue.off('error', heard);
     }
-    expect(errors).toContain('That door is locked');
+    expect(errors).toContain(IN_THE_WAY);
     expect(await positionOf(rogueToken)).toEqual({ x: 4, y: 5 });
   });
 
@@ -248,7 +257,7 @@ describe('a locked door', () => {
       wallSegments: toJson(edgeToEdge()),
     } });
     // At y = 19 its square is on the map, its centre half a square above the wall's end.
-    expect(await drop(rogue, rogueToken, 6, 5, [[2, 19], [6, 19]])).toBe('That door is locked');
+    expect(await drop(rogue, rogueToken, 6, 5, [[2, 19], [6, 19]])).toBe(IN_THE_WAY);
     expect(await positionOf(rogueToken)).toEqual({ x: 2, y: 5 });
   });
 
@@ -256,12 +265,12 @@ describe('a locked door', () => {
     // Manual fog with nothing revealed: the door is covered on their screen.
     await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true } });
     try {
-      expect(await drop(rogue, rogueToken, 6, 5)).toBe('Something blocks the way');
+      expect(await drop(rogue, rogueToken, 6, 5)).toBe(IN_THE_WAY);
       const agent = request.agent(createTestApp());
       expect((await agent.post('/api/auth/login').send({ email: `lock-rogue-${runId}@test.mistwarden.local`, password: TEST_PASSWORD })).status).toBe(200);
       const rest = await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${rogueToken}`).send({ position: { x: 6, y: 5 } });
       expect(rest.status).toBe(403);
-      expect(rest.body.message).toBe('Something blocks the way');
+      expect(rest.body.message).toBe(IN_THE_WAY);
     } finally {
       await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
     }
@@ -427,5 +436,72 @@ describe('Knock', () => {
     await setDoor({ type: 'door-closed' });
     expect(await call(rogue, 'door.knock', { mapId, doorId: DOOR })).toEqual(refused);
     expect(await call(rogue, 'door.knock', { mapId, doorId: WALL })).toEqual(refused);
+  });
+});
+
+describe('door.try: a player forces or picks a locked door', () => {
+  const picker = `char-picker-${runId}`;
+  const sheet = (inventory: string[]) => ({
+    stats: { strength: { score: 10 }, dexterity: { score: 10 } }, level: 1, inventory: inventory.map((name) => ({ name, quantity: 1 })),
+    proficiencies: { tools: "Thieves' tools" },
+  });
+  const carry = (inventory: string[]) => prisma.character.update({ where: { id: picker }, data: { data: sheet(inventory) } });
+  const arm = (x = 4, y = 5) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok(rogueToken, x, y, { controlledBy: rogueUserId, characterId: picker })]) } });
+  const attempt = (how: 'force' | 'pick', socket = rogue) => call(socket, 'door.try', { doorId: DOOR, how });
+
+  beforeAll(async () => {
+    await prisma.character.create({ data: { id: picker, campaignId, userId: rogueUserId, name: 'Picker', gameSystem: 'FIFTH_EDITION', data: {} } });
+  });
+  // The tries' budget: five a second.
+  beforeEach(async () => { await carry([]); await arm(); await sleep(1100); });
+
+  it('forces it open at a DC the check meets, and never names the DC', async () => {
+    // A d20 is at least 1: DC 1 is always met.
+    await setDoor({ breakDc: 1, stuck: true });
+    const heard: string[] = [];
+    rogue.onAny((_e: string, payload: unknown) => heard.push(JSON.stringify(payload) ?? ''));
+    const opened = gmHears((d) => d.type === 'door-open');
+    expect(await attempt('force')).toMatchObject({ ok: true, opened: true, how: 'force' });
+    await opened;
+    await sleep(200);
+    rogue.offAny();
+    expect(await storedDoor()).not.toHaveProperty('stuck');
+    expect(heard.join(' ')).not.toMatch(/breakDc|lockDc|DC \d/);
+  });
+
+  it('holds at a DC the check misses', async () => {
+    await setDoor({ lockDc: 30 });
+    expect(await attempt('force')).toMatchObject({ ok: true, opened: false });
+    expect((await storedDoor()).type).toBe('door-locked');
+  });
+
+  it('picks the lock with thieves\' tools alone, and leaves the door shut', async () => {
+    await setDoor({ lockDc: 1 });
+    expect(await attempt('pick')).toEqual({ ok: false, error: "You need thieves' tools to pick a lock" });
+    await carry(["Thieves' Tools"]);
+    expect(await attempt('pick')).toMatchObject({ ok: true, opened: true });
+    expect((await storedDoor()).type).toBe('door-closed');
+    expect(await attempt('pick')).toEqual({ ok: false, error: 'That door is not locked' });
+  });
+
+  it('is refused away from the door, to the GM, and on a secret door', async () => {
+    await arm(1, 5);
+    expect(await attempt('force')).toEqual({ ok: false, error: 'Stand next to the door first' });
+    expect(await attempt('force', gm)).toMatchObject({ ok: false });
+    await arm();
+    await setDoor({ secret: true, lockDc: 1 });
+    expect(await attempt('force')).toEqual({ ok: false, error: 'You cannot see that door' });
+    expect((await storedDoor()).type).toBe('door-locked');
+  });
+
+  it('asks the DM where the door has no DC, once a minute for a token and door', async () => {
+    await setDoor({});
+    const told: unknown[] = [];
+    const hear = (p: unknown) => told.push(p);
+    gm.on('effect.hook', hear);
+    for (let i = 0; i < 3; i++) expect(await attempt('force')).toEqual({ ok: false, error: 'The DM decides this one: they have been told' });
+    await sleep(300);
+    gm.off('effect.hook', hear);
+    expect(told).toHaveLength(1);
   });
 });

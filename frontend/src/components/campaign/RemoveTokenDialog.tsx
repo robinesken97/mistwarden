@@ -32,8 +32,8 @@ export default function RemoveTokenDialog({ token, several = [], isLoading = fal
       title={count > 1 ? `Remove ${count} tokens` : 'Remove token'}
       icon={Trash2}
       message={count > 1
-        ? `Remove ${count} tokens from this map? Hit points, conditions and notes go too. This cannot be undone.`
-        : `Remove "${token?.name ?? ''}" from this map? The token is deleted along with its hit points, conditions and notes, and this cannot be undone.`}
+        ? `Remove ${count} tokens from this scene? Hit points, conditions and notes go too. This cannot be undone.`
+        : `Remove "${token?.name ?? ''}" from this scene? The token is deleted along with its hit points, conditions and notes, and this cannot be undone.`}
       confirmLabel="Remove"
       variant="danger"
       isLoading={isLoading}

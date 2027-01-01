@@ -30,12 +30,13 @@ import { TOKEN_DISPLAY_MODES, TOKEN_DISPOSITIONS, TOKEN_TYPES } from '../../vali
 import { underFogOf } from '../../services/fogCover';
 import { WallSegmentSchema } from '../../validators/walls';
 import { GRID_TYPES } from '../../utils/tokenCentre';
-import { ATMOSPHERE_EFFECTS } from '../../services/atmosphereAudio';
+import { readWeather } from '../../utils/weather';
 import {
   PRACTICE_CHARACTER_NAME, PRACTICE_COURTYARD_NAME, PRACTICE_LINKED_ITEM, PRACTICE_MOUNT_NAME, PRACTICE_NOTE_FOLDER, PRACTICE_REVEALED_NAME,
   PRACTICE_SCENE_FOLDER, PRACTICE_SESSION_NUMBER, PRACTICE_WILDS_FOLDER, PRACTICE_WILDS_NAME,
   PRACTICE_SCOUT_SPELLS,
 } from '../../services/practiceCampaign';
+import { PRACTICE_YARD_SHEETS } from '../../services/practiceSheets';
 import type { Token } from '../../websocket/shared';
 import { ROLL_KINDS } from '../../validators/dice';
 import { getState, type CombatState } from '../../websocket/initiativeState';
@@ -126,7 +127,6 @@ describe('the practice campaign', () => {
     const areas = c.maps.flatMap((m) => m.areas);
     const drawings = c.maps.flatMap((m) => m.drawings);
     const walls = c.maps.flatMap((m) => m.wallSegments as Array<{ type: string }>);
-    const vibe = c.vibeSettings as { atmosphereEffect?: string };
 
     const missing = [
       ...lacking('area element', AREA_ELEMENTS, areas.map((a) => a.element)),
@@ -171,8 +171,8 @@ describe('the practice campaign', () => {
     ];
     expect(missing).toEqual([]);
 
-    // One weather effect is on at a time: the one set must be one of them.
-    expect(ATMOSPHERE_EFFECTS).toContain(vibe.atmosphereEffect);
+    // One weather at a time, on the scene the campaign opens on.
+    expect(readWeather(c.maps.find((m) => m.id === c.currentMapId)?.weather).kind).not.toBe('none');
     expect(c.currentVibe).not.toBeNull();
     expect(c.spiritLayerStyle).not.toBe('wispy');
     expect(c.maps.some((m) => m.fogEnabled && m.fogData !== null && (m.lights as unknown[]).length > 0)).toBe(true);
@@ -234,7 +234,8 @@ describe('the practice campaign', () => {
     const madeRolls = await rollsFor(gm.agent, campaignId);
     const madeMessages = await messagesFor(gm.agent, campaignId);
     await prisma.campaignMembership.create({ data: { userId: player.id, campaignId, role: 'PLAYER', characterIds: [] } });
-    await prisma.campaignMembership.create({ data: { userId: other.id, campaignId, role: 'PLAYER', characterIds: [] } });
+    // Later by name: two rows of one millisecond leave "the first player" open.
+    await prisma.campaignMembership.create({ data: { userId: other.id, campaignId, role: 'PLAYER', characterIds: [], joinedAt: new Date(Date.now() + 1000) } });
     // A session the GM has open stays through a reset.
     await prisma.session.create({ data: { campaignId, sessionNumber: 1 } });
     for (let i = 0; i < 2; i++) expect((await gm.agent.post(`/api/campaigns/${campaignId}/practice/reset`)).status).toBe(200);
@@ -257,7 +258,8 @@ describe('the practice campaign', () => {
     expect(after.sessions.map((s) => [s.sessionNumber, s.endedAt === null]).sort()).toEqual([[0, false], [1, true]]);
     const hero = after.characters.find((ch) => ch.name === PRACTICE_CHARACTER_NAME)!;
     expect(hero.id).toBe(madeHero.id);
-    expect(after.memberships.find((m) => m.userId === gm.id)!.characterIds).toEqual([hero.id]);
+    const yardIds = PRACTICE_YARD_SHEETS.map(({ name }) => after.characters.find((ch) => ch.name === name)!.id);
+    expect(after.memberships.find((m) => m.userId === gm.id)!.characterIds).toEqual([hero.id, ...yardIds]);
 
     // The player controls Practice Hero's token, still riding the Horse, and the Horse (a player rides only a token they control), and is shown the sketch.
     const tokens = tokensOf(after);

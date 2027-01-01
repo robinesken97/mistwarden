@@ -60,7 +60,7 @@ vi.mock('@/contexts/CampaignContext', async () => {
         currentMap: h.state.currentMap, setCurrentMap: noop, ...mapActions, userRole: 'GM', campaign,
         viewedMap: h.state.currentMap,
         updateCampaignSpiritLayer: noop, gmViewBothPlanes: false, playerSpiritVisible: false, setPlayerSpiritVisible: noop,
-        activeVibeEffect: null, updateVibe: noop, activeAtmosphereEffect: null, characterHpCache: {},
+        activeVibeEffect: null, updateVibe: noop, characterHpCache: {},
       };
     },
   };

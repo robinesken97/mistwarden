@@ -1,13 +1,12 @@
 /**
  * Player colour tests.
  *
- * The colour is derived, not stored, so the contract that matters is:
- * the same user always gets the same colour on every client, and the
- * result is always a real palette entry.
+ * A member's own colour wins; a user without one gets a colour derived from
+ * their id, the same on every client, always a palette entry.
  */
 
 import { describe, it, expect } from 'vitest';
-import { playerColor, PLAYER_COLORS } from '../playerColor';
+import { playerColor, setMemberColors, PLAYER_COLORS } from '../playerColor';
 
 describe('playerColor', () => {
   it('is stable for a given user id', () => {
@@ -45,5 +44,13 @@ describe('playerColor', () => {
     // palette should not be colliding — if this ever fails the palette or hash
     // has regressed.
     expect(new Set(party).size).toBe(party.length);
+  });
+
+  it("takes a member's own colour, until the campaign on screen has none for them", () => {
+    setMemberColors([{ userId: 'alice', color: '#010203' }, { userId: 'bob', color: null }]);
+    expect(playerColor('alice')).toBe('#010203');
+    expect(PLAYER_COLORS).toContain(playerColor('bob'));
+    setMemberColors([]);
+    expect(PLAYER_COLORS).toContain(playerColor('alice'));
   });
 });

@@ -79,6 +79,9 @@ import {
   learnOffers,
   offerFromList,
   offerLine,
+  fromLesson,
+  outsideSchools,
+  schoolRefusal,
   levelPreview, subclassFeaturesGained, type HpPart,
   pickedLesson,
   prepareLevelUp,
@@ -350,6 +353,12 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition, 
   // The sheet's spells for this class (one held through another class or a feat may be learned for it): not offered or written in again.
   const held = (sheet.spellcasting?.spells ?? []).filter((x) => !castCls || isSpellOfClass(needsSplit ? { ...sheet, classes } : sheet, x, castCls.name));
   const onSheet = (spell: string) => [...held.map((x) => x.name), ...(sheet.spellcasting?.cantrips ?? [])].some((x) => sameName(x, spell));
+  // A class of some schools only (`spellSchools`): how many spells of another school this level still lets it learn.
+  const schools = castCls?.progression.spellSchools;
+  const schoolOf = (spell: string) => spellLibrary?.find((x) => sameName(x.name, spell))?.school;
+  const freeSchool = preview && schools?.freeAt?.includes(preview.classLevel) ? 1 : 0;
+  const outside = (list: Array<{ name: string; level: number; lesson?: string }>) => list.filter((s) => !s.lesson && outsideSchools(schools, { level: s.level, school: schoolOf(s.name) })).length;
+  const freeLeft = freeSchool - outside([...picked, ...(swap && !outsideSchools(schools, { level: swap.spell.level, school: schoolOf(swap.name) }) ? [swap.spell] : [])]);
   const choices: LevelUpChoices | null = base && { ...base, ...(picked.length && !skipped.has('spells') ? { spells: picked } : {}), ...(swap && !skipped.has('spells') ? { replaceSpell: swap } : {}) };
 
   // What the engine makes of the choices so far, for every step and the summary; cheap, so worked out each render.
@@ -402,6 +411,14 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition, 
       : notNeeded ? true
       : step === 'asi' ? improvement === 'feat' ? !!feat?.name.trim() && !abilityOpen : !!asi
         : true;
+  // What holds Next, said over the footer; while the class still loads nothing is missing.
+  const missing = canNext ? undefined
+    : step === 'class' ? !classRow ? 'Choose a class first.'
+      : minimumsUnmet ? `${classRow.name} needs higher ability scores in this campaign.`
+        : subclassMissing ? `Choose the ${classRow.progression.subclassTitle ?? 'subclass'} first.` : undefined
+      : step === 'hp' ? `Roll the hit die${hpWays.average ? ', enter a roll, or take the average' : ' or enter a roll'} first.`
+        : step === 'asi' ? improvement === 'feat' ? 'Choose a feat and its ability first, or skip this step.' : 'Choose the scores to raise first, or skip this step.'
+          : undefined;
 
   const go = (delta: number) => { setProblem(null); setStepIndex((i) => Math.max(0, Math.min(steps.length - 1, i + delta))); };
   const skip = () => { setSkipped((s) => new Set(s).add(step)); go(1); };
@@ -484,7 +501,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition, 
         finish={`Advance to level ${nextLevel}`}
         finishing="Saving"
         problem={problem ?? (step !== 'split' ? prepared?.error ?? undefined : undefined)}
-        note={step !== 'split' && prepared ? leftOutNote(prepared.leftOut) : undefined}
+        note={missing ?? (step !== 'split' && prepared ? leftOutNote(prepared.leftOut) : undefined)}
         busy={saving}
         onClose={() => { if (!saving) onClose(); }}
       >
@@ -585,7 +602,9 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition, 
           minLevel={1}
           maxLevel={ownSpellLevel}
           // The add picker's list: the class's, what a feature adds and the spells on no list, or everything where no spell names the class.
-          only={spellLibrary && new Set(spellLibrary.filter((x) => !onSheet(x.name) && (!ownIds || ownIds.has(x.id))).map((x) => x.id))}
+          // The one given up may be of any school, and then so may what takes its place.
+          only={spellLibrary && new Set(spellLibrary.filter((x) => !onSheet(x.name) && (!ownIds || ownIds.has(x.id))
+            && (outsideSchools(schools, { level: 1, school: schoolOf(replacing.name) }) || freeSchool > outside(picked) || !outsideSchools(schools, x))).map((x) => x.id))}
           onClose={() => setReplacing(null)}
           onPick={(s) => {
             if (picked.some((x) => sameName(x.name, s.name))) return { refused: `${s.name} is chosen already.` };
@@ -614,7 +633,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition, 
             const lesson = pickedLesson(picks, s, castCls?.name, picked);
             if (s.level > spellLevelLimit && !lesson?.room) return { refused: `${s.name} is above the level the class learns.` };
             if (ownIds && !ownIds.has(s.id) && !lesson?.room) return { refused: `${s.name} is not on the ${castCls!.name} list.` };
-            setSpells([...picked, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id, ability: lesson?.ability, lesson: lesson?.feature }]);
+            if (!lesson?.room && freeLeft <= 0 && outsideSchools(schools, s)) return { refused: schoolRefusal(schools!, s) };
+            setSpells([...picked, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id, ...fromLesson(lesson) }]);
             return `Added ${s.name}.`;
           }}
         />
@@ -797,12 +817,12 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   const proficiencies = selected && multiclass && classes.length > 0 && (
     <RowGroup title="Proficiencies" className={phone ? WHOLE_ROW : undefined}><p className={PROSE}>{multiclassText(selected.name, selected.progression, mappings)}</p></RowGroup>
   );
-  // A phone shows what the level brings inside the chosen row, as the builder does: under the list nobody would find it.
+  // A phone shows what the level brings inside the chosen row, as the builder does, with what there is to choose first: under the list nobody would find it.
   const opened = selected && preview && (
     <>
+      {subclassPick}
       {intro && <LibraryText text={intro} className="text-ink-secondary" />}
       {facts}
-      {subclassPick}
       {newFeatures}
       {proficiencies}
       {prerequisites}
@@ -1280,8 +1300,8 @@ function SummaryStep({ sheet, className, die, prepared, skipped, spellsKnown }: 
   ];
   return (
     <StepColumns halves aside={(
-      <RowGroup title="New on the sheet" icon={ClipboardList} note="Everything stays editable on the sheet. Undo last level-up takes it back while the fields are as it wrote them.">
-        <BlockRows>{lines.map((l) => <Row key={l.title} lead={l.icon ? <SymbolDisc ring={CHOICE_RING} className="size-10"><l.icon className="size-5" /></SymbolDisc> : <ClassRing name={className} plain />} title={l.title} line={l.line}
+      <RowGroup title="New on the sheet" icon={ClipboardList} note="Everything stays editable on the sheet. Undo level-up takes it back while the fields are as it wrote them.">
+        <BlockRows>{lines.map((l) => <Row key={l.title} lead={l.icon ? <SymbolDisc icon={l.icon} ring={CHOICE_RING} className="size-10" /> : <ClassRing name={className} plain />} title={l.title} line={l.line}
           // A line that ends in entries: their symbols hang 4 px under the last capitals, so the 12 px to the hairline count from there.
           className={typeof l.line === 'string' ? undefined : 'pb-4!'} />)}</BlockRows>
       </RowGroup>

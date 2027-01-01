@@ -40,7 +40,7 @@ import {
   equipPlaces, equipSlotUse, fifthEditionArmorClass, fifthEditionAttunementMax, fifthEditionSpeed, handsFilled, rowName, rowWeapon, sheetClassLevel, takeOffRows, takenOffRow,
   type EffectiveStat, type EquipPlaces, type EquipTakeOff, type ExhaustionRule,
 } from '@/utils/rules/fifthEdition';
-import { baseFeatureName, formulaValue, hitDieHealing, restHooks, revival, revivalPenaltyModifiers, revivalPenaltyNote, revivalPenaltyOf, REVIVAL_PENALTY_NAME } from '@/utils/rules/effects';
+import { baseFeatureName, formulaValue, hitDieHealing, restHooks, revival, revivalPenaltyModifiers, revivalPenaltyNote, revivedSheet } from '@/utils/rules/effects';
 
 export { spellCostKind, type SpellCostKind, type EquipPlaces, equipConflicts, equipPlaces, equipSlotsMode, equipSlotUse, equipSlotWarnings, rowWeapon, unproficientArmor } from '@/utils/rules/fifthEdition';
 
@@ -767,6 +767,26 @@ export function changeCoins(sheet: Sheet, coin: keyof NonNullable<Sheet['currenc
   return { ...sheet, currency: { ...currency, [coin]: Math.max(0, currency[coin] + delta) } };
 }
 
+/** Each coin in copper pieces (SRD 5.1, "Coinage": 10 cp = 1 sp, 5 sp = 1 ep, 2 ep = 1 gp, 10 gp = 1 pp). Each divides the next. */
+export const COIN_VALUE = { cp: 1, sp: 10, ep: 50, gp: 100, pp: 1000 } as const;
+
+/**
+ * What changing `amount` coins of `from` into `to` comes to, at no fee: `got` coins of `to` for `given` of `from`.
+ * Only whole coins: what would buy no whole one is not given.
+ */
+export function coinExchange(from: keyof typeof COIN_VALUE, to: keyof typeof COIN_VALUE, amount: number): { given: number; got: number } {
+  const got = from === to || amount <= 0 ? 0 : Math.floor((Math.floor(amount) * COIN_VALUE[from]) / COIN_VALUE[to]);
+  return { got, given: Math.ceil((got * COIN_VALUE[to]) / COIN_VALUE[from]) };
+}
+
+/** Coins changed into another kind. */
+export function exchangeCoins(sheet: Sheet, from: keyof typeof COIN_VALUE, to: keyof typeof COIN_VALUE, amount: number): Sheet {
+  const { given, got } = coinExchange(from, to, amount);
+  if (got < 1) throw new Error('That buys no whole coin.');
+  if (given > (sheet.currency?.[from] ?? 0)) throw new Error('Not enough coins.');
+  return changeCoins(changeCoins(sheet, from, -given), to, got);
+}
+
 /** A condition put on or taken off, matched without regard to case. */
 export function toggleCondition(sheet: Sheet, condition: string): Sheet {
   const held = sheet.conditions ?? [];
@@ -795,6 +815,11 @@ export function xpReachesNextLevel(sheet: Sheet): boolean {
 export function awardXp(sheet: Sheet, amount: number): Sheet {
   if (!Number.isInteger(amount) || amount < 1) throw new Error('Award a whole number of XP, 1 or more.');
   return { ...sheet, experiencePoints: (sheet.experiencePoints ?? 0) + amount };
+}
+
+/** An award taken back: off what the sheet holds now, never below 0. */
+export function takeBackXp(sheet: Sheet, amount: number): Sheet {
+  return { ...sheet, experiencePoints: Math.max(0, (sheet.experiencePoints ?? 0) - amount) };
 }
 
 /**
@@ -985,11 +1010,7 @@ export function reviveSheet(sheet: Sheet, spell: string, id: string, rule?: Exha
   if (!r) throw new Error(`${spell} does not bring a creature back from the dead.`);
   const { hp } = hpOf(sheet);
   const revived: Sheet = { ...sheet, hp: { ...hp, current: r.hp === 'full' ? effectiveMaxHitPoints(hp.maximum, hpMaxBonus(sheet, collectModifiers({ sheet }), rule)) : Math.min(1, hp.maximum) }, deathSaves: { successes: 0, failures: 0 } };
-  if (!r.penalty) return revived;
-  const held = (revived.activeEffects ?? []).find((e) => e.fades);
-  if (held && revivalPenaltyOf(held.modifiers) >= r.penalty) return revived;
-  const rest = (revived.activeEffects ?? []).filter((e) => e !== held);
-  return { ...revived, activeEffects: [...rest, { id, name: REVIVAL_PENALTY_NAME, source: spell, until: 'manual', note: revivalPenaltyNote(r.penalty), modifiers: revivalPenaltyModifiers(r.penalty), fades: true }] };
+  return revivedSheet(revived, spell, id, r.penalty);
 }
 
 /** The highest slot level Arcane Recovery gives back (SRD 5.1, Wizard); a slots hook (effects/rest.ts) sets its own. */

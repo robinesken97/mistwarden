@@ -633,7 +633,7 @@ describe('the second line', () => {
     expect(of([{ kind: 'bonus', target: 'ac', amount: -2 }, { kind: 'bonus', target: 'hpMax', amount: 5 }])).toEqual(['−2 AC', '+5 maximum HP']);
     const bane = { kind: 'minusDice', dice: { count: 1, sides: 4 } };
     expect(of([{ ...bane, target: 'attack' }, { ...bane, target: 'save' }])).toEqual(['−1d4', 'Attacks and saves']);
-    expect(effectSummary({ modifiers: [], hooks: [{ action: { tempHp: 5 } }] } as never)).toEqual([{ heart: true, text: 'Temp HP each turn' }]);
+    expect(effectSummary({ modifiers: [], hooks: [{ action: { tempHp: 5 } }] } as never)).toEqual([{ heart: true, text: 'Temporary hit points each turn' }]);
   });
 });
 
@@ -716,5 +716,23 @@ describe('Lasting change', () => {
     at('k1', { onAdjustInspiration: vi.fn() });
     await userEvent.click(button()!);
     expect(screen.getByRole('dialog', { name: 'Lasting change' })).toBeInTheDocument();
+  });
+});
+
+describe('handing Inspiration on', () => {
+  const allies = [{ id: 'p2', name: 'Maren' }];
+
+  it('gives it to another player character from the opened row', async () => {
+    const give = vi.fn();
+    const panel = show({ ...aldric, inspiration: true }, { onUseInspiration: vi.fn(), onGiveInspiration: give, inspirationAllies: allies });
+    await open(panel, 'Inspiration');
+    await press(panel, 'Inspiration', 'Give Inspiration to Maren');
+    expect(give).toHaveBeenCalledWith('p2');
+  });
+
+  it('is not offered to the DM, who has their own row', async () => {
+    const panel = show({ ...aldric, inspiration: true }, { onAdjustInspiration: vi.fn(), onGiveInspiration: vi.fn(), inspirationAllies: allies });
+    await open(panel, 'Inspiration');
+    expect(panel.queryByRole('button', { name: 'Give Inspiration to Maren' })).toBeNull();
   });
 });

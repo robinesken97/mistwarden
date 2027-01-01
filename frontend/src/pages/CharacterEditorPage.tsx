@@ -14,6 +14,7 @@ import NewCharacterTemplateModal from '@/components/character/NewCharacterTempla
 import CharacterSheetSkeleton from '@/components/skeletons/CharacterSheetSkeleton';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import SignedOutNotice from '@/components/common/SignedOutNotice';
+import { useTable } from '@/hooks/useTable';
 import { useUnsavedWorkGuard } from '@/hooks/useUnsavedWorkGuard';
 import { reportSignedIn, reportSignedOut } from '@/services/unsavedWork';
 import { useAuth } from '@/contexts/AuthContext';
@@ -22,6 +23,7 @@ import characterService from '@/services/character.service';
 import { storeCharacterInList } from '@/hooks/queries';
 import campaignService from '@/services/campaign.service';
 import { CharacterSheetRouter } from '@/components/character-sheets/CharacterSheetRouter';
+import { InstanceLibraryContext } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import type { Character, Campaign } from '@/types';
 import { GameSystem } from '@/types';
 import { isSupportedOrNoSystem } from '@/constants/game-systems';
@@ -36,6 +38,8 @@ import type { CharacterData } from '@/types';
 export default function CharacterEditorPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  // Where the sheet was opened from goes along, so its way back stays the table's.
+  const { route } = useTable();
   const { user } = useAuth();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
@@ -140,7 +144,7 @@ export default function CharacterEditorPage() {
   // ============================================
 
   const handleSave = useCallback(
-    async (data: CharacterData, doShowToast = true, tokenImageUrl?: string) => {
+    async (data: CharacterData, doShowToast = true, tokenImageUrl?: string | null) => {
       if (!character) return;
       const editingFrom = editingFromRef.current ?? character;
       // Only a newly uploaded picture. Sending back the one this page loaded
@@ -248,7 +252,7 @@ export default function CharacterEditorPage() {
   // ============================================
 
   const handleSheetSave = useCallback(
-    async (data: CharacterData, showToast?: boolean, tokenImageUrl?: string) => {
+    async (data: CharacterData, showToast?: boolean, tokenImageUrl?: string | null) => {
       // Save immediately when user clicks save in character sheet
       // Pass tokenImageUrl through so token images are persisted
       await handleSave(data, showToast ?? true, tokenImageUrl);
@@ -302,7 +306,7 @@ export default function CharacterEditorPage() {
       setConfirmLeave(true);
       return;
     }
-    navigate('/characters');
+    navigate('/characters', { state: route });
   };
 
   const handleCancel = () => {
@@ -369,7 +373,7 @@ export default function CharacterEditorPage() {
       confirmLabel="Leave"
       cancelLabel="Stay"
       variant="warning"
-      onConfirm={() => navigate('/characters')}
+      onConfirm={() => navigate('/characters', { state: route })}
       onCancel={() => setConfirmLeave(false)}
     />
     <div className="touch-fingers min-h-page bg-canvas">
@@ -448,16 +452,19 @@ export default function CharacterEditorPage() {
       {/* Character Sheet Editor */}
       <div className="p-4">
         {signedOut && <SignedOutNotice />}
-        <CharacterSheetRouter
-          onDirtyChange={setHasUnsavedChanges}
-          onEditStart={() => { editingFromRef.current = characterRef.current; }}
-          character={character}
-          mode="edit"
-          onSave={handleSheetSave}
-          onCancel={handleCancel}
-          // Only 5E has a page for the sheet itself.
-          onEditEnd={character.gameSystem === GameSystem.FIFTH_EDITION ? () => navigate(`/characters/${character.id}/play`, { replace: true }) : undefined}
-        />
+        {/* Without a campaign the sheet's library links read the instance's library, as on the play page. */}
+        <InstanceLibraryContext.Provider value={!character.campaignId}>
+          <CharacterSheetRouter
+            onDirtyChange={setHasUnsavedChanges}
+            onEditStart={() => { editingFromRef.current = characterRef.current; }}
+            character={character}
+            mode="edit"
+            onSave={handleSheetSave}
+            onCancel={handleCancel}
+            // Only 5E has a page for the sheet itself.
+            onEditEnd={character.gameSystem === GameSystem.FIFTH_EDITION ? () => navigate(`/characters/${character.id}/play`, { replace: true, state: route }) : undefined}
+          />
+        </InstanceLibraryContext.Provider>
       </div>
     </div>
 

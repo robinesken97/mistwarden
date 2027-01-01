@@ -2,8 +2,9 @@
 /** utils/rules/gearRules.ts against SRD 5.1, Adventuring Gear and the net; and its byte-for-byte copy in the frontend. */
 import { readFileSync } from 'fs';
 import path from 'path';
+import { lanternLight } from '../itemUse';
 import {
-  anchoredFallFt, ANTITOXIN, crowbar, GEAR_BONDS, GEAR_LIGHTS, GEAR_VIALS, gearKey, HEALERS_KIT_USES, HUNTING_TRAP, lightHoursLeft, lightSquares,
+  anchoredFallFt, ANTITOXIN, carriedGearLight, crowbar, GEAR_BONDS, GEAR_LIGHTS, GEAR_VIALS, gearKey, HEALERS_KIT_USES, HUNTING_TRAP, lightHoursLeft, lightSquares,
   NET, portableRam, SPREAD_GEAR, spreadGearSave,
 } from '../gearRules';
 
@@ -80,4 +81,19 @@ it('has the numbers of the flasks and vials', () => {
   expect(GEAR_VIALS.basicPoison).toEqual({ damage: { dice: '1d4', type: 'poison' }, save: { ability: 'con', dc: 10 }, minutes: 1, ammunition: 3 });
   expect(HEALERS_KIT_USES).toBe(10);
   expect(ANTITOXIN).toEqual({ hours: 1, noBenefit: ['undead', 'construct'] });
+});
+
+it('names the gear a carried light is by its radii, and none for another light', () => {
+  expect(carriedGearLight({ brightRadius: 4, dimRadius: 8 }, 5)).toEqual({ label: 'Torch', hours: 1 });
+  expect(carriedGearLight({ brightRadius: 6, dimRadius: 12 }, 5)).toEqual({ label: 'Lantern', hours: 6 });
+  expect(carriedGearLight({ brightRadius: 2, dimRadius: 4 }, 5)).toBeNull();
+  // On a map of 10-foot squares: in its own squares, and as the Lights panel's preset sets it.
+  expect(carriedGearLight({ brightRadius: 2, dimRadius: 4 }, 10)).toEqual({ label: 'Torch', hours: 1 });
+  expect(carriedGearLight({ brightRadius: 4, dimRadius: 8 }, 10)).toEqual({ label: 'Torch', hours: 1 });
+  // Its squares worked out again as the map went from 5 feet a square to 15.
+  expect(carriedGearLight({ brightRadius: 4 * (5 / 15), dimRadius: 8 * (5 / 15) }, 15)).toEqual({ label: 'Torch', hours: 1 });
+});
+
+it.each([5, 10, 15, 20, 30])('knows a hooded lantern on a map of %i-foot squares, lit and with its hood down', (feet) => {
+  for (const mode of ['lit', 'hooded'] as const) expect(carriedGearLight(lanternLight(mode, feet), feet)).toEqual({ label: 'Lantern', hours: 6 });
 });

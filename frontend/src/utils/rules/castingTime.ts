@@ -22,6 +22,9 @@ export function castingRounds(castingTime: string | null | undefined, ritual = f
   return rounds > 0 ? rounds : null;
 }
 
+/** Whether a casting time is 1 action, with nothing else asked of it: what Quickened Spell and a feature's bonus action cast take. */
+export const isOneAction = (castingTime: string | null | undefined): boolean => /^1\s*action$/i.test((castingTime ?? '').trim());
+
 /** Whether two mentions mean the same spell: by the library's id where both have one, else by the name (a linked row may be renamed on the sheet). */
 export const sameSpell = (a: { id?: string | null; name: string }, b: { id?: string | null; name: string }): boolean =>
   (!!a.id && !!b.id ? a.id === b.id : a.name.trim().toLowerCase() === b.name.trim().toLowerCase());

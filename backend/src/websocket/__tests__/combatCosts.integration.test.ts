@@ -98,7 +98,7 @@ beforeAll(async () => {
   ] });
   const spell = (name: string, level: number, castingTime: string, extra: Extra = {}) => ({ campaignId, name: `${name} ${runId}`, level, castingTime, classes: ['Wizard'], ...extra });
   await prisma.spellTemplate.createMany({ data: [
-    spell('Bolt', 0, '1 action'), spell('Blast', 1, '1 action'), spell('Step', 1, '1 bonus action'), spell('Ward', 1, '1 reaction, which you take when you are hit'),
+    spell('Bolt', 0, '1 action'), spell('Spark', 0, '1 action', { school: 'Evocation' }), spell('Blast', 1, '1 action'), spell('Step', 1, '1 bonus action'), spell('Ward', 1, '1 reaction, which you take when you are hit'),
     spell('Rays', 2, '1 action', { projectiles: 3, projectilesPerSlot: 1 }), spell('Omen', 1, '1 minute', { ritual: true }),
   ] });
   mapId = (await prisma.map.create({ data: {
@@ -578,6 +578,40 @@ describe('a cast', () => {
     expect((await castSpell('Blast')).warning).toMatch(/^Cast anyway\. After a bonus action spell, only a cantrip/);
   });
 
+  it('of a kind a feature names takes the bonus action where the action is used', async () => {
+    const both = () => [economy()?.action, economy()?.bonus];
+    await setSheet(featureOf('Test Quick Cantrips', { kind: 'bonusAction', does: ['castCantrip'] }));
+    expect((await castSpell('Bolt')).ok).toBe(true);
+    expect(both()).toEqual([true, false]);
+    expect((await castSpell('Bolt')).ok).toBe(true);
+    expect(both()).toEqual([true, true]);
+    expect((await castSpell('Bolt')).ok).toBe(false);
+    // Another action first, the cantrip after it; a levelled spell is not of the kind.
+    fight();
+    await swing();
+    expect((await castSpell('Blast')).ok).toBe(false);
+    expect((await castSpell('Bolt')).ok).toBe(true);
+    expect(both()).toEqual([true, true]);
+    await setSheet(featureOf('Test Quick Evoker', { kind: 'bonusAction', does: ['castEvocation'] }));
+    fight();
+    await swing();
+    expect((await castSpell('Bolt')).ok).toBe(false);
+    expect((await castSpell('Spark')).ok).toBe(true);
+    expect(both()).toEqual([true, true]);
+    // A slot kept (`spend: false`) takes no bonus action and makes no bonus action spell.
+    await automation('suggest');
+    fight();
+    await swing();
+    expect((await castSpell('Spark', { spend: false })).ok).toBe(true);
+    expect(both()).toEqual([true, false]);
+    expect((await castSpell('Blast', { spend: false })).warning ?? '').not.toMatch(/bonus action spell/);
+    await automation('auto');
+    await setSheet({});
+    fight();
+    await swing();
+    expect((await castSpell('Spark')).error).toBe('The action is used this turn');
+  });
+
   it('of several rays costs once and counts them, one more for each slot level above', async () => {
     const first = await ray();
     expect(first.ok).toBe(true);
@@ -789,6 +823,16 @@ describe('the damage or healing of a told cast', () => {
       return (breakdown as unknown as { rolls: Array<{ rerolls?: unknown[] }> }).rolls[0].rerolls?.length ?? 0;
     };
     expect([await dice({ castEventId: await told() }), await dice({}), await dice({ weapon: true })]).toEqual([8, 0, 0]);
+  });
+
+  it('has its healing dice rolled again by a rule for healing, and no damage dice', async () => {
+    await setSheet({ featuresAndTraits: [{ name: 'Test Mender', description: '', reroll: { type: 'reroll', on: ['heal'], atMost: 19 } }] });
+    const rerolled = async (kind: 'heal' | 'damage') => {
+      const answer = await call(player, 'dice.roll', { expression: '8d6', purpose: 'Blast roll', kind, sheetId: charId, characterId: charId });
+      const { breakdown } = await prisma.diceRoll.findUniqueOrThrow({ where: { id: answer.id! } });
+      return (breakdown as unknown as { rolls: Array<{ rerolls?: unknown[] }> }).rolls[0].rerolls?.length ?? 0;
+    };
+    expect([await rerolled('heal'), await rerolled('damage')]).toEqual([8, 0]);
   });
 
   it('stands alone for anyone but the caster, for another sheet, and for no damage or healing', async () => {

@@ -18,7 +18,8 @@
  *   (attacks against it at advantage; the ally it is meant for is the effect's
  *   `source.id`), or "Helped" on the ally (ability checks at advantage).
  *   "Helped against" is over once that ally has attacked it (services/combatCosts.ts endHelp).
- *   shortcut: "Helped" outlasts the one check the rule gives, and "Helped against" serves every attacker until then: the DM ends it by hand.
+ *   "Helped" is over once its creature has rolled an ability check (services/combatCosts.ts endHelped).
+ *   shortcut: "Helped against" serves every attacker until the ally has attacked.
  *   Ready with a `spell` casts it to be let go later, `castLong` and `castOn` are a casting time of a minute or more (services/heldSpells.ts).
  *   With `slot` bonus also what a feature alone gives as a bonus action (Fast Hands: a Sleight of Hand check, thieves' tools): the
  *   slot is marked, the check is rolled as any other.
@@ -65,6 +66,14 @@
  * - An incapacitated creature takes no action, bonus action or reaction and starts no contest (incapacitatedRefusal); the
  *   DM is told and not refused.
  *
+ * - Optional actions, each only where the campaign's table rule is on (utils/rules/tableRules.ts): `contest.start`
+ *   `disarm` (the attacker's attack roll against Athletics or Acrobatics; what the target holds drops, the sheet is
+ *   the DM's), `climb` (onto a bigger creature, against Acrobatics: "Climbing" on the climber), `overrun` (Athletics
+ *   against Athletics, action or bonus action: the target's space is open to the mover this turn) and a shove
+ *   `aside` (at disadvantage, 5 feet to the side). A larger side has advantage to overrun and against a disarm.
+ *   `economy.use` `mark`: a foe within 5 feet, after an attack this turn, carries "Marked" until the marker's next
+ *   turn (services/reactions.ts: the opportunity attack on it costs no reaction, one a turn).
+ *
  * Who may: the GM, or the player who controls the token (canControlToken).
  */
 
@@ -107,6 +116,9 @@ import type { EffectApply } from '../validators/effects';
 import type { ContestRoll, ContestStart, EconomyEquip, EconomySet, EconomyUse } from '../validators/economy';
 import { hasFeature } from '../utils/rules/effects/castingOptions';
 import { sheetClassLevel } from '../utils/rules/fifthEdition';
+import { tableRulesOf, type TableRules } from '../utils/rules/tableRules';
+import { tokenCentre } from '../utils/tokenCentre';
+import type { RollModeReason } from '../utils/rules/fifthEdition';
 import { clearedByHand, giveBack, NOT_OPEN, takeTurn, surge } from './turnCosts';
 // A cycle (combatCosts.ts reads this file's settings), used at call time only.
 import { actionEvent, attackActionCount, effectsKnownOn, FRENZY, lacksBonusAction } from './combatCosts';
@@ -246,11 +258,12 @@ export function changeEconomy(campaignId: string, tokenId: string, change: (econ
 /** The combatant's token, if the actor may act for it. */
 async function controlledCombatant(actor: EconomyActor, tokenId: string): Promise<Outcome<{ token: Token; mapId: string }>> {
   const entry = getState(actor.campaignId).combatants.find((c) => c.tokenId === tokenId);
-  if (!entry) return refuse('Only a creature in the fight has a turn to spend');
-  const token = (await mapTokens(actor.campaignId, entry.mapId))?.tokens.find((t) => t.id === tokenId);
-  if (!token) return refuse('Token not found');
-  if (!canControlToken(actor.role, token, actor.userId)) return refuse('You can only act for your own token');
-  return { ok: true, token, mapId: entry.mapId };
+  const token = entry && (await mapTokens(actor.campaignId, entry.mapId))?.tokens.find((t) => t.id === tokenId);
+  if (entry && token && canControlToken(actor.role, token, actor.userId)) return { ok: true, token, mapId: entry.mapId };
+  // One a player is not sent is answered as one that is not in the fight.
+  const nameable = await mayName(actor, tokenId);
+  if (!entry || !nameable) return refuse('Only a creature in the fight has a turn to spend');
+  return refuse(token ? 'You can only act for your own token' : 'Token not found');
 }
 
 /** What Dodge puts on the creature: until its next turn starts (one round on its own clock). SRD 5.1, Actions in Combat. */
@@ -271,6 +284,11 @@ export const DODGING_EFFECT = {
 export const HELPED_AGAINST = 'Helped against';
 /** What Help with a task puts on the ally. */
 export const HELPED = 'Helped';
+/** What a mark puts on the foe; its `source.id` is the marker's token id. */
+export const MARKED = 'Marked';
+/** What a won climb puts on the climber. */
+export const CLIMBING = 'Climbing';
+const RULE_OFF = 'The campaign does not use this optional action';
 
 /** Help that names a creature: the effect and who carries it, checked before anything is spent (SRD 5.1, Help). */
 async function helpEffect(actor: EconomyActor, data: EconomyUse, mapId: string): Promise<Outcome<{ targetTokenId: string; effect: EffectApply['effect'] }>> {
@@ -310,6 +328,7 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   if (data.action === 'standUp') return standUp(io, actor, found.token, settings);
   const { refusal, warning } = await incapacitatedRefusal(actor.campaignId, actor.role, found.token);
   if (refusal) return refuse(refusal);
+  if (data.action === 'mark') return markFoe(io, actor, data, found.mapId, settings, warning);
   const help = data.targetTokenId ? await helpEffect(actor, data, found.mapId) : null;
   if (help && !help.ok) return help;
   if (data.action === 'castLong' || data.action === 'castOn') return castLong(io, actor, found.token, settings, data, warning);
@@ -357,6 +376,32 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   }
   const told = [warning, barred].filter(Boolean).join('. ');
   return { ...changed, ...(told && { warning: told }) };
+}
+
+/** Mark a foe (the head of this file). Nothing of the turn is taken. */
+async function markFoe(io: Server, actor: EconomyActor, data: EconomyUse, mapId: string, settings: CampaignSettings, warning: string | undefined): Promise<Outcome<{ economy: TurnEconomy; warning?: string }>> {
+  if (!tableRulesOf(settings.rules).markFoe) return refuse(RULE_OFF);
+  const map = await mapTokens(actor.campaignId, mapId);
+  const marker = map?.tokens.find((t) => t.id === data.tokenId);
+  const nameable = await mayName(actor, data.targetTokenId!);
+  const target = map?.tokens.find((t) => t.id === data.targetTokenId);
+  if (!map || !marker || !target || !nameable) return refuse('Token not found');
+  if (target.id === marker.id) return refuse('A creature cannot mark itself');
+  const entry = combatantOf(actor.campaignId, data.tokenId)!;
+  const economy = economyOf(entry);
+  const attacked = economy.counted?.some((act) => act.attack && !act.contest) === true;
+  const problems = [
+    ...(tokenDistanceFt(marker, target, map) > 5 ? ['A foe is marked from within 5 feet'] : []),
+    ...(modeOf(settings.automation, 'standardActions') !== 'manual' && !attacked ? ['A foe is marked as it is attacked: make the attack first'] : []),
+  ];
+  if (problems.length > 0 && actor.role !== 'GM') return refuse(problems[0]);
+  const applied = await applyEffect(io, asRules(actor), {
+    targets: [{ tokenId: target.id }], sourceTokenId: marker.id, clockTokenId: marker.id,
+    effect: { name: MARKED, source: { kind: 'feature', name: 'Mark', id: marker.id }, modifiers: [], duration: { rounds: 1 }, tone: 'harmful' },
+  });
+  if (!applied.ok) return refuse(applied.error);
+  const told = [warning, ...problems].filter(Boolean).join('. ');
+  return { ok: true, economy, ...(told && { warning: told }) };
 }
 
 /** Action Surge: the head of this file. A creature without a sheet has the DM's word; the DM is told where a sheet does not have it. Where it would change nothing a player in auto is refused, anyone else told; `spent` false says that the sheet keeps the use. */
@@ -577,15 +622,16 @@ export function markSurprised(campaignId: string, tokenId: string, surprised: bo
 
 // ── Grapple and Shove ──
 
-export type ContestSkill = 'athletics' | 'acrobatics';
+export type ContestSkill = 'athletics' | 'acrobatics' | 'attack';
+export type ContestKind = 'grapple' | 'shove' | 'disarm' | 'overrun' | 'climb';
 export interface ContestSide { tokenId: string; name: string; skill: ContestSkill | null; total: number | null; /** As sent to who rolls this side: for real dice. */ d20?: Partial<Record<ContestSkill, D20Ruling>> }
 
-/** A Grapple or Shove contest, as `contest.state` sends it. */
+/** A Grapple, Shove or optional contest, as `contest.state` sends it. */
 export interface Contest {
   id: string;
-  kind: 'grapple' | 'shove';
-  /** A shove's choice: knock the target prone, or push it 5 feet away. */
-  shove: 'prone' | 'push' | null;
+  kind: ContestKind;
+  /** A shove's choice: knock the target prone, push it 5 feet away, or 5 feet to the side. */
+  shove: 'prone' | 'push' | 'aside' | null;
   mapId: string;
   attacker: ContestSide;
   target: ContestSide;
@@ -621,7 +667,27 @@ function campaignContests(campaignId: string): HeldContest[] {
 /** The winner of a contest: the attacker only on a higher total (SRD 5.1, Contests: a tie leaves things as they were). */
 export const contestWinner = (attacker: number, target: number): 'attacker' | 'target' => (attacker > target ? 'attacker' : 'target');
 
-const skillName = (skill: ContestSkill) => (skill === 'athletics' ? 'Athletics' : 'Acrobatics');
+const skillName = (skill: ContestSkill) => (skill === 'athletics' ? 'Athletics' : skill === 'acrobatics' ? 'Acrobatics' : 'Attack');
+const KIND_NAME: Readonly<Record<ContestKind, string>> = { grapple: 'Grapple', shove: 'Shove', disarm: 'Disarm', overrun: 'Overrun', climb: 'Climb onto' };
+
+/** The skills a side may roll (the head of this file). */
+export const contestSkills = (kind: ContestKind, side: 'attacker' | 'target'): readonly ContestSkill[] => {
+  if (side === 'attacker') return kind === 'disarm' ? ['attack'] : kind === 'climb' ? ['athletics', 'acrobatics'] : ['athletics'];
+  return kind === 'climb' ? ['acrobatics'] : kind === 'overrun' ? ['athletics'] : ['athletics', 'acrobatics'];
+};
+
+/** The advantage or disadvantage an optional contest gives a side's check by the sizes or by itself. An attack roll's is the roller's. */
+async function contestEdge(campaignId: string, contest: Contest, side: 'attacker' | 'target'): Promise<RollModeReason[]> {
+  const more = (effect: 'adv' | 'dis', label: string): RollModeReason[] => [{ label, effect }];
+  if (contest.shove === 'aside') return side === 'attacker' ? more('dis', 'Shove aside') : [];
+  if (!((contest.kind === 'overrun' && side === 'attacker') || (contest.kind === 'disarm' && side === 'target'))) return [];
+  const map = await mapTokens(campaignId, contest.mapId);
+  const own = map?.tokens.find((t) => t.id === contest[side].tokenId);
+  const other = map?.tokens.find((t) => t.id === contest[side === 'attacker' ? 'target' : 'attacker'].tokenId);
+  if (!map || !own || !other) return [];
+  const by = await sizeDifference(campaignId, own, other, map);
+  return by > 0 ? more('adv', 'Size') : by < 0 ? more('dis', 'Size') : [];
+}
 
 const SIDES = ['attacker', 'target'] as const;
 type Ruled = Partial<Record<(typeof SIDES)[number], Partial<Record<ContestSkill, D20Ruling>>>>;
@@ -634,8 +700,10 @@ async function contestRulings({ campaignId, contest }: HeldContest): Promise<Rul
     for (const side of SIDES) {
       const token = contest[side].total === null && !contest.result ? tokens.find((t) => t.id === contest[side].tokenId && t.characterId) : undefined;
       if (!token) continue;
-      for (const skill of side === 'attacker' ? ['athletics'] as const : ['athletics', 'acrobatics'] as const) {
-        const d20 = d20Ruling((await skillCheck(campaignId, token, skill, skill === 'athletics' ? 'str' : 'dex', '1d20', false, [], false)).ruled);
+      const edge = await contestEdge(campaignId, contest, side);
+      for (const skill of contestSkills(contest.kind, side)) {
+        if (skill === 'attack') continue;
+        const d20 = d20Ruling((await skillCheck(campaignId, token, skill, skill === 'athletics' ? 'str' : 'dex', '1d20', false, edge, false)).ruled);
         if (d20) ruled[side] = { ...ruled[side], [skill]: d20 };
       }
     }
@@ -674,22 +742,34 @@ export async function sizeBySheet(sheet: unknown, token: Token, other: Token, ma
   return targetContext(other, { ...token, species: (sheet as { race?: unknown } | null)?.race } as Token, map).size;
 }
 
-/** Whether `target` is more than one size larger than `attacker` (SRD 5.1, Grappling and Shoving); false where a size is unknown. */
-async function tooLarge(campaignId: string, attacker: Token, target: Token, map: TableMap): Promise<boolean> {
-  const [own, theirs] = await Promise.all([sizeOf(campaignId, attacker, target, map), sizeOf(campaignId, target, attacker, map)]);
-  return !!own && !!theirs && SIZE_ORDER.indexOf(theirs) - SIZE_ORDER.indexOf(own) > 1;
+/** How many sizes `token` is larger than `other` (negative: smaller); 0 where a size is unknown. */
+async function sizeDifference(campaignId: string, token: Token, other: Token, map: TableMap): Promise<number> {
+  const [own, theirs] = await Promise.all([sizeOf(campaignId, token, other, map), sizeOf(campaignId, other, token, map)]);
+  return own && theirs ? SIZE_ORDER.indexOf(own) - SIZE_ORDER.indexOf(theirs) : 0;
 }
 
-/** Start a Grapple or Shove: the attacker's action is spent as a standard action's is; with `slot` bonus the bonus action, where something done this turn opened it (refused as an action used is). */
+/** Why the campaign does not let this contest be started, or null: an optional one needs its table rule. */
+function ruleOff(data: ContestStart, table: TableRules): string | null {
+  const on = data.kind === 'disarm' ? table.disarm : data.kind === 'overrun' ? table.overrun : data.kind === 'climb' ? table.climbOnto : data.shove === 'aside' ? table.shoveAside : true;
+  return on ? null : RULE_OFF;
+}
+
+/** Start a contest: the attacker's action is spent as a standard action's is; with `slot` bonus the bonus action, where something done this turn opened it (refused as an action used is). */
 export async function startContest(io: Server, actor: EconomyActor, data: ContestStart): Promise<Outcome<{ contest: Contest; warning?: string }>> {
   if (data.tokenId === data.targetTokenId) return refuse('A creature cannot grapple or shove itself');
   const { automation, rules } = await campaignSettings(actor.campaignId);
-  if (rules.grapple === '2024-save') return refuse('This campaign uses the 2024 grapple, a saving throw: roll it by hand');
+  const off = ruleOff(data, tableRulesOf(rules));
+  if (off) return refuse(off);
+  if (data.slot === 'bonus' && (data.kind === 'disarm' || data.kind === 'climb' || data.shove === 'aside')) return refuse(`${KIND_NAME[data.kind]} is no bonus action`);
+  if ((data.kind === 'grapple' || data.kind === 'shove') && rules.grapple === '2024-save') return refuse('This campaign uses the 2024 grapple, a saving throw: roll it by hand');
   const map = await mapTokens(actor.campaignId, data.mapId);
   const attacker = map?.tokens.find((t) => t.id === data.tokenId);
   const target = map?.tokens.find((t) => t.id === data.targetTokenId);
-  if (!attacker) return refuse('Token not found');
-  if (!canControlToken(actor.role, attacker, actor.userId)) return refuse('You can only act for your own token');
+  if (!attacker || !canControlToken(actor.role, attacker, actor.userId)) {
+    // One a player is not sent is answered as one that is not there.
+    const named = await mayName(actor, data.tokenId);
+    return refuse(attacker && named ? 'You can only act for your own token' : 'Token not found');
+  }
   // Asked before it is said whether the target is there: neither the words nor the time tell a player of one they cannot name.
   const nameable = await mayName(actor, data.targetTokenId);
   if (!target || !nameable) return refuse('Token not found');
@@ -703,8 +783,11 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   const charm = await againstCharmer(actor, attacker, data.mapId, [target.id]);
   if (charm.refusal) return refuse(charm.refusal);
   // A player is told no more than that: a size or a species may be the DM's secret.
-  const outsized = await tooLarge(actor.campaignId, attacker, target, map!);
+  const larger = await sizeDifference(actor.campaignId, target, attacker, map!);
+  const outsized = (data.kind === 'grapple' || data.kind === 'shove') && larger > 1;
   if (outsized && actor.role !== 'GM') return refuse(`The target is too large to ${data.kind}`);
+  const small = data.kind === 'climb' && larger < 1;
+  if (small && actor.role !== 'GM') return refuse('The target is not big enough to climb onto');
   // In a fight, the attacker spends one attack of its Attack action (SRD 5.1); out of one there is nothing to spend.
   const contestId = randomUUID();
   let over: string | null = null;
@@ -724,9 +807,15 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
       return e;
     };
     const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
+      // SRD 5.1 has no overrun: as the optional rule has it, a bonus action does as well, with nothing to open it.
+      if (data.kind === 'overrun' && data.slot === 'bonus') {
+        if (getState(actor.campaignId).currentTokenId !== data.tokenId) return used(e, `${NOT_OPEN}.`);
+        const { economy, problems } = takeTurn(e, contestId, { kind: 'slot', slot: 'bonus' }, spend);
+        return problems.length > 0 ? used(economy, `${problems[0]}.`) : economy;
+      }
       if (data.slot === 'bonus') {
         if (getState(actor.campaignId).currentTokenId !== data.tokenId) return used(e, `${NOT_OPEN}.`);
-        const { economy, problems, open } = takeTurn(e, contestId, { kind: 'bonusAttack', by: 'unlocked', wants: { do: data.kind, feature: data.feature, all: actor.role === 'GM', at: attacker.position } }, spend);
+        const { economy, problems, open } = takeTurn(e, contestId, { kind: 'bonusAttack', by: 'unlocked', wants: { do: data.kind as 'shove' | 'grapple', feature: data.feature, all: actor.role === 'GM', at: attacker.position } }, spend);
         pushFt = open?.push ?? 5;
         return problems.length > 0 ? used(economy, `${problems[0]}.`) : economy;
       }
@@ -743,7 +832,9 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
         undo = (now) => (now.straight ? null : { ...now, straight });
         return rest;
       }
-      const { economy, problems } = takeTurn(e, contestId, { kind: 'attack', count, contest: true }, spend);
+      // An overrun and a climb take the whole action, not one attack of it.
+      const whole = data.kind === 'overrun' || data.kind === 'climb';
+      const { economy, problems } = takeTurn(e, contestId, whole ? { kind: 'slot', slot: 'action' } : { kind: 'attack', count, contest: true }, spend);
       return problems.length > 0 ? used(economy) : economy;
     });
     if (!changed.ok) return changed;
@@ -769,7 +860,7 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
       kind: data.kind,
       shove: data.kind === 'shove' ? data.shove ?? 'prone' : null,
       mapId: data.mapId,
-      attacker: { tokenId: attacker.id, name: tokenPublicName(attacker), skill: 'athletics', total: null },
+      attacker: { tokenId: attacker.id, name: tokenPublicName(attacker), skill: data.kind === 'disarm' ? 'attack' : 'athletics', total: null },
       target: { tokenId: target.id, name: tokenPublicName(target), skill: null, total: null },
       result: null,
     },
@@ -782,7 +873,7 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   await bestEffort('combat.ward', () => endWardOf(io, actor.campaignId, attacker, 'attack', null));
   await sendContest(io, held);
   // The warning goes to the DM's own request alone, never on the contest both sides are sent.
-  const warnings = [...(warning ? [`${warning}.`] : []), ...(charm.warning ? [charm.warning] : []), ...(ward.warning ? [`${ward.warning.replace(/\.$/, '')}.`] : []), ...(over ? [over] : []), ...(outsized ? [`The target is more than one size larger than the attacker: by the rules it cannot ${data.kind} it.`] : [])];
+  const warnings = [...(warning ? [`${warning}.`] : []), ...(charm.warning ? [charm.warning] : []), ...(ward.warning ? [`${ward.warning.replace(/\.$/, '')}.`] : []), ...(over ? [over] : []), ...(outsized ? [`The target is more than one size larger than the attacker: by the rules it cannot ${data.kind} it.`] : []), ...(small ? ['The target is not bigger than the attacker: by the rules it cannot be climbed onto.'] : [])];
   return { ok: true, contest: held.contest, ...(warnings.length > 0 && { warning: warnings.join(' ') }) };
 }
 
@@ -793,7 +884,7 @@ export async function rollContest(io: Server, actor: EconomyActor, data: Contest
   const { contest } = held;
   const side = contest[data.side];
   if (side.total !== null) return refuse('That side has rolled already');
-  if (data.side === 'attacker' && data.skill !== 'athletics') return refuse('The attacker rolls Athletics');
+  if (!contestSkills(contest.kind, data.side).includes(data.skill)) return refuse(`The ${data.side} rolls ${contestSkills(contest.kind, data.side).map(skillName).join(' or ')}`);
   const token = (await mapTokens(actor.campaignId, contest.mapId))?.tokens.find((t) => t.id === side.tokenId);
   if (!token) return refuse('Token not found');
   if (!canControlToken(actor.role, token, actor.userId)) return refuse('You can only roll for your own token');
@@ -805,17 +896,19 @@ export async function rollContest(io: Server, actor: EconomyActor, data: Contest
   // A typed total holds its bonus and whatever else counted: the player rolled it.
   const { typed } = data;
   const ability = data.skill === 'athletics' ? 'str' : 'dex';
+  const attack = data.skill === 'attack';
   const { expression, floor, terms: added = [] } = typed ? { expression: typedExpression(typed) }
-    : await skillCheck(actor.campaignId, token, data.skill, ability, data.expression!);
+    : attack ? { expression: data.expression! }
+    : await skillCheck(actor.campaignId, token, data.skill, ability, data.expression!, false, await contestEdge(actor.campaignId, contest, data.side));
   // What the page's bonus is made of, for the opened log row; dice.ts drops the list where it does not add up to the expression.
   const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id };
-  const worked = typed ? null : await checkBonus(actor.campaignId, await tokenSheet(actor.campaignId, token), token, row, { kind: 'skill', skill: data.skill, ability }, false);
+  const worked = typed || attack ? null : await checkBonus(actor.campaignId, await tokenSheet(actor.campaignId, token), token, row, { kind: 'skill', skill: data.skill, ability }, false);
   const rolled = await rollForMember(io, actor, {
     expression,
     terms: worked ? await termsReadBy(actor.campaignId, actor, row, [...worked.terms, ...added]) : undefined,
     characterName: token.name,
-    purpose: `${skillName(data.skill)} (${contest.kind === 'grapple' ? 'Grapple' : 'Shove'})${typed ? typedWords(typed) : ''}`,
-    kind: 'check',
+    purpose: `${skillName(data.skill)} (${KIND_NAME[contest.kind]})${typed ? typedWords(typed) : ''}`,
+    kind: attack ? 'attack' : 'check',
     tokenId: token.id,
     mapId: contest.mapId,
     ...(kept && { secret: true }),
@@ -840,6 +933,10 @@ async function decide(io: Server, held: HeldContest, winner: 'attacker' | 'targe
   const { attacker, target } = contest;
   if (winner === 'target') return { winner, effect: null, text: `${target.name} resists the ${contest.kind}.` };
   if (contest.shove === 'push') return shovePush(io, held);
+  if (contest.shove === 'aside') return shoveAside(io, held);
+  if (contest.kind === 'disarm') return { winner, effect: 'applied', text: `${attacker.name} disarms ${target.name}: the item it held drops to the ground.` };
+  if (contest.kind === 'overrun') return overrun(held);
+  if (contest.kind === 'climb') return climb(io, held);
   const condition = contest.kind === 'grapple' ? 'grappled' : 'prone';
   const name = contest.kind === 'grapple' ? 'Grappled' : 'Prone';
   const gm = held.startedBy.role === 'GM';
@@ -853,6 +950,49 @@ async function decide(io: Server, held: HeldContest, winner: 'attacker' | 'targe
   if (!applied.ok) return { winner, effect: 'byHand', text: `${did}. Set ${name} by hand: ${applied.error}` };
   if (applied.pending.length) return { winner, effect: 'pending', text: `${did}. ${name} waits for the DM.` };
   return { winner, effect: 'applied', text: `${did}.` };
+}
+
+/** A won overrun: the target's space is open to the attacker's move for the rest of its turn. */
+function overrun({ campaignId, contest }: HeldContest): NonNullable<Contest['result']> {
+  const { attacker, target } = contest;
+  const onTurn = getState(campaignId).currentTokenId === attacker.tokenId
+    && changeEconomy(campaignId, attacker.tokenId, (e) => ({ ...e, passes: [...(e.passes ?? []), target.tokenId] })).ok;
+  return { winner: 'attacker', effect: onTurn ? 'applied' : 'byHand', text: `${attacker.name} may move through ${target.name}'s space${onTurn ? ' this turn' : ''}.` };
+}
+
+/** A won climb: "Climbing" on the climber, which the player ends; the token is moved by hand. */
+async function climb(io: Server, held: HeldContest): Promise<NonNullable<Contest['result']>> {
+  const { attacker, target } = held.contest;
+  const gm = held.startedBy.role === 'GM';
+  const applied = await applyEffect(io, held.startedBy, {
+    targets: [{ tokenId: attacker.tokenId }],
+    effect: { name: CLIMBING, source: { kind: 'feature', name: 'Climb onto' }, modifiers: [{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv' }], duration: { until: 'manual' }, tone: 'beneficial' },
+    ...(gm ? { sourceTokenId: attacker.tokenId } : held.attackerCharacterId ? { sourceCharacterId: held.attackerCharacterId } : {}),
+  });
+  const did = `${attacker.name} climbs onto ${target.name}`;
+  if (!applied.ok) return { winner: 'attacker', effect: 'byHand', text: `${did}. Set ${CLIMBING} by hand: ${applied.error}` };
+  if (applied.pending.length) return { winner: 'attacker', effect: 'pending', text: `${did}. ${CLIMBING} waits for the DM.` };
+  return { winner: 'attacker', effect: 'applied', text: `${did}.` };
+}
+
+/** A won shove aside: 5 feet at a right angle to the line from the attacker, as forced movement. */
+async function shoveAside(io: Server, held: HeldContest): Promise<NonNullable<Contest['result']>> {
+  const { campaignId, contest } = held;
+  const { attacker, target } = contest;
+  const did = `${attacker.name} shoves ${target.name} aside`;
+  const map = await mapTokens(campaignId, contest.mapId);
+  const from = map?.tokens.find((t) => t.id === attacker.tokenId);
+  const to = map?.tokens.find((t) => t.id === target.tokenId);
+  if (!map || !from || !to) return { winner: 'attacker', effect: 'byHand', text: `${did}. Move the token by hand.` };
+  // mapTokens reads the whole grid frame (services/fogCover.ts FOG_SELECT).
+  const frame = map as unknown as Parameters<typeof tokenCentre>[1];
+  const [a, t] = [tokenCentre(from, frame), tokenCentre(to, frame)];
+  // The point beside it from which "away" runs at a right angle to the shove.
+  const point = { x: t.x + (t.y - a.y), y: t.y - (t.x - a.x) };
+  const pushed = await forceMove(io, { ...held.startedBy, role: 'GM' }, { mapId: contest.mapId, tokenId: target.tokenId, from: point, feet: 5, direction: 'away', source: 'Shove' });
+  if (!pushed.ok) return { winner: 'attacker', effect: 'byHand', text: `${did}. Move the token: ${pushed.error}` };
+  if (pushed.result.movedFt === 0) return { winner: 'attacker', effect: 'byHand', text: `${did}. Something is in the way: move the token by hand, or not at all.` };
+  return { winner: 'attacker', effect: 'applied', text: `${did}.` };
 }
 
 /**

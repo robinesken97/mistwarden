@@ -30,7 +30,7 @@ export interface CharacterSheetProps {
    * inventing a type: both ends of the round trip were typed and only the
    * callback between them was `any`.
    */
-  onSave?: (data: CharacterData, showToast?: boolean, tokenImageUrl?: string) => Promise<void>;
+  onSave?: (data: CharacterData, showToast?: boolean, tokenImageUrl?: string | null) => Promise<void>;
 
   /** Callback when edit mode is cancelled */
   onCancel?: () => void;

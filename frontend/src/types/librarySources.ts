@@ -93,10 +93,12 @@ export type AutomationDice = 'app' | 'table';
 export type ReactionTimeout = 'none' | '30s' | '60s';
 /** When a player's attack or spell takes effect (automation.playerResults): with the DM's Apply, or at once where the server decided every outcome. Left out: `wait`. */
 export type PlayerResults = 'wait' | 'apply';
+/** Whether the DM is told when a hostile creature and the party come into each other's sight (automation.encounters, types/encounters.ts). 5E campaigns alone. Left out: `suggest`. */
+export type EncounterMode = 'off' | 'suggest';
 /** How a campaign's characters level (Campaign.advancement). */
 export type Advancement = 'milestone' | 'xp';
 /** Campaign.automation: a rule left out has no setting. Spell slots on cast is read by the sheet. */
-export type CampaignAutomation = Partial<Record<AutomationRule, AutomationMode>> & { dice?: AutomationDice; reactionTimeout?: ReactionTimeout; playerResults?: PlayerResults };
+export type CampaignAutomation = Partial<Record<AutomationRule, AutomationMode>> & { dice?: AutomationDice; reactionTimeout?: ReactionTimeout; playerResults?: PlayerResults; encounters?: EncounterMode };
 
 /** Which books' content a campaign lists (Campaign.contentPolicy); newest print wins where two sources define one name. */
 export type ContentPolicy = '2014-only' | '2024-strict' | '2024-legacy-fallback';
@@ -117,8 +119,10 @@ export interface RuleParams {
   armorInCombat?: boolean;
   // Table rules, house settings as well; left out, utils/rules/tableRules.ts has the SRD value.
   restVariant?: 'normal' | 'gritty' | 'epic';
+  initiativeVariant?: 'standard' | 'fixed' | 'side' | 'speedFactor';
   longRestHealing?: 'full' | 'slow' | 'none';
   levelUpHp?: 'choose' | 'average' | 'roll' | 'rerollOnes';
+  levelUpTraining?: boolean;
   freeFeatAtLevel1?: boolean;
   multiclassMinimums?: boolean;
   encumbrance?: 'simple' | 'variant';
@@ -129,10 +133,31 @@ export interface RuleParams {
   waterFire?: boolean;
   longCasting?: boolean;
   longRestLimit?: boolean;
+  healersKitForHitDice?: boolean;
+  hitDiceInFight?: boolean;
   instantDeath?: boolean;
+  climbOnto?: boolean;
+  disarm?: boolean;
+  markFoe?: boolean;
+  overrun?: boolean;
+  shoveAside?: boolean;
+  cleave?: boolean;
   materialComponents?: 'off' | 'costly' | 'all';
   coinWeight?: boolean;
   areaHit?: 'touch' | 'centre';
   lineHit?: 'centre' | 'third' | 'quarter' | 'touch';
   wallsStopAreas?: boolean;
+  wallsStopPlayers?: boolean;
+  autoSuccess?: boolean;
+  proficiencyDie?: boolean;
+  skillOtherAbility?: boolean;
+  containerCapacity?: boolean;
+  moralePrompts?: boolean;
+  /** The house rules that are off by default (utils/rules/tableRules.ts OPTIONAL_TABLE_RULES). */
+  lastingInjuries?: boolean;
+  shockPrompts?: boolean;
+  fortuneDice?: boolean;
+  crowdAttacks?: boolean;
+  firearms?: boolean;
+  rearAdvantage?: boolean;
 }

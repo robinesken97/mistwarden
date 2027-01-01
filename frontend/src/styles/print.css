@@ -1015,6 +1015,8 @@ p.pp-coins {
 .pp-inv-n .pp-parts > span { line-height: 15px; margin: 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .pp-inv-n .pp-md p { margin: 0; }
 .pp-inv-n .pp-one { white-space: normal; }
+/* A scroll's spell: its symbol before the name, in the line. */
+.pp-inv-n .pp-inv-spell > .pp-ico { display: inline-block; width: 12px; height: 12px; margin-right: 1mm; }
 .pp-inv .pp-ico { margin: 0; }
 .pp-inv-mark .pp-ico { display: block; width: 16px; height: 16px; }
 .pp-hand,

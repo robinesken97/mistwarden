@@ -12,7 +12,7 @@ import { PREVIEW_OFF, useTableChrome } from '@/stores/tableChromeStore';
 import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Coins, FlameKindling, Hash, Heart, Info, Plus, ShieldHalf, Skull, Sparkles, Sword, Trash2, Weight, type LucideIcon } from 'lucide-react';
+import { Coins, FlameKindling, Hash, Heart, Info, Plus, ShieldHalf, Skull, Sparkles, Sword, Trash2, WandSparkles, Weight, type LucideIcon } from 'lucide-react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency } from '@/types/game-systems';
 import type { ItemSummary } from '@/types/items';
 import { pickConflict, type SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -29,7 +29,7 @@ import ScenesMenu from '@/components/campaign/ScenesMenu';
 import { NEW_ITEM } from '@/components/character-sheets/fifth-edition/components/ItemFields';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import Markdown from '@/components/common/Markdown';
-import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
+import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import DcPart, { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import AutomationHint from '@/components/ui/AutomationHint';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -38,6 +38,7 @@ import { CastSymbol } from '@/components/ui/SpellAndLevel';
 import Button from '@/components/ui/Button';
 import type { MenuItem } from '@/components/ui/menu';
 import Price, { UnitCoin, type Coin } from '@/components/ui/Price';
+import { spraysFire, reloadSize, shotsFired } from '@/utils/firearms';
 import QuantitySelect from '@/components/ui/QuantitySelect';
 import { RowGroup } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Select';
@@ -50,7 +51,7 @@ import { equipProficiency } from '@/utils/equipProficiency';
 import { equipChangeOf, equipKindOf } from '@/utils/equipChange';
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
 import { effectiveSort, groupInventory, INVENTORY_SORTS, useInventorySort, type InventorySort } from '@/utils/inventorySort';
-import { libraryChanged, noSemicolons } from '@/utils/libraryRows';
+import { libraryChanged, noSemicolons, pickedScrollSpell } from '@/utils/libraryRows';
 import { carriedSymbol, itemDisplayName, itemSourceTitle, type MetaPart, carriedGlyph } from '@/utils/libraryRowContent';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { attackPurpose } from '@/utils/rollPurposes';
@@ -68,9 +69,9 @@ import { useGameStore } from '@/stores/gameStore';
 import { chooseTargets } from '@/stores/targetStore';
 import { useAimPlace, useWeaponAim } from '../target/useWeaponAim';
 import { carryingCapacity, equipPlaces, equipSlotWarnings, fifthEditionAttunementMax, sheetAbilityScore } from '@/utils/rules/fifthEdition';
-import { carriedWeight, tableRulesOf } from '@/utils/rules/tableRules';
+import { carriedWeight, containerCapacityOf, containerLoads, tableRulesOf } from '@/utils/rules/tableRules';
 import { ammoKindOf, chargesOf, itemSpellsOf, scrollSpellOf, usedGearOf, type ItemSpell } from '@/utils/rules/itemUse';
-import { chargesHint, chargeSpendChoice, pickAttuned, seenRow, weaponMarksOf, type ItemRef, type RowSeen } from '@/utils/sheetMechanics';
+import { chargesHint, chargeSpendChoice, pickAttuned, seenRow, weaponMarksOf, type ItemRef, type RowSeen, coinExchange } from '@/utils/sheetMechanics';
 import { levelLabel } from '@/utils/combatEventRows';
 import { PlaceAreaButton } from '@/components/sheet/AreaRow';
 import { requestSpellArea, SpellAreaCampaign } from '@/utils/spells';
@@ -131,6 +132,13 @@ function imbuedPart(row: InventoryItem): ReactNode[] {
   return [<span key="imbued" className="whitespace-nowrap"><SymbolGlyph src={choiceDisc(/^class:([^:]+):/.exec(held.feature)?.[1], held.feature, held.option).src} className="mr-1.5 inline-block size-4.5 align-middle" />{held.name}</span>];
 }
 
+/** The spell picked onto a scroll, where the name does not say it: its symbol and name. */
+function scrollPart(row: InventoryItem): ReactNode[] {
+  const spell = pickedScrollSpell(row);
+  if (!spell) return [];
+  return [<span key="scroll" className="whitespace-nowrap"><CastSymbol name={spell} className={cn('mr-1.5 inline-block size-4.5', ICON_ON_CAPS_18)} />{spell}</span>];
+}
+
 /** A spell an item casts. One that grows with its charges has them to choose, as many as are left and its highest level takes. */
 function ItemSpellRow({ item, spell, left, loading, disabled, onCast }: { item: string; spell: ItemSpell; left: number; loading: boolean; disabled: boolean; onCast: (charges: number) => void }) {
   const [chosen, setChosen] = useState(spell.charges);
@@ -182,6 +190,7 @@ function ItemText({ campaignId, item }: { campaignId: string | null; item: ItemS
 function Purse({ currency, live }: { currency: FifthEditionCurrency; live?: SheetLive }) {
   const [picked, setPicked] = useState<Coin | null>(null);
   const [text, setText] = useState('');
+  const [into, setInto] = useState<Coin | null>(null);
   // All five always, electrum too, so the first one can be entered. Five equal tiles leave a number beside its coin room
   // for two figures at 360 px: from three on, every tile stacks them, so none wraps to a line of its own.
   const stacked = COINS.some((c) => (currency[c.key] ?? 0) >= 100);
@@ -192,6 +201,10 @@ function Purse({ currency, live }: { currency: FifthEditionCurrency; live?: Shee
     live!.changeCoins(coin!.key, by);
     setPicked(null);
   };
+  // Into gold unless another is chosen; gold itself into silver.
+  const target = coin ? (into && into !== coin.key ? into : coin.key === 'gp' ? 'sp' : 'gp') : 'gp';
+  const traded = coin && typed ? coinExchange(coin.key, target, typed) : null;
+  const affords = !!coin && !!traded && traded.got > 0 && traded.given <= (currency[coin.key] ?? 0);
   return (
     <div>
       <div className="grid grid-cols-5 gap-2" data-purse={stacked ? 'stacked' : 'beside'}>
@@ -220,6 +233,13 @@ function Purse({ currency, live }: { currency: FifthEditionCurrency; live?: Shee
             className="h-11 min-w-0 rounded-[10px] border border-ink/20 bg-surface-dark text-center text-base font-bold text-ink tabular-nums placeholder:font-normal placeholder:text-ink-muted focus:outline-2 focus:-outline-offset-1 focus:outline-brand" />
           <Button type="submit" variant="soft" disabled={!typed}>Add</Button>
           <Button type="button" variant="soft" disabled={!typed || typed > (currency[coin.key] ?? 0)} onClick={() => change(-typed!)}>Spend</Button>
+          <Select aria-label="Exchange into" value={target} onChange={(e) => setInto(e.target.value as Coin)} className="min-w-0">
+            {COINS.filter((c) => c.key !== coin.key).map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
+          </Select>
+          <Button type="button" variant="soft" className="col-span-2" disabled={!affords}
+            onClick={() => { live!.exchangeCoins?.(coin.key, target, typed!); setPicked(null); }}>
+            {affords ? `Exchange ${traded!.given} ${coin.key} for ${traded!.got} ${target}` : 'Exchange'}
+          </Button>
         </form>
       )}
     </div>
@@ -269,6 +289,8 @@ interface TableKit {
 const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; kit?: TableKit }> = ({ data, roll, live, core, openRow, props, inventory, linked, kit }) => {
   const toast = useOptionalToast();
   const campaignId = props.character.campaignId ?? null;
+  const firearms = tableRulesOf(props.rollRules?.rules).firearms;
+  const selected = useGameStore((s) => s.selectedTokenId);
   const showWeight = props.trackEncumbrance ?? true;
   const previewing = useTableChrome((s) => s.playerPreview);
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === props.character.id) : undefined));
@@ -365,7 +387,24 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const slotWarnings = equipSlotWarnings(inventory);
   const onAttack = props.onRoll && !props.realDice && !core.locked ? roll.rollItemAttack : undefined;
 
-  const warningsOf = (group: GroupId, index: number): string[] => {
+  // The campaign's container rule (SRD 5.1, "Container Capacity"): what each holds, said where it is more than it can.
+  const containers = showWeight && tableRulesOf(props.rollRules?.rules).containerCapacity;
+  const loads = containers ? containerLoads(inventory) : [];
+  const loadOf = (index: number) => loads.find((l) => l.name.toLowerCase() === inventory[index].name.trim().toLowerCase());
+  /** The names of the containers a row can be put in: the others on the sheet. */
+  const holdersOf = (index: number): string[] => {
+    if (!containers) return [];
+    const own = inventory[index].name.trim().toLowerCase();
+    const names = inventory.filter((row) => containerCapacityOf(row.name) !== null && row.name.trim().toLowerCase() !== own).map((row) => row.name.trim());
+    return [...new Map(names.map((name) => [name.toLowerCase(), name])).values()];
+  };
+
+  const warningsOf = (group: GroupId, index: number): string[] => [...overloadOf(index), ...placeWarningsOf(group, index)];
+  const overloadOf = (index: number): string[] => {
+    const load = loadOf(index);
+    return load && load.weight > load.capacity ? [`Holds ${pounds(load.weight)}, more than its ${pounds(load.capacity)}. Fine if your DM allows it.`] : [];
+  };
+  const placeWarningsOf = (group: GroupId, index: number): string[] => {
     if (group === 'attuned') return groups.attuned.indexOf(index) >= attunementMax ? [`${groups.attuned.length} of ${attunementMax} attuned.`] : [];
     // Said on what is on the body or in the hands; the main hand keeps its item, so too many hands are the others' to say.
     if (group !== 'held') return [];
@@ -427,6 +466,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     const ammo = items && (ammoKindOf(row) || spent > 0);
     const attack = attackOf(name);
     const shownName = itemDisplayName(name);
+    // A weapon that is reloaded or sprays fire (the campaign's `firearms` rule).
+    const arms = !!kit && firearms && quantity >= 1;
     const at: RowRef = { inventoryIndex: index, expectedName: name };
     const acts: RowAct[] = [];
     if (dm) {
@@ -463,6 +504,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     }
     if (ammo) acts.push({ id: 'spend', word: 'Spend', label: `Spend one of ${name}`, disabled: quantity < 1, run: () => items!.fire(index, name) });
     if (ammo && table) acts.push({ id: 'recover', word: 'Recover', label: `Recover ${name}`, loading: items!.busy === 'recover' && !!spent, disabled: !spent || !!table.noSearch || !!items!.busy, run: () => table.recover() });
+    if (arms && reloadSize(row) !== null) acts.push({ id: 'reload', word: 'Reload', label: `Reload ${shownName}`, disabled: !shotsFired(row) || kit!.gear.busy, run: () => void kit!.gear.use(index, name, { fire: 'reload' }, shownName) });
+    if (arms && spraysFire(row) && row.equipped) acts.push({ id: 'spray', word: 'Spray', label: `Spray fire with ${shownName} at the creature selected on the map`, disabled: !selected || kit!.gear.busy, run: () => void kit!.gear.use(index, name, { fire: 'spray', targetTokenId: selected! }, shownName) });
     const thrown = onAttack && thrownOf(index);
     if (thrown) acts.push({ id: 'throw', word: 'Throw', label: `Throw ${name}`, run: () => throwIt(index, thrown, () => onAttack(`1d20${thrown.attackBonus >= 0 ? '+' : ''}${thrown.attackBonus}`, attackPurpose(thrown.name))) });
     else if (onAttack && attack && row.equipped) acts.push({ id: 'attack', word: 'Attack', label: `Attack with ${name}`, run: () => onAttack(`1d20${attack.attackBonus >= 0 ? '+' : ''}${attack.attackBonus}`, attackPurpose(attack.name)) });
@@ -531,6 +574,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     const link = linked[index];
     const weapon = weaponFacts(row, link, attacks);
     const out: SheetFact[] = [];
+    const spell = pickedScrollSpell(row);
+    if (spell) out.push({ icon: <WandSparkles aria-hidden="true" />, label: 'Spell', value: <span><CastSymbol name={spell} className={cn('mr-1.5 inline-block size-3.5', ICON_ON_CAPS_14)} />{spell}</span> });
     const rarity = link?.rarity ?? row.rarity;
     if (rarity) out.push({ icon: <Sparkles aria-hidden="true" />, label: 'Rarity', value: <span className="capitalize">{rarity}</span> });
     if (weapon) {
@@ -544,6 +589,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       const ac = armorClassOf(placeFact(row, link));
       if (ac) out.push({ icon: <ShieldHalf aria-hidden="true" />, label: 'Armor Class', value: ac });
     }
+    const load = loadOf(index);
+    if (load) out.push({ icon: <Weight aria-hidden="true" />, label: 'Holds', value: `${pounds(load.weight)} of ${pounds(load.capacity)}` });
     // A charged item's weight stands on its second line (model.ts rowParts).
     if (showWeight && row.weight && !row.charges) out.push({ icon: <Weight aria-hidden="true" />, label: 'Weight', value: pounds(rowWeight(row)) });
     const charges = readFeatureUses(row.charges);
@@ -654,6 +701,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       // The link's own box is lower than the words around it: the margin keeps its ink off what follows.
       live && charges && !scales && <div key="charges-hint" className="mb-1"><AutomationHint ruleKey="ammoCharges">{chargesHint(live.ammoCharges ?? 'auto')}</AutomationHint></div>,
       scroll && <Hint key="scroll">{table ? 'A spell above the highest slot takes an ability check, and a failed one loses the scroll.' : campaignId ? 'Read it at the table.' : 'Whether you can read it is up to the table.'}</Hint>,
+      firearms && reloadSize(row) !== null && <Hint key="loaded">{`${Math.max(0, reloadSize(row)! - shotsFired(row))} of ${reloadSize(row)} shots loaded.`}</Hint>,
       ammo && spent > 0 && <Hint key="ammo">{`${spent} spent, ${Math.floor(spent / 2)} to recover.`}{table?.noSearch ? ` ${table.noSearch}` : ''}</Hint>,
       ammo && !spent && table && <Hint key="ammo-none">Nothing spent to recover yet.</Hint>,
       under && quantityLine,
@@ -674,6 +722,17 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
         </div>
       ),
       !under && quantityLine,
+      canChange && holdersOf(index).length > 0 && (
+        <div key="kept" className="flex min-h-11 items-center justify-between gap-3">
+          <span className={cn(CAP, 'font-semibold')}>Kept in</span>
+          <Select aria-label={`${name} is kept in`} value={holdersOf(index).find((h) => h.toLowerCase() === row.containedIn?.trim().toLowerCase()) ?? ''}
+            onChange={(e) => void live!.changeItem!(index, row, { ...row, containedIn: e.target.value || undefined })}
+            className="-mr-2 w-auto gap-1.5! text-sm text-ink-secondary! [&_svg]:size-3.5!">
+            <option value="">Nothing</option>
+            {holdersOf(index).map((holder) => <option key={holder} value={holder}>{holder}</option>)}
+          </Select>
+        </div>
+      ),
       // The text stands here, not in `details.text`: the shared row puts that in a <p>, which the library's Markdown may not be in.
       (notes || link) && <div key="text" className="empty:hidden last:[text-box:trim-end_cap_alphabetic]">{notes && <p>{notes}</p>}{link && <ItemText campaignId={campaignId} item={link} />}</div>,
       link && libraryChanged(row, link) && <div key="changed"><LibraryChangedNotice name={name} /></div>,
@@ -712,7 +771,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
         tone={DRINKABLE.test(name) || link?.kind === 'potion' ? 'helps' : undefined}
         title={itemDisplayName(name)}
         warnings={warningsOf(group, index)}
-        parts={[...imbuedPart(row), ...partNodes(row, rowParts(group, inventory, index, link, { showWeight, open }))]}
+        parts={[...imbuedPart(row), ...(open ? [] : scrollPart(row)), ...partNodes(row, rowParts(group, inventory, index, link, { showWeight, open }))]}
         dim={core.onOwnPage && group !== 'carried'}
         trailing={trailing || undefined}
         open={open}

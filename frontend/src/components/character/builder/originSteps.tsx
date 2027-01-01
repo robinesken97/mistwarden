@@ -4,8 +4,9 @@
  * entry of the player's own, and what is chosen beside it (a phone opens the chosen row and shows it there).
  */
 
+import { useOriginWords } from '@/hooks/useOriginWords';
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { BookOpen, Coins, Dices, Footprints, Minus, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
+import { Award, BookOpen, Coins, Dices, Footprints, Minus, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
 import AbilityWord from '@/components/ui/AbilityWord';
 import Button from '@/components/ui/Button';
 import Price from '@/components/ui/Price';
@@ -15,7 +16,7 @@ import { RowGroup, Row } from '@/components/ui/Row';
 import { BlockRows } from '@/components/ui/Block';
 import { PartsLine } from '@/components/ui/TermParts';
 import { EditorField } from '@/components/campaign/EditorWindow';
-import { SearchBox } from '@/components/campaign/panelList';
+import { SearchBox } from '@/components/ui/SearchBox';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { Fact, FactList, PART_ICON } from '@/components/character-sheets/fifth-edition/components/FactList';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
@@ -154,11 +155,12 @@ export const FACTS = '-mb-[.3125rem] [&>[data-fact]]:border-t-0 [&>[data-fact]]:
 export const factIcon = (Icon: typeof Ruler) => <Icon className="mr-1.5 inline-block size-3.5 align-[-2px]" aria-hidden="true" />;
 
 export function SpeciesStep({ state, set, species }: OriginStepProps & { species: SpeciesRow[] }) {
+  const words = useOriginWords();
   const [search, setSearch] = useState('');
   const phone = useMediaQuery('(max-width: 639px)');
   const row = species.find((s) => s.id === state.species?.id);
   const numbers = speciesNumbers(row, state.species?.subspecies);
-  const choose = (s: SpeciesRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name: s.name, id: s.id, subspecies: s.data.subspecies.find((x) => !x.replacesAbilityBonuses)?.name }, speciesChoices: [], speciesSkills: [], speciesFeats: [], customOrigin: null });
+  const choose = (s: SpeciesRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name: s.name, id: s.id, subspecies: s.data.subspecies.find((x) => !x.replacesAbilityBonuses && !x.replacesTraits)?.name }, speciesChoices: [], speciesSkills: [], speciesFeats: [], customOrigin: null });
   const found = species.filter((s) => contains(s.name, search));
 
   const marks = [
@@ -174,24 +176,24 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
     </FactList>
   );
   const pick = row && row.data.subspecies.length > 0 && (
-    <div className="mt-2"><EditorField label="Subspecies" htmlFor="builder-subspecies">
+    <EditorField label={words.SubOne} htmlFor="builder-subspecies">
       <Select id="builder-subspecies" value={state.species?.subspecies ?? ''} onChange={(e) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { ...state.species!, subspecies: e.target.value || undefined }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })} className={SELECT_BOX}>
         <option value="">None</option>
         {row.data.subspecies.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
       </Select>
-    </EditorField></div>
+    </EditorField>
   );
   const traitText = (t: string) => firstSentence(featureText(row?.featureTexts, t)) || (row?.featureTexts ? '' : 'Text in the character options.');
   const languages = [...numbers.languages, numbers.languageChoices ? `${numbers.languageChoices} of your choice` : ''].filter(Boolean);
   const head = state.species && (
-    <DetailHead ring={speciesDisc(row ?? state.species)} title={state.species.subspecies || state.species.name} intro={row ? row.description : 'Your own species'} />
+    <DetailHead ring={speciesDisc(row ?? state.species)} title={state.species.subspecies || state.species.name} intro={row ? row.description : `Your own ${words.one}`}>{pick}</DetailHead>
   );
 
   const opened = row && (
     <>
+      {pick}
       {row.description && <LibraryText text={row.description} className="text-ink-secondary" />}
       {facts}
-      {pick}
       <Marks>{marks}</Marks>
       {numbers.traits.map((t) => <p key={t} className={PROSE}><b className="font-semibold text-ink">{t}.</b> <RuleText text={traitText(t)} /></p>)}
       {languages.length > 0 && <Marks>{languages}</Marks>}
@@ -200,14 +202,13 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
 
   return (
     <StepColumns aside={phone ? undefined : (
-      <Detail label="Selected species" empty="Choose a species, or add your own.">
+      <Detail label={`Selected ${words.one}`} empty={`Choose a ${words.one}, or add your own.`}>
         {state.species && (
           <>
             {head}
             {row && (
               <>
                 {facts}
-                {pick}
                 <RowGroup title="Ability scores" as="div">{marks.length ? <Marks>{marks}</Marks> : <p className={PROSE}>None</p>}</RowGroup>
                 {numbers.traits.length > 0 && (
                   <RowGroup title="Traits" count={numbers.traits.length} as="div">
@@ -223,9 +224,9 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
         )}
       </Detail>
     )}>
-      <ChooseColumn noun="species" plural="species" group="Species" search={search} onSearch={setSearch} count={found.length}
+      <ChooseColumn noun={words.one} plural={words.many} group={words.Many} search={search} onSearch={setSearch} count={found.length}
         onOwn={(name) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })}
-        own={state.species && !row && <ChoiceRow selected title={state.species.name} line="Your own species" lead={speciesDisc(state.species)} onClick={() => undefined} />}>
+        own={state.species && !row && <ChoiceRow selected title={state.species.name} line={`Your own ${words.one}`} lead={speciesDisc(state.species)} onClick={() => undefined} />}>
         <TwoUp items={found} render={(s) => (
           <ChoiceRow key={s.id} selected={s.id === row?.id} title={s.name} lead={speciesDisc(s)} line={speciesLine(s)} onClick={() => choose(s)}
             open={phone && s.id === row?.id ? opened : undefined} />
@@ -241,27 +242,27 @@ export const CASTER = { full: 'Full caster', half: 'Half caster', 'half-up': 'Ha
 function LevelStepper({ level, onChange }: { level: number; onChange: (n: number) => void }) {
   return (
     // 8 px more than the column's gap: 24 px of ink from the note to the next field's label.
-    <div className="mb-2">
-      <div className="mt-2"><EditorField label="Starting level" hint={<PartsLine center spoken parts={[`Proficiency +${proficiencyBonusForLevel(level)}`, `${xpText(XP_BY_LEVEL[level - 1])} XP`]} />}>
+    <div className="mb-2 last:mb-0">
+      <EditorField label="Starting level" hint={<PartsLine center spoken parts={[`Proficiency +${proficiencyBonusForLevel(level)}`, `${xpText(XP_BY_LEVEL[level - 1])} XP`]} />}>
         <div className="flex items-center justify-center gap-2">
           <Button type="button" variant="soft" iconOnly aria-label="Lower starting level" disabled={level <= 1} onClick={() => onChange(level - 1)}><Minus className="size-5" aria-hidden="true" /></Button>
           <output aria-live="polite" className={cn(NUMBER_BOX, 'grid h-11 w-16 place-items-center')}>{level}</output>
           <Button type="button" variant="soft" iconOnly aria-label="Raise starting level" disabled={level >= 20} onClick={() => onChange(level + 1)}><Plus className="size-5" aria-hidden="true" /></Button>
         </div>
-      </EditorField></div>
+      </EditorField>
     </div>
   );
 }
 
 /**
- * What a class says about itself: description, facts, its features up to `level`, and between them what is chosen for it
- * (`picks`). `inRow`: inside its opened row on a phone; else beside the list, under a head of its own.
+ * What a class says about itself: description, facts, its features up to `level`, and what is chosen for it: over
+ * the text (`first`, the creator: seen without scrolling) or under the facts (`picks`, a stored class). `inRow`: inside its opened row on a phone; else beside the list, under a head of its own.
  * `second`: a class taken after the first, with the campaign's feature mappings: what multiclassing gives, no saving throws.
  * `skills`: those chosen for it; without them the choice itself is named.
  */
-export function ClassDetails({ name, hitDie, row, detail, level, subclassName, intro, picks, second, skills: chosen, inRow = false, Ring = ClassRing }: {
+export function ClassDetails({ name, hitDie, row, detail, level, subclassName, intro, first, picks, second, skills: chosen, inRow = false, Ring = ClassRing }: {
   name: string; hitDie: number; /** The library's class; none for one of the player's own. */ row: ClassListRow | undefined; /** Counts once it is this row's. */ detail: ClassDetail | undefined; level: number;
-  subclassName?: string; intro?: string | null; picks: ReactNode; second?: readonly MappingRow[]; skills?: readonly string[]; inRow?: boolean; Ring?: typeof ClassRing;
+  subclassName?: string; intro?: string | null; first?: ReactNode; picks?: ReactNode; second?: readonly MappingRow[]; skills?: readonly string[]; inRow?: boolean; Ring?: typeof ClassRing;
 }) {
   const full = detail && detail.id === row?.id ? detail : undefined;
   const prog = (full ?? row)?.progression;
@@ -289,8 +290,8 @@ export function ClassDetails({ name, hitDie, row, detail, level, subclassName, i
 
   return (
     <>
-      {!inRow ? <DetailHead ring={<Ring name={name} />} title={name} intro={about} />
-        : row && about && <LibraryText text={about} className="text-ink-secondary" />}
+      {!inRow ? <DetailHead ring={<Ring name={name} />} title={name} intro={about}>{first}</DetailHead>
+        : <>{first}{row && about && <LibraryText text={about} className="text-ink-secondary" />}</>}
       {facts}
       {picks}
       {features.map((l) => (
@@ -358,12 +359,12 @@ export function ClassStep({ state, set, classes, subclasses, detail, Ring = Clas
   const row = classes.find((c) => c.id === state.cls?.id);
   const level = state.cls?.level ?? 1;
   const prog = (detail?.id === row?.id ? detail : row)?.progression;
-  const choose = (c: ClassListRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name: c.name, id: c.id, level, hitDie: c.progression.hitDie }, classSkills: [], equipmentChoices: [], spells: [] });
+  const choose = (c: ClassListRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name: c.name, id: c.id, level, hitDie: c.progression.hitDie }, classSkills: [], equipmentChoices: [], wealth: undefined, spells: [] });
   const found = classes.filter((c) => contains(c.name, search));
   const details = (inRow: boolean) => state.cls && (
     <ClassDetails inRow={inRow} name={state.cls.name} hitDie={state.cls.hitDie} row={row} detail={detail} level={level} subclassName={state.cls.subclass} Ring={Ring}
       intro={row ? (detail?.id === row.id ? detail.description : null) : 'Your own class'}
-      picks={(
+      first={(
         <>
           <LevelStepper level={level} onChange={(n) => set({ cls: { ...state.cls!, level: n } })} />
           {prog && (
@@ -377,7 +378,7 @@ export function ClassStep({ state, set, classes, subclasses, detail, Ring = Clas
   return (
     <StepColumns aside={phone ? undefined : <Detail label="Selected class" empty="Choose a class, or add your own.">{details(false)}</Detail>}>
       <ChooseColumn noun="class" plural="classes" group="Classes" search={search} onSearch={setSearch} count={found.length} hitDie
-        onOwn={(name, hitDie) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name, level, hitDie }, classSkills: [], equipmentChoices: [], spells: [] })}
+        onOwn={(name, hitDie) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name, level, hitDie }, classSkills: [], equipmentChoices: [], wealth: undefined, spells: [] })}
         own={state.cls && !row && <ChoiceRow selected title={state.cls.name} line={`d${state.cls.hitDie}`} lead={<Ring name={state.cls.name} />} onClick={() => undefined} open={phone ? details(true) : undefined} />}>
         <TwoUp items={found} render={(c) => (
           <ChoiceRow key={c.id} selected={c.id === row?.id} title={c.name} lead={<Ring name={c.name} />}
@@ -409,6 +410,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
   const facts = d && (
     <FactList className={FACTS}>
       <Fact label="Languages" icon={factIcon(ELEMENT_LUCIDE.languages)}>{d.languageChoices ? `${d.languageChoices} of your choice` : d.languages.join(', ') || '—'}</Fact>
+      {d.feat && <Fact label="Feat" icon={factIcon(Award)}>{d.feat}</Fact>}
       <Fact label="Gold" icon={factIcon(Coins)}>{d.gold ? <Price costCp={d.gold * 100} exact around={24} /> : '—'}</Fact>
     </FactList>
   );

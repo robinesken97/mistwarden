@@ -152,8 +152,8 @@ export interface TriggerResolvedEvent {
 /** Open cards one campaign keeps at most; the oldest goes first. */
 const PENDING_PER_CAMPAIGN = 50;
 
-export const TRIGGER_NOT_WAITING = 'That trigger is no longer waiting';
-export const TRIGGER_GM_ONLY = 'Only the DM can resolve a trigger';
+export const TRIGGER_NOT_WAITING = 'That trap is no longer waiting';
+export const TRIGGER_GM_ONLY = 'Only the DM can resolve a trap';
 
 // ── Who sets it off ──
 
@@ -304,7 +304,7 @@ function cardFor(area: MapArea, token: Token | null, mode: TriggerFiredEvent['mo
   const ability = area.saveAbility as AbilityKey | null;
   return {
     id: randomUUID(), areaId: area.id, mapId: area.mapId, tokenId: token?.id ?? null, ...(token?.characterId && { characterId: token.characterId }),
-    tokenName: token?.name ?? '', name: area.label ?? 'Trigger', spellId: area.spellId,
+    tokenName: token?.name ?? '', name: area.label ?? 'Trap', spellId: area.spellId,
     dice: area.damage, damageType: (area.damageType as DamageType | null) ?? null, ...(ability && { save: { ability, dc: area.saveDc } }),
     ...(area.condition && { condition: area.condition as EffectCondition }),
     hidden: area.hiddenFromPlayers, onceOnly: area.onceOnly, mode, triggerOn: (area.triggerOn as TriggerOn) ?? 'enter',
@@ -467,7 +467,7 @@ export async function triggersAfterDoorOpened(
   }
 }
 
-export const TRIGGER_NOT_FOUND = 'That trigger is not on this map';
+export const TRIGGER_NOT_FOUND = 'That trap is not on this scene';
 export const TRIGGER_DISABLED = 'That trap is disabled. Arm it first.';
 export const TRIGGER_FIRE_TOKEN_NOT_FOUND = 'That creature is not on this map';
 
@@ -478,20 +478,22 @@ export const TRIGGER_FIRE_TOKEN_NOT_FOUND = 'That creature is not on this map';
  */
 export async function fireTrigger(io: Server, actor: Pick<AreaActor, 'campaignId' | 'role'>, mapId: string, areaId: string, tokenId: string | null): Promise<AreaOutcome> {
   if (actor.role !== 'GM') return { ok: false, error: TRIGGER_GM_ONLY_FIRE };
-  let refused: string | null = null;
+  // Stays so where the map is not this campaign's: setOff asks nothing then.
+  let refused: string | null = TRIGGER_NOT_FOUND;
   await setOff(io, actor.campaignId, mapId, (triggers, tokens) => {
     const area = triggers.find((a) => a.id === areaId);
-    if (!area) { refused = TRIGGER_NOT_FOUND; return []; }
+    if (!area) return [];
     if (area.disabled) { refused = TRIGGER_DISABLED; return []; }
     const setter = tokenId ? tokens.find((t) => t.id === tokenId) ?? null : null;
     if (tokenId && !setter) { refused = TRIGGER_FIRE_TOKEN_NOT_FOUND; return []; }
+    refused = null;
     // The card says the DM set it off, not what the trigger waits for.
     return [{ area: { ...area, triggerOn: 'manual' }, setter }];
   });
   return refused ? { ok: false, error: refused } : { ok: true, id: areaId };
 }
 
-export const TRIGGER_GM_ONLY_FIRE = 'Only the DM can set a trigger off';
+export const TRIGGER_GM_ONLY_FIRE = 'Only the DM can set a trap off';
 
 // ── The cards ──
 

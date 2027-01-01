@@ -876,6 +876,16 @@
     },
     {
       "method": "PUT",
+      "path": "/api/campaigns/:campaignId/members/:userId/color",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireCampaignMember",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PUT",
       "path": "/api/campaigns/:campaignId/gm",
       "handlers": [
         "requireAuth",
@@ -1169,6 +1179,27 @@
     {
       "method": "POST",
       "path": "/api/campaigns/:campaignId/xp/award",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/campaigns/:campaignId/scores",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireCampaignMember",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/campaigns/:campaignId/scores/:userId",
       "handlers": [
         "requireAuth",
         "loadCampaignMembership",
@@ -1739,6 +1770,14 @@
     {
       "method": "POST",
       "path": "/api/characters/:id/granted-dice/spend",
+      "handlers": [
+        "requireAuth",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/characters/:id/inspiration/give",
       "handlers": [
         "requireAuth",
         "<anonymous>"
@@ -3305,6 +3344,11 @@
     {
       "name": "router",
       "path": "/api/campaigns/:campaignId/xp",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns/:campaignId/scores",
       "route": false
     },
     {

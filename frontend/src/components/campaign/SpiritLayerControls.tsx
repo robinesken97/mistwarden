@@ -73,7 +73,7 @@ const CUSTOM_EFFECTS: { id: CustomEffectId; label: string; description: string }
   { id: 'wispy',    label: 'Particles', description: 'Rising motes' },
   { id: 'ethereal', label: 'Shimmer',   description: 'Bright sweep' },
   { id: 'shadow',   label: 'Shadow',    description: 'Dark fog'     },
-  { id: 'dream',    label: 'Rainbow',   description: 'Colour shift' },
+  { id: 'dream',    label: 'Rainbow',   description: 'Color shift' },
 ];
 
 
@@ -210,7 +210,7 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
   const handleCustomColorChange = (color: string) => {
     setCustomColor(color);
     if (colourSave.current) clearTimeout(colourSave.current);
-    colourSave.current = setTimeout(() => { void saveStyle(encodeStyle('custom', color, customEffect), 'Failed to save colour.'); }, 400);
+    colourSave.current = setTimeout(() => { void saveStyle(encodeStyle('custom', color, customEffect), 'Could not save the color.'); }, 400);
   };
 
   const handleCustomEffectChange = (effect: CustomEffectId) => {
@@ -263,7 +263,7 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
 
       <GroupHeading>For everyone in this campaign</GroupHeading>
       <BlockRows>
-        <BlockRow label="Spirit layer" hint="Open, players may cross into it.">
+        <BlockRow label="Spirit layer" hint="A second map layer for ghosts and other planes. While it is open, players may cross into it.">
           {/* The server opens or closes the veil; the switch waits for its answer. */}
           <OnOff label="Spirit layer" checked={enabled} disabled={isTogglingLayer} onChange={handleToggleLayer} />
         </BlockRow>

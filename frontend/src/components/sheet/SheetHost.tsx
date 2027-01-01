@@ -21,6 +21,7 @@ import { tokenRollFields } from '@/hooks/useTableRoll';
 import { api } from '@/services/api';
 import { useGameStore, useSelectedTokenId } from '@/stores/gameStore';
 import { useOpenSheet, type SheetRef } from '@/stores/openSheetStore';
+import { useTableCards } from '@/stores/tableCardsStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import type { Campaign, Character } from '@/types';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
@@ -142,7 +143,7 @@ function CampaignSheet({ campaign, userId }: { campaign: Campaign; userId: strin
     void show(ref, quiet ? 'quiet' : 'raise');
   });
   useEffect(() => { onAsked(); }, [asked]);
-  useEffect(() => () => useOpenSheet.setState({ asked: null, shown: null }), []);
+  useEffect(() => () => useOpenSheet.setState({ asked: null, shown: null, resting: null }), []);
 
   // A player who selects their own token gets its sheet, with the panel left as it is.
   const onSelected = useEffectEvent(() => {
@@ -185,7 +186,7 @@ function CampaignSheet({ campaign, userId }: { campaign: Campaign; userId: strin
               own={mine} onSwitch={(id) => void show({ characterId: id }, 'quiet')} />
           ) : failed ? (
             <Empty line="The sheet could not be loaded." action={<Button variant="soft" onClick={() => { setFailed(null); void show(failed, 'default'); }}>Try again</Button>} />
-          ) : standing ? null : <NoSheet isGM={isGM} />}
+          ) : standing ? null : <NoSheet isGM={isGM} campaignId={campaign.id} />}
         </div>
       </div>
       {windowed && <OtherSystemSheet key={windowed.character.id} shown={windowed} campaign={campaign} onClose={() => setWindowed(null)} />}
@@ -206,6 +207,14 @@ function PanelSheet({ shown, campaign, hasPlace, own, onSwitch }: { shown: Shown
   const player = campaign.memberships?.some((m) => m.userId === character.userId && m.role === 'PLAYER') ?? false;
   useEffect(() => { useOpenSheet.setState({ shown: { name, player } }); }, [name, player]);
   useEffect(() => () => useOpenSheet.setState({ shown: null }), []);
+  // A rest card was accepted: the sheet's own rest window asks, with what comes back.
+  const resting = useOpenSheet((s) => s.resting === id);
+  const onResting = useEffectEvent(() => {
+    useOpenSheet.setState({ resting: null });
+    const card = useTableCards.getState().rests[id];
+    if (card) actions.sheetProps.onRest?.(card.rest);
+  });
+  useEffect(() => { if (resting) onResting(); }, [resting]);
   const readOnly = !rollHandler && !actions.sheetProps.live;
   return (
     <div className="flex h-full min-h-0 flex-col" onClickCapture={host.onClickCapture}>
@@ -223,7 +232,7 @@ function PanelSheet({ shown, campaign, hasPlace, own, onSwitch }: { shown: Shown
             tokenId={shown.ref.tokenId}
             viewerId={user?.id}
             onRollModeChange={offersRollMode ? actions.setRollMode : undefined}
-            onOpenLarge={readOnly ? undefined : () => navigate(`/characters/${character.id}/play`)}
+            onOpenLarge={readOnly ? undefined : () => navigate(`/characters/${character.id}/play`, { state: { table: campaign.id } })}
             switchTo={hasPlace && own.some((c) => c.id === id) ? own.filter((c) => c.id !== id).map((c) => ({ name: c.name, run: () => onSwitch(c.id) })) : undefined}
             end={FOLD_SLOT}
           />
@@ -246,10 +255,10 @@ function OtherSystemSheet({ shown, campaign, onClose }: { shown: Shown; campaign
 }
 
 /** No sheet to show: the GM picks a creature, a player brings a character. */
-function NoSheet({ isGM }: { isGM: boolean }) {
+function NoSheet({ isGM, campaignId }: { isGM: boolean; campaignId: string }) {
   const navigate = useNavigate();
   return isGM ? <Empty line="Select a creature on the map." />
-    : <Empty line="You have no character in this campaign yet." action={<Button variant="soft" onClick={() => navigate('/characters')}>Create character</Button>} />;
+    : <Empty line="You have no character in this campaign yet." action={<Button variant="soft" onClick={() => navigate('/characters', { state: { create: true, table: campaignId } })}>Create character</Button>} />;
 }
 
 function Empty({ line, action }: { line: string; action?: ReactNode }) {

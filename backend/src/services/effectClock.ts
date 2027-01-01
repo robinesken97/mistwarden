@@ -39,6 +39,7 @@
  * Every row that ends here takes off the conditions it set (services/effectConditions.ts).
  */
 
+import { passBurning, passWaking } from './timePassing';
 import { sheetPlayers, standInOf, tokenPlayers } from '../utils/standIns';
 import type { Server } from 'socket.io';
 import type { ActiveEffect, Prisma } from '@prisma/client';
@@ -526,7 +527,7 @@ const abilityName = (ability: AbilityKey): FifthEditionAbilityName => ABILITY_LA
 /** The table's effects in force on the row's target. `hiddenToo` false leaves out those only the GM knows of: their dice would stand in a roll the player reads. */
 export async function effectsOn(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, hiddenToo: boolean): Promise<Effect[]> {
   const target = row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId };
-  return (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), ...target, ...(!hiddenToo && { hidden: false }) }, select: { effect: true } }))
+  return (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), ...target, ...(!hiddenToo && { hidden: false }) }, select: { effect: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }))
     .flatMap((r) => readEffects([r.effect]) ?? []);
 }
 
@@ -1019,5 +1020,8 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
   // What a stat block creature gets back after the rest (services/creatureCombat.ts).
   if (rest) await restCreatures(io, campaignId, rest);
   if (rest) await dropFlurryMarks(campaignId);
+  // Torches burn down, and who is stable long enough wakes (services/timePassing.ts).
+  await passBurning(campaignId, minutes);
+  await passWaking(io, campaignId, minutes);
   return ended;
 }

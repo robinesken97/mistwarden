@@ -41,7 +41,8 @@ import { tokenDisplayName, tokenPublicName } from '../utils/tokenDisplayName';
 import { featureHealOf, healAtMost, healExpression, healPointsLeft, healsNothing, healSpent } from '../utils/rules/effects/heal';
 import { readEffects, type Effect, type FeatureGives, type FeatureHeal } from '../utils/rules/effects/model';
 import { sheetTotalLevel } from '../utils/rules/effects/formula';
-import { costPayerNames, readFeaturePool } from '../utils/rules/fifthEdition';
+import { costPayerNames, readFeaturePool, rerollReason, rerollsFor } from '../utils/rules/fifthEdition';
+import { featuresOf } from '../utils/featureSpend';
 import { gearLeft, spendGear, usedGearOf, type UseRow } from '../utils/rules/itemUse';
 import { ammoChargesMode, spends } from './itemUse';
 import { DEAD_HEALS_NOTHING } from '../utils/rules/hitPoints';
@@ -63,6 +64,8 @@ import { answeredOnce, type Repeated } from './answeredOnce';
 import { GIVEN, GIVEN_ONLY, applyEffect, seenBy, endRows, inForce, resolveTargets, sendEffectsState, type WithinApply } from './effects';
 import { grantEffectTempHp } from './effectTempHp';
 import { say } from './featureTurn';
+import { mappingRows, mappingsOnSheet } from './featureMappings';
+import { mappingName } from '../utils/rules/effects/resync';
 import { resendInitiativeState } from './initiative';
 import { markUsedOn, tellMarks, usedOnBefore, usedOnceText, type OnceTarget } from './oncePerTarget';
 import { sheetReadRule } from './sheetHp';
@@ -138,10 +141,16 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   const feature = featureHealOf(sheet, entry);
   if (!feature) return refuse(`${entry.name} heals nobody`);
   if (formOf(sheet)?.mind === 'form') return refuse('A creature in that form does not have its own features');
+  // What the feature's mapping says beside its healing (srdFeatures.ts `revives`, `healsTransformedOnly`).
+  const blocks = mappingsOnSheet(sheet, await mappingRows(), (m) => !!m.revives || !!m.healsTransformedOnly).find((m) => m.name === mappingName(entry.name))?.mapping;
+  const revives = blocks?.revives && { source: entry.name, ...blocks.revives };
+  const notTransformed = blocks?.healsTransformedOnly && !formOf(sheet) ? `${entry.name} is used only while transformed` : null;
+  if (notTransformed && !gm) return refuse(notTransformed);
 
   const user = await featureUser(member, healerId);
   if (!user.ok) return user;
   const { placed, own, settings, warnings } = user;
+  if (notTransformed) warnings.push(notTransformed);
   const kit = feature.kit ? kitSpent(sheet) : null;
   if (kit && !kit.ok) { if (gm) warnings.push(kit.error); else return refuse(kit.error); }
   const takesKit = kit?.ok === true && spends(await ammoChargesMode(campaignId), data.spend);
@@ -237,12 +246,14 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
       if (put?.pending.length) warnings.push(`${feature.gives.name ?? entry.name} waits for the DM`);
       written = pending;
     }
-    total = Math.max(0, rollDice(expression, () => { const n = Math.random(); thrown.push(n); return n; }).total);
+    // By the same healing reroll rules as the logged roll below (services/dice.ts), which replays these dice.
+    const rerolls = rerollsFor(await featuresOf(healerId), 'heal');
+    total = Math.max(0, rollDice(expression, () => { const n = Math.random(); thrown.push(n); return n; }, (sides, value) => rerollReason(rerolls, sides, value)).total);
     for (const patient of feature.gives ? [] : patients) {
       const got: Healed = { gained: 0, told: 0, reached: false };
       given.set(patient, got);
       try {
-        await giveTo(io, campaignId, feature, patient, feature.points === undefined ? total + (feature.hitDice ? await hitDiceOf(patient) : 0) : patient.points, got, first);
+        await giveTo(io, campaignId, feature, patient, feature.points === undefined ? total + (feature.hitDice ? await hitDiceOf(patient) : 0) : patient.points, got, first, revives);
       } catch (error) {
         // Nothing written yet: the whole use fails. Else the others are healed all the same.
         if (!(await stands())) throw error;
@@ -271,7 +282,8 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
     const replay = [...thrown];
     await rollForMember(io, member, {
       expression, kind: 'heal', purpose: `${entry.name.slice(0, 100)} healing`, label: entry.name.slice(0, 100), characterName: healer.name,
-      ...(own ? { tokenId: own.token.id, mapId: own.mapId } : { sheetId: healerId }), ...(own?.token.visible === false && { secret: true }),
+      // `characterId`: with no token, whose reroll rules the log's roll takes; a token says so itself.
+      ...(own ? { tokenId: own.token.id, mapId: own.mapId } : { sheetId: healerId, characterId: healerId }), ...(own?.token.visible === false && { secret: true }),
     }, undefined, () => replay.shift() ?? Math.random());
   }
   if (feature.oncePerTarget) await tellMarks(io, campaignId);
@@ -388,7 +400,7 @@ const works = (feature: FeatureHeal, { token, characterId }: Patient): boolean =
 };
 
 /** Hit points to one creature, written into `got`, with `first` run in the transaction that writes them. */
-async function giveTo(io: Server, campaignId: string, feature: FeatureHeal, patient: Patient, points: number, got: Healed, first: (tx: Prisma.TransactionClient) => Promise<void>): Promise<void> {
+async function giveTo(io: Server, campaignId: string, feature: FeatureHeal, patient: Patient, points: number, got: Healed, first: (tx: Prisma.TransactionClient) => Promise<void>, revive?: { source: string; penalty?: number }): Promise<void> {
   const { token, characterId } = patient;
   let amount = feature.temp || !works(feature, patient) ? 0 : points;
   if (amount > 0 && feature.atMostHalf) {
@@ -407,7 +419,7 @@ async function giveTo(io: Server, campaignId: string, feature: FeatureHeal, pati
     Object.assign(got, { gained, told, reached: true });
   };
   if (characterId) {
-    const healed = await changeCharacterHitPoints(io, campaignId, characterId, amount, undefined, undefined, false, (tx, { gained, told }) => write(gained, told)(tx));
+    const healed = await changeCharacterHitPoints(io, campaignId, characterId, amount, undefined, undefined, false, (tx, { gained, told }) => write(gained, told)(tx), false, undefined, false, revive);
     if (healed && healed.dead) got.dead = true;
   } else {
     // Written and sent with 0 as well: a table that sees no change must not tell an undead from a creature that is full.
