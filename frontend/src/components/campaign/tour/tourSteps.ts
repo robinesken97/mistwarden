@@ -284,7 +284,7 @@ export const PLAYER_TOUR: readonly TourStep[] = [
     id: 'sheet',
     title: 'Your character sheet',
     body: 'Your character’s sheet stands beside the map. Press an ability, a skill or an attack to roll it. Every character opens from Party too.',
-    task: 'Roll a skill from your sheet.',
+    task: 'Press an ability on your sheet.',
     targets: ['panel-sheet'],
     openers: RAIL('sheet'),
   },
@@ -412,14 +412,7 @@ export const SIDE_TOUR: readonly TourStep[] = [
     id: 'sheet',
     title: 'Their character sheet',
     body: 'Pressing the token opens the sheet, and so does Party. An ability, a skill or an attack is pressed to roll it.',
-    task: 'Roll a skill from the Scout’s sheet.',
-    ...PANEL_SHEET,
-  },
-  {
-    id: 'target',
-    title: 'Choosing a target',
-    body: 'A player presses an attack or casts a spell on the sheet, then presses a creature on the map.',
-    task: 'Press the Shortbow, then press the Wolf on the map.',
+    task: 'Press an ability on the Scout’s sheet.',
     ...PANEL_SHEET,
   },
   {
@@ -446,11 +439,18 @@ export const SIDE_TOUR: readonly TourStep[] = [
     openers: RAIL('initiative'),
   },
   {
-    id: 'end',
+    id: 'back',
     title: 'Back to your view',
-    body: 'That was the player’s side. Your players find a tour of their own in their More menu.',
+    body: 'Looking through the players, you can move and roll, but not choose a target. Your own view can.',
     task: 'Open View and choose Nobody (DM view).',
     targets: ['as-player'],
+  },
+  {
+    id: 'target',
+    title: 'Choosing a target',
+    body: 'A player presses an attack or casts a spell on the sheet, then presses a creature on the map. Your players find a tour of their own in their More menu.',
+    task: 'Press the Shortbow, then press the Wolf on the map.',
+    ...PANEL_SHEET,
   },
 ];
 

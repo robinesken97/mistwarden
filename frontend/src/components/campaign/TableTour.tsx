@@ -68,7 +68,7 @@ function roomFoot(): number {
  * clear; else under it, over it, or at the edge farther from its middle.
  * A step with nothing to point at has the card in the middle (null); one
  * whose target is not on screen, such as under a dialog the user opened,
- * has it in the bottom left corner, clear of a dialog in the middle.
+ * or has its menu open, has it in the bottom left corner, clear of both.
  */
 function cardPlace(target: Box | null, hasTargets: boolean, cardHeight: number, cardWidth: number): { top: number; left: number } | null {
   const width = window.innerWidth;
@@ -155,7 +155,8 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     if (!targets || !revealed) return undefined;
     const follow = () => {
       const el = findShown(targets, pageDom);
-      const rect = el?.getBoundingClientRect();
+      // Its menu hangs where the card stood.
+      const rect = el?.matches('[aria-haspopup][aria-expanded="true"]') ? undefined : el?.getBoundingClientRect();
       const next = rect ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : null;
       setBox((prev) => (sameBox(prev, next) ? prev : next));
     };

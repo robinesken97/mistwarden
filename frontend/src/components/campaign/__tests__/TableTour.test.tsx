@@ -7,7 +7,7 @@
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import TableTour from '../TableTour';
 import { saveTour, startTour, TOUR_KEY } from '../tour/tourSteps';
 
@@ -96,6 +96,27 @@ describe('TableTour', () => {
     const card = await screen.findByRole('dialog', { name: 'The map' });
     expect(card.style.top).toBe(`${window.innerHeight - 56 - 16}px`);
     expect((card.parentElement as HTMLElement).style.bottom).toBe('56px');
+  });
+
+  it('leaves the place beside its target to the menu the target opened', async () => {
+    const page = (open: boolean) => (
+      <>
+        <button data-tour="as-player" aria-haspopup="true" aria-expanded={open}>View</button>
+        <TableTour campaignId="c1" kind="side" practice live userId="u1" role="GM" />
+      </>
+    );
+    const { rerender } = render(page(false));
+    const view = screen.getByRole('button', { name: 'View' });
+    view.getBoundingClientRect = () => ({ top: 20, bottom: 60, left: 900, right: 940, width: 40, height: 40, x: 900, y: 20, toJSON: () => ({}) });
+    document.elementFromPoint = () => view;
+    act(() => startTour());
+    fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+    const card = await screen.findByRole('dialog', { name: 'Through their eyes' });
+    await waitFor(() => expect(card.style.top).toBe('20px'));
+    rerender(page(true));
+    await waitFor(() => expect(card.style.left).toBe('16px'));
+    expect(card.style.top).not.toBe('20px');
+    Reflect.deleteProperty(document, 'elementFromPoint');
   });
 
   it('comes back to the step it was on after a reload', async () => {
