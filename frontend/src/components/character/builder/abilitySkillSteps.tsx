@@ -110,9 +110,23 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
           <Button type="button" variant="soft" icon={Dices} onClick={onRoll} className="whitespace-nowrap">Roll again</Button>
         </div>
       )}
-      <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
+      <div className={cn('grid grid-cols-3 gap-2 sm:grid-cols-6', stored ? 'mt-6' : 'mt-4')}>
         {ABILITIES.map((a) => {
           const bonus = totals[a] - state.base[a];
+          const lower = <IconButton ghost size="hit" icon={Minus} label={`${capital(a)} lower`} disabled={!canStep(a, -1)} onClick={() => step(a, -1)} />;
+          const raise = <IconButton ghost size="hit" icon={Plus} label={`${capital(a)} raise`} disabled={!canStep(a, 1)} onClick={() => step(a, 1)} />;
+          // A stored score as on the sheet: the modifier large, the score once, between its buttons; 20 px of ink between all.
+          if (stored) return (
+            <div key={a} title={`${capital(a)}.`} className="flex min-w-0 flex-col items-center gap-5 rounded-xl bg-fill py-5 short:gap-4 short:py-4">
+              <AbilityWord ability={a} size={16} className={cn(CAP, 'text-ink!')} />
+              <span className={cn(CAP, 'text-[2rem] leading-8 font-bold tabular-nums short:text-2xl')}>{signed(abilityModifier(totals[a]))}</span>
+              <div className="-my-2.5 flex h-8 items-center">
+                {lower}
+                <span className={cn(CAP, 'w-9 text-center font-bold tabular-nums')}>{totals[a]}</span>
+                {raise}
+              </div>
+            </div>
+          );
           return (
             <div key={a} title={main.has(a) ? `${capital(a)}, a main ability of your class.` : capital(a)}
               className={cn('flex min-w-0 flex-col items-center gap-3 rounded-xl bg-fill px-2 pt-4 pb-3 short:pt-3', main.has(a) && 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)]')}>
@@ -129,13 +143,12 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
                 </Select>
               ) : (
                 <div className="flex h-11 w-full items-center justify-between">
-                  <IconButton ghost size="hit" icon={Minus} label={`${capital(a)} lower`} disabled={!canStep(a, -1)} onClick={() => step(a, -1)} />
-                  {/* A stored score stands once, as the large figure. */}
-                  {!stored && <span className={cn(CAP, 'font-bold tabular-nums')}>{state.base[a]}</span>}
-                  <IconButton ghost size="hit" icon={Plus} label={`${capital(a)} raise`} disabled={!canStep(a, 1)} onClick={() => step(a, 1)} />
+                  {lower}
+                  <span className={cn(CAP, 'font-bold tabular-nums')}>{state.base[a]}</span>
+                  {raise}
                 </div>
               )}
-              {!stored && <span className={cn(CAP, 'text-sm whitespace-nowrap text-ink-muted')}>Base {state.base[a]}{bonus ? ` ${bonus > 0 ? '+' : '−'} ${Math.abs(bonus)}` : ''}</span>}
+              <span className={cn(CAP, 'text-sm whitespace-nowrap text-ink-muted')}>Base {state.base[a]}{bonus ? ` ${bonus > 0 ? '+' : '−'} ${Math.abs(bonus)}` : ''}</span>
             </div>
           );
         })}

@@ -3,7 +3,8 @@
 // Mock: editing an existing character in the creator's window, from the creator's own components, for pictures and
 // ui-check before it is built. A dev-only route (/dev/edit-character, App.tsx), nothing is saved; the server is played
 // from memory by ./Builder, whose options these are. Names are invented.
-//   ?v=1a  the window on open, "All fields" in the head      ?v=1b  "All fields" as a step of the rail
+//   ?v=1a  the window on open, "All fields" in the head      ?v=1b  "All fields" last in the rail, opened (1c: not yet)
+//   ?v=1d  1a with every field open: the head button leads back
 //   ?v=2a  the class step lists the sheet's classes          ?v=2b  the creator's class list and level
 //   ?v=3a  the scores as stored                              ?v=3b  the creator's base plus species bonus
 //   ?v=4a  what a changed background adds and removes        ?v=4b  only adds, removes nothing
@@ -12,25 +13,27 @@
 
 import { useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { ArrowUp, Languages, RotateCcw, ScrollText, Sparkles, User, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUp, BookOpen, Languages, PenLine, RotateCcw, Sparkles, User } from 'lucide-react';
 import './Builder';
 import api from '@/services/api';
 import Button from '@/components/ui/Button';
-import Modal, { ModalLead } from '@/components/ui/Modal';
+import { ListGroup, type ListRow } from '@/components/common/ChangeList';
+import Modal from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Input';
-import { Row, RowGroup } from '@/components/ui/Row';
-import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { RowGroup } from '@/components/ui/Row';
+import { OnOff } from '@/components/ui/SettingsBlocks';
+import SheetRow from '@/components/sheet/SheetRow';
+import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import StepFrame, { StepColumns } from '@/components/character/StepFrame';
-import { BackgroundStep, ClassRing, ClassStep, SpeciesStep } from '@/components/character/builder/originSteps';
+import { BackgroundStep, ClassStep, SpeciesStep } from '@/components/character/builder/originSteps';
 import { AbilitiesStep } from '@/components/character/builder/abilitySkillSteps';
-import { DetailHead } from '@/components/character/builder/lists';
 import FifthEditionCharacterEditor from '@/components/character-sheets/fifth-edition/FifthEditionCharacterEditor';
 import { AuthContext } from '@/contexts/AuthContext';
 import { emptyBuilderState, mergeSpecies, speciesNumbers, withClassFields, type BuilderState } from '@/utils/characterBuilder';
-import { CHOICE_RING } from '@/utils/optionIcons';
+import { classSymbol } from '@/utils/libraryRowContent';
 import type { Character } from '@/types';
 import { sheet } from './sheet/aldric';
 
@@ -68,69 +71,78 @@ const STEPS = [
   id, label, title: label,
   icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>,
 }));
-const ALL_FIELDS = { id: 'all', label: 'All fields', title: 'All fields', icon: <ScrollText /> };
+const ALL_FIELDS = { id: 'all', label: 'All fields', title: 'All fields', icon: <PenLine />, apart: true };
 
 const noop = () => {};
-const disc = (icon: LucideIcon) => <SymbolDisc icon={icon} ring={CHOICE_RING} className="size-10" />;
+const CAP = '[text-box:trim-both_cap_alphabetic]';
+const classMark = (name: string) => <SymbolGlyph src={classSymbol({ name }).src} />;
+/** A feature's rows show their class's symbol, as the sheet's do. */
+const features = (cls: string, names: string[]) => names.map((name) => <SheetRow key={name} symbol={classMark(cls)} title={name} />);
 
 /** 2a: the sheet's classes; a level is gained or taken back by the level-up, never set by a stepper. */
 function StoredClasses() {
   return (
     <StepColumns aside={(
       <>
-        <DetailHead ring={<ClassRing name="Wizard" />} title="Wizard 4" />
-        <div className="mt-5">
+        <RowGroup title="Wizard" count="Level 4">
           <EditorField label="Arcane Tradition">
             <Select aria-label="Arcane Tradition" value="School of Evocation" onChange={noop} className={SELECT_BOX}>
               <option>School of Evocation</option>
             </Select>
           </EditorField>
-        </div>
-        <RowGroup title="Features">
-          {['Spellcasting', 'Arcane Recovery', 'Evocation Savant', 'Sculpt Spells'].map((name) => <Row key={name} lead={<ClassRing name="Wizard" plain />} title={name} />)}
         </RowGroup>
+        <RowGroup title="Wizard features">{features('Wizard', ['Spellcasting', 'Arcane Recovery', 'Evocation Savant', 'Sculpt Spells', 'Ability Score Improvement'])}</RowGroup>
+        <RowGroup title="Rogue features">{features('Rogue', ['Expertise', 'Sneak Attack', 'Thieves’ Cant'])}</RowGroup>
       </>
     )}>
       <RowGroup title="Classes" count="Level 5">
-        <Row lead={<ClassRing name="Wizard" />} title="Wizard 4" line="School of Evocation" />
-        <Row lead={<ClassRing name="Rogue" />} title="Rogue 1" line="d8" />
+        <SheetRow symbol={classMark('Wizard')} title="Wizard 4" parts={['d6', 'School of Evocation']} />
+        <SheetRow symbol={classMark('Rogue')} title="Rogue 1" parts={['d8']} />
       </RowGroup>
       <div className="grid grid-cols-2 gap-2 border-t border-hairline pt-3">
-        <Button type="button" variant="soft" icon={ArrowUp}>Level up</Button>
-        <Button type="button" variant="soft" icon={RotateCcw}>Undo level-up</Button>
+        <Button type="button" variant="soft"><ArrowUp className="ink-gap size-4 shrink-0" aria-hidden="true" /><span className={CAP}>Level up</span></Button>
+        <Button type="button" variant="soft"><RotateCcw className="ink-gap size-4 shrink-0" aria-hidden="true" /><span className={CAP}>Undo Rogue 1</span></Button>
       </div>
     </StepColumns>
   );
 }
 
-/** 4: before saving a changed choice, what goes and what comes. */
+/** 4: before saving a changed choice, what comes and what goes; a row of what goes can be kept. */
 function Changes({ removes }: { removes: boolean }) {
+  const [kept, setKept] = useState<readonly string[]>([]);
+  const old = [
+    { id: 'ledger', symbol: <Sparkles />, title: 'Ledger Access', parts: ['Feature'] },
+    { id: 'history', symbol: <SKILL_ICONS.history />, title: 'History', parts: ['Skill proficiency'] },
+  ];
+  const keep = (row: ListRow): ListRow => ({
+    ...row,
+    trailing: (
+      <span className="flex items-center gap-2 text-sm text-ink-muted">
+        <span aria-hidden="true" className={CAP}>Keep</span>
+        <OnOff hit44 label={`Keep ${row.title}`} checked={kept.includes(row.id)} onChange={(on) => setKept(on ? [...kept, row.id] : kept.filter((id) => id !== row.id))} />
+      </span>
+    ),
+  });
   return (
-    <Modal open onClose={noop} title="What changes" icon={User} size="sm" layer="overlay"
+    <Modal open onClose={noop} title="New background" icon={BookOpen} size="sm" layer="overlay" phoneSheet
+      subtitle={[<span key="change" className="inline-flex items-center gap-1.5">Harbour Clerk<ArrowRight className="size-3.5" aria-label="to" />Acolyte</span>]}
       footer={(
         <>
-          <Button type="button" variant="soft">Keep editing</Button>
+          <Button type="button" variant="soft">Cancel</Button>
           <Button type="button" variant="primary">Save changes</Button>
         </>
       )}>
-      <ModalLead>Background: Harbour Clerk to Acolyte.</ModalLead>
-      <RowGroup title="Added">
-        <Row lead={disc(Sparkles)} title="Shelter of the Faithful" line="Feature" />
-        <Row lead={disc(SKILL_ICONS.religion)} title="Religion" line="Skill proficiency" />
-        <Row lead={disc(Languages)} title="Two languages" line="Chosen on the Skills step" />
-      </RowGroup>
-      {removes && (
-        <RowGroup title="Removed">
-          <Row lead={disc(Sparkles)} title="Ledger Access" line="Feature" />
-          <Row lead={disc(SKILL_ICONS.history)} title="History" line="Skill proficiency" />
-        </RowGroup>
-      )}
-      <RowGroup title="Stays" className="[&>.row:last-child]:pb-0!">
-        {!removes && <Row lead={disc(Sparkles)} title="Ledger Access" line="Remove it on the sheet" />}
-        {!removes && <Row lead={disc(SKILL_ICONS.history)} title="History" line="Remove it on the sheet" />}
-        <Row lead={disc(SKILL_ICONS.insight)} title="Insight" line="Both backgrounds give it" />
-        <Row lead={disc(ScrollText)} title="Added by hand or at the table" line="Items, gold, notes, features" />
-      </RowGroup>
+      <ListGroup name="Added" rows={[
+        { id: 'shelter', symbol: <Sparkles />, title: 'Shelter of the Faithful', parts: ['Feature'] },
+        { id: 'religion', symbol: <SKILL_ICONS.religion />, title: 'Religion', parts: ['Skill proficiency'] },
+        { id: 'languages', symbol: <Languages />, title: 'Two languages', parts: ['Chosen on the Skills step'] },
+      ]} />
+      {removes && <ListGroup name="Removed" rows={old.map(keep)} />}
+      <ListGroup name="Stays" rows={[
+        ...(removes ? [] : old.map((row) => ({ ...row, parts: ['Remove it on the sheet'] }))),
+        { id: 'insight', symbol: <SKILL_ICONS.insight />, title: 'Insight', parts: ['Both backgrounds give it'] },
+        { id: 'hand', symbol: <PenLine />, title: 'Added by hand or at the table', parts: ['Items, gold, notes, features'] },
+      ]} />
     </Modal>
   );
 }
@@ -142,7 +154,7 @@ function Mock() {
   const classes = useQuery({ queryKey: ['classes'], queryFn: () => api.listCampaignClasses(null) }).data;
   const detail = useQuery({ queryKey: ['class'], queryFn: () => api.getCampaignClass(null, 'cl-wizard') }).data;
 
-  const rail = V === '1b' ? [...STEPS, ALL_FIELDS] : STEPS;
+  const rail = V === '1a' || V === '1d' ? STEPS : [...STEPS, ALL_FIELDS];
   const at = V === '1b' ? 'all' : V.startsWith('2') ? 'class' : V.startsWith('3') ? 'abilities' : V.startsWith('4') ? 'background' : 'species';
   const species = mergeSpecies(options?.species ?? []);
   const numbers = speciesNumbers(species.find((s) => s.id === state.species?.id), state.species?.subspecies);
@@ -155,18 +167,18 @@ function Mock() {
     <>
       <StepFrame title="Edit character" icon={User} steps={rail} index={rail.findIndex((s) => s.id === at)} marks={[]}
         facts={['Elowen Vance', 'High Elf', 'Wizard 4 / Rogue 1', state.background!.name]}
-        onStep={noop} onNext={noop} finish="Save changes" finishing="Saving" onDraft={noop} draftLabel="Save"
-        extra={V === '1b' ? undefined : { label: 'All fields', onClick: noop }} onClose={noop}>
+        onStep={noop} onNext={noop} finish="Save" finishing="Saving" onSave={noop}
+        extra={V === '1a' ? { label: 'All fields', onClick: noop } : V === '1d' ? { label: 'Steps', icon: ArrowLeft, onClick: noop } : undefined} onClose={noop}>
         {options && classes && (
           <>
-            {at === 'species' && <SpeciesStep state={state} set={set} species={species} />}
+            {at === 'species' && V !== '1d' && <SpeciesStep state={state} set={set} species={species} />}
             {at === 'class' && (V === '2a' ? <StoredClasses />
               : <ClassStep state={state} set={set} classes={classes.classes} subclasses={classes.subclasses} detail={detail && withClassFields(detail)} />)}
             {at === 'background' && <BackgroundStep state={state} set={set} backgrounds={options.backgrounds} numbers={numbers} />}
             {at === 'abilities' && (
               <AbilitiesStep {...abilities} set={set} speciesName="High Elf" speciesBase={1} subspecies="High Elf" className="" prog={detail?.progression} feats={[]} rolls={[]} onRoll={noop} />
             )}
-            {at === 'all' && (
+            {(at === 'all' || V === '1d') && (
               <div className="mx-auto flex min-h-0 w-full max-w-[24rem] flex-1 flex-col [&_.sticky.bottom-0]:hidden">
                 <FifthEditionCharacterEditor character={CHARACTER} onSave={async () => {}} onCancel={noop} />
               </div>
