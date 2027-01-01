@@ -47,6 +47,7 @@ import { abilityModifier, parseChallengeRating, sheetClassLevel, FIFTH_EDITION_S
 import { npcSpeedOf, npcStatValue, npcWalkSpeed } from './effects/npcStat';
 import { replacedFeatures, type SourcedModifier } from './effects/evaluate';
 import { readDamageType } from './effects/res';
+import { magicWeaponsTrait } from './effects/attacks';
 import type { TransformLimits, TransformSpeed } from './effects/srdFeatures';
 
 export const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
@@ -524,7 +525,9 @@ export function formView(
   const lists = [['actions', 'action'], ['bonusActions', 'bonus'], ['reactions', 'reaction']] as const;
   const actions = lists.flatMap(([key, kind]) => entries(block[key]).map((e) => ({ kind, ...e })));
   const ac = num(block.ac) === null ? null : npcStatValue({ ac: block.ac }, 'ac', mods);
-  const magical = /\bbeast\b/i.test(creature.creatureType ?? '') ? mods.find(({ modifier: m }) => m.kind === 'magicStrikes' && m.of === 'beastForm') : undefined;
+  const beast = /\bbeast\b/i.test(creature.creatureType ?? '') ? mods.find(({ modifier: m }) => m.kind === 'magicStrikes' && m.of === 'beastForm') : undefined;
+  // A feature of the character's on a beast's form, else the creature's own trait, which comes with its attacks.
+  const magical = beast?.source.name ?? magicWeaponsTrait(block);
   return {
     name: creature.name,
     abilities,
@@ -536,7 +539,7 @@ export function formView(
     skills,
     senses: typeof block.senses === 'string' ? block.senses : null,
     printed: formPrinted(creature),
-    attacks: formAttacks(block).map((a) => (magical ? { ...a, properties: [...(a.properties ?? []), `magical (${magical.source.name})`] } : a)),
+    attacks: formAttacks(block).map((a) => (magical ? { ...a, properties: [...(a.properties ?? []), `magical (${magical})`] } : a)),
     keepsProficiencies: rule.keepsProficiencies,
   };
 }

@@ -274,6 +274,8 @@ function CombatantRow({
     // Not readable, or in another form: the whole total is typed.
     const sheet = await api.getCharacter(entry.characterId!).then((r) => r.character.data as { hp?: { form?: unknown } }, () => null);
     const known = sheet && !sheet.hp?.form ? resolveCharacterInitiative(campaign?.gameSystem, sheet, campaign ? { automation: campaign.automation, rules: campaign.rules, tokenConditions: token?.conditions, trackEncumbrance: campaign.trackEncumbrance } : undefined) : null;
+    // A fixed score rolls nothing, so there is nothing to type.
+    if (known?.kind === 'fixed') return onRoll(entry.tokenId);
     const typed = await asked.typedRoll(known && 'expression' in known ? known.expression : null, 'Initiative', { icon: Zap });
     if (typed) onTyped(entry.tokenId, typed);
   };
@@ -1052,7 +1054,7 @@ export default function InitiativeTracker() {
   if (lairRow) rows.splice(lairAt, 0, lairRow);
 
   const fightItems: MenuItem[] = [
-    ...(combatState.active ? [{ kind: 'command', id: 'previous-turn', icon: SkipBack, label: 'Previous turn', disabled: !lairStop && combatState.round <= 1 && currentIndex <= 0, run: handlePrevious } as const] : []),
+    ...(combatState.active ? [{ kind: 'command', id: 'previous-turn', icon: SkipBack, label: 'Previous turn', disabled: !lairStop && combatState.round <= 1 && currentIndex <= 0 && !combatState.combatants.some((c) => c.secondTurn?.now), run: handlePrevious } as const] : []),
     ...(combatState.active ? [{ kind: 'command', id: 'next-round', icon: SkipForward, label: 'Next round', run: handleNextRound } as const] : []),
     ...(unrolled.length > 0 ? [{ kind: 'command', id: 'roll-groups', icon: Users, label: 'Roll for all as groups', note: 'Players’ characters are left out.', disabled: rollingGroups.pending(), run: handleRollGroups } as const] : []),
     ...(is5e ? [

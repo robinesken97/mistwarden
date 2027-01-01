@@ -64,11 +64,18 @@ function seesDoor(door: WallSegment, map: Parameters<typeof doorBesideRevealedFo
   return !map.fogEnabled || doorBesideRevealedFog(door, map);
 }
 
-/** What a player is told of a move refused at this locked door: of one they cannot see, nothing that says it is there. */
-export async function lockedDoorRefusal(mapId: string, campaignId: string, role: string | undefined, userId: string, door: WallSegment): Promise<string> {
+/**
+ * What a player is told of a refused move (services/doorLocks.ts playerMoveRefused), `doors` the shut doors on its line:
+ * "locked" where they see a locked one of them, else what a wall says. The same work for every door, locked or not, seen or
+ * not, so that neither the words nor the time they take tell of a lock; none where no door stands that the player is sent
+ * as one, a secret door being a wall to them.
+ */
+export async function moveRefusal(mapId: string, campaignId: string, role: string | undefined, userId: string, doors: readonly WallSegment[]): Promise<string> {
+  if (doors.length === 0) return WAY_BLOCKED;
   const sight = await doorSightFor(mapId, campaignId, role, userId);
   const map = await prisma.map.findUnique({ where: { id: mapId }, select: { ...GRID_FRAME_SELECT, fogData: true, fogEnabled: true, lightingEnabled: true } });
-  return map && seesDoor(door, map, sight) ? DOOR_LOCKED : WAY_BLOCKED;
+  const seen = map ? doors.filter((door) => seesDoor(door, map, sight)) : [];
+  return seen.some((door) => door.type === 'door-locked') ? DOOR_LOCKED : WAY_BLOCKED;
 }
 
 /**

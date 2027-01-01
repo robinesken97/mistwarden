@@ -1,13 +1,14 @@
 // Added for Mistwarden on 2027-01-01.
 /**
  * Whether a body gets from one point of a map to another past the segments that stop it: the walls a player's drop is
- * judged by (services/doorLocks.ts moveJudge, the table rule wallsStopPlayers).
+ * judged by (services/doorLocks.ts playerMoveRefused, the table rule wallsStopPlayers).
  *
  * A player drags roughly, so a drop stands where the straight line is clear, or the way the token was carried is, or a way
  * from square to square (hex to hex) exists that is no longer than the carried way and WAY_SLACK squares more. Lengths are
  * in squares, a diagonal counting one; on a hex map in hexes. Points are centres in map pixels, touching a segment counts
  * as meeting it, as for a locked door. The way from square to square is a single square's, whatever the token's size:
- * a large creature squeezes through a door (SRD 5.1, Squeezing into a Smaller Space).
+ * a large creature squeezes through a door (SRD 5.1, Squeezing into a Smaller Space). Which points of a token are asked
+ * for is the caller's (doorLocks.ts waysOf): one of them getting there is enough.
  */
 
 import type { WallSegment } from '../types/walls';
@@ -45,11 +46,11 @@ function stepsOf(frame: GridFrame): Pt[] {
   return [0, 1, 2, 3, 4, 5].map((i) => ({ x: g * Math.cos(turn + (i * Math.PI) / 3), y: g * Math.sin(turn + (i * Math.PI) / 3) }));
 }
 
-/** Whether a body gets from `from` to `to`. `carried`: the points it was carried over between the two, null where nobody knows them (an arrow key, a request): the straight line is its way then. */
-type GetsThere = (from: Pt, to: Pt, carried: readonly Pt[] | null) => boolean;
+/** A point of a token, where it stood and where it is to stand. `carried`: the points it was carried over between the two, null where nobody knows them (an arrow key, a request): the straight line is its way then. */
+export interface Way { from: Pt; to: Pt; carried: readonly Pt[] | null }
 
-/** The judge of one drop, for each of its tokens in turn. `blocking`: the segments that stop a body. */
-export function waysRound(blocking: WallSegment[], frame: GridFrame): GetsThere {
+/** The judge of one drop, for each of its tokens in turn: whether any of a token's ways gets there. `blocking`: the segments that stop a body. */
+export function waysRound(blocking: WallSegment[], frame: GridFrame): (ways: readonly Way[]) => boolean {
   let grid: WallGrid | undefined;
   /** The segments within `radius` of a point, and some more. */
   const near = (p: Pt, radius: number) => (grid ??= new WallGrid(blocking, frame.gridSize, frame.width * frame.gridSize, frame.height * frame.gridSize)).query(p.x, p.y, radius + 1);
@@ -58,17 +59,20 @@ export function waysRound(blocking: WallSegment[], frame: GridFrame): GetsThere 
   const steps = stepsOf(frame);
   let squaresLeft = WAY_SQUARES_MAX;
 
-  return (from, to, carried) => {
-    if ((from.x === to.x && from.y === to.y) || !blocking.some((w) => segmentCrosses(from, to, w))) return true;
+  /** The straight line is clear, or the way it was carried. */
+  const open = ({ from, to, carried }: Way): boolean => (from.x === to.x && from.y === to.y) || !blocking.some((w) => segmentCrosses(from, to, w))
+    || (!!carried?.length && [...carried, to].every((p, i) => clear(i === 0 ? from : carried[i - 1], p)));
+
+  /** A way from square to square is, and is short enough. */
+  const round = ({ from, to, carried }: Way): boolean => {
     // Nobody stops on a wall, or the next move could leave it on the other side.
     if (!clear(to, to)) return false;
-    const way = carried?.length ? [from, ...carried, to] : [from, to];
-    if (carried?.length && way.every((p, i) => i === 0 || clear(way[i - 1], p))) return true;
+    const way = [from, ...(carried ?? []), to];
     const most = way.reduce((sum, p, i) => (i === 0 ? 0 : sum + squaresBetween(way[i - 1], p, frame)), 0) + WAY_SLACK + EPS;
 
     const length = new Map<number, number>();
     // The cells to go on from, by half squares of the shortest way through each, the last found first: straight for the end while that is open.
-    const open: Array<Array<{ key: number; at: Pt; spent: number }>> = [];
+    const next: Array<Array<{ key: number; at: Pt; spent: number }>> = [];
     /** Go on to the cell at `p` from `a`, where that is on the map, no longer than a way there already, not too long and clear. */
     const go = (a: Pt, p: Pt, spent: number, walls: () => WallSegment[]) => {
       const cell = cellAt(p, frame);
@@ -79,15 +83,15 @@ export function waysRound(blocking: WallSegment[], frame: GridFrame): GetsThere 
       const key = cell.x * 100_000 + cell.y;
       if (through > most || total >= (length.get(key) ?? Infinity) - EPS || !clear(a, at, walls())) return;
       length.set(key, total);
-      (open[Math.floor(through * 2 + EPS)] ??= []).push({ key, at, spent: total });
+      (next[Math.floor(through * 2 + EPS)] ??= []).push({ key, at, spent: total });
     };
     // One that stands on a wall already (the DM put it there, or drew the wall) may leave it.
     const around = near(from, frame.gridSize * 1.5).filter((w) => !segmentCrosses(from, from, w));
     const own = cellCentre(cellAt(from, frame), frame);
     for (const s of [{ x: 0, y: 0 }, ...steps]) go(from, { x: own.x + s.x, y: own.y + s.y }, 0, () => around);
-    for (let i = 0; i < open.length; i++) {
-      for (let next = open[i]?.pop(); next; next = open[i].pop()) {
-        const { key, at, spent } = next;
+    for (let i = 0; i < next.length; i++) {
+      for (let cell = next[i]?.pop(); cell; cell = next[i].pop()) {
+        const { key, at, spent } = cell;
         // Reached by a shorter way since it was put here.
         if (length.get(key)! < spent) continue;
         if (squaresLeft-- <= 0) return false;
@@ -99,4 +103,6 @@ export function waysRound(blocking: WallSegment[], frame: GridFrame): GetsThere 
     }
     return false;
   };
+
+  return (ways) => ways.some(open) || ways.some(round);
 }

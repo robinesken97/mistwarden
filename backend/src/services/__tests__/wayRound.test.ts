@@ -1,13 +1,15 @@
 // Added for Mistwarden on 2027-01-01.
-/** The way a player's drop takes past walls (services/wayRound.ts), and what a refusal says (doorLocks.ts moveJudge). */
+/** The way a player's drop takes past walls (services/wayRound.ts), and what a refusal says (doorLocks.ts playerMoveRefused). */
 
 import { waysRound } from '../wayRound';
-import { DOOR_LOCKED, moveJudge, WAY_BLOCKED, wallsStopPlayersOn } from '../doorLocks';
-import { cellCentre, tokenCentre, type GridFrame } from '../../utils/tokenCentre';
+import { playerMoveRefused, WAY_BLOCKED, wallsStopPlayersOn } from '../doorLocks';
+import { cellCentre, type GridFrame } from '../../utils/tokenCentre';
+import type { Token } from '../../websocket/shared';
+import { moveCoupled } from '../../utils/mounts';
 import type { WallSegment, WallType } from '../../types/walls';
 
 type Pt = { x: number; y: number };
-const bodyGetsThere = (walls: WallSegment[], on: GridFrame, from: Pt, to: Pt, carried: Pt[] | null) => waysRound(walls, on)(from, to, carried);
+const bodyGetsThere = (walls: WallSegment[], on: GridFrame, from: Pt, to: Pt, carried: Pt[] | null) => waysRound(walls, on)([{ from, to, carried }]);
 const G = 50;
 const frame: GridFrame = { width: 20, height: 20, gridSize: G, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 };
 let n = 0;
@@ -44,15 +46,6 @@ describe('a player\'s way past walls', () => {
     expect(bodyGetsThere([seg(5, 0, 5, 20)], frame, at(4, 0), at(5, 0), null)).toBe(false);
   });
 
-  it('takes a large token through an open door of one square, judged by its centre', () => {
-    const large = (x: number, y: number) => tokenCentre({ position: { x, y }, size: { width: 2, height: 2 } }, frame);
-    // Rows count up from the foot: row 14 is the door's.
-    expect(bodyGetsThere(split(), frame, large(2, 14), large(6, 14), null)).toBe(true);
-    expect(bodyGetsThere(split(seg(5, 5, 5, 6)), frame, large(2, 14), large(6, 14), null)).toBe(false);
-    // Its centre may not end on the wall, or it would leave on the other side.
-    expect(bodyGetsThere(split(), frame, large(2, 10), large(4, 10), null)).toBe(false);
-  });
-
   it('lets one that stands on a wall already leave it', () => {
     const centre = { x: 5 * G, y: 10 * G };
     expect(bodyGetsThere([seg(5, 0, 5, 20)], frame, centre, at(7, 10), null)).toBe(true);
@@ -77,22 +70,83 @@ describe('a player\'s way past walls', () => {
   });
 });
 
+/** A token at `x`, `y` squares, rows counted up from the foot. */
+const tok = (id: string, x: number, y: number, side = 1, extra: Partial<Token> = {}) => ({ id, position: { x, y }, size: { width: side, height: side }, layer: 'token', ...extra }) as Token;
+/** A player's move of `id` among these tokens, as the routes ask it. */
+const move = (walls: WallSegment[], tokens: Token[], id: string, to: Pt, { rules = {}, carried = null, on = {} }: { rules?: unknown; carried?: Pt[] | null; on?: Partial<GridFrame> } = {}) => {
+  const map = { ...frame, ...on, lightingEnabled: true, wallSegments: walls };
+  return playerMoveRefused(map, rules, { moved: moveCoupled(tokens, id, to, map).moved, before: tokens, put: new Set([id]), held: id, carried });
+};
+const STOPPED = { refused: WAY_BLOCKED, doors: [] };
+
+describe('a token of an even size', () => {
+  /** A corridor one square wide along row 5 from the foot, open at both ends, its walls `px` outward of the grid's lines. */
+  const corridor = (px: number) => [14 - px / G, 15 + px / G].map((y) => seg(5, y, 15, y));
+
+  it.each([0, 3, -3])('goes into a corridor one square wide, stops there and leaves it (walls %i px off the lines)', (px) => {
+    for (const row of [5, 4]) {
+      expect(move(corridor(px), [tok('bear', 2, row, 2)], 'bear', { x: 8, y: row })).toBeNull();
+      expect(move(corridor(px), [tok('bear', 8, row, 2)], 'bear', { x: 10, y: row })).toBeNull();
+      expect(move(corridor(px), [tok('bear', 8, row, 2)], 'bear', { x: 17, y: row })).toBeNull();
+    }
+  });
+
+  it('goes through an open door of one square and not through a shut one', () => {
+    expect(move(split(), [tok('bear', 2, 14, 2)], 'bear', { x: 7, y: 14 })).toBeNull();
+    expect(move(split(seg(5, 5, 5, 6)), [tok('bear', 2, 14, 2)], 'bear', { x: 7, y: 14 })).toEqual(STOPPED);
+  });
+
+  it('that grew beside a wall goes back into its own room', () => {
+    // It stood at (4, 10), west of the wall on x = 5, and covers the squares on both sides of it now.
+    const wall = [seg(5, 0, 5, 20)];
+    expect(move(wall, [tok('bear', 4, 10, 2)], 'bear', { x: 1, y: 10 })).toBeNull();
+    // The known limit: straddling it, it may leave on the other side as well.
+    expect(move(wall, [tok('bear', 4, 10, 2)], 'bear', { x: 7, y: 10 })).toBeNull();
+    expect(move(wall, [tok('bear', 2, 10, 2)], 'bear', { x: 7, y: 10 })).toEqual(STOPPED);
+  });
+
+  it('has one answer whether its rider or the mount is put down', () => {
+    const pair = (x: number) => [tok('horse', x, 5, 2), tok('hero', x, 5, 1, { mountedOn: 'horse' })];
+    for (const id of ['horse', 'hero']) {
+      // Row 6 alone is open: the horse's upper squares, not the rider's own.
+      const upper = [seg(5, 0, 5, 13), seg(5, 14, 5, 20)];
+      expect(move(upper, pair(2), id, { x: 7, y: 5 })).toBeNull();
+      expect(move([seg(5, 0, 5, 20)], pair(2), id, { x: 7, y: 5 })).toEqual(STOPPED);
+      // Carried round the wall's far end.
+      const long = [seg(5, 8, 5, 20)];
+      expect(move(long, pair(2), id, { x: 7, y: 5 })).toEqual(STOPPED);
+      expect(move(long, pair(2), id, { x: 7, y: 5 }, { carried: [{ x: 2, y: 14 }, { x: 7, y: 14 }] })).toBeNull();
+    }
+  });
+
+  it('is judged by its hex on a hex map', () => {
+    expect(move([seg(5, 0, 5, 20)], [tok('bear', 2, 5, 2)], 'bear', { x: 8, y: 5 }, { on: { gridType: 'hexPointy' } })).toEqual(STOPPED);
+  });
+});
+
 describe('the refusal', () => {
   const secret = (type: WallType = 'door-closed') => seg(5, 5, 5, 6, type, { secret: true });
-  const ask = (wall: WallSegment, wallsStop = true) => moveJudge(split(wall), frame, wallsStop)(at(4, 5), at(6, 5), null);
+  const ask = (wall: WallSegment, rules: unknown = {}, extra: Partial<Token> = {}) => move(split(wall), [tok('hero', 4, 14, 1, extra)], 'hero', { x: 6, y: 14 }, { rules });
+  const OFF = { wallsStopPlayers: false };
 
-  it('is the same at a wall, a window, a shut door and a secret door, locked or not', () => {
-    for (const wall of [seg(5, 5, 5, 6), seg(5, 5, 5, 6, 'window'), seg(5, 5, 5, 6, 'door-closed'), secret(), secret('door-locked')]) {
-      expect(ask(wall)).toEqual({ refused: WAY_BLOCKED });
+  it('is the same at a wall, a window and a secret door, locked or not, and names each shut door a player is sent as one', () => {
+    for (const wall of [seg(5, 5, 5, 6), seg(5, 5, 5, 6, 'window'), secret(), secret('door-locked')]) expect(ask(wall)).toEqual(STOPPED);
+    for (const type of ['door-closed', 'door-locked'] as const) {
+      const door = seg(5, 5, 5, 6, type);
+      expect(ask(door)).toEqual({ refused: WAY_BLOCKED, doors: [door] });
     }
     expect(ask(seg(5, 5, 5, 6, 'door-open'))).toBeNull();
   });
 
-  it('is the locked door\'s own at one, and the only one while walls stop nobody', () => {
+  it('is a locked door\'s alone while walls stop nobody, and always on the spirit layer', () => {
     const locked = seg(5, 5, 5, 6, 'door-locked');
-    expect(ask(locked)).toEqual({ refused: DOOR_LOCKED, door: locked });
-    expect(ask(locked, false)).toEqual({ refused: DOOR_LOCKED, door: locked });
-    expect(ask(seg(5, 5, 5, 6), false)).toBeNull();
+    const atDoor = { refused: WAY_BLOCKED, doors: [locked] };
+    expect(ask(locked, OFF)).toEqual(atDoor);
+    expect(ask(seg(5, 5, 5, 6), OFF)).toBeNull();
+    for (const rules of [{}, OFF]) {
+      expect(ask(locked, rules, { layer: 'spirit' })).toEqual(atDoor);
+      expect(ask(seg(5, 5, 5, 6), rules, { layer: 'spirit' })).toBeNull();
+    }
   });
 
   it('is read only on a map with dynamic lighting, on unless the campaign turned it off', () => {

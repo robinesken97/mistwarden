@@ -67,7 +67,7 @@ import { getState as getCombatState, setState as setCombatState, removeCombatant
 import { tellCountPassed } from '../services/lairTurn';
 import { sendInitiativeState, resendInitiative } from '../websocket/handlers/initiative';
 import { currentMapChanged } from '../websocket/handlers/drawings';
-import { lockedDoorRefusal } from '../websocket/handlers/walls';
+import { moveRefusal } from '../websocket/handlers/walls';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { resendSheetHp, sheetHpReaders, sheetControlChanged, tokenSheetIdsSentTo } from '../services/sheetHp';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
@@ -86,8 +86,8 @@ import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_S
 import { forgetQueuedReveals, lockMemories, resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
-import { cellOnMap, isHexGrid, tokenCentre } from '../utils/tokenCentre';
-import { arcaneLockApplied, arcaneLocksApplied, freed, moveJudge, openedDoors, storedWalls, wallsStopPlayersOn } from '../services/doorLocks';
+import { cellOnMap, isHexGrid } from '../utils/tokenCentre';
+import { arcaneLockApplied, arcaneLocksApplied, freed, openedDoors, playerMoveRefused, storedWalls } from '../services/doorLocks';
 import { dropStaleCrossings, triggersAfterDoorOpened } from '../services/areaTriggers';
 import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
@@ -2196,6 +2196,7 @@ async function tokenToAdd(campaignId: string, userId: string, tokenData: Record<
     hp: shapes.value.hp ?? null,
     showHpBar: shapes.value.showHpBar ?? false,
     notes: shapes.value.notes ?? '',
+    ...(shapes.value.attitude && { attitude: shapes.value.attitude }),
     initiative: shapes.value.initiative ?? null,
     // Darkvision in squares; 0 = none. Decides what the server sends this
     // token's owner, so it is set here and by the GM, never by a player.
@@ -2569,7 +2570,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // `size`, `sightRadius` and `light` are here because each decides what
       // the server sends this player: a token always sees half its own footprint, so a
       // player who could enlarge their token would enlarge their sight.
-      const restrictedFields = ['hp', 'hpChange', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'summon', 'object'];
+      const restrictedFields = ['hp', 'hpChange', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'summon', 'object', 'attitude'];
       for (const field of restrictedFields) {
         if (updates[field] !== undefined) {
           return res.status(403).json({ error: 'Forbidden', message: `Only the DM can update token field: ${field}` });
@@ -2663,6 +2664,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       ...(updates.hp !== undefined && { hp: shapes.value.hp ?? null }),
       ...(shapes.value.showHpBar !== undefined && { showHpBar: shapes.value.showHpBar }),
       ...(updates.notes !== undefined && { notes: shapes.value.notes ?? '' }),
+      ...(updates.attitude !== undefined && { attitude: shapes.value.attitude ?? null }),
       ...(updates.initiative !== undefined && { initiative: shapes.value.initiative ?? null }),
       ...(updates.sightRadius !== undefined && { sightRadius: shapes.value.sightRadius ?? 0 }),
       ...(updates.light !== undefined && { light: shapes.value.light ?? null }),
@@ -2744,10 +2746,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
 
       // A player walks no token through a locked door, nor through a wall where the table rule says so; the GM may (services/doorLocks.ts).
       if (requested && !isGM) {
-        const wallsStop = wallsStopPlayersOn(fresh, fresh.campaign.rules);
-        const blocked = wallsStop && current.layer === 'spirit' ? null
-          : moveJudge(storedWalls(fresh.wallSegments), fresh, wallsStop)(tokenCentre(current, fresh), tokenCentre({ ...current, position: requested }, fresh), null);
-        if (blocked) return { status: 403, error: 'Forbidden', message: blocked.refused, ...(blocked.door && { door: blocked.door }) };
+        const { moved } = moveCoupled(tokens, tokenId, requested, fresh);
+        const blocked = playerMoveRefused(fresh, fresh.campaign.rules, { moved, before: tokens, put: new Set([tokenId]), held: tokenId, carried: null });
+        if (blocked) return { status: 403, error: 'Forbidden', message: blocked.refused, doors: blocked.doors };
       }
 
       // Metadata is merged into what the token already holds, so the size
@@ -2882,8 +2883,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       throw err;
     });
     if (!('done' in written)) {
-      const door = 'door' in written ? written.door : undefined;
-      return sendRefusal(res, door ? { ...written, message: await lockedDoorRefusal(mapId, campaignId, membership.role, userId, door) } : written);
+      return sendRefusal(res, 'doors' in written && written.doors ? { ...written, message: await moveRefusal(mapId, campaignId, membership.role, userId, written.doors) } : written);
     }
     const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves, was, across, hpBefore, atZero, formEnded, broken, owes } = written.done;
     // One that came under the fog or out of it goes from the pages or comes to them before anything names it.
@@ -3236,7 +3236,7 @@ async function findMapInCampaign(
 /** A player's move past the creature's speed, thrown inside a token edit so nothing of it is kept. */
 class PastSpeed extends Error {}
 
-type LockedEdit<T> = { status: number; error: string; message: string; door?: WallSegment } | { done: T };
+type LockedEdit<T> = { status: number; error: string; message: string; doors?: WallSegment[] } | { done: T };
 
 const MAP_GONE = { status: 404, error: 'Not Found', message: 'Map not found' } as const;
 const GEOMETRY = { width: true, height: true, gridSize: true } as const;

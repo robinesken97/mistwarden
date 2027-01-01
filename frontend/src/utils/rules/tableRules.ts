@@ -12,7 +12,12 @@
  *   points at the end of a rest; Hit Dice may be spent at the end of a long rest as on a short one). A stored `none`
  *   (an earlier name for the same thing) reads as `slow`.
  * - levelUpHp: how a level's hit points are taken.
+ * - levelUpTraining: a player levels up only once the character has trained for
+ *   that level (services/downtime.ts, the DM's price and days). Off (SRD).
  * - freeFeatAtLevel1: one feat at level 1 (needs the Feats optional rule).
+ * - initiativeVariant: how a 5E fight's order is made (rules/initiative.ts): `standard` is the SRD's d20; `fixed` a score of 10
+ *   plus the modifier, nothing rolled; `side` one d20 for the party and one for the others; `speedFactor` rolled anew each
+ *   round, with the creature's size and held weapon.
  * - multiclassMinimums: the ability scores a new class asks for (needs the
  *   Multiclassing optional rule).
  * - encumbrance: `simple` is the SRD's carrying capacity; `variant` adds the
@@ -65,6 +70,14 @@
  *   corners (utils/areaGeometry.ts areaPath). On (SRD).
  * - wallsStopPlayers: a player's drop is refused where walls, windows or shut doors leave no way to it (the server's
  *   services/wayRound.ts). Read only on a map with dynamic lighting on. On.
+ * - autoSuccess: an ability check the DM asks for needs no luck where the DC is low for the creature (automaticSuccess
+ *   below, services/rollRequests.ts). Off (SRD): every check is rolled.
+ * - proficiencyDie: in a check or save the DM asks for, a die stands in for the proficiency bonus (proficiencyDieSides).
+ *   Off (SRD): the bonus is added.
+ * - skillOtherAbility: the DM may ask for a skill with another ability than its own (SRD 5.1, "Variant: Skills with
+ *   Different Abilities"). On, as the SRD offers it.
+ * - climbOnto, disarm, markFoe, overrun, shoveAside, cleave: optional combat actions a table may add
+ *   (services/turnEconomy.ts, services/turnEvents.ts). Off.
  *
  * ---------------------------------------------------------------------------
  * DUPLICATED FILE — it exists in
@@ -88,6 +101,8 @@ export const LEVEL_UP_HPS = ['choose', 'average', 'roll', 'rerollOnes'] as const
 export type LevelUpHp = (typeof LEVEL_UP_HPS)[number];
 export const ENCUMBRANCES = ['simple', 'variant'] as const;
 export type Encumbrance = (typeof ENCUMBRANCES)[number];
+export const INITIATIVE_VARIANTS = ['standard', 'fixed', 'side', 'speedFactor'] as const;
+export type InitiativeVariant = (typeof INITIATIVE_VARIANTS)[number];
 export const AREA_HITS = ['touch', 'centre'] as const;
 export type AreaHitRule = (typeof AREA_HITS)[number];
 export const LINE_HITS = ['centre', 'third', 'quarter', 'touch'] as const;
@@ -96,10 +111,14 @@ export type LineHitRule = (typeof LINE_HITS)[number];
 export const MATERIAL_COMPONENTS = ['off', 'costly', 'all'] as const satisfies readonly ComponentMode[];
 
 export interface TableRules {
+  /** How a fight's order is made; `standard` is the SRD's. */
+  initiativeVariant: InitiativeVariant;
   restVariant: RestVariant;
   longRestHealing: LongRestHealing;
   levelUpHp: LevelUpHp;
   freeFeatAtLevel1: boolean;
+  /** True: a player's level-up needs training bought in the days between adventures (a house rule; off is the SRD). */
+  levelUpTraining: boolean;
   /** True: a new class asks for its ability scores (SRD). */
   multiclassMinimums: boolean;
   encumbrance: Encumbrance;
@@ -135,15 +154,37 @@ export interface TableRules {
   wallsStopAreas: boolean;
   /** True: on a map with dynamic lighting, walls and shut doors stop the tokens players move. */
   wallsStopPlayers: boolean;
+  /** True: a requested ability check succeeds without luck where its DC is low for the creature. */
+  autoSuccess: boolean;
+  /** True: a die is rolled in place of the proficiency bonus in a requested check or save. */
+  proficiencyDie: boolean;
+  /** True: a skill check may be asked with another ability than the skill's own (SRD variant). */
+  skillOtherAbility: boolean;
+  /** True: the inventory says when a container holds more than it can (SRD 5.1, "Container Capacity"). */
+  containerCapacity: boolean;
+  /** True: a creature may climb onto a bigger one by a contest (optional). */
+  climbOnto: boolean;
+  /** True: an attack may knock a held item from a creature (optional). */
+  disarm: boolean;
+  /** True: a creature may mark a foe for its opportunity attacks (optional). */
+  markFoe: boolean;
+  /** True: a creature may force its way through a foe's space (optional). */
+  overrun: boolean;
+  /** True: a shove may move the target to the side (optional). */
+  shoveAside: boolean;
+  /** True: the DM is told of damage a melee blow may carry over to another creature (optional). */
+  cleave: boolean;
   /** True: the DM is prompted for a morale check at half hit points (a house rule). */
   moralePrompts: boolean;
 }
 
 export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
-  restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
+  initiativeVariant: 'standard', restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', levelUpTraining: false, freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
   unseenKillFeatures: true, playersPushFreely: false, castInForm: false, waterCombat: true,
   waterFire: true, longCasting: true, longRestLimit: true, healersKitForHitDice: false, hitDiceInFight: false,
   instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true, wallsStopPlayers: true, moralePrompts: false,
+  autoSuccess: false, proficiencyDie: false, skillOtherAbility: true, containerCapacity: false,
+  climbOnto: false, disarm: false, markFoe: false, overrun: false, shoveAside: false, cleave: false,
 };
 export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (keyof TableRules)[];
 
@@ -151,11 +192,13 @@ export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (key
 export function tableRulesOf(stored: unknown): TableRules {
   const map = stored && typeof stored === 'object' && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
   const out: TableRules = { ...TABLE_RULE_DEFAULTS };
+  if ((INITIATIVE_VARIANTS as readonly unknown[]).includes(map.initiativeVariant)) out.initiativeVariant = map.initiativeVariant as InitiativeVariant;
   if ((REST_VARIANTS as readonly unknown[]).includes(map.restVariant)) out.restVariant = map.restVariant as RestVariant;
   if ((LONG_REST_HEALINGS as readonly unknown[]).includes(map.longRestHealing)) out.longRestHealing = map.longRestHealing as LongRestHealing;
   else if (map.longRestHealing === 'none') out.longRestHealing = 'slow';
   if ((LEVEL_UP_HPS as readonly unknown[]).includes(map.levelUpHp)) out.levelUpHp = map.levelUpHp as LevelUpHp;
   if ((ENCUMBRANCES as readonly unknown[]).includes(map.encumbrance)) out.encumbrance = map.encumbrance as Encumbrance;
+  if (typeof map.levelUpTraining === 'boolean') out.levelUpTraining = map.levelUpTraining;
   if (typeof map.freeFeatAtLevel1 === 'boolean') out.freeFeatAtLevel1 = map.freeFeatAtLevel1;
   if (typeof map.multiclassMinimums === 'boolean') out.multiclassMinimums = map.multiclassMinimums;
   if (typeof map.unseenKillFeatures === 'boolean') out.unseenKillFeatures = map.unseenKillFeatures;
@@ -174,6 +217,13 @@ export function tableRulesOf(stored: unknown): TableRules {
   if ((LINE_HITS as readonly unknown[]).includes(map.lineHit)) out.lineHit = map.lineHit as LineHitRule;
   if (typeof map.wallsStopAreas === 'boolean') out.wallsStopAreas = map.wallsStopAreas;
   if (typeof map.wallsStopPlayers === 'boolean') out.wallsStopPlayers = map.wallsStopPlayers;
+  if (typeof map.autoSuccess === 'boolean') out.autoSuccess = map.autoSuccess;
+  if (typeof map.proficiencyDie === 'boolean') out.proficiencyDie = map.proficiencyDie;
+  if (typeof map.skillOtherAbility === 'boolean') out.skillOtherAbility = map.skillOtherAbility;
+  if (typeof map.containerCapacity === 'boolean') out.containerCapacity = map.containerCapacity;
+  for (const key of ['climbOnto', 'disarm', 'markFoe', 'overrun', 'shoveAside', 'cleave'] as const) {
+    if (typeof map[key] === 'boolean') out[key] = map[key];
+  }
   if (typeof map.moralePrompts === 'boolean') out.moralePrompts = map.moralePrompts;
   return out;
 }
@@ -340,4 +390,82 @@ export function loadSpeedPenalty(rules: Pick<TableRules, 'encumbrance'> & CoinRu
 /** Whether the load gives disadvantage on Strength, Dexterity and Constitution checks, attacks and saves (heavily encumbered, variant only). */
 export function heavyLoad(rules: Pick<TableRules, 'encumbrance'> & CoinRule, tracks: boolean, inventory: unknown, strengthScore: number, currency?: unknown): boolean {
   return rules.encumbrance === 'variant' && tracks && loadLevel(carriedWeight(inventory, rules, currency), strengthScore) === 'heavy';
+}
+
+// ---------------------------------------------------------------------------
+// Optional check rules
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether a check succeeds with no roll under `autoSuccess`: a DC of at most the ability score less 5, or, with
+ * proficiency, a DC of at most 10 (15 from level 11). Not for saves, attacks or contests.
+ */
+export function automaticSuccess({ dc, score, proficient, level }: { dc: number; score: number | null; proficient: boolean; level: number }): boolean {
+  return (score !== null && dc <= score - 5) || (proficient && dc <= (level >= 11 ? 15 : 10));
+}
+
+/** The die that stands in for a proficiency bonus of +2 to +6 (d4 to d12), or null for any other number. */
+export function proficiencyDieSides(bonus: number): number | null {
+  return Number.isInteger(bonus) && bonus >= 2 && bonus <= 6 ? bonus * 2 : null;
+}
+
+/**
+ * The proficiency dice in place of a breakdown's proficiency terms: one die for the bonus, two where it is doubled
+ * (expertise). Any other term, a half proficiency too, stays a number. `removed` is what the flat bonus loses.
+ */
+export function proficiencyDice<T extends { amount: number; kind?: string; dice?: string; granted?: boolean }>(terms: readonly T[], bonus: number): { terms: T[]; dice: string; removed: number } {
+  const sides = proficiencyDieSides(bonus);
+  let dice = '';
+  let removed = 0;
+  const out = terms.map((term) => {
+    const times = term.amount === bonus ? 1 : term.amount === bonus * 2 ? 2 : 0;
+    if (!sides || !times || !(term.granted || term.kind === 'proficiency' || term.kind === 'expertise')) return term;
+    dice += `+${times}d${sides}`;
+    removed += term.amount;
+    return { ...term, amount: 0, dice: `${times}d${sides}` };
+  });
+  return { terms: out, dice, removed };
+}
+
+// ---------------------------------------------------------------------------
+// Containers (SRD 5.1, "Container Capacity")
+// ---------------------------------------------------------------------------
+
+/** The pounds of gear a container holds, by its name in lower case. Those the table measures in liquid are left out. */
+export const CONTAINER_CAPACITY_LB: Readonly<Record<string, number>> = {
+  backpack: 30, basket: 40, chest: 300, pouch: 6, sack: 30, 'bag of holding': 500,
+};
+
+interface StoredRow { name?: unknown; weight?: unknown; quantity?: unknown; containedIn?: unknown }
+const nameKey = (v: unknown): string => (typeof v === 'string' ? v.trim().toLowerCase() : '');
+
+/** What a row of this name holds, in pounds; null where it is no container. */
+export const containerCapacityOf = (name: unknown): number | null => CONTAINER_CAPACITY_LB[nameKey(name)] ?? null;
+
+/**
+ * Each container with something kept in it: what it holds and what it may. A row is in the container it names
+ * (`containedIn`); two rows of one name, or a row of several, hold that many times as much. A container kept in another
+ * weighs there with what it holds, but for a Bag of Holding, which weighs the same whatever is in it (SRD 5.1).
+ */
+export function containerLoads(inventory: unknown): Array<{ name: string; weight: number; capacity: number }> {
+  const rows = (Array.isArray(inventory) ? inventory : []).filter((r): r is StoredRow => !!r && typeof r === 'object');
+  const holders = new Map<string, { name: string; weight: number; capacity: number }>();
+  for (const row of rows) {
+    const each = containerCapacityOf(row.name);
+    if (each === null) continue;
+    const key = nameKey(row.name);
+    const count = typeof row.quantity === 'number' && row.quantity >= 0 ? row.quantity : 1;
+    const held = holders.get(key) ?? { name: (row.name as string).trim(), weight: 0, capacity: 0 };
+    holders.set(key, { ...held, capacity: held.capacity + each * count });
+  }
+  // `seen` stops two containers named as each other's contents from counting round and round.
+  const inside = (key: string, root: string, seen: Set<string>): number => rows.reduce((sum, row) => {
+    const own = nameKey(row.name);
+    // No container counts in one of its own name, nor in what is kept inside it.
+    if (nameKey(row.containedIn) !== key || own === key || own === root) return sum;
+    const nested = holders.has(own) && own !== 'bag of holding' && !seen.has(own) ? inside(own, root, seen.add(own)) : 0;
+    return sum + carriedWeight([row]) + nested;
+  }, 0);
+  for (const [key, held] of holders) held.weight = inside(key, key, new Set([key]));
+  return [...holders.values()].filter((h) => h.weight > 0);
 }

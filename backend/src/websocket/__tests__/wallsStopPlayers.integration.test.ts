@@ -1,8 +1,8 @@
 // Added for Mistwarden on 2027-01-01.
 /**
- * The table rule wallsStopPlayers over the socket and REST (services/doorLocks.ts moveJudge, services/wayRound.ts): a player's
- * drop past a wall is refused and put back on a lit map; the GM, tokens on the spirit layer and moves the server makes are
- * never stopped.
+ * The table rule wallsStopPlayers over the socket and REST (services/doorLocks.ts playerMoveRefused, services/wayRound.ts): a player's
+ * drop past a wall is refused and put back on a lit map; the GM and moves the server makes are never stopped, tokens on the
+ * spirit layer at a locked door alone.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -15,6 +15,7 @@ import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { prisma } from '../../config/database';
 import { readTokens, toJson } from '../../utils/prisma-json';
+import * as spiritLayer from '../../utils/spirit-layer';
 import type { WallSegment, WallType } from '../../types/walls';
 
 jest.setTimeout(30000);
@@ -195,15 +196,49 @@ describe('walls and the tokens players move', () => {
     expect(await positionOf('hero')).toEqual({ x: 7, y: 5 });
   });
 
-  it('never stops a token on the spirit layer', async () => {
+  it('stops a token on the spirit layer at a locked door alone, with the rule on and off', async () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { spiritLayerEnabled: true } });
     try {
-      for (const type of ['wall', 'door-locked'] as const) {
-        await setMap(split(inRow5(type)), [tok('hero', 4, 5, { layer: 'spirit' })]);
+      for (const on of [true, false]) {
+        await rules({ wallsStopPlayers: on });
+        await setMap(split(inRow5('wall')), [tok('hero', 4, 5, { layer: 'spirit' })]);
         expect(await drop(player, 'hero', 7, 5)).toBeNull();
+        await setMap(split(inRow5('door-locked')), [tok('hero', 4, 5, { layer: 'spirit' })]);
+        expect(await drop(player, 'hero', 7, 5)).toBe('That door is locked');
       }
     } finally {
       await prisma.campaign.update({ where: { id: campaignId }, data: { spiritLayerEnabled: false } });
+    }
+  });
+
+  it('takes a large token into a corridor one square wide and out again', async () => {
+    await setMap([seg(5, 14, 15, 14), seg(5, 15, 15, 15)], [tok('hero', 2, 5, { size: { width: 2, height: 2 } })]);
+    expect(await drop(player, 'hero', 8, 5)).toBeNull();
+    expect(await drop(player, 'hero', 16, 5)).toBeNull();
+    expect(await positionOf('hero')).toEqual({ x: 16, y: 5 });
+  });
+
+  it('works out the same for the words at a locked door as at a shut one, and at a secret door as at a wall', async () => {
+    const sight = jest.spyOn(spiritLayer, 'playerSightOnLitMap');
+    try {
+      const work = async (wall: WallSegment, by: 'socket' | 'rest') => {
+        await setMap(split(wall), [tok('hero', 1, 5)], { globalIllumination: false });
+        sight.mockClear();
+        if (by === 'socket') expect(await drop(player, 'hero', 7, 5)).toBe(WALL);
+        else expect((await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/hero`).send({ position: { x: 7, y: 5 } })).body).toEqual({ error: 'Forbidden', message: WALL });
+        return sight.mock.calls.length;
+      };
+      const agent = request.agent(createTestApp());
+      await agent.post('/api/auth/login').send({ email: `walls-player-${runId}@test.mistwarden.local`, password: TEST_PASSWORD }).expect(200);
+      for (const by of ['socket', 'rest'] as const) {
+        const atShut = await work(inRow5('door-closed'), by);
+        expect(atShut).toBeGreaterThan(0);
+        expect(await work(inRow5('door-locked'), by)).toBe(atShut);
+        const atWall = await work(inRow5('wall'), by);
+        for (const type of ['door-closed', 'door-locked'] as const) expect(await work(inRow5(type, { secret: true }), by)).toBe(atWall);
+      }
+    } finally {
+      sight.mockRestore();
     }
   });
 });

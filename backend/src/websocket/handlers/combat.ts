@@ -15,9 +15,14 @@ import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
 import { canRollDice } from '../../services/permissions';
 import { acceptEvent, answerDamage, answerSave, requestCombat, resolveNow, type CombatMember, type CombatOutcomeOf } from '../../services/combatEvents';
+import { castRange } from '../../services/castRange';
 import { CombatDamageAnswerSchema, CombatEventIdSchema, CombatRequestSchema, CombatSaveAnswerSchema } from '../../validators/combatEvent';
 import { ackFrom, refuseRequest } from '../ack';
 import { withinCeiling, type CeilingEvent } from '../shared';
+
+/** The request ids that counted, so one sent again is answered from memory and not judged by where the creatures stand now. */
+const counted = new Set<string>();
+const COUNTED_MAX = 5000;
 
 export function registerCombatHandlers(io: Server, socket: AuthenticatedSocket): void {
   const member = (): CombatMember => ({ campaignId: socket.campaignId!, userId: socket.userId!, role: socket.role });
@@ -33,7 +38,7 @@ export function registerCombatHandlers(io: Server, socket: AuthenticatedSocket):
       const parsed = schema.safeParse(data);
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That request is not valid');
       const outcome = await run(parsed.data);
-      if (!outcome.ok) return refuseRequest(socket, ack, outcome.error, outcome.anyway);
+      if (!outcome.ok) return refuseRequest(socket, ack, outcome.error, outcome.anyway, 'range' in outcome && outcome.range === true ? true : undefined);
       ack?.(outcome);
     } catch (error) {
       logger.error(`${event} failed`, { err: error });
@@ -41,8 +46,21 @@ export function registerCombatHandlers(io: Server, socket: AuthenticatedSocket):
     }
   }
 
-  /** COMBAT.REQUEST — an attack on one target, saves of several, or a cast with neither: healing, an effect, a cast only told (CombatRequestSchema); in a fight it takes its part of the turn; answered `{ ok, eventId, groupId }`, with a `warning` where the rules speak against it, or refused with `anyway: true` where the same request may be sent again with it. */
-  socket.on('combat.request', (data: unknown, ack?: unknown) => handle('combat.request', CombatRequestSchema, data, ack, (d) => requestCombat(io, member(), d)));
+  /** COMBAT.REQUEST — an attack on one target, saves of several, or a cast with neither: healing, an effect, a cast only told (CombatRequestSchema); in a fight it takes its part of the turn; answered `{ ok, eventId, groupId }`, with a `warning` where the rules speak against it, or refused with `anyway: true` where the same request may be sent again with it, with `range: true` too where it is to be sent again with `beyondRange: true` instead. */
+  socket.on('combat.request', (data: unknown, ack?: unknown) => handle('combat.request', CombatRequestSchema, data, ack, async (d) => {
+    const by = member();
+    const key = d.requestId && JSON.stringify([by.campaignId, by.userId, d.requestId]);
+    const range = key && counted.has(key) ? null : await castRange(by, d);
+    if (range && !range.ok) return range;
+    const outcome = await requestCombat(io, by, d);
+    if (!outcome.ok) return outcome;
+    if (key) {
+      if (counted.size >= COUNTED_MAX) counted.delete(counted.values().next().value!);
+      counted.add(key);
+    }
+    const said = 'warning' in outcome && typeof outcome.warning === 'string' ? outcome.warning : null;
+    return range?.warning ? { ...outcome, warning: said ? `${said}. ${range.warning}` : range.warning } : outcome;
+  }));
 
   /** COMBAT.SAVE — a pending save answered by its creature's player or the GM: roll it, a d20 rolled at the table, or let it fail (CombatSaveAnswerSchema). */
   socket.on('combat.save', (data: unknown, ack?: unknown) => handle('combat.save', CombatSaveAnswerSchema, data, ack, (d) => answerSave(io, member(), d)));

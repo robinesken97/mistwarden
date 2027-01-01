@@ -7,7 +7,7 @@ import { Server } from 'socket.io';
 import { throttle } from '../../utils/throttle';
 import { AuthenticatedSocket } from '../auth';
 import { prisma } from '../../config/database';
-import { moveJudge, storedWalls, wallsStopPlayersOn } from '../../services/doorLocks';
+import { playerMoveRefused } from '../../services/doorLocks';
 import {
   canActOnTokenPlane, getSpiritVisibilityBatch, filterTokensByRole, filterTokensByLighting, playerSightOnLitMap,
   TIME_OF_DAY_SELECT, tokenForRecipient, viewerIdFor, NO_COVER, type FogCover, type SheetIdSent, type SightFrame,
@@ -16,10 +16,10 @@ import { effectiveGlobalIllumination, type TimeOfDay } from '../../utils/lightsD
 import type { Map as MapRow } from '@prisma/client';
 import type { WallSegment } from '../../types/walls';
 import logger from '../../utils/logger';
-import { lockedDoorRefusal } from './walls';
+import { moveRefusal as wallRefusal } from './walls';
 import { Token, tokenMoveLimiter, limiterKey, withinCeiling, resendSightAfterChange, broadcastMapData, sendWholeMap } from '../shared';
 import { readTokens, toJson } from '../../utils/prisma-json';
-import { writeThenSend, isOnSnapStep, mayPlaceFreely, roundTokenPosition, clampTokenPosition, type SendTurn } from '../../utils/mapTokens';
+import { writeThenSend, isOnSnapStep, mayPlaceFreely, roundTokenPosition, type SendTurn } from '../../utils/mapTokens';
 import { moveCoupled } from '../../utils/mounts';
 import { fogCoverOf, FOG_SELECT } from '../../services/fogCover';
 import { fogVersionOf } from '../../services/fogChange';
@@ -36,7 +36,7 @@ import { ChangedOnly } from '../changedOnly';
 import { getState as getCombatState } from '../initiativeState';
 import { sightMapReader, withMagicalDarkness } from '../../services/areaZones';
 import { tokenSheetIdsSentTo } from '../../services/sheetHp';
-import { cellOnMap, isHexGrid, shiftCell, tokenCentre } from '../../utils/tokenCentre';
+import { cellOnMap } from '../../utils/tokenCentre';
 import { GRID_FRAME_SELECT } from '../../validators/maps';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../../services/permissions';
 import { bestEffort, campaignSockets, stillInCampaign } from '../utils';
@@ -926,8 +926,6 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         // Whole squares unless the map lets this mover place freely: a
         // player's drop on a map whose tokens snap, or anyone's on a hex map.
         const tokens = readTokens(fresh.tokens);
-        // Where each stood before the drop, for a walk through a locked door or a wall below.
-        const stood = new Map(tokens.map((t) => [t.id, { x: t.position.x, y: t.position.y }]));
         let next = tokens;
         const moved: Token[] = [];
         /** Those put down themselves: the others of `moved` are their mounts and riders. */
@@ -949,28 +947,8 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         }
         // A player walks no token through a locked door, nor through a wall where the table rule says so; the GM may (services/doorLocks.ts).
         if (socket.role !== 'GM') {
-          const wallsStop = wallsStopPlayersOn(fresh, fresh.campaign.rules);
-          const judge = moveJudge(storedWalls(fresh.wallSegments), fresh, wallsStop);
-          // A drag sends where it carried the token; the others dropped with it went the same way, shifted.
-          const held = tokens.find((t) => t.id === tokenId);
-          const centreAt = (t: Token, position: { x: number; y: number }) => tokenCentre({ ...t, position }, fresh);
-          for (const t of moved) {
-            const was = stood.get(t.id);
-            if (!was) continue;
-            // A mount or a rider goes where the token put down goes, and nothing stops a token on the spirit layer.
-            if (wallsStop && (!leads.has(t.id) || t.layer === 'spirit')) continue;
-            let way: Array<{ x: number; y: number }> | null = null;
-            const origin = held && stood.get(held.id)!;
-            if (held && origin && carried?.length) {
-              // No way round off the map, judged by the carried token's centre. One dragged beside it went the same way, shifted and kept on the map.
-              const half = isHexGrid(fresh) ? { x: 0, y: 0 } : { x: (held.size?.width ?? 1) / 2, y: (held.size?.height ?? 1) / 2 };
-              if (carried.every((p) => cellOnMap({ x: p.x + half.x, y: p.y + half.y }, fresh))) {
-                way = carried.map((p) => centreAt(t, clampTokenPosition(shiftCell(was, origin, p, fresh), t.size ?? { width: 1, height: 1 }, fresh)));
-              }
-            }
-            const refusal = judge(centreAt(t, was), tokenCentre(t, fresh), way);
-            if (refusal) return { ...refusal, putBack: true };
-          }
+          const refusal = playerMoveRefused(fresh, fresh.campaign.rules, { moved, before: tokens, put: leads, held: tokenId, carried });
+          if (refusal) return { ...refusal, putBack: true };
         }
         const taken = plan && dragAlong(plan, tokens, next, tokenId);
         if (taken && 'refused' in taken) return { refused: taken.refused, putBack: true };
@@ -1007,8 +985,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         // TODO(play): a drop refused here for its bounds (the GM shrank the map during the drag) is put back
         // on no screen, so the mover and those the frames reached keep the token where it was carried. Put it
         // back as the refusals above do, judged from the map as read under the lock.
-        const door = 'door' in dropped ? dropped.door : undefined;
-        socket.emit('error', { message: door ? await lockedDoorRefusal(mapId, campaignId, socket.role, socket.userId!, door) : dropped.refused });
+        socket.emit('error', { message: 'doors' in dropped ? await wallRefusal(mapId, campaignId, socket.role, socket.userId!, dropped.doors) : dropped.refused });
         if ('putBack' in dropped) await putBack();
         return;
       }

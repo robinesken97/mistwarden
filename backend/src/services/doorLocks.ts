@@ -5,7 +5,7 @@
  *
  * - Locked: a door of type `door-locked`, with `lockDc` the DC to pick it or
  *   force it. A player cannot open it (wall:update refuses) nor walk a token
- *   through it (moveJudge: token.move.end, the REST token route),
+ *   through it (playerMoveRefused: token.move.end, the REST token route),
  *   unless the drag was carried round it (wayIsClear); the GM can do both. Anyone but the GM is sent it as a closed door, with
  *   nothing of its lock (utils/spirit-layer.ts wallSentTo).
  * - Arcane Lock (`arcaneLock`): "the DC to break it or pick any locks on it
@@ -20,7 +20,7 @@
  * - Secret (`secret`, `findDc` the DC to find it, services/trapDetection.ts): a wall to anyone but the GM while it is
  *   shut, in what they are sent and in every answer; a walk across it passes as across a wall, or is refused as at one.
  * - With the table rule `wallsStopPlayers` on, walls, windows and shut doors stop a player's token as well, on a map with
- *   dynamic lighting (moveJudge, services/wayRound.ts).
+ *   dynamic lighting (playerMoveRefused, services/wayRound.ts).
  * - Knock (`door.knock`, knock; the GM's, until a cast flow exists): "a target that is held shut by a mundane
  *   lock ... becomes unlocked"; one "held shut with arcane lock, that spell
  *   is suppressed for 10 minutes, during which time the target can be opened
@@ -34,14 +34,14 @@ import { prisma } from '../config/database';
 import type { WallSegment } from '../types/walls';
 import { DOOR_LOCK_LIMITS } from '../validators/walls';
 import { toJson } from '../utils/prisma-json';
-import { withMapsLocked } from '../utils/mapTokens';
+import { clampTokenPosition, withMapsLocked } from '../utils/mapTokens';
 import { wallChangeReachesPlayers, wallChangeSentTo } from '../utils/spirit-layer';
 import { bestEffort, emitToMapReadersAs } from '../websocket/utils';
-import { resendSightAfterChange } from '../websocket/shared';
+import { resendSightAfterChange, type Token } from '../websocket/shared';
 import { zonesAfterWalls } from './areaZones';
 import { BLOCKS_BODY, segmentCrosses } from './forcedMove';
-import { waysRound } from './wayRound';
-import type { GridFrame } from '../utils/tokenCentre';
+import { waysRound, type Way } from './wayRound';
+import { cellCentre, cellOnMap, isHexGrid, shiftCell, type GridFrame } from '../utils/tokenCentre';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { playsToken } from '../utils/standIns';
 
@@ -150,20 +150,84 @@ export function wayIsClear(walls: readonly WallSegment[], way: readonly Pt[]): b
 /** Whether walls stop the tokens players move on this map: the table rule, read only with dynamic lighting on. */
 export const wallsStopPlayersOn = (map: { lightingEnabled: boolean }, rules: unknown): boolean => map.lightingEnabled && tableRulesOf(rules).wallsStopPlayers;
 
+/** One player's move as written, before it is: every token that moves (`moved`, where it is to stand), and the map's tokens `before`. */
+export interface PlayerMove {
+  moved: readonly Token[];
+  before: readonly Token[];
+  /** The tokens the player put down themselves, the others of `moved` are their mounts and riders. */
+  put: ReadonlySet<string>;
+  /** The one of them in hand, and the positions the drag took it over; null where they are not known. */
+  held: string;
+  carried: readonly Pt[] | null;
+}
+
+/** Why a move is refused. `doors`: the shut doors on its straight lines, secret ones left out, for what the refusal may say (websocket/handlers/walls.ts moveRefusal). */
+export interface MoveRefused { refused: string; doors: WallSegment[] }
+
 /**
- * Judges the tokens of one player's move: why it is refused from one centre to another, or null. `carried`: the points a drag
- * took the token over, null where they are not known. At a locked door, unless it was carried round; with `wallsStop`
- * at anything that stops a body, where no way leads round that is short enough (services/wayRound.ts). `door`: the locked door on the straight
- * line, for what the refusal may say of it (websocket/handlers/walls.ts lockedDoorRefusal).
+ * The points a token is judged by where walls stop it, as offsets from its position: its centre; on a square map, for an even
+ * size, the middle of every square it covers, since its centre lies on the grid's lines, where walls stand, and in a corridor
+ * one square wide it would always be in a wall. One of them that gets to the same square of the new footprint is enough.
+ * shortcut: so a token of an even size that straddles a wall may leave it on either side, and crosses the wall in two drops.
+ * Keep the side it came from on the token if a table minds.
  */
-export function moveJudge(walls: readonly WallSegment[], frame: GridFrame, wallsStop: boolean): (from: Pt, to: Pt, carried: readonly Pt[] | null) => { refused: string; door?: WallSegment } | null {
-  const getsThere = wallsStop ? waysRound(walls.filter((w) => BLOCKS_BODY.has(w.type)), frame) : null;
-  return (from, to, carried) => {
-    const door = lockedDoorCrossed(walls, from, to);
-    const passes = getsThere ? getsThere(from, to, carried) : !door || (!!carried?.length && wayIsClear(walls, [from, ...carried, to]));
-    if (passes) return null;
-    return door ? { refused: DOOR_LOCKED, door } : { refused: WAY_BLOCKED };
-  };
+function pointsOf(size: { width: number; height: number }, frame: GridFrame): Pt[] {
+  const { width, height } = size;
+  const even = Number.isInteger(width) && Number.isInteger(height) && (width % 2 === 0 || height % 2 === 0);
+  if (isHexGrid(frame) || !even) return [{ x: width / 2, y: height / 2 }];
+  const points: Pt[] = [];
+  for (let x = 0; x < width; x++) for (let y = 0; y < height; y++) points.push({ x: x + 0.5, y: y + 0.5 });
+  return points;
+}
+
+/**
+ * Why a player may not make this move, or null (the GM may make any).
+ *
+ * - Where the table rule stops them at walls (wallsStopPlayersOn): at anything that stops a body, where no way leads round that
+ *   is short enough (services/wayRound.ts). A rider and its mount are judged as the mount, whichever was put down.
+ * - Else, and on the spirit layer in any case, at a locked door alone: each token by its centre, unless it was carried round.
+ */
+export function playerMoveRefused(map: GridFrame & { lightingEnabled: boolean; wallSegments: unknown }, rules: unknown, move: PlayerMove): MoveRefused | null {
+  const walls = storedWalls(map.wallSegments);
+  const before = new Map(move.before.map((t) => [t.id, t]));
+  const wallsStop = wallsStopPlayersOn(map, rules);
+  const getsThere = wallsStop ? waysRound(walls.filter((w) => BLOCKS_BODY.has(w.type)), map) : null;
+  const sizeOf = (t: Token) => t.size ?? { width: 1, height: 1 };
+  /** The token that is judged for this one: its mount where it has one here. */
+  const mountOf = (t: Token) => (t.mountedOn && before.get(t.mountedOn)) || t;
+  const judged = new Set([...move.put].flatMap((id) => { const t = before.get(id); return t ? [mountOf(t).id] : []; }));
+  const inHand = before.get(move.held);
+
+  for (const t of move.moved) {
+    const was = before.get(t.id);
+    if (!was) continue;
+    const byWalls = getsThere !== null && t.layer !== 'spirit';
+    if (byWalls && !judged.has(t.id)) continue;
+    const size = sizeOf(t);
+    // A drag sends where it carried the token; the others dropped with it went the same way, shifted and kept on the map.
+    // No way round off the map, judged by the carried token's centre.
+    let carried: Pt[] | null = null;
+    const lead = inHand && (byWalls ? mountOf(inHand) : inHand);
+    if (inHand && lead && move.carried?.length) {
+      const ofLead = move.carried.map((p) => shiftCell(lead.position, inHand.position, p, map));
+      const half = isHexGrid(map) ? { x: 0, y: 0 } : { x: sizeOf(lead).width / 2, y: sizeOf(lead).height / 2 };
+      if (ofLead.every((p) => cellOnMap({ x: p.x + half.x, y: p.y + half.y }, map))) {
+        carried = ofLead.map((p) => clampTokenPosition(shiftCell(was.position, lead.position, p, map), size, map));
+      }
+    }
+    const ways = (byWalls ? pointsOf(size, map) : [{ x: size.width / 2, y: size.height / 2 }]).map((point): Way => {
+      // The middle of the square `point` lies in the middle of; on hexes the token's own.
+      const at = (position: Pt) => (isHexGrid(map) ? cellCentre(position, map) : cellCentre({ x: position.x + point.x - 0.5, y: position.y + point.y - 0.5 }, map));
+      return { from: at(was.position), to: at(t.position), carried: carried && carried.map(at) };
+    });
+    const passes = byWalls
+      ? getsThere!(ways)
+      : ways.every(({ from, to, carried: way }) => !lockedDoorCrossed(walls, from, to) || (!!way?.length && wayIsClear(walls, [from, ...way, to])));
+    if (passes) continue;
+    const doors = walls.filter((w) => !w.secret && (w.type === 'door-closed' || w.type === 'door-locked') && ways.some(({ from, to }) => segmentCrosses(from, to, w)));
+    return { refused: WAY_BLOCKED, doors };
+  }
+  return null;
 }
 
 /** The doors that were not open in `before` and are in `after`, matched by id: what sets off a glyph on a door. */
