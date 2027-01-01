@@ -113,6 +113,21 @@ describe("the ruler's difficult terrain on a turn the server says none slows it"
   });
 });
 
+describe("the ruler's difficult terrain of one kind", () => {
+  it('is free to a creature the server says it is, and painted ground is not', () => {
+    const before = useGameStore.getState().combat;
+    const costOf = (free?: object) => {
+      useGameStore.setState({ combat: { ...before, active: true, currentTokenId: 't1', combatants: [{ tokenId: 't1', economy: { movementFt: 0, budgetFt: 30, ...(free && { free }) } }] } as never });
+      const groundWithout = vi.fn(() => ({ cells: new Set<string>(), costs: new Map<string, number>() }));
+      const { result } = renderHook(() => useMovePath(map, tokens, origin, null, new Set(['9,9']), true, undefined, undefined, undefined, undefined, undefined, undefined, groundWithout));
+      return [result.current!.rules.difficult.has('9,9'), result.current!.rules.difficult.size, groundWithout.mock.calls.length > 0];
+    };
+    expect(costOf({ named: ['ice'] })).toEqual([false, 1, true]);
+    expect(costOf()).toEqual([true, 2, false]);
+    act(() => useGameStore.setState({ combat: before }));
+  });
+});
+
 describe("the ruler's wall corners", () => {
   const walls = { crosses: () => false, cuts: () => true };
   const rulesFor = (statBlock: object, elevation = 0) => {

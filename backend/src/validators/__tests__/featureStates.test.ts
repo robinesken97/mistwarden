@@ -40,6 +40,7 @@ describe('a state in the schemas', () => {
   });
 
   it.each<[string, unknown, RegExp]>([
+    ['a size of two', { ...state, size: 2 }, /./],
     ['an unknown key', { ...state, script: 'x' }, /Unrecognized key.*script/],
     ['an unknown key in the duration', { ...state, duration: { rounds: 1, minutes: 1 } }, /Unrecognized key.*minutes/],
     ['no duration', { key: 'a' }, /./],
