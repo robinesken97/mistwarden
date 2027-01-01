@@ -83,7 +83,7 @@ describe('the card', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'night' }));
     expect(emitVibeUpdate).toHaveBeenCalledWith({ period: 'night' });
     fireEvent.click(screen.getByRole('radio', { name: 'Gale' }));
-    await waitFor(() => expect(mapService.updateMap).toHaveBeenCalledWith('c1', 'm1', { weather: expect.objectContaining({ kind: 'rain', wind: 1 }) }));
+    await waitFor(() => expect(mapService.updateMap).toHaveBeenCalledWith('c1', 'm1', { weather: { wind: 1 } }));
     expect(screen.getByRole('dialog', { name: 'Atmosphere' })).toBeInTheDocument();
   });
 
