@@ -7642,14 +7642,14 @@ describe('attacks counted on the turn of a hidden creature, a visible one and Al
     for (const who of MEMBERS) for (const word of ['"aim"', '"unlocked"', OPENED, HIDDEN_TOKEN]) expect(orders(who)).not.toContain(word);
   });
 
-  it('the hit points a hit gives the orc by a hidden effect are the DM\'s', async () => {
+  it.each([['a number', { heal: 3 }], ['what the hit dealt', { healDealt: 'all' }]])('the hit points a hit gives the orc by a hidden effect are the DM\'s: %s', async (_, action) => {
     const DRAIN = `Leeching ${runId}`;
     const { automation } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } });
     await prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson({ ...(automation as object), effects: 'auto', attackDamage: 'auto', reactions: 'manual' }) } });
-    const { id } = await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', hidden: true, effect: toJson({ name: DRAIN, source: { kind: 'manual', name: DRAIN }, modifiers: [], trigger: { on: 'hit', action: { heal: 3 } } }) } });
+    const { id } = await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', hidden: true, effect: toJson({ name: DRAIN, source: { kind: 'manual', name: DRAIN }, modifiers: [], trigger: { on: 'hit', action } }) } });
     try {
       for (const who of WHO) heard[who] = [];
-      const answer = await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'pc', roll: { expression: '1d1+99', settled: true }, weapon: { name: 'Club' }, damage: { expression: '1' } }) as { eventId?: string };
+      const answer = await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'pc', roll: { expression: '1d1+99', settled: true }, weapon: { name: 'Club' }, damage: { expression: '3' } }) as { eventId?: string };
       await until(() => last('gm', answer.eventId!)?.stage === 'applied', 'the applied hit');
       await barrier();
       expect(last('gm', answer.eventId!)!.targets[0].followUps).toMatchObject([{ name: DRAIN, gains: { amount: 3 }, gained: true }]);

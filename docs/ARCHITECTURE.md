@@ -1692,6 +1692,14 @@ User edits sheet → editor calls onSave(data, showToast?, tokenImageUrl?)
 
 ---
 
+### Effect blocks
+
+What a feature, an item or a spell does is data: an `Effect` holding modifiers, each of one kind, and at most one trigger (`backend/src/utils/rules/effects/model.ts`, its twin in `frontend/src`, checked by `backend/src/validators/effects.ts`). The model file explains every kind. These act on a character's creatures, on a hit and on who may use an item:
+
+- `trigger: { on: 'hit', action: { healDealt: 'half', type: 'necrotic' } }`: the attacker regains half of the necrotic damage the hit dealt after the target's defenses. `'all'` is the whole of it, and without `type` every damage type counts.
+
+<!-- end of effect blocks -->
+
 ## Key Design Decisions
 
 ### Why express-session instead of JWT?
