@@ -11,7 +11,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/services/api';
 import { turnSheetKey, useSheetOf } from '@/hooks/useSheetOf';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
-import { useGameStore } from '@/stores/gameStore';
+import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
 import { shiftPool } from '@/components/character/useFeaturePools';
 import { bonusActions, bonusMoves, kiPool, type BonusAction } from '@/utils/bonusMoves';
 import { readSheetView } from '@/components/sheet/useSheetView';
@@ -39,7 +39,8 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
   const acting = useGameStore((s) => s.combat.currentTokenId);
   // Ki is a player's only on the character's own turn; a fight with no turn running and the GM are free.
   const waiting = campaign?.userRole !== 'GM' && !!acting && acting !== tokenId;
-  const moves = bonusMoves(sheet);
+  const effects = useEffectsOfCharacter(characterId);
+  const moves = bonusMoves(sheet, effects);
   const running = useRef(new Set<BonusAction | 'flurry'>());
   const answered = useRef<Partial<Record<BonusAction | 'flurry', number>>>({});
   /** The turn the sheet's own marks of a flurry count in (Attacks.tsx): there where nothing of the strikes is sent to the server. */
@@ -160,7 +161,7 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
   return {
     moves,
     /** Everything a feature lets be done as a bonus action, the checks of Fast Hands included. */
-    gives: new Set(bonusActions(sheet).flatMap((a) => a.does)),
+    gives: new Set(bonusActions(sheet, effects).flatMap((a) => a.does)),
     take,
     undo,
     tapField,

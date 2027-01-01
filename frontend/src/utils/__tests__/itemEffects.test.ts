@@ -77,6 +77,20 @@ describe('in words', () => {
     [{ kind: 'reaction', reaction: { on: 'damaged', do: 'attack', keptBy: 'Relentless Endurance' } }, 'Reaction: an attack on that creature', 'While in use, when damaged, and kept at 1 hit point by Relentless Endurance'],
     [{ kind: 'reaction', reaction: { on: 'castSpell', do: 'save', ability: 'casting', spares: true } }, 'Reaction: a save with the spell\'s ability or the spell fails against you', 'While in use, when a spell targets you'],
     [{ kind: 'reaction', reaction: { on: 'castSpell', do: 'save', ability: 'cha', alone: true } }, 'Reaction: CHA save or the spell fails', 'While in use, when a spell targets you alone'],
+    [{ kind: 'conditionImmunity', conditions: ['charmed', 'frightened'], suspends: true, when: ['state:rage'] }, 'Cannot be charmed, frightened', 'While in use, while rage, what already does so is suspended'],
+    [{ kind: 'bonusAction', does: ['dash', 'useObject'], when: ['state:rage'] }, 'Bonus action: Dash, Use an Object', 'While in use, while rage'],
+    [{ kind: 'proficiency', what: 'save', key: 'wis', level: 'proficient', when: ['state:rage'] }, 'Proficiency in WIS saves', 'While in use, while rage'],
+    [{ kind: 'bonus', target: 'damage.all', amount: 2, when: ['thrown'] }, '+2 to damage rolls', 'While in use, with a thrown weapon'],
+    [{ kind: 'weaponType', type: 'radiant', on: 'melee', when: ['state:rage'] }, 'Weapon damage is radiant', 'While in use, while rage, with a melee weapon'],
+    [{ kind: 'spellMod', mod: { do: 'saveHinder' } }, 'Disadvantage for others on saves against your spells', 'While in use'],
+    [{ kind: 'knack', does: 'noCriticals' }, 'Critical hits against you are normal hits', 'While in use'],
+    [{ kind: 'reach', feet: 5, ownTurn: true }, 'Melee attacks reach 5 ft farther', 'While in use, on your own turn'],
+    [{ kind: 'spellMod', mod: { do: 'noConcentration', spell: 'bless' } }, 'Casts bless without concentration', 'While in use'],
+    [{ kind: 'spellMod', mod: { do: 'range', spell: 'eldritch blast', feet: 300 } }, 'Range of eldritch blast 300 ft', 'While in use, if it is higher'],
+    [{ kind: 'proficiency', what: 'tool', key: '*', level: 'expertise' }, 'Expertise in every tool', 'While in use'],
+    [{ kind: 'creatureType', type: 'fey' }, 'Creature type: fey', 'While in use'],
+    [{ kind: 'size', steps: 1 }, 'One size larger', 'While in use'],
+    [{ kind: 'terrain', ignores: 'named', named: ['ice', 'snow'] }, 'No extra movement on difficult terrain named ice, snow', 'While in use'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 
   it('has words for the SRD items that only change numbers, and goes by the name where it has none', () => {

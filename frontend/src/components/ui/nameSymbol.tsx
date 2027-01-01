@@ -9,7 +9,7 @@ import meal from '@/assets/library-icons/option-meal.svg?url';
 import waterFlask from '@/assets/library-icons/option-water-flask.svg?url';
 import { EXPERTISE_ICON, SAVE_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { cn } from '@/utils/cn';
-import { FIFTH_EDITION_SKILLS, ABILITY_KEYS, ABILITY_LABELS } from '@/utils/rules/fifthEdition';
+import { FIFTH_EDITION_SKILLS, ABILITY_KEYS, ABILITY_LABELS, TOOL_WORD } from '@/utils/rules/fifthEdition';
 import { srdWeaponByName } from '@/utils/rules/effects/attacks';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { SRD_LANGUAGES } from '@/utils/profGrants';
@@ -51,7 +51,6 @@ const abilityOf = (name: string): Ability | undefined => {
 };
 /** "Longswords", "Crossbows, light" and "Simple weapons" are weapons. */
 const weaponWord = (name: string) => !!srdWeaponByName(name) || !!srdWeaponByName(name.replace(/s$/i, '')) || /\bweapons?\b|\bcrossbows?\b/i.test(name);
-const TOOL_WORD = /\b(tools?|kit|supplies|utensils|set|instruments?|vehicles?|bagpipes|drum|dulcimer|flute|lute|lyre|horn|shawm|viol)\b/i;
 
 /**
  * The symbol of `name`, `size` px; null where the element has none. A plain function, so a Select's `optionIcon` and a row's

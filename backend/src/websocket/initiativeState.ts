@@ -16,7 +16,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { inBackgroundAfter, type WaitingWork } from '../utils/backgroundWork';
 import logger from '../utils/logger';
-import type { MoveMode } from '../utils/movementCost';
+import type { FreeGround, MoveMode } from '../utils/movementCost';
 import type { BonusEvent, BonusUnlock, WeaponMatch } from '../utils/rules/effects/bonusAttacks';
 import type { DamageType } from '../utils/rules/effects/model';
 import { toFirstTurn } from '../utils/rules/initiative';
@@ -73,6 +73,8 @@ export interface TurnEconomy {
   walkFt?: number | null;
   /** Set beside `budgetFt`, for the same readers: nonmagical difficult terrain costs it no extra movement (Land's Stride); `all`: no difficult terrain does, this turn. */
   strides?: true | 'all';
+  /** The kinds of difficult terrain that cost it nothing more (utils/movementCost.ts FreeGround). */
+  free?: FreeGround;
   /** Sent as `budgetFt` is: standing up costs it 5 feet. */
   rises?: true;
   /** Sent as `budgetFt` is: it moves through the space of any larger creature (Halfling Nimbleness). */
@@ -895,7 +897,7 @@ export function projectCombatState(
   /** The player the copy is for: a readied trigger and the movement budget go to the GM and the token's controller alone. */
   viewerId?: string,
   /** Each combatant's movement budget (services/movement.ts budgetsOf). */
-  budgets?: ReadonlyMap<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt' | 'strides' | 'rises' | 'nimble'>>,
+  budgets?: ReadonlyMap<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt' | 'strides' | 'free' | 'rises' | 'nimble'>>,
   /** deathSavesOwedNow, those of them this recipient is told (the GM all, a player their own characters'). */
   deathSavesOwed: readonly string[] = []
 ): CombatState {

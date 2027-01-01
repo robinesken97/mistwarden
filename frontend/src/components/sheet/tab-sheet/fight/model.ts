@@ -14,7 +14,7 @@ import { diceExpressionProblem } from '@/utils/diceExpression';
 import type { RiderOption } from '@/utils/featureBlocks';
 import { castSlots, spendsOnCast, type CastSlot, type SlotPool } from '@/utils/sheetMechanics';
 import { riderDamage, type RiderNeed } from '@/utils/rules/fifthEdition';
-import { OFF_HAND, RIDER_OFF_NO_TARGET, UNARMED_STRIKE, attackIgnores, attackReach, sneakWeaponOf, readDamageType, type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier } from '@/utils/rules/effects';
+import { OFF_HAND, RIDER_OFF_NO_TARGET, UNARMED_STRIKE, attackIgnores, attackReach, longerReach, sneakWeaponOf, readDamageType, type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier } from '@/utils/rules/effects';
 import { attackFacts, sweepParts } from '@/utils/sheetAttacks';
 import { effectLeft, timeSpan } from '@/utils/effectView';
 import { ROUNDS_PER_DAY } from '@/utils/rules/effects/chance';
@@ -38,21 +38,22 @@ export function attackOrder<T>(rows: readonly T[], nameOf: (row: T) => string, s
 }
 
 /** What a weapon's to-hit roll carries besides its dice, for its row and its Opportunity Attack: reach, Sneak Attack, what it ignores. */
-export function weaponRoll(attack: Pick<FifthEditionAttack, 'range' | 'properties'> & Partial<Pick<FifthEditionAttack, 'damageType'>>, worked: DerivedAttack | undefined, mods: readonly SourcedModifier[]) {
-  const asOption = { range: attack.range, properties: attack.properties, ability: worked?.ability, proficient: worked?.proficient, damageType: attack.damageType };
+export function weaponRoll(attack: Pick<FifthEditionAttack, 'range' | 'properties'> & Partial<Pick<FifthEditionAttack, 'damageType'>>, worked: DerivedAttack | undefined, mods: readonly SourcedModifier[], ownTurn: boolean) {
+  const asOption = { range: attack.range, properties: attack.properties, ability: worked?.ability, proficient: worked?.proficient, damageType: attack.damageType, whenThrown: worked?.whenThrown };
   const ignore = attackIgnores(asOption, mods).map((i) => i.ignore);
-  return { asOption, attrs: { ...attackReach(asOption), sneakWeapon: sneakWeaponOf(asOption, !!worked), ...(ignore.length && { ignore }) } };
+  const reach = attackReach(asOption);
+  return { asOption, attrs: { ...reach, ...(reach.reach !== undefined && { reach: reach.reach + longerReach(mods, ownTurn) }), sneakWeapon: sneakWeaponOf(asOption, !!worked), ...(ignore.length && { ignore }) } };
 }
 
 export const isMelee = (attack: { range?: number | null }) => attack.range == null || attack.range <= 10;
 
 /**
  * The row's second line: reach or range, then the properties. A thrown melee weapon says its throw alone, as the sketch
- * draws the javelin: its reach stands in the opened row.
+ * draws the javelin: its reach stands in the opened row. `longer`: how many feet farther a melee attack reaches by a feature.
  */
-export function attackLine(attack: { range?: number | null; properties?: readonly string[] }): string[] {
+export function attackLine(attack: { range?: number | null; properties?: readonly string[] }, longer = 0): string[] {
   // "Bonus action" is the mark on the row's ring, not a word of its line.
-  const { distance, properties } = attackFacts(attack.range, (attack.properties ?? []).filter((p) => p !== 'bonus action'));
+  const { distance, properties } = attackFacts(longer && isMelee(attack) ? (attack.range ?? 5) + longer : attack.range, (attack.properties ?? []).filter((p) => p !== 'bonus action'));
   const rest = properties.map(capital);
   const thrown = rest.findIndex((p) => /^thrown \d/i.test(p));
   if (thrown >= 0 && isMelee(attack)) return [rest[thrown], ...rest.filter((_, i) => i !== thrown)];
@@ -216,6 +217,6 @@ export function weaponInput(attack: ShownAttack, derived: DerivedAttack | undefi
     name: attack.name, attackBonus: attack.attackBonus, range: attack.range ?? undefined, riders: [...riders],
     ...(line && { damageRoll: line.roll, damageType: line.type || readDamageType(line.label) || attack.damageType || undefined, hands: twoHanded(attack, derived, line.label) ? 2 as const : 1 as const }),
     properties: derived?.properties ?? typedWeaponAttack(attack.name)?.properties, ability: derived?.ability,
-    additionalDamage: attack.additionalDamage, damageParts: attack.damageParts, oneHandedDamageRoll: derived?.oneHandedDamageRoll,
+    additionalDamage: attack.additionalDamage, damageParts: attack.damageParts, oneHandedDamageRoll: derived?.oneHandedDamageRoll, whenThrown: derived?.whenThrown,
   };
 }
