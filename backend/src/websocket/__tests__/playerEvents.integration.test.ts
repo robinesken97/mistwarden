@@ -412,6 +412,19 @@ describe('a creature kept from the players', () => {
   });
 });
 
+it('an area held by a sheet the player is not shown is refused as for an id that is nobody', async () => {
+  const npc = await prisma.character.create({ data: { userId: ids.dm, campaignId, name: 'Mage', gameSystem: 'FIFTH_EDITION', npc: true, data: toJson(sheet('Mage')) } });
+  const place = (concentrationOf: string) => ask('player', 'area:add', { mapId, area: areaAt(3, 3, { label: 'Moonbeam', concentrationOf }) });
+  try {
+    const kept = await place(npc.id);
+    expect(kept.ok).toBe(false);
+    expect(kept).toEqual(await place(randomUUID()));
+    expect(await place(allyId)).toEqual({ ok: false, error: 'An area can be held only by your own character\'s concentration' });
+  } finally {
+    await prisma.character.delete({ where: { id: npc.id } });
+  }
+});
+
 it('a creature the player is shown and does not play is refused as not theirs', async () => {
   const own = { ok: false, error: 'You can only act for your own token' };
   expect(await ask('player', 'economy.use', { tokenId: 'foe', action: 'dodge' })).toEqual(own);
