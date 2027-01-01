@@ -1399,10 +1399,12 @@ Switching the period as the story moves on, from a bright afternoon to a cold ni
 
 ### Keyboard Shortcuts
 
-Every key in the player guide's [Keyboard Shortcuts](PLAYER_GUIDE.md#keyboard-shortcuts) works for you too, on every token the map shows you. Press `?` on the map, or press the keyboard button in the top bar (on a tablet or phone **⋯ › Keyboard shortcuts**), to see them all on screen. These are yours alone: `H` for a token's visibility, `W` for the walls and lights on your screen, `V` for the lighting preview, keys for the walls (see [Selecting and Moving Walls](#selecting-and-moving-walls)) and their undo, and for **Mapmaker** (see [Drawing a map](#drawing-a-map)):
+Every key in the player guide's [Keyboard Shortcuts](PLAYER_GUIDE.md#keyboard-shortcuts) works for you too, on every token the map shows you. Press `?` on the map, or press the keyboard button in the top bar (on a tablet or phone **⋯ › Keyboard shortcuts**), to see them all on screen. These are yours alone: `E` for **Active effects**, `T` for the DM tools, `H` for a token's visibility, `W` for the walls and lights on your screen, `V` for the lighting preview, keys for the walls (see [Selecting and Moving Walls](#selecting-and-moving-walls)) and their undo, and for **Mapmaker** (see [Drawing a map](#drawing-a-map)):
 
 | Action | Shortcut |
 |--------|---------|
+| Open or close **Active effects** | `E` |
+| Open or close the DM tools | `T` |
 | Hide the selected token from players, or reveal it | `H` |
 | Show or hide the walls and lights on your screen | `W` |
 | Turn the lighting preview on or off on your screen | `V` |

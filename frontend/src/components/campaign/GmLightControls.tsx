@@ -14,7 +14,7 @@ import type { LightSource } from '@/types/walls';
 import { GEAR_LIGHTS, lightSquares } from '@/utils/rules/gearRules';
 import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { OnOff } from '@/components/ui/SettingsBlocks';
-import { ButtonRow, CardButton, CardMore, CardSelect, ColourGrid, GroupHeading, Seg, Slider, type SegOption } from './map/cardParts';
+import { ButtonRow, CardButton, CardMore, CardSelect, ColourGrid, EveryoneHeading, GroupHeading, Seg, Slider, type SegOption } from './map/cardParts';
 import { presetNameOf } from './map/mapControlItems';
 import { flickers } from './map/layers/fireGlow';
 
@@ -187,7 +187,7 @@ export default function GmLightControls({
   return (
     <>
       {onGlobalIlluminationChange && (<>
-        <GroupHeading>For everyone on this scene</GroupHeading>
+        <EveryoneHeading />
         {/* Global light: everything in line of sight counts as lit. Off, lights and darkvision decide, which is when lights matter. */}
         <BlockRows>
           <BlockRow label="Global light" hint={!lightingEnabled || lightsDecideBy ? undefined : globalIllumination ? 'Everything in sight counts as lit.' : 'Off. Lights and darkvision decide.'}>
