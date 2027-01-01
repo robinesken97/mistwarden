@@ -9,7 +9,7 @@ import meal from '@/assets/library-icons/option-meal.svg?url';
 import waterFlask from '@/assets/library-icons/option-water-flask.svg?url';
 import { EXPERTISE_ICON, SAVE_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { cn } from '@/utils/cn';
-import { FIFTH_EDITION_SKILLS, ABILITY_KEYS, ABILITY_LABELS } from '@/utils/rules/fifthEdition';
+import { FIFTH_EDITION_SKILLS, ABILITY_KEYS, ABILITY_LABELS, TOOL_WORD } from '@/utils/rules/fifthEdition';
 import { srdWeaponByName } from '@/utils/rules/effects/attacks';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { SRD_LANGUAGES } from '@/utils/profGrants';
@@ -40,6 +40,9 @@ export function elementSymbol(element: keyof typeof ELEMENT_SYMBOLS, size = 14, 
   return <Icon aria-hidden="true" data-symbol={element} strokeWidth={1.6} className={cn('shrink-0', className)} style={style} />;
 }
 
+/** The arrows' drawing leaves more air than the others' (rules 5: one size to the eye), so their box is tighter. */
+export const ARROW = { viewBox: '1.8 1.8 20.4 20.4', strokeWidth: 1.4 };
+
 const flat = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '');
 const skillKey = (name: string) => FIFTH_EDITION_SKILLS.find((s) => flat(s.key) === flat(name) || flat(s.label) === flat(name))?.key;
 const abilityOf = (name: string): Ability | undefined => {
@@ -48,7 +51,6 @@ const abilityOf = (name: string): Ability | undefined => {
 };
 /** "Longswords", "Crossbows, light" and "Simple weapons" are weapons. */
 const weaponWord = (name: string) => !!srdWeaponByName(name) || !!srdWeaponByName(name.replace(/s$/i, '')) || /\bweapons?\b|\bcrossbows?\b/i.test(name);
-const TOOL_WORD = /\b(tools?|kit|supplies|utensils|set|instruments?|vehicles?|bagpipes|drum|dulcimer|flute|lute|lyre|horn|shawm|viol)\b/i;
 
 /**
  * The symbol of `name`, `size` px; null where the element has none. A plain function, so a Select's `optionIcon` and a row's
@@ -59,7 +61,10 @@ export function nameSymbol(name: string, { what, size = 14, className }: { what?
   const word = name.trim();
   if (!word) return null;
   if (what === 'save') return lucide(SAVE_ICON);
-  if (!what && (word === 'Advantage' || word === 'Disadvantage')) return lucide(word === 'Advantage' ? ArrowBigUp : ArrowBigDown);
+  if (!what && (word === 'Advantage' || word === 'Disadvantage')) {
+    const Arrow = word === 'Advantage' ? ArrowBigUp : ArrowBigDown;
+    return <Arrow aria-hidden="true" {...ARROW} className={cn('shrink-0', className)} style={{ width: `${size / 16}rem`, height: `${size / 16}rem` }} />;
+  }
   const skill = !what || what === 'skill' || what === 'expertise' ? skillKey(word) : undefined;
   if (skill) return lucide(what === 'expertise' ? EXPERTISE_ICON : SKILL_ICONS[skill]);
   const ability = !what || what === 'ability' ? abilityOf(word) : undefined;

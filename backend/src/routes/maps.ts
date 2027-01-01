@@ -1,4 +1,6 @@
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
+import { dmOnlyRule, type LibraryReader } from '../services/librarySources';
+import { libraryReader } from '../services/libraryText';
 import { Router, Response, NextFunction } from 'express';
 import { randomUUID } from 'crypto';
 import fs from 'fs/promises';
@@ -20,6 +22,7 @@ import { bestEffort, campaignSockets, emitCharacterUpdated, emitToMapReaders, em
 import type { AuthenticatedSocket } from '../websocket/auth';
 import { settleIncapacitated } from '../services/bindingConditions';
 import { dropMootOpportunities } from '../services/reactions';
+import { rescaleSizes, throughForm, withoutSizes } from '../services/effectSize';
 import { allInTrueForm, backFromCreature, creatureAtZero, formEndedAtZero, formEndedByEdit, isStatBlockCreature, rescaledForm } from '../services/creatureCombat';
 import { endConcentrationOf } from '../services/concentration';
 import { creatureHurt } from '../services/creatureConcentration';
@@ -35,7 +38,7 @@ import { canReadAssetById, canReferenceAsset, isMapPicture, isTokenPicture, canC
 import { WallSegmentSchema, WallSegmentsArraySchema, FogOperationSchema, LightSourceSchema, LightSourcesArraySchema, LightSourceUpdateSchema, DUPLICATE_WALL_ID_MESSAGE, DUPLICATE_LIGHT_ID_MESSAGE, MAX_WALL_SEGMENTS, MAX_LIGHT_SOURCES, TOO_MANY_WALLS_MESSAGE, TOO_MANY_LIGHTS_MESSAGE } from '../validators/walls';
 import { SummonCastSchema, validateTokenShapes, keptHiddenConditions, withHiddenConditions, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, WHOLE_SQUARES_MESSAGE, TokenHpChangeSchema, OBJECT_ON_A_CREATURE_MESSAGE, type TokenHpChange } from '../validators/tokens';
 import { applyTokenHpChange } from '../utils/rules/hitPoints';
-import { remapFog } from '../utils/remapFog';
+import { remapCells, remapFog } from '../utils/remapFog';
 import { remapMemory, sentMemory, storedMemory, type SentMemory } from '../utils/exploredMemory';
 import { partRaster } from '../utils/exploredParts';
 import { withMapsLocked, writeThenSend, clampTokenPosition, regridTokens, roundTokenPosition, mayPlaceFreely, isOnSnapStep, snapTokenPositions, tokensSnap, rescaleTokenAround } from '../utils/mapTokens';
@@ -67,11 +70,11 @@ import { getState as getCombatState, setState as setCombatState, removeCombatant
 import { tellCountPassed } from '../services/lairTurn';
 import { sendInitiativeState, resendInitiative } from '../websocket/handlers/initiative';
 import { currentMapChanged } from '../websocket/handlers/drawings';
-import { lockedDoorRefusal } from '../websocket/handlers/walls';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { resendSheetHp, sheetHpReaders, sheetControlChanged, tokenSheetIdsSentTo } from '../services/sheetHp';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
+import { afterEncounterSettings } from '../services/encounters';
 import { closerToFear, fearOnMove, tellFear, type FearTold } from '../services/bindingSources';
 import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type WalkedWay, type ReservedMove } from '../services/movement';
 import { aurasAfterShown, endOrphanedConditions, syncZones, withAreaWalls, zonesAfterConditions, zonesAfterWalls } from '../services/areaZones';
@@ -80,21 +83,24 @@ import { afterFogChange, afterFogEdited, fogChange, fogHasChanged, sendFogChange
 import { areasFor, areaStored, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, resendEffects, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
-import { grownToken } from '../services/companions';
+import { askBoons, grownToken } from '../services/companions';
+import { growthOf, withoutBoons } from '../utils/companionGrowth';
 import { afterSummonMarked, castSummons, isStoredSummon, planSummon, summonDisposition, writeSummonClock, type SummonPlan } from '../services/summons';
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_SHARE_FULL } from '../validators/areas';
 import { forgetQueuedReveals, lockMemories, resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
-import { cellOnMap, isHexGrid, tokenCentre } from '../utils/tokenCentre';
-import { arcaneLockApplied, arcaneLocksApplied, DOOR_LOCKED, freed, lockedDoorCrossed, openedDoors, storedWalls } from '../services/doorLocks';
+import { cellOnMap, isHexGrid } from '../utils/tokenCentre';
+import { arcaneLockApplied, arcaneLocksApplied, freed, openedDoors, playerMoveRefused, storedWalls } from '../services/doorLocks';
 import { dropStaleCrossings, triggersAfterDoorOpened } from '../services/areaTriggers';
 import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
-import { DifficultCellsSchema } from '../validators/movement';
+import { DIFFICULT_CELLS_MAX, DifficultCellsSchema, type DifficultCells } from '../validators/movement';
 import { echoedOpId } from '../websocket/opId';
 import { inFolderOrder, mapSiblings, orderedFolders, placement, type FolderPlace } from '../utils/folders';
 import { MapSideSchema, pictureSizeProblem, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage, MAX_PINNED_SCENES, SceneConditionsSchema, type SceneCondition } from '../validators/maps';
+import { ShelteredAreasSchema, WeatherChangeSchema, readShelteredAreas, readWeather, scaledShelteredAreas, type Weather } from '../utils/weather';
+import { weatherChanged } from '../services/sceneWeather';
 import { fromZero, keptMinutes, readSceneConditions, sceneChangeReachesPlayers } from '../utils/sceneConditions';
 import { playsSheet } from '../utils/standIns';
 
@@ -1200,6 +1206,7 @@ export const MAP_FIELDS_THAT_DO_NOT_RESEND_THE_MAP = {
   gridLinesHidden: 'reaches every reader in map:settings:updated, and only changes whether the grid is drawn',
   isTemplate: 'set when the map is made, and never changed',
   difficultCells: 'reaches every reader in map:difficult:updated, and decides no token',
+  weather: 'reaches every reader in weather:state, and decides no token',
 } as const satisfies Partial<Record<keyof MapRow, string>>;
 
 /**
@@ -1228,7 +1235,7 @@ function mapSettingsSent(map: MapRow) {
  */
 const MAP_EDIT_LOCKED_READ = {
   ...(Object.fromEntries(MAP_FIELDS_THAT_RESEND_THE_MAP.map((key) => [key, true])) as Record<(typeof MAP_FIELDS_THAT_RESEND_THE_MAP)[number], true>),
-  ...GRID_FRAME_SELECT, wallSegments: true, lights: true, fogEnabled: true, fogData: true, tokens: true, sceneConditions: true,
+  ...GRID_FRAME_SELECT, wallSegments: true, lights: true, fogEnabled: true, fogData: true, tokens: true, sceneConditions: true, difficultCells: true, weather: true, shelteredAreas: true,
 } as const satisfies Prisma.MapSelect;
 
 /**
@@ -1239,7 +1246,7 @@ const MAP_EDIT_LOCKED_READ = {
 router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, id } = req.params;
-    const { name, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, pictureWidth, pictureHeight, imageUrl, spiritLayerUrl, nightImageUrl, feetPerSquare, diagonalRule, lightingEnabled, fogEnabled, globalIllumination, explorationEnabled, snapTokens, gridColor, gridOpacity, gridLineWidth, gridLinesHidden, folder, position, pinned, difficultCells, sceneConditions } = req.body;
+    const { name, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, pictureWidth, pictureHeight, imageUrl, spiritLayerUrl, nightImageUrl, feetPerSquare, diagonalRule, lightingEnabled, fogEnabled, globalIllumination, explorationEnabled, snapTokens, gridColor, gridOpacity, gridLineWidth, gridLinesHidden, folder, position, pinned, difficultCells, sceneConditions, weather, shelteredAreas } = req.body;
 
     // Fetch the map to verify it exists and belongs to campaign
     const existingMap = await prisma.map.findUnique({
@@ -1458,6 +1465,20 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       sceneSent = scene.data;
     }
 
+    // Mistwarden, 2027-01-01: the fields of the scene's weather that change (the others are taken from the stored one, under the lock), and the boxes none of it falls inside, the whole list.
+    let skySent: Partial<Weather> | undefined;
+    if (weather !== undefined) {
+      const sky = WeatherChangeSchema.nullable().safeParse(weather);
+      if (!sky.success) return res.status(400).json({ error: 'Validation Error', message: `weather: ${sky.error.issues[0]?.message ?? 'invalid'}` });
+      if (sky.data === null) updateData.weather = Prisma.DbNull;
+      else skySent = sky.data;
+    }
+    if (shelteredAreas !== undefined) {
+      const sheltered = ShelteredAreasSchema.safeParse(shelteredAreas);
+      if (!sheltered.success) return res.status(400).json({ error: 'Validation Error', message: `shelteredAreas: ${sheltered.error.issues[0]?.message ?? 'invalid'}` });
+      updateData.shelteredAreas = toJson(sheltered.data);
+    }
+
     if (snapTokens !== undefined) {
       if (typeof snapTokens !== 'boolean') {
         return res.status(400).json({ error: 'Validation Error', message: 'snapTokens must be a boolean' });
@@ -1516,11 +1537,15 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     // of what was sent.
     // What the lock moved of the fog and of each player's explored ground, to tell the table once it is saved.
     const fogMoved: { fog: boolean; explored: Array<{ userId: string; memory: SentMemory }> } = { fog: false, explored: [] };
+    // The sheets whose form keeps a size for its end, rescaled with the map (services/effectSize.ts).
+    let inForms: Character[] = [];
     const { updatedMap, before, moved } = await withMapsLocked([id], async (tx) => {
+      inForms = [];
       fogMoved.fog = false;
       fogMoved.explored = [];
       const current = await tx.map.findUniqueOrThrow({ where: { id }, select: MAP_EDIT_LOCKED_READ });
       Object.assign(updateData, await placement(existingMap, place.data, (to) => mapSiblings(tx, existingMap, to)));
+      if (skySent) updateData.weather = toJson({ ...readWeather(current.weather), ...skySent });
       if (sceneSent) updateData.sceneConditions = toJson(keptMinutes(current.sceneConditions, sceneSent));
       if (pinned !== undefined) updateData.pinnedAt = await pinnedAtAfter(tx, campaignId, id, pinned);
       const size = (field: 'width' | 'height' | 'gridSize') =>
@@ -1569,6 +1594,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         let tokens = gridChanged
           ? regridTokens(readTokens(stored), current, grid, snap, { kx, ky })
           : readTokens(stored).map((t) => ({ ...t, position: clampTokenPosition(t.position, t.size, grid) }));
+        if (feetChanged) inForms = await rescaleSizes(tx, campaignId, tokens, current.feetPerSquare, feetNow);
         if (feetChanged) tokens = tokens.map((t) => rescaledForm(rescaleTokenAround(t, current.feetPerSquare, feetNow, grid), current.feetPerSquare, feetNow));
         if ((snapTurnedOn || feetChanged) && snap && !isHexGrid(grid)) tokens = snapTokenPositions(tokens, grid);
         updateData.tokens = toJson(tokens);
@@ -1583,6 +1609,12 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
           const remapped = fogData === null ? null : remapFog(fogData, current, grid, kx, ky);
           if (remapped) updateData.fogData = toJson(remapped);
           fogMoved.fog = true;
+          // Painted difficult terrain stays on the picture as fog does, unless this edit sends its own list.
+          // shortcut: a hex map counts none, so its stored squares are left alone until both grids are square.
+          const painted = Array.isArray(current.difficultCells) ? (current.difficultCells as DifficultCells) : [];
+          if (difficultCells === undefined && painted.length && !isHexGrid(current) && !isHexGrid(grid)) {
+            updateData.difficultCells = toJson(remapCells(painted, current, grid, kx, ky).slice(0, DIFFICULT_CELLS_MAX));
+          }
           await lockMemories(tx, campaignId, id);
           const explored = await tx.mapExploration.findMany({ where: { mapId: id }, select: { id: true, userId: true, explored: true } });
           for (const row of explored) {
@@ -1597,6 +1629,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       }
       const walls = scaledWalls(current.wallSegments, kx, ky);
       const lights = scaledLights(current.lights, kx, ky);
+      if (shelteredAreas === undefined) updateData.shelteredAreas = toJson(scaledShelteredAreas(readShelteredAreas(current.shelteredAreas), kx, ky));
       const updated = await tx.map.update({ where: { id }, data: { ...updateData, wallSegments: toJson(walls), lights: toJson(lights) } });
       // The drawings in one statement, kept to the region the map's new
       // size lets them reach (validators/maps.ts).
@@ -1608,6 +1641,8 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         moved: { wallsBefore: current.wallSegments, walls, lightsBefore: current.lights, lights, drawingsScaled, areasScaled },
       };
     });
+
+    for (const sheet of inForms) await emitCharacterUpdated(campaignId, sheet, { characterId: sheet.id });
 
     // Open pages hold the walls and lights they loaded, and would go on
     // drawing them where they were, and send them back with their next bulk
@@ -1621,7 +1656,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     }
 
     if (updateData.difficultCells !== undefined) {
-      await tellMapReaders(campaignId, id, 'map:difficult:updated', { mapId: id, difficultCells: updatedMap.difficultCells, ...echoedOpId(req.body) });
+      await tellMapReaders(campaignId, id, 'map:difficult:updated', { mapId: id, difficultCells: updatedMap.difficultCells, ...(difficultCells !== undefined && echoedOpId(req.body)) });
     }
 
     if (existingMap.pinnedAt?.getTime() !== updatedMap.pinnedAt?.getTime()) {
@@ -1674,6 +1709,9 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         await broadcastExplorationState(getSocketInstance(), campaignId, id, userId, memory);
       } catch { /* non-fatal */ }
     }
+
+    // What is sent of the sheltered areas goes by the weather, the boxes, the fog, the light and the map's frame.
+    await bestEffort('the weather after an edit', async () => weatherChanged(getSocketInstance(), campaignId, id));
 
     return res.status(200).json({ map: updatedMap });
   } catch (error) {
@@ -1794,7 +1832,8 @@ function nameOrCopyName(source: string, taken: readonly string[]): string {
  * names its mount's new id; one whose mount is not on the map rides nothing.
  * The initiative a token carries stays with the fight on the source map,
  * and what a stat block creature spent stays behind too: a copy's are fresh,
- * and in their true form at its size (services/creatureCombat.ts). XP awarded
+ * and in their true form at its size (services/creatureCombat.ts), which no
+ * effect has changed: effects stay with the source (services/effectSize.ts). XP awarded
  * for the source's creature was not awarded for the copy.
  * A summoned creature's copy is a plain token: the spell holds the one on the
  * source map, and its end must not reach into the copy (services/summons.ts).
@@ -1804,7 +1843,8 @@ function nameOrCopyName(source: string, taken: readonly string[]): string {
 function copiedTokens(tokens: readonly Token[], keepReveals: boolean, map: Parameters<typeof allInTrueForm>[1]): Token[] {
   const newIds = new Map(tokens.map((t) => [t.id, randomUUID()]));
   return allInTrueForm([...tokens], map).map(({ creatureState: _spent, summon: _spell, xpPaid: _paid, ...t }) => ({
-    ...t,
+    // What its summoner's features gave it stays behind with the spell; a companion bound to its character keeps it.
+    ...((t.statBlock?.growth as { owner?: string } | undefined)?.owner || (growthOf(t.statBlock) && t.controlledBy && !_spell) ? t : withoutBoons(t)),
     id: newIds.get(t.id)!,
     ...(t.mountedOn ? { mountedOn: newIds.get(t.mountedOn) ?? null } : {}),
     ...(t.initiative !== undefined ? { initiative: null } : {}),
@@ -1860,7 +1900,7 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
       if (kind === 'fromTemplate' && !source.isTemplate) return { status: 409, error: 'Conflict', message: NOT_A_TEMPLATE_MESSAGE };
       // A plain copy is what its source is: a template's copy is a template.
       const isTemplate = kind === 'saveAsTemplate' || (kind === 'duplicate' && source.isTemplate);
-      const tokens = options.tokens ? await withFormSight(tx, campaignId, copiedTokens(readTokens(source.tokens), kind === 'duplicate', source), source.feetPerSquare) : [];
+      const tokens = options.tokens ? await withFormSight(tx, campaignId, copiedTokens(await withoutSizes(tx, campaignId, readTokens(source.tokens)), kind === 'duplicate', source), source.feetPerSquare) : [];
       const walls = Array.isArray(source.wallSegments) ? source.wallSegments : [];
       const lights = Array.isArray(source.lights) ? source.lights : [];
       // A map stored over a cap before it existed is not copied past it.
@@ -1910,6 +1950,8 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
           explorationEnabled: source.explorationEnabled,
           difficultCells: toJson(source.difficultCells),
           sceneConditions: toJson(fromZero(readSceneConditions(source.sceneConditions))),
+          ...(source.weather !== null && { weather: toJson(source.weather) }),
+          shelteredAreas: toJson(source.shelteredAreas),
           isTemplate,
           // The source's folder, unless the request names one.
           folder: source.folder,
@@ -2009,6 +2051,7 @@ router.put('/:id/set-current', campaignGM, async (req: AuthenticatedRequest, res
     }
     // Strokes under way on the map the table has left are decided again.
     currentMapChanged(campaignId);
+    await afterEncounterSettings(campaignId);
 
     // Every page goes onto the new map, each member's as they may see it,
     // whoever asked: the GM's page, another tab or a script.
@@ -2063,7 +2106,7 @@ const refusal = (status: number, error: string, message: string): Refusal => ({ 
  * A new token as a request's body has it, checked and with its defaults: every check that needs no lock. For the route that adds
  * one and the one that places a spell's creatures.
  */
-async function tokenToAdd(campaignId: string, userId: string, tokenData: Record<string, any>) { // eslint-disable-line @typescript-eslint/no-explicit-any
+async function tokenToAdd(campaignId: string, reader: LibraryReader, tokenData: Record<string, any>) { // eslint-disable-line @typescript-eslint/no-explicit-any
   // Validate required token fields
   if (!tokenData.name || typeof tokenData.name !== 'string') {
     return refusal(400, 'Validation Error', 'Token name is required');
@@ -2116,7 +2159,7 @@ async function tokenToAdd(campaignId: string, userId: string, tokenData: Record<
     ? normalizeAssetUrl(shapes.value.imageUrl, 'tokens')
     : null;
   // Art the GM may read: a token's art counts as the campaign using it.
-  if (!(await canReferenceAsset(normalizedTokenImageUrl, userId, undefined, campaignId))) {
+  if (!(await canReferenceAsset(normalizedTokenImageUrl, reader.userId, undefined, campaignId))) {
     return refusal(403, 'Forbidden', 'You do not have access to that image');
   }
   // And only a token picture, whatever folder the address gives (isTokenPicture).
@@ -2163,7 +2206,7 @@ async function tokenToAdd(campaignId: string, userId: string, tokenData: Record<
   let statBlock = (shapes.value.statBlock ?? null) as Record<string, unknown> | null;
   if (statBlock?.description !== undefined && shapes.value.creatureTemplateId) {
     const creature = await prisma.creatureTemplate.findFirst({
-      where: { id: shapes.value.creatureTemplateId, OR: [{ campaignId: null }, { campaignId }] },
+      where: { AND: [{ id: shapes.value.creatureTemplateId, OR: [{ campaignId: null }, { campaignId }] }, (await dmOnlyRule(campaignId, reader)).where] },
       select: { statBlock: true },
     });
     if ((creature?.statBlock as { description?: unknown } | null | undefined)?.description === statBlock.description) {
@@ -2190,6 +2233,7 @@ async function tokenToAdd(campaignId: string, userId: string, tokenData: Record<
     hp: shapes.value.hp ?? null,
     showHpBar: shapes.value.showHpBar ?? false,
     notes: shapes.value.notes ?? '',
+    ...(shapes.value.attitude && { attitude: shapes.value.attitude }),
     initiative: shapes.value.initiative ?? null,
     // Darkvision in squares; 0 = none. Decides what the server sends this
     // token's owner, so it is set here and by the GM, never by a player.
@@ -2214,6 +2258,7 @@ async function tokenToAdd(campaignId: string, userId: string, tokenData: Record<
     ...(shapes.value.ignoresMagicalDarkness && { ignoresMagicalDarkness: true }),
     ...(newHidden.length > 0 && { hiddenConditions: newHidden }),
     ...(shapes.value.object && { object: shapes.value.object }),
+    ...(shapes.value.boons && { boons: shapes.value.boons }),
   };
 
   // A token coupled to its character's sheet carries the sheet's
@@ -2268,7 +2313,7 @@ async function addTokenLocked(
   }
   await writeSummonClock(tx, campaignId, null, marked.plan);
   // A companion's numbers are its owner's (services/companions.ts).
-  const token = await grownToken(tx, campaignId, { ...newToken, conditions, ...(marks.length > 0 && { hiddenConditions: marks }), position: roundTokenPosition(clampTokenPosition(requested, size, fresh)), ...(marked.plan && { summon: marked.plan.summon }) });
+  const token = await grownToken(tx, campaignId, { ...newToken, conditions, ...(marks.length > 0 && { hiddenConditions: marks }), position: roundTokenPosition(clampTokenPosition(requested, size, fresh)), ...(marked.plan && { summon: marked.plan.summon }) }, undefined, true);
   // A character in a form stands with the form's senses (services/transform.ts).
   const [sensed] = await withFormSight(tx, campaignId, [token], fresh.feetPerSquare);
   return { done: { token: sensed, sheet, summoned: marked.plan } };
@@ -2279,6 +2324,7 @@ async function afterTokensAdded(campaignId: string, mapId: string, userId: strin
   resendSoonIfCurrent(campaignId, mapId);
   const summoned = added.find((a) => a.summoned)?.summoned;
   if (summoned) await afterSummonMarked(campaignId, summoned);
+  await askBoons(campaignId, mapId, added.map((a) => a.token as Token));
   for (const { sheet } of added) if (sheet) await afterSheetConditions(campaignId, sheet, userId);
 
   // A player's spirit-layer token placed on the map the table is on moves
@@ -2340,7 +2386,7 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
       });
     }
 
-    const prepared = await tokenToAdd(campaignId, userId, req.body);
+    const prepared = await tokenToAdd(campaignId, libraryReader(req), req.body);
     if ('status' in prepared) return sendRefusal(res, prepared);
 
     const appended = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<AddedToken & { map: MapRow }>> => {
@@ -2382,7 +2428,7 @@ router.post('/:id/summons', campaignGM, gmActionLimiter, async (req: Authenticat
     const cast = SummonCastSchema.safeParse(req.body);
     if (!cast.success) return res.status(400).json({ error: 'Validation Error', message: cast.error.issues[0]?.message ?? 'Invalid request' });
     if ((await prisma.map.count({ where: { id: mapId, campaignId } })) === 0) return sendRefusal(res, MAP_GONE);
-    const allowed = await castSummons(campaignId, cast.data);
+    const allowed = await castSummons(campaignId, libraryReader(req), cast.data);
     if ('refused' in allowed) return res.status(400).json({ error: 'Validation Error', message: allowed.refused });
 
     // On its caster's side: who asks may not know it. One found hostile keeps its hit points to itself, as any hostile token placed.
@@ -2390,7 +2436,7 @@ router.post('/:id/summons', campaignGM, gmActionLimiter, async (req: Authenticat
     const prepared: TokenToAdd[] = [];
     for (const body of cast.data.tokens) {
       // The spell's mark is this route's to set, whatever a body says.
-      const one = await tokenToAdd(campaignId, userId, { ...body, disposition, ...(disposition === 'hostile' && body.disposition !== 'hostile' && { showHpBar: false }), summon: allowed.summon });
+      const one = await tokenToAdd(campaignId, libraryReader(req), { ...body, disposition, ...(disposition === 'hostile' && body.disposition !== 'hostile' && { showHpBar: false }), summon: allowed.summon });
       if ('status' in one) return sendRefusal(res, one);
       prepared.push(one);
     }
@@ -2563,7 +2609,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // `size`, `sightRadius` and `light` are here because each decides what
       // the server sends this player: a token always sees half its own footprint, so a
       // player who could enlarge their token would enlarge their sight.
-      const restrictedFields = ['hp', 'hpChange', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'summon', 'object'];
+      const restrictedFields = ['hp', 'hpChange', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'summon', 'object', 'attitude', 'boons'];
       for (const field of restrictedFields) {
         if (updates[field] !== undefined) {
           return res.status(403).json({ error: 'Forbidden', message: `Only the DM can update token field: ${field}` });
@@ -2624,7 +2670,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     const linkTo = updates.creatureTemplateId !== undefined ? shapes.value.creatureTemplateId ?? null : null;
     if (linkTo && linkTo !== existingToken.creatureTemplateId && updates.statBlock === undefined) {
       const creature = await prisma.creatureTemplate.findFirst({
-        where: { id: linkTo, OR: [{ campaignId: null }, { campaignId }] },
+        where: { AND: [{ id: linkTo, OR: [{ campaignId: null }, { campaignId }] }, (await dmOnlyRule(campaignId, libraryReader(req))).where] },
         select: { statBlock: true },
       });
       if (!creature) {
@@ -2657,6 +2703,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       ...(updates.hp !== undefined && { hp: shapes.value.hp ?? null }),
       ...(shapes.value.showHpBar !== undefined && { showHpBar: shapes.value.showHpBar }),
       ...(updates.notes !== undefined && { notes: shapes.value.notes ?? '' }),
+      ...(updates.attitude !== undefined && { attitude: shapes.value.attitude ?? null }),
       ...(updates.initiative !== undefined && { initiative: shapes.value.initiative ?? null }),
       ...(updates.sightRadius !== undefined && { sightRadius: shapes.value.sightRadius ?? 0 }),
       ...(updates.light !== undefined && { light: shapes.value.light ?? null }),
@@ -2678,6 +2725,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       ...(shapes.value.seesInvisible !== undefined && { seesInvisible: shapes.value.seesInvisible }),
       ...(shapes.value.ignoresMagicalDarkness !== undefined && { ignoresMagicalDarkness: shapes.value.ignoresMagicalDarkness }),
       ...(shapes.value.object !== undefined && { object: shapes.value.object }),
+      ...(shapes.value.boons !== undefined && { boons: shapes.value.boons }),
     };
 
     // Merged into the token as it is under the map's lock, so a move that
@@ -2709,7 +2757,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       ? await sheetHpReaders(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
       : new Set<string>();
     const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions>; /** The map before, and the tokens that came under its fog or out of it. */ was: FoggedMap & { tokens: unknown }; across: string[]; hpBefore: number | null; atZero: boolean; formEnded: boolean; /** The effect of a spell's form that ended at 0 hit points. */ broken: string | null; /** A concentration save. */ owes: boolean }>> => {
-      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, wallSegments: true, ...GRID_FRAME_SELECT, ...FOG_SELECT } });
+      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, feetPerSquare: true, lightingEnabled: true, wallSegments: true, campaign: { select: { rules: true } }, ...GRID_FRAME_SELECT, ...FOG_SELECT } });
       let tokens = readTokens(fresh.tokens);
       const index = tokens.findIndex((t) => t.id === tokenId);
       if (index === -1) return { status: 404, error: 'Not Found', message: 'Token not found on this map' };
@@ -2736,9 +2784,16 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         };
       }
 
-      // A player walks no token through a locked door; the GM may (services/doorLocks.ts).
-      const door = requested && !isGM ? lockedDoorCrossed(storedWalls(fresh.wallSegments), tokenCentre(current, fresh), tokenCentre({ ...current, position: requested }, fresh)) : null;
-      if (door) return { status: 403, error: 'Forbidden', message: DOOR_LOCKED, door };
+      // A player walks no token through a locked door, nor through a wall where the table rule says so; the GM may (services/doorLocks.ts).
+      // Getting on a mount is a move to its square, whatever position came with it; the mount it gets off stays. One it may not mount is refused below.
+      const onto = shapes.value.mountedOn ? tokens.find((t) => t.id === shapes.value.mountedOn) : undefined;
+      const mounts = !!onto && onto.id !== tokenId && canControlToken(membership.role, onto, userId);
+      if (!isGM && (mounts || (requested && !shapes.value.mountedOn))) {
+        const alone = mounts ? tokens.map((t) => (t.id === tokenId ? { ...t, mountedOn: null } : t)) : tokens;
+        const moved = mounts ? [{ ...current, mountedOn: null, position: { ...onto.position } }] : moveCoupled(tokens, tokenId, requested!, fresh).moved;
+        const blocked = playerMoveRefused(fresh, fresh.campaign.rules, { moved, before: alone, put: new Set([tokenId]), held: tokenId, carried: null });
+        if (blocked) return { status: 403, error: 'Forbidden', message: blocked };
+      }
 
       // Metadata is merged into what the token already holds, so the size
       // limit has to be checked against the result. Checking only the
@@ -2792,7 +2847,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       if (broken) {
         const total = current.hp!.current + (current.hp!.temp || 0);
         const left = hpChange && 'delta' in hpChange ? Math.max(0, -hpChange.delta - total) : 0;
-        tokens = backFromCreature(tokens, tokenId, fresh);
+        tokens = (await throughForm(tx, campaignId, { tokenId }, fresh, tokens, (own) => ({ tokens: backFromCreature(own, tokenId, fresh) })))!.tokens;
         const own = tokens[index].hp;
         if (own) {
           tokens[index].hp = applyTokenHpChange(own, { delta: -left });
@@ -2808,10 +2863,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       else delete tokens[index].hiddenConditions;
       // Before what its hit points do: another stat block may not know the form (services/creatureCombat.ts).
       const resized = !!shapes.value.size && (shapes.value.size.width !== current.size?.width || shapes.value.size.height !== current.size?.height);
-      let next = formEndedByEdit(tokens, tokenId, fresh, resized);
+      const edit = (own: Token[]) => ({ tokens: formEndedByEdit(own, tokenId, fresh, resized) });
+      let next = (resized ? edit(tokens) : (await throughForm(tx, campaignId, { tokenId }, fresh, tokens, edit))!).tokens;
       // A creature's form ends at 0 hit points as it does by damage (services/creatureCombat.ts).
       const dropped = !current.characterId && droppedToZero(hpWas?.current, tokens[index].hp?.current ?? 1);
-      const atZero = dropped ? formEndedAtZero(next, tokenId, fresh) : null;
+      const atZero = dropped ? await throughForm(tx, campaignId, { tokenId }, fresh, next, (own) => formEndedAtZero(own, tokenId, fresh)) : null;
       if (atZero) next = atZero.tokens;
 
       // Coupling, judged on the list as it is here. The rider is this token,
@@ -2859,7 +2915,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         next = next.map((t) => (t.id === tokenId ? { ...t, summon: summoned?.summon } : t));
       }
       // A companion's numbers follow its stat block, its controller and its summoner (services/companions.ts).
-      if (isGM && (changes.statBlock || changes.controlledBy !== undefined || summon !== undefined)) next = await Promise.all(next.map((t) => (t.id === tokenId ? grownToken(tx, campaignId, t, updates.statBlock !== undefined ? current.statBlock ?? null : undefined) : t)));
+      if (isGM && (changes.statBlock !== undefined || changes.controlledBy !== undefined || summon !== undefined || changes.boons !== undefined)) next = await Promise.all(next.map((t) => (t.id === tokenId ? grownToken(tx, campaignId, t, updates.statBlock !== undefined ? current.statBlock ?? null : undefined, !!summon || changes.boons === 'on') : t)));
       // Hit points the GM lowered are damage: the save its concentration owes, in the same write (services/creatureConcentration.ts).
       const { token, owes } = withSaveOwed({ ...current, hp: hpWas }, next.find((t) => t.id === tokenId)!);
       next = next.map((t) => (t.id === tokenId ? token : t));
@@ -2872,8 +2928,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       throw err;
     });
     if (!('done' in written)) {
-      const door = 'door' in written ? written.door : undefined;
-      return sendRefusal(res, door ? { ...written, message: await lockedDoorRefusal(mapId, campaignId, membership.role, userId, door) } : written);
+      return sendRefusal(res, written);
     }
     const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves, was, across, hpBefore, atZero, formEnded, broken, owes } = written.done;
     // One that came under the fog or out of it goes from the pages or comes to them before anything names it.
@@ -2882,6 +2937,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // Judged here for a move as well: a move's own follower would judge the old square with the size the token has now.
     if (across.length > 0) await bestEffort('what follows a token across the fog', async () => afterFogEdited(getSocketInstance(), campaignId, mapId, was, updatedMap));
     if (summon !== undefined) await afterSummonMarked(campaignId, summoned);
+    if (summon) await askBoons(campaignId, mapId, [updatedToken]);
     if (broken) await creatureFormBroken(getSocketInstance(), campaignId, mapId, tokenId, broken);
     if (atZero) await creatureAtZero(getSocketInstance(), campaignId, mapId, updatedToken, formEnded);
     if (updatedSheet) await afterSheetConditions(campaignId, updatedSheet, userId);
@@ -2908,7 +2964,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     const down = (t: Token) => (t.hp?.current ?? 1) <= 0;
     if (sided(existingToken) !== sided(updatedToken) || (down(existingToken) && !down(updatedToken))) await bestEffort('zones after a changed side', async () => { await syncZones(getSocketInstance(), campaignId, mapId); });
 
-    const conditioned = (t: Token) => JSON.stringify([t.conditions ?? [], t.hiddenConditions ?? []]);
+    // The stat block too: an aura may spare who is immune by it.
+    const conditioned = (t: Token) => JSON.stringify([t.conditions ?? [], t.hiddenConditions ?? [], t.statBlock ?? null]);
     if (conditioned(existingToken) !== conditioned(updatedToken)) await bestEffort('zones after changed conditions', () => zonesAfterConditions(getSocketInstance(), campaignId, mapId));
 
     // Who is sent a bound token's hit points may have changed: the sheet's go again to whoever may now read them (services/sheetHp.ts).
@@ -3225,7 +3282,7 @@ async function findMapInCampaign(
 /** A player's move past the creature's speed, thrown inside a token edit so nothing of it is kept. */
 class PastSpeed extends Error {}
 
-type LockedEdit<T> = { status: number; error: string; message: string; door?: WallSegment } | { done: T };
+type LockedEdit<T> = { status: number; error: string; message: string } | { done: T };
 
 const MAP_GONE = { status: 404, error: 'Not Found', message: 'Map not found' } as const;
 const GEOMETRY = { width: true, height: true, gridSize: true } as const;

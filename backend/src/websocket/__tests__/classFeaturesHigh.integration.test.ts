@@ -1001,10 +1001,11 @@ describe('Draconic Presence (Draconic Bloodline)', () => {
       await stand('hero', 10);
       await aura('enter');
       await walk('weak', 5, 15);
-      expect(await eventually(() => said.join(), (s) => /weak, may have gone through the aura: if it did, ask it for a DC 15 Wisdom save/.test(s))).toMatch(/weak, may have gone through the aura: if it did, ask it for a DC 15 Wisdom save/);
+      // The message comes over the socket: it may arrive after the move is done.
+      await eventually(() => said.join(), (all) => /weak, may have gone through the aura: if it did, ask it for a DC 15 Wisdom save/.test(all));
       await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'manual' } } });
       await walk('weak', 15, 12);
-      expect(await eventually(() => said.join(), (s) => /make a Wisdom saving throw, DC 15, or be frightened/.test(s))).toMatch(/make a Wisdom saving throw, DC 15, or be frightened/);
+      await eventually(() => said.join(), (all) => /make a Wisdom saving throw, DC 15, or be frightened/.test(all));
       expect([await rolls(), (await tokenNow('weak')).conditions]).toEqual([0, []]);
     });
 
@@ -1182,6 +1183,13 @@ describe('Holy Nimbus: saves against the spells of fiends and undead', () => {
     await near(1);
     const hurts = (type: string) => save('lich', { damage: { expression: '1d4', parts: [{ expression: '1d4', type }] } });
     expect([await hurts('fire'), await hurts('cold')]).toEqual(['2d20kl1', '1d20']);
+
+    // Against spells that deal the type alone: fire without a spell, and a spell without damage, are none.
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await aura('Test Glare', 'orc', { spells: true, damage: ['fire'] });
+    await near(1);
+    const burns = { damage: { expression: '1d4', parts: [{ expression: '1d4', type: 'fire' }] } };
+    expect([await save('lich', { ...burns, spell: { name: 'Fireball' } }), await hurts('fire'), await cast('lich')]).toEqual(['2d20kl1', '1d20', '1d20']);
     expect(seenByPlayer.join()).not.toMatch(/shade|Test Veil/);
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
   });

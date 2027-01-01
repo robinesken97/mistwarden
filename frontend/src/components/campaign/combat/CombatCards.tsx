@@ -2,7 +2,7 @@
 // ============================================
 // The cards of a combat event (Robin's target-pick mock, steps 3 to 5; moved here from pages/dev/targetPick/Panels.tsx), each on PromptCard:
 // - SavePromptCard: a save asked of a player's creature. Roll save, Let it fail; where the campaign rolls at the table also the d20 typed in.
-// - SavesCard: the GM while the saves come in: who has rolled what, who still waits, Roll the save for one, Resolve now for all.
+// - SavesCard: the GM while the saves come in: who has rolled what, who still waits, Roll the save for one, Roll the rest and go on for all.
 // - ResultCard: the GM's resolved event: what each target takes and what goes on it, Apply. Applied, it only stays to say what was not set.
 // They only show what they are given (an event or a prompt as the server sent it) and call back; CombatPrompts.tsx wires them to the table.
 // The targets' rows are the dice log's own (EventLog.tsx EventTargets). What the mock had and the server has no word for is left out: a
@@ -212,12 +212,12 @@ export function SavesCard({ event, busy = false, folded = false, onLater, onRoll
         </TargetList>
       )}
       ruled
-      primary={{ label: 'Resolve now', onClick: onResolve, disabled: busy, soft: true }}
+      primary={{ label: 'Roll the rest and go on', onClick: onResolve, disabled: busy, soft: true }}
       secondary={onLater && { label: 'Later', onClick: onLater }}
       aria-label={`${eventTitle(event)}, saves`}
       className={cn(PLACE, 'max-w-[36rem]')}
     >
-      <AutomationHint ruleKey="dice">Resolve now rolls for everyone still waiting. The result opens by itself when every save is in.</AutomationHint>
+      <AutomationHint ruleKey="dice">This rolls for everyone still waiting. The result opens by itself when every save is in.</AutomationHint>
     </PromptCard>
   );
 }

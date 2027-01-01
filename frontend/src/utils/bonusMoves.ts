@@ -7,6 +7,7 @@
 import { collectSheetFeatures } from '@/utils/featureEntries';
 import { baseFeatureName, bonusActionMoves, collectModifiers } from '@/utils/rules/effects';
 import { sheetPools } from '@/utils/featureBlocks';
+import type { EffectView } from '@/types/effects';
 import type { FifthEditionCharacterData as Sheet } from '@/types/game-systems/fifthEdition';
 
 const BONUS_MOVES = ['dash', 'disengage', 'hide', 'dodge', 'useObject'] as const;
@@ -32,13 +33,17 @@ const BONUS_ACTIONS: ReadonlyArray<{ feature: string; does: readonly BonusUse[];
 /** The sheet's ki pool, undefined where it has none (a monk has one from 2nd level). */
 export const kiPool = (sheet: Sheet) => sheetPools(sheet).find((p) => KI.from.some((name) => baseFeatureName(name) === baseFeatureName(p.name)) && p.max > 0);
 
-/** The bonus actions the sheet's features give: a free one where the feature is listed, one for ki where the sheet has a ki pool, an empty one included. */
-export function bonusActions(sheet: Sheet | undefined): BonusActionOption[] {
+/** The bonus actions the sheet's features give: a free one where the feature is listed, one for ki where the sheet has a ki pool, an empty one included. `effects`: the table's on the character, which switch on the states some wait for. */
+export function bonusActions(sheet: Sheet | undefined, effects: readonly EffectView[] = []): BonusActionOption[] {
   if (!sheet) return [];
   const listed = new Set(collectSheetFeatures(sheet).map((f) => baseFeatureName(f.name)));
   const pool = kiPool(sheet);
   // Those a feature or a species gives as data (`bonusAction`: Fast Hands), as free as the listed ones.
-  const written = bonusActionMoves(collectModifiers({ sheet }));
+  // A kind of spell (`castCantrip`, `castEvocation`) is no standard action: the server takes it with the cast (combatCosts.ts).
+  const written = bonusActionMoves(collectModifiers({ sheet, applied: effects.filter((e) => !e.pending).map((e) => e.effect) })).flatMap(({ feature, does }): BonusActionOption[] => {
+    const uses = does.filter((move): move is Extract<typeof move, BonusUse> => !move.startsWith('cast'));
+    return uses.length ? [{ feature, does: uses }] : [];
+  });
   // Vanish comes by the ranger level as well: listed too, it is one.
   const given = new Set(written.map((w) => baseFeatureName(w.feature)));
   return [...BONUS_ACTIONS.filter((a) => !given.has(baseFeatureName(a.feature))).flatMap(({ cost, ...action }): BonusActionOption[] => {
@@ -47,8 +52,8 @@ export function bonusActions(sheet: Sheet | undefined): BonusActionOption[] {
   }), ...written];
 }
 
-export function bonusMoves(sheet: Sheet | undefined): Partial<Record<BonusAction, BonusMove>> {
-  const given = bonusActions(sheet);
+export function bonusMoves(sheet: Sheet | undefined, effects?: readonly EffectView[]): Partial<Record<BonusAction, BonusMove>> {
+  const given = bonusActions(sheet, effects);
   return Object.fromEntries(BONUS_MOVES.flatMap((action) => {
     const ways = given.filter((a) => a.does.includes(action));
     const way = ways.find((a) => !a.cost) ?? ways[0];

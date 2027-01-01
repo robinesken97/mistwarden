@@ -88,10 +88,10 @@ describe('Library › Options', () => {
     expect(list.scrollTop).toBe(0);
   });
 
-  it('lists the categories in order and starts on Species, for a player', async () => {
+  it('lists the categories in order and starts on Races, for a player', async () => {
     renderLibrary();
-    expect(entries(category())).toEqual(['Species', 'Classes', 'Backgrounds', 'Feats', 'Conditions']);
-    expect(category()).toHaveTextContent('Species');
+    expect(entries(category())).toEqual(['Races', 'Classes', 'Backgrounds', 'Feats', 'Conditions']);
+    expect(category()).toHaveTextContent('Races');
     expect(await screen.findByRole('button', { name: /^Dwarf/ })).toBeInTheDocument();
     // Read-only: no New or Import.
     expect(screen.queryByRole('button', { name: /^(New|Import)/ })).toBeNull();
@@ -166,7 +166,7 @@ describe('Library › Options', () => {
     expect(api.listCampaignCharacterOptions).toHaveBeenCalledWith('campaign-1', true);
   });
 
-  it('shows the SRD’s row of a shared name beside the book’s once both are picked', async () => {
+  it('keeps one row for a name the SRD shares with a book, whichever of the two are picked', async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ ...OPTIONS, backgrounds: [row({ id: 'a', name: 'Acolyte' }), row({ id: 'b', name: 'Acolyte', source: 'custom:xyz' })] });
     renderLibrary();
     go('Backgrounds');
@@ -175,7 +175,7 @@ describe('Library › Options', () => {
     chooseOption(source, 'custom:xyz');
     expect(screen.getAllByRole('button', { name: /^Acolyte/ })).toHaveLength(1);
     chooseOption(source, 'srd');
-    expect(screen.getAllByRole('button', { name: /^Acolyte/ })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^Acolyte/ })).toHaveLength(1);
   });
 
   it('clears the picked sources with the segment they were picked on', async () => {
@@ -232,8 +232,26 @@ describe('Library › Options', () => {
   it('shows no Type filter outside Feats, and an empty state for a segment with nothing', async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [], backgrounds: [], feats: [] });
     renderLibrary();
-    expect(await screen.findByText(/No species yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/No races yet/)).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Type' })).toBeNull();
+  });
+
+  it('tells the DM where more come from, in every list but the conditions, and no player', async () => {
+    const words = /An administrator imports books, under Administration/;
+    const { unmount } = renderLibrary();
+    await screen.findByRole('button', { name: /^Dwarf/ });
+    expect(screen.queryByText(words)).toBeNull();
+    unmount();
+    campaign.role = 'GM';
+    try {
+      renderLibrary();
+      await screen.findByRole('button', { name: /^Dwarf/ });
+      expect(screen.getByText(words)).toBeInTheDocument();
+      chooseOption(screen.getByRole('combobox', { name: 'Category' }), 'conditions');
+      expect(screen.queryByText(words)).toBeNull();
+    } finally {
+      campaign.role = 'PLAYER';
+    }
   });
 });
 

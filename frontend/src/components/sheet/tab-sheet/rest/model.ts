@@ -156,7 +156,7 @@ export function hitDiceViews(data: FifthEditionCharacterData): HitDiceView[] {
   });
 }
 
-export const RECHARGE_WORDS: Record<FeatureUses['recharge'], string> = { short: 'Short rest', long: 'Long rest', dawn: 'Dawn', none: '' };
+export const RECHARGE_WORDS: Record<FeatureUses['recharge'], string> = { short: 'Short rest', long: 'Long rest', dawn: 'At dawn', none: '' };
 
 /** Features whose ring is green: they heal, or give another a die (the data says no more about a feature). */
 const HELPS = ['lay on hands', 'second wind', 'wholeness of body'];

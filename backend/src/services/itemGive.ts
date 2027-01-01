@@ -24,6 +24,7 @@
  */
 
 import type { ItemTemplate, Prisma } from '@prisma/client';
+import type { LibraryItem } from './itemLinks';
 import { z } from 'zod';
 import { prisma } from '../config/database';
 import { validateCharacterData } from '../validators/game-systems';
@@ -44,19 +45,10 @@ import { withItemEffects } from '../utils/rules/effects/resync';
 import { EFFECTS_PER_SOURCE_MAX, readEffects } from '../utils/rules/effects/model';
 import { mappingRows } from './featureMappings';
 import { gmItem, ITEM_NOT_FOUND } from './itemLibrary';
-import { campaignItems } from './itemLinks';
+import { campaignItems, linkItemSpells } from './itemLinks';
 import { srdCurse } from './srdCurses';
 import { withStoredForm } from './storedForm';
-
-/** The most one gift adds, and the most a row it adds to may hold. */
-export const MAX_GIVE_QUANTITY = 10_000;
-
-export const GiveItemSchema = z.object({
-  itemId: z.uuid({ error: 'itemId is an item id' }),
-  quantity: z.number().int().min(1).max(MAX_GIVE_QUANTITY).default(1),
-  bonus: z.union([z.literal(1), z.literal(2), z.literal(3)], { error: 'bonus is 1, 2 or 3' }).optional(),
-  baseItemId: z.uuid({ error: 'baseItemId is an item id' }).optional(),
-}, { error: 'Give an itemId and a quantity' });
+import { GiveItemSchema, MAX_GIVE_QUANTITY } from '../validators/items';
 
 export const FAMILY_NEEDS_BASE = 'A family entry is given on a base item: send baseItemId and a bonus of 1, 2 or 3';
 export const NO_BONUS_HERE = 'Only an armor, shield, weapon or ammunition item takes a bonus';
@@ -87,7 +79,7 @@ const effectsOf = (...items: Array<Pick<ItemTemplate, 'effects'> | null>) => {
 };
 
 /** The sheet's new inventory row, copied from the row applied, linked to the root. */
-export function inventoryRowFrom(item: ItemTemplate, quantity: number) {
+export function inventoryRowFrom(item: LibraryItem, quantity: number) {
   const notes = summary(item);
   const armor = armorOf(item);
   return {
@@ -119,7 +111,7 @@ export function inventoryRowFrom(item: ItemTemplate, quantity: number) {
  * (null: none found, and the row has neither; the plain item's price is no
  * price for the magic one).
  */
-export function variantRowFrom(base: ItemTemplate, bonus: 1 | 2 | 3, family: ItemTemplate | null, quantity: number) {
+export function variantRowFrom(base: LibraryItem, bonus: 1 | 2 | 3, family: LibraryItem | null, quantity: number) {
   const { value: _plainPrice, rarity: _plainRarity, ...row } = inventoryRowFrom(base, quantity) as ReturnType<typeof inventoryRowFrom> & { value?: number; rarity?: string };
   const rarity = family ? familyRarity(family, bonus) : null;
   return {
@@ -135,7 +127,7 @@ export function variantRowFrom(base: ItemTemplate, bonus: 1 | 2 | 3, family: Ite
 }
 
 /** The row of a base-dependent entry on its base: the base's fields, the entry's name, rarity, attunement, price and link. */
-export function dependentRowFrom(entry: ItemTemplate, base: ItemTemplate, quantity: number) {
+export function dependentRowFrom(entry: LibraryItem, base: LibraryItem, quantity: number) {
   const { value: _plainPrice, rarity: _plainRarity, ...row } = inventoryRowFrom(base, quantity) as ReturnType<typeof inventoryRowFrom> & { value?: number; rarity?: string };
   const rarity = rarityOf(entry.rarity);
   // The entry's material on the base's armor (SRD 5.1): Adamantine Armor turns critical hits into normal hits, Mithral Armor
@@ -159,7 +151,7 @@ export function dependentRowFrom(entry: ItemTemplate, base: ItemTemplate, quanti
 }
 
 /** The campaign library's family row for a family, as its GM sees it: the campaign's own first. Null for none. */
-async function familyRow(campaignId: string, family: ItemFamily): Promise<ItemTemplate | null> {
+async function familyRow(campaignId: string, family: ItemFamily): Promise<LibraryItem | null> {
   const rows = (await campaignItems(campaignId, { userId: '', isGm: true })).filter((r) => itemFamilyOf(r.name) === family);
   const pick = rows.find((r) => r.campaignId !== null) ?? rows[0];
   return pick ? gmItem(campaignId, pick.id) : null;
@@ -168,7 +160,7 @@ async function familyRow(campaignId: string, family: ItemFamily): Promise<ItemTe
 export type Plan = { row: Record<string, unknown>; root: string; bonus: number; baseRoot: string | null };
 
 /** What a give writes, or the refusal: a plain item, a base with a bonus, a family on a base, a base-dependent entry on a base. */
-async function plan(campaignId: string, item: ItemTemplate, quantity: number, bonus: 1 | 2 | 3 | undefined, baseItemId: string | undefined): Promise<Plan | ReturnType<typeof outcome>> {
+async function plan(campaignId: string, item: LibraryItem, quantity: number, bonus: 1 | 2 | 3 | undefined, baseItemId: string | undefined): Promise<Plan | ReturnType<typeof outcome>> {
   const family = itemFamilyOf(item.name);
   const dependent = isBaseDependent(item);
   if (!family && !dependent && baseItemId) return outcome(400, 'Validation Error', NO_BASE_HERE);
@@ -230,9 +222,12 @@ export async function changeInventoryIn<B extends object>(tx: Prisma.Transaction
   if (held?.campaignId !== campaignId) throw new Refused(outcome(404, 'Not Found', 'Character not found'));
   const fresh = await tx.character.findUniqueOrThrow({ where: { id: characterId }, select: { data: true } });
   const { sheet, inventory } = sheetInventory(fresh.data);
+  const had = [...inventory];
   const done = await change(inventory, tx, sheet);
   if ('status' in done) throw new Refused(done);
-  const checked = validateCharacterData('FIFTH_EDITION', { ...sheet, inventory });
+  // Every caller is the campaign's DM.
+  const linked = await linkItemSpells(campaignId, { userId: '', isGm: true }, had, inventory, tx);
+  const checked = validateCharacterData('FIFTH_EDITION', { ...sheet, inventory: linked });
   if (!checked.success) throw new Refused(outcome(400, 'Validation Error', `The sheet cannot take the item: ${issueMessages(checked.errors)}`));
   const character = await tx.character.update({
     where: { id: characterId },
@@ -275,8 +270,8 @@ export function addPlanned(inventory: InventoryRow[], planned: Plan, quantity: n
   // The same item is the same root, bonus and base: "+2 Chain Mail" never adds to a plain Chain Mail row. And the same
   // name: a row called otherwise may be an item its player does not know yet (services/itemSecrets.ts), or one they
   // renamed, and either way a second row says nothing about the first.
-  // Nor to one that shows a curse: more of the item is not cursed.
-  const at = inventory.findIndex((row) => row?.libraryItemId === planned.root && !row.curse
+  // Nor to one that shows a curse: more of the item is not cursed. Nor to a scroll with a spell picked: another holds another.
+  const at = inventory.findIndex((row) => row?.libraryItemId === planned.root && !row.curse && !row.scroll
     && row.name === planned.row.name
     && (Number(row.libraryBonus) || 0) === planned.bonus
     && ((row.libraryBaseItemId as string | undefined) ?? null) === planned.baseRoot);

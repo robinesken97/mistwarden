@@ -424,7 +424,7 @@ describe('the blank sheet', () => {
     const pages = document.querySelector<HTMLElement>('.pp-pages')!;
     expect(pages.textContent).not.toMatch(/Ilsa|Wizard|Cartography|Arcane Recovery|Magic Missile|None recorded/);
     // The only figures are the rules' own: distances, the attunement limit, slot and coin labels.
-    const text = pages.textContent!.replace(/[1-9](st|nd|rd|th)|Up to 3 attuned|\d+ (feet|foot|ft)|speed is 0|1 extra|casting time of 1 action/g, '');
+    const text = pages.textContent!.replace(/[1-9](st|nd|rd|th)|Up to 3 attuned|\d+ (feet|foot|ft)|speed (is|drops to) 0|1 extra|casting time of 1 action/g, '');
     expect(text).not.toMatch(/\d/);
     fireEvent.click(screen.getByRole('radio', { name: 'Letter' }));
     await waitFor(() => expect(document.querySelector<HTMLElement>('.print-root')!.style.getPropertyValue('--pp-height')).toBe('258mm'));
@@ -1073,6 +1073,12 @@ describe('the printed equipment', () => {
     const parts = (text: string) => equipmentSection(things, [null, scroll as never, null], [null, text, null], true).blocks.filter((block) => isValidElement(block) && /Spell Scroll|Potion A/.test(renderToStaticMarkup(<>{block as ReactNode}</>)));
     expect(parts('Short.')).toHaveLength(1);
     expect(parts('Long. '.repeat(120))).toHaveLength(2);
+  });
+
+  it('names the spell picked onto a scroll where its name does not', () => {
+    const scroll = { name: 'Spell Scroll', kind: 'scroll', scroll: { spell: 'Fireball', level: 3 } };
+    expect(nameIn(things(pagesOf(carrying([scroll])))[0]!)).toBe('Spell Scroll');
+    expect(things(pagesOf(carrying([scroll])))[0]!.textContent).toContain('Fireball');
   });
 
   it('is headed Inventory, as the app\'s tab is, on a next page too', () => {

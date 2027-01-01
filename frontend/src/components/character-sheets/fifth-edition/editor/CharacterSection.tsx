@@ -1,11 +1,13 @@
 // Added for Mistwarden on 2026-12-25.
 // The sheet editor's "Character" section: the pictures, who the character is and the sheet's colour.
 
+import { originWords } from '@/utils/originWords';
 import { useId, type Dispatch, type SetStateAction } from 'react';
 import { Palette, User, X } from 'lucide-react';
 import NumberField from '@/components/ui/NumberField';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Block } from '@/components/ui/Block';
+import BackTo from '@/components/ui/BackTo';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { FIELD_BOX, NUMBER_BOX } from '@/components/campaign/npcEditor/shared';
 import { SHEET_NAME_MAX, SHEET_SHORT_TEXT_MAX } from '@/constants/sheetLimits';
@@ -30,6 +32,8 @@ export interface ThemeColour {
   pick: (preset: Preset) => void;
   /** A colour of one's own, from the picker or typed. */
   custom: (hex: string) => void;
+  /** None of its own: the theme's. */
+  clear: () => void;
 }
 
 export interface Pictures {
@@ -41,6 +45,7 @@ export interface Pictures {
   onPortrait: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onToken: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onRemovePortrait: () => void;
+  onRemoveToken: () => void;
   /** The token picture becomes the player's own token. */
   personal: boolean;
 }
@@ -83,9 +88,16 @@ function Picture({ label, input, onChange, title, src, alt, children, notes }: {
   );
 }
 
+const RemovePicture = ({ onClick, children }: { onClick: () => void; children: string }) => (
+  <button type="button" onClick={onClick} className="mx-auto mt-1 flex min-h-11 items-center gap-1.5 text-sm whitespace-nowrap text-ink-muted hover:text-ink">
+    <X aria-hidden="true" className="size-4 shrink-0" /> {children}
+  </button>
+);
+
 export default function CharacterSection({ form, standsIn, pictures, colour, onLevel, onLevelFocus, onLevelBlur }: Props) {
-  const { data, errors, update } = form;
+  const { data, errors, update, opened } = form;
   const id = useId();
+  const words = originWords(form.library.edition);
   const current = colour.isCustom ? colour.hex : colour.selected.name;
   const origin = useOriginSymbol(form.campaignId);
 
@@ -95,14 +107,12 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
         <div className="field-row grid grid-cols-2 gap-x-2">
           <Picture label="Portrait" input={pictures.portraitInputId} onChange={pictures.onPortrait} title="Choose a portrait" src={pictures.portrait} alt="Portrait"
             notes={<PortraitNotes error={errors.portrait} personal={false} errorClassName="mt-2 text-center text-sm leading-5" noteClassName="" />}>
-            {pictures.portrait && (
-              <button type="button" onClick={pictures.onRemovePortrait} className="mx-auto mt-1 flex min-h-11 items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
-                <X aria-hidden="true" className="size-4" /> Remove portrait
-              </button>
-            )}
+            {pictures.portrait && <RemovePicture onClick={pictures.onRemovePortrait}>Remove portrait</RemovePicture>}
           </Picture>
           <Picture label="Token picture" input="token-upload" onChange={pictures.onToken} title="Choose a token picture" src={pictures.token} alt={data.characterName || 'Character'}
-            notes={<PortraitNotes error={errors.tokenImage} personal={pictures.personal} errorClassName="mt-2 text-center text-sm leading-5" noteClassName="mt-2 text-center text-sm leading-5" />} />
+            notes={<PortraitNotes error={errors.tokenImage} personal={pictures.personal} errorClassName="mt-2 text-center text-sm leading-5" noteClassName="mt-2 text-center text-sm leading-5" />}>
+            {pictures.token && <RemovePicture onClick={pictures.onRemoveToken}>Remove picture</RemovePicture>}
+          </Picture>
         </div>
       )}
 
@@ -119,20 +129,28 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
               aria-invalid={errors.level ? true : undefined} className={cn(NUMBER_BOX, 'w-full', errors.level && 'border-danger-ink!')} />
           </span>
           {errors.level && <p className="text-sm leading-5 text-danger-ink">{errors.level}</p>}
+          {!standsIn && data.level !== opened.level && opened.level > 0 && <BackTo to={opened.level} label="Level" onClick={() => onLevel(opened.level)} />}
         </EditorField>
         {!standsIn && <p id="fifth-edition-level-hint" className="col-span-2 mt-2 text-center text-sm leading-5 text-ink-muted">A new level here changes only the proficiency bonus. Level up in the sheet menu does the rest.</p>}
       </div>
       <div className="field-row grid grid-cols-2 gap-x-2">
-        <TextEntry label="Species" id="fifth-edition-race" icon={<SymbolGlyph src={origin('species', data.race ?? '').src} className="block size-3.5" />} placeholder="e.g., Human" maxLength={SHEET_SHORT_TEXT_MAX}
+        <TextEntry label={words.One} id="fifth-edition-race" icon={<SymbolGlyph src={origin('species', data.race ?? '').src} className="block size-3.5" />} placeholder="e.g., Human" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.race || ''} onChange={(value) => update('race', value)} error={errors.race} />
         <TextEntry label="Background" id="fifth-edition-background" icon={<SymbolGlyph src={optionSymbol('background').src} className="block size-3.5" />} placeholder="e.g., Acolyte" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.background || ''} onChange={(value) => update('background', value)} />
       </div>
+      {(['race', 'background'] as const).map((key) => !!opened[key] && data[key] !== opened[key] && (
+        <BackTo key={key} to={opened[key]} label={key === 'race' ? words.One : 'Background'} onClick={() => update(key, opened[key])} />
+      ))}
       <div className="field-row grid grid-cols-2 gap-x-2">
         <TextEntry label="Alignment" id="fifth-edition-alignment" placeholder="e.g., Lawful Good" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.alignment || ''} onChange={(value) => update('alignment', value)} />
         <NumberEntry label="Experience Points" icon={elementSymbol('xp')} id="fifth-edition-experience" min={0} fallback={0} value={data.experiencePoints ?? 0}
-          onChange={(value) => update('experiencePoints', value)} />
+          onChange={(value) => update('experiencePoints', value)}>
+          {(data.experiencePoints ?? 0) !== (opened.experiencePoints ?? 0) && (
+            <BackTo to={opened.experiencePoints ?? 0} label="Experience Points" onClick={() => update('experiencePoints', opened.experiencePoints)} />
+          )}
+        </NumberEntry>
       </div>
 
       <EditorField label="Theme color">
@@ -141,11 +159,12 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
           <Palette aria-hidden="true" className="size-4.5 text-ink-secondary" />
           <span className="[text-box:trim-both_cap_alphabetic]">{colour.has ? current : 'Default'}</span>
         </button>
+        {colour.has && <BackTo to="Default" label="Theme color" onClick={colour.clear} />}
         {colour.open && (
           <Block>
             <div className="grid grid-cols-2 gap-2">
               {COLOR_PRESETS.map((preset) => {
-                const on = !colour.isCustom && colour.selected.name === preset.name;
+                const on = colour.has && !colour.isCustom && colour.selected.name === preset.name;
                 return (
                   <button key={preset.name} type="button" aria-pressed={on} onClick={() => colour.pick(preset)}
                     className={cn('flex min-h-11 items-center gap-2 rounded-xl border px-3 text-sm', on ? 'border-brand bg-brand/15' : 'border-ink/20')}>
@@ -158,7 +177,7 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
             <div className="field-row grid grid-cols-[2.75rem_1fr] gap-x-2">
               <input type="color" title="Pick a custom color" aria-label="Pick a custom color" value={colour.hex || '#b91c1c'}
                 onChange={(e) => colour.custom(e.target.value)} className="h-11 w-11 cursor-pointer rounded-xl border border-ink/20 bg-surface-dark p-1" />
-              <input type="text" aria-label="Custom colour hex code" placeholder="#b91c1c" value={colour.hex}
+              <input type="text" aria-label="Custom color hex code" placeholder="#b91c1c" value={colour.hex}
                 onChange={(e) => { if (e.target.value === '' || /^#[0-9A-Fa-f]{0,6}$/.test(e.target.value)) colour.custom(e.target.value); }}
                 className={cn(FIELD_BOX, 'w-full')} />
             </div>

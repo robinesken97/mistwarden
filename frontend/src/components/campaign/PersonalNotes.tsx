@@ -47,21 +47,28 @@
  * role) and, for the DM, Drafts. My notes filters All, Notes, Session notes, and
  * draws flat folder groups and rows as Handouts does (panelList). The DM's lore
  * shared with a player is listed among their notes, read-only and in no folder.
+ *
+ * Mistwarden, 2027-01-01: the "+" menu downloads one's own notes as a Markdown file, and for the DM the campaign's (lore
+ * and recaps), in the format of a left campaign's download (utils/leftCampaignNotes).
  */
 
 import Unfold from '@/components/ui/Unfold';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Markdown from '@/components/common/Markdown';
-import { ArrowDown, ArrowLeftRight, ArrowUp, CalendarDays, ChevronLeft, Ellipsis, Eye, FolderInput, Loader2, NotebookPen, Pencil, Plus, ScrollText, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowLeftRight, ArrowUp, CalendarDays, ChevronLeft, Download, Ellipsis, Eye, FolderInput, Loader2, NotebookPen, Pencil, Plus, ScrollText, Sparkles, Trash2 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
+import { useChangeReload } from '@/hooks/useChangeReload';
 import { useOnRejoin } from '@/hooks/useOnRejoin';
-import { useGameStore } from '@/stores/gameStore';
+import { sharedRows, useRowsNear } from '@/hooks/useRowsNear';
+import { useGameStore, type NotesTab } from '@/stores/gameStore';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
+import { downloadTextFile } from '@/utils/download';
+import { campaignNotesSummary, leftCampaignFilename, leftCampaignMarkdown } from '@/utils/leftCampaignNotes';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
-import { Input, Textarea } from '@/components/ui';
+import { Hint, Input, Textarea } from '@/components/ui';
 import FormatBar from '@/components/common/FormatBar';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Row, RowGroup } from '@/components/ui/Row';
@@ -75,6 +82,7 @@ import MoveToFolderDialog from './MoveToFolderDialog';
 import SessionHistory, { type RecapDrafts } from './SessionHistory';
 import { HandoutRing } from './HandoutsDialogs';
 import { LibraryScroll } from './LibraryScroll';
+import { LibraryStatus } from './LibraryControls';
 import { CAP, CHOSEN, FolderHead, LIST_SCROLL, ListSearch, MORE, NONE, PLUS_BUTTON, RowMore, SEGMENTS, useRowMenu } from './panelList';
 import type { MenuItem } from '@/components/ui/menu';
 import { folderOrderAfterMove, matchesSearch, positionAfterMove } from '@/utils/folders';
@@ -94,7 +102,7 @@ const SAVE_DEBOUNCE_MS = 1200;
 /** What the list shows: everything, the notes, or the session notes. */
 type Filter = 'all' | 'note' | 'session';
 const FILTERS = [['all', 'All'], ['note', 'Notes'], ['session', 'Session notes']] as const;
-type Tab = 'mine' | 'sessions' | 'drafts';
+type Tab = NotesTab;
 const TABS: HeadTab<Tab>[] = [{ id: 'mine', label: 'My notes', icon: NotebookPen }, { id: 'sessions', label: 'Sessions', icon: CalendarDays }];
 const DM_TABS: HeadTab<Tab>[] = [...TABS, { id: 'drafts', label: 'Drafts', icon: Sparkles }];
 
@@ -139,7 +147,7 @@ function isUnsaved(draft: NoteSnapshot | null, saved: NoteSnapshot | null): bool
  * Opens one note and nothing else, as Handouts does: `edit` starts in the editor, `onClose` is "back", and a change of
  * `stamp` (the row as the last read of the lists made it) reads the open note again.
  */
-export interface OnlyNote { noteId: string; edit?: boolean; back?: string; stamp?: object | null; onClose: () => void }
+export interface OnlyNote { noteId: string; edit?: boolean; back?: string; /** Who reads it, said under the field. */ readers?: string; stamp?: object | null; onClose: () => void }
 
 export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   const { campaign, userRole } = useCampaign();
@@ -147,7 +155,9 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   const isGm = userRole === 'GM';
   const inOnly = only !== undefined;
   const onlyEdit = only?.edit === true;
-  const [tab, setTab] = useState<Tab>('mine');
+  // In the store: the Session tab's "Past sessions" opens Sessions here.
+  const tab = useGameStore((s) => s.notesTab);
+  const setTab = useGameStore((s) => s.setNotesTab);
   const [filter, setFilter] = useState<Filter>(() => storedFilter(campaignId));
   useEffect(() => { setFilter(storedFilter(campaignId)); }, [campaignId]);
 
@@ -170,6 +180,9 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The download under way, and what the last one did. */
+  const [downloading, setDownloading] = useState<'mine' | 'campaign' | null>(null);
+  const [downloaded, setDownloaded] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null);
   /** The GM's shared lore is read-only for the players it is shared with. */
   const [openFromGm, setOpenFromGm] = useState(false);
@@ -191,6 +204,8 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   // the component is going away, and the newest keystrokes are the ones at risk.
   const draftRef = useRef<NoteSnapshot | null>(null);
   const savedRef = useRef<NoteSnapshot | null>(null);
+  /** The save on its way, which a download waits for. */
+  const savingRef = useRef<Promise<void> | null>(null);
   savedRef.current = savedSnapshot;
 
   const loadList = useCallback(async () => {
@@ -242,6 +257,8 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   }, [onScreen, loadList]);
   const { joinedEpoch } = useWebSocket();
   useOnRejoin(joinedEpoch, readAgain);
+  // The DM shared, hid or deleted lore.
+  useChangeReload('documents.changed', campaignId, readAgain);
 
   /**
    * Write one note's text to the server.
@@ -294,7 +311,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
     }
     const draft = draftRef.current;
     if (!isUnsaved(draft, savedRef.current) || !draft) return;
-    void save(draft);
+    savingRef.current = save(draft);
   }, [save]);
 
   /** Remembers the folder a new note goes into next. */
@@ -498,6 +515,35 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
     setContent('');
   };
 
+  /** Saves a Markdown file of one's own notes, or for the DM of the campaign's: its lore and the recaps. */
+  const download = async (which: 'mine' | 'campaign') => {
+    if (!campaign || downloading) return;
+    setDownloading(which);
+    setDownloaded(null);
+    setError(null);
+    try {
+      // The note just left may still be on its way to the server.
+      await savingRef.current;
+      const mine = which === 'mine' ? await api.downloadMyNotes(campaign.id) : null;
+      const campaigns = mine ? null : await api.downloadCampaignNotes(campaign.id);
+      const file = { notes: [], ...mine, ...campaigns };
+      if (Object.values(file).every((list) => list.length === 0)) {
+        setDownloaded(which === 'mine' ? 'You have no notes to download yet.' : 'The campaign has no lore notes and no recaps yet.');
+        return;
+      }
+      downloadTextFile(
+        leftCampaignFilename(campaign.name, which === 'mine' ? 'notes' : 'campaign notes'),
+        leftCampaignMarkdown({ campaign, ...file }),
+        'text/markdown',
+      );
+      setDownloaded(campaigns ? campaignNotesSummary(campaigns.notes, campaigns.sessions.length) : 'Downloaded your notes.');
+    } catch (err) {
+      setError(apiErrorMessage(err) ?? 'Could not download the notes.');
+    } finally {
+      setDownloading(null);
+    }
+  };
+
   const chooseFilter = (next: Filter) => {
     setFilter(next);
     if (campaignId) optionalStorage.setItem(filterKey(campaignId), next === 'note' ? 'notes' : next);
@@ -559,6 +605,9 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
       setError(apiErrorMessage(err) ?? 'Could not move that folder.');
     }
   };
+
+  /** The notes near the part on screen, over all folders. */
+  const near = useRowsNear(Infinity, JSON.stringify([search, filter]));
 
   if (!campaignId) return null;
 
@@ -648,6 +697,8 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
     );
   };
 
+  const shared = sharedRows(near.drawn);
+
   /** Top folders in the writer's order, each followed by the folders in it; a folded one hides them. */
   const tree = (parent: string | null): string[] =>
     shownFolders
@@ -661,8 +712,8 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
     const count = path ? listed.filter((n) => n.folder === path || n.folder?.startsWith(`${path}/`)).length : here.length;
     return (
       <RowGroup as="div" key={path || 'none'}>
-        <FolderHead title={path ? path.split('/').join(' / ') : 'No folder'} count={count} unit="note" open={open} menuKey={path ? `f:${path}` : undefined} menuOpen={!!path && menuFolder === path} onToggle={() => toggleFolder(path)} />
-        <Unfold open={open}>{open && <div className="row-list">{here.filter((n) => !n.fromGm).concat(here.filter((n) => n.fromGm)).map((n) => noteRow(n))}</div>}</Unfold>
+        <FolderHead title={path ? path.split('/').join(' / ') : 'No folder'} count={count} unit="note" open={open} menuKey={path ? `f:${path}` : undefined} menuOpen={!!path && menuFolder === path} onMenu={toggleMenu} onToggle={() => toggleFolder(path)} />
+        <Unfold open={open}>{open && <div className="row-list">{shared.take(here.filter((n) => !n.fromGm).concat(here.filter((n) => n.fromGm))).map((n) => noteRow(n))}</div>}</Unfold>
       </RowGroup>
     );
   };
@@ -683,6 +734,10 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   const addItems: MenuItem[] = [
     { kind: 'command', id: 'note', icon: NotebookPen, label: 'New note', run: () => { void handleCreate('note', newNoteFolder); } },
     { kind: 'command', id: 'session', icon: CalendarDays, label: 'New session note', run: () => { void handleCreate('session', newNoteFolder); } },
+    { kind: 'separator', id: 'files' },
+    { kind: 'command', id: 'download', icon: Download, label: 'Download my notes', note: 'With your saved rolls, as one text file.', disabled: downloading !== null, run: () => { void download('mine'); } },
+    // Players' own notes are theirs alone, so the DM's file has none.
+    ...(isGm ? [{ kind: 'command', id: 'download-campaign', icon: Download, label: 'Download campaign notes', note: 'Lore and the recaps of past sessions.', disabled: downloading !== null, run: () => { void download('campaign'); } } as MenuItem] : []),
   ];
 
   const menuNote = menu && notes.find((n) => n.id === menu.key);
@@ -697,20 +752,21 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
         value={search}
         onChange={setSearch}
         buttons={(
-          <ScenesMenu label="Add" title="Add." asPanel items={addItems} buttonClassName={PLUS_BUTTON}>
+          <ScenesMenu label="Add or download" title="Add or download." asPanel items={addItems} buttonClassName={PLUS_BUTTON}>
             <Plus className="size-5" aria-hidden="true" />
           </ScenesMenu>
         )}
       >
         <ChoiceSegments label="Show" hideLabel value={filter} options={FILTERS} onChange={chooseFilter} chosenClass={{ all: CHOSEN, note: CHOSEN, session: CHOSEN }} className={SEGMENTS} />
       </ListSearch>
+      <LibraryStatus message={downloading ? { ok: true, text: 'Fetching the notes for the download.' } : downloaded ? { ok: true, text: downloaded } : null} />
       {error && <p role="alert" className={cn('mx-4 mt-6 text-center text-sm leading-5 text-danger-ink text-balance', CAP)}>{error}</p>}
       <LibraryScroll className={LIST_SCROLL}>
         <div {...menuHandlers}>
           {empty ? <p className={cn(NONE, CAP)}>{empty}</p> : query ? (
             timeGroups(hits, now).map((period) => (
               <RowGroup as="div" key={period.key} title={period.title} count={period.rows.length}>
-                <div className="row-list">{period.rows.map((n) => noteRow(n, true, period.key === 'today'))}</div>
+                <div className="row-list">{shared.take(period.rows).map((n) => noteRow(n, true, period.key === 'today'))}</div>
               </RowGroup>
             ))
           ) : (
@@ -719,6 +775,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
               {tree(null).map(folderGroup)}
             </>
           )}
+          {shared.more() && <div ref={near.end} />}
         </div>
       </LibraryScroll>
       {menu && menuItems.length > 0 && (
@@ -786,6 +843,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
               />
             </label>
             <FormatBar field={fieldRef} className="mt-2" />
+            <Hint className="mt-4">{only?.readers ?? 'Only you can read this note.'}</Hint>
           </>
         ) : (
           <>

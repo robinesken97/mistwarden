@@ -34,7 +34,7 @@ function figures(sheet: FifthEditionCharacterData): { id: string; label: string;
     ...ORDINAL.map((ordinal, i) => ({
       id: `slots-${i + 1}`, label: `${ordinal}-level slots`, value: casting?.slots?.[String(i + 1) as '1']?.total, symbol: <Sparkles aria-hidden="true" />,
     })),
-    { id: 'pact', label: 'Pact slots', value: casting?.pactSlots?.total, symbol: <Sparkles aria-hidden="true" /> },
+    { id: 'pact', label: 'Spell slots (Pact Magic)', value: casting?.pactSlots?.total, symbol: <Sparkles aria-hidden="true" /> },
     // A pool each, by its class: another class's dice are not the ones that change.
     ...pools.map((pool, i) => ({
       id: `dice-${i}-${pool.class}`, label: hitDicePoolName(pools, i, 'Hit Dice'), value: hitDiceMaximum(pool) ?? undefined,
@@ -54,11 +54,12 @@ function fieldName(path: string): string {
   if (path === 'hp.maximum') return 'Hit point maximum';
   if (head === 'proficiencyBonus') return 'Proficiency bonus';
   if (head === 'stats') return second.slice(0, 3).toUpperCase();
+  if (head === 'scoreParts') return second ? `${second.slice(0, 3).toUpperCase()} bonuses` : 'Ability score bonuses';
   if (head === 'hitDice') return 'Hit Dice';
   if (head === 'featuresAndTraits') return 'Features';
   if (head === 'spellcasting') {
     if (second === 'slots') return third ? `${ORDINAL[Number(third) - 1] ?? ''}-level slots` : 'Spell slots';
-    if (second === 'pactSlots') return 'Pact slots';
+    if (second === 'pactSlots') return 'Spell slots (Pact Magic)';
     if (second === 'cantrips') return 'Cantrips';
     if (second === 'spells') return 'Spells';
     if (second === 'spellSaveDC') return 'Spell save DC';

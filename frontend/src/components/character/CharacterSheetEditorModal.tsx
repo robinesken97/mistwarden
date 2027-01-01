@@ -33,12 +33,15 @@ import { useStaleSaveReapply } from './StaleSaveDialog';
 import { isSignedOutSave, SIGNED_OUT_NOT_SAVED } from '@/utils/signedOut';
 import { reportSignedIn, reportSignedOut } from '@/services/unsavedWork';
 import type { CharacterData } from '@/types';
+import { windowMotion } from '@/components/ui/slideAway';
 
 interface CharacterSheetEditorModalProps {
   character: Character;
   onClose: () => void;
   onSaved?: () => void; // Optional callback after save
   sectionState?: [TabId, (section: TabId) => void];
+  /** As CharacterSheetProps. */
+  isDm?: boolean;
 }
 
 export default function CharacterSheetEditorModal({
@@ -46,6 +49,7 @@ export default function CharacterSheetEditorModal({
   onClose,
   onSaved,
   sectionState,
+  isDm,
 }: CharacterSheetEditorModalProps) {
   const [saving, setSaving] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
@@ -65,7 +69,7 @@ export default function CharacterSheetEditorModal({
   // third argument — forward it so the character's token actually updates.
   // (Omit it when undefined so an edit that didn't touch the token keeps the
   // existing image.)
-  const handleSave = async (data: CharacterData, _showToast?: boolean, tokenImageUrl?: string) => {
+  const handleSave = async (data: CharacterData, _showToast?: boolean, tokenImageUrl?: string | null) => {
     const picture = tokenImageUrl !== undefined ? { tokenImageUrl } : {};
     try {
       setSaving(true);
@@ -170,6 +174,7 @@ export default function CharacterSheetEditorModal({
             onDirtyChange={setHasUnsavedChanges}
             onDone={onClose}
             sectionState={sectionState}
+            isDm={isDm}
           />
         );
       case 'FANTASY_D20':
@@ -213,7 +218,7 @@ export default function CharacterSheetEditorModal({
   return (
     <>
     {createPortal(
-    <div className={SHEET_SHELL_OVERLAY}>
+    <div ref={windowMotion} className={SHEET_SHELL_OVERLAY}>
       <div
         ref={modalRef}
         role="dialog"

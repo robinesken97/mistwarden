@@ -57,6 +57,8 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
    * lines, the chevron ends on its right line, and the rounded highlight and the menu reach 12 px past both.
    */
   row?: boolean;
+  /** The open menu is exactly as wide as the field, long names wrap (a `row`'s always is). */
+  fit?: boolean;
   /** The menu's rows in two columns (short choices of one kind, the 13 damage types). */
   menuColumns?: 2;
   /** A field of the menu's own under its rows (MenuPanel footer; two columns only). */
@@ -124,7 +126,7 @@ function nextEnabled(rows: Row[], from: number, step: 1 | -1): number {
 const startRow = (select: HTMLSelectElement, list: Row[]) => (select.selectedIndex >= 0 && !list[select.selectedIndex]?.disabled ? select.selectedIndex : nextEnabled(list, -1, 1));
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { className, invalid, children, display, optionIcon, optionValue, optionLine, row: asRow, menuColumns, menuFooter, note, menuLook, onPick, onOpen, asButton, closeOn, style, ...rest },
+  { className, invalid, children, display, optionIcon, optionValue, optionLine, row: asRow, fit, menuColumns, menuFooter, note, menuLook, onPick, onOpen, asButton, closeOn, style, ...rest },
   ref
 ) {
   const native: Record<string, unknown> = {};
@@ -390,7 +392,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
             if (e.key !== 'Escape' && e.key !== 'Tab') return;
             if (e.key === 'Tab') {
               // Between the panel's own controls (a footer's field and its button) Tab stays in the menu.
-              const stops = Array.from(panelRef.current?.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled)') ?? []);
+              const stops = Array.from(panelRef.current?.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled, [hidden])') ?? []);
               const next = stops[stops.indexOf(e.target as HTMLElement) + (e.shiftKey ? -1 : 1)];
               if (next) { e.preventDefault(); e.stopPropagation(); next.focus(); return; }
             }
@@ -402,7 +404,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           columns={menuColumns}
           footer={menuFooter}
           note={note}
-          fit={asRow}
+          fit={asRow || fit}
           look={menuLook}
           active={active}
           onActive={setActive}

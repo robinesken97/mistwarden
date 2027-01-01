@@ -11,12 +11,13 @@ import { CreateClassSchema, CreateSubclassSchema } from './classes';
 import { CreateBackgroundSchema, CreateFeatSchema, CreateSpeciesSchema } from './characterOptions';
 import { GameSystemSchema } from './gameSystem';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
-import { ImportVibeSettingsSchema, INSPIRATION_EFFECTS, ADVANCEMENT_MODES, RulesSchema, ContentPolicySchema, OptionalRulesSchema } from './campaigns';
+import { ImportVibeSettingsSchema, INSPIRATION_EFFECTS, ADVANCEMENT_MODES, RulesSchema, ContentPolicySchema, OptionalRulesSchema, AutomationSchema, AbilityMethodsSchema, UpdateCampaignSchema } from './campaigns';
 import { EditionSchema } from './librarySources';
+import { ShelteredAreasSchema, WeatherSchema } from '../utils/weather';
 import { DifficultCellsSchema } from './movement';
 import { SPIRIT_STYLE_PATTERN } from '../utils/styleAllowlists';
 import { NpcStatBlockSchema } from './statBlock';
-import { TokenElevationSchema, TokenHpSchema, TokenObjectSchema, TokenSightRadiusSchema, TokenSizeSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES } from './tokens';
+import { TokenElevationSchema, TokenHpSchema, TokenObjectSchema, TokenSightRadiusSchema, TokenSizeSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_ATTITUDES } from './tokens';
 import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, PictureSideSchema, FeetPerSquareSchema, DrawnBackgroundSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAX_FOG_CELLS, SceneConditionsSchema } from './maps';
 import { TOKEN_LIMITS } from './tokenLimits';
 import { CarriedLightSchema } from './walls';
@@ -28,7 +29,7 @@ import { ASSET_LIMITS } from './assetLimits';
 import { FolderOrderSchema, FolderPathSchema, FolderPositionSchema } from './folders';
 import { GalleryFolderOrderSchema } from './gallery';
 import { tidyTags, isDrawnMapTag } from './assets';
-import { AssetFramingSchema } from './assetFraming';
+import { AssetFramingSchema, CardFramingSchema } from './assetFraming';
 
 // ── Limits ──────────────────────────────────────────────────────────────────
 
@@ -145,6 +146,10 @@ const ImportRulesSchema = z.record(z.string(), z.unknown())
 const ImportOptionalRulesSchema = z.record(z.string(), z.unknown())
   .transform((stored) => OptionalRulesSchema.parse(Object.fromEntries(Object.entries(stored).filter(([key, value]) => OptionalRulesSchema.safeParse({ [key]: value }).success))));
 
+/** The automation settings read key by key, as the table rules are: one this version does not know, or a value it does not, drops only itself. */
+const ImportAutomationSchema = z.record(z.string(), z.unknown())
+  .transform((stored) => AutomationSchema.parse(Object.fromEntries(Object.entries(stored).filter(([key, value]) => AutomationSchema.safeParse({ [key]: value }).success))));
+
 export const CampaignSettingsSchema = z.object({
   name: z.string().min(1).max(CAMPAIGN_LIMITS.maxNameLength),
   description: z.string().max(CAMPAIGN_LIMITS.maxDescriptionLength).nullable().optional(),
@@ -155,6 +160,7 @@ export const CampaignSettingsSchema = z.object({
   currentVibe: z.string().max(100).nullable().optional(),
   spiritLayerEnabled: z.boolean().optional(),
   spiritLayerTool: z.boolean().optional().catch(undefined),
+  calendar: z.unknown().optional(),
   spiritLayerStyle: z.string().max(100, { abort: true }).regex(SPIRIT_STYLE_PATTERN).optional().catch(undefined),
   // Absent from archives made before the setting; such a campaign imports
   // with players allowed to draw, as every campaign had at the upgrade.
@@ -183,6 +189,13 @@ export const CampaignSettingsSchema = z.object({
   // Absent before the optional rules (Mistwarden, 2026-12-14), or unknown: every rule at its default.
   optionalRules: ImportOptionalRulesSchema.optional().catch(undefined),
   contentPolicy: ContentPolicySchema.optional().catch(undefined),
+  // Absent from archives made before 2027-01-01, or unreadable: each at its default, as a new campaign has it.
+  automation: ImportAutomationSchema.optional().catch(undefined),
+  abilityMethods: AbilityMethodsSchema.optional().catch(undefined),
+  chatCooldownEnabled: UpdateCampaignSchema.shape.chatCooldownEnabled.catch(undefined),
+  chatCooldownSeconds: UpdateCampaignSchema.shape.chatCooldownSeconds.catch(undefined),
+  playersMayUseAi: UpdateCampaignSchema.shape.playersMayUseAi.catch(undefined),
+  aiDraftsPerDay: UpdateCampaignSchema.shape.aiDraftsPerDay.catch(undefined),
   // Absent before scene folders, or not a list of folder paths: none, every folder in natural order.
   sceneFolderOrder: FolderOrderSchema.shape.folders.optional().catch(undefined),
   // Absent before the event prompts, or no list: none. Each entry is read by itself (services/eventPrompts.ts importedEventPrompts).
@@ -238,6 +251,8 @@ export const ImportTokenSchema = z.object({
   hp: ImportHpSchema,
   showHpBar: z.boolean().optional().catch(undefined),
   notes: z.string().max(5000).nullable().optional(),
+  // Mistwarden, 2027-01-01. The DM's; one that is none of the three is left off.
+  attitude: z.enum(TOKEN_ATTITUDES).nullable().optional().catch(undefined),
   initiative: z.number().nullable().optional().catch(null),
   sightRadius: TokenSightRadiusSchema.nullable().optional().catch(null),
   // A carried light that is not one is left off; the token is kept.
@@ -355,6 +370,9 @@ export const ImportMapSchema = z.object({
   difficultCells: DifficultCellsSchema.optional().catch(undefined),
   // Absent before scene conditions, or unusable: none.
   sceneConditions: SceneConditionsSchema.optional().catch(undefined),
+  // Absent before the weather belonged to the scene (campaignImporter.ts takes the campaign's then), or unusable: none.
+  weather: WeatherSchema.nullable().optional().catch(null),
+  shelteredAreas: ShelteredAreasSchema.optional().catch(undefined),
   lights: z.unknown().optional(),
 }).strip();
 
@@ -449,6 +467,7 @@ export const AssetEntrySchema = z.object({
   focusX: AssetFramingSchema.shape.focusX.optional().catch(undefined),
   focusY: AssetFramingSchema.shape.focusY.optional().catch(undefined),
   zoom: AssetFramingSchema.shape.zoom.optional().catch(undefined),
+  cardFraming: CardFramingSchema.optional().catch(undefined),
 }).strip();
 
 // Each entry is checked on its own by the importer: one that is not an

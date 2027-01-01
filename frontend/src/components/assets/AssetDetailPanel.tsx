@@ -1,18 +1,18 @@
 import { useId, useState, useEffect } from 'react';
 import { campaignsToPlaceAssetIn } from '@/utils/campaignRoles';
 import { AssetDeleteDialog } from '@/components/admin/AdminDialogs';
-import { Download, Trash2, Image as ImageIcon, FileAudio, ArrowRightLeft, Crop, type LucideIcon } from 'lucide-react';
+import { Download, Trash2, Image as ImageIcon, FileAudio, ArrowRightLeft, type LucideIcon } from 'lucide-react';
 import { Asset, AssetType, AssetScope, PlatformRole, Campaign } from '../../types';
 import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../services/api';
 import campaignService from '../../services/campaign.service';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverClose, useSlideOverTitleId } from '@/components/ui/SlideOver';
-import { DialogHeading, DIALOG_HEAD_LINE } from '@/components/ui/Modal';
+import { DialogHeading, DIALOG_HEAD_LINE, ScrollBody } from '@/components/ui/Modal';
 import { apiErrorMessage } from '@/utils/errors';
 import { assetScopeLabel } from '@/utils/assetUrl';
 import { formatFileSize, dayText } from '@/utils/format';
-import FramingDialog from './FramingDialog';
+import FramingDialog, { CardPictureDialog, FramingRows } from './FramingDialog';
 import FramedPicture from './FramedPicture';
 import AssetTags from './AssetTags';
 import { Select } from '@/components/ui/Input';
@@ -76,7 +76,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
   const [moveError, setMoveError] = useState<string | null>(null);
   const [moveSuccess, setMoveSuccess] = useState(false);
   const [previewFailed, setPreviewFailed] = useState(false);
-  const [framingOpen, setFramingOpen] = useState(false);
+  const [framingOpen, setFramingOpen] = useState<'circle' | 'card' | null>(null);
 
   // Campaigns the user belongs to
   const [userCampaigns, setUserCampaigns] = useState<Campaign[]>([]);
@@ -199,7 +199,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
       <SlideOver open onClose={onClose} className="flex flex-col sm:max-w-96 bg-surface p-u16 shadow-2xl">
         <Head icon={currentAsset.type === AssetType.AUDIO ? FileAudio : ImageIcon} name={currentAsset.name} parts={[currentAsset.type.charAt(0) + currentAsset.type.slice(1).toLowerCase(), assetScopeLabel(currentAsset.scope)]} />
 
-        <div className="-mx-u16 -mb-u16 min-h-0 flex-1 overflow-y-auto p-u16">
+        <ScrollBody className="-mx-u16 -mb-u16 min-h-0 flex-1 overflow-y-auto p-u16">
           {/* Preview */}
           {currentAsset.type === AssetType.AUDIO ? (
             <audio src={getAssetUrl()} controls className="h-11 w-full" />
@@ -221,17 +221,9 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
             <img src={getAssetUrl()} alt={currentAsset.name} className="block aspect-4/3 w-full rounded-xl bg-fill object-contain" onError={() => setPreviewFailed(true)} />
           )}
 
-          <div className="mt-u16 flex gap-u8">
-            {/* Mistwarden, 2026-12-05: how the picture sits in a token's circle, for whoever may change it. */}
-            {isToken && canDelete && (
-              <Button variant="soft" icon={Crop} onClick={() => setFramingOpen(true)} className="flex-1">
-                Adjust framing
-              </Button>
-            )}
-            <Button variant="soft" icon={Download} onClick={handleDownload} className="flex-1">
-              Download
-            </Button>
-          </div>
+          <Button variant="soft" icon={Download} onClick={handleDownload} className="mt-u16 w-full">Download</Button>
+          {/* Mistwarden, 2026-12-05: how the picture sits in a token's circle and its card, for whoever may change it. */}
+          {isToken && canDelete && <FramingRows onOpen={setFramingOpen} />}
 
           {currentAsset.description && (
             <RowGroup title="Description">
@@ -247,7 +239,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
 
           {canMove && availableMoveScopes.length > 0 && (
             <RowGroup title="Move to">
-              <div role="group" aria-label="Move to" className={cn('grid grid-flow-col auto-cols-fr', SEGMENT_TRACK)}>
+              <div data-box="" role="group" aria-label="Move to" className={cn('grid grid-flow-col auto-cols-fr', SEGMENT_TRACK)}>
                 {SCOPES.filter((scope) => scope === currentAsset.scope || availableMoveScopes.includes(scope)).map((scope) => (
                   <button
                     key={scope}
@@ -318,17 +310,18 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
               Delete
             </Button>
           )}
-        </div>
+        </ScrollBody>
       </SlideOver>
-      {currentAsset.type === AssetType.TOKEN && (
-        <FramingDialog
-          open={framingOpen}
-          onClose={() => setFramingOpen(false)}
+      {currentAsset.type === AssetType.TOKEN && [FramingDialog, CardPictureDialog].map((Window, i) => (
+        <Window
+          key={i}
+          open={framingOpen === (i ? 'card' : 'circle')}
+          onClose={() => setFramingOpen(null)}
           assetId={currentAsset.id}
           src={getAssetUrl()}
           name={currentAsset.name}
         />
-      )}
+      ))}
     </>
   );
 }

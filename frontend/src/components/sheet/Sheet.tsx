@@ -6,6 +6,7 @@
 
 import { useId, useRef, useState, type FC, type MouseEvent, type ReactNode, type UIEvent } from 'react';
 import { ArrowBigUp, CircleCheckBig, Footprints, Pencil, Shield, Star, Sparkles, Backpack, BookOpen, TriangleAlert, UserRound, Zap, type LucideIcon, PawPrint } from 'lucide-react';
+import { SheetCharacterContext } from '@/hooks/useHeldEntries';
 import HeadAbilities from '@/components/sheet-head/HeadAbilities';
 import HeadFacts from '@/components/sheet-head/HeadFacts';
 import HeadHitPoints from '@/components/sheet-head/HeadHitPoints';
@@ -76,7 +77,12 @@ interface Props extends SheetProps {
   wide?: boolean;
 }
 
-export default function Sheet({ content, onOpenLarge, switchTo, end, wide = false, ...props }: Props) {
+/** The sheet, with what it has of the library's DM only entries at hand (hooks/useHeldEntries.ts); a template (`printable` false) is no character and has none. */
+export default function Sheet(props: Props) {
+  return <SheetCharacterContext.Provider value={props.printable === false ? null : props.character.id}><SheetBody {...props} /></SheetCharacterContext.Provider>;
+}
+
+function SheetBody({ content, onOpenLarge, switchTo, end, wide = false, ...props }: Props) {
   // In a changed form, the own sheet shown instead: kept for that form only, so the next one opens on itself.
   const held = heldForm(props.character);
   const formKey = held ? held.effectId ?? held.creatureId : null;
@@ -149,8 +155,8 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
   };
 
   const [dialog, setDialog] = useState<SheetWindow | null>(null);
-  // Someone who only looks finds Notes and Print there: no handler, no entry.
-  const menu = <><SheetMenu props={props} core={core} head={head} onWindow={setDialog} onOpenLarge={onOpenLarge} switchTo={switchTo} toggles={toggles} />{end}</>;
+  // Someone who only looks finds Biography and Print there: no handler, no entry.
+  const menu = <><SheetMenu props={props} core={core} onWindow={setDialog} onOpenLarge={onOpenLarge} switchTo={switchTo} toggles={toggles} />{end}</>;
   // A roll mode left on is seen, and ended, in the head.
   const { rollMode = 'normal', onRollModeChange } = props;
   const mode = onRollModeChange && rollMode !== 'normal' ? { label: getModeLabels(props.character.gameSystem)[rollMode], onEnd: () => onRollModeChange('normal') } : undefined;
@@ -180,7 +186,7 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
       </div>
       {/* Under the dying block, whose hand row it takes the place of. */}
       <HeadDown props={props} core={core} roll={sheetRoll} hpOpen={hpOpen} />
-      <HitPointPanel props={props} core={core} open={hpOpen} onClose={() => setHpOpen(false)} />
+      <HitPointPanel props={props} core={core} open={hpOpen} onMaximum={() => setDialog('maximum')} onClose={() => setHpOpen(false)} />
       <div className={wide ? BAND_FACTS : 'contents'}>
       <HeadFacts facts={head.facts.map((f) => {
         const Icon = f.id === 'climb' ? null : FACT_ICON[f.id];
@@ -188,6 +194,8 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
           id: f.id, figure: f.figure, word: f.word, icon: Icon ? <Icon className="size-3.5 shrink-0" aria-hidden="true" /> : <ActionIcon name="climb" size={16} className="shrink-0" />,
           ...(f.note && { label: `${f.word} ${f.figure}, ${f.note}` }), ...((f.mark || f.faster) && { mark: <FactMarks {...f} /> }),
           ...(f.parts && { parts: f.parts }), ...(f.roll && { buttonProps: realDice ? { onClick: () => void initiativeByHand(f.roll!) } : initiative(sheetRoll, f.roll, props) }),
+          // Armor Class and Speed open their window, as the hit points open theirs; a form's are its own.
+          ...((f.id === 'ac' || f.id === 'speed') && props.live && !core.held && { buttonProps: { 'aria-haspopup': 'dialog' as const, onClick: () => setDialog(f.id === 'ac' ? 'armorClass' : 'speed') } }),
         };
       })} />
       </div>
@@ -204,7 +212,7 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
   // One sticky foot for both: two of their own would lie on each other.
   const foot = <div className="sticky bottom-0 z-10 shrink-0 empty:hidden">
     <FootStrips props={props} core={core} roll={sheetRoll} />
-    <TargetBar props={props} core={core} />
+    <TargetBar props={{ ...props, realDice }} core={core} />
     {/* The wide page: a tab's own buttons stack here, under the sheet's questions, instead of over them. */}
     {wide && <div data-tab-foot="" />}
   </div>;
@@ -238,7 +246,7 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
               <HeadState key={ring.key} label={ring.label} tone={RING_TONE[ring.tone]} onClick={showEffects}>{ring.state && <StateIcon name={ring.state.icon} size={18} />}</HeadState>
             ))}{menu}</div>} />
         )}
-        {...(column && { column, tail: <NotesContent props={props} core={core} title="Notes" /> })}
+        {...(column && { column, tail: <NotesContent props={props} core={core} title="Biography" /> })}
         scroller={{ ref: fadeRef, ...(column ? { onScroll: spy, onTouchStart: forget, onWheel: forget } : { onScroll }), ...sheetTabPanel(id, tab), className: cn(bodyHeight, 'overflow-y-auto px-4 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', scrollFade(more, { axis: 'y' })) }} />
     </div>
   );
@@ -302,7 +310,7 @@ function initiative(roll: SheetRoll, spec: NonNullable<HeadStat['roll']>, { char
   };
 }
 
-/** Concentration, conditions and exhaustion, then heroic inspiration. A press shows them on the Effects tab. */
+/** Concentration, conditions and exhaustion, then inspiration. A press shows them on the Effects tab. */
 function Rings({ head, onPick }: { head: HeadModel; onPick: () => void }) {
   const shown = head.rings.length > RINGS_SHOWN ? head.rings.slice(0, RINGS_SHOWN - 1) : head.rings;
   const rest = head.rings.length - shown.length;
@@ -319,7 +327,7 @@ function Rings({ head, onPick }: { head: HeadModel; onPick: () => void }) {
         </button>
       )}
       {head.inspiration > 0 && (
-        <HeadState label={head.inspiration > 1 ? `Heroic Inspiration, ${head.inspiration}` : 'Heroic Inspiration'} tone="ready" onClick={onPick}>
+        <HeadState label={head.inspiration > 1 ? `Inspiration, ${head.inspiration}` : 'Inspiration'} tone="ready" onClick={onPick}>
           <Star className="size-4.5" aria-hidden="true" />
         </HeadState>
       )}

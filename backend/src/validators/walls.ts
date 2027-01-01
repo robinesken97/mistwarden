@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CoordinateSchema } from './maps';
 import { MAP_LIMITS, MAX_EXPLORATION_REPORT_NUMBERS, MAX_FOG_CELLS, TOO_MANY_WALLS_MESSAGE, TOO_MANY_LIGHTS_MESSAGE } from './mapLimits';
+import { byHandFields } from './typedRoll';
 import { MAX_EXPLORED_PARTS } from '../utils/exploredParts';
 
 /** A door lock's limits: a DC as a save DC's, the creatures an Arcane Lock names, Knock's 10 minutes in rounds. */
@@ -32,6 +33,15 @@ export const WallSegmentSchema = z.object({
 
 /** `door.knock`: Knock cast on one door of a map (services/doorLocks.ts). */
 export const DoorKnockSchema = z.object({ mapId: z.uuid({ error: 'Map not found' }), doorId: z.uuid({ error: 'Wall segment not found' }) }, { error: 'Map not found' });
+
+/** `door.try`: a locked door of the current map forced or picked (services/doorTry.ts), with real dice where `typed` is the total thrown; `ask` only answers what would be rolled. */
+export const DoorTrySchema = z.object({
+  doorId: z.uuid({ error: 'Wall segment not found' }),
+  how: z.enum(['force', 'pick'], { error: 'A door is forced or picked' }),
+  requestId: z.string().min(1).max(100).optional(),
+  ...byHandFields,
+}, { error: 'Wall segment not found' }).strict();
+export type DoorTry = z.infer<typeof DoorTrySchema>;
 
 /**
  * Ids are unique within a map's list: an edit, a delete and sight all find a
@@ -73,11 +83,12 @@ const LightSourceBaseShape = z.object({
   dimRadius: z.number().min(0.5).max(100),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   enabled: z.boolean(),
+  flicker: z.boolean().optional(),
 });
 
 /** A light a token carries (types/walls.ts CarriedLight): a light source's limits, without a place. */
 export const CarriedLightSchema = LightSourceBaseShape
-  .pick({ brightRadius: true, dimRadius: true, color: true, enabled: true })
+  .pick({ brightRadius: true, dimRadius: true, color: true, enabled: true, flicker: true })
   .refine((obj) => obj.dimRadius >= obj.brightRadius, { message: 'dimRadius must be >= brightRadius' });
 
 export const LightSourceSchema = LightSourceBaseShape.refine(
@@ -109,6 +120,7 @@ export const LightSourceUpdateSchema = z.object({
   dimRadius: z.number().min(0.5).max(100).optional(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   enabled: z.boolean().optional(),
+  flicker: z.boolean().optional(),
 }).refine(obj => Object.keys(obj).length > 0, { message: 'At least one field must be provided' });
 
 // ── Fog Operations ───────────────────────────────────────────────────────────

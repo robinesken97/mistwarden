@@ -58,9 +58,10 @@ export async function withMapsLocked<T>(
 ): Promise<T> {
   const ids = [...new Set(mapIds)].sort();
   const releases: Array<() => void> = [];
+  let done: T;
   try {
     for (const mapId of ids) releases.push(await mapTurns.turnFor(mapId));
-    return await prisma.$transaction(async (tx) => {
+    done = await prisma.$transaction(async (tx) => {
       for (const mapId of ids) {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${mapId}))`;
       }
@@ -69,6 +70,24 @@ export async function withMapsLocked<T>(
   } finally {
     for (const release of releases.reverse()) release();
   }
+  for (const listener of writeListeners) {
+    for (const mapId of ids) {
+      try { listener(mapId); } catch (err) { logger.error('a map write listener failed', { err, mapId }); }
+    }
+  }
+  return done;
+}
+
+const writeListeners = new Set<(mapId: string) => void>();
+
+/**
+ * Hear of every map whose tokens, walls, lights or areas may have been written: each of those writes goes through
+ * withMapsLocked. Called once the write is stored, also where it changed nothing. The writer waits for the call, so a
+ * listener only notes the map and works later. The returned function stops it.
+ */
+export function onMapWritten(listener: (mapId: string) => void): () => void {
+  writeListeners.add(listener);
+  return () => { writeListeners.delete(listener); };
 }
 
 /** How long a send may hold the line of its map: one that never comes back must not keep every later one waiting. */
@@ -85,13 +104,20 @@ const owedMaps = new Set<string>();
 export const wholeMapSent = (mapId: string): void => { owedMaps.delete(mapId); };
 
 /** Send in a map's line. `place`: the place in it, where one is taken already. */
-export async function inSendTurn<T>(mapId: string, send: (turn: SendTurn) => Promise<T>, place: Promise<() => void> = mapSends.turnFor(mapId)): Promise<T> {
-  const release = await place;
-  const turn: SendTurn = { lost: false, owed: owedMaps.has(mapId) };
-  const timer = setTimeout(() => {
-    turn.lost = true;
+export function inSendTurn<T>(mapId: string, send: (turn: SendTurn) => Promise<T>, place: Promise<() => void> = mapSends.turnFor(mapId)): Promise<T> {
+  return inTimedTurn(place, (turn) => send(Object.assign(turn, { owed: owedMaps.has(mapId) })), () => {
     owedMaps.add(mapId);
     logger.warn('A send of a map took too long; the next ones go on without it', { mapId });
+  });
+}
+
+/** Send in a place of any line, for SEND_TURN at most: then the line goes on, `turn.lost` says so, and `onLost` is called. */
+export async function inTimedTurn<T>(place: Promise<() => void>, send: (turn: Pick<SendTurn, 'lost'>) => Promise<T>, onLost: () => void): Promise<T> {
+  const release = await place;
+  const turn = { lost: false };
+  const timer = setTimeout(() => {
+    turn.lost = true;
+    onLost();
     release();
   }, SEND_TURN.ms);
   timer.unref();

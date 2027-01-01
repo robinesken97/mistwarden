@@ -126,6 +126,30 @@ describe('PATCH /api/assets/:id/framing', () => {
   });
 });
 
+describe('the cut of its card, PATCH { card }', () => {
+  const card = { focusX: 0.4, focusY: 0, zoom: 0.5 };
+  const cardOf = async (id: string) => (await prisma.asset.findUniqueOrThrow({ where: { id } })).cardFraming;
+
+  it('is set by who may change the picture, leaves its circle alone, and null takes it away', async () => {
+    const id = await picture('TOKEN', 'CAMPAIGN', gmId);
+    await prisma.asset.update({ where: { id }, data: framing });
+    expect((await gm.patch(`/api/assets/${id}/framing`).send({ card })).status).toBe(200);
+    expect((await player.get(`/api/assets/framing?ids=${id}`)).body.framings).toEqual({ [id]: { ...framing, card } });
+    expect((await admin.patch(`/api/assets/${id}/framing`).send({ card: null })).status).toBe(200);
+    expect((await player.get(`/api/assets/framing?ids=${id}`)).body.framings).toEqual({ [id]: framing });
+  });
+
+  it('is refused to a player, hidden from a stranger, and held to its range', async () => {
+    const id = await picture('TOKEN', 'CAMPAIGN', gmId);
+    expect((await player.patch(`/api/assets/${id}/framing`).send({ card })).status).toBe(403);
+    expect((await stranger.patch(`/api/assets/${id}/framing`).send({ card })).status).toBe(404);
+    for (const wrong of [{ ...card, zoom: 0.4 }, { ...card, zoom: 4.1 }, { ...card, focusX: 2 }, { ...card, shift: 2.1 }, { ...card, shift: '1' }, { zoom: 1 }, 'face', undefined]) {
+      expect((await gm.patch(`/api/assets/${id}/framing`).send({ card: wrong })).status).toBe(400);
+    }
+    expect(await cardOf(id)).toBeNull();
+  });
+});
+
 describe('GET /api/assets/framing', () => {
   it('answers for the pictures the caller may read and leaves the rest out', async () => {
     const shared = await picture('TOKEN', 'CAMPAIGN', gmId);
@@ -151,7 +175,8 @@ describe('GET /api/assets/framing', () => {
 describe('a campaign archive', () => {
   it('carries a token picture framing through export and import', async () => {
     const id = await picture('TOKEN', 'CAMPAIGN', gmId);
-    await prisma.asset.update({ where: { id }, data: framing });
+    const cardFraming = { focusX: 0.4, focusY: 0, zoom: 0.5, shift: -0.25 };
+    await prisma.asset.update({ where: { id }, data: { ...framing, cardFraming } });
     await prisma.map.create({
       data: {
         campaignId, name: 'Clearing', imageUrl: '', baseLayerUrl: '', width: 10, height: 10, gridSize: 50, annotations: [],
@@ -172,7 +197,7 @@ describe('a campaign archive', () => {
     expect(res.status).toBe(201);
     const copies = await prisma.asset.findMany({ where: { campaignId: res.body.campaignId, type: 'TOKEN' } });
     expect(copies).toHaveLength(1);
-    expect(copies[0]).toMatchObject(framing);
+    expect(copies[0]).toMatchObject({ ...framing, cardFraming });
   }, 60_000);
 
   it('imports an entry from before framing was carried, or one out of range, as the whole picture', () => {
@@ -181,5 +206,6 @@ describe('a campaign archive', () => {
     expect(unframed(AssetEntrySchema.parse(entry))).toEqual([undefined, undefined, undefined]);
     expect(unframed(AssetEntrySchema.parse({ ...entry, focusX: 2, focusY: 'x', zoom: 9 }))).toEqual([undefined, undefined, undefined]);
     expect(AssetEntrySchema.parse({ ...entry, ...framing })).toMatchObject(framing);
+    expect(AssetEntrySchema.parse({ ...entry, cardFraming: { focusX: 0.5, focusY: 0.5, zoom: 9 } }).cardFraming).toBeUndefined();
   });
 });

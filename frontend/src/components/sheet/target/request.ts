@@ -17,7 +17,7 @@ import type { CombatTurnFields } from '@/types/economy';
 import type { SpellArea, SpellSummary } from '@/types/spells';
 import type { AreaSpec } from '@/utils/areaGeometry';
 import { CASTER_ONLY_SPELLS } from '@/utils/castEffect';
-import { castWithTargets, usesCombatEvents } from '@/utils/combatCast';
+import { castWithTargets, usesCombatEvents, type Held } from '@/utils/combatCast';
 import {
   COVER_REFUSAL, EXPRESSION_MAX, NAME_MAX, NO_ROW, creatureActionRequest, refused, secretOf, spellBar, spellRequests, spellSent, weaponAttackRequest,
   type AttackSituation, type Built, type BuiltMany, type RequestContext, type SpellCastInput, type WeaponAttackInput, type WeaponAttackOptions,
@@ -342,12 +342,14 @@ export interface PressSend {
   pressed: Pressed;
   /** socket.requestCombat without its toast: the bar says a refusal. */
   ask: (request: CombatRequest & CombatTurnFields) => Promise<CombatRequestAck>;
-  /** `requestId` and `anyway` are set here. */
-  turn?: Omit<CombatTurnFields, 'requestId' | 'anyway'>;
+  /** `requestId`, `anyway` and `beyondRange` are set here. */
+  turn?: Omit<CombatTurnFields, 'requestId' | 'anyway' | 'beyondRange'>;
   /** A spell: the sheet's cast, spent once on an ok answer (combatCast.ts). Never for a feature's save, whose use the server takes. */
   cast?: { spell: (targets: readonly string[]) => CastRequest; run: (request: CastRequest) => void | Promise<unknown>; /** Why the sheet could not pay for it, asked before anything is sent: the server takes a cast whatever the sheet has left. */ problem?: (request: CastRequest) => string | null };
   /** Once, after an ok answer: what goes with the attack as after today's roll (ammunition, Reckless, the effects in `spent`). */
   after?: (built: Extract<PressBuilt, { ok: true }>, eventIds: string[], ki?: boolean) => void;
+  /** Real dice: asks what the d20s of the attacks showed and gives the requests back with it, null where the player leaves the question. Once for a press: the same sent again goes with the same dice. */
+  thrown?: (requests: readonly CombatRequest[]) => Promise<CombatRequest[] | null>;
   /** Agreed to before the choice: the sheet asked about the material that is missing. */
   agreed?: boolean;
 }
@@ -362,18 +364,30 @@ const doneBy = (request: CombatRequest | undefined): string => {
   return JSON.stringify([actorTokenId, (spell ?? weapon ?? action ?? feature)?.name]);
 };
 
-export function sendPress({ pressed, ask, turn, cast, after, agreed }: PressSend) {
+export function sendPress({ pressed, ask, turn, cast, after, agreed, thrown }: PressSend) {
+  let typed: { at: string; requests: CombatRequest[] } | null = null;
   return async (targets: string[], area?: AreaSpec, how: SendHow = {}): Promise<Sent> => {
     const built = pressed.build(targets, area, how.mode);
     if (!built.ok) return built.reason === COVER_REFUSAL ? { ok: false, error: TOTAL_COVER, unsent: true } : { ok: false, error: built.reason, plain: true };
     const request = cast?.spell(targets);
     const anyway = how.anyway ?? (agreed || undefined);
-    const kept = sending(doneBy(built.requests[0]), [built.requests, turn, anyway]);
+    const { beyondRange } = how;
+    const kept = sending(doneBy(built.requests[0]), [built.requests, turn, anyway, beyondRange]);
     const { id } = kept;
     // Not of one sent before: the server may have taken it, and its material with it.
     const problem = !kept.again && request && cast?.problem?.(request);
     if (problem) return { ok: false, error: problem, unsent: true };
-    const requests = built.requests.map((request, i) => withTurn(request, { ...turn, requestId: i === 0 ? id : `${id}:${i}`, ...(anyway && { anyway }) }));
+    let rolled: readonly CombatRequest[] = built.requests;
+    if (thrown) {
+      const at = JSON.stringify(built.requests);
+      if (typed?.at !== at) {
+        const with_ = await thrown(built.requests);
+        if (!with_) return { ok: false, error: '', unsent: true, cancelled: true };
+        typed = { at, requests: with_ };
+      }
+      rolled = typed.requests;
+    }
+    const requests = rolled.map((request, i) => withTurn(request, { ...turn, requestId: i === 0 ? id : `${id}:${i}`, ...(anyway && { anyway }), ...(beyondRange && { beyondRange }) }));
     // The first answer of all, kept for a sheet that throws after it: the event stands then.
     let first: CombatRequestAck | undefined;
     const send = async (request: CombatRequest) => { const answer = await ask(request); first ??= answer; return answer; };
@@ -390,13 +404,38 @@ export function sendPress({ pressed, ask, turn, cast, after, agreed }: PressSend
       return { ok: false, error: sent.error, lost: true };
     }
     kept.answered({ taken: sent.ok });
-    if (!sent.ok) return { ok: false, error: sent.error, ...(sent.anyway && { anyway: sent.anyway }) };
+    // Refused for good: another try is another throw. A question (`anyway`) keeps the dice that lie on the table.
+    if (sent.ok || !sent.anyway) typed = null;
+    if (!sent.ok) return { ok: false, error: sent.error, ...(sent.anyway && { anyway: sent.anyway }), ...('range' in sent && sent.range && { range: sent.range }) };
     after?.(built, sent.eventIds, first?.ok ? first.ki : undefined);
     // No event of it reaches the bar: the line says so in place of the wait.
     const nobody = !!first?.ok && first.nobody === true;
     // Of a weapon's row alone (`spent`): what it holds and this attack did not roll.
     const said = [nobody && NOBODY_AFFECTED, first?.ok && first.repeated && EARLIER_COUNTED, sent.warning, sent.refused, sent.unspent && SLOT_BY_HAND, ...(built.spent ? built.notCarried : [])].flatMap((text) => (text ? [text.replace(/\.$/, '')] : [])).join('. ');
-    return { ok: true, eventIds: nobody ? [] : sent.eventIds, ...(said && { warning: `${said}.` }) };
+    return { ok: true, eventIds: nobody ? [] : sent.eventIds, ...(said && { warning: `${said}.` }), ...(sent.held && { ask: askHeld(ask, sent.held) }) };
+  };
+}
+
+/** The question about requests held back, whose yes sends them alone: same ids, same group, nothing of the sheet's. One with no answer stays held. */
+function askHeld(ask: PressSend['ask'], { requests, error, range }: Held): NonNullable<Extract<Sent, { ok: true }>['ask']> {
+  return {
+    text: error, ...(range && { range }),
+    send: async ({ anyway, beyondRange }) => {
+      const eventIds: string[] = [];
+      const said: string[] = [];
+      let held: Held | undefined;
+      for (const held_ of requests) {
+        const request = { ...held_, ...(anyway && { anyway }), ...(beyondRange && { beyondRange }) } as CombatRequest & CombatTurnFields;
+        const answer = await ask(request);
+        if (answer.ok) {
+          eventIds.push(answer.eventId);
+          if (answer.warning) said.push(answer.warning);
+        } else if (answer.anyway || answer.local) (held ??= { requests: [], error: answer.error, ...(answer.range && { range: true }) }).requests.push(request);
+        else said.push(answer.error);
+      }
+      const warning = [...new Set(said.map((text) => text.replace(/\.$/, '')))].join('. ');
+      return { ok: true, eventIds, ...(warning && { warning: `${warning}.` }), ...(held && { ask: askHeld(ask, held) }) };
+    },
   };
 }
 

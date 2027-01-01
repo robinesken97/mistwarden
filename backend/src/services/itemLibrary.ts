@@ -17,6 +17,7 @@ import { prisma } from '../config/database';
 import { CreateItemSchema, UpdateItemSchema } from '../validators/items';
 import { issueMessages } from '../validators/issueMessages';
 import { campaignItem } from './itemLinks';
+import { dmOnlyRule } from './librarySources';
 import { withItemFields } from '../utils/rules/effects/itemFields';
 import { withEffectsColumn } from '../utils/prisma-json';
 
@@ -109,22 +110,26 @@ const OverrideSchema = z.object({ hidden: z.boolean().optional() }).optional();
 /**
  * Copy an instance item into the campaign as its override, to change there
  * (a price, a description): every field and the source kept, the base named.
+ * One of a DM only item starts hidden unless the DM says otherwise.
  */
 export async function overrideItem(campaignId: string, userId: string, baseId: string, input: unknown): Promise<ItemOutcome> {
   const parsed = OverrideSchema.safeParse(input ?? undefined);
   if (!parsed.success) return refused(issueMessages(parsed.error));
-  const base = await prisma.itemTemplate.findUnique({ where: { id: baseId } });
-  if (!base || base.campaignId !== null) return notFound();
+  const [base, rule] = await Promise.all([
+    prisma.itemTemplate.findUnique({ where: { id: baseId }, omit: { dmOnly: false } }),
+    dmOnlyRule(campaignId, { userId, isGm: true }),
+  ]);
+  if (!base || base.campaignId !== null || (!rule.sees && rule.is(base))) return notFound();
   const existing = await prisma.itemTemplate.findUnique({ where: { campaignId_baseItemId: { campaignId, baseItemId: baseId } }, select: { id: true } });
   if (existing) {
     return { status: 409, body: { error: 'Conflict', message: 'This campaign has its own version of that item already. Edit that one.', itemId: existing.id } };
   }
   const tooMany = await full(campaignId);
   if (tooMany) return tooMany;
-  const { id: _id, campaignId: _c, createdById: _by, createdAt: _at, updatedAt: _up, baseItemId: _b, hidden: _h, ...fields } = base;
+  const { id: _id, campaignId: _c, createdById: _by, createdAt: _at, updatedAt: _up, baseItemId: _b, hidden: _h, dmOnly: _mark, ...fields } = base;
   try {
     const item = await prisma.itemTemplate.create({
-      data: { ...withEffectsColumn(fields), id: randomUUID(), campaignId, createdById: userId, baseItemId: baseId, hidden: parsed.data?.hidden ?? false },
+      data: { ...withEffectsColumn(fields), id: randomUUID(), campaignId, createdById: userId, baseItemId: baseId, hidden: parsed.data?.hidden ?? rule.is(base) },
     });
     return { status: 201, body: item };
   } catch (error) {

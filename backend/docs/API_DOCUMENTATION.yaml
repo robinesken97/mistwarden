@@ -2567,6 +2567,8 @@ paths:
                               $ref: '#/components/schemas/CampaignMembership'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '403':
+          description: The server lets only administrators create campaigns (`usersCreateCampaigns`)
 
   /api/campaigns/{campaignId}:
     get:
@@ -2589,6 +2591,10 @@ paths:
 
         `characters` lists the metadata of every character whose `campaignId`
         is this campaign and whose owner is still a member.
+
+        The music in `vibeSettings.atmosphereAudio` reaches a member who is
+        not the GM as the `atmosphere.state` socket event sends it: without
+        the titles of the GM's music while `playersSeeTitles` is off.
       operationId: getCampaignById
       security:
         - cookieAuth: []
@@ -2651,6 +2657,7 @@ paths:
                                 globalIllumination: { type: boolean }
                                 explorationEnabled: { type: boolean }
                                 difficultCells: { type: array, description: "Squares of difficult terrain the GM painted, as grid cells counted like token positions (x from the left, y from the bottom). A move into one costs double.", items: { type: object, properties: { x: { type: integer }, y: { type: integer } } } }
+                                weather: { type: object, nullable: true, allOf: [{ $ref: '#/components/schemas/Weather' }], description: "The scene's weather, null where none was ever set." }
                                 isTemplate: { type: boolean, description: "A scene template (GM only: a player is never sent one)." }
                                 createdAt: { type: string, format: date-time }
                                 updatedAt: { type: string, format: date-time }
@@ -2824,8 +2831,8 @@ paths:
                   description: >-
                     Use creature size from stat block: a token placed from a
                     creature (the creature library, the MCP server's
-                    `place_creature`) takes the creature's size; off (the
-                    default), it starts at 1x1. The token route itself takes
+                    `place_creature`) takes the creature's size; off, it
+                    starts at 1x1. On for a campaign created since 2027-01-01. The token route itself takes
                     whatever size it is sent. Anything but `true` or `false`
                     answers 400 with "useCreatureSize must be true or false".
                 trackEncumbrance:
@@ -2861,6 +2868,16 @@ paths:
                     slotsOnCast: { type: string, enum: [auto, suggest, manual] }
                     ammoCharges: { type: string, enum: [auto, suggest, manual] }
                     effects: { type: string, enum: [auto, suggest, manual] }
+                    encounters:
+                      type: string
+                      enum: ['off', 'suggest']
+                      description: >-
+                        Whether the GM is told over the socket
+                        (`encounter.spotted`) when a hostile creature and the
+                        party come into each other's sight outside a fight.
+                        Read in 5E campaigns alone; left out, `suggest`.
+                        Anything else answers 400 with "automation.encounters
+                        must be off or suggest".
                 abilityMethods:
                   type: array
                   minItems: 1
@@ -3343,10 +3360,10 @@ paths:
       summary: Read the campaign's invitation link
       description: >-
         Until when the campaign's invitation link is valid, for how many people,
-        and how many have used it (GM only); `null` when there is none or its
+        and how many have joined with it (GM only); `null` when there is none or its
         time has run out. The link itself is not part of it: only a hash is
         stored, so it is sent once, by the POST that makes it. An account made
-        with the link that still waits for approval counts as a use.
+        with the link that still waits for approval takes a place (`uses`) and has not joined.
       operationId: getInviteLink
       security:
         - cookieAuth: []
@@ -3365,6 +3382,9 @@ paths:
                   waiting:
                     type: integer
                     description: How many accounts made with a link wait for an administrator's approval.
+                  canCreateAccount:
+                    type: boolean
+                    description: Whether somebody without an account can make one with a link (`allowRegistration` or `inviteLinksCreateAccounts`).
         '403':
           $ref: '#/components/responses/Forbidden'
     post:
@@ -3638,6 +3658,67 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           description: The user is not a member of this campaign
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/campaigns/{campaignId}/members/{userId}/color:
+    put:
+      tags:
+        - Campaigns
+      summary: Change a member's color
+      description: >-
+        Give a member another of the table's twelve colors: the member
+        themselves, or the GM for anyone. Every member gets one on joining, and
+        no two members of a campaign hold the same. `roster.updated` goes to
+        everyone in the campaign, so open pages follow it.
+      operationId: changeMemberColor
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - color
+              properties:
+                color:
+                  type: string
+                  description: One of the table's colors, as `#rrggbb`.
+                  example: '#45a8e0'
+      responses:
+        '200':
+          description: Color updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  color:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: The user is not a member of this campaign
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Another member already has that color
           content:
             application/json:
               schema:
@@ -3942,9 +4023,9 @@ paths:
         list still has it, matched ignoring case, and takes the spelling it is
         saved with; otherwise (renamed or deleted) it is cleared. Other
         top-level fields are stored as sent, and unknown fields in a period
-        are dropped, except `atmosphereAudio` and `atmosphereEffect` (the
-        ambient track and the weather), which are ignored and kept as stored
-        at the moment of the save: a track or weather set meanwhile stands.
+        are dropped, except `atmosphereAudio` (the ambient track), which is
+        ignored and kept as stored at the moment of the save: a track set
+        meanwhile stands.
 
         Every connected member is then sent `vibe.settings.updated` with
         `campaignId`, the stored `vibeSettings`, the `currentVibe` the save
@@ -4090,9 +4171,11 @@ paths:
         - Campaigns
       summary: Set the weather over the map
       description: |
-        As the socket's `atmosphere.effect.set` does (GM only): every member is
-        sent `atmosphere.effect.updated`. null clears it. An unknown effect is
-        a 400 here, where the socket clears the weather instead.
+        GM only. Sets the kind of weather of the scene the table is on, null
+        clears it; its wind, direction and density stay (`weather` in
+        `PUT /api/campaigns/{campaignId}/maps/{id}` sets those). Everyone is
+        sent `weather:state`. `wind`, an effect of its own before 2.1.0, is
+        read as leaves in a gale to the east.
         Shares the GM's table-action limit with the other REST table actions:
         120 requests a minute per user (429 past it).
       operationId: setAtmosphereEffect
@@ -4108,7 +4191,7 @@ paths:
               type: object
               required: [effect]
               properties:
-                effect: { type: string, nullable: true, enum: [rain, mist, leaves, sparkles, snow, wind, null] }
+                effect: { type: string, nullable: true, enum: [rain, storm, snow, mist, sand, ash, leaves, sparkles, wind, null] }
       responses:
         '200':
           description: Set.
@@ -4118,6 +4201,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: No scene is on the table, so there is nothing to set the weather of.
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -4175,9 +4260,11 @@ paths:
       summary: Read the music queue
       description: |
         What plays, the queue after it and the playlist the table goes back to
-        once it is empty (GM only), as every member is sent it in the
+        once it is empty (GM only), as the GM is sent it in the
         `atmosphere.state` socket event: queue items and the resume point
-        carry no file ids.
+        carry no file ids. The GM's switch `playersSeeTitles` (socket
+        `atmosphere.queue` `titles`) decides whether players are sent the
+        titles too.
       operationId: getMusicQueue
       security:
         - cookieAuth: []
@@ -4881,6 +4968,8 @@ paths:
               type: object
               properties:
                 share: { type: boolean }
+                targets: { type: array, minItems: 1, maxItems: 20, items: { type: object }, description: 'Whom the damage, healing and effects happen to at once where the `effects` automation is `auto`: `{ characterId }` or `{ tokenId }`.' }
+                requestId: { type: string, minLength: 1, maxLength: 100, description: 'A result that happens at once happens once for this id, whichever DM sends it, and is answered again.' }
       responses:
         '200':
           description: The roll.
@@ -5193,6 +5282,61 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/campaigns/{campaignId}/tables/apply:
+    post:
+      tags:
+        - Campaigns
+      summary: Apply a random table's result to creatures
+      description: |
+        GM only. Puts damage, healing and effects, as a roll answered them, on up to 20
+        characters and tokens. Each creature's own resistances count. A `requestId` sent
+        again gets the first answer, and nothing happens twice.
+        Shares the GM's table-action limit (120 requests a minute per user).
+      operationId: applyTableResult
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, targets]
+              properties:
+                requestId: { type: string, minLength: 1, maxLength: 100 }
+                targets: { type: array, minItems: 1, maxItems: 20, items: { type: object }, description: '`{ characterId }` or `{ tokenId }`.' }
+                damage: { type: array, items: { type: object }, description: '`{ amount, type }`, type null for none.' }
+                healing: { type: integer, minimum: 0 }
+                effects: { type: array, maxItems: 10, items: { type: object }, description: '`{ name, conditions?, modifiers?, rounds? }`.' }
+      responses:
+        '200':
+          description: What was done to each creature, in words.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  applied:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: { type: string }
+                        done: { type: array, items: { type: string } }
+                        problems: { type: array, items: { type: string } }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /api/campaigns/{campaignId}/tables/{tableId}/roll:
     post:
       tags:
@@ -5223,6 +5367,8 @@ paths:
               type: object
               properties:
                 share: { type: boolean }
+                targets: { type: array, minItems: 1, maxItems: 20, items: { type: object }, description: 'Whom the damage, healing and effects happen to at once where the `effects` automation is `auto`: `{ characterId }` or `{ tokenId }`.' }
+                requestId: { type: string, minLength: 1, maxLength: 100, description: 'A result that happens at once happens once for this id, whichever DM sends it, and is answered again.' }
       responses:
         '200':
           description: The roll.
@@ -7125,7 +7271,7 @@ paths:
       tags: [Campaigns]
       summary: Apply the days between adventures
       description: >-
-        GM only, in a 5E campaign. Takes the costs from each purse and keeps what is learned or made so far. A purse that holds too little pays nothing. A repeated `downtimeId` takes nothing twice.
+        GM only, in a 5E campaign. Takes the costs from each purse and keeps what is learned or made so far. A purse that holds too little pays nothing. A repeated `downtimeId` takes nothing twice, and is told again what the checks came to.
       operationId: applyDowntime
       security:
         - cookieAuth: []
@@ -7143,7 +7289,7 @@ paths:
                 passTime: { type: boolean }
       responses:
         '200':
-          description: "`downtimeId`, `days`, `characters` (each with its `status`, and `saved` after recuperating) and `timePassed`"
+          description: "`downtimeId`, `days`, `characters` (each with its `status`, `saved` after recuperating, and `ventured` after an activity with checks: `checks`, `gainCp` and `complication`) and `timePassed`"
         '400':
           description: Invalid body, or not a 5E campaign
         '401':
@@ -7847,6 +7993,124 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/campaigns/{campaignId}/notes/download:
+    get:
+      tags:
+        - Notes
+      summary: Download all your notes of a campaign you are in
+      description: >-
+        Every one of the caller's own notes here, each with its Markdown
+        source, most recently edited first, and their dice macros, oldest
+        first. Nobody else's notes are in it, not the lore the GM shares with
+        the caller either. Written out a few notes at a time, as
+        `GET /api/campaigns/left/{campaignId}/notes` is, so a failure after
+        the first notes are out cuts the connection off. Requires campaign
+        membership (any role). 60 requests per hour per user, shared with
+        that route and with the campaign's download.
+      operationId: downloadMyCampaignNotes
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: The caller's notes, with their text, and their dice macros
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PersonalNote'
+                  macros:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DiceMacro'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The caller is not a member of this campaign.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 60 downloads in the last hour, counted with those for campaigns left.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/campaigns/{campaignId}/notes/download/campaign:
+    get:
+      tags:
+        - Notes
+      summary: Download the campaign's notes
+      description: >-
+        The GM's own lore notes with their Markdown source, shared with the
+        players or not, and the lore a former GM had shared with the players,
+        each with its `author`'s display name, most recently edited first,
+        and every past session
+        that has a recap, oldest first. No player's note is in it, as
+        personal notes are their author's alone. Requires the GM role.
+        Written out and limited as the download of one's own notes.
+      operationId: downloadCampaignNotes
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: The GM's lore and the recaps
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notes:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/PersonalNote'
+                        - type: object
+                          properties:
+                            author:
+                              type: string
+                              description: The display name of who wrote it
+                  sessions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        sessionNumber:
+                          type: integer
+                        startedAt:
+                          type: string
+                          format: date-time
+                        endedAt:
+                          type: string
+                          format: date-time
+                          nullable: true
+                        notes:
+                          type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The caller is not this campaign's GM.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 60 downloads in the last hour, counted with those for campaigns left.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/campaigns/{campaignId}/notes/{noteId}:
     get:
       tags:
@@ -7891,6 +8155,10 @@ paths:
       tags:
         - Notes
       summary: Rename a note, replace its body, or move it
+      description: >
+        When the GM shares a lore note or hides it again, the campaign's room
+        receives `documents.changed`, as it does when a shared one is created or
+        deleted. An edit of a shared note sends nothing.
       operationId: updatePersonalNote
       security:
         - cookieAuth: []
@@ -9091,6 +9359,121 @@ paths:
         '404':
           description: No character with this id that the caller may change.
 
+  /api/campaigns/{campaignId}/scores:
+    get:
+      tags:
+        - Campaigns
+      summary: Read the campaign scores
+      description: |
+        The named counters the DM keeps for each player. The GM is sent every
+        player's, a player their own alone, a spectator none.
+      operationId: getCampaignScores
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: "`members`: `{ userId, name, scores: [{ name, value }] }` each."
+
+  /api/campaigns/{campaignId}/scores/{userId}:
+    put:
+      tags:
+        - Campaigns
+      summary: Set one player's campaign scores
+      description: |
+        Replaces the player's list. GM only. At most 20 scores, each with its
+        own name. The player and the GMs are sent `scores.changed`.
+      operationId: setCampaignScores
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scores]
+              properties:
+                scores:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [name, value]
+                    properties:
+                      name:
+                        type: string
+                        maxLength: 40
+                      value:
+                        type: integer
+      responses:
+        '200':
+          description: The list as stored.
+        '400':
+          description: Not a list of scores.
+        '404':
+          description: No such player in this campaign.
+
+  /api/characters/{id}/inspiration/give:
+    post:
+      tags:
+        - Characters
+      summary: Hand one Inspiration to another player's character
+      description: |
+        Takes one Inspiration off this character and adds it to `to`, a player's
+        5E character of the same campaign, both rows locked. Without
+        "Inspiration as points" a character holds one at most. The giver's
+        player, or the GM of the campaign; a spectator and anyone else is
+        answered 404, as is a `to` that is no player character there. The
+        campaign's members are sent `character.updated` for both.
+      operationId: giveInspiration
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to]
+              properties:
+                to:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: The giving character as the caller is sent it.
+        '400':
+          description: No Inspiration to give, or the other character already has it.
+        '404':
+          description: No such characters for this caller.
+
   /api/characters/{id}/granted-dice/spend:
     post:
       tags:
@@ -9265,6 +9648,35 @@ paths:
           description: '`dryRun` is not a boolean, the sheet is not a 5E one, or a changed entry fails the sheet schema.'
         '404':
           description: No character with this id that the caller may change.
+
+  /api/characters/{id}/library:
+    get:
+      tags:
+        - Characters
+      summary: What a 5E sheet has of the library's DM only entries
+      description: |
+        The library's lists leave a DM only entry out for players. What a
+        sheet has of them stays readable with the sheet: its class,
+        subclass, species, background and feats, as those lists carry them,
+        and the feature mappings of what it has. An item and a spell a sheet
+        links to are read by their id. Nearly always empty. Whoever may read
+        the sheet whole; anyone else is answered 404.
+      operationId: readHeldLibraryEntries
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: '`{ classes, subclasses, species, backgrounds, feats, mappings }`'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /api/characters/{id}/choices:
     get:
@@ -10095,7 +10507,10 @@ paths:
         A campaign asset with no campaign recorded is its uploader's and an
         admin's alone. `campaign` and `campaignId` name the asset's campaign
         only to that campaign's members and to admins; anyone else is sent
-        both as `null`.
+        both as `null`. A campaign's token picture or sound is named `Token`
+        or `Audio`, with no description or tags, to a caller who neither runs
+        the campaign nor uploaded it. So is any other track a GM plays, or has
+        next, to that campaign's other members while `playersSeeTitles` is off.
       operationId: getAssetById
       security:
         - cookieAuth: []
@@ -10703,9 +11118,10 @@ paths:
         uploader and for a document shared with the caller's campaign, so it
         can serve a file whose metadata `GET /api/assets/{id}` refuses.
         Served with `Content-Disposition: attachment` and the asset's
-        original filename. The content type is chosen from the stored file's
-        extension, which the upload forced to match the content. 404 also
-        when the row exists but the file is missing from disk.
+        original filename (`token` or `audio` and its extension for one whose
+        name is kept from the caller, see `GET /api/assets/{id}`).
+        The content type is chosen from the stored file's extension, which
+        the upload forced to match the content. 404 also when the row exists but the file is missing from disk.
       operationId: downloadAsset
       security:
         - cookieAuth: []
@@ -11417,6 +11833,7 @@ paths:
                         globalIllumination: { type: boolean }
                         explorationEnabled: { type: boolean }
                         difficultCells: { type: array, description: "Squares of difficult terrain the GM painted, as grid cells counted like token positions (x from the left, y from the bottom). A move into one costs double.", items: { type: object, properties: { x: { type: integer }, y: { type: integer } } } }
+                        weather: { type: object, nullable: true, allOf: [{ $ref: '#/components/schemas/Weather' }], description: "The scene's weather, null where none was ever set." }
                         isTemplate: { type: boolean, description: "A scene template (GM only: a player is never sent one)." }
                         spiritLayerUrl:
                           type: string
@@ -11943,6 +12360,16 @@ paths:
                     properties:
                       x: { type: integer }
                       y: { type: integer }
+                weather:
+                  type: object
+                  nullable: true
+                  allOf: [{ $ref: '#/components/schemas/Weather' }]
+                  description: The scene's weather, whole; null for none. Everyone who may read the map is sent it as the socket's `weather:state`.
+                shelteredAreas:
+                  type: array
+                  maxItems: 100
+                  description: The boxes no weather falls inside, the whole list (replaces the stored one). A player is never sent it, only the sheltered ground they see or have seen, in `weather:state`. The app's From walls and the MCP server's `shelter_rooms` work out the rooms that walls close in themselves and send the longer list here; the server has no route of its own for it.
+                  items: { $ref: '#/components/schemas/ShelteredArea' }
                 sceneConditions:
                   type: array
                   maxItems: 5
@@ -11954,7 +12381,7 @@ paths:
                       id: { type: string, maxLength: 64 }
                       label: { type: string, minLength: 1, maxLength: 60 }
                       shown: { type: boolean }
-                      effects: { type: array, uniqueItems: true, items: { type: string, enum: [rangedDisadvantage, sightPerceptionDisadvantage, hearingPerceptionDisadvantage, hotWeather] } }
+                      effects: { type: array, uniqueItems: true, items: { type: string, enum: [rangedDisadvantage, sightPerceptionDisadvantage, hearingPerceptionDisadvantage, hotWeather, strongWind, extremeHeat, extremeCold, highAltitude] } }
                       save: { type: object, description: 'A save every so many minutes; the server counts them.', required: [ability, dc, everyMinutes], properties: { ability: { type: string, enum: [str, dex, con, int, wis, cha] }, dc: { type: integer, minimum: 1, maximum: 30 }, everyMinutes: { type: integer, minimum: 1, maximum: 1440 } } }
                       passedMinutes: { type: integer, description: 'Ignored: the server keeps its own count.' }
                 gridColor:
@@ -12676,6 +13103,14 @@ paths:
                     Marks the token as summoned by a spell, in place of any mark it has; null takes
                     the mark off, so the creature stays when the spell ends. The token's own stored
                     `summon` sent back changes nothing. GM only (403 for a player).
+                boons:
+                  type: string
+                  nullable: true
+                  enum: ["on", "off", null]
+                  description: |
+                    Whether the features of its summoner, or of the character its stat block's
+                    `growth.owner` names, change the creature; null leaves it to the campaign's
+                    `automation.effects` again. GM only (403 for a player); never sent to a player.
                 type:
                   type: string
                   enum: [player, npc, object]
@@ -14023,6 +14458,14 @@ paths:
             Filter by game system. A creature with no system recorded is
             system-agnostic and is always included, regardless of this filter.
             A value outside the enum answers 400.
+        - name: menus
+          in: query
+          schema:
+            type: string
+            enum: ['0']
+          description: >-
+            `0` leaves out `importedSources` and `creatureKinds`, which are the
+            same for every search, filter and page: the client reads them once.
         - name: limit
           in: query
           description: Clamped into 1-100; 0 or a non-number gives the default.
@@ -14724,6 +15167,9 @@ paths:
                   type: string
                   maxLength: 200
                   description: A heading's text, with or without its `#`s.
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
                 replaceExisting:
@@ -15074,6 +15520,9 @@ paths:
                   type: string
                   pattern: '^[a-z0-9][a-z0-9-]{0,31}$'
                   description: Read in lower case.
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
       responses:
@@ -15574,6 +16023,9 @@ paths:
                 sourceTag:
                   type: string
                   description: 1 to 32 lower-case letters, digits and dashes
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
                 classes:
@@ -15750,7 +16202,10 @@ paths:
         multiclass minimums and proficiencies where the class states its own,
         subclass level and per level its feature names, cantrips and spells known, pact slots and
         the table's other columns) but no `description` or `featureTexts`. A
-        subclass names its class by `className`.
+        subclass names its class by `className` and stands once per class and
+        name, the fullest book's or the one an administrator shows, the books
+        whose features differ under `versions`; `playersChoose` marks a name
+        whose book the administrator leaves to the players.
       operationId: listCampaignClasses
       security:
         - cookieAuth: []
@@ -15787,7 +16242,9 @@ paths:
         `custom:<tag>`) comes with `description`, `featureTexts` and `shorts` null, its
         `progression` kept, for anyone but the campaign's GM and a platform
         admin, unless the GM lets players read imported texts
-        (`playersReadImportedTexts`).
+        (`playersReadImportedTexts`). `sameNamed` has the rows of a subclass
+        that stands in several books which `subclasses` does not give with
+        their own texts, for a character made with one of them; `unlisted` marks one whose book the campaign has switched off.
       operationId: getCampaignClass
       security:
         - cookieAuth: []
@@ -15816,7 +16273,9 @@ paths:
         campaign. Homebrew (`custom`) and the campaign's own rows are always
         listed. The campaign's library lists and searches (creatures, spells,
         items, classes, character options) leave out the sources not
-        allowed; a row read by its id still answers.
+        allowed; a row read by its id still answers. A DM only source
+        (`dmOnly`, told the DM and an administrator) is listed for a player
+        only while entries of it are left for them, and counts those alone.
       operationId: listCampaignSources
       security:
         - cookieAuth: []
@@ -15870,6 +16329,50 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/campaigns/{campaignId}/sources/entries/shown:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    put:
+      tags: [Campaigns]
+      summary: Show a DM only entry to the campaign's players, or hide it again
+      description: >-
+        GM only (Mistwarden). An entry of the server's library that an
+        administrator marked DM only is hidden from the campaign's players
+        until its GM shows it here, for this campaign alone. An item is shown
+        by the campaign's own version of it instead
+        (`POST …/items/{itemId}/override`, whose `hidden` is true for a DM
+        only item unless given). An entry players may see anyway answers 400.
+      operationId: setShownEntry
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, id, shown]
+              properties:
+                kind:
+                  type: string
+                  enum: [creatures, spells, classes, subclasses, species, backgrounds, feats]
+                id:
+                  type: string
+                shown:
+                  type: boolean
+      responses:
+        '200':
+          description: '`{ kind, id, shown }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /api/campaigns/{campaignId}/character-options:
     parameters:
       - $ref: '#/components/parameters/CampaignId'
@@ -15884,6 +16387,15 @@ paths:
         equipment and feature; a feat's prerequisite), `description` and
         `featureTexts`, and `shorts`, a feature's own short line by its name. An imported row (`source` `custom:<tag>`) comes with
         its texts null, its `data` kept, as a class does.
+        One row per name (backend/src/utils/onePerName.ts): of the books the
+        campaign lists the fullest, the subspecies only another book has in
+        its `data.subspecies` with that book's row under `from`, and the
+        books whose numbers differ under `versions`, each as its own book has
+        it (`addsTo`: it only adds subspecies to the row of that id; `rowVersions`
+        puts together what the others add); `playersChoose` marks a
+        name whose book the administrator leaves to the players. `textsOf`
+        names the book of the texts where it is not the row's own (`srd` where
+        the book's are held back).
       operationId: listCampaignCharacterOptions
       security:
         - cookieAuth: []
@@ -15891,7 +16403,17 @@ paths:
         - name: all
           in: query
           required: false
-          description: '`1` keeps both rows when a book row and an SRD row share a name (the Options tab''s Source filter).'
+          description: '`1` gives every book''s row of a name (the Options tab''s Source filter).'
+          schema:
+            type: string
+        - name: numbers
+          in: query
+          required: false
+          description: >-
+            `1` gives every book's row of the species and backgrounds without
+            any text, for what a sheet's typed values go back to; `unlisted`
+            marks a row whose book the campaign has switched off, sent only
+            where the campaign lists the name.
           schema:
             type: string
       responses:
@@ -15916,6 +16438,16 @@ paths:
           in: query
           required: false
           description: '`1` keeps both rows when a book row and an SRD row share a name.'
+          schema:
+            type: string
+        - name: numbers
+          in: query
+          required: false
+          description: >-
+            `1` gives every book's row of the species and backgrounds without
+            any text, for what a sheet's typed values go back to; `unlisted`
+            marks a row whose book the campaign has switched off, sent only
+            where the campaign lists the name.
           schema:
             type: string
       responses:
@@ -15967,6 +16499,9 @@ paths:
                 onlyUnderHeading:
                   type: string
                   maxLength: 200
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
       responses:
@@ -16048,6 +16583,9 @@ paths:
                 onlyUnderHeading:
                   type: string
                   maxLength: 200
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
       responses:
@@ -16129,6 +16667,9 @@ paths:
                 onlyUnderHeading:
                   type: string
                   maxLength: 200
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
       responses:
@@ -16352,6 +16893,9 @@ paths:
                   type: string
                   pattern: '^[a-z0-9][a-z0-9-]{0,31}$'
                   description: Read in lower case.
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
       responses:
@@ -17934,7 +18478,7 @@ paths:
       summary: Import campaign
       description: |
         Upload a .mistwarden (or older .cozyvtt) archive and create a new campaign from it. Any
-        signed-in user may call it; they become the new campaign's owner and
+        signed-in user who may create campaigns may call it (403 otherwise, as for `POST /api/campaigns`); they become the new campaign's owner and
         GM. The upload rules are those of the preview route, and the
         `campaignExportSizeLimit` setting bounds both the archive and the
         total size of the files read out of it. Each user may import 20
@@ -18006,7 +18550,10 @@ paths:
         false for an archive made before templates), and with
         `playersMayDraw` and `useCreatureSize` as the archive's
         `campaign.json` gives them: on and off for an archive made before
-        the settings existed. Maps and assets are created in the archive's order, each
+        the settings existed. `automation`, `abilityMethods`, the chat
+        cooldown, `playersMayUseAi` and `aiDraftsPerDay` are carried since
+        2027-01-01; an archive without one, or with a value the server does
+        not know, imports with its default. Maps and assets are created in the archive's order, each
         a millisecond after the last, and an export lists maps oldest first,
         so the map list comes back in the original's order and the first map
         is the oldest. Imported tokens are linked to no character and
@@ -18254,6 +18801,29 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/admin/pending-approvals:
+    get:
+      tags: [Admin]
+      summary: Count the accounts waiting for approval
+      description: The number alone, for the dashboard's shield, which asks for it every minute.
+      operationId: adminCountPendingApprovals
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: The number of accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/admin/stats:
     get:
       tags: [Admin]
@@ -18270,6 +18840,9 @@ paths:
               schema:
                 type: object
                 properties:
+                  pendingApprovals:
+                    type: integer
+                    description: Accounts that signed up and wait for an administrator.
                   userCount:
                     type: integer
                   campaignCount:
@@ -18360,6 +18933,9 @@ paths:
                       inviteLinksCreateAccounts:
                         type: boolean
                         description: Whether a campaign's invitation link may create an account while `allowRegistration` is off. On by default.
+                      usersCreateCampaigns:
+                        type: boolean
+                        description: Whether everyone may create a campaign, and so be its DM. On by default; off, administrators only.
                       themeId:
                         type: string
                       customThemeColors:
@@ -18447,6 +19023,8 @@ paths:
                 allowRegistration:
                   type: boolean
                 requireAdminApproval:
+                  type: boolean
+                usersCreateCampaigns:
                   type: boolean
                 inviteLinksCreateAccounts:
                   type: boolean
@@ -19283,14 +19861,141 @@ paths:
         rows per kind (creatures, spells, items, classes, subclasses,
         species, backgrounds, feats, tables); and `duplicates`: each name two or more
         sources of one kind share, with `sources` and the ones a list
-        `shown` (for classes, subclasses, species, backgrounds and feats the
-        book's over the SRD's; creatures, spells and items list each).
+        `shown` (for classes the book's over the SRD's; for subclasses,
+        species, backgrounds and feats one per edition, the fullest;
+        creatures, spells and items list each). Where the books of a
+        subclass, species, background or feat say different things,
+        `versions` has per `edition` the `sources` with a version of their
+        own (the SRD's too), the `fullest` of them and the one picked for every list (`shown`:
+        null for the fullest, `players` where the players choose).
       operationId: getAdminLibrary
       security:
         - cookieAuth: []
       responses:
         '200':
           description: '`{ sources, duplicates }`'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/admin/library/entries:
+    get:
+      tags: [Admin]
+      summary: Entries of the server's library, with whether they are DM only
+      description: >-
+        **Platform admins only** (Mistwarden). The entries of every kind but
+        random tables whose name holds `search`, by name, at most 50; without
+        a search those with a mark of their own. `more` says that there are
+        others.
+      operationId: listAdminLibraryEntries
+      security:
+        - cookieAuth: []
+      parameters:
+        - { name: search, in: query, schema: { type: string, maxLength: 200 } }
+      responses:
+        '200':
+          description: '`{ entries: [{ kind, id, name, source, className?, dmOnly, ownMark }], more }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/admin/library/entries/{kind}/{id}:
+    parameters:
+      - name: kind
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [creatures, spells, items, classes, subclasses, species, backgrounds, feats]
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags: [Admin]
+      summary: Keep one entry from players, or let them see it
+      description: >-
+        **Platform admins only** (Mistwarden). The mark is the entry's own
+        and goes before its source's; one equal to what the source says is
+        not kept (`ownMark` false). Its `updatedAt` stays.
+      operationId: setLibraryEntryDmOnly
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [dmOnly]
+              properties:
+                dmOnly:
+                  type: boolean
+      responses:
+        '200':
+          description: '`{ kind, id, name, source, className?, dmOnly, ownMark }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/admin/library/versions:
+    put:
+      tags: [Admin]
+      summary: Set the book shown for a name whose books differ
+      description: >-
+        **Platform admins only** (Mistwarden). Every list of a campaign that
+        has the book on then shows its version of the name as the base;
+        subspecies other books add stay. Kept by kind, class, name and
+        edition, so it outlives a re-import; where the book is off or gone,
+        the fullest one left is shown. `source` `players` lets each player
+        choose between the books, `srd` shows the SRD's version, null goes
+        back to the fullest. A DM only version is refused, as no list for
+        players has it.
+      operationId: setAdminShownVersion
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, name, edition, source]
+              properties:
+                kind:
+                  type: string
+                  enum: [subclasses, species, backgrounds, feats]
+                name:
+                  type: string
+                  maxLength: 200
+                className:
+                  type: string
+                  maxLength: 200
+                  description: A subclass's class.
+                edition:
+                  type: string
+                  enum: ['2014', '2024']
+                source:
+                  type: string
+                  maxLength: 200
+                  nullable: true
+      responses:
+        '200':
+          description: The choice as stored
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -19309,7 +20014,9 @@ paths:
       summary: Set a library source's title and edition
       description: >-
         **Platform admins only** (Mistwarden). A source's display `name`
-        (null clears it) and `edition`.
+        (null clears it), its `edition`, and `dmOnly`: whether its entries,
+        those imported later included, are kept from players. An entry's own
+        mark goes before it.
       operationId: updateAdminLibrarySource
       security:
         - cookieAuth: []
@@ -19328,6 +20035,8 @@ paths:
                 edition:
                   type: string
                   enum: ['2014', '2024']
+                dmOnly:
+                  type: boolean
       responses:
         '200':
           description: The source as stored
@@ -19376,15 +20085,24 @@ paths:
         Any signed-in user (Mistwarden). The mappings as the feature re-sync
         reads them, for the level-up, the character builder and the sheet:
         `kind`, `owner`, `name` and `mapping`, without the admin fields.
-        Writing stays with `PUT /api/admin/feature-mappings`.
+        Writing stays with `PUT /api/admin/feature-mappings`. Those of DM
+        only entries are left out, but for what the reader's own sheets have;
+        an administrator, and with `campaignId` that campaign's GM, is sent
+        them. `campaignId` needs membership (403 otherwise).
       operationId: readFeatureMappings
       security:
         - cookieAuth: []
+      parameters:
+        - { name: campaignId, in: query, schema: { type: string, format: uuid } }
       responses:
         '200':
           description: '`{ mappings: [{ kind, owner, name, mapping }] }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /api/feature-mappings/origins:
     get:
@@ -19397,7 +20115,8 @@ paths:
         feature by it. The rows are those the library's own read routes list
         for the reader. `campaignId` adds that campaign's own rows and listed
         sources and needs membership (403 otherwise); without it, the
-        instance's rows alone.
+        instance's rows alone. `characterId`, a character whose sheet the
+        reader may read, adds what that sheet has of DM only entries.
       operationId: readFeatureOrigins
       security:
         - cookieAuth: []
@@ -19407,6 +20126,7 @@ paths:
         - { name: race, in: query, schema: { type: string } }
         - { name: background, in: query, schema: { type: string } }
         - { name: campaignId, in: query, schema: { type: string, format: uuid } }
+        - { name: characterId, in: query, schema: { type: string, format: uuid } }
       responses:
         '200':
           description: '`{ library: { classes, subclasses, species, backgrounds, feats } }`'
@@ -20451,7 +21171,7 @@ paths:
       summary: Open the caller's practice campaign
       description: >
         The practice campaign the caller runs as GM, or a new one made now:
-        one per user. It holds a sample of every feature (two scenes in scene
+        one per user. It holds a sample of every feature (three scenes in scene
         folders, a scene template, a sample 5E character with rows linked to
         the campaign's items and spell, campaign items and a campaign spell, a
         GM note in a note folder, gallery pictures, a Markdown and a PDF
@@ -21218,7 +21938,10 @@ components:
         createdAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
         maxUses: { type: integer }
-        uses: { type: integer }
+        uses: { type: integer, description: The places taken. }
+        joined: { type: integer, description: 'Those who joined with the link, also where they left since.' }
+        held: { type: integer, description: 'Places kept for accounts made with the link and approved, whose people have not come in yet.' }
+        gone: { type: integer, description: 'Places taken by somebody who declined, or whose account was deleted, before they came in. They are not given back.' }
 
     AtmospherePlaylist:
       type: object
@@ -21235,13 +21958,34 @@ components:
               assetId: { type: string, format: uuid }
               name: { type: string, description: The audio asset's name. }
               durationSeconds: { type: number, nullable: true }
+    Weather:
+      type: object
+      description: A scene's weather. Wind, direction and density stay while the kind is none.
+      additionalProperties: false
+      required: [kind, wind, direction, density]
+      properties:
+        kind: { type: string, enum: [none, rain, storm, snow, mist, sand, ash, leaves, sparkles] }
+        wind: { type: number, minimum: 0, maximum: 1, description: '0 calm, 1 a gale.' }
+        direction: { type: number, minimum: 0, exclusiveMaximum: 360, description: 'Where it blows to, in degrees clockwise from the top of the map.' }
+        density: { type: number, minimum: 0, maximum: 1, description: '0 light, 1 heavy.' }
+    ShelteredArea:
+      type: object
+      description: A box in map pixels (from the top left) no weather falls inside.
+      additionalProperties: false
+      required: [id, x, y, width, height]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 64 }
+        x: { type: number }
+        y: { type: number }
+        width: { type: number, minimum: 1 }
+        height: { type: number, minimum: 1 }
     AtmosphereMood:
       type: object
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         hue: { type: string, description: 'The map''s tint, #RRGGBB.' }
-        effect: { type: string, nullable: true, enum: [rain, mist, leaves, sparkles, snow, wind, null] }
+        effect: { type: string, nullable: true, enum: [rain, storm, snow, mist, sand, ash, leaves, sparkles, null] }
         playlistId: { type: string, format: uuid, nullable: true }
     AtmosphereMoodInput:
       type: object
@@ -21249,7 +21993,7 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 40 }
         hue: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
-        effect: { type: string, nullable: true, enum: [rain, mist, leaves, sparkles, snow, wind, null] }
+        effect: { type: string, nullable: true, enum: [rain, storm, snow, mist, sand, ash, leaves, sparkles, wind, null] }
         playlistId: { type: string, format: uuid, nullable: true }
     RandomTableRow:
       type: object
@@ -21346,7 +22090,7 @@ components:
               text: { type: string, minLength: 1, maxLength: 300 }
               tableId: { type: string, format: uuid, nullable: true }
               libraryTable: { type: object, nullable: true, description: 'A table of the library to roll on next, in place of tableId: `{ source, key }`.' }
-              gives: { type: object, nullable: true, description: 'What the row gives, 1 to 10 things: `coins` (`{ dice, times?, coin }`), `rolls` (`{ count, tableId | libraryTable }`), `items` (`{ name, count?, value? }`) and `creatures` (`{ name, count? }`). An amount is dice or a whole number.' }
+              gives: { type: object, nullable: true, description: 'What the row gives, 1 to 10 things: `coins` (`{ dice, times?, coin }`), `rolls` (`{ count, tableId | libraryTable }`), `items` (`{ name, count?, value? }`), `creatures` (`{ name, count? }`), `damage` (`{ dice, type? }`), `healing` (`{ dice }`) and `effects` (`{ name, conditions?, modifiers?, rounds? }`). An amount is dice or a whole number.' }
     LibraryTable:
       type: object
       properties:
@@ -21360,6 +22104,7 @@ components:
     RandomTableRoll:
       type: object
       properties:
+        rollId: { type: string, format: uuid }
         steps:
           type: array
           items:
@@ -21379,6 +22124,11 @@ components:
         coins: { type: object, description: 'What the rows gave, summed by kind of coin; this and the three below only where there is any.' }
         items: { type: array, items: { type: object }, description: '`{ name, count, value?, itemId? }`; `itemId` where the campaign''s Item Library has the name.' }
         creatures: { type: array, items: { type: object }, description: '`{ name, count, creatureId?, challengeRating? }`' }
+        damage: { type: array, items: { type: object }, description: '`{ amount, type }`, for each creature the result is applied to.' }
+        healing: { type: integer }
+        effects: { type: array, items: { type: object }, description: '`{ name, conditions?, modifiers?, rounds? }`' }
+        applied: { type: array, items: { type: object }, description: 'Done at once to the `targets`: `{ name, done, problems }`.' }
+        applyError: { type: string, description: 'Why it could not be done at once.' }
         missing: { type: array, items: { type: object }, description: 'Library tables a row named that are not stored.' }
         shared: { type: boolean }
         shareError: { type: string, description: 'Why the chat message was refused.' }
@@ -21804,6 +22554,12 @@ components:
             For an administrator without MFA, when it becomes required; null
             for everyone else. Present on the `user` of /api/auth/login,
             /api/auth/mfa/verify-login, /api/setup/init and /api/auth/me.
+        mayCreateCampaigns:
+          type: boolean
+          description: >-
+            Whether this account may create or import a campaign (the setting
+            `usersCreateCampaigns`; an administrator always may). Sent with
+            `adminMfaDeadline`.
         mfaBackupCodesRemaining:
           type: integer
           minimum: 0
@@ -21929,7 +22685,7 @@ components:
           description: Hours without play after which an open session ends by itself; 0 never.
         useCreatureSize:
           type: boolean
-          default: false
+          default: true
           description: A token placed from a creature takes the stat block's size; off, it starts at 1x1.
         trackEncumbrance:
           type: boolean
@@ -21970,6 +22726,10 @@ components:
         role:
           type: string
           enum: [GM, PLAYER, SPECTATOR]
+        color:
+          type: string
+          nullable: true
+          description: The member's color at the table, as `#rrggbb`, held by no other member of the campaign.
         characterIds:
           type: array
           items:
@@ -22614,6 +23374,15 @@ components:
             properties:
               x: { type: integer }
               y: { type: integer }
+        weather:
+          type: object
+          nullable: true
+          allOf: [{ $ref: '#/components/schemas/Weather' }]
+          description: The scene's weather, null where none was ever set.
+        shelteredAreas:
+          type: array
+          description: Boxes no weather falls inside. The GM's alone, anyone else is always sent an empty list.
+          items: { $ref: '#/components/schemas/ShelteredArea' }
         sceneConditions:
           type: array
           description: The scene's conditions, at most 5. A player is sent the shown ones, without the key `shown`.
@@ -22623,7 +23392,7 @@ components:
               id: { type: string }
               label: { type: string }
               shown: { type: boolean, description: GM only. }
-              effects: { type: array, items: { type: string, enum: [rangedDisadvantage, sightPerceptionDisadvantage, hearingPerceptionDisadvantage, hotWeather] } }
+              effects: { type: array, items: { type: string, enum: [rangedDisadvantage, sightPerceptionDisadvantage, hearingPerceptionDisadvantage, hotWeather, strongWind, extremeHeat, extremeCold, highAltitude] } }
               save: { type: object, description: 'GM only. `{ ability, dc, everyMinutes }`' }
               passedMinutes: { type: integer, description: 'GM only. Minutes counted since the last save.' }
         isTemplate:
@@ -22990,6 +23759,14 @@ components:
           description: |
             The spell that summoned the creature. A stored `summon` (a copy of a token) is
             taken with the rounds the first has left while the same cast holds, else dropped.
+        boons:
+          type: string
+          nullable: true
+          enum: ["on", "off", null]
+          description: |
+            Whether the features of its summoner or owner change the creature. Left out, the
+            campaign's `automation.effects` decides: `auto` switches them on, `suggest` asks the GM
+            with an `event.prompt` card, `manual` does nothing. Never sent to a player.
         sightRadius:
           type: number
           minimum: 0

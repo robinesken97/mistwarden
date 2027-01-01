@@ -42,6 +42,7 @@ import { featureSourceOf, itemKindOf } from '../../termElement';
 import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey, sheetTotalLevel } from './formula';
 import { imbuedEffects } from './imbue';
+import { gateRefusal } from './itemGate';
 import { DAMAGE_TYPES, DICE_SIDES, SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Knack, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
 import { damageAfterDefenses, defensesAgainst, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, petrifiedDefenses, readDamageType, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { isNet } from '../worldRules';
@@ -138,10 +139,10 @@ function rowsInUse(data: unknown): Array<Record<string, unknown>> {
 
 /**
  * What an item in use does: the row's own effects (an instance's mapping, stored by the server), else its SRD mapping by base name,
- * so that "Stone of Good Luck (Luckstone)" finds its key. An item's whatever a stored effect calls its source: a form uses none.
+ * so that "Stone of Good Luck (Luckstone)" finds its key. An item's whatever a stored effect calls its source: a form uses none. None for who cannot use it (itemGate.ts).
  */
-const itemEffects = (row: Record<string, unknown>, name: string): Effect[] | undefined =>
-  readEffects(row.effects)?.map((e) => ({ ...e, source: { ...e.source, kind: 'item' as const } })) ?? SRD_FEATURES[itemMappingKey(name)]?.effects;
+const itemEffects = (data: unknown, row: Record<string, unknown>, name: string): Effect[] | undefined =>
+  (gateRefusal(data, row) !== null ? [] : readEffects(row.effects))?.map((e) => ({ ...e, source: { ...e.source, kind: 'item' as const } })) ?? SRD_FEATURES[itemMappingKey(name)]?.effects;
 
 const STR_DEX: AbilityKey[] = ['str', 'dex'];
 /**
@@ -352,7 +353,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
     if (ownAc) out.push({ source: { kind: 'item', name: rowName }, effectName: rowName, modifier: { kind: 'bonus', target: 'ac', amount: row.acBonus as number } });
     if (row.effectsOff === true) continue;
     out.push(...armorRollModifiers(data, row, rowName, out));
-    out.push(...sourced(itemEffects(row, rowName), (m) => ownAc && m.kind === 'bonus' && m.target === 'ac'), ...sourced(imbuedEffects(row)));
+    out.push(...sourced(itemEffects(data, row, rowName), (m) => ownAc && m.kind === 'bonus' && m.target === 'ac'), ...sourced(imbuedEffects(row)));
   }
   const dragonborn = dragonbornResistance(sheet.race, [...entries.values()].map((entry) => named(entry.name, '')));
   // A listed Damage Resistance with effects of its own, or switched to manual, speaks for itself.
@@ -384,10 +385,10 @@ export function collectTriggers(input: { sheet?: unknown; applied?: readonly Eff
   const applied = stillOn(sheet, counting(input.applied));
   const states = statesOn({ sheet, applied, defined: features });
   const of = (effects: readonly Effect[] | undefined, more?: Pick<SourcedTrigger, 'weapon' | 'applied'>): SourcedTrigger[] =>
-    (effects ?? []).flatMap((e) => (!e.off && e.trigger?.on === on && statesHold(e.trigger.when, states) ? [{ source: e.source, effectName: e.name, trigger: withSteppedDie(e.trigger, sheet), ...more, ...(e.trigger.weapon !== undefined && { weapon: e.trigger.weapon }) }] : []));
+    (effects ?? []).flatMap((e) => (!e.off && e.trigger?.on === on && !e.trigger.coats && statesHold(e.trigger.when, states) ? [{ source: e.source, effectName: e.name, trigger: withSteppedDie(e.trigger, sheet), ...more, ...(e.trigger.weapon !== undefined && { weapon: e.trigger.weapon }) }] : []));
   const items = mind ? [] : rowsInUse(sheet).filter((row) => row.effectsOff !== true).flatMap((row) => {
     const name = named(row.name, 'Item');
-    return of([...(itemEffects(row, name) ?? []), ...imbuedEffects(row)], (rowWeaponStats(row) ?? srdWeaponByName(name)) || isNet(name) ? { weapon: name } : {});
+    return of([...(itemEffects(sheet, row, name) ?? []), ...imbuedEffects(row)], (rowWeaponStats(row) ?? srdWeaponByName(name)) || isNet(name) ? { weapon: name } : {});
   });
   return [...(mind === 'form' ? [] : of(features)), ...items, ...of(applied, { applied: true })];
 }
@@ -417,6 +418,10 @@ export function defendedNpcHit(
   const own = statBlockDefenses(statBlock);
   return { ...hitAfterDefenses(parts, hit, defensesAgainst(attacker, [...own.modifiers, ...petrifiedDefenses(conditions), ...collectModifiers({ applied })], hit)), unread: own.unread };
 }
+
+/** The creature type a feature of the sheet says its holder is (`creatureType`), or null where none does: a character is humanoid then. */
+export const sheetCreatureType = (data: unknown): string | null =>
+  collectModifiers({ sheet: data }).reduce<string | null>((type, { modifier: m }) => (m.kind === 'creatureType' ? m.type : type), null);
 
 /** The sheet's own passive modifiers: what a breakdown counts when its caller passes none. */
 export const sheetModifiers = (data: unknown): SourcedModifier[] => collectModifiers({ sheet: data });
@@ -515,11 +520,12 @@ export function statTerms(targets: readonly StatTarget[], mods: readonly Sourced
 /**
  * The dice effects add to or take off a roll of these targets, labelled by
  * source: Bless "1d4", Bane "-1d4". Rolled with the d20, never a number on
- * the sheet; a count of 0 or less adds nothing.
+ * the sheet; a count of 0 or less adds nothing. Dice that wait for `vsMarked` add only where the caller says the roll is against that one.
  */
-export function rollDiceTerms(targets: readonly StatTarget[], mods: readonly SourcedModifier[], data: unknown): Array<{ label: string; dice: string }> {
+export function rollDiceTerms(targets: readonly StatTarget[], mods: readonly SourcedModifier[], data: unknown, vsMarked = false): Array<{ label: string; dice: string }> {
   return mods.flatMap(({ source, modifier: m }) => {
     if ((m.kind !== 'bonus' && m.kind !== 'minusDice') || !targets.includes(m.target) || !m.dice) return [];
+    if (!vsMarked && m.kind === 'bonus' && m.when?.includes('vsMarked')) return [];
     const count = formulaValue(m.dice.count, data);
     return count > 0 ? [{ label: source.name, dice: `${m.kind === 'minusDice' ? '-' : ''}${count}d${m.dice.sides}` }] : [];
   });
@@ -618,6 +624,7 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   onlyTarget: 'against what targets you alone',
   toConcentrate: 'to keep concentration',
   vsMarked: 'against the creature you named',
+  withMarked: 'when you and the creature you named are both within 5 feet of the target',
   vsGrappled: 'against a creature you grapple',
   vsTrap: 'against traps',
   vsAuraHolder: 'against the spells and features of the aura\'s holder',
@@ -626,6 +633,7 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   aloneWithTarget: 'when only the target is within 5 feet',
   notVsMarker: 'against another creature than the one this came from',
   markerWithin5ft: 'when that creature is within 5 feet',
+  thrown: 'with a thrown weapon',
 };
 
 /** Whether a modifier's selector names this roll: the same kind, and its ability and skill where it names them. */
@@ -726,13 +734,13 @@ const PROFICIENCY_WORTH = { none: () => 0, half: (p: number) => Math.floor(p / 2
 export const proficiencyWorth = (level: keyof typeof PROFICIENCY_WORTH, bonus: number): number => PROFICIENCY_WORTH[level](bonus);
 
 /** A roll the proficiency modifiers read: a save by its ability, or a skill (null for a plain ability check, initiative with Dexterity) by its ability. */
-export type ProficiencySubject = { what: 'save'; ability: AbilityKey } | { what: 'skill'; skill: string | null; ability: AbilityKey | null };
+export type ProficiencySubject = { what: 'save'; ability: AbilityKey } | { what: 'skill'; skill: string | null; ability: AbilityKey | null } | { what: 'tool'; name: string };
 
 /**
  * The term the proficiency modifiers add to a save or a skill: what the best
  * of them is worth beyond what the sheet already has (`have`), named after its
  * source ("Jack of All Trades +1"). One term at most: proficiencies do not stack.
- * A skill's key is a skill, its ability or `*`; a save's key is its ability or `*`.
+ * A skill's key is a skill, its ability or `*`; a save's key is its ability or `*`; a tool's key is its name or `*`.
  */
 export function grantedProficiencyTerms(subject: ProficiencySubject, have: 'none' | 'proficient' | 'expertise', mods: readonly SourcedModifier[], data: unknown): BreakdownTerm[] {
   const bonus = sheetProficiencyBonus(data);
@@ -741,9 +749,10 @@ export function grantedProficiencyTerms(subject: ProficiencySubject, have: 'none
   for (const { source, modifier: m } of mods) {
     if (m.kind !== 'proficiency' || m.what !== subject.what) continue;
     const key = m.key.trim().toLowerCase();
-    const hits = key === '*' || key === subject.ability || (subject.what === 'skill' && !!subject.skill && key === subject.skill.toLowerCase());
+    const hits = key === '*' || (subject.what === 'tool' ? key === subject.name.trim().toLowerCase() : key === subject.ability) || (subject.what === 'skill' && !!subject.skill && key === subject.skill.toLowerCase());
     const gain = hits ? proficiencyWorth(m.level, bonus) - held : 0;
-    if (gain > 0 && (!best || gain > best.amount)) best = sourceTerm(source, gain);
+    // A whole bonus or more is proficiency (`granted`), which the proficiency die and automatic success read; a half is a number.
+    if (gain > 0 && (!best || gain > best.amount)) best = { ...sourceTerm(source, gain), ...(gain >= bonus && { granted: true as const }) };
   }
   return best ? [best] : [];
 }

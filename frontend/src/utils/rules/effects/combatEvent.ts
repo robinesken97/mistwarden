@@ -202,6 +202,8 @@ export interface CombatReaction {
   /** One more d20 was rolled for the attack: which of the two counts. */
   d20?: 'higher' | 'lower';
   cancels?: true;
+  /** GMs only: it made the critical hit a normal one, which holds whoever is hit in the end. */
+  normal?: true;
   failed?: true;
   /** The reaction's own roll. Withheld where the reactor's rolls are not the viewer's to read. */
   rollId?: string;
@@ -246,10 +248,12 @@ export interface CombatFollowUp {
   hidden?: true;
   /** Feet it is pushed straight away from the attacker as the event is applied. */
   push?: number;
+  /** The push goes toward the attacker instead: it is pulled. */
+  pull?: true;
   /** What applying the event keeps on the character's sheet until a rest or a spell ends it. */
   lasting?: FollowUpLasting;
-  /** Hit points the attacker gets as the event is applied, `temp`orary ones or healing. */
-  gains?: { amount: number; temp?: true };
+  /** Hit points the attacker gets as the event is applied, `temp`orary ones or healing. `dealt`: what the hit dealt, whole or half, of `type` alone where given; `amount` is 0 until the damage is applied. */
+  gains?: { amount: number; temp?: true; dealt?: 'all' | 'half'; type?: DamageType };
   /** They are given. */
   gained?: true;
 }
@@ -279,6 +283,8 @@ export interface CombatTarget {
    * (CombatSaveAnswer), or the GM resolves the event. No `outcome` while it waits (`outcome: null` is the GM's call).
    */
   pending?: true;
+  /** GMs only, while it waits: the reaction whose attack on the actor, where it hits, makes the save (model.ts `saveAsked`). */
+  counter?: string;
   /** GMs only: the server added this target from the request's area; the caster did not name it. */
   added?: true;
   /** The casting option that made it pass its save without a roll (castingOptions.ts): Careful Spell, or Sculpt Spells (no damage on it either). */
@@ -367,6 +373,8 @@ export interface CombatHit {
   overchannel?: true;
   /** The extra weapon dice of its critical hit (critDiceOf). */
   critDice?: number;
+  /** Its d20 was typed (CombatAttackRequest `typed`), so its damage is asked for too. */
+  typed?: true;
   /** Its attacker did not ask to stop after the hit: the damage is rolled once the reaction window closes. */
   goesOn?: true;
   /** The fight's turn the hit was made in: a use once per turn counts there, however late the answer comes. Absent outside a fight. */
@@ -396,7 +404,7 @@ export interface CombatAnnounced {
   /** The attack starts a frenzy. */
   frenzy?: true;
   /** The flask taken for the throw (services/itemUse.ts ThrownPiece), to be given back where it cannot be rolled. */
-  piece?: { characterId: string; row: { name: string }; ammo?: true };
+  piece?: { characterId: string; row: { name: string }; ammo?: true; weapon?: number; countOnly?: true };
   /** An area with nobody in it: nothing follows but the spell being countered, and nobody is told that there was nobody. */
   empty?: true;
   /** A later attack of one cast: it waits for this event's `castSpell` window, not for one of its own. */
@@ -644,6 +652,12 @@ export interface CombatAttackRequest {
    * `combat.damage` says what is added to it. Ignored without `damage` or where the campaign's damage is rolled by hand.
    */
   stopAfterHit?: true;
+  /**
+   * The d20 was thrown at the table: what it showed, both faces with advantage or disadvantage, in the order thrown. The server adds
+   * the bonus, rolls a d20 that is missing (it may know of a disadvantage the page does not) and leaves out one too many. The
+   * damage then waits for `combat.damage` as with `stopAfterHit`, for its own typed totals.
+   */
+  typed?: number[];
   spell?: { id?: string; name: string; slotLevel?: number };
   casting?: CombatCasting;
   /** An earlier event's group this attack belongs to (the second ray of one cast): its slot is not spent again. */
@@ -809,7 +823,17 @@ export interface CombatDamageAddition {
 export interface CombatDamageAnswer {
   eventId: string;
   additions: CombatDamageAddition[];
+  /** Nothing is rolled or spent: the answer says what would be rolled, for real dice (CombatDamageAsked). */
+  ask?: true;
+  /** What the dice showed at the table: one total for each part of CombatDamageAsked that has dice, in order, without its flat number. */
+  typed?: number[];
 }
+
+/** One part of a waiting hit's damage as real dice throw it: its dice (doubled on a critical hit), what they can show together, and the number the app adds. */
+export interface CombatDamageThrow { dice: string; low: number; high: number; flat: number; type: DamageType | null }
+
+/** The answer to `ask`. No `parts`: nothing of it can be typed (no dice, or dice at their most), so the app rolls it. */
+export interface CombatDamageAsked { critical?: true; parts: CombatDamageThrow[] }
 
 /** The prompt card of a pending save (`combat.save.prompt`), to the creature's controller and the GMs. The DC is theirs to see: it is their own save. */
 export interface CombatSavePrompt {
@@ -830,6 +854,8 @@ export interface CombatSavePrompt {
   feature?: string;
   /** What gives this save disadvantage (Heightened Spell; the placeholder for a player not sent who asks): for a d20 rolled at the table. */
   disadvantage?: string;
+  /** The creature its own state names asks for it: the dice against that one, by ability, on top of the sheet's other dice. Absent where none counts or the player is not sent who asks. */
+  dice?: Partial<Record<AbilityKey, string>>;
   /** For real dice: what the server would do to the d20, by ability, where it is not plain. No reason is given. `plus`: a bonus of the creature's own feature that counts on this save alone, by name. */
   d20?: Partial<Record<AbilityKey, { mode?: 'advantage' | 'disadvantage'; modifier?: number; plus?: { label: string; amount: number } }>>;
 }

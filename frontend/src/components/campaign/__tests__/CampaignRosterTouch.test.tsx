@@ -150,8 +150,8 @@ describe("a character's row, pressed and held by a finger", () => {
   }
 
   it.each([
-    ['the DM, on a player\'s character', 'GM', 'dm', "Ash's hero", ['View character sheet', 'Roll', 'Edit character sheet', 'Add to map', 'Remove from campaign']],
-    ['a player, on their own character', 'PLAYER', 'p1', "Ash's hero", ['View character sheet', 'Roll', 'Edit character sheet', 'Remove from campaign']],
+    ['the DM, on a player\'s character', 'GM', 'dm', "Ash's hero", ['View character sheet', 'Roll', 'Edit character sheet', 'Add to map', 'Remove character from campaign']],
+    ['a player, on their own character', 'PLAYER', 'p1', "Ash's hero", ['View character sheet', 'Roll', 'Edit character sheet', 'Remove character from campaign']],
     ["a player, on another player's character", 'PLAYER', 'p1', "Bo's hero", ['View character sheet']],
   ])('opens the menu a right-click opens, item for item, for %s', async (_who, role, userId, name, items) => {
     seat.role = role;
@@ -238,9 +238,9 @@ describe("a character's row, pressed and held by a finger", () => {
     const menus = document.querySelectorAll<HTMLElement>('div.fixed.z-50');
     expect(menus).toHaveLength(1);
     expect({ left: menus[0]!.style.left, top: menus[0]!.style.top }).toEqual({ left: '120px', top: '200px' });
-    expect(menuLabels()).toEqual(['View character sheet', 'Roll', 'Edit character sheet', 'Add to map', 'Remove from campaign']);
+    expect(menuLabels()).toEqual(['View character sheet', 'Roll', 'Edit character sheet', 'Add to map', 'Remove character from campaign']);
     vi.useRealTimers();
-    fireEvent.click(screen.getByRole('button', { name: /Remove from campaign/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Remove character from campaign/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(assignCharacterToCampaign).toHaveBeenCalledWith('p2-char', null));
   });

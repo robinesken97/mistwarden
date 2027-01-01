@@ -48,7 +48,9 @@ it('lists the two clearings in the sketch\'s order, both red, in the app\'s menu
   const rows = screen.getAllByRole('menuitem');
   expect(rows.map((r) => r.textContent)).toEqual(['Clear join and leave messages', 'Clear roll history']);
   for (const row of rows) expect(row.className).toContain('text-danger-ink');
-  expect(screen.getByRole('menu').style.width).toBe('264px');
+  // At least the sketch's width, wider where a row's words need it (jsdom lays nothing out, so the words' line is not measured here).
+  expect(screen.getByRole('menu').style.minWidth).toBe('264px');
+  expect(screen.getByRole('menu').style.width).toBe('max-content');
 });
 
 it('keeps the question open with a sentence where there is no connection', async () => {
@@ -67,4 +69,11 @@ it('says so where the join and leave messages could not be removed', async () =>
   fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Not cleared. Check your connection and try again.');
   expect(screen.getByRole('dialog')).toBeTruthy();
+});
+
+it('has Compare Stealth over the clearings where it is given', () => {
+  const onCompareStealth = vi.fn();
+  render(<LogHeadActions {...props()} onCompareStealth={onCompareStealth} />);
+  choose('Compare Stealth');
+  expect(onCompareStealth).toHaveBeenCalledTimes(1);
 });

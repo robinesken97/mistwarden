@@ -13,6 +13,7 @@ import { buildCharacter, emptyBuilderState, grantOffersForBuild } from '../chara
 import { fifthEditionSkillBreakdown } from '../rules/fifthEdition';
 import { SRD_FEATURES, type MappingRow } from '../rules/effects';
 import { readProficiencyGroups } from '../proficiencies';
+import { offerHead } from '../profGrants';
 
 const score = (s: number) => ({ score: s, modifier: Math.floor((s - 10) / 2) });
 const SKILLS = ['acrobatics', 'animalHandling', 'arcana', 'athletics', 'deception', 'history', 'insight', 'intimidation', 'investigation', 'medicine', 'nature', 'perception', 'performance', 'persuasion', 'religion', 'sleightOfHand', 'stealth', 'survival'];
@@ -252,5 +253,12 @@ describe('every SRD grant stays within the SRD names', () => {
   });
   it('prepares without picks as the wizard does on every render', () => {
     expect(() => prepareLevelUp(sheet({ level: 5 }), choices(ROGUE))).not.toThrow();
+  });
+});
+
+describe('offerHead', () => {
+  it('tells a skill to learn from one to double in the same feat', () => {
+    const offer = { id: 'f', feature: 'Skill Expert', what: 'skill' as const, count: 1, chosen: [] };
+    expect([offerHead({ ...offer, expertise: false }), offerHead({ ...offer, expertise: true })]).toEqual(['Skill', 'Skill to double']);
   });
 });

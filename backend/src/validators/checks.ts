@@ -8,7 +8,8 @@ const id = z.string().min(1).max(100);
 
 /**
  * `check.roll`: a check for a token on the map shown with one of the eighteen skills (their keys, `sleightOfHand`). `mode` is what
- * the roller picked. `targetTokenId` is what a Perception check looks at; a check by ear names none. The DM's alone: `secret`, and
+ * the roller picked. `targetTokenId` is what a Perception check looks at; a check by ear names none. A
+ * Medicine check names whom it stabilizes (services/unconsciousStates.ts firstAid). The DM's alone: `secret`, and
  * `bonus` for a creature whose bonus the server cannot read.
  */
 export const CheckRollSchema = z.object({

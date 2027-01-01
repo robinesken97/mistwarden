@@ -17,6 +17,9 @@ export type StandardAction = (typeof STANDARD_ACTIONS)[number];
 /** What else `economy.use` takes that is no action: standing up from prone (half the speed, from the movement), and Action Surge (the action free again, once a turn; its use is the sheet's to spend). */
 export const MOVE_ACTIONS = ['standUp', 'actionSurge'] as const;
 
+/** Marking a foe within 5 feet (the campaign's `rules.markFoe`): no slot is taken; `targetTokenId` names it. */
+export const MARK_ACTIONS = ['mark'] as const;
+
 /** A spell with a casting time of a minute or more: begun with this turn's action (`castLong`), and gone on with on each later turn (`castOn`); services/heldSpells.ts. */
 export const CASTING_ACTIONS = ['castLong', 'castOn'] as const;
 
@@ -31,7 +34,7 @@ export const READY_TRIGGER_MAX = 200;
  * suggest mode; `ki` for Step of the Wind (only kept for `undo`). Help may name whom it helps (`help` and
  * `targetTokenId`): `attack` the enemy within 5 feet of the helper, with `allyTokenId` who attacks it; `check` the ally.
  */
-const USE_ACTIONS = [...STANDARD_ACTIONS, ...MOVE_ACTIONS, ...FEATURE_ACTIONS, ...CASTING_ACTIONS] as const;
+const USE_ACTIONS = [...STANDARD_ACTIONS, ...MARK_ACTIONS, ...MOVE_ACTIONS, ...FEATURE_ACTIONS, ...CASTING_ACTIONS] as const;
 export const EconomyUseSchema = z.object({
   tokenId: id,
   action: z.enum(USE_ACTIONS, { error: `action must be one of ${USE_ACTIONS.join(', ')}` }),
@@ -52,14 +55,18 @@ export const EconomyUseSchema = z.object({
   anyway: z.literal(true).optional(),
   /** Where the player rolls: on screen, or real dice by hand (services/idleTurn.ts). */
   dice: z.enum(['screen', 'hand']).optional(),
+  /** With Search: the Perception total thrown with real dice. */
+  typed: TypedRollSchema.optional(),
   /** Cast as a ritual: 10 minutes more, no slot. */
   ritual: z.literal(true).optional(),
 }).strict().refine((d) => d.action !== 'ready' || !!d.trigger, { error: 'Ready needs a trigger: what the reaction waits for' })
+  .refine((d) => !d.typed || d.action === 'search', { error: 'Only Search takes a total thrown by hand' })
   .refine((d) => d.slot === 'bonus' || !(FEATURE_ACTIONS as readonly string[]).includes(d.action), { error: 'That is taken as a bonus action only' })
   .refine((d) => !!d.spell === (d.action === 'castLong') || (d.action === 'ready' && !!d.spell), { error: 'Ready and a long casting name a spell' })
   .refine((d) => d.action === 'castLong' || !d.ritual, { error: 'Only a long casting is a ritual' })
-  .refine((d) => d.action === 'help' || (!d.targetTokenId && !d.help && !d.allyTokenId), { error: 'Only Help names a creature' })
-  .refine((d) => !!d.targetTokenId === !!d.help, { error: 'Help names a creature and says what it helps with: attack or check' })
+  .refine((d) => d.action === 'help' || d.action === 'mark' || (!d.targetTokenId && !d.help && !d.allyTokenId), { error: 'Only Help names a creature' })
+  .refine((d) => d.action !== 'mark' || (!!d.targetTokenId && !d.help && !d.allyTokenId), { error: 'Mark names the creature marked' })
+  .refine((d) => d.action === 'mark' || !!d.targetTokenId === !!d.help, { error: 'Help names a creature and says what it helps with: attack or check' })
   .refine((d) => !!d.allyTokenId === (d.help === 'attack'), { error: 'Help with an attack, and only that, names the ally who attacks' });
 export type EconomyUse = z.infer<typeof EconomyUseSchema>;
 
@@ -114,8 +121,9 @@ export const ContestStartSchema = z.object({
   tokenId: id,
   targetTokenId: id,
   mapId: id,
-  kind: z.enum(['grapple', 'shove']),
-  shove: z.enum(['prone', 'push']).optional(),
+  /** `disarm`, `overrun`, `climb` and a shove `aside` only where the campaign's rules have them. */
+  kind: z.enum(['grapple', 'shove', 'disarm', 'overrun', 'climb']),
+  shove: z.enum(['prone', 'push', 'aside']).optional(),
   spend: z.boolean().optional(),
   /** As the bonus action that something done this turn opened (`economy.open`), by the feature named where several did. */
   slot: z.literal('bonus').optional(),
@@ -134,7 +142,8 @@ export const CHECK_EXPRESSION = /^\s*(?:1d20|2d20k[hl]1)\s*(?:[+-]\s*\d{1,2})?\s
 export const ContestRollSchema = z.object({
   contestId: id,
   side: z.enum(['attacker', 'target']),
-  skill: z.enum(['athletics', 'acrobatics']),
+  /** `attack`: the attack roll of a disarm. */
+  skill: z.enum(['athletics', 'acrobatics', 'attack']),
   expression: z.string().max(40).regex(CHECK_EXPRESSION, { error: 'A check is 1d20, 2d20kh1 or 2d20kl1 with its modifier' }).optional(),
   /** Rolled with real dice: the total, in place of the expression. */
   typed: TypedRollSchema.optional(),

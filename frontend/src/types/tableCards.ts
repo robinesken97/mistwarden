@@ -10,7 +10,7 @@ import type { AbilityKey } from '@/utils/rules/effects/model';
 import type { CreatureRef } from './effects';
 
 /** What a request asks: `skill` with a skill check. */
-export interface AskedCheck { kind: 'ability' | 'skill' | 'save'; ability: AbilityKey; skill?: string }
+export interface AskedCheck { kind: 'ability' | 'skill' | 'tool' | 'save'; ability: AbilityKey; skill?: string; tool?: string; /** A blinded creature fails it. */ sight?: true }
 
 /** For real dice, what the server would do to the d20: kept high or low, and a flat number (2024 exhaustion). No reason is sent. `plus`: a bonus of the roller's own feature that counts on this save, by name. */
 export interface D20Ruling { mode?: 'advantage' | 'disadvantage'; modifier?: number; plus?: { label: string; amount: number } }
@@ -27,11 +27,41 @@ export interface CheckPrompt {
   /** "Strength (Athletics) Check", "Dexterity Save". */
   label: string;
   dc?: number;
+  /** The DM set advantage by another's help; counted in `d20`. */
+  helped?: true;
   d20?: D20Ruling;
 }
 
 /** `total` null: a condition decided a save without a roll (`automatic`). `success` null: no DC. */
-export interface CheckResult { total: number | null; success: boolean | null; automatic?: true }
+export interface CheckResult { total: number | null; success: boolean | null; automatic?: true; /** The DM's alone: the automatic success rule decided, whatever was rolled. */ byRule?: true }
+
+/**
+ * What a check is for (backend services/checkPurposes.ts), the DMs' alone. Each brings its own DC or a second creature's check, so a
+ * request with one names no `dc`; `showDc` goes with `disarm` alone.
+ */
+export type CheckPurpose =
+  | { kind: 'trap'; areaId: string }
+  | { kind: 'secretDoor'; mapId: string; wallId: string }
+  /** Without `tokenId` whoever of the other side hides. */
+  | { kind: 'hidden'; tokenId?: string }
+  | { kind: 'contest'; against: CheckTarget; check: CheckAsk }
+  | { kind: 'disarm'; areaId: string; setsOff?: boolean };
+
+/** One that hides, against a search. `light`: how its place is to the searcher; in the `dark` it is found by hearing alone. */
+export interface HiddenSought { tokenId: string; name: string; stealth: number; found: boolean; light?: 'dim' | 'dark' | 'blocked' }
+
+/**
+ * What a creature's check came to. Nothing found is shown by itself: a trap is with `trap.state { areaId, hidden: false }`, a secret door
+ * with `wall:update`, the door without `secret`, a hidden creature with its token made visible.
+ */
+export type CheckOutcome =
+  | { kind: 'trap'; found: true; areaId: string; mapId: string; name: string | null }
+  | { kind: 'secretDoor'; found: true; mapId: string; wallId: string }
+  | { kind: 'trap' | 'secretDoor'; found: false }
+  | { kind: 'hidden'; found: boolean; creatures: HiddenSought[] }
+  | { kind: 'contest'; result: 'won' | 'lost' | 'tie'; against: { creatureId: string; name: string; total: number | null } }
+  /** Not `applied`: `disarm` is the body `trap.disarm` takes, for the DM to send. */
+  | { kind: 'disarm'; success: boolean; applied: boolean; areaId: string; setOff?: boolean; disarm?: { areaId: string; tokenId: string; total: number; how: 'tools' | 'arcana' | 'dispel'; setsOff: boolean; /** Sent as it is: two presses are one disarm. */ requestId: string }; problem?: string };
 
 /** `check.state`: a whole request, to the DMs. */
 export interface CheckState {
@@ -41,21 +71,30 @@ export interface CheckState {
   dc: number | null;
   showDc: boolean;
   status: 'open' | 'done' | 'closed' | 'withdrawn';
-  creatures: Array<{ creatureId: string; characterId: string | null; tokenId: string | null; name: string; result: CheckResult | null }>;
+  creatures: Array<{ creatureId: string; characterId: string | null; tokenId: string | null; name: string; result: CheckResult | null; helped?: true; /** A contest's other side, with its own check. */ against?: true; check?: AskedCheck; label?: string; outcome?: CheckOutcome }>;
   successes: number | null;
   /** The `creatureId` of each that has not rolled. */
   missing: string[];
   /** A group check's, once it has ended; a saving throw has none. */
   verdict: 'success' | 'failure' | null;
+  purpose?: CheckPurpose;
 }
 
 /** `check.answer`. `bonus` is the DM's alone, for a creature whose bonus the server cannot read. */
-export interface CheckAnswer { requestId: string; creatureId: string; face?: number; /** Rolled with real dice (the sheet's switch). */ typed?: TypedRoll; bonus?: number }
+export interface CheckAnswer { requestId: string; creatureId: string; face?: number; /** Rolled with real dice (the sheet's switch). */ typed?: TypedRoll; bonus?: number; /** A die the character holds (its sheet's `grantedDice`), rolled with it and used up; a typed total holds it already. */ die?: { index: number; die: number; from: string; featureName: string } }
 /** A player is told `success` only with the DC shown, or where a condition decided the save. */
 export type CheckAnswerAck = { ok: true; creatureId: string; total: number | null; success?: boolean | null; automatic?: true; rollId?: string } | { ok: false; error: string };
 /** `check.request`: the DM asks up to 20 creatures for one roll each. */
-export interface CheckRequest { targets: CreatureRef[]; check: { kind: 'ability' | 'save'; ability: AbilityKey } | { kind: 'skill'; skill: string; ability?: AbilityKey }; dc?: number; showDc?: boolean }
-export type CheckRequestAck = { ok: true; request: CheckState } | { ok: false; error: string };
+/** What is asked. A tool names its ability; thieves' tools go with Dexterity. */
+export type CheckAsk = { kind: 'save'; ability: AbilityKey } | { kind: 'ability'; ability: AbilityKey; sight?: true } | { kind: 'skill'; skill: string; ability?: AbilityKey; sight?: true } | { kind: 'tool'; tool: string; ability?: AbilityKey; sight?: true };
+/** `helped`: another helps it, so it has advantage. */
+export type CheckTarget = CreatureRef & { helped?: true };
+export interface CheckRequest { targets: CheckTarget[]; check: CheckAsk; dc?: number; showDc?: boolean; purpose?: CheckPurpose }
+/** `warning`: who carries no such tool. */
+export type CheckRequestAck = { ok: true; request: CheckState; warning?: string } | { ok: false; error: string };
+
+/** `rest.offer`: the DM's rest, for one character of this player (backend services/restOffers.ts). Its sheet takes it. */
+export interface RestOffer { offerId: string; characterId: string; name: string; rest: 'short' | 'long' }
 
 /** What one entry of the DM's own rules asks for. */
 export interface EventAsks { save?: { ability: AbilityKey; dc?: number }; tableId?: string; note?: string }
@@ -69,6 +108,8 @@ export interface EventPromptCard extends EventAsks {
   entries?: Array<EventAsks & { label: string }>;
   /** On the card that counts the rest: how many were not made. */
   more?: number;
+  /** Creatures a feature of their summoner would change, which closing the card with `apply` does. */
+  boons?: { mapId: string; tokenIds: string[] };
 }
 
 /** What a roll on a random table gave (POST .../tables/:tableId/roll), the parts a card reads. */

@@ -277,6 +277,45 @@ describe('where the stop falls', () => {
   });
 });
 
+describe('at a round\'s end, by the order of the round to come', () => {
+  /** Dexterity so high or low that no d20 takes it to the other side of 20. */
+  const SWIFT = { abilities: { dex: 100 } };
+  const SLOW = { abilities: { dex: 1 } };
+  const speedFactor = () => prisma.campaign.update({ where: { id: campaignId }, data: { gameSystem: 'FIFTH_EDITION', rules: { initiativeVariant: 'speedFactor' } } });
+
+  it('comes after a creature that goes back to its first turn at 20 or higher', async () => {
+    const data = (extra: object) => prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', hp: { current: 10, maximum: 10, temporary: 0 }, ...extra }) } });
+    await data({ classes: [{ name: 'Rogue', level: 17 }], featuresAndTraits: [{ name: "Thief's Reflexes" }] });
+    await fight([['brann', 25], ['wyrm', 18]]);
+    expect(await walk(6)).toEqual(['1 brann +20', '1 wyrm', '1 brann', '2 brann', '2 brann +20', '2 wyrm']);
+    await data({});
+  });
+
+  it('waits under speed factor for one whose new roll is 20 or higher', async () => {
+    await speedFactor();
+    await place(wyrm({ statBlock: block(SLOW) }), tok('imp', { statBlock: block(SWIFT) }));
+    await fight([['wyrm', 15], ['imp', 10]]);
+    expect(await walk(4)).toEqual(['1 imp', '2 imp', '2 imp +20', '2 wyrm']);
+  });
+
+  it('comes before the new round where nobody\'s new roll is 20, whose order the dice that held it make, and after the old round\'s own', async () => {
+    await speedFactor();
+    await place(wyrm({ statBlock: block(SLOW) }), tok('imp', { statBlock: block(SLOW) }));
+    await fight([['wyrm', 25], ['imp', 22]]);
+    expect(await walk(3)).toEqual(['1 imp', '1 imp +20', '1 imp +20']);
+    expect(lairNotices().map((n) => n.round)).toEqual([1, 2]);
+    const rolls = now().lairRolls;
+    expect(Object.keys(rolls!).sort()).toEqual(['imp', 'wyrm']);
+    // The dice are the server's until the round begins.
+    expect(await initiativeForGM(campaignId)).not.toHaveProperty('lairRolls');
+    await next();
+    expect(now()).toMatchObject({ round: 2, currentTokenId: now().combatants[0].tokenId });
+    expect(Object.fromEntries(now().combatants.map((c) => [c.tokenId, c.initiative]))).toEqual(rolls);
+    await next();
+    expect(at()).toBe(`2 ${now().combatants[1].tokenId}`);
+  });
+});
+
 describe('while the turn is held', () => {
   it('changes nothing of the turn: actor, round, turn id, order, version, and no clock runs until the next press', async () => {
     const applied = async (clockTokenId: string) => (await call(gm, 'effect.apply', {

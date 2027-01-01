@@ -27,6 +27,8 @@ import { OBJECT_ARMOR_CLASS, OBJECT_STURDINESS, type ObjectSubstance, type Token
  */
 export const TOKEN_TYPES = ['player', 'npc', 'object'] as const;
 export const TOKEN_DISPOSITIONS = ['friendly', 'neutral', 'hostile'] as const;
+/** How an NPC takes to the party, for a conversation's DCs; the DM's alone (never in a player's list of token fields). */
+export const TOKEN_ATTITUDES = ['friendly', 'indifferent', 'hostile'] as const;
 export const TOKEN_DISPLAY_MODES = ['pog', 'top-down', 'full-art'] as const;
 
 /**
@@ -208,7 +210,7 @@ const IdSchema = z.uuid();
  * Each field is optional, so a partial update is checked only on what it
  * actually carries. `null` is accepted where a token records having none:
  * `hp`, `statBlock`, `sightRadius`, `light`, `notes`, `imageUrl`, `initiative`,
- * `mountedOn`, `icon`, `summon`, `object`, and the three ids.
+ * `mountedOn`, `icon`, `summon`, `boons`, `object`, and the three ids.
  *
  * Returns the parsed values rather than the raw ones, so callers store what the
  * schema produced — a trimmed condition list, a position that is only its
@@ -255,7 +257,10 @@ export type TokenShapes = {
   ignoresMagicalDarkness?: boolean;
   // Mistwarden, 2026-12-25: the spell that summoned it.
   summon?: SummonInput | null;
+  // Mistwarden, 2027-01-01: whether its summoner's features count on it.
+  boons?: 'on' | 'off' | null;
   object?: TokenObject | null;
+  attitude?: (typeof TOKEN_ATTITUDES)[number] | null;
 };
 
 export function validateTokenShapes(
@@ -350,6 +355,10 @@ export function validateTokenShapes(
   if ('failed' in name) return { ok: false, message: name.failed };
   if (name.parsed !== undefined) value.name = name.parsed ?? undefined;
 
+  const attitude = check('attitude', z.enum(TOKEN_ATTITUDES), true);
+  if ('failed' in attitude) return { ok: false, message: attitude.failed };
+  if (attitude.parsed !== undefined) value.attitude = attitude.parsed;
+
   const notes = check('notes', TokenNotesSchema, true);
   if ('failed' in notes) return { ok: false, message: notes.failed };
   if (notes.parsed !== undefined) value.notes = notes.parsed;
@@ -394,6 +403,9 @@ export function validateTokenShapes(
     if (flag.parsed !== undefined) value[field] = flag.parsed ?? undefined;
   }
 
+  const boons = check('boons', z.enum(['on', 'off']), true);
+  if ('failed' in boons) return { ok: false, message: boons.failed };
+  if (boons.parsed !== undefined) value.boons = boons.parsed;
   const summon = check('summon', SummonSchema, true);
   if ('failed' in summon) return { ok: false, message: summon.failed };
   if (summon.parsed !== undefined) value.summon = summon.parsed;

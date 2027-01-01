@@ -169,7 +169,7 @@ describe('pictures that together unpack past the archive limit', () => {
     // A server whose archive limit is 20 MB, so three 9 MB pictures pass it.
     jest
       .spyOn(appPrisma.systemSettings, 'findFirst')
-      .mockResolvedValue({ campaignExportSizeLimit: 20 * MB } as unknown as Awaited<ReturnType<typeof appPrisma.systemSettings.findFirst>>);
+      .mockResolvedValue({ campaignExportSizeLimit: 20 * MB, usersCreateCampaigns: true } as unknown as Awaited<ReturnType<typeof appPrisma.systemSettings.findFirst>>);
     const ids = ['22222222-2222-4222-8222-222222222221', '22222222-2222-4222-8222-222222222222', '22222222-2222-4222-8222-222222222223'];
     const picture = () => Buffer.concat([PNG_SIGNATURE, Buffer.alloc(9 * MB)]);
     const file = await archive('too-much-in-total.cozyvtt', [

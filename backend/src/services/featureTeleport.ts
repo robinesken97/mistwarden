@@ -14,7 +14,8 @@ import { randomUUID } from 'crypto';
 import { prisma } from '../config/database';
 import { collectSheetFeatures } from '../utils/featureEntries';
 import { spendRefusal, takeNamedCost } from '../utils/featureSpend';
-import { totalLevel } from '../utils/rules/fifthEdition';
+import { costPayerNames, totalLevel } from '../utils/rules/fifthEdition';
+import { noteSpent } from './turnEvents';
 import { featureTeleportsOf } from '../utils/rules/effects/teleport';
 import type { FeatureTeleport } from '../utils/rules/effects/model';
 import { sheetAsRead } from '../legacy/sheetConversion';
@@ -114,13 +115,15 @@ export async function featureTeleport(io: Server, actor: EconomyActor, token: To
 
   const done = async (): Promise<void> => {
     if (written) await emitCharacterUpdated(campaignId, written, { characterId, userId, tokensChanged: false });
+    // Points spent as part of the action may open a bonus attack (services/turnEvents.ts).
+    if (written && cost && teleport.action === 'action') await noteSpent(io, campaignId, token, costPayerNames(cost));
     const { after } = teleport;
     if (!after || totalLevel(sheet) < (after.level ?? 1)) return;
     const label = entry.name.slice(0, 100);
     if ((await campaignEffectsMode(campaignId)) === 'manual') { warnings.push(`${label}: put its effect on by hand`); return; }
     const put = await applyEffect(io, { campaignId, userId, role: 'GM' }, {
       targets: [{ characterId }], sourceCharacterId: characterId, clockTokenId: token.id,
-      effect: { name: label, source: { kind: 'feature', name: label }, modifiers: after.modifiers, duration: { rounds: 1 }, tone: 'beneficial' },
+      effect: { name: label, source: { kind: 'feature', name: label }, modifiers: after.modifiers, duration: { rounds: 1 }, tone: 'beneficial', ...(after.once && { once: after.once }), ...(after.turnEnd && { hooks: [{ at: 'turnEnd', of: 'target', action: { end: true } }] }) },
     });
     if (!put.ok) warnings.push(`${label}: its effect could not be put on: ${put.error}`);
   };

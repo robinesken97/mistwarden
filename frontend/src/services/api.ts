@@ -1,8 +1,10 @@
 // Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
+import type { CampaignScore, MemberScores } from '@/types/scores';
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
 import type { DowntimeApplied, DowntimeApplyRequest, DowntimePreview, DowntimeRequest } from '@/types/downtime';
-import type { CampaignTable, GiveLootRequest, LibraryTable, LibraryTableHead, TableRef, TableRoll } from '@/types/rollTables';
+import type { CreatureRef } from '@/types/effects';
+import type { AppliedTo, ApplyResultRequest, CampaignTable, GiveLootRequest, LibraryTable, LibraryTableHead, TableRef, TableRoll } from '@/types/rollTables';
 import type { TravelApplied, TravelApplyRequest, TravelConfirmed, TravelConfirmRequest, TravelPreview, TravelRequest } from '@/types/travel';
 import type { CurseRef, IdentifyRequest, IdentifyResult, ItemCurse, ItemSecretEntry, RowRef } from '@/types/itemSecrets';
 import { handleUnauthorized } from '@/services/unsavedWork';
@@ -13,7 +15,8 @@ import type { CharacterHpInfo } from '@/utils/characterHp';
 import type { WallSegment, WallsAdded } from '@/types/walls';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import type { CharacterOptions } from '@/types/characterOptions';
-import type { AdminLibrary, BookImportBody, BookImportReport, CampaignLibrarySources, LibraryEdition, LibrarySource, LibrarySourceCounts } from '@/types/librarySources';
+import type { AdminLibraryEntry, HeldEntries, ShownEntryKind } from '@/types/dmOnly';
+import type { AdminLibrary, BookImportBody, BookImportReport, CampaignLibrarySources, LibraryEdition, LibrarySource, LibrarySourceCounts, ShownVersionBody } from '@/types/librarySources';
 import type { AdminFeatureMapping, FeatureMappingInput, LibraryTablesReport, StoredEncounterTable } from '@/types/libraryData';
 import type { EventPrompt, EventPromptInput } from '@/types/eventPrompts';
 import type { EncounterRating, XpAwardRequest, XpAwarded, XpPreview } from '@/types/initiativeTools';
@@ -69,6 +72,8 @@ import type {
   Session,
   OpenSession,
   SessionSummary,
+  CampaignRecap,
+  DiceMacro,
   PersonalNote,
   PersonalNoteSummary,
   NoteKind,
@@ -288,16 +293,28 @@ class ApiClient {
   }
 
   /** Mistwarden: the instance's feature mappings, readable by any signed-in user (backend routes/featureMappings.ts). */
-  async listFeatureMappings(): Promise<MappingRow[]> {
-    const response = await this.client.get<{ mappings: MappingRow[] }>('/api/feature-mappings');
+  async listFeatureMappings(campaignId: string | null = null): Promise<MappingRow[]> {
+    // With the campaign its DM is sent those of DM only entries too.
+    const response = await this.client.get<{ mappings: MappingRow[] }>('/api/feature-mappings', campaignId ? { params: { campaignId } } : undefined);
     return response.data.mappings;
   }
 
   /** Mistwarden: the library rows the names of a sheet point at, as inferOrigin reads them. */
-  async getFeatureOrigins(names: OriginNames, campaignId: string | null): Promise<OriginLibrary> {
-    const params = { class: names.classes, subclass: names.subclasses, race: names.race, background: names.background, campaignId: campaignId ?? undefined };
+  async getFeatureOrigins(names: OriginNames, campaignId: string | null, characterId: string | null = null): Promise<OriginLibrary> {
+    const params = { class: names.classes, subclass: names.subclasses, race: names.race, background: names.background, campaignId: campaignId ?? undefined, ...(characterId && { characterId }) };
     const response = await this.client.get<{ library: OriginLibrary }>('/api/feature-mappings/origins', { params, paramsSerializer: { indexes: null } });
     return response.data.library;
+  }
+
+  /** What a sheet has of the library's DM only entries, for whoever may read the sheet. */
+  async getHeldEntries(characterId: string): Promise<HeldEntries> {
+    const response = await this.client.get<HeldEntries>(`/api/characters/${characterId}/library`);
+    return response.data;
+  }
+
+  /** DM: show a DM only entry to the campaign's players, or hide it again. */
+  async setShownEntry(campaignId: string, kind: ShownEntryKind, id: string, shown: boolean): Promise<void> {
+    await this.client.put(`/api/campaigns/${campaignId}/sources/entries/shown`, { kind, id, shown });
   }
 
   /** Mistwarden: the instance's fillable sheet form PDF, as bytes. */
@@ -323,7 +340,7 @@ class ApiClient {
     return response.data;
   }
 
-  async resetPassword(data: ResetPasswordRequest): Promise<{ message: string }> {
+  async resetPassword(data: ResetPasswordRequest): Promise<{ message: string; /** The account's, after an invitation only. */ email?: string }> {
     const response = await this.client.post('/api/auth/reset-password', data);
     return response.data;
   }
@@ -462,6 +479,12 @@ class ApiClient {
 
   async getAdminStats(): Promise<SystemStats> {
     const response = await this.client.get<SystemStats>('/api/admin/stats');
+    return response.data;
+  }
+
+  /** How many accounts wait for approval. */
+  async getPendingApprovals(): Promise<{ count: number }> {
+    const response = await this.client.get<{ count: number }>('/api/admin/pending-approvals');
     return response.data;
   }
 
@@ -714,6 +737,11 @@ class ApiClient {
   async leaveCampaign(campaignId: string): Promise<{ message: string }> {
     const response = await this.client.post(`/api/campaigns/${campaignId}/leave`);
     return response.data;
+  }
+
+  /** A member's colour at the table: one's own, or anyone's for the GM. */
+  async changeCampaignMemberColor(campaignId: string, userId: string, color: string): Promise<void> {
+    await this.client.put(`/api/campaigns/${campaignId}/members/${userId}/color`, { color });
   }
 
   /**
@@ -1152,6 +1180,19 @@ class ApiClient {
     return response.data;
   }
 
+  /** Every one of the caller's own notes in a campaign they are in, with its text, and their dice macros. Never anyone else's. */
+  async downloadMyNotes(campaignId: string): Promise<{ notes: PersonalNote[]; macros: DiceMacro[] }> {
+    // No limit of the page's own, as for a left campaign's notes.
+    const response = await this.client.get(`/api/campaigns/${campaignId}/notes/download`, { timeout: 0 });
+    return response.data;
+  }
+
+  /** The campaign's notes: the DM's lore, what a former DM shared, and every session's recap. DM only; no player's note is in it. */
+  async downloadCampaignNotes(campaignId: string): Promise<{ notes: Array<PersonalNote & { author: string }>; sessions: CampaignRecap[] }> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/notes/download/campaign`, { timeout: 0 });
+    return response.data;
+  }
+
   /** Past sessions and the notes recorded when each ended. Newest first. */
   async listSessions(campaignId: string): Promise<{ sessions: SessionSummary[] }> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/sessions`);
@@ -1184,11 +1225,11 @@ class ApiClient {
   async endSession(
     campaignId: string,
     sessionId: string,
-    saveState: boolean = true,
     notes?: string,
   ): Promise<{ message: string; stateSaved: boolean }> {
     const response = await this.client.put(`/api/campaigns/${campaignId}/sessions/${sessionId}/end`, {
-      saveState,
+      // Nothing reads a saved state, so none is asked for.
+      saveState: false,
       notes,
     });
     return response.data;
@@ -1225,7 +1266,7 @@ class ApiClient {
     return response.data;
   }
 
-  async updateCharacter(id: string, data: UpdateCharacterRequest): Promise<{ message: string; character: Character }> {
+  async updateCharacter(id: string, data: UpdateCharacterRequest): Promise<{ message: string; character: Character; /** The abilities whose bonuses stayed as stored: the DM's to change. */ scoreBonusesKept?: string[] }> {
     const response = await this.client.put(`/api/characters/${id}`, data);
     return response.data;
   }
@@ -1276,6 +1317,22 @@ class ApiClient {
   }
 
   /** Spends one die granted to a 5E character (`grantedDice[index]`, still that die), taken off its sheet by the server. */
+  async getCampaignScores(campaignId: string): Promise<{ members: MemberScores[] }> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/scores`);
+    return response.data;
+  }
+
+  async setCampaignScores(campaignId: string, userId: string, scores: CampaignScore[]): Promise<{ scores: CampaignScore[] }> {
+    const response = await this.client.put(`/api/campaigns/${campaignId}/scores/${userId}`, { scores });
+    return response.data;
+  }
+
+  /** Hands one Inspiration to another player's character. */
+  async giveInspiration(id: string, to: string): Promise<{ character: Character }> {
+    const response = await this.client.post(`/api/characters/${id}/inspiration/give`, { to });
+    return response.data;
+  }
+
   async spendGrantedDie(id: string, index: number, die: { die: number; from: string; featureName: string }, kind?: string): Promise<{ character: Character }> {
     const response = await this.client.post(`/api/characters/${id}/granted-dice/spend`, { index, ...die, ...(kind && { kind }) });
     return response.data;
@@ -1414,13 +1471,13 @@ class ApiClient {
   }
 
   /** The framing of up to 100 token pictures, by id; one the caller may not read is left out. */
-  async getAssetFramings(ids: string[]): Promise<{ framings: Record<string, import('@/utils/framing').Framing> }> {
+  async getAssetFramings(ids: string[]): Promise<{ framings: Record<string, import('@/hooks/useAssetFraming').AssetFraming> }> {
     const response = await this.client.get('/api/assets/framing', { params: { ids: ids.join(',') } });
     return response.data;
   }
 
-  /** Set how a token picture sits in its circle (its owner, its campaign's GM or an admin). */
-  async setAssetFraming(id: string, framing: import('@/utils/framing').Framing): Promise<{ message: string; asset: Asset }> {
+  /** Set how a token picture sits in its circle, or how its card cuts it, null for the automatic cut (its owner, its campaign's GM or an admin). */
+  async setAssetFraming(id: string, framing: import('@/utils/framing').Framing | { card: import('@/utils/pictureCut').CardFraming | null }): Promise<{ message: string; asset: Asset }> {
     const response = await this.client.patch(`/api/assets/${id}/framing`, framing);
     return response.data;
   }
@@ -1691,7 +1748,7 @@ class ApiClient {
 
   async listCreatures(
     campaignId: string,
-    params?: { search?: string; source?: string; cr?: string; type?: string; sort?: 'cr' | '-cr'; gameSystem?: string; limit?: number; offset?: number }
+    params?: { search?: string; source?: string; cr?: string; type?: string; sort?: 'cr' | '-cr'; gameSystem?: string; limit?: number; offset?: number; /** Leaves the filter menus' entries out. */ menus?: '0' }
   ): Promise<{ creatures: CreatureTemplate[]; total: number; limit: number; offset: number; importedSources?: string[]; creatureKinds?: string[] }> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/creatures`, { params });
     return { ...response.data, creatures: response.data.creatures.map(withKnownCreatureChoices) };
@@ -1866,8 +1923,8 @@ class ApiClient {
   }
 
   /** GM: roll on one of the campaign's random tables. Told to nobody else, or with `share` its texts go to the chat. */
-  async rollCampaignTable(campaignId: string, tableId: string, share = false): Promise<TableRoll> {
-    const response = await this.client.post<TableRoll>(`/api/campaigns/${campaignId}/tables/${tableId}/roll`, share ? { share } : {});
+  async rollCampaignTable(campaignId: string, tableId: string, share = false, targets: CreatureRef[] = [], requestId?: string): Promise<TableRoll> {
+    const response = await this.client.post<TableRoll>(`/api/campaigns/${campaignId}/tables/${tableId}/roll`, { ...(share && { share }), ...(targets.length > 0 && { targets }), ...(requestId && { requestId }) });
     return response.data;
   }
 
@@ -1882,8 +1939,8 @@ class ApiClient {
     return response.data.table;
   }
 
-  async rollLibraryTable(campaignId: string, { source, key }: TableRef, share = false): Promise<TableRoll> {
-    const response = await this.client.post<TableRoll>(`/api/campaigns/${campaignId}/library-tables/${encodeURIComponent(source)}/${encodeURIComponent(key)}/roll`, share ? { share } : {});
+  async rollLibraryTable(campaignId: string, { source, key }: TableRef, share = false, targets: CreatureRef[] = [], requestId?: string): Promise<TableRoll> {
+    const response = await this.client.post<TableRoll>(`/api/campaigns/${campaignId}/library-tables/${encodeURIComponent(source)}/${encodeURIComponent(key)}/roll`, { ...(share && { share }), ...(targets.length > 0 && { targets }), ...(requestId && { requestId }) });
     return response.data;
   }
 
@@ -1906,6 +1963,12 @@ class ApiClient {
 
   async deleteCampaignTable(campaignId: string, tableId: string): Promise<void> {
     await this.client.delete(`/api/campaigns/${campaignId}/tables/${tableId}`);
+  }
+
+  /** What a table's result does, put on creatures: once for a `requestId`. The DM only. */
+  async applyTableResult(campaignId: string, request: ApplyResultRequest): Promise<AppliedTo[]> {
+    const response = await this.client.post<{ applied: AppliedTo[] }>(`/api/campaigns/${campaignId}/tables/apply`, request);
+    return response.data.applied;
   }
 
   /** Coins and items to several characters: every sheet or none. The same `requestId` again gives nothing more. */
@@ -1987,8 +2050,25 @@ class ApiClient {
     return response.data;
   }
 
-  /** A source's display title (null clears it) and edition. Administrators only. */
-  async updateAdminLibrarySource(tag: string, data: { name?: string | null; edition?: LibraryEdition }): Promise<Omit<LibrarySource, 'counts'>> {
+  /** The book every list shows for a name. Administrators only. */
+  async setAdminShownVersion(data: ShownVersionBody): Promise<void> {
+    await this.client.put('/api/admin/library/versions', data);
+  }
+
+  /** Entries of the server's library by name; without a search those marked DM only, or open, on their own. Administrators only. */
+  async listAdminLibraryEntries(search: string): Promise<{ entries: AdminLibraryEntry[]; more: boolean }> {
+    const response = await this.client.get('/api/admin/library/entries', { params: search ? { search } : {} });
+    return response.data;
+  }
+
+  /** Keeps one entry from players, or lets them see it. Administrators only. */
+  async setLibraryEntryDmOnly(kind: AdminLibraryEntry['kind'], id: string, dmOnly: boolean): Promise<AdminLibraryEntry> {
+    const response = await this.client.put(`/api/admin/library/entries/${kind}/${id}`, { dmOnly });
+    return response.data;
+  }
+
+  /** A source's display title (null clears it), edition and whether it is DM only. Administrators only. */
+  async updateAdminLibrarySource(tag: string, data: { name?: string | null; edition?: LibraryEdition; dmOnly?: boolean }): Promise<Omit<LibrarySource, 'counts'>> {
     const response = await this.client.patch(`/api/admin/library/${encodeURIComponent(tag)}`, data);
     return response.data;
   }
@@ -2110,10 +2190,13 @@ class ApiClient {
     return response.data;
   }
 
-  /** A campaign's species, backgrounds and feats, with the texts this reader may read (Mistwarden, character builder). */
-  /** With `all`, a name that is both an SRD row and a book's keeps both (the Options tab's Source filter). */
-  async listCampaignCharacterOptions(campaignId: string | null, all = false): Promise<CharacterOptions> {
-    const params = all ? { params: { all: 1 } } : undefined;
+  /**
+   * A campaign's species, backgrounds and feats, with the texts this reader may read (Mistwarden, character builder).
+   * With `all`, a name that is both an SRD row and a book's keeps both (the Options tab's Source filter); with 'numbers' every
+   * book's species and backgrounds without texts, a switched-off one's marked `unlisted` (utils/sheetDefaults.ts).
+   */
+  async listCampaignCharacterOptions(campaignId: string | null, all: boolean | 'numbers' = false): Promise<CharacterOptions> {
+    const params = all ? { params: { [all === 'numbers' ? 'numbers' : 'all']: 1 } } : undefined;
     const response = await (campaignId ? this.client.get(`/api/campaigns/${campaignId}/character-options`, params) : this.client.get(`/api/character-options`, params));
     return response.data;
   }

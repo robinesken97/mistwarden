@@ -7,7 +7,7 @@
 
 import Unfold from '@/components/ui/Unfold';
 import { useState, type ReactNode } from 'react';
-import { Check } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
 import { RarityRing } from '@/components/campaign/LibraryRow';
 import { Row } from '@/components/ui/Row';
@@ -43,16 +43,18 @@ export const rowParts = (parts: Array<string | null | undefined | false>) => {
 /** One ruled row: a press opens `children` below it; `control` stands at its end, beside the press, `below` stays under it. */
 export function Entry({ lead, title, line, control, children, below, peek }: {
   lead: ReactNode; title: ReactNode; line?: ReactNode; control?: ReactNode; children?: ReactNode; below?: ReactNode;
-  /** The line is the start of what opens: gone while open. */
+  /** The line is the short of what opens: gone while open, and a chevron says that there is more. */
   peek?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const shown = open && !!children;
+  const Chevron = shown ? ChevronDown : ChevronRight;
   return (
     <div data-row-item="" data-open={shown ? '' : undefined} className={cn(shown && OPENED)}>
       <div className="flex items-center gap-2">
         {/* Nothing to open (a row that only holds a choice below it): no button. */}
         <Row {...(children ? { ...BUTTON_ROW, 'aria-expanded': open, onClick: () => setOpen(!open) } : {})} lead={lead} title={title} line={peek && shown ? undefined : line}
+          trailing={peek && children ? <Chevron className={cn('size-5', shown ? 'text-brand-ink' : 'text-ink-secondary')} aria-hidden="true" /> : undefined}
           className="min-w-0 flex-1 text-left focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" />
         {control}
       </div>

@@ -128,6 +128,28 @@ describe('the days between adventures', () => {
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
   });
 
+  it('roll an activity\'s checks for the player and the DM, pay what they bring once, and tell the DM alone of a complication', async () => {
+    await prisma.campaignTable.create({ data: { campaignId, name: 'Downtime complications', die: 'd4', rows: [{ from: 1, to: 4, text: 'A rival takes note' }] } });
+    await setSheet({ skills: { athletics: { bonus: 20 }, insight: { bonus: -20 } } });
+    const work = { kind: 'work', checks: [{ skill: 'athletics', dc: 15 }, { skill: 'insight', dc: 15 }], costCp: 0, daysNeeded: 5, gainCp: 1250, complication: 100 };
+    const body = days({ downtimeId: randomUUID() }, { activity: work });
+    expect((await send('preview', body, 'gm')).status).toBe(400);
+    expect((await send('preview', days({}, { activity: work }))).body.characters[0]).not.toHaveProperty('ventured');
+    const first = (await send('apply', body)).body.characters[0];
+    expect(first).toMatchObject({ status: 'applied', ventured: { checks: [{ skill: 'athletics', passed: true }, { skill: 'insight', passed: false }], gainCp: 1250, complication: { text: 'A rival takes note' } } });
+    expect((await stored()).currency).toMatchObject({ gp: 52, sp: 5 });
+    // The answer was lost: the repeat does nothing more, and says what came of it.
+    expect((await send('apply', body)).body.characters[0]).toMatchObject({ status: 'already-applied', ventured: first.ventured });
+    expect((await stored()).currency).toMatchObject({ gp: 52, sp: 5 });
+    await settle();
+    const rolls = (who: Who) => heard[who].filter(([e, p]) => e.startsWith('dice.rolled') && / Check$/.test((p as { label?: string }).label ?? '')).length;
+    expect([rolls('gm'), rolls('alice'), rolls('bob')]).toEqual([2, 2, 0]);
+    for (const who of ['alice', 'bob'] as const) expect(JSON.stringify(heard[who])).not.toMatch(/rival|omplication/);
+    // A short purse rolls nothing.
+    expect((await send('apply', days({ downtimeId: randomUUID() }, { activity: { ...work, costCp: 900000 } }))).body.characters[0]).not.toHaveProperty('ventured');
+    await prisma.campaignTable.deleteMany({ where: { campaignId } });
+  });
+
   it('roll the save after recuperating for the player and the DM', async () => {
     const { body } = await send('apply', days({ downtimeId: randomUUID(), days: 3 }, { activity: { kind: 'recuperating' } }));
     expect(body.characters[0]).toMatchObject({ status: 'applied', saved: { total: expect.any(Number), passed: expect.any(Boolean) } });
@@ -196,4 +218,87 @@ describe('one long rest in 24 hours', () => {
     expect(await stored()).toMatchObject({ longRest: { minutes: 540, passed: true }, downtime: { projects: [{ name: 'Elvish' }] } });
     expect(JSON.stringify((await read('bob')).data)).not.toMatch(/longRest|Elvish/);
   });
+});
+
+describe('the table rule that a level-up needs training with a price', () => {
+  const levelUp = (more: Body = {}) => agents.alice.put(`/api/characters/${aldra}`).send({ data: sheet({ level: 4, ...more }) });
+  const row = () => prisma.character.findUniqueOrThrow({ where: { id: aldra }, select: { trainedForLevel: true } });
+  const train = (id: string) => send('apply', days({ downtimeId: id }, { activity: { kind: 'levelTraining', costCp: 1000, daysNeeded: 10 } }));
+
+  afterEach(async () => { await prisma.character.update({ where: { id: aldra }, data: { trainedForLevel: null } }); });
+
+  it('is off to begin with', async () => {
+    expect((await levelUp()).status).toBe(200);
+  });
+
+  it('refuses the player until the training is done, which a sheet cannot claim itself', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { levelUpTraining: true } } });
+    const refused = await levelUp({ trainedForLevel: 4 });
+    expect(refused.status).toBe(403);
+    expect(refused.body.code).toBe('LEVEL_UP_TRAINING_REQUIRED');
+    expect((await row()).trainedForLevel).toBeNull();
+    expect((await train(randomUUID())).status).toBe(200);
+    expect((await row()).trainedForLevel).toBe(4);
+    expect((await levelUp()).status).toBe(200);
+    // One level was trained for, not the next.
+    expect((await levelUp({ level: 5 })).status).toBe(403);
+  });
+
+  it('charges finished training once', async () => {
+    await train(randomUUID());
+    const after = (await stored()).currency;
+    expect((await train(randomUUID())).status).toBe(200);
+    // The lifestyle alone, ten days of modest.
+    expect((await stored()).currency.gp).toBe(after.gp - 10);
+    expect((await row()).trainedForLevel).toBe(4);
+  });
+
+  it('lets no player move the character out, and forgets the training on a move or a removal', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { levelUpTraining: true } } });
+    const assign = (who: Who, to: string | null) => agents[who].post(`/api/characters/${aldra}/assign`).send({ campaignId: to });
+    const refused = await assign('alice', null);
+    expect(refused.status).toBe(403);
+    expect(refused.body).toMatchObject({ code: 'LEVEL_UP_TRAINING_LOCKED', message: 'Only the DM can take this character out of a campaign where level-ups need training' });
+    const back = async () => {
+      expect((await assign('alice', campaignId)).status).toBe(200);
+      expect((await row()).trainedForLevel).toBeNull();
+      await prisma.character.update({ where: { id: aldra }, data: { trainedForLevel: 4 } });
+    };
+    await prisma.character.update({ where: { id: aldra }, data: { trainedForLevel: 4 } });
+    expect((await assign('gm', null)).status).toBe(200);
+    expect((await row()).trainedForLevel).toBeNull();
+    // Coming from none, as from another campaign, it brings no training along.
+    await prisma.character.update({ where: { id: aldra }, data: { trainedForLevel: 4 } });
+    await back();
+    expect((await agents.gm.delete(`/api/campaigns/${campaignId}/members/${ids.alice}`)).status).toBe(200);
+    expect((await row()).trainedForLevel).toBeNull();
+    await prisma.campaignMembership.create({ data: { userId: ids.alice, campaignId, role: 'PLAYER', characterIds: [aldra] } });
+    await prisma.character.update({ where: { id: aldra }, data: { campaignId } });
+  });
+
+
+  it('keeps the progress of the days against a player\'s save, and drops unfinished level training on leaving', async () => {
+    const level = { kind: 'level', name: 'Level 4 training', days: 2, of: 10 };
+    const craft = { kind: 'crafting', name: 'Chain shirt', days: 2, of: 10 };
+    await setSheet({ downtime: { projects: [level, craft] } });
+    const saved = await agents.alice.put(`/api/characters/${aldra}`).send({ data: sheet({ downtime: { projects: [{ ...craft, days: 9 }] } }) });
+    expect(saved.status).toBe(200);
+    expect((await stored()).downtime.projects).toEqual([level, craft]);
+    expect((await agents.gm.post(`/api/characters/${aldra}/assign`).send({ campaignId: null })).status).toBe(200);
+    expect((await stored()).downtime.projects).toEqual([craft]);
+    expect((await agents.alice.post(`/api/characters/${aldra}/assign`).send({ campaignId })).status).toBe(200);
+    await setSheet({ downtime: { projects: [level] } });
+    expect((await agents.gm.delete(`/api/campaigns/${campaignId}/members/${ids.alice}`)).status).toBe(200);
+    expect((await stored()).downtime.projects).toBeUndefined();
+    await prisma.campaignMembership.create({ data: { userId: ids.alice, campaignId, role: 'PLAYER', characterIds: [aldra] } });
+    await prisma.character.update({ where: { id: aldra }, data: { campaignId } });
+  });
+
+  it('writes nothing for a copy that does not fit the days', async () => {
+    const copy = days({ days: 1, downtimeId: randomUUID() }, { activity: { kind: 'copying', name: 'Wish', level: 9, school: 'conjuration' } });
+    const res = await send('apply', copy);
+    expect(res.body.characters[0]).toMatchObject({ status: 'refused', reason: 'Copying takes 18 hours: choose at least 3 days' });
+    expect((await stored()).currency.gp).toBe(50);
+  });
+
 });

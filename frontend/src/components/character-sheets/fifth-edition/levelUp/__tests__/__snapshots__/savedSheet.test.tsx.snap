@@ -43,6 +43,7 @@ exports[`what the level-up saves > a feat with a choice 1`] = `
         "origin": {
           "kind": "feat",
           "owner": "Test Nerves",
+          "source": "custom:test",
         },
         "uses": {
           "max": 2,
@@ -72,6 +73,19 @@ exports[`what the level-up saves > a feat with a choice 1`] = `
       {
         "at": "2026-12-25T12:00:00.350Z",
         "changes": [
+          {
+            "after": {},
+            "before": undefined,
+            "path": "scoreParts",
+          },
+          {
+            "after": {
+              "base": 10,
+              "bonuses": [],
+            },
+            "before": undefined,
+            "path": "scoreParts.wisdom",
+          },
           {
             "after": 4,
             "before": 3,
@@ -123,6 +137,7 @@ exports[`what the level-up saves > a feat with a choice 1`] = `
                 "origin": {
                   "kind": "feat",
                   "owner": "Test Nerves",
+                  "source": "custom:test",
                 },
                 "uses": {
                   "max": 2,
@@ -137,6 +152,18 @@ exports[`what the level-up saves > a feat with a choice 1`] = `
             "after": 4,
             "before": 3,
             "path": "classes.0.level",
+          },
+          {
+            "added": [
+              {
+                "amount": 1,
+                "kind": "feat",
+                "level": 4,
+                "source": "Test Nerves",
+                "what": "Feat",
+              },
+            ],
+            "path": "scoreParts.wisdom.bonuses",
           },
         ],
         "choices": {
@@ -183,6 +210,20 @@ exports[`what the level-up saves > a feat with a choice 1`] = `
       "wisdom": {
         "bonus": 0,
         "proficient": false,
+      },
+    },
+    "scoreParts": {
+      "wisdom": {
+        "base": 10,
+        "bonuses": [
+          {
+            "amount": 1,
+            "kind": "feat",
+            "level": 4,
+            "source": "Test Nerves",
+            "what": "Feat",
+          },
+        ],
       },
     },
     "skills": {
@@ -2844,6 +2885,7 @@ exports[`what the level-up saves > two levels in a row, the second with its subc
           "kind": "subclass",
           "level": 3,
           "owner": "Champion",
+          "source": "srd",
         },
       },
     ],
@@ -2975,6 +3017,7 @@ exports[`what the level-up saves > two levels in a row, the second with its subc
                   "kind": "subclass",
                   "level": 3,
                   "owner": "Champion",
+                  "source": "srd",
                 },
               },
             ],

@@ -44,9 +44,9 @@ export type PaintLeaveAnswer = 'save' | 'discard' | 'later';
 
 /** What the question says about what is about to happen, after "Your painting of <map> is not saved." */
 export const LEAVING_WORDS: Record<PaintLeaving, string> = {
-  'open-other': 'Save it before you open another map?',
+  'open-other': 'Save it before you open another scene?',
   'back-to-table': 'Save it before you go back to the table?',
-  'set-active': 'Save it before the table moves to another map?',
+  'set-active': 'Save it before the table moves to another scene?',
   delete: 'and goes with the map.',
   leave: 'Save it before you leave this page?',
 };

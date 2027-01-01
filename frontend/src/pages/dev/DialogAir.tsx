@@ -63,7 +63,7 @@ export default function DialogAir() {
     );
   }
   if (WHICH === 'revive') return <Revival name="Aldric" open onClose={noop} death={{ revive: noop } as never} />;
-  if (WHICH === 'import-book') return <ImportBookDialog open onClose={noop} onImported={noop} />;
+  if (WHICH === 'import-book') return <ImportBookDialog sources={[]} open onClose={noop} onImported={noop} />;
   if (WHICH === 'shortcuts') return <ShortcutsPanel open onClose={noop} role="GM" />;
   if (WHICH === 'template') return <NewCharacterTemplateModal onClose={noop} onCreated={noop} />;
   if (WHICH === 'confirm') {

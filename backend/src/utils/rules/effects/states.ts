@@ -56,7 +56,7 @@ export const isSilence = (effect: { name?: unknown }): boolean => nameKey(effect
 
 /**
  * The effect that switches a definition's state on, for `effect.apply` on the holder: named after the feature, with the
- * state's duration and no modifiers of its own (the feature's wait for the state) but its `condition`, what `foeWithin` gives and the temporary hit points it gives at once. At 0 hit points the holder's turn start
+ * state's duration and no modifiers of its own (the feature's wait for the state) but its `condition`, its `size`, what `foeWithin` gives and the temporary hit points it gives at once. At 0 hit points the holder's turn start
  * says that it is over. Undefined for a definition without a state.
  */
 export function stateEffect(definition: Effect): Effect | undefined {
@@ -71,12 +71,13 @@ export function stateEffect(definition: Effect): Effect | undefined {
     name, source: { ...source },
     modifiers: [
       ...(state.condition ? [{ kind: 'condition' as const, condition: state.condition }] : []),
+      ...(state.size ? [{ kind: 'size' as const, steps: state.size }] : []),
       ...(state.foeWithin && !state.noAdvantage ? [{ kind: 'roll' as const, on: { kind: 'attack' as const }, mode: 'adv' as const, when: ['vsMarked' as const] }] : []),
       ...definition.modifiers.filter((m) => m.kind === 'tempHp' && !m.on),
     ],
     duration: { ...state.duration },
     inState: { key: state.key, ...(state.ends && { ends: [...state.ends] }), ...(state.foeWithin && state.noAdvantage && { foe: true as const }) }, ...(state.concentration && { concentration: true }),
-    ...(tone && { tone }),
+    ...(tone && { tone }), ...(state.once && { once: state.once }),
     ...(hooks.length > 0 && { hooks }),
   };
 }

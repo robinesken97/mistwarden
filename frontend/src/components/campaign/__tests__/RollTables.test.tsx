@@ -1,21 +1,24 @@
 // Added for Mistwarden on 2026-12-25.
-/** Library, Options, Tables: the DM's alone; rolled for the DM or for the table; in and out as a file; and the treasure given once. */
+/** Library, Tables: the DM's alone; rolled for the DM or for the table; in and out as a file; and the treasure given once. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { chooseOption, optionLabels } from '@/test/select';
 import OptionsLibrary from '../OptionsLibrary';
+import TablesLibrary from '../TablesLibrary';
 import { givesWords, rangeWords } from '../RollTables';
+import { useGameStore } from '@/stores/gameStore';
+import type { Token } from '@/types';
 
-const seat = vi.hoisted(() => ({ role: 'GM', gameSystem: 'FIFTH_EDITION' }));
-vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign: { id: 'c1', gameSystem: seat.gameSystem }, userRole: seat.role }) }));
+const seat = vi.hoisted(() => ({ role: 'GM', gameSystem: 'FIFTH_EDITION', effects: 'suggest' }));
+vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign: { id: 'c1', gameSystem: seat.gameSystem, automation: { effects: seat.effects } }, userRole: seat.role }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me', platformRole: 'USER' } }) }));
 const downloadTextFile = vi.hoisted(() => vi.fn());
 vi.mock('@/utils/download', () => ({ downloadTextFile }));
 const api = vi.hoisted(() => Object.fromEntries([
   'listCampaignCharacterOptions', 'getCampaignSources', 'getCampaignCharacters', 'listCampaignTables', 'listLibraryTables', 'getLibraryTable', 'rollCampaignTable', 'rollLibraryTable', 'copyLibraryTable',
-  'createCampaignTable', 'updateCampaignTable', 'deleteCampaignTable', 'giveLoot',
+  'createCampaignTable', 'updateCampaignTable', 'deleteCampaignTable', 'giveLoot', 'applyTableResult',
 ].map((name) => [name, vi.fn()])));
 vi.mock('@/services/api', () => ({ api, default: api }));
 
@@ -26,8 +29,7 @@ const TEXT = { steps: [{ tableName: 'Roadside finds', die: 'd100', roll: 7, resu
 const LOOT = { steps: [{ tableName: 'Lair hoard', die: 'd6', roll: 4, result: 'A satchel.' }], truncated: false, shared: false, coins: { gp: 5 }, items: [{ name: 'Potion of Healing', count: 2, itemId: 'i1' }, { name: 'Azurite', count: 1, value: 10 }] };
 
 const openTables = async () => {
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><OptionsLibrary isOpen onClose={() => {}} /></QueryClientProvider>);
-  chooseOption(screen.getByRole('combobox', { name: 'Category' }), 'tables');
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TablesLibrary isOpen onClose={() => {}} /></QueryClientProvider>);
   await screen.findByRole('button', { name: 'Roadside finds' });
 };
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
@@ -40,6 +42,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   seat.role = 'GM';
   seat.gameSystem = 'FIFTH_EDITION';
+  seat.effects = 'suggest';
+  useGameStore.setState({ tokens: {}, selectedTokenIds: [], selectedTokenId: null });
   api.listCampaignCharacterOptions.mockResolvedValue({ species: [], backgrounds: [], feats: [] });
   api.getCampaignSources.mockResolvedValue({ sources: [{ tag: 'custom:ash', name: 'The Ashen Road', edition: '2014' }] });
   api.getCampaignCharacters.mockResolvedValue({ roster: [{ userName: 'Ida', characters: ['Maren', 'Tovi'].map((name) => ({ id: name.toLowerCase(), name, gameSystem: 'FIFTH_EDITION' })) }] });
@@ -60,20 +64,25 @@ describe('a table’s words', () => {
   });
 });
 
-describe('Library › Options › Tables', () => {
-  it('is no category for a player, who asks for no table', () => {
-    seat.role = 'PLAYER';
+describe('Library › Tables', () => {
+  it('is no longer a category of Options', () => {
     render(<QueryClientProvider client={new QueryClient()}><OptionsLibrary isOpen onClose={() => {}} /></QueryClientProvider>);
-    expect(optionLabels(screen.getByRole('combobox', { name: 'Category' }))).not.toContain('Tables');
+    expect(optionLabels(screen.getByRole('combobox', { name: 'Category' }))).toEqual(['Races', 'Classes', 'Backgrounds', 'Feats', 'Conditions']);
+    expect(api.listCampaignTables).not.toHaveBeenCalled();
+  });
+
+  it('shows a player nothing and asks for no table', () => {
+    seat.role = 'PLAYER';
+    render(<QueryClientProvider client={new QueryClient()}><TablesLibrary isOpen onClose={() => {}} /></QueryClientProvider>);
+    expect(screen.queryByRole('searchbox')).toBeNull();
     expect(api.listCampaignTables).not.toHaveBeenCalled();
     expect(api.listLibraryTables).not.toHaveBeenCalled();
   });
 
   it('goes away with the DM’s seat', async () => {
     const client = new QueryClient();
-    const view = () => <QueryClientProvider client={client}><OptionsLibrary isOpen onClose={() => {}} /></QueryClientProvider>;
+    const view = () => <QueryClientProvider client={client}><TablesLibrary isOpen onClose={() => {}} /></QueryClientProvider>;
     const { rerender } = render(view());
-    chooseOption(screen.getByRole('combobox', { name: 'Category' }), 'tables');
     await screen.findByRole('button', { name: 'Roadside finds' });
     seat.role = 'PLAYER';
     rerender(view());
@@ -98,12 +107,12 @@ describe('Library › Options › Tables', () => {
     await press('Roadside finds');
     await press(button);
     const dialog = await windowOf('Roadside finds');
-    expect(api.rollCampaignTable).toHaveBeenCalledExactlyOnceWith('c1', 't1', share);
+    expect(api.rollCampaignTable).toHaveBeenCalledExactlyOnceWith('c1', 't1', share, [], expect.any(String));
     expect(dialog).toHaveTextContent('d100 came up 7.');
     expect(dialog).toHaveTextContent(words);
     expect(dialog).toHaveTextContent('Sleet.');
     await userEvent.click(within(dialog).getByRole('button', { name: again }));
-    expect(api.rollCampaignTable).toHaveBeenLastCalledWith('c1', 't1', share);
+    expect(api.rollCampaignTable).toHaveBeenLastCalledWith('c1', 't1', share, [], expect.any(String));
   });
 
   it('says why the chat did not take a roll, and why a roll was refused', async () => {
@@ -219,5 +228,73 @@ describe('the treasure of a roll', () => {
     await press('Lair hoard');
     await press('Roll');
     expect(within(await windowOf('Lair hoard')).queryByRole('button', { name: 'Give' })).toBeNull();
+  });
+});
+
+describe('what a result does to creatures', () => {
+  const EFFECT = { name: 'Spore Lung', conditions: ['poisoned' as const], rounds: 10 };
+  const HARM = { steps: [{ tableName: 'Roadside finds', die: 'd100', roll: 7, result: 'Spores.' }], truncated: false, shared: false, damage: [{ amount: 7, type: 'poison' }], effects: [EFFECT] };
+  const ogre = { id: 'ogre', name: 'Ogre', type: 'npc', layer: 'token', visible: true, conditions: [], position: { x: 0, y: 0 }, size: { width: 1, height: 1 } } as unknown as Token;
+  const select = () => useGameStore.setState({ tokens: { ogre }, selectedTokenIds: ['ogre'], selectedTokenId: 'ogre' });
+
+  it('is in a row\'s words', () => {
+    expect(givesWords({ from: 1, to: 1, text: '', gives: { damage: [{ dice: '2d6', type: 'fire' }, { dice: 3 }], healing: [{ dice: '1d8' }], effects: [EFFECT] } }, () => '')).toBe('2d6 fire damage, 3 damage, 1d8 hit points back, Spore Lung');
+  });
+
+  it('waits for the DM, who picks whom, and is applied once however often the answer is lost', async () => {
+    select();
+    api.rollCampaignTable.mockResolvedValue(HARM);
+    api.applyTableResult.mockRejectedValueOnce(new Error('lost')).mockResolvedValue([{ name: 'Ogre', done: ['7 poison damage', 'Spore Lung'], problems: [] }]);
+    await openTables();
+    await press('Roadside finds');
+    await press('Roll');
+    expect(api.rollCampaignTable).toHaveBeenCalledExactlyOnceWith('c1', 't1', false, [], expect.any(String));
+    const window = within(await windowOf('Roadside finds'));
+    expect(window.getByText('Each of them gets 7 poison damage and Spore Lung. Nothing happens until you press Apply.')).toBeInTheDocument();
+    await userEvent.click(window.getByRole('button', { name: 'Apply to 1' }));
+    expect(await window.findByRole('alert')).toHaveTextContent('No answer from the server. Press Apply again, it is applied once.');
+    await userEvent.click(window.getByRole('button', { name: 'Apply to 1' }));
+    expect(await window.findByText('7 poison damage, Spore Lung.')).toBeInTheDocument();
+    const [[, first], [, second]] = api.applyTableResult.mock.calls;
+    expect(second).toEqual(first);
+    expect(first).toEqual({ requestId: expect.any(String), targets: [{ tokenId: 'ogre' }], damage: HARM.damage, effects: [EFFECT] });
+    expect(window.queryByRole('button', { name: /^Apply/ })).toBeNull();
+  });
+
+  it('happens at once to the creatures selected with effects on Automatic, which the table says before the roll', async () => {
+    seat.effects = 'auto';
+    select();
+    api.listCampaignTables.mockResolvedValue([{ ...OWN, rows: [{ from: 1, to: 100, text: 'Spores.', gives: { damage: [{ dice: '2d6', type: 'poison' }] } }] }]);
+    api.rollCampaignTable.mockResolvedValue({ ...HARM, applied: [{ name: 'Ogre', done: ['7 poison damage'], problems: ['It is immune'] }] });
+    await openTables();
+    await press('Roadside finds');
+    expect(screen.getByText('What it does happens at once to the creatures selected on the map: Ogre.')).toBeInTheDocument();
+    await press('Roll');
+    expect(api.rollCampaignTable).toHaveBeenCalledExactlyOnceWith('c1', 't1', false, [{ tokenId: 'ogre' }], expect.any(String));
+    expect(within(await windowOf('Roadside finds')).getByText('7 poison damage. It is immune.')).toBeInTheDocument();
+  });
+
+  it('rolls under the same id until an answer comes, and under a new one after it', async () => {
+    seat.effects = 'auto';
+    select();
+    api.rollCampaignTable.mockRejectedValueOnce(new Error('lost')).mockResolvedValue({ ...HARM, applied: [{ name: 'Ogre', done: ['7 poison damage'], problems: [] }] });
+    await openTables();
+    await press('Roadside finds');
+    await press('Roll');
+    await press('Roll');
+    await userEvent.click(within(await windowOf('Roadside finds')).getByRole('button', { name: 'Roll again' }));
+    const [first, second, third] = api.rollCampaignTable.mock.calls.map((c) => c[4]);
+    expect(second).toBe(first);
+    expect(third).not.toBe(first);
+  });
+
+  it('says that it happens at once where only a further table does something', async () => {
+    seat.effects = 'auto';
+    select();
+    const on = (gives: object) => [{ ...OWN, rows: [{ from: 1, to: 100, text: 'Roll on.', gives }] }];
+    api.listCampaignTables.mockResolvedValue(on({ rolls: [{ count: 1, tableId: 't9' }] }));
+    await openTables();
+    await press('Roadside finds');
+    expect(screen.getByText('What it does, or a further table does, happens at once to the creatures selected on the map: Ogre.')).toBeInTheDocument();
   });
 });

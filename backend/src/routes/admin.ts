@@ -58,7 +58,7 @@ import { clearAllState as clearAllCombatState } from '../websocket/initiativeSta
 import { forgetSetupComplete } from '../middleware/setup';
 import { backupsInProgress } from '../services/backupsInProgress';
 import { uploadsDiskUsage } from '../services/uploadsDisk';
-import { adminLibrary, deleteLibrarySource, updateLibrarySource } from '../services/librarySources';
+import { adminLibrary, adminLibraryEntries, deleteLibrarySource, setEntryDmOnly, setShownVersion, updateLibrarySource } from '../services/librarySources';
 import { listFeatureMappings, setFeatureMapping } from '../services/featureMappings';
 import { NO_ENCOUNTER_TABLE, deleteEncounterTable, readEncounterTable, storeEncounterTable } from '../services/encounterTable';
 import { EncounterTableSchema } from '../validators/encounter';
@@ -68,9 +68,11 @@ import logger from '../utils/logger';
 import { clearAllStealth } from '../services/stealth';
 import { markConditionsHiddenBefore } from '../services/effectConditions';
 import { clearRollRequests } from '../services/rollRequests';
+import { clearRestOffers } from '../services/restOffers';
 import { clearEventPrompts } from '../services/eventPrompts';
 import { loadStandIns } from '../services/standIn';
 import { forgetReported } from '../services/trapDetection';
+import { clearEncounters } from '../services/encounters';
 import { clearAllState as clearCombatStates, loadCombatStates } from '../websocket/initiativeState';
 
 const execFileAsync = promisify(execFile);
@@ -185,6 +187,7 @@ router.get('/stats', async (_req, res) => {
       mapCount,
       assetBreakdownRaw,
       uploadsDisk,
+      pendingApprovals,
     ] = await Promise.all([
       prisma.user.count(),
       prisma.campaign.count(),
@@ -202,6 +205,9 @@ router.get('/stats', async (_req, res) => {
       // How full the uploads' disk is, for the dashboard's warning. Null when
       // it cannot be read. No per-user quota is enforced; this is the check.
       uploadsDiskUsage(),
+      // Accounts that signed up and wait for an administrator: the number on
+      // the Users tab before its list is read.
+      prisma.user.count({ where: { isApproved: false } }),
     ]);
 
     const assetBreakdown = assetBreakdownRaw.map((row) => ({
@@ -221,10 +227,26 @@ router.get('/stats', async (_req, res) => {
       mapCount,
       assetBreakdown,
       uploadsDisk,
+      pendingApprovals,
     });
   } catch (error) {
     logger.error('Error fetching admin stats', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch stats.' });
+  }
+});
+
+// ============================================
+// GET /api/admin/pending-approvals
+// Added for Mistwarden on 2027-01-01.
+// How many accounts wait for approval, alone: the dashboard's shield asks
+// every minute, and the statistics count far more than it shows.
+// ============================================
+router.get('/pending-approvals', async (_req, res) => {
+  try {
+    return res.json({ count: await prisma.user.count({ where: { isApproved: false } }) });
+  } catch (error) {
+    logger.error('Error counting pending approvals', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to count the accounts waiting for approval.' });
   }
 });
 
@@ -296,7 +318,7 @@ router.put('/settings', async (req, res) => {
   }
   try {
     const {
-      instanceName, allowRegistration, requireAdminApproval, inviteLinksCreateAccounts, usersReadImportedTexts,
+      instanceName, allowRegistration, requireAdminApproval, inviteLinksCreateAccounts, usersCreateCampaigns, usersReadImportedTexts,
       themeId, customThemeColors, fontId,
       customLogoUrl, customFaviconUrl, customMascotUrl,
     } = parsed.data;
@@ -314,6 +336,9 @@ router.put('/settings', async (req, res) => {
     }
     if (inviteLinksCreateAccounts !== undefined) {
       updateData.inviteLinksCreateAccounts = inviteLinksCreateAccounts;
+    }
+    if (usersCreateCampaigns !== undefined) {
+      updateData.usersCreateCampaigns = usersCreateCampaigns;
     }
     if (usersReadImportedTexts !== undefined) {
       updateData.usersReadImportedTexts = usersReadImportedTexts;
@@ -744,8 +769,27 @@ router.get('/library', async (_req, res) => {
 });
 
 // ============================================
+// PUT /api/admin/library/versions
+// Body: { kind, name, className?, edition, source: string | null }: the book
+// every list shows for a name whose books differ, "players" where each player
+// picks it, null for the fullest one.
+// ============================================
+router.put('/library/versions', async (req, res) => {
+  try {
+    const outcome = await setShownVersion(req.body);
+    if (outcome.status === 200) {
+      await writeAdminLog(req.session.userId!, 'Set the shown version of a library entry', 'INFO', { changes: toJson(req.body) });
+    }
+    return res.status(outcome.status).json(outcome.body);
+  } catch (error) {
+    logger.error('Error setting a shown version', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to set the shown version.' });
+  }
+});
+
+// ============================================
 // PATCH /api/admin/library/:tag
-// Body: { name?: string | null, edition?: '2014' | '2024' }.
+// Body: { name?: string | null, edition?: '2014' | '2024', dmOnly?: boolean }.
 // ============================================
 router.patch('/library/:tag', async (req, res) => {
   try {
@@ -757,6 +801,40 @@ router.patch('/library/:tag', async (req, res) => {
   } catch (error) {
     logger.error('Error updating a library source', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update the library source.' });
+  }
+});
+
+// ============================================
+// GET /api/admin/library/entries?search=
+// Entries of the server's library by name, each with whether it is DM only;
+// without a search those with a mark of their own.
+// ============================================
+router.get('/library/entries', async (req, res) => {
+  try {
+    const outcome = await adminLibraryEntries(req.query);
+    return res.status(outcome.status).json(outcome.body);
+  } catch (error) {
+    logger.error('Error listing library entries', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the library entries.' });
+  }
+});
+
+// ============================================
+// PUT /api/admin/library/entries/:kind/:id
+// Body: { dmOnly: boolean }: keeps one entry from players, or takes it out of
+// its source's mark (services/librarySources.ts setEntryDmOnly).
+// ============================================
+router.put('/library/entries/:kind/:id', async (req, res) => {
+  try {
+    const outcome = await setEntryDmOnly(req.params.kind, req.params.id, req.body);
+    if (outcome.status === 200) {
+      const { kind, name, source, dmOnly } = outcome.body as { kind: string; name: string; source: string; dmOnly: boolean };
+      await writeAdminLog(req.session.userId!, `${dmOnly ? 'Made DM only' : 'Opened to players'}: ${name} (${kind}, ${source})`, 'INFO');
+    }
+    return res.status(outcome.status).json(outcome.body);
+  } catch (error) {
+    logger.error('Error marking a library entry', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to change the entry.' });
   }
 });
 
@@ -1577,13 +1655,15 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
     // restore ends; ending any that got in regardless is a cheap safety net,
     // since such a socket would keep the identity and campaign role it cached
     // from the replaced database. The in-memory combat state, Stealth
-    // totals, roll requests and reported traps belonged to the old data.
+    // totals, roll requests, reported traps and encounters belonged to the old data.
     await endEveryLiveSocket('The instance was restored from a backup. Sign in again.');
     clearAllCombatState();
     clearAllStealth();
     clearRollRequests();
+    clearRestOffers();
     clearEventPrompts();
     forgetReported();
+    clearEncounters();
     // The restored database may be one that was never set up.
     forgetSetupComplete();
 

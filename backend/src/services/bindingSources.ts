@@ -32,19 +32,21 @@ import { readEffects, type Effect } from '../utils/rules/effects/model';
 import type { CombatRequest } from '../utils/rules/effects/combatEvent';
 import { spellEffectFor, spellVariantsFor } from '../utils/rules/effects/srdSpells';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
-import { sheetConditions } from '../utils/sheetConditions';
+import { sheetConditions, type HeldEffect } from '../utils/sheetConditions';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import type { ConditionSource } from '../validators/effects';
 import type { Token } from '../websocket/shared';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 // Cycles (each reaches turnEconomy.ts or bindingConditions.ts, which import this file), used at call time only.
+import { zonesAfterConditions } from './areaZones';
 import { harmsItsTarget } from './combatEvents';
 import { effectConditions, secretConditions } from './effectConditions';
 import { asHiddenOn } from './fogCover';
 import { seenBy, inForce, resendEffects } from './effects';
 import { tellGms } from './falls';
-import { mappingRows } from './featureMappings';
+import { spellRowsInPlay } from './featureMappings';
+import { dmOnlyRule, SERVER } from './librarySources';
 import { canControlToken } from './permissions';
 import type { ReachMap } from './reactions';
 import { visibleFrom } from './spellLibrary';
@@ -70,11 +72,20 @@ type Creature = Pick<Token, 'id' | 'characterId' | 'conditions' | 'hiddenConditi
 const onCreature = (token: Pick<Token, 'id' | 'characterId'>): Prisma.ActiveEffectWhereInput =>
   ({ OR: [{ targetTokenId: token.id }, ...(token.characterId ? [{ targetCharacterId: token.characterId }] : [])] });
 
+/** Whether a row in force gives the condition, or is the DM's word on it. */
+const gives = (effect: Effect, condition: SourcedCondition): boolean => effectConditions(effect).includes(condition) || isSourceRow(effect, condition);
+
+/** Whether `holder` is a source of the condition of a creature that has it and these rows, and whether the DM alone knows so: for an aura that acts on whom its holder frightens (areaZones.ts). */
+export function isSourceOf(holder: Pick<Token, 'id' | 'characterId'>, held: readonly HeldEffect[], condition: SourcedCondition): 'no' | 'shown' | 'secret' {
+  const its = held.filter((h) => (h.sourceTokenId === holder.id || (!!h.sourceCharacterId && h.sourceCharacterId === holder.characterId)) && gives(h.effect, condition));
+  return its.length === 0 ? 'no' : its.every((h) => h.hidden && !isSourceRow(h.effect)) ? 'secret' : 'shown';
+}
+
 /** What a creature's condition comes from; [] where it has none or nothing is known of it. `tokens`: those of its map. */
 async function sourcesOf(campaignId: string, tokens: readonly Token[], creature: Creature, condition: SourcedCondition): Promise<Source[]> {
   const rows = (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), ...onCreature(creature) } }))
     .flatMap((row) => (readEffects([row.effect]) ?? []).map((effect) => ({ row, effect })));
-  const giving = rows.filter(({ row, effect }) => (row.sourceTokenId || row.sourceCharacterId) && (effectConditions(effect).includes(condition) || isSourceRow(effect, condition)));
+  const giving = rows.filter(({ row, effect }) => (row.sourceTokenId || row.sourceCharacterId) && gives(effect, condition));
   if (giving.length === 0 || !(await conditionsOf(campaignId, creature)).includes(condition)) return [];
   const secret = secretConditions(rows.map(({ row, effect }) => ({ effect, hidden: row.hidden })), creature.hiddenConditions).has(condition);
   let elsewhere: Token[] | undefined;
@@ -114,15 +125,16 @@ const CHARMED = 'You are charmed: you cannot attack your charmer or target it wi
 export async function harmful(campaignId: string, request: CombatRequest): Promise<boolean> {
   if (request.kind === 'attack' || request.kind === 'save') return true;
   if (request.kind === 'heal') return false;
-  const mapped = await mappingRows();
+  const mapped = await spellRowsInPlay(campaignId, request.spell);
   const effect = spellEffectFor(request.spell.name, mapped);
   if (effect) return harmsItsTarget(effect);
   // Several, one of which its caster picks: harmful where any is.
   if (spellVariantsFor(request.spell.name, mapped).some(({ key }) => { const one = spellEffectFor(key, mapped); return !!one && harmsItsTarget(one); })) return true;
   const rows = await prisma.spellTemplate.findMany({
-    where: { AND: [visibleFrom(campaignId), { name: { equals: request.spell.name, mode: 'insensitive' } }] }, select: { damage: true, attackType: true, healing: true },
+    where: { AND: [visibleFrom(campaignId), { name: { equals: request.spell.name, mode: 'insensitive' } }] }, select: { id: true, campaignId: true, source: true, dmOnly: true, damage: true, attackType: true, healing: true },
   });
-  return rows.some((r) => !r.healing && !!(r.damage || r.attackType));
+  const { kept } = await dmOnlyRule(campaignId, SERVER);
+  return rows.some((r) => (!kept(r) || r.id === request.spell.id) && !r.healing && !!(r.damage || r.attackType));
 }
 
 /**
@@ -285,8 +297,9 @@ const refuse = (error: string) => ({ ok: false as const, error });
 
 /** Set, change or clear (`sourceTokenId` null) what a condition ticked by hand comes from. The DM's alone (the handler asks). */
 export async function setConditionSource(io: Server, actor: EconomyActor, { tokenId, condition, sourceTokenId }: ConditionSource): Promise<Outcome> {
-  const maps = await prisma.map.findMany({ where: { campaignId: actor.campaignId }, select: { tokens: true } });
-  const tokens = maps.map((m) => readTokens(m.tokens)).find((list) => list.some((t) => t.id === tokenId));
+  const maps = await prisma.map.findMany({ where: { campaignId: actor.campaignId }, select: { id: true, tokens: true } });
+  const map = maps.map((m) => ({ id: m.id, tokens: readTokens(m.tokens) })).find((m) => m.tokens.some((t) => t.id === tokenId));
+  const tokens = map?.tokens;
   const token = tokens?.find((t) => t.id === tokenId);
   if (!token) return refuse('Token not found');
   const sheet = await tokenSheet(actor.campaignId, token);
@@ -306,16 +319,19 @@ export async function setConditionSource(io: Server, actor: EconomyActor, { toke
     ...(sourceTokenId === null ? [] : [prisma.activeEffect.create({ data: { campaignId: actor.campaignId, ...target, sourceTokenId, appliedById: actor.userId, hidden: true, effect: toJson(sourceRow(condition)) } })]),
   ]);
   await resendEffects(actor.campaignId, io);
+  // An aura may act only on whom its holder frightens.
+  await zonesAfterConditions(io, actor.campaignId, map!.id);
   return { ok: true };
 }
 
 /**
  * Whether an effect as sent claims a source that is the server's own word: a grapple won in a contest
- * (services/turnEconomy.ts decide), or the DM's on a condition (sourceRow). A player's `effect.apply` with it is refused:
- * the rows that say so bind a creature to another.
+ * (services/turnEconomy.ts decide), the DM's on a condition (sourceRow), or a mark (turnEconomy.ts markFoe). A player's
+ * `effect.apply` with it is refused: the rows that say so bind a creature to another.
  */
-export const claimsServerSource = ({ source }: Pick<Effect, 'source'>): boolean =>
-  source.kind === 'condition' && ['grapple', 'set by the dm'].includes(source.name.trim().toLowerCase());
+export const claimsServerSource = ({ name, source }: Pick<Effect, 'name' | 'source'>): boolean =>
+  (source.kind === 'condition' && ['grapple', 'set by the dm'].includes(source.name.trim().toLowerCase()))
+  || (source.name.trim().toLowerCase() === 'mark' && name.trim().toLowerCase() === 'marked');
 
 /** A creature's conditions were written: the DM's word on the source of one it no longer has goes with it. */
 export async function dropLooseSources(campaignId: string, creature: { characterId: string } | { tokenId: string }): Promise<void> {

@@ -7,7 +7,7 @@
  * is named as its tooltip is.
  */
 
-import { it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CreatureTemplate } from '@/types';
@@ -23,6 +23,9 @@ const api = vi.hoisted(() => ({
   getSeedStatus: vi.fn(),
   listCreatureFavorites: vi.fn(),
   toggleCreatureFavorite: vi.fn(),
+  duplicateCreature: vi.fn(),
+  updateCreature: vi.fn(),
+  createCreature: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 
@@ -109,9 +112,60 @@ it("names the form's button that removes a trait", async () => {
   render(<CreatureLibrary isOpen onClose={() => {}} />);
   await screen.findByText('Boss Bat');
   await userEvent.click(screen.getByRole('button', { name: 'New creature' }));
-  await userEvent.click(screen.getByRole('button', { name: /Advanced stats/ }));
   const traits = screen.getByText('Traits').parentElement!.parentElement!;
   await userEvent.click(within(traits).getByRole('button', { name: /Add/ }));
 
   expect(screen.getByTitle('Remove')).toHaveAttribute('aria-label', 'Remove');
+});
+
+describe('Edit on a creature every campaign shares', () => {
+  const srd = { ...bat, id: 's1', source: 'srd', campaignId: null, size: { width: 2, height: 2 } } as CreatureTemplate;
+  const editIt = async () => {
+    render(<CreatureLibrary isOpen onClose={() => {}} />);
+    await screen.findByText('Boss Bat');
+    await userEvent.click(row(false));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Boss Bat' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: /^Edit.*Saving makes a copy for this campaign/ }));
+    return screen.findByRole('dialog', { name: /Edit creature/ });
+  };
+  beforeEach(() => { api.listCreatures.mockResolvedValue({ creatures: [srd], total: 1 }); });
+
+  it('makes nothing when it is closed without saving', async () => {
+    const form = await editIt();
+    await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Edit creature/ })).toBeNull());
+    expect(api.duplicateCreature).not.toHaveBeenCalled();
+    expect(api.createCreature).not.toHaveBeenCalled();
+  });
+
+  it('saves a copy for the campaign, says so, and leaves the original alone', async () => {
+    api.createCreature.mockImplementation((_campaign: string, body: object) => Promise.resolve({ ...bat, ...body, id: 'c2' }));
+    const form = await editIt();
+    expect(within(form).getByDisplayValue('Boss Bat (Custom)')).toBeInTheDocument();
+    await userEvent.click(within(form).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.createCreature).toHaveBeenCalledExactlyOnceWith('campaign-1', expect.objectContaining({ name: 'Boss Bat (Custom)', size: { width: 2, height: 2 } })));
+    expect(await screen.findByText('Saved Boss Bat (Custom), a copy for this campaign.')).toBeInTheDocument();
+    expect(api.updateCreature).not.toHaveBeenCalled();
+    expect(api.duplicateCreature).not.toHaveBeenCalled();
+  });
+});
+
+describe('the fold with the traits and actions', () => {
+  const fold = () => screen.getByRole('button', { name: /^Traits, actions and more/ });
+
+  it('is open on a new creature', async () => {
+    render(<CreatureLibrary isOpen onClose={() => {}} />);
+    await screen.findByText('Boss Bat');
+    await userEvent.click(screen.getByRole('button', { name: 'New creature' }));
+    expect(fold()).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Add action' })).toBeInTheDocument();
+  });
+
+  it('is closed on one being edited', async () => {
+    render(<CreatureLibrary isOpen onClose={() => {}} />);
+    await screen.findByText('Boss Bat');
+    await userEvent.click(row(false));
+    await pick('Edit');
+    expect(fold()).toHaveAttribute('aria-expanded', 'false');
+  });
 });

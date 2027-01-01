@@ -1,10 +1,11 @@
 // Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 import { AT_ZERO } from '../services/bindingConditions';
+import { sendCalendar } from '../services/calendar';
 import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { AuthenticatedRequest, NOT_A_MEMBER_MESSAGE } from '../middleware/rbac';
-import { authenticated, campaignMember, campaignGM, adminOnly } from '../middleware/compose';
+import { authenticated, campaignMember, campaignGM, adminOnly, campaignCreator } from '../middleware/compose';
 import { prisma } from '../config/database';
 import { canDeleteCampaign, canTransferGM, canReadMap } from '../services/permissions';
 import { getSpiritVisibility, MAP_SELECT_SENT_TO_EVERYONE } from '../utils/spirit-layer';
@@ -12,12 +13,15 @@ import { captureGameState, getNextSessionNumber, withSessionsHeld, openSession }
 import { announceSessionEnded, closeSession } from '../services/sessionEnd';
 import { closeUnanswered } from '../services/unansweredCards';
 import { resendInitiative } from '../websocket/handlers/initiative';
+import { startingTables } from '../services/optionalPrompts';
 import { bestEffort, sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated } from '../websocket/utils';
 import { characterForReader } from '../utils/gmNotes';
 import { takeMemberOut, tellTableMemberLeft, type LeftBehind, type TakeOutRefusal } from '../services/campaignMembers';
 import { broadcastMapData } from '../websocket/shared';
 import { clearStealth } from '../services/stealth';
+import { afterEncounterSettings, clearEncounters } from '../services/encounters';
 import { clearRollRequests } from '../services/rollRequests';
+import { clearRestOffers } from '../services/restOffers';
 import { clearEventPrompts } from '../services/eventPrompts';
 import { closeRollProposals } from '../services/deathSaveProposals';
 import { deathSavesMode } from '../utils/rules/hitPoints';
@@ -25,8 +29,11 @@ import { clearState as clearCombatState, getState as getCombatState } from '../w
 import { isSmtpConfigured, sendCampaignInvitationEmail } from '../services/email';
 import { DEFAULT_VIBE_SETTINGS } from '../utils/vibe-presets';
 import { issueMessages } from '../validators/issueMessages';
-import { saveVibeSettings, vibeAudioRefusal, switchVibe } from '../services/vibeSave';
-import { ATMOSPHERE_EFFECTS, applyAtmosphereEffect, setCampaignAmbientAudio } from '../services/atmosphereAudio';
+import { announceVibeSave, saveVibeSettings, vibeAudioRefusal, switchVibe } from '../services/vibeSave';
+import { vibeSettingsFor } from '../services/nowPlaying';
+import { setCampaignAmbientAudio } from '../services/atmosphereAudio';
+import { setSceneWeather } from '../services/sceneWeather';
+import { WEATHER_NAMES } from '../utils/weather';
 import { sendChatMessage } from '../services/chat';
 import { rollForMember } from '../services/dice';
 import {
@@ -47,8 +54,9 @@ import { FolderOrderSchema } from '../validators/folders';
 import { inFolderOrder, noteSiblings, orderedFolders, placement } from '../utils/folders';
 import { UpdateSessionNotesSchema, EndSessionSchema } from '../validators/sessionNotes';
 import { listLeftCampaigns, getLeftCampaign, getLeftCampaignNote, getLeftCampaignNotes } from './leftCampaigns';
+import { downloadFailed, sendNotes } from '../services/notesDownload';
 import { leftNotesDownloadLimiter } from '../middleware/leftNotesDownloadLimiter';
-import { CampaignRole, type GameSystem, type Prisma } from '@prisma/client';
+import { CampaignRole, Prisma, type GameSystem } from '@prisma/client';
 import { normaliseRole } from '../legacy/gameSystemAliases';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { errorMessage } from '../utils/errors';
@@ -68,7 +76,8 @@ import { extractAssetId, normalizeAssetUrl } from '../utils/asset-urls';
 import { encodeMessageCursor, decodeMessageCursor } from '../utils/messageCursor';
 import { MULTIPART_FIELD_LIMITS, MULTIPART_NAME_CHARSET } from '../utils/multipartLimits';
 import { invitationEmailLimiter } from '../middleware/invitationEmailLimiter';
-import { countWaiting, createInviteLink, endInviteLink, readInviteLink, withdrawInvitation } from '../services/inviteLinks';
+import { countWaiting, createInviteLink, endInviteLink, linkMayCreateAccount, readInviteLink, withdrawInvitation } from '../services/inviteLinks';
+import { getSystemSettings } from '../services/systemSettings';
 import { MAX_DISPLAY_NAME_LENGTH } from '../validators/users';
 import { INVITE_SEARCH_MIN_LENGTH, INVITE_SEARCH_MAX_RESULTS } from '../validators/inviteSearchLimits';
 import { escapeLikePattern } from '../utils/likePattern';
@@ -89,8 +98,10 @@ import path from 'path';
 import fsp from 'fs/promises';
 import { nameStandIn, resendTable, standInView, syncStandIns, takeBackCharacter } from '../services/standIn';
 import { standInOf } from '../utils/standIns';
+import { PLAYER_COLORS } from '../utils/memberColors';
+import { lockMemberColors } from '../services/memberColor';
 import { resendAreas } from '../services/mapAreas';
-import { openPracticeCampaign, resetPracticeCampaign, seedPracticeTable, PRACTICE_WEATHER } from '../services/practiceCampaign';
+import { openPracticeCampaign, resetPracticeCampaign, seedPracticeTable } from '../services/practiceCampaign';
 import { practiceCampaignLimiter } from '../middleware/practiceCampaignLimiter';
 import { currentMapChanged } from '../websocket/handlers/drawings';
 import { zonesAfterAreaRule, zonesAfterMembers } from '../services/areaZones';
@@ -261,6 +272,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     const scenes = await scenePictures(memberships.filter((m) => m.role === 'GM').map((m) => m.campaign.currentMapId));
     const campaigns = memberships.map((m) => ({
       ...m.campaign,
+      vibeSettings: vibeSettingsFor(m.campaign.vibeSettings, m.role === 'GM'),
       memberships: m.campaign.memberships.map((other) => membershipForReader(other, { userId, role: m.role }, readable.get(m.campaignId))),
       ...(m.role === 'GM' && m.campaign.currentMapId && { currentMapImageUrl: scenes.get(m.campaign.currentMapId) }),
       userRole: m.role,
@@ -283,7 +295,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
  * Requires: Authentication
  * Note: Creator automatically becomes campaign owner and GM
  */
-router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/', campaignCreator, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.session.userId!;
 
@@ -319,6 +331,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
         campaignId: campaign.id,
         role: 'GM',
         characterIds: [],
+        color: PLAYER_COLORS[0],
       },
     });
 
@@ -401,18 +414,15 @@ router.post('/:campaignId/practice/reset', campaignGM, practiceCampaignLimiter, 
     // set again. Best effort; the reset is saved.
     clearCombatState(campaignId);
     currentMapChanged(campaignId);
+    await afterEncounterSettings(campaignId);
     await syncStandIns(campaignId);
     try {
       const map = await prisma.map.findUnique({ where: { id: outcome.mapId } });
       if (map) await broadcastMapData(getSocketInstance(), campaignId, map);
       broadcastToCampaign(campaignId, 'gallery.changed', { campaignId });
-      // The atmosphere is set again too: the vibe and its periods, and the weather.
+      // The vibe and its periods are set again too; the weather comes with the map.
       const atmosphere = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { vibeSettings: true, currentVibe: true } });
-      const timestamp = new Date().toISOString();
-      broadcastToCampaign(campaignId, 'vibe.settings.updated', {
-        campaignId, vibeSettings: atmosphere?.vibeSettings, currentVibe: atmosphere?.currentVibe ?? null, updatedBy: req.session.userId, timestamp,
-      });
-      broadcastToCampaign(campaignId, 'atmosphere.effect.updated', { effect: PRACTICE_WEATHER, setBy: req.session.userId, timestamp });
+      if (atmosphere) await announceVibeSave(getSocketInstance(), campaignId, req.session.userId!, atmosphere);
       broadcastToCampaign(campaignId, 'dice.historyCleared', undefined);
     } catch (err) {
       logger.warn('Practice campaign reset, but not sent to the table', { err, campaignId });
@@ -525,6 +535,7 @@ router.get('/:campaignId', campaignMember, async (req: AuthenticatedRequest, res
     return res.status(200).json({
       campaign: {
         ...campaignRest,
+        vibeSettings: vibeSettingsFor(campaignRest.vibeSettings, role === 'GM'),
         memberships: campaignRest.memberships.map((m) => membershipForReader(m, reader, readableIds)),
         maps,
         characters,
@@ -856,7 +867,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
         message: parsed.error.issues[0]?.message ?? 'Invalid campaign data',
       });
     }
-    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, spiritLayerTool, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, trackEncumbrance, endSessionAfterHours, playersReadImportedTexts, playersMayUseAi, aiDraftsPerDay, playersSeeDefenses, playersSeeTargetNumbers, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy, optionalRules } = parsed.data;
+    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, spiritLayerTool, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, trackEncumbrance, endSessionAfterHours, playersReadImportedTexts, playersMayUseAi, aiDraftsPerDay, playersSeeDefenses, playersSeeTargetNumbers, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy, optionalRules, calendar } = parsed.data;
 
     const updateData: Prisma.CampaignUpdateInput = {};
     if (name !== undefined) updateData.name = name;
@@ -872,6 +883,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (spiritLayerEnabled !== undefined) updateData.spiritLayerEnabled = spiritLayerEnabled;
     if (spiritLayerStyle !== undefined) updateData.spiritLayerStyle = spiritLayerStyle;
     if (spiritLayerTool !== undefined) updateData.spiritLayerTool = spiritLayerTool;
+    if (calendar !== undefined) updateData.calendar = calendar ?? Prisma.DbNull;
     if (chatCooldownEnabled !== undefined) updateData.chatCooldownEnabled = chatCooldownEnabled;
     if (chatCooldownSeconds !== undefined) updateData.chatCooldownSeconds = chatCooldownSeconds;
     if (playersMayDraw !== undefined) updateData.playersMayDraw = playersMayDraw;
@@ -960,10 +972,14 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
       }
     }
 
+    if (calendar !== undefined) sendCalendar(campaignId, campaign.calendar);
+
     // Death saves rolled under "propose" wait for no answer under another rule; the order sent below has their turns' marks given back.
     if (automation !== undefined && deathSavesMode(automation) !== 'suggest') await closeRollProposals(campaignId, { again: true });
     // The movement rule and the exhaustion rule decide the budget the order carries (services/movement.ts).
     if (automation !== undefined || rules !== undefined) await resendInitiative(campaignId);
+    if (automation !== undefined) await afterEncounterSettings(campaignId);
+    if (rules?.potionMixing || rules?.scrollMishaps) await bestEffort('rules.tables', () => startingTables(campaignId, rules));
     // Who is in an area changed: the zones' rows follow at once, not at the next move (no dice, no trigger).
     if (rules?.areaHit !== undefined || rules?.lineHit !== undefined || rules?.wallsStopAreas !== undefined) {
       try {
@@ -1041,14 +1057,13 @@ router.put('/:campaignId/vibe/current', campaignGM, gmActionLimiter, async (req:
 });
 
 const AtmosphereEffectSchema = z.object({
-  effect: z.enum(ATMOSPHERE_EFFECTS, { error: `effect must be one of ${ATMOSPHERE_EFFECTS.join(', ')}, or null` }).nullable(),
+  effect: z.enum(WEATHER_NAMES, { error: `effect must be one of ${WEATHER_NAMES.join(', ')}, or null` }).nullable(),
 }, { error: 'effect is required' });
 
 /**
  * PUT /api/campaigns/:campaignId/atmosphere/effect
- * Set the weather over the map, or clear it with null (GM only), as the
- * socket's atmosphere.effect.set does. An unknown effect is refused here,
- * where the socket clears the weather instead.
+ * Set the weather of the scene the table is on by name, or clear it with null
+ * (GM only). Its wind, direction and density stay; PUT /maps/:id sets those.
  */
 router.put('/:campaignId/atmosphere/effect', campaignGM, gmActionLimiter, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -1056,7 +1071,9 @@ router.put('/:campaignId/atmosphere/effect', campaignGM, gmActionLimiter, async 
     if (!parsed.success) {
       return res.status(400).json({ error: 'Validation Error', message: parsed.error.issues[0]?.message ?? 'Invalid effect' });
     }
-    await applyAtmosphereEffect(getSocketInstance(), req.params.campaignId, req.session.userId!, parsed.data.effect);
+    if (!(await setSceneWeather(getSocketInstance(), req.params.campaignId, parsed.data.effect))) {
+      return res.status(409).json({ error: 'Conflict', message: 'The weather belongs to a scene: show one to the table first.' });
+    }
     return res.status(200).json({ effect: parsed.data.effect });
   } catch (error) {
     logger.error('Error setting the atmosphere effect', { err: error });
@@ -1386,7 +1403,9 @@ router.delete('/:campaignId', authenticated, async (req: AuthenticatedRequest, r
     await syncStandIns(campaignId);
     clearCombatState(campaignId);
     clearStealth(campaignId);
+    clearEncounters(campaignId);
     clearRollRequests(campaignId);
+    clearRestOffers(campaignId);
     clearEventPrompts(campaignId);
 
     return res.status(200).json({
@@ -1728,14 +1747,15 @@ router.delete('/:campaignId/invitations/:invitationId', campaignGM, async (req: 
 /**
  * GET /api/campaigns/:campaignId/invite-link
  * The campaign's invitation link: until when, for how many, and how many have
- * used it; null without one. Never the link itself, of which only a hash is kept.
+ * joined with it; null without one. Never the link itself, of which only a hash is kept.
  * `waiting`: how many accounts made with a link wait for approval.
+ * `canCreateAccount`: whether somebody without an account can make one with a link.
  * Requires: Campaign GM role
  */
 router.get('/:campaignId/invite-link', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const [link, waiting] = await Promise.all([readInviteLink(req.params.campaignId), countWaiting(req.params.campaignId)]);
-    return res.json({ link, waiting });
+    const [link, waiting, settings] = await Promise.all([readInviteLink(req.params.campaignId), countWaiting(req.params.campaignId), getSystemSettings()]);
+    return res.json({ link, waiting, canCreateAccount: linkMayCreateAccount(settings) });
   } catch (error) {
     logger.error('Error reading the invitation link', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the invitation link.' });
@@ -1974,6 +1994,41 @@ router.put('/:campaignId/members/:userId/role', campaignGM, async (req: Authenti
       error: 'Internal Server Error',
       message: 'Failed to update member role.',
     });
+  }
+});
+
+/**
+ * PUT /api/campaigns/:campaignId/members/:userId/color
+ * A member's colour at the table: the member themselves or the GM, one of the
+ * palette colours no other member holds.
+ */
+router.put('/:campaignId/members/:userId/color', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { campaignId, userId } = req.params;
+    if (userId !== req.session.userId && req.campaignMembership!.role !== 'GM') {
+      return res.status(403).json({ error: 'Forbidden', message: "Only the GM can change another member's color" });
+    }
+    const color = PLAYER_COLORS.find((c) => c === req.body?.color);
+    if (!color) {
+      return res.status(400).json({ error: 'Validation Error', message: 'Choose one of the table colors' });
+    }
+    // Under the joins' lock, or a join could be giving out this very colour and fail on it.
+    // The unique index refuses a colour someone else holds.
+    const { count } = await prisma.$transaction(async (tx) => {
+      await lockMemberColors(tx, campaignId);
+      return tx.campaignMembership.updateMany({ where: { campaignId, userId }, data: { color } });
+    });
+    if (!count) {
+      return res.status(404).json({ error: 'Not Found', message: 'User is not a member of this campaign' });
+    }
+    announceRosterChange(userId, [campaignId], 'member.color');
+    return res.status(200).json({ color });
+  } catch (error) {
+    if ((error as { code?: string }).code === 'P2002') {
+      return res.status(409).json({ error: 'Conflict', message: 'Another member already has that color' });
+    }
+    logger.error('Error updating member color', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update the color.' });
   }
 });
 
@@ -2518,6 +2573,23 @@ function sharedRefusal(res: Response, role: string | undefined, kind: string): R
   return null;
 }
 
+/** Whether the players read a note, for the event below: its writer is the GM, and it is lore they shared. */
+const isSharedLore = (role: string | undefined, note: { kind: string; shared: boolean } | null) => role === 'GM' && note?.kind === 'lore' && note.shared;
+
+/**
+ * Tell the campaign that the lore its members read changed: a note was shared, hidden or deleted. The event their lists
+ * of documents already wait for, as lore stands among them (Handouts); it names no note. Nobody is told of an edit or a
+ * new title, as the server never says when a shared note was last changed (loreForMember). Never throws: the change is saved.
+ */
+function announceLore(campaignId: string, before: boolean, after: boolean): void {
+  if (before === after) return;
+  try {
+    broadcastToCampaign(campaignId, 'documents.changed', { campaignId });
+  } catch (error) {
+    logger.warn('Lore change not announced; the change stands', { err: error, campaignId });
+  }
+}
+
 /**
  * GET /api/campaigns/:campaignId/notes
  * The caller's own notes for this campaign, most recently edited first.
@@ -2592,11 +2664,64 @@ router.post('/:campaignId/notes', campaignMember, async (req: AuthenticatedReque
       const at = await placement(created, parsed.data, (folder) => noteSiblings(tx, created, folder));
       return at ? tx.personalNote.update({ where: { id: created.id }, data: at }) : created;
     });
+    announceLore(campaignId, false, isSharedLore(req.campaignMembership?.role, note));
 
     return res.status(201).json({ note });
   } catch (error) {
     logger.error('Error creating personal note', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create note.' });
+  }
+});
+
+/**
+ * GET /api/campaigns/:campaignId/notes/download
+ * Every one of the caller's own notes here with its text, most recently edited
+ * first, and their dice macros, for the Download button: the answer of
+ * GET /api/campaigns/left/:campaignId/notes, for a member. Nobody else's notes
+ * are in it, not the lore the GM shares with the caller either. Before the
+ * route with :noteId, which would take "download" for one.
+ * Requires: Campaign membership (any role)
+ */
+router.get('/:campaignId/notes/download', campaignMember, leftNotesDownloadLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const author = { userId: req.session.userId!, campaignId: req.params.campaignId };
+    const [titles, macros] = await Promise.all([
+      prisma.personalNote.findMany({ where: author, orderBy: { updatedAt: 'desc' }, select: { id: true } }),
+      prisma.diceMacro.findMany({ where: author, orderBy: { createdAt: 'asc' } }),
+    ]);
+    await sendNotes(res, author, titles.map((n) => n.id), { macros });
+    return res;
+  } catch (error) {
+    return downloadFailed(req, res, error, 'a campaign');
+  }
+});
+
+/**
+ * GET /api/campaigns/:campaignId/notes/download/campaign
+ * The campaign's notes: the GM's lore and the lore a former GM shared with the
+ * table, each with its text and its author's name, most recently edited first,
+ * and every session's recap, oldest first. Personal notes are private to their
+ * author, the GM included: no player's note is in it, a player's own lore
+ * neither, nor lore a former GM never shared. Only a GM can share lore, so
+ * `shared` on somebody else's says that they shared it while they were.
+ * Requires: Campaign GM role
+ */
+router.get('/:campaignId/notes/download/campaign', campaignGM, leftNotesDownloadLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { campaignId } = req.params;
+    const readable = { campaignId, kind: 'lore', OR: [{ userId: req.session.userId! }, { shared: true }] };
+    const [titles, sessions] = await Promise.all([
+      prisma.personalNote.findMany({ where: readable, orderBy: { updatedAt: 'desc' }, select: { id: true } }),
+      prisma.session.findMany({
+        where: { campaignId, notes: { not: null } },
+        orderBy: { sessionNumber: 'asc' },
+        select: { id: true, sessionNumber: true, startedAt: true, endedAt: true, notes: true },
+      }),
+    ]);
+    await sendNotes(res, readable, titles.map((n) => n.id), { sessions }, true);
+    return res;
+  } catch (error) {
+    return downloadFailed(req, res, error, 'a campaign');
   }
 });
 
@@ -2690,7 +2815,7 @@ router.put('/:campaignId/notes/:noteId', campaignMember, async (req: Authenticat
         campaignId: req.params.campaignId,
         userId: req.session.userId!,
       },
-      select: { id: true, campaignId: true, userId: true, folder: true, kind: true },
+      select: { id: true, campaignId: true, userId: true, folder: true, kind: true, title: true, content: true, shared: true },
     });
 
     if (!owned) {
@@ -2704,6 +2829,10 @@ router.put('/:campaignId/notes/:noteId', campaignMember, async (req: Authenticat
       const refused = sharedRefusal(res, req.campaignMembership?.role, kind);
       if (refused) return refused;
     }
+    // What a former GM writes on in lore they had shared is theirs alone: nobody reads it in the app, so the sharing ends and
+    // the campaign's download (/notes/download/campaign) leaves the note out.
+    const rewrittenByFormerGm = req.campaignMembership?.role !== 'GM'
+      && ((parsed.data.title !== undefined && parsed.data.title !== owned.title) || (parsed.data.content !== undefined && parsed.data.content !== owned.content));
     const note = await prisma.$transaction(async (tx) => {
       const at = await placement(owned, parsed.data, (folder) => noteSiblings(tx, { ...owned, kind }, folder));
       // Dated only where the players do not see it yet, by the row as it is now: another request may have shared or hidden it since.
@@ -2717,11 +2846,14 @@ router.put('/:campaignId/notes/:noteId', campaignMember, async (req: Authenticat
           ...(parsed.data.content !== undefined ? { content: parsed.data.content } : {}),
           ...(kind !== owned.kind ? { kind, sortIndex: null, shared: false } : {}),
           ...(parsed.data.shared !== undefined ? { shared: parsed.data.shared } : {}),
+          ...(rewrittenByFormerGm ? { shared: false } : {}),
           ...(stored && !stored.shared ? { sharedAt: new Date() } : {}),
           ...at,
         },
       });
     });
+    const role = req.campaignMembership?.role;
+    announceLore(req.params.campaignId, isSharedLore(role, owned), isSharedLore(role, note));
 
     return res.status(200).json({ note });
   } catch (error) {
@@ -2736,19 +2868,18 @@ router.put('/:campaignId/notes/:noteId', campaignMember, async (req: Authenticat
  */
 router.delete('/:campaignId/notes/:noteId', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const where = { id: req.params.noteId, campaignId: req.params.campaignId, userId: req.session.userId! };
+    // Read only for who is told afterwards.
+    const was = await prisma.personalNote.findFirst({ where, select: { kind: true, shared: true } });
     // deleteMany rather than delete: the whole ownership scope goes into the
     // one statement, so there is no window between checking and deleting.
-    const { count } = await prisma.personalNote.deleteMany({
-      where: {
-        id: req.params.noteId,
-        campaignId: req.params.campaignId,
-        userId: req.session.userId!,
-      },
-    });
+    const { count } = await prisma.personalNote.deleteMany({ where });
 
     if (count === 0) {
       return res.status(404).json({ error: 'Not Found', message: 'Note not found' });
     }
+
+    announceLore(req.params.campaignId, isSharedLore(req.campaignMembership?.role, was), false);
 
     return res.status(200).json({ message: 'Note deleted' });
   } catch (error) {
@@ -3283,7 +3414,7 @@ async function answerAfterRemovingArchive(
  * Requires: Authentication. Per user: CAMPAIGN_ARCHIVE_RATE_LIMIT an hour
  * (20 by default), and one archive operation at a time.
  */
-router.post('/import/preview', authenticated, oneCampaignArchiveAtATime, campaignPreviewLimiter, takeImportUpload, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/import/preview', campaignCreator, oneCampaignArchiveAtATime, campaignPreviewLimiter, takeImportUpload, async (req: AuthenticatedRequest, res: Response) => {
   await answerAfterRemovingArchive(req, res, async (archivePath) => {
     try {
       const preview = await previewCampaignImport(archivePath);
@@ -3309,7 +3440,7 @@ router.post('/import/preview', authenticated, oneCampaignArchiveAtATime, campaig
  * Requires: Authentication. Per user: CAMPAIGN_ARCHIVE_RATE_LIMIT an hour
  * (20 by default), and one archive operation at a time.
  */
-router.post('/import', authenticated, oneCampaignArchiveAtATime, campaignImportLimiter, takeImportUpload, refuseNulCharacters, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/import', campaignCreator, oneCampaignArchiveAtATime, campaignImportLimiter, takeImportUpload, refuseNulCharacters, async (req: AuthenticatedRequest, res: Response) => {
   await answerAfterRemovingArchive(req, res, async (archivePath) => {
     try {
       const userId = req.session.userId!;

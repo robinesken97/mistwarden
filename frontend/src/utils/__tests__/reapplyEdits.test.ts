@@ -140,7 +140,7 @@ describe('reapplyEdits', () => {
 describe('describePath', () => {
   it('names fields in words, and list entries by their own name where they have one', () => {
     expect(describePath(['hp', 'current'], opened)).toBe('Current HP');
-    expect(describePath(['hp', 'temporary'], opened)).toBe('Temporary HP');
+    expect(describePath(['hp', 'temporary'], opened)).toBe('Temporary hit points');
     expect(describePath(['currency', 'gp'], opened)).toBe('Currency › gp');
     expect(describePath(['inventory', 1, 'quantity'], opened)).toBe('Inventory › Torch › Quantity');
     expect(describePath(['hitDice', 0, 'remaining'], { hitDice: [{ remaining: 1 }] })).toBe('Hit dice › Entry 1 › Remaining');
@@ -169,5 +169,61 @@ describe('describeValue', () => {
     expect(describeValue([{ name: 'Rope' }, { name: 'Lantern' }])).toBe('Rope, Lantern');
     expect(describeValue([])).toBe('(empty list)');
     expect(describeValue('x'.repeat(200))).toHaveLength(121);
+  });
+});
+
+describe('a 5E ability score both sides changed', () => {
+  const sheet = (base: number, bonus: number, own = 0) => {
+    const total = base + bonus + own;
+    return { stats: { wisdom: { score: total, modifier: Math.floor((total - 10) / 2) } }, scoreParts: { wisdom: { base, bonuses: [{ kind: 'race' as const, source: 'Elf', amount: bonus }] } } };
+  };
+  const [opened, typed, corrected] = [sheet(15, 2), sheet(16, 2), sheet(15, 1)];
+
+  it('asks once, with the score as it would be stored', () => {
+    expect(reapplyEdits(opened, typed, corrected).conflicts).toEqual([{ path: ['stats', 'wisdom', 'score'], mine: 17, theirs: 16 }]);
+  });
+
+  it('mine keeps the base as typed under the DM\'s correction; the newest version is taken whole', () => {
+    const result = reapplyEdits(opened, typed, corrected);
+    expect(withChoices(result, [true])).toEqual(sheet(16, 1));
+    expect(withChoices(result, [false])).toEqual(corrected);
+  });
+
+  it('the DM\'s correction goes over the base a player typed meanwhile', () => {
+    expect(withChoices(reapplyEdits(opened, corrected, typed), [true])).toEqual(sheet(16, 1));
+  });
+
+  it('mine keeps the typed base also where both typed one', () => {
+    const result = reapplyEdits(opened, typed, sheet(12, 1));
+    expect(withChoices(result, result.conflicts.map(() => true))).toEqual(sheet(16, 1));
+  });
+
+  describe('on a sheet opened without parts', () => {
+    const old = (total: number) => ({ stats: sheet(total, 0).stats }) as ReturnType<typeof sheet>;
+    const tome = sheet(17, 2);
+
+    it('the typed total is the base under what a Tome added meanwhile', () => {
+      const result = reapplyEdits(old(17), old(15), tome);
+      expect(result.conflicts).toEqual([{ path: ['stats', 'wisdom', 'score'], mine: 17, theirs: 19 }]);
+      expect(withChoices(result, [true])).toEqual(sheet(15, 2));
+      expect(withChoices(result, [false])).toEqual(tome);
+    });
+
+    it('asks also where the typed total happens to be the newest one', () => {
+      const result = reapplyEdits(old(17), old(19), tome);
+      expect(result.conflicts).toEqual([{ path: ['stats', 'wisdom', 'score'], mine: 21, theirs: 19 }]);
+      expect(withChoices(result, [true])).toEqual(sheet(19, 2));
+      expect(withChoices(result, [false])).toEqual(tome);
+    });
+
+    it('a score the user left alone is the newest', () => {
+      const result = reapplyEdits(old(17), old(17), tome);
+      expect(result.conflicts).toEqual([]);
+      expect(withChoices(result, [])).toEqual(tome);
+    });
+  });
+
+  it('both add up where the totals happen to be the same', () => {
+    expect(withChoices(reapplyEdits(opened, typed, sheet(15, 3)), [])).toEqual(sheet(16, 3));
   });
 });

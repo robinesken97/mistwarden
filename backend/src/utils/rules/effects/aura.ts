@@ -57,12 +57,12 @@ export const opposed = (a: Side | null | undefined, b: Side | null | undefined):
 export const allied = (a: Side | null | undefined, b: Side | null | undefined): boolean => !!a && a === b && a !== 'neutral';
 
 /**
- * Whether a generic aura reaches a creature: its holder unless it reaches enemies only, a neutral creature where it reaches all,
+ * Whether a generic aura reaches a creature: its holder unless it reaches enemies or the others only, a neutral creature where it reaches all or the others,
  * and else by side. Allies where `reach` is absent.
  */
 export function auraReaches(reach: AuraReach | undefined, creature: Side | undefined, holder: Side | undefined, isHolder: boolean): boolean {
-  if (isHolder) return reach !== 'enemies';
-  if (reach === 'all') return true;
+  if (isHolder) return reach !== 'enemies' && reach !== 'others';
+  if (reach === 'all' || reach === 'others') return true;
   return reach === 'enemies' ? opposed(creature, holder) : allied(creature, holder);
 }
 
@@ -89,10 +89,10 @@ export function auraGrantEffect(grants: AuraGrants, holder: unknown): AuraGrantE
   if (grants.attackOthersDisadvantage) modifiers.push({ kind: 'roll', on: { kind: 'attack' }, mode: 'dis', when: ['notVsMarker'] });
   const dis = grants.saveDisadvantage;
   if (dis) {
-    const { abilities, ofHolder, damage }: Exclude<typeof dis, 'all' | AbilityKey[]> = dis === 'all' ? {} : Array.isArray(dis) ? { abilities: dis } : dis;
+    const { abilities, ofHolder, spells, damage }: Exclude<typeof dis, 'all' | AbilityKey[]> = dis === 'all' ? {} : Array.isArray(dis) ? { abilities: dis } : dis;
     // One modifier for each ability and type: any of them will do.
     for (const ability of abilities ?? [undefined]) for (const type of damage ?? [undefined]) {
-      const when: When = [...(ofHolder ? ['vsAuraHolder' as const] : []), ...(type ? [`vsDamage:${type}` as const] : [])];
+      const when: When = [...(ofHolder ? ['vsAuraHolder' as const] : []), ...(spells ? ['vsSpell' as const] : []), ...(type ? [`vsDamage:${type}` as const] : [])];
       modifiers.push({ kind: 'roll', on: { kind: 'save', ...(ability && { ability }) }, mode: 'dis', ...(when.length > 0 && { when }) });
     }
   }
@@ -134,3 +134,7 @@ export const effectGivesAura = (effect: Pick<Effect, 'modifiers'>): boolean => e
  * states.ts), which an aura of that creature's features may wait for. Such an effect has no modifiers of its own.
  */
 export const effectTouchesAura = (effect: Pick<Effect, 'modifiers' | 'inState'>): boolean => effectGivesAura(effect) || effect.inState !== undefined;
+
+/** Whether another creature's aura may come to act on this effect's creature, or cease to: it makes that one immune, or says who charms or frightens it (AuraGrants `spares`, `onlyIf`). */
+export const effectChangesReach = (effect: Pick<Effect, 'modifiers'>): boolean =>
+  effect.modifiers.some((m) => m.kind === 'conditionImmunity' || (m.kind === 'condition' && (m.condition === 'charmed' || m.condition === 'frightened')));

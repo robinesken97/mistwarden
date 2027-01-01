@@ -23,8 +23,11 @@ name: CI
 on:
   push:
     branches: [dev, main]
+  # Mistwarden, 2027-01-02: a draft into dev gets a short run (DRAFT below);
+  # marking it ready for review starts the full one.
   pull_request:
     branches: [dev, main]
+    types: [opened, synchronize, reopened, ready_for_review]
   # Mistwarden, 2026-11-24: manual start, so CI can be re-run without a push.
   workflow_dispatch:
 
@@ -33,16 +36,22 @@ permissions:
   contents: read
 
 # Mistwarden, 2026-12-21: a push to a pull request cancels its run for the
-# commit before. A run of a push or a manual start has a group of its own, so
-# nothing on dev or main is ever cancelled.
+# commit before, and a push to dev the run of the push before it. A run on main
+# or a manual start has a group of its own and is never cancelled.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'dev') || github.run_id }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
 
-# Coverage has no threshold and is only a report, and collecting it is slow, so
-# a pull request runs without it. A push to dev or main collects it.
 env:
-  COVERAGE: ${{ github.event_name != 'pull_request' }}
+  # Coverage has no threshold and is only a report, and collecting it is slow:
+  # a push to main and a manual start collect it.
+  COVERAGE: ${{ github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' }}
+  # A draft into dev: types, lint, the docs, the frontend tests its changes
+  # reach, the backend tests it changed and the leak sweep. The whole suite, the
+  # build, the images and the browser wait until it is ready for review. Where a
+  # job's `if` or its shards need it, the condition is written out, since `env`
+  # is not known there.
+  DRAFT: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.draft }}
 
 jobs:
   # Mistwarden, 2026-12-14: a pull request into dev that changes nothing but
@@ -112,14 +121,17 @@ jobs:
       # fails here. The sweep over the real panels needs a seeded instance and
       # runs by hand (docs/DEVELOPMENT.md) until it gets a warn-only job.
       - name: Geometry sweep self-test
+        if: env.DRAFT != 'true'
         run: npx playwright install --with-deps chromium && node scripts/geometry-sweep.mjs --selftest
       - run: npm run build
+        if: env.DRAFT != 'true'
       # The production build removes every console.log, info, debug and trace
       # call (vite.config.ts), since they print chat messages, secret rolls and
       # token details. Each of the first four lines below is printed only by
       # such a call, so finding one in the bundle means the stripping stopped
       # working. The last is a console.error line, which must stay.
       - name: Check that debug logging is stripped from the bundle
+        if: env.DRAFT != 'true'
         run: |
           status=0
           for line in 'Picking up token' 'Token placed, state cleared' 'Movable token at click position' 'Roster updated - refetching'; do
@@ -144,9 +156,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.draft && '[1]' || '[1, 2]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A draft's run compares with dev.
+          fetch-depth: ${{ env.DRAFT == 'true' && '0' || '1' }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -155,17 +170,22 @@ jobs:
       - run: npm ci
       # `npm test` is watch mode and would hang the runner. Coverage, when it
       # is collected (COVERAGE above), is a report per shard, with no merge.
-      - run: npx vitest run --shard=${{ matrix.shard }}/${{ strategy.job-total }} ${{ env.COVERAGE == 'true' && '--coverage --coverage.reporter=text-summary --coverage.reporter=json-summary' || '' }}
+      - if: env.DRAFT == 'true'
+        run: npx vitest run --changed origin/dev --passWithNoTests
+      - if: env.DRAFT != 'true'
+        run: npx vitest run --shard=${{ matrix.shard }}/${{ strategy.job-total }} ${{ env.COVERAGE == 'true' && '--coverage --coverage.reporter=text-summary --coverage.reporter=json-summary' || '' }}
       - name: Coverage summary
         if: env.COVERAGE == 'true'
         run: python3 ../scripts/coverage-summary.py "Frontend ${{ matrix.shard }}/${{ strategy.job-total }}" coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
 
-  # The check `main`'s protection names. always(): a skipped job counts as
-  # passed there, so this one must run and fail when a part did not succeed.
+  # The check `main`'s protection names. A skipped job counts as passed there,
+  # so this one must run and fail when a part did not succeed. Not in a
+  # cancelled run: waiting for a runner, it held back the run that replaces it,
+  # and that run's checks are the ones that count.
   frontend:
     name: Frontend
     needs: [frontend-checks, frontend-tests]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -255,7 +275,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.draft && '[1]' || '[1, 2, 3, 4]') }}
     services:
       postgres:
         image: postgres:15-alpine
@@ -274,6 +294,9 @@ jobs:
       DATABASE_URL: postgresql://cozyvtt:cozyvtt@localhost:55433/cozyvtt_test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A draft's run compares with dev.
+          fetch-depth: ${{ env.DRAFT == 'true' && '0' || '1' }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -288,9 +311,15 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: backend/.jest-cache
-          key: jest-${{ matrix.shard }}-${{ hashFiles('backend/package-lock.json') }}-${{ github.sha }}
-          restore-keys: jest-${{ matrix.shard }}-${{ hashFiles('backend/package-lock.json') }}-
-      - run: npx jest --cacheDirectory=.jest-cache --shard=${{ matrix.shard }}/${{ strategy.job-total }} ${{ env.COVERAGE == 'true' && '--coverage --coverageReporters=text-summary --coverageReporters=json-summary' || '' }}
+          key: jest-${{ env.DRAFT == 'true' && 'draft-' || '' }}${{ matrix.shard }}-${{ hashFiles('backend/package-lock.json') }}-${{ github.sha }}
+          restore-keys: jest-${{ env.DRAFT == 'true' && 'draft-' || '' }}${{ matrix.shard }}-${{ hashFiles('backend/package-lock.json') }}-
+      # Not what the changes reach: every route test loads the whole server.
+      - if: env.DRAFT == 'true'
+        run: |
+          changed=$(git diff --relative --name-only --diff-filter=d origin/dev...HEAD -- '*.test.ts' | grep -vxFf cross-project-tests.txt || true)
+          npx jest --cacheDirectory=.jest-cache --runTestsByPath $(printf '%s\n' src/websocket/__tests__/roleLeakSweep.integration.test.ts $changed | sort -u)
+      - if: env.DRAFT != 'true'
+        run: npx jest --cacheDirectory=.jest-cache --shard=${{ matrix.shard }}/${{ strategy.job-total }} ${{ env.COVERAGE == 'true' && '--coverage --coverageReporters=text-summary --coverageReporters=json-summary' || '' }}
       - name: Coverage summary
         if: env.COVERAGE == 'true'
         run: python3 ../scripts/coverage-summary.py "Backend ${{ matrix.shard }}/${{ strategy.job-total }}" coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
@@ -374,7 +403,7 @@ jobs:
       # read, and what the nginx check and the coverage summary read.
       - run: python3 -m unittest discover -s scripts/tests
 
-  # Known advisories, from both lockfiles. A high or critical advisory in the
+  # Known advisories, from the three lockfiles. A high or critical advisory in the
   # packages an instance runs (--omit=dev) fails the job. The developer
   # tools, which never reach an instance, are listed after it and fail
   # nothing: their advisories wait for the tools' next major versions. Each
@@ -394,6 +423,10 @@ jobs:
       - name: Frontend, what an instance runs
         if: always()
         working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+      - name: MCP server, what runs on the GM's computer
+        if: always()
+        working-directory: mcp
         run: npm audit --omit=dev --audit-level=high
       - name: Both projects with their developer tools (report only)
         if: always()
@@ -416,6 +449,7 @@ jobs:
   # and phone sizes and in WebKit on an iPhone and an iPad.
   images:
     name: Production images, nginx and smoke tests
+    if: ${{ !(github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.draft) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

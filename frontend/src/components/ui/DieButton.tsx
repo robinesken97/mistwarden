@@ -7,6 +7,7 @@ import d12 from '@/assets/dice/d12-klein.svg?raw';
 import d20 from '@/assets/dice/d20-klein.svg?raw';
 import { cn } from '@/utils/cn';
 import { dieForExpression, formatFormula, type DieFace } from '@/utils/rollFormula';
+import { ICON_ON_CAPS_14, VALUE_CODE, VALUE_WORD } from './AbilityWord';
 import Tooltip from './Tooltip';
 
 /** The small dice, without a number (dicefont, Robin 22.12.; THIRD_PARTY_CREDITS.md): each file's box and drawing. */
@@ -16,10 +17,12 @@ const DRAWINGS = Object.fromEntries(Object.entries({ 4: d4, 6: d6, 8: d8, 10: d1
 })) as Record<DieFace, { viewBox: string; body: string }>;
 
 /** One small die in the text colour of where it stands. With a `label` it says its name, as a symbol does (GlyphIcon). */
-function SmallDie({ face, size, label, className }: { face: DieFace; size: number; label?: string; className?: string }) {
+function SmallDie({ face, size, label, className, viewBox = DRAWINGS[face].viewBox }: { face: DieFace; size: number; label?: string; className?: string; viewBox?: string }) {
   const svg = (
     <svg
-      viewBox={DRAWINGS[face].viewBox}
+      // Another die is another drawing: its gap to the word is fitted anew (inkGap).
+      key={face}
+      viewBox={viewBox}
       fill="currentColor"
       stroke="currentColor"
       // Beside a line of text the drawing's own lines are too thin next to the symbols there: they get more.
@@ -46,6 +49,24 @@ export interface DieIconProps {
 /** A die on its own, in the accent ink: a rolled extra beside its spell or feature symbol, in a log chip or a rider row (instead of "+1d6"). */
 export function DieIcon({ face, size = 20, label, className }: DieIconProps) {
   return <SmallDie face={face} size={size} label={label} className={cn('text-accent-ink', className)} />;
+}
+
+/** As a value every die is as large to the eye (rules 5), 13 px of its 14: the d6's drawing leaves more air in its box than the others, whose tips touch it. */
+function valueBox(face: DieFace): string {
+  const [x, y, side] = DRAWINGS[face].viewBox.split(' ').map(Number);
+  const off = face === 6 ? 4.2 : -1.1;
+  return [x + off, y + off, side - 2 * off, side - 2 * off].join(' ');
+}
+
+/** A hit die as a value: that die, then "d6" in an ability code's look. */
+export function DieWord({ die }: { die: number }) {
+  const drawn = Object.prototype.hasOwnProperty.call(DRAWINGS, die);
+  return (
+    <span data-die-word="" className={cn('whitespace-nowrap', VALUE_WORD)}>
+      {drawn && <SmallDie face={die as DieFace} size={14} viewBox={valueBox(die as DieFace)} className={cn('mr-1.5 inline-block', ICON_ON_CAPS_14)} />}
+      <span className={VALUE_CODE}>d{die}</span>
+    </span>
+  );
 }
 
 /** A die's symbol before "d6" in a select; none for "None". */

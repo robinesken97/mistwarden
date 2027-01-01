@@ -1,5 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /** Reach, mode and cover of a target, worked out only from the creatures handed in as drawn for the viewer. */
+import { attackLine, weaponRoll } from '@/components/sheet/tab-sheet/fight/model';
+import type { Modifier } from '@/utils/rules/effects/model';
 import { describe, expect, it } from 'vitest';
 import type { RollTable } from '@/components/character-sheets/RollTarget';
 import type { Token } from '@/types';
@@ -82,6 +84,18 @@ describe('the mode', () => {
     const against = (id: string, now: object = {}) => judge({ ...t, map: { ...t.map, fight: { ...fight, ...now } } }, id, { own });
     expect([against('orc').mode, against('wolf').mode, against('orc', { round: 2 }).mode]).toEqual(['advantage', 'normal', 'normal']);
     expect(against('wolf').reasons).toEqual([]);
+  });
+
+  it('gives advantage to a melee attack alone where the next one has it, and beside a double that flanks', () => {
+    const own = (when: 'byMelee' | 'withMarked', inState?: Effect['inState']) => {
+      const effect: Effect = { name: 'Test Step', source: { kind: 'feature', name: 'Test Step' }, ...(inState && { inState, markTargetId: 'double' }), modifiers: [{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: [when] }] };
+      return { own: { sheet: {}, mods: collectModifiers({ sheet: {}, applied: [effect] }) } as unknown as OwnRoll, effects: [{ effect, targetTokenId: 'pc' }] };
+    };
+    const step = own('byMelee');
+    expect([judge(table([token('orc', 5)]), 'orc', { own: step.own, reach: { reach: 5 } }).mode, judge(table([token('orc', 5)]), 'orc', { own: step.own, reach: bow }).mode]).toEqual(['advantage', 'normal']);
+    const flank = own('withMarked', { key: 'test-double', foe: true });
+    const beside = (x: number) => judge(table([token('orc', 1), token('double', x, { disposition: 'friendly' })], { effects: flank.effects }), 'orc', { own: flank.own, reach: { reach: 5 } });
+    expect([beside(2).mode, beside(12).mode, beside(12).reasons]).toEqual(['advantage', 'normal', []]);
   });
 
   it('counts the conditions of both, long range, and a hostile beside a ranged attacker', () => {
@@ -174,5 +188,16 @@ describe('hidden information', () => {
     const far = judge(table([token('', 100)].map((t) => ({ ...t, id: 'masked', obscured: true }))), 'masked');
     expect(far.reach).toBe('out');
     expect(JSON.stringify(far)).not.toMatch(/500|distance/i);
+  });
+});
+
+describe('a longer melee reach', () => {
+  const mods = (modifier: Modifier) => [{ source: { kind: 'feature' as const, name: 'Test Arms' }, effectName: 'Test Arms', modifier }];
+  const reachOf = (range: number, modifier: Modifier, ownTurn: boolean) => weaponRoll({ range, properties: range > 10 ? ['range 80/320'] : [] }, undefined, mods(modifier), ownTurn).attrs;
+  it('is added to a melee attack, on the own turn alone where the block says so, and to no shot', () => {
+    expect(reachOf(10, { kind: 'reach', feet: 5 }, false).reach).toBe(15);
+    expect([true, false].map((own) => reachOf(5, { kind: 'reach', feet: 5, ownTurn: true }, own).reach)).toEqual([10, 5]);
+    expect(reachOf(80, { kind: 'reach', feet: 5 }, true)).toMatchObject({ range: { normal: 80, long: 320 } });
+    expect(attackLine({ range: 5, properties: [] }, 5)).toEqual(['Melee 10 ft']);
   });
 });

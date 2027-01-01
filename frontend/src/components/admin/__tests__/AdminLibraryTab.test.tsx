@@ -14,6 +14,7 @@ import { afterDuplicates, sortSources, totalCounts } from '../adminLibrary';
 const api = vi.hoisted(() => ({
   getAdminLibrary: vi.fn(),
   listCampaignClasses: vi.fn(),
+  setAdminShownVersion: vi.fn(async () => undefined),
   updateAdminLibrarySource: vi.fn(),
   deleteAdminLibrarySource: vi.fn(),
   setClassIcon: vi.fn(),
@@ -88,6 +89,10 @@ describe('the library helpers', () => {
 
   it('group shared names per kind and count what the lists show after them', () => {
     expect(afterDuplicates(totalCounts(LIBRARY.sources), LIBRARY.duplicates)).toMatchObject({ classes: 2, species: 1 });
+    // A DM only row stands beside the one players get, so it counts.
+    const shared = { kind: 'feats' as const, name: 'Tide Reader', sources: ['srd', 'custom:hog'], shown: ['srd'] };
+    const total = { ...totalCounts([]), feats: 2 };
+    expect([afterDuplicates(total, [shared]).feats, afterDuplicates(total, [{ ...shared, dmOnly: ['custom:hog'] }]).feats]).toEqual([1, 2]);
   });
 });
 
@@ -106,10 +111,45 @@ describe('Administration › Library', () => {
     expect(within(rows[2]).getAllByRole('cell').slice(0, 8).map((c) => c.textContent)).toEqual(['0', '0', '0', '1', '0', '0', '0', '2']);
     // Wizard stands in two books and is counted once.
     expect(within(rows[5]).getAllByRole('cell').slice(3, 6).map((c) => c.textContent)).toEqual(['2', '0', '1']);
-    const both = screen.getByRole('heading', { name: /^In two books/ }).closest('section') as HTMLElement;
+    const both = screen.getByRole('heading', { name: /^In several books/ }).closest('section') as HTMLElement;
     const shared = within(both).getByText('Wizard').closest('.row') as HTMLElement;
-    expect(shared).toHaveTextContent('In ABC and SRD');
-    expect(shared.querySelector('.row-trail')).toHaveTextContent('ABC');
+    expect(shared).toHaveTextContent('Shown from The Amber CodexIn The Amber Codex and SRD 5.1');
+  });
+
+  it('shows the fullest book of a name whose books differ until an administrator picks another or lets the players choose', async () => {
+    const entry = (shown: string | null) => ({ ...LIBRARY, duplicates: [...LIBRARY.duplicates, { kind: 'species', name: 'Moss Folk', sources: ['custom:abc', 'custom:zed'], shown: ['custom:abc'], versions: [{ edition: '2014', fullest: 'custom:abc', sources: ['custom:abc', 'custom:zed'], shown }] }] });
+    api.getAdminLibrary.mockResolvedValue(entry(null));
+    renderTab();
+    const select = await screen.findByRole('combobox', { name: 'Shown book of Moss Folk' });
+    expect(select).toHaveTextContent('Fullest book (The Amber Codex)');
+    expect(select.closest('.row')).toHaveTextContent('RaceIn The Amber Codex and Zed Almanac');
+    expect(screen.queryByRole('button', { name: /^Back to the fullest book/ })).toBeNull();
+    api.getAdminLibrary.mockResolvedValue(entry('custom:zed'));
+    await userEvent.click(select);
+    // The default stands first, the players' choice last.
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Fullest book (The Amber Codex)', 'Zed Almanac', 'Players chooseEach player picks the book.']);
+    await userEvent.click(screen.getByRole('option', { name: /Zed Almanac/ }));
+    const body = { kind: 'species', name: 'Moss Folk', edition: '2014' };
+    await waitFor(() => expect(api.setAdminShownVersion).toHaveBeenLastCalledWith({ ...body, source: 'custom:zed' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Back to the fullest book for Moss Folk' }));
+    await waitFor(() => expect(api.setAdminShownVersion).toHaveBeenLastCalledWith({ ...body, source: null }));
+    await userEvent.click(select);
+    await userEvent.click(screen.getByRole('option', { name: /^Players choose/ }));
+    await waitFor(() => expect(api.setAdminShownVersion).toHaveBeenLastCalledWith({ ...body, source: 'players' }));
+  });
+
+  it('on a phone names the books by their tags, and by their titles in the menu', async () => {
+    width = 390;
+    api.getAdminLibrary.mockResolvedValue({ ...LIBRARY, duplicates: [{ kind: 'species', name: 'Moss Folk', sources: ['custom:abc', 'custom:zed'], shown: ['custom:abc'], versions: [{ edition: '2014', fullest: 'custom:abc', sources: ['custom:abc', 'custom:zed'], shown: null }] }] });
+    renderTab();
+    const select = await screen.findByRole('combobox', { name: 'Shown book of Moss Folk' });
+    expect(select).toHaveTextContent('Fullest book (ABC)');
+    expect(select.closest('.row')).toHaveTextContent('RaceIn ABC and ZED');
+    select.getBoundingClientRect = () => new DOMRect(56, 300, 280, 44);
+    await userEvent.click(select);
+    // The menu is as wide as its field.
+    expect(screen.getByRole('listbox')).toHaveStyle({ minWidth: '280px', maxWidth: '280px' });
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Fullest book (ABC)The Amber Codex', 'ZEDZed Almanac', 'Players chooseEach player picks the book.']);
   });
 
   it('deletes a book from its ⋯ after a confirmation naming what it removes', async () => {
@@ -133,7 +173,7 @@ describe('Administration › Library', () => {
     renderTab();
     const more = await screen.findByRole('button', { name: 'More for SRD 5.1' });
     expect(screen.queryByRole('table')).toBeNull();
-    expect(more.closest('.row')).toHaveTextContent('2 classes1 species');
+    expect(more.closest('.row')).toHaveTextContent('2 classes1 race');
     await userEvent.click(more);
     expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Edit']);
     await userEvent.keyboard('{Escape}');
@@ -228,6 +268,28 @@ describe('Administration › Library', () => {
     expect(stored[0][1].markdown).toBe('# feats');
     expect(api.importSpellMarkdown).toHaveBeenLastCalledWith(expect.objectContaining({ markdown: '# spells', dryRun: false }));
     expect(api.importCreatureMarkdown).toHaveBeenCalledTimes(3);
+  });
+
+  it('can keep the book from players with the import, from its first entry on', async () => {
+    const report = (n: number) => ({ dryRun: true, counts: { imported: n, updated: 0, skipped: 0, errors: 0 } });
+    api.importCreatureMarkdown.mockResolvedValue(report(0));
+    api.importSpellMarkdown.mockResolvedValue(report(3));
+    api.importItemMarkdown.mockResolvedValue(report(0));
+    api.importOptionMarkdown.mockResolvedValue(report(0));
+    renderTab();
+    await userEvent.click(await screen.findByRole('button', { name: 'Import book' }));
+    const dialog = screen.getByRole('dialog', { name: 'Import book' });
+    await userEvent.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, new File(['# Roads'], 'roads.md', { type: 'text/markdown' }));
+    await userEvent.type(within(dialog).getByLabelText('Tag'), 'abc');
+    await userEvent.click(within(dialog).getByRole('radio', { name: '2014' }));
+    expect(within(dialog).queryByRole('switch', { name: 'DM only' })).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
+    const dmOnly = await within(dialog).findByRole('switch', { name: 'DM only' });
+    expect(dmOnly).not.toBeChecked();
+    expect(api.importSpellMarkdown.mock.lastCall![0]).not.toHaveProperty('dmOnly');
+    await userEvent.click(dmOnly);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Import' }));
+    await waitFor(() => expect(api.importSpellMarkdown).toHaveBeenLastCalledWith(expect.objectContaining({ dryRun: false, dmOnly: true })));
   });
 
   it('lists the check\'s warnings, counts entries kept as stored, and replaces them only when asked', async () => {

@@ -6,7 +6,9 @@
  * sheet's feature groups need the instance's mappings and the library's
  * origins, which a player could not read through the admin route.
  *
- * - GET /: every mapping as the re-sync reads it (kind, owner, name, mapping).
+ * - GET /: every mapping as the re-sync reads it (kind, owner, name, mapping),
+ *   but those of DM only entries (services/featureMappings.ts mappingRowsFor),
+ *   which a campaign's DM is sent with that `campaignId`.
  * - GET /origins: the library rows of the names a sheet holds, in the shape
  *   inferOrigin reads (services/featureMappings.ts shapeOriginLibrary). The
  *   rows are those the library's own read routes list for the reader: with a
@@ -19,18 +21,33 @@ import { Router, Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { authenticated } from '../middleware/compose';
 import { prisma } from '../config/database';
-import { mappingRows, pickOriginRows, shapeOriginLibrary } from '../services/featureMappings';
+import { heldFirst, ownSheets, sheetForReader } from '../services/heldEntries';
+import { libraryReader } from '../services/libraryText';
+import type { LibraryReader } from '../services/librarySources';
+import { mappingRowsFor, pickOriginRows, shapeOriginLibrary } from '../services/featureMappings';
 import { listClasses } from './campaignClasses';
-import { characterOptions } from './campaignCharacterOptions';
+import { characterOptions, heldOptions } from './campaignCharacterOptions';
 import { NOT_A_MEMBER_MESSAGE } from '../middleware/rbac';
-import { OriginsQuerySchema } from '../validators/featureMappings';
+import { MappingsQuerySchema, OriginsQuerySchema } from '../validators/featureMappings';
 import logger from '../utils/logger';
 
 const router = Router();
 
-router.get('/', authenticated, async (_req: AuthenticatedRequest, res: Response) => {
+/** The reader in the campaign named, as campaignMember answers it: null for a non-member (an administrator is no exception). */
+async function readerIn(req: AuthenticatedRequest, campaignId: string | undefined): Promise<LibraryReader | null> {
+  if (!campaignId) return libraryReader(req);
+  const member = await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId: req.session.userId!, campaignId } }, select: { role: true } });
+  return member && { ...libraryReader(req), isGm: member.role === 'GM' };
+}
+
+router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  const parsed = MappingsQuerySchema.safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: parsed.error.issues[0]?.message ?? 'Invalid query' });
+  const { campaignId } = parsed.data;
   try {
-    return res.json({ mappings: await mappingRows() });
+    const reader = await readerIn(req, campaignId);
+    if (!reader) return res.status(403).json({ error: 'Forbidden', message: NOT_A_MEMBER_MESSAGE });
+    return res.json({ mappings: await mappingRowsFor(campaignId ?? null, reader, () => ownSheets(campaignId ?? null, reader.userId)) });
   } catch (error) {
     logger.error('Error listing feature mappings:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list feature mappings.' });
@@ -40,16 +57,14 @@ router.get('/', authenticated, async (_req: AuthenticatedRequest, res: Response)
 router.get('/origins', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   const parsed = OriginsQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: parsed.error.issues[0]?.message ?? 'Invalid query' });
-  const { class: classes, subclass: subclasses, race, background, campaignId } = parsed.data;
+  const { class: classes, subclass: subclasses, race, background, campaignId, characterId } = parsed.data;
   try {
-    if (campaignId) {
-      const member = await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId: req.session.userId!, campaignId } }, select: { userId: true } });
-      // As campaignMember answers a non-member (an administrator is no exception).
-      if (!member) return res.status(403).json({ error: 'Forbidden', message: NOT_A_MEMBER_MESSAGE });
-    }
-    // The lists the library's own routes give this reader: same rows, so a source switched off or a row a book's replaces stays out here too.
-    const [{ classes: cls, subclasses: sub }, options] = await Promise.all([listClasses(campaignId ?? null), characterOptions(campaignId ?? null, false)]);
-    const rows = pickOriginRows({ classes: cls, subclasses: sub, species: options.species, backgrounds: options.backgrounds, feats: options.feats }, { classes, subclasses, race, background });
+    const reader = await readerIn(req, campaignId);
+    if (!reader) return res.status(403).json({ error: 'Forbidden', message: NOT_A_MEMBER_MESSAGE });
+    // The library's own rows for this reader, a source switched off left out, but not merged by name: a character may hold another book's than the one shown.
+    const sheet = characterId ? await sheetForReader(characterId, reader) : null;
+    const [held, { classes: cls, subclasses: sub }, options] = await Promise.all([sheet ? heldOptions(campaignId ?? null, reader, false, sheet.data) : null, listClasses(campaignId ?? null, reader, true, sheet?.data), characterOptions(campaignId ?? null, reader, false, true)]);
+    const rows = pickOriginRows({ classes: cls, subclasses: sub, species: heldFirst(options.species, held?.species ?? []), backgrounds: heldFirst(options.backgrounds, held?.backgrounds ?? []), feats: heldFirst(options.feats, held?.feats ?? []) }, { classes, subclasses, race, background });
     return res.json({ library: shapeOriginLibrary(rows) });
   } catch (error) {
     logger.error('Error reading feature origins:', error);

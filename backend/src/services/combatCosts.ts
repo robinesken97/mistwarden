@@ -31,9 +31,9 @@ import { baseFeatureName } from '../utils/rules/effects/srdFeatures';
 import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { bonusActionMoves, bonusHooks, opensBonus, type AttackFacts, type BonusActionMove, type BonusAttackHook } from '../utils/rules/effects/bonusAttacks';
 import { attackIgnores, attackOptions, attacksPerActionOf, markedWeapons, modsForWeapon, OFF_HAND, srdWeaponByName, UNARMED_STRIKE, type AttackOptionOffer } from '../utils/rules/effects/attacks';
-import { hasFeature, ritualCastable } from '../utils/rules/effects/castingOptions';
+import { bonusCastFeature, hasFeature, ritualCastable } from '../utils/rules/effects/castingOptions';
 import type { CombatAttackRequest, CombatEvent, CombatRequest } from '../utils/rules/effects/combatEvent';
-import { readEffects, type Effect } from '../utils/rules/effects/model';
+import { readEffects, type Effect, type OnceRoll } from '../utils/rules/effects/model';
 import { RAGE_STATE, statesOn } from '../utils/rules/effects/states';
 import { namedLeft } from '../utils/rules/effects/dice';
 import { fifthEditionPreparedMax, isPrepared, sheetClassLevel, spellCostKind, spellIsToPrepare } from '../utils/rules/fifthEdition';
@@ -52,10 +52,10 @@ import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { RUNNING_SPELLS } from './runningSpells';
 import { formCreatureOf, formOf, formSheetModifiers } from './transform';
 import { castAnyway, flurryGoesOn, giveBack, giveRayBack, NET_ALONE, NOT_OPEN, sweepTargets, takeTurn, type BonusAttack, type ExtraAttack, type TurnCost } from './turnCosts';
-import { campaignSettings, changeEconomy, HELPED_AGAINST, mapTokens, modeOf, spendsSlot, tokenSheet, type AutomationMode, type CampaignSettings } from './turnEconomy';
+import { campaignSettings, changeEconomy, HELP_WAITS_ROUNDS, HELPED, HELPED_AGAINST, mapTokens, modeOf, spendsSlot, tokenSheet, type AutomationMode, type CampaignSettings } from './turnEconomy';
 
 /** What of a spell's library row a cost is read from. */
-export interface CostRow { id: string; name: string; level: number; castingTime: string | null; classes: string[]; ritual: boolean; projectiles: number | null; projectilesPerSlot: number | null }
+export interface CostRow { id: string; name: string; level: number; school?: string | null; castingTime: string | null; classes: string[]; ritual: boolean; projectiles: number | null; projectilesPerSlot: number | null }
 
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
@@ -368,7 +368,14 @@ export async function turnClaim(
     // What an item casts has the item's own time.
     if (inFight(getState(campaignId), actor.id) && request.castFrom !== 'item' && request.castFrom !== 'feature') problem(longCastProblem(campaignId, settings.rules, request.spell.name, castingTimeOf(row, sheet, request.spell), request.castFrom === 'ritual'));
     if (inFight(getState(campaignId), actor.id) && !(request.kind === 'attack' && request.reaction)) {
-      const cost = castCost(request, request.spell, sheet, row, groupId);
+      let cost = castCost(request, request.spell, sheet, row, groupId);
+      // A spell a feature lets be cast as a bonus action takes that where the action is used, as an object does (objectSlot).
+      // Not where the slot is kept (`spend: false`): nothing takes the bonus action, and it is no bonus action spell.
+      if (cost.kind === 'cast' && cost.slot === 'action' && claim.spend && sheet && row && request.castFrom !== 'item' && request.castFrom !== 'ritual') {
+        const economy = getState(campaignId).combatants.find((c) => c.tokenId === actor.id)?.economy;
+        const fits = { level: row.level, school: row.school, castingTime: castingTimeOf(row, sheet, request.spell) };
+        if (economy?.action && !economy.bonus && bonusCastFeature(modifiersOf(sheet, await effectsKnownOn(campaignId, actor)), fits)) cost = { ...cost, slot: 'bonus' };
+      }
       claim.cost = cost;
       if (cost.kind === 'cast' && cost.slot === 'action' && request.castFrom !== 'item') {
         claim.opens = cost.cantrip ? ['cast', 'cantrip'] : ['cast'];
@@ -551,6 +558,25 @@ async function helpRows(campaignId: string, ally: Pick<Token, 'id'>, target: Pic
   return rows.filter((row) => readEffects([row.effect])?.some((e) => e.name === HELPED_AGAINST && e.source.name === 'Help' && e.source.id === ally.id)).map((r) => r.id);
 }
 
+/**
+ * SRD 5.1, Help: the advantage is for the next ability check, so "Helped" is over once its creature has rolled one, on
+ * screen or with real dice (services/dice.ts). Where the campaign keeps standard actions by hand only Help given outside a fight
+ * ends here: no turn of the helper's ends that one.
+ */
+export async function endHelped(io: Server, campaignId: string, creature: { characterId?: string | null; tokenId?: string | null }): Promise<void> {
+  const targets = [...(creature.characterId ? [{ targetCharacterId: creature.characterId }] : []), ...(creature.tokenId ? [{ targetTokenId: creature.tokenId }] : [])];
+  if (targets.length === 0) return;
+  const byHand = modeOf((await campaignSettings(campaignId)).automation, 'standardActions') === 'manual';
+  const outside = (e: Effect) => !!e.duration && 'rounds' in e.duration && e.duration.rounds === HELP_WAITS_ROUNDS;
+  const rows = await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), OR: targets }, select: { id: true, effect: true } });
+  const over = rows.filter((row) => readEffects([row.effect])?.some((e) => e.name === HELPED && e.source.name === 'Help' && (!byHand || outside(e)))).map((r) => r.id);
+  if (over.length === 0) return;
+  const ended: EndedRow[] = [];
+  await endRows(prisma, { campaignId, id: { in: over } }, ended);
+  await sendEffectsState(io, campaignId);
+  await clearEffectConditions(ended);
+}
+
 /** After a DM's secret attack, whose end of Help the table would see: what the DM is told to do, or null where there is none. */
 export const helpStands = async (campaignId: string, ally: Pick<Token, 'id'>, target: Pick<Token, 'id' | 'characterId'>): Promise<string | null> =>
   ((await helpRows(campaignId, ally, target)).length > 0 ? 'The Help for this attack still stands, as the attack is secret: end it by hand' : null);
@@ -566,6 +592,39 @@ export async function endHelp(io: Server, campaignId: string, ally: Pick<Token, 
   await endRows(prisma, { campaignId, id: { in: over } }, ended);
   await sendEffectsState(io, campaignId);
   await clearEffectConditions(ended);
+}
+
+/** A roll just made, for the effects one roll uses up (model.ts OnceRoll). `says`: what a check's roll calls itself. */
+export type MadeRoll = { kind: 'attack'; melee: boolean } | { kind: 'check'; says: string };
+type Roller = { characterId?: string | null; tokenId?: string | null };
+const letters = (text: string) => text.toLowerCase().replace(/[^a-z]/g, '');
+
+/** The effects on a creature that `roll` uses up. */
+async function onceRows(campaignId: string, creature: Roller, roll: MadeRoll) {
+  const targets = [...(creature.characterId ? [{ targetCharacterId: creature.characterId }] : []), ...(creature.tokenId ? [{ targetTokenId: creature.tokenId }] : [])];
+  if (targets.length === 0) return [];
+  const rows = await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), OR: targets }, select: { id: true, effect: true } });
+  const uses = (once: OnceRoll) => once.kind === roll.kind && (roll.kind === 'attack' ? !once.melee || roll.melee : !once.skill || letters(roll.says).includes(letters(once.skill)));
+  return rows.flatMap((row) => (readEffects([row.effect]) ?? []).filter((e) => e.once?.some(uses)).map((e) => ({ id: row.id, name: e.name })));
+}
+
+/**
+ * Ends what a creature had for its next such roll alone. Never told of a DM's secret roll: the end would show the table that one was made.
+ * shortcut: an attack rolled with no target named ends nothing, until such a roll says whether it is a melee one.
+ */
+export async function endOnce(io: Server, campaignId: string, creature: Roller, roll: MadeRoll): Promise<void> {
+  const over = await onceRows(campaignId, creature, roll);
+  if (over.length === 0) return;
+  const ended: EndedRow[] = [];
+  await endRows(prisma, { campaignId, id: { in: over.map((r) => r.id) } }, ended);
+  await sendEffectsState(io, campaignId);
+  await clearEffectConditions(ended);
+}
+
+/** After a DM's secret attack: what `endOnce` would have ended, for the DM to end by hand, or null for nothing. */
+export async function onceStands(campaignId: string, creature: Roller, roll: MadeRoll): Promise<string | null> {
+  const over = await onceRows(campaignId, creature, roll);
+  return over.length > 0 ? `${over.map((r) => r.name).join(' and ')} still stands, as the attack is secret: end it by hand` : null;
 }
 
 /** The effect a character in a frenzy carries until its rage ends (services/frenzy.ts gives it its exhaustion then). */

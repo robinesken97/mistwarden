@@ -29,12 +29,33 @@ describe("the DM's door menu", () => {
   });
 });
 
+describe('Lock and secret', () => {
+  const offered = (role: CampaignRole, type: WallType, lockSettings?: () => void) =>
+    doorMenuItems(door(type), { role, actions: { setType: vi.fn(), knock: vi.fn(), lockSettings } }).find((i) => i.id === 'lock-settings');
+
+  it.each(['door-closed', 'door-open', 'door-locked'] as const)('leads the DM from a door that is %s to its settings', (type) => {
+    const lockSettings = vi.fn();
+    const item = offered(CampaignRole.GM, type, lockSettings);
+    if (item?.kind !== 'command') throw new Error('no command');
+    item.run?.();
+    expect(item.label).toBe('Lock and secret');
+    expect(lockSettings).toHaveBeenCalledWith(door(type));
+  });
+
+  // That there is anything to set would tell a player of the lock.
+  it('is the DM’s alone', () => {
+    expect(offered(CampaignRole.PLAYER, 'door-closed', vi.fn())).toBeUndefined();
+    expect(offered(CampaignRole.SPECTATOR, 'door-closed', vi.fn())).toBeUndefined();
+  });
+});
+
 describe("anyone else's door menu", () => {
   it.each([CampaignRole.PLAYER, CampaignRole.SPECTATOR, null])('as %s: opening and closing, and a line at a locked door', (role) => {
     const ctx = { role, actions: { setType: vi.fn(), knock: vi.fn() } };
-    expect(rows(doorMenuItems(door('door-closed'), ctx))).toEqual(['heading: Closed Door', 'command: Open Door']);
+    const attempts = role === CampaignRole.PLAYER ? ['command: Force it', 'command: Pick the lock'] : [];
+    expect(rows(doorMenuItems(door('door-closed'), ctx))).toEqual(['heading: Closed Door', 'command: Open Door', ...attempts]);
     expect(rows(doorMenuItems(door('door-open'), ctx))).toEqual(['heading: Open Door', 'command: Close Door']);
-    expect(rows(doorMenuItems(door('door-locked'), ctx))).toEqual(['heading: Locked Door', 'text: This door is locked.']);
+    expect(rows(doorMenuItems(door('door-locked'), ctx))).toEqual(['heading: Locked Door', ...attempts, 'text: This door is locked.']);
   });
 });
 

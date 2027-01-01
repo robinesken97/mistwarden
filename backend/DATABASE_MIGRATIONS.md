@@ -319,6 +319,48 @@ about; the list is not exhaustive.
   backend's next start marks the conditions those effects gave as the GM's
   alone, once each, and clears it. No other column is changed; it runs by
   itself with the other migrations.
+- `20270101000000_member_color` - Adds `CampaignMembership.color`, the member's
+  color at the table, with a unique index on `campaignId` and `color`. Gives
+  every member already there one: the twelve table colors in the order they
+  joined, and past those a color worked out from their place. No other column is
+  changed; it runs by itself with the other migrations.
+- `20270101000000_member_scores` - Adds `CampaignMembership.scores`, the
+  counters the DM keeps for a member by name and value (renown, sanity and the
+  like), empty for everyone already there. It runs by itself with the other
+  migrations.
+- `20270101000000_level_training` - Adds `Character.trainedForLevel`, the level
+  a character has finished its training for where the campaign asks for it,
+  empty for every character. It runs by itself with the other migrations.
+- `20270101090000_campaign_calendar` - Adds `Campaign.calendar`, the campaign's
+  in-game date (`{ day, minute }`); null where no calendar is kept. No row is changed.
+- `20270101120000_scene_weather` - The weather belongs to the scene. Adds
+  `Map.weather` (kind, wind, direction, density), `Map.shelteredAreas` (boxes no
+  weather falls inside) and `MapExploration.shelterSeen` (what each player saw of
+  them, kept by the server). **Changes rows:** the weather a campaign had
+  (`Campaign.vibeSettings.atmosphereEffect`) moves onto the scene it shows and the
+  key is removed; `wind` becomes leaves in a gale to the east, in the moods too
+  (`AtmosphereMood.effect`). A campaign without a current scene loses its weather.
+  It runs by itself with the other migrations. An older version on the migrated
+  database runs, but shows no weather, and moods that had `wind` stay `leaves`;
+  restore the backup to get both back.
+- `20270101120000_invite_link` - Adds the campaign's invitation link, the
+  members a DM removed, whether links may create accounts (on), and the mark of
+  an invitation that came by a link. Nothing existing is changed. It runs by
+  itself with the other migrations.
+- `20270101130000_srd_cleric_spell_list` - **Changes rows:** the spells imported
+  from the SRD counted as cleric spells also where only one domain grants them
+  (Burning Hands, Charm Person). They no longer do, so a cleric is not offered
+  them; the cleric whose domain grants one still has it. A spell that names no
+  other class keeps the cleric, so none is left without a class. Spells a
+  campaign wrote or imported from a book, and the spells on characters, are not
+  touched. It runs by itself with the other migrations.
+- `20270101140000_invite_link_joined` - Adds `CampaignInviteLink.joined`, how many
+  joined with the link, and `joinedIds`, who they are. **Changes rows:** a link that is on starts from the places
+  taken less the people still on their way or who declined. It runs by itself with
+  the other migrations.
+- `20270101150000_trap_turn_order` - Adds `MapArea.turnOrder`, a trap's place in
+  the initiative order and its actions there. Empty for every trap there is, so
+  none acts by itself. It runs by itself with the other migrations.
 
 ## Data migrations (one-off scripts)
 

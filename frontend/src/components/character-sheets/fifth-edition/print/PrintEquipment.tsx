@@ -16,7 +16,7 @@ import { armorClassOf, attackNamed, placeFact, pounds, rowWeight, weaponFacts } 
 import { carriedGlyph, itemDisplayName, itemKindWord, KIND_WORDS } from '@/utils/libraryRowContent';
 import Markdown from '@/components/common/Markdown';
 import type { CardWidth } from '@/utils/printSpells';
-import { canEquip, inventoryFacts, inventoryParts, noSemicolons } from '@/utils/libraryRows';
+import { canEquip, inventoryFacts, inventoryParts, noSemicolons, pickedScrollSpell } from '@/utils/libraryRows';
 import { showsItemWeight } from '@/utils/encumbrance';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { carryingCapacity, fifthEditionAttunementMax, sheetAbilityScore } from '@/utils/rules/fifthEdition';
@@ -32,7 +32,7 @@ import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/typ
 import { PrintCard } from './PrintCard';
 import { chunks, Flow } from './PrintFlow';
 import type { PrintBlock, Section } from './PrintPages';
-import { Circles, Damage, FactIcon, Ico, Legend, Parts, PrintPicture, symbolType } from './PrintSymbol';
+import { Circles, Damage, FactIcon, Ico, Legend, Parts, PrintPicture, SpellPicture, symbolType } from './PrintSymbol';
 import oneHanded from '@/assets/library-icons/weapon-one-handed.svg?raw';
 import twoHanded from '@/assets/library-icons/weapon-two-handed.svg?raw';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
@@ -46,7 +46,7 @@ const attunes = ({ item, linked }: Entry) => !!(item.attuned || item.requiresAtt
 const wearable = ({ item, linked, struck }: Entry) => !!item.equipped || canEquip(item, linked ?? undefined, struck);
 const potionish = (entry: Entry) => {
   const kind = entryKind(entry);
-  return kind === 'potion' || kind === 'scroll' || (!kind && /\b(potion|scroll)\b/i.test(entry.item.name));
+  return kind === 'potion' || kind === 'scroll' || !!entry.item.scroll || (!kind && /\b(potion|scroll)\b/i.test(entry.item.name));
 };
 // A kind alone says magic only of a row typed by hand: an unidentified item's row links to the plain
 // thing it looks like, and nothing may tell what it is.
@@ -110,7 +110,9 @@ function readOf(entry: Entry, attacks: Attacks) {
   const lead = ['weapon', 'armor'].includes(inventoryFacts(item, linked).kind) ? inventoryParts(item, linked)[0] : undefined;
   // A property that is a bare word is its symbol, named under the group as under the attacks; the versatile dice stand beside theirs.
   const words = (weapon?.properties ?? []).filter((word) => !(word === 'versatile' && weapon?.versatile));
+  const spell = pickedScrollSpell(item);
   return {
+    spell: spell && <span className="pp-one pp-inv-spell"><SpellPicture spell={{ name: spell }} />{spell}</span>,
     // Not the die, the AC or the bare kind word that stand there where neither is known.
     lead: lead && !/\d/.test(lead.text) && !KIND_WORDS.includes(lead.text) ? lead.text : undefined,
     damage: weapon?.damage ? { roll: weapon.damage, type: weapon.damageType } : undefined,
@@ -132,6 +134,7 @@ const healing = (entry: Entry) => !!entry.item.heals && <> {symbol(Heart)}healin
 function detailsOf(entry: Entry, attacks: Attacks): ReactNode[] {
   const read = readOf(entry, attacks);
   return [
+    read.spell,
     read.lead,
     read.damage && <Damage roll={read.damage.roll} type={read.damage.type} />,
     read.versatile && <span className="pp-one">{facts(['Versatile'])} <Damage roll={read.versatile} /></span>,
@@ -275,7 +278,7 @@ function itemBlock(entry: Entry, weighs: boolean, attacks: Attacks, uses: boolea
   const note = shortNote(entry);
   // What the columns have no place for is said in words.
   const more = [
-    kindLine(entry), read.lead, !uses && read.useRoll && <span className="pp-one"><Damage roll={read.useRoll} />{healing(entry)}</span>,
+    read.spell, kindLine(entry), read.lead, !uses && read.useRoll && <span className="pp-one"><Damage roll={read.useRoll} />{healing(entry)}</span>,
     ...(uses ? [read.ac && `AC ${read.ac}`, read.versatile && <span className="pp-one">{facts(['Versatile'])} <Damage roll={read.versatile} /></span>, marks.length > 0 && facts(marks)] : []),
     ...read.words, !uses && usedCircles(entry), read.charges, read.recharge,
     uses && wearable(entry) && tick('equipped', 'Equipped'), attunes(entry) && tick('attuned', 'Attuned'),

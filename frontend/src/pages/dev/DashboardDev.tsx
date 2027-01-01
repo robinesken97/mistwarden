@@ -14,6 +14,7 @@
 //   ?state=robin             one campaign, one character, no playlist (the live page of 26.12.)
 //   ?state=full              6 campaigns, 9 characters, 4 playlists
 //   ?user                    not an administrator
+//   ?user&closed             only administrators can create campaigns
 // ============================================
 
 import { useState } from 'react';
@@ -27,7 +28,7 @@ const STATE = QUERY.get('state') ?? 'default';
 const NAME = STATE === 'robin' || STATE === 'full' ? 'Robin' : 'Maren';
 
 const CONTEXT = {
-  user: { id: 'dev', email: 'maren@example.com', displayName: NAME, avatarUrl: null, platformRole: QUERY.has('user') ? 'USER' : 'ADMIN' },
+  user: { id: 'dev', email: 'maren@example.com', displayName: NAME, avatarUrl: null, platformRole: QUERY.has('user') ? 'USER' : 'ADMIN', mayCreateCampaigns: !QUERY.has('closed') },
   authenticated: true, loading: false, serverUnreachable: false,
   logout: async () => {}, refreshUser: async () => {},
 } as never;
@@ -122,6 +123,7 @@ Object.assign(api as unknown as Record<string, unknown>, {
   }),
   getLeftCampaignNote: answer({ note: { id: 'n0', title: 'The toll at the old bridge', content: 'Pay with copper, never silver. The keeper counts twice.' } }),
   getUserPreferences: async () => ({}),
+  getPendingApprovals: answer({ count: STATE === 'default' ? 2 : 0 }),
   deleteCampaign: async () => ({ message: 'ok' }),
   openPracticeCampaign: never,
 });

@@ -30,7 +30,7 @@ export interface CharacterSheetProps {
    * inventing a type: both ends of the round trip were typed and only the
    * callback between them was `any`.
    */
-  onSave?: (data: CharacterData, showToast?: boolean, tokenImageUrl?: string) => Promise<void>;
+  onSave?: (data: CharacterData, showToast?: boolean, tokenImageUrl?: string | null) => Promise<void>;
 
   /** Callback when edit mode is cancelled */
   onCancel?: () => void;
@@ -62,4 +62,7 @@ export interface CharacterSheetProps {
    * picture, and a template's has to be a global one.
    */
   allowTokenPicture?: boolean;
+
+  /** Whether the viewer is the DM of the character's campaign: a 5E sheet's ability score bonuses are theirs to change. Left out on the campaign page, which knows. */
+  isDm?: boolean;
 }

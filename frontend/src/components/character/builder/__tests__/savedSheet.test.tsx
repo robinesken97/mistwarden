@@ -80,7 +80,7 @@ const draft = async (dialog: HTMLElement) => {
   await click(within(screen.getByRole('dialog', { name: 'Leave the builder?' })).getByRole('button', { name: 'Create as it is' }));
 };
 const levelUpOnce = (dialog: HTMLElement) => click(within(dialog).getByRole('button', { name: /^Raise starting level$/i }));
-const own = (dialog: HTMLElement, noun: 'species' | 'class' | 'background') => click(within(dialog).getByRole('button', { name: new RegExp(`Add your own ${noun}`, 'i') }));
+const own = (dialog: HTMLElement, noun: 'race' | 'class' | 'background') => click(within(dialog).getByRole('button', { name: new RegExp(`Add your own ${noun}`, 'i') }));
 const addOwn = (dialog: HTMLElement, noun: string) => click(within(dialog).getByRole('button', { name: noun }));
 const create = (dialog: HTMLElement) => click(within(dialog).getByRole('button', { name: /Create( character)?$/ }));
 const type = (dialog: HTMLElement, label: string | RegExp, text: string) => userEvent.type(within(dialog).getByLabelText(label), text);
@@ -143,11 +143,11 @@ describe('what the builder saves', () => {
   it('a draft without a campaign, from a species and a class of the player’s own, by point buy', async () => {
     const dialog = open({ campaign: null });
     await within(dialog).findByText('Elf');
-    await own(dialog, 'species');
+    await own(dialog, 'race');
     await type(dialog, /^Name of your own/, 'Lamplit{Enter}');
     await goTo(dialog, 'Class');
     await own(dialog, 'class');
-    pick(dialog, 'Hit die', '10');
+    pick(dialog, 'Hit die', 'd10');
     await type(dialog, /^Name of your own/, 'Sailor{Enter}');
     await goTo(dialog, 'Background');
     await own(dialog, 'background');
@@ -165,7 +165,7 @@ describe('what the builder saves', () => {
     await click(await within(dialog).findByText('Elf'));
     await goTo(dialog, 'Abilities');
     await click(within(dialog).getByRole('radio', { name: 'Roll' }));
-    await goTo(dialog, 'Species');
+    await goTo(dialog, 'Race');
     for (let step = 1; step < 8; step += 1) await click(within(dialog).getByRole('button', { name: /^Skip$/ }));
     await create(dialog);
     expect(await saved()).toMatchSnapshot();

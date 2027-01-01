@@ -10,7 +10,7 @@ const TONE = {
   harm: 'border-ring-harm text-ring-harm',
   /** Neither helps nor harms (Wild Shape). */
   plain: 'border-ring-plain text-ring-plain',
-  /** Held and ready to spend (Heroic Inspiration): a filled disc. */
+  /** Held and ready to spend (Inspiration): a filled disc. */
   ready: `border-brand-ink bg-brand-ink ${ON_BRAND}`,
 } as const;
 

@@ -145,6 +145,23 @@ beforeEach(async () => {
   for (const who of WHO) heard[who] = [];
 });
 
+describe('a creature whose stat block makes its attacks magical', () => {
+  const MAGIC = { name: 'Magic Weapons', description: 'The wolf\'s weapon attacks are magical.' };
+  const hit = { damage: { expression: '10', parts: [{ expression: '10', type: 'piercing' }] } };
+  const took = async (block: object, over: object = {}, who: Who = 'alice') => {
+    await place({ wolf: { controlledBy: ids.alice, statBlock: { ac: 12, actions: WOLF, ...block } }, guard: { statBlock: { ...WEAK, damageResistances: 'bludgeoning, piercing, and slashing from nonmagical attacks' } } });
+    await automation({ playerResults: 'apply' });
+    return (await eventAt(await strike('wolf', 'Bite', { ...hit, ...over }, who), 'applied')).targets[0].damage!.amount;
+  };
+
+  it('hits with them as its player sends the attack, who is not sent the stat block', async () => {
+    expect(await took({})).toBe(5);
+    expect(await took({ traits: [MAGIC] })).toBe(10);
+    expect(await took({ growth: { boons: [{ name: 'Test Warden', magical: true }] } })).toBe(10);
+    expect(await took({ traits: [MAGIC] }, {}, 'gm')).toBe(10);
+  });
+});
+
 describe('a stat block action that hits', () => {
   it('knocks prone on a failed save (wolf), and not on a passed one', async () => {
     const event = await eventAt(await strike('wolf', 'Bite'), 'applied');
@@ -692,6 +709,36 @@ describe('a feature that heals its attacker on a hit', () => {
     expect(said('bob')).toEqual([]);
   });
 
+  it('gives what the hit dealt, whole, half or of one type alone, after the target\'s defenses', async () => {
+    const hit = { damage: { expression: '9+6', parts: [{ expression: '9', type: 'slashing' }, { expression: '6', type: 'necrotic' }] } };
+    for (const [action, statBlock, gained] of [
+      [{ healDealt: 'all' }, WEAK, 15], [{ healDealt: 'half' }, WEAK, 7], [{ healDealt: 'half', type: 'necrotic' }, WEAK, 3],
+      [{ healDealt: 'all', type: 'necrotic' }, { ...WEAK, damageResistances: 'necrotic' }, 3], [{ healDealt: 'all', type: 'necrotic' }, { ...WEAK, damageImmunities: 'necrotic' }, 0],
+    ] as const) {
+      await place({ guard: { statBlock, hp: hp(50, 50) } });
+      await drain(action);
+      const event = await eventAt(await strike('hero', 'Club', hit), 'applied');
+      expect((await hpNow()).current).toBe(20 + gained);
+      expect(followUps(event)[0]).toMatchObject({ gains: { amount: gained }, gained: true });
+    }
+  });
+
+  it('leaves what it dealt to the DM where only the DM knows why it was less', async () => {
+    await place({ guard: { statBlock: WEAK, hp: hp(50, 50) } });
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'guard', appliedById: ids.gm, hidden: true, effect: toJson({ name: 'Test Shell', source: { kind: 'manual', name: 'Test Shell' }, modifiers: [{ kind: 'resist', damage: ['slashing'], level: 'resistance' }] }) } });
+    await drain({ healDealt: 'all' });
+    await eventAt(await strike('hero', 'Club', { damage: { expression: '10', parts: [{ expression: '10', type: 'slashing' }] } }), 'applied');
+    expect([(await hpNow()).current, said('alice'), said('gm')]).toEqual([20, [], ['Test Drain: regains 5 hit points (apply it by hand)']]);
+  });
+
+  it.each([['a plain one', undefined], ['one with a substance', { substance: 'wood', sturdiness: 'resilient' }]])('gives nothing for what an object took: %s', async (_, object) => {
+    await place({ guard: { type: 'object', hp: hp(50, 50), ...(object && { object }) } });
+    await drain({ healDealt: 'all' });
+    await eventAt(await strike('hero', 'Club', { damage: { expression: '10', parts: [{ expression: '10', type: 'slashing' }] } }), 'applied');
+    expect((await tokenNow('guard')).hp).toMatchObject({ current: 40 });
+    expect([(await hpNow()).current, said('alice'), said('gm')]).toEqual([20, [], []]);
+  });
+
   it('gives temporary hit points, the higher of the two, and rolls dice', async () => {
     await drain({ tempHp: 8 });
     await eventAt(await strike('hero', 'Club'), 'applied');
@@ -894,6 +941,20 @@ describe('a trigger that asks what the hit was', () => {
     await sheet({ featuresAndTraits: [effect('Test Feint', { weaponAttack: true, action: { modifiers: [{ kind: 'condition', condition: 'poisoned' }] } })] });
     expect(names(await eventAt(await strike('hero', 'Shortbow', { weaponAttack: { range: 80 } }), 'applied'))).toEqual(['Test Feint']);
     expect(names(await eventAt(await strike('hero', 'Shortbow', { weapon: undefined, spell: { name: 'Test Thorn' } }), 'applied'))).toEqual([]);
+  });
+
+  it('pulls where its feature\'s mapping says so', async () => {
+    const key = { kind: 'feat', owner: '*', name: 'test tug' };
+    await prisma.featureMapping.create({ data: { ...key, mapping: { pulls: true } } });
+    try {
+      await sheet({ featuresAndTraits: [effect('Test Tug', { action: { push: 5 } })] });
+      await place({ guard: { position: { x: 2, y: 0 } } });
+      expect(followUps(await eventAt(await strike('hero', 'Club'), 'applied'))).toMatchObject([{ result: 'takes', push: 5, pull: true }]);
+      await quiet();
+      expect((await tokenNow('guard')).position).toEqual({ x: 2, y: 1 });
+    } finally {
+      await prisma.featureMapping.deleteMany({ where: key });
+    }
   });
 
   it('spares a creature more than one size larger than its holder', async () => {
@@ -1172,6 +1233,13 @@ it('a weapon whose dice are rolled twice does so once a turn, never its rider di
   expect([await again(), await again()]).toEqual([[1, 0], [0, 0]]);
   turn('t2');
   expect(await again({ weapon: undefined, spell: { name: 'Test Thorns', slotLevel: 1 } })).toEqual([0, 0]);
+  expect(await again()).toEqual([1, 0]);
+  // Damage thrown at the table: the app rolled nothing twice, so the use is still there for the turn's next hit.
+  turn('t3');
+  const typed = await strike('ghoul', 'Bite', { roll: { expression: '1d20+29', settled: true }, typed: [15], damage: { expression: '1d8', parts: [{ expression: '1d8', type: 'piercing' }], weapon: true } });
+  await until(() => last(typed)?.awaitsDamage, 'the typed hit waiting for its damage');
+  expect(await ask('combat.damage', { eventId: typed, additions: [], typed: [5] })).toEqual({ ok: true });
+  expect((await eventAt(typed, 'applied')).damage).toMatchObject({ total: 5 });
   expect(await again()).toEqual([1, 0]);
 });
 

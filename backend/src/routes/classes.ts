@@ -16,7 +16,7 @@ import { seedSrdClasses, getClassSeedStatus } from '../services/classSeed';
 import { seedSrdCharacterOptions, getCharacterOptionSeedStatus } from '../services/characterOptionSeed';
 import { SeedSourceError } from '../services/creatureSeed';
 import { ClassIconSchema } from '../validators/classes';
-import { readsInstanceText } from '../services/libraryText';
+import { libraryReader, readsInstanceText } from '../services/libraryText';
 import { listClasses, readClass } from './campaignClasses';
 import logger from '../utils/logger';
 import { importClasses, deleteImportedClasses } from '../services/classImport';
@@ -101,7 +101,7 @@ router.patch('/:classId/icon', adminOnly, async (req: AuthenticatedRequest, res:
 // The instance's classes and subclasses, no campaign's: numbers and feature names; one class with the texts this reader may read.
 router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    return res.json(await listClasses(null, req.query.all === '1'));
+    return res.json(await listClasses(null, libraryReader(req), req.query.all === '1'));
   } catch (error) {
     logger.error('Error listing the instance classes:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list classes.' });
@@ -110,7 +110,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
 
 router.get('/:classId', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const found = await readClass(null, req.params.classId, () => readsInstanceText(req));
+    const found = await readClass(null, req.params.classId, libraryReader(req), () => readsInstanceText(req));
     if (!found) return res.status(404).json({ error: 'Not Found', message: 'Class not found' });
     return res.json(found);
   } catch (error) {

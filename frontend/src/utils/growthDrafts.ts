@@ -8,11 +8,12 @@
 import { readGrowthFormula, type GrowthFormula } from './formulaText';
 import { ABILITY_KEYS, ANY_CLASS, FIFTH_EDITION_ABILITY_NAMES } from './rules/fifthEdition';
 import type { Formula } from './rules/effects/model';
+import type { CreatureBoon } from './rules/effects/summonBuff';
 
-export const GROWTH_FIELDS = [['ac', 'Armor class'], ['hpMax', 'Hit points'], ['attack', 'Attack bonus'], ['saveDc', 'Save DC'], ['damage', 'Damage bonus']] as const;
+export const GROWTH_FIELDS = [['ac', 'Armor class'], ['hpMax', 'Hit points'], ['attack', 'Attack bonus'], ['saveDc', 'Save DC'], ['damage', 'Damage bonus'], ['saves', 'Saving throws']] as const;
 export type GrowthKey = (typeof GROWTH_FIELDS)[number][0];
 /** `printed`: what stood there before a number grew; the server's (utils/companionPrinted.ts), only carried here. */
-export type CompanionGrowth = Partial<Record<GrowthKey, GrowthFormula>> & { owner?: string; printed?: Partial<Record<GrowthKey, number | null | Array<[number, number]>>> };
+export type CompanionGrowth = Partial<Record<GrowthKey, GrowthFormula>> & { owner?: string; printed?: Partial<Record<GrowthKey, number | null | Array<[number, number]>>>; boons?: CreatureBoon[] };
 export type GrowthDrafts = Record<GrowthKey, string> & { owner: string };
 /** What a field shows for a stored formula no text writes (JSON, a level table): it is kept, or removed. */
 export const IMPORTED = 'Set by an import.';
@@ -46,7 +47,7 @@ function growthText(value: GrowthFormula): string {
 
 export function growthDrafts(growth: CompanionGrowth | undefined): GrowthDrafts {
   const text = (key: GrowthKey) => (growth?.[key] === undefined ? '' : growthText(growth[key]!));
-  return { ac: text('ac'), hpMax: text('hpMax'), attack: text('attack'), saveDc: text('saveDc'), damage: text('damage'), owner: growth?.owner ?? '' };
+  return { ac: text('ac'), hpMax: text('hpMax'), attack: text('attack'), saveDc: text('saveDc'), damage: text('damage'), saves: text('saves'), owner: growth?.owner ?? '' };
 }
 
 /**

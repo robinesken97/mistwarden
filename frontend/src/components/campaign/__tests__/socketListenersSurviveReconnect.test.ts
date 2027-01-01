@@ -115,7 +115,7 @@ vi.mock('@/contexts/CampaignContext', async () => {
     currentMap: MAP, setCurrentMap: noop, ...mapActions, userRole: 'PLAYER', campaign, updateCampaignSpiritLayer: noop,
     viewedMap: MAP,
     gmViewBothPlanes: false, playerSpiritVisible: false, setPlayerSpiritVisible: noop, activeVibeEffect: null,
-    updateVibe: noop, activeAtmosphereEffect: null, characterHpCache: {},
+    updateVibe: noop, characterHpCache: {},
   };
   return { useCampaign: () => value };
 });
@@ -160,7 +160,7 @@ const listening = (socket: FakeSocket) => new Map([...socket.handlers].map(([eve
 
 /**
  * The events the element listens for on the socket in use when it mounts,
- * and those of them with no listener on the socket a reconnect builds.
+ * and those of them with no listener of its own on the socket a reconnect builds.
  */
 async function acrossReconnect(element: ReactElement): Promise<{ heard: string[]; lost: string[] }> {
   await connect();
@@ -171,7 +171,8 @@ async function acrossReconnect(element: ReactElement): Promise<{ heard: string[]
   const heard = [...after].filter(([event, n]) => n > (before.get(event) ?? 0)).map(([event]) => event);
 
   await act(async () => { await connect(); });
-  const lost = heard.filter((event) => current().count(event) === 0);
+  // The client listens for some itself on every socket it builds (map.changed, services/socket.ts): those are not the element's.
+  const lost = heard.filter((event) => current().count(event) <= (before.get(event) ?? 0));
   view.unmount();
   return { heard, lost };
 }

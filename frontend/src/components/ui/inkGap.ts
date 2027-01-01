@@ -17,22 +17,68 @@ const wordFollows = (svg: Element) => {
   return !!next?.textContent?.trim();
 };
 
-/** The right margin a symbol needs: undefined where it keeps its own (no word follows, a fact list's label), null where it has no drawn size yet. Reads only. */
+/**
+ * In a column of names or values (a fact's `dt`, `dd`) the first symbols stand in one slot and the words begin on one line, whatever the symbol (Robin 1.1.2027).
+ * The slot is the symbol's 14 px box, its drawing centred in it and 13 px at its larger side; 6 px after that the word's own ink.
+ */
+const AFTER_SLOT = 5.5;
+
+/** On a list of facts: where one value has a symbol before it, a value without one leaves the slot empty, so its words begin on the same line (the slot, less the 1 px a letter brings). */
+export const EMPTY_SLOTS = '[&:has(dd_[data-leads])_dd:not(:has([data-leads]))]:pl-[1.15625rem]';
+
+/** The text a symbol leads in its cell; none where words or another symbol stand before it, or outside a column. */
+function columnWord(marked: Element): Text | null {
+  const cell = marked.closest('dt, dd');
+  if (!cell || cell.querySelector('svg, [data-ink-gap]') !== marked) return null;
+  // A drawing's own name (<title>) is no word of the line.
+  const words = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT, (node) => (node.textContent?.trim() && !node.parentElement?.closest('svg') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP));
+  const first = words.nextNode() as Text | null;
+  return first && marked.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING ? first : null;
+}
+
+/** The air a word's first letter brings on its left: 0.3 px at a W, 1.3 at an I. Drawn and read, eight times as large: WebKit's measureText says 0 for every letter. */
+const bearings = new Map<string, number>();
+function bearing(word: Text): number {
+  const style = getComputedStyle(word.parentElement!);
+  const first = word.data.trim()[0];
+  const letter = style.textTransform === 'uppercase' ? first.toUpperCase() : first;
+  const font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const key = `${letter} ${font}`;
+  const known = bearings.get(key);
+  if (known !== undefined) return known;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const pen = canvas.getContext('2d');
+  if (!pen) return 1;
+  pen.scale(8, 8);
+  pen.font = font;
+  pen.fillText(letter, 2, 22);
+  const { data } = pen.getImageData(0, 0, 256, 256);
+  let left = 256;
+  for (let i = 3; i < data.length; i += 4) if (data[i] > 127) left = Math.min(left, (i >> 2) % 256);
+  const air = left === 256 ? 1 : left / 8 - 2;
+  bearings.set(key, air);
+  return air;
+}
+
+/** The right margin a symbol needs: undefined where it keeps its own (no word follows), null where it has no drawn size yet. Reads only. */
 function gapOf(marked: Element, root: number): string | undefined | null {
-  // Marked on the symbol itself, or on the box round it (a field label's, a sense row's).
-  const svg = marked instanceof SVGSVGElement ? marked : marked.querySelector('svg');
-  // The labels of a fact list stand under each other: their symbols are a column of one width, not a pair with the word.
-  if (!svg || !wordFollows(marked) || svg.closest('dt')) return undefined;
-  const ink = typeof svg.getBBox === 'function' ? inkOf(svg) : null;
-  const width = ink ? parseFloat(getComputedStyle(svg).width) : 0;
-  if (!ink || !width) return null;
   const parent = marked.parentElement && getComputedStyle(marked.parentElement);
   // In a flex line the gap already stands between the two.
   const gap = parent?.display.includes('flex') ? parseFloat(parent.columnGap) || 0 : 0;
   // In rem, so it grows with the text on a wide screen.
+  const rem = (px: number) => `${Math.round((px / root) * 1000) / 1000}rem`;
+  const column = columnWord(marked);
+  if (column) return rem((AFTER_SLOT * root) / 16 - gap - bearing(column));
+  // Marked on the symbol itself, or on the box round it (a field label's, a sense row's).
+  const svg = marked instanceof SVGSVGElement ? marked : marked.querySelector('svg');
+  if (!svg || !wordFollows(marked)) return undefined;
+  const ink = typeof svg.getBBox === 'function' ? inkOf(svg) : null;
+  const width = ink ? parseFloat(getComputedStyle(svg).width) : 0;
+  if (!ink || !width) return null;
   // A symbol wider than its box (the slot gem) reaches into the margin.
   const over = svg === marked ? 0 : svg.getBoundingClientRect().right - marked.getBoundingClientRect().right;
-  return `${Math.round(((AIR - gap + over - ink.tail * width) / root) * 1000) / 1000}rem`;
+  return rem(AIR - gap + over - ink.tail * width);
 }
 
 /** Fits them together, every read before the first write: a long log lays out once, not once per symbol. Returns those without a size yet. */
@@ -40,7 +86,11 @@ export function fitInkGaps<T extends Element & ElementCSSInlineStyle>(marked: re
   if (!marked.length) return [];
   const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   const gaps = marked.map((el) => gapOf(el, root));
-  gaps.forEach((gap, i) => { if (gap) marked[i].style.marginRight = gap; });
+  const leads = marked.map((el) => !!el.closest('dd') && !!columnWord(el));
+  gaps.forEach((gap, i) => {
+    if (gap) marked[i].style.marginRight = gap;
+    marked[i].toggleAttribute('data-leads', leads[i]);
+  });
   return marked.filter((_, i) => gaps[i] === null);
 }
 

@@ -14,6 +14,10 @@ import { toJson } from '../../utils/prisma-json';
 import { clearState, setState, type CombatantEntry } from '../initiativeState';
 import { onTurnChange } from '../../services/effectClock';
 import { BURST_MS, CARDS_MAX, clearEventPrompts, openEventPrompts, promptTokenHit, type EventPromptCard } from '../../services/eventPrompts';
+import { startingTables } from '../../services/optionalPrompts';
+import { passPotions } from '../../services/potions';
+import { prepareRows } from '../../services/randomTables';
+import { TableSchema } from '../../validators/randomTables';
 import { changeCharacterHitPoints } from '../handlers/characters';
 import { getSocketInstance } from '../utils';
 
@@ -226,5 +230,146 @@ describe('a Horror d100 sheet, whose hit points stand elsewhere', () => {
     await investigator(1);
     await change(-1);
     expect((await cards()).map((c) => c.labels)).toEqual([['half'], ['zero']]);
+  });
+});
+
+describe('the table rule for morale checks', () => {
+  const rule = (moralePrompts: boolean) => prisma.campaign.update({ where: { id: campaignId }, data: { rules: { moralePrompts } } });
+  afterAll(() => rule(false));
+  const hurt = (amount: number) => ask('token.damage', { mapId, tokenId: 'orc', parts: [{ amount, type: 'slashing' }] });
+
+  it('prompts the DM as a creature of theirs drops to half and stands, and only while on', async () => {
+    await list();
+    await hurt(16);
+    expect(await cards()).toEqual([]);
+    await rule(true);
+    await place();
+    await hurt(16);
+    expect(await cards()).toMatchObject([{ labels: ['Morale check'], who: { tokenId: 'orc' }, save: { ability: 'wis', dc: 10 } }]);
+  });
+
+  it('asks none for an NPC sheet that a player controls', async () => {
+    await list();
+    await rule(true);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([{ ...base, id: 'warden', name: 'Warden', position: { x: 1, y: 1 }, characterId: npcId, controlledBy: ids.alice }]) } });
+    await changeCharacterHitPoints(io(), campaignId, npcId, -16);
+    expect(await cards()).toEqual([]);
+  });
+
+  it('asks none for a player\'s character or for one that fell', async () => {
+    await list();
+    await rule(true);
+    await changeCharacterHitPoints(io(), campaignId, heroId, -16);
+    await hurt(31);
+    expect(await cards()).toEqual([]);
+    await changeCharacterHitPoints(io(), campaignId, npcId, -16);
+    expect(await cards()).toMatchObject([{ labels: ['Morale check'], who: { characterId: npcId } }]);
+  });
+});
+
+describe('the house rules\' cards', () => {
+  const rules = (more: object) => prisma.campaign.update({ where: { id: campaignId }, data: { rules: toJson(more) } });
+  afterAll(() => rules({}));
+
+  it('are the DM\'s alone, for a character, with the table of their name', async () => {
+    await list();
+    await rules({ lastingInjuries: true, shockPrompts: true });
+    const table = await prisma.campaignTable.create({ data: { campaignId, name: 'Shock effects', die: '1d4', rows: toJson([]) } });
+    await changeCharacterHitPoints(io(), campaignId, heroId, -16);
+    expect(await cards()).toEqual([{ id: expect.any(String), labels: ['Shock'], who: { characterId: heroId, name: 'Hero' }, save: { ability: 'con', dc: 15 }, tableId: table.id, note: expect.any(String) }]);
+    heard.gm = [];
+    await changeCharacterHitPoints(io(), campaignId, heroId, -15);
+    expect(await cards()).toMatchObject([{ labels: ['Lasting injury'] }]);
+    heard.gm = [];
+    // An NPC's sheet is a creature: no card.
+    await changeCharacterHitPoints(io(), campaignId, npcId, -31);
+    expect(await cards()).toEqual([]);
+    await prisma.campaignTable.delete({ where: { id: table.id } });
+  });
+
+  it('come as a potion meets another that may still work, within the hour, and to the DM alone', async () => {
+    await rules({ potionMixing: true });
+    await startingTables(campaignId, { potionMixing: true });
+    const table = await prisma.campaignTable.findFirstOrThrow({ where: { campaignId, name: 'Potions mixed' } });
+    const drink = async (itemName: string, who: Who = 'alice') => { heard.gm = []; heard.alice = []; expect(await ask('item.drunk', { characterId: heroId, itemName }, who)).toEqual({ ok: true }); return cards(); };
+    expect(await drink('Potion of Flying')).toEqual([]);
+    expect(await drink('Potion of Healing')).toEqual([{ id: expect.any(String), labels: ['Potions mixed'], who: { characterId: heroId, name: 'Hero' }, tableId: table.id, note: 'Potion of Healing was drunk while Potion of Flying may still work.' }]);
+    expect(JSON.stringify(heard.alice)).not.toMatch(/Flying|Potions mixed|event\.prompt/);
+    // Healing is over at once: the one before it still works.
+    await passPotions(campaignId, 59);
+    expect(await drink('Potion of Speed', 'gm')).toMatchObject([{ note: 'Potion of Speed was drunk while Potion of Flying may still work.' }]);
+    await passPotions(campaignId, 60);
+    expect(await drink('Potion of Speed')).toEqual([]);
+    // An effect of one that lasts longer counts whatever the hour.
+    await passPotions(campaignId, 600);
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, effect: toJson({ name: 'Giant Strength', source: { kind: 'item', name: 'Elixir of Giants' }, modifiers: [] }) } });
+    expect(await drink('Potion of Flying')).toMatchObject([{ note: 'Potion of Flying was drunk while Elixir of Giants may still work.' }]);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await rules({});
+    expect(await drink('Potion of Speed')).toEqual([]);
+    await prisma.timeClock.deleteMany({ where: { campaignId } });
+    expect(await ask('item.drunk', { characterId: npcId, itemName: 'Potion of Speed' }, 'alice')).toMatchObject({ ok: false });
+  });
+
+  it('come for who is given a potion, not for who gives it', async () => {
+    await rules({ potionMixing: true });
+    await startingTables(campaignId, { potionMixing: true });
+    const stored = (await prisma.character.findUniqueOrThrow({ where: { id: npcId } })).data as object;
+    await place();
+    await prisma.character.update({ where: { id: heroId }, data: { data: toJson({ ...(sheetData() as object), inventory: [{ name: 'Potion of Healing', quantity: 2 }] }) } });
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false, tokens: toJson([...(map.tokens as object[]), { ...base, id: 'npc', name: 'Npc', position: { x: 3, y: 2 }, characterId: npcId }]) } });
+    await sheet({ current: 5 }, npcId);
+    try {
+      for (const [characterId, itemName] of [[npcId, 'Potion of Flying'], [heroId, 'Potion of Speed']]) expect(await ask('item.drunk', { characterId, itemName }, 'gm')).toEqual({ ok: true });
+      heard.gm = []; heard.alice = [];
+      expect(await ask('item.use', { characterId: heroId, itemIndex: 0, targetTokenId: 'npc', typed: { total: 6 } }, 'alice')).toEqual({ ok: true, item: 'healingPotion', done: true, spent: true, left: 1, rolled: 6 });
+      expect(await cards()).toMatchObject([{ labels: ['Potions mixed'], who: { characterId: npcId }, note: 'Potion of Healing was drunk while Potion of Flying may still work.' }]);
+      expect(JSON.stringify(heard.alice)).not.toMatch(/Flying|Potions mixed|event\.prompt/);
+    } finally {
+      await prisma.character.update({ where: { id: npcId }, data: { data: toJson(stored) } });
+      await prisma.timeClock.deleteMany({ where: { campaignId } });
+      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: map.fogEnabled } });
+      await place();
+      await sheet();
+    }
+  });
+
+  it('come as a Spell Scroll fails, and not as one is cast', async () => {
+    await rules({ scrollMishaps: true });
+    const read = async (face: number) => {
+      await prisma.character.update({ where: { id: heroId }, data: { data: toJson({ ...(sheetData() as object), classes: [{ name: 'Wizard', level: 3 }], inventory: [{ name: 'Spell Scroll (Test Storm)', scroll: { spell: 'Test Storm', level: 5 } }] }) } });
+      heard.gm = []; heard.alice = [];
+      expect(await ask('item.scroll.read', { characterId: heroId, itemIndex: 0, typed: { total: face } }, 'alice')).toMatchObject({ ok: true });
+      return cards();
+    };
+    expect(await read(3)).toMatchObject([{ labels: ['Failed scroll'], who: { characterId: heroId }, note: 'The Spell Scroll of Test Storm failed: 3 against DC 15.' }]);
+    expect(heard.alice.filter(([e]) => e === 'event.prompt')).toEqual([]);
+    expect(await read(18)).toEqual([]);
+    await sheet();
+  });
+
+  it('bring a starting table once, and leave the DM\'s own of that name alone', async () => {
+    await prisma.campaignTable.deleteMany({ where: { campaignId } });
+    const own = await prisma.campaignTable.create({ data: { campaignId, name: 'failed scrolls', die: 'd4', rows: toJson([]) } });
+    for (let n = 0; n < 2; n++) await startingTables(campaignId, { potionMixing: true, scrollMishaps: true });
+    const tables = await prisma.campaignTable.findMany({ where: { campaignId }, orderBy: { createdAt: 'asc' } });
+    expect(tables.map((t) => t.name)).toEqual(['failed scrolls', 'Potions mixed']);
+    expect(tables[0]).toEqual(own);
+    // As good as one the DM imports.
+    expect(prepareRows(tables[1].die, TableSchema.parse(tables[1]).rows)).toMatchObject({ ok: true });
+    await startingTables(campaignId, { potionMixing: false });
+    await prisma.campaignTable.deleteMany({ where: { campaignId } });
+    await startingTables(campaignId, { scrollMishaps: true });
+    const [scrolls] = await prisma.campaignTable.findMany({ where: { campaignId } });
+    expect(prepareRows(scrolls.die, TableSchema.parse(scrolls).rows)).toMatchObject({ ok: true });
+    await prisma.campaignTable.deleteMany({ where: { campaignId } });
+  });
+
+  it('are not made while the rules are off', async () => {
+    await list();
+    await rules({});
+    await changeCharacterHitPoints(io(), campaignId, heroId, -31);
+    expect(await cards()).toEqual([]);
   });
 });

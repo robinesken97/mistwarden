@@ -43,10 +43,15 @@ it('keeps the margin of a symbol no word follows', () => {
   expect(svg.style.marginRight).toBe('');
 });
 
-it('keeps the column of a fact list\'s labels', () => {
-  const svg = symbol(`<dl><dt>${SVG}Range</dt><dd>60 ft</dd></dl>`);
-  fitInkGaps([svg]);
-  expect(svg.style.marginRight).toBe('');
+it('begins the words of a column on one line, whatever the symbol before them', () => {
+  document.body.innerHTML = `<dl><dt>${SVG}Range</dt><dd><span>${SVG}<b>INT</b></span> or ${SVG}WIS</dd><dt>Damage</dt><dd>1d8 ${SVG} slashing</dd><dt>Skill</dt><dd><svg class="ink-gap"><title>Stealth</title></svg>Stealth</dd></dl>`;
+  const [label, first, second, late, named] = [...document.querySelectorAll<SVGSVGElement>('svg')];
+  fitInkGaps([label, first, second, late, named]);
+  // 5.5 px after the slot, less the letter's own air (1 px where nothing can be drawn), not the drawing's.
+  for (const svg of [label, first, named]) expect(svg.style.marginRight).toBe('0.281rem');
+  // A symbol further on in the line keeps its ink gap, and leaves no slot empty in the rows without one.
+  for (const svg of [second, late]) expect(svg.style.marginRight).toBe('0.172rem');
+  expect([label, first, second, late, named].map((svg) => svg.hasAttribute('data-leads'))).toEqual([false, true, false, false, true]);
 });
 
 it('fits what is drawn later', async () => {

@@ -15,6 +15,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AdminSystemSettings } from '@/types';
+import { chooseOption, optionLabels } from '@/test/select';
 import AdminPage from '../AdminPage';
 
 const refreshAppearance = vi.fn(async () => undefined);
@@ -29,7 +30,7 @@ vi.mock('@/contexts/ThemeContext', () => ({
 }));
 
 const SETTINGS: AdminSystemSettings = {
-  id: 's1', instanceName: 'Friday Night Table', timezone: 'UTC', allowRegistration: true, requireAdminApproval: false, inviteLinksCreateAccounts: true, usersReadImportedTexts: false,
+  id: 's1', instanceName: 'Friday Night Table', timezone: 'UTC', allowRegistration: true, requireAdminApproval: false, inviteLinksCreateAccounts: true, usersCreateCampaigns: true, usersReadImportedTexts: false,
   themeId: 'cozy-default', customThemeColors: null, fontId: 'default',
   customLogoUrl: null, customFaviconUrl: null, customMascotUrl: null,
 };
@@ -85,6 +86,15 @@ describe('the Settings tab', () => {
     await waitFor(() => expect(refreshAppearance).toHaveBeenCalled());
   });
 
+  it('says who can create campaigns, everyone at first, and saves administrators only', async () => {
+    await openSettings();
+    const select = screen.getByRole('combobox', { name: 'Who can create campaigns' });
+    expect(optionLabels(select)).toEqual(['Everyone', 'Admins only']);
+    chooseOption(select, 'Admins only');
+    await userEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(adminService.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ usersCreateCampaigns: false })));
+  });
+
   it('has no imported-texts switch, which moved to the Library tab', async () => {
     await openSettings();
 
@@ -133,8 +143,8 @@ describe('settings that could not be loaded', () => {
   });
 });
 
-it('opens on the tab the page that led here named, and on the dashboard for any other word', () => {
-  for (const [tab, name] of [['users', /Users/], ['nowhere', /Dashboard/]] as const) {
+it('opens on the tab the page that led here named, and on the overview for any other word', () => {
+  for (const [tab, name] of [['users', /Users/], ['nowhere', /Overview/]] as const) {
     const view = render(
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter initialEntries={[{ pathname: '/admin', state: { tab } }]}><AdminPage /></MemoryRouter>

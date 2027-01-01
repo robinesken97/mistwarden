@@ -146,7 +146,7 @@ export default function TriggerFields({ campaignId, choices, doors }: { campaign
         />
         <DamageTypeSelect aria-label="Damage type" value={choices.damageType} onChange={choices.setDamageType} className="-ml-3 w-auto text-base" />
       </div>
-      <Hint>{choices.fallFt === null ? 'The spell fills the dice. Empty dice: the trigger only tells you.' : 'The spell fills the dice.'}</Hint>
+      <Hint>{choices.fallFt === null ? 'The spell fills the dice. Empty dice: the trap only tells you.' : 'The spell fills the dice.'}</Hint>
     </Block>
     {/* The save as a row, as the area card's (SaveRow); nothing works a trigger's DC out, so it is typed. */}
     <BlockRows>
@@ -188,12 +188,12 @@ export default function TriggerFields({ campaignId, choices, doors }: { campaign
       <SettingsRow label="Hidden from players" hint="Only you see the square, until it fires.">
         <OnOff label="Hidden from players" checked={choices.hiddenFromPlayers} onChange={choices.setHiddenFromPlayers} />
       </SettingsRow>
-      <SettingsRow label="Once only" hint="The trigger is gone after it fires.">
+      <SettingsRow label="Once only" hint="The trap is gone after it goes off.">
         <OnOff label="Once only" checked={choices.onceOnly} onChange={choices.setOnceOnly} />
       </SettingsRow>
     </BlockRows>
     <Block>
-      <Hint>Click a square to place the trigger. When a creature steps on it, you get a card to resolve or skip it.</Hint>
+      <Hint>Tap a square to place the trap. When a creature steps on it, you get a card to resolve or skip it.</Hint>
     </Block>
   </>);
 }

@@ -63,7 +63,16 @@ export interface FeatureUses {
   max: number;
   used: number;
   recharge: FeatureRecharge;
+  /** A rest that recharges them gives the uses back only once all are spent (`empty`), or only as the last of 1d4 such rests (`afterRests`). */
+  refill?: FeatureRefill;
+  /** Under `afterRests`: the rests still to wait, rolled at the first one after a use. */
+  restsLeft?: number;
 }
+
+export type FeatureRefill = (typeof FEATURE_REFILLS)[number];
+export const FEATURE_REFILLS = ['empty', 'afterRests'] as const;
+/** The die that says how many rests an `afterRests` use waits. */
+export const REFILL_RESTS_DIE = 4;
 
 /** The most d20s a feature can foretell, and so the most a sheet stores (`foretoldRolls`). */
 export const FORETOLD_MAX = 5;
@@ -119,10 +128,14 @@ export interface FeatureEntry {
  */
 export function readFeatureUses(raw: unknown): FeatureUses | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
-  const { max, used, recharge } = raw as Record<string, unknown>;
+  const { max, used, recharge, refill, restsLeft } = raw as Record<string, unknown>;
   if (typeof max !== 'number' || !Number.isInteger(max) || max < 1 || max > FEATURE_USES_MAX) return undefined;
   const spent = typeof used === 'number' && Number.isInteger(used) ? Math.min(max, Math.max(0, used)) : 0;
-  return { max, used: spent, recharge: FEATURE_RECHARGES.includes(recharge as FeatureRecharge) ? (recharge as FeatureRecharge) : 'none' };
+  const waits = typeof restsLeft === 'number' && Number.isInteger(restsLeft) && restsLeft >= 1 && restsLeft <= REFILL_RESTS_DIE;
+  return {
+    max, used: spent, recharge: FEATURE_RECHARGES.includes(recharge as FeatureRecharge) ? (recharge as FeatureRecharge) : 'none',
+    ...(FEATURE_REFILLS.includes(refill as FeatureRefill) && { refill: refill as FeatureRefill }), ...(waits && spent > 0 && { restsLeft }),
+  };
 }
 
 /** A feature's foretold count as stored, or undefined for none: a whole number from 1 to FORETOLD_MAX. */
@@ -134,8 +147,8 @@ export function readForetold(raw: unknown): ForetoldFeature | undefined {
 /** The most spells one feature adds to a class's list. */
 export const LIST_SPELLS_MAX = 60;
 
-/** A spell a feature adds to a class's list, by name, or a group that joins it from a level of that class on. */
-export type ListSpell = string | { level: number; spells: string[] };
+/** A spell a feature adds to a class's list, by name; a group that joins it from a level of that class on; or another class's whole list. */
+export type ListSpell = string | { level: number; spells: string[] } | { list: string; level?: number };
 
 const spellNames = (raw: unknown): string[] => (Array.isArray(raw) ? raw.flatMap((n) => (typeof n === 'string' && n.trim() ? [n.trim()] : [])) : []);
 
@@ -143,7 +156,10 @@ const spellNames = (raw: unknown): string[] => (Array.isArray(raw) ? raw.flatMap
 function readListSpells(raw: unknown): ListSpell[] | undefined {
   let left = LIST_SPELLS_MAX;
   const out = (Array.isArray(raw) ? raw : []).flatMap((item): ListSpell[] => {
-    const { level, spells } = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    const { level, spells, list } = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    const from = typeof level === 'number' && Number.isInteger(level) && level >= 1 && level <= 20 ? level : undefined;
+    // A whole list holds no name, so it takes none of the count.
+    if (typeof list === 'string' && list.trim()) return level !== undefined && from === undefined ? [] : [{ list: list.trim(), ...(from && { level: from }) }];
     const names = spellNames(typeof item === 'string' ? [item] : spells).slice(0, left);
     if (names.length === 0) return [];
     if (typeof item !== 'string' && !(typeof level === 'number' && Number.isInteger(level) && level >= 1 && level <= 20)) return [];
@@ -155,7 +171,11 @@ function readListSpells(raw: unknown): ListSpell[] | undefined {
 
 /** The names of those spells on the list at `level`. */
 export const listSpellsAt = (spells: readonly ListSpell[], level: number): string[] =>
-  spells.flatMap((s) => (typeof s === 'string' ? [s] : s.level <= level ? s.spells : []));
+  spells.flatMap((s) => (typeof s === 'string' ? [s] : 'spells' in s && s.level <= level ? s.spells : []));
+
+/** The classes whose whole list is on it at `level`. */
+export const listClassesAt = (spells: readonly ListSpell[], level: number): string[] =>
+  spells.flatMap((s) => (typeof s !== 'string' && 'list' in s && (s.level ?? 1) <= level ? [s.list] : []));
 
 /**
  * Ki was once counted by its uses beside its pool. What was spent there moves

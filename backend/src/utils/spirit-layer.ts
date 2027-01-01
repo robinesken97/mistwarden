@@ -1,9 +1,8 @@
-import { createHash } from 'crypto';
 // Aliased: `Map` is also JavaScript's own, which this file uses.
 import type { Map as MapRow, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
-import { computeVisibility, isPointVisible, type VisibilityPolygon } from './raycasting';
-import { isSeenToken, carriedLightCounts, darknessBlinds, fogHides, sensesOf, tierAt, type Viewer, type Lit, type InsideFn, type RulePoint } from './visibilityRule';
+import { blocksSight, computeVisibility, insidePolygon, sameNumbers, sightLineBlocked, wallsInReach, type VisibilityPolygon } from './raycasting';
+import { isSeenToken, carriedLightCounts, darknessBlinds, fogHides, sensesOf, tierAt, type Viewer, type Lit, type InsideFn, type RulePoint, type RulePolygon } from './visibilityRule';
 import { sightTest, type AreaLight, type DarknessOutline, type FogArea } from './areaGeometry';
 import { tokenCentre, type GridFrame } from './tokenCentre';
 import type { WallSegment, LightSource } from '../types/walls';
@@ -11,6 +10,7 @@ import type { Side } from './rules/effects/aura';
 import { tokenSentTo, hiddenByInvisibility } from './tokenMask';
 import type { CharacterHpInfo } from './characterHp';
 import { sceneConditionsSentTo, type SceneConditionShown } from './sceneConditions';
+import { readShelteredAreas, type ShelteredArea } from './weather';
 import type { SceneCondition } from '../validators/maps';
 import logger from './logger';
 import type { Token } from '../websocket/shared';
@@ -429,86 +429,105 @@ function inSight(tokens: Token[], sight: PlayerSight): Token[] {
 const litCache = new WeakMap<object, WeakMap<object, { key: string; lits: Lit[] }>>();
 
 /**
- * What each light reaches, kept from one read of the map to the next. Every
- * token move reads the map again, with the same walls and lights as the move
- * before, and raycasting each light afresh was most of what a move cost on a
- * lit map. Keyed by everything the reach is worked out from: every wall's
- * type and ends, in order, the map's size, and the light's place and dim
- * radius, so a changed wall or a moved light is worked out again. The
- * LIGHT_REACHES_KEPT used most recently are kept, and fewer when together
- * they pass LIGHT_REACH_POINTS_KEPT points: a wide light on a map of
- * thousands of walls reaches tens of thousands of points, at about 80 bytes
- * a point, so the bound holds the cache near 80 MB. A reach of more points
- * than that alone is never kept.
+ * What is seen from a place, a light's reach or a token's line of sight, kept
+ * from one read of the map to the next. Every token move reads the map again
+ * several times, with the same walls and lights, and raycasting each light
+ * and each player's sight afresh was most of what a move cost on a lit map.
+ * Kept by everything it is worked out from: the walls' ends and which of them
+ * block sight, in order (wallsNow), the map's size, the place and the radius,
+ * so a changed wall or a moved light is worked out again. What has a radius
+ * is kept through a change of walls that are all out of its reach
+ * (raycasting.ts wallsInReach). The REACHES_KEPT used most recently are kept,
+ * and fewer when together they pass LIGHT_REACH_POINTS_KEPT points: a wide
+ * view on a map of thousands of walls has tens of thousands of points, at
+ * about 80 bytes a point, so the bound holds the cache near 80 MB. A reach of
+ * more points than that alone is never kept.
  */
-const LIGHT_REACHES_KEPT = 256;
+const REACHES_KEPT = 512;
 export const LIGHT_REACH_POINTS_KEPT = 1_000_000;
-const lightReaches = new Map<string, VisibilityPolygon>();
-let lightReachPoints = 0;
+interface Reach { polygon: VisibilityPolygon; place: string; /** The walls within its radius; absent without one. */ near?: Float64Array }
+const reaches = new Map<string, Reach>();
+/** The key in `reaches` last used for a place and radius, whatever the walls were. */
+const reachAt = new Map<string, string>();
+let reachPoints = 0;
 
-/** The walls as far as sight is concerned, in a few bytes. */
-function wallsFingerprint(walls: WallSegment[]): string {
-  const ends = walls.map((w) => [w.type, w.x1, w.y1, w.x2, w.y2]);
-  return createHash('sha256').update(JSON.stringify(ends)).digest('base64');
+function forgetReach(key: string): void {
+  const reach = reaches.get(key);
+  if (!reach) return;
+  reaches.delete(key);
+  reachPoints -= reach.polygon.points.length;
+  if (reachAt.get(reach.place) === key) reachAt.delete(reach.place);
 }
 
-/** wallsFingerprint, once per read of the walls: carried lights ask it for every player. */
-const wallsKeys = new WeakMap<WallSegment[], string>();
-function wallsKeyOf(wallSegs: WallSegment[]): string {
-  let key = wallsKeys.get(wallSegs);
-  if (key === undefined) {
-    key = wallsFingerprint(wallSegs);
-    wallsKeys.set(wallSegs, key);
-  }
-  return key;
+/** One set of walls as sight has them: two reads of the same walls are the same one. */
+interface Walls { id: number; list: WallSegment[]; ends: Float64Array; /** Those of `list` that block sight, once asked for. */ blocking?: WallSegment[] }
+/** The sets last asked about, the newest first: a few maps in play, and a door both ways. */
+const wallSets: Walls[] = [];
+const WALL_SETS_KEPT = 8;
+let wallSetsMade = 0;
+const wallsOfRead = new WeakMap<WallSegment[], Walls>();
+
+/** The walls of a read, as the set they are: compared with the last ones once per read, however many lights and players ask. */
+function wallsNow(list: WallSegment[]): Walls {
+  const known = wallsOfRead.get(list);
+  if (known) return known;
+  const ends = new Float64Array(list.length * 5);
+  list.forEach((w, i) => { ends[i * 5] = blocksSight(w) ? 1 : 0; ends[i * 5 + 1] = w.x1; ends[i * 5 + 2] = w.y1; ends[i * 5 + 3] = w.x2; ends[i * 5 + 4] = w.y2; });
+  const at = wallSets.findIndex((set) => sameNumbers(set.ends, ends));
+  const set = at >= 0 ? wallSets.splice(at, 1)[0] : { id: ++wallSetsMade, list, ends };
+  wallSets.unshift(set);
+  wallSets.length = Math.min(wallSets.length, WALL_SETS_KEPT);
+  wallsOfRead.set(list, set);
+  return set;
 }
 
 /** What one light reaches and how brightly, for the visibility rule. */
 function litOf(
   light: Pick<LightSource, 'x' | 'y' | 'brightRadius' | 'dimRadius'>,
-  wallsKey: string,
-  wallSegs: WallSegment[],
+  walls: Walls,
   mapWidthPx: number,
   mapHeightPx: number,
   gridSize: number
 ): Lit {
-  const dimRadiusPx = (light.dimRadius ?? light.brightRadius ?? 3) * gridSize;
-  return {
-    cx: light.x,
-    cy: light.y,
-    reach: lightReach(light, dimRadiusPx, wallsKey, wallSegs, mapWidthPx, mapHeightPx),
-    brightPx: (light.brightRadius ?? 0) * gridSize,
-    dimPx: dimRadiusPx,
-  };
+  const lit = brightnessOf(light, gridSize);
+  return { ...lit, reach: reachFrom(light, lit.dimPx, walls, mapWidthPx, mapHeightPx) };
 }
 
-function lightReach(
-  light: Pick<LightSource, 'x' | 'y'>,
-  dimRadiusPx: number,
-  wallsKey: string,
-  wallSegs: WallSegment[],
-  mapWidthPx: number,
-  mapHeightPx: number
-): VisibilityPolygon {
-  const key = JSON.stringify([wallsKey, mapWidthPx, mapHeightPx, light.x, light.y, dimRadiusPx]);
-  const kept = lightReaches.get(key);
+/** Where a light stands and how far it shines, in px. */
+const brightnessOf = (light: Pick<LightSource, 'x' | 'y' | 'brightRadius' | 'dimRadius'>, gridSize: number): Omit<Lit, 'reach'> => ({
+  cx: light.x, cy: light.y, brightPx: (light.brightRadius ?? 0) * gridSize, dimPx: (light.dimRadius ?? light.brightRadius ?? 3) * gridSize,
+});
+
+/** What is seen from a place as far as `radiusPx`, or as far as the walls let it with 0. */
+function reachFrom({ x, y }: RulePoint, radiusPx: number, walls: Walls, mapWidthPx: number, mapHeightPx: number): VisibilityPolygon {
+  const place = `${mapWidthPx},${mapHeightPx},${x},${y},${radiusPx}`;
+  const key = `${walls.id}:${place}`;
+  const kept = reaches.get(key);
   if (kept) {
     // Most recently used goes last, so the first is the one to let go.
-    lightReaches.delete(key);
-    lightReaches.set(key, kept);
-    return kept;
+    reaches.delete(key);
+    reaches.set(key, kept);
+    reachAt.set(place, key);
+    return kept.polygon;
   }
-  const reach = computeVisibility({ x: light.x, y: light.y }, wallSegs, mapWidthPx, mapHeightPx, dimRadiusPx);
-  if (reach.points.length > LIGHT_REACH_POINTS_KEPT) return reach;
-  lightReaches.set(key, reach);
-  lightReachPoints += reach.points.length;
-  while (lightReaches.size > LIGHT_REACHES_KEPT || lightReachPoints > LIGHT_REACH_POINTS_KEPT) {
-    const oldest = lightReaches.entries().next().value;
+  const near = radiusPx > 0 ? wallsInReach({ x, y }, walls.list, mapWidthPx, mapHeightPx, radiusPx) : undefined;
+  // The same walls within its radius as when it was last worked out: another wall changed.
+  const beforeKey = near && reachAt.get(place);
+  const before = beforeKey === undefined ? undefined : reaches.get(beforeKey);
+  const polygon = near && before?.near && sameNumbers(near, before.near)
+    ? before.polygon
+    : computeVisibility({ x, y }, walls.list, mapWidthPx, mapHeightPx, radiusPx);
+  if (polygon === before?.polygon) forgetReach(beforeKey!);
+  if (polygon.points.length > LIGHT_REACH_POINTS_KEPT) return polygon;
+  reaches.set(key, { polygon, place, ...(near && { near }) });
+  reachAt.set(place, key);
+  reachPoints += polygon.points.length;
+  while (reaches.size > REACHES_KEPT || reachPoints > LIGHT_REACH_POINTS_KEPT) {
+    const oldest = reaches.keys().next().value;
     if (oldest === undefined) break;
-    lightReaches.delete(oldest[0]);
-    lightReachPoints -= oldest[1].points.length;
+    forgetReach(oldest);
   }
-  return reach;
+  return polygon;
 }
 
 function litsFor(
@@ -526,8 +545,7 @@ function litsFor(
   if (hit && hit.key === key) return hit.lits;
   // Light positions are already in map-space pixels (Y=0 at top), so no flip
   // is needed.
-  const wallsKey = enabledLights.length > 0 ? wallsKeyOf(wallSegs) : '';
-  const lits: Lit[] = enabledLights.map((light) => litOf(light, wallsKey, wallSegs, mapWidthPx, mapHeightPx, gridSize));
+  const lits: Lit[] = enabledLights.map((light) => litOf(light, wallsNow(wallSegs), mapWidthPx, mapHeightPx, gridSize));
   if (Array.isArray(lights) && Array.isArray(walls)) {
     const entry = litCache.get(lights) ?? new WeakMap<object, { key: string; lits: Lit[] }>();
     entry.set(walls, { key, lits });
@@ -568,7 +586,7 @@ export type SightAreas = { magicalDarkness?: readonly DarknessOutline[]; heavily
 export type SightFrame = GridFrame & SightAreas & { borneAt?: (tokenId: string, centre: RulePoint) => SightAreas | null; bearers?: ReadonlySet<string>; areaLights?: readonly AreaLight[]; sides?: ReadonlyMap<string, Side> };
 
 /** What these tokens look through on a map, and the lights that count for them: the geometry playerSightOnLitMap and tokenSightOnLitMap share. */
-function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: SightFrame, lights: unknown) {
+function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: SightFrame, lights: unknown, lines = false) {
   const { width: mapWidth, height: mapHeight, gridSize } = map;
   const wallSegs = (Array.isArray(walls) ? walls : []) as unknown as WallSegment[];
   const lightSources = (Array.isArray(lights) ? lights : []) as unknown as LightSource[];
@@ -586,6 +604,16 @@ function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: Sigh
    * than baked into the polygon, and the polygon answers only "is there a wall
    * in the way".
    */
+  const lookAlong = new Map<RulePolygon, { eye: RulePoint; asked: Map<RulePoint, boolean> }>();
+  // The same list for every viewer of these walls, so that it is filed by place once (sightLineBlocked).
+  const set = lines ? wallsNow(wallSegs) : undefined;
+  const blocking = set ? (set.blocking ??= set.list.filter(blocksSight)) : [];
+  /** With `lines` nobody draws a polygon and few places are asked, so this stands in its place: `inside` below answers by the straight line from `eye`. */
+  const alongLines = (eye: RulePoint): RulePolygon => {
+    const reach = { points: [] };
+    lookAlong.set(reach, { eye, asked: new Map() });
+    return reach;
+  };
   const viewers: Viewer[] = looking.map((t) => {
     // Token grid coords use Y=0 at bottom (VTT standard); wall pixel coords use
     // Y=0 at top. tokenCentre puts both in the same pixel space, at the point
@@ -593,10 +621,11 @@ function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: Sigh
     const w = t.size?.width ?? 1;
     const h = t.size?.height ?? 1;
     const { x: cx, y: cy } = tokenCentre(t, map);
+    const sight = lines ? alongLines({ x: cx, y: cy }) : reachFrom({ x: cx, y: cy }, 0, wallsNow(wallSegs), mapWidthPx, mapHeightPx);
     return {
       cx,
       cy,
-      sight: computeVisibility({ x: cx, y: cy }, wallSegs, mapWidthPx, mapHeightPx, 0),
+      sight,
       // Its senses (visibilityRule.ts sensesOf). 0 means none: a token with no
       // sight radius makes nothing out in the dark and relies on light (or
       // global illumination). Darkvision is the farther of its own and what
@@ -608,7 +637,14 @@ function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: Sigh
 
   // What each light reaches, bounded by its own walls: the same for every
   // player, so worked out once per map read (litsFor).
-  const inside: InsideFn = (p, poly) => isPointVisible(p, poly);
+  const inside: InsideFn = (p, poly) => {
+    const along = lookAlong.get(poly);
+    if (!along) return insidePolygon(p, poly);
+    // One place is asked about several times in a row, for the walls and for each light.
+    let clear = along.asked.get(p);
+    if (clear === undefined) along.asked.set(p, clear = !sightLineBlocked(along.eye, p, blocking));
+    return clear;
+  };
   // Darkness and fog on a token these viewers may not have at all (hidden, or on the other plane) are never sent to them,
   // so they hide nothing from them either. On one they only do not see, the bearer inside its own cloud, they still count.
   const counts = (a: { follows?: string }) => !a.follows || (map.bearers ? map.bearers.has(a.follows) : tokens.some((t) => t.id === a.follows));
@@ -619,7 +655,9 @@ function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: Sigh
     const borne = map.borneAt?.(tokenId, centre);
     return borne ? darkOf(borne) : dark;
   };
-  const mapLits = litsFor(walls, lights, wallSegs, enabledLights, mapWidthPx, mapHeightPx, gridSize);
+  const lit = (light: Parameters<typeof litOf>[0]): Lit =>
+    lines ? { ...brightnessOf(light, gridSize), reach: alongLines(light) } : litOf(light, wallsNow(wallSegs), mapWidthPx, mapHeightPx, gridSize);
+  const mapLits = lines ? enabledLights.map(lit) : litsFor(walls, lights, wallSegs, enabledLights, mapWidthPx, mapHeightPx, gridSize);
 
   // Lights the tokens carry, at their centres. Which count differs from one
   // player to the next (carriedLightCounts: their own, and those whose bearer
@@ -633,10 +671,10 @@ function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: Sigh
     const at = tokenCentre(t, map);
     // "Own" as the client counts it: a bearer that looks through something.
     if (!carriedLightCounts(looking.includes(t), at, viewers, inside, hiddenByInvisibility(t, map.sides), dark)) continue;
-    carriedLits.push(litOf({ ...t.light, ...at }, wallsKeyOf(wallSegs), wallSegs, mapWidthPx, mapHeightPx, gridSize));
+    carriedLits.push(lit({ ...t.light, ...at }));
   }
   // Lights spell areas shed: at a place of their own, so every viewer counts them as a map light.
-  for (const l of map.areaLights ?? []) carriedLits.push(litOf(l, wallsKeyOf(wallSegs), wallSegs, mapWidthPx, mapHeightPx, gridSize));
+  for (const l of map.areaLights ?? []) carriedLits.push(lit(l));
   const lits = carriedLits.length > 0 ? [...mapLits, ...carriedLits] : mapLits;
   return { viewers, lits, inside, dark, darkFor };
 }
@@ -721,10 +759,12 @@ export type PlaceSeen = 'clear' | 'dim' | 'dark' | 'blocked';
  *
  * `tokens` holds the viewer itself, the same object: what it carries is its own. `normalInDark` is how far, in squares, it sees
  * normally in darkness, magical too (Devil's Sight); dim light stays dim to it. `ownDarkness`: the magical darkness it
- * stands in keeps it from seeing out (visibilityRule.ts darknessBlinds).
+ * stands in keeps it from seeing out (visibilityRule.ts darknessBlinds). `lines`: for many viewers with few places each, the straight
+ * line to every place in place of the whole line of sight, which on a map of thousands of walls costs far more. The answers are the same but
+ * for slivers at the edge of a shadow, where the polygon is drawn from rays past the walls' ends.
  */
-export function tokenSightOnLitMap(viewer: Token, tokens: Token[], walls: unknown, map: SightFrame, lights: unknown, globalIllumination: boolean, normalInDark = 0, ownDarkness = true): (place: RulePoint) => PlaceSeen {
-  const { viewers: [own], lits, inside, dark } = sightScene([viewer], tokens, walls, map, lights);
+export function tokenSightOnLitMap(viewer: Token, tokens: Token[], walls: unknown, map: SightFrame, lights: unknown, globalIllumination: boolean, normalInDark = 0, ownDarkness = true, lines = false): (place: RulePoint) => PlaceSeen {
+  const { viewers: [own], lits, inside, dark } = sightScene([viewer], tokens, walls, map, lights, lines);
   const looking: Viewer = { ...own, selfPx: -1 };
   return (place) => {
     const away = Math.hypot(place.x - looking.cx, place.y - looking.cy);
@@ -806,6 +846,15 @@ export function wallsSentTo(role: string | undefined, walls: unknown): WallSegme
   return role === 'GM' ? list : list.map(playersWall);
 }
 
+/** wallsSentTo for a map just read and sent, which nobody writes to: the players' list is made once for all of them. */
+function wallsOfMapSentTo(role: string, walls: unknown): WallSegment[] {
+  if (role === 'GM' || !Array.isArray(walls)) return wallsSentTo(role, walls);
+  const made = playersWalls.get(walls) ?? wallsSentTo(role, walls);
+  playersWalls.set(walls, made);
+  return made;
+}
+const playersWalls = new WeakMap<object, WallSegment[]>();
+
 /**
  * Whether a map's walls replaced, from the stored list `before` to `after`,
  * changes the list anyone but the GM has. It does not when every wall they
@@ -813,10 +862,16 @@ export function wallsSentTo(role: string | undefined, walls: unknown): WallSegme
  * Change type locks or unlocks closed doors.
  */
 export function wallListChangeReachesPlayers(before: unknown, after: unknown): boolean {
-  const was = storedList<WallSegment>(before).map(playersWall);
-  const now = storedList<WallSegment>(after).map(playersWall);
-  return was.length !== now.length || was.some((wall, i) => !sameWall(wall, now[i]));
+  return !sameWallList(storedList<WallSegment>(before).map(playersWall), storedList<WallSegment>(after).map(playersWall));
 }
+
+/** Whether two lists hold the same walls in the same order, in every field a member is sent. */
+export const sameWallList = (a: readonly WallSegment[], b: readonly WallSegment[]): boolean =>
+  a === b || (a.length === b.length && a.every((wall, i) => sameWall(wall, b[i])));
+
+/** The same of two lists of lights. */
+export const sameLightList = (a: readonly LightSource[], b: readonly LightSource[]): boolean =>
+  a === b || (a.length === b.length && a.every((light, i) => sameLight(light, b[i])));
 
 /**
  * What a member is told of a map's walls replaced, from the stored list
@@ -868,7 +923,7 @@ export function lightChangeReachesPlayers(before: LightSource, after: LightSourc
 /** Whether two lights match in every field a member is sent. */
 function sameLight(a: LightSource, b: LightSource): boolean {
   return a.id === b.id && a.x === b.x && a.y === b.y && a.brightRadius === b.brightRadius
-    && a.dimRadius === b.dimRadius && a.color === b.color && a.enabled === b.enabled;
+    && a.dimRadius === b.dimRadius && a.color === b.color && a.enabled === b.enabled && a.flicker === b.flicker;
 }
 
 /**
@@ -879,9 +934,7 @@ function sameLight(a: LightSource, b: LightSource): boolean {
  * are off.
  */
 export function lightListChangeReachesPlayers(before: unknown, after: unknown): boolean {
-  const was = storedList<LightSource>(before).filter(lightReachesPlayers);
-  const now = storedList<LightSource>(after).filter(lightReachesPlayers);
-  return was.length !== now.length || was.some((light, i) => !sameLight(light, now[i]));
+  return !sameLightList(storedList<LightSource>(before).filter(lightReachesPlayers), storedList<LightSource>(after).filter(lightReachesPlayers));
 }
 
 /**
@@ -958,12 +1011,14 @@ export const MAP_FIELDS_SENT_TO_EVERYONE = [
   'nightImageUrl',
   // Difficult terrain: every member's path costs count it (Mistwarden, C-p08).
   'difficultCells',
+  // Every member draws the weather of the scene they are on (services/sceneWeather.ts).
+  'weather',
 ] as const satisfies readonly (keyof MapRow)[];
 
 /** Decided for each recipient by filterMapData; MapFieldsDecided says what each may be. */
 export const MAP_FIELDS_DECIDED_PER_RECIPIENT = [
   'tokens', 'wallSegments', 'lights', 'fogData', 'spiritLayerUrl', 'annotations', 'folder', 'sortIndex', 'pinnedAt',
-  'sceneConditions',
+  'sceneConditions', 'shelteredAreas',
 ] as const satisfies readonly (keyof MapRow)[];
 
 /**
@@ -1010,6 +1065,8 @@ interface MapFieldsDecided {
   pinnedAt: Date | null;
   /** The GM's as stored; anyone else's the entries shown, without the word that there are others (utils/sceneConditions.ts). */
   sceneConditions: SceneCondition[] | SceneConditionShown[];
+  /** The GM's; empty for anyone else, who is sent what they see of them by weather:state (services/sceneWeather.ts). */
+  shelteredAreas: ShelteredArea[];
 }
 
 /** The fields decided for one recipient, every one of the list's and nothing else. */
@@ -1130,7 +1187,7 @@ export function filterMapData(
     spiritLayerUrl: (userRole === 'GM' || spiritVisible) ? mapData.spiritLayerUrl : null,
     // Wall segments are sent to all roles (players need them for visibility
     // rendering), a locked door to anyone but the GM as a closed one
-    wallSegments: wallsSentTo(userRole, mapData.wallSegments),
+    wallSegments: wallsOfMapSentTo(userRole, mapData.wallSegments),
     // Light sources that are on are sent to all roles (players need them for
     // visibility rendering); the GM also gets those that are off
     lights: lightsSentTo(userRole, mapData.lights),
@@ -1141,6 +1198,7 @@ export function filterMapData(
     sortIndex: userRole === 'GM' ? mapData.sortIndex : null,
     pinnedAt: userRole === 'GM' ? mapData.pinnedAt : null,
     sceneConditions: sceneConditionsSentTo(userRole, mapData.sceneConditions),
+    shelteredAreas: userRole === 'GM' ? readShelteredAreas(mapData.shelteredAreas) : [],
   };
   return { ...mapFieldsSentToEveryone(mapData), ...decided };
 }

@@ -46,6 +46,8 @@ import { inLineOfSight } from './stealth';
 import { sheetReadByAll } from './sheetHp';
 import { sidesOf } from './sides';
 import { formOf } from './transform';
+import { noteSpent } from './turnEvents';
+import { costPayerNames } from '../utils/rules/fifthEdition';
 
 const refuse = (error: string) => ({ ok: false as const, error });
 
@@ -178,11 +180,13 @@ export async function askOfFeature(member: CombatMember, sent: CombatSaveRequest
     named: others, notOn: reach.shape === 'sphere' && reach.range !== undefined ? null : actor.id,
     name, effect: saveAttackEffect(name, facts), immunity: saveAttackImmunity(name, attack), extends: extending, slot: attack.action, warnings, marks: !!attack.oncePerTarget, tellGm,
     ...(attack.toZero && { toZero: true as const }), ...(attack.move && { move: attack.move }),
-    ...(attack.marked && { after: async () => {
-      if (ended.length === 0) return;
+    after: async () => {
+      // Points spent as part of the action may open a bonus attack (services/turnEvents.ts).
+      if (attack.cost && attack.action === 'action') await noteSpent(getSocketInstance(), campaignId, actor, costPayerNames(attack.cost));
+      if (!attack.marked || ended.length === 0) return;
       await sendEffectsState(getSocketInstance(), campaignId);
       await clearEffectConditions(ended);
-    } }),
+    },
     leftOutBy: (token) => (extending ? Promise.resolve(null) : leftOutBy(campaignId, request.mapId, attack, user, token)),
     pay: async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;
@@ -277,11 +281,11 @@ async function leftOutBy(campaignId: string, mapId: string, attack: FeatureSaveA
     const sides = await sidesOf(campaignId, [token, user]);
     if (allied(sides.get(token.id), sides.get(user.id))) return 'ally';
   }
-  const type = creatureTypeOf(token);
+  const sheet = (await sheetOf(campaignId, token))?.data;
+  const type = creatureTypeOf(token, sheet);
   const among = (types: readonly string[]) => !!type && types.some((t) => t.trim().toLowerCase() === type);
   if ((attack.only && !among(attack.only)) || (attack.notOn && among(attack.notOn))) return 'type';
   if (!attack.senses && !attack.notCharmImmune) return null;
-  const sheet = (await sheetOf(campaignId, token))?.data;
   if (attack.senses) {
     const has = new Set([...(token.conditions ?? []), ...(sheet ? sheetConditions('FIFTH_EDITION', sheet) : [])].map((c) => String(c).trim().toLowerCase()));
     const aware = !has.has('unconscious') && !has.has('petrified');
@@ -293,5 +297,5 @@ async function leftOutBy(campaignId: string, mapId: string, attack: FeatureSaveA
   if (!attack.notCharmImmune) return null;
   const by = await sheetOf(campaignId, user);
   const applied = await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id });
-  return immuneConditions(['charmed'], { sheet, statBlock: token.statBlock, applied, from: knownTypeOf(user, !!by && (await sheetReadByAll(campaignId, by))) }).length > 0 ? 'charmImmune' : null;
+  return immuneConditions(['charmed'], { sheet, statBlock: token.statBlock, applied, from: knownTypeOf(user, !!by && (await sheetReadByAll(campaignId, by)), by?.data) }).length > 0 ? 'charmImmune' : null;
 }

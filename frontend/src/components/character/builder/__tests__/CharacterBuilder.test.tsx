@@ -13,12 +13,14 @@ import { chooseOption, optionLabels } from '@/test/select';
 import { emptyBuilderState } from '@/utils/characterBuilder';
 import { dropDraft, keepDraft, readDraft, type BuilderDraft } from '@/utils/builderDraft';
 import NewCharacterChooser from '../NewCharacterChooser';
+import { onePerName } from '@/utils/onePerName';
 import CharacterBuilder from '../CharacterBuilder';
 
 const api = vi.hoisted(() => ({
   listCampaignCharacterOptions: vi.fn(),
   listCampaignClasses: vi.fn(),
   getCampaignClass: vi.fn(),
+  getCampaignSources: vi.fn(async (): Promise<unknown> => ({ sources: [] })),
   getStarterSheet: vi.fn(),
   createCharacter: vi.fn(),
   listFeatureMappings: vi.fn().mockResolvedValue([]),
@@ -51,12 +53,25 @@ async function pickFeat(scope: HTMLElement, name: string) {
 }
 
 describe('New character', () => {
-  it('offers the three ways and shows the campaign\'s sources', async () => {
+  it.each([['2014', 'Race', 'races'], ['2024', 'Species', 'species']])('names the first step by the %s rules', async (edition, word, many) => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    wrap(<CharacterBuilder campaign={{ ...CAMPAIGN, edition } as Campaign} onClose={() => {}} onCreated={() => {}} />);
+    const dialog = screen.getByRole('dialog', { name: 'New character' });
+    expect(within(dialog).getByRole('button', { name: `${word} (done)` })).toBeInTheDocument();
+    expect(await within(dialog).findByLabelText(`Search ${many}`)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByText('Elf'));
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Skills/ }));
+    // Where a skill comes from.
+    expect(within(dialog).getByText(word, { selector: 'span.w-23' })).toBeInTheDocument();
+  });
+
+  it('offers the two ways, the import having its button on the page, and shows the campaign\'s sources', async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
     api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
     const onChoose = vi.fn();
     wrap(<NewCharacterChooser campaigns={[CAMPAIGN]} onClose={() => {}} onChoose={onChoose} />);
-    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual([expect.stringMatching(/^Guided/), expect.stringMatching(/^Blank sheet/), expect.stringMatching(/^Import file/)]);
+    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual([expect.stringMatching(/^Guided/), expect.stringMatching(/^Blank sheet/)]);
     expect(await screen.findByText('SRD 5.1')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
     expect(onChoose).toHaveBeenCalledWith('guided', CAMPAIGN, true);
@@ -74,37 +89,38 @@ describe('New character', () => {
     expect(await screen.findByText('SRD 5.1')).toBeInTheDocument();
   });
 
-  it("starts from the instance library when the user has no 5E campaign, with no campaign to join", async () => {
+  it("starts from the server library when the user has no 5E campaign, with no campaign to join", async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
     api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
     const onChoose = vi.fn();
     wrap(<NewCharacterChooser campaigns={[]} onClose={() => {}} onChoose={onChoose} />);
     const source = screen.getByRole('combobox');
     expect(source).toHaveValue('');
-    expect(optionLabels(source)).toEqual(['Instance library (no campaign)']);
+    expect(optionLabels(source)).toEqual(['Server library (no campaign)']);
     expect(await screen.findByText('SRD 5.1')).toBeInTheDocument();
-    expect(api.listCampaignCharacterOptions).toHaveBeenLastCalledWith(null);
-    expect(api.listCampaignClasses).toHaveBeenLastCalledWith(null);
+    // Every row, so that a book whose rows are merged away is still named.
+    expect(api.listCampaignCharacterOptions).toHaveBeenLastCalledWith(null, true);
+    expect(api.listCampaignClasses).toHaveBeenLastCalledWith(null, true);
     expect(screen.queryByRole('switch', { name: 'Add to this campaign' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
     expect(onChoose).toHaveBeenCalledWith('guided', null, true);
   });
 
-  it('offers the instance library first beside the 5E campaigns, the campaign chosen by default', async () => {
+  it('offers the server library first beside the 5E campaigns, the campaign chosen by default', async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
     api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
     const onChoose = vi.fn();
     wrap(<NewCharacterChooser campaigns={[CAMPAIGN]} onClose={() => {}} onChoose={onChoose} />);
     const source = screen.getByRole('combobox');
     expect(source).toHaveValue('c1');
-    expect(optionLabels(source)).toEqual(['Instance library (no campaign)', 'Practice table']);
+    expect(optionLabels(source)).toEqual(['Server library (no campaign)', 'Practice table']);
     chooseOption(source, '');
     expect(screen.queryByRole('switch', { name: 'Add to this campaign' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
     expect(onChoose).toHaveBeenLastCalledWith('guided', null, true);
   });
 
-  it("builds an unassigned character from the instance library without a campaign", async () => {
+  it("builds an unassigned character from the server library without a campaign", async () => {
     api.listCampaignCharacterOptions.mockClear().mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
     api.listCampaignClasses.mockClear().mockResolvedValue({ classes: [], subclasses: [] });
     api.getStarterSheet.mockResolvedValue({ data: STARTER });
@@ -170,6 +186,33 @@ describe('New character', () => {
     expect(body.data.skills.perception.proficient).toBe(true);
     expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1' }));
   });
+  it('shows a species of several books once, from the fullest book, and the version only where players choose it', async () => {
+    const book = { ...ELF, id: 'elf-book', source: 'custom:abc', data: { ...ELF.data, traits: ['Darkvision', 'Keen Senses'] } };
+    const other = { ...ELF, id: 'elf-other', source: 'custom:def', data: { ...ELF.data, speed: 35 } };
+    const adds = { ...ELF, id: 'elf-adds', source: 'custom:ghi', data: { ...ELF.data, size: undefined, speed: undefined, abilityBonuses: [], traits: [], subspecies: [{ name: 'Marsh Elf', abilityBonuses: [], skills: [], languages: [], proficiencies: [], traits: [] }] } };
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: onePerName([ELF, book, other, adds]), backgrounds: [], feats: [] });
+    api.getCampaignSources.mockResolvedValue({ sources: [{ tag: 'custom:ghi', name: 'Guide of Hidden Isles', edition: '2014' }] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    api.getStarterSheet.mockResolvedValue({ data: STARTER });
+    const { unmount } = wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
+    await userEvent.click(await screen.findByText('Elf'));
+    expect(screen.queryByLabelText('Version')).toBeNull();
+    expect(optionLabels(screen.getByLabelText('Subrace'))).toEqual(['Base', 'Marsh Elf (Guide of Hidden Isles)']);
+    expect(screen.getByText('Subraces from all books are listed.')).toBeInTheDocument();
+    // The entry ends with its book, and the one the chosen subspecies is from.
+    expect(screen.getByText('Source:').parentElement).toHaveTextContent('Source: ABC, Guide of Hidden Isles');
+    unmount();
+
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: onePerName([ELF, book, other, adds].map((s) => ({ ...s, playersChoose: true }))), backgrounds: [], feats: [] });
+    wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
+    const dialog = screen.getByRole('dialog', { name: 'New character' });
+    await userEvent.click(await within(dialog).findByText('Elf'));
+    expect(optionLabels(within(dialog).getByLabelText('Version'))).toEqual(['ABC', 'DEF', 'SRD 5.1']);
+    chooseOption(within(dialog).getByLabelText('Version'), 'elf-other');
+    expect(within(dialog).getByText('35 ft')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Version')).toHaveValue('elf-other');
+  });
+
   it("picks a background's skills in selects, each offered once", async () => {
     const lamplighter = {
       id: 'lamp', name: 'Lamplighter', source: 'custom', gameSystem: 'FIFTH_EDITION', campaignId: 'c1', description: '', featureTexts: {},
@@ -234,7 +277,7 @@ describe('New character', () => {
     await userEvent.click(await within(dialog).findByText('Elf'));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Abilities' }));
 
-    const row = within(dialog).getByRole('group', { name: 'Species feat 1' });
+    const row = within(dialog).getByRole('group', { name: 'Race feat 1' });
     expect(within(row).queryByRole('button', { name: /^Remove/ })).toBeNull();
     await pickFeat(row, 'Whistler');
     const ability = within(row).getByLabelText('Ability the feat raises');
@@ -249,6 +292,22 @@ describe('New character', () => {
     expect(within(dialog).getByText('+1 Constitution')).toBeInTheDocument();
   });
 
+  it('offers the elemental languages, and names the feat a background gives in the summary', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({
+      species: [], feats: [],
+      backgrounds: [{ id: 'r', name: 'Reed Student', source: 'custom', gameSystem: 'FIFTH_EDITION', campaignId: 'c1', description: '', featureTexts: {}, data: { skills: [], tools: [], languages: [], languageChoices: 1, equipment: [], feature: 'Reed Lore', feat: 'Reed Initiate' } }],
+    });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
+    const dialog = screen.getByRole('dialog', { name: 'New character' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Background' }));
+    await userEvent.click(await within(dialog).findByText('Reed Student'));
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Skills/ }));
+    expect(within(dialog).getAllByRole('combobox').flatMap(optionLabels)).toEqual(expect.arrayContaining(['Aquan', 'Auran', 'Ignan', 'Terran']));
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Details/ }));
+    expect(within(dialog).getByText('Reed Lore, Reed Initiate')).toBeInTheDocument();
+  });
+
   it('shows a feat\'s prerequisite and text only after its toggle, and the toggle does not pick the feat', async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({
       species: [{ ...ELF, data: { ...ELF.data, featChoices: 1 } }], backgrounds: [],
@@ -259,7 +318,7 @@ describe('New character', () => {
     const dialog = screen.getByRole('dialog', { name: 'New character' });
     await userEvent.click(await within(dialog).findByText('Elf'));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Abilities' }));
-    const row = within(dialog).getByRole('group', { name: 'Species feat 1' });
+    const row = within(dialog).getByRole('group', { name: 'Race feat 1' });
     await userEvent.click(within(row).getByRole('button', { name: 'Choose a feat' }));
     const toggle = await screen.findByRole('button', { name: 'Test Feat' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -381,7 +440,7 @@ describe('the draft on this device', () => {
     const onCreated = vi.fn();
     const { dialog } = open({ onCreated });
     expect(await dialog.findByRole('radiogroup', { name: 'Method' })).toBeInTheDocument();
-    await userEvent.click(dialog.getByRole('button', { name: 'Species (done)' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Race (done)' }));
     expect((await dialog.findByText('Elf', { selector: '[aria-pressed="true"] *, [aria-checked="true"] *' }))).toBeInTheDocument();
 
     api.getStarterSheet.mockResolvedValue({ data: STARTER });
@@ -415,6 +474,14 @@ describe('the draft on this device', () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [], backgrounds: [], feats: [] });
     wrap(<CharacterBuilder campaign={CAMPAIGN} draft={KEY} onClose={() => {}} onCreated={() => {}} />);
     expect(await screen.findByText('No longer in the library, choose again: Elf.')).toBeInTheDocument();
+  });
+
+  it('says where a choice is from another book now', async () => {
+    localStorage.clear();
+    await chooseElf();
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [{ ...ELF, id: 'moved', source: 'custom:lantern' }], backgrounds: [], feats: [] });
+    wrap(<CharacterBuilder campaign={CAMPAIGN} draft={KEY} onClose={() => {}} onCreated={() => {}} />);
+    expect(await screen.findByText('Now from another book, check the choices: Elf (LANTERN).')).toBeInTheDocument();
   });
 });
 
@@ -546,7 +613,7 @@ describe('scores from paper', () => {
     await userEvent.click(await screen.findByText('Elf'));
     await userEvent.click(screen.getByRole('button', { name: 'Abilities' }));
     await userEvent.click(screen.getByRole('radio', { name: 'Manual' }));
-    expect(screen.getByText('Enter each score without its species bonus (Elf) and level improvements. Both are added on top.')).toBeInTheDocument();
+    expect(screen.getByText('Enter each score without its race bonus (Elf) and level improvements. Both are added on top.')).toBeInTheDocument();
     const box = screen.getByRole('spinbutton', { name: 'Dexterity score' });
     await userEvent.clear(box);
     await userEvent.type(box, '17');
@@ -554,7 +621,7 @@ describe('scores from paper', () => {
     expect(box).toHaveValue(17);
     // The elf's 2 on top, named.
     expect(screen.getByText('19')).toBeInTheDocument();
-    expect(screen.getByText('+ 2 species')).toBeInTheDocument();
+    expect(screen.getByText('+ 2 race')).toBeInTheDocument();
 
     // Emptied digit by digit and left: what stood there, not the 1 on the way.
     await userEvent.click(box);

@@ -270,9 +270,16 @@ describe('a player\'s target they are not sent', () => {
 
   it('takes the same work to answer for one hidden, one behind a wall and one not there', async () => {
     await place(brann(), goblin(6), goblin(7, { id: 'lurker', visible: false }));
-    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([{ id: 'w', x1: 200, y1: 0, x2: 200, y2: 500, type: 'wall' }]) } });
     const rays = jest.spyOn(raycasting, 'computeVisibility');
-    const work = async (targetTokenId: string) => { rays.mockClear(); await call(player, 'check.roll', { tokenId: 'brann', skill: 'perception', targetTokenId }); return rays.mock.calls.length; };
+    // Another wall each time: what was seen past the last one is kept (utils/spirit-layer.ts reachFrom), and would be no work at all.
+    let x = 200;
+    const work = async (targetTokenId: string) => {
+      x += 1;
+      await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([{ id: 'w', x1: x, y1: 0, x2: x, y2: 500, type: 'wall' }]) } });
+      rays.mockClear();
+      await call(player, 'check.roll', { tokenId: 'brann', skill: 'perception', targetTokenId });
+      return rays.mock.calls.length;
+    };
     try {
       const behindWall = await work('goblin');
       expect(behindWall).toBeGreaterThan(0);
@@ -388,5 +395,55 @@ describe('passive Perception, for each pair', () => {
     expect(await call(gm, 'surprise.suggest')).toEqual({ ok: true, surprised: [], unknown: [] });
     await light();
     expect(await call(gm, 'surprise.suggest')).toEqual({ ok: true, surprised: [], unknown: [], byHearingOnly: ['goblin'] });
+  });
+});
+
+describe('a Medicine check on a fallen character', () => {
+  let friend: string;
+  const fallen = (extra: object = {}) => ({ characterName: 'Ada', hp: { current: 0, maximum: 10, temporary: 0 }, deathSaves: { successes: 1, failures: 1 }, ...extra });
+  const saves = async () => (await prisma.character.findUniqueOrThrow({ where: { id: friend } })).data as { deathSaves?: { successes: number; failures: number } };
+  const set = (extra: object = {}) => prisma.character.update({ where: { id: friend }, data: { data: toJson(fallen(extra)) } });
+  const ada = (x: number) => tok('ada', x, { characterId: friend, type: 'player', disposition: null });
+  const aid = (socket: ClientSocket, extra: object = {}) => call(socket, 'check.roll', { tokenId: 'brann', skill: 'medicine', targetTokenId: 'ada', ...extra }) as Promise<Answer & { firstAid?: string }>;
+
+  beforeAll(async () => {
+    friend = (await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Ada', gameSystem: 'FIFTH_EDITION', data: toJson(fallen()) } })).id;
+  });
+  /** The helper's Medicine, far enough up or down that the die does not matter. */
+  const medic = (bonus: number) => prisma.character.update({ where: { id: charId }, data: { data: toJson(sheet({ skills: { medicine: { bonus } } })) } });
+  beforeEach(async () => {
+    await medic(30);
+    await set();
+    // In the light: a player names nobody they cannot see.
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false } });
+    await place(brann(), ada(2));
+  });
+
+  it('makes a dying one stable on 10 or more', async () => {
+    expect(await aid(player)).toMatchObject({ ok: true, firstAid: 'stable' });
+    expect((await saves()).deathSaves).toEqual({ successes: 3, failures: 0 });
+    // Stable now: the next check says nothing of it.
+    const again = await aid(player);
+    expect(again.ok).toBe(true);
+    expect(again.firstAid).toBeUndefined();
+  });
+
+  it('changes nothing on a check below 10, nor from farther than 5 feet', async () => {
+    await medic(-30);
+    expect(await aid(gm)).toMatchObject({ ok: true, firstAid: 'failed' });
+    await medic(30);
+    await place(brann(), ada(3));
+    expect(await aid(gm)).toMatchObject({ ok: true, firstAid: 'outOfReach' });
+    expect((await saves()).deathSaves).toEqual({ successes: 1, failures: 1 });
+  });
+
+  it('does nothing for the dead, for another skill, or for who has hit points', async () => {
+    await set({ deathSaves: { successes: 0, failures: 3 } });
+    expect((await aid(gm)).firstAid).toBeUndefined();
+    await set({ hp: { current: 4, maximum: 10, temporary: 0 } });
+    expect((await aid(gm)).firstAid).toBeUndefined();
+    await set();
+    expect((await aid(gm, { skill: 'insight' })).firstAid).toBeUndefined();
+    expect((await saves()).deathSaves).toEqual({ successes: 1, failures: 1 });
   });
 });

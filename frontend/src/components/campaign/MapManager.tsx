@@ -3,10 +3,8 @@
 //
 // A campaign's maps are its scenes. Shown in the page's panel slot, or a
 // sheet on a compact layout (InPanelContext). The search with Create scene
-// (+) and Import UVTT beside it at the top (LibraryActions), a card per scene, and below them the scene templates, a section
-// that folds (kept per device). A scene's card: Set active | Open to
-// prepare, Set active | Back to the table on the scene being prepared, none
-// on the active scene; ⋯ holds Duplicate…, Save as template…, Edit…,
+// (+) and the map file import beside it at the top (ListSearch), a card per scene, and below them the scene templates, a section
+// that folds (kept per device). Every scene but the active one has Show to players; ⋯ holds Duplicate…, Save as template…, Edit…,
 // Export as .uvtt file and Delete…. A template's: Use template, and ⋯ with
 // Edit…, Duplicate… and Delete…. A template is never active and never
 // reaches players.
@@ -26,11 +24,10 @@
 // under it: the Library's tall header (map tile, Scenes and its count, a
 // line about it, the back or fold button), Scenes | Templates as tiles like
 // the Library's, and the search with + and Import beside it, which applies to the tab shown. On the
-// Scenes tab up to six pinned scenes come first as tiles, each with Show
-// (Set active) and its pin, which unpins it; the pins are stored on the
+// Scenes tab up to six pinned scenes come first as tiles, each with its pin, which unpins it; the pins are stored on the
 // server (Map.pinnedAt, in pin order) and every GM page hears of a change
 // (map:pinned). Then every scene as a compact card: picture, name, size and
-// ⋯, which holds Set active, Open to prepare or Back to the table, and Pin
+// ⋯, which holds Show to players, Open to prepare or Back to the table, and Pin
 // or Unpin. Tapping a card opens its scene to prepare, or on the active
 // scene while preparing another goes back to the table.
 // ============================================
@@ -67,6 +64,7 @@ import {
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useCompactLayout } from '@/contexts/LayoutContext';
+import { sharedRows, useRowsNear } from '@/hooks/useRowsNear';
 import { useTableSwitch } from '@/hooks/useTableSwitch';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore, useTokenListIgnoringMovement } from '@/stores/gameStore';
@@ -119,6 +117,9 @@ interface MapManagerProps {
   isOpen: boolean;
   onClose: () => void;
 }
+
+/** What moves the players to a scene: on its row and in its menu. */
+const SHOW = 'Show to players';
 
 /** How many scenes can be pinned; the server holds to it too. */
 export const MAX_PINNED_SCENES = 6;
@@ -218,6 +219,9 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     decision: UvttImportDecision;
   } | null>(null);
   const [includeObjectWalls, setIncludeObjectWalls] = useState(false);
+
+  /** The scenes near the part on screen, over all folders. */
+  const near = useRowsNear(Infinity, JSON.stringify([tab, search, flat]));
 
   // Fetch maps when the panel opens; `quiet` after a change, without the spinner.
   const fetchMaps = useCallback(async (quiet = false) => {
@@ -466,7 +470,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           return;
         }
       }
-      setError(apiErrorMessage(err) || 'Failed to import UVTT file.');
+      setError(apiErrorMessage(err) || 'Failed to import the map file.');
     } finally {
       setIsImportingUVTT(false);
     }
@@ -536,7 +540,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     };
     return [move, ...moveRows(at(-1), at(1))];
   };
-  /** Show this scene to the table (Set active). */
+  /** Show this scene to the players: it becomes the table's. */
   const setActive = (map: CampaignMap) => { setError(null); void tableSwitch.requestSwitch(map); };
   const sceneMenu = (map: CampaignMap): MenuItem[] => {
     const active = map.id === activeMapId;
@@ -545,7 +549,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     if (map.id === viewedMap?.id) shown.push({ kind: 'command', id: 'tokens', label: 'Show tokens', icon: CircleUserRound, run: () => setTab('tokens') });
     if (!active) {
       shown.push(
-        { kind: 'command', id: 'set-active', label: 'Set active', icon: Play, title: 'Set as active scene', run: () => setActive(map), busy: { active: switchingToId === map.id, label: 'Setting active.' } },
+        { kind: 'command', id: 'set-active', label: SHOW, icon: Play, title: 'The players move to this scene.', run: () => setActive(map), busy: { active: switchingToId === map.id, label: 'Showing.' } },
         preparing
           ? { kind: 'command', id: 'back-to-table', label: 'Back to the table', icon: Undo2, title: 'Stop preparing and return to the scene the table is on.', run: () => { void handleBackToTable(); } }
           : { kind: 'command', id: 'prepare', label: 'Open to prepare', icon: Eye, title: 'Open on your screen only, while the players stay on the active scene.', run: () => { void handleOpenToPrepare(map); }, busy: { active: openingId === map.id, label: 'Opening.' } },
@@ -591,7 +595,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
    * the active scene while another is prepared, goes back to the table. A template
    * has no tap: "Use" makes a scene of it.
    */
-  const sceneRow = (map: CampaignMap, pinnedShow = false) => {
+  const sceneRow = (map: CampaignMap) => {
     const active = map.id === activeMapId;
     const preparing = map.id === preparedMapId;
     const tap = map.isTemplate || preparing ? undefined : active
@@ -599,7 +603,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
       : { label: 'Open to prepare', title: 'Open on your screen only, while the players stay on the active scene.', run: () => { void handleOpenToPrepare(map); }, busy: openingId === map.id };
     const end = map.isTemplate
       ? <SheetRowButton className={ROW_BUTTON} aria-label={`Use template ${map.name}`} title="Use template: a fresh copy, opened on your screen only." disabled={openingId === map.id} onClick={() => { void handleUseTemplate(map); }}>Use</SheetRowButton>
-      : pinnedShow && !active && <SheetRowButton className={ROW_BUTTON} aria-label={`Show ${map.name}`} title={`Make ${map.name} the active scene`} disabled={switchingToId === map.id} onClick={() => setActive(map)}>Show</SheetRowButton>;
+      : !active && <SheetRowButton className={cn(ROW_BUTTON, 'px-2.5! text-sm! whitespace-nowrap')} aria-label={`${SHOW}: ${map.name}`} title="The players move to this scene." disabled={switchingToId === map.id} onClick={() => setActive(map)}>{SHOW}</SheetRowButton>;
     return (
       <Fragment key={map.id}>
         <Row
@@ -619,7 +623,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           )}
           fill={menu?.key === map.id ? 'before:bg-fill' : 'hover:before:bg-ink/[.06]'}
           trailing={(
-            <span className="relative z-10 -my-0.5 flex items-center gap-3">
+            <span className="relative z-10 -my-0.5 flex items-center gap-1">
               {end}
               {openingId === map.id || switchingToId === map.id
                 ? <span className="grid size-11 place-items-center">{spinner}</span>
@@ -632,9 +636,10 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
       </Fragment>
     );
   };
-  const rows = (list: CampaignMap[], pinnedShow?: boolean) => <div className="row-list">{list.map((m) => sceneRow(m, pinnedShow))}</div>;
-  const group = (title: string, list: CampaignMap[], { count = true, pinnedShow = false } = {}) => list.length > 0 && (
-    <RowGroup key={title} title={title} count={count ? list.length : undefined}>{rows(list, pinnedShow)}</RowGroup>
+  const shared = sharedRows(near.drawn);
+  const rows = (list: CampaignMap[]) => <div className="row-list">{shared.take(list).map(sceneRow)}</div>;
+  const group = (title: string, list: CampaignMap[], { count = true } = {}) => list.length > 0 && (
+    <RowGroup key={title} title={title} count={count ? list.length : undefined}>{rows(list)}</RowGroup>
   );
 
   // Scenes and templates fold apart: a template folder's key leads with a slash, which no path does.
@@ -663,7 +668,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         const open = !folded.has(foldKey(path, unit));
         return (
           <RowGroup as="div" key={`folder:${path}`}>
-            <FolderHead title={path.split('/').join(' / ')} count={count} unit={unit} open={open} menuKey={`f:${path}`} menuOpen={menu?.key === `f:${path}`} onToggle={() => toggleFolder(foldKey(path, unit))} />
+            <FolderHead title={path.split('/').join(' / ')} count={count} unit={unit} open={open} menuKey={`f:${path}`} menuOpen={menu?.key === `f:${path}`} onMenu={toggleMenu} onToggle={() => toggleFolder(foldKey(path, unit))} />
             <Unfold open={open}>{open && rows(list.filter((m) => m.folder === path))}</Unfold>
           </RowGroup>
         );
@@ -691,12 +696,12 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         ? byFolder(templates, 'template')
         : <p className={NONE}>No templates yet. Save as template in a scene’s menu keeps one for this campaign.</p>;
     }
-    if (!scenes.length) return <p className={NONE}>No scenes yet. New scene (+) or Import UVTT makes the first.</p>;
+    if (!scenes.length) return <p className={NONE}>No scenes yet. New scene or Import map file, in the + menu, makes the first.</p>;
     if (flat) return <RowGroup title="All scenes" count={scenes.length}>{rows(byName)}</RowGroup>;
     return [
       group('Preparing', prepared, { count: false }),
       group('Live', live, { count: false }),
-      group('Pinned', pins.filter((m) => m.id !== activeMapId && m.id !== preparedMapId), { pinnedShow: true }),
+      group('Pinned', pins.filter((m) => m.id !== activeMapId && m.id !== preparedMapId)),
       ...byFolder(listed, 'scene'),
     ];
   };
@@ -713,7 +718,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
   ];
   const header = {
     title: 'Scenes',
-    subtitle: tab === 'tokens' ? viewedMap?.name ?? 'No map on screen.' : `${scenes.length} scene${scenes.length === 1 ? '' : 's'}`,
+    subtitle: tab === 'tokens' ? viewedMap?.name ?? 'No scene on screen.' : `${scenes.length} scene${scenes.length === 1 ? '' : 's'}`,
     icon: MapIcon,
     tabs: <HeadTabs id="scenes" label="Scenes" tabs={tabs} active={tab} onSelect={(to) => { if (to === 'tokens' || tab === 'tokens') setSearch(''); setTab(to); setMenu(null); }} flush />,
   };
@@ -761,9 +766,9 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
                   <ScenesMenu label="New scene" title="New scene." asPanel items={[
                     { kind: 'command', id: 'new', label: 'New scene', icon: MapPin, run: () => setCreateStart('either') },
                     {
-                      kind: 'command', id: 'uvtt', label: 'Import UVTT', icon: Upload, run: () => uvttInputRef.current?.click(),
-                      title: 'Import UVTT: a .uvtt or .dd2vtt file (Dungeondraft, DunGen, Dungeon Alchemist, etc.)',
-                      busy: { active: isImportingUVTT, label: 'Importing UVTT' },
+                      kind: 'command', id: 'uvtt', label: 'Import map file (.uvtt)', icon: Upload, run: () => uvttInputRef.current?.click(),
+                      note: 'A map with its walls, doors and lights, saved by a map drawing program.',
+                      busy: { active: isImportingUVTT, label: 'Importing the map file' },
                     },
                   ]} buttonClassName={PLUS_BUTTON}>
                     <Plus className="size-5" aria-hidden="true" />
@@ -778,6 +783,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
               <div {...menuHandlers}>
                 {tab === 'templates' && <p className="pt-6 text-sm leading-5 text-ink-muted">Templates are never active and never reach players.</p>}
                 {sceneList()}
+                {shared.more() && <div ref={near.end} />}
               </div>
             )}
           </LibraryScroll>
@@ -827,6 +833,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
       {/* The token question, a dialog of its own, asked once here: the rows move between groups while it is open, and its ticks stay. */}
       {tableSwitch.pending && (
         <TokenTransferConfirmation
+          title={SHOW}
           tokens={tableSwitch.tableTokens}
           fromMap={currentMap}
           targetMap={tableSwitch.pending}

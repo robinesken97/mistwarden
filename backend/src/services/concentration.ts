@@ -21,6 +21,10 @@ import { ChangedOnly } from '../websocket/changedOnly';
 import type { Token } from '../websocket/shared';
 import { getSocketInstance } from '../websocket/utils';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
+import { rowsInPlay, mappingsOnSheet } from './featureMappings';
+import { collectSheetFeatures, readFeatureUses } from '../utils/featureEntries';
+import { mappingName } from '../utils/rules/effects/resync';
+import { formOf } from './storedForm';
 import { endConcentration, endRows, resendEffects, sendEffectsState } from './effects';
 // Cycles (both reach this file), used at call time only.
 import { endAreas } from './areaZones';
@@ -101,3 +105,41 @@ export async function endConcentrationOf<T extends { characterId: string } | { t
   if (heldNoMore) await dropHeldSpell(campaignId, tokenId, { concentration: instead?.next ?? null });
   return { character: null, ended } as Answer;
 }
+
+// ── A feature that keeps it ──
+
+/**
+ * A failed concentration save of a character that a feature of its own keeps (srdFeatures.ts `keepsConcentration`): the
+ * feature's name, or null where none does. One whose mapping counts no uses costs nothing and is taken first; one that
+ * counts them spends one, under the sheet's lock, and with none left keeps nothing. The caller sends the sheet.
+ */
+export async function keepByFeature(characterId: string, spell: string): Promise<string | null> {
+  const before = await prisma.character.findUnique({ where: { id: characterId }, select: { campaignId: true, data: true } });
+  const rows = await rowsInPlay(before?.campaignId ?? null, before?.data);
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+    const { data } = await tx.character.findUniqueOrThrow({ where: { id: characterId }, select: { data: true } });
+    // A form that replaces the mind takes the character's features with it.
+    if (formOf(data)?.mind === 'form') return null;
+    const held = spell.trim().toLowerCase();
+    const keeping = mappingsOnSheet(data, rows, (m) => !!m.keepsConcentration)
+      .filter(({ mapping }) => mapping.keepsConcentration!.spells?.some((s) => s.toLowerCase() === held) ?? true)
+      .sort((a, b) => Number(!!a.mapping.uses) - Number(!!b.mapping.uses));
+    const features = collectSheetFeatures(data);
+    for (const { name, mapping } of keeping) {
+      const index = features.findIndex((f) => mappingName(f.name) === name);
+      if (!mapping.uses) return index < 0 ? titled(name) : features[index].name;
+      const entry = features[index];
+      const uses = entry && readFeatureUses(entry.uses);
+      if (!uses || uses.used >= uses.max) continue;
+      const next = features.map((f, i) => (i === index ? { ...f, uses: { ...uses, used: uses.used + 1 } } : f));
+      const { features: _templates, ...sheet } = data as Record<string, unknown>;
+      await tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet, featuresAndTraits: next }) } });
+      return entry.name;
+    }
+    return null;
+  });
+}
+
+const titled = (name: string): string => name.replace(/\b[a-z]/g, (c) => c.toUpperCase());
+

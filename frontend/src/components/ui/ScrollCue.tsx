@@ -49,9 +49,18 @@ const FADE_BELOW_LG: Record<Exclude<ScrollMore, 'none'>, string> = {
 /** A list's fade at its top, its foot or both, 3rem long. */
 const FADE_Y: Record<Exclude<ScrollMore, 'none'>, string> = {
   start: '[mask-image:linear-gradient(to_bottom,transparent,black_3rem)]',
-  end: '[mask-image:linear-gradient(to_top,transparent,black_3rem)]',
-  both: '[mask-image:linear-gradient(to_bottom,transparent,black_3rem,black_calc(100%_-_3rem),transparent)]',
+  end: '[mask-image:linear-gradient(to_top,transparent,black_var(--foot-fade,3rem))]',
+  both: '[mask-image:linear-gradient(to_bottom,transparent,black_3rem,black_calc(100%_-_var(--foot-fade,3rem)),transparent)]',
 };
+
+const CONTROLS = 'button, input, textarea, [role=radiogroup], [role=combobox]';
+/** How tall the foot's fade may be, in pixels: from under the lowest control that shows whole, 3rem at most, so none in reach is dimmed. */
+export function footFade(list: HTMLElement): number {
+  const foot = list.getBoundingClientRect().bottom;
+  const most = 3 * parseFloat(getComputedStyle(document.documentElement).fontSize || '16');
+  const ends = [...list.querySelectorAll(CONTROLS)].map((c) => foot - c.getBoundingClientRect().bottom);
+  return Math.min(most, ...ends.filter((left) => left >= 0));
+}
 
 /** The row's fade for `more`, if it has more past an end; `belowLg` draws it below 1024 px only; `axis` 'y' fades a list's top and foot. */
 export function scrollFade(more: ScrollMore, { belowLg = false, axis = 'x' }: { belowLg?: boolean; axis?: ScrollAxis } = {}): string | undefined {
@@ -65,9 +74,10 @@ export function scrollFade(more: ScrollMore, { belowLg = false, axis = 'x' }: { 
  * as it or the window resizes, and as its items change (one is added, or a
  * label changes). Put `ref` on the row; `rowRef`, given, is kept pointing at
  * it too. `slack` is what may be hidden at the far end without a fade: a
- * list whose last row's air alone is cut has no more to show.
+ * list whose last row's air alone is cut has no more to show. `clearFoot` keeps
+ * a list's foot fade (--foot-fade) off its controls.
  */
-export function useScrollMore<T extends HTMLElement>(rowRef?: RefObject<T | null>, axis: ScrollAxis = 'x', slack = 1): { ref: RefCallback<T>; more: ScrollMore } {
+export function useScrollMore<T extends HTMLElement>(rowRef?: RefObject<T | null>, axis: ScrollAxis = 'x', slack = 1, clearFoot = false): { ref: RefCallback<T>; more: ScrollMore } {
   const [row, setRow] = useState<T | null>(null);
   const [more, setMore] = useState<ScrollMore>('none');
 
@@ -81,7 +91,10 @@ export function useScrollMore<T extends HTMLElement>(rowRef?: RefObject<T | null
       setMore('none');
       return undefined;
     }
-    const measure = () => setMore(scrollMore(row, axis, slack));
+    const measure = () => {
+      setMore(scrollMore(row, axis, slack));
+      if (clearFoot) row.style.setProperty('--foot-fade', `${footFade(row)}px`);
+    };
     measure();
     row.addEventListener('scroll', measure, { passive: true });
     const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
@@ -95,7 +108,7 @@ export function useScrollMore<T extends HTMLElement>(rowRef?: RefObject<T | null
       resized?.disconnect();
       changed?.disconnect();
     };
-  }, [row, axis, slack]);
+  }, [row, axis, slack, clearFoot]);
 
   return { ref, more };
 }

@@ -51,6 +51,14 @@ const titles = (panel: HTMLElement) => (panel.textContent ?? '').match(/Javelin|
 describe('Inventory tab', () => {
   beforeEach(() => localStorage.clear());
 
+  it('says the spell picked onto a scroll, closed in its line and opened as a fact', () => {
+    const panel = show({ data: { ...gear, inventory: [{ name: 'Spell Scroll', scroll: { spell: 'Fireball', level: 3 } }] } });
+    expect(within(panel).getByText('Fireball')).toBeInTheDocument();
+    open('Spell Scroll');
+    expect(within(panel).getByText('Spell')).toBeInTheDocument();
+    expect(within(panel).getAllByText('Fireball')).toHaveLength(1);
+  });
+
   // Also for a reader who cannot change the sheet: it shows an area and spends nothing.
   it('places an item\'s area from a button where the sheet\'s rows are not changed', async () => {
     const listed = vi.spyOn(api, 'listCampaignSpells').mockResolvedValue([]);
@@ -125,6 +133,21 @@ describe('Inventory tab', () => {
     cleanup();
     show({ data });
     expect(screen.getByText(/^5 \/ \d+ lb$/)).toBeInTheDocument();
+  });
+
+  it('keeps an item in a container and says when one is overfull, only where the campaign checks it', () => {
+    const inventory = [{ name: 'Backpack' }, { name: 'Iron ingots', weight: 40, containedIn: 'Backpack' }, { name: 'Rope', weight: 10 }];
+    const changeItem = vi.fn();
+    show({ live: fake({ changeItem, removeItem: vi.fn() }), data: { ...gear, inventory }, rules: { containerCapacity: true } });
+    expect(screen.getByRole('img', { name: /^Warning: Holds 40 lb, more than its 30 lb\./ })).toBeInTheDocument();
+    open('Rope');
+    choose('Rope is kept in', 'Backpack');
+    expect(changeItem).toHaveBeenCalledWith(2, inventory[2], { ...inventory[2], containedIn: 'Backpack' });
+    cleanup();
+    show({ live: fake({ changeItem, removeItem: vi.fn() }), data: { ...gear, inventory } });
+    open('Rope');
+    expect(screen.queryByRole('combobox', { name: 'Rope is kept in' })).toBeNull();
+    expect(screen.queryByRole('img', { name: /^Warning: Holds/ })).toBeNull();
   });
 
   it('says the value of one in the opened row, and drops the notes\' semicolons', () => {

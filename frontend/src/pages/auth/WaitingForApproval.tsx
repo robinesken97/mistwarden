@@ -9,7 +9,7 @@ export default function WaitingForApproval({ campaignName }: { campaignName: str
   return (
     <AuthPage icon={Hourglass} title="Almost there">
       <div className={AUTH_BODY}>
-        <AuthLead tone="ink">Your DM or an administrator has to approve your account. Then sign in here.</AuthLead>
+        <AuthLead tone="ink">Tell your DM that you are waiting: an administrator has to approve your account. Then sign in here.</AuthLead>
         <AuthLead>Your place in <strong>{campaignName}</strong> is kept: the invitation is on your dashboard when you sign in.</AuthLead>
         <Link to="/auth/login" className={AUTH_LINK_BUTTON}>Back to sign in</Link>
       </div>

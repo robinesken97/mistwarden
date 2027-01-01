@@ -140,7 +140,7 @@ const creatureFor = (viewer: CombatViewer, creature: CombatCreature): CombatCrea
   sees(viewer, creature.tokenId) ? stripReal(viewer, creature) : maskedFor(viewer, creature);
 
 function reactionFor(viewer: CombatViewer, reaction: CombatReaction): CombatReaction | Omit<CombatReaction, 'by'> & { by: CombatCreature | CombatMaskedCreature } {
-  const { ac, rollId, reduced: _reduced, instead: _instead, back: _back, hidden: _hidden, ...rest } = reaction;
+  const { ac, rollId, reduced: _reduced, instead: _instead, back: _back, hidden: _hidden, normal: _normal, ...rest } = reaction;
   const { tokenId } = reaction.by;
   const readsRoll = viewer.readByAll(tokenId) || viewer.seen?.controlled.has(tokenId) === true;
   return { ...rest, by: creatureFor(viewer, reaction.by), ...(viewer.seeTargetNumbers && ac !== undefined && { ac }), ...(rollId && readsRoll && { rollId }) };

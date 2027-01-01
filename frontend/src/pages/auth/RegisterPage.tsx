@@ -6,7 +6,7 @@
 // ============================================
 
 import { useState, FormEvent } from 'react';
-import { Link, Navigate } from 'react-router';
+import { Link, Navigate, useLocation } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   isValidEmail,
@@ -18,6 +18,7 @@ import AuthPage, { AUTH_BODY, AUTH_BUTTON, AUTH_LINK, AUTH_LINK_BUTTON, AuthFiel
 import { Hourglass, UserPlus } from 'lucide-react';
 import PasswordStrengthIndicator from '@/components/PasswordStrengthIndicator';
 import { apiErrorMessage, apiErrorStatus, apiErrorText } from '@/utils/errors';
+import { AFTER_SIGN_IN, keepingReturnPath, returnPathFrom } from '@/utils/returnTo';
 import { forgetInvite, rememberWaiting } from '@/utils/inviteLink';
 import WaitingForApproval from './WaitingForApproval';
 import type { SignInInvite } from './LoginPage';
@@ -25,6 +26,9 @@ import { DISPLAY_NAME_MIN_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '@/constants/ac
 
 export default function RegisterPage({ invite }: { invite?: SignInInvite & { token: string } }) {
   const { register, authenticated } = useAuth();
+  // The page that asked for a sign-in, carried on from the sign-in page.
+  const { search } = useLocation();
+  const signIn = keepingReturnPath('/auth/login', search);
 
   // Form state
   const [displayName, setDisplayName] = useState(invite?.draft.displayName ?? '');
@@ -49,7 +53,7 @@ export default function RegisterPage({ invite }: { invite?: SignInInvite & { tok
   // Redirect if already authenticated. <Navigate>, since a navigate()
   // during the first render is ignored and left a blank page.
   if (authenticated) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={returnPathFrom(search) ?? AFTER_SIGN_IN} replace />;
   }
 
   /**
@@ -153,7 +157,7 @@ export default function RegisterPage({ invite }: { invite?: SignInInvite & { tok
           <AuthLead>
             Your account has been created and is <strong>pending admin approval</strong>. You will be able to sign in once an administrator approves your account.
           </AuthLead>
-          <Link to="/auth/login" className={AUTH_LINK_BUTTON}>
+          <Link to={signIn} className={AUTH_LINK_BUTTON}>
             Back to sign in
           </Link>
         </div>
@@ -241,7 +245,7 @@ export default function RegisterPage({ invite }: { invite?: SignInInvite & { tok
         <AuthLinks>
           {invite
             ? <button type="button" className={AUTH_LINK} onClick={invite.onOther}>Already have an account? Sign in</button>
-            : <Link to="/auth/login" className={AUTH_LINK}>Already have an account? Sign in</Link>}
+            : <Link to={signIn} className={AUTH_LINK}>Already have an account? Sign in</Link>}
         </AuthLinks>
       </form>
     </AuthPage>

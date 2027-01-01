@@ -14,7 +14,7 @@ import { FifthEditionCharacterEditor } from './FifthEditionCharacterEditor';
  * FifthEditionCharacterSheet - Mode switcher for 5E character sheet
  */
 export const FifthEditionCharacterSheet: React.FC<CharacterSheetProps & { printable?: boolean }> = (props) => {
-  const { mode, character, onSave, onDirtyChange, onEditStart, onEditEnd, allowTokenPicture, printable } = props;
+  const { mode, character, onSave, onDirtyChange, onEditStart, onEditEnd, allowTokenPicture, isDm, printable } = props;
   const [currentMode, setCurrentMode] = useState<'view' | 'edit'>(mode);
 
   // Each time the editor opens, its form is made from the character passed now.
@@ -35,7 +35,7 @@ export const FifthEditionCharacterSheet: React.FC<CharacterSheetProps & { printa
   // Saving leaves edit mode only through the editor's onDone, which it calls
   // when nothing was typed while the save was in flight. Going back to the
   // view here, as soon as the save finished, threw that typing away.
-  const handleSave = async (data: CharacterData, showToast?: boolean, tokenImageUrl?: string) => {
+  const handleSave = async (data: CharacterData, showToast?: boolean, tokenImageUrl?: string | null) => {
     if (onSave) {
       await onSave(data, showToast, tokenImageUrl);
     }
@@ -51,6 +51,8 @@ export const FifthEditionCharacterSheet: React.FC<CharacterSheetProps & { printa
         onDirtyChange={onDirtyChange}
         onDone={leaveEditor}
         allowTokenPicture={allowTokenPicture}
+        isTemplate={printable === false}
+        isDm={isDm}
       />
     );
   }

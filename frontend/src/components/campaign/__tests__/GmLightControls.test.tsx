@@ -13,23 +13,22 @@ import userEvent from '@testing-library/user-event';
 import { chooseOption } from '@/test/select';
 import ts from 'typescript';
 import GmLightControls, { LIGHT_PRESETS } from '../GmLightControls';
+import type { SceneLightingProps } from '../map/SceneLighting';
 import { switchOf, turn } from '@/test/railCards';
 
-function renderPanel(over: Partial<{ lightCount: number; lightingEnabled: boolean; globalIllumination: boolean; lightsDecideBy: string | null }> = {}) {
+function renderPanel({ lightCount = 0, ...over }: Partial<SceneLightingProps> = {}) {
   const onGlobalIlluminationChange = vi.fn();
+  const onLightingEnabledChange = vi.fn();
   render(
     <GmLightControls
       lightMode={null}
       onLightModeChange={vi.fn()}
-      lightCount={0}
+      lightCount={lightCount}
       onClearAll={vi.fn()}
-      lightingEnabled
-      globalIllumination={false}
-      onGlobalIlluminationChange={onGlobalIlluminationChange}
-      {...over}
+      lighting={{ lightingEnabled: true, globalIllumination: false, wallCount: 0, lightCount, onLightingEnabledChange, onGlobalIlluminationChange, ...over }}
     />
   );
-  return { onGlobalIlluminationChange };
+  return { onGlobalIlluminationChange, onLightingEnabledChange };
 }
 
 const WARNING = /No lights placed and Global light is off/;
@@ -74,6 +73,27 @@ describe('GmLightControls', () => {
     expect(onGlobalIlluminationChange).toHaveBeenCalledWith(true);
   });
 
+  // A new scene starts with dynamic lighting off, and the tab only pointed at the scene's settings.
+  it('turns Dynamic lighting on right here', () => {
+    const { onLightingEnabledChange } = renderPanel({ lightingEnabled: false });
+    turn('Dynamic lighting', true);
+    expect(onLightingEnabledChange).toHaveBeenCalledWith(true);
+  });
+
+  it.each([
+    [{ lightCount: 2 }, 'This scene has lights. They change nothing the players see until Dynamic lighting is on.'],
+    [{ wallCount: 3, lightCount: 2 }, 'This scene has walls and lights. They change nothing the players see until Dynamic lighting is on.'],
+  ])('says in one sentence that what stands on the scene does nothing yet: %o', (over, words) => {
+    renderPanel({ lightingEnabled: false, ...over });
+    expect(screen.getByText(words)).toBeInTheDocument();
+  });
+
+  it('says nothing of it on an empty scene, nor with Dynamic lighting on', () => {
+    renderPanel({ lightingEnabled: false });
+    renderPanel({ lightCount: 2, wallCount: 2 });
+    expect(screen.queryByText(/They change nothing/)).toBeNull();
+  });
+
   it('names the preset the radii match, or Custom', () => {
     render(<GmLightControls lightMode="light-place" onLightModeChange={vi.fn()} lightCount={0} onClearAll={vi.fn()}
       placementDefaults={{ brightRadius: 4, dimRadius: 9, color: '#ffcc66' }} />);
@@ -86,6 +106,7 @@ describe('GmLightControls', () => {
       { label: 'Torch', bright: 4, dim: 8 },
       { label: 'Lamp', bright: 3, dim: 9 },
       { label: 'Lantern', bright: 6, dim: 12 },
+      { label: 'Lantern, hooded', bright: 0, dim: 1 },
       { label: 'Campfire', bright: 8, dim: 16 },
     ]);
   });
@@ -115,8 +136,8 @@ describe('the light colour box', () => {
         placementDefaults={{ brightRadius: 4, dimRadius: 8, color: '#ffcc66' }}
       />
     );
-    fireEvent.click(screen.getByLabelText('Pick a custom colour'));
-    return { onDefaultsChange, box: screen.getByRole('textbox', { name: 'Custom colour hex code' }) as HTMLInputElement };
+    fireEvent.click(screen.getByLabelText('Pick a custom color'));
+    return { onDefaultsChange, box: screen.getByRole('textbox', { name: 'Custom color hex code' }) as HTMLInputElement };
   }
 
   it('takes a colour typed one key at a time', async () => {
@@ -179,10 +200,10 @@ describe('the name Global light', () => {
   });
 
   it('is spelled Global light wherever a page shows it, and Global Illumination nowhere', () => {
-    expect(Object.keys(sources)).toContain('/src/components/campaign/GmLightControls.tsx');
+    expect(Object.keys(sources)).toContain('/src/components/campaign/map/SceneLighting.tsx');
     // Only a source with either name in it can show it: the rest are not parsed.
     const naming = Object.entries(sources).filter(([, source]) => /global (illumination|light\b)/i.test(source));
-    expect(naming.map(([file]) => file)).toContain('/src/components/campaign/GmLightControls.tsx');
+    expect(naming.map(([file]) => file)).toContain('/src/components/campaign/map/SceneLighting.tsx');
     const shown = naming.flatMap(([file, source]) => shownText(file, source).map((text) => [file, text] as const));
     expect(shown.flatMap(([file, text]) => [...text.matchAll(/global illumination/gi)].map((m) => `${file}: ${m[0]}`))).toEqual([]);
     expect(shown.flatMap(([file, text]) => [...text.matchAll(/global light\b/gi)].filter((m) => m[0] !== 'Global light').map((m) => `${file}: ${m[0]}`))).toEqual([]);

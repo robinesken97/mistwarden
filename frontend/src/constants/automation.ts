@@ -14,7 +14,7 @@ export type AutomationPreset = 'digital' | 'hybrid' | 'table' | 'custom';
 /** Every setting with a value: what the Rules tab and the presets work with. */
 export type AutomationValues = Record<AutomationRule, AutomationMode> & { dice: AutomationDice; reactionTimeout: ReactionTimeout; playerResults: PlayerResults };
 /** What a preset sets: everything but the time to react and the player results, which no preset changes. */
-export type AutomationPresetValues = Omit<AutomationValues, 'reactionTimeout' | 'playerResults'>;
+export type AutomationPresetValues = Omit<AutomationValues, 'reactionTimeout' | 'playerResults' | 'encounters'>;
 
 /**
  * What a rule the campaign never set does. The first six are the original defaults; do not change them, but for
@@ -54,7 +54,7 @@ export const AUTOMATION_GROUPS: ReadonlyArray<{ title: string; rules: ReadonlyAr
     { key: 'concentration', label: 'Concentration saves', note: 'Asks for the save when a concentrating caster takes damage.' },
   ] },
   { title: 'Combat', rules: [
-    { key: 'attackDamage', label: 'Attack and damage', note: 'Rolls or offers the damage after a hit, riders included.' },
+    { key: 'attackDamage', label: 'Attack and damage', note: 'Rolls or offers the damage after a hit, extra damage from features and spells included.' },
     { key: 'damageDefenses', label: 'Damage resistances', note: 'Always applied to a hit that names its damage type.' },
     { key: 'conditionsOnRolls', label: 'Conditions on rolls', note: 'Advantage and disadvantage from conditions.' },
     { key: 'deathSaves', label: 'Death saves', note: 'Prompts the roll at the start of the turn.' },
@@ -69,7 +69,7 @@ export const AUTOMATION_GROUPS: ReadonlyArray<{ title: string; rules: ReadonlyAr
 ];
 
 const allModes = (mode: AutomationMode, dice: AutomationDice): AutomationPresetValues => ({
-  ...(Object.fromEntries(Object.keys(AUTOMATION_DEFAULTS).filter((k) => !['dice', 'reactionTimeout', 'playerResults'].includes(k)).map((k) => [k, mode])) as Record<AutomationRule, AutomationMode>), dice,
+  ...(Object.fromEntries(Object.keys(AUTOMATION_DEFAULTS).filter((k) => !['dice', 'reactionTimeout', 'playerResults', 'encounters'].includes(k)).map((k) => [k, mode])) as Record<AutomationRule, AutomationMode>), dice,
 });
 
 /** What picking a preset saves, every setting at once but the time to react and the player results: pick with `{ ...values, ...preset }`. */
@@ -91,7 +91,7 @@ export const AUTOMATION_PRESET_NOTES: Record<AutomationPreset, string> = {
   digital: 'Digital: the app rolls the dice and applies every rule itself.',
   hybrid: 'Hybrid: dice at the table, the app keeps slots, uses, durations and saves in step.',
   table: 'Table: dice and every rule stay at the table, the app is only sheet and map.',
-  custom: 'Custom: your own mix of the rules below.',
+  custom: 'Custom: your own mix of the rows under Automation in detail.',
 };
 
 /** A campaign's settings as stored: one left out has its default, the movement rule the one its other rules give it, so a campaign from before it keeps its preset. */

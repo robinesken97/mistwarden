@@ -17,6 +17,7 @@ import { ToastProvider } from '@/contexts/ToastContext';
 import ToastContainer from '@/components/common/ToastContainer';
 import { useState } from 'react';
 import { useGameStore } from '@/stores/gameStore';
+import { useCombatEvents } from '@/stores/combatEventsStore';
 import type { Token } from '@/types';
 import type { Contest, ReactionOffer, TurnEconomy } from '@/types/economy';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -350,10 +351,8 @@ describe('the contest and reaction cards with the switch for real dice', () => {
     expect(socket.rollContest).toHaveBeenCalledExactlyOnceWith({ contestId: 'c1', side: 'attacker', skill: 'athletics', typed: { total: 10 } });
   });
 
-  it('asks for the reaction\'s attack before it spends the reaction, and logs the typed total', async () => {
+  it('asks for the reaction\'s attack before it spends the reaction, and logs the typed total where no map shows the two', async () => {
     ok.mockClear();
-    // On a map, where the attack would else go to the server's own roll.
-    table.map = { id: 'm1', gridSize: 50 };
     wrap(<ReactionCard offer={offer} isGm={false} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Attack' }));
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
@@ -363,6 +362,22 @@ describe('the contest and reaction cards with the switch for real dice', () => {
     expect(socket.resolveReaction).toHaveBeenCalledExactlyOnceWith('r1', 'use');
     expect(ok).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ expression: '25', purpose: 'Longsword Attack (typed, natural 20)', characterId: 'char-brann' }));
     expect(socket.requestCombat).not.toHaveBeenCalled();
+  });
+
+  it('sends the reaction\'s attack at the mover with the d20 as it fell, asked before the reaction is spent', async () => {
+    ok.mockClear();
+    table.map = { id: 'm1', gridSize: 50 };
+    wrap(<ReactionCard offer={offer} isGm={false} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Attack' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(socket.resolveReaction).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Attack' }));
+    const window = within(await screen.findByRole('dialog'));
+    expect(window.getByText(/The app adds the bonus\. On a hit it asks for the damage\.$/)).toBeInTheDocument();
+    await userEvent.type(window.getByRole('textbox', { name: 'Your d20' }), '20{Enter}');
+    expect(socket.resolveReaction).toHaveBeenCalledExactlyOnceWith('r1', 'use');
+    expect(socket.requestCombat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind: 'attack', targetTokenId: 'fanatic', typed: [20] }), true);
+    expect(ok).not.toHaveBeenCalled();
   });
 
   it('says what was typed where the card closes under the number window', async () => {
@@ -385,6 +400,28 @@ describe('a reaction with a choice', () => {
     id: 'r3', kind: 'event', eventId: 'ev', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic',
     text: 'Cult Fanatic\'s attack hits you.', mode: 'auto', expiresAt: null, options: [{ key: 'dodge', name: 'Uncanny Dodge' }, { key: 'shield', name: 'Shield', slotLevels: [1, 3] }],
   };
+
+  it('comes up at the table and is answered where no event stands behind it: a turn that starts near the reactor', async () => {
+    fight({ action: false, bonus: false, reaction: false, movementFt: 0 });
+    const { eventId: _event, ...moment } = { ...offer, id: 'r4', text: 'Cult Fanatic starts its turn near you.', options: [{ key: 'ward', name: 'Test Ward' }] };
+    for (const isGm of [false, true]) {
+      socket.resolveReaction.mockClear();
+      const { unmount } = wrap(<><TableNoticeHost /><TableTurnPrompts userId={isGm ? 'gm' : 'u1'} isGm={isGm} /></>);
+      act(() => useCombatEvents.getState().offerArrived(moment));
+      if (isGm) {
+        const folded = screen.getByRole('button', { name: 'Open the reaction card of Brann' });
+        expect(folded).toHaveTextContent('Cult Fanatic starts its turn near Brann');
+        await userEvent.click(folded);
+      } else expect(screen.getByText('Cult Fanatic starts its turn near you.')).toBeTruthy();
+      expect(screen.getByText('Test Ward')).toBeTruthy();
+      await userEvent.click(screen.getByRole('button', { name: 'Use' }));
+      expect(socket.resolveReaction).toHaveBeenLastCalledWith('r4', 'use', { option: 'ward' });
+      await userEvent.click(screen.getByRole('button', { name: 'Skip' }));
+      expect(socket.resolveReaction).toHaveBeenLastCalledWith('r4', 'skip');
+      act(() => useCombatEvents.getState().reset());
+      unmount();
+    }
+  });
 
   it('waits for the pick, then sends it with the slot chosen, and none where the pick has none', async () => {
     fight({ action: false, bonus: false, reaction: false, movementFt: 0 });

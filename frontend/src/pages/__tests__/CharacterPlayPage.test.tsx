@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   sendChatMessage: vi.fn(),
   ws: { current: undefined as unknown },
   eventsSync: vi.fn(),
+  showToast: vi.fn(),
 }));
 vi.mock('@/services/character.service', () => ({ default: { getCharacter: mocks.getCharacter } }));
 vi.mock('@/services/campaign.service', () => ({ default: { getCampaign: mocks.getCampaign } }));
@@ -36,7 +37,7 @@ vi.mock('@/services/api', () => {
   return { api, default: api };
 });
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'user-1', displayName: 'Robin', platformRole: 'USER' } }) }));
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }), useOptionalToast: () => ({ showToast: vi.fn() }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: mocks.showToast }), useOptionalToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   WebSocketProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useOptionalWebSocket: () => mocks.ws.current,
@@ -167,6 +168,21 @@ describe('a character without a campaign', () => {
     expect(screen.getByRole('menuitem', { name: /^Level up\s*Add the character to a campaign first\.$/ })).toBeDisabled();
   });
 
+  it('offers to undo XP just added, and takes back only them', async () => {
+    const stored = server(sheet({ experiencePoints: 100 })) as unknown as () => { experiencePoints: number };
+    renderPage();
+    await screen.findByText('Hit Dice');
+    fireEvent.click(screen.getByRole('button', { name: 'Sheet menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Add XP/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'XP to award' }), { target: { value: '250' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Award' }));
+    await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith('250 XP added.', 'success', undefined, expect.objectContaining({ label: 'Undo' })));
+    expect(stored().experiencePoints).toBe(350);
+    const undo = mocks.showToast.mock.lastCall![3] as { onClick: () => void };
+    await act(async () => undo.onClick());
+    await waitFor(() => expect(stored().experiencePoints).toBe(100));
+  });
+
   it('shows the roll log closed as one line with the total, and a roll does not open it', async () => {
     server(sheet());
     const user = userEvent.setup();
@@ -280,6 +296,30 @@ describe('a character in a campaign', () => {
     expect(mocks.rollDice).not.toHaveBeenCalled();
     expect(mocks.updateCharacter).not.toHaveBeenCalled();
     expect(stored().hitDice[0].remaining).toBe(3);
+  });
+
+  it('with real dice at the table, has the server count the hit die, under the table\'s rules, and take the typed healing', async () => {
+    localStorage.setItem('sheet-view:char-1', JSON.stringify({ realDice: true }));
+    server(inCampaign());
+    mocks.getCampaign.mockResolvedValue({ id: 'camp-1', name: 'The Fen', status: 'ACTIVE', userRole: 'PLAYER' });
+    const emitHitDiceSpend = vi.fn().mockResolvedValueOnce({ ok: false, error: 'Not your turn' }).mockResolvedValue({ ok: true });
+    const changeCharacterHp = vi.fn().mockResolvedValue({ ok: true, regained: 4 });
+    mocks.ws.current = { socket: { ...socket(), emitHitDiceSpend, changeCharacterHp, isAtTable: () => true }, status: 'connected', joinedEpoch: 1 };
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    const spendFour = async () => {
+      await user.click(screen.getByRole('button', { name: /^Spend one hit die/ }));
+      await user.type(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Total rolled' }), '4{Enter}');
+    };
+    await spendFour();
+    expect(await screen.findByText(/Not your turn/)).toBeInTheDocument();
+    expect(changeCharacterHp).not.toHaveBeenCalled();
+    await spendFour();
+    await waitFor(() => expect(changeCharacterHp).toHaveBeenCalledWith({ characterId: inCampaign().id, delta: 4 }));
+    expect(emitHitDiceSpend).toHaveBeenLastCalledWith({ characterId: inCampaign().id, index: 0 });
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
+    localStorage.removeItem('sheet-view:char-1');
   });
 
   it('while the session is paused, rolls the hit die on the page and saves the spend, with no table event', async () => {
@@ -403,15 +443,12 @@ describe('a wide window', () => {
     const line = () => page.firstElementChild!;
     const scroll = (to: number) => { top = to; fireEvent.scroll(page); };
 
-    // 1440 px, four columns: the reaction has room at the top of the second. 1180 px, three: above the action list in
-    // the first (the fold takes the list first). 820 px, the panel's form: below it.
-    const columns = () => [...document.querySelectorAll('[data-sheet-col]')]
-      .map((c) => [...c.querySelectorAll('h3')].map((h) => h.textContent).filter((t) => t === 'Actions' || t === 'Reactions'));
-    expect(columns()).toEqual([['Actions'], ['Reactions'], []]);
-    turn(1180);
-    expect(columns()).toEqual([['Reactions', 'Actions'], [], []]);
-    turn(820);
-    expect(columns()).toEqual([['Actions', 'Reactions'], [], []]);
+    // One order at every size.
+    const order = () => [...document.querySelectorAll('h3')].map((h) => h.textContent).filter((t) => t === 'Actions' || t === 'Reactions');
+    for (const width of [1440, 1180, 820]) {
+      turn(width);
+      expect(order()).toEqual(['Reactions', 'Actions']);
+    }
     turn(1440);
     scroll(40);
     expect(line()).toBeEmptyDOMElement();
@@ -427,7 +464,7 @@ describe('a wide window', () => {
     turn(1440);
     expect(line()).toBeEmptyDOMElement();
 
-    // The reaction changes its place in the column between the two forms: the same button, still focused.
+    // Between the two forms: the same button, still focused.
     turn(1180);
     const attack = screen.getByRole('button', { name: /^Opportunity Attack with/ });
     attack.focus();
@@ -445,29 +482,6 @@ describe('a wide window', () => {
     turn(820);
     expect(groups().slice(-2)).toEqual(['carried', 'purse']);
     expect(document.querySelector('[data-inventory-group="purse"]')).toBe(purse);
-    vi.unstubAllGlobals();
-  });
-});
-
-describe('a group head in a column of the wide page', () => {
-  it('drops its chip\'s kind word only where the chip would stand on a second line', async () => {
-    screenOf(1440);
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(16);
-    let under = 28;
-    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.matches('.group-word > :last-child:not(:first-child)') ? under : 0;
-    });
-    server(sheet({ featuresAndTraits: [{ name: 'Luck', description: 'A charm.' }] }));
-    const view = renderPage();
-    const head = () => screen.getByRole('heading', { name: /Other/ }).closest('.group-head')!;
-    await screen.findByText('Hit Dice');
-    expect(head()).toHaveAttribute('data-short');
-    view.unmount();
-    under = 0;
-    renderPage();
-    await screen.findByText('Hit Dice');
-    expect(head()).not.toHaveAttribute('data-short');
-    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 });

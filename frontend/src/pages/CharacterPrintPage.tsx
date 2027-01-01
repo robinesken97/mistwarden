@@ -26,11 +26,13 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { OnOff, SEG, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { Hint } from '@/components/ui/Block';
 import { useQuery } from '@tanstack/react-query';
+import { EditionContext } from '@/hooks/useOriginWords';
 import campaignService from '@/services/campaign.service';
 import { BlankSheet } from '@/components/character-sheets/fifth-edition/print/BlankSheet';
 import { PrintSheet } from '@/components/character-sheets/fifth-edition/print/PrintSheet';
 import { PrintSpellbook, usePrintSpells } from '@/components/character-sheets/fifth-edition/print/PrintSpellbook';
 import { PAPERS, pageInView, paperZoom, typeLift, defaultPaper, type PaperSize } from '@/utils/printSpells';
+import { SheetCharacterContext } from '@/hooks/useHeldEntries';
 import { InstanceLibraryContext, useItemTexts, useLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import type { DerivedAttack } from '@/utils/rules/effects';
@@ -83,7 +85,7 @@ export default function CharacterPrintPage() {
   }
   if (character.gameSystem !== GameSystem.FIFTH_EDITION) return <Notice>Printing is available for 5E characters.</Notice>;
   // As on the play page: a sheet in no campaign reads the instance's library, or its book features would print as "See Halfling in the character options.".
-  return <InstanceLibraryContext.Provider value={!character.campaignId}><PrintView character={character} /></InstanceLibraryContext.Provider>;
+  return <InstanceLibraryContext.Provider value={!character.campaignId}><SheetCharacterContext.Provider value={character.id}><PrintView character={character} /></SheetCharacterContext.Provider></InstanceLibraryContext.Provider>;
 }
 
 /** What stands in place of the board: loading, no 5E sheet, nothing to load. */
@@ -289,7 +291,7 @@ function PrintView({ character }: { character: Character }) {
             style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-page': `${measures.page}mm`, '--pp-top': measures.margin.split(' ')[0], '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm`, '--pp-lift': lift, '--pp-zoom': paperZoom(room, measures.sheet, large ? parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1 : 1) } as React.CSSProperties}
           >
             {/* With both, the spells flow on in the sheet's pages. */}
-            {ready && part === 'blank' && <BlankSheet notes={notes} art={art} paper={size} grappleSave={campaign?.rules?.grapple === '2024-save'} />}
+            {ready && part === 'blank' && <EditionContext.Provider value={campaign?.edition}><BlankSheet notes={notes} art={art} paper={size} grappleSave={campaign?.rules?.grapple === '2024-save'} /></EditionContext.Provider>}
             {/* Drawn once everything is read: drawn anew for every text that arrives, a full caster's pages could stop the browser. */}
             {!ready && <p role="status" className="print-paper">Loading the pages.</p>}
             {ready && sheetShown && <PrintSheet character={priced} grappleSave={campaign?.rules?.grapple === '2024-save'} derived={derived} linked={linked} texts={texts} rulesTexts={rulesTexts} itemTexts={itemTexts} art={art} paper={size} spells={part === 'both' ? spells : undefined} write={write} notes={notes} />}

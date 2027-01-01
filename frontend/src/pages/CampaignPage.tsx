@@ -30,7 +30,7 @@ import { useInitiativeSync } from '@/hooks/useInitiativeSync';
 import { useCombatEventsSync } from '@/hooks/useCombatEventsSync';
 import { useEffectsSync } from '@/hooks/useEffectsSync';
 import { usePresenceSync } from '@/hooks/usePresenceSync';
-import { ArrowLeft, LibraryBig, Loader2 } from 'lucide-react';
+import { ArrowLeft, LibraryBig, Loader2, RefreshCw } from 'lucide-react';
 
 // Campaign components
 import PreparingBanner from '@/components/campaign/PreparingBanner';
@@ -53,6 +53,7 @@ import CreatureLibrary from '@/components/campaign/CreatureLibrary';
 import SpellLibrary from '@/components/campaign/SpellLibrary';
 import ItemLibrary from '@/components/campaign/ItemLibrary';
 import OptionsLibrary from '@/components/campaign/OptionsLibrary';
+import TablesLibrary from '@/components/campaign/TablesLibrary';
 import { SpellAreaCampaign } from '@/utils/spells';
 import TokenTemplateLibrary from '@/components/campaign/TokenTemplateLibrary';
 import TokenRoster from '@/components/campaign/TokenRoster';
@@ -64,7 +65,7 @@ import DesktopTable from '@/components/campaign/DesktopTable';
 import { TableHosts, type TableParts } from '@/components/campaign/tableHosts';
 import { InPanelContext, PanelCloseContext, PanelTabsContext } from '@/components/ui/SlideOver';
 import { closeLibrary, openLibrary, useTableChrome } from '@/stores/tableChromeStore';
-import { type SessionToolKey } from '@/components/campaign/SessionToolbar';
+import { type SessionToolKey } from '@/components/campaign/sessionTools';
 import { CampaignStatus } from '@/types';
 import type { Token } from '@/types';
 import Button from '@/components/ui/Button';
@@ -81,7 +82,7 @@ import { playsSheet, useStandIns } from '@/utils/standIns';
 
 function CampaignPageContent() {
   const navigate = useNavigate();
-  const { campaign, viewedMap, loading, error, userRole, updateCampaignStatus, setActiveSession, refreshCurrentMap, catchUpAfterReconnect } = useCampaign();
+  const { campaign, viewedMap, loading, error, retryLoad, userRole, updateCampaignStatus, setActiveSession, refreshCurrentMap, catchUpAfterReconnect } = useCampaign();
   const { user } = useAuth();
 
   /**
@@ -163,7 +164,7 @@ function CampaignPageContent() {
   };
   const layout = useTableLayout();
 
-  // SessionToolbar reports which tool was clicked; the open/close state
+  // The table reports which tool was clicked; the open/close state
   // for each slide-over stays here.
   const sessionPanelOpeners: Record<SessionToolKey, () => void> = {
     maps: () => openLibrary('scenes'),
@@ -240,11 +241,11 @@ function CampaignPageContent() {
     return (
       <div className="min-h-page flex items-center justify-center bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
         <div className="card-panel max-w-md text-center space-y-4">
-          <p className="text-danger-ink font-medium">{error}</p>
-          <Button onClick={() => navigate('/dashboard')}>
-            <ArrowLeft className="w-4 h-4 inline mr-2" />
-            Back to Dashboard
-          </Button>
+          <p role="alert" className="text-danger-ink font-medium">{error}</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button icon={RefreshCw} onClick={retryLoad}>Try again</Button>
+            <Button variant="secondary" icon={ArrowLeft} onClick={() => navigate('/dashboard')}>Back to Dashboard</Button>
+          </div>
         </div>
       </div>
     );
@@ -291,7 +292,7 @@ function CampaignPageContent() {
     party: (
       // Flat sections, 60 px of ink apart (--block-gap), as every flat page's blocks are.
       <div className="flex flex-col gap-y-(--block-gap)">
-        <CampaignRoster onLeft={endTable} standIn={standInMenu.standIn} />
+        <CampaignRoster standIn={standInMenu.standIn} />
         {/* Token Roster — GM only */}
         {userRole === 'GM' && (
           <TokenRoster onEditToken={editToken} />
@@ -312,6 +313,7 @@ function CampaignPageContent() {
               <TokenTemplateLibrary isOpen={library === 'templates'} onClose={closeLibrary} />
               {/* The GM's alone: players reach the items they may see from a sheet's Add from library. */}
               <ItemLibrary isOpen={library === 'items'} onClose={closeLibrary} />
+              <TablesLibrary isOpen={library === 'tables'} onClose={closeLibrary} />
             </>
           )}
           {/* Every member reads the Spell Library. */}

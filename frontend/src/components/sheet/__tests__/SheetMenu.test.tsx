@@ -21,7 +21,7 @@ describe('the sheet menu', () => {
     render(<Sheet content={NONE} character={character(aldric, { campaignId: 'k1' })} live={lives()} onLevelUp={level} levelUpDisabled levelUpHint="Waiting for your DM"
       onEdit={() => {}} printable onOpenLarge={() => {}} />);
     menu();
-    expect(entries()).toEqual(['Notes', 'Level upWaiting for your DM.', 'Armor Class18', 'Speed30 ft', 'Max hit points44', 'Edit', 'Print', 'Open large']);
+    expect(entries()).toEqual(['Biography', 'Level upWaiting for your DM.', 'Edit', 'Print', 'Open large']);
     press(/Level up/);
     expect(level).not.toHaveBeenCalled();
   });
@@ -31,15 +31,22 @@ describe('the sheet menu', () => {
     render(<Sheet content={NONE} character={character({ ...aldric, inspiration: false, experiencePoints: 6500, levelUps: [{}] })} live={lives({ awardXp: vi.fn() })}
       advancement="xp" onUndoLevelUp={() => {}} onAdjustInspiration={inspire} />);
     menu();
-    expect(entries().slice(0, 4)).toEqual(['Notes', 'Undo level-up', 'Add XP6500', 'Give Inspiration']);
+    expect(entries().slice(0, 4)).toEqual(['Biography', 'Undo level-up', 'Add XP6500', 'Give Inspiration']);
     press(/Give Inspiration/);
     expect(inspire).toHaveBeenCalledWith(1);
+  });
+
+  it.each([[false, /^Allow level 6/, true], [true, /^Take back level 6/, false]])('lets the DM allow the next level where the campaign asks (allowed: %s)', (levelUpAllowed, name, asks) => {
+    const allow = vi.fn();
+    render(<Sheet content={NONE} character={character({ ...aldric, level: 5 })} live={lives()} onAllowLevelUp={allow} levelUpAllowed={levelUpAllowed} />);
+    menu(); press(name);
+    expect(allow).toHaveBeenCalledWith(asks);
   });
 
   it('gives a reader Print and the notes, and nothing to change', () => {
     render(<Sheet content={NONE} character={character()} printable />);
     menu();
-    expect(entries()).toEqual(['Notes', 'Print']);
+    expect(entries()).toEqual(['Biography', 'Print']);
   });
 
   it('switches between a player\'s characters', () => {
@@ -66,13 +73,13 @@ describe('the sheet menu', () => {
   it('keeps in a form only what is not the own sheet\'s', () => {
     render(<Sheet content={NONE} character={inForm()} form={bear} live={lives({ awardXp: vi.fn() })} advancement="xp" onLevelUp={() => {}} onAdjustInspiration={() => {}} onEdit={() => {}} />);
     menu();
-    expect(entries()).toEqual(['Notes', 'Edit']);
+    expect(entries()).toEqual(['Biography', 'Edit']);
   });
 
   it('types a number by hand and drops it again for the sheet\'s own', () => {
     const live = lives();
     const { rerender } = render(<Sheet content={NONE} character={character({ ...aldric, armorClass: 18, acMode: 'computed' })} live={live} />);
-    menu(); press(/Armor Class/);
+    fireEvent.click(screen.getByRole('button', { name: /^AC / }));
     const field = screen.getByRole('textbox', { name: 'Armor Class' });
     fireEvent.change(field, { target: { value: 'x' } });
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
@@ -81,15 +88,15 @@ describe('the sheet menu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(live.typeStat).toHaveBeenCalledWith('armorClass', 19);
     rerender(<Sheet content={NONE} character={character({ ...aldric, armorClass: 19, acMode: 'manual' })} live={live} />);
-    menu(); press(/Armor Class/);
-    fireEvent.click(screen.getByRole('button', { name: /^Use computed/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^AC / }));
+    fireEvent.click(screen.getByRole('button', { name: /^Back to \d+$/ }));
     expect(live.followSheet).toHaveBeenCalledWith('armorClass');
   });
 
   it('takes what is typed on Enter, not the computed value beside it', async () => {
     const live = lives();
     render(<Sheet content={NONE} character={character({ ...aldric, armorClass: 19, acMode: 'manual' })} live={live} />);
-    menu(); press(/Armor Class/);
+    fireEvent.click(screen.getByRole('button', { name: /^AC / }));
     const field = screen.getByRole('textbox', { name: 'Armor Class' });
     await userEvent.clear(field);
     await userEvent.type(field, '21{Enter}');
@@ -118,7 +125,7 @@ describe('the sheet menu', () => {
   it('says in the Speed window that the load is taken off a typed speed', () => {
     render(<Sheet content={NONE} character={character({ ...aldric, inventory: [{ name: 'Anvil', quantity: 1, weight: 500 }] })} live={lives()}
       rollRules={{ rules: { encumbrance: 'variant' } } as never} />);
-    menu(); press(/Speed/);
+    fireEvent.click(screen.getByRole('button', { name: /^(Speed|Walk) / }));
     expect(screen.getByRole('dialog').textContent).toContain('The load takes 20 ft off a typed speed.');
   });
 
@@ -132,12 +139,42 @@ describe('the sheet menu', () => {
 
   it('shows the notes the old sheet kept, the portrait large on a press', () => {
     render(<Sheet content={NONE} character={character({ ...aldric, portraitUrl: '/p.png', appearance: { age: '34' }, playerName: 'Ann', backstory: 'Sworn to the order.' })} onRoll={vi.fn()} />);
-    menu(); press(/Notes/);
-    const dialog = screen.getByRole('dialog', { name: 'Notes' });
+    menu(); press(/Biography/);
+    const dialog = screen.getByRole('dialog', { name: 'Biography' });
     expect(dialog).toHaveTextContent('Age34');
     expect(dialog).toHaveTextContent('PlayerAnn');
     expect(dialog).toHaveTextContent('Sworn to the order.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Portrait of Aldric' }));
     expect(screen.getByRole('img', { name: 'Portrait of Aldric' })).toBeTruthy();
+  });
+
+  it('has both rests, and the numbers of the head in no entry', () => {
+    const rest = vi.fn();
+    render(<Sheet content={NONE} character={character()} live={lives()} onRest={rest} />);
+    menu();
+    expect(entries()).toEqual(['Biography', 'Short rest', 'Long rest']);
+    press(/Short rest/);
+    menu(); press(/Long rest/);
+    expect(rest.mock.calls).toEqual([['short'], ['long']]);
+  });
+
+  it('leaves Armor Class and Speed to read where nothing can be changed, and in a form', () => {
+    const view = render(<Sheet content={NONE} character={character()} />);
+    expect(screen.queryByRole('button', { name: /^(AC|Speed) / })).toBeNull();
+    expect(screen.getByRole('group', { name: /^AC 18/ })).toBeTruthy();
+    view.unmount();
+    render(<Sheet content={NONE} character={inForm()} form={bear} live={lives()} />);
+    expect(screen.queryByRole('button', { name: /^(AC|Walk|Speed) / })).toBeNull();
+  });
+
+  it('says in the Roll mode window how one roll alone gets advantage', () => {
+    render(<Sheet content={NONE} character={character()} live={lives()} onRoll={() => {}} onRollModeChange={vi.fn()} />);
+    menu(); press(/Roll mode/);
+    expect(screen.getByText('For one roll only, press and hold its number on the sheet and choose there.')).toBeTruthy();
+  });
+
+  it('calls Inspiration by its SRD name', () => {
+    render(<Sheet content={NONE} character={character()} />);
+    expect(screen.getByRole('button', { name: 'Inspiration' })).toBeTruthy();
   });
 });

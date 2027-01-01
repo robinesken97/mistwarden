@@ -36,6 +36,7 @@ describe('what a trap is sent with', () => {
     expect(trapRuleFields(rules({ attacks: true, attack: { bonus: 5, count: 1, targets: 'random', rangeFt: 30 }, burstFt: 20 }), CARD)).toEqual({ attack: { bonus: 5, count: 1, targets: 'random', rangeFt: 30 } });
     expect(trapRuleFields(rules({ onSave: 'none', extraDice: '3', extraOnSave: 'full' }), { deals: false, saveAbility: null })).toEqual({ extraDamage: '3', extraDamageType: 'poison' });
     expect(trapRuleFields(rules({ escapeAbility: 'str', setOffBy: 'manual', doorId: 'd1' }), CARD)).toEqual({ triggerOn: 'manual' });
+    expect(trapRuleFields(rules({ acts: true, turn: { initiative: 15, actions: 2 } }), CARD)).toEqual({ turnOrder: { initiative: 15, actions: 2 }, onceOnly: false });
     expect(trapRuleFields(rules({ condition: 'prone', lasts: 'rounds', rounds: 3 }), CARD)).toEqual({ condition: 'prone', conditionLasts: 'rounds', conditionRounds: 3 });
   });
 
@@ -117,7 +118,7 @@ describe('the window', () => {
   it('asks for the door, and says where the map has none', async () => {
     show({ setOffBy: 'door' }, CARD, []);
     await fold('Set off by');
-    expect(screen.getByText('This map has no door.')).toBeTruthy();
+    expect(screen.getByText('This scene has no door.')).toBeTruthy();
     expect(screen.getByRole('alert')).toHaveTextContent('Choose the door that sets it off.');
     expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
   });

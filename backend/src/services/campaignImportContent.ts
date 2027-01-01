@@ -14,7 +14,7 @@
  * carries, so the person importing learns what changed on the way in.
  */
 
-import { withoutGrowthOwner } from '../utils/companionGrowth';
+import { withoutBoons, withoutGrowthOwner } from '../utils/companionGrowth';
 import { withItemFields } from '../utils/rules/effects/itemFields';
 import { randomUUID } from 'crypto';
 import type { z } from 'zod';
@@ -303,6 +303,8 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
       // Absent in archives from before C-p08: none.
       ...(map.difficultCells !== undefined ? { difficultCells: map.difficultCells as unknown as Prisma.InputJsonValue } : {}),
       ...(map.sceneConditions !== undefined ? { sceneConditions: fromZero(map.sceneConditions) as unknown as Prisma.InputJsonValue } : {}),
+      ...(map.weather ? { weather: map.weather } : {}),
+      ...(map.shelteredAreas ? { shelteredAreas: map.shelteredAreas } : {}),
       lights: lights as unknown as Prisma.InputJsonValue,
     },
   };
@@ -373,15 +375,17 @@ function prepareTokens(
       tally.pictures++;
     }
 
+    // Nor are the features of its summoner.
+    const without = withoutBoons(token);
     tokens.push({
-      ...token,
+      ...without,
       // A substance is an object's alone, as the token routes hold it.
       object: token.type === 'object' ? token.object : undefined,
       id: randomUUID(),
       imageUrl,
       position,
       // Whom a companion grows with is a character of the campaign it came from, as its sheet is.
-      ...(token.statBlock && { statBlock: withoutGrowthOwner(token.statBlock) }),
+      ...(without.statBlock && { statBlock: withoutGrowthOwner(without.statBlock) }),
       characterId: null,
       controlledBy: null,
     });

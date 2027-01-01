@@ -21,6 +21,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { speedsOfTokens } from '../../services/creatureSpeeds';
 import { deleteAccount } from '../../services/accountDeletion';
 import { startForm, withStoredForm } from '../../services/transform';
+import { onTurnChange } from '../../services/effectClock';
 import { changeInventory } from '../../services/itemGive';
 import { sensesOf } from '../../utils/visibilityRule';
 import { getState, setState } from '../initiativeState';
@@ -214,6 +215,82 @@ describe('Wild Shape', () => {
     await prisma.map.deleteMany({ where: { campaignId, id: { not: mapId } } });
     await prisma.user.delete({ where: { id: signed.id } });
   }));
+
+  describe('under an effect that changes the size', () => {
+    const grows = { name: 'Test Growth', source: { kind: 'spell', name: 'Test Growth' }, modifiers: [{ kind: 'size', steps: 1 }] };
+    const grow = async () => (await call(gm, 'effect.apply', { targets: [{ characterId: druid }], effect: grows }) as Answer & { applied: string[] }).applied[0];
+    const shrink = (id: string) => call(gm, 'effect.end', { id });
+    const isSide = async (side: number) => {
+      const until = Date.now() + 5000;
+      while ((await druidToken()).size.width !== side && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+      expect((await druidToken()).size).toEqual({ width: side, height: side });
+    };
+    const become = async () => expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: bear, source: { kind: 'feature' } })).ok).toBe(true);
+    const leave = { 'by hand': () => call(owner, 'character.form.revert', { characterId: druid }), 'by damage': async () => { gm.emit('character.hp.update', { characterId: druid, delta: -35 }); } };
+    beforeEach(async () => {
+      await prisma.creatureTemplate.update({ where: { id: bear }, data: { size: { width: 2, height: 2 } } });
+      await reset(8);
+    });
+
+    it.each(['by hand', 'by damage'] as const)('the druid has its own size again where the effect ended during the form (%s)', async (how) => {
+      const id = await grow();
+      await isSide(2);
+      await become();
+      await isSide(3);
+      await shrink(id);
+      await isSide(2);
+      await leave[how]();
+      await isSide(1);
+    });
+
+    it.each(['by hand', 'by damage'] as const)('and is enlarged still where the form ended first, whichever began first (%s)', async (how) => {
+      for (const first of ['form', 'effect']) {
+        await reset(8);
+        if (first === 'form') await become();
+        const id = await grow();
+        if (first === 'effect') await become();
+        await isSide(3);
+        await leave[how]();
+        await isSide(2);
+        await shrink(id);
+        await isSide(1);
+      }
+    });
+
+    it.each(['a passing hour', 'a change of turn'])('has its own size again where both run out in %s', async (how) => {
+      for (const [side, steps] of [[0.5, 1], [2, -1]]) {
+        await prisma.creatureTemplate.update({ where: { id: bear }, data: { size: { width: side, height: side } } });
+        await become();
+        await isSide(side);
+        await call(gm, 'effect.apply', { targets: [{ characterId: druid }], effect: { ...grows, modifiers: [{ kind: 'size', steps }] } });
+        // A Tiny form grows to Small, a Large one shrinks to Medium: one square either way.
+        await isSide(1);
+        await prisma.activeEffect.updateMany({ where: { campaignId }, data: { remainingRounds: 1, clockTokenId: 'fern' } });
+        if (how === 'a passing hour') await new Promise((resolve) => { gm.emit('time.pass', { minutes: 60 }, resolve); });
+        else await onTurnChange(getSocketInstance(), campaignId, { prev: null, next: 'fern', roundWrapped: true });
+        const until = Date.now() + 5000;
+        while (((await rows()).length > 0 || (await sheetOf(druid)).hp.form) && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+        await new Promise((r) => setTimeout(r, 200));
+        expect(await rows()).toHaveLength(0);
+        await isSide(1);
+        await reset(8);
+      }
+    });
+
+    it('has its own size in the new scale where the map\'s feet per square changed during a form, its player told of the sheet', async () => {
+      const agent = await gmAgent();
+      const scale = async (feetPerSquare: number) => expect((await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}`).send({ feetPerSquare })).status).toBe(200);
+      await become();
+      const told = waitForEvent<{ characterId: string }>(owner, 'character.updated');
+      await scale(10);
+      expect(await told).toMatchObject({ characterId: druid });
+      await isSide(1);
+      await leave['by hand']();
+      await isSide(0.5);
+      await scale(5);
+      await isSide(1);
+    });
+  });
 
   const tokenUrl = (id: string) => `/api/campaigns/${campaignId}/maps/${mapId}/tokens/${id}`;
 
@@ -1205,5 +1282,52 @@ describe('the sheet', () => {
       await prisma.activeEffect.deleteMany({ where: { targetCharacterId: npc } });
       await prisma.character.delete({ where: { id: npc } });
     }
+  });
+});
+
+describe('a form that takes two uses', () => {
+  const key = { kind: 'subclass', owner: 'circle of test', name: 'test elements' };
+  let mephit: string;
+  beforeAll(async () => {
+    mephit = (await prisma.creatureTemplate.create({ data: {
+      name: `Mephit ${runId}`, gameSystem: 'FIFTH_EDITION', source: 'srd', challengeRating: '1', creatureType: 'Medium elemental',
+      statBlock: { ac: 12, hpMax: 21, speed: '30 ft.', abilities: { str: 8, dex: 14, con: 12, int: 9, wis: 10, cha: 12 }, actions: [] },
+    } })).id;
+    await prisma.featureMapping.create({ data: { ...key, mapping: { transform: { class: 'druid', types: ['elemental'], maxCr: [{ level: 2, cr: 1 }], uses: 2 } } } });
+  });
+  afterAll(async () => {
+    await prisma.featureMapping.deleteMany({ where: key });
+    await prisma.creatureTemplate.deleteMany({ where: { id: mephit } });
+  });
+  const start = (creatureId: string) => call(gm, 'character.form.start', { characterId: druid, creatureId, source: { kind: 'feature' } });
+
+  it('spends both for a creature only its block allows, and one for any other', async () => {
+    await reset();
+    expect(await start(mephit)).toMatchObject({ ok: true });
+    expect((await sheetOf(druid)).featuresAndTraits?.[0].uses?.used).toBe(2);
+    await reset();
+    expect(await start(wolf)).toMatchObject({ ok: true });
+    expect((await sheetOf(druid)).featuresAndTraits?.[0].uses?.used).toBe(1);
+  });
+
+  const block = (transform: object) => prisma.featureMapping.update({ where: { kind_owner_name: key }, data: { mapping: { transform: { class: 'druid', types: ['elemental'], uses: 2, ...transform } } } });
+
+  it('keeps the base challenge rating where it names none, and waits for its first one', async () => {
+    await reset();
+    await block({});
+    // The mephit is challenge 1, above the base's 1/2.
+    expect(await start(mephit)).toMatchObject({ ok: false });
+    await block({ maxCr: [{ level: 10, cr: 5 }] });
+    expect(await start(mephit)).toMatchObject({ ok: false });
+    expect((await sheetOf(druid)).featuresAndTraits?.[0].uses?.used).toBe(0);
+    await block({ maxCr: [{ level: 2, cr: 1 }] });
+  });
+
+  it('is refused with one use left, and does not lift the other limits', async () => {
+    await reset(4, 1);
+    expect(await start(mephit)).toMatchObject({ ok: false, error: 'That form takes 2 uses of Wild Shape, and 1 is left' });
+    expect(await rows()).toHaveLength(0);
+    await reset();
+    expect(await start(bear)).toMatchObject({ ok: false, error: expect.stringMatching(/above the 1\/2/) });
   });
 });

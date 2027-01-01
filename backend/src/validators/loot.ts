@@ -2,7 +2,7 @@
 /** What the DM gives to characters at once (services/loot.ts). */
 
 import { z } from 'zod';
-import { GiveItemSchema, MAX_GIVE_QUANTITY } from '../services/itemGive';
+import { GiveItemSchema, MAX_GIVE_QUANTITY } from './items';
 import { MAX_COIN_FACTOR, MAX_PART_NAME, MAX_ROW_BOUND, MAX_ROW_PARTS } from './randomTables';
 
 export const MAX_LOOT_CHARACTERS = 20;

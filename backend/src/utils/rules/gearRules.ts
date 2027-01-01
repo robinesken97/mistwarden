@@ -55,6 +55,30 @@ export const lightSquares = (light: Pick<GearLight, 'brightFt' | 'dimFt'>, feetP
 export const lightHoursLeft = (light: Pick<GearLight, 'hours'>, hoursLit: number, count = 1): number =>
   Math.max(0, light.hours * Math.max(0, count) - Math.max(0, hoursLit));
 
+/** The gear lights a token can carry, by the name the Lights panel gives each. The bullseye lantern is a cone, which a carried light is not. */
+const CARRIED_LIGHTS = [['Candle', 'candle'], ['Torch', 'torch'], ['Lamp', 'lamp'], ['Lantern', 'hoodedLantern']] as const;
+
+/**
+ * Which gear a carried light is, read by its two radii as the token's light fields name it, a lantern with its hood down too;
+ * null for any other light. Read in the map's squares first (rules/itemUse.ts lanternLight), then in 5-foot squares, which
+ * the Lights panel's presets are on every map.
+ */
+export function carriedGearLight(light: { brightRadius: number; dimRadius: number }, feetPerSquare: number): { label: string; hours: number } | null {
+  for (const feet of [feetPerSquare > 0 ? feetPerSquare : 5, 5]) {
+    // A light on the map reaches half a square at least, and one worked out again for another scale is off by a rounding.
+    const is = (of: Pick<GearLight, 'brightFt' | 'dimFt'>) => { const { bright, dim } = lightSquares(of, feet); return Math.abs(bright - light.brightRadius) < 0.01 && Math.abs(Math.max(0.5, dim) - light.dimRadius) < 0.01; };
+    const found = CARRIED_LIGHTS.find(([, key]) => { const gear: GearLight = GEAR_LIGHTS[key]; return is(gear) || (!!gear.hoodDown && is(gear.hoodDown)); });
+    if (found) return { label: found[0], hours: GEAR_LIGHTS[found[1]].hours };
+  }
+  return null;
+}
+
+/** The gear a carried light is, by that name; null for none. */
+export function gearLightNamed(name: unknown): { label: string; hours: number } | null {
+  const found = CARRIED_LIGHTS.find(([label]) => label === name);
+  return found ? { label: found[0], hours: GEAR_LIGHTS[found[1]].hours } : null;
+}
+
 // ---------------------------------------------------------------------------
 // Spread over the ground, or set in it
 // ---------------------------------------------------------------------------

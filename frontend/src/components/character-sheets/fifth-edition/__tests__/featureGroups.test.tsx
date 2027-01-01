@@ -38,19 +38,17 @@ const show = (over: Record<string, unknown> = {}, props: Record<string, unknown>
   return render(<WideSheet character={character} {...props} />);
 };
 /** The Sheet tab: the groups are the only `group`s named by their origin. */
-const groups = () => screen.getAllByRole('group', { name: /^(Class|Subclass|Species|Background): |^Feats$|^Other features$/ });
+const groups = () => screen.getAllByRole('group', { name: /^(Class|Subclass|Race|Background): |^Feats$|^Other features$/ });
 
 describe('the groups', () => {
-  it('has one header per origin with its kind, the class with its level, and the hand-entered in Other', () => {
+  it('has one header per origin, the class with its level, and the hand-entered in Other', () => {
     show();
-    expect(groups().map((g) => g.getAttribute('aria-label'))).toEqual(['Class: Wizard', 'Subclass: School of Evocation', 'Species: Elf', 'Feats', 'Other features']);
+    expect(groups().map((g) => g.getAttribute('aria-label'))).toEqual(['Class: Wizard', 'Subclass: School of Evocation', 'Race: Elf', 'Feats', 'Other features']);
     const wizard = screen.getByRole('group', { name: 'Class: Wizard' });
     expect(wizard).toHaveTextContent('WizardLevel 7');
-    // The link is a chip naming the kind, once per group.
-    expect(within(wizard).getByRole('button', { name: /^Wizard: description/ })).toHaveTextContent('Class');
+    // The link is a chevron without a word.
+    expect(within(wizard).getByRole('button', { name: /^Wizard: description/ })).toHaveTextContent(/^$/);
     expect(document.body).not.toHaveTextContent('in the class library');
-    // Groups with no library entry say what they are in plain words.
-    expect(screen.getByRole('group', { name: 'Feats' })).toHaveTextContent('Feat');
     expect(screen.getByRole('group', { name: 'Other features' })).toHaveTextContent('Typed by hand');
   });
 
