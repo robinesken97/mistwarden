@@ -70,6 +70,7 @@ import {
   type SkippedItem,
   type SkippedKind,
 } from './campaignImportContent';
+import { weatherOfOldSettings } from '../utils/weather';
 import { preserveAtmosphereAudio, DEFAULT_VIBE_SETTINGS } from '../utils/vibe-presets';
 import { vibePeriodAudioAssetId } from '../utils/vibeAudio';
 import {
@@ -970,8 +971,11 @@ export async function importCampaign(
             if (prepared.data.pinnedAt && ++pinCount > MAX_PINNED_SCENES) prepared.data.pinnedAt = null;
 
             const mapId = randomUUID();
+            // An archive from before the weather belonged to the scene: the campaign's goes onto the one it opens on.
+            const oldWeather = firstMapId || prepared.data.isTemplate || (mapRaw as { weather?: unknown }).weather !== undefined
+              ? undefined : weatherOfOldSettings(campaignSettings.vibeSettings);
             await tx.map.create({
-              data: { ...prepared.data, id: mapId, campaignId: newCampaignId, createdAt: new Date(importedAt + assets.length + i) },
+              data: { ...prepared.data, ...(oldWeather && { weather: oldWeather }), id: mapId, campaignId: newCampaignId, createdAt: new Date(importedAt + assets.length + i) },
             });
             // In one statement, after their map, with no author and each a
             // millisecond after the last, so drawings with the same sortKey
