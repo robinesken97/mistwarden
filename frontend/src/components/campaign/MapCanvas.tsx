@@ -2457,10 +2457,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
     const isCtrl = e.ctrlKey || e.metaKey;
 
-    // The fog and the light tool's keys go to their own history; every other tool's to the walls'.
+    // The history of the DM tools' open tab, an armed tool's or not, and none where the tab has none; with the card closed, the walls'.
+    const tab = stackShown ? gmTabShown : 'walls';
     const stepOf = drawKeys ? { undo: mapDrawings.undo, redo: mapDrawings.redo }
-      : gmTool?.kind === 'fog' ? { undo: () => stepFog(true), redo: () => stepFog(false) }
-        : gmTool?.kind === 'light' ? { undo: lightEdits.undoLights, redo: lightEdits.redoLights } : null;
+      : tab === 'fog' ? { undo: () => stepFog(true), redo: () => stepFog(false) }
+        : tab === 'lights' ? { undo: lightEdits.undoLights, redo: lightEdits.redoLights }
+          : tab === 'walls' ? null : { undo: () => undefined, redo: () => undefined };
     // Shift (or Caps Lock) makes the key 'Z' in some browsers.
     const key = e.key.toLowerCase();
     if (isCtrl && key === 'z' && !e.shiftKey) {

@@ -146,7 +146,7 @@ vi.mock('@/services/api', () => {
 
 import { menuRow } from '@/test/tokenMenu';
 import MapCanvas from '../MapCanvas';
-import { gmCard, gmMode, openGmTab, radio, switchOf, turn } from '@/test/railCards';
+import { gmCard, gmMode, openGmTab, pressMenu, pressMore, radio, switchOf, turn } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import mapService from '@/services/map.service';
@@ -855,6 +855,30 @@ describe('the light tools', () => {
     press('z', { ctrlKey: true });
     expect(sentOf('lights:replace')).toEqual([expect.objectContaining({ lights: [lamp] })]);
     expect(sentOf('walls:replace')).toHaveLength(walls);
+  });
+
+  // With the tab open and no tool armed it still took back a wall.
+  it('undoes Clear all on Ctrl+Z with the Lights tab open and no tool armed, and nothing on a tab without a history', () => {
+    h.set({ currentMap: mapWith({ lights: [lamp] }) });
+    render(<MapCanvas />);
+    wallTool('Select');
+    press('a', { ctrlKey: true });
+    press('Delete');
+    const walls = sentOf('walls:replace').length;
+    openGmTab('Lights');
+    pressMore('Clear all (1)', gmCard());
+    pressMenu('Press again to clear all lights.');
+    press('z', { ctrlKey: true });
+    expect(sentOf('lights:replace').map((p) => (p as { lights: LightSource[] }).lights)).toEqual([[], [lamp]]);
+
+    openGmTab('Terrain');
+    press('z', { ctrlKey: true });
+    expect(sentOf('lights:replace')).toHaveLength(2);
+    expect(sentOf('walls:replace')).toHaveLength(walls);
+
+    openGmTab('Walls');
+    press('z', { ctrlKey: true });
+    expect(sentOf('walls:replace')).toHaveLength(walls + 1);
   });
 
   // The keyboard listener was not registered again when the light tool was

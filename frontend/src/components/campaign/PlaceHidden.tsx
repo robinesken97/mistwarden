@@ -2,7 +2,9 @@
 // ============================================
 // The "Hidden" switch over the Creatures and Templates lists: while it is on,
 // a hostile creature is placed hidden from the players, so Place gives no
-// ambush away. One choice for both lists, kept on this device.
+// ambush away. One choice for both lists, kept on this device. It holds for
+// Place in them alone: New token has its own switch, a drag onto the map
+// carries a player's character, and a summoned creature is as hidden as its caster.
 // ============================================
 
 import { create } from 'zustand';
@@ -31,7 +33,7 @@ export default function PlaceHiddenRow() {
   const on = usePlaceHidden((s) => s.on);
   return (
     <div className="pt-3">
-      <SettingsRow bare label="Hidden" hint={on ? 'Hostile creatures are placed hidden from the players.' : 'The players see whatever you place at once.'} hintId="place-hidden-help">
+      <SettingsRow bare label="Hidden" hint={on ? 'Hostile creatures you place from Creatures and Templates are hidden from the players.' : 'The players see what you place from Creatures and Templates at once.'} hintId="place-hidden-help">
         <OnOff label="Hidden" checked={on} onChange={setPlaceHidden} describedBy="place-hidden-help" />
       </SettingsRow>
     </div>

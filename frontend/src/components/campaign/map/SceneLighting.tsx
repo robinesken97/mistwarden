@@ -37,7 +37,7 @@ export default function SceneLighting({ lightingEnabled, globalIllumination, lig
     <>
       <GroupHeading>For everyone on this scene</GroupHeading>
       <BlockRows>
-        <BlockRow label="Dynamic lighting" hint={lightingEnabled ? 'Players see only what their tokens can see.' : 'Off. Players see the whole scene.'}>
+        <BlockRow label="Dynamic lighting" hint={lightingEnabled ? 'Players see only what their tokens can see.' : 'Off. Walls and lights hide nothing.'}>
           <OnOff label="Dynamic lighting" checked={lightingEnabled} onChange={onLightingEnabledChange} />
         </BlockRow>
         {/* Off, lights and darkvision decide, which is when lights matter. */}

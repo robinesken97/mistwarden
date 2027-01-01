@@ -6,9 +6,9 @@
  * level-up shares (StepFrame). Every step can be skipped and takes an entry
  * of the player's own. The options are the campaign's (its class library and
  * character options), so a player builds with that campaign's sources;
- * without a campaign the instance's library (2026-12-11). "Save as draft" and
- * the last step's "Create character" both create the character from what is
- * chosen so far; closing with something chosen asks first.
+ * without a campaign the instance's library (2026-12-11). "Create as it is"
+ * and the last step's "Create character" both create the character from what
+ * is chosen so far; the first, and closing with something chosen, ask first.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -64,12 +64,14 @@ export interface CharacterBuilderProps {
   /** false: build with the campaign's books but leave the character unassigned. */
   join?: boolean;
   onClose: () => void;
+  /** Closing leads back to the table one came from. */
+  toTable?: boolean;
   onCreated: (character: Character) => void;
   /** Where to open, for the dev page's pictures (pages/dev/Builder.tsx). */
   initial?: { step?: number; state?: BuilderState };
 }
 
-export default function CharacterBuilder({ campaign, join = true, onClose, onCreated, initial }: CharacterBuilderProps) {
+export default function CharacterBuilder({ campaign, join = true, onClose, toTable, onCreated, initial }: CharacterBuilderProps) {
   const campaignId = campaign?.id ?? null;
   const joins = join && campaignId !== null;
   /** Nothing chosen yet: what closing compares with before it asks. */
@@ -201,7 +203,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
     <>
       <StepFrame title="New character" icon={User} steps={STEPS.map((s) => ({ ...s, icon: stepIcon(s.icon) }))} index={index} marks={marks}
         open={{ 4: open.skills, 5: open.gear, 6: open.spells }} facts={facts} onStep={go} onNext={next} onSkip={skip}
-        finish="Create character" finishing="Creating" busy={saving} onDraft={() => void create()} onClose={close} note={leftOutNote(made.leftOut)}>
+        finish="Create character" finishing="Creating" busy={saving} onCreateNow={() => setLeaving(true)} toTable={toTable} onClose={close} note={leftOutNote(made.leftOut)}>
         {loadProblem ? <p role="alert" className="pt-4 text-sm text-danger-ink">{loadProblem}</p>
           : loading ? <p className={cn(PROSE, 'mt-4')}>Loading the {campaign ? 'campaign' : 'library'}&apos;s options.</p>
             : (
@@ -226,12 +228,12 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
         <Modal open onClose={() => setLeaving(false)} title="Leave the builder?" icon={User} size="sm" layer="overlay"
           footer={(
             <div className="grid w-full grid-cols-2 gap-u8 [&>button]:h-11 [&>button]:justify-center [&>button]:rounded-[10px]">
-              <Button type="button" variant="primary" className="col-span-2" disabled={saving} onClick={() => { setLeaving(false); void create(); }}>Save as draft</Button>
+              <Button type="button" variant="primary" className="col-span-2" disabled={saving} onClick={() => { setLeaving(false); void create(); }}>Create as it is</Button>
               <Button type="button" variant="soft" className="!text-danger-ink" onClick={onClose}>Discard</Button>
               <Button type="button" variant="soft" onClick={() => setLeaving(false)}>Keep editing</Button>
             </div>
           )}>
-          <p className={PROSE}>{state.name.trim() || 'This character'} is not saved. A draft keeps your choices for later.</p>
+          <p className={PROSE}>{state.name.trim() || 'This character'} is not saved yet. Create it as it is and fill in the rest on its sheet with Edit. You cannot come back to these steps.</p>
         </Modal>
       )}
     </>
