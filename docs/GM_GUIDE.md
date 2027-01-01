@@ -1814,7 +1814,7 @@ A token standing in an unrevealed area is hidden from players entirely, even if 
 
 The table's messages keep to the same rule: a creature under fog is to the players as one you have **hidden**. Its rolls and what it casts show in your log alone unless you say otherwise, no reaction card asks about it, the turn order leaves it out, an effect it put on a character names no source, and a spell area that follows it is not shown. Once you reveal its square it is there, in the order too.
 
-The party is known to the party. A player's character under fog keeps its place in the turn order, its name and its open rolls for everyone, a screen that joins as a spectator included. Only its token is missing from the maps of those who do not see it. On a map whose fog is on and was never revealed, players see only their own creatures: reveal the squares the party stands on first.
+The party is known to the party. A player's character under fog keeps its place in the turn order, its name and its open rolls for everyone, a screen that joins as a spectator included. Only its token is missing from the maps of those who do not see it. A save that an effect, an aura, a ward or an area asks of it goes to those who see it, and to you. On a map whose fog is on and was never revealed, players see only their own creatures: reveal the squares the party stands on first.
 
 This follows the fog and the creature at once. Reveal or hide a square, switch fog on or off, move a creature over the edge or make it larger, and it appears or disappears on the players' screens in the same moment. A large creature counts by the one square under its middle.
 

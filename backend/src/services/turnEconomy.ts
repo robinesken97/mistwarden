@@ -706,7 +706,7 @@ async function contestRulings({ campaignId, contest }: HeldContest): Promise<Rul
       for (const skill of contestSkills(contest.kind, side)) {
         if (skill === 'attack') continue;
         const ability = skill === 'athletics' ? 'str' : 'dex';
-        // Whoever rolls it: a player of the creature is among those who are sent it, or hears of it as its roller.
+        // By who would read it if its own player rolls, and nothing is told: the roll itself decides again (rollContest).
         const foe = other ? await checkFoe(campaignId, token, other, { ability, skill }, () => checkReads(campaignId, token, { userId: token.controlledBy ?? '' }), false, false) : [];
         const d20 = d20Ruling((await skillCheck(campaignId, token, skill, ability, '1d20', false, edge, false, foe)).ruled);
         if (d20) ruled[side] = { ...ruled[side], [skill]: d20 };
