@@ -1451,7 +1451,14 @@ describe('the sheltered areas of a scene, one out of sight', () => {
   const maps = {} as Record<Who, unknown>;
   const answers = {} as Record<Who, unknown>;
 
+  let before: Prisma.MapUpdateInput;
+
   beforeAll(async () => {
+    const was = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    before = {
+      tokens: toJson(was.tokens), lightingEnabled: was.lightingEnabled, globalIllumination: was.globalIllumination, fogEnabled: was.fogEnabled,
+      explorationEnabled: was.explorationEnabled, wallSegments: toJson(was.wallSegments), shelteredAreas: toJson([]), weather: toJson({ ...SKY, kind: 'none' }),
+    };
     await prisma.map.update({ where: { id: mapId }, data: {
       tokens: toJson(tokens()), lightingEnabled: true, globalIllumination: true, fogEnabled: false, explorationEnabled: false,
       wallSegments: toJson([{ id: 'wall', x1: 300, y1: 0, x2: 300, y2: 600, type: 'wall' }]),
@@ -1480,7 +1487,7 @@ describe('the sheltered areas of a scene, one out of sight', () => {
     }
   });
   afterAll(async () => {
-    await prisma.map.update({ where: { id: mapId }, data: { shelteredAreas: toJson([]), weather: toJson({ ...SKY, kind: 'none' }), wallSegments: toJson([]), lightingEnabled: false } });
+    await prisma.map.update({ where: { id: mapId }, data: before });
   });
   const sent = (list: Array<[string, unknown]>) => list.filter(([e]) => e === 'weather:state').map(([, p]) => p as { weather: unknown; sheltered: unknown[] });
 
