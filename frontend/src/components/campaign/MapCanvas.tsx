@@ -211,7 +211,7 @@ import { areaOnScreen, ShelterControls, ShelterOutlines } from '@/components/cam
 import { EDIT_SHELTERS_EVENT, useShelterTool } from './map/tools/useShelterTool';
 import { useSheltersFromWalls } from './map/tools/useSheltersFromWalls';
 import { useWeatherStore } from '@/stores/weatherStore';
-import { hasWeather } from '@/utils/weather';
+import { hasWeather, type Box } from '@/utils/weather';
 import GmFogControls, { type FogToolMode } from '@/components/campaign/GmFogControls';
 import GmTerrainControls from '@/components/campaign/GmTerrainControls';
 import type { FogShape } from '@/components/campaign/map/tools/useFogTool';
@@ -6263,7 +6263,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         );
       case 'gm':
         if (gmTool?.kind === 'shelter') return (
-          <RailCard title="Sheltered areas" icon={House} onClose={() => { hideTools(); gmToolsButtonRef.current?.focus({ preventScroll: true }); }} strip={strip}>
+          <RailCard title="Sheltered areas" line="No weather falls inside them." icon={House} onClose={() => { hideTools(); gmToolsButtonRef.current?.focus({ preventScroll: true }); }} strip={strip}>
             <ShelterControls count={shelterTool.areas.length} onClearAll={shelterTool.clearAll} fromWalls={sheltersFromWalls} />
           </RailCard>
         );
@@ -6320,9 +6320,25 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const keyOf = (tool: RailTool) => (paint.on ? undefined : RAIL_TOOL_KEYS[tool]);
   const stripLeaving = compact && slide.leaving !== 'grid' ? slide.leaving : null;
   const stripCard = railCard ?? stripLeaving;
+  /** What the sheltered areas' card keeps off: the areas, and where there is room the tokens with their plates and the doors. */
+  const shelterCardRoom = () => {
+    const onScreen = (b: Box) => areaOnScreen(b, mapControls.zoom, mapControls.panOffset);
+    const frame = currentMap && gridFrame(currentMap);
+    return {
+      clearOf: [...shelterTool.areas, ...(shelterTool.drawn ? [shelterTool.drawn] : [])].map(onScreen),
+      keepFree: [
+        ...(frame ? drawnTokens.map((t) => {
+          const c = tokenCentre(t, frame), w = t.size.width * frame.gridSize, h = t.size.height * frame.gridSize;
+          const on = onScreen({ x: c.x - w / 2, y: c.y - h / 2, width: w, height: h });
+          return { x: on.x - NAME_PLATE_HEIGHT, y: on.y - NAME_PLATE_HEIGHT, width: on.width + 2 * NAME_PLATE_HEIGHT, height: on.height + 2 * NAME_PLATE_HEIGHT };
+        }) : []),
+        ...wallSegments.filter((w) => w.type.startsWith('door-')).map((w) => onScreen({ x: Math.min(w.x1, w.x2), y: Math.min(w.y1, w.y2), width: Math.abs(w.x2 - w.x1), height: Math.abs(w.y2 - w.y1) })),
+      ],
+    };
+  };
   // Beside the rail on the wide layout and a tablet, inside the cell's box.
   const besideCell = (key: RailCardKey) => !compact && (railCard === key || slide.leaving === key) && (
-    <BesideRail align="bottom" clearOf={key === 'gm' && gmTool?.kind === 'shelter' ? [...shelterTool.areas, ...(shelterTool.drawn ? [shelterTool.drawn] : [])].map((b) => areaOnScreen(b, mapControls.zoom, mapControls.panOffset)) : undefined}>
+    <BesideRail align="bottom" {...(key === 'gm' && gmTool?.kind === 'shelter' && shelterCardRoom())}>
       <RailSlide key={key} from="rail" fresh={slide.fresh} leaving={slide.leaving === key}>{railCardOf(key, false)}</RailSlide>
     </BesideRail>
   );

@@ -20,11 +20,11 @@ import { inBackgroundAfter } from '../utils/backgroundWork';
 import { addParts, addRuns, emptyParts, hasPart, memoryFrame, partRaster, runsOf } from '../utils/exploredParts';
 import { storedMemory } from '../utils/exploredMemory';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
-import { withMapsLocked } from '../utils/mapTokens';
+import { inTimedTurn, withMapsLocked, type SendTurn } from '../utils/mapTokens';
 import { toJson } from '../utils/prisma-json';
 import { createTurnQueue } from '../utils/turnQueue';
 import { NO_SHEET_IDS, TIME_OF_DAY_SELECT, filterTokensByRole, getSpiritVisibilityBatch, playerSightOnLitMap, viewerIdFor } from '../utils/spirit-layer';
-import { readShelteredAreas, readWeather, shelterInside, shelterRaster, shelteredCells, weatherNamed, type Box, type Weather, type WeatherName } from '../utils/weather';
+import { fogSquareOf, readShelteredAreas, readWeather, shelterInside, shelterRaster, shelteredCells, weatherNamed, type Box, type ShelterRaster, type Weather, type WeatherName } from '../utils/weather';
 import type { FogState } from '../types/walls';
 import type { AuthenticatedSocket } from '../websocket/auth';
 import { emitNewestState } from '../websocket/outgoingQueue';
@@ -62,8 +62,9 @@ async function shelterOf(campaignId: string, map: MapRow, players: readonly View
   const pause = breaks();
   let underSky: ((col: number, row: number) => boolean) | undefined;
   if (map.fogEnabled) {
-    const { revealed, fogCols } = loadFogState(map, map.fogData as FogState | null);
-    underSky = (col, row) => revealed[(row >> 1) * fogCols + (col >> 1)];
+    const { revealed } = loadFogState(map, map.fogData as FogState | null);
+    const fogSquare = fogSquareOf(map, raster);
+    underSky = (col, row) => revealed[fogSquare(col, row)];
   }
   const open = shelteredCells(boxes, raster, underSky);
   await pause();
@@ -107,17 +108,25 @@ async function shelterOf(campaignId: string, map: MapRow, players: readonly View
   return (viewer) => (viewer.userId && sent.get(viewer.userId)) || [];
 }
 
-const SPOTS = [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]] as const;
-function seesCell(seesPoint: (x: number, y: number) => boolean, cell: number, { cols, size }: ReturnType<typeof shelterRaster>): boolean {
-  return SPOTS.some(([dx, dy]) => seesPoint(((cell % cols) + dx) * size, (Math.floor(cell / cols) + dy) * size));
+/** Where in a cell it is asked whether it is seen: its middle and near each corner. */
+const SPOTS = [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1]] as const;
+/** How far inside the cell, in map pixels: a place is looked at 2 px nearer to who looks (PlayerSight.seesPoint), which must not step out of the cell and round the wall at its edge. */
+const SPOT_INSET = 2.5;
+function seesCell(seesPoint: (x: number, y: number) => boolean, cell: number, { cols, size, x, y }: ShelterRaster): boolean {
+  const inset = Math.max(SPOT_INSET, size * 0.1);
+  const [left, top, across] = [x + (cell % cols) * size + inset, y + Math.floor(cell / cols) * size + inset, size - 2 * inset];
+  return SPOTS.some(([dx, dy]) => seesPoint(left + dx * across, top + dy * across));
 }
 
-/** What the server remembers a player saw, none of it for a map resized since. */
+/** What lays the remembered cells over the picture: the grid's offset too, since they start on its lines. */
+const shelterFrame = (map: MapRow): string => `${memoryFrame(map)} ${map.gridOffsetX} ${map.gridOffsetY}`;
+
+/** What the server remembers a player saw, none of it for a map resized, or a grid moved, since. */
 function seenCells(stored: unknown, map: MapRow): Uint8Array {
   const raster = shelterRaster(map);
   const cells = emptyParts(raster);
   const memory = stored as { frame?: unknown; runs?: unknown } | null | undefined;
-  if (memory?.frame === memoryFrame(map) && Array.isArray(memory.runs)) addRuns(cells, memory.runs as number[], raster.cols * raster.rows);
+  if (memory?.frame === shelterFrame(map) && Array.isArray(memory.runs)) addRuns(cells, memory.runs as number[], raster.cols * raster.rows);
   return cells;
 }
 
@@ -136,7 +145,7 @@ async function remember(map: MapRow, userId: string, fresh: Uint8Array): Promise
     const row = await tx.mapExploration.findUnique({ where, select: { shelterSeen: true } });
     const seen = seenCells(row?.shelterSeen, map);
     addParts(seen, fresh);
-    const shelterSeen = toJson({ frame: memoryFrame(map), runs: runsOf(seen) });
+    const shelterSeen = toJson({ frame: shelterFrame(map), runs: runsOf(seen) });
     await tx.mapExploration.upsert({
       where,
       create: { mapId: map.id, userId, explored: toJson(storedMemory(map, emptyParts(partRaster(map)))), shelterSeen },
@@ -150,11 +159,11 @@ async function remember(map: MapRow, userId: string, fresh: Uint8Array): Promise
  * map's (utils/mapTokens.ts mapSends): a token move must not wait while it is worked out what the players see of a large map.
  */
 const weatherSends = createTurnQueue();
-/** How often each map was said to have changed: a reset memory or a new hour does not show on the map's row. */
-const changes = new Map<string, number>();
+/** How often each map was said to have changed: a reset memory or a new hour does not show on the map's row. Kept while the map has a turn to come; exported for its test. */
+export const changes = new Map<string, number>();
 
 /** Send these sockets the weather of a map, each what it may have, in the map's turn. `always`: one that asked is answered even where nothing changed. */
-async function sendWeather(campaignId: string, mapId: string, sockets: readonly { emit: unknown }[], always: boolean, again = MAP_READ_AGAIN): Promise<void> {
+async function sendWeather(turn: Pick<SendTurn, 'lost'>, campaignId: string, mapId: string, sockets: readonly { emit: unknown }[], always: boolean, again = MAP_READ_AGAIN): Promise<void> {
   const change = changes.get(mapId);
   const [map, campaign] = await Promise.all([
     prisma.map.findUnique({ where: { id: mapId } }),
@@ -170,7 +179,9 @@ async function sendWeather(campaignId: string, mapId: string, sockets: readonly 
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }),
   ]);
   const same = changes.get(mapId) === change && latest?.updatedAt.getTime() === map.updatedAt.getTime() && table?.currentMapId === campaign?.currentMapId;
-  if (again > 0 && !same) return sendWeather(campaignId, mapId, sockets, always, again - 1);
+  // Newer ones may have gone out since.
+  if (turn.lost) return;
+  if (again > 0 && !same) return sendWeather(turn, campaignId, mapId, sockets, always, again - 1);
   for (const s of stillInCampaign(readers, campaignId)) {
     const state: WeatherState = {
       mapId,
@@ -189,16 +200,20 @@ async function sendWeather(campaignId: string, mapId: string, sockets: readonly 
 export async function sendWeatherTo(socket: AuthenticatedSocket, mapId: string): Promise<void> {
   // From now on it is told of changes, one that lands while this answer is worked out included.
   socket.weatherSent ??= '';
-  await inTurn(mapId, () => sendWeather(socket.campaignId!, mapId, [socket], true));
+  await inTurn(mapId, (turn) => sendWeather(turn, socket.campaignId!, mapId, [socket], true));
 }
 
-async function inTurn(mapId: string, send: () => Promise<void>): Promise<void> {
-  const release = await weatherSends.turnFor(mapId);
+/** One that lost its turn sent nothing: it takes one more. */
+async function inTurn(mapId: string, send: (turn: Pick<SendTurn, 'lost'>) => Promise<void>, again = true): Promise<void> {
+  let lost = false;
   try {
-    await send();
+    await inTimedTurn(weatherSends.turnFor(mapId), async (turn) => { await send(turn); lost = turn.lost; }, () => {
+      logger.warn('A send of the weather took too long; the next ones go on without it', { mapId });
+    });
   } finally {
-    release();
+    if (weatherSends.waitingFor(mapId) === 0) changes.delete(mapId);
   }
+  if (lost && again) await inTurn(mapId, send, false);
 }
 
 /** Changes this close together are sent as one. */
@@ -212,10 +227,10 @@ export function weatherChanged(io: Server, campaignId: string, mapId: string): v
   waiting.add(mapId);
   inBackgroundAfter('weather sent', SEND_AFTER_MS, async () => {
     try {
-      await inTurn(mapId, async () => {
+      await inTurn(mapId, async (turn) => {
         // Only now: a change that lands while this waits is in what it reads, one after it gets a send of its own.
         waiting.delete(mapId);
-        await sendWeather(campaignId, mapId, await campaignSockets(io, campaignId), false);
+        await sendWeather(turn, campaignId, mapId, await campaignSockets(io, campaignId), false);
       });
     } catch (err) {
       logger.warn('The weather was not sent; the change stands', { err, mapId });

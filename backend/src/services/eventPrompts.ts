@@ -32,6 +32,7 @@ import { getState as getCombatState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
 import { bestEffort } from '../websocket/utils';
 import { toGms } from './itemCurses';
+import { optionalPrompts } from './optionalPrompts';
 import { sheetReadByAll, sheetReadByPlayers } from './sheetHp';
 
 export const CARDS_MAX = 20;
@@ -176,9 +177,12 @@ const afterHit = (prompts: readonly EventPrompt[], who: PromptMoment['who'], cha
 /** A character's own hit points changed. */
 export const promptCharacterHit = (io: Server, campaignId: string, sheet: Sheet, change: HitPointChange): Promise<void> => bestEffort('event.prompt', async () => {
   const prompts = await hitPromptsOf(campaignId);
-  if (prompts.length === 0) return;
+  const who = await kindOf(campaignId, sheet);
   const led = prompts.includes(MORALE) && (await sheetReadByPlayers(campaignId, sheet));
-  await remind(io, campaignId, afterHit(prompts, await kindOf(campaignId, sheet), change, led), { characterId: sheet.id, name: sheet.name });
+  const called = prompts.length > 0 ? afterHit(prompts, who, change, led) : [];
+  // The house rules' cards, for a character (services/optionalPrompts.ts).
+  if (who === 'character') called.push(...(await optionalPrompts(campaignId, change)));
+  await remind(io, campaignId, called, { characterId: sheet.id, name: sheet.name });
 });
 
 /** The hit points of a token without a sheet changed. */

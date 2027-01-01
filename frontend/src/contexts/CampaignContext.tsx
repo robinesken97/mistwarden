@@ -3,7 +3,7 @@
 // Manages campaign state and data
 // ============================================
 
-import { clearLastDamageCrit, noteRoll, watchCritEnd } from '@/utils/critDamage';
+import { clearLastDamageCrit, noteRoll, setCritViewer, watchCritEnd } from '@/utils/critDamage';
 import { setMemberColors } from '@/utils/playerColor';
 import {
   createContext,
@@ -670,9 +670,16 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
       const { name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement, automation, rules, optionalRules, playersSeeTargetNumbers, spiritLayerTool } = data;
       setCampaign((prev) => (prev ? { ...prev, name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement: advancement as Advancement, automation: automation as CampaignAutomation, rules: rules as Partial<RuleParams>, ...(optionalRules !== undefined && { optionalRules: optionalRules as Partial<OptionalRules> }), playersSeeTargetNumbers, spiritLayerTool } : null));
     };
+    // The in-game date moves as time passes (backend services/calendar.ts).
+    const handleCalendar = (data: { campaignId: string; calendar: Campaign['calendar'] }) => {
+      if (shownCampaignId.current !== data?.campaignId) return;
+      setCampaign((prev) => (prev ? { ...prev, calendar: data.calendar } : null));
+    };
     socketClient.on('campaign.settings.updated', handleSettings);
+    socketClient.on('calendar.updated', handleCalendar);
     return () => {
       socketClient.off('campaign.settings.updated', handleSettings);
+      socketClient.off('calendar.updated', handleCalendar);
     };
   }, []);
 
@@ -915,6 +922,9 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
       socketClient.off('character.hp.updated', handleHpUpdated);
     };
   }, []);
+
+  // Whose critical hit doubles the dice of a stat block's damage (utils/critDamage.ts).
+  useEffect(() => { setCritViewer(user?.id ?? null); }, [user?.id]);
 
   // Every roll at the table, in order, for the damage controls' Crit pre-set (utils/critDamage.ts):
   // heard here, where it is always mounted, not in the Log, which may be closed.

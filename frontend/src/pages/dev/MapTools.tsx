@@ -80,7 +80,7 @@ function Draw(extra: Partial<DrawControlsProps>) {
 
 /** Before a press, after one that had to leave rooms out, and on a map without walls. */
 const Shelter = ({ count, said = null, offBecause = null }: { count: number; said?: string | null; offBecause?: string | null }) => (
-  <RailCard title="Sheltered areas" icon={House} onClose={noop}>
+  <RailCard title="Sheltered areas" line="No weather falls inside them." icon={House} onClose={noop}>
     <ShelterControls count={count} onClearAll={noop} fromWalls={{ offBecause, working: false, press: noop, said, undo: said ? noop : null }} />
   </RailCard>
 );

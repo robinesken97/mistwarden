@@ -5,20 +5,19 @@
 // asks once as Terrain's does. And the areas' outlines over the map, on the DM's screen alone.
 // ============================================
 
-import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
+import { BlockHeader, BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { useAskTwice } from '@/hooks/useAskTwice';
 import type { Box } from '@/utils/weather';
-import { ButtonRow, CardButton, GroupHeading } from './map/cardParts';
+import { ButtonRow, CardButton } from './map/cardParts';
 import type { SheltersFromWalls } from './map/tools/useSheltersFromWalls';
 
 export function ShelterControls({ count, onClearAll, fromWalls }: { count: number; onClearAll: () => void; fromWalls: SheltersFromWalls }) {
   const clear = useAskTwice(onClearAll);
   return (
     <>
-      <GroupHeading>Boxes</GroupHeading>
+      <BlockHeader tone="sub" as="div" count={count}>On this scene</BlockHeader>
       <BlockRows>
-        <BlockRow label="Drag a box over a roof" hint="No weather falls inside. It snaps to whole squares. Tap a box to remove it." />
-        <BlockRow label={<>Sheltered areas <span className="font-normal text-ink-muted">{count}</span></>} hint={fromWalls.offBecause ?? 'Players never see the boxes.'} />
+        <BlockRow label="Drag a sheltered area on the map" hint="A sheltered area snaps to whole squares. Tap one to remove it. Players see no outlines." />
       </BlockRows>
       <ButtonRow>
         <CardButton onClick={fromWalls.press} disabled={fromWalls.offBecause !== null || fromWalls.working} title={fromWalls.offBecause ?? 'From walls: a sheltered area for every room that walls close in.'}>From walls</CardButton>
@@ -32,7 +31,7 @@ export function ShelterControls({ count, onClearAll, fromWalls }: { count: numbe
           </CardButton>
         )}
       </ButtonRow>
-      {fromWalls.said && <Hint role="status">{fromWalls.said}</Hint>}
+      {(fromWalls.offBecause ?? fromWalls.said) && <Hint role="status">{fromWalls.offBecause ?? fromWalls.said}</Hint>}
       {fromWalls.undo && <ButtonRow><CardButton onClick={fromWalls.undo} title="Undo: remove the areas From walls just added.">Undo</CardButton></ButtonRow>}
     </>
   );

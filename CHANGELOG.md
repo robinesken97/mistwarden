@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- More the app applies by itself: optional rules, off until switched on, for lasting injury and shock prompts, fortune dice, crowd attacks, reloading and spray fire, and advantage from behind a creature's facing; coins exchanged in the sheet's purse; an in-game date with season and moon phase that moves as time passes; challenge rating figures in the creature editor; and a stat block's damage dice doubled after its critical hit.
 - The server notices when a hostile creature and the party come into each other's sight outside a fight, in 5E campaigns on scenes with dynamic lighting: it tells the DM alone who sees whom, how far apart they are and who may be surprised. The DM can then make the fight ready in one step, which shows the creatures, adds everyone to the order, rolls for the creatures and asks each player for initiative. Players can also be asked for combatants already in the order. The cards for it on screen follow separately; `automation.encounters` turns the notice off.
 - A player's token beside a shut door can force it or pick its lock from the door menu (**Force it**, **Pick the lock**): the server rolls Strength, or Dexterity with thieves' tools, against the door's DC and opens or unlocks it. A crowbar gives advantage and a portable ram +4. The DC is never told; a door without one is the DM's to decide.
 - Gear used from the inventory in play: a **Hunting Trap** is set on your square (a DC 13 save, 1d4 piercing, held until freed, 1 more at each failed try), **Manacles**, **Rope** and **Chain** restrain a creature until it gets free (a player's only one that is grappled or helpless, within 5 feet), and a **Climber's Kit** anchors you, so the DM's fall notice counts no more than 25 feet.
@@ -77,7 +78,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A feature that heals its user or gives temporary hit points on a hit does so by itself, also where the hit kills. A feature's own attack can be a bonus action whose use goes with the hit.
 - A feature of your own books can name a creature without gaining advantage against it: its extra damage, a wider critical range or its reaction then hold against that creature alone, and two such features never share their bonus.
 - A hit can leave a mark: the creature has disadvantage on attacks against others than who marked it (at any distance, or only near that one), what it hits besides that one takes half damage, or the next hit by an ally adds damage and ends the mark. A feature can also ask for a hit on its own turn, or for the first hit in the first round of a fight.
-- Weather is drawn anew, on the map itself, so it moves and zooms with it: **Rain**, **Storm** with lightning, **Snow**, **Mist**, **Sand**, **Ash**, **Leaves** and **Sparkles**, each with its **Wind**, **Direction** and **Density** in the Atmosphere panel. **Sheltered areas** are boxes you draw on the map where none of it falls; players are sent only the dry ground they see or have seen. With reduced motion it stands still and never flashes. Needs a database migration.
+- Weather is drawn anew, on the map itself, so it moves and zooms with it: **Rain**, **Storm** with lightning, **Snow**, **Mist**, **Sand**, **Ash**, **Leaves** and **Sparkles**, each with its **Wind**, **Direction** and **Density** in the Atmosphere panel. **Sheltered areas**, which you draw on the map, stay dry; players are sent only the dry ground they see or have seen. With reduced motion it stands still and never flashes. Needs a database migration.
 - **From walls** in the sheltered areas' card marks every room that walls, windows and doors close in with one press, so that it does not rain into buildings; **Undo** takes that press back. The MCP server does the same with `shelter_rooms`, with a dry run.
 
 ### Changed
@@ -87,6 +88,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The backend log writes `[Hidden]` for values under keys such as `password` or `token`.
 - The setup docs run `chmod 600 .env` after copying the example file.
 - Update dependencies.
+- The way to a first character is shorter: accepting an invitation opens the campaign, or a new character for it, every **Create character** opens the window with the campaign chosen, also for a blank sheet, and the new character's sheet opens once it is made. Coming from the table, **Back to the table** leads back there.
+- In the character builder **Save as draft** is now **Create as it is**, and asks first: it made the character, and the steps did not come back. **Level up** is in the sheet's menu without a campaign too, with the reason it is off, and **Level** in the editor says what it does not change.
+- In the character builder the starting level, the subclass and the subspecies stand over the long text, where they are seen without scrolling.
+- **Remember me** on the sign-in page is on to begin with.
+- Players and spectators no longer find a campaign's token pictures and sounds in the asset library and its pickers, except those they uploaded: the names told them what is to come. The map still shows the pictures, and the music still plays.
 - The panels beside the table's tabs and the Library's sheet open and close with a short movement, and what a panel shows fades in from one tab to the next. With reduced motion on they change at once.
 - While nothing plays, the Atmosphere button in the table's top bar (**Music** for a player) is the music note alone, and thin lines part the bar's groups of buttons.
 
@@ -98,6 +104,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Painted difficult terrain stays on the picture when a square map's grid or size is changed.
 - A spell readied with a feature's free use ticks that use (or pays its cost, and takes the pact slot it needs), as the campaign's rule for spell slots says.
 - The dice effects add to a save, a check or a concentration save are listed in the order the effects were put on.
+- The sheet's "..." menu stays on the screen where the character's name is short: it opened past the left edge, with "Level up" and "Edit" cut off.
+- A class whose book writes "All simple weapons" or "All martial weapons" is proficient with them: the sheet left the proficiency bonus off their attacks. Sheets made before are right too.
+- **Create character** opens after a library list was shown in the same visit. It ended in "Something went wrong" there.
+- **Open** on a character of the dashboard opens that character, not the list. The window that creates an account no longer says its owner chooses the password where they are mailed a temporary one.
 - The printed pages for your things are headed **Inventory**, as the app's tab is, and are calmer: **Weapons and Armor**, **Potions and Scrolls**, **Magic Items** and **Gear**, one head to each group. Weapons and potions are tables with column heads (**Equipped**, **One-handed**, **Two-handed**, **Properties**, **AC**, **Value**, **Weight**; **Used**, **Effect**, **Value**, **Weight**), the columns parted by short lines: a die stands in the column of the hands that swing it, a versatile weapon's larger die under **Two-handed**, written and empty rows look alike, and a row with more to say grows. **Gear** stands three to a row under its own heads. The circles for what is used up stand in the first column, no longer beside the name.
 
 - A trait of a species that several books add to (a halfling's **Brave**, with three halfling entries) finds its text in the book that has it, where the sheet and its print said "The library has no text for this."

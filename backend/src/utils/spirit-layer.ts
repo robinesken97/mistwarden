@@ -567,6 +567,42 @@ export interface PlayerSight {
 export type SightAreas = { magicalDarkness?: readonly DarknessOutline[]; heavilyObscured?: readonly FogArea[] };
 export type SightFrame = GridFrame & SightAreas & { borneAt?: (tokenId: string, centre: RulePoint) => SightAreas | null; bearers?: ReadonlySet<string>; areaLights?: readonly AreaLight[]; sides?: ReadonlyMap<string, Side> };
 
+/** From this many questions on, a polygon's edges are filed by height: what a player sees of every sheltered square asks tens of thousands. */
+const FILE_EDGES_FROM = 64;
+const MOST_BANDS = 256;
+const asked = new WeakMap<RulePolygon, { times: number; test?: (p: RulePoint) => boolean }>();
+
+/** isPointVisible, the same answer, quicker for a polygon asked about often. */
+export function insidePolygon(p: RulePoint, poly: RulePolygon): boolean {
+  let known = asked.get(poly);
+  if (!known) asked.set(poly, known = { times: 0 });
+  if (known.test) return known.test(p);
+  if (++known.times >= FILE_EDGES_FROM) known.test = testByBands(poly);
+  return isPointVisible(p, poly);
+}
+
+/** isPointVisible for one polygon, asking only the edges that reach the point's height. */
+function testByBands({ points }: RulePolygon): (p: RulePoint) => boolean {
+  let top = Infinity, bottom = -Infinity;
+  for (const { y } of points) { top = Math.min(top, y); bottom = Math.max(bottom, y); }
+  if (!(bottom > top)) return () => false;
+  const bands: Array<Array<[RulePoint, RulePoint]>> = Array.from({ length: Math.min(MOST_BANDS, points.length) }, () => []);
+  const bandOf = (y: number) => Math.min(bands.length - 1, Math.floor(((y - top) / (bottom - top)) * bands.length));
+  points.forEach((a, i) => {
+    const b = points.at(i - 1)!;
+    if (a.y === b.y) return;
+    for (let band = bandOf(Math.min(a.y, b.y)); band <= bandOf(Math.max(a.y, b.y)); band++) bands[band].push([a, b]);
+  });
+  return ({ x, y }) => {
+    if (!(y >= top && y <= bottom)) return false;
+    let inside = false;
+    for (const [a, b] of bands[bandOf(y)]) {
+      if ((a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+    }
+    return inside;
+  };
+}
+
 /** What these tokens look through on a map, and the lights that count for them: the geometry playerSightOnLitMap and tokenSightOnLitMap share. */
 function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: SightFrame, lights: unknown, lines = false) {
   const { width: mapWidth, height: mapHeight, gridSize } = map;
@@ -619,7 +655,7 @@ function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: Sigh
   // player, so worked out once per map read (litsFor).
   const inside: InsideFn = (p, poly) => {
     const along = lookAlong.get(poly);
-    if (!along) return isPointVisible(p, poly);
+    if (!along) return insidePolygon(p, poly);
     // One place is asked about several times in a row, for the walls and for each light.
     let clear = along.asked.get(p);
     if (clear === undefined) along.asked.set(p, clear = !sightLineBlocked(along.eye, p, blocking));
