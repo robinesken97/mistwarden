@@ -132,20 +132,27 @@ describe('concentration.roll', () => {
     await setSheet({ ...sheet(30, [{ dc: 10, damage: 4 }, { dc: 10, damage: 4 }]), activeEffects: [] });
     const bonus = formatModifier(fifthEditionSaveBreakdown(await stored(), 'constitution').total);
     const owner = await connect('owner');
+    const gm = await connect('gm');
+    // Each roll's result is waited for: it is told once the sheet is written, and a later test would take it for its own.
+    const told = (socket: ClientSocket) => waitForEvent(socket, 'concentration.result');
     const rolled = waitForEvent<{ expression: string }>(owner, 'dice.rolled');
+    const written = told(owner);
     owner.emit('concentration.roll', { characterId, mode: 'advantage' });
     expect((await rolled).expression).toBe(`2d20kh1-1d4${bonus}`);
-    const gm = await connect('gm');
+    await written;
     const secret = waitForEvent<{ expression: string }>(gm, 'dice.rolled');
     const unseen = expectNoEvent(owner, 'dice.rolled');
+    const secretWritten = told(owner);
     gm.emit('concentration.roll', { characterId, secret: true });
     expect((await secret).expression).toBe(`1d20-1d4-1d6${bonus}`);
-    await unseen;
+    await Promise.all([unseen, secretWritten]);
     // A player's own secret roll is sent back to them: without the hidden effect.
     await setSheet({ ...sheet(30, [{ dc: 10, damage: 4 }]), activeEffects: [] });
     const own = waitForEvent<{ expression: string }>(owner, 'dice.rolled');
+    const ownWritten = told(owner);
     owner.emit('concentration.roll', { characterId, secret: true });
     expect((await own).expression).toBe(`1d20-1d4${bonus}`);
+    await ownWritten;
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
     await prisma.diceRoll.deleteMany({ where: { campaignId } });
   });
