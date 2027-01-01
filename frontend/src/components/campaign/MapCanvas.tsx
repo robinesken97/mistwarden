@@ -83,6 +83,7 @@ import {
   viewportGrid,
   viewportFrame,
 } from './map/layers';
+import { moveFlames, placeFlames } from './map/layers/fireGlow';
 import { createVisionCache, sightTokens, wholeMapSight } from './map/vision';
 import { pickTokenAt, pickMovableTokenAt, blockingTokensAt, isTokenDowned, visibleTokenHp, isTokenVisibleTo, tokenCoversCell } from './map/tokenHitTest';
 import { mountCandidates, keepCoupledOnMap, shiftFollowers, coupledIds } from './map/mounts';
@@ -440,6 +441,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const canvasRef = useRef<HTMLCanvasElement>(null);        // overlay layer + input
   const terrainCanvasRef = useRef<HTMLCanvasElement>(null); // map image, grid, fog, spirit
   const tokenCanvasRef = useRef<HTMLCanvasElement>(null);   // tokens + drag ghost
+  const flamesRef = useRef<HTMLDivElement>(null);           // flickering fire light (map/layers/fireGlow.ts)
   const containerRef = useRef<HTMLDivElement>(null);
   const layersRef = useRef<HTMLDivElement>(null);           // wraps the 3 canvases; carries the vibe filter and the keyboard focus
   // The band across the top of the map (the toolbar, and the spirit realm
@@ -1101,12 +1103,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     budget: canvasesShort ? { canvases: Infinity, touch: true } : { canvases, touch: navigator.maxTouchPoints > 0 },
     controls: mapControls, anchoredRef, markDirty,
   });
-  moveViewRef.current = beforeDraw;
+  moveViewRef.current = (dirty) => {
+    if (flamesRef.current) moveFlames(flamesRef.current, mapControls.viewRef.current);
+    return beforeDraw(dirty);
+  };
   const exploredPictureRef = useRef<MemoryPicture | null>(null);
   // How often the browser has emptied the remembered ground's picture: each time it is painted again.
   const [memoryEmptied, setMemoryEmptied] = useState(0);
   const { checkOverlay, overlayDrawn, drawAgainSoon } = useOverlayGuard({
-    overlayRef: canvasRef, belowRefs: [terrainCanvasRef, tokenCanvasRef], guarded: !isGM, markDirty,
+    overlayRef: canvasRef, belowRefs: [terrainCanvasRef, tokenCanvasRef, flamesRef], guarded: !isGM, markDirty,
     onLost: useCallback(() => setCanvasesShort(true), []),
     onLook: useCallback(() => {
       const composite = lightingCompositeRef.current;
@@ -2768,11 +2773,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           greyCanvas: greyOffscreenRef,
           compositeCache: lightingCompositeRef,
           gmPreview: true,
+          flames: flamesRef.current,
+          still: prefersReducedMotion,
         }, viewport);
         if (!lit) drawAgainSoon();
+      } else if (isGM && !previewing && flamesRef.current) {
+        placeFlames(flamesRef.current, []);
       }
     });
-  }, [lightPreview, gmFogTintOn, fogMode, ruleFor, wholeMapSights, mist, currentMap, terrainSource, paint.on, paintView, dpr, paintGround, effectiveFogState, previewing, isGM, revealOpacityRef, drawAgainSoon]);
+  }, [lightPreview, gmFogTintOn, fogMode, ruleFor, wholeMapSights, mist, currentMap, terrainSource, paint.on, paintView, dpr, paintGround, effectiveFogState, previewing, isGM, revealOpacityRef, drawAgainSoon, prefersReducedMotion]);
 
   // What the token layer draws of a choice of targets, set below once its tool is.
   const targetDrawnRef = useRef<React.RefObject<TargetDrawn> | null>(null);
@@ -2878,7 +2887,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     if (!canvas || !ctx) return;
 
     clearLayer(ctx);
-    if (!currentMap || !mapShown) return;
+    if (!currentMap || !mapShown) {
+      if (flamesRef.current) placeFlames(flamesRef.current, []);
+      return;
+    }
 
     const { zoom, panOffset, visible } = paintView();
     const viewport: Viewport = {
@@ -2986,6 +2998,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             wideCanvas: wideOffscreenRef,
             greyCanvas: greyOffscreenRef,
             compositeCache: lightingCompositeRef,
+            flames: flamesRef.current,
+            still: prefersReducedMotion,
           }, viewport);
           if (!lit) drawAgainSoon();
 
@@ -3031,6 +3045,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             }
           }
         }
+
+        if (!renderIsGM && !lightingEnabled && flamesRef.current) placeFlames(flamesRef.current, []);
 
         // 7. GM light source markers, in the GM's own view only: a preview is a
         //    player's view, and a marker would give away every light on the map
@@ -3261,7 +3277,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // draws in the terrain and a player's in the overlay.
   useEffect(() => {
     markDirty('terrain', 'tokens', 'overlay');
-  }, [markDirty, currentMap, terrainSource, mist]);
+  }, [markDirty, currentMap, terrainSource, mist, prefersReducedMotion]);
 
   useEffect(() => {
     const repaint = () => markDirty('terrain', 'tokens', 'overlay');
@@ -6431,6 +6447,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Render
   // ============================================
 
+  const flameLayer = <div ref={flamesRef} className={lightPreview ? 'map-flames map-flames-ground' : 'map-flames'} aria-hidden="true" />;
+
   return (
     <div
       ref={containerRef}
@@ -6471,6 +6489,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           ref={terrainCanvasRef}
           className="absolute inset-0 pointer-events-none will-change-transform"
         />
+        {/* The flickering fire light lies where its still glow is drawn: in the GM's lighting preview on the
+            ground, under the tokens, else over them, under the fog and darkness of the top canvas. */}
+        {lightPreview && flameLayer}
         {/* The weather lies on the ground, under the tokens with their names and rings, and under the fog. */}
         <AtmosphereOverlay effect={activeAtmosphereEffect} />
         <canvas
@@ -6478,6 +6499,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           className="absolute inset-0 pointer-events-none will-change-transform"
         />
         {campaign?.id && needsSpells && <AreaSpellList campaignId={campaign.id} onList={setSpellList} />}
+        {!lightPreview && flameLayer}
         <canvas
           ref={canvasRef}
           className={`absolute inset-0 touch-none will-change-transform ${

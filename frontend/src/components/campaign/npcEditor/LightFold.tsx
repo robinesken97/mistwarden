@@ -5,6 +5,7 @@
  */
 
 import { LIGHT_PRESETS } from '@/components/campaign/GmLightControls';
+import { flickers } from '@/components/campaign/map/layers/fireGlow';
 import { presetNameOf } from '@/components/campaign/map/mapControlItems';
 import { fitted, LightFields, UNLIT } from '@/components/campaign/TokenLightField';
 import TokenRotationField from '@/components/campaign/TokenRotationField';
@@ -30,6 +31,7 @@ export default function LightFold({ token, save }: { token: Token; save: (change
           <Switch title="Carries a light" hint="A torch or lamp that moves with it." checked={lit} onChange={(on) => change({ enabled: on })} />
         </div>
         {lit && <LightFields light={light} change={change} />}
+        {lit && <Switch title="Flicker" hint="The glow moves like a flame." checked={flickers(light)} onChange={(flicker) => change({ flicker })} />}
         <TokenRotationField value={token.rotation} onCommit={(rotation) => save({ rotation })} />
       </div>
     </FoldHead>
