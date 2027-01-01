@@ -1,4 +1,5 @@
 import { io, Socket } from 'socket.io-client';
+import { randomId } from '@/utils/uuid';
 import type { ManagerOptions, SocketOptions } from 'socket.io-client';
 import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
@@ -206,7 +207,7 @@ export type ItemAck<T> = ({ ok: true; warning?: string } & T) | { ok: false; err
 export type AmmoSpentAck = ItemAck<{ spent: boolean; ammoIndex: number | null; ammoName: string | null; left: number; /** The offer's piece was taken before. */ repeated?: true }>;
 export type AmmoRecoveredAck = ItemAck<{ recovered: AmmoRecovered[] }>;
 /** `done` false: it did nothing, as `warning` says. */
-export type GearUsedAck = ItemAck<{ done: boolean; spent: boolean; left: number; /** Answered from memory: the earlier use counted. */ repeated?: true }>;
+export type GearUsedAck = ItemAck<{ done: boolean; spent: boolean; left: number; /** The gear used. */ item?: string; /** Answered from memory: the earlier use counted. */ repeated?: true }>;
 export type ItemCastAck = ItemAck<ItemCast & { spent: boolean; left: number | null; lastChargeD20: boolean }>;
 export type ScrollReadAck = ItemAck<ScrollReading & { spell: string; level: number; usedUp: boolean; check?: { total: number; dc: number } }>;
 /** How long a drawing, an erase or a clear waits for its answer. */
@@ -687,7 +688,7 @@ class SocketClient {
   }
 
   /** Use a healer's kit or an antitoxin on the character or the creature of `targetTokenId`, or coat `weapon` with basic poison: the server counts the use. */
-  applyItem(data: { characterId: string; itemIndex: number; itemName: string; targetTokenId?: string; weapon?: string; /** Basic poison as the bonus action (Fast Hands). */ slot?: 'action' | 'bonus'; spend?: boolean; /** A weapon reloaded, or sprayed in a spray at `targetTokenId` (the house rule `firearms`). */ fire?: 'reload' | 'spray'; /** The same again after no answer came: nothing is counted twice. */ requestId?: string }): Promise<GearUsedAck> {
+  applyItem(data: { characterId: string; itemIndex: number; itemName: string; targetTokenId?: string; weapon?: string; /** Basic poison as the bonus action (Fast Hands). */ slot?: 'action' | 'bonus'; /** A hooded lantern: how it is left. */ light?: 'lit' | 'hooded' | 'out'; spend?: boolean; /** A weapon reloaded, or fire sprayed at `targetTokenId` (the house rule `firearms`). */ fire?: 'reload' | 'spray'; /** The same again after no answer came: nothing is counted twice. */ requestId?: string }): Promise<GearUsedAck> {
     return this.askFor<GearUsedAck>('item.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the inventory before you try again.');
   }
 
@@ -1703,6 +1704,14 @@ class SocketClient {
   /** GM: Knock on a door; the door itself comes as `wall:updated`. */
   knockDoor(data: DoorKnockEvent): Promise<DoorKnockAck> {
     return this.askFor<DoorKnockAck>('door.knock', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** A player forces or picks a locked door (`door.try`). The door comes as `wall:updated`; what the table is to be told of the try goes to the `error` listeners, as a refusal does. */
+  async tryDoor(doorId: string, how: 'force' | 'pick'): Promise<void> {
+    const answer = await this.askAndSayRefusal<{ ok: true; opened: boolean; total: number; warning?: string }>('door.try', { doorId, how, requestId: randomId() });
+    if (!answer.ok) return;
+    const said = answer.opened ? (how === 'pick' ? 'The lock is open.' : 'The door gives way.') : `The door holds (${answer.total}).`;
+    for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: answer.warning ? `${said} ${answer.warning}` : said });
   }
 
   /** GM: who would notice a secret door in passing. */

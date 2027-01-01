@@ -94,7 +94,7 @@ it('counts nothing and refuses where the campaign does not play it', async () =>
   expect(await use({ fire: 'reload' })).toEqual({ ok: false, error: 'This campaign does not reload weapons' });
 });
 
-it('sprays a spray as a save for the area, and tells the player nothing of a creature they are not sent', async () => {
+it('sprays fire as a save for the area, and tells the player nothing of a creature they are not sent', async () => {
   heard.length = 0;
   const answer = await use({ fire: 'spray', targetTokenId: 'brigand' });
   expect(answer.error).toBeUndefined();

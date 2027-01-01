@@ -623,7 +623,8 @@ export function attackSituation(attacker: ContextToken, target: ContextToken, ma
     else if (near) reasons.push({ label: 'Hostile within 5 ft', effect: 'dis' });
     // The roll names its reasons to the table: a condition the players do not know of is told to the DM and not counted.
     for (const scene of outOfRange ? [] : map.sceneConditions ?? []) {
-      if (!scene.effects.includes('rangedDisadvantage')) continue;
+      // A strong wind hinders shots too.
+      if (!scene.effects.includes('rangedDisadvantage') && !scene.effects.includes('strongWind')) continue;
       if (scene.shown === false) ignored.push(`${scene.label} would give disadvantage`);
       else reasons.push({ label: scene.label, effect: 'dis' });
     }
