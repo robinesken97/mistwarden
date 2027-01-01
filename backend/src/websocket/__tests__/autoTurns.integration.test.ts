@@ -121,6 +121,16 @@ describe('Help with a task', () => {
     expect(await names()).toEqual([]);
   });
 
+  it('is over once the helped creature has tried a door', async () => {
+    await setSheet({ stats: { strength: { score: 10 } } });
+    const door = { id: 'c1a5e7f0-0000-4000-8000-000000000001', x1: 50, y1: 400, x2: 50, y2: 450, type: 'door-locked', breakDc: 1 };
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([door]) } });
+    expect((await helped()).ok).toBe(true);
+    expect(await call(player, 'door.try', { doorId: door.id, how: 'force' })).toMatchObject({ ok: true, opened: true });
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([]) } });
+    expect(await names()).toEqual([]);
+  });
+
   it('stays while standard actions are kept by hand', async () => {
     await helped();
     await automation({ standardActions: 'manual' });
@@ -142,6 +152,32 @@ describe('gear used in a fight', () => {
     expect(await drink()).toMatchObject({ ok: true, done: true });
     expect(economy('brann')).toMatchObject({ action: true });
     expect((await drink()).error).toContain('action is used');
+  });
+
+  it.each<[string, Extra, Extra]>([
+    ['Hunting Trap', {}, { targetTokenId: 'cultist' }],
+    ['Manacles', { targetTokenId: 'cultist' }, { targetTokenId: 'mira' }],
+    ['Rope, hempen (50 feet)', { targetTokenId: 'cultist' }, { targetTokenId: 'mira' }],
+    ['Chain (10 feet)', { targetTokenId: 'cultist' }, { targetTokenId: 'mira' }],
+    ["Climber's Kit", {}, { targetTokenId: 'cultist' }],
+    ['Lantern, hooded', { light: 'lit' }, {}],
+  ])('takes one action for %s, and gives it back where the use is refused', async (itemName, good, refused) => {
+    await setSheet({ inventory: [{ name: itemName, quantity: 2 }] });
+    await placeTokens({ cultist: { conditions: ['stunned'] }, mira: { conditions: ['stunned'] } });
+    const state = getState(campaignId);
+    state.combatants.find((c) => c.tokenId === 'brann')!.characterId = charId;
+    setState(campaignId, state);
+    await automation({ standardActions: 'auto' });
+    const use = (extra: Extra) => call(player, 'item.use', { characterId: charId, itemIndex: 0, itemName, ...extra });
+
+    const no = await use(refused);
+    expect(no.ok).toBe(false);
+    expect(no.error).not.toContain('action is used');
+    expect(economy('brann')?.action ?? false).toBe(false);
+    expect(await use(good)).toMatchObject({ ok: true, done: true });
+    expect(economy('brann')).toMatchObject({ action: true, bonus: false });
+    expect((await use(good)).error).toContain('action is used');
+    await prisma.mapArea.deleteMany({ where: { mapId } });
   });
 });
 
