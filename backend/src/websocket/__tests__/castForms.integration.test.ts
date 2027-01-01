@@ -502,6 +502,55 @@ describe('a creature with a stat block and no sheet', () => {
     await until('the concentration ended', async () => !((await prisma.character.findUniqueOrThrow({ where: { id: caster } })).data as { concentration?: unknown }).concentration);
   });
 
+  const grow = async () => (await ask('gm', 'effect.apply', { targets: [{ tokenId: 'mage' }], effect: { name: 'Test Growth', source: { kind: 'spell', name: 'Test Growth' }, modifiers: [{ kind: 'size', steps: 1 }] } }) as unknown as { applied: string[] }).applied[0];
+  const isSide = async (side: number) => {
+    await until(`a side of ${side}`, async () => (await mage()).size.width === side);
+    expect((await mage()).size).toEqual({ width: side, height: side });
+  };
+  const leave = { 'by its row': async () => ask('alice', 'effect.end', { id: (await rows()).find((r) => r.concentrationOf)!.id }), 'by damage': () => hit(34), 'by hand': async () => (await signedIn()).put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/mage`).send({ hpChange: { current: 0 } }).expect(200) };
+  const big = () => prisma.creatureTemplate.update({ where: { id: beasts.bear.id }, data: { size: { width: 2, height: 2 } } });
+
+  it.each(['by its row', 'by damage', 'by hand'] as const)('has its own size again where an effect on it ended during the form (%s)', async (how) => {
+    await big();
+    await with_({});
+    const id = await grow();
+    await isSide(2);
+    await turned();
+    await isSide(3);
+    await ask('gm', 'effect.end', { id });
+    await isSide(2);
+    await leave[how]();
+    await isSide(1);
+  });
+
+  it.each(['by its row', 'by damage', 'by hand'] as const)('is enlarged still where the form ended first (%s)', async (how) => {
+    await big();
+    await with_({});
+    await turned();
+    const id = await grow();
+    await isSide(3);
+    await leave[how]();
+    await isSide(2);
+    await ask('gm', 'effect.end', { id });
+    await isSide(1);
+  });
+
+  it('an enlarged one is copied with its map and exported at its own size, as the effect stays behind', async () => {
+    await with_({});
+    await grow();
+    await isSide(2);
+    const { body } = await (await signedIn()).post(`/api/campaigns/${campaignId}/maps/${mapId}/duplicate`).send({}).expect(201);
+    expect((await mage((body.map ?? body).id)).size).toEqual({ width: 1, height: 1 });
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'castforms-')), 'export.mistwarden');
+    await (await prepareCampaignExport(campaignId, { userId: ids.gm, isAdmin: false }, { includeAudio: false })).writeTo(fs.createWriteStream(file));
+    const maps = (await readZip(file)).map((entry) => entry.data.toString()).filter((text) => text.includes('"Mage"')).join('\n');
+    fs.rmSync(path.dirname(file), { recursive: true });
+    expect(maps).toContain('"Mage"');
+    expect(maps).not.toMatch(/"width": ?2,\s*"height": ?2\b/);
+    await isSide(2);
+    await prisma.map.deleteMany({ where: { campaignId, id: { not: mapId } } });
+  });
+
   it('the temporary hit points go first, and it goes on concentrating with the save its whole damage owes', async () => {
     await with_({ creatureState: { concentration: { spell: 'Bless', startedAt: '2026-12-18T10:00:00.000Z' } } });
     await turned('wolf');

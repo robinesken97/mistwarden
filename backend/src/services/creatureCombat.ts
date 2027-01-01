@@ -58,6 +58,7 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import { gmRoller, rollForMember } from './dice';
 import { runHook, tell, type HookRow } from './effectClock';
 // Cycles (both reach this file), used at call time only.
+import { throughForm } from './effectSize';
 import { endConcentrationOf, type NewConcentration } from './concentration';
 import { begun, dismissSave, endedByCast, heldUp, rollSave, sameSpell } from './creatureConcentration';
 // A cycle (initiative.ts imports this file), used at call time only.
@@ -196,7 +197,7 @@ export async function mapOfToken(campaignId: string, tokenId: string): Promise<{
  * Write a token's state under the map's lock, read fresh: `change` gets the
  * token as it is and answers the state to store, or null to change nothing.
  */
-async function writeState<T>(campaignId: string, mapId: string, tokenId: string, change: (token: Token, feetPerSquare: number) => { state: unknown; out: T; /** The token's new size. */ size?: TokenSquares } | { error: string } | null): Promise<{ token: Token; out: T; /** The map before the write and after it, for what a new size takes across the fog. */ was: FoggedTokens; now: FoggedTokens } | { error: string } | null> {
+async function writeState<T>(campaignId: string, mapId: string, tokenId: string, change: (token: Token, feetPerSquare: number) => { state: unknown; out: T; /** The token's new size. */ size?: TokenSquares } | { error: string } | null, /** The change may be of its form: made on the size it has without effects (services/effectSize.ts). */ form = false): Promise<{ token: Token; out: T; /** The map before the write and after it, for what a new size takes across the fog. */ was: FoggedTokens; now: FoggedTokens } | { error: string } | null> {
   return withMapsLocked([mapId], async (tx) => {
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, feetPerSquare: true, ...FOG_SELECT } });
     if (!map) return { error: 'Map not found' };
@@ -204,16 +205,25 @@ async function writeState<T>(campaignId: string, mapId: string, tokenId: string,
     const was = { ...map, tokens: [...tokens] };
     const index = tokens.findIndex((t) => t.id === tokenId);
     if (index === -1) return { error: 'Token not found on this map' };
-    const token = tokens[index];
-    if (!isStatBlockCreature(token)) return { error: 'That token has no stat block of its own' };
-    const changed = change(token, map.feetPerSquare);
-    if (!changed || 'error' in changed) return changed;
-    const next: Token = { ...token, creatureState: storedCreatureState(changed.state as object) };
-    if (!next.creatureState) delete next.creatureState;
-    tokens[index] = next;
-    if (changed.size) tokens = withSize(tokens, tokenId, changed.size, map);
+    if (!isStatBlockCreature(tokens[index])) return { error: 'That token has no stat block of its own' };
+    let refused: { error: string } | null = null;
+    const write = (own: Token[]): { tokens: Token[]; out: T } | null => {
+      const token = own[index];
+      const changed = change(token, map.feetPerSquare);
+      if (!changed || 'error' in changed) {
+        refused = changed;
+        return null;
+      }
+      const next: Token = { ...token, creatureState: storedCreatureState(changed.state as object) };
+      if (!next.creatureState) delete next.creatureState;
+      const list = own.map((t, i) => (i === index ? next : t));
+      return { tokens: changed.size ? withSize(list, tokenId, changed.size, map) : list, out: changed.out };
+    };
+    const written = form ? await throughForm(tx, campaignId, { tokenId }, map, tokens, write) : write(tokens);
+    if (!written) return refused;
+    tokens = written.tokens;
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
-    return { token: tokens[index], out: changed.out, was, now: { ...map, tokens } };
+    return { token: tokens[index], out: written.out, was, now: { ...map, tokens } };
   });
 }
 
@@ -254,7 +264,7 @@ export async function updateCreature(io: Server, campaignId: string, mapId: stri
     // A form the trait gives no size keeps the creature's own; the same form chosen again changes nothing.
     const size = was?.name === next.state.form?.name ? undefined : side !== null ? { width: side, height: side } : next.state.form?.size ?? was?.size;
     return { state: next.state, out: null, size };
-  });
+  }, update.form !== undefined);
   if (!written) return { error: 'Nothing to change' };
   if ('error' in written) return written;
   await sendCreatureState(io, campaignId, mapId, written.token);

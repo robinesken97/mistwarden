@@ -6,15 +6,19 @@
  *   category up or down for each such effect on it. The rules read the same categories (rules/targetContext.ts sizeWith).
  * - What a token was, and what the server made it, is kept on the effects' rows (`sized`, the server's alone), so the last one
  *   to end gives the old footprint back. One the DM resized meanwhile is left as it is.
+ * - A form is taken and left at the size without these effects, which then change the size it got (throughForm). What a form
+ *   keeps for its end is so never an enlarged size, whichever of the two ends first.
+ * - A map's scale changes what the rows keep with the tokens (rescaleSizes). A copy of a map and an export hold each token at
+ *   its size without them, as the rows stay behind (withoutSizes).
  * - The token grows from its own corner, as a form's does (services/transform.ts). Whether there is room is the DM's to see.
  *   shortcut: a token placed while the effect runs keeps the size it is placed with until the next such effect comes or ends.
  */
-import type { ActiveEffect } from '@prisma/client';
+import type { ActiveEffect, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { creatureSize, sizeStep, type ContextEffect, type ContextToken } from '../utils/rules/targetContext';
-import { cellsForFeet, SIZE_FEET } from '../utils/tokenSize';
+import { cellsForFeet, rescaleTokenSize, SIZE_FEET } from '../utils/tokenSize';
 import { withMapsLocked } from '../utils/mapTokens';
 import { bestEffort, getSocketInstance } from '../websocket/utils';
 import type { Token } from '../websocket/shared';
@@ -38,35 +42,95 @@ export const sizeEffectsOn = async (campaignId: string, token: Pick<Token, 'id' 
     .flatMap((row) => { const effect = effectOf(row); return effect && stepsOf(effect) !== 0 ? [{ effect, targetTokenId: token.id }] : []; });
 
 const sameSize = (a: Size, b: Size): boolean => a.width === b.width && a.height === b.height;
+type Sized = NonNullable<Effect['sized']>;
+/** What the rows of effects keep of their creature's tokens. */
+const sizedOf = (rows: readonly Pick<ActiveEffect, 'effect'>[]): Sized => rows.flatMap((r) => effectOf(r)?.sized ?? []);
+/** A token's size without the effects: what it was, where it is still as the server made it, else the DM's own size. */
+const ownSize = (token: Token, kept: Sized): Size => kept.find((k) => k.tokenId === token.id && sameSize(k.set, token.size))?.was ?? token.size;
+/** The size a token of size `was` has under effects of so many `steps`. `race`: of a character in no form. */
+function sizeUnder(token: Token, was: Size, steps: number, race: unknown, feetPerSquare: number): Size {
+  const category = creatureSize({ ...token, size: was, species: race } as unknown as ContextToken, { feetPerSquare });
+  if (steps === 0 || !category || sizeStep(category, steps) === category) return was;
+  const side = cellsForFeet(SIZE_FEET[sizeStep(category, steps)], feetPerSquare);
+  return { width: side, height: side };
+}
+
+/** A creature: a character with all its tokens, or a token alone. */
+export type SizeHolder = { characterId: string } | { tokenId: string };
+const rowsOn = async (tx: Prisma.TransactionClient, campaignId: string, of: SizeHolder) =>
+  (await tx.activeEffect.findMany({ where: { campaignId, pending: false, ...('characterId' in of ? { targetCharacterId: of.characterId } : { targetTokenId: of.tokenId }) }, orderBy: { createdAt: 'asc' } })).filter(changesSize);
+const isOf = (of: SizeHolder) => (t: Token): boolean => ('characterId' in of ? t.characterId === of.characterId : t.id === of.tokenId);
+const raceOf = (sheet: unknown): unknown => (sheet as { race?: unknown } | null | undefined)?.race;
+
+/**
+ * A change of a creature's form on one map (`change`; null: none), under the map's lock: made on its tokens at the size they
+ * have without effects, which then change the size the form gave. `sheet`: the character's after the change, where it is in no form.
+ */
+export async function throughForm<T extends { tokens: Token[] }>(
+  tx: Prisma.TransactionClient, campaignId: string, of: SizeHolder, map: { feetPerSquare: number }, tokens: Token[], change: (own: Token[]) => T | null, sheet?: unknown,
+): Promise<T | null> {
+  const on = await rowsOn(tx, campaignId, of);
+  if (on.length === 0) return change(tokens);
+  const mine = isOf(of);
+  const kept = sizedOf(on);
+  const own = tokens.map((t) => (mine(t) ? { ...t, size: ownSize(t, kept) } : t));
+  const done = change(own);
+  if (!done || done.tokens === own) return done && { ...done, tokens };
+  const steps = on.reduce((sum, r) => sum + stepsOf(effectOf(r)), 0);
+  const made: Sized = [];
+  const next = done.tokens.map((t) => {
+    if (!mine(t)) return t;
+    const set = sizeUnder(t, t.size, steps, raceOf(sheet), map.feetPerSquare || 5);
+    made.push({ tokenId: t.id, was: t.size, set });
+    return { ...t, size: set };
+  });
+  const again = new Set(made.map((m) => m.tokenId));
+  for (const r of on) await tx.activeEffect.update({ where: { id: r.id }, data: { effect: toJson({ ...(r.effect as object), sized: [...(effectOf(r)?.sized ?? []).filter((k) => !again.has(k.tokenId)), ...made] }) } });
+  return { ...done, tokens: next };
+}
+
+/** These tokens at their size without effects, for a place the effects do not follow them to: a copy of their map, an export. */
+export async function withoutSizes(tx: Prisma.TransactionClient, campaignId: string, tokens: Token[]): Promise<Token[]> {
+  const kept = sizedOf(await tx.activeEffect.findMany({ where: { campaignId }, select: { effect: true } }));
+  return kept.length === 0 ? tokens : tokens.map((t) => ({ ...t, size: ownSize(t, kept) }));
+}
+
+/** What the rows keep of these tokens, after their map's feet per square changed. Under the map's lock, with the tokens. */
+export async function rescaleSizes(tx: Prisma.TransactionClient, campaignId: string, tokens: readonly Token[], from: number, to: number): Promise<void> {
+  const here = new Set(tokens.map((t) => t.id));
+  for (const row of await tx.activeEffect.findMany({ where: { campaignId } })) {
+    const kept = effectOf(row)?.sized;
+    if (!kept?.some((k) => here.has(k.tokenId))) continue;
+    const sized = kept.map((k) => (here.has(k.tokenId) ? { ...k, was: rescaleTokenSize(k.was, from, to), set: rescaleTokenSize(k.set, from, to) } : k));
+    await tx.activeEffect.update({ where: { id: row.id }, data: { effect: toJson({ ...(row.effect as object), sized }) } });
+  }
+}
 
 /** After effects came into force (in the table still) or ended (`rows` as they were): the tokens of their creatures follow. Never throws. */
 export async function settleSizes(campaignId: string, rows: readonly SizedRow[]): Promise<void> {
   const targets = new Map(rows.filter(changesSize).map((row) => [row.targetCharacterId ?? row.targetTokenId, row]));
   for (const { targetCharacterId, targetTokenId } of targets.values()) {
     await bestEffort('effects.size', async () => {
-      const isOf = (t: Token) => (targetCharacterId ? t.characterId === targetCharacterId : t.id === targetTokenId);
-      const mapIds = (await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } })).filter((m) => readTokens(m.tokens).some(isOf)).map((m) => m.id);
+      const of: SizeHolder = targetCharacterId ? { characterId: targetCharacterId } : { tokenId: targetTokenId! };
+      const mine = isOf(of);
+      const mapIds = (await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } })).filter((m) => readTokens(m.tokens).some(mine)).map((m) => m.id);
       if (mapIds.length === 0) return;
       const sheet = targetCharacterId ? (await sheetOf(campaignId, { characterId: targetCharacterId }))?.data : undefined;
       // In a form the token has the form's footprint, and the species says nothing.
-      const race = formOf(sheet) ? undefined : (sheet as { race?: unknown } | null | undefined)?.race;
+      const race = formOf(sheet) ? undefined : raceOf(sheet);
       const before = new Map<string, FoggedTokens>();
       await withMapsLocked(mapIds, async (tx) => {
-        const on = (await tx.activeEffect.findMany({ where: { campaignId, pending: false, ...(targetCharacterId ? { targetCharacterId } : { targetTokenId }) }, orderBy: { createdAt: 'asc' } })).filter(changesSize);
+        const on = await rowsOn(tx, campaignId, of);
         const steps = on.reduce((sum, r) => sum + stepsOf(effectOf(r)), 0);
-        const kept = [...on, ...rows].flatMap((r) => effectOf(r)?.sized ?? []);
-        const made: NonNullable<Effect['sized']> = [];
+        const kept = sizedOf([...on, ...rows]);
+        const made: Sized = [];
         for (const map of await tx.map.findMany({ where: { id: { in: mapIds } } })) {
           const tokens = readTokens(map.tokens);
           let changed = false;
           const next = tokens.map((t) => {
-            if (!isOf(t)) return t;
-            // Still as the server made it: what it was before counts. Else the DM's own size does.
-            const was = kept.find((k) => k.tokenId === t.id && sameSize(k.set, t.size))?.was ?? t.size;
-            const own = { ...t, size: was, species: race } as unknown as ContextToken;
-            const category = creatureSize(own, { feetPerSquare: map.feetPerSquare || 5 });
-            const side = steps !== 0 && category ? cellsForFeet(SIZE_FEET[sizeStep(category, steps)], map.feetPerSquare || 5) : null;
-            const set = side === null || (category && sizeStep(category, steps) === category) ? was : { width: side, height: side };
+            if (!mine(t)) return t;
+            const was = ownSize(t, kept);
+            const set = sizeUnder(t, was, steps, race, map.feetPerSquare || 5);
             made.push({ tokenId: t.id, was, set });
             if (sameSize(set, t.size)) return t;
             changed = true;

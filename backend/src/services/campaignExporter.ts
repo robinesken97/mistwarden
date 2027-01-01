@@ -31,6 +31,7 @@ import { MAX_EXTENSION_LENGTH, MAX_ORIGINAL_NAME_LENGTH, shortenFileName } from 
 import { DRAWING_ORDER, campaignGmId, drawingForArchive } from './mapDrawings';
 import { areaForArchive } from './mapAreas';
 import { MAX_TABLES } from '../validators/randomTables';
+import { withoutSizes } from './effectSize';
 import { backFromCreature } from './creatureCombat';
 
 // ── Exported types ──────────────────────────────────────────────────────────
@@ -227,7 +228,8 @@ export async function prepareCampaignExport(
     const nightPictureRef = map.nightImageUrl ? await registerAsset(map.nightImageUrl) : null;
 
     // Register token image assets
-    const tokens = includeTokens ? readTokens(map.tokens).reduce((list, t) => backFromCreature(list, t.id, map), readTokens(map.tokens)) : [];
+    // As themselves: effects are not exported, so neither is a form or a size they gave.
+    const tokens = includeTokens ? readTokens(map.tokens).reduce((list, t) => backFromCreature(list, t.id, map), await withoutSizes(prisma, campaignId, readTokens(map.tokens))) : [];
     for (const token of tokens) {
       if (token.imageUrl) {
         const tokenAssetRef = await registerAsset(token.imageUrl);

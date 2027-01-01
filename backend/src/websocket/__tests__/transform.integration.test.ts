@@ -215,6 +215,45 @@ describe('Wild Shape', () => {
     await prisma.user.delete({ where: { id: signed.id } });
   }));
 
+  describe('under an effect that changes the size', () => {
+    const grows = { name: 'Test Growth', source: { kind: 'spell', name: 'Test Growth' }, modifiers: [{ kind: 'size', steps: 1 }] };
+    const grow = async () => (await call(gm, 'effect.apply', { targets: [{ characterId: druid }], effect: grows }) as Answer & { applied: string[] }).applied[0];
+    const shrink = (id: string) => call(gm, 'effect.end', { id });
+    const isSide = async (side: number) => {
+      const until = Date.now() + 5000;
+      while ((await druidToken()).size.width !== side && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+      expect((await druidToken()).size).toEqual({ width: side, height: side });
+    };
+    const become = async () => expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: bear, source: { kind: 'feature' } })).ok).toBe(true);
+    const leave = { 'by hand': () => call(owner, 'character.form.revert', { characterId: druid }), 'by damage': async () => { gm.emit('character.hp.update', { characterId: druid, delta: -35 }); } };
+    beforeEach(() => reset(8));
+
+    it.each(['by hand', 'by damage'] as const)('the druid has its own size again where the effect ended during the form (%s)', async (how) => {
+      const id = await grow();
+      await isSide(2);
+      await become();
+      await isSide(3);
+      await shrink(id);
+      await isSide(2);
+      await leave[how]();
+      await isSide(1);
+    });
+
+    it.each(['by hand', 'by damage'] as const)('and is enlarged still where the form ended first, whichever began first (%s)', async (how) => {
+      for (const first of ['form', 'effect']) {
+        await reset(8);
+        if (first === 'form') await become();
+        const id = await grow();
+        if (first === 'effect') await become();
+        await isSide(3);
+        await leave[how]();
+        await isSide(2);
+        await shrink(id);
+        await isSide(1);
+      }
+    });
+  });
+
   const tokenUrl = (id: string) => `/api/campaigns/${campaignId}/maps/${mapId}/tokens/${id}`;
 
   it('gives every token of the character the senses, though only twenty keep a look', () => withSenses('blindsight 60 ft.', async () => {
