@@ -48,6 +48,7 @@ import { DROW, MAGE, VAMPIRE_FORMS } from '../../__tests__/helpers/srdCreatures'
 import { clearState, getState, setState as putState, projectCombatState, toldEconomy, type CombatState } from '../initiativeState';
 import { forgetSentOrders, rollInitiative } from '../../services/initiative';
 import { spellEffectFor } from '../../utils/rules/effects/srdSpells';
+import { clearRestOffers } from '../../services/restOffers';
 import { clearOffers, offerReaction, openFor, type ReactionOffer } from '../../services/reactions';
 import { clearEffectConditions } from '../../services/effectConditions';
 import { openCombatEvents, pastCombatEvents, openSavePrompts } from '../../services/combatEvents';
@@ -1636,6 +1637,49 @@ describe('encounter checks and a hidden creature\'s torch as time passes', () =>
   it.each(MEMBERS)('%s is sent no line, nothing of the creature and nothing of the table', (who) => {
     expect(live[who].filter(([e]) => e === 'effect.hook')).toEqual([]);
     expect(JSON.stringify(live[who])).not.toMatch(new RegExp([ENCOUNTER, 'Random encounters', 'burned out', HIDDEN_NAME, HIDDEN_TOKEN].join('|')));
+  });
+});
+
+/** The DM's rest (services/restOffers.ts): each player is sent the card of their own character and hears nothing of another's, nor of an NPC sheet that rests. */
+describe('the cards of the DM\'s rest, and an NPC sheet that rests', () => {
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  const again = {} as Record<Who, Array<[string, unknown]>>;
+  const cards = (list: Array<[string, unknown]>) => list.filter(([e]) => e.startsWith('rest.'));
+  let sheets: Array<{ id: string; data: Prisma.JsonValue }>;
+
+  beforeAll(async () => {
+    sheets = await prisma.character.findMany({ where: { campaignId }, select: { id: true, data: true } });
+    const gm = request.agent(app);
+    expect((await gm.post('/api/auth/login').send({ email: email('gm'), password: TEST_PASSWORD })).status).toBe(200);
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect(await ask('gm', 'time.pass', { rest: 'short' })).toMatchObject({ ok: true });
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: hiddenSheetId } });
+    expect((await gm.put(`/api/characters/${hiddenSheetId}`).send({ data, rest: 'short' })).status).toBe(200);
+    await barrier();
+    for (const who of WHO) { live[who] = [...heard[who]]; heard[who] = []; sockets[who].emit('reactions.request_state'); }
+    await until(() => (['alice', 'bob'] as const).every((who) => cards(heard[who]).length > 0), 'the open cards again');
+    await barrier();
+    for (const who of WHO) again[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    clearRestOffers(campaignId);
+    await prisma.message.deleteMany({ where: { campaignId, type: 'SYSTEM', content: { contains: 'took a' } } });
+    for (const { id, data } of sheets) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+  });
+
+  it.each(WHO)('%s is sent the cards of their own characters alone, live and after a reload', async (who) => {
+    const own = (await prisma.character.findMany({ where: { campaignId, userId: ids[who], gameSystem: 'FIFTH_EDITION' }, select: { id: true, npc: true } })).filter((c) => c.npc !== true).map((c) => c.id).sort();
+    const player = who !== 'gm' && who !== 'spec';
+    for (const list of [live[who], again[who]]) {
+      expect(cards(list).map(([, p]) => (p as { characterId: string }).characterId).sort()).toEqual(player ? own : []);
+      expect(outsideAllowlist(cards(list), { 'rest.offer': new Set(['characterId', 'name', 'offerId', 'rest']) })).toEqual([]);
+    }
+  });
+
+  it.each(MEMBERS)('%s reads nothing of the NPC sheet\'s rest', (who) => {
+    expect(JSON.stringify(live[who])).not.toMatch(/took a (short|long) rest/);
+    expect(found(JSON.stringify(live[who]), { ...HIDDEN_FORMS, sheet: new RegExp(hiddenSheetId) })).toEqual([]);
   });
 });
 

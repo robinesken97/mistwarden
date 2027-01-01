@@ -5,12 +5,13 @@
  * The DM's group "Session" of the Session panel: the open session as a row
  * (its state, since when, the time), and Start, Pause, Resume and End
  * (nacht/skizzen/leiste-neu/3a, 2026-12-23). Between sessions the last one
- * can be reopened; under the buttons, when a forgotten one ends by itself.
+ * can be reopened. When a forgotten one ends by itself is a campaign setting.
  */
 
 import { useState, useEffect, useCallback } from 'react';
 import { CalendarDays, Clock, Pause, Play } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
+import { useSessionStart } from '@/hooks/useSessionStart';
 import Toast, { useToast } from '@/components/Toast';
 import api from '@/services/api';
 import { CampaignStatus, type SessionSummary } from '@/types';
@@ -19,9 +20,6 @@ import { HandoutRing } from '@/components/campaign/HandoutsDialogs';
 import OpenRow, { ROW_CHEVRON } from '@/components/common/OpenRow';
 import Button from '@/components/ui/Button';
 import { Row, RowGroup } from '@/components/ui/Row';
-import { Select } from '@/components/ui/Select';
-import { SettingsRow } from '@/components/ui/SettingsBlocks';
-import { GHOST_IN_ROW } from './map/cardParts';
 import { useGameStore } from '@/stores/gameStore';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
@@ -67,7 +65,7 @@ function useSessionTimer(startedAt: string | null, closedMs = 0): string {
 // ============================================
 
 export default function SessionControls() {
-  const { campaign, userRole, activeSession, setActiveSession, updateCampaignStatus, refreshCampaign } = useCampaign();
+  const { campaign, userRole, activeSession, setActiveSession, updateCampaignStatus } = useCampaign();
   const { toast, showToast, hideToast } = useToast();
 
   const [isLoading, setIsLoading] = useState(false);
@@ -102,26 +100,12 @@ export default function SessionControls() {
   // Session Actions
   // ============================================
 
-  const handleStart = useCallback(async () => {
-    if (!campaign || isLoading) return;
-    setIsLoading(true);
-    setError('');
-    try {
-      const result = await api.startSession(campaign.id);
-      // REST broadcast handles WebSocket; also update local state immediately for GM
-      updateCampaignStatus(CampaignStatus.ACTIVE);
-      setActiveSession({
-        id: result.session.id,
-        sessionNumber: result.session.sessionNumber,
-        startedAt: result.session.startedAt,
-      });
-      showToast(`Session ${result.session.sessionNumber} started!`, 'success');
-    } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to start session.');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [campaign, isLoading, updateCampaignStatus, setActiveSession, showToast]);
+  const sayStart = useCallback((message: string, type: 'success' | 'error') => {
+    if (type === 'error') setError(message);
+    else showToast(message, type);
+  }, [showToast]);
+  const { start, starting } = useSessionStart(sayStart);
+  const handleStart = () => { setError(''); void start(); };
 
   const handlePause = useCallback(async () => {
     if (!campaign || !activeSession || isLoading) return;
@@ -130,7 +114,7 @@ export default function SessionControls() {
     try {
       await api.pauseSession(campaign.id, activeSession.id);
       updateCampaignStatus(CampaignStatus.PAUSED);
-      showToast('Session paused. Game state saved.', 'success');
+      showToast('Session paused.', 'success');
     } catch (err) {
       setError(apiErrorMessage(err) || 'Failed to pause session.');
     } finally {
@@ -172,28 +156,17 @@ export default function SessionControls() {
     }
   }, [campaign, lastEnded, isLoading, updateCampaignStatus, setActiveSession, showToast]);
 
-  const handleEndAfter = useCallback(async (hours: number) => {
-    if (!campaign) return;
-    setError('');
-    try {
-      await api.updateCampaign(campaign.id, { endSessionAfterHours: hours });
-      await refreshCampaign();
-    } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to save the setting.');
-    }
-  }, [campaign, refreshCampaign]);
-
   // End session goes through the modal
-  const handleEndConfirm = useCallback(async (saveState: boolean, notes: string) => {
+  const handleEndConfirm = useCallback(async (notes: string) => {
     if (!campaign || !activeSession || isLoading) return;
     setIsLoading(true);
     setError('');
     try {
-      await api.endSession(campaign.id, activeSession.id, saveState, notes);
+      await api.endSession(campaign.id, activeSession.id, notes);
       updateCampaignStatus(CampaignStatus.INACTIVE);
       setActiveSession(null);
       setIsEndModalOpen(false);
-      showToast(`Session ${activeSession.sessionNumber} ended.${saveState ? ' State saved.' : ''}`, 'success');
+      showToast(`Session ${activeSession.sessionNumber} ended.`, 'success');
     } catch (err) {
       setError(apiErrorMessage(err) || 'Failed to end session.');
     } finally {
@@ -242,10 +215,10 @@ export default function SessionControls() {
 
         <div className={cn('mt-1 grid gap-2', (activeSession || lastEnded) && 'grid-cols-2')}>
           {!activeSession && (
-            <Button variant="soft-accent" data-tour="start-session" className={action} onClick={handleStart} loading={isLoading}>Start session</Button>
+            <Button variant="soft-accent" data-tour="start-session" className={action} onClick={handleStart} loading={starting} disabled={isLoading}>Start session</Button>
           )}
           {!activeSession && lastEnded && (
-            <Button variant="soft" className={action} onClick={handleReopen} disabled={isLoading}>Reopen session {lastEnded.sessionNumber}</Button>
+            <Button variant="soft" className={action} onClick={handleReopen} disabled={isLoading || starting}>Reopen session {lastEnded.sessionNumber}</Button>
           )}
           {isPaused && <Button variant="soft-accent" className={action} onClick={handleResume} loading={isLoading}>Resume</Button>}
           {isRunning && <Button variant="soft" className={action} onClick={handlePause} disabled={isLoading}>Pause</Button>}
@@ -254,18 +227,10 @@ export default function SessionControls() {
 
         {isPaused && (
           <p className="mt-3 text-sm leading-5 text-ink-muted [text-box:trim-both_cap_alphabetic]">
-            Players can’t move tokens. Rolls they make with the dice keys of the log stay on their own screens. Rolls from a sheet or a Roll menu still reach the table.
+            Players can’t move their tokens. Everyone can still roll dice.
           </p>
         )}
 
-        <SettingsRow className="mt-3" label="End a forgotten session" hint="After this long without play.">
-          <Select className={GHOST_IN_ROW} aria-label="End a forgotten session" value={String(campaign?.endSessionAfterHours ?? 24)} onChange={(e) => { void handleEndAfter(Number(e.target.value)); }}>
-            <option value="0">Off</option>
-            <option value="12">12 hours</option>
-            <option value="24">24 hours</option>
-            <option value="48">48 hours</option>
-          </Select>
-        </SettingsRow>
         <OpenRow
           lead={<HandoutRing icon={CalendarDays} />}
           title="Past sessions"

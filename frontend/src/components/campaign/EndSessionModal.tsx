@@ -3,7 +3,7 @@
  * Session State Management
  *
  * Confirmation modal for ending a session.
- * Allows GM to choose whether to keep a copy of the map's state and write a recap.
+ * The GM may write a recap.
  * The session and how long it ran stand under the title
  * (nacht/skizzen/leiste-neu/3a, 2026-12-23).
  */
@@ -15,7 +15,7 @@ import { cn } from '@/utils/cn';
 import { Block, BlockStack, Button, Hint, Modal, Textarea } from '@/components/ui';
 import { ModalLead } from '@/components/ui/Modal';
 import { formatDuration } from '@/utils/format';
-import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import type { OpenSession } from '@/types';
 
 const FORM_ID = 'end-session-form';
@@ -32,7 +32,7 @@ function timePlayed({ startedAt, closedMs = 0 }: OpenSession): number {
 
 interface EndSessionModalProps {
   session: OpenSession;
-  onConfirm: (saveState: boolean, notes: string) => Promise<void>;
+  onConfirm: (notes: string) => Promise<void>;
   onClose: () => void;
   isSubmitting: boolean;
   /** Why the last try to end it failed; the dialog stays open with what was typed. */
@@ -50,14 +50,13 @@ export default function EndSessionModal({
   isSubmitting,
   error,
 }: EndSessionModalProps) {
-  const [saveState, setSaveState] = useState(true);
   const [notes, setNotes] = useState(session.notes ?? '');
 
   const duration = formatDuration(timePlayed(session), 'words');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await onConfirm(saveState, notes);
+    await onConfirm(notes);
   };
 
   return (
@@ -83,12 +82,7 @@ export default function EndSessionModal({
     >
       <form id={FORM_ID} onSubmit={handleSubmit}>
         <BlockStack>
-          <ModalLead className="mb-0!">The campaign stays inactive until the next session.</ModalLead>
-
-          {/* Save State Toggle */}
-          <SettingsRow bare label="Keep a copy of the map's state" hint={<span className="block text-balance">The tokens of the current map, the time of day and the spirit layer, kept with this session’s record. Nothing is lost without it: play always continues from the live table.</span>} hintId="end-session-save-hint">
-            <OnOff label="Keep a copy of the map's state" checked={saveState} onChange={setSaveState} disabled={isSubmitting} describedBy="end-session-save-hint" />
-          </SettingsRow>
+          <ModalLead className="mb-0!">Players cannot move their tokens until you start the next session.</ModalLead>
 
           {/* The recap */}
           <Block>

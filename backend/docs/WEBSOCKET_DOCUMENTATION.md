@@ -851,7 +851,7 @@ Three things decide what a player's map shows, and each has one source of truth.
 | `effect.mark` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `effect.dispel` | 10 a second | `error` once; through the acknowledgement when there is one |
 | `effect.giveBack` | 20 a second | `error` once; through the acknowledgement when there is one |
-| `check.request`, `check.answer`, `check.close` | 50 a second, each | `error` once; through the acknowledgement when there is one |
+| `check.request`, `check.answer`, `check.close`, `rest.decline` | 50 a second, each | `error` once; through the acknowledgement when there is one |
 | `affliction.apply`, `affliction.advance` | 50 a second, each | `error` once; through the acknowledgement when there is one |
 | `breath.out` | 50 a second | `error` once; through the acknowledgement when there is one |
 | `token.damage` | 20 a second | `error` once; through the acknowledgement when there is one |
@@ -961,6 +961,8 @@ In place of `delta`, `character.hp.update` takes `parts`: `[{ amount, type? }]`,
 `token.damage` (GM only) is the same for a token without a sheet, whose hit points are its own: `{ mapId, tokenId, parts: [{ amount, type? }], itemId?, magical?, silvered?, adamantine?, attack? }`, one hit of up to four typed parts (a weapon and its riders; each type meets the defenses on its own, rounded down on its own, and the hit point change is one). A part without a `type` takes the item's. The token's stat block defenses and the table's effects on it change the damage, which takes temporary hit points first; with `automation.effects` on `manual` it goes in as sent and `applied` is false. A token bound to a character, or one with no hit points, is refused. Answered `{ ok: true, hp, amount, applied, defense: { parts, lines, unread } }`; `unread` is stat block defense text the rules could not read. The table is sent the map again and is told `token.damaged { tokenId, mapId, amount, applied, defense? }`: every GM with `defense`; a player or spectator only for a token the map sends them, and with `defense` (no `unread`) only where the campaign's `playersSeeDefenses` is on and no DM-only effect is among its sources.
 
 **One long rest in 24 hours (5E).** The sheet keeps `longRest: { minutes, passed? }`, the campaign's time passed since its last long rest ended; the owner and the GM alone are sent it, and it goes once a day is over. `time.pass { rest: 'long' }` is answered `{ ok: false, anyway: true, error }` where a character finished one too recently and the rule `longRestLimit` is on, and goes on with `anyway: true`. A player's save that takes a second one stands, and the GMs are told by `effect.hook`.
+
+**The DM's rest, offered to the players (5E).** `time.pass { rest }` is answered with `offered`, the number of cards sent: one for each of a player's living 5E characters, no NPC, whose token that player is sent on the map the table is on, or with none there for the one of them changed last, as `rest.offer { offerId, characterId, name, rest }` to who plays it (its owner, a stand-in) and nobody else. A character whose sheet took that rest in the half hour before, with no time passed since, gets none. The sheet takes the rest: `PUT /api/characters/:id` with `rest` and `restOffer`, refused with 410 once the card is closed (`REST_TAKEN` where its rest was saved already, else `REST_NOT_OFFERED`); any save with that `rest` closes it. `rest.decline { offerId }` is "Not now". Either way the character's players are sent `rest.over { offerId, characterId }`, and a rest taken is said in the chat where every member reads the sheet. A newer rest takes an open card's place, `reactions.request_state` sends the open ones again, and one nobody answers is gone after four hours or a restart (`services/restOffers.ts`).
 
 **Saves of the scene.** `time.pass`, and a day of travel that lets its hours pass, count for each of the current map's `sceneConditions` with a `save` (a rest as long as the campaign's rest variant says). Where saves come due the GMs alone get one `effect.hook` `{ effect, text }` for each entry, without `tokenId`: its label, how many, the DC and ability, and the names of the players' creatures on the map. Nothing is rolled, the rounds of a fight do not count, and players get neither a line nor a map (`services/sceneSaves.ts`).
 
@@ -1790,8 +1792,9 @@ _Who may send it is read from the shared permission predicates each handler call
 | `map.ping` | Any member | user points at a location. |
 | `presence.request` | Any member | — |
 | `reaction.resolve` | GM and players | the holder's player or the DM uses a reaction card or lets it pass (ReactionResolveSchema). |
-| `reactions.request_state` | Any member | the open reaction cards, contests, the DM's Turn Undead cards and event prompts, save prompts, roll requests (services/rollRequests.ts) and combat events (open, or of the fight's round; services/combatEvents.ts) of this member, sent again after a reload. |
+| `reactions.request_state` | Any member | the open reaction cards, contests, the DM's Turn Undead cards and event prompts, save prompts, roll requests (services/rollRequests.ts), rest cards (services/restOffers.ts) and combat events (open, or of the fight's round; services/combatEvents.ts) of this member, sent again after a reload. |
 | `ready.fire` | GM only | the DM says a readied trigger happened, and the token's player is offered the reaction (ReadyFireSchema). |
+| `rest.decline` | Any member | "Not now" on the card the DM's rest sent (`{ offerId }`), by who plays the character. |
 | `spirit_layer.style_change` | GM only | GM changes the realm atmosphere style. |
 | `spirit_layer.toggle` | GM only | GM toggles spirit layer visibility for the campaign. |
 | `spirit_layer.token.toggle` | GM only | GM toggles visibility of a specific token. |
@@ -1917,6 +1920,8 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `presence.state` | The campaign; the sender | `events.ts` |
 | `reaction.offer` | The GM and the tokens' players; the sender | `economy.ts` |
 | `reaction.resolved` | The GM and the tokens' players | `reactions.ts` |
+| `rest.offer` | One socket; the sender | `economy.ts` |
+| `rest.over` | One socket | `restOffers.ts` |
 | `roster.updated` | Members the handler picks; one user's sockets; the campaign | `utils.ts` |
 | `scores.changed` | One user's sockets | `campaignScores.ts` |
 | `session.ended` | The campaign | `sessionEnd.ts` |

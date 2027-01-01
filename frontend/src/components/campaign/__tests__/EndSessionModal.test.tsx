@@ -27,13 +27,12 @@ describe('EndSessionModal', () => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveAttribute('type', 'button');
   });
 
-  it('ends the session with the choices made, once, only from End session', async () => {
+  it('ends the session with its notes, once, only from End session', async () => {
     const { onConfirm } = open();
-    await userEvent.click(screen.getByRole('switch', { name: "Keep a copy of the map's state" }));
     fireEvent.change(screen.getByLabelText(/Recap for everyone/), { target: { value: 'The ford held.' } });
     await userEvent.click(screen.getByRole('button', { name: 'End session' }));
     await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
-    expect(onConfirm).toHaveBeenCalledWith(false, 'The ford held.');
+    expect(onConfirm).toHaveBeenCalledWith('The ford held.');
   });
 
   it('says at the recap that everyone reads it, and asks for no plans', () => {
@@ -49,13 +48,11 @@ describe('EndSessionModal', () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
-  it('names the session and how long it has run, and keeps the save switch described by its note', () => {
+  it('names the session and how long it has run, and offers no saving of the game state', () => {
     open();
     expect(screen.getByText('Session 4')).toBeTruthy();
     expect(screen.getByText('1 h 35 min')).toBeTruthy();
-    const save = screen.getByRole('switch', { name: "Keep a copy of the map's state" });
-    expect(save.getAttribute('aria-describedby')).toBe('end-session-save-hint');
-    expect(document.getElementById('end-session-save-hint')?.textContent).toMatch(/tokens of the current map/);
+    expect(screen.queryByRole('switch')).toBeNull();
   });
 
   it('starts a reopened session with its notes, and leaves the gap out of how long it ran', () => {

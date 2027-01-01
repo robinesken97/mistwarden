@@ -36,6 +36,13 @@ describe('the sheet menu', () => {
     expect(inspire).toHaveBeenCalledWith(1);
   });
 
+  it.each([[false, /^Allow level 6/, true], [true, /^Take back level 6/, false]])('lets the DM allow the next level where the campaign asks (allowed: %s)', (levelUpAllowed, name, asks) => {
+    const allow = vi.fn();
+    render(<Sheet content={NONE} character={character({ ...aldric, level: 5 })} live={lives()} onAllowLevelUp={allow} levelUpAllowed={levelUpAllowed} />);
+    menu(); press(name);
+    expect(allow).toHaveBeenCalledWith(asks);
+  });
+
   it('gives a reader Print and the notes, and nothing to change', () => {
     render(<Sheet content={NONE} character={character()} printable />);
     menu();

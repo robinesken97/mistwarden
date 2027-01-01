@@ -17,7 +17,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   X,
-  Crown,
+  CirclePlay, Crown,
   Download,
   Ellipsis,
   RotateCcw,
@@ -56,6 +56,8 @@ import { playerColor } from '@/utils/playerColor';
 import { RingSymbol } from '@/components/common/ChangeList';
 import { Row, RowGroup, RowText } from '@/components/ui/Row';
 import IconButton from '@/components/ui/IconButton';
+import { MEMBERS_LABEL } from './campaignNames';
+import { GHOST_IN_ROW } from './map/cardParts';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import { FIELD, NEXT_COLUMN, OnOff, ROW, RowLabel, SettingsField, SettingsRow } from '@/components/ui/SettingsBlocks';
 import PageFrame from '@/components/ui/PageFrame';
@@ -532,7 +534,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       <PageFrame
         floating
         icon={Settings}
-        title="Campaign settings"
+        title={isGmViewer ? 'Campaign settings' : isOwner ? 'Owner settings' : MEMBERS_LABEL}
         subtitle={campaign.name}
         headActions={(
           <button type="button" onClick={onClose} aria-label="Back to the table" title="Back to the table." className={CLOSE_BUTTON}>
@@ -584,6 +586,18 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                 </RowGroup>
 
                 {/* ════ CHAT AND PLAYERS ════ */}
+                <RowGroup title="Session" icon={CirclePlay}>
+                  <SettingsRow label="End a forgotten session" hint="After this long without play.">
+                    <Select className={GHOST_IN_ROW} aria-label="End a forgotten session" value={String(campaign.endSessionAfterHours ?? 24)}
+                      onChange={(e) => void save({ endSessionAfterHours: Number(e.target.value) }, 'Failed to save the session setting.', 'Session setting saved')}>
+                      <option value="0">Off</option>
+                      <option value="12">12 hours</option>
+                      <option value="24">24 hours</option>
+                      <option value="48">48 hours</option>
+                    </Select>
+                  </SettingsRow>
+                </RowGroup>
+
                 <RowGroup title="Chat and players" icon={MessageSquare}>
                     <SettingsRow label="Message cooldown" hint="Stops players from sending messages too quickly.">
                       <OnOff

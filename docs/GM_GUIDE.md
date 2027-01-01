@@ -92,7 +92,7 @@ The **Scenes** and **Library** (**Tokens** with **Manager** and **Templates**, *
 
 ### The guided tour
 
-**Tour**, in the **⋯** menu of the top bar, walks you past the tools you run a game with: the map, the grid, fog, walls and doors, lights, tokens and giving one to a player, initiative, the log, spell areas, pressing a token, choosing a target, **Place area**, **Handouts**, **Scenes**, **View**, starting the session and **Display on this device**. It starts only when you press it. Each step rings the control it is about and opens what holds it first, such as the **Session** tab, the folded panel or **⋯** (on a tablet or phone it first folds a panel that lies over the map); a step whose control is not on screen shows its card without a ring. The ring lets presses through, so the control can be used with the tour open. **Next** goes on, **Back** goes back, and **End tour** (the **×**) or **Escape** stops it. The arrow beside **End tour** folds the card to its two buttons at the left edge of the screen, out of the way of a panel or a dialog, until the next step. The step you are on is kept on this device, so a reload comes back to it.
+**Tour**, in the **⋯** menu of the top bar, walks you past the tools you run a game with: the map, the grid, fog, walls and doors, lights, tokens and giving one to a player, initiative, dice and chat, time and rest, spell areas, pressing a token, choosing a target, **Place area**, **Handouts**, **Scenes**, **View**, starting the session and **Display on this device**. On your first visits to a table on a device, a line offers it until you start it or close the line. It starts only when you press it. Each step rings the control it is about and opens what holds it first, such as the **Session** tab, the folded panel or **⋯** (on a tablet or phone it first folds a panel that lies over the map); a step whose control is not on screen shows its card without a ring. The ring lets presses through, so the control can be used with the tour open. **Next** goes on, **Back** goes back, and **End tour** (the **×**) or **Escape** stops it. The arrow beside **End tour** folds the card to its two buttons at the left edge of the screen, out of the way of a panel or a dialog, until the next step. The step you are on is kept on this device, so a reload comes back to it.
 
 In a campaign of your own the tour only explains. In your practice campaign each step also asks you to try the thing, with **Done** and **Skip**.
 
@@ -100,9 +100,9 @@ In a campaign of your own the tour only explains. In your practice campaign each
 
 On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a desktop) the campaign page has three parts. Narrower screens keep the top bar and map and put the tabs in a dock (see [On a phone](#on-a-phone)).
 
-- **Top bar**, two cards over the map: **Dashboard**, the campaign's title, then behind a line **Live**, **Paused** or **Inactive** and the time of day, a symbol with its name (the symbol alone where the space is narrow). For you it is a button: pick another time of day from its list, or **Edit times of day** under it; players read it. The scene's conditions your players know of stand beside it. A connection status shows only while it connects or is down, with **Retry**. On the right: **Atmosphere**, a button with a music note (the note alone while nothing plays, then the track's name with a small moving level beside it), then icon buttons with thin lines between the groups: **View** (an eye: look through a player, or change what your own view shows), **Keyboard shortcuts** (a keyboard, on a wide screen) with **Campaign settings** (a gear) and **AI writing help** (a wand, when the server has an AI set up), and **⋯** (**Mapmaker** where the map offers it, **Tour**, **Display on this device**, **Campaign info**, and what is not in the bar: **Keyboard shortcuts** on a tablet or phone, **Atmosphere** and **Campaign settings** on a phone).
+- **Top bar**, two cards over the map: **Dashboard**, the campaign's title, then behind a line the session's state and the time of day. The state is a button from a tablet up: **Start session** while none runs, else **Live** or **Paused**, which opens the **Session** tab. On a phone it is a dot. The time of day is a symbol with its name (the symbol alone where the space is narrow). For you it is a button: pick another time of day from its list, or **Edit times of day** under it; players read it. The scene's conditions your players know of stand beside it. A connection status shows only while it connects or is down, with **Retry**. On the right: **Atmosphere**, a button with a music note (the note alone while nothing plays, then the track's name with a small moving level beside it), then icon buttons with thin lines between the groups: **View** (an eye: look through a player, or change what your own view shows), **Keyboard shortcuts** (a keyboard, on a wide screen) with **Campaign settings** (a gear) and **AI writing help** (a wand, when the server has an AI set up), and **⋯** (**Mapmaker** where the map offers it, **Tour**, **Display on this device**, **Campaign info**, and what is not in the bar: **Keyboard shortcuts** on a tablet or phone, **Atmosphere** and **Campaign settings** on a phone).
 - **AI writing help** (the wand): choose **NPC**, **Read-aloud** or **Notes**, say what to write and **Generate**. What is sent to the AI is your request, the campaign's name and its game system. The text shows as a preview, which nothing keeps until you choose **Insert into note**, which puts it at the cursor of the note open in **Notes** (greyed out while none is), or **Save as note**, which keeps it as a new private note. A card under the button; on a phone a sheet.
-- **Left tabs:** **Sheet** (in a 5E campaign), **Party** │ **Initiative**, **Log** │ **Notes**, **Handouts** │ **Scenes**, **Library** │ **Session**, in groups with thin lines between; **Library** has the sub-tabs **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells**, **Items** and **Options**. **Sheet** shows a character of the campaign. A tab opens its panel beside the column; press the open tab again, or the panel's fold button, to fold it away. The panel starts folded under 1,280 pixels and open from 1,280; each device remembers your choice.
+- **Left tabs:** **Sheet** (in a 5E campaign), **Party** │ **Initiative**, **Dice** │ **Notes**, **Handouts** │ **Scenes**, **Library** │ **Session**, in groups with thin lines between; **Library** has the sub-tabs **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells**, **Items** and **Options**. **Sheet** shows a character of the campaign. A tab opens its panel beside the column; press the open tab again, or the panel's fold button, to fold it away. The panel starts folded under 1,280 pixels and open from 1,280; each device remembers your choice.
 - **Map rail**, on the map's right edge: from top to bottom **Hide tools** │ **Measure**, **Spell area**, **Ping**, **Draw**, **Laser pointer**, **Select tokens** │ **Active effects**, **DM tools** │ **Grid**, **Zoom out**, **Zoom in**, **Fit map**. The top cell, **Hide tools** (an arrow up), folds the rail away; **Show tools** brings it back. Folded, only that cell stands there, plus the cell of a tool that is on or of a card or popover that is open. The choice is kept on this device. **Grid** opens a small popover beside it; **Measure**, **Spell area**, **Draw**, **Active effects** and **DM tools** each open a card left of it, one at a time, and **Mapmaker** its panel. **Laser pointer** switches the laser on at once, without a card, and pressed again off; players have it wherever they may draw. On a phone the cards lie across the foot of the map. On a short screen the rail becomes two columns: the tools inside, the rest outside.
 - **Token card**, at the map's bottom left: the picture, name and, where it has them, **HP**, initiative, conditions and effects of the token you point at, or of a selected one with neither a stat block nor a character sheet. A click on a token with one opens that instead (see [Stat blocks during play](#stat-blocks-during-play)). While you carry a token, **Carried** and the distance show there.
 
@@ -143,12 +143,12 @@ The roster in the **Party** tab shows everyone in your campaign, under **Dungeon
 
 **Who's actually here.** A small dot beside each person's name shows whether they're connected right now — green for in session, grey for not. It updates as people arrive and leave, so you can tell at a glance whether the quiet player is thinking or has dropped off. Someone with the campaign open in two tabs stays green until they close the last one.
 
-This replaced the "X has joined the campaign" messages that used to appear in chat. Those fired on every page load and every momentary disconnect, so a player with a patchy connection could bury the conversation without saying a word. If your campaign still has a backlog of them, **⋯** (**More**) at the top of the **Log** tab, then **Clear join and leave messages**, clears them for everyone — it only removes those notices, and leaves the rest of the conversation alone. Nothing was deleted automatically when you upgraded.
+This replaced the "X has joined the campaign" messages that used to appear in chat. Those fired on every page load and every momentary disconnect, so a player with a patchy connection could bury the conversation without saying a word. If your campaign still has a backlog of them, **⋯** (**More**) at the top of the **Dice** tab, then **Clear join and leave messages**, clears them for everyone — it only removes those notices, and leaves the rest of the conversation alone. Nothing was deleted automatically when you upgraded.
 
 ### When a player is away
 
-Another player can play their character. Right-click the character in the **Party** tab (on a touch screen, press and
-hold it) and choose **Stand-in**, then the player and how long: **For this session**, offered while one runs, or
+Another player can play their character. Open **⋯** at the end of the character's row in the **Party** tab
+and choose **Stand-in**, then the player and how long: **For this session**, offered while one runs, or
 **Until I end it**. The stand-in then plays the character beside their own: its sheet, rolls, spells, rests and
 inventory, its token with what it sees, and what the table asks of it. The player who owns the character keeps every
 right, and prompts reach both; the first answer counts.
@@ -190,11 +190,11 @@ Mistwarden does yet.
 > ask the new DM, or your instance's administrator can move it for you.
 
 **Leaving a campaign you run.** The DM cannot leave a campaign, so hand the seat
-to another member first; **Leave campaign** then appears for you in **⋯** and in
-**Campaign info**, as it does for every player. Whoever owns the campaign
+to another member first; **Leave campaign** then appears for you in
+**⋯ › Campaign info**, as it does for every player. Whoever owns the campaign
 cannot leave it at all, since only the DM could let them back in: if it is
 yours and you no longer want it, use **Delete campaign** at the end of
-**Campaign settings** (**Owner Settings** once someone else is the DM).
+**Campaign settings** (**Owner settings** once someone else is the DM).
 
 ---
 
@@ -652,7 +652,7 @@ If a token doesn't have a stat block, or you're running one of the systems above
 
 ### Roll History
 
-The **Log** tab keeps the rolls made in your campaign and the messages in one scrolling list, oldest at the top and newest at the bottom. It's stored on the server, so it survives a refresh, a navigation away and back, and a dropped connection — yours and your players'. Come back the next evening and last session's rolls are still there, initiative rolls included. An initiative roll for a token not every player can see (hidden, on the spirit layer, or on a map you have not switched to) is kept as a secret roll: you and whoever rolled it see it.
+The **Dice** tab keeps the rolls made in your campaign and the messages in one scrolling list, oldest at the top and newest at the bottom. It's stored on the server, so it survives a refresh, a navigation away and back, and a dropped connection — yours and your players'. Come back the next evening and last session's rolls are still there, initiative rolls included. An initiative roll for a token not every player can see (hidden, on the spirit layer, or on a map you have not switched to) is kept as a secret roll: you and whoever rolled it see it.
 
 **What each person sees.** Players see the open rolls plus their own secret ones. You see everything, including your players' secret rolls, marked as such — the same oversight you have live. That filtering happens on the server, so a player reloading the page never picks up a roll they weren't meant to see.
 
@@ -662,7 +662,7 @@ Your players are told this plainly now. The secret-roll checkbox used to read "o
 
 **Clearing it.** Only you can, with **⋯** (**More**) at the top of the log, then **Clear roll history**, and confirming with **Clear history**. It takes the rolls out of the log for everyone, and they stay out when they reload. The rolls aren't destroyed — they're hidden from the log from that point on, so a dispute about what someone rolled an hour ago is still settleable from the database. Ending a session does *not* clear history; if you want a clean slate, clear it yourself.
 
-> **One exception.** While a session is **paused**, players' rolls from the **Log** tab are worked out in their own browser and never sent to the server — that's deliberate, so a paused table can still fiddle with dice without it counting. Those rolls aren't in the history and won't survive a refresh. A roll from a character sheet, the roster or the map's **Roll** menu still goes to the table as usual.
+> A pause stops no dice: players' rolls reach the table and the history while a session is **paused**, wherever they roll.
 
 ### Managing Token Visibility
 
@@ -1174,7 +1174,7 @@ The change is saved as soon as you choose, and you are told so, as "Mara is now 
 
 **It takes effect at once**, even if they are in the session: their page changes its controls without a reload, and the map, the initiative order and the drawings are sent to them again as their new role sees them. A spectator watches: they see the map as a player with no token does, chat, whisper and ping, but cannot roll dice or initiative, move or edit tokens, draw, or edit a character (see **Spectators** under [Inviting Players](#inviting-players)). Their characters stay in the roster, and a token that names them stays theirs: they cannot move it while they are a spectator, and can again once they are a player. What a character of theirs has going, such as a held spell or an open reaction card, stays too, and is yours to end or answer meanwhile.
 
-The picker is beside everyone but you, the campaign's owner included. An owner you make a spectator keeps what owning the campaign gives them: **Owner Settings**, deleting the campaign and taking the DM seat back. The DM's own role does not change here: to step down, hand the seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)).
+The picker is beside everyone but you, the campaign's owner included. An owner you make a spectator keeps what owning the campaign gives them: **Owner settings**, deleting the campaign and taking the DM seat back. The DM's own role does not change here: to step down, hand the seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)).
 
 ### Removing a Player
 
@@ -1332,12 +1332,14 @@ A map's drawing is shared out: your drawings, and every drawing for you alone, h
 
 ### Starting a Session
 
-When your players are ready, click **Start session** in the **Session** tab, which only you have. This:
+When your players are ready, click **Start session** in the top bar or in the **Session** tab, which only you have. This:
 
 - Changes the campaign status to **Live** (the **Live** chip in the top bar)
 - Lets players move their tokens again if the last session had ended (a paused session is continued with **Resume**, below)
 - Logs a system message in chat announcing the session has started
 - Starts the timer beside the session number, which counts from the start, breaks included, with **Running** and the time it started under it
+
+While none runs after the last one ended, a banner over the map tells the players that their tokens wait for you, and gives you **Start session** too. **✕** puts your banner away.
 
 **Start session** is there only while no session is running or paused: a paused session is resumed or ended first, so each session has one start and one end.
 
@@ -1349,7 +1351,7 @@ Need a break? Click **Pause**. This:
 
 - Changes the campaign status to **Paused**
 - Stops players moving and turning their tokens and drawing on the map; they can still erase their own drawings
-- Shows players a banner above the map: *Session is paused. Token movement is disabled, and rolls from the Log tab stay on your own screen.*
+- Shows players a banner above the map: *The session is paused. Your tokens wait. You can still roll dice.*
 
 *Screenshot pending — Paused session indicator from player view.*
 
@@ -1357,9 +1359,9 @@ Click **Resume** when you're ready to continue. The same session carries on, and
 
 ### Ending a Session
 
-Click **End session** when the adventure is done for the night. The campaign becomes **Inactive**, so players cannot move tokens or draw until you start the next session. Nothing needs saving: token positions, fog, walls, lights, drawings, chat and the dice history are stored as you play, and a snapshot of the current map's tokens, the time of day and the spirit layer is kept with the session record as a note of where the night ended; nothing is ever restored from it. An initiative order is stored too and is still there next time, so end combat before you finish if you want a clean slate.
+Click **End session** when the adventure is done for the night. The top bar then says **Start session** to you and **No session** to the players, who cannot move tokens or draw until you start the next session. Nothing needs saving: token positions, fog, walls, lights, drawings, chat and the dice history are stored as you play. An initiative order is stored too and is still there next time, so end combat before you finish if you want a clean slate.
 
-Switch off **Keep a copy of the map's state** in the dialog to take no new snapshot. If you paused during the session, the snapshot taken then stays with the record. An ended session cannot be resumed with **Resume**; the next game is a new session, unless you reopen the last one (below).
+An ended session cannot be resumed with **Resume**; the next game is a new session, unless you reopen the last one (below).
 
 The dialog also offers a **Recap for everyone** box. Whatever you write there is kept with that session and shown to **everyone in the campaign** in **Notes**, on the **Sessions** tab, newest first under its month, with the date and how long you played. It is the recap your players read before the next game, so write it for them. Your own plans belong in **Notes**, under **My notes**, which only you can read. **Past sessions** in the **Session** tab leads to the recaps.
 
@@ -1373,7 +1375,7 @@ A session you never ended, running or paused, ends by itself once nothing has ha
 
 Cards nobody answered close too: a result still to apply, a saving throw, or a trigger that went off, once it is older than the end of the session or than 24 hours. The log then says *Not answered.*, and nothing of it is applied.
 
-**End a forgotten session**, under the session buttons in the **Session** tab, sets this to 12, 24 or 48 hours, or **Off**.
+**End a forgotten session**, in **Campaign settings** under **Session**, sets this to 12, 24 or 48 hours, or **Off**.
 
 ### Reopening the last session
 
@@ -1402,7 +1404,7 @@ dialog.
 
 ### The Log (DM View)
 
-As the DM, the log works the same as it does for players: type and hit Enter to send, and roll with the dice under the list. Anyone can switch on **Secret roll** in the calculator before rolling. A secret roll of yours is seen by you alone: players receive nothing, not even a notice that you rolled. A player's secret roll is hidden from the other players and shown to you, marked as secret.
+As the DM, the log works the same as it does for players: type and hit Enter to send, and roll with the dice under the list. Anyone can press **Secret rolls** under the dice; it stays on, coloured, until it is pressed again. A secret roll of yours is seen by you alone: players receive nothing, not even a notice that you rolled. A player's secret roll is hidden from the other players and shown to you, marked as secret.
 
 This is perfect for behind-the-screen perception checks, wandering monster rolls, and dramatic reveals.
 
@@ -1412,7 +1414,7 @@ This is perfect for behind-the-screen perception checks, wandering monster rolls
 
 ### Time of Day
 
-**Time of day**, in your **Session** tab, sets the time of day for the scene. A new campaign has four periods, dawn, day, dusk and night; click one to switch (with more than five periods they are a list). Each period tints the whole map for everyone with its own colour filter, fading over a few seconds, and its name shows with a symbol in everyone's top bar, where you can switch it too. Time of Day changes only how the map looks: it never starts, stops or changes music, and a mood in force stays in force (see [Moods and the time of day](#moods)). **Edit times of day** under them opens the period editor, where you open a period to rename it, set its colour and its filter with sliders, or delete it, and add new ones. Saving the period editor updates everyone's view at once. Edit the period in force and its new colour applies straight away. Rename or delete the period in force and the time of day ends for everyone: the tint fades. Pick a period to set it again. Changing only the capitals of a name, such as dawn to Dawn, keeps that period in force. If Time of Day has been switched off for the campaign, the panel says so in place of the periods, and saving the period editor turns it back on.
+The time of day button in your top bar sets the time of day for the scene. A new campaign has four periods, dawn, day, dusk and night; pick one from the list to switch. Each period tints the whole map for everyone with its own colour filter, fading over a few seconds, and its name shows with a symbol in everyone's top bar. Time of Day changes only how the map looks: it never starts, stops or changes music, and a mood in force stays in force (see [Moods and the time of day](#moods)). **Edit times of day** under them opens the period editor, where you open a period to rename it, set its colour and its filter with sliders, or delete it, and add new ones. Saving the period editor updates everyone's view at once. Edit the period in force and its new colour applies straight away. Rename or delete the period in force and the time of day ends for everyone: the tint fades. Pick a period to set it again. Changing only the capitals of a name, such as dawn to Dawn, keeps that period in force. If Time of Day has been switched off for the campaign, the button offers only **Edit times of day**, and saving the period editor turns it back on.
 
 Periods from older versions may still name an audio track; it is kept but never played, and saving the period editor drops it. Music comes from moods and the **Atmosphere** panel.
 
@@ -1490,8 +1492,8 @@ On a tablet held upright the table keeps the wide layout's top bar and rail, and
 | On a computer or tablet | On a phone |
 |---|---|
 | The **Scenes** and **Library** tabs: **Scenes**, **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells**, **Items**, **Options** | **⋯**, at the top of its sheet, as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**, **Options**; templates under **Tokens › Templates**) |
-| The **Atmosphere** pill and **Campaign settings** (a gear) in the top bar; **Keyboard shortcuts**, a keyboard icon on a wide screen (in **⋯** on a tablet) | **⋯**, under the tiles (**Atmosphere**, **Campaign settings**, **Keyboard shortcuts**) |
-| **⋯**: **Mapmaker** (where offered), **Tour**, **Display on this device**, **Campaign info**; **Owner Settings** for the owner once someone else is the DM | **⋯**, the same rows under the tiles |
+| The **Atmosphere** pill and **Campaign settings** (a gear) in the top bar; **Keyboard shortcuts**, a keyboard icon on a wide screen (in **⋯** on a tablet; not on a device with only a touch screen) | **⋯**, under the tiles (**Atmosphere**, **Campaign settings**, **Keyboard shortcuts**) |
+| **⋯**: **Mapmaker** (where offered), **Tour**, **Display on this device**, **Campaign info**; **Owner settings** for the owner once someone else is the DM | **⋯**, the same rows under the tiles |
 | **View** (an eye) and **AI writing help** (a wand, where offered) in the top bar | The same, with the eye in a frame |
 | The tabs | The dock along the bottom, or the top bar on a phone on its side |
 | The map's rail: **Measure**, **Spell area**, **Ping**, **Draw**, **Laser pointer**, **Select tokens**, **Active effects**, **DM tools**, **Grid**, the zoom | The same rail with eleven cells, **Hide tools** on top: of the zoom only **Fit map** (pinch to zoom) |
@@ -1519,7 +1521,7 @@ Combatants are the tokens already on your map — you don't type names in by han
 
 Each combatant shows its token's name, portrait and HP, and follows the token: change any of them on the token and every tracker updates. A player sees a creature's HP there only when its **HP bar for players** is on or they control the token (a character's token carries no HP of its own, so a player's own hit points stay on the sheet and roster card), and never sees a hidden creature listed at all, nor one standing on a map you have not switched to, nor one on the other plane from them, nor one under fog of war (a player's character stays listed), so an ambusher you add to the order before revealing it stays your secret; rolling its initiative shows in your log alone. A creature that is merely out of a player's sight, in the dark, is still listed, so hide a token to keep it out of the order. A combatant joins with its token's details but **not an initiative value** — a die stands in its place until something rolls for it (players see **–** beside a combatant that is not theirs). Joining the fight and having a place in it are separate steps, so a token added to tonight's fight never arrives carrying last week's result. Press the die on the row to roll a value, or choose **Set initiative** in the row's menu to type one (right-click the row, or press and hold it on a touch screen).
 
-**Roll for all as groups.** In the **...** menu beside **Start combat**: every creature that still has no value is rolled for at once, with one roll for identical ones. The players' own characters are left out. Values already rolled or typed stay.
+**Roll for all creatures.** In the **...** menu beside **Start combat**: every creature that still has no value is rolled for at once, with one roll for identical ones. The players' own characters are left out. Values already rolled or typed stay.
 
 **How hard the fight is.** In a 5E campaign, once your administrator has stored an encounter budget (**Administration**, **Library**, **Tables and rules**), a line over **Start combat** names the step the fight reaches for your party and its adjusted XP. Players never see it.
 
@@ -1640,7 +1642,7 @@ Choose **Remove from initiative** in a combatant's menu to pull them from the tr
 
 ### Checks, Stealth and XP
 
-The **...** menu at the foot of the **Initiative** tab has three more windows in a 5E campaign, in a fight or outside one. Players see none of them.
+The **...** menu (**More**) at the foot of the **Initiative** tab has three more windows in a 5E campaign, in a fight or outside one. **Ask for a check** is also a button under the dice in the **Dice** tab, where the answers appear, and **Compare Stealth** is in **⋯** at the top of that tab. Players see none of them.
 
 - **Ask for a check** asks up to 20 creatures for a skill check, an ability check or a saving throw. It opens with the players' characters, and **Add creature** lists the rest of the map. With a **DC** a group check succeeds when at least half of the group does. Each player is asked for their own creatures only, and learns the DC only if you switch on **Show the DC**.
 - **Compare Stealth** lists each creature that has rolled Stealth on the table's map, with its total, who notices it and what their passive Perception counts. **Clear** forgets a total. It hides and reveals nothing by itself. A creature's total goes once it attacks, grapples or shoves, hit or miss, and once it casts a spell with a verbal component. You are told so, your players are not. With **Standard actions** on **Suggest** a spell only gives you a reminder, as you decide whether it was heard; by hand, nothing goes by itself.
@@ -1673,7 +1675,7 @@ The first time long casting times, fire under water or the limit on long rests a
 
 ### One Long Rest in 24 Hours
 
-A character's sheet keeps how much of the campaign's time has passed since its last long rest. **Long rest** in **Pass time** asks you first if a character finished one too recently, and **Rest anyway** goes on. If a player takes a second one from the sheet, you are told and the rest stands. The app only knows the time you let pass, so nothing is said if you pass none. The rule holds for the normal length of rests; **One long rest a day** in the Rules tab switches it off.
+A character's sheet keeps how much of the campaign's time has passed since its last long rest. **Long rest** in **Pass time** asks you once more if a character finished one too recently, and **Rest anyway** goes on. If a player takes a second one from the sheet, you are told and the rest stands. The app only knows the time you let pass, so nothing is said if you pass none. The rule holds for the normal length of rests; **One long rest a day** in the Rules tab switches it off.
 
 ### What a Rest Brings Back
 
@@ -1701,7 +1703,7 @@ Both rules hold at the table, with dice rolled on screen or by hand. A sheet use
 
 ### A Day of Travel
 
-**Pass time**, in the tracker's **...** menu or at its foot, lets minutes or a rest pass. In a 5E campaign it also has **Travel day**, which works out a day on the road by the SRD's rules.
+**Pass time**, in the tracker's **...** menu or at its foot, lets minutes or a rest pass. Press one, read what it does, and press the button to let it pass; **Back** changes nothing. A message then says that it passed. In a 5E campaign it also has **Travel day**, which works out a day on the road by the SRD's rules.
 
 1. Set **Travel by**, the pace (a ship has its **Vessel** instead), the hours, **Difficult terrain** and **Hot weather** (a scene with that condition has it on already), and what each character gets to eat and drink. The window says the miles, and lists whose exhaustion or days without food would change, with the saves. **0 to 2** means that failed saves lead to 2.
 2. **Check** asks for a Wisdom (Survival) check to navigate or forage, with your DC and of those you choose. It goes out as the usual check request when you press **Travel**.
@@ -1713,6 +1715,16 @@ Both rules hold at the table, with dice rolled on screen or by hand. A sheet use
 **Travel** rolls the saves. With the campaign's effects on automatic the levels are written at once. On suggest, the window shows them and **Apply** writes them. By hand, nothing is rolled or written, and the hours do not pass. Exhaustion 6 is death and always waits for **Apply**. If a sheet was changed in the meantime, its row says so and waits for you.
 
 If the connection is lost on the way, close the window, reload the page or not: the day is kept, and pressing **Travel** again counts it once. **New day** starts another in its place. If the check could not be asked, **Ask again** sends it from the same window.
+
+### A Rest for the Whole Party
+
+In a 5E campaign, **Short rest** and **Long rest** in **Pass time** also send each player a card for their own character. The card opens the rest window of the sheet, which lists what comes back, and nothing is written until the player confirms. **Not now** closes it, and the player can still rest from the sheet. The log says who rested.
+
+- One card is one rest: on two devices, or with the card and the sheet's own button, it counts once.
+- A player who pressed the rest on the sheet up to half an hour before, with no time passed since, gets no card for it.
+- A new rest replaces a card still open, and a card nobody answers is gone after four hours.
+- A player gets a card for each of their characters on the map the table is on. With none there, it is the character they changed last. Dead characters get none.
+- NPC sheets and your own characters get none: rest them from their sheets. Days of downtime send no cards.
 
 ### What Else Passing Time Does
 

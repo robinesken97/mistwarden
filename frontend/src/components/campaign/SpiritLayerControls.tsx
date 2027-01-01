@@ -263,7 +263,7 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
 
       <GroupHeading>For everyone in this campaign</GroupHeading>
       <BlockRows>
-        <BlockRow label="Spirit layer" hint="Open, players may cross into it.">
+        <BlockRow label="Spirit layer" hint="A second map layer for ghosts and other planes. While it is open, players may cross into it.">
           {/* The server opens or closes the veil; the switch waits for its answer. */}
           <OnOff label="Spirit layer" checked={enabled} disabled={isTogglingLayer} onChange={handleToggleLayer} />
         </BlockRow>

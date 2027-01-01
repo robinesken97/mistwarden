@@ -20,6 +20,7 @@ import { broadcastMapData } from '../websocket/shared';
 import { clearStealth } from '../services/stealth';
 import { afterEncounterSettings, clearEncounters } from '../services/encounters';
 import { clearRollRequests } from '../services/rollRequests';
+import { clearRestOffers } from '../services/restOffers';
 import { clearEventPrompts } from '../services/eventPrompts';
 import { closeRollProposals } from '../services/deathSaveProposals';
 import { deathSavesMode } from '../utils/rules/hitPoints';
@@ -1397,6 +1398,7 @@ router.delete('/:campaignId', authenticated, async (req: AuthenticatedRequest, r
     clearStealth(campaignId);
     clearEncounters(campaignId);
     clearRollRequests(campaignId);
+    clearRestOffers(campaignId);
     clearEventPrompts(campaignId);
 
     return res.status(200).json({
