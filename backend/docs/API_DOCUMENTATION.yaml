@@ -23241,6 +23241,24 @@ components:
           type: array
           description: Boxes no weather falls inside. The GM's alone, anyone else is always sent an empty list.
           items: { $ref: '#/components/schemas/ShelteredArea' }
+        travel:
+          type: object
+          nullable: true
+          description: The journey on a travel map (`feetPerSquare` over 100), null on any other. Anyone but the GM is sent `trail` and nothing else.
+          properties:
+            trail: { type: array, items: { type: object, properties: { x: { type: integer }, y: { type: integer } } } }
+            route: { type: array, description: 'GM only. The way ahead, `{ x, y, hard? }`.', items: { type: object } }
+            stop: { type: object, nullable: true, description: 'GM only. `encounter`, `placeTokenId` or `night`.' }
+            today: { type: object, description: 'GM only. `hours` and `miles` walked, and when they set out (`began`).' }
+            canTakeBack: { type: boolean, description: GM only. }
+            lastSceneId: { type: string, description: GM only. }
+        travelFrom:
+          type: object
+          nullable: true
+          description: The travel map the scene was opened from. The GM's alone, left out for anyone else.
+          properties:
+            mapId: { type: string, format: uuid }
+            name: { type: string }
         sceneConditions:
           type: array
           description: The scene's conditions, at most 5. A player is sent the shown ones, without the key `shown`.
@@ -23450,6 +23468,19 @@ components:
           type: boolean
           default: false
           description: The GM has hidden what this token is. GM only on write; players who do not control it receive it masked (see the schema description).
+        party:
+          type: boolean
+          description: The whole party's one token on a travel map, at most one a map. No fog covers it. GM only on write.
+        sceneId:
+          type: string
+          format: uuid
+          nullable: true
+          description: The scene a place of a travel map opens, null once that is deleted. GM only.
+        hiddenGround:
+          type: integer
+          minimum: 1
+          maximum: 3
+          description: The cells round a hidden place that the trail leaves under the fog; absent is 1. GM only.
         icon:
           type: string
           nullable: true
