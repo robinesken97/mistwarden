@@ -418,7 +418,6 @@ router.post('/:campaignId/practice/reset', campaignGM, practiceCampaignLimiter, 
       broadcastToCampaign(campaignId, 'gallery.changed', { campaignId });
       // The vibe and its periods are set again too; the weather comes with the map.
       const atmosphere = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { vibeSettings: true, currentVibe: true } });
-      const timestamp = new Date().toISOString();
       if (atmosphere) await announceVibeSave(getSocketInstance(), campaignId, req.session.userId!, atmosphere);
       broadcastToCampaign(campaignId, 'dice.historyCleared', undefined);
     } catch (err) {
