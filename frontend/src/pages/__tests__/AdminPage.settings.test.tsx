@@ -29,7 +29,7 @@ vi.mock('@/contexts/ThemeContext', () => ({
 }));
 
 const SETTINGS: AdminSystemSettings = {
-  id: 's1', instanceName: 'Friday Night Table', timezone: 'UTC', allowRegistration: true, requireAdminApproval: false, usersReadImportedTexts: false,
+  id: 's1', instanceName: 'Friday Night Table', timezone: 'UTC', allowRegistration: true, requireAdminApproval: false, inviteLinksCreateAccounts: true, usersReadImportedTexts: false,
   themeId: 'cozy-default', customThemeColors: null, fontId: 'default',
   customLogoUrl: null, customFaviconUrl: null, customMascotUrl: null,
 };
@@ -131,4 +131,16 @@ describe('settings that could not be loaded', () => {
     expect(screen.queryByRole('button', { name: 'Save default theme' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
+});
+
+it('opens on the tab the page that led here named, and on the dashboard for any other word', () => {
+  for (const [tab, name] of [['users', /Users/], ['nowhere', /Dashboard/]] as const) {
+    const view = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={[{ pathname: '/admin', state: { tab } }]}><AdminPage /></MemoryRouter>
+      </QueryClientProvider>
+    );
+    expect(screen.getByRole('tab', { name, selected: true })).toBeTruthy();
+    view.unmount();
+  }
 });

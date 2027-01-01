@@ -53,6 +53,7 @@ import {
   campaignExportLimiter,
 } from '../../middleware/campaignArchiveLimits';
 import { invitationEmailLimiter } from '../../middleware/invitationEmailLimiter';
+import { BAD_INVITE_LINKS_PER_WINDOW, inviteLinkLimiter } from '../../middleware/inviteLinkLimiter';
 import { aiLimiter } from '../campaignAi';
 import { leftNotesDownloadLimiter } from '../../middleware/leftNotesDownloadLimiter';
 import { gmActionLimiter, GM_ACTIONS_PER_MINUTE } from '../../middleware/gmActionLimiter';
@@ -75,6 +76,7 @@ const LIMITERS = new Map<RequestHandler, string>([
   [campaignImportLimiter, 'campaignImportLimiter'],
   [campaignExportLimiter, 'campaignExportLimiter'],
   [invitationEmailLimiter, 'invitationEmailLimiter'],
+  [inviteLinkLimiter, 'inviteLinkLimiter'],
   [leftNotesDownloadLimiter, 'leftNotesDownloadLimiter'],
   [aiLimiter, 'aiLimiter'],
   [gmActionLimiter, 'gmActionLimiter'],
@@ -114,6 +116,10 @@ const NO_MAP = '00000000-0000-4000-8000-000000000000';
 
 const ROWS: Row[] = [
   { route: 'POST /api/auth/register', limiter: 'accountCreationLimiter', limit: 10, send: (c) => c.client.post('/api/auth/register').send({}) },
+  // The ten accounts of the row above come first, so its own file fires it with the other two routes' share.
+  { route: 'POST /api/auth/register', limiter: 'inviteLinkLimiter', limit: BAD_INVITE_LINKS_PER_WINDOW, testedIn: 'routes/__tests__/inviteLink.e2e.test.ts' },
+  { route: 'POST /api/invitations/link', limiter: 'inviteLinkLimiter', limit: BAD_INVITE_LINKS_PER_WINDOW, send: (c) => c.client.post('/api/invitations/link').send({ inviteToken: 'wrong' }) },
+  { route: 'POST /api/invitations/link/join', limiter: 'inviteLinkLimiter', limit: BAD_INVITE_LINKS_PER_WINDOW, send: (c) => c.agent.post('/api/invitations/link/join').send({ inviteToken: 'wrong' }) },
   { route: 'POST /api/auth/login', limiter: 'credentialLimiter', limit: 5, send: (c) => c.client.post('/api/auth/login').send({ email: c.user.email, password: WRONG }) },
   { route: 'POST /api/auth/login', limiter: 'accountLoginLimiter', limit: 10, testedIn: 'routes/__tests__/accountSignInLimiter.e2e.test.ts' },
   { route: 'POST /api/auth/forgot-password', limiter: 'emailDispatchLimiter', limit: 5, send: (c) => c.client.post('/api/auth/forgot-password').send({ email: 'nobody@test.invalid' }) },

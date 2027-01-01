@@ -37,9 +37,17 @@ No technical knowledge required. Let's go.
 
 ## Getting Your Account
 
-Your platform administrator sets up your account, or your Dungeon Master (DM) if they're also the admin. Depending on how their instance is configured, you'll get one of two things by email.
+Your platform administrator sets up your account, or your Dungeon Master (DM) if they're also the admin. Or your DM sends you a link to their campaign, and you make the account yourself.
 
-**If you receive an invitation link** (most common):
+**If your DM sends you a link or a QR code:**
+
+1. Open it. The page names the campaign and the DM
+2. Press **Create account**, fill in your name, email and a password of your own, then press **Create account and join**. If you have an account already, press **Sign in** instead
+3. You are in the campaign. The next window lets you bring one of your characters or make a new one; **Later** or **Cancel** puts it off
+
+If the page says your account has to be approved, ask your DM when that is done, then sign in: the invitation is on your dashboard. Opening the link again works, too. Signed in with somebody else's account? Press **Use another account** under **Not you?**. If it says the link does not work, it has run out, is used up or was turned off; ask your DM for a new one.
+
+**If you receive an invitation by email:**
 
 1. Click **Accept Invitation** in the email
 2. Choose your own password — nobody else ever sees it

@@ -120,6 +120,21 @@ export const CampaignInviteSchema = z.object({
     .optional(),
 });
 
+/** How many days an invitation link may be valid, and how many people may use one. */
+export const INVITE_LINK_DAYS = [1, 7, 30] as const;
+export const INVITE_LINK_MAX_USES = 20;
+
+/** POST /api/campaigns/:campaignId/invite-link. */
+export const InviteLinkSchema = z.object({
+  expiresInDays: z.literal(INVITE_LINK_DAYS, { error: 'expiresInDays must be 1, 7 or 30' }).default(7),
+  maxUses: z
+    .number({ error: 'maxUses must be a number of people' })
+    .int({ error: 'maxUses must be a whole number of people' })
+    .min(1, { error: 'maxUses must be at least 1' })
+    .max(INVITE_LINK_MAX_USES, { error: `maxUses must be at most ${INVITE_LINK_MAX_USES}` })
+    .default(6),
+});
+
 /** A period's colour, filter and track, as every writer reads them. */
 const vibePeriodLook = {
   hue: z.string().regex(HEX_COLOR_PATTERN, 'A period hue must be a #RRGGBB colour'),

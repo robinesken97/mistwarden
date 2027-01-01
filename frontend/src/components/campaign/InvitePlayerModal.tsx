@@ -23,6 +23,7 @@ import { cn } from '@/utils/cn';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { INVITE_SEARCH_MIN_LENGTH, INVITE_SEARCH_MAX_RESULTS } from '@/constants/inviteSearchLimits';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import InvitationLink from './InvitationLink';
 
 /** How long typing has to pause before a search goes out. */
 const SEARCH_DELAY_MS = 300;
@@ -166,12 +167,12 @@ export default function InvitePlayerModal({
         </>
       }
     >
-      {/* Only the list of matches scrolls (RadioList `scrolls`, as the transfer dialog's): the search field, the note about more matches and the email switch stay in sight. The outer box scrolls only where even the list at its smallest does not fit (a window a few lines high), so nothing is out of reach; 12 px of room each side for a row's fill, 4 above and below. */}
+      {/* The list of matches scrolls in itself (RadioList `scrolls`) at four rows, so the note about more matches, the email switch and the invitation link under it stay near; the outer box scrolls where the window is lower than all of it, as on a phone once a link is made, and nothing in it shrinks; 12 px of room each side for a row's fill, 4 above and below. */}
       <Block className="min-h-0 flex-1">
       <div ref={bodyRef} className={cn('-ml-3 -my-1 flex min-h-0 flex-1 flex-col scroll-py-12 overflow-y-auto pl-3 py-1', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
-        <BlockStack className="min-h-0 flex-1 gap-4!">
+        <BlockStack className="shrink-0 gap-4!">
           {/* The note under the search field is 12 px from the block's first row, whose own 12 px of air make the 24 px of ink to the first ring. */}
-          <Block className="min-h-0">
+          <Block>
             <Field
               className="shrink-0"
               label="Search by display name"
@@ -197,8 +198,8 @@ export default function InvitePlayerModal({
             </Field>
 
             {!searching && users.length > 0 && (
-              <RowGroup title="People who match" count={users.length} className="flex min-h-0 flex-col">
-                <RadioList label="People who match" scrolls="min-h-33">
+              <RowGroup title="People who match" count={users.length}>
+                <RadioList label="People who match" scrolls="max-h-66">
                   {users.map((user) => (
                     <RadioRow
                       key={user.id}
@@ -273,6 +274,9 @@ export default function InvitePlayerModal({
               />
             </SettingsRow>
           </div>
+
+          {/* The other way in, for somebody without an account too. */}
+          <InvitationLink campaignId={campaignId} />
         </BlockStack>
       </div>
 

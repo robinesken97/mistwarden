@@ -64,6 +64,7 @@ describe('safeReturnPath', () => {
     ['/campaigns/abc', '/campaigns/abc'],
     ['/campaigns/abc?tab=maps', '/campaigns/abc?tab=maps'],
     ['/characters/c1/edit', '/characters/c1/edit'],
+    ['/join', '/join'],
   ])('keeps a path on this site: %s', (value, expected) => {
     expect(safeReturnPath(value)).toBe(expected);
   });

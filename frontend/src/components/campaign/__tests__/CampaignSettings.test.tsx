@@ -193,6 +193,17 @@ describe('pending invitations', () => {
     await waitFor(() => expect(invitationsApi.withdrawCampaignInvitation).toHaveBeenCalledWith('c1', 'inv-1'));
     await waitFor(() => expect(screen.queryByText('Gwen')).toBeNull());
   });
+
+  it('says so when the invitation link went off with it', async () => {
+    invitationsApi.listCampaignInvitations.mockResolvedValue({
+      invitations: [{ id: 'inv-1', userId: 'u-gwen', createdAt: '2026-10-18T00:00:00.000Z', expiresAt: null, user: { displayName: 'Gwen' } }],
+    });
+    invitationsApi.withdrawCampaignInvitation.mockResolvedValue({ message: 'Invitation withdrawn', inviteLinkEnded: true });
+    current = campaign();
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Withdraw the invitation to Gwen' }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Withdrew the invitation to Gwen. The invitation link is off now.', 'success'));
+  });
 });
 
 // The boxes stopped at 100 and 1,000 characters, short of the server's 200
@@ -445,6 +456,14 @@ describe("Remove's question and its toast", () => {
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Spectator removed from campaign', 'success'));
     expect(invitationsApi.removeCampaignMember).toHaveBeenCalledWith('c1', 'sam');
+  });
+
+  it('say so when the invitation link went off with it', async () => {
+    invitationsApi.removeCampaignMember.mockResolvedValue({ message: 'Member removed', inviteLinkEnded: true });
+    current = members();
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
+    await remove('Pia', 'Remove player');
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Player removed from campaign. The invitation link is off now.', 'success'));
   });
 
   it('name a player a player, as before', async () => {

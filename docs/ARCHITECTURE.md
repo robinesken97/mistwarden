@@ -119,6 +119,7 @@ src/
 │   ├── emailChangeLimiter.ts  How many times an hour an account may try to change its own email address
 │   ├── hashingPerAddress.ts  At most two requests that hash a password running at once from one address
 │   ├── invitationEmailLimiter.ts  How many invitation emails a GM may have the instance send
+│   ├── inviteLinkLimiter.ts  Invitation links that do not work, per address, and the one answer they get
 │   ├── leftNotesDownloadLimiter.ts  How often a user may download all the notes of a campaign they have left
 │   ├── gmActionLimiter.ts  How many table actions (chat, dice, vibe, atmosphere, areas, explored-memory resets, initiative) a GM may send over REST
 │   ├── practiceCampaignLimiter.ts  How often a user may open or reset their practice campaign
@@ -543,6 +544,20 @@ erDiagram
         string userId FK
         InvitationStatus status
         datetime expiresAt
+    }
+
+    CampaignInviteLink {
+        string campaignId PK
+        string tokenHash
+        datetime expiresAt
+        int maxUses
+        int uses
+    }
+
+    CampaignRemoval {
+        string campaignId PK
+        string userId PK
+        datetime removedAt
     }
 
     Character {
@@ -990,6 +1005,7 @@ erDiagram
         string instanceName
         bool allowRegistration
         bool requireAdminApproval
+        bool inviteLinksCreateAccounts
         string themeId
         string fontId
     }
@@ -1013,6 +1029,9 @@ erDiagram
     Campaign ||--o{ CampaignMembership : "has"
     User ||--o{ CampaignInvitation : "is invited"
     Campaign ||--o{ CampaignInvitation : "has"
+    Campaign ||--o| CampaignInviteLink : "has"
+    Campaign ||--o{ CampaignRemoval : "has"
+    User ||--o{ CampaignRemoval : "was removed"
     User ||--o{ PasswordResetToken : "has"
     User ||--o{ Character : "owns"
     User ||--o{ CharacterTemplate : "published"

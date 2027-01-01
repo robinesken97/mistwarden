@@ -25,6 +25,7 @@ const RegisterPage        = lazy(() => import('@/pages/auth/RegisterPage'));
 const ForgotPasswordPage  = lazy(() => import('@/pages/auth/ForgotPasswordPage'));
 const ResetPasswordPage   = lazy(() => import('@/pages/auth/ResetPasswordPage'));
 const ChangePasswordPage  = lazy(() => import('@/pages/auth/ChangePasswordPage'));
+const JoinPage            = lazy(() => import('@/pages/auth/JoinPage'));
 const MFAVerifyPage       = lazy(() => import('@/pages/auth/MFAVerifyPage'));
 const MFASetupPage     = lazy(() => import('@/pages/MFASetupPage'));
 const SetupWizardPage  = lazy(() => import('@/pages/SetupWizardPage'));
@@ -155,6 +156,7 @@ function App() {
           <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/accept-invite" element={<ResetPasswordPage invite />} />
+          <Route path="/join" element={<JoinPage />} />
           <Route path="/auth/mfa-verify" element={<MFAVerifyPage />} />
           <Route path="/auth/mfa-setup" element={<MFASetupPage />} />
           {/* Signed in, but the account still has to replace an admin-issued
