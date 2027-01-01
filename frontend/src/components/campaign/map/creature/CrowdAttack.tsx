@@ -24,20 +24,20 @@ export default function CrowdAttack({ name, attackBonus, damage, onRoll }: {
   const landed = ready ? crowdHits(count, ac, attackBonus) : 0;
   const most = mostHits(damage.expression);
   const hits = Math.min(landed, most);
-  const field = (label: string, value: string, set: (v: string) => void) => (
+  const field = (label: string, value: string, set: (v: string) => void, most: (v: string) => string = (v) => v) => (
     <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink-secondary">
       {label}
       <input inputMode="numeric" autoComplete="off" aria-label={`${name}: ${label}`} value={value} className={BOX}
-        onChange={(e) => set(e.target.value.replace(/\D/g, '').slice(0, 2))} />
+        onChange={(e) => set(most(e.target.value.replace(/\D/g, '').slice(0, 2)))} />
     </label>
   );
   return (
     <div role="group" aria-label={`${name}: crowd attack`} className="mt-3 border-t border-hairline pt-2">
       <div className="grid grid-cols-2 gap-2">
-        {field('Attackers', attackers, setAttackers)}
+        {field('Attackers', attackers, setAttackers, (v) => (Number(v) > CROWD_MAX ? String(CROWD_MAX) : v))}
         {field('Target AC', armorClass, setArmorClass)}
       </div>
-      {ready && <Hint className="mt-2">{`${neededRoll(ac, attackBonus)} or higher hits: ${landed} of ${Math.min(CROWD_MAX, count)} hit.`}</Hint>}
+      {ready && <Hint className="mt-2">{`${neededRoll(ac, attackBonus)} or higher hits: ${landed} of ${count} hit.`}</Hint>}
       {landed > most && <Hint>{`One roll takes the damage of ${most} hits. Roll the other ${landed - most} apart.`}</Hint>}
       <Button type="button" variant="soft" className="mt-2 w-full" disabled={hits < 1}
         onClick={() => onRoll(repeatDamage(damage.expression, hits), `${name} Crowd damage (${hits} hits)`)}>

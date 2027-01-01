@@ -66,7 +66,8 @@ export function damageRolls(description: string, damage: RollOption[]): RollOpti
   const between = description.split(new RegExp(DAMAGE_TERM, 'i'));
   return damage.reduce<RollOption[]>((rolls, option, i) => {
     const last = rolls[rolls.length - 1];
-    if (!last || !/\bplus\b/i.test(between[i] ?? '')) return [...rolls, option];
+    // A save's dice stay apart from the hit's.
+    if (!last || !/\bplus\b/i.test(between[i] ?? '') || !!last.bySave !== !!option.bySave) return [...rolls, option];
     return [...rolls.slice(0, -1), { ...last, expression: `${last.expression}+${option.expression}`, purpose: last.purpose.replace(/ \d+$/, '') }];
   }, []);
 }

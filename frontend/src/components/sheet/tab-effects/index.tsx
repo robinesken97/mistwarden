@@ -339,7 +339,9 @@ const EffectsTab: FC<TabProps> = ({ data, mods, roll, core, live, openRow, props
   // Fortune dice, where the table plays them: a d6 rolled after the roll it helps, or a failed death save turned.
   const plays = !!live?.setFortuneDice && tableRulesOf(props.rollRules?.rules).fortuneDice;
   const fortuneLeft = plays ? fortuneDiceLeft(data) : 0;
-  const failed = (data.deathSaves?.failures ?? 0) > 0;
+  // A death is not turned; whether the failure was just rolled is the server's to say.
+  const failures = data.deathSaves?.failures ?? 0;
+  const failed = !!live?.turnDeathSave && failures > 0 && failures < 3;
   const fortuneDetails: SheetDetails | undefined = plays && !gm && failed && fortuneLeft > 0
     ? { actions: <Button type="button" variant="soft" size="sm" className="self-start" onClick={() => live!.turnDeathSave!()}>Turn a failed death save</Button> }
     : undefined;

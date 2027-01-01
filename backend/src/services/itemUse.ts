@@ -153,7 +153,7 @@ function rowAt(inventory: readonly UseRow[], index: number, name: string | undef
 /** A piece suggest mode offers for an attack already rolled: `item.ammo.spend` with its `characterId`, `attack` and `offerId` (its `id`) takes it, once. `ownerId` is the sheet's player. */
 export interface AmmoOffer { id: string; characterId: string; characterName: string; ownerId: string; attack: string; ammoName: string; left: number }
 /** What a throw or a shot took of the inventory (`piece`: the row it was of, as it stood; `ammo`: fired, so counted to be recovered), for giveThrownBack. */
-export interface ThrownPiece { warning?: string; piece?: { characterId: string; row: UseRow; ammo?: true; /** The weapon row that counted the shot (services/firearms.ts). */ weapon?: number }; offer?: AmmoOffer }
+export interface ThrownPiece { warning?: string; piece?: { characterId: string; row: UseRow; ammo?: true; /** The weapon row that counted the shot (services/firearms.ts). */ weapon?: number; /** No piece was taken (suggest mode offers it): only the count goes back. */ countOnly?: true }; offer?: AmmoOffer }
 
 /** One piece of the row named `name` taken for a throw (services/thrownFlasks.ts), by the mode that rules ammunition. A player is refused where none is left; the DM throws on, told so. */
 export async function takeThrown(actor: ItemActor, characterId: string, name: string, spend: boolean | undefined): Promise<Outcome<ThrownPiece>> {
@@ -209,7 +209,8 @@ export async function fireShot(actor: ItemActor, characterId: string, attack: st
     const row = inventory[shot.index]!;
     const counted = at !== null && size !== null ? at : undefined;
     if (mode === 'suggest' || isMagic(row)) {
-      return { ok: true, inventory: counted === undefined ? null : countShots(inventory, counted, 1), offer: { id: randomUUID(), characterId, characterName: character.name, ownerId: character.userId, attack, ammoName: row.name, left: shot.left + 1 } };
+      // The shot is counted now, so a refused attack has its count to give back.
+      return { ok: true, inventory: counted === undefined ? null : countShots(inventory, counted, 1), ...(counted !== undefined && { piece: { characterId, row, weapon: counted, countOnly: true as const } }), offer: { id: randomUUID(), characterId, characterName: character.name, ownerId: character.userId, attack, ammoName: row.name, left: shot.left + 1 } };
     }
     inventory = counted === undefined ? shot.inventory : countShots(shot.inventory, counted, 1);
     return { ok: true, inventory, piece: { characterId, row, ammo: true, ...(counted !== undefined && { weapon: counted }) }, ...(shot.warning && { warning: shot.warning }) };
@@ -217,11 +218,12 @@ export async function fireShot(actor: ItemActor, characterId: string, attack: st
 }
 
 /** The piece of an attack that was not rolled back in the inventory: onto its row, found by its name as carriedFlask finds it, else as a row of its own. */
-export async function giveThrownBack(actor: ItemActor, { characterId, row, ammo, weapon }: NonNullable<ThrownPiece['piece']>): Promise<void> {
+export async function giveThrownBack(actor: ItemActor, { characterId, row, ammo, weapon, countOnly }: NonNullable<ThrownPiece['piece']>): Promise<void> {
   const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: actor.campaignId } });
   if (!character) return;
   await changeInventory(actor, character, (sheet) => {
     const inventory = weapon === undefined ? inventoryOf(sheet) : countShots(inventoryOf(sheet), weapon, -1);
+    if (countOnly) return { ok: true, inventory };
     const same = (r: UseRow) => typeof r.name === 'string' && lower(r.name) === lower(row.name);
     const index = inventory.findIndex(same);
     const back = (r: UseRow): UseRow => {
@@ -493,7 +495,7 @@ const readBook = (actor: ItemActor, character: Character, data: ItemUse): Promis
 });
 
 /** The token the character acts by: the one in the fight, else one on the map shown; none of its own where it has none, its sheet then says it all. */
-async function actingToken(campaignId: string, characterId: string, inFight: string | undefined): Promise<Parameters<typeof incapacitatedRefusal>[2]> {
+export async function actingToken(campaignId: string, characterId: string, inFight: string | undefined): Promise<Parameters<typeof incapacitatedRefusal>[2]> {
   const found = inFight ? await campaignToken(campaignId, inFight) : undefined;
   if (found) return found;
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });

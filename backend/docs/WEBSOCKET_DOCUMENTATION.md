@@ -1688,6 +1688,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `deathSave.proposals.request` | Any member | DEATHSAVE.PROPOSALS.REQUEST: the open proposals of a character, sent back as `deathSave.proposals` to this socket alone, for its owner or the GM. |
 | `deathSave.propose` | Any member | DEATHSAVE.PROPOSE: the sheet changed the hit points itself (a save, not character.hp.update) in `suggest` mode, and this keeps what that change proposes, as character.hp.update keeps its own: `reason` damage or critical at 0 hit points, healed from 0. |
 | `deathSave.roll` | Any member | DEATHSAVE.ROLL: a 5E character at 0 hit points makes a death saving throw. |
+| `deathSave.turn` | Any member | DEATHSAVE.TURN: a fortune die (the table rule `fortuneDice`) turns the failed death save just rolled into a success (services/fortuneSave.ts). |
 | `dice.clearHistory` | GM only | GM clears dice roll history (GM-only). |
 | `dice.roll` | GM and players | User rolls dice Validates expression, calculates result, saves to database, and broadcasts. |
 | `door.knock` | GM only | Knock cast on a door (services/doorLocks.ts): a mundane lock is unlocked, an Arcane Lock suppressed for 10 minutes. |

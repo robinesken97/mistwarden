@@ -26,7 +26,7 @@ import { applyRollMode, getModeLabels, ROLL_MODES, systemSupportsAdvantage, type
 import { BlockHeader } from '@/components/ui/Block';
 import RollRowSymbol from '@/components/campaign/RollRowSymbol';
 import { cn } from '@/utils/cn';
-import { useCriticalDamage } from '@/utils/critDamage';
+import { attackPressed, useCriticalDamage } from '@/utils/critDamage';
 import { CLOSE_BUTTON_IN_ROW, DIALOG_HEAD_LINE, DialogHeading } from '@/components/ui/Modal';
 
 // ---------------------------------------------------------------------------
@@ -161,13 +161,14 @@ export default function NpcRollPicker({
   }, [onClose, compact]);
 
   // 5E: the damage of the attack that was just a critical hit rolls its dice twice.
-  const critical = useCriticalDamage();
+  const critical = useCriticalDamage(token.id);
   const combat = (gameSystem ?? 'FIFTH_EDITION') === 'FIFTH_EDITION' ? rolls.combat.map(critical) : rolls.combat;
 
   const handleRollOption = (opt: RollOption) => {
     const { expression, purpose } = opt.supportsAdvantage
       ? applyRollMode(opt.expression, opt.purpose, mode, gameSystem ?? null)
       : opt;
+    attackPressed(token.id, purpose);
     onRoll(expression, purpose, tokenPublicName(token));
     onClose();
   };

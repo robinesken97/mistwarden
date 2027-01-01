@@ -982,6 +982,11 @@ class SocketClient {
     this.socket?.emit('deathSave.dismiss', data);
   }
 
+  /** A fortune die turns the failed death save just rolled (owner or GM); the server says where it cannot. */
+  emitTurnDeathSave(characterId: string) {
+    return this.askFor<{ ok: true; left: number }>('deathSave.turn', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
   /** Keeps what the sheet's own hit point change proposes in suggest mode, as the server keeps its own. */
   emitDeathSavePropose(data: { characterId: string; reason: 'damage' | 'critical' | 'healed' }) {
     this.socket?.emit('deathSave.propose', data);

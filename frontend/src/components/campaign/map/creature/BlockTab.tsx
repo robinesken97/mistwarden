@@ -5,7 +5,7 @@ import { useContext, useState, type ReactNode } from 'react';
 import { ArrowRightFromLine, Ban, Eye, RotateCcw, Ruler } from 'lucide-react';
 import type { NpcStatBlock } from '@/types';
 import { cn } from '@/utils/cn';
-import { useCriticalDamage } from '@/utils/critDamage';
+import { attackPressed, useCriticalDamage } from '@/utils/critDamage';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { tableRulesOf } from '@/utils/rules/tableRules';
 import CrowdAttack from './CrowdAttack';
@@ -45,6 +45,8 @@ import type { CreatureAim } from './useCreatureAim';
 interface Entry { name: string; description: string; spell?: string }
 
 interface Props {
+  /** The creature's token: whose critical hit doubles which damage dice. */
+  source?: string;
   statBlock: NpcStatBlock;
   creature?: CreatureParts;
   /** Left out, the block only reads (the library): no dice, each attack's figures stand in its second line. */
@@ -111,10 +113,10 @@ function AimedRow({ start, aiming, ...row }: SheetRowProps & { start: () => void
   );
 }
 
-export default function BlockTab({ statBlock, creature, onRoll, standard, running = [], aim, spells }: Props) {
+export default function BlockTab({ source = '', statBlock, creature, onRoll, standard, running = [], aim, spells }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   // A damage die of the attack that was just a critical hit rolls its dice twice.
-  const critical = useCriticalDamage();
+  const critical = useCriticalDamage(source);
   // Place area stands on the block beside a map only: the library's reads.
   const places = !!useContext(SpellAreaCampaign) && !!onRoll;
   const toggle = (key: string) => () => setOpen((now) => (now === key ? null : key));
@@ -131,13 +133,13 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, runnin
     const save = saveOf(item.description);
     const cost = list === 'legendaryActions' ? Number(/\(Costs (\d+)/i.exec(item.name)?.[1] ?? 1) : undefined;
     const used = () => { if (list !== 'lairActions' && list !== 'regionalEffects') creature?.rolled(list, item); };
-    const roll = (option: RollOption) => { onRoll?.(option.expression, option.purpose); used(); };
+    const roll = (option: RollOption) => { attackPressed(source, option.purpose); onRoll?.(option.expression, option.purpose); used(); };
     // The attack first, the target on the map: the name and the die start it. A second die stays damage only.
     const target = onRoll && aim && list !== 'regionalEffects'
       ? aim({ key: `${list}:${item.name}`, name: item.name, description: item.description, symbol: entrySymbol(item.name, !!rolls.attack), ...(item.spell && { spell: item.spell }), sent: used })
       : null;
     // Without a target it is today's press: the attack's die, or the damage of a save.
-    const start = target && (() => target.start(rolls.attack ? () => roll(rolls.attack!) : rolls.damage.length ? () => damageRolls(item.description, rolls.damage).forEach(roll) : null));
+    const start = target && (() => { if (rolls.attack) attackPressed(source, rolls.attack.purpose); target.start(rolls.attack ? () => roll(rolls.attack!) : rolls.damage.length ? () => damageRolls(item.description, rolls.damage).forEach(roll) : null); });
     const buttons = counted?.buttons ?? [];
     const recharge = buttons.find((b) => b.die);
     const rest = buttons.filter((b) => !b.die);
