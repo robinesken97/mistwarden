@@ -111,6 +111,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed
 
 - In every search field the words keep the same distance from the magnifying glass (they nearly touched it on wide screens), and letters appear as they are typed while a long list of items, spells or creatures still filters. A name that wraps to two or more lines keeps its distance from the edge of its opened row.
+- On a phone or tablet the table no longer stops with an error when a concentration save and its character's sheet show up at the same moment.
 - Asked to act with, grapple with, or have an area follow or be held by a creature a player is not shown, the server answers them as for one that is not there. The DM setting off a trap that is not on one of their campaign's maps is told so.
 - In the character editor on a phone, **Character** no longer runs to the edge of its highlight.
 - On the printed sheet the circle to tick stands level with the shield and the word beside it, a weapon’s name keeps the baseline of its table row at every zoom, and a negative modifier is written with a real minus sign.
