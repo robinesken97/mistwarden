@@ -800,6 +800,8 @@ A feature rule can say, beside what the SRD's own features do:
 - extra dice on a spell's damage, on every roll or once a cast; extra healing by a formula; healing dice at their highest on a creature at 0 hit points
 - an aura that gives attackers of its holder's side advantage, hinders saves, changes initiative, stops a creature or speeds it up, or deals damage or gives temporary hit points as a turn starts or ends. While its holder is hidden, players do not read its name
 - crit dice, a damage reroll or a bonus to weapon damage for one damage type
+- healing dice rolled again (`reroll` with `on: ["heal"]`), on every healing roll of the character
+- cantrips, or the spells of one school, cast as a bonus action (`bonusAction` with `castCantrip`, `castEvocation` and so on). In a fight such a spell takes the action while it is free, and the bonus action after that, so take your other action first
 
 A rule for a spell holds one effect, or up to six with names of their own. With several, **Apply effect** asks which one the spell is cast with, and a cast at a target is rolled without one.
 

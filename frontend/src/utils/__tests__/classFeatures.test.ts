@@ -223,3 +223,11 @@ it('what a rider needs of the hit: yes, no, or not known to this viewer', () => 
   expect([holds('ownTurn', null, { round: 4 }), holds('ownTurn', null, {}, 'c2'), holds('ownTurn', null, { active: false })]).toEqual([true, false, null]);
   expect([holds('marked', undefined, {}, 'c1', 'orc'), holds('marked', { id: 'x', characterId: 'c9' }, {}, 'c1', 'c9'), holds('marked', undefined, {}, 'c1', 'elf'), holds('marked'), holds('marked', null, {}, 'c1', 'orc')]).toEqual([true, true, false, false, null]);
 });
+
+describe('a bonus action that is a kind of spell', () => {
+  it('is not offered as a standard action', () => {
+    const given = (...does: string[]) => ({ featuresAndTraits: [{ name: 'Test Swift Caster', effects: [{ name: 'Test Swift Caster', source: { kind: 'feature', name: 'Test Swift Caster' }, modifiers: [{ kind: 'bonusAction', does }] }] }] }) as never;
+    expect(bonusActions(given('castCantrip'))).toEqual([]);
+    expect(bonusActions(given('castCantrip', 'hide'))).toEqual([{ feature: 'Test Swift Caster', does: ['hide'] }]);
+  });
+});

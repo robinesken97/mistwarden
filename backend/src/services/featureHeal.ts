@@ -41,7 +41,8 @@ import { tokenDisplayName, tokenPublicName } from '../utils/tokenDisplayName';
 import { featureHealOf, healAtMost, healExpression, healPointsLeft, healsNothing, healSpent } from '../utils/rules/effects/heal';
 import { readEffects, type Effect, type FeatureGives, type FeatureHeal } from '../utils/rules/effects/model';
 import { sheetTotalLevel } from '../utils/rules/effects/formula';
-import { costPayerNames, readFeaturePool } from '../utils/rules/fifthEdition';
+import { costPayerNames, readFeaturePool, rerollReason, rerollsFor } from '../utils/rules/fifthEdition';
+import { featuresOf } from '../utils/featureSpend';
 import { gearLeft, spendGear, usedGearOf, type UseRow } from '../utils/rules/itemUse';
 import { ammoChargesMode, spends } from './itemUse';
 import { DEAD_HEALS_NOTHING } from '../utils/rules/hitPoints';
@@ -245,7 +246,9 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
       if (put?.pending.length) warnings.push(`${feature.gives.name ?? entry.name} waits for the DM`);
       written = pending;
     }
-    total = Math.max(0, rollDice(expression, () => { const n = Math.random(); thrown.push(n); return n; }).total);
+    // By the same healing reroll rules as the logged roll below (services/dice.ts), which replays these dice.
+    const rerolls = rerollsFor(await featuresOf(healerId), 'heal');
+    total = Math.max(0, rollDice(expression, () => { const n = Math.random(); thrown.push(n); return n; }, (sides, value) => rerollReason(rerolls, sides, value)).total);
     for (const patient of feature.gives ? [] : patients) {
       const got: Healed = { gained: 0, told: 0, reached: false };
       given.set(patient, got);
@@ -279,7 +282,8 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
     const replay = [...thrown];
     await rollForMember(io, member, {
       expression, kind: 'heal', purpose: `${entry.name.slice(0, 100)} healing`, label: entry.name.slice(0, 100), characterName: healer.name,
-      ...(own ? { tokenId: own.token.id, mapId: own.mapId } : { sheetId: healerId }), ...(own?.token.visible === false && { secret: true }),
+      // `characterId`: with no token, whose reroll rules the log's roll takes; a token says so itself.
+      ...(own ? { tokenId: own.token.id, mapId: own.mapId } : { sheetId: healerId, characterId: healerId }), ...(own?.token.visible === false && { secret: true }),
     }, undefined, () => replay.shift() ?? Math.random());
   }
   if (feature.oncePerTarget) await tellMarks(io, campaignId);
