@@ -134,6 +134,12 @@ export interface RuleParams {
   healersKitForHitDice?: boolean;
   hitDiceInFight?: boolean;
   instantDeath?: boolean;
+  climbOnto?: boolean;
+  disarm?: boolean;
+  markFoe?: boolean;
+  overrun?: boolean;
+  shoveAside?: boolean;
+  cleave?: boolean;
   materialComponents?: 'off' | 'costly' | 'all';
   coinWeight?: boolean;
   areaHit?: 'touch' | 'centre';

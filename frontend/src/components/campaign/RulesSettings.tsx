@@ -416,6 +416,34 @@ export default function RulesSettings() {
             </SettingsRow>
           )}
           {is5e && (
+            <RowGroup as="div" role="group" aria-label="Optional actions" title="Optional actions">
+              <SettingsRow label="Climb onto bigger creatures" hint="A contest puts a creature onto a bigger one: advantage on its attacks until you end it.">
+                <OnOff label="Climb onto bigger creatures" checked={table.climbOnto} onChange={(v) => saveTable({ climbOnto: v },
+                  v ? 'Creatures may climb onto bigger ones now.' : 'Nobody climbs onto creatures now.')} />
+              </SettingsRow>
+              <SettingsRow label="Disarm" hint="An attack may knock a held item out of a creature's grasp.">
+                <OnOff label="Disarm" checked={table.disarm} onChange={(v) => saveTable({ disarm: v },
+                  v ? 'Creatures may disarm now.' : 'Nobody disarms now.')} />
+              </SettingsRow>
+              <SettingsRow label="Mark a foe" hint="Mark a foe in melee: an opportunity attack on it costs no reaction.">
+                <OnOff label="Mark a foe" checked={table.markFoe} onChange={(v) => saveTable({ markFoe: v },
+                  v ? 'Creatures may mark foes now.' : 'Nobody marks foes now.')} />
+              </SettingsRow>
+              <SettingsRow label="Overrun" hint="A contest lets a creature move through a foe's space.">
+                <OnOff label="Overrun" checked={table.overrun} onChange={(v) => saveTable({ overrun: v },
+                  v ? 'Creatures may overrun now.' : 'Nobody overruns now.')} />
+              </SettingsRow>
+              <SettingsRow label="Shove aside" hint="A shove may move the target to the side, with disadvantage.">
+                <OnOff label="Shove aside" checked={table.shoveAside} onChange={(v) => saveTable({ shoveAside: v },
+                  v ? 'Creatures may shove aside now.' : 'Nobody shoves aside now.')} />
+              </SettingsRow>
+              <SettingsRow label="Cleave" hint="Tells you of damage a melee blow may carry over to a second creature.">
+                <OnOff label="Cleave" checked={table.cleave} onChange={(v) => saveTable({ cleave: v },
+                  v ? 'You are told of cleaving now.' : 'No cleaving now.')} />
+              </SettingsRow>
+            </RowGroup>
+          )}
+          {is5e && (
             <RowGroup as="div" role="group" aria-label="Carrying" title="Carrying">
               <SettingsSegRow label="Encumbrance" hint={CARRY_HINTS[carry]}>
                 <ChoiceSegments

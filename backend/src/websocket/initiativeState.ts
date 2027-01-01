@@ -129,6 +129,10 @@ export interface TurnEconomy {
   straight?: StraightWalk;
   /** The creatures it made a melee attack against this turn, by token id, only for one with a feature that asks (rules/effects/model.ts OpportunityRule `notFromAttacked`). Never sent, to its player neither. Gone as the turn passes. */
   struck?: string[];
+  /** The creatures a won overrun lets it move through this turn, by token id (services/movement.ts). To the DM and the token's controller alone, whose path is drawn through them. */
+  passes?: string[];
+  /** The turn (`turnId`) in which its free opportunity attack on a marked creature was made: one a turn. Never sent. */
+  markStruck?: string;
   /** Set only on a copy, never stored: the bonus action attacks, shoves and grapples open now (services/turnCosts.ts openBonuses), to the DM and the token's controller alone. */
   open?: OpenBonus[];
 }
@@ -163,6 +167,8 @@ export interface CountedAct {
   second?: true;
   /** A weapon attack made with the Attack action (Haste's too), so a bonus attack may follow. */
   attack?: true;
+  /** That attack was a grapple, a shove or an optional contest: it opens no mark. */
+  contest?: true;
   /** That attack was with a light melee weapon (two-weapon fighting). */
   light?: true;
   /** That attack was an unarmed strike or with a monk weapon (Martial Arts). */
@@ -203,14 +209,14 @@ export const economyOf = (entry: CombatantEntry): TurnEconomy => entry.economy ?
 function withoutTrigger(economy: TurnEconomy): TurnEconomy {
   const {
     readied: _readied, casting: _casting, weaponChanges: _weaponChanges, taken: _taken,
-    attacks: _attacks, bonusAttacks: _bonusAttacks, flurry: _flurry, hasteUsed: _hasteUsed, surged: _surged, surgeStep: _surgeStep, counted: _counted, events: _events, straight: _straight, struck: _struck, open: _open, ...rest
+    attacks: _attacks, bonusAttacks: _bonusAttacks, flurry: _flurry, hasteUsed: _hasteUsed, surged: _surged, surgeStep: _surgeStep, counted: _counted, events: _events, straight: _straight, struck: _struck, open: _open, passes: _passes, markStruck: _mark, ...rest
   } = economy;
   return rest;
 }
 
 /** The economy as the DM (`all`) or the token's controller is sent it: what is open in place of what happened, on its own turn (`acting`) alone. `at`: where its token stands. */
 export function toldEconomy(economy: TurnEconomy, { all, acting, at }: { all: boolean; acting: boolean; at?: { x: number; y: number } }): TurnEconomy {
-  const { events: _events, straight: _straight, struck: _struck, ...rest } = economy;
+  const { events: _events, straight: _straight, struck: _struck, markStruck: _mark, ...rest } = economy;
   // Which feature a bonus action was opened by is the DM's alone, always: it may have come of a creature the player is not sent. So is who was attacked.
   if (!all && rest.counted) rest.counted = rest.counted.map(({ unlocked: _unlocked, aim: _aim, ...act }) => act);
   const open = acting ? openBonuses(economy, all, at) : [];

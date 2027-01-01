@@ -38,6 +38,10 @@ describe('the ruler round other creatures', () => {
     expect([none.noWay, pastBudget(none), planTips(none).end]).toEqual([true, true, { text: 'No way there', tone: 'danger' }]);
   });
 
+  it('goes through a foe that an overrun opened this turn', () => {
+    expect(plan(column('foe'), { passes: ['foe1'] }).noWay).toBe(false);
+  });
+
   it('takes a nimble one through a larger foe', () => {
     const large = Array.from({ length: 10 }, (_, i) => at(`foe${i}`, 3, i * 2, { size: { width: 2, height: 2 } }));
     expect(plan(large, { nimble: true }).noWay).toBe(false);

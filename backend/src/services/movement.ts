@@ -265,7 +265,9 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   const frame = frameOf(map, map.campaign.gameSystem, map.campaign.rules);
   const areas = strides ? map.areas.filter(areaIsMagical) : map.areas;
   const terrain = new Set(runs ? [] : [...(strides ? [] : difficultCellSet(map.difficultCells)), ...areaDifficultCells(areas, frame)]);
-  const spaces = creatureSpaces(token, others.filter(counts), { isFoe: (t) => sight!.foes.has(t.id), sizeOf: (t) => sight!.sizes.get(t.id) ?? null, nimble: mover.nimble, enters: sight?.enters === true, feetPerSquare });
+  // A won overrun opens that creature's space for this turn.
+  const passes = new Set(getState(campaignId).combatants.find((c) => c.tokenId === token.id)?.economy?.passes);
+  const spaces = creatureSpaces(token, others.filter(counts), { isFoe: (t) => sight!.foes.has(t.id) && !passes.has(t.id), sizeOf: (t) => sight!.sizes.get(t.id) ?? null, nimble: mover.nimble, enters: sight?.enters === true, feetPerSquare });
   const difficult = strides || runs ? terrain : new Set([...terrain, ...spaces.slow]);
   const costly = areaMovementCosts(runs ? [] : areas, frame);
   // What stands in the way of a step (5E): the drawn walls and shut doors, and the walls spells raise that nothing passes, those every player is sent.

@@ -74,6 +74,8 @@
  *   Off (SRD): the bonus is added.
  * - skillOtherAbility: the DM may ask for a skill with another ability than its own (SRD 5.1, "Variant: Skills with
  *   Different Abilities"). On, as the SRD offers it.
+ * - climbOnto, disarm, markFoe, overrun, shoveAside, cleave: optional combat actions a table may add
+ *   (services/turnEconomy.ts, services/turnEvents.ts). Off.
  *
  * ---------------------------------------------------------------------------
  * DUPLICATED FILE — it exists in
@@ -156,6 +158,18 @@ export interface TableRules {
   skillOtherAbility: boolean;
   /** True: the inventory says when a container holds more than it can (SRD 5.1, "Container Capacity"). */
   containerCapacity: boolean;
+  /** True: a creature may climb onto a bigger one by a contest (optional). */
+  climbOnto: boolean;
+  /** True: an attack may knock a held item from a creature (optional). */
+  disarm: boolean;
+  /** True: a creature may mark a foe for its opportunity attacks (optional). */
+  markFoe: boolean;
+  /** True: a creature may force its way through a foe's space (optional). */
+  overrun: boolean;
+  /** True: a shove may move the target to the side (optional). */
+  shoveAside: boolean;
+  /** True: the DM is told of damage a melee blow may carry over to another creature (optional). */
+  cleave: boolean;
   /** True: the DM is prompted for a morale check at half hit points (a house rule). */
   moralePrompts: boolean;
 }
@@ -166,6 +180,7 @@ export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
   waterFire: true, longCasting: true, longRestLimit: true, healersKitForHitDice: false, hitDiceInFight: false,
   instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true, moralePrompts: false,
   autoSuccess: false, proficiencyDie: false, skillOtherAbility: true, containerCapacity: false,
+  climbOnto: false, disarm: false, markFoe: false, overrun: false, shoveAside: false, cleave: false,
 };
 export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (keyof TableRules)[];
 
@@ -201,6 +216,9 @@ export function tableRulesOf(stored: unknown): TableRules {
   if (typeof map.proficiencyDie === 'boolean') out.proficiencyDie = map.proficiencyDie;
   if (typeof map.skillOtherAbility === 'boolean') out.skillOtherAbility = map.skillOtherAbility;
   if (typeof map.containerCapacity === 'boolean') out.containerCapacity = map.containerCapacity;
+  for (const key of ['climbOnto', 'disarm', 'markFoe', 'overrun', 'shoveAside', 'cleave'] as const) {
+    if (typeof map[key] === 'boolean') out[key] = map[key];
+  }
   if (typeof map.moralePrompts === 'boolean') out.moralePrompts = map.moralePrompts;
   return out;
 }
