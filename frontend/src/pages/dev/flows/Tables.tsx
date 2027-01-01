@@ -1,7 +1,7 @@
 // Dev only. Flow 2: roll tables in Library, Tables (components/campaign/RollTables.tsx) and the treasure they give (RollTableResult.tsx),
 // the API answered here. The page opens the category, the row and the roll itself, as a DM would.
 //   /dev/flows?f=tables&s=   open, closed, own, result, text, and beside the drawing: shared (a text the table heard), several (rolls on further tables),
-//                            empty, delete
+//                            empty, delete, harm (what happens to creatures), harmed (after it was applied)
 import { useEffect } from 'react';
 import { LibraryBig } from 'lucide-react';
 import LibraryTabs from '@/components/campaign/LibraryTabs';
@@ -39,7 +39,12 @@ const HOARD: TableRoll = {
   steps: [{ tableName: 'Roadside finds', die: 'd100', roll: 95, result: 'A sealed strongbox.' }, { ...FIND.steps[0], tableName: 'Lair hoard', roll: 12, result: 'Coins under a loose stone.' }, { tableName: 'Lair hoard', die: 'd100', roll: 71, result: '3 wolves asleep.', dice: [{ expression: '1d4', total: 3 }], given: { coins: [{ coin: 'sp', amount: 45 }] } }],
 };
 const WEATHER: TableRoll = { steps: [{ tableName: 'Weather on the pass', die: 'd12', roll: 7, result: 'Sleet from the north.' }], truncated: false, shared: false };
-const roll = async (share: boolean) => ({ ...(STATE === 'text' || STATE === 'shared' ? WEATHER : STATE === 'several' ? HOARD : FIND), shared: share });
+const HARM: TableRoll = {
+  steps: [{ tableName: 'Roadside finds', die: 'd100', roll: 33, result: 'Spores burst from the wall.', dice: [], given: { damage: [{ amount: 7, type: 'poison' }], effects: [{ name: 'Spore Lung', conditions: ['poisoned'], rounds: 10 }] } }],
+  truncated: false, shared: false, damage: [{ amount: 7, type: 'poison' }], effects: [{ name: 'Spore Lung', conditions: ['poisoned'], rounds: 10 }],
+  ...(STATE === 'harmed' && { applied: [{ name: 'Maren', done: ['7 poison damage', 'Spore Lung'], problems: [] }, { name: 'Crate', done: [], problems: ['It keeps no hit points'] }] }),
+};
+const roll = async (share: boolean) => ({ ...(STATE === 'harm' || STATE === 'harmed' ? HARM : STATE === 'text' || STATE === 'shared' ? WEATHER : STATE === 'several' ? HOARD : FIND), shared: share });
 
 // Dev only: the API answered from the sample data, so the page needs no server or sign-in.
 Object.assign(api, {
@@ -52,6 +57,7 @@ Object.assign(api, {
   rollLibraryTable: async (_id: string, _ref: object, share = false) => roll(share),
   copyLibraryTable: async () => LIBRARY[0],
   deleteCampaignTable: async () => undefined,
+  applyTableResult: async () => [{ name: 'Maren', done: ['7 poison damage', 'Spore Lung'], problems: [] }],
   giveLoot: async () => ({ characterIds: [] }),
 });
 
@@ -60,7 +66,7 @@ const TITLE = STATE === 'text' || STATE === 'shared' ? 'Weather on the pass' : '
 /** What is pressed to come to the state, in order. */
 const PRESSES = [
   ...(STATE === 'closed' || STATE === 'empty' ? [] : [TITLE]),
-  ...(['result', 'text', 'several'].includes(STATE) ? ['Roll'] : STATE === 'shared' ? ['Roll and tell'] : STATE === 'delete' ? ['More for Roadside finds', 'Delete'] : []),
+  ...(['result', 'text', 'several', 'harm', 'harmed'].includes(STATE) ? ['Roll'] : STATE === 'shared' ? ['Roll and tell'] : STATE === 'delete' ? ['More for Roadside finds', 'Delete'] : []),
 ];
 
 export default function Tables() {

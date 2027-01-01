@@ -4,6 +4,8 @@
 // services/randomTables.ts.
 
 import { z } from 'zod';
+import { EFFECT_CONDITIONS, DAMAGE_TYPES } from '../utils/rules/effects/model';
+import { EFFECT_ROUNDS_MAX, EFFECT_TARGETS_MAX, modifierSchema } from './effects';
 
 export const MAX_TABLES = 100;
 export const MAX_TABLE_ROWS = 100;
@@ -25,6 +27,8 @@ export const MAX_COIN_FACTOR = 1000;
 /** The most coins, items, creatures and further tables one row names together. */
 export const MAX_ROW_PARTS = 10;
 export const MAX_PART_NAME = 200;
+/** The most different effects one result puts on a creature. */
+export const MAX_RESULT_EFFECTS = 10;
 
 /** A library table's name in references: unique within its source, kept when the source is imported again. */
 export const LibraryKeySchema = z.string({ error: 'key is required' }).regex(/^[a-z0-9][a-z0-9-]{0,63}$/, { error: 'A key is 1 to 64 lower-case letters, digits and dashes, starting with a letter or digit' });
@@ -43,6 +47,15 @@ export type Amount = z.infer<typeof amount>;
 const partName = z.string({ error: 'name is required' }).trim().min(1, { error: 'name is required' }).max(MAX_PART_NAME, { error: `A name is at most ${MAX_PART_NAME} characters` });
 const tableId = z.string({ error: 'tableId must be a table id' }).min(1, { error: 'tableId must be a table id' }).max(100, { error: 'tableId must be a table id' });
 
+/** An effect in a row's own words: the conditions it gives, and what else it changes as an effect's `modifiers` say it. Without `rounds` it lasts until the DM ends it. */
+const tableEffect = z.object({
+  name: partName,
+  conditions: z.array(z.enum(EFFECT_CONDITIONS, { error: 'conditions are those of the rules, such as poisoned' })).max(5, { error: 'An effect gives at most 5 conditions' }).optional(),
+  modifiers: z.array(modifierSchema).max(10, { error: 'An effect has at most 10 modifiers' }).optional(),
+  rounds: z.int({ error: 'rounds must be a whole number' }).min(1, { error: 'rounds is at least 1' }).max(EFFECT_ROUNDS_MAX, { error: `rounds is at most ${EFFECT_ROUNDS_MAX}` }).optional(),
+}).strict();
+export type TableEffect = z.infer<typeof tableEffect>;
+
 export const RowGivesSchema = z.object({
   coins: z.array(z.object({
     dice: amount,
@@ -56,8 +69,12 @@ export const RowGivesSchema = z.object({
   items: z.array(z.object({ name: partName, count: amount.optional(), value: z.number({ error: 'value must be a number' }).min(0, { error: 'value is at least 0' }).max(1_000_000_000, { error: 'value is at most 1,000,000,000' }).optional() }).strict()).optional(),
   /** Creatures of the library by their names. */
   creatures: z.array(z.object({ name: partName, count: amount.optional() }).strict()).optional(),
-}, { error: 'gives is { coins?, rolls?, items?, creatures? }' }).strict().refine(
-  (g) => { const n = (g.coins?.length ?? 0) + (g.rolls?.length ?? 0) + (g.items?.length ?? 0) + (g.creatures?.length ?? 0); return n >= 1 && n <= MAX_ROW_PARTS; },
+  // What happens to a creature the DM picks, once they apply it (services/tableResults.ts).
+  damage: z.array(z.object({ dice: amount, type: z.enum(DAMAGE_TYPES, { error: 'type is a damage type, such as fire' }).optional() }).strict()).optional(),
+  healing: z.array(z.object({ dice: amount }).strict()).optional(),
+  effects: z.array(tableEffect).optional(),
+}, { error: 'gives is { coins?, rolls?, items?, creatures?, damage?, healing?, effects? }' }).strict().refine(
+  (g) => { const n = Object.values(g).reduce((sum, parts) => sum + (parts?.length ?? 0), 0); return n >= 1 && n <= MAX_ROW_PARTS; },
   { error: `gives names 1 to ${MAX_ROW_PARTS} things` },
 );
 export type RowGives = z.infer<typeof RowGivesSchema>;
@@ -80,6 +97,21 @@ export const TableSchema = z.object({
   rows: z.array(TableRowSchema, { error: 'rows must be a list' }).min(1, { error: 'Give the table at least one row' }).max(MAX_TABLE_ROWS, { error: `A table has at most ${MAX_TABLE_ROWS} rows` }),
 }, { error: 'A table is { name, die, rows }' });
 
+const target = z.union([z.object({ characterId: z.string().min(1).max(100) }).strict(), z.object({ tokenId: z.string().min(1).max(100) }).strict()], { error: 'A target is { characterId } or { tokenId }' });
+const targets = z.array(target).min(1, { error: 'Name at least one creature' }).max(EFFECT_TARGETS_MAX, { error: `At most ${EFFECT_TARGETS_MAX} creatures at once` });
+
+/** `targets`: whom the result's damage, healing and effects happen to at once, where the campaign's effects are on Automatic; else the DM applies them (ApplyResultSchema). */
 export const RollTableSchema = z.object({
   share: z.boolean({ error: 'share must be true or false' }).optional(),
+  targets: targets.optional(),
 });
+
+/** What a result does to creatures, as it was rolled: the DM's word, as what they give is (validators/loot.ts). */
+export const ApplyResultSchema = z.object({
+  requestId: z.string().min(1).max(100),
+  targets,
+  damage: z.array(z.object({ amount: z.int().min(0).max(100_000), type: z.enum(DAMAGE_TYPES).nullable() }).strict()).max(DAMAGE_TYPES.length + 1).optional(),
+  healing: z.int().min(0).max(100_000).optional(),
+  effects: z.array(tableEffect).max(MAX_RESULT_EFFECTS, { error: `At most ${MAX_RESULT_EFFECTS} effects at once` }).optional(),
+}).strict().refine((r) => !!r.damage?.length || !!r.healing || !!r.effects?.length, { error: 'There is nothing to apply' });
+export type ApplyResult = z.infer<typeof ApplyResultSchema>;

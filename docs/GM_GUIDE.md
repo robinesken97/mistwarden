@@ -1052,6 +1052,8 @@ A sheet's row from the library keeps a copy of the item's name, weight, value, a
 
 **Treasure.** In a 5E campaign, a result with coins or items is given out in the same window. The coins are shared evenly among the characters whose switch is on, and what does not divide goes to the first of them. Each item goes to the character you choose, or to nobody. Nothing is on a sheet until you press **Give**, and then all of it is or none: if one sheet refuses, the window says why. Pressing **Give** again after a lost connection gives nothing twice. The SRD's cursed items cannot be given here, as they need an unidentified name: give them from **Library › Items**.
 
+**Damage, healing and effects.** In a 5E campaign, a row can also hurt, heal or put an effect on creatures. The result's window then has **Targets**, which start with the creatures selected on the map. Press **Apply** and it happens to each of them, with their own resistances counted. The window says what was done to whom. With **Effects** on **Automatic** in the campaign's **Automation** settings, it happens at once to the creatures you have selected as you roll, and the opened table names them first. With nobody selected it waits for you as before. An effect goes by the name in the row, never by the table's.
+
 ## Saved Tokens
 
 Saved tokens (token templates in the API) let you keep reusable token configurations — image, stats, HP, size, disposition, and more — so you can place them on any map without re-configuring each time.

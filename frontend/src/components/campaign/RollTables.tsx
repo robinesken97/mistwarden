@@ -17,6 +17,14 @@ import type { MenuAction, MenuItem } from '@/components/ui/menu';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { usePending } from '@/hooks/usePending';
 import type { CampaignTable, LibraryTableHead, TableRef, TableRoll, TableRow } from '@/types/rollTables';
+import type { Token } from '@/types';
+import { Hint } from '@/components/ui/Block';
+import { withAutomationDefaults } from '@/constants/automation';
+import { useCampaign } from '@/contexts/CampaignContext';
+import { useGameStore } from '@/stores/gameStore';
+import { tokenDisplayName } from '@/utils/tokenDisplayName';
+import { targetRefs } from './EffectTargets';
+import { listed } from './combat/CombatCards';
 import { cn } from '@/utils/cn';
 import { downloadTextFile } from '@/utils/download';
 import { apiErrorMessage } from '@/utils/errors';
@@ -38,15 +46,18 @@ export function rangeWords({ from, to }: Pick<TableRow, 'from' | 'to'>, { min, m
   return from === to ? figure(from) : `${figure(from)}–${figure(to)}`;
 }
 
-/** What a row gives: items, coins, creatures, then the rolls on further tables. */
+/** What a row gives: items, coins, creatures, what happens to a creature, then the rolls on further tables. */
 export function givesWords(row: TableRow, nameOf: (table: { tableId?: string; libraryTable?: TableRef }) => string): string {
-  const { items = [], coins = [], creatures = [], rolls = [] } = row.gives ?? {};
+  const { items = [], coins = [], creatures = [], rolls = [], damage = [], healing = [], effects = [] } = row.gives ?? {};
   const counted = ({ name, count }: { name: string; count?: string | number }) => (count === undefined || count === 1 ? name : `${name} × ${count}`);
   const further = [...rolls, ...(row.tableId || row.libraryTable ? [{ count: 1, tableId: row.tableId, libraryTable: row.libraryTable }] : [])];
   return [
     ...items.map(counted),
     ...coins.map((c) => `${c.dice}${c.times && c.times > 1 ? ` × ${c.times}` : ''} ${c.coin}`),
     ...creatures.map(counted),
+    ...damage.map((d) => `${d.dice}${d.type ? ` ${d.type}` : ''} damage`),
+    ...healing.map((h) => `${h.dice} hit points back`),
+    ...effects.map((e) => e.name),
     ...further.map((r) => `${r.count} ${r.count === 1 ? 'roll' : 'rolls'} on ${nameOf(r)}`),
   ].join(', ');
 }
@@ -97,6 +108,11 @@ export function useRollTables({ campaignId, enabled, gives, search, picks, title
   const [deleting, setDeleting] = useState<CampaignTable | null>(null);
   const [result, setResult] = useState<{ entry: Entry; roll: TableRoll; share: boolean; at: number } | null>(null);
   const working = usePending();
+  // With the campaign's effects on Automatic, what a row does happens at once to the creatures selected on the map.
+  const selected = useGameStore((s) => s.selectedTokenIds);
+  const tokens = useGameStore((s) => s.tokens);
+  const { campaign } = useCampaign();
+  const atOnce = gives && withAutomationDefaults(campaign?.automation).effects === 'auto' ? selected.flatMap((id) => tokens[id] ?? []) : null;
   const file = useRef<HTMLInputElement>(null);
   // The table the next file replaces; none adds one.
   const replaces = useRef<CampaignTable | null>(null);
@@ -123,7 +139,8 @@ export function useRollTables({ campaignId, enabled, gives, search, picks, title
   });
   const refresh = () => client.invalidateQueries({ queryKey: ownKey });
   const roll = (entry: Entry, share: boolean) => run(async () => {
-    const rolled = await (entry.own ? api.rollCampaignTable(campaignId, entry.own.id, share) : api.rollLibraryTable(campaignId, entry.ref, share));
+    const whom = atOnce ? targetRefs(atOnce) : [];
+    const rolled = await (entry.own ? api.rollCampaignTable(campaignId, entry.own.id, share, whom) : api.rollLibraryTable(campaignId, entry.ref, share, whom));
     setResult((was) => ({ entry, roll: rolled, share, at: (was?.at ?? 0) + 1 }));
     return null;
   });
@@ -193,6 +210,7 @@ export function useRollTables({ campaignId, enabled, gives, search, picks, title
                 open={openId === entry.id}
                 onToggle={() => onOpen(openId === entry.id ? null : entry.id)}
                 busy={busy}
+                atOnce={atOnce}
                 onRoll={(share) => roll(entry, share)}
                 menuOpen={menu?.key === entry.id}
                 onMenu={toggleMenu}
@@ -231,7 +249,7 @@ export function useRollTables({ campaignId, enabled, gives, search, picks, title
   };
 }
 
-function TableRowEntry({ campaignId, entry, nameOf, source, open, onToggle, busy, onRoll, menuOpen, onMenu }: {
+function TableRowEntry({ campaignId, entry, nameOf, source, open, onToggle, busy, atOnce, onRoll, menuOpen, onMenu }: {
   campaignId: string;
   entry: Entry;
   nameOf: Parameters<typeof givesWords>[1];
@@ -239,6 +257,8 @@ function TableRowEntry({ campaignId, entry, nameOf, source, open, onToggle, busy
   open: boolean;
   onToggle: () => void;
   busy: boolean;
+  /** The creatures what it does happens to at once; null where the DM applies it. */
+  atOnce: readonly Token[] | null;
   onRoll: (share: boolean) => void;
   menuOpen: boolean;
   onMenu: (from: HTMLElement) => void;
@@ -269,6 +289,9 @@ function TableRowEntry({ campaignId, entry, nameOf, source, open, onToggle, busy
                   </li>
                 ))}
               </ul>
+            )}
+            {atOnce && atOnce.length > 0 && rows?.some((row) => row.gives?.damage || row.gives?.healing || row.gives?.effects) && (
+              <Hint className="mt-3">{`What it does happens at once to the creatures selected on the map: ${listed(atOnce.map(tokenDisplayName))}.`}</Hint>
             )}
             <div className="mt-3 flex gap-2">
               <Button type="button" variant="soft-accent" className="flex-1" disabled={busy} onClick={() => onRoll(false)}>Roll</Button>

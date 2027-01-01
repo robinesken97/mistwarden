@@ -1651,6 +1651,17 @@
     },
     {
       "method": "POST",
+      "path": "/api/campaigns/:campaignId/tables/apply",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/api/campaigns/:campaignId/tables/:tableId/roll",
       "handlers": [
         "requireAuth",
