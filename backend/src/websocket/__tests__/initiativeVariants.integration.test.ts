@@ -126,6 +126,16 @@ describe('Thief\'s Reflexes', () => {
     expect(await step('initiative.next')).toBe('1 ogre');
   });
 
+  it('has its second turn passed by Next round too', async () => {
+    order(['thief', 18], ['orc', 12], ['ogre', 5]);
+    await start();
+    gm.emit('initiative.nextRound');
+    await until(() => getState(campaignId).round === 2);
+    await sleep(200);
+    expect(now()).toBe('2 thief');
+    expect(values().thief).toBe(18);
+  });
+
   it('goes twice in a row where nobody stands between, and not while surprised', async () => {
     order(['orc', 20], ['thief', 15], ['ogre', 2]);
     await start();

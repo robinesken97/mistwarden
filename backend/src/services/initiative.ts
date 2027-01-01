@@ -1287,7 +1287,9 @@ export async function nextRound(io: Server, actor: InitiativeActor, data: { turn
   let turnId = turnIdNow(start);
   if (data.turnId !== undefined && data.turnId !== turnId) return { ok: true, advanced: false };
   const roundBefore = start.round;
-  for (let passes = 0; passes <= start.combatants.length * 2; passes += 1) {
+  // A second turn in the first round is one pass more.
+  const turns = start.combatants.length + start.combatants.filter((c) => c.secondTurn).length;
+  for (let passes = 0; passes <= turns; passes += 1) {
     const outcome = await passTurn(io, actor, { turnId, overRound: true });
     if (!outcome.ok || !outcome.advanced) return passes === 0 ? outcome : { ok: true, advanced: true };
     const after = getCombatState(actor.campaignId);
