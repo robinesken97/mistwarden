@@ -500,3 +500,30 @@ describe('spells', () => {
     }
   });
 });
+
+describe("a variant's traits and a background's feat", () => {
+  const variant: SpeciesRow = {
+    ...HALF_ELF,
+    data: { ...HALF_ELF.data, traits: ['Fey Ancestry', 'Skill Versatility'], subspecies: [
+      { name: 'Variant Half-Elf', abilityBonuses: [], skills: [], languages: [], proficiencies: [], traits: ['Half-Elf Variant'], replacesTraits: ['Skill Versatility'] },
+    ] },
+  };
+
+  it('puts the variant trait in the place of the one it names, with its skill picks', () => {
+    expect(speciesNumbers(variant, 'Variant Half-Elf')).toMatchObject({ traits: ['Fey Ancestry', 'Half-Elf Variant'], skillChoices: undefined });
+    expect(speciesNumbers(variant, undefined)).toMatchObject({ traits: ['Fey Ancestry', 'Skill Versatility'], skillChoices: 2 });
+    const sheet = buildCharacter(STARTER, state({ species: { name: 'Half-Elf', id: 'half-elf', subspecies: 'Variant Half-Elf' } }), { species: variant });
+    expect(sheet.featuresAndTraits).toMatchObject([
+      { name: 'Fey Ancestry', origin: { kind: 'species', owner: 'Half-Elf' } },
+      { name: 'Half-Elf Variant', origin: { kind: 'species', owner: 'Variant Half-Elf' } },
+    ]);
+  });
+
+  it('gives the feat the background names, once', () => {
+    const background: BackgroundRow = { ...ACOLYTE, data: { ...ACOLYTE.data, feature: undefined, feat: 'Reed Initiate' } };
+    const feats = (over: Partial<BuilderState>) => buildCharacter(STARTER, state({ background: { name: 'Acolyte', id: 'acolyte' }, ...over }), { background })
+      .featuresAndTraits!.map((f) => (typeof f === 'string' ? f : f.name));
+    expect(feats({})).toEqual(['Reed Initiate']);
+    expect(feats({ extraFeats: [{ name: 'reed initiate' }] })).toEqual(['reed initiate']);
+  });
+});

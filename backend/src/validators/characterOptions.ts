@@ -46,8 +46,8 @@ export const SpeciesDataSchema = z.object({
   size: z.string().trim().max(20).optional(),
   speed: z.number().int().min(0).max(200).optional(),
   ...speciesNumbers,
-  /** Its subspecies, each added to the species, or with its ability bonuses in place of the species'; a subspecies' own text is featureTexts[name]. */
-  subspecies: z.array(z.object({ name: shortName, replacesAbilityBonuses: z.boolean().optional(), ...speciesNumbers })).max(20).default([]),
+  /** Its subspecies, each added to the species, or with its ability bonuses (replacesAbilityBonuses) or named traits (replacesTraits) in place of the species'; a subspecies' own text is featureTexts[name]. */
+  subspecies: z.array(z.object({ name: shortName, replacesAbilityBonuses: z.boolean().optional(), replacesTraits: z.array(featureName).max(5).optional(), ...speciesNumbers })).max(20).default([]),
 });
 
 export const BackgroundDataSchema = z.object({
@@ -63,6 +63,8 @@ export const BackgroundDataSchema = z.object({
   gold: z.number().int().min(0).max(100_000).optional(),
   /** The background's feature; its text is featureTexts[feature]. */
   feature: featureName.optional(),
+  /** A feat it gives, by name. */
+  feat: featureName.optional(),
 });
 
 export const FeatDataSchema = z.object({

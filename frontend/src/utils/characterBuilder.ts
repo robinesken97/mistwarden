@@ -164,14 +164,17 @@ export function mergeSpecies(rows: SpeciesRow[]): SpeciesRow[] {
 export const traitUnder = (group: string, trait: string) =>
   trait.toLowerCase().startsWith(`${group.toLowerCase()}: `) ? trait.slice(group.length + 2) : trait;
 
-/** The species' numbers with the chosen subspecies' added (its ability bonuses in their place, where it replaces them). */
+/** The species' numbers with the chosen subspecies' added (its ability bonuses and traits in their place, where it replaces them). */
 export function speciesNumbers(row: SpeciesRow | undefined, subspecies: string | undefined): SpeciesNumbers & { size?: string; speed?: number } {
   const own = row?.data;
   const sub = own?.subspecies.find((s) => s.name === subspecies);
   const base = sub?.replacesAbilityBonuses ? undefined : own;
   const join = <T>(a: T[] | undefined, b: T[] | undefined) => [...(a ?? []), ...(b ?? [])];
+  const traded = new Set(sub?.replacesTraits?.map((t) => t.toLowerCase()));
+  // The one species trait whose skill picks are counted beside the trait list (the half-elf's).
+  const picking = traded.has('skill versatility') ? undefined : own;
   // Limited only where every choice is: one free choice among them opens all skills.
-  const choosing = [own, sub].filter((n) => n?.skillChoices);
+  const choosing = [picking, sub].filter((n) => n?.skillChoices);
   const skillsFrom = choosing.every((n) => n!.skillsFrom?.length) ? [...new Set(choosing.flatMap((n) => n!.skillsFrom!))] : [];
   return {
     size: own?.size,
@@ -181,12 +184,12 @@ export function speciesNumbers(row: SpeciesRow | undefined, subspecies: string |
     abilityChoices: (base?.abilityChoices ?? 0) + (sub?.abilityChoices ?? 0) || undefined,
     flexibleAbilities: base?.flexibleAbilities || sub?.flexibleAbilities || undefined,
     skills: join(own?.skills, sub?.skills),
-    skillChoices: (own?.skillChoices ?? 0) + (sub?.skillChoices ?? 0) || undefined,
+    skillChoices: (picking?.skillChoices ?? 0) + (sub?.skillChoices ?? 0) || undefined,
     skillsFrom: skillsFrom.length ? skillsFrom : undefined,
     languages: join(own?.languages, sub?.languages),
     languageChoices: (own?.languageChoices ?? 0) + (sub?.languageChoices ?? 0) || undefined,
     proficiencies: join(own?.proficiencies, sub?.proficiencies),
-    traits: join(own?.traits, sub?.traits),
+    traits: join(own?.traits.filter((t) => !traded.has(t.toLowerCase())), sub?.traits),
     featChoices: (own?.featChoices ?? 0) + (sub?.featChoices ?? 0) || undefined,
   };
 }
@@ -335,6 +338,14 @@ export function feat(chosen: BuilderFeat, rows: FeatRow[] | undefined) {
     description: row ? textFor({ ...row, featureTexts: { [row.name]: row.description ?? '' } }, row.name, 'character options') : chosen.description?.trim() ?? '',
     ...(row?.data.uses ? { uses: { max: row.data.uses.max, used: 0, recharge: row.data.uses.recharge } } : {}),
   };
+}
+
+// shortcut: the background's feat raises no score; add its bonus to startingScores when a background gives a feat that does.
+function backgroundFeat(background: BackgroundRow | undefined, rows: FeatRow[] | undefined, chosen: BuilderFeat[]): BuilderFeat[] {
+  const name = background?.data.feat;
+  const same = (f: { name: string }) => f.name.trim().toLowerCase() === name!.trim().toLowerCase();
+  if (!name || chosen.some(same)) return [];
+  return [{ name, id: rows?.find(same)?.id }];
 }
 
 const COUNT_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
@@ -529,14 +540,15 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
   const ownerOf = (trait: string) => (sub?.from && sub.traits.includes(trait) ? sub.from : species);
   const background = ctx.background;
 
-  const feats = [...chosenSpeciesFeats(state, numbers), ...chosenExtraFeats(state)].map((f) => feat(f, ctx.feats));
+  const picked = [...chosenSpeciesFeats(state, numbers), ...chosenExtraFeats(state)];
+  const feats = [...picked, ...backgroundFeat(background, ctx.feats, picked)].map((f) => feat(f, ctx.feats));
   const features = [
     ...numbers.traits.map((name) => ({ name, description: textFor(ownerOf(name), name, 'character options') })),
     ...(background?.data.feature ? [{ name: background.data.feature, description: textFor(background, background.data.feature, 'character options') }] : []),
     ...feats,
   ];
   // Where each came from, in the same order: a species' own trait is the species', a subspecies' its own.
-  const ownTraits = species?.data.traits.length ?? 0;
+  const ownTraits = numbers.traits.length - (sub?.traits.length ?? 0);
   const featureOrigins: FeatureOrigin[] = [
     ...numbers.traits.map((_, i) => ({ kind: 'species' as const, owner: i < ownTraits || !sub ? species!.name : sub.name })),
     ...(background?.data.feature ? [{ kind: 'background' as const, owner: background.name }] : []),

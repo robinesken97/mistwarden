@@ -797,3 +797,76 @@ describe('shapes that were refused or misread', () => {
     expect(Date.now() - started).toBeLessThan(10_000);
   }, 60_000);
 });
+
+describe('variants, granted languages and a background\'s feat', () => {
+  const species = (...parts: string[]) => entries(readOptionMarkdown('species', parts.join('\n\n'))).map((r) => ({ ...CreateSpeciesSchema.parse(r.entry), warnings: r.warnings }));
+
+  it('reads a variants box as subraces that take the place of a trait', () => {
+    const [tiefling] = species(
+      '## Tieflings', 'Lore.', '### Sidebar: Tiefling Variants',
+      'The game master may allow these for', 'your tiefling.',
+      '**Looks.** You may look unusual.',
+      '**Wild.** Your Intelligence score increases by 1, and your', 'Dexterity score increases by 2. This trait replaces the Ability Score Increase trait.',
+      '**Lantern Tongue.** You know the light cantrip. This trait replaces the Infernal Legacy trait.',
+      '**Ember.** This trait replaces one spell of the Infernal Legacy trait.',
+      '**Glider.** You glide. This', 'trait replaces the Infernal Legacy trait.',
+      'and so the lore around the box goes on.',
+    );
+    expect(tiefling.name).toBe('Tiefling');
+    expect(tiefling.data.subspecies.map((s) => [s.name, s.traits, s.replacesTraits, s.replacesAbilityBonuses])).toEqual([
+      ['Wild Tiefling', [], undefined, true],
+      ['Lantern Tongue Tiefling', ['Lantern Tongue'], ['Infernal Legacy'], undefined],
+      ['Ember Tiefling', ['Ember'], [], undefined],
+      ['Glider Tiefling', ['Glider'], ['Infernal Legacy'], undefined],
+    ]);
+    expect(tiefling.data.subspecies[0].abilityBonuses).toEqual([{ ability: 'intelligence', value: 1 }, { ability: 'dexterity', value: 2 }]);
+    expect(tiefling.featureTexts.Glider).toBe('You glide. This trait replaces the Infernal Legacy trait.');
+    expect(tiefling.warnings).toEqual(expect.arrayContaining([
+      '"Looks" of the Tiefling variants replaces no trait: not stored',
+      'Ember Tiefling: replaces only part of a trait: both are on the sheet',
+    ]));
+    expect(tiefling.warnings.filter((w) => w.includes('No text'))).toEqual([]);
+  });
+
+  it('reads a box of prose that gives up one trait as one variant', () => {
+    const [halfElf] = species(
+      '## Half-Elves', 'Lore.', '### Sidebar: Half-Elf Variants',
+      'Your half-elf can forgo', 'Skill Versatility and instead take one of these:',
+      '- Keen ears.', '- A swimming speed of 30 feet.',
+    );
+    expect(halfElf.data.subspecies).toMatchObject([{ name: 'Variant Half-Elf', traits: ['Half-Elf Variant'], replacesTraits: ['Skill Versatility'] }]);
+    expect(halfElf.featureTexts['Half-Elf Variant']).toContain('- A swimming speed of 30 feet.');
+  });
+
+  it('leaves a variants heading that trades nothing', () => {
+    expect(species('## Weather Variants', 'It rains more in autumn.')).toEqual([]);
+  });
+
+  it('adds a language an Extra Language trait names, and not one it lets the player choose', () => {
+    const traits = ['**Size.** Your size is Medium.', '**Speed.** 30 feet.'];
+    const [named, chosen] = species(
+      '### Reedfolk', '#### Reedfolk Traits', ...traits, '**Languages.** You can speak Common.', '**Extra Language.** You can speak, read, and write Aquan.',
+      '### Mossfolk', '#### Mossfolk Traits', ...traits, '**Languages.** You can speak Common.', '**Extra Language.** You can speak one extra language of your choice, such as Dwarvish or Elvish.',
+    );
+    expect(named.data.languages).toEqual(['Common', 'Aquan']);
+    expect(chosen.data.languages).toEqual(['Common']);
+    expect(chosen.data.languageChoices).toBe(1);
+  });
+
+  it("gives a species that leans on the document's rules the rules' languages", () => {
+    const [lineage, own] = species(
+      '## Ability Score Increases', 'Increase one score by 2 and a different score by 1, or three different scores by 1.',
+      '## Languages', 'Your character can speak, read, and write Common and one other language.',
+      '### Reedfolk', '#### Reedfolk Traits', '**Size.** Your size is Medium.', '**Speed.** 30 feet.',
+      '### Mossfolk', '#### Mossfolk Traits', '**Size.** Your size is Medium.', '**Speed.** 30 feet.', '**Languages.** You can speak Elvish.',
+    );
+    expect(lineage.data).toMatchObject({ flexibleAbilities: true, languages: ['Common'], languageChoices: 1 });
+    expect(own.data.languages).toEqual(['Elvish']);
+    expect(own.data.languageChoices).toBeUndefined();
+  });
+
+  it("reads the feat a background's feature gives", () => {
+    const file = ['## Reed Student', '**Skill Proficiencies:** Nature, Survival', '### Feature: Reed Initiate', 'You gain the Reed Initiate feat and must pick a', 'pond within it.'].join('\n\n');
+    expect(entries(readOptionMarkdown('background', file)).map((r) => CreateBackgroundSchema.parse(r.entry).data.feat)).toEqual(['Reed Initiate']);
+  });
+});
