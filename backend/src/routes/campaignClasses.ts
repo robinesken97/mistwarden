@@ -39,7 +39,7 @@ export async function listClasses(campaignId: string | null, all = false) {
     prisma.classTemplate.findMany({ where, select: { ...LIST_SELECT, icon: true }, orderBy: order }),
     prisma.subclassTemplate.findMany({ where, select: { ...LIST_SELECT, className: true }, orderBy: order }),
   ]);
-  const subs = await withEditions(subclasses, library);
+  const subs = await withEditions('subclasses', subclasses, library);
   return { classes: all ? classes : preferBookRows(classes, library?.prefers), subclasses: all ? subs : onePerName(subs) };
 }
 
@@ -59,7 +59,7 @@ export async function readClass(campaignId: string | null, classId: string, read
   });
   const reads = await readsText();
   const library = campaignId ? await campaignLibrary(campaignId) : null;
-  const rows = (await withEditions(subclasses, library)).map((s) => classRowForReader(s, reads));
+  const rows = (await withEditions('subclasses', subclasses, library)).map((s) => classRowForReader(s, reads));
   const off = new Set(library?.off);
   const listed = onePerName(rows.filter((s) => s.campaignId || !off.has(s.source)));
   const names = new Set(listed.map((s) => s.name.toLowerCase()));

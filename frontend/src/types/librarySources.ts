@@ -46,6 +46,17 @@ export interface LibraryDuplicate {
   className?: string;
   sources: string[];
   shown: string[];
+  /** Per edition, where the books differ: those with a version of their own, and the one every list shows (null: the players choose). */
+  versions?: { edition: LibraryEdition; sources: string[]; shown: string | null }[];
+}
+
+/** PUT /api/admin/library/versions: the book shown for a name, null for the players' choice. */
+export interface ShownVersionBody {
+  kind: LibraryDuplicate['kind'];
+  name: string;
+  className?: string;
+  edition: LibraryEdition;
+  source: string | null;
 }
 
 /** What every Markdown import of a book sends: the file, the tag without "custom:", the edition, optionally the title. */

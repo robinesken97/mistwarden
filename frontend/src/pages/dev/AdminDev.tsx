@@ -85,6 +85,8 @@ const LIBRARY = {
   duplicates: EMPTY ? [] : [
     { kind: 'spells', name: 'Fire Bolt', sources: ['srd', 'custom:hog'], shown: ['custom:hog'] },
     { kind: 'creatures', name: 'Bandit', sources: ['srd', 'custom:hog'], shown: ['custom:hog'] },
+    { kind: 'species', name: 'Moss Folk', sources: ['custom:ash', 'custom:hog'], shown: ['custom:hog'], versions: [{ edition: '2014', sources: ['custom:ash', 'custom:hog'], shown: 'custom:hog' as string | null }] },
+    { kind: 'subclasses', name: 'Order of the Tide', className: 'Warden of the Outer Harbour', sources: ['custom:ash', 'custom:hog'], shown: ['custom:hog'], versions: [{ edition: '2014', sources: ['custom:ash', 'custom:hog'], shown: null as string | null }] },
   ],
 };
 const CLASSES = EMPTY ? [] : ['Barbarian', 'Bard', 'Cleric', 'Druid', 'Fighter', 'Monk', 'Paladin', 'Ranger', 'Rogue', 'Sorcerer', 'Warlock', 'Wizard']
@@ -145,6 +147,9 @@ Object.assign(api as unknown as Record<string, unknown>, {
   inviteAdminUser: answer({ user: USERS[0], expiresInDays: 7 }),
   getAdminActivity: answer(ACTIVITY),
   getAdminLibrary: answer(LIBRARY),
+  setAdminShownVersion: async ({ name, source }: { name: string; source: string | null }) => {
+    for (const d of LIBRARY.duplicates) if (d.name === name && d.versions) d.versions = d.versions.map((v) => ({ ...v, shown: source }));
+  },
   getEncounterTable: () => answer(encounter)(),
   putEncounterTable: async () => (REFUSE ? refused('thresholds: Too small: expected array to have >=20 items; counts.2.to: The last range is open (null)') : (encounter = { table: {}, updatedAt: ago(0) })),
   deleteEncounterTable: async () => { encounter = { table: null, updatedAt: null }; },

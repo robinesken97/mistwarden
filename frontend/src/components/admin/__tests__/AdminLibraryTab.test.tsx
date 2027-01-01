@@ -14,6 +14,7 @@ import { afterDuplicates, sortSources, totalCounts } from '../adminLibrary';
 const api = vi.hoisted(() => ({
   getAdminLibrary: vi.fn(),
   listCampaignClasses: vi.fn(),
+  setAdminShownVersion: vi.fn(async () => undefined),
   updateAdminLibrarySource: vi.fn(),
   deleteAdminLibrarySource: vi.fn(),
   setClassIcon: vi.fn(),
@@ -104,6 +105,23 @@ describe('Administration › Library', () => {
     const shared = within(both).getByText('Wizard').closest('.row') as HTMLElement;
     expect(shared).toHaveTextContent('In ABC and SRD');
     expect(shared.querySelector('.row-trail')).toHaveTextContent('ABC');
+  });
+
+  it('lets an administrator show one book of a name whose books differ, and leave it to the players again', async () => {
+    const entry = (shown: string | null) => ({ ...LIBRARY, duplicates: [...LIBRARY.duplicates, { kind: 'species', name: 'Moss Folk', sources: ['custom:abc', 'custom:zed'], shown: ['custom:abc'], versions: [{ edition: '2014', sources: ['custom:abc', 'custom:zed'], shown }] }] });
+    api.getAdminLibrary.mockResolvedValue(entry(null));
+    renderTab();
+    const select = await screen.findByRole('combobox', { name: 'Shown version of Moss Folk' });
+    expect(select).toHaveTextContent('Players choose');
+    expect(within(screen.getByRole('heading', { name: /^In two books/ }).closest('section') as HTMLElement).queryByText('Moss Folk')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Let the players choose/ })).toBeNull();
+    api.getAdminLibrary.mockResolvedValue(entry('custom:zed'));
+    await userEvent.click(select);
+    await userEvent.click(screen.getByRole('option', { name: /Zed Almanac/ }));
+    const body = { kind: 'species', name: 'Moss Folk', edition: '2014' };
+    await waitFor(() => expect(api.setAdminShownVersion).toHaveBeenLastCalledWith({ ...body, source: 'custom:zed' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Let the players choose for Moss Folk' }));
+    await waitFor(() => expect(api.setAdminShownVersion).toHaveBeenLastCalledWith({ ...body, source: null }));
   });
 
   it('deletes a book from its ⋯ after a confirmation naming what it removes', async () => {

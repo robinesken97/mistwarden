@@ -35,6 +35,7 @@ async function signIn(role: 'ADMIN' | 'USER' = 'USER'): Promise<{ id: string; ag
 }
 let gm: { id: string; agent: request.Agent };
 let player: { id: string; agent: request.Agent };
+let admin: { id: string; agent: request.Agent };
 
 const sub = (name: string, trait: string) => ({ name, abilityBonuses: [], skills: [], languages: [], proficiencies: [], traits: [trait] });
 const numbers = { abilityBonuses: [], skills: [], languages: [], proficiencies: [] };
@@ -42,6 +43,7 @@ const numbers = { abilityBonuses: [], skills: [], languages: [], proficiencies: 
 beforeAll(async () => {
   gm = await signIn();
   player = await signIn();
+  admin = await signIn('ADMIN');
   const campaign = await createTestCampaign(gm.id, { name: `Moss ${run}`, gameSystem: 'FIFTH_EDITION' });
   campaignId = campaign.id;
   await prisma.campaignMembership.create({ data: { userId: gm.id, campaignId, role: 'GM', characterIds: [] } });
@@ -58,6 +60,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await prisma.shownVersion.deleteMany({ where: { source: { in: [FULL, OTHER, ADDS] } } });
   const where = { where: { source: { in: [FULL, OTHER, ADDS] } } };
   await Promise.all([prisma.speciesTemplate.deleteMany(where), prisma.subclassTemplate.deleteMany(where), prisma.classTemplate.deleteMany(where)]);
   await cleanupCampaigns([campaignId]);
@@ -111,4 +114,53 @@ it('gives a sheet\'s origins every version of its species', async () => {
   const res = await gm.agent.get('/api/feature-mappings/origins').query({ campaignId, race: MOSS });
   expect(res.status).toBe(200);
   expect(JSON.stringify(res.body)).toContain('Bark');
+});
+
+describe('the version an administrator shows', () => {
+  const choice = (source: string | null) => ({ kind: 'species', name: MOSS, edition: '2014', source });
+  const set = (agent: request.Agent, source: string | null) => agent.put('/api/admin/library/versions').send(choice(source));
+  const listed = async () => ((await admin.agent.get('/api/admin/library')).body.duplicates as Array<{ name: string; shown: string[]; versions?: unknown }>).filter((d) => d.name === MOSS || d.name === PATH);
+
+  it('is an administrator\'s to set, among the books that differ', async () => {
+    expect((await set(request.agent(app), OTHER)).status).toBe(401);
+    for (const { agent } of [gm, player]) expect((await set(agent, OTHER)).status).toBe(403);
+    for (const source of [ADDS, 'srd', 'custom:none']) expect((await set(admin.agent, source)).status).toBe(400);
+    expect((await admin.agent.put('/api/admin/library/versions').send({ ...choice(OTHER), kind: 'spells' })).status).toBe(400);
+    expect(await prisma.shownVersion.count({ where: { source: { in: [FULL, OTHER, ADDS] } } })).toBe(0);
+    // Two books that print a name alike have no versions to choose between.
+    const [moss, path] = [MOSS, PATH].map(async (n) => (await listed()).find((d) => d.name === n));
+    expect((await moss)?.versions).toEqual([{ edition: '2014', sources: [FULL, OTHER].sort(), shown: null }]);
+    expect((await path)?.versions).toBeUndefined();
+  });
+
+  it('is the base for everyone, with the subspecies the other books add', async () => {
+    expect((await set(admin.agent, OTHER)).status).toBe(200);
+    for (const { agent } of [gm, player]) {
+      const [row, ...rest] = await species(agent);
+      expect([rest, row.source, (row as { pinned?: boolean }).pinned]).toEqual([[], OTHER, true]);
+      expect(row.data.subspecies.map((s) => [s.name, s.from?.source])).toEqual(expect.arrayContaining([['Dusk', ADDS], ['Hill', FULL]]));
+      // A character that holds the other version still finds its row.
+      expect(row.versions?.map((v) => v.source)).toEqual([FULL]);
+    }
+    expect((await species(gm.agent, { all: '1' })).filter((s) => (s as { pinned?: boolean }).pinned).map((s) => s.source)).toEqual([OTHER]);
+    expect((await listed()).find((d) => d.name === MOSS)).toMatchObject({ shown: [OTHER], versions: [{ shown: OTHER }] });
+  });
+
+  it('gives way where a campaign has the book off, and comes back with it', async () => {
+    await allow(OTHER, false);
+    const [row] = await species(player.agent);
+    expect([row.source, (row as { pinned?: boolean }).pinned]).toEqual([FULL, undefined]);
+    await allow(OTHER, true);
+    expect((await species(player.agent))[0].source).toBe(OTHER);
+  });
+
+  it('outlives the book\'s re-import, and null leaves it to the players again', async () => {
+    const { id: _id, ...old } = await prisma.speciesTemplate.findFirstOrThrow({ where: { source: OTHER } });
+    await prisma.speciesTemplate.deleteMany({ where: { source: OTHER } });
+    expect((await species(player.agent))[0].source).toBe(FULL);
+    await prisma.speciesTemplate.create({ data: { ...old, data: old.data as object, featureTexts: old.featureTexts as object } });
+    expect((await species(player.agent))[0].source).toBe(OTHER);
+    expect((await set(admin.agent, null)).status).toBe(200);
+    expect((await species(player.agent))[0].source).toBe(FULL);
+  });
 });

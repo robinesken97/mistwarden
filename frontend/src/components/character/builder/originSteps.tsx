@@ -35,7 +35,7 @@ import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes
 import { CHOICE_RING, originSymbol, type OriginRow } from '@/utils/optionIcons';
 import { plainLine } from '@/utils/plainText';
 import { ChoiceList, ChoiceRow, DetailHead, LibraryText, Marks, OwnEntry, TwoUp } from './lists';
-import { pickedRow, type OnePerName } from '@/utils/onePerName';
+import { choosesVersion, pickedRow, type OnePerName } from '@/utils/onePerName';
 import { withoutPicksOf } from '@/utils/featureChoices';
 import RuleText from '@/components/ui/RuleText';
 import StateIcon from '@/components/ui/StateIcon';
@@ -171,7 +171,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
       <Fact label="Darkvision" icon={<StateIcon name="eye" size={14} className="mr-1.5 inline-block align-[-2px]" />}>{numbers.darkvision ? `${numbers.darkvision} ft` : '—'}</Fact>
     </FactList>
   );
-  const version = !!entry?.versions && <VersionSelect id="builder-species-version" entry={entry} value={row?.id} onChange={choose} />;
+  const version = choosesVersion(entry) && <VersionSelect id="builder-species-version" entry={entry} value={row?.id} onChange={choose} />;
   // Each subspecies names its book once another book than the species' has added some.
   const named = row?.data.subspecies.some((s) => s.from);
   const pick = row && row.data.subspecies.length > 0 && (
@@ -367,7 +367,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
   const picks = backgroundSkillPicks(state, numbers, row);
   const found = backgrounds.filter((b) => contains(b.name, search));
   const choose = (b: BackgroundRow) => set({ background: { name: b.name, id: b.id }, gold: null, backgroundSkills: [] });
-  const version = !!entry?.versions && <VersionSelect id="builder-background-version" entry={entry} value={row?.id} onChange={choose} />;
+  const version = choosesVersion(entry) && <VersionSelect id="builder-background-version" entry={entry} value={row?.id} onChange={choose} />;
 
   const facts = d && (
     <FactList className={FACTS}>
