@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   sendChatMessage: vi.fn(),
   ws: { current: undefined as unknown },
   eventsSync: vi.fn(),
+  showToast: vi.fn(),
 }));
 vi.mock('@/services/character.service', () => ({ default: { getCharacter: mocks.getCharacter } }));
 vi.mock('@/services/campaign.service', () => ({ default: { getCampaign: mocks.getCampaign } }));
@@ -36,7 +37,7 @@ vi.mock('@/services/api', () => {
   return { api, default: api };
 });
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'user-1', displayName: 'Robin', platformRole: 'USER' } }) }));
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }), useOptionalToast: () => ({ showToast: vi.fn() }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: mocks.showToast }), useOptionalToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   WebSocketProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useOptionalWebSocket: () => mocks.ws.current,
@@ -165,6 +166,21 @@ describe('a character without a campaign', () => {
     expect(screen.getByRole('menuitem', { name: 'Give Inspiration' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: /^Add XP/ })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: /^Level up\s*Add the character to a campaign first\.$/ })).toBeDisabled();
+  });
+
+  it('offers to undo XP just added, and takes back only them', async () => {
+    const stored = server(sheet({ experiencePoints: 100 })) as unknown as () => { experiencePoints: number };
+    renderPage();
+    await screen.findByText('Hit Dice');
+    fireEvent.click(screen.getByRole('button', { name: 'Sheet menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Add XP/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'XP to award' }), { target: { value: '250' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Award' }));
+    await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith('250 XP added.', 'success', undefined, expect.objectContaining({ label: 'Undo' })));
+    expect(stored().experiencePoints).toBe(350);
+    const undo = mocks.showToast.mock.lastCall![3] as { onClick: () => void };
+    await act(async () => undo.onClick());
+    await waitFor(() => expect(stored().experiencePoints).toBe(100));
   });
 
   it('shows the roll log closed as one line with the total, and a roll does not open it', async () => {

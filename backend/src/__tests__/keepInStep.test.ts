@@ -668,6 +668,12 @@ describe('one row per name', () => {
   });
 });
 
+describe('the word for a race or species', () => {
+  it('is decided by the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/originWords.ts')).toBe(read('backend/src/utils/originWords.ts'));
+  });
+});
+
 describe('the token centre', () => {
   it('is the same file in the browser and on the server', () => {
     expect(read('frontend/src/utils/tokenCentre.ts')).toBe(read('backend/src/utils/tokenCentre.ts'));

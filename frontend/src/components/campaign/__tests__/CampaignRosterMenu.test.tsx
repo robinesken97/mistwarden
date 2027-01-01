@@ -220,17 +220,17 @@ describe("a roster character's menu on the compact layout", () => {
   });
 });
 
-// Temporary HP: for whoever may change the character's hit points, in a
+// Temporary hit points: for whoever may change the character's hit points, in a
 // system whose rules have temporary hit points (utils/temporaryHp); the rule
 // for a second grant is the dialog's (TemporaryHpDialog.test.tsx).
-describe('Temporary HP on a roster character', () => {
+describe('Temporary hit points on a roster character', () => {
   const inSystem = (gameSystem: string, temp = 0): RosterMember[] => [
     member('dm', 'Mara', CampaignRole.GM),
     ...[member('p1', 'Ash', CampaignRole.PLAYER), member('p2', 'Bea', CampaignRole.PLAYER)].map((m) => ({
       ...m, characters: m.characters.map((c) => ({ ...c, gameSystem, hp: { current: 7, max: 10, temp } })),
     })) as RosterMember[],
   ];
-  const TEMPORARY_HP = '[shield-plus] Temporary HP';
+  const TEMPORARY_HP = '[shield-plus] Temporary hit points';
 
   beforeEach(() => { h.emitCharacterTemporaryHp.mockReset(); });
 
@@ -262,7 +262,7 @@ describe('Temporary HP on a roster character', () => {
     h.api.getCampaignCharacters.mockResolvedValue({ roster: inSystem('FIFTH_EDITION', 3) });
     render(<CampaignRoster />);
     await rightClick("Ash's hero");
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Temporary HP/ })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Temporary hit points/ })); });
     fireEvent.change(screen.getByLabelText("Temporary hit points for Ash's hero"), { target: { value: '8' } });
     fireEvent.click(screen.getByRole('button', { name: 'Grant' }));
     expect(h.emitCharacterTemporaryHp).not.toHaveBeenCalled();

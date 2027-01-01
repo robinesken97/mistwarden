@@ -17,6 +17,7 @@
  * row's text is mounted only while it is open.
  */
 
+import { originWords, type OriginWords } from '@/utils/originWords';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { createElement, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -63,6 +64,7 @@ import { cn } from '@/utils/cn';
 const SHOWN_MAX = 200;
 
 export const OPTION_SEGMENTS = [
+  // Named by the edition (utils/originWords.ts).
   ['species', 'Species'], ['classes', 'Classes'], ['backgrounds', 'Backgrounds'], ['feats', 'Feats'], ['conditions', 'Conditions'],
 ] as const;
 export type OptionSegment = (typeof OPTION_SEGMENTS)[number][0];
@@ -164,16 +166,16 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
  * Its line is size | speed | "N subraces", or its special (darkvision, a swim speed) with none; a supplement alone
  * under its own filter takes size, speed and bonuses from the species of its name in any book.
  */
-export function speciesEntries(options: CharacterOptions | undefined, sources: readonly string[]): OptionEntry[] {
+export function speciesEntries(options: CharacterOptions | undefined, sources: readonly string[], words = originWords()): OptionEntry[] {
   const all = options?.species ?? [];
   return entriesOf(onePerName(all.filter((r) => fromSources(r, sources))), (main) => {
     const same = [main, ...all.filter((r) => r.name.trim().toLowerCase() === main.name.trim().toLowerCase())];
     const speed = same.find((r) => r.data.speed)?.data.speed;
     const subraces: Subrace[] = (main.data.subspecies ?? []).map((sub) => ({ sub, row: sub.from ?? main }));
     return {
-      id: main.id, name: main.name.trim(), from: main, picture: originSymbol('species', main).src, readable: main.description !== null, srdTexts: main.textsOf === 'srd',
+      id: main.id, name: main.name.trim(), from: main, species: main, picture: originSymbol('species', main).src, readable: main.description !== null, srdTexts: main.textsOf === 'srd',
       speciesBase: same.find((r) => r.data.abilityBonuses?.length),
-      line: { value: speciesSize(same.find((r) => r.data.size)?.data.size), facts: [speed ? `${speed} ft` : '', subraces.length ? `${subraces.length} subspecies` : speciesSpecial(main.data, main.featureTexts)] },
+      line: { value: speciesSize(same.find((r) => r.data.size)?.data.size), facts: [speed ? `${speed} ft` : '', subraces.length ? `${subraces.length} ${subraces.length === 1 ? words.subOne : words.subMany}` : speciesSpecial(main.data, main.featureTexts)] },
       text: () => <OptionText description={main.description} featureTexts={main.featureTexts} omit={subraceKeys(main)} />,
       subraces,
     };
@@ -197,6 +199,7 @@ export default function OptionsLibrary({ isOpen, onClose }: { isOpen: boolean; o
 /** The library while it is open: only then does it ask the server for anything. */
 function OptionsLibraryContent() {
   const { campaign, userRole } = useCampaign();
+  const words = originWords(campaign?.edition);
   const { user } = useAuth();
   const campaignId = campaign?.id ?? null;
   const isGM = userRole === 'GM';
@@ -234,12 +237,12 @@ function OptionsLibraryContent() {
     [segment, optionsQuery.data, classesQuery.data, campaignId, readsImported],
   );
   const entries = useMemo(() => {
-    if (segment === 'species') return speciesEntries(optionsQuery.data, picks);
+    if (segment === 'species') return speciesEntries(optionsQuery.data, picks, words);
     const options = optionsQuery.data;
     if (!options || (segment !== 'backgrounds' && segment !== 'feats')) return rows;
     const listed = <T extends FeatRow | BackgroundRow>(all: T[]) => onePerName(all.filter((r) => fromSources(r, picks)));
     return optionEntries(segment, { ...options, backgrounds: listed(options.backgrounds), feats: listed(options.feats) }, undefined, campaignId ?? '');
-  }, [segment, optionsQuery.data, picks, rows, campaignId]);
+  }, [segment, optionsQuery.data, picks, rows, campaignId, words]);
   const shown = useMemo(() => {
     const wanted = search.trim().toLowerCase();
     const keep = new Set(preferNonSrd(entries.map((e) => ({ id: e.id, name: e.name, source: e.from.source, unreadable: !e.readable })), picks.join()).map((e) => e.id));
@@ -251,11 +254,13 @@ function OptionsLibraryContent() {
   }, [entries, search, picks, typeFilter]);
 
   const srd = segment === 'conditions' || entries.some((e) => e.srdTexts) || [...entries.map((e) => e.from), ...entries.flatMap((e) => (e.subraces ?? []).map((r) => r.row))].some((from) => optionSource(from).label === 'SRD');
-  const { noun, kind } = NOUNS[segment];
+  const kind = NOUNS[segment].kind;
+  const noun = segment === 'species' ? words.many : NOUNS[segment].noun;
   const tables = useRollTables({ campaignId: campaignId ?? '', enabled: !!campaignId && onTables, gives: campaign?.gameSystem === 'FIFTH_EDITION', search, picks, titles, openId, onOpen: setOpenId, max: SHOWN_MAX });
   const loading = query?.isLoading ?? false;
-  const categories = [...OPTION_SEGMENTS, ...(isGM ? [['tables', 'Tables'] as const] : [])];
-  const category = onTables ? 'Tables' : OPTION_SEGMENTS.find(([v]) => v === segment)![1];
+  const segments = OPTION_SEGMENTS.map(([value, label]) => [value, value === 'species' ? words.Many : label] as const);
+  const categories = [...segments, ...(isGM ? [['tables', 'Tables'] as const] : [])];
+  const category = onTables ? 'Tables' : segments.find(([v]) => v === segment)![1];
   const sources = onTables ? tables.sources : rows.map((e) => e.from);
   const scopes = FILTER_SCOPES.filter((k) => sources.some((from) => spellScope(from) === k));
   const versionOf = (e: OptionEntry) => ({ id: e.id, source: e.from.source, playersChoose: e.from.playersChoose });
@@ -269,7 +274,7 @@ function OptionsLibraryContent() {
             <VersionSelect id="library-version" entry={{ ...versionOf(e), versions: e.versions?.map(versionOf) }} value={v.id} onChange={(x) => setVersionId(x.id)} />
           </BooksOf.Provider>
           <div className={PROSE}>{v.text()}</div>
-          {!!v.subraces?.length && <SubraceList subraces={v.subraces} species={v.speciesBase} name={v.name} picture={v.picture} sourceOf={sourceOf} />}
+          {!!v.subraces?.length && <SubraceList words={words} subraces={v.subraces} species={v.speciesBase} name={v.name} picture={v.picture} sourceOf={sourceOf} />}
         </>
       ),
       source: v.kind === 'condition' ? undefined : sourceOf(v.from),
@@ -387,10 +392,10 @@ function ClassText({ campaignId, row }: { campaignId: string; row: ClassListRow 
  * A species' subraces under its text, a group of their own: a row each (the bonuses in all, then the key trait) that opens its
  * own texts, one at a time.
  */
-function SubraceList({ subraces, species, name, picture, sourceOf }: { subraces: Subrace[]; species?: SpeciesRow; name: string; picture?: string; sourceOf: (from: OptionEntry['from']) => string }) {
+function SubraceList({ words, subraces, species, name, picture, sourceOf }: { words: OriginWords; subraces: Subrace[]; species?: SpeciesRow; name: string; picture?: string; sourceOf: (from: OptionEntry['from']) => string }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <RowGroup as="div" headAs="h4" title="Subspecies" count={subraces.length}>
+    <RowGroup as="div" headAs="h4" title={words.SubMany} count={subraces.length}>
       {subraces.map((r) => {
         const key = `${r.row.id}:${r.sub.name}`;
         // The bonuses a character of this subrace gets in all (species plus subrace); one that changes nothing says so.
@@ -401,7 +406,7 @@ function SubraceList({ subraces, species, name, picture, sourceOf }: { subraces:
             key={key}
             title={r.sub.name}
             symbol={<OptionSymbol kind="species" name={name} picture={picture} />}
-            parts={[ability, plain ? 'As the species' : subraceKeyTrait(r.sub)].filter(Boolean)}
+            parts={[ability, plain ? `As the ${words.one}` : subraceKeyTrait(r.sub)].filter(Boolean)}
             open={open === key}
             onToggle={() => setOpen(open === key ? null : key)}
             details={{ actions: <div className={PROSE}><SubraceText r={r} /></div>, source: sourceOf(r.row) }}

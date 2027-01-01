@@ -16,6 +16,7 @@ import '@/styles/note-markdown.css';
 import { createContext, useContext, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
+import BackTo from '@/components/ui/BackTo';
 import Button from '@/components/ui/Button';
 import { useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
 import api from '@/services/api';
@@ -130,30 +131,37 @@ export function useItemTexts(campaignId: string | null, items: ReadonlyArray<Ite
   return { texts: reads.map((read) => read.data?.description || null), loading: reads.some((read) => read.isLoading) };
 }
 
-export function LinkedItem({ campaignId, row, onApply }: {
-  campaignId: string;
+export function LinkedItem({ campaignId, row, onApply, differs, onReset }: {
+  campaignId: string | null;
   row: FifthEditionInventoryItem;
   /** The editor's: copies the library's fields onto the row. */
   onApply?: (item: ItemSummary) => void;
+  /** Whether the row was changed by hand, and the way back to the library's numbers. */
+  differs?: (row: FifthEditionInventoryItem, item: ItemSummary) => boolean;
+  onReset?: (item: ItemSummary) => void;
 }) {
   const [item] = useLinkedItems(campaignId, [row]).linked;
   if (!item) return null;
   return (
-    <LinkedRow name={row.name} changed={libraryChanged(row, item)} onApply={onApply ? () => onApply(item) : undefined}>
+    <LinkedRow name={row.name} changed={libraryChanged(row, item)} onApply={onApply ? () => onApply(item) : undefined}
+      reset={differs?.(row, item) && onReset ? { to: `the library's ${item.name}`, run: () => onReset(item) } : undefined}>
       <ItemDetails campaignId={campaignId} item={item} />
     </LinkedRow>
   );
 }
 
-export function LinkedSpell({ campaignId, row, onApply }: {
-  campaignId: string;
+export function LinkedSpell({ campaignId, row, onApply, differs }: {
+  campaignId: string | null;
   row: FifthEditionSpell;
   onApply?: (spell: SpellSummary) => void;
+  /** Whether the row was changed by hand: applying the library's spell is the way back too. */
+  differs?: (row: FifthEditionSpell, spell: SpellSummary) => boolean;
 }) {
   const [spell] = useLinkedSpells(campaignId, [row]).linked;
   if (!spell) return null;
   return (
-    <LinkedRow name={row.name} changed={libraryChanged(row, spell)} onApply={onApply ? () => onApply(spell) : undefined}>
+    <LinkedRow name={row.name} changed={libraryChanged(row, spell)} onApply={onApply ? () => onApply(spell) : undefined}
+      reset={differs?.(row, spell) && onApply ? { to: `the library's ${spell.name}`, run: () => onApply(spell) } : undefined}>
       <SpellDetails campaignId={campaignId} spell={spell} />
     </LinkedRow>
   );
@@ -175,7 +183,7 @@ export function LibraryChangedNotice({ name, onApply }: { name: string; onApply?
   );
 }
 
-function LinkedRow({ name, changed, onApply, children }: { name: string; changed: boolean; onApply?: () => void; children: React.ReactNode }) {
+function LinkedRow({ name, changed, onApply, reset, children }: { name: string; changed: boolean; onApply?: () => void; reset?: { to: string; run: () => void }; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="w-full space-y-1">
@@ -191,6 +199,8 @@ function LinkedRow({ name, changed, onApply, children }: { name: string; changed
         </button>
         {changed && <LibraryChangedNotice name={name} onApply={onApply} />}
       </div>
+      {/* A library entry that changed is offered by its own line. */}
+      {reset && !changed && <BackTo to={reset.to} onClick={reset.run} />}
       {open && children}
     </div>
   );

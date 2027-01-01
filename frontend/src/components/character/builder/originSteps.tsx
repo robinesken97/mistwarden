@@ -4,6 +4,7 @@
  * entry of the player's own, and what is chosen beside it (a phone opens the chosen row and shows it there).
  */
 
+import { useOriginWords } from '@/hooks/useOriginWords';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Award, BookOpen, Coins, Dices, Footprints, Minus, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
 import AbilityWord from '@/components/ui/AbilityWord';
@@ -156,6 +157,7 @@ const FIELDS = 'flex flex-col gap-6';
 export const factIcon = (Icon: typeof Ruler) => <Icon className="mr-1.5 inline-block size-3.5 align-[-2px]" aria-hidden="true" />;
 
 export function SpeciesStep({ state, set, species }: OriginStepProps & { species: SpeciesRow[] }) {
+  const words = useOriginWords();
   const [search, setSearch] = useState('');
   const phone = useMediaQuery('(max-width: 639px)');
   const title = useBookTitle();
@@ -182,7 +184,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
   // Each subspecies names its book once another book than the species' has added some.
   const named = row?.data.subspecies.some((s) => s.from);
   const pick = row && row.data.subspecies.length > 0 && (
-    <EditorField label="Subspecies" htmlFor="builder-subspecies" hint={named ? 'Subspecies from all books are listed.' : undefined}>
+    <EditorField label={words.SubOne} htmlFor="builder-subspecies" hint={named ? `${words.SubMany} from all books are listed.` : undefined}>
       <Select id="builder-subspecies" value={state.species?.subspecies ?? ''} onChange={(e) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { ...state.species!, subspecies: e.target.value || undefined }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })} className={SELECT_BOX}>
         <option value="">Base</option>
         {row.data.subspecies.map((s) => {
@@ -198,7 +200,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
   };
   const languages = [...numbers.languages, numbers.languageChoices ? `${numbers.languageChoices} of your choice` : ''].filter(Boolean);
   const head = state.species && (
-    <DetailHead ring={speciesDisc(row ?? state.species, 'size-10')} title={state.species.subspecies || state.species.name} intro={row ? row.description : 'Your own species'}>{(version || pick) && <div className={FIELDS}>{version}{pick}</div>}</DetailHead>
+    <DetailHead ring={speciesDisc(row ?? state.species, 'size-10')} title={state.species.subspecies || state.species.name} intro={row ? row.description : `Your own ${words.one}`}>{(version || pick) && <div className={FIELDS}>{version}{pick}</div>}</DetailHead>
   );
 
   const opened = row && (
@@ -214,7 +216,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
 
   return (
     <StepColumns aside={phone ? undefined : (
-      <Detail label="Selected species" empty="Choose a species, or add your own.">
+      <Detail label={`Selected ${words.one}`} empty={`Choose a ${words.one}, or add your own.`}>
         {state.species && (
           <>
             {head}
@@ -236,9 +238,9 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
         )}
       </Detail>
     )}>
-      <ChooseColumn noun="species" plural="species" group="Species" search={search} onSearch={setSearch} count={found.length}
+      <ChooseColumn noun={words.one} plural={words.many} group={words.Many} search={search} onSearch={setSearch} count={found.length}
         onOwn={(name) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })}
-        own={state.species && !row && <ChoiceRow selected title={state.species.name} line="Your own species" lead={speciesDisc(state.species)} onClick={() => undefined} />}>
+        own={state.species && !row && <ChoiceRow selected title={state.species.name} line={`Your own ${words.one}`} lead={speciesDisc(state.species)} onClick={() => undefined} />}>
         <TwoUp items={found} render={(s) => (
           <ChoiceRow key={s.id} selected={s === entry} title={s.name} lead={speciesDisc(s)}
             // Opened on a phone, the body says all of it.

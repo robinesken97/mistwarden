@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-23.
-/** The Sheet tab's Senses group (5d S2): passive senses, darkvision, languages and what the character is trained with. */
+/** The Sheet tab's Senses group (5d S2): passive checks, darkvision, languages and what the character is trained with. */
 
 import type { FC, ReactNode } from 'react';
 import { Eye } from 'lucide-react';
@@ -26,7 +26,7 @@ const Senses: FC<TabProps> = ({ core, props }) => {
     ...(senses.darkvision > 0 ? [<><StateIcon name="eye" size={18} className={cn('mr-1 inline-block', ICON_ON_CAPS_18)} />{`Darkvision ${senses.darkvision} ft.`}</>] : []),
   ];
   const rows: Array<{ title: string; symbol: ReactNode; parts: ReactNode[] }> = [
-    { title: 'Passive senses', symbol: <Eye aria-hidden="true" strokeWidth={1.6} absoluteStrokeWidth />, parts: passive },
+    { title: 'Passive checks', symbol: <Eye aria-hidden="true" strokeWidth={1.6} absoluteStrokeWidth />, parts: passive },
     { title: 'Languages', symbol: <ElementIcon name="languages" size={20} />, parts: senses.languages },
     { title: 'Armor and weapons', symbol: <ItemKindIcon kind="shield" size={20} />, parts: senses.armorAndWeapons },
     { title: 'Tools', symbol: <ItemKindIcon kind="tool" size={20} />, parts: senses.tools },

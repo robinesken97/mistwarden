@@ -1622,7 +1622,8 @@ export interface CreateCharacterRequest {
 export interface UpdateCharacterRequest {
   name?: string;
   data?: CharacterData;
-  tokenImageUrl?: string;
+  /** Null takes the stored picture off. */
+  tokenImageUrl?: string | null;
   /**
    * The character's `updatedAt` as the sheet was loaded. The server refuses the
    * save with 409 if the character has changed since. Required here so no
@@ -2151,23 +2152,26 @@ export interface NowPlaying {
   resume: { playlistId: string; playlistName: string | null } | null;
   /** The GM lets players add to the queue. */
   playersMayQueue: boolean;
+  /** The GM shows players the titles. Without it a player is sent `null` for each of the GM's. */
+  playersSeeTitles?: boolean;
 }
 
 /** One item of the music queue: a track of this server, or a YouTube video (videoId). */
 export interface AtmosphereQueueItem {
   id: string;
   videoId: string | null;
-  title: string;
+  /** `null`: the GM's, its title kept from players. */
+  title: string | null;
   addedBy: string | null;
 }
 
-/** atmosphere.queue: add (anyone the GM allows), remove (the GM, or a player their own), move and the switch (the GM). */
+/** atmosphere.queue: add (anyone the GM allows), remove (the GM, or a player their own), move and the switches (the GM). */
 export type AtmosphereQueueEvent =
   | { action: 'add'; assetId: string; at: 'next' | 'end' }
   | { action: 'add'; videoId: string; title: string; at: 'next' | 'end' }
   | { action: 'remove'; itemId: string }
   | { action: 'move'; itemId: string; toIndex: number }
-  | { action: 'players'; value: boolean };
+  | { action: 'players' | 'titles'; value: boolean };
 
 export interface AtmosphereStateBroadcast {
   state: NowPlaying;

@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-08.
 /** The abilities step's improvements and feats: one slot per Ability Score Improvement of the class up to the chosen level, the species' feats and extra feats. */
 
+import { useOriginWords } from '@/hooks/useOriginWords';
 import { useEffect, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { PickerDialog, pickerSubtitle } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
@@ -120,6 +121,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
   /** The campaign's free feat at level 1 (tableRules.ts freeFeatAtLevel1): the first extra feat is offered from the start and has no remove button. Only with Feats on. */
   freeFeat?: boolean;
 }) {
+  const words = useOriginWords();
   const free = freeFeat && featsAllowed;
   useEffect(() => { if (free && state.extraFeats.length === 0) set({ extraFeats: [null] }); }, [free, state.extraFeats.length, set]);
   const modes = featsAllowed ? MODES : MODES.filter(([m]) => m !== 'feat');
@@ -166,11 +168,11 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
   return (
     <RowGroup title="Improvements and feats" count={state.cls ? `${state.cls.name} ${state.cls.level}` : undefined}>
       {note && <p className={PROSE}>{note}</p>}
-      {!numbers.featChoices && numbers.traits.some((t) => /(^|: )feat$/i.test(t)) && <p className={cn(PROSE, 'mt-4')}>Your species gives a feat: add it as an extra feat.</p>}
+      {!numbers.featChoices && numbers.traits.some((t) => /(^|: )feat$/i.test(t)) && <p className={cn(PROSE, 'mt-4')}>Your {words.one} gives a feat: add it as an extra feat.</p>}
       <div className="flex flex-col gap-6 [&:not(:first-child,.group-head+*)]:mt-6">
         {Array.from({ length: numbers.featChoices ?? 0 }, (_, i) => (
-          <div key={`s${i}`} role="group" aria-label={`Species feat ${i + 1}`} className="flex flex-col gap-3">
-            {featField('Species feat', state.speciesFeats[i] ?? null, (f) => setSpecies(i, f))}
+          <div key={`s${i}`} role="group" aria-label={`${words.One} feat ${i + 1}`} className="flex flex-col gap-3">
+            {featField(`${words.One} feat`, state.speciesFeats[i] ?? null, (f) => setSpecies(i, f))}
           </div>
         ))}
         {levels.map(slot)}

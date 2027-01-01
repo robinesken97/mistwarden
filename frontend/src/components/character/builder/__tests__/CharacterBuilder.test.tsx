@@ -53,12 +53,25 @@ async function pickFeat(scope: HTMLElement, name: string) {
 }
 
 describe('New character', () => {
-  it('offers the three ways and shows the campaign\'s sources', async () => {
+  it.each([['2014', 'Race', 'races'], ['2024', 'Species', 'species']])('names the first step by the %s rules', async (edition, word, many) => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    wrap(<CharacterBuilder campaign={{ ...CAMPAIGN, edition } as Campaign} onClose={() => {}} onCreated={() => {}} />);
+    const dialog = screen.getByRole('dialog', { name: 'New character' });
+    expect(within(dialog).getByRole('button', { name: `${word} (done)` })).toBeInTheDocument();
+    expect(await within(dialog).findByLabelText(`Search ${many}`)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByText('Elf'));
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Skills/ }));
+    // Where a skill comes from.
+    expect(within(dialog).getByText(word, { selector: 'span.w-23' })).toBeInTheDocument();
+  });
+
+  it('offers the two ways, the import having its button on the page, and shows the campaign\'s sources', async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
     api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
     const onChoose = vi.fn();
     wrap(<NewCharacterChooser campaigns={[CAMPAIGN]} onClose={() => {}} onChoose={onChoose} />);
-    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual([expect.stringMatching(/^Guided/), expect.stringMatching(/^Blank sheet/), expect.stringMatching(/^Import file/)]);
+    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual([expect.stringMatching(/^Guided/), expect.stringMatching(/^Blank sheet/)]);
     expect(await screen.findByText('SRD 5.1')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
     expect(onChoose).toHaveBeenCalledWith('guided', CAMPAIGN, true);
@@ -184,8 +197,8 @@ describe('New character', () => {
     const { unmount } = wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
     await userEvent.click(await screen.findByText('Elf'));
     expect(screen.queryByLabelText('Version')).toBeNull();
-    expect(optionLabels(screen.getByLabelText('Subspecies'))).toEqual(['Base', 'Marsh Elf (Guide of Hidden Isles)']);
-    expect(screen.getByText('Subspecies from all books are listed.')).toBeInTheDocument();
+    expect(optionLabels(screen.getByLabelText('Subrace'))).toEqual(['Base', 'Marsh Elf (Guide of Hidden Isles)']);
+    expect(screen.getByText('Subraces from all books are listed.')).toBeInTheDocument();
     unmount();
 
     api.listCampaignCharacterOptions.mockResolvedValue({ species: onePerName([ELF, book, other, adds].map((s) => ({ ...s, playersChoose: true }))), backgrounds: [], feats: [] });
@@ -262,7 +275,7 @@ describe('New character', () => {
     await userEvent.click(await within(dialog).findByText('Elf'));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Abilities' }));
 
-    const row = within(dialog).getByRole('group', { name: 'Species feat 1' });
+    const row = within(dialog).getByRole('group', { name: 'Race feat 1' });
     expect(within(row).queryByRole('button', { name: /^Remove/ })).toBeNull();
     await pickFeat(row, 'Whistler');
     const ability = within(row).getByLabelText('Ability the feat raises');
@@ -303,7 +316,7 @@ describe('New character', () => {
     const dialog = screen.getByRole('dialog', { name: 'New character' });
     await userEvent.click(await within(dialog).findByText('Elf'));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Abilities' }));
-    const row = within(dialog).getByRole('group', { name: 'Species feat 1' });
+    const row = within(dialog).getByRole('group', { name: 'Race feat 1' });
     await userEvent.click(within(row).getByRole('button', { name: 'Choose a feat' }));
     const toggle = await screen.findByRole('button', { name: 'Test Feat' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -425,7 +438,7 @@ describe('the draft on this device', () => {
     const onCreated = vi.fn();
     const { dialog } = open({ onCreated });
     expect(await dialog.findByRole('radiogroup', { name: 'Method' })).toBeInTheDocument();
-    await userEvent.click(dialog.getByRole('button', { name: 'Species (done)' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Race (done)' }));
     expect((await dialog.findByText('Elf', { selector: '[aria-pressed="true"] *, [aria-checked="true"] *' }))).toBeInTheDocument();
 
     api.getStarterSheet.mockResolvedValue({ data: STARTER });

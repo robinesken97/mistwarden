@@ -88,10 +88,10 @@ describe('Library › Options', () => {
     expect(list.scrollTop).toBe(0);
   });
 
-  it('lists the categories in order and starts on Species, for a player', async () => {
+  it('lists the categories in order and starts on Races, for a player', async () => {
     renderLibrary();
-    expect(entries(category())).toEqual(['Species', 'Classes', 'Backgrounds', 'Feats', 'Conditions']);
-    expect(category()).toHaveTextContent('Species');
+    expect(entries(category())).toEqual(['Races', 'Classes', 'Backgrounds', 'Feats', 'Conditions']);
+    expect(category()).toHaveTextContent('Races');
     expect(await screen.findByRole('button', { name: /^Dwarf/ })).toBeInTheDocument();
     // Read-only: no New or Import.
     expect(screen.queryByRole('button', { name: /^(New|Import)/ })).toBeNull();
@@ -232,7 +232,7 @@ describe('Library › Options', () => {
   it('shows no Type filter outside Feats, and an empty state for a segment with nothing', async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [], backgrounds: [], feats: [] });
     renderLibrary();
-    expect(await screen.findByText(/No species yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/No races yet/)).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Type' })).toBeNull();
   });
 });

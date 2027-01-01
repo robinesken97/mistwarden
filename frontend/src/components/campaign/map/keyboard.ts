@@ -201,6 +201,8 @@ export const MAP_SHORTCUTS: readonly MapShortcut[] = [
   { keys: ['A'], does: 'Turn Spell area on or off', who: 'everyone' },
   { keys: ['P'], does: 'Ping the next spot you click, or put Ping away', who: 'everyone' },
   { keys: ['D'], does: 'Open Draw, or put it away', who: 'everyone' },
+  { keys: ['Ctrl + Z'], does: 'Undo your last drawing or erasing, while Draw is up', who: 'everyone' },
+  { keys: ['Ctrl + Y', 'Ctrl + Shift + Z'], does: 'Redo a drawing or an erasing, while Draw is up', who: 'everyone' },
   { keys: ['L'], does: 'Turn the laser pointer on or off', who: 'everyone' },
   { keys: ['G'], does: 'Open or close the Grid card', who: 'everyone' },
   { keys: ['E'], does: 'Open or close Active effects', who: 'gm' },
@@ -216,9 +218,11 @@ export const MAP_SHORTCUTS: readonly MapShortcut[] = [
   { keys: ['Double-click'], does: 'Finish a wall line', who: 'gm' },
   { keys: ['Ctrl + Z'], does: 'Undo the last wall change', who: 'gm' },
   { keys: ['Ctrl + Y', 'Ctrl + Shift + Z'], does: 'Redo a wall change', who: 'gm' },
+  { keys: ['Ctrl + Z'], does: 'Undo the last light change, while the Lights tab is open', who: 'gm' },
+  { keys: ['Ctrl + Y', 'Ctrl + Shift + Z'], does: 'Redo a light change, while the Lights tab is open', who: 'gm' },
   { keys: ['S'], does: 'Select part of the picture, while Mapmaker is on', who: 'gm' },
   { keys: ['B'], does: 'Paint with the brush, while Mapmaker is on', who: 'gm' },
-  { keys: ['E'], does: 'Erase to the map\'s own colour, while Mapmaker is on', who: 'gm' },
+  { keys: ['E'], does: 'Erase to the map\'s own color, while Mapmaker is on', who: 'gm' },
   { keys: ['L'], does: 'Paint a line, while Mapmaker is on', who: 'gm' },
   { keys: ['R'], does: 'Paint a rectangle, while Mapmaker is on', who: 'gm' },
   { keys: ['O'], does: 'Paint an ellipse, while Mapmaker is on', who: 'gm' },
@@ -230,10 +234,10 @@ export const MAP_SHORTCUTS: readonly MapShortcut[] = [
   { keys: ['P'], does: 'Paint a stamp into a square, while Mapmaker is on', who: 'gm' },
   { keys: ['F'], does: 'Fill an area, while Mapmaker is on', who: 'gm' },
   { keys: ['T'], does: 'Paint a line of text, while Mapmaker is on', who: 'gm' },
-  { keys: ['I'], does: 'Take a colour from the picture, while Mapmaker is on', who: 'gm' },
+  { keys: ['I'], does: 'Take a color from the picture, while Mapmaker is on', who: 'gm' },
   { keys: ['Ctrl + C', 'Ctrl + X', 'Ctrl + V'], does: 'Copy, cut or paste the selection, while Mapmaker is on', who: 'gm' },
   { keys: ['Ctrl + A'], does: 'Select the whole picture, while Mapmaker is on', who: 'gm' },
-  { keys: ['Delete', 'Backspace'], does: 'Erase the selection to the map\'s own colour, while Mapmaker is on', who: 'gm' },
+  { keys: ['Delete', 'Backspace'], does: 'Erase the selection to the map\'s own color, while Mapmaker is on', who: 'gm' },
   { keys: ['Enter'], does: 'Put the selection down, while Mapmaker is on', who: 'gm' },
   { keys: ['Shift + drag'], does: 'Keep a painted line to 15 degree steps', who: 'gm' },
   { keys: ['[', ']'], does: 'Make the brush narrower or wider, while Mapmaker is on', who: 'gm' },
@@ -246,7 +250,7 @@ export const MAP_SHORTCUTS: readonly MapShortcut[] = [
  * keys in words, which read better than the symbols. A backend check holds
  * it to MAP_SHORTCUTS, so a token key added there must be named here too.
  */
-export const MAP_KEYS_HINT = 'Click a token, or press full stop or comma, to select one. Arrow keys move it, five squares with Shift, square brackets turn it, and Enter opens its menu. Escape lets go. Press S for the Select tool, which selects every token in a box you drag, M to measure, A for a spell area, P to ping, D to draw, L for the laser pointer, G for the grid. Question mark lists every key. Shift+Tab leaves the map.';
+export const MAP_KEYS_HINT = 'Click a token, or press full stop or comma, to select one. Arrow keys move it, five squares with Shift, square brackets turn it, and Enter opens its menu. Escape lets go. Press S for the Select tool, which selects every token in a box you drag, M to measure, A for a spell area, P to ping, D to draw, L for the laser pointer, G for the grid. While you draw, Control Z takes back your last drawing and Control Y makes it again. Question mark lists every key. Shift+Tab leaves the map.';
 
 /** The shortcuts that do something for a viewer of this role. */
 export function shortcutsFor(role: string | null | undefined): MapShortcut[] {

@@ -13,6 +13,8 @@
  * come back when the builder opens again (utils/builderDraft.ts).
  */
 
+import { EditionContext } from '@/hooks/useOriginWords';
+import { originWords } from '@/utils/originWords';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Backpack, Sparkles, User } from 'lucide-react';
@@ -51,7 +53,8 @@ type StepId = 'species' | 'class' | 'background' | 'abilities' | 'skills' | 'equ
 
 /** The steps with their board icons. */
 const STEPS: Array<{ id: StepId; label: string; title: string; icon: string }> = [
-  { id: 'species', label: 'Species', title: 'Species', icon: 'M12 3c3 3 5 6 5 9a5 5 0 0 1-10 0c0-3 2-6 5-9z' },
+  // Named by the edition (utils/originWords.ts).
+  { id: 'species', label: '', title: '', icon: 'M12 3c3 3 5 6 5 9a5 5 0 0 1-10 0c0-3 2-6 5-9z' },
   { id: 'class', label: 'Class', title: 'Class', icon: 'M14.5 4l5.5 5.5-10 10L4.5 14zM4 20l3-3' },
   { id: 'background', label: 'Background', title: 'Background', icon: 'M4 5h12a4 4 0 0 1 4 4v10H8a4 4 0 0 1-4-4z' },
   { id: 'abilities', label: 'Abilities', title: 'Ability scores', icon: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
@@ -161,6 +164,8 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   const picture = useMemo(() => (pictureFile ? URL.createObjectURL(pictureFile) : null), [pictureFile]);
   useEffect(() => () => { if (picture) URL.revokeObjectURL(picture); }, [picture]);
 
+  const words = originWords(campaign?.edition);
+  const named = STEPS.map((s) => (s.id === 'species' ? { ...s, label: words.One, title: words.One } : s));
   const step = STEPS[index];
   const go = (to: number) => {
     const next = Math.max(0, Math.min(STEPS.length - 1, to));
@@ -239,7 +244,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
     ...(state.species ? [{ key: 's', lead: speciesRing(), title: species!, text: numbers.traits.map((t) => traitUnder(species!, t)).join(', ') || undefined }] : []),
     ...(state.cls ? [{ key: 'c', lead: classRing(), title: `${state.cls.name} ${state.cls.level}`, text: [state.cls.subclass, `d${state.cls.hitDie}`].filter(Boolean).join(', ') }] : []),
     ...chosenImprovements(state, prog).map(({ level, asi, feat }) => ({ key: `asi${level}`, lead: classRing(), title: `Level ${level}`, text: feat ? featText(feat) : scores(asi).join(', ') })),
-    ...chosenSpeciesFeats(state, numbers).map((f, i) => ({ key: `sf${i}`, lead: speciesRing(), title: 'Species feat', text: featText(f) })),
+    ...chosenSpeciesFeats(state, numbers).map((f, i) => ({ key: `sf${i}`, lead: speciesRing(), title: `${words.One} feat`, text: featText(f) })),
     ...chosenExtraFeats(state).map((f, i) => ({ key: `f${i}`, lead: disc(Sparkles), title: 'Feat', text: featText(f) })),
     ...(state.background ? [{ key: 'b', lead: backgroundDisc(), title: state.background.name, text: [backgroundRow?.data.feature, backgroundRow?.data.feat].filter(Boolean).join(', ') || undefined }] : []),
     ...(items ? [{ key: 'i', lead: disc(Backpack), title: 'Equipment', text: items === 1 ? '1 item' : `${items} items` }] : []),
@@ -250,7 +255,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   const marks = STEPS.map((s) => (skipped.has(s.id) ? 'skipped' as const : visited.has(s.id) ? 'done' as const : undefined));
   // A phone's head names only what is chosen.
   const yet = (what: string) => (phone ? '' : `No ${what} yet`);
-  const facts = [state.name.trim(), species || yet('species'), state.cls ? `${state.cls.name} ${state.cls.level}` : yet('class'), state.background?.name || yet('background')].filter(Boolean);
+  const facts = [state.name.trim(), species || yet(words.one), state.cls ? `${state.cls.name} ${state.cls.level}` : yet('class'), state.background?.name || yet('background')].filter(Boolean);
   // Text typed for the AI writing help, or its draft, is in no choice yet and goes with the builder too.
   const writing = useRef(false);
   const onWritten = useCallback((written: boolean) => { writing.current = written; }, []);
@@ -267,8 +272,9 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   const close = () => { if (saving) return; if (chosen()) setLeaving(true); else onClose(); };
 
   return (
+    <EditionContext.Provider value={campaign?.edition}>
     <BooksOf.Provider value={campaignId}>
-      <StepFrame title="New character" icon={User} steps={STEPS.map((s) => ({ ...s, icon: stepIcon(s.icon) }))} index={index} marks={marks}
+      <StepFrame title="New character" icon={User} steps={named.map((s) => ({ ...s, icon: stepIcon(s.icon) }))} index={index} marks={marks}
         open={{ 4: open.skills, 5: open.gear, 6: open.spells }} facts={facts} onStep={go} onNext={next} onSkip={skip}
         finish="Create character" finishing="Creating" busy={saving} onCreateNow={() => setLeaving(true)} toTable={toTable} onClose={close} note={[maybe && !problem && MAYBE, missing && `No longer in the library, choose again: ${missing}.`, leftOutNote(made.leftOut)].filter(Boolean).join(' ') || undefined}>
         {loadProblem ? <p role="alert" className="pt-4 text-sm text-danger-ink">{loadProblem}</p>
@@ -307,5 +313,6 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
         </Modal>
       )}
     </BooksOf.Provider>
+    </EditionContext.Provider>
   );
 }
