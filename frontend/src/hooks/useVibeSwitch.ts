@@ -23,5 +23,5 @@ export function useVibeSwitch(currentVibe: string | null | undefined) {
     }
   };
 
-  return { change, isSwitching };
+  return { change };
 }

@@ -84,6 +84,8 @@ describe('the card', () => {
     await screen.findByRole('button', { name: 'Crypt' });
     fireEvent.click(screen.getByRole('radio', { name: 'night' }));
     expect(emitVibeUpdate).toHaveBeenCalledWith({ period: 'night' });
+    // Never disabled meanwhile: that would drop the keyboard's focus.
+    expect(screen.getByRole('radio', { name: 'night' })).toBeEnabled();
     fireEvent.click(screen.getByRole('radio', { name: 'Gale' }));
     await waitFor(() => expect(mapService.updateMap).toHaveBeenCalledWith('c1', 'm1', { weather: { wind: 1 } }));
     expect(screen.getByRole('dialog', { name: 'Atmosphere' })).toBeInTheDocument();

@@ -29,7 +29,7 @@ const MAX_SEGMENTS = 5;
 export default function VibeTracker({ onPassTime }: { onPassTime: () => void }) {
   const { campaign, userRole, currentVibe } = useCampaign();
   const [isConfigureOpen, setIsConfigureOpen] = useState(false);
-  const { change, isSwitching } = useVibeSwitch(currentVibe);
+  const { change } = useVibeSwitch(currentVibe);
 
   if (userRole !== 'GM') return null;
 
@@ -57,7 +57,6 @@ export default function VibeTracker({ onPassTime }: { onPassTime: () => void }) 
             className="-ml-2 min-h-11 w-max gap-1.5! pl-2! text-sm font-semibold [&>svg:first-child]:text-brand-ink [&>svg:last-child]:ml-0"
             value={currentVibe ?? ''}
             optionIcon={(name, closed) => (name ? symbol(name, closed) : null)}
-            disabled={isSwitching}
             onChange={(e) => change(e.target.value)}
           >
             {!currentVibe && <option value="">Not set</option>}
@@ -75,7 +74,6 @@ export default function VibeTracker({ onPassTime }: { onPassTime: () => void }) 
             options={periods.map((p) => [p.name, <span className="flex items-center justify-center gap-1.5">{symbol(p.name)}<span className={cn('capitalize', CAP)}>{p.name}</span></span>] as const)}
             chosenClass={Object.fromEntries(periods.map((p) => [p.name, CHOSEN]))}
             onChange={change}
-            disabled={isSwitching}
           />
         )}
         <div className={cn('row-list-ruled', vibeEnabled && 'mt-3')}>
