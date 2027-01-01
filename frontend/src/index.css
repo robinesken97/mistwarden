@@ -1108,6 +1108,24 @@ select:not([multiple], [size]) {
    row, data-row-item) draws it over its row. */
 :is(.row, [data-row]):not(.row-flush) + :is(.row, [data-row]):not(.row-flush),
 [data-row-item] + [data-row-item] > :first-child { border-top: 1px solid var(--row-rule); }
+/* The atmosphere card lies over the side panel; what would show under its foot is hidden while it is open. */
+body:has([data-hides-panel]) #wide-panel { visibility: hidden; }
+
+/* Two rows beside each other (the top bar's card; data-row on the pair, which a hairline parts from the rows round it): equal halves
+   in every pair, whatever stands in them, 12 px to each side of the hairline between them, which runs 12 px clear of the lines above
+   and below. In a container under 26rem they stand under each other. */
+.row-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.5rem; }
+.row-pair > .row:not(.row-flush) + .row:not(.row-flush) { position: relative; border-top: 0; }
+.row-pair > .row + .row::after { content: ''; position: absolute; left: -.75rem; inset-block: var(--row-air); border-left: 1px solid var(--row-rule); translate: -50%; }
+/* A pair's segments: under the word where the pair is side by side, beside it, one width for both, where it is not. */
+.row-pair-segments > .row { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
+.row-pair-segments > .row > .row-trail > * { flex: 1; }
+@container (width < 26rem) {
+  .row-pair { display: block; }
+  .row-pair > .row:not(.row-flush) + .row:not(.row-flush) { border-top: 1px solid var(--row-rule); }
+  .row-pair > .row + .row::after { content: none; }
+  .row-pair-segments > .row { grid-template-columns: minmax(0, 1fr) 15rem; }
+}
 /* A list whose rows are each one select (ui/Select row, the sheet's equipment places). Symbol, text and chevron ink stand on the
    list's lines; the rounded highlight reaches 12 px past them, and the menu is as wide as it. The highlight stands in for the
    hairlines beside it, unless the row holds a question under its select (.select-ask). */

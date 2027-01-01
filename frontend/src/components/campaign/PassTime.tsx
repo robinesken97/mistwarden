@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { create } from 'zustand';
 import { CalendarDays, Clock, Footprints, Moon, Timer } from 'lucide-react';
 import { useToast } from '@/contexts/ToastContext';
 import { usePending } from '@/hooks/usePending';
@@ -20,9 +21,9 @@ import Modal, { ModalLead } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { durationWords, restMinutes, tableRulesOf } from '@/utils/rules/tableRules';
 import { CampaignRole } from '@/types';
-import Downtime, { newDowntime } from './Downtime';
+import Downtime, { newDowntime, type DowntimeState } from './Downtime';
 import CalendarDate from './CalendarDate';
-import TravelDay, { keepTravelDay, keptTravelDay, newTravelDay } from './TravelDay';
+import TravelDay, { keepTravelDay, keptTravelDay, newTravelDay, type TravelDayState } from './TravelDay';
 import RuleText from '@/components/ui/RuleText';
 
 interface Step { title: string; line: string; icon: typeof Clock; /** What it does, asked before it is done. */ asks: string; said: string; request: TimePassRequest }
@@ -33,6 +34,13 @@ const MINUTES: readonly Step[] = [
   { title: '1 hour', line: '600 rounds', icon: Clock, asks: 'One hour passes for everyone. Effects lose 600 rounds.', said: 'One hour passed.', request: { minutes: 60 } },
 ];
 
+/**
+ * The days of downtime the DM is on, by campaign and user. The window hangs on the initiative tracker and on the top bar's
+ * card: days whose answer did not come keep their id and fields for the next opening at either.
+ */
+const useDowntimes = create<Record<string, DowntimeState>>(() => ({}));
+const useTravelDays = create<Record<string, TravelDayState>>(() => ({}));
+
 /** `rules` is the campaign's (Campaign.rules): its rest variant sets how long a rest takes. */
 export default function PassTime({ open, rules, onClose }: { open: boolean; rules?: unknown; onClose: () => void }) {
   const { socket } = useWebSocket();
@@ -40,17 +48,20 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
   const { user } = useAuth();
   // The server works a day of travel out in a 5E campaign only, and for its DM.
   const travels = userRole === CampaignRole.GM && campaign?.gameSystem === 'FIFTH_EDITION';
-  const [travelling, setTravelling] = useState(false);
-  // Held here, as the window goes when it closes: a day whose answer did not come keeps its id and fields for the next opening.
-  const [day, setDay] = useState(() => newTravelDay());
-  const openTravel = () => { setDay((was) => (campaign && user && keptTravelDay({ campaignId: campaign.id, userId: user.id })) ?? was); setTravelling(true); };
-  // A reload of the page keeps it too.
   const campaignId = campaign?.id;
   const userId = user?.id;
-  useEffect(() => { if (travelling && campaignId && userId) keepTravelDay({ campaignId, userId }, day); }, [travelling, campaignId, userId, day]);
+  const [travelling, setTravelling] = useState(false);
+  // Held here, as the window goes when it closes: a day whose answer did not come keeps its id and fields for the next opening.
+  const owner = `${campaignId}.${userId}`;
+  const day = useTravelDays((s) => s[owner]);
+  const setDay = (change: (was: TravelDayState) => TravelDayState) => useTravelDays.setState((s) => ({ [owner]: change(s[owner] ?? newTravelDay()) }));
+  const openTravel = () => { setDay((was) => (campaign && user && keptTravelDay({ campaignId: campaign.id, userId: user.id })) ?? (was.unsure ? was : newTravelDay())); setTravelling(true); };
+  // A reload of the page keeps it too.
+  useEffect(() => { if (travelling && day && campaignId && userId) keepTravelDay({ campaignId, userId }, day); }, [travelling, campaignId, userId, day]);
   const closeTravel = () => { setTravelling(false); setDay((was) => (was.unsure ? was : newTravelDay())); };
   const [between, setBetween] = useState(false);
-  const [days, setDays] = useState(newDowntime);
+  const days = useDowntimes((s) => s[owner]);
+  const setDays = (change: (was: DowntimeState) => DowntimeState) => useDowntimes.setState((s) => ({ [owner]: change(s[owner] ?? newDowntime()) }));
   const closeBetween = () => { setBetween(false); setDays((was) => (was.unsure ? was : newDowntime())); };
   // The rest variant (Rules tab) sets how long a rest takes: the server passes that much time.
   const variant = tableRulesOf(rules).restVariant;
@@ -102,11 +113,11 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
           {!asks && <PictureGroup name="Time" rows={rows(MINUTES)} />}
           {!asks && <PictureGroup name="Rest" rows={rows(rests)} />}
           {!asks && travels && <PictureGroup name="Travel" rows={[row({ title: 'Travel day', line: 'Pace, rations, forced march', icon: Footprints }, () => { openTravel(); close(); })]} />}
-          {!asks && travels && <PictureGroup name="Between adventures" rows={[row({ title: 'Days of downtime', line: 'Lifestyle, crafting, training, services', icon: CalendarDays }, () => { setBetween(true); close(); })]} />}
+          {!asks && travels && <PictureGroup name="Between adventures" rows={[row({ title: 'Days of downtime', line: 'Lifestyle, crafting, training, services', icon: CalendarDays }, () => { setDays((was) => (was.unsure ? was : newDowntime())); setBetween(true); close(); })]} />}
         </div>
       </Modal>
-      {travelling && <TravelDay day={day} onDay={setDay} onClose={closeTravel} />}
-      {between && campaignId && <Downtime levelTraining={tableRulesOf(rules).levelUpTraining} campaignId={campaignId} state={days} onState={setDays} onClose={closeBetween} />}
+      {travelling && day && <TravelDay day={day} onDay={setDay} onClose={closeTravel} />}
+      {between && days && campaignId && <Downtime levelTraining={tableRulesOf(rules).levelUpTraining} campaignId={campaignId} state={days} onState={setDays} onClose={closeBetween} />}
     </>
   );
 }

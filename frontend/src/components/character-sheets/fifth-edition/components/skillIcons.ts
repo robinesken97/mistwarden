@@ -9,7 +9,7 @@ import { Angry, Atom, CheckCheck, Church, CircleCheckBig, Drama, Dumbbell, FileS
  * A drawing whose ink stands above or under the middle of its box, with the view box moved by that much (units of 24),
  * so that the symbol and its word share one middle.
  */
-const centred = (Icon: LucideIcon, rise: number) =>
+export const centred = (Icon: LucideIcon, rise: number) =>
   forwardRef<SVGSVGElement, LucideProps>((props, ref) => createElement(Icon, { ref, viewBox: `0 ${rise} 24 24`, ...props })) as LucideIcon;
 
 export const SKILL_ICONS: Record<string, LucideIcon> = {

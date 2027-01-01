@@ -335,13 +335,14 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, edge, 
       id={titleId}
       tabIndex={-1}
       data-autofocus=""
-      className={cn('break-words focus:outline-hidden', subtitle ? '[text-box:trim-end_cap_alphabetic]' : 'min-w-0 flex-1', CARD_TITLE_CLASS)}
+      className={cn('break-words focus:outline-hidden', subtitle ? (Icon ? '[text-box:trim-both_cap_alphabetic]' : '[text-box:trim-end_cap_alphabetic]') : 'min-w-0 flex-1', CARD_TITLE_CLASS)}
     >
       {title}
     </h2>
   );
 
-  const handleBar = <span aria-hidden="true" className="block h-1.5 w-10 rounded-full bg-ink-muted/40" />;
+  // A phone's bar is the one of the dock's panel (DesktopTable), so a sheet and a panel open there have one handle.
+  const handleBar = <span aria-hidden="true" className={cn('block rounded-full', phone ? 'h-1 w-9 bg-ink/30' : 'h-1.5 w-10 bg-ink-muted/40')} />;
   // The handle is 44 px tall from the sheet's top edge, its bar drawn where
   // a 20 px handle 8 px down would draw it; its lower 16 px lie over the
   // header (-mb-4), which stays where it was. A phone's has its bar 6 px down
@@ -403,12 +404,13 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, edge, 
               </div>
             ))}
 
+          {/* Under a phone's handle, which takes 12 px, the 40 px tile stands 16 px from the sheet's edge (PanelHeader UNDER_HANDLE): alone in the 44 px row it has 2 of them already. */}
           {ownHead ? <div className="sr-only">{heading}</div> : (
-          <div className={cn('flex shrink-0 gap-2 pl-4 pr-2', subtitle ? 'items-start pb-3' : 'items-center', sideways && 'pt-1')}>
+          <div className={cn('flex shrink-0 gap-2 pl-4 pr-2', subtitle && !Icon ? 'items-start pb-3' : 'items-center', subtitle && Icon && 'gap-3', sideways ? 'pt-1' : phone && (subtitle && !Icon ? 'pt-1' : 'pt-0.5'))}>
             {Icon && <TitleTile icon={Icon} />}
-            {/* pt-2 puts the title's 28 px line where the 44 px row centres it alone; trimmed below, so the gap is ink. */}
+            {/* pt-2 puts the title's 28 px line where the 44 px row centres it alone; trimmed below, so the gap is ink. Beside a tile both lines stand on its middle, as in a panel's head. */}
             {subtitle ? (
-              <div className="flex min-w-0 flex-1 flex-col gap-3 pt-2">
+              <div className={cn('flex min-w-0 flex-1 flex-col gap-3', !Icon && 'pt-2')}>
                 {heading}
                 <Hint>{subtitle}</Hint>
               </div>
