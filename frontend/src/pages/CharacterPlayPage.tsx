@@ -9,6 +9,7 @@
 // roll log in this browser.
 // ============================================
 
+import { EditionContext } from '@/hooks/useOriginWords';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -30,6 +31,7 @@ import { api } from '@/services/api';
 import { MessageType, GameSystem, CampaignStatus, type Campaign, type CampaignMembership, type CampaignSettingsUpdatedBroadcast, type Character } from '@/types';
 import type { Advancement, CampaignAutomation, RuleParams } from '@/types/librarySources';
 import { errorMessage, errorSummary } from '@/utils/errors';
+import { useTable } from '@/hooks/useTable';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import Sheet from '@/components/sheet/Sheet';
 import { useSheetHost } from '@/components/sheet/useSheetHost';
@@ -103,10 +105,11 @@ function Notice({ children }: { children: React.ReactNode }) {
 }
 
 function BackLink({ className = '' }: { className?: string }) {
+  const { table } = useTable().route;
   return (
-    <Link to="/characters" className={`touch-target ${className} inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-brand-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand`}>
+    <Link to={table ? `/campaigns/${table}` : '/characters'} className={`touch-target ${className} inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-brand-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand`}>
       <ArrowLeft className="size-4 translate-y-0.5" aria-hidden="true" />
-      <span className={CAP}>Characters</span>
+      <span className={CAP}>{table ? 'Back to the table' : 'Characters'}</span>
     </Link>
   );
 }
@@ -116,6 +119,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
   // The campaign's rules as the GM changes them, without a reload: automation and rule parameters (campaign.settings.updated).
   const [campaign, setCampaign] = useState(loadedCampaign);
   const navigate = useNavigate();
+  const { route, back } = useTable();
   const ws = useOptionalWebSocket();
   const socket = ws?.socket;
   const held = useState(initial);
@@ -210,7 +214,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
   return (
     <div data-page-frame="" className="flex min-h-0 flex-1 flex-col bg-canvas" onClickCapture={host.onClickCapture}>
       {/* The log's list opens under the whole row on a phone, under its own card from 640 px. */}
-      <FrameTop className="relative z-20" name={phone ? null : 'Characters'} back={{ label: 'Characters', onClick: () => navigate('/characters') }}
+      <FrameTop className="relative z-20" name={phone ? null : back ? 'Table' : 'Characters'} back={back ?? { label: 'Characters', onClick: () => navigate('/characters') }}
         end={
           <div className="min-w-0 flex-1 sm:relative sm:max-w-96">
             <PlayLog entries={rolls.entries} events={campaignId ? events : undefined} viewerIsGm={!campaignId || role === 'GM'} userId={me.id} sheetName={character.name} sheet={data} spells={library.data} ownerId={character.userId} gmUserIds={gmUserIds} where={where} problem={host.actions.sheetProblem} onClear={campaignId ? undefined : rolls.clear} />
@@ -219,6 +223,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
       <main id="main-content" className={cn('flex min-h-0 flex-1 flex-col max-md:pt-2', wide ? 'px-2 pb-2' : 'sm:pb-2')}>
         {!host.canEdit && <p className="mx-auto pb-2 text-sm text-ink-secondary">{characterEditRefusal(me, character)} The sheet is read only here.</p>}
         <div data-play-sheet className={cn('min-h-0 w-full flex-1', wide ? 'overflow-hidden rounded-2xl border border-float-edge' : 'mx-auto max-w-[30rem] overflow-hidden border-float-edge sm:rounded-2xl sm:border')}>
+          <EditionContext.Provider value={campaign?.edition}>
           <InstanceLibraryContext.Provider value={!campaignId}>
             <CharacterSheetErrorBoundary key={character.id} resetKey={character.updatedAt}>
               <Sheet
@@ -226,7 +231,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
                 character={character}
                 wide={wide}
                 printable
-                onEdit={host.canEdit ? () => navigate(`/characters/${character.id}/edit`) : undefined}
+                onEdit={host.canEdit ? () => navigate(`/characters/${character.id}/edit`, { state: route }) : undefined}
                 onRoll={host.rollHandler}
                 onRollForResult={host.onRollForResult}
                 rollTerms={host.rollTerms}
@@ -237,6 +242,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
               />
             </CharacterSheetErrorBoundary>
           </InstanceLibraryContext.Provider>
+          </EditionContext.Provider>
         </div>
       </main>
       {/* A save the table asks of this player's creature (a Fireball), whoever's sheet is open: the table page's card. A GM is sent every one and answers at the table. */}

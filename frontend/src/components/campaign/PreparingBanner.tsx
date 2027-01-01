@@ -105,7 +105,7 @@ export default function PreparingBanner() {
   // page going back to the table.
   const viewedName = viewedMap?.name ?? '';
   const tableName = currentMap?.name ?? null;
-  const tableWords = tableName ? `The table is on ${tableName}.` : 'The table is on no map.';
+  const tableWords = tableName ? `The table is on ${tableName}.` : 'The table is on no scene.';
   const [announcement, setAnnouncement] = useState('');
   const wasPreparing = useRef(false);
   useEffect(() => {
@@ -159,7 +159,7 @@ export default function PreparingBanner() {
       {live}
       <div
         role="region"
-        aria-label="Preparing a map"
+        aria-label="Preparing a scene"
         ref={floatingBanner}
         data-table-card=""
         style={{ left: coverLeft + 8 }}
@@ -177,7 +177,7 @@ export default function PreparingBanner() {
           Preparing <b className="font-semibold text-warning-ink">{viewedMap.name}</b>.{' '}
           {currentMap
             ? <>The table is on <b className="font-semibold text-warning-ink">{currentMap.name}</b>.</>
-            : 'The table is on no map.'}
+            : 'The table is on no scene.'}
         </p>
         <button
           type="button"

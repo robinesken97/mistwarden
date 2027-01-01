@@ -56,7 +56,7 @@ describe('From', () => {
   it('names a source that is not on this map', () => {
     useGameStore.setState({ effects: [{ ...DMS_WORD, sourceTokenId: 'gone' }] });
     show();
-    expect(optionLabels(from()!)).toEqual(['Nobody', 'Not on this map', 'Ilse']);
+    expect(optionLabels(from()!)).toEqual(['Nobody', 'Not on this scene', 'Ilse']);
   });
 
   it('is not there for a player, on the hover card, or where an effect names the source', () => {

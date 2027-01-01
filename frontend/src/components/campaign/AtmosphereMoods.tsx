@@ -184,7 +184,7 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
 
   const save = async () => {
     if (!name.trim()) { setError('Give the mood a name.'); return; }
-    if (!HEX.test(hue)) { setError('The tint must be a colour as #RRGGBB.'); return; }
+    if (!HEX.test(hue)) { setError('The tint must be a color as #RRGGBB.'); return; }
     setSaving(true);
     setError(null);
     const body = { name: name.trim(), hue, effect, playlistId: playlistId || null };

@@ -23,9 +23,11 @@ interface LogHeadActionsProps {
   hasRolls: boolean;
   /** useLogStream's `removeJoinLeave`: false where nothing was removed. */
   onRemoveJoinLeave: () => Promise<boolean>;
+  /** The DM's, in a 5E campaign: who sees whom of those hiding. */
+  onCompareStealth?: () => void;
 }
 
-export default function LogHeadActions({ role, hasSecret, showSecret, onShowSecret, socket, hasRolls, onRemoveJoinLeave }: LogHeadActionsProps) {
+export default function LogHeadActions({ role, hasSecret, showSecret, onShowSecret, socket, hasRolls, onRemoveJoinLeave, onCompareStealth }: LogHeadActionsProps) {
   const [asked, setAsked] = useState<'history' | 'joins' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,6 +50,7 @@ export default function LogHeadActions({ role, hasSecret, showSecret, onShowSecr
   };
 
   const items: MenuItem[] = [
+    ...(onCompareStealth ? [{ kind: 'command' as const, id: 'stealth', icon: EyeOff, label: 'Compare Stealth', run: onCompareStealth }, { kind: 'separator' as const, id: 'clear-sep' }] : []),
     { kind: 'command', id: 'joins', label: 'Clear join and leave messages', tone: 'danger', run: () => setAsked('joins') },
     ...(hasRolls ? [{ kind: 'command' as const, id: 'history', label: 'Clear roll history', tone: 'danger' as const, run: () => setAsked('history') }] : []),
   ];
@@ -68,7 +71,7 @@ export default function LogHeadActions({ role, hasSecret, showSecret, onShowSecr
         />
       )}
       {role === CampaignRole.GM && (
-        <ScenesMenu label="More" title="More" sheetTitle="Log" asPanel items={items} buttonClassName={cn(MORE_BUTTON, 'my-0 text-ink-secondary')}>
+        <ScenesMenu label="More" title="More" sheetTitle="Dice and chat" asPanel items={items} buttonClassName={cn(MORE_BUTTON, 'my-0 text-ink-secondary')}>
           <Ellipsis className="size-[18px]" aria-hidden="true" />
         </ScenesMenu>
       )}

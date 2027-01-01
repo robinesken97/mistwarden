@@ -27,7 +27,6 @@ import { cn } from '@/utils/cn';
 import { type SessionTab } from './sessionTabs';
 import LogPanel from './log/LogPanel';
 import HandoutsPanel from './HandoutsPanel';
-import VibeTracker from './VibeTracker';
 import InitiativeTracker from './InitiativeTracker';
 import SessionControls from './SessionControls';
 import PersonalNotes from './PersonalNotes';
@@ -128,7 +127,6 @@ export default function SessionPanels() {
           className={cn('absolute inset-0 px-4 pb-4 overflow-y-auto scroll-py-u8', activeTab === 'session' ? 'animate-fade-in' : 'invisible')}
         >
           <SessionControls />
-          <VibeTracker />
         </div>
       )}
     </>

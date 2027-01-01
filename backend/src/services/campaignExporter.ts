@@ -469,6 +469,7 @@ export async function prepareCampaignExport(
     currentVibe: campaign.currentVibe,
     spiritLayerEnabled: campaign.spiritLayerEnabled,
     spiritLayerTool: campaign.spiritLayerTool,
+    calendar: campaign.calendar,
     spiritLayerStyle: campaign.spiritLayerStyle,
     playersMayDraw: campaign.playersMayDraw,
     endSessionAfterHours: campaign.endSessionAfterHours,
@@ -631,7 +632,7 @@ export async function prepareCampaignExport(
 /**
  * The campaign's atmosphere settings as an archive carries them: without the
  * live music queue, what it interrupted and who added what (Mistwarden). The
- * GM's switch for players adding to the queue stays.
+ * GM's switches for players, adding to the queue and seeing titles, stay.
  */
 export function vibeSettingsForArchive(vibeSettings: Parameters<typeof readJsonObject>[0]): Parameters<typeof readJsonObject>[0] {
   const settings = readJsonObject(vibeSettings);
@@ -640,6 +641,7 @@ export function vibeSettingsForArchive(vibeSettings: Parameters<typeof readJsonO
   const kept = { ...audio };
   delete kept.queue;
   delete kept.fromQueue;
+  delete kept.byPlayer;
   delete kept.resume;
   return { ...settings, atmosphereAudio: kept } as Parameters<typeof readJsonObject>[0];
 }

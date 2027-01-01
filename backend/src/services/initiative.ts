@@ -68,6 +68,8 @@ import {
   startSend,
   latestSend,
   markPlayerRolled,
+  rollUnderWay,
+  whileRolling,
   freshEconomy,
   startTurn,
   stepBack,
@@ -90,6 +92,7 @@ import { dropFlurryMarks, onFeatureCombatStart, onFeatureInitiative } from './fe
 import { onCreatureCombatStart } from './creatureCombat';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
 import { clearStealth } from './stealth';
+import { forgetAsksTold, playedTokens, tellAsks, tellMissing, type InitiativeAsk, type InitiativeMissing } from './initiativeAsks';
 import { budgetsOf } from './movement';
 import { sheetHpRule, sheetIdsSentTo, sheetReadByAll, sheetReadRule } from './sheetHp';
 import { fightMoment, storedFight } from './rollFight';
@@ -97,6 +100,7 @@ import { rollFactsSentTo, type StoredRollFacts } from '../utils/logVisibility';
 import { campaignSettings, mapTokens, surpriseSkipsTurn } from './turnEconomy';
 import { typedExpression, typedWords } from './typedRolls';
 // Cycles (both import this file), used at call time only.
+import { forgetEncounters } from './encounters';
 import { lairNotice, lairRoundDue, lairTokens, liftStop, sendLairNotice, startsBelow, tellCountPassed, tellHeld, tellLegendary } from './lairTurn';
 import { skipCardsOpen, turnPassRefusal } from './combatEvents';
 import { cardsOfTurn } from './reactions';
@@ -106,6 +110,8 @@ import { playsSheet } from '../utils/standIns';
 export type Recipient = Pick<AuthenticatedFields, 'userId' | 'role'> & {
   id?: string;
   emit(event: 'initiative.state', state: CombatState): unknown;
+  emit(event: 'initiative.ask', ask: InitiativeAsk): unknown;
+  emit(event: 'initiative.missing', missing: InitiativeMissing): unknown;
   emit(event: 'dice.rolled' | 'dice.rolled.secret', roll: Record<string, unknown>): unknown;
 };
 
@@ -184,10 +190,11 @@ const owedToAll = new Set<string>();
 const lastSent = new Map<string, Map<string, string>>();
 /** A socket is gone: its copies go with it. */
 export function forgetSocketOrders(socketId: string): void {
+  forgetAsksTold(socketId);
   for (const [campaignId, sent] of lastSent) if (sent.delete(socketId) && sent.size === 0) lastSent.delete(campaignId);
 }
 /** Forget them: for tests that put a fight in place without sending it. */
-export const forgetSentOrders = (): void => lastSent.clear();
+export const forgetSentOrders = (): void => { lastSent.clear(); forgetAsksTold(); };
 /** How many sockets' copies are kept for a campaign: for tests. */
 export const sentOrdersKept = (campaignId: string): number => lastSent.get(campaignId)?.size ?? 0;
 const digest = (order: CombatState): string => createHash('sha1').update(JSON.stringify(order)).digest('base64');
@@ -242,6 +249,9 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
     const nothing = new Map<string, CombatantSource>();
     for (const r of stillInCampaign(recipients, campaignId)) {
       send(r, projectCombatState(state, nothing, r.role === 'GM', deathSaveRolledNow(campaignId)));
+      if (changed?.priming) continue;
+      if (r.role === 'GM') tellMissing(campaignId, r, state, [], null, !!only);
+      else tellAsks(campaignId, r, state, [], !!only);
     }
     if (!only && !changed?.priming) owedToAll.delete(campaignId);
     return;
@@ -286,12 +296,15 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   for (const r of stillInCampaign(recipients, campaignId)) {
     if (r.role === 'GM') {
       send(r, projectCombatState(state, byId(withForms(r, tokens)), true, deathSaveRolledNow(campaignId), undefined, budgets?.gm, owedSaves));
+      if (!changed?.priming) tellMissing(campaignId, r, state, tokens, campaign?.currentMapId ?? null, !!only);
       continue;
     }
     if (!r.userId) continue;
     const forRole = tokensForOrder(cover, shown, r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId, sheetIdsOf(r));
     const own = r.role === 'SPECTATOR' ? [] : owners.filter((c) => playsSheet(r.userId, c)).map((c) => c.id);
     send(r, projectCombatState(state, byId(withForms(r, forRole)), false, savedNow && !!acting && !!mayHearSave?.(r, acting), r.userId, budgets?.told, own));
+    // After the order, which lists the creatures it names; only those this member's order has.
+    if (!changed?.priming) tellAsks(campaignId, r, state, tokens.filter((t) => forRole.some((sent) => sent.id === t.id)), !!only);
   }
   if (!only && !changed?.priming) owedToAll.delete(campaignId);
 }
@@ -419,21 +432,35 @@ export async function initiativeForGM(campaignId: string): Promise<CombatState> 
 export async function addCombatant(io: Server, actor: InitiativeActor, data: { tokenId: string; mapId: string }): Promise<InitiativeOutcome> {
   const { tokenId, mapId } = data;
   if (!tokenId || !mapId) return refuse(400, 'tokenId and mapId required');
+  const outcome = await addCombatants(io, actor, { tokenIds: [tokenId], mapId });
+  if (!outcome.ok) return outcome;
+  // Idempotent — don't add duplicates
+  return outcome.added.length > 0 ? { ok: true } : refuse(409, 'Token is already in initiative');
+}
 
+/**
+ * Add tokens of one map to the combatant list in one change, sent once: `added` are those that were not in it, `missing` those no longer
+ * on the map, left out. Of the added, those of `surprised` are marked so, which the start of the fight keeps (startCombat). `beforeFight`: refused once the fight runs.
+ */
+export async function addCombatants(io: Server, actor: InitiativeActor, data: { tokenIds: readonly string[]; mapId: string; surprised?: ReadonlySet<string>; beforeFight?: true }): Promise<InitiativeOutcome<{ added: string[]; missing: string[] }>> {
+  const { mapId } = data;
   const map = await prisma.map.findUnique({ where: { id: mapId } });
   if (!map || map.campaignId !== actor.campaignId) return refuse(404, 'Map not found');
 
-  const tokens = readTokens(map.tokens);
-  const token = tokens.find((t) => t.id === tokenId);
-  if (!token) return refuse(404, 'Token not found');
+  const onMap = new Map(readTokens(map.tokens).map((t) => [t.id, t]));
+  const named = [...new Set(data.tokenIds)];
+  const tokens = named.flatMap((id) => onMap.get(id) ?? []);
+  const missing = named.filter((id) => !onMap.has(id));
+  if (tokens.length === 0) return refuse(404, 'Token not found');
 
   const state = getCombatState(actor.campaignId);
+  if (data.beforeFight && state.active) return refuse(409, FIGHT_RUNS);
+  const joining = tokens.filter((t) => !state.combatants.some((c) => c.tokenId === t.id));
+  for (const c of state.combatants) if (data.surprised?.has(c.tokenId)) c.surprised = true;
+  if (joining.length === 0 && !data.surprised?.size) return { ok: true, added: [], missing };
 
-  // Idempotent — don't add duplicates
-  if (state.combatants.some((c) => c.tokenId === tokenId)) return refuse(409, 'Token is already in initiative');
-
-  const entry: CombatantEntry = {
-    tokenId,
+  const entries = joining.map((token): CombatantEntry => ({
+    tokenId: token.id,
     mapId,
     name: token.name,
     imageUrl: token.imageUrl || '',
@@ -453,14 +480,45 @@ export async function addCombatant(io: Server, actor: InitiativeActor, data: { t
     disposition: token.disposition ?? null,
     characterId: token.characterId ?? null,
     economy: freshEconomy(),
-  };
+    ...(data.surprised?.has(token.id) && { surprised: true as const }),
+  }));
 
-  state.combatants = sortCombatants([...state.combatants, entry]);
+  state.combatants = sortCombatants([...state.combatants, ...entries]);
   setCombatState(actor.campaignId, state);
   await broadcastInitiativeState(io, actor.campaignId);
-  logger.debug('initiative.add', { name: token.name, campaignId: actor.campaignId });
-  return { ok: true };
+  logger.debug('initiative.add', { names: joining.map((t) => t.name), campaignId: actor.campaignId });
+  return { ok: true, added: joining.map((t) => t.id), missing };
 }
+
+/**
+ * Ask the players for initiative (services/initiativeAsks.ts): those of these combatants, or of every one, that have no value yet and a player
+ * to roll for them. A combatant whose player rolled already and whose value the DM took away may be rolled for once more. `unasked`: those without a
+ * value that nobody is asked for, the DM's to roll.
+ */
+export async function askInitiative(io: Server, campaignId: string, tokenIds?: readonly string[]): Promise<InitiativeOutcome<{ asked: string[]; unasked: string[] }>> {
+  const waiting = () => getCombatState(campaignId).combatants.filter((c) => c.initiative === null && (!tokenIds || tokenIds.includes(c.tokenId)));
+  if (getCombatState(campaignId).active) return refuse(409, FIGHT_RUNS);
+  if (getCombatState(campaignId).combatants.length === 0) return refuse(409, 'Add combatants before asking for initiative');
+  const [campaign, maps] = await Promise.all([
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }),
+    prisma.map.findMany({ where: { id: { in: [...new Set(waiting().map((c) => c.mapId))] }, campaignId }, select: { id: true, tokens: true } }),
+  ]);
+  // A player is sent the map the table is on and no other.
+  const playable = await playedTokens(campaignId, readTokens(maps.find((m) => m.id === campaign?.currentMapId)?.tokens));
+  // Read again: a roll or the start may have come meanwhile.
+  const state = getCombatState(campaignId);
+  if (state.active) return refuse(409, FIGHT_RUNS);
+  const [asked, unasked] = [true, false].map((ask) => waiting().filter((c) => playable.has(c.tokenId) === ask).map((c) => c.tokenId));
+  if (asked.length > 0) {
+    // Not one whose player is rolling now: that roll brings the value.
+    for (const id of asked) if (!rollUnderWay(campaignId, id)) markPlayerRolled(campaignId, id, false);
+    state.asked = [...new Set([...(state.asked ?? []), ...asked])];
+    setCombatState(campaignId, state);
+    await broadcastInitiativeState(io, campaignId);
+  }
+  return { ok: true, asked, unasked };
+}
+export const FIGHT_RUNS = 'The fight has started already';
 
 /** Remove a token from the combatant list; `removed` is false when it was not in it. */
 export async function removeCombatant(io: Server, actor: InitiativeActor, data: { tokenId: string }): Promise<InitiativeOutcome<{ removed: boolean }>> {
@@ -773,7 +831,7 @@ async function logInitiative(io: Server, actor: InitiativeActor, mapId: string, 
 }
 
 /** The campaign's initiative variant; only 5E has any. */
-async function initiativeVariantOf(campaignId: string): Promise<InitiativeVariant> {
+export async function initiativeVariantOf(campaignId: string): Promise<InitiativeVariant> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { gameSystem: true, rules: true } });
   return campaign?.gameSystem === 'FIFTH_EDITION' ? tableRulesOf(campaign.rules).initiativeVariant : 'standard';
 }
@@ -796,9 +854,9 @@ function throwForSide(campaignId: string, what: Pick<ResolvedInitiative, 'resolu
   return rolled;
 }
 
-/** Give every combatant of a side its side's value, in the order and on its map token. */
-async function shareWithSide(campaignId: string, side: Side, value: number): Promise<void> {
-  const mine = getCombatState(campaignId).combatants.filter((c) => initiativeSide(c) === side && rolledInitiative(c) !== value);
+/** Give every combatant of a side its side's value, in the order and on its map token; with `unsetOnly` those that have none. */
+async function shareWithSide(campaignId: string, side: Side, value: number, unsetOnly = false): Promise<void> {
+  const mine = getCombatState(campaignId).combatants.filter((c) => initiativeSide(c) === side && rolledInitiative(c) !== value && (!unsetOnly || c.initiative === null));
   // Nobody to change: the order stays as it is, sorted by hand too.
   if (mine.length === 0) return;
   for (const mapId of new Set(mine.map((c) => c.mapId))) {
@@ -859,46 +917,49 @@ export async function rollInitiative(
     if (refusal) return refuse(403, refusal);
   }
 
-  const what = (await resolveInitiative(actor, mapId, [token], tokens)).get(tokenId)!;
-  // Nothing system-specific applies (a flexible sheet, a bare NPC token).
-  //
-  // A client-supplied expression is honoured only for the GM, who can set
-  // any initiative value by hand anyway so gains nothing by lying. A player
-  // always gets the default: they may control a token with no sheet and no
-  // stat block (a GM can assign one to them), and without this they could
-  // send `1d20+9999` and hand themselves the top of the order.
-  const side = await initiativeVariantOf(actor.campaignId) === 'side' ? initiativeSide(token) : null;
-  // A side is rolled once a fight. Only the DM's roll for one that has its value rolls the side anew.
-  const hasValue = (getCombatState(actor.campaignId).combatants.find((c) => c.tokenId === tokenId)?.initiative ?? null) !== null;
-  const shared = side && (actor.role !== 'GM' || !hasValue) ? sideValue(actor.campaignId, side, new Set(), tokenId) : null;
-  const rolled: ThrownInitiative = shared !== null ? { value: shared, dice: null, expression: '' }
-    : side ? throwForSide(actor.campaignId, what, sideValue(actor.campaignId, side === 'party' ? 'others' : 'party'), data.typed)
-    : throwInitiative(actor.campaignId, what, actor.role === 'GM' && expression ? expression : DEFAULT_INITIATIVE_EXPRESSION, data.typed);
+  const work = async (): Promise<InitiativeOutcome<{ value: number; rolled: boolean }>> => {
+    const what = (await resolveInitiative(actor, mapId, [token], tokens)).get(tokenId)!;
+    // Nothing system-specific applies (a flexible sheet, a bare NPC token).
+    //
+    // A client-supplied expression is honoured only for the GM, who can set
+    // any initiative value by hand anyway so gains nothing by lying. A player
+    // always gets the default: they may control a token with no sheet and no
+    // stat block (a GM can assign one to them), and without this they could
+    // send `1d20+9999` and hand themselves the top of the order.
+    const side = await initiativeVariantOf(actor.campaignId) === 'side' ? initiativeSide(token) : null;
+    // A side is rolled once a fight. Only the DM's roll for one that has its value rolls the side anew.
+    const hasValue = (getCombatState(actor.campaignId).combatants.find((c) => c.tokenId === tokenId)?.initiative ?? null) !== null;
+    const shared = side && (actor.role !== 'GM' || !hasValue) ? sideValue(actor.campaignId, side, new Set(), tokenId) : null;
+    const rolled: ThrownInitiative = shared !== null ? { value: shared, dice: null, expression: '' }
+      : side ? throwForSide(actor.campaignId, what, sideValue(actor.campaignId, side === 'party' ? 'others' : 'party'), data.typed)
+      : throwInitiative(actor.campaignId, what, actor.role === 'GM' && expression ? expression : DEFAULT_INITIATIVE_EXPRESSION, data.typed);
 
-  // Persist to token, in the list as it is under the map's lock: the
-  // copy fetched before the character lookups above is stale by now. A
-  // token deleted meanwhile is not rolled for at all: the GM's roll used
-  // to add it to the order anyway.
-  if (!(await setTokenInitiative(mapId, tokenId, rolled.value))) {
-    if (actor.role !== 'GM') markPlayerRolled(actor.campaignId, tokenId, false);
-    return refuse(404, 'Token not found');
-  }
+    // Persist to token, in the list as it is under the map's lock: the
+    // copy fetched before the character lookups above is stale by now. A
+    // token deleted meanwhile is not rolled for at all: the GM's roll used
+    // to add it to the order anyway.
+    if (!(await setTokenInitiative(mapId, tokenId, rolled.value))) {
+      if (actor.role !== 'GM') markPlayerRolled(actor.campaignId, tokenId, false);
+      return refuse(404, 'Token not found');
+    }
 
-  if (rolled.typed) byHand(actor.campaignId, { tokenId });
-  placeRolled(actor, mapId, [{ token, value: rolled.value }], new Set(existingIndex === -1 ? [] : [tokenId]));
-  if (side) await shareWithSide(actor.campaignId, side, rolled.value);
+    if (rolled.typed) byHand(actor.campaignId, { tokenId });
+    placeRolled(actor, mapId, [{ token, value: rolled.value }], new Set(existingIndex === -1 ? [] : [tokenId]));
+    if (side) await shareWithSide(actor.campaignId, side, rolled.value);
 
-  const campaignId = actor.campaignId;
-  // Where that cannot be read the roll stands, and its log entry is a secret one.
-  const sent = await everyPlayersSight(campaignId, mapId).then((sentOf) => sentOf([token]), () => new Set<string>());
-  await logInitiative(io, actor, mapId, { token, rolled, secret: what.hiddenCounts || !sent.has(tokenId) });
+    const campaignId = actor.campaignId;
+    // Where that cannot be read the roll stands, and its log entry is a secret one.
+    const sent = await everyPlayersSight(campaignId, mapId).then((sentOf) => sentOf([token]), () => new Set<string>());
+    await logInitiative(io, actor, mapId, { token, rolled, secret: what.hiddenCounts || !sent.has(tokenId) });
 
-  await broadcastInitiativeState(io, campaignId);
-  await onFeatureInitiative(io, campaignId, token.characterId);
-  logger.debug('initiative.roll', {
-    rolled: !!rolled.dice, result: rolled.value, name: token.name, campaignId,
-  });
-  return { ok: true, value: rolled.value, rolled: !!rolled.dice };
+    await broadcastInitiativeState(io, campaignId);
+    await onFeatureInitiative(io, campaignId, token.characterId);
+    logger.debug('initiative.roll', {
+      rolled: !!rolled.dice, result: rolled.value, name: token.name, campaignId,
+    });
+    return { ok: true, value: rolled.value, rolled: !!rolled.dice };
+  };
+  return actor.role === 'GM' ? work() : whileRolling(actor.campaignId, tokenId, work);
 }
 
 /** A token as the groups are made (initiativeGroups): no kind for one that rolls alone, and a mark on dice that would tell. */
@@ -926,7 +987,7 @@ function groupMember(token: MapToken, { resolution, hiddenCounts, rerolls }: Res
 export async function rollInitiativeGroup(
   io: Server,
   actor: InitiativeActor,
-  data: { tokenIds: string[]; mapId: string },
+  data: { tokenIds: string[]; mapId: string; /** Leaves alone who has a value by the time the dice are placed (services/encounters.ts). */ unsetOnly?: true },
 ): Promise<InitiativeOutcome<{ rolls: Array<{ tokenIds: string[]; value: number }> }>> {
   const { campaignId } = actor;
   const map = await prisma.map.findUnique({ where: { id: data.mapId }, select: { campaignId: true, tokens: true } });
@@ -953,16 +1014,24 @@ export async function rollInitiativeGroup(
   }) : initiativeGroups(members).map((group) => ({ group, rolled: throwInitiative(campaignId, group[0], DEFAULT_INITIATIVE_EXPRESSION) }));
 
   const sentOf = await everyPlayersSight(campaignId, data.mapId);
-  const there = await setTokenInitiatives(data.mapId, new Map(thrown.flatMap(({ group, rolled }) => group.map((m) => [m.tokenId, rolled.value] as const))));
-  const groups = thrown.map(({ group, rolled }) => ({ rolled, group: group.filter((m) => there.has(m.tokenId)) })).filter(({ group }) => group.length > 0);
-  if (groups.length === 0) return refuse(404, 'Token not found');
+  /** Who was given a value while this was worked out, with that value. */
+  const valued = () => new Map(!data.unsetOnly ? [] : getCombatState(campaignId).combatants.flatMap((c) => (inRoll.has(c.tokenId) && c.initiative !== null ? [[c.tokenId, c.initiative] as const] : [])));
+  const early = valued();
+  const there = await setTokenInitiatives(data.mapId, new Map(thrown.flatMap(({ group, rolled }) => group.flatMap((m) => (early.has(m.tokenId) ? [] : [[m.tokenId, rolled.value] as const])))));
+  // From here to placeRolled nothing is awaited.
+  const late = valued();
+  const groups = thrown.map(({ group, rolled }) => ({ rolled, group: group.filter((m) => there.has(m.tokenId) && !late.has(m.tokenId)) })).filter(({ group }) => group.length > 0);
+  if (groups.length === 0 && early.size + late.size === 0) return refuse(404, 'Token not found');
 
   // Of the tokens as they were under the lock: one hidden or obscured while the dice were worked out is not named.
   const sent = sentOf([...there.values()]);
   const values = new Map(groups.flatMap(({ group, rolled }) => group.map((m) => [m.tokenId, rolled.value] as const)));
-  placeRolled(actor, data.mapId, tokens.flatMap(({ id }) => (there.has(id) ? [{ token: there.get(id)!, value: values.get(id)! }] : [])), inOrder, (sorted) =>
+  placeRolled(actor, data.mapId, tokens.flatMap(({ id }) => (values.has(id) ? [{ token: there.get(id)!, value: values.get(id)! }] : [])), inOrder, (sorted) =>
     groups.reduce((order, { group }) => standTogether(order, group.map((m) => m.tokenId), sent), sorted));
-  for (const { group, rolled } of groups) if (bySide) await shareWithSide(campaignId, initiativeSide(there.get(group[0].tokenId)!), rolled.value);
+  // One valued between the two writes: its token says what the order says.
+  const back = new Map([...late].filter(([id]) => there.has(id)));
+  if (back.size > 0) await setTokenInitiatives(data.mapId, back);
+  for (const { group, rolled } of groups) if (bySide) await shareWithSide(campaignId, initiativeSide(there.get(group[0].tokenId)!), rolled.value, data.unsetOnly);
 
   // One row for each roll, named for a member that may be named to everyone. In the order of those names, and the secret
   // ones last: a player can tell from neither place nor time that a creature they are not sent rolled too.
@@ -1109,6 +1178,7 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   delete state.stirred;
   delete state.dice;
   delete state.elsewhere;
+  delete state.asked;
   // A new fight: nobody has spent anything (C-p07 turn economy).
   for (const c of state.combatants) c.economy = freshEconomy();
   clearDeathSaves(actor.campaignId);
@@ -1118,6 +1188,8 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   const lair = state.lairRound ? lairNotice(state, lairs, 1, false, null) : null;
   setCombatState(actor.campaignId, startTurn(state));
   await broadcastInitiativeState(io, actor.campaignId);
+  // Whoever meets after this fight meets anew.
+  await forgetEncounters(io, actor.campaignId, 'started');
   if (lair) await sendLairNotice(io, actor.campaignId, lair);
   await onCreatureCombatStart(io, actor.campaignId);
   await onTurnChange(io, actor.campaignId, { prev: null, next: state.currentTokenId, roundWrapped: false });
@@ -1362,6 +1434,7 @@ export async function endCombat(io: Server, actor: InitiativeActor): Promise<Ini
   if (active) await skipCardsOpen(actor.campaignId, () => cardsOfTurn(actor.campaignId));
   clearCombatState(actor.campaignId);
   clearStealth(actor.campaignId);
+  await forgetEncounters(io, actor.campaignId, 'ended');
   await dropFlurryMarks(actor.campaignId, combatants);
   // The turn's open crossing cards go with the fight (services/areaTriggers.ts).
   await bestEffort('areas.crossings', () => dropStaleCrossings(io, actor.campaignId));

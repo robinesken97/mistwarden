@@ -65,28 +65,65 @@ describe('a card beside the rail', () => {
     expect(screen.getByText('card').parentElement!.parentElement!.style.maxWidth).toBe('224px');
   });
 
-  it('crosses to the map\'s other side off the boxes worked on, and back only once it covers them there', () => {
-    // The card, 336 by 200 at the cell, measured where it stands beside the rail even once it has crossed: that must not send it round.
-    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-      if (this.hasAttribute('data-rail-area')) return rect(0, 0, 800, 600);
-      if (this.tagName === 'NAV') return rect(740, 40, 792, 560);
-      return this.className.includes('shrink-0') ? rect(396, 344, 732, 544) : rect(744, 500, 788, 544);
-    };
-    const shown = (clearOf?: { x: number; y: number; width: number; height: number }[]) => (
-      <div data-rail-area=""><nav><div><BesideRail clearOf={clearOf}><p>card</p></BesideRail></div></nav></div>
+  describe('with boxes worked on under it', () => {
+    type Boxes = { x: number; y: number; width: number; height: number }[];
+    let tall = 200;
+    // The card, 336 wide, with its foot at 544 beside the rail, measured where its column has been moved to.
+    beforeEach(() => {
+      tall = 200;
+      HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+        if (this.hasAttribute('data-rail-area')) return rect(0, 0, 800, 600);
+        if (this.tagName === 'NAV') return rect(740, 40, 792, 560);
+        const column = this.closest<HTMLElement>('.absolute');
+        if (!column) return rect(744, 500, 788, 544);
+        const [x, y = 0] = (column.style.translate || '0 0').split(' ').map(parseFloat);
+        return this === column ? rect(396 + x, 8 + y, 732 + x, 592 + y) : rect(396 + x, 544 - tall + y, 732 + x, 544 + y);
+      };
+    });
+    const shown = (clearOf?: Boxes, keepFree?: Boxes) => (
+      <div data-rail-area=""><nav><div><BesideRail clearOf={clearOf} keepFree={keepFree}><p>card</p></BesideRail></div></nav></div>
     );
-    const box = (x: number, y = 400) => ({ x, y, width: 100, height: 100 });
-    const { rerender } = render(shown([box(500, 0)]));
+    const box = (x: number, y: number, width = 100, height = 100) => ({ x, y, width, height });
     const moved = () => screen.getByText('card').parentElement!.parentElement!.style.translate;
-    expect(moved()).toBe('');
-    rerender(shown([box(500)]));
-    expect(moved()).toBe('-388px');
-    rerender(shown([]));
-    expect(moved()).toBe('-388px');
-    rerender(shown([box(100)]));
-    expect(moved()).toBe('');
-    // As much on both sides: it stays.
-    rerender(shown([box(100), box(500)]));
-    expect(moved()).toBe('');
+
+    it('stays beside the rail while nothing lies there', () => {
+      render(shown([box(500, 0)], [box(100, 400)]));
+      expect(moved()).toBe('');
+    });
+
+    it('opens at the nearest place free of them, of tokens and of doors', () => {
+      const { unmount } = render(shown([box(500, 400)]));
+      // Up, 8 px over the box at least.
+      expect(moved()).toBe('0px -160px');
+      unmount();
+      // A token stands up there, so to the left.
+      render(shown([box(500, 400)], [box(600, 250, 40, 40)]));
+      expect(moved()).toBe('-240px');
+    });
+
+    it('goes on only once a box worked on comes under it or it grows, not for a token or a smaller cover', () => {
+      const { rerender } = render(shown([box(500, 400)]));
+      rerender(shown([]));
+      expect(moved()).toBe('0px -160px');
+      rerender(shown([], [box(600, 250, 40, 40)]));
+      expect(moved()).toBe('0px -160px');
+      tall = 280;
+      rerender(shown([], [box(600, 250, 40, 40)]));
+      expect(moved()).not.toBe('0px -160px');
+      const at = moved();
+      // The whole map is sheltered: no place is better.
+      rerender(shown([box(0, 0, 800, 600)]));
+      expect(moved()).toBe(at);
+      // Its way out.
+      rerender(shown());
+      expect(moved()).toBe(at);
+    });
+
+    it('stays clear of what covers the map on the left', () => {
+      useTableChrome.setState({ mapCover: { ...NO_COVER, left: 300 } });
+      render(shown([box(390, 0, 350, 600)]));
+      // No free place right of the cover: the one that covers least is as far left as it may stand.
+      expect(moved()).toBe('-80px');
+    });
   });
 });

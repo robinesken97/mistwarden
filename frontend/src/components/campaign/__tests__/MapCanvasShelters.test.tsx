@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2027-01-01.
 /**
- * The areas no weather falls inside: Edit in the Atmosphere card takes up their tool on the map, a drag makes a box of
+ * The areas no weather falls inside: Edit in the Atmosphere card takes up their tool on the map, a drag makes one of
  * whole squares, a tap on one takes it away, Clear all asks once, Escape puts the tool away. The weather is drawn for the
  * scene on screen alone, and not at all while it has none.
  *
@@ -175,7 +175,7 @@ const saved = () => updateMap.mock.calls.map(([, , change]) => change.shelteredA
 const edit = () => act(() => { window.dispatchEvent(new Event(EDIT_SHELTERS_EVENT)); });
 const title = () => screen.queryAllByText('Sheltered areas').length > 0;
 
-it('draws a box of whole squares beside the ones there are', async () => {
+it('draws an area of whole squares beside the ones there are', async () => {
   render(<MapCanvas />);
   expect(title()).toBe(false);
   edit();

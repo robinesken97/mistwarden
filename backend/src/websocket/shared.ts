@@ -522,6 +522,7 @@ export const SOCKET_CEILINGS = {
     refusal: 'Too many requests for forms at once. Wait a moment, then try again.',
   },
   'time.pass': gmEvent('time passes'),
+  'rest.decline': gmEvent('rest answers'),
   // The turn economy (Mistwarden, 2026-12-14): a tap each on the turn card, a reaction card or a contest.
   'economy.use': gmEvent('actions'),
   'economy.set': gmEvent('changes to the turn'),
@@ -538,6 +539,11 @@ export const SOCKET_CEILINGS = {
   'stealth.clear': gmEvent('Stealth totals cleared'),
   'stealth.compare': gmEvent('Stealth comparisons'),
   'surprise.suggest': gmEvent('surprise checks'),
+  // An encounter in sight, and the players asked for initiative (services/encounters.ts).
+  'encounter.start': gmEvent('encounters started'),
+  'encounter.dismiss': gmEvent('encounters dismissed'),
+  'encounter.reset': gmEvent('encounters reset'),
+  'initiative.ask.all': gmEvent('requests for initiative'),
   // The DM's roll requests (services/rollRequests.ts).
   'check.request': gmEvent('checks asked for'),
   'check.answer': gmEvent('checks rolled'),

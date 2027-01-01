@@ -371,8 +371,8 @@ export function gridFeet(from: Cell, to: Cell, feetPerSquare: number, diagonalRu
 export function movementRule(automation: unknown): 'auto' | 'manual' {
   const stored = automation && typeof automation === 'object' ? (automation as Record<string, unknown>) : {};
   if (stored.movement !== undefined) return stored.movement === 'manual' ? 'manual' : 'auto';
-  // `dice`, `reactionTimeout` and `playerResults` are no rules with a mode.
-  const modes = Object.entries(stored).filter(([key, mode]) => !['dice', 'reactionTimeout', 'playerResults'].includes(key) && mode !== undefined).map(([, mode]) => mode);
+  // `dice`, `reactionTimeout`, `playerResults` and `encounters` are no rules with a mode.
+  const modes = Object.entries(stored).filter(([key, mode]) => !['dice', 'reactionTimeout', 'playerResults', 'encounters'].includes(key) && mode !== undefined).map(([, mode]) => mode);
   return modes.length > 0 && modes.every((mode) => mode === 'manual') ? 'manual' : 'auto';
 }
 

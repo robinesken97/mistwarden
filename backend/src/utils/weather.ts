@@ -6,6 +6,7 @@
 
 import { z } from 'zod';
 import { emptyParts, hasPart } from './exploredParts';
+import { squareOrigin, type GridFrame } from './tokenCentre';
 
 export const WEATHER_KINDS = ['rain', 'storm', 'snow', 'mist', 'sand', 'ash', 'leaves', 'sparkles'] as const;
 
@@ -72,26 +73,42 @@ export const scaledShelteredAreas = (areas: readonly ShelteredArea[], kx: number
 
 // ── What a player is sent of them ──
 
-/** A scene's squares halved on both sides: how finely what a player saw of a sheltered area is told apart. */
-export interface ShelterRaster { cols: number; rows: number; size: number }
-export const shelterRaster = (map: { width: number; height: number; gridSize: number }): ShelterRaster =>
-  ({ cols: map.width * 2, rows: map.height * 2, size: map.gridSize / 2 });
+/**
+ * A scene's squares halved on both sides: how finely what a player saw of a sheltered area is told apart. Cell (0, 0) starts at (x, y),
+ * on the grid's own lines, so that no cell lies in two squares of the fog or on both sides of a wall along a line; with an offset
+ * grid that is up to half a square before the frame's corner.
+ */
+export interface ShelterRaster { cols: number; rows: number; size: number; x: number; y: number }
+type SquareFrame = Pick<GridFrame, 'width' | 'height' | 'gridSize' | 'gridOffsetX' | 'gridOffsetY'>;
+export function shelterRaster(map: SquareFrame): ShelterRaster {
+  const size = map.gridSize / 2;
+  const from = squareOrigin(map);
+  const [x, y] = [from.x > 0 ? from.x - size : from.x, from.y > 0 ? from.y - size : from.y];
+  return { cols: map.width * 2 + (x < 0 ? 1 : 0), rows: map.height * 2 + (y < 0 ? 1 : 0), size, x, y };
+}
+
+/** The square of the map's painted fog a cell lies in, the nearest for a cell past the last one, as for a token (utils/tokenFog.ts). */
+export function fogSquareOf(map: SquareFrame, { size, x, y }: ShelterRaster): (col: number, row: number) => number {
+  const from = squareOrigin(map);
+  const square = (px: number, count: number) => Math.min(Math.max(Math.floor(px / map.gridSize), 0), count - 1);
+  return (col, row) => square(y + (row + 0.5) * size - from.y, map.height) * map.width + square(x + (col + 0.5) * size - from.x, map.width);
+}
 
 /** Map pixels below this are rounding. */
 const HAIR = 0.01;
 
 /** The cells any of the boxes lies on, and `open` lets through, as a raster of bits (utils/exploredParts.ts). */
 export function shelteredCells(boxes: readonly Box[], raster: ShelterRaster, open: (col: number, row: number) => boolean = () => true): Uint8Array {
-  const { cols, rows, size } = raster;
+  const { cols, rows, size, x, y } = raster;
   const cells = emptyParts(raster);
   for (let row = 0; row < rows; row++) {
-    const inRow = boxes.filter((b) => b.y < (row + 1) * size && b.y + b.height > row * size);
+    const inRow = boxes.filter((b) => b.y < y + (row + 1) * size && b.y + b.height > y + row * size);
     if (inRow.length === 0) continue;
     // How many boxes more, or fewer, lie on a cell than on the one to its left.
     const steps = new Int32Array(cols + 1);
     for (const b of inRow) {
-      steps[Math.min(cols, Math.max(0, Math.floor(b.x / size)))]++;
-      steps[Math.min(cols, Math.max(0, Math.ceil((b.x + b.width) / size)))]--;
+      steps[Math.min(cols, Math.max(0, Math.floor((b.x - x) / size)))]++;
+      steps[Math.min(cols, Math.max(0, Math.ceil((b.x + b.width - x) / size)))]--;
     }
     for (let col = 0, on = 0; col < cols; col++) {
       on += steps[col];
@@ -106,14 +123,14 @@ export function shelteredCells(boxes: readonly Box[], raster: ShelterRaster, ope
  * which ground in the cells is sheltered. Worked out as the ground of all boxes together, band by band between two sides of a box or
  * of a row of cells, so the time goes by the map's size and not by how many boxes lie on each cell.
  */
-export function shelterInside(boxes: readonly Box[], cells: Uint8Array, { cols, rows, size }: ShelterRaster): Box[] {
+export function shelterInside(boxes: readonly Box[], cells: Uint8Array, { cols, rows, size, x: startX, y: startY }: ShelterRaster): Box[] {
   const out: Box[] = [];
   const fromLeft = [...boxes].sort((a, b) => a.x - b.x);
   const sides = [...new Set(boxes.flatMap((b) => [b.y, b.y + b.height]))].sort((a, b) => a - b);
   /** The rectangles of the band before, by their left and right: one the next band has too goes on. */
   let above = new Map<string, Box>();
   for (let row = 0; row < rows; row++) {
-    const top = row * size;
+    const top = startY + row * size;
     const inRow = fromLeft.filter((b) => b.y < top + size && b.y + b.height > top);
     const runs = inRow.length > 0 ? runsInRow(cells, row, cols) : [];
     if (runs.length === 0) { above = new Map(); continue; }
@@ -124,8 +141,8 @@ export function shelterInside(boxes: readonly Box[], cells: Uint8Array, { cols, 
       const now = new Map<string, Box>();
       for (const [left, right] of joined(inRow.filter((b) => b.y <= from + HAIR && b.y + b.height >= to - HAIR))) {
         for (const [first, end] of runs) {
-          const x = Math.max(left, first * size);
-          const width = Math.min(right, end * size) - x;
+          const x = Math.max(left, startX + first * size);
+          const width = Math.min(right, startX + end * size) - x;
           if (width <= HAIR) continue;
           const key = `${x} ${width}`;
           let part = above.get(key);

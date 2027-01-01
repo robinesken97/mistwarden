@@ -317,10 +317,10 @@ creature's token. Checked against the SRD 5.1 and the Fantasy d20 rules.
 
 | System | Damage | Healing | Temporary hit points granted to a creature that has some |
 |---|---|---|---|
-| **5E** | Off temporary hit points first, the rest off current | Current only, up to the maximum | Never added together: the creature keeps the ones it has or takes the new ones (`grantTemporaryHitPoints`), so **Temporary HP...** offers **Keep N** and **Take M** |
+| **5E** | Off temporary hit points first, the rest off current | Current only, up to the maximum | Never added together: the creature keeps the ones it has or takes the new ones (`grantTemporaryHitPoints`), so **Temporary hit points** offers **Keep N** and **Take M** |
 | **Fantasy d20** | As 5E | As 5E | As 5E: temporary hit points come from one source at a time |
-| **Horror d100** | Off current | Current only | None to grant: the open d100 rules give a character no temporary hit points, so the sheet keeps no pool and **Temporary HP...** is not offered. Damage takes current hit points below 0, which the rules keep track of; healing stops at the maximum |
-| Flexible / unknown | As 5E on a token | As 5E on a token | No rule to follow: **Temporary HP...** is not offered |
+| **Horror d100** | Off current | Current only | None to grant: the open d100 rules give a character no temporary hit points, so the sheet keeps no pool and **Temporary hit points** is not offered. Damage takes current hit points below 0, which the rules keep track of; healing stops at the maximum |
+| Flexible / unknown | As 5E on a token | As 5E on a token | No rule to follow: **Temporary hit points** is not offered |
 
 A grant gives 1 to 99,999 (`MAX_TEMPORARY_HIT_POINTS`, which also bounds a
 token's temporary hit points). Keeping the ones a creature has changes nothing,
@@ -873,7 +873,7 @@ A system without these still works: the character roll picker lists nothing for 
 - **Hit points.** If the sheet keeps hit points:
   - Add a case to `extractCharacterHp` in `utils/characterHp.ts` (two copies, in `backend/src/utils/` and `frontend/src/utils/`, compared by `backend/src/utils/__tests__/characterHp.test.ts`), naming where the sheet keeps its maximum, current and temporary hit points. It feeds the roster cards, the HP bars on tokens and the `character.hp.updated` event.
   - Add a case to `applyHpDelta` in `backend/src/websocket/handlers/characters.ts`, which applies the roster's damage and healing. Its `default` refuses them.
-  - If the rules give temporary hit points, add the system to `SYSTEMS_WITH_TEMPORARY_HIT_POINTS` in `utils/rules/hitPoints.ts` (two copies), and check that `takeTemporaryHp`, beside `applyHpDelta`, reads them where your sheet keeps them: it reads `hp.temporary`, 5E's place. Without the entry **Temporary HP...** is not offered and the server refuses it.
+  - If the rules give temporary hit points, add the system to `SYSTEMS_WITH_TEMPORARY_HIT_POINTS` in `utils/rules/hitPoints.ts` (two copies), and check that `takeTemporaryHp`, beside `applyHpDelta`, reads them where your sheet keeps them: it reads `hp.temporary`, 5E's place. Without the entry **Temporary hit points** is not offered and the server refuses it.
 
   A sheet that keeps `hp` as 5E does (`{ current, maximum, temporary }`, as in the Step 4 example) can share 5E's case in each of these.
 

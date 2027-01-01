@@ -145,7 +145,7 @@ vi.mock('@/services/api', () => {
 
 import { menuRow } from '@/test/tokenMenu';
 import MapCanvas from '../MapCanvas';
-import { gmCard, gmMode, openGmTab, radio, switchOf, turn } from '@/test/railCards';
+import { gmCard, gmMode, openGmTab, pressMenu, pressMore, radio, switchOf, turn } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import mapService from '@/services/map.service';
@@ -822,6 +822,64 @@ describe('the light tools', () => {
     })]);
   });
 
+  it('takes a light’s move and its placing back with Undo, one by one, and does them again', () => {
+    h.set({ currentMap: mapWith({ lights: [lamp] }) });
+    render(<MapCanvas />);
+    gmMode('Lights', 'Select');
+    const undo = () => within(gmCard()).getByRole('button', { name: 'Undo' });
+    expect(undo()).toBeDisabled();
+    drag(px(255, 250), px(280, 280), px(300, 310));
+    gmMode('Lights', 'Place');
+    click(px(600, 600));
+
+    const lists = () => sentOf('lights:replace').map((p) => (p as { lights: LightSource[] }).lights.map((l) => [l.x, l.y]));
+    fireEvent.click(undo());
+    fireEvent.click(undo());
+    expect(lists()).toEqual([[[300, 310]], [[250, 250]]]);
+    expect(undo()).toBeDisabled();
+    fireEvent.click(within(gmCard()).getByRole('button', { name: 'Redo' }));
+    expect(lists()[2]).toEqual([[300, 310]]);
+  });
+
+  // Ctrl+Z with a light tool up took back a wall, out of sight behind the tab.
+  it('undoes the light on Ctrl+Z, and no wall', () => {
+    h.set({ currentMap: mapWith({ lights: [lamp] }) });
+    render(<MapCanvas />);
+    wallTool('Select');
+    press('a', { ctrlKey: true });
+    press('Delete');
+    const walls = sentOf('walls:replace').length;
+    gmMode('Lights', 'Place');
+    click(px(600, 600));
+    press('z', { ctrlKey: true });
+    expect(sentOf('lights:replace')).toEqual([expect.objectContaining({ lights: [lamp] })]);
+    expect(sentOf('walls:replace')).toHaveLength(walls);
+  });
+
+  // With the tab open and no tool armed it still took back a wall.
+  it('undoes Clear all on Ctrl+Z with the Lights tab open and no tool armed, and nothing on a tab without a history', () => {
+    h.set({ currentMap: mapWith({ lights: [lamp] }) });
+    render(<MapCanvas />);
+    wallTool('Select');
+    press('a', { ctrlKey: true });
+    press('Delete');
+    const walls = sentOf('walls:replace').length;
+    openGmTab('Lights');
+    pressMore('Clear all (1)', gmCard());
+    pressMenu('Press again to clear all lights.');
+    press('z', { ctrlKey: true });
+    expect(sentOf('lights:replace').map((p) => (p as { lights: LightSource[] }).lights)).toEqual([[], [lamp]]);
+
+    openGmTab('Terrain');
+    press('z', { ctrlKey: true });
+    expect(sentOf('lights:replace')).toHaveLength(2);
+    expect(sentOf('walls:replace')).toHaveLength(walls);
+
+    openGmTab('Walls');
+    press('z', { ctrlKey: true });
+    expect(sentOf('walls:replace')).toHaveLength(walls + 1);
+  });
+
   // The keyboard listener was not registered again when the light tool was
   // chosen, so Escape read the tool as it had been before: none.
   it('puts the tool away on Escape', () => {
@@ -948,14 +1006,61 @@ describe('doors with no tool up', () => {
     expect(sentOf('wall:update')).toEqual([expect.objectContaining({ segment: { ...door, type: 'door-open' } })]);
   });
 
-  it('say so when locked, and stay shut', async () => {
+  // A tap on a locked door only said so; what can be done about it was behind a hold.
+  it('open their menu when locked, which stays through the press’s own click, and stay shut', () => {
     h.set({ currentMap: mapWith({ wallSegments: [{ ...door, type: 'door-locked' }] }) });
     render(<MapCanvas />);
 
     click(px(150, 104));
+    fireEvent.click(surface(), px(150, 104));
 
-    expect(await screen.findByText('This door is locked.')).toBeInTheDocument();
+    expect(screen.getByText('Unlock Door')).toBeInTheDocument();
     expect(sentOf('wall:update')).toEqual([]);
+
+    fireEvent.click(surface(), px(400, 400));
+    expect(screen.queryByText('Unlock Door')).toBeNull();
+  });
+
+  it('lead the DM from the menu to the Walls tab with this door chosen', () => {
+    h.set({ currentMap: mapWith({ wallSegments: [{ ...door, type: 'door-locked' }] }) });
+    render(<MapCanvas />);
+
+    click(px(150, 104));
+    fireEvent.click(screen.getByText('Lock and secret'));
+
+    expect(within(gmCard()).getByRole('combobox', { name: 'Lock DC' })).toBeInTheDocument();
+    expect(within(gmCard()).getByRole('switch', { name: 'Secret' })).toBeInTheDocument();
+  });
+
+  describe('for a player, who is sent a locked door as a closed one', () => {
+    const tapAs = (role: string) => {
+      h.set({ userRole: role, currentMap: mapWith({ wallSegments: [door] }) });
+      render(<MapCanvas />);
+      click(px(150, 104));
+    };
+
+    it('ask to open it, and open the menu with what they may try once the server says it is locked', () => {
+      tapAs('PLAYER');
+      expect(sentOf('wall:update')).toHaveLength(1);
+      expect(screen.queryByText('Force it')).toBeNull();
+
+      fire('error', { message: 'That door is locked' });
+      fire('wall:updated', { mapId: 'map-a', segment: door });
+      expect(screen.getByText('Force it')).toBeInTheDocument();
+      expect(screen.getByText('Pick the lock')).toBeInTheDocument();
+      // The state they were sent, no more.
+      expect(screen.getByText('Closed Door')).toBeInTheDocument();
+    });
+
+    it('open no menu on any other refusal, nor on a later word about another door once this one opened', () => {
+      tapAs('PLAYER');
+      fire('error', { message: 'You cannot see that door' });
+      expect(screen.queryByText('Force it')).toBeNull();
+
+      fire('wall:updated', { mapId: 'map-a', segment: { ...door, type: 'door-open' } });
+      fire('error', { message: 'That door is locked' });
+      expect(screen.queryByText('Force it')).toBeNull();
+    });
   });
 
   it('take the click before the ruler does', () => {
@@ -984,7 +1089,7 @@ describe('doors with no tool up', () => {
 
     fireEvent.contextMenu(surface(), px(150, 104));
 
-    expect(screen.getByText(/^Lock/)).toBeInTheDocument();
+    expect(screen.getByText('Lock Door')).toBeInTheDocument();
   });
 });
 
@@ -1027,11 +1132,11 @@ describe('the ruler and the AoE template', () => {
   it('place a DM\'s trigger on the one square clicked, whatever the template was, after the card was put away (p10)', () => {
     render(<MapCanvas />);
     fireEvent.click(screen.getByRole('button', { name: 'Spell area' }));
-    fireEvent.click(screen.getByRole('radio', { name: 'Trigger' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Trap' }));
     // Put away and taken out again: still a trigger.
     fireEvent.click(screen.getByRole('button', { name: 'Spell area' }));
     fireEvent.click(screen.getByRole('button', { name: 'Spell area' }));
-    expect(screen.getByRole('radio', { name: 'Trigger' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'Trap' })).toHaveAttribute('aria-checked', 'true');
 
     click(square(3, 19), { altKey: true });
 

@@ -1,14 +1,14 @@
 /**
  * Time of Day (the vibe tracker; code, data and events keep the vibe name)
  *
- * The DM's group "Time of day" of the Session panel and of the top bar's card: the period in force as
+ * The DM's group "Time of day" of the top bar's card: the period in force as
  * segments, or as a select where there are more than five, and the period
  * editor (nacht/skizzen/leiste-neu/3a, 2026-12-23). Players read the period in
  * the top bar (DesktopTable). The tint itself is MapCanvas's.
  */
 
 import { useState } from 'react';
-import { ChevronRight, Clock, Pencil } from 'lucide-react';
+import { Clock, Pencil } from 'lucide-react';
 import OpenRow, { ROW_CHEVRON_FLUSH } from '@/components/common/OpenRow';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useVibeSwitch } from '@/hooks/useVibeSwitch';
@@ -24,8 +24,8 @@ import { CAP, CHOSEN, SEGMENTS } from './panelList';
 /** As many periods as stand side by side as segments. */
 const MAX_SEGMENTS = 5;
 
-/** `onPassTime`, from the top bar's card: a row that opens the Pass time window, and the period editor behind a small button in the head. The Session panel has neither. */
-export default function VibeTracker({ onPassTime }: { onPassTime?: () => void }) {
+/** `onPassTime` opens the Pass time window. */
+export default function VibeTracker({ onPassTime }: { onPassTime: () => void }) {
   const { campaign, userRole, currentVibe } = useCampaign();
   const [isConfigureOpen, setIsConfigureOpen] = useState(false);
   const { change, isSwitching } = useVibeSwitch(currentVibe);
@@ -46,8 +46,8 @@ export default function VibeTracker({ onPassTime }: { onPassTime?: () => void })
     <>
       <RowGroup
         title="Time of day"
-        className={onPassTime && '[&_.group-note]:text-center'}
-        end={onPassTime && <IconButton ghost size="hit" icon={Pencil} label="Edit times of day" title="Edit times of day" aria-haspopup="dialog" className="-mx-2 -my-2.5" onClick={() => setIsConfigureOpen(true)} />}
+        className="[&_.group-note]:text-center"
+        end={<IconButton ghost size="hit" icon={Pencil} label="Edit times of day" title="Edit times of day" aria-haspopup="dialog" className="-mx-2 -my-2.5" onClick={() => setIsConfigureOpen(true)} />}
         note={vibeEnabled ? undefined : 'Time of day is off for this campaign. Edit the periods and save them to turn it on.'}
       >
         {vibeEnabled && periods.length > MAX_SEGMENTS && (
@@ -77,25 +77,16 @@ export default function VibeTracker({ onPassTime }: { onPassTime?: () => void })
             disabled={isSwitching}
           />
         )}
-        {onPassTime ? (
-          <div className={cn('row-list-ruled', vibeEnabled && 'mt-3')}>
-            <OpenRow
-              title="Pass time"
-              line="Rest, hours, travel or downtime"
-              label="Pass time"
-              lead={<span className="grid size-10 place-items-center rounded-full border border-ink/22"><Clock className="size-5 text-ink-secondary" aria-hidden="true" /></span>}
-              trailing={ROW_CHEVRON_FLUSH}
-              onOpen={onPassTime}
-            />
-          </div>
-        ) : (
-          <button type="button" aria-haspopup="dialog" onClick={() => setIsConfigureOpen(true)}
-            // Under the note the group's own gap already stands. The air of its 44 px does not widen the next head's.
-            className={cn('-mb-4 flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-left text-base text-ink focus-visible:outline-2 focus-visible:outline-brand', vibeEnabled ? 'mt-2' : '-mt-4')}>
-            <span className="[text-box:trim-both_cap_alphabetic]">Edit times of day</span>
-            <ChevronRight className="size-5 shrink-0 text-ink-secondary" aria-hidden="true" />
-          </button>
-        )}
+        <div className={cn('row-list-ruled', vibeEnabled && 'mt-3')}>
+          <OpenRow
+            title="Pass time"
+            line="Rest, hours, travel or downtime"
+            label="Pass time"
+            lead={<span className="grid size-10 place-items-center rounded-full border border-ink/22"><Clock className="size-5 text-ink-secondary" aria-hidden="true" /></span>}
+            trailing={ROW_CHEVRON_FLUSH}
+            onOpen={onPassTime}
+          />
+        </div>
       </RowGroup>
 
       {isConfigureOpen && <ConfigureVibeModal onClose={() => setIsConfigureOpen(false)} />}

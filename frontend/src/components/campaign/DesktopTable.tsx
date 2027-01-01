@@ -50,7 +50,7 @@
 import { createPortal } from 'react-dom';
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type UIEvent } from 'react';
 import {
-  ChevronDown, ChevronLeft, Ellipsis, Info, Keyboard, LogOut, Map as MapIcon, MonitorCog, Music,
+  ChevronDown, ChevronLeft, Ellipsis, Info, Keyboard, Play, Map as MapIcon, MonitorCog, Music,
   PanelLeftClose, PauseCircle, ScrollText, Settings, Users, Signpost, Skull, Sparkles, Wand, X, type LucideIcon,
 } from 'lucide-react';
 import { useLeavePage } from '@/hooks/useLeaveGuard';
@@ -59,6 +59,9 @@ import { ABOVE_PHONE_TABS_CLASS, DOCK_FOOT, TABLE_CARD, type TableLayout, CARD_C
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 import { useContentFade, useKept, useSlideAway } from '@/components/ui/slideAway';
 import { useServerConfigQuery } from '@/hooks/queries';
+import { TOUCH_ONLY, useMediaQuery } from '@/hooks/useMediaQuery';
+import { useSessionStart } from '@/hooks/useSessionStart';
+import { useToast } from '@/contexts/ToastContext';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
@@ -70,12 +73,12 @@ import { useSheet } from '@/components/campaign/compact/BottomSheet';
 import { sheetOpened, UNDER_EVERY_SHEET } from '@/components/campaign/compact/sheetHistory';
 import { DisplaySettings, DISPLAY_SETTINGS_LABEL } from '@/components/campaign/DisplaySettings';
 import { startTour } from '@/components/campaign/tour/tourSteps';
-import { type SessionToolKey } from '@/components/campaign/SessionToolbar';
+import { type SessionToolKey } from '@/components/campaign/sessionTools';
 import { partHoldingFocus, useTableSlot } from '@/components/campaign/tableHosts';
+import { MEMBERS_LABEL } from '@/components/campaign/campaignNames';
 import { LIBRARY_ICONS } from '@/components/campaign/libraryIcons';
 import { LIBRARY_TABS, WIDE_TAB_GROUP, WIDE_TAB_LOOKS, isSessionTab, tabOfLibrary, unreadBadge, wideTabSubtitle, wideTabsFor, type WideTab } from '@/components/campaign/sessionTabs';
 import TokenSymbol from '@/components/campaign/TokenSymbol';
-import { LeaveCampaignDialog } from './LeaveCampaign';
 import CampaignInfo from '@/components/campaign/CampaignInfo';
 import { useCreatureBar } from '@/components/campaign/map/creature/CreatureBar';
 import TargetFoot, { useTargetFold } from '@/components/campaign/TargetFoot';
@@ -83,7 +86,7 @@ import AiWriteCard from '@/components/campaign/AiWriteCard';
 import TopBarMenu, { BAR_BUTTON_ON, BAR_ICON, MenuRow, MenuSeparator } from '@/components/campaign/TopBarMenu';
 import SceneLine from '@/components/campaign/SceneLine';
 import ConnectionStatus from '@/components/ConnectionStatus';
-import { SESSION_STATUS_LABELS, SessionPausedBanner } from '@/components/campaign/sessionStatus';
+import { NoSessionBanner, SESSION_STATUS_LABELS, SessionPausedBanner } from '@/components/campaign/sessionStatus';
 import Modal from '@/components/ui/Modal';
 import { PanelHeader } from '@/components/ui';
 import { HANDLE_BAR_RING, UNDER_HANDLE } from '@/components/ui/PanelHeader';
@@ -153,7 +156,7 @@ function fadeUnderHead(e: UIEvent<HTMLDivElement>) {
 }
 
 /**
- * The session status chip after the title: Live, Paused or Inactive; on a phone
+ * The session status chip after the title: Live, Paused or No session; on a phone
  * a dot, named for screen readers; in a floating title card the dot and word alone.
  */
 function StatusChip({ status, dot = false, plain = false }: { status: CampaignStatus; dot?: boolean; plain?: boolean }) {
@@ -173,6 +176,25 @@ function StatusChip({ status, dot = false, plain = false }: { status: CampaignSt
         : <span className={cn('w-2 h-2 rounded-full', status === CampaignStatus.ACTIVE ? 'bg-success animate-pulse' : 'bg-stone-gray/50')} />}
       {plain ? <span className="[text-box:trim-both_cap_alphabetic]">{label}</span> : label}
     </span>
+  );
+}
+
+const sessionRuns = (status: CampaignStatus) => status === CampaignStatus.ACTIVE || status === CampaignStatus.PAUSED;
+
+/** The DM's chip is a button: it starts a session while none runs, and opens the Session tab while one does. */
+function StatusButton({ status, starting, onStart, onOpen }: { status: CampaignStatus; starting: boolean; onStart: () => void; onOpen: () => void }) {
+  const runs = sessionRuns(status);
+  return (
+    <button
+      type="button"
+      onClick={runs ? onOpen : onStart}
+      disabled={starting}
+      aria-label={runs ? `${SESSION_STATUS_LABELS[status]}: open Session` : undefined}
+      title={runs ? 'Open Session.' : status === CampaignStatus.INACTIVE ? 'Players can move their tokens once a session runs.' : 'Players can move their tokens already. A session also keeps the time and a recap.'}
+      className={cn('inline-flex h-11 shrink-0 items-center rounded-xl px-2 hover:bg-fill focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:opacity-60', !runs && 'gap-1.5 text-sm font-semibold text-brand-ink')}
+    >
+      {runs ? <StatusChip status={status} plain /> : <><Play className="size-4 shrink-0" aria-hidden="true" /><span className="[text-box:trim-both_cap_alphabetic]">Start session</span></>}
+    </button>
   );
 }
 
@@ -245,7 +267,15 @@ export default function DesktopTable({
   onLeft,
 }: DesktopTableProps) {
   const leavePage = useLeavePage();
-  const { userRole, viewedMap } = useCampaign();
+  const { userRole, viewedMap, currentMap } = useCampaign();
+  const { showToast } = useToast();
+  const { start, starting } = useSessionStart(showToast);
+  // The DM put the banner away: the top bar's Start session stays. An ended session brings it back.
+  const [bannerClosed, setBannerClosed] = useState(false);
+  const [statusSeen, setStatusSeen] = useState(campaign.status);
+  if (statusSeen !== campaign.status) { setStatusSeen(campaign.status); setBannerClosed(false); }
+  // Only a touch screen: no key to press a shortcut with.
+  const touchOnly = useMediaQuery(TOUCH_ONLY);
   const { status } = useWebSocket();
   const isGM = userRole === 'GM';
   const { data: serverConfig } = useServerConfigQuery();
@@ -355,6 +385,9 @@ export default function DesktopTable({
     else panel.choose({ open: true, part: partOf(tab) });
   };
 
+  /** The Session tab, brought up and never folded. */
+  const openSession = () => { if (library !== null || !panel.open || activeTab !== 'session') selectTab('session'); };
+
   // The arrows, Home and End move between the tabs and show the one reached:
   // up and down in the column, left and right in a row.
   const onTabKey = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -387,9 +420,6 @@ export default function DesktopTable({
   // The ⋯ menu shows its rows, or Display on this device in their place.
   const [moreView, setMoreView] = useState<'rows' | 'display'>('rows');
   const [infoOpen, setInfoOpen] = useState(false);
-  // A way out for a player or spectator; the server refuses the DM and the owner.
-  const mayLeave = !!userRole && !isGM && !isOwner;
-  const [leaveAsked, setLeaveAsked] = useState(false);
 
   // ── The dock (tablet, phone upright) ──
   // Its panel stands on the tab row, over the map's foot; while the grip is
@@ -729,7 +759,7 @@ export default function DesktopTable({
     <PanelHeader
       className={cn(drawnPeek ? 'border-transparent' : 'border-ink/20', layout === 'phone' && UNDER_HANDLE)}
       icon={WIDE_TAB_LOOKS[activeTab].icon}
-      title={WIDE_TAB_LOOKS[activeTab].label}
+      title={WIDE_TAB_LOOKS[activeTab].title ?? WIDE_TAB_LOOKS[activeTab].label}
       subtitle={wideTabSubtitle(activeTab, isGM)}
       actions={<>
         <div ref={setHeaderSlot} className="flex shrink-0 items-center gap-u4 text-[0.8125rem] text-ink-muted" />
@@ -862,8 +892,8 @@ export default function DesktopTable({
       {/* As player ▾ runs on the map's preview, so the map draws it here (MapCanvas). */}
       <span ref={asPlayerSlot} className={cn('contents', !phone && SLOT_LINE)} />
 
-      {!phone && (isGM || layout === 'wide' || aiOffered) && BAR_LINE}
-      {layout === 'wide' && (
+      {!phone && (isGM || (layout === 'wide' && !touchOnly) || aiOffered) && BAR_LINE}
+      {layout === 'wide' && !touchOnly && (
         <button type="button" onClick={onOpenShortcuts} aria-label="Keyboard shortcuts" title="Keyboard shortcuts" className={BAR_ICON}>
           <Keyboard className="w-[18px] h-[18px]" aria-hidden="true" />
         </button>
@@ -924,10 +954,10 @@ export default function DesktopTable({
             {/* On the GM's phone Library is the top of ⋯, as tiles; a player's is a tab in the bar. */}
             {phone && isGM && libraryTiles}
             {!isGM && phone && <MenuRow icon={Music} label="Music" onSelect={() => onOpenTool('atmosphere')} />}
-            {/* Settings shows anyone else Members, where they change their own color. */}
+            {/* Settings shows anyone else the members, where they change their own colour. */}
             {!isGM && (isOwner
-              ? <MenuRow icon={Settings} label="Owner Settings" title="Owner settings — delete, or take back the DM role" onSelect={() => onOpenTool('settings')} />
-              : <MenuRow icon={Users} label="Members" onSelect={() => onOpenTool('settings')} />
+              ? <MenuRow icon={Settings} label="Owner settings" title="Owner settings — delete, or take back the DM role" onSelect={() => onOpenTool('settings')} />
+              : <MenuRow icon={Users} label={MEMBERS_LABEL} onSelect={() => onOpenTool('settings')} />
             )}
             {isGM && (
               <>
@@ -942,16 +972,10 @@ export default function DesktopTable({
               </>
             )}
             {(!isGM || phone) && <MenuSeparator />}
-            {layout !== 'wide' && <MenuRow icon={Keyboard} label="Keyboard shortcuts" onSelect={onOpenShortcuts} />}
+            {layout !== 'wide' && !touchOnly && <MenuRow icon={Keyboard} label="Keyboard shortcuts" onSelect={onOpenShortcuts} />}
             <MenuRow icon={Signpost} label="Tour" tour="tour-button" onSelect={startTour} />
             <MenuRow icon={MonitorCog} label={DISPLAY_SETTINGS_LABEL} tour="display" more keepOpen expanded={false} onSelect={() => setMoreView('display')} />
             <MenuRow icon={Info} label="Campaign info" more onSelect={() => setInfoOpen(true)} />
-            {mayLeave && (
-              <>
-                <MenuSeparator />
-                <MenuRow icon={LogOut} label="Leave campaign" tone="danger" onSelect={() => setLeaveAsked(true)} />
-              </>
-            )}
           </>
         )}
       </TopBarMenu>
@@ -980,7 +1004,8 @@ export default function DesktopTable({
         data-table-card
         className={cn(
           TABLE_CARD, 'pointer-events-auto flex h-13 min-w-min shrink-[1000] items-center gap-2 pl-[0.1875rem] pr-4 max-md:[&_[role=status]_span]:sr-only',
-          layout === 'wide' && 'w-[29.375rem]',
+          // With Start session in it the card grows past the panel: the name would have no room left beside a long time of day.
+          layout === 'wide' && (isGM && !connection && !sessionRuns(campaign.status) ? 'min-w-[29.375rem] max-w-[42rem]' : 'w-[29.375rem]'),
           // A phone's fills the row up to the buttons' card; under 375 px it draws closer.
           // Where a second button narrows it, the time of day is its symbol alone, so the name keeps its room.
           layout === 'phone' && '@container flex-1 max-[375px]:gap-1 max-[375px]:pr-3',
@@ -1008,7 +1033,7 @@ export default function DesktopTable({
         {/* At the card's right end, behind a line where anything stands here. */}
         <span data-table-state className={cn('flex shrink-0 items-center gap-2', STATE_LINE, layout === 'wide' && !isGM && 'pr-0.5')}>
           {/* A phone's card has room for the dot only. None while the connection is lost: a green dot would contradict it. */}
-          {!connection && <StatusChip status={campaign.status} plain dot={layout === 'phone'} />}
+          {!connection && (isGM && layout !== 'phone' ? <StatusButton status={campaign.status} starting={starting} onStart={() => void start()} onOpen={openSession} /> : <StatusChip status={campaign.status} plain dot={layout === 'phone'} />)}
           <SceneLine conditions={viewedMap?.sceneConditions} narrowHidden={isGM} />
           {/* A phone on its side has no room for it beside the campaign's whole name. */}
           {layout !== 'phone-landscape' && (isGM || campaign.currentVibe) && TIME_LINE}
@@ -1024,8 +1049,9 @@ export default function DesktopTable({
     </header>
   );
 
-  // Seen by players while the session is paused.
+  // Seen by players while tokens wait, and by the DM while no session runs: not over the banner of a scene being prepared.
   const paused = campaign.status === CampaignStatus.PAUSED && !isGM;
+  const ended = campaign.status === CampaignStatus.INACTIVE && !!userRole && (!isGM || (!bannerClosed && viewedMap?.id === currentMap?.id));
 
   return (
     <>
@@ -1033,9 +1059,10 @@ export default function DesktopTable({
       <div ref={area} className={cn('relative flex min-h-0 flex-1 overflow-hidden', docked && 'flex-col')}>
         {topCards}
         {/* Under the top cards, between the panel and the map's tools. */}
-        {paused && (
+        {(paused || ended) && (
           <div ref={floatingBanner} data-table-card className={cn(TABLE_CARD, 'absolute top-17 z-[31] overflow-hidden', EDGE_RIGHT)} style={{ left: coverLeft + 8 }}>
-            <SessionPausedBanner spectator={userRole === 'SPECTATOR'} />
+            {paused ? <SessionPausedBanner spectator={userRole === 'SPECTATOR'} />
+              : <NoSessionBanner role={userRole!} starting={starting} onStart={() => void start()} onClose={() => setBannerClosed(true)} />}
           </div>
         )}
         {layout === 'wide' && tabs}
@@ -1061,7 +1088,6 @@ export default function DesktopTable({
       <Modal icon={Info} open={infoOpen} onClose={() => setInfoOpen(false)} title="Campaign info" size="sm">
         <CampaignInfo onLeft={onLeft} />
       </Modal>
-      {leaveAsked && <LeaveCampaignDialog campaign={campaign} onClose={() => setLeaveAsked(false)} onLeft={onLeft} />}
     </>
   );
 }

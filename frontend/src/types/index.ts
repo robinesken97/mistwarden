@@ -674,6 +674,8 @@ export interface Campaign {
   automation?: CampaignAutomation;
   /** How characters level: at the GM's word (milestone, the default) or by experience points. */
   advancement?: Advancement;
+  /** The in-game date (utils/calendar.ts); null where none is kept. */
+  calendar?: { day: number; minute: number } | null;
   /** The rule parameters; a parameter left out has its 2014 value. */
   rules?: Partial<RuleParams>;
   /** The optional rules on or off (utils/rules/optionalRules.ts); a rule left out has its default. */
@@ -1599,6 +1601,8 @@ export interface UpdateCampaignRequest {
   edition?: LibraryEdition;
   automation?: CampaignAutomation;
   advancement?: Advancement;
+  /** The in-game date (utils/calendar.ts); null where none is kept. */
+  calendar?: { day: number; minute: number } | null;
   /** Replaces the stored map. */
   rules?: Partial<RuleParams>;
   /** Merged into the stored map: the rules sent change, the rest stay. */
@@ -1623,7 +1627,8 @@ export interface CreateCharacterRequest {
 export interface UpdateCharacterRequest {
   name?: string;
   data?: CharacterData;
-  tokenImageUrl?: string;
+  /** Null takes the stored picture off. */
+  tokenImageUrl?: string | null;
   /**
    * The character's `updatedAt` as the sheet was loaded. The server refuses the
    * save with 409 if the character has changed since. Required here so no
@@ -1633,6 +1638,10 @@ export interface UpdateCharacterRequest {
   updatedAt: string;
   /** This save is a rest: it may leave out the lasting changes that end with it (utils/rules/effects/lasting.ts), which a player's save otherwise keeps. */
   rest?: 'short' | 'long';
+  /** The card of the DM's rest this save answers: refused with 410 once it is closed, so that one card is one rest. */
+  restOffer?: string;
+  /** With a long rest: the server fills the hit points, a form's too, to its own maximum in this save. */
+  healHitPoints?: true;
   /** Picks a level-up or the builder brings, made and checked by the server on `data` (utils/featureChoices). */
   choiceChanges?: import('@/services/api').ChoiceChange[];
 }
@@ -2142,23 +2151,26 @@ export interface NowPlaying {
   resume: { playlistId: string; playlistName: string | null } | null;
   /** The GM lets players add to the queue. */
   playersMayQueue: boolean;
+  /** The GM shows players the titles. Without it a player is sent `null` for each of the GM's. */
+  playersSeeTitles?: boolean;
 }
 
 /** One item of the music queue: a track of this server, or a YouTube video (videoId). */
 export interface AtmosphereQueueItem {
   id: string;
   videoId: string | null;
-  title: string;
+  /** `null`: the GM's, its title kept from players. */
+  title: string | null;
   addedBy: string | null;
 }
 
-/** atmosphere.queue: add (anyone the GM allows), remove (the GM, or a player their own), move and the switch (the GM). */
+/** atmosphere.queue: add (anyone the GM allows), remove (the GM, or a player their own), move and the switches (the GM). */
 export type AtmosphereQueueEvent =
   | { action: 'add'; assetId: string; at: 'next' | 'end' }
   | { action: 'add'; videoId: string; title: string; at: 'next' | 'end' }
   | { action: 'remove'; itemId: string }
   | { action: 'move'; itemId: string; toIndex: number }
-  | { action: 'players'; value: boolean };
+  | { action: 'players' | 'titles'; value: boolean };
 
 export interface AtmosphereStateBroadcast {
   state: NowPlaying;

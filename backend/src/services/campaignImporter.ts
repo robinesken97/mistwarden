@@ -28,6 +28,7 @@
  * fails at any point leaves no campaign and no files.
  */
 
+import { gameDateOf } from '../utils/calendar';
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import path from 'path';
@@ -512,16 +513,16 @@ export function remapAtmosphereAudio(
 
 /**
  * The imported campaign's music state: its ambient track, and the GM's
- * switch letting players add to the queue (Mistwarden). The queue itself is
- * the table's of the moment and stays behind. Undefined when neither is set.
+ * switches letting players add to the queue and see titles (Mistwarden). The queue itself is
+ * the table's of the moment and stays behind. Undefined when none is set.
  */
 export function importedTableMusic(
   vibeSettings: unknown,
   ambient: ReturnType<typeof remapAtmosphereAudio>,
 ): Record<string, unknown> | undefined {
-  const stored = (vibeSettings as { atmosphereAudio?: { playersMayQueue?: unknown } } | null | undefined)?.atmosphereAudio;
-  const playersMayQueue = stored?.playersMayQueue === true;
-  return ambient || playersMayQueue ? { ...ambient, ...(playersMayQueue && { playersMayQueue }) } : undefined;
+  const stored = (vibeSettings as { atmosphereAudio?: Record<string, unknown> } | null | undefined)?.atmosphereAudio;
+  const on = Object.fromEntries(['playersMayQueue', 'playersSeeTitles'].filter((key) => stored?.[key] === true).map((key) => [key, true]));
+  return ambient || Object.keys(on).length > 0 ? { ...ambient, ...on } : undefined;
 }
 
 /**
@@ -885,6 +886,7 @@ export async function importCampaign(
               currentVibe: campaignSettings.currentVibe || null,
               spiritLayerEnabled: campaignSettings.spiritLayerEnabled ?? false,
               spiritLayerTool: campaignSettings.spiritLayerTool ?? false,
+              calendar: gameDateOf(campaignSettings.calendar) ? toJson(gameDateOf(campaignSettings.calendar)) : undefined,
               spiritLayerStyle: campaignSettings.spiritLayerStyle ?? 'wispy',
               playersMayDraw: campaignSettings.playersMayDraw ?? true,
               endSessionAfterHours: campaignSettings.endSessionAfterHours ?? 24,

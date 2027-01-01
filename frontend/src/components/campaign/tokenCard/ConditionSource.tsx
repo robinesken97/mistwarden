@@ -56,7 +56,7 @@ export default function ConditionSource({ token, condition, before }: { token: T
         <FieldLabel as="div">From</FieldLabel>
         <Select aria-label={`From, ${condition}`} value={from} disabled={busy} onChange={(e) => void set(e.target.value)} className="min-w-0">
           <option value="">Nobody</option>
-          {from && !others.some((t) => t.id === from) && <option value={from}>Not on this map</option>}
+          {from && !others.some((t) => t.id === from) && <option value={from}>Not on this scene</option>}
           {others.map((t) => <option key={t.id} value={t.id}>{tokenDisplayName(t)}</option>)}
         </Select>
       </div>

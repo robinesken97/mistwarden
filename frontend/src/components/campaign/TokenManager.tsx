@@ -38,6 +38,7 @@ import TokenVisionField, { squaresForFeet, useSheetDarkvisionFeet } from './Toke
 import TokenLightField from './TokenLightField';
 import type { CarriedLight } from '@/types/walls';
 import RemoveTokenDialog from './RemoveTokenDialog';
+import { spotOnScreen } from './map/placeSpot';
 import { setTokenFlag, showHpBarByDefault } from '@/utils/tokenFlags';
 import { tokenControllerStanding } from '@/utils/tokenCopy';
 import FramedPicture from '@/components/assets/FramedPicture';
@@ -182,11 +183,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
     setIsAdding(true);
     setError(null);
 
-    // Place at the center of the current map
-    const position = {
-      x: Math.floor(viewedMap.width / 2),
-      y: Math.floor(viewedMap.height / 2),
-    };
+    const position = spotOnScreen(viewedMap, tokenSize);
 
     try {
       // Build type-specific payload
@@ -266,7 +263,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
       setPlaceHidden(tokenType === TokenType.OBJECT);
       closeAdd();
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to add token to map.');
+      setError(apiErrorMessage(err) || 'Could not add that token to the map.');
     } finally {
       setIsAdding(false);
     }
@@ -330,7 +327,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
       useGameStore.getState().removeToken(token.id, viewedMap.id);
       setMovingTokenId(null);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to move token to map.');
+      setError(apiErrorMessage(err) || 'Could not move that token to the scene.');
     } finally {
       setIsMovingTokenMap(false);
     }
@@ -539,7 +536,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
           {/* Hidden on placement — NPCs and objects, the tokens that are secrets */}
           {gmTokenControls(tokenType).placeHidden && (
             <div className="mb-u24">
-              <SettingsRow bare label="Hidden from players on placement" hint="Reveal later by right-clicking it — useful for a monster waiting in a room, a secret door, a trapped chest." hintId="token-place-hidden-help">
+              <SettingsRow bare label="Hidden from players on placement" hint="For a monster waiting in a room or a trapped chest. Show it later with Reveal to Players, in the bar at the token." hintId="token-place-hidden-help">
                 <OnOff label="Hidden from players on placement" checked={placeHidden} onChange={setPlaceHidden} describedBy="token-place-hidden-help" />
               </SettingsRow>
             </div>
@@ -590,8 +587,8 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
             </Block>
           )}
 
-        {!viewedMap && <p className="mb-u8 text-sm text-warning-ink">No map is currently loaded — load a map first.</p>}
-        <p className="text-sm leading-5 text-ink-muted [text-box:trim-end_cap_alphabetic]">The token is placed in the middle of the map. Drag it into position afterwards.</p>
+        {!viewedMap && <p className="mb-u8 text-sm text-warning-ink">No scene is open. Open one first.</p>}
+        <p className="text-sm leading-5 text-ink-muted [text-box:trim-end_cap_alphabetic]">The token is placed in the middle of what you see of the map. Drag it into position afterwards.</p>
       </RowGroup>
     </Modal>
   );
@@ -627,7 +624,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
           <BlockHeader tone="sub" count={tokens.length > 0 ? tokens.length : undefined}>Tokens on map</BlockHeader>
 
           {!viewedMap ? (
-            <p className="text-sm text-stone-gray">No map loaded.</p>
+            <p className="text-sm text-stone-gray">No scene is open.</p>
           ) : tokens.length === 0 ? (
             <p className="text-sm text-stone-gray">
               No tokens on this map yet. Add one with New token.
@@ -708,8 +705,8 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
                           {otherMaps.length > 0 && (
                             <IconButton
                               icon={MapIcon}
-                              label="Move to another map"
-                              title="Move to another map"
+                              label="Move to another scene"
+                              title="Move to another scene"
                               aria-expanded={isShowingMapPicker}
                               active={isShowingMapPicker}
                               onClick={() => setMovingTokenId(isShowingMapPicker ? null : token.id)}
@@ -731,7 +728,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
                     {isShowingMapPicker && (
                       <div className="mt-u8 pt-u8 border-t border-hairline">
                         <p className="text-xs text-stone-gray mb-u4">
-                          Move to which map?
+                          Move to which scene?
                         </p>
                         {isMovingTokenMap ? (
                           <div className="flex items-center gap-u8 text-stone-gray text-xs py-u4">

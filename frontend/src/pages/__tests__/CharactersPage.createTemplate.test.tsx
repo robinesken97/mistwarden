@@ -31,7 +31,7 @@ vi.mock('@/contexts/ThemeContext', () => ({
   useTheme: () => ({ mascotUrl: '' }),
 }));
 vi.mock('@/services/character.service', () => ({
-  default: { getCharacters: () => Promise.resolve([]) },
+  default: { getCharacters: () => Promise.resolve([]), getCharacter: () => Promise.resolve(created) },
 }));
 vi.mock('@/services/campaign.service', () => ({
   default: { getCampaigns: () => Promise.resolve([]) },

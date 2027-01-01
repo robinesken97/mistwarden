@@ -24,6 +24,8 @@ import ChecksField, { type CheckWord } from './ChecksField';
 import { creatureModel, scoreLabel, withGameSystem } from './creatureModel';
 import NumberField from '@/components/ui/NumberField';
 import { changeAbilitiesOrRating } from './statBlockProficiency';
+import CrFacts from './CrFacts';
+import { withRating } from '@/utils/crTables';
 import { readAttributeModifiers, setAttributeModifier } from './fantasyD20StatBlock';
 import { STAT_BLOCK_LIMITS, statBlockNumberBounds } from '@/constants/statBlockLimits';
 import { Select } from '@/components/ui/Select';
@@ -241,7 +243,7 @@ export default function StatBlockEditor({
                 <Select
                   id="statblock-cr"
                   value={statBlock.challengeRating || ''}
-                  onChange={(e) => onChange(changeAbilitiesOrRating(statBlock, { challengeRating: e.target.value || undefined }))}
+                  onChange={(e) => onChange(withRating(statBlock, e.target.value || undefined))}
                   className={SELECT_BOX}
                 >
                   <option value="">—</option>
@@ -253,6 +255,7 @@ export default function StatBlockEditor({
               <input id={`${id}-xp`} type="number" value={statBlock.xp ?? ''} onChange={(e) => update({ xp: optionalNumber(e.target.value) })} className={cn(NUMBER_BOX, 'w-full')} />
             </EditorField>
           </div>
+          {model === 'derived' && <CrFacts statBlock={statBlock} onChange={onChange} />}
           {text('languages', 'Languages', STAT_BLOCK_LIMITS.maxDetailLength)}
 
           <EditorHead>Defences</EditorHead>

@@ -10,6 +10,7 @@
  * sheet's Place area uses (utils/spells.ts resolveSpellByName).
  */
 
+import { originWords } from '@/utils/originWords';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { Fragment, memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -112,6 +113,7 @@ export default function SpellLibrary({ isOpen, onClose }: SpellLibraryProps) {
 /** The library while it is open: only then does it ask the server for anything. */
 function SpellLibraryContent() {
   const { campaign, userRole } = useCampaign();
+  const words = originWords(campaign?.edition);
   const campaignId = campaign?.id ?? null;
   const queryClient = useQueryClient();
   const spellsQuery = useCampaignSpellsQuery(campaignId);
@@ -187,7 +189,7 @@ function SpellLibraryContent() {
   const seedClasses = () => run(async () => {
     const r = await api.seedSrdClasses();
     await queryClient.invalidateQueries({ queryKey: ['class-seed-status'] });
-    return `Imported the SRD classes, species, background and feat: ${r.created} new, ${r.updated} brought up to date.`;
+    return `Imported the SRD classes, ${words.many}, background and feat: ${r.created} new, ${r.updated} brought up to date.`;
   });
 
   // The window stays open and shows why where the server refuses (the throw).

@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } 
 import { render, act, fireEvent, screen, within } from '@testing-library/react';
 import type { CampaignMap, Token } from '@/types';
 import { recordDrawing, nextFrame, pictures } from '@/test/recordingCanvas';
-import { gmMode, turn } from '@/test/railCards';
+import { gmMode, switchOf, turn } from '@/test/railCards';
 
 const h = vi.hoisted(() => {
   const listeners = new Set<() => void>();
@@ -243,6 +243,20 @@ function openGrid() {
   fireEvent.click(within(rail()).getByRole('button', { name: 'Grid' }));
   return screen.getByRole('group', { name: 'Grid' });
 }
+/** Open the top bar's View menu (the eye), which the map portals into the bar's place. */
+let slot: HTMLElement;
+beforeEach(() => {
+  slot = document.body.appendChild(document.createElement('div'));
+  useTableChrome.setState({ asPlayerSlot: slot });
+});
+afterEach(() => {
+  useTableChrome.setState({ asPlayerSlot: null });
+  slot.remove();
+});
+function openView() {
+  fireEvent.click(within(slot).getByRole('button', { name: 'View' }));
+  return screen.getByRole('group', { name: 'View' });
+}
 const last = <T,>(calls: T[]): T => calls[calls.length - 1];
 const lastWalls = () => last(vi.mocked(drawWalls).mock.calls)[1];
 
@@ -282,9 +296,9 @@ describe('Markers', () => {
     expect(drawLightIcons).toHaveBeenCalled();
   });
 
-  it('turn on and off from the Grid card and with W, on this device', async () => {
+  it('turn on and off from the View menu and with W, on this device', async () => {
     await shown();
-    turn('Markers', true, openGrid());
+    turn('Markers', true, openView());
     await nextFrame();
     expect(window.localStorage.getItem('mistwarden.gmMarkers')).toBe('on');
     expect(lastWalls()).toMatchObject({ showMarkers: true });
@@ -313,7 +327,7 @@ describe('Lighting preview', () => {
   it('draws the map as its lights fall, under the tokens, through no viewer, with the fog tint only as its own switch says, and explores nothing', async () => {
     h.set({ currentMap: mapWith({ ...MARKED, fogEnabled: true }) });
     await shown(token('tok-a', 'A', 5, 5));
-    turn('Lighting preview', true, openGrid());
+    turn('Lighting preview', true, openView());
     await nextFrame();
     expect(window.localStorage.getItem('mistwarden.gmLightingPreview')).toBe('on');
     const [ctx, state] = last(vi.mocked(drawDynamicLighting).mock.calls);
@@ -364,9 +378,9 @@ describe('Lighting preview', () => {
   it('and Markers work on a map open to prepare', async () => {
     h.set({ preparing: true });
     await shown(token('tok-a', 'A', 5, 5));
-    const grid = openGrid();
-    turn('Lighting preview', true, grid);
-    turn('Markers', true, grid);
+    const view = openView();
+    turn('Lighting preview', true, view);
+    turn('Markers', true, view);
     await nextFrame();
     const [ctx, state] = last(vi.mocked(drawDynamicLighting).mock.calls);
     expect(ctx.canvas).toBe(terrain());
@@ -379,9 +393,17 @@ describe('Lighting preview', () => {
   it('is offered only on a lit map', async () => {
     h.set({ currentMap: mapWith({ ...MARKED, lightingEnabled: false }) });
     await shown();
+    const view = openView();
+    expect(switchOf('Markers', view)).toBeInTheDocument();
+    expect(within(view).queryByRole('switch', { name: 'Lighting preview' })).toBeNull();
+  });
+
+  // Neither is about the grid.
+  it('and Markers are not on the Grid card', async () => {
+    await shown();
     const grid = openGrid();
-    expect(within(grid).getAllByRole('switch').map((g) => g.getAttribute('aria-label'))).toContain('Markers');
-    expect(within(grid).queryByRole('switch', { name: 'Lighting preview' })).toBeNull();
+    expect(switchOf('Grid', grid)).toBeInTheDocument();
+    for (const name of ['Markers', 'Lighting preview']) expect(within(grid).queryByRole('switch', { name })).toBeNull();
   });
 
   // Flames are made from the lights handed to drawDynamicLighting alone, so one left out here makes none.
@@ -416,16 +438,6 @@ describe('Lighting preview', () => {
 });
 
 describe('the View menu\'s switches', () => {
-  // The top bar's place for the eye (DesktopTable), which the map portals into.
-  let slot: HTMLElement;
-  beforeEach(() => {
-    slot = document.body.appendChild(document.createElement('div'));
-    useTableChrome.setState({ asPlayerSlot: slot });
-  });
-  afterEach(() => {
-    useTableChrome.setState({ asPlayerSlot: null });
-    slot.remove();
-  });
   const eye = () => within(slot).getByRole('button', { name: 'View' });
   const dot = () => within(slot).queryByTestId('menu-dot');
   const list = () => screen.getByRole('group', { name: 'View' });

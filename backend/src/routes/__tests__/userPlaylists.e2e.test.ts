@@ -293,7 +293,7 @@ describe('a campaign\'s mood naming one', () => {
 
   it('plays it for its owner', async () => {
     const id = await make([t.u1, t.u2]);
-    const mood = await prisma.atmosphereMood.create({ data: { campaignId: camp.A, name: 'Road', hue: '#334455', effect: 'rain', playlistId: id } });
+    const mood = await prisma.atmosphereMood.create({ data: { campaignId: camp.A, name: 'Road', hue: '#334455', playlistId: id } });
     const out = await activateMood(io, camp.A, ids.owner, mood.id);
     expect(out).toMatchObject({ ok: true, state: { mood: { id: mood.id }, playlistId: id, assetId: t.u1 } });
     expect(out).not.toHaveProperty('notice');
@@ -302,7 +302,7 @@ describe('a campaign\'s mood naming one', () => {
   it('gives another DM (one handed the campaign) its tint without the music, and says so', async () => {
     const id = await make([t.u1, t.u2]);
     // As a GM handover leaves it: C's mood still names the owner's playlist.
-    const mood = await prisma.atmosphereMood.create({ data: { campaignId: camp.C, name: 'Road', hue: '#334455', effect: 'rain', playlistId: id } });
+    const mood = await prisma.atmosphereMood.create({ data: { campaignId: camp.C, name: 'Road', hue: '#334455', playlistId: id } });
     const out = await activateMood(io, camp.C, ids.gm2, mood.id);
     expect(out).toEqual({ ok: true, state: expect.objectContaining({ mood: { id: mood.id, hue: '#334455' }, assetId: null }), notice: 'Road is in force without its music: its playlist is another DM\'s own.' });
 

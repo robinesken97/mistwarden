@@ -25,7 +25,8 @@
 // of this instance or a YouTube video, kept in the same state. Only the head
 // item's file is named in `nextAssetId`, so the read rule opens the playing
 // item and the next one and nothing further down; members are sent the
-// queue without any asset ids (statePayload). When the first queue item, a
+// queue without any asset ids, and without the titles of the GM's music unless
+// the GM shows them (publicState). When the first queue item, a
 // one-shot or a video takes over from a playlist, the playlist's place is
 // kept in `resume`, and the table goes back there once nothing is left.
 //
@@ -44,7 +45,7 @@ import { WEATHER_NAMES } from '../utils/weather';
 import { setSceneWeather } from './sceneWeather';
 import { cleanTitle, isVideoId, youtubeEnabled } from './youtube';
 import { RateLimiter } from '../websocket/shared';
-import { bestEffort } from '../websocket/utils';
+import { bestEffort, campaignSockets } from '../websocket/utils';
 import logger from '../utils/logger';
 
 // 'vibe': a period's track, from before periods stopped playing music; kept so a stored state still reads.
@@ -54,8 +55,11 @@ const SOURCES: readonly NowPlayingSource[] = ['track', 'playlist', 'vibe'];
 /** A YouTube video to play, in the shape a queue of mixed sources can keep. */
 export interface YouTubeItem { videoId: string; title: string }
 
-/** One item of the queue: a track (`assetId`) or a YouTube video (`videoId`), and who added it. */
-export interface QueueItem { id: string; assetId: string | null; videoId: string | null; title: string; addedBy: string | null }
+/**
+ * One item of the queue: a track (`assetId`) or a YouTube video (`videoId`), and who added it. `byPlayer`: a player
+ * did, as their role was then, so its title is no secret of the GM's.
+ */
+export interface QueueItem { id: string; assetId: string | null; videoId: string | null; title: string; addedBy: string | null; byPlayer: boolean }
 
 /** Where a playlist was when the queue, a one-shot or a video took over, and whose it was. */
 export interface ResumePoint {
@@ -114,6 +118,10 @@ export interface NowPlaying {
   resume: ResumePoint | null;
   /** The GM lets players add to the queue (off by default). */
   playersMayQueue: boolean;
+  /** Members read the titles of what the GM plays and queues (off by default; publicState). */
+  playersSeeTitles: boolean;
+  /** The item playing was added to the queue by a player. Kept on the server. */
+  byPlayer: boolean;
   /**
    * The version the item playing started at. A page's "track ended" from
    * then on counts, so an add or a move stored meanwhile does not lose it;
@@ -148,7 +156,7 @@ function readQueue(v: unknown): QueueItem[] {
     const videoId = isVideoId(x?.videoId) ? x.videoId : null;
     const assetId = videoId ? null : str(x?.assetId);
     if (!x || !id || !(assetId || videoId)) continue;
-    items.push({ id, assetId, videoId, title: cleanTitle(x.title) ?? (videoId ? 'YouTube video' : 'Audio track'), addedBy: str(x.addedBy) });
+    items.push({ id, assetId, videoId, title: cleanTitle(x.title) ?? (videoId ? 'YouTube video' : 'Audio track'), addedBy: str(x.addedBy), byPlayer: x.byPlayer === true });
   }
   return items;
 }
@@ -195,18 +203,21 @@ export function readNowPlaying(raw: unknown): NowPlaying {
     fromQueue: a.fromQueue === true && !!(assetId || videoId),
     resume: readResume(a.resume),
     playersMayQueue: a.playersMayQueue === true,
+    playersSeeTitles: a.playersSeeTitles === true,
+    byPlayer: a.byPlayer === true,
     // State stored before playSince: only the current version counts, as it did.
     playSince: finite(a.playSince) ?? version,
   };
 }
 
-/** Nothing playing, keeping the table's volume, crossfade, version, mood, queue and its switch; the resume point goes. */
+/** Nothing playing, keeping the table's volume, crossfade, version, mood, queue and the players' switches; the resume point goes. */
 function stopped(cur: NowPlaying, setBy: string | null = cur.setBy): NowPlaying {
   return {
     version: cur.version, assetId: null, title: null, source: null, videoId: null, playlistId: null, playlistName: null,
     trackId: null, order: [], trackIndex: 0, shuffle: false, nextAssetId: null, startedAt: 0, pausedAt: null, duration: null,
     volume: cur.volume, loop: true, crossfadeSeconds: cur.crossfadeSeconds, setBy, mood: cur.mood,
-    queue: cur.queue, fromQueue: false, resume: null, playersMayQueue: cur.playersMayQueue, playSince: cur.playSince,
+    queue: cur.queue, fromQueue: false, resume: null, playersMayQueue: cur.playersMayQueue,
+    playersSeeTitles: cur.playersSeeTitles, byPlayer: false, playSince: cur.playSince,
   };
 }
 
@@ -249,26 +260,67 @@ async function store(campaignId: string, expected: number, next: NowPlaying): Pr
   return written === 1;
 }
 
-/** The state as members see it: the queue and the resume point without file ids. */
-export function publicState(state: NowPlaying) {
+/**
+ * The state as a member sees it: the queue and the resume point without file ids. While the GM's switch
+ * (`playersSeeTitles`) is off, everyone else is sent no title of what the GM plays or has queued, nor the playlist's
+ * name; a queued video of the GM's goes without its id too, which would name it. What players added stays readable.
+ */
+export function publicState(state: NowPlaying, isGM: boolean) {
+  const { byPlayer, ...sent } = state;
+  const hidden = !isGM && !state.playersSeeTitles;
   return {
-    ...state,
-    queue: state.queue.map(({ id, videoId, title, addedBy }) => ({ id, videoId, title, addedBy })),
-    resume: state.resume && { playlistId: state.resume.playlistId, playlistName: state.resume.playlistName },
+    ...sent,
+    title: hidden && !byPlayer ? null : state.title,
+    playlistName: hidden ? null : state.playlistName,
+    queue: state.queue.map((i) => ({
+      id: i.id, addedBy: i.addedBy, ...(hidden && !i.byPlayer ? { videoId: null, title: null } : { videoId: i.videoId, title: i.title }),
+    })),
+    resume: state.resume && { playlistId: state.resume.playlistId, playlistName: hidden ? null : state.resume.playlistName },
   };
 }
 
-/** What every member is sent: the state and the server's clock. */
-export function statePayload(state: NowPlaying) {
-  return { state: publicState(state), serverNow: Date.now() };
+/** What a member is sent: the state as they see it and the server's clock. */
+export function statePayload(state: NowPlaying, isGM: boolean) {
+  return { state: publicState(state, isGM), serverNow: Date.now() };
+}
+
+/** A campaign's vibe settings as this member is sent them: the GM's as stored, anyone else's with the music as publicState has it. */
+export function vibeSettingsFor<T>(vibeSettings: T, isGM: boolean): T {
+  const settings = record(vibeSettings);
+  if (isGM || !settings || !record(settings.atmosphereAudio)) return vibeSettings;
+  return { ...settings, atmosphereAudio: publicState(readNowPlaying(settings.atmosphereAudio), false) } as T;
+}
+
+/** Run `send` for every socket of the campaign, with whether it is the GM's: what is sent differs by role. */
+export async function sendByRole(io: Server, campaignId: string, send: (socket: Pick<Socket, 'emit'>, isGM: boolean) => void): Promise<void> {
+  for (const s of await campaignSockets(io, campaignId)) send(s as unknown as Pick<Socket, 'emit'>, (s as unknown as { role?: string }).role === 'GM');
+}
+
+/**
+ * Whether this audio file's name is kept from the reader: a campaign where they are not the GM plays it, or has it
+ * next, by the GM's choice and with the titles switched off. Never the uploader's own, nor an admin's.
+ */
+export async function trackNameHidden(asset: Pick<Asset, 'id' | 'type' | 'uploadedById'>, userId: string, isAdmin: boolean): Promise<boolean> {
+  if (asset.type !== 'AUDIO' || isAdmin || asset.uploadedById === userId) return false;
+  const campaigns = await prisma.campaign.findMany({
+    where: {
+      memberships: { some: { userId, role: { not: 'GM' } } },
+      OR: ['assetId', 'nextAssetId'].map((key) => ({ vibeSettings: { path: ['atmosphereAudio', key], equals: asset.id } })),
+    },
+    select: { vibeSettings: true },
+  });
+  return campaigns.some((c) => {
+    const s = readNowPlaying(readJsonObject(c.vibeSettings)?.atmosphereAudio);
+    if (s.playersSeeTitles) return false;
+    return (s.assetId === asset.id && !s.byPlayer) || (s.nextAssetId === asset.id && !(s.queue[0]?.assetId === asset.id && s.queue[0].byPlayer));
+  });
 }
 
 /** Whether the state names something to play: a track, or a YouTube video. */
 const hasItem = (s: NowPlaying): boolean => !!(s.assetId || s.videoId);
 
-function announce(io: Server, campaignId: string, state: NowPlaying): void {
-  const payload = statePayload(state);
-  io.to(campaignId).emit('atmosphere.state', payload);
+async function announce(io: Server, campaignId: string, state: NowPlaying): Promise<void> {
+  await bestEffort('atmosphere.state', () => sendByRole(io, campaignId, (s, isGM) => s.emit('atmosphere.state', statePayload(state, isGM))));
   // The older event, for clients that read only the track (PR-era pill, tools).
   io.to(campaignId).emit('atmosphere.audio.updated', {
     assetId: state.assetId,
@@ -276,7 +328,7 @@ function announce(io: Server, campaignId: string, state: NowPlaying): void {
     volume: state.volume,
     loop: state.loop,
     setBy: state.setBy,
-    timestamp: new Date(payload.serverNow).toISOString(),
+    timestamp: new Date().toISOString(),
   });
 }
 
@@ -312,7 +364,7 @@ async function changeNowPlaying(io: Server, campaignId: string, change: Change, 
     if (!next) return null;
     const stored = nextVersion(loaded.state, next);
     if (await store(campaignId, loaded.state.version, stored)) {
-      announce(io, campaignId, stored);
+      await announce(io, campaignId, stored);
       return stored;
     }
   }
@@ -329,16 +381,16 @@ async function outcome(change: Promise<NowPlaying | null>): Promise<ControlOutco
   }
 }
 
-/** The state as it stands, as members see it (for REST and the tools). */
+/** The state as it stands, as the GM sees it (for REST and the tools). */
 export async function readTableMusic(campaignId: string) {
   const loaded = await load(campaignId);
-  return loaded && publicState(loaded.state);
+  return loaded && publicState(loaded.state, true);
 }
 
-/** Send one socket the state as it stands, with the server's clock. */
-export async function sendNowPlaying(socket: Pick<Socket, 'emit'>, campaignId: string): Promise<void> {
+/** Send one socket the state as it stands, as its member sees it, with the server's clock. */
+export async function sendNowPlaying(socket: Pick<Socket, 'emit'> & { role?: string }, campaignId: string): Promise<void> {
   const loaded = await load(campaignId);
-  if (loaded) socket.emit('atmosphere.state', statePayload(loaded.state));
+  if (loaded) socket.emit('atmosphere.state', statePayload(loaded.state, socket.role === 'GM'));
 }
 
 type AssetFacts = Pick<Asset, 'id' | 'name' | 'type' | 'scope' | 'uploadedById' | 'campaignId'>;
@@ -353,6 +405,17 @@ export async function mayPlayAsset(campaignId: string, asset: AssetFacts | null,
     && asset.type === 'AUDIO'
     && !(asset.scope === 'CAMPAIGN' && asset.campaignId !== campaignId)
     && (await canReadAsset(asset, userId, false));
+}
+
+/**
+ * Whether `userId` may put this track on, in the queue or in a playlist: one they may play, whose name is not kept from
+ * them. Stored there it is named as theirs, which would tell a player the title of what their DM plays, here or, for
+ * someone who runs this campaign, at a table where they are a player. The server library names its tracks to everyone, so
+ * a GM keeps the use of them whatever another table plays.
+ */
+export async function mayAddTrack(campaignId: string, asset: AssetFacts | null, userId: string, isGM: boolean): Promise<boolean> {
+  if (!asset || !(await mayPlayAsset(campaignId, asset, userId))) return false;
+  return (isGM && asset.scope === 'GLOBAL') || !(await trackNameHidden(asset, userId, false));
 }
 
 // ── Playlists ─────────────────────────────────────────────────────
@@ -452,7 +515,7 @@ function queueState(base: NowPlaying, item: QueueItem, rest: QueueItem[], starte
   const playing = item.videoId
     ? youtubeState(base, { videoId: item.videoId, title: item.title }, startedAt)
     : { ...base, assetId: item.assetId, title: item.title, source: 'track' as const, videoId: null, startedAt, pausedAt: null, duration: null, loop: false };
-  return { ...playing, queue: rest, fromQueue: true, setBy: item.addedBy ?? base.setBy };
+  return { ...playing, queue: rest, fromQueue: true, byPlayer: item.byPlayer, setBy: item.addedBy ?? base.setBy };
 }
 
 /** The first item of the queue that can still be played (its file still there and readable by whoever added it), and what follows it. */
@@ -507,7 +570,7 @@ export type QueueRequest =
   | { action: 'add'; assetId?: unknown; videoId?: unknown; title?: unknown; at?: unknown }
   | { action: 'remove'; itemId?: unknown }
   | { action: 'move'; itemId?: unknown; toIndex?: unknown }
-  | { action: 'players'; value?: unknown };
+  | { action: 'players' | 'titles'; value?: unknown };
 
 /** Players' queue adds, per user: a few a minute (the GM's are not counted). */
 const playerAdds = new RateLimiter();
@@ -524,7 +587,8 @@ const QUEUE_ATTEMPTS = 10;
 
 /**
  * Work the queue: add (anyone the switch allows), remove (the GM any item, a
- * player their own while the switch is on), move and the switch (the GM).
+ * player their own while the switch is on), move and the
+ * switches, players may add and players see titles (the GM).
  * An add while nothing plays starts the item at once; otherwise it waits
  * for the end of what plays (or Next), and a playlist goes on at its next
  * track once the queue is empty.
@@ -534,11 +598,12 @@ export async function changeQueue(io: Server, campaignId: string, userId: string
   if (!current) return refuse('Campaign not found');
   const closed = !isGM && !current.playersMayQueue;
 
-  if (req.action === 'players') {
-    if (!isGM) return refuse('Only the DM can open the queue to players');
+  if (req.action === 'players' || req.action === 'titles') {
+    if (!isGM) return refuse(req.action === 'players' ? 'Only the DM can open the queue to players' : 'Only the DM can show players the titles');
     if (typeof req.value !== 'boolean') return refuse('value must be true or false');
     const value = req.value;
-    return outcome(changeNowPlaying(io, campaignId, async (cur) => (cur.playersMayQueue === value ? null : { ...cur, playersMayQueue: value }), QUEUE_ATTEMPTS));
+    const key = req.action === 'players' ? 'playersMayQueue' : 'playersSeeTitles';
+    return outcome(changeNowPlaying(io, campaignId, async (cur) => (cur[key] === value ? null : { ...cur, [key]: value }), QUEUE_ATTEMPTS));
   }
 
   if (req.action === 'move') {
@@ -584,11 +649,11 @@ export async function changeQueue(io: Server, campaignId: string, userId: string
     if (!youtubeEnabled()) return refuse('YouTube is switched off on this server');
     if (!isVideoId(req.videoId)) return refuse('That is not a YouTube video id');
     const title = cleanTitle(req.title);
-    item = { id: randomUUID(), assetId: null, videoId: req.videoId, title: (isGM ? title : title?.slice(0, MAX_PLAYER_TITLE).trim()) || 'YouTube video', addedBy: userId };
+    item = { id: randomUUID(), assetId: null, videoId: req.videoId, title: (isGM ? title : title?.slice(0, MAX_PLAYER_TITLE).trim()) || 'YouTube video', addedBy: userId, byPlayer: !isGM };
   } else {
     const asset = typeof req.assetId === 'string' ? await prisma.asset.findUnique({ where: { id: req.assetId } }).catch(() => null) : null;
-    if (!(await mayPlayAsset(campaignId, asset, userId))) return refuse('Audio asset not found');
-    item = { id: randomUUID(), assetId: asset!.id, videoId: null, title: asset!.name, addedBy: userId };
+    if (!(await mayAddTrack(campaignId, asset, userId, isGM))) return refuse('Audio asset not found');
+    item = { id: randomUUID(), assetId: asset!.id, videoId: null, title: asset!.name, addedBy: userId, byPlayer: !isGM };
   }
   if (current.queue.length >= MAX_QUEUE) return refuse(`The queue holds at most ${MAX_QUEUE} items`);
   if (!isGM && current.queue.filter((i) => i.addedBy === userId).length >= MAX_QUEUE_PER_PLAYER) {
@@ -689,7 +754,7 @@ export async function controlNowPlaying(io: Server, campaignId: string, userId: 
       }
       case 'stop':
         // Stop and clear the queue: quiet as after a deleted playlist, with
-        // nothing waiting; the mood, volume and the players' switch stay.
+        // nothing waiting; the mood, volume and the players' switches stay.
         return hasItem(cur) || cur.queue.length > 0 ? { ...stopped(cur, userId), queue: [] } : null;
     }
   }));
@@ -736,7 +801,7 @@ export async function activateMood(io: Server, campaignId: string, userId: strin
   // A user's own playlist plays only for them (a GM since handed over, or a second GM from an older version).
   const notTheirs = !playlist && !!mood.playlistId
     && !!(await prisma.atmospherePlaylist.findFirst({ where: { id: mood.playlistId, ownerUserId: { not: null } }, select: { id: true } }));
-  const notice = notTheirs ? `${mood.name} is in force without its music: its playlist is another DM's own.` : undefined;
+  const notices = notTheirs ? [`${mood.name} is in force without its music: its playlist is another DM's own.`] : [];
   for (let attempt = 0; attempt < 3; attempt++) {
     const loaded = await load(campaignId);
     if (!loaded) return { ok: false, message: 'Campaign not found' };
@@ -748,16 +813,20 @@ export async function activateMood(io: Server, campaignId: string, userId: strin
       : null;
     const stored = nextVersion(cur, fresh ?? mine);
     if (await store(campaignId, cur.version, stored)) {
-      announce(io, campaignId, stored);
-      await bestEffort('the weather of a mood', async () => {
+      await announce(io, campaignId, stored);
+      try {
         // Two moods at once: the weather is the one's whose tint and music are in force, whichever gets the map's turn last.
-        await setSceneWeather(io, campaignId, effect, async () => {
+        const set = await setSceneWeather(io, campaignId, effect, async () => {
           const inForce = (await load(campaignId))?.state.mood;
           return !!inForce && inForce.id !== mood.id;
         });
-      });
+        if (!set && effect) notices.push(`${mood.name} is in force without its weather: show a scene to the table first.`);
+      } catch (err) {
+        logger.warn('the weather of a mood failed; the mood stands', { err, campaignId, moodId });
+        notices.push(`${mood.name} is in force, but its weather could not be set. Choose the weather by hand.`);
+      }
       logger.info('atmosphere mood activated', { campaignId, moodId, userId });
-      return { ok: true, state: stored, ...(notice && { notice }) };
+      return { ok: true, state: stored, ...(notices.length > 0 && { notice: notices.join(' ') }) };
     }
   }
   return { ok: false, message: 'The table changed meanwhile; try again' };

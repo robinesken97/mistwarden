@@ -249,7 +249,8 @@ describe('the music queue', () => {
       expect(added.status).toBe(201);
       // Nothing was playing, so it starts at once.
       expect(added.body.state).toMatchObject({ assetId, title: 'Bells', fromQueue: true, queue: [] });
-      expect(await heard).toMatchObject({ state: { assetId, title: 'Bells', fromQueue: true } });
+      // The player hears it; its title stays with the DM until they show titles.
+      expect(await heard).toMatchObject({ state: { assetId, title: null, fromQueue: true } });
 
       const read = await gmRest.get(`${base()}/atmosphere/queue`);
       expect(read.status).toBe(200);

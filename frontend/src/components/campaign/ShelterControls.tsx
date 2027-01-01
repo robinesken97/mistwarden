@@ -6,20 +6,19 @@
 // ============================================
 
 import Button from '@/components/ui/Button';
-import { BlockRow, BlockRows } from '@/components/ui/Block';
+import { BlockHeader, BlockRow, BlockRows } from '@/components/ui/Block';
 import { useAskTwice } from '@/hooks/useAskTwice';
 import type { Box } from '@/utils/weather';
-import { GroupHeading } from './map/cardParts';
 
 export function ShelterControls({ count, onClearAll }: { count: number; onClearAll: () => void }) {
   const clear = useAskTwice(onClearAll);
   return (
     <>
-      <GroupHeading>Boxes</GroupHeading>
+      <BlockHeader tone="sub" as="div" count={count}>On this scene</BlockHeader>
       <BlockRows>
-        <BlockRow label="Drag a box over a roof" hint="No weather falls inside. It snaps to whole squares. Tap a box to remove it." />
+        <BlockRow label="Drag a sheltered area on the map" hint="A sheltered area snaps to whole squares. Tap one to remove it." />
         {count > 0 && (
-          <BlockRow label={<>Sheltered areas <span className="font-normal text-ink-muted">{count}</span></>} hint="Players never see the boxes.">
+          <BlockRow label="All sheltered areas" hint="Players see no outlines.">
             <Button
               variant="soft"
               onClick={clear.press}
