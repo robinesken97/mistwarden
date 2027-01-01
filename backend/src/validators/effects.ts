@@ -521,6 +521,14 @@ const modifierUnion = z.discriminatedUnion('kind', [
     ]),
     when: stateWhen,
   }),
+  // What a summoner gives its creatures (effects/summonBuff.ts).
+  z.object({
+    kind: z.literal('summonBuff'), hp: formulaSchema.optional(), hpPerHitDie: formulaSchema.optional(), toHit: formulaSchema.optional(), damage: formulaSchema.optional(), magical: z.literal(true).optional(),
+    saves: formulaSchema.optional(), tempHp: formulaSchema.optional(), spells: z.array(shortText.min(1).max(120)).min(1).max(20).optional(), types: z.array(z.enum(CREATURE_TYPES as [string, ...string[]])).min(1).max(CREATURE_TYPES.length).optional(),
+  }).strict().refine(({ kind: _kind, spells: _spells, types: _types, ...gives }) => Object.values(gives).some((v) => v !== undefined), { message: 'It gives the creatures something' }),
+  // Who can use an item (effects/itemGate.ts).
+  z.object({ kind: z.literal('itemGate'), classes: z.array(shortText.min(1).max(60)).min(1).max(20).optional(), level: whole(1, 20).optional(), attuned: z.literal(true).optional() }).strict()
+    .refine((m) => !!m.classes || !!m.level || !!m.attuned, { message: 'It asks for a class, a level or attunement' }),
 ]);
 
 /** The kinds of modifier whose `when` can name a state: every reader of theirs reads collected modifiers (rules/effects/evaluate.ts collectModifiers). */
@@ -553,7 +561,7 @@ const duration = z.union([z.object({ rounds: whole(1, EFFECT_ROUNDS_MAX) }).stri
 const trigger = z.object({
   on: z.enum(['hit', 'natural1', 'damaged', 'zeroHp', 'castSpell', 'enterArea', 'startTurnInArea']),
   reaction: z.boolean().optional(),
-  action: z.union([hookAction, z.object({ damage: z.union([formulaSchema, diceFormula]) }).strict(), z.object({ modifiers: z.array(modifierSchema).max(MODIFIERS_PER_EFFECT_MAX) }).strict(), z.object({ push: whole(5, 100) }).strict()]),
+  action: z.union([hookAction, z.object({ damage: z.union([formulaSchema, diceFormula]) }).strict(), z.object({ modifiers: z.array(modifierSchema).max(MODIFIERS_PER_EFFECT_MAX) }).strict(), z.object({ push: whole(5, 100) }).strict(), z.object({ healDealt: z.enum(['all', 'half']), type: damageType.optional() }).strict()]),
   when: stateWhen,
   save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]), half: z.literal(true).optional() }).strict().optional(),
   duration: duration.optional(),
@@ -576,6 +584,7 @@ const trigger = z.object({
   escape: z.object({ dc: whole(1, 40), ability: abilityKey.optional() }).strict().optional(),
   mark: z.object({ days: formulaSchema }).strict().optional(),
 }).refine((t) => !(t.critical || t.dealing || t.oncePerTurn || t.ownTurn || t.firstRound) || !('damage' in t.action) || !!t.save || !!t.cost, { error: 'critical, dealing, oncePerTurn, ownTurn and firstRound do not go with damage of the attack\'s own' })
+  .refine((t) => !('healDealt' in t.action) || t.on === 'hit', { path: ['action'], error: 'Only a hit deals damage to heal by' })
   .refine((t) => !t.die || ('damage' in t.action && typeof t.action.damage === 'object' && 'sides' in t.action.damage), { path: ['die'], error: 'die goes with damage dice' })
   .refine((t) => !('damage' in t.action) || 'type' in t.action || (t.on === 'hit' && (!!t.save || !!t.cost)), { error: 'Damage without a type follows a hit, behind a save or a cost' });
 

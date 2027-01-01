@@ -13,7 +13,7 @@
  * - `item.ammo.recover`: the minute's search after the battle, half of what
  *   each row fired since its last recovery back.
  * - `item.charges.cast`: a spell cast from a wand or staff, its charges
- *   spent; answered with the level, and the save DC, attack bonus and
+ *   spent, refused to a player the item is not for (effects/itemGate.ts); answered with the level, and the save DC, attack bonus and
  *   ability modifier the item or the wielder gives.
  * - `item.scroll.read`: a Spell Scroll read; above what the reader can cast,
  *   the ability check is rolled here and logged as any roll. Cast or failed,
@@ -71,6 +71,7 @@ import { campaignSettings, emitToTokenPeople, incapacitatedRefusal, surpriseRefu
 import { objectSlot, slotClaim, takeClaim } from './combatCosts';
 import { carriedFlask, rowWeaponStats, srdWeaponByName } from '../utils/rules/effects/attacks';
 import { hasFeature } from '../utils/rules/effects/castingOptions';
+import { gateRefusal } from '../utils/rules/effects/itemGate';
 import { collectModifiers, hasKnack, sheetCreatureType } from '../utils/rules/effects/evaluate';
 import type { Effect } from '../utils/rules/effects/model';
 import { ANTITOXIN, carriedGearLight, HUNTING_TRAP, thrownFlaskOf } from '../utils/rules/gearRules';
@@ -289,19 +290,23 @@ export async function recoverAmmo(actor: ItemActor, character: Character): Promi
 export type CastAnswer = ItemCast & { spent: boolean; left: number | null; lastChargeD20: boolean; warning?: string };
 
 export async function castFromItem(actor: ItemActor, character: Character, data: ChargesCast): Promise<Outcome<CastAnswer>> {
-  const spending = spends(await ammoChargesMode(actor.campaignId), data.spend);
+  const mode = await ammoChargesMode(actor.campaignId);
+  const spending = spends(mode, data.spend);
   return changeInventory<CastAnswer>(actor, character, (sheet) => {
     const inventory = inventoryOf(sheet);
     const at = rowAt(inventory, data.itemIndex, data.itemName);
     if (!at.ok) return at;
     const row = at.row;
+    // What its own effects ask of who uses it: kept where the app keeps the charges, else said, as to the DM.
+    const gated = gateRefusal(sheet, row);
+    if (gated && mode === 'auto' && actor.role !== 'GM') return refuse(gated);
     const caster = withBestSpellAbility(sheet);
     const wielder = { saveDc: fifthEditionSpellSaveDC(caster), attackBonus: fifthEditionSpellAttackBonus(caster), abilityModifier: spellcastingAbilityModifier(caster) };
     const cast = itemSpellCast(row, data.spell, wielder, data.charges);
     if (!cast.ok) return cast;
     const { ok: _ok, ...made } = cast;
     // SRD 5.1, Attunement: an item that needs it gives none of its magic to a creature not attuned to it; said, the table decides.
-    const warning = (row as { requiresAttunement?: boolean; attuned?: boolean }).requiresAttunement && !(row as { attuned?: boolean }).attuned
+    const warning = gated ? { warning: gated } : (row as { requiresAttunement?: boolean; attuned?: boolean }).requiresAttunement && !(row as { attuned?: boolean }).attuned
       ? { warning: `${row.name} needs attunement, and is not attuned` } : {};
     const charges = chargesOf(row);
     if (!spending || made.charges === 0) {

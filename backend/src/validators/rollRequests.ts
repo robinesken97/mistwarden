@@ -13,10 +13,13 @@ const skill = z.string().refine((key) => FIFTH_EDITION_SKILLS.some((s) => s.key 
 /** The highest DC a request may name. */
 export const CHECK_DC_MAX = 99;
 
-/** What is asked: an ability check, a skill check (`ability` in place of the skill's own) or a saving throw. */
+/** SRD 5.1, Blinded: "automatically fails any ability check that requires sight". */
+const sight = z.literal(true).optional();
+
+/** What is asked: an ability check, a skill check (`ability` in place of the skill's own) or a saving throw. `sight`: the check needs sight. */
 export const AskedCheckSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('ability'), ability }).strict(),
-  z.object({ kind: z.literal('skill'), skill, ability: ability.optional() }).strict(),
+  z.object({ kind: z.literal('ability'), ability, sight }).strict(),
+  z.object({ kind: z.literal('skill'), skill, ability: ability.optional(), sight }).strict(),
   z.object({ kind: z.literal('save'), ability }).strict(),
 ], { error: 'check must be an ability check, a skill check or a saving throw' });
 export type AskedCheck = z.infer<typeof AskedCheckSchema>;

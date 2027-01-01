@@ -98,6 +98,29 @@ afterAll(async () => {
   await prisma.user.deleteMany({ where: { id: { in: [gmId, playerId, spectatorId] } } });
 });
 
+describe('a wand for some users alone', () => {
+  const wand = (gate: object, more: object = {}) => ({ ...INVENTORY[2], ...more, effects: [{ name: 'Wand of Fireballs', source: { kind: 'item', name: 'Wand of Fireballs' }, modifiers: [{ kind: 'itemGate', ...gate }] }] });
+  const hold = (row: object) => prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...SHEET, inventory: [row] }) } });
+  const cast = (socket: ClientSocket) => call(socket, 'item.charges.cast', { characterId: charId, itemIndex: 0, spell: 'Fireball' });
+  const used = async () => ((await inventory())[0].charges as { used: number }).used;
+
+  it('casts for its class, and for another is refused with its charge kept, the DM casting on', async () => {
+    await hold(wand({ classes: ['Wizard'], level: 5 }));
+    expect(await cast(player)).toMatchObject({ ok: true, spent: true });
+    await hold(wand({ classes: ['Cleric', 'Druid'] }));
+    expect(await cast(player)).toEqual({ ok: false, error: 'Wand of Fireballs is for a Cleric or Druid' });
+    expect(await used()).toBe(6);
+    expect(await cast(gm)).toMatchObject({ ok: true, warning: 'Wand of Fireballs is for a Cleric or Druid' });
+  });
+
+  it('asks for attunement where it says so, and only warns where charges are not automatic', async () => {
+    await hold(wand({ attuned: true }, { requiresAttunement: true, attuned: false }));
+    expect(await cast(player)).toEqual({ ok: false, error: 'Wand of Fireballs needs attunement' });
+    await automation({ ammoCharges: 'suggest' });
+    expect(await cast(player)).toMatchObject({ ok: true, warning: 'Wand of Fireballs needs attunement' });
+  });
+});
+
 describe('ammunition', () => {
   it('spends one arrow an attack, warns at none, and brings half back after the battle', async () => {
     expect(await call(player, 'item.ammo.spend', { characterId: charId, weaponIndex: 0, weaponName: 'Longbow' }))
