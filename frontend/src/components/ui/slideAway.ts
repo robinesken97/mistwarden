@@ -93,12 +93,13 @@ export function windowMotion(layer: HTMLElement | null) {
   };
   for (const run of move(layer, false)) if (run) afterPaint(run);
   return () => {
-    // A copy loses where its parts were scrolled to: read now, while the window is still on the page.
-    const scrolled = [...layer.querySelectorAll('*')].map((el, i) => [i, el.scrollTop, el.scrollLeft]).filter(([, top, left]) => top || left);
+    // Copied now: React has not yet taken out what portals put inside. A copy loses the scrolling, so that is noted too.
+    const ghost = layer.cloneNode(true) as HTMLElement;
+    const parts = ghost.querySelectorAll('*');
+    const scrolled = [...layer.querySelectorAll('*')].map((el, i) => [parts[i], el.scrollTop, el.scrollLeft] as const).filter(([, top, left]) => top || left);
     queueMicrotask(() => {
       // Still there: React only re-attached the ref (StrictMode).
       if (layer.isConnected) return;
-      const ghost = layer.cloneNode(true) as HTMLElement;
       ghost.setAttribute('inert', '');
       ghost.setAttribute('aria-hidden', 'true');
       ghost.setAttribute('data-window-leaving', '');
@@ -106,8 +107,7 @@ export function windowMotion(layer: HTMLElement | null) {
       document.body.append(ghost);
       // Entry animations of its parts would start over in the copy.
       ghost.getAnimations?.({ subtree: true }).forEach((a) => a.cancel());
-      const parts = ghost.querySelectorAll('*');
-      for (const [i, top, left] of scrolled) { parts[i].scrollTop = top; parts[i].scrollLeft = left; }
+      for (const [part, top, left] of scrolled) { part.scrollTop = top; part.scrollLeft = left; }
       move(ghost, true)[0]!.onfinish = () => ghost.remove();
     });
   };
