@@ -7,7 +7,7 @@
 // ============================================
 
 import { useState, type ReactNode } from 'react';
-import { BrickWall, CloudFog, Eye, Ghost, Grid3x3, Layers, Lightbulb, Mountain, Pencil, ScanEye } from 'lucide-react';
+import { BrickWall, CloudFog, Eye, Ghost, Grid3x3, House, Layers, Lightbulb, Mountain, Pencil, ScanEye } from 'lucide-react';
 import { useCampaign, CampaignContext } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
 import { CardTabs, RailCard } from '@/components/campaign/map/cardParts';
@@ -17,6 +17,7 @@ import GmLightControls from '@/components/campaign/GmLightControls';
 import GmTerrainControls from '@/components/campaign/GmTerrainControls';
 import DrawControls, { type DrawControlsProps } from '@/components/campaign/DrawControls';
 import PaintControls from '@/components/campaign/PaintControls';
+import { ShelterControls } from '@/components/campaign/ShelterControls';
 import GmToolPanelContainer from '@/components/campaign/GmToolPanelContainer';
 import GridAlign from '@/components/campaign/GridAlign';
 import { Modal } from '@/components/ui';
@@ -77,6 +78,13 @@ function Draw(extra: Partial<DrawControlsProps>) {
   );
 }
 
+/** Before a press, after one that had to leave rooms out, and on a map without walls. */
+const Shelter = ({ count, said = null, offBecause = null }: { count: number; said?: string | null; offBecause?: string | null }) => (
+  <RailCard title="Sheltered areas" icon={House} onClose={noop}>
+    <ShelterControls count={count} onClearAll={noop} fromWalls={{ offBecause, working: false, press: noop, said, undo: said ? noop : null }} />
+  </RailCard>
+);
+
 const selection = { has: true, canPaste: false, copy: noop, cut: noop, paste: noop, remove: noop, selectAll: noop };
 function Paint({ settings }: { settings: Partial<PaintSettings> }) {
   const [box] = useState(() => ({ current: null as HTMLDivElement | null }));
@@ -114,6 +122,10 @@ const CARDS: Record<string, () => ReactNode> = {
   door: () => <GmCard tab="walls">{door}</GmCard>,
   lights: () => <GmCard tab="lights">{lights}</GmCard>,
   terrain: () => <GmCard tab="terrain">{terrain}</GmCard>,
+  shelter: () => <Shelter count={4} />,
+  'shelter-added': () => <Shelter count={4} said="4 areas added." />,
+  'shelter-full': () => <Shelter count={100} said="98 areas added. The ground inside the outer wall stays open. 12 rooms left out: a scene holds at most 100 sheltered areas." />,
+  'shelter-off': () => <Shelter count={0} offBecause="This map has no walls to find rooms by." />,
   draw: () => <Draw />,
   'draw-off': () => <Draw isGM={false} onlyErase kind="eraser" members={[]} clearable={3} />,
   paint: () => <Paint settings={{ tool: 'brush', width: 24 }} />,

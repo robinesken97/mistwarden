@@ -5,11 +5,10 @@
 // asks once as Terrain's does. And the areas' outlines over the map, on the DM's screen alone.
 // ============================================
 
-import Button from '@/components/ui/Button';
-import { BlockRow, BlockRows } from '@/components/ui/Block';
+import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { useAskTwice } from '@/hooks/useAskTwice';
 import type { Box } from '@/utils/weather';
-import { GroupHeading } from './map/cardParts';
+import { ButtonRow, CardButton, GroupHeading } from './map/cardParts';
 import type { SheltersFromWalls } from './map/tools/useSheltersFromWalls';
 
 export function ShelterControls({ count, onClearAll, fromWalls }: { count: number; onClearAll: () => void; fromWalls: SheltersFromWalls }) {
@@ -19,27 +18,22 @@ export function ShelterControls({ count, onClearAll, fromWalls }: { count: numbe
       <GroupHeading>Boxes</GroupHeading>
       <BlockRows>
         <BlockRow label="Drag a box over a roof" hint="No weather falls inside. It snaps to whole squares. Tap a box to remove it." />
-        <BlockRow label={<>Sheltered areas <span className="font-normal text-ink-muted">{count}</span></>} hint={fromWalls.offBecause ?? 'Players never see the boxes.'}>
-          <Button variant="soft" onClick={fromWalls.press} disabled={fromWalls.offBecause !== null || fromWalls.working} title={fromWalls.offBecause ?? 'From walls: a sheltered area for every room that walls close in.'}>
-            From walls
-          </Button>
-          {count > 0 && (
-            <Button
-              variant="soft"
-              onClick={clear.press}
-              onBlur={clear.reset}
-              title={clear.asking ? 'Press again to confirm: remove every sheltered area.' : 'Clear all: every sheltered area of this scene.'}
-            >
-              {clear.asking ? 'Confirm?' : 'Clear all'}
-            </Button>
-          )}
-        </BlockRow>
-        {fromWalls.said && (
-          <BlockRow label={<span role="status" className="font-normal">{fromWalls.said}</span>}>
-            {fromWalls.undo && <Button variant="soft" onClick={fromWalls.undo} title="Undo: remove the areas From walls just added.">Undo</Button>}
-          </BlockRow>
-        )}
+        <BlockRow label={<>Sheltered areas <span className="font-normal text-ink-muted">{count}</span></>} hint={fromWalls.offBecause ?? 'Players never see the boxes.'} />
       </BlockRows>
+      <ButtonRow>
+        <CardButton onClick={fromWalls.press} disabled={fromWalls.offBecause !== null || fromWalls.working} title={fromWalls.offBecause ?? 'From walls: a sheltered area for every room that walls close in.'}>From walls</CardButton>
+        {count > 0 && (
+          <CardButton
+            onClick={clear.press}
+            onBlur={clear.reset}
+            title={clear.asking ? 'Press again to confirm: remove every sheltered area.' : 'Clear all: every sheltered area of this scene.'}
+          >
+            {clear.asking ? 'Confirm?' : 'Clear all'}
+          </CardButton>
+        )}
+      </ButtonRow>
+      {fromWalls.said && <Hint role="status">{fromWalls.said}</Hint>}
+      {fromWalls.undo && <ButtonRow><CardButton onClick={fromWalls.undo} title="Undo: remove the areas From walls just added.">Undo</CardButton></ButtonRow>}
     </>
   );
 }

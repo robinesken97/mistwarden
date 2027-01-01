@@ -2253,7 +2253,7 @@ Under **Weather**, in the panel:
 
 - On a map walled all round, the ground inside the outer wall stays open and the rooms within it are marked. Where there are none, as in a cave, the whole of it is marked. The line under the button says which.
 - Areas you already have stay, and no ground is covered twice. A scene holds at most 100: the largest rooms come first, and the line says how many were left out.
-- **Undo** beside that line takes away what this one press added. The button is off while the map has no walls.
+- **Undo** under that line takes away what this one press added. The button is off while the map has no walls.
 
 **What players learn of sheltered areas.** Never the boxes: a player is sent only the dry ground their tokens see or have seen, by the same sight, walls, light and fog that decide which tokens they see. On a scene without fog and without dynamic lighting they see the whole picture, and so all of the dry ground. **Player preview** shows your own view of them.
 
