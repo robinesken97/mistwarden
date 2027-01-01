@@ -20,7 +20,7 @@ import { isHiddenCondition } from '@/utils/conditions';
 import { creatureSpaces, entersSpaces, standsInTheWay } from '@/utils/moveSpaces';
 import { opposed, type Side } from '@/utils/rules/effects/aura';
 import { targetContext } from '@/utils/rules/targetContext';
-import { type WallSteps, difficultCellSet, moveIsSlowed, type Cell, type MoveMode, type MoveRules } from '@/utils/movementCost';
+import { type FreeGround, type WallSteps, difficultCellSet, freeGround, moveIsSlowed, type Cell, type MoveMode, type MoveRules } from '@/utils/movementCost';
 import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
 import { collectModifiers } from '@/utils/rules/effects/evaluate';
 
@@ -43,6 +43,8 @@ export interface TurnMovement {
   bonusUsed: boolean;
   /** Nonmagical difficult terrain costs it nothing more (TurnEconomy.strides). */
   strides: boolean | 'all';
+  /** The kinds of it that cost it nothing more (TurnEconomy.free). */
+  free: FreeGround | null;
   /** Standing up costs it 5 feet (TurnEconomy.rises). */
   rises: boolean;
   /** It moves through the space of any larger creature (TurnEconomy.nimble). */
@@ -65,9 +67,10 @@ export function useTurnMovement(tokenId: string | null | undefined): TurnMovemen
   const actionUsed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.action === true : false));
   const bonusUsed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.bonus === true : false));
   const strides = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.strides ?? false : false));
+  const free = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.free ?? null : null));
   const rises = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.rises === true : false));
   const nimble = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.nimble === true : false));
-  return movedFt === null ? null : { movedFt, budgetFt, walkFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed, strides, rises, nimble };
+  return movedFt === null ? null : { movedFt, budgetFt, walkFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed, strides, free, rises, nimble };
 }
 
 /** What the measured path from a token needs (layers/drawMovePath.ts), but its end. */
@@ -92,31 +95,32 @@ const covers = (t: Pick<Token, 'position' | 'size'>, cell: Cell) => {
 const NO_CELLS: ReadonlySet<string> = new Set();
 const NO_COSTS: ReadonlyMap<string, number> = new Map();
 const NO_MAGIC = { cells: NO_CELLS, costs: NO_COSTS };
+const NO_STRIDES = { strides: false, free: null };
 const NO_SPACES = { slow: NO_CELLS, blocked: NO_CELLS };
 
 /** Where a changed sheet is heard. */
 type Heard = Pick<typeof socketClient, 'on' | 'off'> | null;
 
 /**
- * Land's Stride where no turn economy says it (outside a fight): read off the sheet of the token's character, the
+ * Land's Stride, and a kind of difficult terrain a feature frees of, where no turn economy says it (outside a fight): read off the sheet of the token's character, the
  * server's rule in a fight (services/creatureSpeeds.ts). Who may not read the sheet gets false, the plain ruler.
  * A sheet that changes (a level-up) is taken in while the ruler stays on.
  */
-function useSheetStrides(characterId: string | null | undefined, socket?: Heard): boolean {
-  const [strider, setStrider] = useState<string | null>(null);
+function useSheetStrides(characterId: string | null | undefined, socket?: Heard): { strides: boolean; free: FreeGround | null } {
+  const [strider, setStrider] = useState<{ id: string; strides: boolean; free: FreeGround | null } | null>(null);
   useEffect(() => {
     if (!characterId) return;
     let stale = false;
     const take = (character: Character) => {
-      const strides = character.gameSystem === 'FIFTH_EDITION' && collectModifiers({ sheet: character.data }).some(({ modifier }) => modifier.kind === 'terrain' && modifier.ignores === 'nonmagical');
-      if (!stale) setStrider(strides ? characterId : null);
+      const terrain = character.gameSystem === 'FIFTH_EDITION' ? collectModifiers({ sheet: character.data }).flatMap(({ modifier }) => (modifier.kind === 'terrain' ? [modifier] : [])) : [];
+      if (!stale) setStrider(terrain.length > 0 ? { id: characterId, strides: terrain.some((t) => t.ignores === 'nonmagical'), free: freeGround(terrain) } : null);
     };
     const changed = (data: { characterId?: string; character?: Character }) => { if (data.characterId === characterId && data.character?.data) take(data.character); };
     void api.getCharacter(characterId).then(({ character }) => take(character)).catch(() => undefined);
     socket?.on('character.updated', changed);
     return () => { stale = true; socket?.off('character.updated', changed); };
   }, [characterId, socket]);
-  return !!characterId && strider === characterId;
+  return !!characterId && strider?.id === characterId ? strider : NO_STRIDES;
 }
 
 /**
@@ -143,6 +147,8 @@ export function useMovePath(
   creatures?: { sides: ReadonlyMap<string, Side>; isDown: (token: Token) => boolean },
   /** The walls on the way (utils/movementCost.ts wallSteps), where the server judges by them; counted with the movement rule alone. */
   walls?: WallSteps,
+  /** The areas' ground without the kinds that are free to the token (utils/movementCost.ts isFreeArea), of spells' areas alone where it `strides`. */
+  groundWithout?: (free: FreeGround, strides: boolean) => { cells: ReadonlySet<string>; costs: ReadonlyMap<string, number> },
 ): MovePathSource | null {
   const square = !!map && (map.gridType ?? 'square') === 'square';
   const token = useMemo(() => {
@@ -154,7 +160,9 @@ export function useMovePath(
   const moved = counted ? fighting : null;
   const cells = map?.difficultCells;
   const sheetStrides = useSheetStrides(moved ? null : token?.characterId, socket);
-  const strides = moved ? moved.strides : sheetStrides;
+  const strides = moved ? moved.strides : sheetStrides.strides;
+  const freeKinds = moved ? moved.free : sheetStrides.free;
+  const ofKind = useMemo(() => (freeKinds && groundWithout ? groundWithout(freeKinds, strides !== false) : null), [freeKinds, groundWithout, strides]);
   const acts = !!moved;
   const nimble = moved?.nimble === true;
   // A won overrun opens that creature's space, as the server counts it. A string, so a resent fight re-renders nothing.
@@ -177,8 +185,8 @@ export function useMovePath(
       nimble, enters: entersSpaces(token.statBlock), feetPerSquare: feet,
     });
   }, [acts, token, tokens, creatures, nimble, passes, map?.feetPerSquare]);
-  const difficult = useMemo(() => (strides === 'all' ? NO_CELLS : strides ? magic.cells : new Set([...difficultCellSet(cells), ...areaCells, ...spaces.slow])), [strides, magic.cells, cells, areaCells, spaces]);
-  const ground = strides === 'all' ? NO_COSTS : strides ? magic.costs : costly;
+  const difficult = useMemo(() => (strides === 'all' ? NO_CELLS : strides ? (ofKind ?? magic).cells : new Set([...difficultCellSet(cells), ...(ofKind?.cells ?? areaCells), ...(freeKinds?.creatures ? [] : spaces.slow)])), [strides, magic, cells, areaCells, spaces, ofKind, freeKinds]);
+  const ground = strides === 'all' ? NO_COSTS : ofKind ? ofKind.costs : strides ? magic.costs : costly;
   // Dragging a creature costs double, whatever a foot costs (SRD 5.1, Grappling), as the server counts it on the creature's turn.
   const dragging = !!moved && !!token && halved.has(token.id);
   const feetPerSquare = (map?.feetPerSquare || 5) * (dragging ? 2 : 1);

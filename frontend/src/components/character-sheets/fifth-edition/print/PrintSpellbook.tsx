@@ -42,7 +42,7 @@ import { originSymbol } from '@/utils/optionIcons';
 import { mappingKeyParts } from '@/utils/rules/effects/srdFeatures';
 import { castingClasses, spellClass, withSpellAbility } from '@/utils/rules/spellAbility';
 import { collectPrintSpells, otherCastingSheets, type CardWidth, type PaperSize, type PrintSpellRow } from '@/utils/printSpells';
-import { attackSpellRange, sheetModifiers } from '@/utils/rules/effects';
+import { sheetModifiers, spellRangeOf } from '@/utils/rules/effects';
 import { spellDamage } from '@/utils/spellDice';
 import { spellFigures } from '@/utils/spellFigures';
 import { spellHeal } from '@/utils/spellHeal';
@@ -61,7 +61,7 @@ export interface PrintSpell {
   figures: RuleFigures;
   /** The server keeps this spell's text from this reader. */
   withheld: boolean;
-  /** An attack spell's range as the sheet's features make it (rules/effects/spellMods.ts attackSpellRange). */
+  /** The spell's range where the sheet's features change it (rules/effects/spellMods.ts spellRangeOf). */
   range?: string | null;
   /** What stands at the card's corner: a circle to tick where the class prepares its spells, "Always" for one always prepared. */
   tick?: 'circle' | 'always';
@@ -154,7 +154,7 @@ export function usePrintSpells(character: Character): { spells: PrintSpell[]; re
       text: full?.description ?? row.description ?? null,
       figures: figuresOf(row, library ?? undefined, sheet),
       withheld: !!full && full.description === null,
-      ...(library?.attackType && { range: attackSpellRange(library.range, mods) }),
+      ...(library && spellRangeOf(library, mods) !== library.range && { range: spellRangeOf(library, mods) }),
       tick: row.level === 0 || row.from ? undefined : row.alwaysPrepared ? 'always' : toPrepare ? 'circle' : undefined,
       cast: several ? {
         name: sources[i],

@@ -168,12 +168,11 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   'subclass:champion:superior critical': {
     effects: [{ name: 'Superior Critical', source: { kind: 'feature', name: 'Superior Critical' }, modifiers: [{ kind: 'critRange', min: 18 }] }],
   },
-  // Mindless Rage (Path of the Berserker, 6th level): can't be charmed or frightened while raging.
-  // shortcut: the condition is not set while raging; one held as the rage starts is the table's to suspend until it ends.
+  // Mindless Rage (Path of the Berserker, 6th level): can't be charmed or frightened while raging; what it had is suspended for the rage.
   'subclass:path of the berserker:mindless rage': {
     effects: [{
       name: 'Mindless Rage', source: { kind: 'feature', name: 'Mindless Rage' },
-      modifiers: [{ kind: 'conditionImmunity', conditions: ['charmed', 'frightened'], when: ['state:rage'] }],
+      modifiers: [{ kind: 'conditionImmunity', conditions: ['charmed', 'frightened'], suspends: true, when: ['state:rage'] }],
     }],
   },
   // Intimidating Presence (Path of the Berserker, 10th level): an action, one creature within 30 feet that can see or hear the berserker, Wisdom
