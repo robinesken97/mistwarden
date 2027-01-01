@@ -1246,6 +1246,32 @@ body:has([data-hides-panel]) #wide-panel { visibility: hidden; }
   [data-sheet-wide] [data-spells-tab] > .row-group { --sheet-cols: 4; }
   [data-sheet-wide] [data-spells-tab] > .row-group > .group-head + [data-row-item] + [data-row-item] + [data-row-item] + [data-row-item] > :first-child { border-top: 0; }
 }
+/* The row under an opened one is a whole line further on here, and has no hairline either. The one beside it keeps its own, which
+   SheetRow.tsx takes from whatever follows an opened row: in `base`, since only an earlier layer's !important wins over a utility's. */
+@media (max-width: 1699.98px) {
+  [data-sheet-wide] [data-spells-tab] > .row-group > :is([data-open], [data-aiming]) + * + * + [data-row-item] > :first-child { border-top: 0; }
+  @layer base {
+    [data-sheet-wide] [data-spells-tab] > .row-group > :is([data-open], [data-aiming]) + [data-row-item]:nth-child(n+5) > :first-child { border-top-width: 1px !important; }
+  }
+}
+@media (min-width: 1700px) {
+  [data-sheet-wide] [data-spells-tab] > .row-group > :is([data-open], [data-aiming]) + * + * + * + [data-row-item] > :first-child { border-top: 0; }
+  @layer base {
+    [data-sheet-wide] [data-spells-tab] > .row-group > :is([data-open], [data-aiming]) + [data-row-item]:nth-child(n+6) > :first-child { border-top-width: 1px !important; }
+  }
+}
+@media (max-width: 1149.98px) {
+  [data-sheet-wide] [data-inventory-group='carried'] > :is([data-open], [data-aiming]) + * + * + [data-row-item] > :first-child { border-top: 0; }
+  @layer base {
+    [data-sheet-wide] [data-inventory-group='carried'] > :is([data-open], [data-aiming]) + [data-row-item]:nth-child(n+5) > :first-child { border-top-width: 1px !important; }
+  }
+}
+@media (min-width: 1150px) {
+  [data-sheet-wide] [data-inventory-group='carried'] > :is([data-open], [data-aiming]) + * + * + * + [data-row-item] > :first-child { border-top: 0; }
+  @layer base {
+    [data-sheet-wide] [data-inventory-group='carried'] > :is([data-open], [data-aiming]) + [data-row-item]:nth-child(n+6) > :first-child { border-top-width: 1px !important; }
+  }
+}
 /* The numbers and the filter in one row over the spells. */
 [data-sheet-wide] [data-spells-tab]:has(> .grid) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 28rem); column-gap: 1.5rem; }
 [data-sheet-wide] [data-spells-tab]:has(> .grid) > * { grid-column: 1 / -1; }

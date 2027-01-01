@@ -107,9 +107,9 @@ describe('PointerText', () => {
 
 describe('OriginLink', () => {
   const link = (campaignId: string | null) => render(<OriginLink campaignId={campaignId} library="class library" owner="Wizard" open={false} onToggle={vi.fn()} panelId="p" />);
-  it('is a book, no chevron, that says what it opens, and nothing where the library cannot be read', () => {
+  it('is an info sign, no chevron, that says what it opens, and nothing where the library cannot be read', () => {
     const { unmount } = link('c1');
-    expect(screen.getByRole('button', { name: 'Wizard: description in the class library' }).querySelector('.lucide-book-open')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Wizard: description in the class library' }).querySelector('.lucide-info')).not.toBeNull();
     unmount();
     link(null);
     expect(screen.queryByRole('button')).toBeNull();

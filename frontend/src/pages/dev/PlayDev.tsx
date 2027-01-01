@@ -24,6 +24,7 @@ const sample = (id: string) => {
   return { ...found, ...OWN, campaignId: null, data: { ...(found.data as object), hp: { ...hp, current: hp.maximum - 5, temporary: 0 } } } as typeof found;
 };
 api.getCharacter = async (id) => ({ character: SAMPLES.includes(id) ? sample(id) : id === 'readme' ? README : ALDRIC });
+api.listCampaignCharacterOptions = async () => ({ species: [], backgrounds: [], feats: [] });
 // The library, for the damage type under a cast's figure.
 api.listCampaignSpells = async () => SRD_LIST.map((spell) => (spell.name === 'Fireball' ? { ...spell, damage: '8d6 fire' } : spell));
 

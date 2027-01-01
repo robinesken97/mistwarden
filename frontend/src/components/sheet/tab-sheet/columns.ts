@@ -4,7 +4,7 @@
  * other, the Skills alone (data-fills) go where they leave the longest column shortest. No group moves in the DOM (index.css places it in its column, this sets which and how far down), so focus and
  * opened rows stay. shortcut: CSS columns would do it without this, but WebKit loses positioned rows after the first one.
  */
-import { useLayoutEffect, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
 
 /** Cuts `heights` into `count` runs, in order, so that the tallest is as low as it can be and the others as even: where each further run starts. */
 export function splitRuns(heights: readonly number[], count: number): number[] {
@@ -89,6 +89,8 @@ function stack(grid: HTMLElement, groups: HTMLElement[]) {
 
 /** Lays the groups into `count` columns (0: none): anew where the width, a group or its rows change, restacked as one grows. */
 export function useColumns(ref: RefObject<HTMLElement | null>, count: number) {
+  /** What a hidden tab could not measure: done as it is shown again, before it is painted and its scroll position is put back. */
+  const missed = useRef<(() => void) | undefined>(undefined);
   useLayoutEffect(() => {
     const grid = ref.current;
     if (!grid || !count) return;
@@ -103,12 +105,15 @@ export function useColumns(ref: RefObject<HTMLElement | null>, count: number) {
     };
     const size = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(later);
     const update = () => {
+      // In a hidden tab everything is 0 high: the layout stays as it was.
+      missed.current = grid.clientWidth ? undefined : update;
+      if (missed.current) return;
       const groups = groupsOf(grid);
       const now = `${grid.clientWidth},${groups.length}`;
       // Nothing goes to another column while a row stands open, once the list of actions was opened or shut by hand (data-toggled), or is on its way: its margins still move when its content is gone.
       const moving = grid.getAnimations?.({ subtree: true }).some((a) => 'transitionProperty' in a && a.playState === 'running') ?? false;
       if (moving) later();
-      if (now !== shape || (!moving && !grid.querySelector('[data-open], [data-toggled]') && measure(groups) !== heights)) {
+      if (now !== shape || groups.some((g) => g.dataset.column === undefined) || (!moving && !grid.querySelector('[data-open], [data-toggled]') && measure(groups) !== heights)) {
         shape = now;
         assign(groups, count);
         heights = measure(groups);
@@ -122,6 +127,7 @@ export function useColumns(ref: RefObject<HTMLElement | null>, count: number) {
     rows.observe(grid, { childList: true, subtree: true });
     return () => {
       cancelAnimationFrame(frame);
+      missed.current = undefined;
       rows.disconnect();
       size?.disconnect();
       grid.style.height = '';
@@ -133,4 +139,5 @@ export function useColumns(ref: RefObject<HTMLElement | null>, count: number) {
       });
     };
   }, [ref, count]);
+  useLayoutEffect(() => missed.current?.());
 }

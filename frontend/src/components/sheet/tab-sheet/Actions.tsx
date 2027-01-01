@@ -35,7 +35,7 @@ import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import type { RollMode } from '@/utils/rollModes';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
-import { useToast } from '@/contexts/ToastContext';
+import { useOptionalToast, useToast } from '@/contexts/ToastContext';
 import type { socketClient } from '@/services/socket';
 import type { CombatantEntry } from '@/types';
 import type { TurnEconomy } from '@/types/economy';
@@ -180,10 +180,14 @@ const Actions: FC<TabProps> = ({ props, core, openRow }) => {
   const phone = useMediaQuery('(max-width: 639px)');
   const [chosen, setChosen] = useState<boolean | null>(null);
   const open = chosen ?? (phone || (!!props.wide && four));
-  const hide = own && socket && props.onRoll && <HideRow key={own.tokenId} {...own} socket={socket} dim={!!core.down} rollMode={props.rollMode} idle={inLine(said.hide?.value)} row={opening('hide', said.hide, openRow)} />;
+  // Here and not in its row, which is another one as the list opens or shuts: its number window stays with what is typed. Without token or socket there is no row to press.
+  const showToast = useOptionalToast();
+  const hiding = useHiding({ tokenId: own?.tokenId ?? '', mapId: own?.mapId ?? '', socket: socket!, rollMode: props.rollMode, say: (problem) => showToast?.(problem, 'error') });
+  const hide = own && socket && props.onRoll && <HideRow hiding={hiding} dim={!!core.down} idle={inLine(said.hide?.value)} row={opening('hide', said.hide, openRow)} />;
   return (
     <RowGroup title="Actions" data-sheet-actions="" data-toggled={fights || chosen === null ? undefined : ''}
       end={!fights && <HeadToggle open={open} onToggle={() => setChosen(!open)} panelId={list} label="Actions: what each one does" />}>
+      {hiding.dialog}
       {fights
         ? <Turn characterId={characterId} combatant={combatant} socket={socket} dim={!!core.down} rollMode={props.rollMode} byHand={props.realDice ? contestTerm(core) : undefined} sheet={core.data} campaignId={props.character.campaignId} said={said} openRow={openRow} />
         : open ? <ActionRows id={list} said={said} openRow={openRow} dim={!!core.down} hide={hide} />
@@ -203,15 +207,10 @@ const hideLine = (total: number | null, idle: ReactNode = HIDE.meta) => (total =
 const StopHiding = ({ onStop }: { onStop: () => void }) => <SheetRowButton className="w-auto! bg-fill-on! px-3! text-brand-ink!" onClick={onStop}>Stop hiding</SheetRowButton>;
 
 /** Hide out of a fight: the roll alone, no action is counted. */
-function HideRow({ tokenId, mapId, socket, dim, rollMode, idle, row }: { tokenId: string; mapId: string; socket: typeof socketClient; dim: boolean; rollMode?: RollMode; idle: ReactNode; row: ReturnType<typeof opening> }) {
-  const { showToast } = useToast();
-  const hiding = useHiding({ tokenId, mapId, socket, rollMode, say: (problem) => showToast(problem, 'error') });
+function HideRow({ hiding, dim, idle, row }: { hiding: ReturnType<typeof useHiding>; dim: boolean; idle: ReactNode; row: ReturnType<typeof opening> }) {
   return (
-    <>
-      {hiding.dialog}
-      <SheetRow slim {...row} symbol={<ActionIcon name="hide" size={18} />} title={HIDE.name} dim={dim} parts={[hideLine(hiding.total, idle)]} rowProps={{ 'data-turn-action': 'hide' } as HTMLAttributes<HTMLDivElement>}
-        trailing={hiding.total === null ? <SheetRowButton aria-label="Use Hide" onClick={() => void hiding.roll()}>Use</SheetRowButton> : <StopHiding onStop={() => void hiding.stop()} />} />
-    </>
+    <SheetRow slim {...row} symbol={<ActionIcon name="hide" size={18} />} title={HIDE.name} dim={dim} parts={[hideLine(hiding.total, idle)]} rowProps={{ 'data-turn-action': 'hide' } as HTMLAttributes<HTMLDivElement>}
+      trailing={hiding.total === null ? <SheetRowButton aria-label="Use Hide" onClick={() => void hiding.roll()}>Use</SheetRowButton> : <StopHiding onStop={() => void hiding.stop()} />} />
   );
 }
 
