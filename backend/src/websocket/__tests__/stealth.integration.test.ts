@@ -131,6 +131,78 @@ describe('stealth.roll', () => {
   });
 });
 
+describe('where a creature can hide (SRD 5.1, Hiding)', () => {
+  const lit = (more: object = {}) => prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: true, globalIllumination: true, lights: toJson([]), wallSegments: toJson([]), ...more } });
+  /** Brann at the left, the goblin at the right of one row, `between` them. */
+  const row = (...between: object[]) => place([
+    tok('brann', { controlledBy: playerId, characterId: charId, type: 'player', disposition: null, position: { x: 1, y: 1 } }),
+    tok('goblin', { position: { x: 9, y: 1 }, statBlock: { senses: 'passive Perception 9', creatureType: 'Small humanoid (goblinoid)' } }), ...between,
+  ]);
+  const ogre = (y = 1) => tok('Ogre', { disposition: 'neutral', position: { x: 5, y }, size: { width: 2, height: 2 }, statBlock: { creatureType: 'Large giant' } });
+  const traits = (featuresAndTraits: object[]) => prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...data(5), featuresAndTraits }) } });
+  const knack = (name: string, does: string) => ({ name, effects: [{ name, source: { kind: 'feature', name }, modifiers: [{ kind: 'knack', does }] }] });
+  /** What the DM reads of Brann hiding from the goblin, and what the DM was told as it was rolled. */
+  async function hides() {
+    const heard: Record<string, string[]> = { gm: [], player: [], spec: [] };
+    const listen = ([who, socket]: [string, ClientSocket]) => { const on = (p: { text: string }) => heard[who].push(p.text); socket.on('effect.hook', on); return () => socket.off('effect.hook', on); };
+    const stop = ([['gm', gm], ['player', player], ['spec', spec]] as Array<[string, ClientSocket]>).map(listen);
+    await call(player, 'stealth.roll', { tokenId: 'brann' });
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    stop.forEach((off) => off());
+    const [{ inView, hiddenBy }] = (await call(gm, 'stealth.compare')).hidden![0].opponents.filter((o) => o.tokenId === 'goblin');
+    return { inView, hiddenBy, heard };
+  }
+  afterAll(async () => { await lit({ lightingEnabled: false, globalIllumination: false, sceneConditions: [] }); });
+
+  it('is not in clear view: the DM is told, the players are not, and the comparison stands', async () => {
+    await lit();
+    await row();
+    const open = await hides();
+    expect(open).toMatchObject({ inView: true, hiddenBy: undefined });
+    expect(open.heard.gm).toEqual(['brann hides in clear view of goblin. Nobody can hide from a creature that sees it clearly: whether the check counts is yours to say.']);
+    expect([open.heard.player, open.heard.spec]).toEqual([[], []]);
+    // A wall between them.
+    await lit({ wallSegments: toJson([{ id: 'w', x1: 300, y1: 0, x2: 300, y2: 500, type: 'wall' }]) });
+    expect(await hides()).toMatchObject({ inView: undefined, hiddenBy: undefined, heard: { gm: [] } });
+  });
+
+  it('may be behind a creature one size larger for who has the feature, and only where that one is between', async () => {
+    await lit();
+    await row(ogre());
+    expect(await hides()).toMatchObject({ inView: true });
+    await traits([{ name: 'Naturally Stealthy' }]);
+    expect(await hides()).toMatchObject({ inView: undefined, hiddenBy: 'Naturally Stealthy: behind Ogre', heard: { gm: [] } });
+    await row(ogre(6));
+    expect(await hides()).toMatchObject({ inView: true });
+    await row(tok('Guard', { disposition: 'neutral', position: { x: 5, y: 1 }, statBlock: { creatureType: 'Medium humanoid' } }));
+    expect(await hides()).toMatchObject({ inView: true });
+    // Enlarged, that one is a size larger too.
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'Guard', effect: toJson({ name: 'Enlarge/Reduce', source: { kind: 'spell', name: 'Enlarge/Reduce' }, modifiers: [{ kind: 'size', steps: 1 }] }) } });
+    try { expect(await hides()).toMatchObject({ inView: undefined, hiddenBy: 'Naturally Stealthy: behind Guard' }); } finally { await prisma.activeEffect.deleteMany({ where: { campaignId } }); }
+  });
+
+  it('may be where it is lightly obscured for who has such a feature: in dim light, and in the scene\'s rain', async () => {
+    await lit({ globalIllumination: false, lights: toJson([{ id: 'l', x: 125, y: 425, brightRadius: 0, dimRadius: 3, color: '#ffffff', enabled: true }]) });
+    await row();
+    expect(await hides()).toMatchObject({ inView: true });
+    await traits([knack('Test Veil', 'hidesInDim')]);
+    expect(await hides()).toMatchObject({ inView: undefined, hiddenBy: 'Test Veil: lightly obscured' });
+    await lit();
+    expect(await hides()).toMatchObject({ inView: true });
+    await lit({ sceneConditions: toJson([{ id: 'rain', label: 'Rain', shown: false, effects: ['sightPerceptionDisadvantage'] }]) });
+    expect(await hides()).toMatchObject({ hiddenBy: 'Test Veil: lightly obscured' });
+  });
+
+  it('is not judged without dynamic lighting, nor said where the table runs its actions by hand', async () => {
+    await lit({ lightingEnabled: false, sceneConditions: toJson([]) });
+    await row();
+    expect(await hides()).toMatchObject({ inView: undefined, hiddenBy: undefined, heard: { gm: [] } });
+    await lit();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { standardActions: 'manual' } } });
+    expect(await hides()).toMatchObject({ inView: true, heard: { gm: [] } });
+  });
+});
+
 describe('what only the DM knows of', () => {
   const spell = { name: 'Pass without Trace', source: { kind: 'spell', name: 'Pass without Trace' } };
   const onStealth = { kind: 'check', ability: 'dex', skill: 'stealth' };
