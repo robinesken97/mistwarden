@@ -60,6 +60,8 @@ export default function InvitePlayerModal({
   const [selectedUserId, setSelectedUserId] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  // A link made here stays on, so there is nothing left for "Cancel" to take back.
+  const [linkMade, setLinkMade] = useState(false);
   // Opt-in, and deliberately not remembered between invitations: emailing
   // someone is a decision worth making each time rather than a setting that
   // quietly stays on.
@@ -153,7 +155,7 @@ export default function InvitePlayerModal({
       footer={
         <>
           <Button type="button" onClick={onClose} disabled={sending} variant="secondary">
-            Cancel
+            {linkMade ? 'Close' : 'Cancel'}
           </Button>
           {/* [C] From sm 8rem: as wide as "Sending", so Cancel stays where it is while it sends. Below sm the two share the row. */}
           <Button
@@ -276,7 +278,7 @@ export default function InvitePlayerModal({
           </div>
 
           {/* The other way in, for somebody without an account too. */}
-          <InvitationLink campaignId={campaignId} />
+          <InvitationLink campaignId={campaignId} onMade={() => setLinkMade(true)} />
         </BlockStack>
       </div>
 

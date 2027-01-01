@@ -33,7 +33,7 @@ const RECOUNT_MS = 10_000;
 
 const SMALL_SELECT = 'min-h-11! w-auto min-w-24';
 
-export default function InvitationLink({ campaignId }: { campaignId: string }) {
+export default function InvitationLink({ campaignId, onMade }: { campaignId: string; onMade?: () => void }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   /** undefined until it has been read. */
@@ -84,6 +84,7 @@ export default function InvitationLink({ campaignId }: { campaignId: string }) {
         const next = await api.createInviteLink(campaignId, days, people);
         setMade(next);
         setLink(next.link);
+        onMade?.();
       } else {
         await api.endInviteLink(campaignId);
         setMade(null);
@@ -96,11 +97,14 @@ export default function InvitationLink({ campaignId }: { campaignId: string }) {
     }
   };
 
+  const isAdmin = user?.platformRole === PlatformRole.ADMIN;
   const usedUp = !!link && link.uses >= link.maxUses;
 
   return (
-    <div ref={boxRef}>
-      <RowGroup title="Invitation link" icon={Link2} note="Anyone with the link can join as a player, with an account or by creating one. A campaign has one link at a time.">
+    <div ref={boxRef} className="-mt-4">
+      <RowGroup title="Invitation link" icon={Link2} note={made
+        ? "Send the link to your players, or let them scan the code with their phone's camera. Neither is shown again once this window closes."
+        : 'Anyone with the link can join as a player, with an account or by creating one. A campaign has one link at a time.'}>
         {link && (
           <div className="mt-6 flex flex-col gap-4">
             {made && (
@@ -113,29 +117,25 @@ export default function InvitationLink({ campaignId }: { campaignId: string }) {
                 </div>
                 {copied === 'failed' && <Hint role="status" className="text-danger-ink!">Copy failed. Select the link and copy it by hand.</Hint>}
                 <div className="self-center rounded-md bg-white p-2">
-                  <img src={made.qrCode} alt="QR code of the invitation link" className="size-48" />
+                  <img src={made.qrCode} alt="QR code of the invitation link" className="size-60" />
                 </div>
               </>
             )}
-            <p role="status" className="text-base text-ink">
+            <p role="status" className="text-base text-ink [text-box:trim-both_cap_alphabetic]">
               {link.uses} of {link.maxUses} joined, {usedUp ? 'so the link is used up' : `valid until ${dayText(link.expiresAt)}`}
             </p>
-            {!made && !usedUp && <Hint>A link is on. Its address is shown only when it is made: make a new one to copy it, which ends this one.</Hint>}
-          </div>
-        )}
-
-        {waiting > 0 && (
-          <div className="mt-4 flex items-center justify-between gap-3">
-            <p role="status" className="min-w-0 text-base text-ink">{waiting} {waiting === 1 ? 'waits' : 'wait'} for approval</p>
-            {user?.platformRole === PlatformRole.ADMIN
-              ? <Button type="button" variant="soft" className="shrink-0" onClick={() => navigate('/admin', { state: { tab: 'users' } })}>Open Users</Button>
-              : <Hint className="text-right">An administrator approves new accounts.</Hint>}
+            {!made && !usedUp && <Hint>A link is on. Its address is shown only when it is made. To copy one, make a new link.</Hint>}
           </div>
         )}
 
         {link !== undefined && (
           <div className="mt-3">
-            <SettingsRow label={link ? 'New link valid for' : 'Valid for'}>
+            {waiting > 0 && (
+              <SettingsRow label={<span role="status">{waiting} {waiting === 1 ? 'waits' : 'wait'} for approval</span>} hint={isAdmin ? undefined : 'An administrator approves new accounts.'}>
+                {isAdmin && <Button type="button" variant="soft" onClick={() => navigate('/admin', { state: { tab: 'users' } })}>Open Users</Button>}
+              </SettingsRow>
+            )}
+            <SettingsRow label={link ? 'New link valid for' : 'Valid for'} hint={link ? 'A new link ends this one.' : undefined}>
               <Select aria-label="Valid for" value={String(days)} disabled={busy !== null} onChange={(e) => setDays(Number(e.target.value))} className={SMALL_SELECT}>
                 {DAYS.map((d) => <option key={d} value={d}>{d === 1 ? '1 day' : `${d} days`}</option>)}
               </Select>

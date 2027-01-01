@@ -197,7 +197,7 @@ export default function JoinPage() {
   return (
     <AuthPage icon={Users} title="You are invited" subtitle={gmName ? `${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: ${gmName}` : undefined}>
       <div className={AUTH_BODY}>
-        <h2 className="mt-4 font-body text-xl font-bold text-ink [overflow-wrap:anywhere]">{campaignName}</h2>
+        <h2 className="pt-3 font-body text-xl font-bold text-ink [overflow-wrap:anywhere] [text-box:trim-both_cap_alphabetic]">{campaignName}</h2>
         {refusal && <AuthLead tone="bad" role="alert">{refusal.message}</AuthLead>}
         {authenticated ? (
           <>
@@ -215,8 +215,8 @@ export default function JoinPage() {
           <>
             <AuthLead>
               {canCreateAccount
-                ? `Sign in, or create an account if you have none here.${needsApproval ? ' New accounts have to be approved first.' : ''}`
-                : 'Sign in to join. New accounts on this server come from its administrator.'}
+                ? `The game is played here in your browser, with nothing to install. Create an account, or sign in if you have one.${needsApproval ? ' New accounts have to be approved first.' : ''}`
+                : 'Sign in to join. If you have no account, ask your DM: only the administrator of this server can create one.'}
             </AuthLead>
             {canCreateAccount && <Button variant="soft-accent" className={AUTH_BUTTON} onClick={() => show('create')}>Create account</Button>}
             <Button variant={canCreateAccount ? 'soft' : 'soft-accent'} className={canCreateAccount ? 'mt-2 w-full' : AUTH_BUTTON} onClick={() => show('sign-in')}>Sign in</Button>
