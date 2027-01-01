@@ -224,10 +224,10 @@ describe('the table rule that a level-up needs training with a price', () => {
 
   it('charges finished training once', async () => {
     await train(randomUUID());
-    const paid = (await stored()).currency;
+    const after = (await stored()).currency;
     expect((await train(randomUUID())).status).toBe(200);
     // The lifestyle alone, ten days of modest.
-    expect((await stored()).currency.gp).toBe(paid.gp - 10);
+    expect((await stored()).currency.gp).toBe(after.gp - 10);
     expect((await row()).trainedForLevel).toBe(4);
   });
 
