@@ -139,6 +139,8 @@ const ROWS: Row[] = [
   { route: 'POST /api/campaigns/import', limiter: 'campaignImportLimiter', limit: 20, testedIn: 'routes/__tests__/campaignArchiveLimits.e2e.test.ts' },
   { route: 'POST /api/campaigns/:campaignId/invite', limiter: 'invitationEmailLimiter', limit: 20, testedIn: 'routes/__tests__/campaignInvite.e2e.test.ts' },
   { route: 'GET /api/campaigns/left/:campaignId/notes', limiter: 'leftNotesDownloadLimiter', limit: 60, send: (c) => c.agent.get(`/api/campaigns/left/${c.campaignId}/notes`) },
+  { route: 'GET /api/campaigns/:campaignId/notes/download', limiter: 'leftNotesDownloadLimiter', limit: 60, send: (c) => c.agent.get(`/api/campaigns/${c.campaignId}/notes/download`) },
+  { route: 'GET /api/campaigns/:campaignId/notes/download/campaign', limiter: 'leftNotesDownloadLimiter', limit: 60, send: (c) => c.agent.get(`/api/campaigns/${c.campaignId}/notes/download/campaign`) },
   { route: 'POST /api/campaigns/:campaignId/ai/write', limiter: 'aiLimiter', limit: 10, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/ai/write`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/ai/backstory', limiter: 'aiLimiter', limit: 10, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/ai/backstory`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/ai/session-summary', limiter: 'aiLimiter', limit: 10, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/ai/session-summary`).send({}) },

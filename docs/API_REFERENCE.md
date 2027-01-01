@@ -2305,7 +2305,7 @@ authentication is set up on the account, and then has to send a code at every si
 | File upload, a new typed document, Universal VTT map import (per user) | 30 requests | 1 minute | Every request |
 | Campaign import, import preview, campaign export | 20 of each, per user | 1 hour | Every request but one refused for overlapping another; also one of the three at a time per user |
 | Invitation emails (per GM) | 20 invitations that ask for an email | 1 hour | Invitations created with `sendEmail: true` on an instance with SMTP, whether or not the email goes out; a refused invitation is not counted |
-| All the notes of a campaign you have left (per user) | 60 requests | 1 hour | Every request |
+| The notes downloads: a campaign you have left, your own, a campaign's (per user, counted together) | 60 requests | 1 hour | Every request |
 | The GM's table actions over REST: chat, dice, vibe, atmosphere, spell areas, explored-memory reset, initiative (per user, all together) | 120 requests | 1 minute | Every request |
 | General API | 300 requests | 1 minute | Every request |
 | Dice rolls (WebSocket) | 50 rolls, and 200 | 1 second, and 1 minute | Every roll |
