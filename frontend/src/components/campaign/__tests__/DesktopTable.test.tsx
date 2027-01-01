@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, cleanup, waitFor, act, renderHook } from '@testing-library/react';
 import DesktopTable from '../DesktopTable';
-import { GM_TOUR, PLAYER_TOUR } from '../tour/tourSteps';
+import { FIGHT_TOUR, GM_TOUR, PLAYER_TOUR, SIDE_TOUR } from '../tour/tourSteps';
 import { holdNotices, useHeld } from '@/components/ui/noticeFold';
 import { railWidth } from '../map/railLayout';
 import { TableHosts } from '../tableHosts';
@@ -929,8 +929,8 @@ describe('the tour’s anchors', () => {
     for (const [anchor, source] of Object.entries(PARTS)) expect(written, anchor).toMatch(source);
   });
 
-  it.each(['wide', 'tablet', 'phone', 'phone-landscape'] as const)('has a target for every step of both tours in the %s layout', (layout) => {
-    for (const [role, tour] of [['GM', GM_TOUR], ['PLAYER', PLAYER_TOUR]] as const) {
+  it.each(['wide', 'tablet', 'phone', 'phone-landscape'] as const)('has a target for every step of every tour in the %s layout', (layout) => {
+    for (const [role, tour] of [['GM', GM_TOUR], ['GM', FIGHT_TOUR], ['GM', SIDE_TOUR], ['PLAYER', PLAYER_TOUR]] as const) {
       state.role = role;
       stubWidth(layout === 'wide');
       renderTable({ gameSystem: 'FIFTH_EDITION', layout: layout === 'wide' ? undefined : layout as 'phone' });

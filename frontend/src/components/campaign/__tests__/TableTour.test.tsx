@@ -8,8 +8,10 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { LayoutProvider } from '@/contexts/LayoutContext';
+import { useStatBlockCards } from '../map/statCardSlots';
 import TableTour from '../TableTour';
-import { saveTour, startTour, TOUR_KEY } from '../tour/tourSteps';
+import { saveTour, SIDE_TOUR, startTour, TOUR_KEY } from '../tour/tourSteps';
 
 const tour = (practice = false) => <TableTour campaignId="c1" kind="gm" practice={practice} live={false} userId="u1" role="GM" />;
 
@@ -116,6 +118,33 @@ describe('TableTour', () => {
     rerender(page(true));
     await waitFor(() => expect(card.style.left).toBe('16px'));
     expect(card.style.top).not.toBe('20px');
+    Reflect.deleteProperty(document, 'elementFromPoint');
+  });
+
+  it.each([[true, 0], [false, 1]])('closes an open creature before a step opens a panel over it (compact: %s)', async (compact, left) => {
+    useStatBlockCards.setState({ cards: [{ tokenId: 'wolf', pinned: false, opened: 1 }] });
+    saveTour('c1', 'side', SIDE_TOUR.findIndex(({ id }) => id === 'log'));
+    render(<LayoutProvider compact={compact}><TableTour campaignId="c1" kind="side" practice live userId="u1" role="GM" /></LayoutProvider>);
+    await screen.findByRole('dialog', { name: 'Their log' });
+    expect(useStatBlockCards.getState().cards).toHaveLength(left);
+  });
+
+  it.each([[true, 'folds itself'], [false, 'stays open']])('while something covers its target (compact: %s) %s, and is open again after', async (compact) => {
+    saveTour('c1', 'side', SIDE_TOUR.findIndex(({ id }) => id === 'log'));
+    const { container } = render(<LayoutProvider compact={compact}><div data-tour="panel-log" /><TableTour campaignId="c1" kind="side" practice live userId="u1" role="GM" /></LayoutProvider>);
+    const panel = container.querySelector('[data-tour="panel-log"]')!;
+    panel.getBoundingClientRect = () => ({ top: 20, bottom: 60, left: 20, right: 60, width: 40, height: 40, x: 20, y: 20, toJSON: () => ({}) });
+    let over: Element = panel;
+    document.elementFromPoint = () => over;
+    await screen.findByRole('dialog', { name: 'Their log' });
+    const open = (is: boolean) => waitFor(() => expect(screen.queryByRole('button', { name: 'Done' }) !== null).toBe(is));
+    await open(true);
+    await waitFor(() => expect(document.querySelector('.outline-brand')).not.toBeNull());
+    over = document.body;
+    await waitFor(() => expect(document.querySelector('.outline-brand')).toBeNull());
+    await open(!compact);
+    over = panel;
+    await open(true);
     Reflect.deleteProperty(document, 'elementFromPoint');
   });
 

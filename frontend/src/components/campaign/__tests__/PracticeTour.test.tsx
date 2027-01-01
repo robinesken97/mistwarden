@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AUTOMATION_PRESETS, deriveAutomationPreset, withAutomationDefaults } from '@/constants/automation';
 import { readSheetView } from '@/components/sheet/useSheetView';
+import { useOpenSheet } from '@/stores/openSheetStore';
 import type { Campaign } from '@/types';
 import PracticeTour, { wayChanges } from '../PracticeTour';
 import { FIGHT_TOUR, GM_TOUR, loadTour, saveDone, saveTour, SIDE_TOUR, startTour } from '../tour/tourSteps';
@@ -59,6 +60,13 @@ describe('the list', () => {
     tour();
     expect(await screen.findByRole('dialog', { name: FIGHT_TOUR[3].title })).toBeInTheDocument();
     expect(fight).not.toHaveBeenCalled();
+  });
+
+  it.each([['The map and tools', undefined], ['One fight, three ways', 'scout'], ['The player’s side', 'scout']])('puts the Scout’s sheet in the Sheet panel where the steps of %s use it', async (name, sheet) => {
+    useOpenSheet.setState({ asked: null });
+    tour();
+    await chapter(name);
+    expect(useOpenSheet.getState().asked?.characterId).toBe(sheet);
   });
 
   it('ticks a chapter at its last step', async () => {

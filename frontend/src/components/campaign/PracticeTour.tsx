@@ -28,6 +28,8 @@ import { AUTOMATION_ALWAYS, AUTOMATION_GROUPS, AUTOMATION_PRESETS, deriveAutomat
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
 import campaignService from '@/services/campaign.service';
+import { useGameStore } from '@/stores/gameStore';
+import { openSheet } from '@/stores/openSheetStore';
 import { CampaignRole, CampaignStatus, type Campaign } from '@/types';
 import { apiErrorMessage } from '@/utils/errors';
 import { AUTOMATION_MODES, DICE_OPTIONS } from './AutomationTiles';
@@ -109,6 +111,11 @@ export default function PracticeTour({ campaign, userId }: { campaign: Campaign;
 
   const begin = (kind: Chapter) => {
     saveTour(id, kind, 0);
+    // Their steps show the Sheet panel: the Scout's sheet stands in it, not the last one opened or none.
+    if (scout && kind !== 'gm') {
+      const token = Object.values(useGameStore.getState().tokens).find((t) => t.characterId === scout);
+      openSheet({ characterId: scout, tokenId: token?.id, mapId: token?.mapId, quiet: true });
+    }
     setListed(false);
     setChapter(kind);
     setStart((n) => n + 1);

@@ -22,6 +22,7 @@ import FloatingLayer from '@/components/ui/FloatingLayer';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
 import { controlsToken } from '@/utils/tokenOwnership';
+import { useStatBlockCards } from './map/statCardSlots';
 import {
   clearTour, findShown, loadTour, pageDom, revealStep, saveTour, stepNote, TOUR_NAMES, TOUR_START_EVENT, TOURS, type PlayWay, type TourKind,
 } from './tour/tourSteps';
@@ -123,7 +124,9 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     setIndex(null);
   };
   // Folded to its first row, out of the way of what a step asks for; open again on the next step.
-  const [folded, setFolded] = useState(false);
+  // 'covered': by itself, below 1,024 px, while something the step had the user open lies over the target; the card would cover that.
+  const [folded, setFolded] = useState<boolean | 'covered'>(false);
+  const found = useRef(false);
   useEffect(() => setFolded(false), [index]);
   useEffect(() => {
     if (running) return;
@@ -139,6 +142,8 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     if (!targets) return undefined;
     let cancelled = false;
     setRevealed(false);
+    // Below 1,024 px an open creature's sheet lies over what the step opens, and over the map.
+    if (compact && (openers || folds)) useStatBlockCards.setState({ cards: [], head: null });
     const press = (el: Element) => {
       const anchor = el.getAttribute('data-tour') ?? '';
       if (anchor.startsWith('show-')) unfolded.current.add(anchor);
@@ -153,10 +158,12 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
   // Then the target followed, found again where it is redrawn.
   useEffect(() => {
     if (!targets || !revealed) return undefined;
+    found.current = false;
     const follow = () => {
       const el = findShown(targets, pageDom);
       // Its menu hangs where the card stood.
       const rect = el?.matches('[aria-haspopup][aria-expanded="true"]') ? undefined : el?.getBoundingClientRect();
+      if (rect) found.current = true;
       const next = rect ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : null;
       setBox((prev) => (sameBox(prev, next) ? prev : next));
     };
@@ -169,6 +176,11 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
       window.removeEventListener('resize', follow);
     };
   }, [id, targets, revealed]);
+
+  useEffect(() => {
+    if (box) setFolded((was) => (was === 'covered' ? false : was));
+    else if (compact && found.current) setFolded((was) => was || 'covered');
+  }, [box, compact]);
 
   // The card takes the focus as each step shows, so a screen reader reads it.
   useEffect(() => {
@@ -257,7 +269,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
             <X className="size-5" aria-hidden="true" />
           </button>
         </div>
-        <div id={bodyId} hidden={folded} className="mt-u16 text-sm text-ink">
+        <div id={bodyId} hidden={!!folded} className="mt-u16 text-sm text-ink">
           <p className="[text-box:trim-both_cap_alphabetic]">{step.body}</p>
           {extra?.(last)}
           {note && (
@@ -270,7 +282,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
         {folded
           ? <p className="sr-only">{name}, step {index + 1} of {steps.length}</p>
           : <StepTrack name={name} labels={steps.map((s) => s.title)} current={index} className="mt-u16" />}
-        <div hidden={folded} className="mt-u8 grid auto-cols-fr grid-flow-col gap-u8">
+        <div hidden={!!folded} className="mt-u8 grid auto-cols-fr grid-flow-col gap-u8">
           {index > 0 && <Button variant="soft" onClick={() => setIndex(index - 1)}>Back</Button>}
           {(asks || note?.kind === 'hint') && !last && <Button variant="soft" onClick={next}>Skip</Button>}
           <Button variant="soft-accent" onClick={next}>{last ? 'Finish' : asks ? 'Done' : 'Next'}</Button>

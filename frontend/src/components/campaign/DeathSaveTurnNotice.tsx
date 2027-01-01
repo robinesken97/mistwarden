@@ -259,7 +259,14 @@ function CharacterNotices({ characterId, userId, isGm }: { characterId: string; 
   });
   // A sheet of the character open at the table says it in its own notice bar.
   const onASheet = useDeathSavesOnASheet(shown?.id);
-  if (!shown || onASheet) return null;
+  // A moment after the sheet has gone, not with it: a notice folds a phone's sheet, so both drawn at once would take each other away without end.
+  const [alone, setAlone] = useState(false);
+  useEffect(() => {
+    if (onASheet) { setAlone(false); return; }
+    const wait = setTimeout(() => setAlone(true), 100);
+    return () => clearTimeout(wait);
+  }, [onASheet]);
+  if (!shown || onASheet || !alone) return null;
   // A failed save in suggest or manual: the player ends it here, as on the sheet.
   const end = () => void change((sheet) => endConcentration(sheet).sheet);
   // An open panel on a phone or a tablet covers the screen: the prompts go in it, above its content, so they hide nothing.

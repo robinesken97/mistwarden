@@ -173,7 +173,7 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
       <div className={wide ? 'col-start-2 row-start-1 col-span-1! self-center [&_[data-head-hp]]:mt-0' : 'contents'}>
       {head.hp && (
         <Hinted hint={hpHint}>
-          <HeadHitPoints current={head.hp.current} max={head.hp.max} temp={head.hp.temp} word={head.hp.word} {...(props.live && !core.onOwnPage && { onPress: () => setHpOpen(!hpOpen), buttonProps: { 'aria-expanded': hpOpen } })}
+          <HeadHitPoints current={head.hp.current} max={head.hp.max} temp={head.hp.temp} word={head.hp.word} {...(props.live && !core.onOwnPage && { onPress: () => setHpOpen(!hpOpen), buttonProps: { 'aria-expanded': hpOpen, 'data-tour': 'sheet-hp' } })}
             {...(head.hp.note && { right: <span className={cn('text-sm text-ink-muted', INK)}>{head.hp.note}</span> })} />
         </Hinted>
       )}

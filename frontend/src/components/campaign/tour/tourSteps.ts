@@ -316,6 +316,8 @@ export const PLAYER_TOUR: readonly TourStep[] = [
 ];
 
 const PANEL_SHEET = { targets: ['panel-sheet'], openers: RAIL('sheet') };
+/** On a phone the card would cover them, at the top of the panel: it stands under them while its texts take one line each. */
+const SHEET_HP = { ...PANEL_SHEET, targets: ['sheet-hp', 'panel-sheet'] };
 
 /** The practice campaign's fight, the same steps in each way to play. Its last step keeps the way for a campaign of the DM's own (PracticeTour.tsx). */
 export const FIGHT_TOUR: readonly TourStep[] = [
@@ -334,11 +336,11 @@ export const FIGHT_TOUR: readonly TourStep[] = [
   {
     id: 'damage',
     title: 'Damage',
-    body: 'A hit takes hit points off the Scout. On a miss, attack again.',
+    body: 'A hit costs hit points. On a miss, attack again.',
     ways: {
-      digital: { task: 'Look at the Scout’s hit points: the app has taken the damage off.', ...PANEL_SHEET },
+      digital: { task: 'Look: the app has taken the damage off.', ...SHEET_HP },
       hybrid: { task: 'Press Apply on the card of the attack. Until then nothing is taken off.' },
-      table: { task: 'Roll 2d4 + 2 and take it off the Scout’s hit points on its sheet.', ...PANEL_SHEET },
+      table: { task: 'Roll 2d4 + 2 and take it off on the sheet.', ...SHEET_HP },
     },
     targets: ['map'],
   },
