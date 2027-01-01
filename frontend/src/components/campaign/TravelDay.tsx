@@ -31,7 +31,9 @@ import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import { listed } from '@/components/campaign/combat/CombatCards';
 import { Change, ListBody, ListGroup, type ListRow } from '@/components/common/ChangeList';
 import { CampaignRole } from '@/types';
-import type { Ration, TravelAfter, TravelApplied, TravelForecast, TravelPace, TravelPreview, TravelRequest, TravelResult, TravelSave } from '@/types/travel';
+import type { Ration, TravelAfter, TravelApplied, TravelBy, TravelForecast, TravelPace, TravelPreview, TravelRequest, TravelResult, TravelSave } from '@/types/travel';
+import type { WaterVehicle } from '@/utils/rules/dayRules';
+import { Select } from '@/components/ui/Select';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { useCampaignCharacters } from '@/hooks/useCampaignCharacters';
 import { optionalSessionStorage } from '@/utils/optionalStorage';
@@ -47,8 +49,15 @@ const DEADLY = 6;
 
 type Check = 'none' | 'navigate' | 'forage';
 
+const VESSELS: ReadonlyArray<[WaterVehicle, string]> = [['galley', 'Galley'], ['keelboat', 'Keelboat'], ['longship', 'Longship'], ['rowboat', 'Rowboat'], ['sailingShip', 'Sailing ship'], ['warship', 'Warship']];
+/** The saves for travelling too long, on the march or in the water. */
+const isTiring = (save: TravelSave) => save.for !== 'water';
+
 /** What the DM has set. What is left out follows the campaign: everyone travels, everyone rolls, the scene says how hot it is. */
 export interface TravelDraft {
+  by: TravelBy;
+  vessel: WaterVehicle;
+  gallop: boolean;
   pace: TravelPace;
   hours: number;
   terrain: boolean;
@@ -63,7 +72,7 @@ export interface TravelDraft {
   passTime: boolean;
   announce: boolean;
 }
-const USUAL: TravelDraft = { pace: 'normal', hours: 8, terrain: false, each: { pounds: 1, gallons: 1 }, own: {}, check: 'none', dc: 12, passTime: true, announce: true };
+const USUAL: TravelDraft = { by: 'foot', vessel: 'sailingShip', gallop: false, pace: 'normal', hours: 8, terrain: false, each: { pounds: 1, gallons: 1 }, own: {}, check: 'none', dc: 12, passTime: true, announce: true };
 
 /** The day the window is on. `unsure`: it was sent, and the group may have it on some of its sheets, so its id must not change by itself. */
 export interface TravelDayState { id: string; draft: TravelDraft; unsure: boolean }
@@ -115,9 +124,9 @@ function forecastRows(preview: TravelPreview, request: TravelRequest): { exhaust
   return {
     saves: tired.some((c) => c.best.exhaustionLevel !== c.worst.exhaustionLevel),
     exhaustion: tired.map((c) => {
-      const march = c.saves.filter((s) => s.for === 'march');
+      const march = c.saves.filter(isTiring);
       return traveller(c, [
-        ...(march.length > SAVES_LISTED ? [`${march.length} march saves`, <span key="dcs">{savePart(march[0])} to {savePart(march[march.length - 1])}</span>] : march.map(savePart)),
+        ...(march.length > SAVES_LISTED ? [`${march.length} ${march[0].for === 'swim' ? 'swimming' : 'march'} saves`, <span key="dcs">{savePart(march[0])} to {savePart(march[march.length - 1])}</span>] : march.map(savePart)),
         ...(c.food?.exhaustionLevels ? [c.food.reason] : []),
         ...(c.water?.exhaustionLevels ? [c.water.reason] : []),
         ...c.saves.filter((s) => s.for === 'water').map(savePart),
@@ -130,20 +139,21 @@ function forecastRows(preview: TravelPreview, request: TravelRequest): { exhaust
 }
 
 /** The group's day in sentences: how far, what the pace does, which hours are a forced march, or that nothing changes. */
-function forecastLead(preview: TravelPreview, changes: boolean): string {
+function forecastLead(preview: TravelPreview, changes: boolean, by?: TravelBy): string {
   const { miles, pace } = preview;
   const ready = preview.characters.filter(isReady);
   const hours = [...new Set(ready.flatMap((c) => c.saves.flatMap((s) => (s.for === 'march' && s.hour !== undefined ? [s.hour] : []))))].sort((a, b) => a - b);
   const [first, last] = [hours[0], hours[hours.length - 1]];
   const fed = ready.every((c) => c.food?.daysWithoutFood === 0 && c.water?.exhaustionLevels === 0);
   return [
-    `${plural(miles, 'mile')} at a ${pace.name} pace.`,
+    by === 'ship' ? `${plural(miles, 'mile')} by ship.` : `${plural(miles, 'mile')} at a ${pace.name} pace.`,
     pace.passivePerceptionModifier && `Passive Perception is ${Math.abs(pace.passivePerceptionModifier)} ${pace.passivePerceptionModifier < 0 ? 'lower' : 'higher'}.`,
     pace.canUseStealth && 'The group can use Stealth.',
     // The rest of the server's reasons names who slows the group. The others are said above, or counted in the miles.
     ...pace.reasons.filter((r) => /, exhaustion \d/.test(r)).map((r) => `${r}.`),
     hours.length === 1 && `Hour ${first} is a forced march.`,
     hours.length > 1 && `Hours ${first} ${hours.length === 2 ? 'and' : 'to'} ${last} are a forced march.`,
+    ready.some((c) => c.saves.some((s) => s.for === 'swim')) && 'Whoever has no swimming speed saves after each hour.',
     ready.length > 0 && !changes && (fed ? 'Everyone eats and drinks enough, nothing changes.' : 'Nothing changes.'),
   ].filter(Boolean).join(' ');
 }
@@ -181,9 +191,12 @@ function TravelWindow({ campaignId, day, onDay, onClose }: DayProps & { campaign
   const hasOwn = going.some((c) => draft.own[c.id]);
   const wanted: TravelRequest = {
     characterIds: going.map((c) => c.id),
+    ...(draft.by !== 'foot' && { by: draft.by }),
+    ...(draft.by === 'ship' && { vessel: draft.vessel }),
+    ...(draft.by === 'mount' && draft.pace === 'fast' && draft.gallop && { gallop: true }),
     pace: draft.pace,
     hours: draft.hours,
-    ...(draft.terrain && { difficultTerrain: true }),
+    ...(draft.terrain && draft.by !== 'ship' && { difficultTerrain: true }),
     ...(draft.hot !== undefined && { hotWeather: draft.hot }),
     perCharacter: hasOwn ? Object.fromEntries(going.map((c) => [c.id, draft.own[c.id] ?? draft.each])) : draft.each,
     ...(draft.check !== 'none' && { check: { purpose: draft.check, dc: draft.dc } }),
@@ -233,7 +246,7 @@ function TravelWindow({ campaignId, day, onDay, onClose }: DayProps & { campaign
 
   const refused = query.isError && settled === now ? apiErrorMessage(query.error) ?? 'The day could not be worked out.' : null;
   const changes = shown ? forecastRows(shown.preview, shown.request) : null;
-  const lead = shown && changes ? forecastLead(shown.preview, changes.exhaustion.length + changes.food.length > 0)
+  const lead = shown && changes ? forecastLead(shown.preview, changes.exhaustion.length + changes.food.length > 0, shown.request.by)
     : people.isError ? 'The characters could not be loaded.'
       : people.isSuccess && people.characters.length === 0 ? 'No 5E character in this campaign yet.'
         : people.isSuccess && going.length === 0 ? 'Choose who travels.'
@@ -262,12 +275,26 @@ function TravelWindow({ campaignId, day, onDay, onClose }: DayProps & { campaign
           </div>
         )}
         <div className="mt-6">
-          <ChoiceSegments label="Pace" value={draft.pace} options={[['fast', 'Fast'], ['normal', 'Normal'], ['slow', 'Slow']]} onChange={(pace) => set({ pace })} className="fields-mid" />
+          <ChoiceSegments<TravelBy> label="Travel by" value={draft.by} options={[['foot', 'Foot'], ['mount', 'Mount'], ['ship', 'Ship'], ['swim', 'Swim']]} onChange={(by) => set({ by })} />
         </div>
+        {draft.by === 'ship' ? (
+          <div className="mt-3">
+            <SettingsRow label="Vessel">
+              <Select aria-label="Vessel" value={draft.vessel} onChange={(e) => set({ vessel: e.target.value as WaterVehicle })}>
+                {VESSELS.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+              </Select>
+            </SettingsRow>
+          </div>
+        ) : (
+          <div className="mt-3">
+            <ChoiceSegments label="Pace" value={draft.pace} options={[['fast', 'Fast'], ['normal', 'Normal'], ['slow', 'Slow']]} onChange={(pace) => set({ pace })} className="fields-mid" />
+          </div>
+        )}
         <div className="mt-3">
           <SettingsRow label="Hours"><UnitNumber label="Hours of travel" value={draft.hours} onChange={(hours) => set({ hours })} max={24} step={0.5} integer={false} /></SettingsRow>
           <div className="flex flex-wrap gap-2 py-3">
-            <TogglePill on={draft.terrain} onToggle={() => set({ terrain: !draft.terrain })}>Difficult terrain</TogglePill>
+            {draft.by !== 'ship' && <TogglePill on={draft.terrain} onToggle={() => set({ terrain: !draft.terrain })}>Difficult terrain</TogglePill>}
+            {draft.by === 'mount' && draft.pace === 'fast' && <TogglePill on={draft.gallop} onToggle={() => set({ gallop: !draft.gallop })}>Gallop for an hour</TogglePill>}
             <TogglePill on={draft.hot ?? !!shown?.preview.hotWeather} onToggle={() => set({ hot: !(draft.hot ?? !!shown?.preview.hotWeather) })}>Hot weather</TogglePill>
           </div>
           <SettingsRow label="Food and water" hint="What each one gets.">
@@ -360,7 +387,7 @@ export function TravelOutcome({ campaignId, applied, request, preview, after, ch
       const answer = await api.confirmTravel(campaignId, {
         dayId: applied.dayId,
         characters: open.map((c) => ({ characterId: c.characterId, ...c.after!, ...((c.present ?? c.before) && { before: c.present ?? c.before }) })),
-        ...after, pace: request.pace, hours: request.hours, difficultTerrain: request.difficultTerrain,
+        ...after, pace: request.pace, hours: request.hours, difficultTerrain: request.difficultTerrain, by: request.by, vessel: request.vessel, gallop: request.gallop,
       });
       const told = new Map(answer.characters.map((c) => [c.characterId, c]));
       const next = results.map((c) => { const a = told.get(c.characterId); return a ? { ...c, status: a.status, present: a.present, reasons: a.reasons } : c; });
@@ -381,12 +408,12 @@ export function TravelOutcome({ campaignId, applied, request, preview, after, ch
   const tired = rows.flatMap((c) => {
     const from = (c.present ?? c.before)!.exhaustionLevel;
     const saves = c.saves ?? [];
-    const march = saves.filter((s) => s.for === 'march');
+    const march = saves.filter(isTiring);
     if (saves.length === 0 && from === c.after!.exhaustionLevel && !c.present) return [];
     const rolled = (s: (typeof saves)[number]) => [savePart(s), `${s.total === null ? '' : `${s.total}, `}${s.passed ? 'passed' : 'failed'}`];
     return [traveller(c, [
       ...(c.present ? ['Sheet changed'] : []),
-      ...(march.length > SAVES_LISTED ? [`${march.filter((s) => !s.passed).length} of ${march.length} march saves failed`] : march.flatMap(rolled)),
+      ...(march.length > SAVES_LISTED ? [`${march.filter((s) => !s.passed).length} of ${march.length} ${march[0].for === 'swim' ? 'swimming' : 'march'} saves failed`] : march.flatMap(rolled)),
       ...(c.food?.exhaustionLevels ? [c.food.reason] : []),
       ...(c.water?.exhaustionLevels ? [c.water.reason] : []),
       ...saves.filter((s) => s.for === 'water').flatMap(rolled),
