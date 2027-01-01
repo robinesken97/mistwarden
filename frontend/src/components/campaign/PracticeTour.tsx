@@ -1,0 +1,254 @@
+// Added for Mistwarden on 2027-01-01.
+/**
+ * The practice campaign's Tour for its DM: a list of three tours, and around
+ * the fight's what the other two have not.
+ *
+ * - The way to play (Digital, Hybrid, At the table: the automation's presets)
+ *   is switched on the fight's own card. A switch saves the preset in this
+ *   practice campaign, sets "Roll real dice" on the Scout's sheet to match on
+ *   this device, and has the server put the fight back to its start.
+ * - The last card takes the way to a campaign the person runs: choose it, see
+ *   each setting that changes, apply. That is the campaign's own save
+ *   (PUT /api/campaigns/:id), which only its DM may do.
+ */
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Crown, Dices, Map as MapIcon, PenLine, Signpost, Swords, UserRound, WandSparkles, type LucideIcon } from 'lucide-react';
+import { Change, ListBody, ListScroll, RingSymbol } from '@/components/common/ChangeList';
+import OpenRow, { ROW_CHEVRON } from '@/components/common/OpenRow';
+import { facts } from '@/components/common/rowParts';
+import GameSystemBadge from '@/components/common/GameSystemBadge';
+import { useSheetView } from '@/components/sheet/useSheetView';
+import Button from '@/components/ui/Button';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import Modal from '@/components/ui/Modal';
+import { Row, RowGroup } from '@/components/ui/Row';
+import { SEG } from '@/components/ui/SettingsBlocks';
+import { AUTOMATION_ALWAYS, AUTOMATION_GROUPS, AUTOMATION_PRESETS, deriveAutomationPreset, withAutomationDefaults, type AutomationKey, type AutomationValues } from '@/constants/automation';
+import { useToast } from '@/contexts/ToastContext';
+import { api } from '@/services/api';
+import campaignService from '@/services/campaign.service';
+import { CampaignRole, CampaignStatus, type Campaign } from '@/types';
+import { apiErrorMessage } from '@/utils/errors';
+import { AUTOMATION_MODES, DICE_OPTIONS } from './AutomationTiles';
+import TableTour from './TableTour';
+import { useCampaignSave } from './useCampaignSave';
+import { clearTour, FIGHT_TOUR, loadDone, loadTour, saveDone, saveTour, TOUR_NAMES, TOUR_START_EVENT, TOURS, type PlayWay, type TourKind } from './tour/tourSteps';
+
+type Chapter = Exclude<TourKind, 'player'>;
+
+const CHAPTERS: ReadonlyArray<{ kind: Chapter; icon: LucideIcon; title: string; says: string }> = [
+  { kind: 'gm', icon: MapIcon, title: 'The map and tools', says: 'Fog, walls, log' },
+  { kind: 'fight', icon: Swords, title: TOUR_NAMES.fight, says: 'Switch any time' },
+  { kind: 'side', icon: UserRound, title: TOUR_NAMES.side, says: 'No second account' },
+];
+
+const WAYS: ReadonlyArray<{ key: PlayWay; name: string; icon: LucideIcon; note: string }> = [
+  { key: 'digital', name: 'Digital', icon: WandSparkles, note: 'The app rolls the dice and applies every rule.' },
+  { key: 'hybrid', name: 'Hybrid', icon: Dices, note: 'You roll real dice. The app tracks slots, uses, durations and saves.' },
+  { key: 'table', name: 'At the table', icon: PenLine, note: 'Dice and rules stay at the table. The app is only sheet and map.' },
+];
+const WAY_OPTIONS = WAYS.map((w) => [w.key, w.name] as const);
+
+/** The practice campaign's character in the fight (backend services/practiceCampaign.ts). */
+const SCOUT = 'Practice Scout';
+
+const wordOf = (values: AutomationValues, key: AutomationKey): string =>
+  key === 'dice' ? DICE_OPTIONS.find(([v]) => v === values.dice)![1] : AUTOMATION_MODES.find(([v]) => v === values[key])![1];
+
+/** Every setting a way changes in a campaign's automation, in the groups of its Rules tab. One that is always on changes nothing at the table. */
+export function wayChanges(stored: Campaign['automation'], way: PlayWay): Array<{ title: string; rows: Array<{ key: AutomationKey; label: string; from: string; to: string }> }> {
+  const now = withAutomationDefaults(stored);
+  const then = { ...now, ...AUTOMATION_PRESETS[way] };
+  return AUTOMATION_GROUPS.map(({ title, rules }) => ({
+    title,
+    rows: rules.filter(({ key }) => !AUTOMATION_ALWAYS.has(key) && now[key] !== then[key]).map(({ key, label }) => ({ key, label, from: wordOf(now, key), to: wordOf(then, key) })),
+  })).filter(({ rows }) => rows.length > 0);
+}
+
+export default function PracticeTour({ campaign, userId }: { campaign: Campaign; userId?: string }) {
+  const { id } = campaign;
+  const { showToast } = useToast();
+  const { shown, save } = useCampaignSave();
+  const [listed, setListed] = useState(false);
+  // The tour a reload was in the middle of.
+  const [chapter, setChapter] = useState<Chapter | null>(() => CHAPTERS.find(({ kind }) => loadTour(id, kind) !== null)?.kind ?? null);
+  // Counts the starts: each is a new card, from the place just saved.
+  const [start, setStart] = useState(0);
+  const scout = campaign.characters?.find((c) => c.name === SCOUT)?.id;
+  const { set: setScoutView } = useSheetView(scout ?? '');
+  const values = withAutomationDefaults({ ...campaign.automation, ...shown.automation });
+  const preset = deriveAutomationPreset(values);
+  // The way just pressed, until the fight stands again in it. Presses run one after the other, and the last one wins.
+  const [picked, setPicked] = useState<PlayWay | null>(null);
+  const presses = useRef(0);
+  const running = useRef(Promise.resolve());
+  const way: PlayWay = picked ?? (preset === 'custom' ? 'digital' : preset);
+
+  // The campaigns this person runs besides this one; null until they are read.
+  const [own, setOwn] = useState<Campaign[] | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const [target, setTarget] = useState<Campaign | null>(null);
+  const [applying, setApplying] = useState(false);
+  const [problem, setProblem] = useState('');
+  const readOwn = useCallback(() => campaignService.getCampaigns().then(
+    (all) => setOwn(all.filter((c) => !c.isPractice && c.userRole === CampaignRole.GM)),
+    (err) => showToast(apiErrorMessage(err) ?? 'Failed to read your campaigns.', 'error'),
+  ), [showToast]);
+  useEffect(() => { if (chapter === 'fight') void readOwn(); }, [chapter, readOwn]);
+
+  useEffect(() => {
+    const open = () => {
+      clearTour();
+      setChapter(null);
+      setListed(true);
+    };
+    window.addEventListener(TOUR_START_EVENT, open);
+    return () => window.removeEventListener(TOUR_START_EVENT, open);
+  }, []);
+
+  const begin = (kind: Chapter) => {
+    saveTour(id, kind, 0);
+    setListed(false);
+    setChapter(kind);
+    setStart((n) => n + 1);
+  };
+
+  const playAs = (next: PlayWay, fight: boolean) => {
+    const press = ++presses.current;
+    setPicked(next);
+    running.current = running.current.then(async () => {
+      if (press !== presses.current) return;
+      try {
+        if (!(await save({ automation: { ...values, ...AUTOMATION_PRESETS[next] } }, 'Failed to switch the way to play.'))) return;
+        if (scout) setScoutView({ realDice: next !== 'digital' });
+        if (fight) await api.restartPracticeFight(id);
+      } catch (err) {
+        showToast(apiErrorMessage(err) ?? 'Failed to put the fight back.', 'error');
+      } finally {
+        if (press === presses.current) setPicked(null);
+      }
+    });
+  };
+
+  const choose = (kind: Chapter) => {
+    begin(kind);
+    if (kind === 'fight') playAs(way, true);
+    // The other two press the Wolf's Bite and the Shortbow on the map: a way with real dice, left on by the fight, asks for no target there.
+    else if (preset === 'hybrid' || preset === 'table') playAs('digital', false);
+  };
+
+  const switchTo = (next: PlayWay) => {
+    // The fight is back at its start, and so is the tour; its first and last steps hold for any way.
+    const at = loadTour(id, 'fight') ?? 0;
+    if (at > 0 && at < FIGHT_TOUR.length - 1) begin('fight');
+    playAs(next, true);
+  };
+
+  const { name: wayName, note: wayNote, icon: WayIcon } = WAYS.find((w) => w.key === way)!;
+  const closeOwn = () => { setChoosing(false); setTarget(null); setProblem(''); };
+  const apply = async () => {
+    if (!target) return;
+    setApplying(true);
+    setProblem('');
+    try {
+      await campaignService.updateCampaign(target.id, { automation: { ...withAutomationDefaults(target.automation), ...AUTOMATION_PRESETS[way] } });
+      showToast(`${target.name} now plays ${wayName}.`, 'success');
+      closeOwn();
+    } catch (err) {
+      setProblem(apiErrorMessage(err) ?? 'Failed to save the settings.');
+    } finally {
+      setApplying(false);
+    }
+  };
+  const changes = target ? wayChanges(target.automation, way) : [];
+
+  const fightControls = (last: boolean) => (
+    <div className="mt-u24">
+      <ChoiceSegments label="Way to play" hideLabel fit value={way} onChange={switchTo} options={WAY_OPTIONS} className={SEG} />
+      {last && <>
+        <p className="mt-u12 text-ink-secondary [text-box:trim-both_cap_alphabetic]">{wayNote}</p>
+        <Button variant="soft" className="mt-u16 w-full" disabled={!own?.length} onClick={() => { setChoosing(true); void readOwn(); }}>Use this way in my own campaign</Button>
+        <p className="mt-u12 text-ink-secondary [text-box:trim-both_cap_alphabetic]">
+          {own?.length === 0 ? 'You run no other campaign yet. Create one on the dashboard, then come back here.' : 'Next you choose the campaign. This practice campaign is not changed.'}
+        </p>
+      </>}
+    </div>
+  );
+
+  return (
+    <>
+      {/* Away while a window of its own is open: it stands over them and takes Escape first. It comes back to its step. */}
+      {chapter && !choosing && !target && (
+        <TableTour
+          key={`${chapter}:${start}`} campaignId={id} kind={chapter} practice live={campaign.status === CampaignStatus.ACTIVE} userId={userId} role="GM"
+          name={CHAPTERS.find(({ kind }) => kind === chapter)!.title}
+          way={chapter === 'fight' ? way : undefined}
+          extra={chapter === 'fight' ? fightControls : undefined}
+          onFinish={() => saveDone(id, chapter)}
+        />
+      )}
+
+      {listed && (
+        <Modal icon={Signpost} open onClose={() => setListed(false)} title="Tour" size="sm" fitContent footer={<Button variant="soft" onClick={() => setListed(false)}>Cancel</Button>}>
+          <ListScroll>
+            <RowGroup title="Chapters">
+              <ul aria-label="Chapters">
+                {CHAPTERS.map(({ kind, icon: Icon, title, says }) => (
+                  <li key={kind} data-row-item="">
+                    <OpenRow
+                      lead={<RingSymbol><Icon /></RingSymbol>} title={title} line={facts(`${TOURS[kind].length} steps`, says)} label={title} onOpen={() => choose(kind)}
+                      trailing={<>{loadDone(id).includes(kind) && <><Check className="size-5 text-brand" aria-hidden="true" /><span className="sr-only">Done</span></>}{ROW_CHEVRON}</>}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </RowGroup>
+          </ListScroll>
+        </Modal>
+      )}
+
+      {choosing && !target && (
+        <Modal icon={WayIcon} open onClose={closeOwn} title={`Use ${wayName}`} size="sm" fitContent footer={<Button variant="soft" onClick={closeOwn}>Cancel</Button>}>
+          <ListScroll>
+            <RowGroup title="Your campaigns">
+              <ul aria-label="Your campaigns">
+                {(own ?? []).map((c) => (
+                  <li key={c.id} data-row-item="">
+                    <OpenRow
+                      lead={<RingSymbol grey><Crown /></RingSymbol>} title={c.name} label={c.name} onOpen={() => setTarget(c)} trailing={ROW_CHEVRON}
+                      line={facts(<GameSystemBadge gameSystem={c.gameSystem} />, `${c.memberships?.length ?? 1} ${c.memberships?.length === 1 ? 'member' : 'members'}`)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </RowGroup>
+          </ListScroll>
+        </Modal>
+      )}
+
+      {target && (
+        <Modal
+          icon={WayIcon} open onClose={closeOwn} closeDisabled={applying} title={`Use ${wayName}`} subtitle={target.name} size="sm" fitContent
+          footer={<>
+            <Button variant="soft" onClick={() => { setTarget(null); setProblem(''); }} disabled={applying}>Back</Button>
+            <Button variant="soft-accent" onClick={() => void apply()} loading={applying} disabled={changes.length === 0}>Apply</Button>
+          </>}
+        >
+          <ListBody
+            problem={problem}
+            lead={changes.length === 0 ? 'This campaign plays this way already.' : 'These settings change. You find them again under Rules in the campaign’s settings.'}
+          >
+            {changes.map(({ title, rows }) => (
+              <RowGroup key={title} title={title}>
+                <ul aria-label={title}>
+                  {rows.map(({ key, label, from, to }) => <li key={key} data-row-item=""><Row title={label} trailing={<Change words from={from} to={to} />} /></li>)}
+                </ul>
+              </RowGroup>
+            ))}
+          </ListBody>
+        </Modal>
+      )}
+    </>
+  );
+}

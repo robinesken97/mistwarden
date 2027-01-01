@@ -1,0 +1,195 @@
+// Added for Mistwarden on 2027-01-01.
+/**
+ * The practice campaign's Tour for its DM: the list of three, the fight's way
+ * to play (each switch saves the preset, sets the Scout's real dice and puts
+ * the fight back), and the way taken to a campaign of the DM's own.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { AUTOMATION_PRESETS, deriveAutomationPreset, withAutomationDefaults } from '@/constants/automation';
+import { readSheetView } from '@/components/sheet/useSheetView';
+import type { Campaign } from '@/types';
+import PracticeTour, { wayChanges } from '../PracticeTour';
+import { FIGHT_TOUR, GM_TOUR, loadTour, saveDone, saveTour, SIDE_TOUR, startTour } from '../tour/tourSteps';
+
+const { save, fight, campaigns, update, toast } = vi.hoisted(() => ({ save: vi.fn(), fight: vi.fn(), campaigns: vi.fn(), update: vi.fn(), toast: vi.fn() }));
+vi.mock('../useCampaignSave', () => ({ useCampaignSave: () => ({ shown: {}, save }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: toast }) }));
+vi.mock('@/services/api', () => ({ api: { restartPracticeFight: fight }, default: { restartPracticeFight: fight } }));
+vi.mock('@/services/campaign.service', () => ({ default: { getCampaigns: campaigns, updateCampaign: update } }));
+
+const practice = (automation: unknown = AUTOMATION_PRESETS.digital) => ({
+  id: 'p1', name: 'Practice campaign', isPractice: true, userRole: 'GM', status: 'ACTIVE', gameSystem: 'FIFTH_EDITION', automation,
+  characters: [{ id: 'hero', name: 'Practice Hero' }, { id: 'scout', name: 'Practice Scout' }],
+}) as unknown as Campaign;
+const campaign = (over: object) => ({ id: 'own', name: 'Mist Vale', userRole: 'GM', gameSystem: 'FIFTH_EDITION', memberships: [{}, {}], automation: AUTOMATION_PRESETS.digital, ...over }) as unknown as Campaign;
+
+const tour = (automation?: unknown) => render(<PracticeTour campaign={practice(automation)} userId="u1" />);
+const chapter = async (name: string) => {
+  act(() => startTour());
+  fireEvent.click(await screen.findByRole('button', { name }));
+};
+const way = (name: string) => screen.getByRole('radio', { name });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  save.mockResolvedValue(true);
+  fight.mockResolvedValue(undefined);
+  campaigns.mockResolvedValue([practice(), campaign({}), campaign({ id: 'theirs', name: 'Not mine', userRole: 'PLAYER' })]);
+  update.mockResolvedValue({});
+});
+afterEach(() => window.localStorage.clear());
+
+describe('the list', () => {
+  it('names the three tours with the steps they have, and ticks a finished one', async () => {
+    saveDone('p1', 'side');
+    tour();
+    act(() => startTour());
+    const rows = within(await screen.findByRole('list', { name: 'Chapters' })).getAllByRole('listitem');
+    expect(rows.map((r) => r.textContent)).toEqual([
+      expect.stringContaining(`The map and tools${GM_TOUR.length} steps`),
+      expect.stringContaining(`One fight, three ways${FIGHT_TOUR.length} steps`),
+      expect.stringContaining(`The player’s side${SIDE_TOUR.length} steps`),
+    ]);
+    expect(rows.map((r) => within(r).queryByText('Done') !== null)).toEqual([false, false, true]);
+  });
+
+  it('comes back to the chapter a reload was in, and starts nothing by itself', async () => {
+    saveTour('p1', 'fight', 3);
+    tour();
+    expect(await screen.findByRole('dialog', { name: FIGHT_TOUR[3].title })).toBeInTheDocument();
+    expect(fight).not.toHaveBeenCalled();
+  });
+
+  it('ticks a chapter at its last step', async () => {
+    saveTour('p1', 'side', SIDE_TOUR.length - 1);
+    tour();
+    await screen.findByRole('dialog', { name: SIDE_TOUR.at(-1)!.title });
+    fireEvent.click(screen.getByRole('button', { name: /^(Done|Finish)$/ }));
+    act(() => startTour());
+    expect(within((await screen.findAllByRole('listitem'))[2]).getByText('Done')).toBeInTheDocument();
+  });
+
+  it.each(['The map and tools', 'The player’s side'])('plays %s with the app’s dice, and leaves a mix of the DM’s own alone', async (name) => {
+    const { unmount } = tour(AUTOMATION_PRESETS.table);
+    await chapter(name);
+    await waitFor(() => expect(save).toHaveBeenCalledWith({ automation: expect.objectContaining(AUTOMATION_PRESETS.digital) }, expect.any(String)));
+    expect(fight).not.toHaveBeenCalled();
+    unmount();
+    save.mockClear();
+    const { container } = tour({ ...AUTOMATION_PRESETS.digital, concentration: 'suggest' });
+    await chapter(name);
+    expect(container).toBeDefined();
+    expect(save).not.toHaveBeenCalled();
+  });
+});
+
+describe('the way to play', () => {
+  it.each([['Hybrid', 'hybrid', true], ['At the table', 'table', true], ['Digital', 'digital', false]] as const)('%s saves its preset, the Scout’s real dice, and puts the fight back', async (name, preset, realDice) => {
+    tour({ ...AUTOMATION_PRESETS.digital, reactionTimeout: 30 });
+    await chapter('One fight, three ways');
+    await waitFor(() => expect(fight).toHaveBeenCalledTimes(1));
+    fireEvent.click(await screen.findByRole('radio', { name }));
+    await waitFor(() => expect(fight).toHaveBeenCalledTimes(2));
+    const sent = save.mock.calls.at(-1)![0].automation;
+    expect(deriveAutomationPreset(sent)).toBe(preset);
+    expect(sent.reactionTimeout).toBe(30);
+    expect(readSheetView('scout').realDice).toBe(realDice);
+    expect(fight).toHaveBeenLastCalledWith('p1');
+  });
+
+  it('goes back to the first step from a middle one, and stays on the last', async () => {
+    saveTour('p1', 'fight', 2);
+    const { unmount } = tour();
+    await screen.findByRole('dialog', { name: FIGHT_TOUR[2].title });
+    fireEvent.click(way('Hybrid'));
+    expect(await screen.findByRole('dialog', { name: FIGHT_TOUR[0].title })).toBeInTheDocument();
+    unmount();
+    saveTour('p1', 'fight', FIGHT_TOUR.length - 1);
+    tour();
+    await screen.findByRole('dialog', { name: FIGHT_TOUR.at(-1)!.title });
+    fireEvent.click(way('Hybrid'));
+    await waitFor(() => expect(fight).toHaveBeenCalledTimes(2));
+    expect(loadTour('p1', 'fight')).toBe(FIGHT_TOUR.length - 1);
+  });
+
+  it('takes a press while the fight is still put back: the last one wins', async () => {
+    let done = () => {};
+    fight.mockReturnValueOnce(new Promise<void>((resolve) => { done = resolve; }));
+    tour();
+    await chapter('One fight, three ways');
+    await screen.findByRole('radio', { name: 'Hybrid' });
+    await waitFor(() => expect(fight).toHaveBeenCalledTimes(1));
+    fireEvent.click(way('Hybrid'));
+    fireEvent.click(way('At the table'));
+    expect(way('At the table')).toBeChecked();
+    done();
+    await waitFor(() => expect(fight).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls.map(([patch]) => deriveAutomationPreset(patch.automation))).toEqual(['digital', 'table']);
+  });
+
+  it('leaves the fight alone when the settings were not saved', async () => {
+    save.mockResolvedValue(false);
+    tour();
+    await chapter('One fight, three ways');
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(fight).not.toHaveBeenCalled();
+  });
+});
+
+describe('taking the way to a campaign of one’s own', () => {
+  const last = async (automation?: unknown) => {
+    saveTour('p1', 'fight', FIGHT_TOUR.length - 1);
+    tour(automation);
+    return screen.findByRole('button', { name: 'Use this way in my own campaign' });
+  };
+
+  it('offers only campaigns the person runs, names each change, and saves the automation alone', async () => {
+    const button = await last(AUTOMATION_PRESETS.hybrid);
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(screen.getByText('Next you choose the campaign. This practice campaign is not changed.')).toBeInTheDocument();
+    fireEvent.click(button);
+    expect(within(await screen.findByRole('list', { name: 'Your campaigns' })).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([expect.stringContaining('Mist Vale')]);
+    fireEvent.click(screen.getByRole('button', { name: /Mist Vale/ }));
+    const changes = wayChanges(campaign({}).automation, 'hybrid').flatMap(({ rows }) => rows);
+    expect(changes.length).toBeGreaterThan(0);
+    for (const { label } of changes) expect(screen.getByText(label)).toBeInTheDocument();
+    expect(update).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith('own', { automation: { ...withAutomationDefaults(AUTOMATION_PRESETS.digital), ...AUTOMATION_PRESETS.hybrid } }));
+    // The tour is back at its last card.
+    expect(await screen.findByRole('dialog', { name: FIGHT_TOUR.at(-1)!.title })).toBeInTheDocument();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('is off, with the reason, for someone who runs no other', async () => {
+    campaigns.mockResolvedValue([practice(), campaign({ userRole: 'PLAYER' })]);
+    const button = await last();
+    expect(await screen.findByText(/You run no other campaign yet/)).toBeInTheDocument();
+    expect(button).toBeDisabled();
+  });
+
+  it('has nothing to apply where the campaign plays this way already', async () => {
+    const button = await last();
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByRole('button', { name: /Mist Vale/ }));
+    expect(screen.getByText('This campaign plays this way already.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
+  });
+
+  it('keeps the card open and says why when the server refuses', async () => {
+    update.mockRejectedValue(new Error('no'));
+    const button = await last(AUTOMATION_PRESETS.table);
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByRole('button', { name: /Mist Vale/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled();
+  });
+
+  it('names no row for a rule that is always on', () => {
+    expect(wayChanges(AUTOMATION_PRESETS.digital, 'table').flatMap(({ rows }) => rows.map((r) => r.key))).not.toContain('damageDefenses');
+  });
+});

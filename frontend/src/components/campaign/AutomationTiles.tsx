@@ -15,9 +15,9 @@ import {
 } from '@/constants/automation';
 import type { AutomationKey, AutomationValues } from '@/constants/automation';
 
-const AUTOMATION_MODES = [['auto', 'Auto'], ['suggest', 'Suggest'], ['manual', 'By hand']] as const;
+export const AUTOMATION_MODES = [['auto', 'Auto'], ['suggest', 'Suggest'], ['manual', 'By hand']] as const;
 const TWO_STATE_MODES = AUTOMATION_MODES.filter(([mode]) => mode !== 'suggest');
-const DICE_OPTIONS = [['app', 'In app'], ['table', 'At the table']] as const;
+export const DICE_OPTIONS = [['app', 'In app'], ['table', 'At the table']] as const;
 
 
 /** Digital, Hybrid, Table and Custom with the line that says what the preset does. Custom is only what the rows make, so a preset locks it. */

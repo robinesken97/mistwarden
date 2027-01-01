@@ -636,6 +636,12 @@ class ApiClient {
     return response.data;
   }
 
+  /** Put the practice campaign's fight alone back to its start (its GM only). */
+  async restartPracticeFight(campaignId: string): Promise<{ message: string; mapId: string }> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/practice/fight`);
+    return response.data;
+  }
+
   /**
    * Search the people who can be invited to a campaign by display name. A
    * search of INVITE_SEARCH_MIN_LENGTH (in constants/inviteSearchLimits.ts)

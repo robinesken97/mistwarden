@@ -7,7 +7,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  clearTour, GM_TOUR, loadTour, NO_TOKEN_HINT, NOT_LIVE_HINT, PLAYER_TOUR, revealStep, saveTour, stepNote,
+  clearTour, FIGHT_TOUR, GM_TOUR, loadDone, loadTour, NO_TOKEN_HINT, NOT_LIVE_HINT, PLAYER_TOUR, revealStep, saveDone, saveTour, stepNote,
   TOUR_KEY, TOURS, type TourDom, type TourStep,
 } from '../tourSteps';
 
@@ -164,16 +164,23 @@ describe('what a step asks for', () => {
   it('stays short', () => {
     expect(GM_TOUR.length).toBeLessThanOrEqual(20);
     expect(PLAYER_TOUR.length).toBeLessThanOrEqual(9);
+    expect(TOURS.fight.length).toBeLessThanOrEqual(6);
+    expect(TOURS.side.length).toBeLessThanOrEqual(9);
   });
 
   it('writes its texts as the interface does: whole sentences, no dots in threes, semicolon or middle dot', () => {
-    for (const step of [...GM_TOUR, ...PLAYER_TOUR]) {
-      for (const text of [step.body, step.task, NO_TOKEN_HINT, NOT_LIVE_HINT].filter((t): t is string => !!t)) {
+    for (const step of Object.values(TOURS).flat()) {
+      for (const text of [step.body, step.task, ...Object.values(step.ways ?? {}).map((w) => w.task), NO_TOKEN_HINT, NOT_LIVE_HINT].filter((t): t is string => !!t)) {
         expect(text, `${step.id}: ${text}`).toMatch(/\.$/);
         expect(text, `${step.id}: ${text}`).not.toMatch(/\.\.\.|\u2026|\u22ef|;|\u00b7/);
       }
       expect(step.title).not.toMatch(/\.\.\.|\u2026|;|\u00b7/);
     }
+  });
+
+  it('has something to try in every way to play, at each step of the fight but the last, where one is kept', () => {
+    for (const step of FIGHT_TOUR.slice(0, -1)) expect(Object.keys(step.ways!), step.id).toEqual(['digital', 'hybrid', 'table']);
+    expect(FIGHT_TOUR.at(-1)!.ways).toBeUndefined();
   });
 
   it('asks a player to press their token also while no session is live', () => {
@@ -208,5 +215,16 @@ describe('where the tour is kept', () => {
     expect(loadTour('c1', 'player')).toBeNull();
     window.localStorage.setItem(TOUR_KEY, JSON.stringify({ campaignId: 'c1', kind: 'gm', step: 1.5 }));
     expect(loadTour('c1', 'gm')).toBeNull();
+  });
+
+  it('remembers the finished tours of one campaign, each once, and reads past rubbish', () => {
+    expect(loadDone('c1')).toEqual([]);
+    saveDone('c1', 'fight');
+    saveDone('c1', 'gm');
+    saveDone('c1', 'fight');
+    expect(loadDone('c1')).toEqual(['fight', 'gm']);
+    expect(loadDone('c2')).toEqual([]);
+    window.localStorage.setItem('mistwarden.tour-done:c1', '{');
+    expect(loadDone('c1')).toEqual([]);
   });
 });

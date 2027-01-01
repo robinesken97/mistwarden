@@ -16,16 +16,23 @@
  * what lies over it (`folds`).
  *
  * Outside the practice campaign the tours only explain; in it, a step can
- * also ask for the thing to be tried (`task`).
+ * also ask for the thing to be tried (`task`). There the DM's Tour button
+ * opens a list of three (PracticeTour.tsx): this tour, one fight played in
+ * each of the three ways (`ways`: the automation's presets), and what the
+ * players see, through the DM's own View.
  *
  * A tour starts only from its button (startTour), never by itself. Its
  * place is kept on this device (localStorage, as the display settings are),
  * so a reload comes back to the same step.
  */
 
+import type { AutomationPreset } from '@/constants/automation';
 import { optionalStorage } from '@/utils/optionalStorage';
 
-export type TourKind = 'gm' | 'player';
+export type TourKind = 'gm' | 'player' | 'fight' | 'side';
+
+/** The three ways to play, each a preset of the campaign's automation (constants/automation.ts). */
+export type PlayWay = Exclude<AutomationPreset, 'custom'>;
 
 export interface TourStep {
   id: string;
@@ -42,6 +49,8 @@ export interface TourStep {
   targets: string[];
   /** Anchors that bring a target on screen, outermost first. */
   openers?: string[];
+  /** What to try in each way to play, and where, if not at the step's own target. */
+  ways?: Record<PlayWay, { task: string; targets?: string[]; openers?: string[] }>;
 }
 
 /** What the card says about a step beyond its text. */
@@ -97,7 +106,7 @@ export const GM_TOUR: readonly TourStep[] = [
     id: 'grid',
     title: 'The grid',
     folds: true,
-    body: 'The Grid button on the map’s right edge opens the grid’s popover: show or hide the squares on your screen, and as DM set their colour, opacity, width and snapping for everyone on the scene. On a phone it stands low on the rail too. Grid settings there opens the scene’s square size.',
+    body: 'The Grid button on the map’s right edge opens the grid’s popover: show or hide the squares on your screen, and as DM set their colour, opacity, width and snapping for everyone on the scene. Grid settings there opens the scene’s square size. Every tool on that edge has a key of its own: point at a button to read it.',
     task: 'Hide the grid, then show it again.',
     targets: ['grid'],
     openers: RAIL_CELL,
@@ -124,7 +133,7 @@ export const GM_TOUR: readonly TourStep[] = [
     id: 'lights',
     title: 'Lights',
     folds: true,
-    body: 'Place lights and set how far and in what colour they shine. With Global light off, players see only what is lit or what their tokens see.',
+    body: 'Place lights and set how far and in what colour they shine. With Global light off, players see only what is lit or what their tokens see. A fire’s glow flickers.',
     task: 'Select the lantern by the storehouse door and change how far it shines.',
     targets: ['lights'],
     openers: MAP_TOOLS,
@@ -206,7 +215,7 @@ export const GM_TOUR: readonly TourStep[] = [
     id: 'scenes',
     title: 'Scenes',
     body: 'Scenes holds the campaign’s maps: a tab, or on a phone a tile in the More menu. In a scene’s menu, Set active moves the table there and Open to prepare shows it to you alone.',
-    task: 'Open the Practice wilds to prepare, then go Back to the table.',
+    task: 'Open the Practice yard to prepare: its note lists the newest rules and how to try them. Then go Back to the table.',
     targets: ['tool-maps', 'tab-scenes'],
     openers: MORE_MENU,
   },
@@ -306,7 +315,149 @@ export const PLAYER_TOUR: readonly TourStep[] = [
   END,
 ];
 
-export const TOURS: Record<TourKind, readonly TourStep[]> = { gm: GM_TOUR, player: PLAYER_TOUR };
+const PANEL_SHEET = { targets: ['panel-sheet'], openers: RAIL('sheet') };
+
+/** The practice campaign's fight, the same steps in each way to play. Its last step keeps the way for a campaign of the DM's own (PracticeTour.tsx). */
+export const FIGHT_TOUR: readonly TourStep[] = [
+  {
+    id: 'bite',
+    title: 'The Wolf’s Bite',
+    folds: true,
+    body: 'The Wolf attacks Practice Scout. Switching the way starts the fight again.',
+    ways: {
+      digital: { task: 'Press the Wolf, its Bite, then the Scout. The app rolls to hit and then the damage.' },
+      hybrid: { task: 'Press the Wolf, its Bite, then the Scout. The app rolls for your creatures and offers the damage.' },
+      table: { task: 'Roll at the table: d20 + 4 against the Scout’s Armor Class of 13.' },
+    },
+    targets: ['map'],
+  },
+  {
+    id: 'damage',
+    title: 'Damage',
+    body: 'A hit takes hit points off the Scout. On a miss, attack again.',
+    ways: {
+      digital: { task: 'Look at the Scout’s hit points: the app has taken the damage off.' },
+      hybrid: { task: 'Press Apply on the card of the attack. Until then nothing is taken off.' },
+      table: { task: 'Roll 2d4 + 2 and take it off the Scout’s hit points on its sheet.', ...PANEL_SHEET },
+    },
+    targets: ['map'],
+  },
+  {
+    id: 'save',
+    title: 'A saving throw',
+    body: 'The Scout concentrates on a spell. Damage asks for a Constitution save, DC 10.',
+    ways: {
+      digital: { task: 'Look in the Log: the app has rolled the save.', targets: ['panel-log'], openers: RAIL('log') },
+      hybrid: { task: 'Press Roll on the Scout’s sheet, roll your d20 and type it in.' },
+      table: { task: 'Roll d20 + 2. Under 10 the spell ends: take it off under Effects.' },
+    },
+    ...PANEL_SHEET,
+  },
+  {
+    id: 'turn',
+    title: 'Next turn',
+    body: 'Initiative says who acts. Next turn passes it on, here to the Scout.',
+    ways: {
+      digital: { task: 'Press Next turn. The app counts durations and movement.' },
+      hybrid: { task: 'Press Next turn. The app counts durations and movement.' },
+      table: { task: 'Press Next turn. Durations and movement are yours to count.' },
+    },
+    targets: ['panel-initiative'],
+    openers: RAIL('initiative'),
+  },
+  {
+    id: 'reaction',
+    title: 'A reaction',
+    folds: true,
+    body: 'The Scout stands beside the Wolf. Leaving its reach allows an opportunity attack.',
+    ways: {
+      digital: { task: 'Drag the Scout two squares away. A card asks if the Wolf attacks.' },
+      hybrid: { task: 'Drag the Scout two squares away. The app says so, and you decide on the attack.' },
+      table: { task: 'Drag the Scout two squares away. Nothing asks: you call the attack.' },
+    },
+    targets: ['map'],
+  },
+  {
+    id: 'choose',
+    title: 'Your way to play',
+    body: 'That was one fight, three ways. Keep the one that fits your table.',
+    targets: [],
+  },
+];
+
+/** What the players see and press, tried by the DM alone: View looks through their tokens, and the Scout's sheet is a player's. */
+export const SIDE_TOUR: readonly TourStep[] = [
+  {
+    id: 'intro',
+    title: 'The player’s side',
+    body: 'What your players see and press. You need no second account: View looks through their eyes, and the Scout is a player’s character.',
+    targets: [],
+  },
+  {
+    id: 'view',
+    title: 'Through their eyes',
+    body: 'View, the button with the eye at the top, shows the map as the players are sent it: their fog, their light and no hidden tokens.',
+    task: 'Open View and choose All player tokens.',
+    targets: ['as-player'],
+  },
+  {
+    id: 'token',
+    title: 'Their token',
+    folds: true,
+    body: 'A player drags a token of their own while the session is live. On a touch screen they press it and drag.',
+    task: 'Drag the Scout a few squares.',
+    targets: ['map'],
+  },
+  {
+    id: 'sheet',
+    title: 'Their character sheet',
+    body: 'Pressing the token opens the sheet, and so does Party. An ability, a skill or an attack is pressed to roll it.',
+    task: 'Roll a skill from the Scout’s sheet.',
+    ...PANEL_SHEET,
+  },
+  {
+    id: 'target',
+    title: 'Choosing a target',
+    body: 'A player presses an attack or casts a spell on the sheet, then presses a creature on the map.',
+    task: 'Press the Shortbow, then press the Wolf on the map.',
+    ...PANEL_SHEET,
+  },
+  {
+    id: 'place-area',
+    title: 'A spell’s area',
+    body: 'A spell with an area has a Place area button on the sheet. It shows the shape on the map and spends nothing.',
+    task: 'Open Burning Hands under Spells, then press Place area.',
+    ...PANEL_SHEET,
+  },
+  {
+    id: 'log',
+    title: 'Their log',
+    body: 'Players read rolls and messages in the Log, but never your secret rolls. They roll dice, write to the table and whisper there.',
+    task: 'Find the Scout’s rolls.',
+    targets: ['panel-log'],
+    openers: RAIL('log'),
+  },
+  {
+    id: 'turn',
+    title: 'Their turn',
+    body: 'The foot of Initiative says whose turn it is. On their own turn a player has End turn there, where you have Next turn.',
+    task: 'See whose turn it is.',
+    targets: ['panel-initiative'],
+    openers: RAIL('initiative'),
+  },
+  {
+    id: 'end',
+    title: 'Back to your view',
+    body: 'That was the player’s side. Your players find a tour of their own in their More menu.',
+    task: 'Open View and choose Nobody (DM view).',
+    targets: ['as-player'],
+  },
+];
+
+export const TOURS: Record<TourKind, readonly TourStep[]> = { gm: GM_TOUR, player: PLAYER_TOUR, fight: FIGHT_TOUR, side: SIDE_TOUR };
+
+/** Said at the card's foot, before "3 of 20". */
+export const TOUR_NAMES: Record<TourKind, string> = { gm: 'DM tour', player: 'Player tour', fight: 'One fight, three ways', side: 'The player’s side' };
 
 export const NO_TOKEN_HINT = 'No token on this map is yours yet. The DM gives you one. Skip this step until then.';
 export const NOT_LIVE_HINT = 'Tokens wait for the DM to start the session. Skip this step, or try it once the session is live.';
@@ -352,7 +503,7 @@ export function findShown(anchors: readonly string[], dom: TourDom): Element | n
  * that the target is only looked for, so a container the user closes stays
  * closed.
  */
-export async function revealStep(step: TourStep, dom: TourDom, cancelled: () => boolean = () => false): Promise<Element | null> {
+export async function revealStep(step: Pick<TourStep, 'targets' | 'openers' | 'folds'>, dom: TourDom, cancelled: () => boolean = () => false): Promise<Element | null> {
   if (step.targets.length === 0) return null;
   // Everything over the map that says it folds: a panel, and on a phone a card of the rail's.
   if (step.folds) dom.find(FOLD_PANEL).filter((el) => dom.shown(el)).forEach((el) => dom.press(el));
@@ -438,4 +589,22 @@ export function saveTour(campaignId: string, kind: TourKind, step: number): void
 
 export function clearTour(): void {
   optionalStorage.removeItem(TOUR_KEY);
+}
+
+// ── The practice campaign's finished tours ──
+
+const doneKey = (campaignId: string) => `mistwarden.tour-done:${campaignId}`;
+
+/** The tours gone through to their end on this device, for the list's check marks. */
+export function loadDone(campaignId: string): string[] {
+  try {
+    const saved: unknown = JSON.parse(optionalStorage.getItem(doneKey(campaignId)) ?? '[]');
+    return Array.isArray(saved) ? saved.filter((kind) => typeof kind === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveDone(campaignId: string, kind: TourKind): void {
+  optionalStorage.setItem(doneKey(campaignId), JSON.stringify([...new Set([...loadDone(campaignId), kind])]));
 }

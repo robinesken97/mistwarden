@@ -11,7 +11,7 @@
  * how they find their targets are in tour/tourSteps.ts.
  */
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronUp, Signpost, X } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { CLOSE_BUTTON_IN_ROW, DIALOG_CARD, DIALOG_HEAD_LINE } from '@/components/ui/Modal';
@@ -23,7 +23,7 @@ import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
 import { controlsToken } from '@/utils/tokenOwnership';
 import {
-  clearTour, findShown, loadTour, pageDom, revealStep, saveTour, stepNote, TOUR_START_EVENT, TOURS, type TourKind,
+  clearTour, findShown, loadTour, pageDom, revealStep, saveTour, stepNote, TOUR_NAMES, TOUR_START_EVENT, TOURS, type PlayWay, type TourKind,
 } from './tour/tourSteps';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
@@ -34,6 +34,14 @@ export interface TableTourProps {
   live: boolean;
   userId?: string;
   role?: string | null;
+  /** The name at the card's foot, if not the tour's own. */
+  name?: string;
+  /** The way to play whose task each step asks for (the practice campaign's fight). */
+  way?: PlayWay;
+  /** A control under the step's text. */
+  extra?: (last: boolean) => ReactNode;
+  /** Gone through to the end, by Finish. */
+  onFinish?: () => void;
 }
 
 /** The card's gap from the screen's edges and from its target, in pixels. */
@@ -78,10 +86,13 @@ function cardPlace(target: Box | null, hasTargets: boolean, cardHeight: number, 
   return { top: target.top + target.height / 2 > window.innerHeight / 2 ? GAP : Math.max(GAP, height - cardHeight - GAP), left };
 }
 
-export default function TableTour({ campaignId, kind, practice, live, userId, role }: TableTourProps) {
+export default function TableTour({ campaignId, kind, practice, live, userId, role, name = TOUR_NAMES[kind], way, extra, onFinish }: TableTourProps) {
   const steps = TOURS[kind];
   const [index, setIndex] = useState<number | null>(() => loadTour(campaignId, kind));
-  const step = index !== null ? steps[index] ?? null : null;
+  const base = index !== null ? steps[index] ?? null : null;
+  const step = useMemo(() => (way && base?.ways ? { ...base, ...base.ways[way] } : base), [base, way]);
+  // What a step points at, apart from its words: switching the way rewrites the card in place.
+  const { id, targets, openers, folds } = step ?? {};
   const compact = useCompactLayout();
   const ownsToken = useGameStore((s) => Object.values(s.tokens).some((t) => controlsToken(t, userId, role)));
   const [revealed, setRevealed] = useState(false);
@@ -125,7 +136,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
 
   // As a step opens, or the layout changes under it: its openers pressed, once.
   useEffect(() => {
-    if (!step) return undefined;
+    if (!targets) return undefined;
     let cancelled = false;
     setRevealed(false);
     const press = (el: Element) => {
@@ -133,17 +144,17 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
       if (anchor.startsWith('show-')) unfolded.current.add(anchor);
       pageDom.press(el);
     };
-    void revealStep(step, { ...pageDom, press }, () => cancelled).then(() => {
+    void revealStep({ targets, openers, folds }, { ...pageDom, press }, () => cancelled).then(() => {
       if (!cancelled) setRevealed(true);
     });
     return () => { cancelled = true; };
-  }, [step, compact]);
+  }, [id, targets, openers, folds, compact]);
 
   // Then the target followed, found again where it is redrawn.
   useEffect(() => {
-    if (!step || !revealed) return undefined;
+    if (!targets || !revealed) return undefined;
     const follow = () => {
-      const el = findShown(step.targets, pageDom);
+      const el = findShown(targets, pageDom);
       const rect = el?.getBoundingClientRect();
       const next = rect ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : null;
       setBox((prev) => (sameBox(prev, next) ? prev : next));
@@ -156,7 +167,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
       window.clearInterval(timer);
       window.removeEventListener('resize', follow);
     };
-  }, [step, revealed]);
+  }, [id, targets, revealed]);
 
   // The card takes the focus as each step shows, so a screen reader reads it.
   useEffect(() => {
@@ -170,7 +181,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     const next = { width: card.offsetWidth, height: card.offsetHeight };
     setCardSize((prev) => (prev.width === next.width && prev.height === next.height ? prev : next));
     // Measured again whenever what it holds or where it goes may have changed.
-  }, [step, revealed, box, ownsToken, live, practice, folded]);
+  }, [step, revealed, box, ownsToken, live, practice, folded, extra]);
 
   // Escape ends the tour before a sheet or a dialog under it takes the key.
   useEffect(() => {
@@ -192,8 +203,11 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
   // A step that points at nothing, such as the first, has nothing to try.
   const asks = note?.kind === 'task' && step.targets.length > 0;
   const last = index === steps.length - 1;
-  const next = () => (last ? end() : setIndex(index + 1));
-  const tourName = kind === 'gm' ? 'DM tour' : 'Player tour';
+  const next = () => {
+    if (!last) { setIndex(index + 1); return; }
+    onFinish?.();
+    end();
+  };
   // Folded, it is its two buttons at the screen's left edge, half way down: the
   // least in the way of a bar, a header or a sheet's own buttons.
   const place = folded
@@ -244,6 +258,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
         </div>
         <div id={bodyId} hidden={folded} className="mt-u16 text-sm text-ink">
           <p className="[text-box:trim-both_cap_alphabetic]">{step.body}</p>
+          {extra?.(last)}
           {note && (
             <p className="mt-u16 border-t border-hairline pt-u16 text-ink-secondary [text-box:trim-both_cap_alphabetic]">
               {asks && <strong className="font-bold text-ink">Try it: </strong>}
@@ -252,8 +267,8 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
           )}
         </div>
         {folded
-          ? <p className="sr-only">{tourName}, step {index + 1} of {steps.length}</p>
-          : <StepTrack name={tourName} labels={steps.map((s) => s.title)} current={index} className="mt-u16" />}
+          ? <p className="sr-only">{name}, step {index + 1} of {steps.length}</p>
+          : <StepTrack name={name} labels={steps.map((s) => s.title)} current={index} className="mt-u16" />}
         <div hidden={folded} className="mt-u8 grid auto-cols-fr grid-flow-col gap-u8">
           {index > 0 && <Button variant="soft" onClick={() => setIndex(index - 1)}>Back</Button>}
           {(asks || note?.kind === 'hint') && !last && <Button variant="soft" onClick={next}>Skip</Button>}
