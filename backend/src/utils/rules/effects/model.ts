@@ -337,8 +337,11 @@ export type Modifier =
    * not while the holder is incapacitated. `amount`: a number, or what the holder took of the blow, whole or `half`; at least `min`.
    */
   | { kind: 'reflect'; on: 'hit' | 'damage'; types?: DamageType[]; melee?: true; feet?: number; able?: true; amount: Formula | 'same' | 'half'; min?: number; type: DamageType; when?: StateTag[] }
-  /** Difficult terrain that costs the holder no extra movement (Land's Stride: the nonmagical; `dashing`: any, on a turn it takes Dash; services/movement.ts). */
-  | { kind: 'terrain'; ignores: 'nonmagical' | 'dashing' }
+  /**
+   * Difficult terrain that costs the holder no extra movement (Land's Stride: the nonmagical; `dashing`: any, on a turn it takes Dash; services/movement.ts). One kind alone: `magical`,
+   * what a spell's area makes; `creatures`, other creatures' spaces; `named`, an area whose name has one of the words `named` ("ice"). Painted ground has no name (movementCost.ts FreeGround).
+   */
+  | { kind: 'terrain'; ignores: 'nonmagical' | 'dashing' | 'magical' | 'creatures' | 'named'; named?: string[] }
   /** A percentile roll the feature's use makes (chance.ts; the server rolls it, services/featureChance.ts). */
   | ({ kind: 'chance' } & FeatureChance)
   /** A teleport the feature's use makes (teleport.ts; the server moves and takes what it costs, services/featureTeleport.ts). */

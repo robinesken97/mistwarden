@@ -261,6 +261,7 @@ export function modifierTitle(m: Modifier): string | null {
     case 'reach': return `Melee attacks reach ${m.feet} ft farther`;
     case 'creatureType': return `Creature type: ${m.type}`;
     case 'size': return `One size ${m.steps > 0 ? 'larger' : 'smaller'}`;
+    case 'terrain': return `No extra movement ${m.ignores === 'named' ? `on difficult terrain named ${m.named?.join(', ')}` : { nonmagical: 'on nonmagical difficult terrain', dashing: 'on difficult terrain while you dash', magical: 'on difficult terrain a spell makes', creatures: 'in the spaces of other creatures' }[m.ignores]}`;
     case 'knack': return KNACK_WORDS[m.does] ?? null;
     case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;

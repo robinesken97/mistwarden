@@ -25,6 +25,7 @@
  *   the feet per hex,  terrain (and climbing or swimming) not counted.
  * - Nonmagical difficult terrain costs a creature with Land's Stride nothing more (creatureSpeeds.ts `strides`): the painted
  *   squares, other creatures' spaces, and an area no spell made (utils/areaGeometry.ts areaIsMagical).
+ *   One kind of it alone, as a feature says (`free`): a spell's, creatures' spaces, an area by its name.
  * - The way is the cheapest one, square by square (cheapestWay): the drop says only where it ends. Round difficult terrain
  *   where that is no dearer, and round or through other creatures (SRD 5.1, Moving Around Other Creatures; utils/moveSpaces.ts):
  *   a space costs as difficult terrain and is no place to end a move, and a foe's cannot be passed but by one two sizes larger
@@ -65,7 +66,7 @@ import { hexDistance, isHexGrid, straightDirection, type GridFrame } from '../ut
 import { type CreatureSize } from '../utils/rules/targetContext';
 import { creatureSpaces, entersSpaces, ownTiny, sameHeight, sharesSpace, standsInTheWay } from '../utils/moveSpaces';
 import { opposed } from '../utils/rules/effects/aura';
-import { cheapestWay, difficultCellSet, moveIsSlowed, movementBudgetFt, movementRule, pathCostFt, straightPath, wallSteps, type Cell, type MoveMode, type MoveRules } from '../utils/movementCost';
+import { cheapestWay, difficultCellSet, isFreeArea, moveIsSlowed, movementBudgetFt, movementRule, pathCostFt, straightPath, wallSteps, type Cell, type MoveMode, type MoveRules } from '../utils/movementCost';
 import { readTokens } from '../utils/prisma-json';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { coupledIds } from '../utils/mounts';
@@ -263,12 +264,12 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   const readers = sight ? [...sight.players.filter((p) => p.has(token.id)), ...(sight.mover ? [sight.mover] : [])] : [];
   const counts = (t: Token) => readers.every((p) => shownTo(p, t));
   const frame = frameOf(map, map.campaign.gameSystem, map.campaign.rules);
-  const areas = strides ? map.areas.filter(areaIsMagical) : map.areas;
+  const areas = map.areas.filter((a) => (!strides || areaIsMagical(a)) && !isFreeArea(mover.free, { label: a.label, magical: areaIsMagical(a) }));
   const terrain = new Set(runs ? [] : [...(strides ? [] : difficultCellSet(map.difficultCells)), ...areaDifficultCells(areas, frame)]);
   // A won overrun opens that creature's space for this turn.
   const passes = new Set(getState(campaignId).combatants.find((c) => c.tokenId === token.id)?.economy?.passes);
   const spaces = creatureSpaces(token, others.filter(counts), { isFoe: (t) => sight!.foes.has(t.id) && !passes.has(t.id), sizeOf: (t) => sight!.sizes.get(t.id) ?? null, nimble: mover.nimble, enters: sight?.enters === true, feetPerSquare });
-  const difficult = strides || runs ? terrain : new Set([...terrain, ...spaces.slow]);
+  const difficult = strides || runs || mover.free?.creatures ? terrain : new Set([...terrain, ...spaces.slow]);
   const costly = areaMovementCosts(runs ? [] : areas, frame);
   // What stands in the way of a step (5E): the drawn walls and shut doors, and the walls spells raise that nothing passes, those every player is sent.
   const walls = (map.campaign.gameSystem ?? 'FIFTH_EDITION') !== 'FIFTH_EDITION' || hex ? undefined : wallSteps([
@@ -362,7 +363,7 @@ export function releaseMove(move: ReservedMove | null): void {
   changeEconomy(move.campaignId, move.tokenId, (e) => withWalk({ ...e, movementFt: Math.max(0, e.movementFt - move.feet) }, move.was));
 }
 
-type Budgets = Map<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt' | 'strides' | 'rises' | 'nimble'>>;
+type Budgets = Map<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt' | 'strides' | 'free' | 'rises' | 'nimble'>>;
 
 /** Each of these combatants' budget this turn and its walking speed by token id, null for an unknown speed: `gm` the true ones, `told` without what only the DM knows (Mover). Undefined while the campaign's movement rule is off. A flyer that cannot stay up is told of here (services/falls.ts). */
 export async function budgetsOf(campaignId: string, state: CombatState, tokens: readonly Token[], settings: { automation?: unknown; rules?: unknown } | null): Promise<{ gm: Budgets; told: Budgets } | undefined> {
@@ -374,11 +375,11 @@ export async function budgetsOf(campaignId: string, state: CombatState, tokens: 
   const fighting = tokens.filter((t) => entries.has(t.id));
   const movers = await readMovers(prisma, campaignId, fighting, settings?.rules);
   noticeFalls(campaignId, fighting, movers);
-  const budgets = (of: (mover: Mover) => Pick<Mover, 'speeds' | 'strides' | 'runs' | 'rises' | 'nimble'>): Budgets => new Map([...movers].map(([id, mover]) => {
-    const { speeds: s, strides, runs, rises, nimble } = of(mover);
+  const budgets = (of: (mover: Mover) => Pick<Mover, 'speeds' | 'strides' | 'free' | 'runs' | 'rises' | 'nimble'>): Budgets => new Map([...movers].map(([id, mover]) => {
+    const { speeds: s, strides, free, runs, rises, nimble } = of(mover);
     const economy = economyOf(entries.get(id)!);
     const speed = turnSpeed(s, economy.moving);
-    return [id, { budgetFt: speed === null ? null : movementBudgetFt(speed, economy), walkFt: s.walk, ...(runs && economy.dashed ? { strides: 'all' as const } : strides && { strides: true as const }), ...(rises && { rises: true as const }), ...(nimble && { nimble: true as const }) }];
+    return [id, { budgetFt: speed === null ? null : movementBudgetFt(speed, economy), walkFt: s.walk, ...(runs && economy.dashed ? { strides: 'all' as const } : strides && { strides: true as const }), ...(free && { free }), ...(rises && { rises: true as const }), ...(nimble && { nimble: true as const }) }];
   }));
   return { gm: budgets((m) => m), told: budgets((m) => m.told) };
 }

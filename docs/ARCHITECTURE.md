@@ -1708,6 +1708,7 @@ What a feature, an item or a spell does is data: an `Effect` holding modifiers, 
 - `{ kind: 'proficiency', what: 'tool', key: '*', level: 'expertise' }`: double proficiency bonus with every tool the character is proficient with, or with the one named.
 - `{ kind: 'creatureType', type: 'fey' }`: a character is of that type, not a humanoid, for spells, features, items and traps that ask.
 - `state: { key: 'giant', duration: { rounds: 10 }, size: 1 }` on a feature's effect, or `{ kind: 'size', steps: 1 }` in an effect of the table's: one size category larger, or smaller with `-1`. The token changes with it.
+- `{ kind: 'terrain', ignores: 'named', named: ['ice'] }`: difficult terrain of an area with that word in its name costs nothing extra. Or `ignores: 'magical'` for what a spell makes, `'creatures'` for other creatures' spaces.
 
 <!-- end of effect blocks -->
 

@@ -90,6 +90,7 @@ describe('in words', () => {
     [{ kind: 'proficiency', what: 'tool', key: '*', level: 'expertise' }, 'Expertise in every tool', 'While in use'],
     [{ kind: 'creatureType', type: 'fey' }, 'Creature type: fey', 'While in use'],
     [{ kind: 'size', steps: 1 }, 'One size larger', 'While in use'],
+    [{ kind: 'terrain', ignores: 'named', named: ['ice', 'snow'] }, 'No extra movement on difficult terrain named ice, snow', 'While in use'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 
   it('has words for the SRD items that only change numbers, and goes by the name where it has none', () => {

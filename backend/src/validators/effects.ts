@@ -468,7 +468,8 @@ const modifierUnion = z.discriminatedUnion('kind', [
     able: z.literal(true).optional(), amount: z.union([z.enum(['same', 'half']), formulaSchema]), min: whole(1, 100).optional(), type: damageType, when: stateWhen,
   }).strict(),
   // Difficult terrain that costs nothing more (Land's Stride): services/movement.ts. A percentile roll (Divine Intervention): effects/chance.ts.
-  z.object({ kind: z.literal('terrain'), ignores: z.enum(['nonmagical', 'dashing']) }).strict(),
+  z.object({ kind: z.literal('terrain'), ignores: z.enum(['nonmagical', 'dashing', 'magical', 'creatures', 'named']), named: z.array(shortText.min(1).max(40)).min(1).max(10).optional() }).strict()
+    .refine((m) => (m.ignores === 'named') === (m.named !== undefined), { path: ['named'], message: 'Names are for the ground that goes by them' }),
   z.object({ kind: z.literal('chance'), atMost: formulaSchema, restDays: whole(1, 30).optional(), action: z.enum(['action', 'bonus']) }).strict(),
   // A teleport by a feature's use (services/featureTeleport.ts). What it leaves on the user is a resistance or a roll's mode.
   z.object({
