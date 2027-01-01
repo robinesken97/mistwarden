@@ -1914,7 +1914,7 @@ async function rollHit(io: Server, asked: EventRoller, event: CombatEvent, hit: 
   const all = [own, ...riders].join(' + ');
   // A roll's purpose has a limit (validators/diceLimits.ts): too many riders for it go unnamed.
   const name = all.length <= MAX_ROLL_CHARACTER_NAME_LENGTH ? all : own;
-  const rolled = await rollDamage(io, asked, event.id, audience, damage, name, target.critical === true, event.secret, hit.traits, hit.critDice, hit, eitherReroll(await gripReroll(asked.actor, event, hit), await lowDieAgain(campaignId, asked.actor, hit)), await diceTwice(campaignId, asked.actor, event, hit));
+  const rolled = await rollDamage(io, asked, event.id, audience, damage, name, target.critical === true, event.secret, hit.traits, hit.critDice, hit, eitherReroll(await gripReroll(asked.actor, event, hit), await lowDieAgain(campaignId, asked.actor, hit)), damage.typed ? undefined : await diceTwice(campaignId, asked.actor, event, hit));
   if (!rolled) return false;
   event.damage = rolled;
   if (hit.knockOut) target.knockOut = true;
