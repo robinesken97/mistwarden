@@ -25,12 +25,20 @@ const EMAIL = /([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{0,63}@((?:[A-Za-z0-9-]{1,63}\.
 const EMAIL_MAX_LENGTH = 64 + 1 + 8 * 64 + 63;
 
 /**
+ * The sign-in inside an address, such as the database's: everything from
+ * `://` to the last `@` before the path. Shorter than EMAIL_MAX_LENGTH, for
+ * the same reason.
+ */
+const ADDRESS_SIGN_IN = /\b([a-z][a-z0-9+.-]{0,20}:\/\/)[^\s/?#"'<>]{1,512}@/gi;
+
+/**
  * Cut every email address to its first letter and domain: `a***@example.com`.
  * Enough to tell which account a line is about, and nothing more stays in the
- * log files after that account is deleted.
+ * log files after that account is deleted. The sign-in inside an address goes
+ * whole.
  */
 function maskEmails(text: string): string {
-  return text.includes('@') ? text.replace(EMAIL, '$1***@$2') : text;
+  return text.includes('@') ? text.replace(ADDRESS_SIGN_IN, '$1[Hidden]@').replace(EMAIL, '$1***@$2') : text;
 }
 
 function clip(text: string): string {
@@ -45,7 +53,7 @@ function clip(text: string): string {
  * A key whose value is not written: one that ends in a credential's name, so
  * `resetToken` and `x-api-key` count and `tokenId` and `tokens` do not.
  */
-const HIDDEN_KEY = /(password(hash)?|secret|token|apikey|authorization|cookies?)$/;
+const HIDDEN_KEY = /(password(hash)?|passphrase|secret|token|apikey|privatekey|backupcodes?|authorization|cookies?)$|^pass$/;
 const HIDDEN = '[Hidden]';
 
 /** A flag such as a roll's `secret: true` is not a credential and stays. */

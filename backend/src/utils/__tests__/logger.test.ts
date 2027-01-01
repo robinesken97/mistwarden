@@ -141,6 +141,40 @@ describe('a credential logged by its key', () => {
     expect(logs.lines.join('')).not.toMatch(/v\d/);
   });
 
+  it('is not written under the short names a mail client and the two-factor fields use', async () => {
+    const logs = captureLogs();
+    logger.warn('Mail failed', {
+      auth: { user: 'mailer', pass: 'v1' },
+      account: { mfaBackupCodes: ['v2'], backupCode: 'v3', passphrase: 'v4', privateKey: 'v5' },
+      bypass: 'shown',
+    });
+    const [entry] = await logs.stop();
+
+    expect(logs.lines.join('')).not.toMatch(/v\d/);
+    expect(objectField(entry, 'auth')).toEqual({ user: 'mailer', pass: '[Hidden]' });
+    expect(entry.bypass).toBe('shown');
+  });
+
+  it('is not written inside an address, in the message, a field or an error\'s text', async () => {
+    const logs = captureLogs();
+    const address = 'postgresql://cozyvtt:s3cret@word@database:5432/cozyvtt?schema=public';
+    logger.error(`Could not run psql ${address}`, { err: new Error(`Command failed: pg_dump ${address}`), url: 'https://key:s3cret@ai.example.net/v1' });
+    const [entry] = await logs.stop();
+
+    expect(logs.lines.join('')).not.toMatch(/s3cret|word@/);
+    expect(entry.message).toBe('Could not run psql postgresql://[Hidden]@database:5432/cozyvtt?schema=public');
+    expect(entry.url).toBe('https://[Hidden]@ai.example.net/v1');
+  });
+
+  it('leaves an address without a sign-in as it is', async () => {
+    const logs = captureLogs();
+    const text = 'fetch failed: http://localhost:4000/api/users/@me and https://example.net/a:b@c';
+    logger.info(text);
+    const [entry] = await logs.stop();
+
+    expect(entry.message).toBe(text);
+  });
+
   it('leaves token ids, counts, flags and the setup token line readable', async () => {
     const logs = captureLogs();
     const line = 'Setup is not complete. The setup wizard asks for this setup token: 0123abcd';

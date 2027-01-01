@@ -9,12 +9,17 @@
  * never counts. The limit is checked before the password is, so the refusal
  * is 429 and the password is not checked at all.
  *
+ * Setting up two-factor sign-in, turning it off and making new backup codes ask
+ * for the password too. Their own limit is per address, so they count here as
+ * well: an account's allowance is the same whichever route asks.
+ *
  * Requires PostgreSQL at DATABASE_URL.
  */
 
 import express from 'express';
 import request from 'supertest';
 import { createTestApp } from '../../__tests__/helpers/test-app';
+import { newTotpSecret } from '../../utils/totp';
 import { prisma, createTestUser, cleanupUsers, TEST_PASSWORD } from '../../__tests__/helpers/db';
 
 jest.setTimeout(60000);
@@ -74,6 +79,37 @@ it('locks the three password checks together after ten wrong passwords, from any
   expect((await agent.get('/api/auth/me')).status).toBe(200);
   const stored = await prisma.user.findUniqueOrThrow({ where: { id }, select: { email: true } });
   expect(stored.email).not.toBe('moved@test.invalid');
+});
+
+it('counts the two-factor changes too, from any address', async () => {
+  const { id, agent } = await signedIn();
+  const from = () => agent.set('X-Forwarded-For', freshAddress());
+
+  for (let i = 0; i < 4; i += 1) {
+    expect((await from().post('/api/auth/mfa/setup').send({ password: WRONG })).status).toBe(401);
+  }
+  // Turned on behind the routes, for the two that need it on.
+  const secret = newTotpSecret();
+  await prisma.user.update({ where: { id }, data: { mfaEnabled: true, mfaSecret: secret } });
+  for (let i = 0; i < 3; i += 1) {
+    expect((await from().post('/api/auth/mfa/backup-codes').send({ password: WRONG })).status).toBe(401);
+  }
+  // A wrong code counts as a wrong password does: the password alone must not leave the code to be guessed.
+  expect((await from().post('/api/auth/mfa/disable').send({ password: WRONG, token: '000000' })).status).toBe(401);
+  for (let i = 0; i < 2; i += 1) {
+    expect((await from().post('/api/auth/mfa/disable').send({ password: TEST_PASSWORD, token: 'not-it' })).status).toBe(401);
+  }
+
+  for (const [address, body] of [
+    ['/api/auth/mfa/setup', { password: TEST_PASSWORD }],
+    ['/api/auth/mfa/backup-codes', { password: TEST_PASSWORD }],
+    ['/api/auth/mfa/disable', { password: TEST_PASSWORD, token: '000000' }],
+    ['/api/auth/change-password', { currentPassword: TEST_PASSWORD, newPassword: 'Another1!Cozy' }],
+  ] as const) {
+    const res = await from().post(address).send(body);
+    expect([address, res.status, res.body]).toEqual([address, 429, LOCKED]);
+  }
+  expect((await prisma.user.findUniqueOrThrow({ where: { id }, select: { mfaEnabled: true, mfaSecret: true } }))).toEqual({ mfaEnabled: true, mfaSecret: secret });
 });
 
 it('leaves other accounts and profile edits without a password alone', async () => {

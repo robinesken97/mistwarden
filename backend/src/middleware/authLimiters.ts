@@ -116,7 +116,9 @@ export function clearSignInLock(account: { id: string; email: string }): void {
 
 /**
  * Password checks made from a signed-in session: changing the password,
- * deleting the account, changing one's own email address. Each asks for the
+ * deleting the account, changing one's own email address, and setting up
+ * two-factor sign-in, turning it off or making new backup codes, which are
+ * limited per address as well. Each asks for the
  * current password, and a wrong one counted only against the general request
  * limit, so a stolen session could guess the password through them. One
  * allowance of 10 wrong passwords per 15 minutes for the account, from every

@@ -852,7 +852,7 @@ router.delete('/account', requireAuth, hashingPerAddress, passwordCheckLimiter, 
  * decides who can sign in from then on, so a session alone is not enough, as
  * with turning MFA off.
  */
-router.post('/mfa/setup', requireAuth, hashingPerAddress, credentialLimiter, async (req: Request, res: Response) => {
+router.post('/mfa/setup', requireAuth, hashingPerAddress, passwordCheckLimiter, credentialLimiter, async (req: Request, res: Response) => {
   const body = parseBody(PasswordBodySchema, req.body);
   if (!body.ok) return invalid(res, body.message);
   const { password } = body.data;
@@ -874,6 +874,7 @@ router.post('/mfa/setup', requireAuth, hashingPerAddress, credentialLimiter, asy
 
     if (!(await verifyPassword(user.passwordHash, password))) {
       credentialLimiter.recordFailure(req);
+      passwordCheckLimiter.recordFailure(req);
       return res.status(401).json({ error: 'Authentication Failed', message: 'Incorrect password' });
     }
 
@@ -1126,7 +1127,7 @@ router.post('/mfa/verify-login', hashingPerAddressWhen(sendsBackupCode), mfaLogi
  * Admins cannot disable MFA
  * Requires: Authentication
  */
-router.post('/mfa/disable', requireAuth, hashingPerAddress, credentialLimiter, async (req: Request, res: Response) => {
+router.post('/mfa/disable', requireAuth, hashingPerAddress, passwordCheckLimiter, credentialLimiter, async (req: Request, res: Response) => {
   const body = parseBody(MfaDisableBodySchema, req.body);
   if (!body.ok) return invalid(res, body.message);
   const { password, token } = body.data;
@@ -1155,6 +1156,7 @@ router.post('/mfa/disable', requireAuth, hashingPerAddress, credentialLimiter, a
     const passwordValid = await verifyPassword(user.passwordHash, password);
     if (!passwordValid) {
       credentialLimiter.recordFailure(req);
+      passwordCheckLimiter.recordFailure(req);
       return res.status(401).json({ error: 'Authentication Failed', message: 'Incorrect password' });
     }
 
@@ -1163,6 +1165,7 @@ router.post('/mfa/disable', requireAuth, hashingPerAddress, credentialLimiter, a
 
     if (!tokenValid) {
       credentialLimiter.recordFailure(req);
+      passwordCheckLimiter.recordFailure(req);
       return res.status(401).json({ error: 'Invalid Code', message: 'Invalid authentication code' });
     }
 
@@ -1196,7 +1199,7 @@ router.post('/mfa/disable', requireAuth, hashingPerAddress, credentialLimiter, a
  * Regenerate backup codes. Requires current password.
  * Requires: Authentication + MFA enabled
  */
-router.post('/mfa/backup-codes', requireAuth, hashingPerAddress, credentialLimiter, async (req: Request, res: Response) => {
+router.post('/mfa/backup-codes', requireAuth, hashingPerAddress, passwordCheckLimiter, credentialLimiter, async (req: Request, res: Response) => {
   const body = parseBody(PasswordBodySchema, req.body);
   if (!body.ok) return invalid(res, body.message);
   const { password } = body.data;
@@ -1217,6 +1220,7 @@ router.post('/mfa/backup-codes', requireAuth, hashingPerAddress, credentialLimit
     const passwordValid = await verifyPassword(user.passwordHash, password);
     if (!passwordValid) {
       credentialLimiter.recordFailure(req);
+      passwordCheckLimiter.recordFailure(req);
       return res.status(401).json({ error: 'Authentication Failed', message: 'Incorrect password' });
     }
 
