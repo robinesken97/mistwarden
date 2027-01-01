@@ -6,12 +6,12 @@
  *   1. The Now playing card and the queue under it (AtmosphereMusic, Mistwarden)
  *   2. Moods: tint, weather and playlist in one tap (AtmosphereMoods, Mistwarden)
  *   3. The playlists (AtmosphereMusic)
- *   4. The weather (particle overlay: rain, mist, leaves, sparkles, snow, wind)
+ *   4. The weather of the scene on screen and its sheltered areas (AtmosphereWeather, Mistwarden)
  *
  * A player's (Mistwarden) shows what plays and the queue, read-only, and
  * adding to the queue while the GM lets players add.
  *
- * Emits atmosphere.effect.set, atmosphere.control and atmosphere.queue WebSocket events.
+ * Emits atmosphere.control and atmosphere.queue WebSocket events.
  * AtmospherePlayer (mounted at CampaignPage level) handles the echo back
  * from the server for all clients.
  */
@@ -21,11 +21,10 @@ import SlideOver, { SlideOverClose, useSlideOverTitleId } from '@/components/ui/
 import { PanelHeader } from '@/components/ui/PanelHeader';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { MusicSources, NowPlayingCard, QueueList } from './AtmosphereMusic';
-import { MoodGrid, WeatherRow, useMoods } from './AtmosphereMoods';
-import { RowGroup } from '@/components/ui/Row';
+import { MoodGrid, useMoods } from './AtmosphereMoods';
+import AtmosphereWeather from './AtmosphereWeather';
 
 // ============================================
 // Props
@@ -47,22 +46,13 @@ function AtmosphereHead({ subtitle }: { subtitle: string }) {
 }
 
 export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProps) {
-  const { campaign, activeAtmosphereEffect, userRole } = useCampaign();
+  const { campaign, userRole } = useCampaign();
   const isGM = userRole === 'GM';
   const playersMayQueue = useAtmosphereStore((s) => !!s.nowPlaying?.playersMayQueue);
   const { user } = useAuth();
-  const { socket } = useWebSocket();
   const moodList = useMoods(isOpen && isGM ? campaign?.id : undefined);
   const moodId = useAtmosphereStore((s) => s.nowPlaying?.mood?.id ?? null);
   const moodName = moodList.moods?.find((m) => m.id === moodId)?.name ?? null;
-
-  // ============================================
-  // Handlers
-  // ============================================
-
-  const handleEffectSelect = (effect: string | null) => {
-    socket?.emitAtmosphereEffectSet({ effect });
-  };
 
   // ============================================
   // Render
@@ -84,10 +74,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
         {isOpen && campaign && <MoodGrid campaignId={campaign.id} {...moodList} />}
         {/* Music (Mistwarden): the playlists, and YouTube where the server allows it */}
         {isOpen && campaign && <MusicSources campaignId={campaign.id} userId={user?.id} />}
-        {/* Weather: the particle overlay on its own */}
-        <RowGroup title="Weather" className="[&_.group-note]:text-center" note="Moods, weather and music sync to all players. Each player taps Sound on once.">
-          <WeatherRow value={activeAtmosphereEffect} onChange={handleEffectSelect} />
-        </RowGroup>
+        {campaign && <AtmosphereWeather campaignId={campaign.id} onEditShelters={onClose} />}
       </div>
       ) : (
       <div className="px-u16 pb-u16">

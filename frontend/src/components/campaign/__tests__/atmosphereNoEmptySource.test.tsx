@@ -34,12 +34,12 @@ const created: RecordingAudio[] = [];
 vi.stubGlobal('Audio', class extends RecordingAudio { constructor() { super(); created.push(this); } });
 
 vi.mock('@/contexts/CampaignContext', () => ({
-  useCampaign: () => ({ userRole: 'PLAYER', updateAtmosphereEffect: vi.fn() }),
+  useCampaign: () => ({ userRole: 'PLAYER' }),
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({
     socket: {
-      onAtmosphereState: vi.fn(), onAtmosphereListeners: vi.fn(), onAtmosphereEffectUpdated: vi.fn(), off: vi.fn(),
+      onAtmosphereState: vi.fn(), onAtmosphereListeners: vi.fn(), off: vi.fn(),
       emitAtmosphereStateRequest: vi.fn(), emitAtmosphereListening: vi.fn(), emitAtmosphereTrackEnded: vi.fn(),
     },
     joinedEpoch: 1,

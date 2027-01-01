@@ -44,8 +44,6 @@ import type {
   SpiritLayerToggleEvent,
   SpiritLayerToggledBroadcast,
   SpiritLayerTokenToggledBroadcast,
-  AtmosphereEffectSetEvent,
-  AtmosphereEffectUpdatedBroadcast,
   AtmosphereAudioSetEvent,
   AtmosphereAudioUpdatedBroadcast,
   AtmosphereControlEvent,
@@ -889,14 +887,6 @@ class SocketClient {
   // ============================================
   // Atmosphere Events
   // ============================================
-
-  emitAtmosphereEffectSet(data: AtmosphereEffectSetEvent) {
-    this.socket?.emit('atmosphere.effect.set', data);
-  }
-
-  onAtmosphereEffectUpdated(callback: EventCallback<AtmosphereEffectUpdatedBroadcast>) {
-    this.addListener('atmosphere.effect.updated', callback);
-  }
 
   emitAtmosphereAudioSet(data: AtmosphereAudioSetEvent) {
     this.socket?.emit('atmosphere.audio.set', data);

@@ -21,13 +21,13 @@ vi.stubGlobal('Audio', class {
 });
 
 const socket = {
-  onAtmosphereState: vi.fn(), onAtmosphereListeners: vi.fn(), onAtmosphereEffectUpdated: vi.fn(), off: vi.fn(),
+  onAtmosphereState: vi.fn(), onAtmosphereListeners: vi.fn(), off: vi.fn(),
   emitAtmosphereStateRequest: vi.fn(), emitAtmosphereListening: vi.fn(), emitAtmosphereTrackEnded: vi.fn(),
   emitAtmosphereControl: vi.fn(),
 };
 let youtubeOn = true;
 const lookupYouTube = vi.fn();
-vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: 'PLAYER', updateAtmosphereEffect: vi.fn() }) }));
+vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: 'PLAYER' }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket, joinedEpoch: 1 }) }));
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: { youtube: { enabled: youtubeOn } } }) }));
 vi.mock('@/services/api', () => ({ api: { lookupYouTube: (...a: unknown[]) => lookupYouTube(...a), listPlaylists: vi.fn(() => Promise.resolve({ playlists: [] })), listOwnPlaylists: vi.fn(() => Promise.resolve({ playlists: [] })) } }));

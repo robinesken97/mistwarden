@@ -18,13 +18,13 @@ let youtubeOn = false;
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
     campaign: { id: 'c1', name: 'The Table', memberships: [{ userId: 'p1', user: { id: 'p1', displayName: 'Ana' } }] },
-    userRole: role, currentVibe: null, activeAtmosphereEffect: null,
+    userRole: role, currentVibe: null,
   }),
 }));
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: { youtube: { enabled: youtubeOn } } }) }));
 let wsStatus = 'connected';
 vi.mock('@/contexts/WebSocketContext', () => ({
-  useWebSocket: () => ({ socket: { emitAtmosphereQueue, emitAtmosphereControl: vi.fn(), emitAtmosphereEffectSet: vi.fn() }, status: wsStatus }),
+  useWebSocket: () => ({ socket: { emitAtmosphereQueue, emitAtmosphereControl: vi.fn() }, status: wsStatus }),
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: role === 'GM' ? 'dm' : 'p1', platformRole: 'USER' } }) }));
 vi.mock('@/services/api', () => {

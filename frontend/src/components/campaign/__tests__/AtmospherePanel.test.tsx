@@ -24,7 +24,6 @@ vi.mock('@/contexts/CampaignContext', () => ({
     campaign,
     userRole: 'GM',
     currentVibe: null,
-    activeAtmosphereEffect: null,
   }),
 }));
 

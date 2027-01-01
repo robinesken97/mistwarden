@@ -14,7 +14,7 @@
  * - Tell the server when a track ends here, which moves the table on
  *   (Mistwarden: the GM's page is no longer needed for that)
  * - Tell the server whether this page's sound is on, for the GM's count
- * - Listen for atmosphere.effect.updated and update CampaignContext
+ * - Keep the weather of the scene on screen (stores/weatherStore)
  * - Show the YouTube player card while the table plays a YouTube video
  *   (AtmosphereYouTube, Mistwarden); the Sound on pill starts it too
  */
@@ -24,13 +24,14 @@ import { Volume2, VolumeX } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
+import { useWeatherFeed } from '@/stores/weatherStore';
 import { AtmosphereEngine } from './atmosphereEngine';
 import AtmosphereYouTube from './AtmosphereYouTube';
 import { UNDER_HEADER_CLASS } from '@/constants/layout';
-import type { AtmosphereEffectUpdatedBroadcast, AtmosphereListenersBroadcast, AtmosphereStateBroadcast } from '@/types';
+import type { AtmosphereListenersBroadcast, AtmosphereStateBroadcast } from '@/types';
 
 export default function AtmospherePlayer() {
-  const { userRole, updateAtmosphereEffect } = useCampaign();
+  const { userRole, viewedMap } = useCampaign();
   const { socket, joinedEpoch } = useWebSocket();
   const engineRef = useRef<AtmosphereEngine | null>(null);
   const nowPlaying = useAtmosphereStore((s) => s.nowPlaying);
@@ -103,20 +104,8 @@ export default function AtmospherePlayer() {
     engineRef.current?.update(nowPlaying, clockOffset);
   }, [nowPlaying, clockOffset]);
 
-  // ============================================
-  // WebSocket: atmosphere.effect.updated
-  // ============================================
-
-  useEffect(() => {
-    if (!socket) return;
-
-    const handleEffectUpdated = (data: AtmosphereEffectUpdatedBroadcast) => {
-      updateAtmosphereEffect(data.effect);
-    };
-
-    socket.onAtmosphereEffectUpdated(handleEffectUpdated);
-    return () => socket.off('atmosphere.effect.updated', handleEffectUpdated);
-  }, [socket, updateAtmosphereEffect]);
+  // The weather of the scene on screen, for the map and the panel.
+  useWeatherFeed(socket, viewedMap?.id, joinedEpoch);
 
   const playing = !!nowPlaying?.assetId && nowPlaying.pausedAt === null;
   const playingVideo = nowPlaying?.source === 'youtube' && !!nowPlaying.videoId && nowPlaying.pausedAt === null;
