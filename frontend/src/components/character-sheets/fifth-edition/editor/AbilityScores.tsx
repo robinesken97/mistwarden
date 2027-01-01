@@ -75,7 +75,7 @@ export default function AbilityScores({ form, bonusesToo }: { form: EditorForm; 
           );
         })}
       </div>
-      {!bonusesToo && <Hint>You change the base; the total with its bonuses stands under it. Only your DM changes a bonus.</Hint>}
+      {!bonusesToo && <Hint>You change the base. The total with its bonuses stands under it. Only your DM changes a bonus.</Hint>}
       {ABILITIES.filter((ability) => errors[`stats.${ability}`]).map((ability) => <div key={ability}>{fieldError(`stats.${ability}`)}</div>)}
       {shown && (
         <div className="mt-4">
