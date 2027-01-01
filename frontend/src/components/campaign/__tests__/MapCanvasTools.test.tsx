@@ -832,13 +832,17 @@ describe('the light tools', () => {
     gmMode('Lights', 'Place');
     click(px(600, 600));
 
-    const lists = () => sentOf('lights:replace').map((p) => (p as { lights: LightSource[] }).lights.map((l) => [l.x, l.y]));
+    const placed = (sentOf('light:add')[0] as { light: LightSource }).light;
+    const moves = () => sentOf('light:update').map((p) => { const { light } = p as { light: LightSource }; return [light.id, light.x, light.y]; });
+    const moved = moves().length;
     fireEvent.click(undo());
+    expect(sentOf('light:remove')).toEqual([expect.objectContaining({ lightId: placed.id })]);
     fireEvent.click(undo());
-    expect(lists()).toEqual([[[300, 310]], [[250, 250]]]);
+    expect(moves().slice(moved)).toEqual([[lamp.id, 250, 250]]);
     expect(undo()).toBeDisabled();
     fireEvent.click(within(gmCard()).getByRole('button', { name: 'Redo' }));
-    expect(lists()[2]).toEqual([[300, 310]]);
+    expect(moves().slice(moved + 1)).toEqual([[lamp.id, 300, 310]]);
+    expect(sentOf('lights:replace')).toEqual([]);
   });
 
   // Ctrl+Z with a light tool up took back a wall, out of sight behind the tab.
@@ -852,7 +856,7 @@ describe('the light tools', () => {
     gmMode('Lights', 'Place');
     click(px(600, 600));
     press('z', { ctrlKey: true });
-    expect(sentOf('lights:replace')).toEqual([expect.objectContaining({ lights: [lamp] })]);
+    expect(sentOf('light:remove')).toEqual([expect.objectContaining({ lightId: (sentOf('light:add')[0] as { light: LightSource }).light.id })]);
     expect(sentOf('walls:replace')).toHaveLength(walls);
   });
 
@@ -868,11 +872,12 @@ describe('the light tools', () => {
     pressMore('Clear all (1)', gmCard());
     pressMenu('Press again to clear all lights.');
     press('z', { ctrlKey: true });
-    expect(sentOf('lights:replace').map((p) => (p as { lights: LightSource[] }).lights)).toEqual([[], [lamp]]);
+    expect(sentOf('lights:replace').map((p) => (p as { lights: LightSource[] }).lights)).toEqual([[]]);
+    expect(sentOf('light:add')).toEqual([expect.objectContaining({ light: lamp })]);
 
     openGmTab('Terrain');
     press('z', { ctrlKey: true });
-    expect(sentOf('lights:replace')).toHaveLength(2);
+    expect(sentOf('light:add')).toHaveLength(1);
     expect(sentOf('walls:replace')).toHaveLength(walls);
 
     openGmTab('Walls');

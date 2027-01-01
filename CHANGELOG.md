@@ -154,6 +154,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- Small points: **Days of downtime** sent again after a lost answer say whether the time passed, and can always be sent. A random table's result is applied once even if its chat message fails. The character builder makes one character of two presses or two tabs, and names the spells a class from another book does not have. **Undo** in the **Lights** tab changes only the lights it is about. A spell cast with a bad connection keeps its number of targets.
 - A full reset of the practice campaign closes the attack cards, save prompts and reactions still open on everybody's screen.
 - A token linked to a character no longer shows old hit points of its own in the initiative order.
 - **Picture in the card**: a framed picture stays under the pointer from the first drag instead of jumping, and can be moved to either side of a wide card.

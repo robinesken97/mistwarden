@@ -1175,6 +1175,8 @@ the most one account can. Delete one you no longer need to make room."
 }
 ```
 
+An optional `requestId` (1 to 100 characters) makes one character of a request sent more than once: the same again, from the same account, answers `200` with the character it made before, for as long as that exists.
+
 A 5E character may also send `choiceChanges`, the picks of the choices its features bring, each as the body of the sheet's choices route (`action`, `feature`, `option`): they are applied to the sheet with that route's rules, and one the rules refuse answers `400` with its reason.
 
 For a character with a game system, `name` is written into the sheet's `characterName`, and your display name into `playerName`, before the sheet is checked; a Flexible sheet (no game system) gets neither. A 5E sheet needs at least the fields above; a sheet that does not pass answers `400` with `validationErrors`, as on `PUT`.

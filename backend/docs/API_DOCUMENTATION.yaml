@@ -3694,6 +3694,7 @@ paths:
                 color:
                   type: string
                   description: One of the table's colors, as `#rrggbb`.
+                  enum: ['#e05252', '#e0873f', '#d9c33c', '#5fbf5f', '#3fbfa3', '#45a8e0', '#5b6fe0', '#9b5fd9', '#d95fb0', '#b0785a', '#e8e6df', '#8fa0b8']
                   example: '#45a8e0'
       responses:
         '200':
@@ -8821,7 +8822,14 @@ paths:
                   type: string
                   nullable: true
                   description: A bare asset id, or an asset's exact `/api/assets/<kind>/<id>` address.
+                requestId:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  description: One creation. Sent again with it by the same account, no second character is made while the first exists.
       responses:
+        '200':
+          description: The `requestId` made this character before; nothing is created. The same body as for 201.
         '201':
           description: Character created. The `character` carries no `campaign` object.
           content:
@@ -9595,7 +9603,7 @@ paths:
                     properties:
                       do:
                         type: string
-                        enum: [add, reduce, set20]
+                        enum: [add, reduce, set20, reroll, hit, straight]
                       sides:
                         type: integer
         '400':
@@ -9732,7 +9740,7 @@ paths:
               properties:
                 action:
                   type: string
-                  enum: [pick, unpick, swap, imbue]
+                  enum: [pick, unpick, swap, learn, forget, imbue]
                 feature:
                   type: string
                   description: The choice's key from the list, e.g. `class:warlock:eldritch invocations`.
@@ -9741,6 +9749,12 @@ paths:
                 out:
                   type: string
                   description: For `swap`, the option replaced.
+                spellId:
+                  type: string
+                  description: For `learn`, the library id of the spell.
+                spell:
+                  type: string
+                  description: For `forget`, the name of the spell.
                 detail:
                   type: string
                   description: Text an option asks for (Favored Enemy's humanoid races).
@@ -15501,6 +15515,7 @@ paths:
                       imported: { type: integer }
                       updated: { type: integer }
                       unchanged: { type: integer }
+                      kept: { type: integer }
                       skipped: { type: integer }
                       errors: { type: integer }
                   rows:
@@ -15515,7 +15530,7 @@ paths:
                           type: string
                         status:
                           type: string
-                          enum: [imported, updated, unchanged, skipped, error]
+                          enum: [imported, updated, unchanged, kept, skipped, error]
                         reason:
                           type: string
                           description: Why a heading was skipped.
@@ -16041,7 +16056,7 @@ paths:
                           type: string
                         status:
                           type: string
-                          enum: [imported, updated, unchanged, skipped, error]
+                          enum: [imported, updated, unchanged, kept, skipped, error]
                         warnings:
                           type: array
                           items:
@@ -16810,6 +16825,7 @@ paths:
                       imported: { type: integer }
                       updated: { type: integer }
                       unchanged: { type: integer }
+                      kept: { type: integer }
                       skipped: { type: integer }
                       errors: { type: integer }
                   rows:
@@ -16824,7 +16840,7 @@ paths:
                           type: string
                         status:
                           type: string
-                          enum: [imported, updated, unchanged, skipped, error]
+                          enum: [imported, updated, unchanged, kept, skipped, error]
                         reason:
                           type: string
                         errors:
@@ -18934,7 +18950,7 @@ paths:
                     scheme: { type: string, enum: [light, dark], description: Light or dark while no background is chosen. }
                 fontId:
                   type: string
-                  enum: [default, medieval, elegant, modern, handwritten, clean, scholarly, gothic]
+                  enum: [mistwarden, default, medieval, elegant, modern, handwritten, clean, scholarly, gothic]
                 customLogoUrl:
                   type: string
                   nullable: true
@@ -19998,7 +20014,7 @@ paths:
               properties:
                 kind:
                   type: string
-                  enum: [class, subclass, species, background, feat, item]
+                  enum: [class, subclass, species, background, feat, item, spell]
                 owner:
                   type: string
                 name:
@@ -22416,6 +22432,7 @@ components:
         fontId:
           type: string
           enum:
+            - mistwarden
             - default
             - medieval
             - elegant
@@ -23785,8 +23802,7 @@ components:
           description: "null means system-agnostic: the creature is included regardless of which gameSystem a listing filters by. A row that held the value of an unreleased game system before 1.7.0 has none since that version's migration."
         source:
           type: string
-          enum: [srd, custom]
-          description: "'srd' = imported from Open5e (global, read-only), 'custom' = campaign-specific"
+          description: "`srd`: imported from Open5e (global, read-only). `custom:<tag>`: imported from Markdown under that tag. `custom`: every other."
         challengeRating:
           type: string
           nullable: true

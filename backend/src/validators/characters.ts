@@ -21,6 +21,8 @@ export const CreateCharacterSchema = z.object({
   campaignId: z.string().nullish(),
   // An NPC sheet (true) or a player's character (false) in `campaignId`: its GM's to give alone (routes/characters.ts).
   npc: z.boolean().optional(),
+  // One creation: sent again with it (a second press, another tab, a lost answer) no second character is made.
+  requestId: z.string().min(1).max(100).optional(),
   // Picks of the sheet's choices (the builder's), made on `data` as the picker makes them (services/characterChoices.ts).
   choiceChanges: z.array(ChoiceChangeSchema).min(1).max(CHOICE_PICKS_MAX).optional(),
 });

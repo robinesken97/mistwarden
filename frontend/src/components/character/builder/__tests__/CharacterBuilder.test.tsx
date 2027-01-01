@@ -5,7 +5,7 @@
  * step creates a plain 5E character in that campaign.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GameSystem, type Campaign } from '@/types';
@@ -594,6 +594,56 @@ describe('Create character from a draft', () => {
     await create();
     expect(screen.getByText(/^This character may have been created already/)).toBeInTheDocument();
     expect(api.createCharacter).not.toHaveBeenCalled();
+  });
+
+  it('creates one character of two presses in the same moment, and takes no change meanwhile', async () => {
+    let done = (_: object) => {};
+    api.createCharacter.mockReset().mockReturnValue(new Promise((resolve) => { done = resolve; }));
+    keepDruid();
+    const { onCreated } = open();
+    const name = await screen.findByLabelText(/^Name/);
+    await waitFor(() => expect(api.getCampaignClass).toHaveBeenCalled());
+    const all = await screen.findAllByRole('button', { name: /Create character/ });
+    act(() => { all[all.length - 1].click(); all[all.length - 1].click(); });
+    expect(await screen.findByText('Creating')).toBeInTheDocument();
+    expect(name).toBeDisabled();
+    await waitFor(() => expect(api.createCharacter).toHaveBeenCalledTimes(1));
+    done({ character: { id: 'new' } });
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(api.createCharacter).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the same creation from a second tab with the same choices, and another once they differ', async () => {
+    keepDruid({ id: 'draft-1' });
+    const tabs = [open(), open(), open()];
+    // By the placeholder: three tabs in one page share the field's id.
+    const names = () => screen.queryAllByPlaceholderText("Your character's name");
+    const press = async (i: number) => { await userEvent.click(within(tabs[i].container.ownerDocument.querySelectorAll<HTMLElement>('[role="dialog"]')[i]).getByRole('button', { name: /Create character/ })); };
+    await waitFor(() => expect(names()).toHaveLength(3));
+    await userEvent.type(names()[2], ' II');
+    for (const i of [0, 1, 2]) {
+      await press(i);
+      // The draft is gone by now: the tab asks first.
+      if (i > 0) await press(i);
+      await waitFor(() => expect(tabs[i].onCreated).toHaveBeenCalled());
+    }
+    const ids = api.createCharacter.mock.calls.map(([body]) => body.requestId);
+    expect(ids[0]).toMatch(/^draft-1:/);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
+  });
+
+  it('drops and names the spells the class of another book does not have', async () => {
+    const spell = (id: string, name: string, classes: string[]) => ({ id, name, source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, level: 1, school: null, classes });
+    api.listCampaignSpells.mockResolvedValueOnce([spell('s1', 'Goodberry', ['Druid']), spell('s2', 'Shield', ['Wizard'])]);
+    keepDruid({ step: 6, state: {
+      ...emptyBuilderState(), name: 'Aldra', cls: { id: 'old', name: 'Druid', source: 'custom:lantern', level: 3, hitDie: 8, subclass: 'Circle of the Land' },
+      spells: [{ name: 'Goodberry', level: 1, librarySpellId: 's1' }, { name: 'Shield', level: 1, librarySpellId: 's2' }],
+    } });
+    open();
+    expect(await screen.findByText(/Left out, they no longer fit: Shield\./)).toBeInTheDocument();
+    await waitFor(() => expect(readDraft(KEY)?.state.spells.map((s) => s.name)).toEqual(['Goodberry']));
+    expect(readDraft(KEY)?.state.cls?.source).toBe('srd');
   });
 
   it("names a land's circle spells on the spells step", async () => {

@@ -150,7 +150,7 @@ export default function Downtime({ campaignId, state, onState, onClose, levelTra
   const shown = wanted ? query.data : undefined;
   const fresh = !!shown && settled === now && query.isSuccess && !query.isPlaceholderData && !query.isFetching;
   const pays = !!shown?.characters.some((c) => c.status === 'ready');
-  // Sent before: the purses may have paid already, so what the preview says of them stops nothing. The server takes the days once.
+  // Sent before: the coins may be gone already, so what the preview says of them stops nothing. The server takes the days once.
   const sendable = !!wanted && (state.unsure || (fresh && pays));
 
   const apply = () => void sending.run('', async () => {
