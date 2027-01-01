@@ -1814,6 +1814,30 @@ describe('a lasting change on a PC and on an NPC sheet', () => {
   });
 });
 
+/** The level a character has trained for (services/downtime.ts) is its player's and the DM's, as the training itself is. */
+describe('a level trained for', () => {
+  beforeAll(async () => {
+    await prisma.character.update({ where: { id: wizardId }, data: { trainedForLevel: 17 } });
+    for (const who of WHO) heard[who] = [];
+    await emitCharacterUpdated(campaignId, await prisma.character.findUniqueOrThrow({ where: { id: wizardId } }), { characterId: wizardId, userId: ids.gm, tokensChanged: false });
+    await barrier();
+  });
+
+  afterAll(async () => { await prisma.character.update({ where: { id: wizardId }, data: { trainedForLevel: null } }); });
+
+  it('goes to the GM and its player', () => {
+    for (const who of ['gm', 'alice'] as const) expect(JSON.stringify(heard[who])).toContain('"trainedForLevel":17');
+  });
+
+  it.each(['bob', 'carl', 'spec'] as const)('%s is not told, by event or page', async (who) => {
+    expect(JSON.stringify(heard[who])).not.toContain('trainedForLevel');
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    const page = await agent.get(`/api/characters/${wizardId}`);
+    expect(JSON.stringify(page.body)).not.toContain('trainedForLevel');
+  });
+});
+
 /**
  * A Polymorph a player casts at an NPC whose sheet nobody but the GM reads (services/castForms.ts): its caster chooses from the
  * server's list and is told neither what it is limited to nor whose sheet it is; the others learn that the spell took hold.

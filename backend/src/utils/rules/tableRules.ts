@@ -12,6 +12,8 @@
  *   points at the end of a rest; Hit Dice may be spent at the end of a long rest as on a short one). A stored `none`
  *   (an earlier name for the same thing) reads as `slow`.
  * - levelUpHp: how a level's hit points are taken.
+ * - levelUpTraining: a player levels up only once the character has trained for
+ *   that level (services/downtime.ts, the DM's price and days). Off (SRD).
  * - freeFeatAtLevel1: one feat at level 1 (needs the Feats optional rule).
  * - multiclassMinimums: the ability scores a new class asks for (needs the
  *   Multiclassing optional rule).
@@ -104,6 +106,8 @@ export interface TableRules {
   longRestHealing: LongRestHealing;
   levelUpHp: LevelUpHp;
   freeFeatAtLevel1: boolean;
+  /** True: a player's level-up needs training bought in the days between adventures (a house rule; off is the SRD). */
+  levelUpTraining: boolean;
   /** True: a new class asks for its ability scores (SRD). */
   multiclassMinimums: boolean;
   encumbrance: Encumbrance;
@@ -150,7 +154,7 @@ export interface TableRules {
 }
 
 export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
-  restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
+  restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', levelUpTraining: false, freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
   unseenKillFeatures: true, playersPushFreely: false, castInForm: false, waterCombat: true,
   waterFire: true, longCasting: true, longRestLimit: true, healersKitForHitDice: false, hitDiceInFight: false,
   instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true, moralePrompts: false,
@@ -167,6 +171,7 @@ export function tableRulesOf(stored: unknown): TableRules {
   else if (map.longRestHealing === 'none') out.longRestHealing = 'slow';
   if ((LEVEL_UP_HPS as readonly unknown[]).includes(map.levelUpHp)) out.levelUpHp = map.levelUpHp as LevelUpHp;
   if ((ENCUMBRANCES as readonly unknown[]).includes(map.encumbrance)) out.encumbrance = map.encumbrance as Encumbrance;
+  if (typeof map.levelUpTraining === 'boolean') out.levelUpTraining = map.levelUpTraining;
   if (typeof map.freeFeatAtLevel1 === 'boolean') out.freeFeatAtLevel1 = map.freeFeatAtLevel1;
   if (typeof map.multiclassMinimums === 'boolean') out.multiclassMinimums = map.multiclassMinimums;
   if (typeof map.unseenKillFeatures === 'boolean') out.unseenKillFeatures = map.unseenKillFeatures;

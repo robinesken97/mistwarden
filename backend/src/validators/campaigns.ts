@@ -43,6 +43,7 @@ export const RulesSchema = z.object({
   // `none` is accepted as the earlier name of `slow`.
   longRestHealing: z.enum([...LONG_REST_HEALINGS, 'none'], { error: 'longRestHealing must be full or slow' }).optional(),
   levelUpHp: z.enum(LEVEL_UP_HPS, { error: 'levelUpHp must be choose, average, roll or rerollOnes' }).optional(),
+  levelUpTraining: z.boolean({ error: 'levelUpTraining must be true or false' }).optional(),
   freeFeatAtLevel1: z.boolean({ error: 'freeFeatAtLevel1 must be true or false' }).optional(),
   multiclassMinimums: z.boolean({ error: 'multiclassMinimums must be true or false' }).optional(),
   encumbrance: z.enum(ENCUMBRANCES, { error: 'encumbrance must be simple or variant' }).optional(),

@@ -280,6 +280,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const sheetNow = character.data as FifthEditionCharacterData;
   const levelUpWaitingForXp = advancement === 'xp' && !isGm && !xpReachesNextLevel(sheetNow);
   const nextXp = nextLevelXp(sheetNow.level);
+  // The table rule: the owner levels up once the level is trained (Days of downtime); the server checks it.
+  const levelUpWaitingForTraining = !isGm && !!character.campaignId && table.levelUpTraining && (character.trainedForLevel ?? 0) <= Math.max(sheetNow.level, (sheetNow.classes ?? []).reduce((sum, c) => sum + c.level, 0));
   // Death saves at the table: the turn's prompt worked out from the order, and the outcomes the server says back.
   const deathSaves = useDeathSaves({ socket, characterId: character.id, data: sheetNow, mayRoll: canEdit });
   useSheetShowsDeathSaves(character.id, visible && !!socket && canEdit);
@@ -987,8 +989,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       : undefined),
     // The level-up assistant reads the campaign's class library: for the owner and the GM of a character in a campaign. A stand-in plays the character and builds nothing.
     onLevelUp: builds && character.campaignId ? () => setShowLevelUp(true) : undefined,
-    levelUpDisabled: levelUpWaitingForGm || levelUpWaitingForXp,
-    levelUpHint: levelUpWaitingForXp ? `Needs ${nextXp ? xpText(nextXp) : 'more'} XP` : levelUpWaitingForGm ? 'Waiting for your DM' : undefined,
+    levelUpDisabled: levelUpWaitingForGm || levelUpWaitingForXp || levelUpWaitingForTraining,
+    levelUpHint: levelUpWaitingForXp ? `Needs ${nextXp ? xpText(nextXp) : 'more'} XP` : levelUpWaitingForGm ? 'Waiting for your DM' : levelUpWaitingForTraining ? 'Needs training first' : undefined,
     onUndoLevelUp: builds ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined,
     onSetFeatureUses: canEdit ? setFeatureUses : undefined,
     onChoicesChanged: builds ? (saved) => { keepOwner(saved); onCharacterChanged?.(saved); } : undefined,

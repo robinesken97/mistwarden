@@ -12,13 +12,13 @@ const api = vi.hoisted(() => ({ getCampaignCharacters: vi.fn(), previewDowntime:
 vi.mock('@/services/api', () => ({ api, default: api }));
 
 const worked = (characterId: string, name: string, over = {}) => ({ characterId, name, status: 'ready', costs: [{ what: 'Modest lifestyle', cp: 700 }], totalCp: 700, purseCp: 5000, notes: [], ...over });
-const Held = ({ onClose }: { onClose: () => void }) => {
+const Held = ({ onClose, levelTraining }: { onClose: () => void; levelTraining?: boolean }) => {
   const [state, setState] = useState(newDowntime);
-  return <Downtime campaignId="c1" state={state} onState={setState} onClose={onClose} />;
+  return <Downtime campaignId="c1" state={state} onState={setState} onClose={onClose} levelTraining={levelTraining} />;
 };
-const open = () => {
+const open = (levelTraining?: boolean) => {
   const onClose = vi.fn();
-  render(<QueryClientProvider client={new QueryClient()}><Held onClose={onClose} /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><Held onClose={onClose} levelTraining={levelTraining} /></QueryClientProvider>);
   return onClose;
 };
 const apply = () => screen.getByRole('button', { name: 'Apply' });
@@ -52,6 +52,21 @@ describe('Downtime', () => {
     expect(apply()).toBeDisabled();
     fireEvent.change(screen.getByRole('textbox', { name: 'Language or tool' }), { target: { value: 'Elvish' } });
     await waitFor(() => expect(api.previewDowntime).toHaveBeenLastCalledWith('c1', expect.objectContaining({ characters: expect.arrayContaining([expect.objectContaining({ activity: { kind: 'training', name: 'Elvish' } })]) })));
+  });
+
+  it('sends a spell to copy with its level and school', async () => {
+    open();
+    await screen.findByText(/^7 days/);
+    await choose('Activity', 'Copy a spell');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Spell' }), { target: { value: 'Fireball' } });
+    await waitFor(() => expect(api.previewDowntime).toHaveBeenLastCalledWith('c1', expect.objectContaining({ characters: expect.arrayContaining([expect.objectContaining({ activity: { kind: 'copying', name: 'Fireball', level: 1, school: 'evocation' } })]) })));
+  });
+
+  it('offers level training only under its table rule', async () => {
+    open(true);
+    await screen.findByText(/^7 days/);
+    await choose('Activity', 'Train for a level');
+    expect(screen.getByRole('status')).toHaveTextContent('Set what the training costs.');
   });
 
   it('says who cannot pay, and applies nothing where nobody can', async () => {

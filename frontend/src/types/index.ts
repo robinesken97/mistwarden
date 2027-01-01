@@ -1018,6 +1018,8 @@ export interface Character {
   user?: { id: string; displayName: string; avatarUrl: string | null };
   /** Per-character GM approval flag for Campaign.requireLevelUpApproval. */
   levelUpApproved?: boolean;
+  /** The level training covers, under the table rule levelUpTraining. */
+  trainedForLevel?: number | null;
   /** Included by GET / PUT /api/characters/:id when assigned to a campaign. */
   campaign?: { id: string; name: string; requireLevelUpApproval?: boolean; trackEncumbrance?: boolean; inspirationAsPoints?: boolean; inspirationEffect?: InspirationEffect; advancement?: Advancement; automation?: CampaignAutomation; rules?: Partial<RuleParams>; optionalRules?: Partial<OptionalRules> } | null;
 }

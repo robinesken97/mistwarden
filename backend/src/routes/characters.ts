@@ -48,10 +48,11 @@ import { broadcastMapData } from '../websocket/shared';
 import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
 } from '../utils/gmNotes';
-import { sheetKeepingTravelFields } from '../utils/travelFields';
+import { sheetKeepingDowntime, sheetKeepingTravelFields } from '../utils/travelFields';
 import { keepLasting } from '../utils/lastingChanges';
 import { lastingChanges } from '../utils/rules/effects/lasting';
 import { sayClosed } from '../services/lastingChanges';
+import { forgetLevelTraining } from '../services/levelTraining';
 import { tellSecondLongRest } from '../services/longRest';
 import { campaignConcentrationMode } from '../websocket/handlers/characters';
 import { resendInitiative } from '../websocket/handlers/initiative';
@@ -74,7 +75,7 @@ import { hiddenSheetConditions, reconcileSheetConditions, sameConditions, sheetC
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { classMinimums, tableRulesOf } from '../utils/rules/tableRules';
 import { listClasses } from './campaignClasses';
-import { addedLevelUps, addsLevelUpOrClass, changesLevels, levelUpRefusal, optionalFeatureRefusal } from '../utils/levelUpRules';
+import { addedLevelUps, addsLevelUpOrClass, changesLevels, levelUpRefusal, optionalFeatureRefusal, sheetLevel } from '../utils/levelUpRules';
 import { optionalRulesOf } from '../utils/rules/optionalRules';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { getCharacterTemplate } from '../utils/character-templates';
@@ -86,21 +87,6 @@ import { playsSheet } from '../utils/standIns';
 
 const router = Router();
 
-/**
- * Whether an incoming 5E character sheet save increases the character's level
- * or appends a new level-up entry. Used to enforce Campaign.requireLevelUpApproval
- * and clear Character.levelUpApproved once applied.
- */
-function totalLevel(sheet: ReturnType<typeof readJsonObject>): number {
-  const level = typeof sheet?.level === 'number' ? sheet.level : 1;
-  const classes = Array.isArray(sheet?.classes) ? sheet.classes : [];
-  const sum = classes.reduce((n: number, c) => {
-    const l = (c as { level?: unknown } | null)?.level;
-    return n + (typeof l === 'number' ? l : 0);
-  }, 0);
-  return Math.max(level, sum);
-}
-
 /** Whether the incoming sheet has a level-up entry the stored one lacks. */
 const addsLevelUp = (stored: unknown, next: unknown): boolean =>
   addedLevelUps(readJsonObject(stored as Prisma.JsonValue), readJsonObject(next as Prisma.JsonValue)).length > 0;
@@ -109,10 +95,15 @@ const addsLevelUp = (stored: unknown, next: unknown): boolean =>
 function fifthEditionLevelsGained(storedData: Prisma.JsonValue, nextData: unknown): number {
   const prev = readJsonObject(storedData);
   const next = readJsonObject(nextData as Prisma.JsonValue);
-  const gained = totalLevel(next) - totalLevel(prev);
+  const gained = sheetLevel(next) - sheetLevel(prev);
   return gained > 0 ? gained : addsLevelUp(storedData, nextData) ? 1 : 0;
 }
 
+/**
+ * Whether an incoming 5E character sheet save increases the character's level
+ * or appends a new level-up entry. Used to enforce Campaign.requireLevelUpApproval
+ * (and clear Character.levelUpApproved once applied) and the level-up training rule.
+ */
 function isFifthEditionLevelUp(storedData: Prisma.JsonValue, nextData: unknown): boolean {
   return fifthEditionLevelsGained(storedData, nextData) > 0;
 }
@@ -877,8 +868,16 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       if (!isGm && character.campaignId !== null) {
         const campaignSettings = await prisma.campaign.findUnique({
           where: { id: character.campaignId },
-          select: { requireLevelUpApproval: true },
+          select: { requireLevelUpApproval: true, rules: true },
         });
+        // The table rule: a level only once it is trained, at a price (services/downtime.ts). Nothing is used up, so a level undone may be taken again.
+        if (tableRulesOf(campaignSettings?.rules).levelUpTraining && sheetLevel(readJsonObject(sheetData as Prisma.JsonValue)) > (character.trainedForLevel ?? 0)) {
+          return res.status(403).json({
+            error: 'Forbidden',
+            code: 'LEVEL_UP_TRAINING_REQUIRED',
+            message: 'This level needs training first. Your DM enters it under Days of downtime.',
+          });
+        }
         if (campaignSettings?.requireLevelUpApproval) {
           if (!character.levelUpApproved) {
             return res.status(403).json({
@@ -1049,7 +1048,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       const withRecord = sheetKeepingConversionRecord(sheetSystem, formed, storedData);
       // A 5E save that does not name the food count and its like keeps the stored ones: an older client drops them.
       // Which conditions only the DM sees is the server's to say (utils/sheetConditions.ts).
-      const whole = sheetSystem === 'FIFTH_EDITION' ? sheetKeepingHiddenConditions(sheetKeepingTravelFields(withRecord, storedData), storedData, isGm) : withRecord;
+      const travelled = sheetSystem === 'FIFTH_EDITION' ? sheetKeepingTravelFields(withRecord, storedData) : withRecord;
+      const whole = sheetSystem === 'FIFTH_EDITION' ? sheetKeepingHiddenConditions(isGm ? travelled : sheetKeepingDowntime(travelled, storedData), storedData, isGm) : withRecord;
       return keepsGmNotes ? sheetKeepingGmNotes(character.gameSystem, whole, storedData) : whole;
     };
     if (data !== undefined) {
@@ -1902,19 +1902,21 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
     }
     const ownerId = character.userId;
 
-    // While its campaign requires level-up approval, only that campaign's GM
+    // While its campaign requires level-up approval or training (the table rule levelUpTraining), only that campaign's GM
     // may move a character out of it: otherwise a player could level it up
     // outside and assign it back.
     if (character.campaignId && (unassigning || campaignId !== character.campaignId)) {
       const current = await prisma.campaign.findUnique({
         where: { id: character.campaignId },
-        select: { requireLevelUpApproval: true },
+        select: { requireLevelUpApproval: true, rules: true },
       });
-      if (current?.requireLevelUpApproval && !(await isGmOf(userId, character.campaignId))) {
+      const training = tableRulesOf(current?.rules).levelUpTraining;
+      if ((current?.requireLevelUpApproval || training) && !(await isGmOf(userId, character.campaignId))) {
         return res.status(403).json({
           error: 'Forbidden',
-          code: 'LEVEL_UP_APPROVAL_LOCKED',
-          message: 'Only the DM can take this character out of a campaign that requires level-up approval',
+          ...(current?.requireLevelUpApproval
+            ? { code: 'LEVEL_UP_APPROVAL_LOCKED', message: 'Only the DM can take this character out of a campaign that requires level-up approval' }
+            : { code: 'LEVEL_UP_TRAINING_LOCKED', message: 'Only the DM can take this character out of a campaign where level-ups need training' }),
         });
       }
     }
@@ -1930,6 +1932,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
         if (leftCampaignId) await removeFromMemberCharacters(tx, ownerId, leftCampaignId, id);
         // What was on it, and what it cast, belongs to the campaign it leaves.
         const effects = await endEffectsLeaving(tx, { id });
+        await forgetLevelTraining(tx, { id });
         const updatedCharacter = await tx.character.update({
           where: { id },
           data: { campaignId: null, levelUpApproved: false },
@@ -2018,6 +2021,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
         await clearGmNotes(tx, id);
         await dropItemSecretsOfOthers(tx, id, campaignId);
         await dropLinksOnMove(tx, id, campaignId, { userId, isGm: membership.role === 'GM' });
+        await forgetLevelTraining(tx, { id });
       }
       const updatedCharacter = await tx.character.update({
         where: { id },
