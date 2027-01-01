@@ -1010,7 +1010,8 @@ export default function DesktopTable({
           {/* A phone's card has room for the dot only. None while the connection is lost: a green dot would contradict it. */}
           {!connection && <StatusChip status={campaign.status} plain dot={layout === 'phone'} />}
           <SceneLine conditions={viewedMap?.sceneConditions} narrowHidden={isGM} />
-          {(isGM || campaign.currentVibe) && TIME_LINE}
+          {/* A phone on its side has no room for it beside the campaign's whole name. */}
+          {layout !== 'phone-landscape' && (isGM || campaign.currentVibe) && TIME_LINE}
           {isGM ? (
             <TimeOfDayMenu campaign={campaign} phone={phone} wide={layout === 'wide'} dockTab={layout === 'phone' && panel.open ? activeTab : null} onFoldDock={fold} className="-mr-[11px] @max-[20rem]:-mr-2.5" />
           ) : campaign.currentVibe && <TimeOfDayText period={campaign.currentVibe} />}
