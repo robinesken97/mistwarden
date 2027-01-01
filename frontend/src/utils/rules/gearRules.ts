@@ -55,6 +55,15 @@ export const lightSquares = (light: Pick<GearLight, 'brightFt' | 'dimFt'>, feetP
 export const lightHoursLeft = (light: Pick<GearLight, 'hours'>, hoursLit: number, count = 1): number =>
   Math.max(0, light.hours * Math.max(0, count) - Math.max(0, hoursLit));
 
+/** The gear lights a token can carry, by the name the Lights panel gives each. The bullseye lantern is a cone, which a carried light is not. */
+const CARRIED_LIGHTS = [['Candle', 'candle'], ['Torch', 'torch'], ['Lamp', 'lamp'], ['Lantern', 'hoodedLantern']] as const;
+
+/** Which gear a carried light is, read by its two radii as the token's light fields name it (5-foot squares); null for any other light. */
+export function carriedGearLight(light: { brightRadius: number; dimRadius: number }): { label: string; hours: number } | null {
+  const found = CARRIED_LIGHTS.find(([, key]) => { const { bright, dim } = lightSquares(GEAR_LIGHTS[key]); return bright === light.brightRadius && dim === light.dimRadius; });
+  return found ? { label: found[0], hours: GEAR_LIGHTS[found[1]].hours } : null;
+}
+
 // ---------------------------------------------------------------------------
 // Spread over the ground, or set in it
 // ---------------------------------------------------------------------------

@@ -6,6 +6,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- **Travel day** has **Travel by**: foot or wagon, mount (with an hour at a gallop at a fast pace), ship with its vessel's speed and no march, or swimming, where a character without a swimming speed saves after every hour (the app’s own addition, not an SRD rule).
+- Time you let pass does more by itself. A stable character at 0 hit points regains 1 after 1d4 hours. A candle, torch, lamp or lantern that a token of the current scene carries burns down and goes out. A random table named **Random encounters** is rolled for you alone, once for every 4 hours begun. Needs a database migration.
 - A feature of your own books can let its holder cast the cantrips, or the spells of one school, as a bonus action: in a fight such a spell takes the bonus action where the action is already used. It can also have healing dice rolled again. The printed spell cards show the longer range of attack spells where a feature gives one.
 - Every tool on the map's rail has its own key, and pointing at its button says it, such as **Draw (D)**: **M** Measure, **A** Spell area, **P** Ping, **D** Draw, **L** Laser pointer, **S** Select tokens, **G** Grid, and for the DM **E** Active effects and **T** DM tools. The keys do nothing while you type, while a window is open or while Mapmaker is on.
 - The glow of a fire flickers: torches, candles, lanterns, campfires and fire spells. Every light and every carried light has a **Flicker** switch, on by itself for fire colors. What is seen and what is bright or dim stays the same, and with reduced motion the glow stands still.
