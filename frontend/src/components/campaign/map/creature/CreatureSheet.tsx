@@ -2,7 +2,7 @@
 // A 5E creature's block in the sheet's look: the sheet's own head, the turn line during a fight and three tabs.
 // The GM's alone (StatBlockCards).
 
-import { useContext, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { useState, type HTMLAttributes, type ReactNode } from 'react';
 import { FormPages, FormState } from '@/components/sheet/states/FormSwitch';
 import { creatureNameOf, sourceNameOf } from '@/utils/effectView';
 import { roundsInWords } from '@/utils/spells';
@@ -37,7 +37,7 @@ import type socketClient from '@/services/socket';
 import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
 import { STEP_ICON, useMoveMenu } from '@/components/campaign/tokenCard/moveModes';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
-import PortraitHead, { PortraitFormContext } from '@/components/campaign/TokenPortrait';
+import PortraitHead from '@/components/campaign/TokenPortrait';
 import ConditionsSection from '@/components/campaign/tokenCard/ConditionsSection';
 import EffectsSection from '@/components/campaign/tokenCard/EffectsSection';
 import { proficiencyWorkings, rolledRows } from '@/components/campaign/npc-stat-blocks/statBlockProficiency';
@@ -156,9 +156,8 @@ export default function CreatureSheet({ token, statBlock: current, gameSystem, o
 
   const name = tokenDisplayName(token);
   // The picture the map draws for the block shown (a turned creature's own page: its own), else the library creature's, which the DM alone is shown.
-  const form = useContext(PortraitFormContext);
-  const library = useLibraryCreature(form && !shownToken.imageUrl ? shownToken : undefined);
-  const picture = form && (shownToken.imageUrl || library?.imageUrl);
+  const library = useLibraryCreature(shownToken.imageUrl ? undefined : shownToken);
+  const picture = shownToken.imageUrl || library?.imageUrl;
   const id = `creature-${token.id}`;
   const bonus = initiativeBonus(statBlock);
   const facts = acAndSpeedFacts(statBlock);
@@ -206,9 +205,9 @@ export default function CreatureSheet({ token, statBlock: current, gameSystem, o
       className={cn('flex min-h-0 flex-col select-text', !!grip && 'overflow-y-auto overscroll-contain')}
       {...tipProps}
     >
-      <div {...grip} title={grip ? 'Drag to move' : undefined} className={cn('shrink-0 px-4', form && picture ? 'pt-4' : 'pt-3', grip && 'cursor-grab touch-none select-none active:cursor-grabbing', !combatant && 'pb-1')}>
-        {form && picture ? (
-          <PortraitHead form={form} src={picture} name={name} token={token} buttons={buttons}>
+      <div {...grip} title={grip ? 'Drag to move' : undefined} className={cn('shrink-0 px-4', picture ? 'pt-4' : 'pt-3', grip && 'cursor-grab touch-none select-none active:cursor-grabbing', !combatant && 'pb-1')}>
+        {picture ? (
+          <PortraitHead src={picture} name={name} token={token} buttons={buttons}>
             <HeadName creature name={name} type={type} />
           </PortraitHead>
         ) : (
@@ -244,7 +243,8 @@ export default function CreatureSheet({ token, statBlock: current, gameSystem, o
           <BlockTab source={token.id} statBlock={statBlock} creature={creature} onRoll={onOwnPage ? undefined : onRoll} aim={onOwnPage ? null : aim} running={onOwnPage ? [] : runningAttacks(effects, creature?.casting ?? [], statBlock)}
             spells={!!(creature?.casting.length || creature?.unread) && <SpellGroups tokenId={token.id} statBlock={statBlock} creature={creature} onRoll={onRoll} />}
             // As the character sheet: buttons in a fight, else the one line to read.
-            standard={!onOwnPage && combatant && socket ? <TurnActions characterId={token.characterId ?? ''} combatant={combatant} socket={socket} /> : <StandardActionParts />} />
+            standard={!onOwnPage && combatant && socket ? <TurnActions characterId={token.characterId ?? ''} combatant={combatant} socket={socket} /> : <StandardActionParts />}
+            standardNote={onOwnPage || combatant ? undefined : 'Add it under Initiative to use Dash, Dodge and so on.'} />
         )}
         {tab === 'info' && <InfoTab token={shownToken} statBlock={statBlock} />}
         {tab === 'effects' && (

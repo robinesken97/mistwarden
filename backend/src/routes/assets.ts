@@ -1,7 +1,7 @@
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 import { Router, Response } from 'express';
 import type { NextFunction } from 'express';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { authenticated } from '../middleware/compose';
@@ -39,7 +39,7 @@ import { mayRemoveAsset } from '../services/assetRemoval';
 import { recordDocumentPictures, assetIdsNamedInBytes, assetIdsNamedInFile } from '../services/sharedDocumentPictures';
 import { maySeeDocument } from '../utils/documentViewers';
 import { UpdateAssetScopeSchema } from '../validators/assetScope';
-import { AssetFramingSchema } from '../validators/assetFraming';
+import { AssetFramingSchema, CardFramingBodySchema, cardFramingOf, type AssetFraming } from '../validators/assetFraming';
 import { campaignSockets, getSocketInstance } from '../websocket/utils';
 import { playlistChanged, trackNameHidden } from '../services/nowPlaying';
 import type { AuthenticatedFields } from '../websocket/auth';
@@ -872,7 +872,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * The framing (focusX, focusY, zoom) of up to 100 token pictures at once, by
  * id, for the map, the roster and the lists that draw a token's picture from
  * its address alone. Each id the caller may not read (the rule GET /:id
- * applies) is left out, as is one that is not there.
+ * applies) is left out, as is one that is not there. `card` is how it is cut in
+ * the head of its card, where someone set that.
  */
 router.get('/framing', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -884,11 +885,13 @@ router.get('/framing', authenticated, async (req: AuthenticatedRequest, res: Res
     }
     const rows = await prisma.asset.findMany({
       where: { id: { in: ids } },
-      select: { id: true, scope: true, campaignId: true, uploadedById: true, type: true, focusX: true, focusY: true, zoom: true },
+      select: { id: true, scope: true, campaignId: true, uploadedById: true, type: true, focusX: true, focusY: true, zoom: true, cardFraming: true },
     });
-    const framings: Record<string, { focusX: number; focusY: number; zoom: number }> = {};
+    const framings: Record<string, AssetFraming & { card?: AssetFraming }> = {};
     for (const row of rows) {
-      if (await canReadAssetFile(row, req)) framings[row.id] = { focusX: row.focusX, focusY: row.focusY, zoom: row.zoom };
+      if (!(await canReadAssetFile(row, req))) continue;
+      const card = cardFramingOf(row.cardFraming);
+      framings[row.id] = { focusX: row.focusX, focusY: row.focusY, zoom: row.zoom, ...(card && { card }) };
     }
     return res.json({ framings });
   } catch (error) {
@@ -2093,11 +2096,12 @@ router.patch('/:id/scope', authenticated, async (req: AuthenticatedRequest, res:
  * campaign's room, and in the rooms of its uploader's campaigns (where a
  * personal picture is used), that may read it, so the id of a picture a
  * player is not shown never reaches them. A global picture is everyone's to
- * read, so every socket is told. Never throws: the framing is already saved.
+ * read, so every socket is told. `card` goes along when it was what changed,
+ * null for none. Never throws: the framing is already saved.
  */
 async function announceFraming(
   asset: AssetAccessFacts & { id: string },
-  framing: { focusX: number; focusY: number; zoom: number }
+  framing: AssetFraming & { card?: AssetFraming | null }
 ): Promise<void> {
   try {
     const io = getSocketInstance();
@@ -2124,7 +2128,9 @@ async function announceFraming(
 /**
  * PATCH /api/assets/:id/framing
  * Set how a token picture sits in its circle: { focusX, focusY, zoom }, the
- * point kept in place (0 to 1 each) and the zoom (1 to 4). Whoever may
+ * point kept in place (0 to 1 each) and the zoom (1 to 4), or how it is cut in
+ * the head of its card: { card: { focusX, focusY, zoom } }, null for the
+ * automatic cut. Whoever may
  * change the asset where it is (mayChangeAsset: its owner, a campaign
  * asset's GM, or an admin); one the caller may not read answers 404, one
  * they may read but not change 403, and a picture that is not a token's 400.
@@ -2133,7 +2139,8 @@ async function announceFraming(
 router.patch('/:id/framing', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { id } = req.params;
-    const parsed = AssetFramingSchema.safeParse(req.body);
+    const ofCard = typeof req.body === 'object' && req.body !== null && 'card' in req.body;
+    const parsed = (ofCard ? CardFramingBodySchema : AssetFramingSchema).safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({
         error: 'Validation Error',
@@ -2154,13 +2161,13 @@ router.patch('/:id/framing', authenticated, async (req: AuthenticatedRequest, re
       return res.status(403).json({ error: 'Forbidden', message: "Only the picture's owner, its campaign's DM or an admin can change its framing" });
     }
 
-    const { focusX, focusY, zoom } = parsed.data;
+    const change = parsed.data;
     const updated = await prisma.asset.update({
       where: { id },
-      data: { focusX, focusY, zoom },
+      data: 'card' in change ? { cardFraming: change.card ?? Prisma.DbNull } : change,
       select: ASSET_PUBLIC_SELECT,
     });
-    await announceFraming(asset, { focusX, focusY, zoom });
+    await announceFraming(asset, { focusX: updated.focusX, focusY: updated.focusY, zoom: updated.zoom, ...('card' in change && change) });
     return res.json({ message: 'Framing updated', asset: { ...updated, canChange: true } });
   } catch (error) {
     logger.error('Error updating asset framing', { err: error });

@@ -12,7 +12,7 @@ import { DialogHeading, DIALOG_HEAD_LINE, ScrollBody } from '@/components/ui/Mod
 import { apiErrorMessage } from '@/utils/errors';
 import { assetScopeLabel } from '@/utils/assetUrl';
 import { formatFileSize, dayText } from '@/utils/format';
-import FramingDialog from './FramingDialog';
+import FramingDialog, { CardPictureDialog } from './FramingDialog';
 import FramedPicture from './FramedPicture';
 import AssetTags from './AssetTags';
 import { Select } from '@/components/ui/Input';
@@ -76,7 +76,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
   const [moveError, setMoveError] = useState<string | null>(null);
   const [moveSuccess, setMoveSuccess] = useState(false);
   const [previewFailed, setPreviewFailed] = useState(false);
-  const [framingOpen, setFramingOpen] = useState(false);
+  const [framingOpen, setFramingOpen] = useState<'circle' | 'card' | null>(null);
 
   // Campaigns the user belongs to
   const [userCampaigns, setUserCampaigns] = useState<Campaign[]>([]);
@@ -224,7 +224,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
           <div className="mt-u16 flex gap-u8">
             {/* Mistwarden, 2026-12-05: how the picture sits in a token's circle, for whoever may change it. */}
             {isToken && canDelete && (
-              <Button variant="soft" icon={Crop} onClick={() => setFramingOpen(true)} className="flex-1">
+              <Button variant="soft" icon={Crop} onClick={() => setFramingOpen('circle')} className="flex-1">
                 Adjust framing
               </Button>
             )}
@@ -232,6 +232,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
               Download
             </Button>
           </div>
+          {isToken && canDelete && <Button variant="soft" icon={ImageIcon} onClick={() => setFramingOpen('card')} className="mt-u8 w-full">Picture in the card</Button>}
 
           {currentAsset.description && (
             <RowGroup title="Description">
@@ -320,15 +321,16 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
           )}
         </ScrollBody>
       </SlideOver>
-      {currentAsset.type === AssetType.TOKEN && (
-        <FramingDialog
-          open={framingOpen}
-          onClose={() => setFramingOpen(false)}
+      {currentAsset.type === AssetType.TOKEN && [FramingDialog, CardPictureDialog].map((Window, i) => (
+        <Window
+          key={i}
+          open={framingOpen === (i ? 'card' : 'circle')}
+          onClose={() => setFramingOpen(null)}
           assetId={currentAsset.id}
           src={getAssetUrl()}
           name={currentAsset.name}
         />
-      )}
+      ))}
     </>
   );
 }

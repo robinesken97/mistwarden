@@ -2,7 +2,10 @@
 import type { NpcStatBlock } from '@/types';
 
 const ART = import.meta.glob<string>('./*.webp', { eager: true, query: '?url', import: 'default' });
-/** figure, round, owl, shade or dragon; anything else has no picture. */
+/** Three of the library's own symbols (game-icons.net), for pictures that are no painting. */
+const SYMBOLS = import.meta.glob<string>('/src/assets/library-icons/choice-{wolf-head,spiked-dragon-head,tombstone}.svg', { eager: true, query: '?url', import: 'default' });
+export const SYMBOL_ART = Object.fromEntries(Object.entries(SYMBOLS).map(([path, url]) => [path.replace(/.*\/|\.svg$/g, ''), url]));
+/** The pictures draw.mjs made, by name; anything else has no picture. */
 export const tokenArt = (name: string): string => ART[`./${name}.webp`] ?? '';
 
 export const CAPTAIN_BLOCK = {

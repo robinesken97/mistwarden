@@ -7,7 +7,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { Image as ImageIcon, Upload } from 'lucide-react';
 import AssetGrid from '@/components/assets/AssetGrid';
-import FramingDialog from '@/components/assets/FramingDialog';
+import FramingDialog, { CardPictureDialog } from '@/components/assets/FramingDialog';
 import { SearchBox } from '@/components/ui/SearchBox';
 import TokenSymbol from '@/components/campaign/TokenSymbol';
 import { Hint } from '@/components/ui/Block';
@@ -50,7 +50,7 @@ export default function PictureWindow({ token: current, campaign, type, icon, di
   const [showDuplicateNamePrompt, setShowDuplicateNamePrompt] = useState(false);
   const [duplicateName, setDuplicateName] = useState('');
   // Mistwarden, 2026-12-05: Adjust framing, for the picture the token shows.
-  const [framingOpen, setFramingOpen] = useState(false);
+  const [framingOpen, setFramingOpen] = useState<'circle' | 'card' | null>(null);
   const framedAssetId = framingAssetId(current.imageUrl);
   const imageFileRef = useRef<HTMLInputElement>(null);
 
@@ -199,8 +199,9 @@ export default function PictureWindow({ token: current, campaign, type, icon, di
           <div className="flex flex-col gap-2">
             <div className="grid grid-cols-2 gap-2">
               <Button variant="soft" icon={Upload} loading={isUploadingImage} onClick={() => imageFileRef.current?.click()}>{isUploadingImage ? 'Uploading' : 'Upload'}</Button>
-              {framedAssetId && <Button variant="soft" onClick={() => setFramingOpen(true)}>Adjust framing</Button>}
+              {framedAssetId && <Button variant="soft" onClick={() => setFramingOpen('circle')}>Adjust framing</Button>}
             </div>
+            {framedAssetId && <Button variant="soft" onClick={() => setFramingOpen('card')}>Picture in the card</Button>}
             {current.creatureTemplateId && current.imageUrl && (
               <Button variant="soft" loading={isSavingToCreature} onClick={handleSaveImageToCreature}>Save image to creature template</Button>
             )}
@@ -229,9 +230,9 @@ export default function PictureWindow({ token: current, campaign, type, icon, di
           </form>
         </Modal>
       )}
-      {framedAssetId && current.imageUrl && (
-        <FramingDialog open={framingOpen} onClose={() => setFramingOpen(false)} assetId={framedAssetId} src={current.imageUrl} name={current.name} />
-      )}
+      {framedAssetId && current.imageUrl && [FramingDialog, CardPictureDialog].map((Window, i) => (
+        <Window key={i} open={framingOpen === (i ? 'card' : 'circle')} onClose={() => setFramingOpen(null)} assetId={framedAssetId} src={current.imageUrl!} name={current.name} />
+      ))}
     </>
   );
 }

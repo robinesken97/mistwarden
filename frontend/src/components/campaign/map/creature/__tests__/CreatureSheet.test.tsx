@@ -14,7 +14,6 @@ import { useStatBlockCards } from '../../statCardSlots';
 import BlockTab from '../BlockTab';
 import type { CreatureParts } from '../../creatureParts';
 import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
-import { PortraitFormContext, type PortraitForm } from '@/components/campaign/TokenPortrait';
 import { CampaignContext } from '@/contexts/CampaignContext';
 import { api } from '@/services/api';
 import { PLACE_SPELL_AREA_EVENT, SpellAreaCampaign } from '@/utils/spells';
@@ -36,15 +35,15 @@ const token = (over: Partial<Token> = {}): Token => ({
 const onRoll = vi.fn();
 const setEconomy = vi.fn(async () => ({ ok: true }));
 const updateCreature = vi.fn(async () => ({ ok: true }));
-function open(over: Partial<Token> = {}, form: PortraitForm | null = null) {
+function open(over: Partial<Token> = {}) {
   useGameStore.getState().setTokens([token(over)]);
   useStatBlockCards.setState({ cards: [], slots: 2 });
   render(
     <QueryClientProvider client={new QueryClient()}><ToastProvider>
       <WebSocketContext.Provider value={{ socket: { on: vi.fn(), off: vi.fn(), emit: vi.fn(), setEconomy, updateCreature, onCreatureState: vi.fn(), getCreature: vi.fn(async () => ({ ok: false })) }, joinedEpoch: 0 } as never}>
-        <CampaignContext.Provider value={{ campaign: { id: 'c1' } } as never}><PortraitFormContext.Provider value={form}>
+        <CampaignContext.Provider value={{ campaign: { id: 'c1' } } as never}>
           <StatBlockCards phone={false} place={{ top: 8, right: 8, bottom: 8 }} gameSystem={GameSystem.FIFTH_EDITION} onRoll={onRoll} />
-        </PortraitFormContext.Provider></CampaignContext.Provider>
+        </CampaignContext.Provider>
       </WebSocketContext.Provider>
     </ToastProvider></QueryClientProvider>,
   );
@@ -67,20 +66,16 @@ describe('the picture in the creature block\'s head (TokenPortrait)', () => {
 
   it('is the token\'s own, without asking the library', () => {
     const asked = library('/library.webp');
-    expect(src(open({ imageUrl: '/own.webp', creatureTemplateId: 'lib' } as never, 'portrait'))).toContain('/own.webp');
+    expect(src(open({ imageUrl: '/own.webp', creatureTemplateId: 'lib' } as never))).toContain('/own.webp');
     expect(asked).not.toHaveBeenCalled();
   });
 
   it('is the library creature\'s where the token has none, else the symbol stays', async () => {
     library('/library.webp');
-    const card = open({ creatureTemplateId: 'lib' } as never, 'portrait');
+    const card = open({ creatureTemplateId: 'lib' } as never);
     expect(picture(card)).toBeNull();
     await act(async () => {});
     expect(src(card)).toContain('/library.webp');
-  });
-
-  it('is not drawn where no form is set', () => {
-    expect(picture(open({ imageUrl: '/own.webp' }))).toBeNull();
   });
 });
 
@@ -106,7 +101,15 @@ describe('the creature block', () => {
 
   it('offers the standard actions under Actions, as buttons only in a fight', () => {
     fight(17);
-    expect(within(open()).getByRole('button', { name: /Dodge/ })).toBeInTheDocument();
+    const card = open();
+    expect(within(card).getByRole('button', { name: /Dodge/ })).toBeInTheDocument();
+    expect(card).not.toHaveTextContent('Add it under Initiative');
+  });
+
+  it('says outside a fight where the standard actions come to life', () => {
+    const card = open();
+    expect(within(card).queryByRole('button', { name: /Dodge/ })).toBeNull();
+    expect(card).toHaveTextContent('Add it under Initiative to use Dash, Dodge and so on.');
   });
 
   it('rolls dice joined by "plus" with one die, and "or" with two', () => {

@@ -1,6 +1,8 @@
 // Draws the sample token pictures of this folder (self-made, no one else's art): node src/pages/dev/tokenArt/draw.mjs, from frontend/.
 // figure: a whole figure on a dark ground, square, as most tokens are; round: a small crop with its own rim and clear corners
 // (256 px); CHROME names another browser than Playwright's own. owl: very light; shade: very dark; dragon: twice as wide as high.
+// captain, beast: the same two on nothing. hooded: round's head, painted to its edges. goblin: a round token that is its whole square.
+// guard: tall, a spear far over the head. wolf: from the side. spider: from above. chest: a thing. samples.ts makes more of them.
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 const { chromium } = createRequire(`${process.cwd()}/package.json`)('playwright');
@@ -126,6 +128,35 @@ const DRAGON = `
 <path d="M764 66Q720 84 690 112M560 180Q520 196 480 222M700 366Q756 392 780 460" stroke="#f7b070" stroke-width="5" fill="none" opacity=".45"/>
 </g>`;
 
+const without = (body, ...parts) => parts.reduce((rest, part) => rest.replace(part, ''), body);
+const CAPTAIN = without(FIGURE, '<rect width="512" height="512" fill="url(#fbg)"/>', /<g filter="url\(#b22\)"><path d="M0 60Q.*?<\/g>/, /<ellipse cx="288" cy="482".*?\/>/, /<g filter="url\(#b22\)"><path d="M300 40Q.*?<\/g>/, /<g filter="url\(#b10\)" style.*?<\/g>/);
+const BEAST = without(DRAGON, '<rect width="1024" height="512" fill="url(#dbg)"/>', /<circle cx="250" cy="330".*?\n/, /<g filter="url\(#brush\)"><path d="M0 400L.*?\n/);
+
+const SKINS = `<defs>
+<linearGradient id="green" x1=".1" x2="1" y2=".8"><stop stop-color="#c6d67a"/><stop offset=".5" stop-color="#6f8d3f"/><stop offset="1" stop-color="#26361f"/></linearGradient>
+<linearGradient id="rim2" x2="1" y2="1"><stop stop-color="#e3e6ea"/><stop offset=".5" stop-color="#7c848e"/><stop offset="1" stop-color="#262b32"/></linearGradient>
+<radialGradient id="gbg" cx=".4" cy=".3" r=".8"><stop stop-color="#7a6a8c"/><stop offset="1" stop-color="#1e1a2a"/></radialGradient>
+<linearGradient id="fur" x1=".2" x2=".5" y2="1"><stop stop-color="#c9ced6"/><stop offset=".5" stop-color="#737c8a"/><stop offset="1" stop-color="#2b3038"/></linearGradient>
+<linearGradient id="wood" x2=".3" y2="1"><stop stop-color="#c98d4e"/><stop offset=".6" stop-color="#80512a"/><stop offset="1" stop-color="#3a2212"/></linearGradient>
+<linearGradient id="brass" x2=".2" y2="1"><stop stop-color="#ffe3a0"/><stop offset=".6" stop-color="#b98436"/><stop offset="1" stop-color="#5e3d15"/></linearGradient>
+<radialGradient id="shell" cx=".4" cy=".35" r=".8"><stop stop-color="#a5617f"/><stop offset=".6" stop-color="#4b2440"/><stop offset="1" stop-color="#180c1a"/></radialGradient>
+<linearGradient id="blue" x1="0" x2="1"><stop stop-color="#7fa6d6"/><stop offset=".5" stop-color="#36598c"/><stop offset="1" stop-color="#16263f"/></linearGradient>
+<linearGradient id="plate" x1="0" x2="1"><stop stop-color="#f0efe6"/><stop offset=".45" stop-color="#99a1a8"/><stop offset="1" stop-color="#353c46"/></linearGradient></defs>`;
+const GOBLIN = `${SKINS}<defs><clipPath id="g"><circle cx="256" cy="256" r="240"/></clipPath></defs><g clip-path="url(#g)"><rect width="512" height="512" fill="url(#gbg)"/>
+<g filter="url(#brush)"><path d="M90 512Q110 400 200 380H312Q402 400 422 512Z" fill="#5a3a26"/><path d="M170 210L30 130Q50 240 168 280ZM342 210L482 130Q462 240 344 280Z" fill="url(#green)"/><path d="M256 96C176 96 146 160 152 236C158 330 200 400 256 400C312 400 354 330 360 236C366 160 336 96 256 96Z" fill="url(#green)"/></g>
+<g filter="url(#fine)"><path d="M176 214Q214 200 242 236L236 246Q206 224 176 226ZM336 214Q298 200 270 236L276 246Q306 224 336 226Z" fill="#26311a"/><path d="M186 244Q212 226 236 250Q212 266 186 244ZM326 244Q300 226 276 250Q300 266 326 244Z" fill="#ffd94a"/><circle cx="214" cy="246" r="7" fill="#1a1206"/><circle cx="298" cy="246" r="7" fill="#1a1206"/>
+<path d="M248 244L232 304Q256 326 280 304L264 244Z" fill="#8da24d"/><path d="M196 334Q256 366 316 334Q300 378 256 380Q212 378 196 334Z" fill="#2a120f"/><path d="M212 342L220 364 230 348ZM300 342L292 364 282 348Z" fill="#f4ecd0"/></g></g>
+<circle cx="256" cy="256" r="238" fill="none" stroke="url(#rim2)" stroke-width="34"/><circle cx="256" cy="256" r="221" fill="none" stroke="#14171b" stroke-width="3"/>`;
+const WOLF = `${SKINS}<g filter="url(#brush)"><path d="M120 200L84 150 96 96 128 118Q150 92 180 104L196 66 220 118Q262 150 330 150Q440 136 520 168Q570 176 622 130Q640 190 580 224Q556 236 540 232L556 300 540 388H504L510 320 470 262Q400 290 318 272L300 388H262L264 290 232 272 226 388H190L186 262Q150 226 142 210L60 222 34 196Z" fill="url(#fur)"/><path d="M300 388H330L344 270 318 268ZM470 262L462 330 470 388H504L510 320Z" fill="#2b3038"/></g>
+<g filter="url(#fine)"><path d="M100 150Q112 140 126 152Q112 160 100 150Z" fill="#ffcf4a"/><circle cx="40" cy="196" r="9" fill="#14161a"/><path d="M58 212L128 200" stroke="#14161a" stroke-width="5"/><path d="M70 212L76 224 84 210Z" fill="#fff"/></g>`;
+const SPIDER = `${SKINS}<g filter="url(#fine)"><g fill="none" stroke="#2a1526" stroke-width="17" stroke-linejoin="round">${[1, -1].map((d) => [[150, 60], [200, 130], [320, 400], [380, 470]].map(([knee, foot], i) => `<path d="M${256 + d * 30} ${226 + i * 16}L${256 + d * (120 + (i % 3) * 14)} ${knee}L${256 + d * 222} ${foot}"/>`).join('')).join('')}</g></g>
+<g filter="url(#brush)"><ellipse cx="256" cy="340" rx="92" ry="112" fill="url(#shell)"/><ellipse cx="256" cy="210" rx="58" ry="54" fill="url(#shell)"/><path d="M256 270L286 340 256 410 226 340Z" fill="#e2b04a"/></g><g fill="#ff6a5c">${[[232, 180], [250, 172], [264, 172], [280, 180]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6"/>`).join('')}</g>`;
+const CHEST = `${SKINS}<g filter="url(#fine)"><path d="M40 170Q40 50 130 40H390Q480 50 480 170Z" fill="url(#wood)"/><path d="M40 176H480V372H40Z" fill="url(#wood)"/><path d="M40 166H480V190H40ZM92 44H132V372H92ZM388 44H428V372H388Z" fill="url(#brass)"/><rect x="226" y="150" width="68" height="84" rx="10" fill="url(#brass)"/><circle cx="260" cy="186" r="11" fill="#22140a"/><path d="M254 190H266L270 216H250Z" fill="#22140a"/></g>`;
+const GUARD = `${SKINS}<g filter="url(#fine)"><path d="M338 20L356 90 346 118H330L320 90Z" fill="url(#plate)"/><path d="M332 110H345L352 1010H338Z" fill="url(#wood)"/>
+<path d="M128 470L110 980H190L206 620 230 980H306L286 470Z" fill="url(#blue)"/><path d="M104 940H194V1004H84ZM226 940H308L326 1004H226Z" fill="#2a1c12"/><path d="M112 330Q206 290 300 330L304 560Q206 600 108 560Z" fill="url(#plate)"/><path d="M206 310V578" stroke="#3b434c" stroke-width="5"/><path d="M108 540Q206 576 304 540V572Q206 608 108 572Z" fill="#4a2f1c"/>
+<path d="M112 332Q66 350 64 440L70 590 108 590 122 450ZM300 332Q344 350 350 420L352 520 316 524 292 440Z" fill="url(#plate)"/><circle cx="88" cy="606" r="22" fill="#d09a72"/><circle cx="338" cy="536" r="22" fill="#d09a72"/></g>
+<g filter="url(#fine)"><path d="M206 170C160 170 146 212 152 256C158 304 180 326 206 326C232 326 254 304 260 256C266 212 252 170 206 170Z" fill="#d9a57c"/><path d="M142 236Q140 150 206 146Q272 150 270 236L250 228Q206 210 162 228Z" fill="url(#plate)"/><path d="M200 146H212V250H200Z" fill="#6c757e"/><path d="M166 250H190M222 250H246" stroke="#22170f" stroke-width="7"/><path d="M184 298Q206 308 228 298" stroke="#7a4028" stroke-width="5" fill="none"/></g>`;
+
 /** Paints the drawing over with strokes that follow its edges, broad ones first and the fine ones only where there is detail. Runs in the page. */
 function brush(ctx) {
   const { width: w, height: h } = ctx.canvas;
@@ -163,6 +194,14 @@ const PICTURES = {
   owl: [512, 512, svg(512, 512, OWL), 1],
   shade: [512, 512, svg(512, 512, SHADE), 1],
   dragon: [1024, 512, svg(1024, 512, DRAGON), 1],
+  captain: [512, 512, svg(512, 512, CAPTAIN, ''), 1],
+  beast: [1024, 512, svg(1024, 512, BEAST, ''), 1],
+  hooded: [512, 512, svg(512, 512, BUST), 1],
+  goblin: [512, 512, svg(512, 512, GOBLIN, ''), 0.625],
+  guard: [420, 1024, svg(420, 1024, GUARD, ''), 0.7],
+  wolf: [660, 420, svg(660, 420, WOLF, ''), 0.8],
+  spider: [512, 512, svg(512, 512, SPIDER, ''), 0.625],
+  chest: [520, 400, svg(520, 400, CHEST, ''), 0.625],
 };
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const page = await browser.newPage();

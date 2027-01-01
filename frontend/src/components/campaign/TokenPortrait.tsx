@@ -1,32 +1,88 @@
 // Added for Mistwarden on 2027-01-01.
 /**
- * A token's picture, large, in the head of its card: the DM's creature block and the token card share it. Two forms to choose from (mock), each lower on a phone:
- *   banner    over the card's full width, its foot fading into the card, name and second line on the fade
- *   portrait  round in the token's ring, name and second line beside it
- * A press shows the whole picture over the map. Without a picture the card keeps its symbol or letter and none of this is drawn.
+ * A token's picture as a banner over its card's full width, its foot fading into the card, name and second line on the fade: the
+ * DM's creature block and the token card share it. A press shows the whole picture over the map. Without a picture the card keeps
+ * its symbol or letter and none of this is drawn.
+ *
+ * How it is cut, in this order: as the DM set it for the card ("Picture in the card"), round the part the token's own framing
+ * shows, else as utils/pictureCut.ts finds the figure.
  *
  * It shows the address it is given and looks nothing up: a player's card gives the picture the map has loaded for them, a masked
  * token none or its stand-in's. Only the DM's block may pass the library creature's own.
  */
 
-import { createContext, useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Image } from 'lucide-react';
-import FramedPicture from '@/components/assets/FramedPicture';
 import Modal from '@/components/ui/Modal';
+import { useAssetFraming } from '@/hooks/useAssetFraming';
+import { pictureCut, SAMPLE, tidyCut, type Pixels, type PictureCut } from '@/utils/pictureCut';
 import { tokenKind, tokenRing } from '@/utils/tokenColours';
 import { cn } from '@/utils/cn';
+import type { Framing } from '@/utils/framing';
 import type { Token } from '@/types';
-
-export type PortraitForm = 'banner' | 'portrait';
-
-/** Null: the cards as they are today. The dev pages set it, until one form is chosen. */
-export const PortraitFormContext = createContext<PortraitForm | null>(null);
 
 /** The 32 px head buttons keep that box in `finger-controls` too, their hit area overhangs it (hit-44), so the X stands alike at every size. */
 const BUTTONS = 'flex gap-2 [&>*]:pointer-events-auto [&>button]:min-h-0! [&>button]:mr-0! [&>button]:min-w-0!';
 
+/** A loaded picture's small copy; null where its pixels may not be read. */
+function pixelsOf(img: HTMLImageElement): Pixels | null {
+  const scale = Math.min(1, SAMPLE / Math.max(img.naturalWidth, img.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  try {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return ctx.getImageData(0, 0, canvas.width, canvas.height);
+  } catch {
+    return null;
+  }
+}
+
+interface Seen { src: string; pixels: Pixels | null; width: number; height: number }
+
+/** The cut of a banner's picture, its shape and what to put on its <img>. Null until the picture is there. */
+export function usePictureCut(src: string, byHand?: Framing | null): { cut: PictureCut | null; aspect: number; img: { crossOrigin?: 'anonymous'; onLoad: (e: { currentTarget: HTMLImageElement }) => void; onError: () => void } } {
+  const framing = useAssetFraming(src);
+  const [seen, setSeen] = useState<Seen | null>(null);
+  // An address on another site that lets nobody read its pixels is loaded plainly.
+  const [shut, setShut] = useState<string | null>(null);
+  const known = seen?.src === src ? seen : null;
+  const set = tidyCut(byHand === undefined ? framing?.card : byHand);
+  return {
+    cut: known && { ...pictureCut(known.pixels, known.width, known.height, framing), ...set },
+    aspect: known ? known.width / known.height : 1,
+    img: {
+      crossOrigin: shut === src ? undefined : 'anonymous',
+      onLoad: ({ currentTarget: img }) => setSeen({ src, pixels: pixelsOf(img), width: img.naturalWidth || 1, height: img.naturalHeight || 1 }),
+      onError: () => setShut(src),
+    },
+  };
+}
+
+const pct = (share: number) => `${+(share * 100).toFixed(3)}%`;
+
+/** The picture in its banner, which gives the size: the ground behind it, the picture cut, its edges running out into the ground. */
+export function BannerPicture({ src, cut, aspect, img }: { src: string } & ReturnType<typeof usePictureCut>) {
+  const { kind = 'plain', disc, ground, tone, sideCut = true, rim = 0, focusX = 0.5, focusY = 0, zoom = 1 } = cut ?? {};
+  // How far an edge inside the banner runs out. A picture wider than the banner has none at its sides, whatever the card's width.
+  const style: CSSProperties & Record<`--${string}`, string> = {
+    height: pct(zoom), left: pct(focusX), top: pct(focusY), translate: `${pct(-focusX)} ${pct(-focusY)}`,
+    '--side': sideCut ? `clamp(0px, (100cqw - ${zoom * aspect} * 100cqh) * 99, 26%)` : '0px',
+    '--foot': zoom < 1 && sideCut ? '20%' : '0px',
+    '--rim': pct(rim),
+    ...(disc && { maskImage: `radial-gradient(ellipse ${pct(disc.rx)} ${pct(disc.ry)} at ${pct(disc.x)} ${pct(disc.y)}, #000 62%, transparent 84%)` }),
+  };
+  return (
+    <span className={cn('portrait-ground absolute inset-0 block overflow-hidden transition-opacity duration-300 motion-reduce:transition-none', !cut && 'opacity-0')} data-cut={kind} data-tone={tone} style={{ backgroundColor: ground }}>
+      {/* Its own colours fill the width beside it, strongly behind a painting, faintly behind a figure on nothing, and one even ground simply goes on. */}
+      {!ground && <img src={src} alt="" aria-hidden="true" crossOrigin={img.crossOrigin} className="portrait-blur" />}
+      <img key={img.crossOrigin} src={src} alt="" draggable={false} {...img} className="portrait-picture" style={style} />
+    </span>
+  );
+}
+
 interface PortraitHeadProps {
-  form: PortraitForm;
   src: string;
   name: string;
   token: Pick<Token, 'type' | 'disposition'>;
@@ -37,46 +93,26 @@ interface PortraitHeadProps {
 }
 
 /** The caller's head pads 16 px at the sides and over it, the banner reaches the card's edge through them. */
-export default function PortraitHead({ form, src, name, token, buttons, children }: PortraitHeadProps) {
+export default function PortraitHead({ src, name, token, buttons, children }: PortraitHeadProps) {
   const [shown, setShown] = useState(false);
-  const ring = tokenRing(tokenKind(token.type, token.disposition));
-  const press = {
-    type: 'button' as const, onClick: () => setShown(true), 'aria-haspopup': 'dialog' as const,
-    'aria-label': `Show the picture of ${name}`, title: 'Show the whole picture.',
-  };
-  const viewer = <PictureViewer src={shown ? src : null} name={name} onClose={() => setShown(false)} />;
-
-  if (form === 'banner') {
-    return (
+  const picture = usePictureCut(src);
+  return (
+    <>
       <div className="relative -mx-4 -mt-4 px-4 pt-31 max-sm:pt-24">
-        <button {...press} className="portrait-banner pointer-events-auto absolute inset-x-0 top-0 h-44 max-sm:h-36 cursor-zoom-in overflow-hidden rounded-t-2xl outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-brand">
-          {/* The picture's own colours fill the width beside it: a small crop is never blown up, a tall one never cut at the face. */}
-          <img src={src} alt="" aria-hidden="true" className="absolute inset-0 size-full scale-150 object-cover blur-2xl" />
-          <span className="portrait-banner-picture absolute top-0 left-1/2 flex h-52 -translate-x-1/2 justify-center max-sm:h-40">
-            <FramedPicture src={src} alt="" className="h-full w-auto max-w-none" framedClassName="block h-full aspect-square" />
-          </span>
-          <span aria-hidden="true" className="absolute inset-0 rounded-t-2xl border-2 border-b-0" style={{ borderColor: ring }} />
+        <button
+          type="button" onClick={() => setShown(true)} aria-haspopup="dialog" aria-label={`Show the picture of ${name}`} title="Show the whole picture."
+          className="portrait-banner pointer-events-auto absolute inset-x-0 top-0 h-44 max-sm:h-36 cursor-zoom-in overflow-hidden rounded-t-2xl outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-brand"
+        >
+          <BannerPicture src={src} {...picture} />
         </button>
-        {buttons && <div className={cn(BUTTONS, 'portrait-buttons absolute top-2.5 right-2.5')}>{buttons}</div>}
+        {buttons && <div className={cn(BUTTONS, 'portrait-buttons absolute top-4 right-4')}>{buttons}</div>}
         {/* They begin at one height, so a long name grows down, never up over a face. Not part of the button: the block is dragged by them. */}
         <div className="relative">{children}</div>
-        {viewer}
       </div>
-    );
-  }
-  return (
-    <div className="relative flex items-center gap-3">
-      <button {...press} className="portrait-round pointer-events-auto relative size-24 shrink-0 cursor-zoom-in self-start rounded-full outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand max-sm:size-20">
-        <FramedPicture src={src} alt="" className="size-full rounded-full object-cover" />
-        {/* Over the picture's edge, so a crop with clear corners or a rim of its own sits in the ring like any other. */}
-        <span aria-hidden="true" className="absolute inset-0 rounded-full border-3" style={{ borderColor: ring }} />
-      </button>
-      {/* 7 px from both edges, which puts the X's ink 16 px from them. */}
-      {buttons && <div className={cn(BUTTONS, 'absolute -top-2.25 -right-2.25')}>{buttons}</div>}
-      {/* On the picture's middle. The name's first line ends before the buttons (index.css), so a long one never runs under them. */}
-      <div className="portrait-name min-w-0 flex-1 py-0.5">{children}</div>
-      {viewer}
-    </div>
+      {/* Friend or foe, all round the card: outside the head's own box, so it takes the card's. */}
+      <span aria-hidden="true" data-side-edge="" className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] border-2" style={{ borderColor: tokenRing(tokenKind(token.type, token.disposition)) }} />
+      <PictureViewer src={shown ? src : null} name={name} onClose={() => setShown(false)} />
+    </>
   );
 }
 

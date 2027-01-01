@@ -38,6 +38,7 @@ import { MAX_PINNED_SCENES } from '../validators/maps';
 import { MAX_TABLES } from '../validators/randomTables';
 import { importedEventPrompts } from './eventPrompts';
 import { toJson } from '../utils/prisma-json';
+import type { AssetFraming } from '../validators/assetFraming';
 import { defaultContentPolicy } from '../validators/campaigns';
 import { cutText } from '../utils/cutText';
 import { removeNulCharacters } from '../validators/nulCharacter';
@@ -601,6 +602,7 @@ interface StagedAsset {
   focusX?: number;
   focusY?: number;
   zoom?: number;
+  cardFraming?: AssetFraming;
 }
 
 /** Each kind of asset an archive carries, in words. */
@@ -723,6 +725,7 @@ async function stageAssets(
       focusX: assetInfo.focusX,
       focusY: assetInfo.focusY,
       zoom: assetInfo.zoom,
+      cardFraming: assetInfo.cardFraming,
     });
   }
   return staged;
@@ -933,6 +936,7 @@ export async function importCampaign(
                 focusX: a.focusX,
                 focusY: a.focusY,
                 zoom: a.zoom,
+                cardFraming: a.cardFraming,
                 createdAt: new Date(importedAt + i),
               })),
             });

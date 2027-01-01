@@ -13,7 +13,7 @@
 //   ?rail=effects|gm|none   the map's right-rail card that is open (default effects)
 //   ?reaction=0      without the reaction card
 //   ?crowd=1         everything over the map at once: a second prompt with a countdown, an open stat block (add ?track= and ?name=)
-//   ?portrait=banner|portrait|today&art=figure|round|owl|shade|dragon|none   the ogre is a Bandit Captain with that picture, its card in that form (campaign/TokenPortrait.tsx)
+//   ?art=figure|round|owl|shade|dragon|none   the ogre is a Bandit Captain with that picture (tokenArt/draw.mjs)
 //   ?block=1         the ogre has its stat block, none is open: a press on it opens it
 //   ?video=1         the YouTube player as a member sees it, without YouTube: no script and no video is loaded
 //   ?layout=wide|tablet|phone|phone-landscape   the arrangement (default: by the window's size, as the page picks it)
@@ -80,7 +80,6 @@ import { GALLERY_VIEW_KEY, handoutFoldedKey } from '@/utils/handouts';
 import dungeonUrl from './themes/dungeon.svg?url';
 import meadowUrl from './themes/meadow.svg?url';
 import { CAPTAIN_BLOCK, tokenArt } from './tokenArt/captain';
-import { PortraitFormContext } from '@/components/campaign/TokenPortrait';
 import { castSheet, INN_DOOR, readmeScene, SCENE_SPELLS } from './themes/readmeScenes';
 
 const Q = new URLSearchParams(window.location.search);
@@ -267,9 +266,8 @@ function SampleLibrary() {
 
 const tk = (id: string, name: string, x: number, y: number, type: TokenType, disposition: TokenDisposition, extra: Partial<Token> = {}) =>
   token(id, name, type, disposition, { position: { x, y }, showHpBar: true, ...extra } as Partial<Token>);
-/** ?portrait: the picture of the one big figure. */
-const ART = Q.has('portrait') ? Q.get('art') ?? 'figure' : null;
-const PORTRAIT = (['banner', 'portrait'] as const).find((form) => form === Q.get('portrait')) ?? null;
+/** ?art: the picture of the one big figure. */
+const ART = Q.get('art');
 const TABLE_TOKENS: Token[] = [
   tk('aria', 'Aria', 5, 6, TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-aria', hp: { current: 27, max: 31, temp: 0 } } as Partial<Token>),
   tk('borin', 'Borin', 6, 8, TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-borin', hp: { current: 38, max: 44, temp: 5 } } as Partial<Token>),
@@ -467,13 +465,11 @@ export default function ThemesTable() {
   const picked = useSyncExternalStore(onResize, pageLayout);
   const layout = LAYOUTS.find((l) => l === Q.get('layout')) ?? picked;
   return (
-    <PortraitFormContext.Provider value={PORTRAIT}>
     <Table tokens={Q.get('spirit') ? [...TOKENS, { ...TOKENS[0], id: 'ghost', layer: TokenLayer.SPIRIT }] : TOKENS} {...(SESSION && { activeSession: SESSION, status: Q.get('session') === 'paused' ? CampaignStatus.PAUSED : CampaignStatus.ACTIVE })} mapOverrides={{ id: 'keep', width: 16, height: 12, name: 'Lantern Road', imageUrl: GROUND === 'meadow' ? meadowUrl : dungeonUrl, fogEnabled: true, explorationEnabled: false, lightingEnabled: false, ...SCENE?.map }} socket={SOCKET}>
       <LayoutProvider compact={layout !== 'wide'} layout={layout}>
         <Inner />
       </LayoutProvider>
     </Table>
-    </PortraitFormContext.Provider>
   );
 }
 

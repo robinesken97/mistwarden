@@ -53,6 +53,8 @@ interface Props {
   onRoll?: (expression: string, purpose: string) => void;
   /** Dash, Disengage, Dodge and the rest, under the entries of "Actions". */
   standard?: ReactNode;
+  /** When those work, under the group's head: they are words alone outside a fight. */
+  standardNote?: string;
   /** The creature's spells by level and use (SpellGroups, the DM), under its Spellcasting trait. */
   spells?: ReactNode;
   /** The attacks of the spells that run on it (runningSpell.ts), among its bonus actions. */
@@ -113,7 +115,7 @@ function AimedRow({ start, aiming, ...row }: SheetRowProps & { start: () => void
   );
 }
 
-export default function BlockTab({ source = '', statBlock, creature, onRoll, standard, running = [], aim, spells }: Props) {
+export default function BlockTab({ source = '', statBlock, creature, onRoll, standard, standardNote, running = [], aim, spells }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   // A damage die of the attack that was just a critical hit rolls its dice twice.
   const critical = useCriticalDamage(source);
@@ -274,7 +276,7 @@ export default function BlockTab({ source = '', statBlock, creature, onRoll, sta
       )}
       {group('Attacks', 'actions', attacks)}
       {(others.length > 0 || standard) && (
-        <RowGroup title="Actions">
+        <RowGroup title="Actions" note={standardNote}>
           {others.map((item, i) => entry('actions', item, attacks.length + i, 'Action'))}
           {/* Ruled off from the last entry as the rows are from each other. */}
           {standard && <div className={cn(others.length > 0 && 'border-t border-hairline pt-3')}>{standard}</div>}

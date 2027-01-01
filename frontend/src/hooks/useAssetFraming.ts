@@ -18,8 +18,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The most ids one request asks for, as the server allows. */
 const BATCH = 100;
 
+/** A picture's framing, and how the DM cut it for the card's banner, where they did (utils/pictureCut.ts). */
+export type AssetFraming = Framing & { card?: Framing | null };
+
 /** Each picture asked about: its framing, or null while asked or when it may not be read. */
-const known = new Map<string, Framing | null>();
+const known = new Map<string, AssetFraming | null>();
 const wanted = new Set<string>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 let version = 0;
@@ -62,18 +65,19 @@ export function requestFramings(addresses: readonly (string | null | undefined)[
 }
 
 /** A picture's framing as known now; undefined until it is, and for an address that names no picture. */
-export function framingFor(address: string | null | undefined): Framing | undefined {
+export function framingFor(address: string | null | undefined): AssetFraming | undefined {
   const id = framingAssetId(address);
   return (id && known.get(id)) || undefined;
 }
 
-/** Record a framing this page saved or read with its asset, so every picture of it is drawn so at once. */
-export function rememberFraming(assetId: string, framing: Framing): void {
-  known.set(assetId, { focusX: framing.focusX, focusY: framing.focusY, zoom: framing.zoom });
+/** Record a framing this page saved or read with its asset, so every picture of it is drawn so at once. Without a `card` it keeps the one it has. */
+export function rememberFraming(assetId: string, framing: AssetFraming): void {
+  const card = framing.card === undefined ? known.get(assetId)?.card : framing.card;
+  known.set(assetId, { focusX: framing.focusX, focusY: framing.focusY, zoom: framing.zoom, ...(card && { card }) });
   changed();
 }
 
-function onFramingUpdated(event: { assetId: string } & Framing): void {
+function onFramingUpdated(event: { assetId: string } & AssetFraming): void {
   if (typeof event?.assetId === 'string') rememberFraming(event.assetId, event);
 }
 
@@ -90,7 +94,7 @@ function subscribe(listener: () => void): () => void {
 }
 
 /** A picture's framing, by its address; undefined (the whole picture) until it is known. */
-export function useAssetFraming(address: string | null | undefined): Framing | undefined {
+export function useAssetFraming(address: string | null | undefined): AssetFraming | undefined {
   useEffect(() => requestFramings([address]), [address]);
   return useSyncExternalStore(subscribe, () => framingFor(address));
 }
