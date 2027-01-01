@@ -1891,7 +1891,12 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
       campaignId: campaignIdArg, name: z.string().min(1).max(200), markdown: z.string().optional(), path: z.string().optional(), description: z.string().max(1000).optional(),
     }, async (a) => {
       const { manifest } = await campaignAsGm(ctx, a.campaignId);
-      const content = a.markdown ?? (a.path ? (await readLocal(ctx, a.path)).bytes.toString('utf8') : undefined);
+      let content = a.markdown;
+      if (content === undefined && a.path) {
+        const { file, bytes } = await readLocal(ctx, a.path);
+        if (!['.md', '.txt'].includes(path.extname(file).toLowerCase())) throw new GuardError('Refused: share_document reads only .md and .txt files.');
+        content = bytes.toString('utf8');
+      }
       if (content === undefined) throw new GuardError('Give markdown or path.');
       // USER scope, then a link: a CAMPAIGN-scope document is listed to members as soon as it exists.
       const { asset } = await ctx.api.json<{ asset: { id: string } }>('POST', '/api/assets/documents', {

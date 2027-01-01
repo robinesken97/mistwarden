@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-11-28.
 // The tools against a stub of the REST API: which are registered under which
 // switch, and what the guards let through to the server.
-import { mkdir, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -101,6 +101,29 @@ describe('switches', () => {
     expect(pub.text).toMatch(/whole table/);
     expect((await h.call('roll_dice', { campaignId: C, expression: '1d20', secret: true })).isError).toBe(false);
     expect(h.sent(`POST /api/campaigns/${C}/dice-rolls`).map((c) => c.body?.secret)).toEqual([true]);
+  });
+});
+
+describe('local files', () => {
+  it('share_document takes .md and .txt only, and no hidden file or folder', async () => {
+    const files = path.join(dir, 'files');
+    await mkdir(path.join(files, '.private'), { recursive: true });
+    await writeFile(path.join(files, '.private', 'a.md'), 'text');
+    await writeFile(path.join(files, '.b.md'), 'text');
+    await writeFile(path.join(files, 'c.json'), '{}');
+    await writeFile(path.join(files, 'd.TXT'), 'text');
+    await symlink(path.join(files, '.b.md'), path.join(files, 'link.md'));
+    await symlink(path.join(files, 'c.json'), path.join(files, 'json.md'));
+    const h = harness({ playerVisible: true }, {
+      'POST /api/assets/documents': () => ({ asset: { id: TOKEN } }),
+      [`POST /api/campaigns/${C}/documents`]: () => ({}),
+    });
+    const share = (file: string) => h.call('share_document', { campaignId: C, name: 'Handout', path: file });
+    for (const file of ['.private/a.md', '.b.md', 'link.md']) expect((await share(file)).text).toMatch(/hidden/);
+    for (const file of ['c.json', 'json.md']) expect((await share(file)).text).toMatch(/only \.md and \.txt/);
+    expect(h.sent('POST /api/assets/documents')).toEqual([]);
+    expect((await share('d.TXT')).isError).toBe(false);
+    expect(h.sent('POST /api/assets/documents').map((c) => c.body?.content)).toEqual(['text']);
   });
 });
 
