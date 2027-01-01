@@ -1134,8 +1134,8 @@ class ApiClient {
     return response.data;
   }
 
-  /** The campaign's notes: the DM's lore and every session's recap. DM only; no player's note is in it. */
-  async downloadCampaignNotes(campaignId: string): Promise<{ notes: PersonalNote[]; sessions: CampaignRecap[] }> {
+  /** The campaign's notes: the DM's lore, what a former DM shared, and every session's recap. DM only; no player's note is in it. */
+  async downloadCampaignNotes(campaignId: string): Promise<{ notes: Array<PersonalNote & { author: string }>; sessions: CampaignRecap[] }> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/notes/download/campaign`, { timeout: 0 });
     return response.data;
   }

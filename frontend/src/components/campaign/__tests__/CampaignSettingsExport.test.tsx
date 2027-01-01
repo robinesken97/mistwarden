@@ -74,7 +74,7 @@ describe('Export Campaign', () => {
 it('names beside the button what an export leaves out', () => {
   render(<CampaignSettings onClose={() => undefined} onDeleted={() => undefined} />);
   const note = screen.getByText(/It is no full backup\./);
-  for (const left of ['characters', 'notes', 'handouts', 'sessions', 'chat and dice log', 'secrets of items', 'saved rolls', 'members', 'choice of books']) expect(note).toHaveTextContent(left);
+  for (const left of ['characters', 'notes', 'handouts', 'sessions', 'chat and dice log', 'secrets of items', 'saved rolls', 'running effects and clocks', 'initiative order', 'favorite creatures', 'members and invitations', 'choice of books', 'files nothing in the archive uses']) expect(note).toHaveTextContent(left);
 });
 
 it('says before a deletion, and again when asked, that everyone\u2019s notes and handouts go', () => {

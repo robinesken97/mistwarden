@@ -63,7 +63,7 @@ import { useGameStore } from '@/stores/gameStore';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { downloadTextFile } from '@/utils/download';
-import { leftCampaignFilename, leftCampaignMarkdown } from '@/utils/leftCampaignNotes';
+import { campaignNotesSummary, leftCampaignFilename, leftCampaignMarkdown } from '@/utils/leftCampaignNotes';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
 import { Input, Textarea } from '@/components/ui';
@@ -518,7 +518,9 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
     try {
       // The note just left may still be on its way to the server.
       await savingRef.current;
-      const file = which === 'mine' ? await api.downloadMyNotes(campaign.id) : await api.downloadCampaignNotes(campaign.id);
+      const mine = which === 'mine' ? await api.downloadMyNotes(campaign.id) : null;
+      const campaigns = mine ? null : await api.downloadCampaignNotes(campaign.id);
+      const file = { notes: [], ...mine, ...campaigns };
       if (Object.values(file).every((list) => list.length === 0)) {
         setDownloaded(which === 'mine' ? 'You have no notes to download yet.' : 'The campaign has no lore notes and no recaps yet.');
         return;
@@ -528,7 +530,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
         leftCampaignMarkdown({ campaign, ...file }),
         'text/markdown',
       );
-      setDownloaded(which === 'mine' ? 'Downloaded your notes.' : 'Downloaded the campaign’s notes.');
+      setDownloaded(campaigns ? campaignNotesSummary(campaigns.notes, campaigns.sessions.length) : 'Downloaded your notes.');
     } catch (err) {
       setError(apiErrorMessage(err) ?? 'Could not download the notes.');
     } finally {
@@ -724,7 +726,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
     { kind: 'separator', id: 'files' },
     { kind: 'command', id: 'download', icon: Download, label: 'Download my notes', note: 'With your saved rolls, as one text file.', disabled: downloading !== null, run: () => { void download('mine'); } },
     // Players' own notes are theirs alone, so the DM's file has none.
-    ...(isGm ? [{ kind: 'command', id: 'download-campaign', icon: Download, label: 'Download campaign notes', note: 'Your lore and the recaps of past sessions.', disabled: downloading !== null, run: () => { void download('campaign'); } } as MenuItem] : []),
+    ...(isGm ? [{ kind: 'command', id: 'download-campaign', icon: Download, label: 'Download campaign notes', note: 'Lore and the recaps of past sessions.', disabled: downloading !== null, run: () => { void download('campaign'); } } as MenuItem] : []),
   ];
 
   const menuNote = menu && notes.find((n) => n.id === menu.key);

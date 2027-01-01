@@ -6,10 +6,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
-- **Download my notes** in the **+** menu of the **Notes** tab: every member saves their own notes and saved rolls as one Markdown file while they are in the campaign. The DM also has **Download campaign notes**, with the lore and the recaps of past sessions. No file holds another member's personal notes.
+- **Download my notes** in the **+** menu of the **Notes** tab: every member saves their own notes and saved rolls as one Markdown file while they are in the campaign. The DM also has **Download campaign notes**, with their lore, the lore a former DM had shared, and the recaps of past sessions. No file holds another member's personal notes.
 - **Tables**, a tab of its own in the **Library** for the DM's random tables, which were a category of **Options**.
 - A campaign export carries the **Automation** settings, the ability score methods, the message cooldown and the AI permissions. Older archives import as before, with these at their defaults.
-- **Edit** on an SRD creature, or one from an imported book, makes a copy for the campaign and opens it.
+- **Edit** on an SRD creature, or one from an imported book: saving makes a copy for the campaign.
 - The server notices when a hostile creature and the party come into each other's sight outside a fight, in 5E campaigns on scenes with dynamic lighting: it tells the DM alone who sees whom, how far apart they are and who may be surprised. The DM can then make the fight ready in one step, which shows the creatures, adds everyone to the order, rolls for the creatures and asks each player for initiative. Players can also be asked for combatants already in the order. The cards for it on screen follow separately; `automation.encounters` turns the notice off.
 - A player's token beside a shut door can force it or pick its lock from the door menu (**Force it**, **Pick the lock**): the server rolls Strength, or Dexterity with thieves' tools, against the door's DC and opens or unlocks it. A crowbar gives advantage and a portable ram +4. The DC is never told; a door without one is the DM's to decide.
 - Gear used from the inventory in play: a **Hunting Trap** is set on your square (a DC 13 save, 1d4 piercing, held until freed, 1 more at each failed try), **Manacles**, **Rope** and **Chain** restrain a creature until it gets free (a player's only one that is grappled or helpless, within 5 feet), and a **Climber's Kit** anchors you, so the DM's fall notice counts no more than 25 feet.

@@ -25,6 +25,7 @@ const api = vi.hoisted(() => ({
   toggleCreatureFavorite: vi.fn(),
   duplicateCreature: vi.fn(),
   updateCreature: vi.fn(),
+  createCreature: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 
@@ -118,35 +119,34 @@ it("names the form's button that removes a trait", async () => {
 });
 
 describe('Edit on a creature every campaign shares', () => {
-  const srd = { ...bat, id: 's1', source: 'srd', campaignId: null } as CreatureTemplate;
-  const copy = { ...bat, id: 'c2', name: 'Boss Bat (Custom)' } as CreatureTemplate;
+  const srd = { ...bat, id: 's1', source: 'srd', campaignId: null, size: { width: 2, height: 2 } } as CreatureTemplate;
   const editIt = async () => {
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     await screen.findByText('Boss Bat');
     await userEvent.click(row(false));
     await userEvent.click(screen.getByRole('button', { name: 'More for Boss Bat' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: /^Edit.*Makes a copy for this campaign/ }));
+    await userEvent.click(screen.getByRole('menuitem', { name: /^Edit.*Saving makes a copy for this campaign/ }));
+    return screen.findByRole('dialog', { name: /Edit creature/ });
   };
   beforeEach(() => { api.listCreatures.mockResolvedValue({ creatures: [srd], total: 1 }); });
 
-  it('makes a copy for the campaign, says so and opens it; a save changes the copy', async () => {
-    api.duplicateCreature.mockResolvedValue(copy);
-    api.updateCreature.mockResolvedValue(copy);
-    await editIt();
-    const form = await screen.findByRole('dialog', { name: /Edit creature/ });
-    expect(api.duplicateCreature).toHaveBeenCalledExactlyOnceWith('campaign-1', 's1');
-    expect(within(form).getByDisplayValue('Boss Bat (Custom)')).toBeInTheDocument();
-    expect(screen.getByText('Made Boss Bat (Custom), a copy for this campaign.')).toBeInTheDocument();
-    await userEvent.type(within(form).getByDisplayValue('Boss Bat (Custom)'), '!');
-    await userEvent.click(within(form).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(api.updateCreature).toHaveBeenCalledWith('campaign-1', 'c2', expect.objectContaining({ name: 'Boss Bat (Custom)!' })));
+  it('makes nothing when it is closed without saving', async () => {
+    const form = await editIt();
+    await userEvent.click(within(form).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Edit creature/ })).toBeNull());
+    expect(api.duplicateCreature).not.toHaveBeenCalled();
+    expect(api.createCreature).not.toHaveBeenCalled();
   });
 
-  it('opens nothing and says why when the copy is refused', async () => {
-    api.duplicateCreature.mockRejectedValue({ response: { status: 400, data: { message: 'No room for another' } } });
-    await editIt();
-    expect(await screen.findByText('No room for another')).toBeInTheDocument();
-    expect(screen.queryByRole('dialog', { name: /Edit creature/ })).toBeNull();
+  it('saves a copy for the campaign, says so, and leaves the original alone', async () => {
+    api.createCreature.mockImplementation((_campaign: string, body: object) => Promise.resolve({ ...bat, ...body, id: 'c2' }));
+    const form = await editIt();
+    expect(within(form).getByDisplayValue('Boss Bat (Custom)')).toBeInTheDocument();
+    await userEvent.click(within(form).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.createCreature).toHaveBeenCalledExactlyOnceWith('campaign-1', expect.objectContaining({ name: 'Boss Bat (Custom)', size: { width: 2, height: 2 } })));
+    expect(await screen.findByText('Saved Boss Bat (Custom), a copy for this campaign.')).toBeInTheDocument();
+    expect(api.updateCreature).not.toHaveBeenCalled();
+    expect(api.duplicateCreature).not.toHaveBeenCalled();
   });
 });
 

@@ -846,13 +846,13 @@ describe('downloading notes', () => {
     expect(screen.queryByRole('menuitem', { name: /^Download campaign notes/ })).toBeNull();
   });
 
-  it('saves the DM\'s lore and the recaps as the campaign\'s', async () => {
+  it('saves the DM\'s lore, a former DM\'s and the recaps as the campaign\'s, and says how many of whom', async () => {
     me.role = 'GM';
-    campaigns.mockResolvedValue({ notes: [full('a', 'The old king', 'He lives.')], sessions: [{ id: 's', sessionNumber: 2, startedAt: '2026-03-04T12:00:00.000Z', endedAt: null, notes: 'They fled.' }] });
+    campaigns.mockResolvedValue({ notes: [{ ...full('a', 'The old king', 'He lives.'), author: 'Arlo' }, { ...full('b', 'The mill', 'It burned.'), author: 'Mara' }, { ...full('c', 'The ford', 'Deep.'), author: 'Arlo' }], sessions: [{ id: 's', sessionNumber: 2, startedAt: '2026-03-04T12:00:00.000Z', endedAt: null, notes: 'They fled.' }] });
     render(<PersonalNotes />);
     await choose(/^Download campaign notes/);
-    expect(await screen.findByText('Downloaded the campaign\u2019s notes.')).toBeInTheDocument();
-    expect(downloadTextFile).toHaveBeenCalledExactlyOnceWith('The Keep II campaign notes.md', '# The Keep: II\n\n## The old king\n\nHe lives.\n\n## Session 2, 4 Mar 2026\n\nThey fled.\n', 'text/markdown');
+    expect(await screen.findByText('Downloaded 2 lore notes by Arlo, 1 lore note by Mara and 1 recap.')).toBeInTheDocument();
+    expect(downloadTextFile).toHaveBeenCalledExactlyOnceWith('The Keep II campaign notes.md', '# The Keep: II\n\n## The old king\n\nBy Arlo.\n\nHe lives.\n\n## The mill\n\nBy Mara.\n\nIt burned.\n\n## The ford\n\nBy Arlo.\n\nDeep.\n\n## Session 2, 4 Mar 2026\n\nThey fled.\n', 'text/markdown');
   });
 
   it('saves no empty file, and says why one was refused', async () => {

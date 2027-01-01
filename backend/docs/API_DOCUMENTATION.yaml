@@ -7777,7 +7777,9 @@ paths:
       summary: Download the campaign's notes
       description: >-
         The GM's own lore notes with their Markdown source, shared with the
-        players or not, most recently edited first, and every past session
+        players or not, and the lore a former GM had shared with the players,
+        each with its `author`'s display name, most recently edited first,
+        and every past session
         that has a recap, oldest first. No player's note is in it, as
         personal notes are their author's alone. Requires the GM role.
         Written out and limited as the download of one's own notes.
@@ -7797,7 +7799,13 @@ paths:
                   notes:
                     type: array
                     items:
-                      $ref: '#/components/schemas/PersonalNote'
+                      allOf:
+                        - $ref: '#/components/schemas/PersonalNote'
+                        - type: object
+                          properties:
+                            author:
+                              type: string
+                              description: The display name of who wrote it
                   sessions:
                     type: array
                     items:

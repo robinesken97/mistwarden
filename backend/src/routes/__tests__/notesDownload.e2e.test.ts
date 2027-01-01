@@ -40,7 +40,8 @@ beforeAll(async () => {
       { campaignId, userId: ids.player, title: 'Suspects', content: 'The baron "lied".\n', updatedAt: at(1) },
       { campaignId, userId: ids.player, title: 'Player lore', kind: 'lore', content: 'My village.', updatedAt: at(2) },
       { campaignId, userId: ids.other, title: 'Other secret', content: 'I am the traitor.', updatedAt: at(3) },
-      // As a seat handed over leaves it: shared lore whose author is no longer the GM.
+      // As a seat handed over leaves it: lore whose author is no longer the GM, shared and never shared.
+      { campaignId, userId: ids.other, title: 'Former secret lore', kind: 'lore', content: 'Kept to myself.', updatedAt: at(4) },
       { campaignId, userId: ids.other, title: 'Former lore', kind: 'lore', shared: true, content: 'From when I ran it.', updatedAt: at(4) },
       { campaignId, userId: ids.gm, title: 'GM plan', content: 'The bridge falls.', updatedAt: at(5) },
       { campaignId, userId: ids.gm, title: 'Shared lore', kind: 'lore', shared: true, content: 'The old king.', updatedAt: at(6) },
@@ -92,12 +93,14 @@ describe('a member\'s own notes', () => {
 });
 
 describe('the campaign\'s notes', () => {
-  it('are the GM\'s lore and every recap, oldest session first, and no note of a player', async () => {
+  it('are the GM\'s lore, what a former GM shared, each with its author, and every recap, oldest first; no note of a player', async () => {
     const res = await agents.gm.get(campaigns());
     expect(res.status).toBe(200);
-    expect(titles(res.body)).toEqual(['Hidden lore', 'Shared lore']);
+    expect(res.body.notes.map((n: { title: string; author: string }) => [n.title, n.author])).toEqual([
+      ['Hidden lore', 'Download gm'], ['Shared lore', 'Download gm'], ['Former lore', 'Download other'],
+    ]);
     expect(res.body.sessions.map((s: { sessionNumber: number; notes: string }) => [s.sessionNumber, s.notes])).toEqual([[1, 'They met.'], [2, 'They fled.']]);
-    expect(res.text).not.toMatch(/baron|traitor|My village|when I ran it|savedState/);
+    expect(res.text).not.toMatch(/baron|traitor|My village|Kept to myself|bridge falls|savedState/);
   });
 
   it.each(['player', 'other', 'spectator', 'stranger'])('are refused to the %s', async (who) => {

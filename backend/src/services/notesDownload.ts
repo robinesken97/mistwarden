@@ -3,8 +3,8 @@
 // A person's notes written out whole, for a download
 //
 // Used for a campaign they have left (routes/leftCampaigns.ts) and for one
-// they are in (routes/campaigns.ts). The caller says whose notes and which;
-// every read here is scoped to that author again.
+// they are in (routes/campaigns.ts). The caller says which notes its reader may
+// have; every read here is scoped to those again.
 // ============================================
 
 import type { Prisma } from '@prisma/client';
@@ -44,16 +44,17 @@ function writeChunk(res: Response, chunk: string): Promise<void> {
 }
 
 /**
- * Answers `{ "notes": [...] }` with the text of each note of `ids` that is the
- * author's, in the order given, then each list of `rest` under its key. The
+ * Answers `{ "notes": [...] }` with the text of each note of `ids` that `readable`
+ * covers, in the order given (`named`: each with its author's name), then each list of `rest` under its key. The
  * notes are written a batch at a time, so a campaign of 1,000 full-length ones
  * is never held in memory whole.
  */
 export async function sendNotes(
   res: Response,
-  author: { userId: string; campaignId: string; kind?: string },
+  readable: Prisma.PersonalNoteWhereInput,
   ids: string[],
   rest: Record<string, unknown[]> = {},
+  named = false,
 ): Promise<void> {
   // The status line goes out with the first batch, so a failure reading it
   // is still an ordinary 500.
@@ -70,8 +71,10 @@ export async function sendNotes(
   let wrote = false;
   for (let from = 0; from < ids.length; from += NOTES_PER_BATCH) {
     const batch = ids.slice(from, from + NOTES_PER_BATCH);
-    const where: Prisma.PersonalNoteWhereInput = { id: { in: batch }, ...author };
-    const rows = await prisma.personalNote.findMany({ where });
+    const where: Prisma.PersonalNoteWhereInput = { AND: [{ id: { in: batch } }, readable] };
+    const rows = named
+      ? (await prisma.personalNote.findMany({ where, include: { user: { select: { displayName: true } } } })).map(({ user, ...note }) => ({ ...note, author: user.displayName }))
+      : await prisma.personalNote.findMany({ where });
     await start();
     const position = new Map(batch.map((id, i) => [id, i]));
     rows.sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0));

@@ -645,7 +645,7 @@ The **Log** tab keeps the rolls made in your campaign and the messages in one sc
 
 **Personal notes are the exception.** The **Notes** tab gives every member their own Markdown notes for the campaign, and those you cannot see — not through the interface, and not by any request the app will answer. It is the one place a player has that you have no window into, deliberately: unlike a secret roll, nothing about a player's private planning needs settling by you. You get the same tab for your own notes, equally private from them.
 
-**Downloading notes.** The **+** menu of the **Notes** tab has **Download my notes** for every member: their own notes and saved rolls as one Markdown file, as the download for a campaign they have left. For you it also has **Download campaign notes**: your lore notes, shown to the players or not, and the recap of every past session. No player's note is in either of your files. Do this before you delete a campaign, as everyone's notes and handouts go with it.
+**Downloading notes.** The **+** menu of the **Notes** tab has **Download my notes** for every member: their own notes and saved rolls as one Markdown file, as the download for a campaign they have left. For you it also has **Download campaign notes**: your lore notes, shown to the players or not, the lore a former DM of the campaign had shared with the players, and the recap of every past session. Each note names who wrote it, and the line above the list says how many of whom are in the file. Lore a former DM never shared is not in it, and no player's note is in either of your files. Do this before you delete a campaign, as everyone's notes and handouts go with it.
 
 Your players are told this plainly now. The secret-roll checkbox used to read "only you can see", which was not true and set an expectation you could not keep; it reads "hidden from other players" instead, and the confirmation says your DM can still see it. Nobody is going to be surprised later that you were watching.
 
@@ -947,7 +947,7 @@ EDU yet.
 
 Open a custom creature's row and choose **Edit** in its **...** menu to open it for editing. You can update any field — name, stat block, saving throws and skills, image, disposition, and everything under **Traits, actions and more** (traits, actions, legendary actions, etc.).
 
-SRD creatures, and those an administrator imported from a book, belong to every campaign on the server. **Edit** in the **...** menu of one makes a copy for your campaign, named with **(Custom)**, and opens the copy. The original stays as it was. Closing the window without saving keeps the copy; **Delete** in its menu removes it.
+SRD creatures, and those an administrator imported from a book, belong to every campaign on the server. **Edit** in the **...** menu of one opens it all the same, and **Save** makes a copy with your changes for your campaign, named with **(Custom)** unless you change the name. The original stays as it was, and closing the window without saving makes nothing.
 
 ### Creature Token Images
 
@@ -1089,7 +1089,7 @@ A large campaign takes as long to export as your connection needs; nothing gives
 - Session records and recaps
 - Chat history and the dice log
 - Effects in force, running clocks and the initiative order
-- What is secret about an item, favourite creatures, and which books the campaign allows
+- What is secret about an item, favorite creatures, and which books the campaign allows
 - Files nothing in the archive uses
 - SRD creatures (they're re-imported on the target instance)
 - User accounts or membership data

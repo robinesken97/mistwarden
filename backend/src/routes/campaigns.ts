@@ -2613,25 +2613,27 @@ router.get('/:campaignId/notes/download', campaignMember, leftNotesDownloadLimit
 
 /**
  * GET /api/campaigns/:campaignId/notes/download/campaign
- * The campaign's notes: the GM's lore with its text, most recently edited
- * first, and every session's recap, oldest first. Personal notes are private
- * to their author, the GM included, so no player's note is in it, a player's
- * own lore neither.
+ * The campaign's notes: the GM's lore and the lore a former GM shared with the
+ * table, each with its text and its author's name, most recently edited first,
+ * and every session's recap, oldest first. Personal notes are private to their
+ * author, the GM included: no player's note is in it, a player's own lore
+ * neither, nor lore a former GM never shared. Only a GM can share lore, so
+ * `shared` on somebody else's says that they shared it while they were.
  * Requires: Campaign GM role
  */
 router.get('/:campaignId/notes/download/campaign', campaignGM, leftNotesDownloadLimiter, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId } = req.params;
-    const author = { userId: req.session.userId!, campaignId, kind: 'lore' };
+    const readable = { campaignId, kind: 'lore', OR: [{ userId: req.session.userId! }, { shared: true }] };
     const [titles, sessions] = await Promise.all([
-      prisma.personalNote.findMany({ where: author, orderBy: { updatedAt: 'desc' }, select: { id: true } }),
+      prisma.personalNote.findMany({ where: readable, orderBy: { updatedAt: 'desc' }, select: { id: true } }),
       prisma.session.findMany({
         where: { campaignId, notes: { not: null } },
         orderBy: { sessionNumber: 'asc' },
         select: { id: true, sessionNumber: true, startedAt: true, endedAt: true, notes: true },
       }),
     ]);
-    await sendNotes(res, author, titles.map((n) => n.id), { sessions });
+    await sendNotes(res, readable, titles.map((n) => n.id), { sessions }, true);
     return res;
   } catch (error) {
     return downloadFailed(req, res, error, 'a campaign');

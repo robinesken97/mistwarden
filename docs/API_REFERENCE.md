@@ -638,10 +638,11 @@ deletes the notes and macros.
 The downloads in the Notes panel of a campaign you are in. `notes/download`
 needs campaign membership and returns all your own `notes` with their
 `content`, newest edit first, and your dice `macros`. `notes/download/campaign`
-needs the GM role and returns the GM's lore `notes` and the past `sessions`
+needs the GM role and returns lore `notes`, each with its `author`'s name: the
+GM's own, and what a former GM had shared with the players; and the past `sessions`
 that have a recap (`id`, `sessionNumber`, `startedAt`, `endedAt`, `notes`),
 oldest first. A personal note is its author's alone: neither answer holds
-anyone else's, not for the GM, and a player's does not hold the lore shared
+a player's note to the GM, or lore that was never shared, and a player's does not hold the lore shared
 with them. Both share the limit of 60 an hour with the download for a campaign
 you have left.
 
