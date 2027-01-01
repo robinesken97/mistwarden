@@ -8,7 +8,7 @@ import type { MapTravel } from '@/types/travel';
 const SCENES = [{ id: 'inn', name: 'Inn' }, { id: 'pond', name: 'Pond' }, { id: 'wood', name: 'Wood', isTemplate: true }, { id: 'valley', name: 'Valley', feetPerSquare: 1320 }];
 const h = vi.hoisted(() => ({ maps: [] as unknown[] }));
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign: { id: 'c1', maps: h.maps, calendar: null } }) }));
-vi.mock('@/hooks/useCampaignCharacters', () => ({ useCampaignCharacters: () => ({ isSuccess: true, characters: [{ id: 'a' }, { id: 'b' }] }) }));
+vi.mock('@/hooks/useCampaignCharacters', () => ({ useCampaignCharacters: () => ({ isSuccess: true, characters: [{ id: 'a', npc: false }, { id: 'keeper', npc: true }, { id: 'b', npc: false }] }) }));
 vi.mock('../../TravelDay', async (original) => ({ ...(await original<object>()), default: () => null }));
 
 import { newTravelDay } from '../../TravelDay';
@@ -71,4 +71,10 @@ it('opens the scene of the place reached', async () => {
 it('takes the route for a new one once it is changed at a stop', () => {
   show({ trail: [], stop: { encounter: WOLVES } }, { changed: true });
   expect(buttons()).toEqual(['Undo', 'Travel']);
+});
+
+it('takes an NPC sheet of the DM along only where it was picked', async () => {
+  show({ trail: [], stop: { encounter: WOLVES } }, { day: newTravelDay({ ...newTravelDay().draft, going: ['a', 'keeper'] }) });
+  await press('Fight');
+  expect(travel.enter.mock.calls[0]![0]).toMatchObject({ characterIds: ['a', 'keeper'] });
 });

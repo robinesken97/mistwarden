@@ -1341,6 +1341,8 @@ export interface RosterMember {
     tokenImageUrl: string | null;
     /** The member who stands in for the owner, by name. */
     standIn?: { name: string; online: boolean };
+    /** Whether its sheet is an NPC's: to the DM alone. */
+    npc?: boolean;
     gameSystem: GameSystem | null;
     userId: string;
     hp: CharacterHpInfo | null;

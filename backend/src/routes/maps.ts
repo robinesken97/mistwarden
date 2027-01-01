@@ -103,7 +103,7 @@ import { fromZero, keptMinutes, readSceneConditions, sceneChangeReachesPlayers }
 import { playsSheet } from '../utils/standIns';
 import type { z } from 'zod';
 import { isTravelMap, readTravel, sameCell } from '../utils/travelMap';
-import { backFromFight, forgetScene, openPlace, partyToken } from '../services/travelMap';
+import { backFromFight, forgetScene, openPlaces, partyToken } from '../services/travelMap';
 
 /**
  * The largest UVTT file accepted. The picture travels as base64 text, about
@@ -1591,20 +1591,26 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       // square rescales every token's size to the same footprint (utils/tokenSize.ts).
       const feetNow = typeof updateData.feetPerSquare === 'number' ? updateData.feetPerSquare : current.feetPerSquare;
       const feetChanged = feetNow !== current.feetPerSquare;
+      const ends = isTravelMap(current) && !isTravelMap({ feetPerSquare: feetNow });
+      const before = feetChanged || changed(['gridSize', 'gridType', 'gridOffsetX', 'gridOffsetY']) || pictureChanged
+        ? readTravel((await tx.map.findUniqueOrThrow({ where: { id }, select: { travel: true } })).travel) : null;
       if (gridChanged || snapTurnedOn || feetChanged || (isHexGrid(grid) && changed(['width', 'height']))) {
         const { tokens: stored } = await tx.map.findUniqueOrThrow({ where: { id }, select: { tokens: true } });
         let tokens = gridChanged
           ? regridTokens(readTokens(stored), current, grid, snap, { kx, ky })
           : readTokens(stored).map((t) => ({ ...t, position: clampTokenPosition(t.position, t.size, grid) }));
-        // On a travel map a token is a marker, not a footprint in feet: its size stays.
-        const footprints = feetChanged && !isTravelMap({ feetPerSquare: feetNow }) && !isTravelMap(current);
-        if (footprints) inForms = await rescaleSizes(tx, campaignId, tokens, current.feetPerSquare, feetNow);
-        if (feetChanged && !footprints) tokens = tokens.map((t) => rescaleSenses(t, current.feetPerSquare, feetNow));
-        if (footprints) tokens = tokens.map((t) => rescaledForm(rescaleTokenAround(t, current.feetPerSquare, feetNow, grid), current.feetPerSquare, feetNow));
+        // On a travel map a token is a marker: its size, its senses and its light stay as they were in feet, and count from there once the map has feet again.
+        const feetWere = isTravelMap(current) ? before?.battleFeet ?? feetNow : current.feetPerSquare;
+        if (feetChanged && !isTravelMap({ feetPerSquare: feetNow }) && feetWere !== feetNow) {
+          inForms = await rescaleSizes(tx, campaignId, tokens, feetWere, feetNow);
+          tokens = tokens.map((t) => rescaledForm(rescaleTokenAround(t, feetWere, feetNow, grid), feetWere, feetNow));
+        }
+        // The party is one token only where the map is miles wide.
+        if (ends) tokens = tokens.filter((t) => !t.party);
         if ((snapTurnedOn || feetChanged) && snap && !isHexGrid(grid)) tokens = snapTokenPositions(tokens, grid);
         updateData.tokens = toJson(tokens);
         // The trail stays on the picture as the tokens do. The way ahead is drawn anew: its cells may no longer lie side by side.
-        const travel = gridChanged ? readTravel((await tx.map.findUniqueOrThrow({ where: { id }, select: { travel: true } })).travel) : null;
+        const travel = gridChanged ? before : null;
         if (travel) {
           const marks = regridTokens(travel.trail.map((position, i) => ({ id: String(i), position, size: { width: 1, height: 1 } })), current, grid, true, { kx, ky });
           updateData.travel = toJson({ ...travel, route: undefined, trail: marks.map((m) => m.position).filter((p, i, all) => !sameCell(p, all[i - 1])) });
@@ -1614,7 +1620,10 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       if (typeof updateData.feetPerSquare === 'number' && isTravelMap({ feetPerSquare: feetNow })) {
         const tokens = readTokens((updateData.tokens as Prisma.JsonValue | undefined) ?? (await tx.map.findUniqueOrThrow({ where: { id }, select: { tokens: true } })).tokens);
         if (!tokens.some((t) => t.party) && tokens.length < MAP_LIMITS.maxTokens) updateData.tokens = toJson([...tokens, partyToken(grid)]);
+        if (!isTravelMap(current)) updateData.travel = toJson({ ...(before ?? { trail: [] }), battleFeet: current.feetPerSquare });
       }
+      // The journey ends with the miles.
+      if (ends) updateData.travel = Prisma.DbNull;
       // Fog is one flag per square, each player's explored ground one per
       // part of a square: where a change moves them over the picture, each
       // new one takes the flag of the old one under it (utils/remapFog.ts,
@@ -2050,7 +2059,7 @@ router.put('/:id/set-current', campaignGM, async (req: AuthenticatedRequest, res
       if (!locked) return null;
       if (locked.isTemplate) return 'template' as const;
       // Back on the travel map from the scene of what stopped the party there: it is fought (services/travelMap.ts).
-      if (leftMapId && leftMapId !== id) await backFromFight(tx, campaignId, id);
+      if (leftMapId && leftMapId !== id) await backFromFight(tx, campaignId, id, leftMapId);
       return tx.campaign.update({
         where: { id: campaignId },
         data: { currentMapId: id },
@@ -2978,7 +2987,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // Judged here for a move as well: a move's own follower would judge the old square with the size the token has now.
     if (across.length > 0) await bestEffort('what follows a token across the fog', async () => afterFogEdited(getSocketInstance(), campaignId, mapId, was, updatedMap));
     // A place of a travel map shown to the players: the ground kept under the fog round it opens (services/travelMap.ts).
-    if (updatedToken.type === 'object' && existingToken.visible === false && updatedToken.visible !== false) await bestEffort('the ground of a place', () => openPlace(campaignId, mapId, tokenId));
+    // One that keeps less ground now, or is no place any more, gives the rest up too; a move does by itself.
+    const keeps = (t: Token) => JSON.stringify([t.type, t.visible === false, t.hiddenGround ?? 1]);
+    if (keeps(existingToken) !== keeps(updatedToken)) await bestEffort('the ground of a place', () => openPlaces(campaignId, mapId, [existingToken]));
     if (summon !== undefined) await afterSummonMarked(campaignId, summoned);
     if (summon) await askBoons(campaignId, mapId, [updatedToken]);
     if (broken) await creatureFormBroken(getSocketInstance(), campaignId, mapId, tokenId, broken);
@@ -3134,7 +3145,7 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
         where: { id: targetMapId },
         data: { tokens: toJson(targetTokens) },
       });
-      return { moved: targetTokens.filter((t) => wanted.has(t.id)), updatedSource, updatedTarget };
+      return { moved: targetTokens.filter((t) => wanted.has(t.id)), left: sourceTokens.filter((t) => wanted.has(t.id)), updatedSource, updatedTarget };
     });
     if ('refused' in outcome) {
       return res.status(404).json({ error: 'Not Found', message: outcome.refused });
@@ -3143,7 +3154,8 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
       return res.status(400).json({ error: 'Limit Exceeded', message: tooManyTokensMessage(outcome.full) });
     }
     if (outcome.second) return res.status(400).json({ error: 'Validation Error', message: SECOND_PARTY_MESSAGE });
-    const { moved, updatedSource, updatedTarget } = outcome;
+    const { moved, left, updatedSource, updatedTarget } = outcome;
+    await bestEffort('the ground of places taken away', () => openPlaces(campaignId, sourceId, left));
 
     // What left this map has left its zones (a condition held only while inside).
     await bestEffort('zones after a token move to another map', async () => { await syncZones(getSocketInstance(), campaignId, sourceId); });
@@ -3241,6 +3253,7 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
       return tx.map.update({ where: { id: mapId }, data: { tokens: toJson(untangleMounts(readTokens(fresh.tokens).filter((t) => t.id !== tokenId))) } });
     });
     resendSoonIfCurrent(campaignId, mapId);
+    await bestEffort('the ground of a place', () => openPlaces(campaignId, mapId, [tokensArray[tokenIndex]!]));
     // The effects on it, and those its concentration held, go with it.
     const ended: EndedRow[] = [];
     await afterLifecycle(campaignId, 'token deleted', await endEffectsOfTokens(campaignId, [tokensArray[tokenIndex]!], undefined, ended));

@@ -61,7 +61,8 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
   // Every day but the last ends where it began on the clock: they leave at the same hour.
   const days = plan.days.length;
   const arrival = now && plan.hours > 0 ? advanceDate(now, (days - 1) * MINUTES_A_DAY + fiveMinutes(plan.lastHours)) : null;
-  const everyone = people.characters.map((c) => c.id);
+  // The DM's own NPC sheets come along only where they are picked.
+  const everyone = people.characters.filter((c) => !c.npc).map((c) => c.id);
   // A stroke from here on is a new way: the stop waits until it is taken back.
   const stop = travel.changed ? null : journey?.stop;
   const encounter = stop?.encounter;

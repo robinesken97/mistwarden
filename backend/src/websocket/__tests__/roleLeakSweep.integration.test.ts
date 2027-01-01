@@ -1979,8 +1979,8 @@ describe('encounter checks and a hidden creature\'s torch as time passes', () =>
  * bound, what stopped them, which places are hidden and what they open, or how many creatures wait in the fight's scene.
  */
 describe('a journey on a travel map: the way, a stop, the fight\'s scene, the way back and the walk taken back', () => {
-  const CASTLE = `castle-${runId}`, CASTLE_NAME = `Greywatch ${runId}`, MET = `Gnashers ${runId}`, WOLF = `Gnasher${runId}`, FIGHT = `Pond ${runId}`;
-  const SECRETS = [CASTLE, CASTLE_NAME, MET, WOLF, FIGHT, 'Random encounters', '"route"', '"stop"', '"today"', '"canTakeBack"', '"lastSceneId"', '"setups"', '"travelFrom"', '"sceneId"', '"hiddenGround"', '"fed"', '"fought"', '"night"'];
+  const CASTLE = `castle-${runId}`, CASTLE_NAME = `Greywatch ${runId}`, MET = `Gnashers ${runId}`, WOLF = `Gnasher${runId}`, FIGHT = `Pond ${runId}`, GUIDE = `Vesper ${runId}`;
+  const SECRETS = [CASTLE, CASTLE_NAME, MET, WOLF, FIGHT, GUIDE, 'Random encounters', '"route"', '"stop"', '"today"', '"canTakeBack"', '"lastSceneId"', '"setups"', '"travelFrom"', '"sceneId"', '"hiddenGround"', '"fed"', '"fought"', '"night"'];
   const SIDE = 30;
   const got = {} as Record<Who, string>;
   const beforeScene = {} as Record<Who, Array<[string, unknown]>>;
@@ -1988,7 +1988,7 @@ describe('a journey on a travel map: the way, a stop, the fight\'s scene, the wa
   const opened = {} as Record<Who, { tokens: Array<{ name: string; visible: boolean }> }>;
   const refused: Record<string, number> = {};
   const logged: string[] = [];
-  let valley: string, pond: string, trailSeen: unknown;
+  let valley: string, pond: string, guide: string, trailSeen: unknown;
 
   beforeAll(async () => {
     const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
@@ -1997,6 +1997,9 @@ describe('a journey on a travel map: the way, a stop, the fight\'s scene, the wa
       expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
     }
     const map = { campaignId, imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', annotations: [], gridSize: 50 };
+    // A sheet of the DM's own that stands on no map: it comes along because the DM picked it.
+    guide = (await prisma.character.create({ data: { userId: ids.gm, campaignId, name: GUIDE, npc: true, gameSystem: 'FIFTH_EDITION', data: toJson(sheet(GUIDE)) } })).id;
+    await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: ids.gm, campaignId } }, data: { characterIds: { push: guide } } });
     pond = (await prisma.map.create({ data: { ...map, name: FIGHT, width: 20, height: 20, tokens: [], fogEnabled: false } })).id;
     valley = (await prisma.map.create({ data: {
       ...map, name: 'Valley', width: SIDE, height: SIDE, feetPerSquare: 1320, fogEnabled: true, fogData: toJson({ fogCols: SIDE, fogRows: SIDE, cellPx: 50, revealed: new Array(SIDE * SIDE).fill(false) }),
@@ -2011,12 +2014,12 @@ describe('a journey on a travel map: the way, a stop, the fight\'s scene, the wa
       await backgroundWork.finished();
       await barrier();
       for (const who of WHO) {
-        for (const path of ['', '/maps', `/maps/${valley}`, `/maps/${pond}`]) answers[who].push((await agents[who].get(`/api/campaigns/${campaignId}${path}`)).body);
+        for (const path of ['', '/characters', '/maps', `/maps/${valley}`, `/maps/${pond}`]) answers[who].push((await agents[who].get(`/api/campaigns/${campaignId}${path}`)).body);
       }
     };
     const url = `/api/campaigns/${campaignId}/maps/${valley}/travel`;
     const route = (n: number, x = 2) => Array.from({ length: n + 1 }, (_, i) => ({ x: x + i, y: 10 }));
-    const day = (way: object[]) => ({ route: way, characterIds: [wizardId, bobPcId], pace: 'normal', hours: 8, perCharacter: { pounds: 1, gallons: 1 }, passTime: true, announce: true, dayId: randomUUID() });
+    const day = (way: object[]) => ({ route: way, characterIds: [wizardId, bobPcId, guide], pace: 'normal', hours: 8, perCharacter: { pounds: 1, gallons: 1 }, passTime: true, announce: true, dayId: randomUUID() });
     const current = async (id: string) => expect((await agents.gm.put(`/api/campaigns/${campaignId}/maps/${id}/set-current`).send({})).status).toBe(200);
     const lines = jest.spyOn(logger, 'info').mockImplementation((...args: unknown[]) => { logged.push(JSON.stringify(args)); return logger; });
     await current(valley);
@@ -2031,7 +2034,7 @@ describe('a journey on a travel map: the way, a stop, the fight\'s scene, the wa
     expect((await agents.gm.put(`/api/campaigns/${campaignId}/maps/${valley}/tokens/${CASTLE}`).send({ hiddenGround: 3 })).status).toBe(200);
     for (const who of WHO) { await barrier(); beforeScene[who] = [...heard[who]]; }
     const from = heard.alice.length;
-    expect((await agents.gm.post(`${url}/scene`).send({ sceneId: pond, characterIds: [wizardId, bobPcId], creatures: [{ name: WOLF, count: 3 }] })).status).toBe(200);
+    expect((await agents.gm.post(`${url}/scene`).send({ sceneId: pond, characterIds: [wizardId, bobPcId, guide], creatures: [{ name: WOLF, count: 3 }] })).status).toBe(200);
     await backgroundWork.finished();
     await barrier();
     atScene.alice = heard.alice.slice(from);
@@ -2053,6 +2056,9 @@ describe('a journey on a travel map: the way, a stop, the fight\'s scene, the wa
     await prisma.campaignTable.deleteMany({ where: { campaignId } });
     await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
     await prisma.map.deleteMany({ where: { id: { in: [valley, pond] } } });
+    const { characterIds } = await prisma.campaignMembership.findUniqueOrThrow({ where: { userId_campaignId: { userId: ids.gm, campaignId } } });
+    await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: ids.gm, campaignId } }, data: { characterIds: characterIds.filter((id) => id !== guide) } });
+    await prisma.character.delete({ where: { id: guide } });
     await barrier();
     for (const who of WHO) heard[who] = [];
   });

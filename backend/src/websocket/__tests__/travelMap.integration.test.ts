@@ -8,6 +8,7 @@
  */
 
 import { randomUUID } from 'crypto';
+import { Client } from 'pg';
 import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { Prisma } from '@prisma/client';
@@ -15,6 +16,7 @@ import { prisma } from '../../config/database';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { cleanupCampaigns, cleanupUsers, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import * as effectClock from '../../services/effectClock';
 import * as libraryTables from '../../services/libraryTables';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import type { MapTravel } from '../../utils/travelMap';
@@ -29,7 +31,10 @@ const WHO: Who[] = ['gm', 'alice'];
 const ids = {} as Record<Who, string>;
 const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
 let server: WsTestServer, socket: ClientSocket;
-let campaignId: string, otherId: string, valley: string, pond: string, template: string, foreign: string, aldra: string, brin: string;
+let campaignId: string, otherId: string, valley: string, pond: string, template: string, foreign: string, aldra: string, brin: string, mira: string;
+/** Somebody else at the table: writes of its own connection, which no walk can take for its own. */
+let other: Client;
+const heard: Array<[string, unknown]> = [];
 
 type Body = Record<string, unknown>;
 const sheet = (more: Body = {}) => ({
@@ -83,8 +88,12 @@ beforeAll(async () => {
   const character = async (name: string) => (await prisma.character.create({ data: { userId: ids.alice, campaignId, name, gameSystem: 'FIFTH_EDITION', data: toJson(sheet()) } })).id;
   aldra = await character('Aldra');
   brin = await character('Brin');
+  // The DM's own sheet: an NPC's.
+  mira = (await prisma.character.create({ data: { userId: ids.gm, campaignId, name: 'Mira Vane', npc: true, gameSystem: 'FIFTH_EDITION', data: toJson(sheet({ characterName: 'Mira Vane' })) } })).id;
+  other = new Client({ connectionString: process.env.DATABASE_URL });
+  await other.connect();
   await prisma.campaignMembership.createMany({ data: [
-    { userId: ids.gm, campaignId, role: 'GM', characterIds: [] }, { userId: ids.gm, campaignId: otherId, role: 'GM', characterIds: [] },
+    { userId: ids.gm, campaignId, role: 'GM', characterIds: [mira] }, { userId: ids.gm, campaignId: otherId, role: 'GM', characterIds: [] },
     { userId: ids.alice, campaignId, role: 'PLAYER', characterIds: [aldra, brin] },
   ] });
   const map = async (name: string, more: object = {}, inside = campaignId) => (await prisma.map.create({ data: { campaignId: inside, name, imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 20, height: 20, gridSize: 50, annotations: [], tokens: [], ...more } })).id;
@@ -98,6 +107,7 @@ beforeAll(async () => {
     expect((await agents[who].post('/api/auth/login').send({ email: (await prisma.user.findUniqueOrThrow({ where: { id: ids[who] } })).email, password: TEST_PASSWORD })).status).toBe(200);
   }
   socket = await server.connectAndAuth(await server.loginAs(ids.gm), campaignId);
+  socket.onAny((event: string, payload: unknown) => heard.push([event, payload]));
 });
 
 beforeEach(async () => {
@@ -106,7 +116,8 @@ beforeEach(async () => {
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
   await prisma.timeClock.deleteMany({ where: { campaignId } });
   await prisma.map.deleteMany({ where: { campaignId, id: { notIn: [valley, pond, template] }, isTemplate: false } });
-  for (const id of [aldra, brin]) await prisma.character.update({ where: { id }, data: { data: toJson(sheet()) } });
+  heard.length = 0;
+  for (const id of [aldra, brin, mira]) await prisma.character.update({ where: { id }, data: { data: toJson(sheet()) } });
   await prisma.map.update({ where: { id: valley }, data: { tokens: toJson(valleyTokens()), travel: Prisma.DbNull, fogEnabled: true, fogData: toJson(fogState()) } });
   await prisma.map.update({ where: { id: pond }, data: { tokens: [], travelFrom: Prisma.DbNull } });
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: valley, calendar: toJson(MORNING), automation: { effects: 'auto' } } });
@@ -114,6 +125,7 @@ beforeEach(async () => {
 
 afterAll(async () => {
   socket?.disconnect();
+  await other?.end();
   await server?.close();
   await prisma.campaign.updateMany({ where: { id: campaignId }, data: { currentMapId: null } });
   await prisma.character.deleteMany({ where: { campaignId } });
@@ -344,12 +356,18 @@ describe('the scene', () => {
   });
   it('marks the encounter fought once the table is back', async () => {
     await table([WOLVES]);
+    const elsewhere = (await prisma.map.create({ data: { campaignId, name: 'Inn', imageUrl: '', baseLayerUrl: '', width: 9, height: 9, gridSize: 50, annotations: [], tokens: [] } })).id;
     await walk(east(24));
     await setCurrent(valley);
     expect((await travel()).stop!.encounter!.fought).toBeUndefined();
     await scene({ sceneId: pond, creatures });
     await setCurrent(pond);
     expect((await travel()).stop!.encounter!.fought).toBeUndefined();
+    // From a map that is not the fight's, nothing was fought.
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: elsewhere } });
+    await setCurrent(valley);
+    expect((await travel()).stop!.encounter!.fought).toBeUndefined();
+    await setCurrent(pond);
     await setCurrent(valley);
     expect((await travel()).stop).toMatchObject({ encounter: { name: 'Wolves', fought: true } });
     expect((await sentTo('gm')).travel.canTakeBack).toBe(false);
@@ -439,5 +457,137 @@ describe('the map itself', () => {
     expect(trail).toHaveLength(13);
     expect(Math.abs(trail[0]!.x - 2 * START.x)).toBeLessThanOrEqual(1);
     await put('', { gridSize: 50, width: SIDE, height: SIDE, pictureWidth: null, pictureHeight: null });
+  });
+});
+
+describe('the DM\'s own sheets', () => {
+  const placed = async (map: string) => readTokens((await mapRow(map)).tokens).find((t) => t.characterId === mira)!;
+  const playersSee = async () => JSON.stringify([await sentTo('alice', pond), (await agents.alice.get(`/api/campaigns/${campaignId}`)).body, (await agents.alice.get(`/api/campaigns/${campaignId}/characters`)).body]);
+
+  it('are named as an NPC\'s in the roster, to the DM alone', async () => {
+    const marks = async (who: Who) => (await agents[who].get(`/api/campaigns/${campaignId}/characters`)).body.roster.flatMap((m: { characters: Array<{ name: string; npc?: boolean }> }) => m.characters.map((c) => [c.name, c.npc]));
+    expect(await marks('gm')).toEqual(expect.arrayContaining([['Aldra', false], ['Brin', false], ['Mira Vane', true]]));
+    expect((await marks('alice')).every(([, npc]: [string, unknown]) => npc === undefined)).toBe(true);
+  });
+  it('come into a scene hidden where they stood nowhere, so no player gets the token or the name', async () => {
+    expect((await scene({ sceneId: pond, characterIds: [aldra, mira] })).status).toBe(200);
+    expect(await placed(pond)).toMatchObject({ visible: false, type: 'npc' });
+    await setCurrent(pond);
+    const seen = await playersSee();
+    for (const secret of ['Mira Vane', mira, (await placed(pond)).id]) expect(seen).not.toContain(secret);
+  });
+  it.each([[{ visible: false }], [{ nameHidden: true }], [{ obscured: true }]])('keep what the DM hid of a token that stood elsewhere: %j', async (hid) => {
+    const yard = (await prisma.map.create({ data: { campaignId, name: 'Yard', imageUrl: '', baseLayerUrl: '', width: 9, height: 9, gridSize: 50, annotations: [], tokens: toJson([token('mira', { characterId: mira, type: 'npc', name: 'Mira Vane', position: { x: 1, y: 1 }, ...hid })]) } })).id;
+    await scene({ sceneId: pond, characterIds: [mira] });
+    expect(await placed(pond)).toMatchObject({ visible: true, type: 'npc', ...hid });
+    await setCurrent(pond);
+    expect(await playersSee()).not.toContain('Mira Vane');
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: valley } });
+    await prisma.map.delete({ where: { id: yard } });
+  });
+});
+
+describe('somebody else writes while they walk', () => {
+  /** Runs once as the walk's hours pass: after its map and its sheets are written, before it is over. */
+  const meanwhile = (work: () => Promise<unknown>) => {
+    const real = effectClock.passTime;
+    return jest.spyOn(effectClock, 'passTime').mockImplementationOnce(async (...args) => { await work(); return real(...args); });
+  };
+  const hp = async (id: string) => ((await stored(id)).hp as { current: number }).current;
+  const hurt = (id: string) => other.query(`UPDATE "Character" SET data = jsonb_set(data, '{hp,current}', '7') WHERE id = $1`, [id]);
+
+  it('to a sheet the walk wrote: it is not taken back, and the DM is told', async () => {
+    const spy = meanwhile(() => hurt(aldra));
+    await walk(east(12), { perCharacter: { pounds: 0, gallons: 0 } });
+    spy.mockRestore();
+    expect((await travel()).canTakeBack).toBe(false);
+    expect((await undo()).status).toBe(409);
+    expect(await hp(aldra)).toBe(7);
+    expect(JSON.stringify(heard.filter(([e]) => e === 'effect.hook'))).toMatch(/cannot be taken back/);
+  });
+  it('an effect gone, or one the walk\'s hours ran on: neither is taken for the walk\'s', async () => {
+    for (const sql of [`DELETE FROM "ActiveEffect" WHERE "campaignId" = $1`, `UPDATE "ActiveEffect" SET "remainingRounds" = 9000 WHERE "campaignId" = $1`]) {
+      await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: aldra, remainingRounds: 5000, effect: { name: 'Ward', duration: {}, modifiers: [] } } });
+      const real = effectClock.passTime;
+      const spy = jest.spyOn(effectClock, 'passTime').mockImplementationOnce(async (...args) => { const ended = await real(...args); await other.query(sql, [campaignId]); return ended; });
+      const at = await partyAt();
+      await walk(east(4, at));
+      spy.mockRestore();
+      expect((await travel()).canTakeBack).toBe(false);
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    }
+  });
+  it('to a sheet the walk left alone: that change stays when the walk is taken back', async () => {
+    const spy = meanwhile(() => hurt(brin));
+    await walk(east(12));
+    spy.mockRestore();
+    expect((await undo()).status).toBe(200);
+    expect(await hp(brin)).toBe(7);
+    expect(await partyAt()).toEqual(START);
+  });
+  it('takes no lock in the other order than an effect does: the sheet, then its campaign', async () => {
+    await walk(east(12));
+    await other.query('BEGIN');
+    await other.query(`SELECT id FROM "Character" WHERE id = $1 FOR UPDATE`, [aldra]);
+    const taking = undo();
+    const waits = taking.then((r) => r.status);
+    await new Promise((r) => setTimeout(r, 400));
+    // Its row names the campaign, whose key it locks.
+    await other.query(`SELECT id FROM "Campaign" WHERE id = $1 FOR KEY SHARE`, [campaignId]);
+    await other.query('COMMIT');
+    expect(await waits).toBe(200);
+  });
+});
+
+describe('a campaign of many maps', () => {
+  it('is not read whole for a walk: only what the walk writes is kept', async () => {
+    const wall = Array.from({ length: 1400 }, (_, i) => ({ id: `w${i}`, x1: i, y1: 0, x2: i, y2: 40, type: 'wall' }));
+    const crowd = Array.from({ length: 48 }, (_, i) => token(`t${i}`, { type: 'npc', position: { x: i % 20, y: 1 }, statBlock: { description: 'x'.repeat(1500) } }));
+    await prisma.$executeRaw`INSERT INTO "Map" (id, "campaignId", name, "imageUrl", "baseLayerUrl", width, height, tokens, annotations, "wallSegments", "updatedAt")
+      SELECT gen_random_uuid()::text, ${campaignId}, 'Scene ' || n, '', '', 20, 20, ${JSON.stringify(crowd)}::jsonb, '[]'::jsonb, ${JSON.stringify(wall)}::jsonb, now() FROM generate_series(1, 333) n`;
+    const took: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      const from = await partyAt();
+      const at = performance.now();
+      expect((await walk(east(4, from))).status).toBe(200);
+      took.push(performance.now() - at);
+    }
+    const { undo: kept } = await prisma.travelWalk.findFirstOrThrow({ where: { campaignId, undo: { not: Prisma.DbNull } } });
+    expect(Object.keys((kept as { after: object }).after).filter((key) => key.startsWith('map:')).every((key) => key.startsWith(`map:${valley}:`))).toBe(true);
+    // About 180 ms on the machine this was written on, where it was 1,870 while every map was read; a busy one gets room.
+    expect([...took].sort((a, b) => a - b)[2]).toBeLessThan(600);
+  });
+});
+
+describe('what hangs on the scale and on a hidden place', () => {
+  const edit = (body: object, map = pond) => agents.gm.put(`/api/campaigns/${campaignId}/maps/${map}`).send(body);
+
+  it('back from miles to feet the party\'s token is gone, and sizes and lights are as they were', async () => {
+    const light = { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true };
+    const ogre = token('ogre', { type: 'npc', size: { width: 2, height: 2 }, sightRadius: 12, light });
+    await prisma.map.update({ where: { id: pond }, data: { tokens: toJson([ogre]), feetPerSquare: 5 } });
+    await edit({ feetPerSquare: 1320 });
+    await edit({ feetPerSquare: 2640 });
+    expect(readTokens((await mapRow(pond)).tokens).filter((t) => t.party)).toHaveLength(1);
+    await edit({ feetPerSquare: 5 });
+    expect(readTokens((await mapRow(pond)).tokens)).toEqual([expect.objectContaining({ id: 'ogre', size: ogre.size, sightRadius: 12, light })]);
+    expect((await mapRow(pond)).travel).toBeNull();
+    // To another scale of feet they keep their feet.
+    await edit({ feetPerSquare: 1320 });
+    await edit({ feetPerSquare: 10 });
+    expect(readTokens((await mapRow(pond)).tokens)[0]).toMatchObject({ size: { width: 1, height: 1 }, sightRadius: 6, light: { brightRadius: 2, dimRadius: 4 } });
+    await edit({ feetPerSquare: 5 });
+  });
+  it.each<[string, () => Promise<unknown>]>([
+    ['deleted', () => agents.gm.delete(`/api/campaigns/${campaignId}/maps/${valley}/tokens/stones`)],
+    ['moved away', () => agents.gm.put(`/api/campaigns/${campaignId}/maps/${valley}/tokens/stones`).send({ position: { x: 50, y: 50 } })],
+    ['dragged away', async () => { const ack = { tokenId: 'stones', mapId: valley, x: 50, y: 50 }; socket.emit('token.move.start', ack); socket.emit('token.move.end', ack); await new Promise((r) => setTimeout(r, 500)); }],
+    ['taken to another map', () => agents.gm.post(`/api/campaigns/${campaignId}/maps/${valley}/tokens/move`).send({ tokenIds: ['stones'], targetMapId: pond })],
+  ])('a hidden place %s opens the ground it kept covered', async (_how, change) => {
+    await walk(east(12));
+    expect(await openAt(15, 32)).toBe(false);
+    await change();
+    expect(await openAt(15, 32)).toBe(true);
+    expect(await openAt(10, 45)).toBe(false);
   });
 });

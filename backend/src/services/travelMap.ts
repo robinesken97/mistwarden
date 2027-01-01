@@ -39,14 +39,15 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import { broadcastFogState, broadcastMapData, fogFits, loadFogState, type Token } from '../websocket/shared';
 import { bestEffort, getSocketInstance } from '../websocket/utils';
 import { sendCalendar } from './calendar';
+import { tellGms } from './falls';
 import { afterFogChange, afterFogEdited, fogChange, sendFogChange, type FogChange } from './fogChange';
 import { rollForGm } from './libraryTables';
 import { offerRests } from './restOffers';
 import { checkEncounters, encounterTable } from './timePassing';
 import { applyPart, inTurn, passHours, routeSpeed, sayMiles, type PartOfDay } from './travelDay';
-import { afterTokenMoved } from './tokenMoved';
+import { afterTokenMoved, onTokenMoved } from './tokenMoved';
 import { forgetSceneOn, scenesNaming } from './travelScenes';
-import { campaignState, dropUndo, takeBackWalk, undoOf } from './travelUndo';
+import { dropUndo, takeBackWalk, travelHash, WalkWrites } from './travelUndo';
 
 export type Refused = { refused: string; status: 400 | 404 | 409 };
 const refuse = (status: Refused['status'], refused: string): Refused => ({ status, refused });
@@ -54,6 +55,7 @@ const refuse = (status: Refused['status'], refused: string): Refused => ({ statu
 export const NOT_A_TRAVEL_MAP = 'This is no travel map: its squares are not miles wide';
 export const NO_PARTY = 'The party has no token on this map';
 export const SOMETHING_SINCE = 'Something else has happened since the last walk, so it cannot be taken back. Nothing was changed.';
+export const NOT_ALONE = 'Something else was changed while the party walked, so this walk cannot be taken back.';
 const MAP_NOT_FOUND = 'Map not found';
 const KEEPS_MOVING = 'The table kept changing while the party set out. Nothing moved: press Travel again.';
 
@@ -150,15 +152,15 @@ async function planWalk(campaignId: string, userId: string, asked: MapTravelRequ
   };
 }
 
-type Write = { again: true } | { was: WalkMap; now: Prisma.MapGetPayload<{ select: typeof WALK_READ }>; date: GameDate | null; before: Awaited<ReturnType<typeof campaignState>>; day: WalkedDay };
+type Write = { again: true } | { was: WalkMap; now: Prisma.MapGetPayload<{ select: typeof WALK_READ }>; date: GameDate | null; /** The calendar as it was. */ calendar: unknown; day: WalkedDay };
 
 /** The walk written, all of it in this transaction; `again` where the party, the journey or the calendar are no longer what it was planned with. */
 async function writeWalk(tx: Prisma.TransactionClient, campaignId: string, mapId: string, asked: MapTravelRequest, seen: WalkMap, { end, route, stop, hours, miles, today, now: planned, date }: Plan): Promise<Write> {
   await tx.$queryRaw`SELECT id FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
   const was = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: WALK_READ });
   const key = (map: WalkMap) => JSON.stringify([readTokens(map.tokens).filter((t) => t.party || t.type === 'object').map((t) => [t.id, t.position, t.visible]), map.travel]);
-  const before = await campaignState(tx, campaignId, mapId);
-  if (key(was) !== key(seen) || JSON.stringify(gameDateOf(before.calendar)) !== JSON.stringify(planned)) return { again: true };
+  const { calendar } = await tx.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { calendar: true } });
+  if (key(was) !== key(seen) || JSON.stringify(gameDateOf(calendar)) !== JSON.stringify(planned)) return { again: true };
 
   const minutes = fiveMinutes(hours);
   const passes = asked.passTime === true && minutes > 0;
@@ -169,7 +171,7 @@ async function writeWalk(tx: Prisma.TransactionClient, campaignId: string, mapId
   const last = travel.trail[travel.trail.length - 1];
   const trail = [...travel.trail, ...walked.slice(sameCell(last, walked[0]) ? 1 : 0)].slice(-ROUTE_CELLS_MAX);
   const next: MapTravel = {
-    trail, ...(ahead.length > 1 && { route: ahead }), stop, canTakeBack: false, ...(travel.lastSceneId && { lastSceneId: travel.lastSceneId }),
+    trail, ...(ahead.length > 1 && { route: ahead }), stop, canTakeBack: false, ...(travel.battleFeet && { battleFeet: travel.battleFeet }), ...(travel.lastSceneId && { lastSceneId: travel.lastSceneId }),
     today: { ...today, hours: Math.round((today.hours + hours) * 1e6) / 1e6, miles: today.miles + miles, fed: [...new Set([...today.fed, ...asked.characterIds])] },
   };
   const tokens = readTokens(was.tokens).map((t) => (t.party ? { ...t, position: walked[end]! } : t));
@@ -181,7 +183,7 @@ async function writeWalk(tx: Prisma.TransactionClient, campaignId: string, mapId
   await tx.travelWalk.create({ data: { campaignId, dayId: asked.dayId, mapId, day: toJson(day) } });
   if (arrived) await tx.campaign.update({ where: { id: campaignId }, data: { calendar: toJson(arrived) }, select: { id: true } });
   const now = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens), travel: toJson(next), ...(revealed && { fogData: toJson(revealed) }) }, select: WALK_READ });
-  return { was, now, date: arrived, before, day };
+  return { was, now, date: arrived, calendar, day };
 }
 
 /** The fog with the ground round these cells of the trail open, up to that of the places still hidden. */
@@ -230,20 +232,25 @@ export async function walkRoute(campaignId: string, userId: string, mapId: strin
       if ('refused' in plan) return plan;
       if (plan.end === 0) return nightFalls(campaignId, userId, mapId, asked, plan);
 
-      const done = await withMapsLocked([mapId], (tx) => writeWalk(tx, campaignId, mapId, asked, seen.map, plan)).catch((err: unknown) => {
+      // All the walk writes from here on is known as its own (services/travelUndo.ts).
+      const writes = new WalkWrites(campaignId, mapId);
+      const done = await writes.run(() => withMapsLocked([mapId], (tx) => writeWalk(tx, campaignId, mapId, asked, seen.map, plan))).catch((err: unknown) => {
         // The same day from another process at the same moment: its walk is the one.
         if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return { again: true as const };
         throw err;
       });
       if ('again' in done) continue;
 
-      await tellWalk(campaignId, userId, mapId, done.was, done.now);
-      if (done.date) sendCalendar(campaignId, done.date);
-      if (plan.restedMinutes > 0) await bestEffort('the night before a walk', () => sleep(campaignId, userId, plan.restedMinutes));
-      const answer = await dayOf(campaignId, userId, asked, done.day);
-      if (asked.announce && done.day.miles > 0) await bestEffort('the miles of a walk', () => sayMiles(campaignId, done.day.miles, asked.pace, asked.by));
-      if (done.day.timePassed) await bestEffort('the hours of a walk', () => passHours(campaignId, userId, done.day.minutes));
-      await bestEffort('what takes a walk back', () => keepUndo(campaignId, mapId, asked.dayId, done.before));
+      const answer = await writes.run(async () => {
+        await tellWalk(campaignId, userId, mapId, done.was, done.now);
+        if (done.date) sendCalendar(campaignId, done.date);
+        if (plan.restedMinutes > 0) await bestEffort('the night before a walk', () => sleep(campaignId, userId, plan.restedMinutes));
+        const day = await dayOf(campaignId, userId, asked, done.day);
+        if (asked.announce && done.day.miles > 0) await bestEffort('the miles of a walk', () => sayMiles(campaignId, done.day.miles, asked.pace, asked.by));
+        if (done.day.timePassed) await bestEffort('the hours of a walk', () => passHours(campaignId, userId, done.day.minutes));
+        return day;
+      });
+      await bestEffort('what takes a walk back', () => keepUndo(campaignId, mapId, asked.dayId, writes, { was: done.calendar, left: done.date ?? done.calendar }));
       await tellGmsTravel(campaignId, mapId);
       return answer;
     }
@@ -263,13 +270,17 @@ async function nightFalls(campaignId: string, userId: string, mapId: string, ask
   return applied!;
 }
 
-/** The walk is over and written: keep what takes it back. */
-async function keepUndo(campaignId: string, mapId: string, dayId: string, before: Awaited<ReturnType<typeof campaignState>>): Promise<void> {
-  await withMapsLocked([mapId], async (tx) => {
+/** The walk is over and written: keep what takes it back. Where somebody else wrote to the same rows meanwhile there is nothing to keep, and the DM is told why. */
+async function keepUndo(campaignId: string, mapId: string, dayId: string, writes: WalkWrites, calendar: { was: unknown; left: unknown }): Promise<void> {
+  const kept = await withMapsLocked([mapId], async (tx) => {
+    const undo = await writes.undo(tx, calendar);
+    if (!undo) return false;
     await tx.$executeRaw`UPDATE "Map" SET "travel" = jsonb_set("travel", '{canTakeBack}', 'true') WHERE id = ${mapId}`;
-    const undo = undoOf(before, await campaignState(tx, campaignId, mapId), mapId);
+    undo.after[`map:${mapId}:travel`] = await travelHash(tx, mapId);
     await tx.travelWalk.update({ where: { campaignId_dayId: { campaignId, dayId } }, data: { undo: toJson(undo) } });
+    return true;
   });
+  if (!kept) await tellGms(campaignId, 'Travel', NOT_ALONE);
 }
 
 /** The last walk taken back, all of it or nothing. */
@@ -288,23 +299,29 @@ export async function takeBackTravel(campaignId: string, userId: string, mapId: 
 
 // ── Beside the walk ──
 
-/** A place of a travel map is shown: the ground that was kept under the fog round it opens as far as the trail sees it. */
-export async function openPlace(campaignId: string, mapId: string, tokenId: string): Promise<void> {
+/** A hidden place as it was: where it stood and how much ground it kept. */
+type Place = Parameters<typeof hiddenPlaces>[0][number];
+
+/**
+ * A place of a travel map is hidden no more, or not there: shown to the players, moved, deleted or taken to another map. The ground it kept under the
+ * fog opens as far as the trail sees it; that of the places still hidden stays. `was`: these places as they were.
+ */
+export async function openPlaces(campaignId: string, mapId: string, was: readonly Place[]): Promise<void> {
+  const places = hiddenPlaces(was);
+  if (places.length === 0) return;
   const map = await prisma.map.findUnique({ where: { id: mapId }, select: { feetPerSquare: true, fogEnabled: true, travel: true } });
   if (!map || !isTravelMap(map) || !map.fogEnabled || !readTravel(map.travel)?.trail.length) return;
   const io = getSocketInstance();
   const change = await writeThenSend(mapId, async (tx): Promise<{ fog: FogState; change: FogChange } | null> => {
     const now = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: WALK_READ });
     const travel = readTravel(now.travel);
-    const tokens = readTokens(now.tokens);
     if (!travel || !now.fogEnabled || !fogFits(now)) return null;
-    const hidden = hiddenPlaces(tokens);
-    const place = hiddenPlaces(tokens.filter((t) => t.id === tokenId).map((t) => ({ ...t, visible: false })));
-    // Only what this place held back: fog the DM has laid elsewhere since stays.
-    const held = openedCells(travel.trail, [...hidden, ...place], now);
-    const fresh = [...openedCells(travel.trail, hidden, now)].filter((cell) => !held.has(cell));
+    const hidden = hiddenPlaces(readTokens(now.tokens));
+    // Only what these held back: fog the DM has laid elsewhere since stays.
+    const held = openedCells(travel.trail, [...hidden, ...places], now);
+    const open = new Set([...openedCells(travel.trail, hidden, now)].filter((cell) => !held.has(cell)));
+    if (open.size === 0) return null;
     const before = loadFogState(now, now.fogData as FogState | null);
-    const open = new Set(fresh);
     const fog = { ...before, revealed: before.revealed.map((shown, i) => shown || open.has(i)) };
     await tx.map.update({ where: { id: mapId }, data: { fogData: toJson(fog) }, select: { id: true } });
     return { fog, change: await fogChange(tx, mapId, { ...now, fogData: before }) };
@@ -312,6 +329,17 @@ export async function openPlace(campaignId: string, mapId: string, tokenId: stri
     if (written) await bestEffort('the ground of a place', () => sendFogChange(io, campaignId, mapId, written.fog, written.change, turn));
   });
   if (change) await afterFogChange(io, campaignId, mapId, change.change);
+}
+
+let unhook: (() => void) | null = null;
+/** Let the ground of a hidden place open behind it when it is moved, however that is done; once per process. */
+export function registerPlaceMoves(): void {
+  unhook ??= onTokenMoved(async ({ campaignId, mapId, tokenId, from }) => {
+    const map = await prisma.map.findUnique({ where: { id: mapId }, select: { feetPerSquare: true } });
+    if (!map || !isTravelMap(map)) return;
+    const place = readTokens((await prisma.map.findUnique({ where: { id: mapId }, select: { tokens: true } }))?.tokens ?? []).find((t) => t.id === tokenId);
+    if (place) await openPlaces(campaignId, mapId, [{ ...place, position: from }]);
+  });
 }
 
 /** A scene is deleted: what named it is told to the DM. */
@@ -322,12 +350,12 @@ export async function forgetScene(campaignId: string, sceneId: string): Promise<
   }
 }
 
-/** The table goes back to the travel map, in the transaction that puts it there: what stopped them is fought. True where that was so. */
-export async function backFromFight(tx: Prisma.TransactionClient, campaignId: string, mapId: string): Promise<boolean> {
+/** The table goes back to the travel map, in the transaction that puts it there: from the scene this journey opened, what stopped them is fought. True where that was so. */
+export async function backFromFight(tx: Prisma.TransactionClient, campaignId: string, mapId: string, leftId: string): Promise<boolean> {
   const map = await tx.map.findUnique({ where: { id: mapId }, select: { travel: true, tokens: true } });
   const travel = readTravel(map?.travel);
   const encounter = travel?.stop?.encounter;
-  if (!travel || !encounter || encounter.fought) return false;
+  if (!travel || !encounter || encounter.fought || !travel.setups?.some((s) => s.sceneId === leftId)) return false;
   // At the very end of the way the place they have reached is there too.
   const at = travel.trail[travel.trail.length - 1];
   const place = travel.route ? undefined : readTokens(map!.tokens).find((t) => !t.party && t.type === 'object' && sameCell(t.position, at));

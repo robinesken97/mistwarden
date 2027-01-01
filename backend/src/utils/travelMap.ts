@@ -33,6 +33,8 @@ export interface MapTravel {
   today?: TravelToday;
   canTakeBack?: boolean;
   lastSceneId?: string;
+  /** The feet a square was before the map had miles: what sizes and lights on it are still counted in. The server's own note. */
+  battleFeet?: number;
   /** The scenes the party was put into at this stop, so a second press sets up nothing twice. The server's own note. */
   setups?: Array<{ sceneId: string; templateId?: string; creatures: boolean }>;
 }
@@ -62,7 +64,7 @@ export function readTravelFrom(stored: unknown): TravelFrom | null {
 }
 
 /** What the DM is sent of the journey, built field by field: a field added later reaches nobody until it is named here. */
-export type TravelSent = Pick<MapTravel, 'trail'> & Partial<Omit<MapTravel, 'setups'>>;
+export type TravelSent = Pick<MapTravel, 'trail'> & Partial<Omit<MapTravel, 'setups' | 'battleFeet'>>;
 
 /**
  * `Map.travel` as one reader is sent it: for anyone but the DM the trail alone. A party the DM has put somewhere else by hand has left

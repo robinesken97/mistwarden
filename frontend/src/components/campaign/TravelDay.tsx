@@ -53,7 +53,7 @@ const VESSELS: ReadonlyArray<[WaterVehicle, string]> = [['galley', 'Galley'], ['
 /** The saves for travelling too long, on the march or in the water. */
 const isTiring = (save: TravelSave) => save.for !== 'water';
 
-/** What the DM has set. What is left out follows the campaign: everyone travels, everyone rolls, the scene says how hot it is. */
+/** What the DM has set. What is left out follows the campaign: every player's character travels, an NPC sheet only where picked, everyone rolls, the scene says how hot it is. */
 export interface TravelDraft {
   by: TravelBy;
   vessel: WaterVehicle;
@@ -190,7 +190,7 @@ function TravelWindow({ campaignId, day, onDay, onClose, way }: DayProps & { cam
   const [done, setDone] = useState<{ applied: TravelApplied; request: TravelRequest; preview: TravelPreview; checkRefused: string | null } | null>(null);
   const sending = usePending();
 
-  const going = useMemo(() => people.characters.filter((c, i) => (draft.going ? draft.going.includes(c.id) : i < TRAVELLERS_MAX)), [people.characters, draft.going]);
+  const going = useMemo(() => (draft.going ? people.characters.filter((c) => draft.going!.includes(c.id)) : people.characters.filter((c) => !c.npc).slice(0, TRAVELLERS_MAX)), [people.characters, draft.going]);
   const rollers = going.filter((c) => !draft.rollers || draft.rollers.includes(c.id));
   const hasOwn = going.some((c) => draft.own[c.id]);
   const wanted: TravelRequest = {

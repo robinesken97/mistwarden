@@ -15,6 +15,7 @@ import { prisma } from '../config/database';
 import type { AuthenticatedRequest } from '../middleware/rbac';
 import { campaignGM } from '../middleware/compose';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
+import { characterSheets } from '../services/sides';
 import { creaturesNamed } from '../services/libraryTables';
 import { inTurn } from '../services/travelDay';
 import { NOT_A_TRAVEL_MAP, takeBackTravel, tellGmsTravel, walkRoute, type Refused } from '../services/travelMap';
@@ -90,12 +91,15 @@ function freePlace(near: Cell, size: Size, frame: GridFrame, taken: Set<string>)
   return from;
 }
 
-/** What a character's token is like: as it stands on another scene, and as the roster places it where it stands on none. */
-function characterBody(character: { id: string; name: string; tokenImageUrl: string | null }, elsewhere: { token: Token; feetPerSquare: number } | undefined, feetPerSquare: number): Record<string, unknown> & { size: Size } {
+/**
+ * What a character's token is like: as it stands on another scene, what the DM keeps from the players included, and as the roster places it where
+ * it stands on none. An NPC's sheet that stands nowhere comes in hidden: nobody has shown it to the players yet.
+ */
+function characterBody(character: { id: string; name: string; tokenImageUrl: string | null }, elsewhere: { token: Token; feetPerSquare: number } | undefined, feetPerSquare: number, npc: boolean): Record<string, unknown> & { size: Size } {
   const was = elsewhere && rescaleSenses(elsewhere.token, elsewhere.feetPerSquare, feetPerSquare);
-  const kept = was && Object.fromEntries((['name', 'imageUrl', 'displayMode', 'disposition', 'showHpBar', 'icon', 'light', 'visionEnabled', 'sightRadius', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness'] as const)
+  const kept = was && Object.fromEntries((['name', 'type', 'visible', 'nameHidden', 'obscured', 'revealedTo', 'imageUrl', 'displayMode', 'disposition', 'showHpBar', 'icon', 'light', 'visionEnabled', 'sightRadius', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness'] as const)
     .flatMap((field) => (was[field] === undefined ? [] : [[field, was[field]]])));
-  return { name: character.name, imageUrl: character.tokenImageUrl, type: 'player', ...kept, characterId: character.id, size: ONE };
+  return { name: character.name, imageUrl: character.tokenImageUrl, type: npc ? 'npc' : 'player', visible: !npc, ...kept, characterId: character.id, size: ONE };
 }
 
 /** The bodies of the creatures met, hidden from the players, each named and numbered. One the library does not know is a plain token of that name. */
@@ -135,11 +139,12 @@ async function openScene(campaignId: string, mapId: string, userId: string, { sc
   if (isTravelMap(ground)) return refuse(400, 'A fight needs a scene, not another travel map');
 
   const ids = [...new Set(characterIds)];
-  const characters = await prisma.character.findMany({ where: { id: { in: ids }, campaignId }, select: { id: true, name: true, tokenImageUrl: true } });
+  const characters = await prisma.character.findMany({ where: { id: { in: ids }, campaignId }, select: { id: true, name: true, tokenImageUrl: true, userId: true, npc: true } });
+  const played = await characterSheets(campaignId, characters);
   if (characters.length < ids.length) return refuse(400, 'characterIds must name characters of this campaign');
   const maps = await prisma.map.findMany({ where: { campaignId, isTemplate: false }, select: { id: true, tokens: true, feetPerSquare: true }, orderBy: { updatedAt: 'desc' } });
   const standing = (id: string) => maps.flatMap((m) => readTokens(m.tokens).filter((t) => t.characterId === id).map((token) => ({ token, feetPerSquare: m.feetPerSquare })))[0];
-  const people = ids.map((id) => characterBody(characters.find((c) => c.id === id)!, standing(id), ground.feetPerSquare));
+  const people = ids.map((id) => characterBody(characters.find((c) => c.id === id)!, standing(id), ground.feetPerSquare, !played.has(id)));
   const met = creatures ? await creatureBodies(campaignId, creatures, ground.feetPerSquare) : [];
   const prepared: TokenToAdd[] = [];
   for (const body of [...people, ...met]) {
@@ -149,16 +154,15 @@ async function openScene(campaignId: string, mapId: string, userId: string, { sc
   }
 
   const outcome = await withMapsLocked([mapId, groundId], async (tx): Promise<Refused | { sceneId: string; added: AddedToken[] }> => {
-    // Everything that writes the journey holds the campaign's row (services/travelMap.ts).
-    await tx.$queryRaw`SELECT id FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
-    const travel = readTravel((await tx.map.findUnique({ where: { id: mapId }, select: { travel: true } }))?.travel) ?? { trail: [] };
+    const journey = async () => readTravel((await tx.map.findUnique({ where: { id: mapId }, select: { travel: true } }))?.travel) ?? { trail: [] };
+    // Only who has the campaign's turn changes these, as this does.
+    const { setups = [] } = await journey();
     const copied = groundId === templateId ? await copyMapLocked(tx, campaignId, groundId, 'fromTemplate', { tokens: true, fog: true, drawings: true }) : null;
     if (copied && !('done' in copied)) throw new SummonRefused(copied);
     const id = copied?.done.id ?? groundId;
     const scene = await tx.map.findUnique({ where: { id }, select: ADD_TOKEN_READ });
     if (!scene) return refuse(404, SCENE_NOT_FOUND);
     const tokens = readTokens(scene.tokens);
-    const setups = travel.setups ?? [];
     const metBefore = setups.some((s) => s.sceneId === id && s.creatures);
 
     const taken = new Set(tokens.flatMap((t) => standsOn(t.position, t.size ?? ONE, scene)));
@@ -182,6 +186,9 @@ async function openScene(campaignId: string, mapId: string, userId: string, { sc
       select: { id: true },
     });
     const own = setups.find((s) => s.sceneId === id);
+    // Everything that writes the journey holds the campaign's row, taken after the sheets (services/travelUndo.ts).
+    await tx.$queryRaw`SELECT id FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
+    const travel = await journey();
     await tx.map.update({
       where: { id: mapId },
       data: { travel: toJson({

@@ -33,7 +33,7 @@ export default function PlaceFold({ token, hex, save }: { token: Token; hex: boo
         <div className="flex flex-col gap-3">
           <FieldLabel as="div">{cells} kept under the fog</FieldLabel>
           <ChoiceSegments label={`${cells} kept under the fog`} hideLabel value={String(token.hiddenGround ?? 1)} options={GROUND} onChange={(n) => save({ hiddenGround: Number(n) })} />
-          <Hint>Round this place, until you show it: its name may be printed on the map.</Hint>
+          <Hint>Round this place, until you show it: its name may be printed on the map. Players can see that the fog stays here.</Hint>
         </div>
       </div>
     </FoldHead>
