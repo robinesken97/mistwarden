@@ -28,6 +28,22 @@ export function sheetKeepingTravelFields(incoming: unknown, stored: unknown): un
   return withinExhaustion(kept.length ? { ...incoming, ...Object.fromEntries(kept.map((field) => [field, stored[field]])) } : incoming);
 }
 
+/** A save that is not the DM's keeps the stored days between adventures, whatever it sent: only their routes write them (services/downtime.ts). */
+export function sheetKeepingDowntime(incoming: unknown, stored: unknown): unknown {
+  if (!isPlainObject(incoming)) return incoming;
+  const { downtime: _sent, ...sheet } = incoming;
+  const kept = isPlainObject(stored) ? stored.downtime : undefined;
+  return kept === undefined ? sheet : { ...sheet, downtime: kept };
+}
+
+/** The sheet without unfinished level training, which was the campaign's it leaves; null where it holds none. */
+export function withoutLevelTraining(sheet: unknown): Record<string, unknown> | null {
+  if (!isPlainObject(sheet) || !isPlainObject(sheet.downtime) || !Array.isArray(sheet.downtime.projects)) return null;
+  const { projects, ...downtime } = sheet.downtime;
+  const kept = projects.filter((p) => !isPlainObject(p) || p.kind !== 'level');
+  return kept.length === projects.length ? null : { ...sheet, downtime: { ...downtime, ...(kept.length > 0 && { projects: kept }) } };
+}
+
 /** The character without these fields, for a reader who is neither its owner nor the DM. */
 export function sheetHidingTravel<C extends { data: Prisma.JsonValue }>(given: C, readerId: string): C {
   if (playsSheet(readerId, given as unknown as { id: string; userId: string })) return given;

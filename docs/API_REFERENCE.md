@@ -585,7 +585,7 @@ another clears `trainedForLevel`. Optional are `hirelings`
 `cp`, `atLeast` where the SRD gives a minimum), `totalCp`, `purseCp`, the `purse`
 after paying, `shortCp` where it holds too little, the `project` the days go into
 (`days` done `of` those it takes, `done`), a `save` after recuperating, `notes`
-and a `status`: `ready`, `short`, `by-hand`, `dead` or `not-found`.
+and a `status`: `ready`, `short`, `refused` (copying that does not fit the days, at eight hours a day; `reason`), `by-hand`, `dead` or `not-found`.
 
 `apply` also takes a `downtimeId` of up to 64 characters and `passTime`. It takes
 the coins and keeps the project on the sheet (`downtime`, sent to the owner and

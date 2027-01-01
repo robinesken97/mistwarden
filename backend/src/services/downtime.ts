@@ -32,8 +32,8 @@ import { passControlTime } from './effectControl';
 import { passLongRests } from './longRest';
 import { passSceneTime } from './sceneSaves';
 
-/** `not-found` names the id alone. `short`: the purse does not pay for it, nothing is written. */
-export type DowntimeStatus = 'ready' | 'applied' | 'short' | 'already-applied' | 'by-hand' | 'dead' | 'not-found';
+/** `refused`: the days do not allow it (`reason`). `not-found` names the id alone. `short`: the purse does not pay for it, nothing is written. */
+export type DowntimeStatus = 'ready' | 'applied' | 'short' | 'refused' | 'already-applied' | 'by-hand' | 'dead' | 'not-found';
 export interface DowntimeResult extends Partial<DowntimeOutcome> { characterId: string; name?: string; status: DowntimeStatus; reason?: string; /** The save after recuperating, once rolled; null where the server cannot. */ saved?: { total: number | null; passed: boolean } | null }
 
 const NOT_HERE = 'Not a character of this campaign';
@@ -62,7 +62,7 @@ export async function previewDowntime(campaignId: string, request: DowntimePrevi
     const why = barred(row);
     if (why) return { characterId, name: row.name, ...why };
     const outcome = downtimeOf(sheetAsRead(row.gameSystem, row.data), request.days, plan, row.trainedForLevel);
-    return { characterId, name: row.name, status: outcome.shortCp ? 'short' : 'ready', ...outcome };
+    return { characterId, name: row.name, ...outcome, ...(outcome.refused ? { status: 'refused' as const, reason: outcome.refused } : { status: outcome.shortCp ? 'short' as const : 'ready' as const }) };
   }) };
 }
 
@@ -108,6 +108,7 @@ export async function applyDowntime(campaignId: string, userId: string, request:
       const kept = keptDowntime(sheet);
       if (kept.applied?.includes(downtimeId)) { results.set(characterId, { ...told, status: 'already-applied', reason: 'These days are already applied to the character' }); continue; }
       const outcome = downtimeOf(sheet, days, plan, row.trainedForLevel);
+      if (outcome.refused) { results.set(characterId, { ...told, ...outcome, status: 'refused', reason: outcome.refused }); continue; }
       if (outcome.shortCp) { results.set(characterId, { ...told, ...outcome, status: 'short' }); continue; }
       const projects = projectsAfter(kept, outcome.project);
       const data = { ...sheet, currency: outcome.purse, downtime: { applied: [downtimeId, ...(kept.applied ?? [])].slice(0, APPLIED_MAX), ...(projects.length > 0 && { projects }) } };

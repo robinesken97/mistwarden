@@ -95,6 +95,12 @@ describe('copying spells, magic items and level training', () => {
     expect(downtimeOf(sheet({ level: 4, classes: [{ name: 'Fighter', level: 3 }] }), 5, train, 4).trainedFor).toBe(5);
   });
 
+  it('refuses a copy whose hours do not fit the days', () => {
+    const nine = plan({ ...copy, level: 9 }, { lifestyle: 'wretched' });
+    expect(downtimeOf(sheet({ currency: { gp: 500 } }), 2, nine).refused).toBe('Copying takes 18 hours: choose at least 3 days');
+    expect(downtimeOf(sheet({ currency: { gp: 500 } }), 3, nine).refused).toBeUndefined();
+  });
+
   it('copies an own spell into another book for 10 gp a level', () => {
     expect(costs(downtimeOf(sheet(), 1, plan({ ...copy, own: true }, { lifestyle: 'wretched' })))).toEqual([['Copying Fireball', 3000]]);
   });

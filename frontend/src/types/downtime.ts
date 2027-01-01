@@ -26,7 +26,7 @@ export interface DowntimeApplyRequest extends DowntimeRequest { downtimeId: stri
 export interface DowntimeResult {
   characterId: string;
   name?: string;
-  status: 'ready' | 'applied' | 'short' | 'already-applied' | 'by-hand' | 'dead' | 'not-found';
+  status: 'ready' | 'applied' | 'short' | 'refused' | 'already-applied' | 'by-hand' | 'dead' | 'not-found';
   reason?: string;
   costs?: Array<{ what: string; cp: number; atLeast?: true }>;
   totalCp?: number;

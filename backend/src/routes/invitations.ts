@@ -3,6 +3,7 @@
  * Campaign Invitations
  */
 
+import { forgetLevelTraining } from '../services/levelTraining';
 import { Router, Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { authenticated } from '../middleware/compose';
@@ -179,6 +180,7 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
           forms.push(...(await endFormsLeaving(tx, { id: { in: characterIds }, userId, campaignId: null })));
           for (const characterId of characterIds) {
             await clearGmNotes(tx, characterId);
+            await forgetLevelTraining(tx, { id: characterId, userId, campaignId: null });
             await dropItemSecretsOfOthers(tx, characterId, invitation.campaignId);
             await dropLinksOnMove(tx, characterId, invitation.campaignId, { userId, isGm: false });
           }
@@ -192,8 +194,6 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
               campaignId: invitation.campaignId,
               // Brought by a player: player's characters (Character.npc), whatever they were elsewhere.
               npc: false,
-              // Training was the campaign's it was done in (services/downtime.ts).
-              trainedForLevel: null,
             },
           });
           if (assigned.count !== characterIds.length) {

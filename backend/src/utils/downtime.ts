@@ -7,7 +7,7 @@
 import type { DowntimePlan } from '../validators/downtime';
 import {
   coinWords, crafting, craftingLifestyleCost, hirelingCost, lifestyleCost, payFrom, professionLifestyle, purseCp, purseOf, recuperating,
-  RESEARCH_CP_PER_DAY, spellcastingServiceCost, spellCopying, TRAINING_CP_PER_DAY, TRAINING_DAYS, type Cost, type Lifestyle, type Purse,
+  RESEARCH_CP_PER_DAY, spellcastingServiceCost, spellCopying, DOWNTIME_HOURS_PER_DAY, TRAINING_CP_PER_DAY, TRAINING_DAYS, type Cost, type Lifestyle, type Purse,
 } from './rules/dayRules';
 import { hasFeature } from './rules/effects/castingOptions';
 import { sheetLevel } from './levelUpRules';
@@ -29,6 +29,8 @@ export interface DowntimeOutcome {
   project?: DowntimeProject & { done?: true };
   /** The level the character has now trained for (level training, finished). */
   trainedFor?: number;
+  /** Why these days cannot be spent as asked: nothing is taken. */
+  refused?: string;
   /** The save after recuperating. */
   save?: { ability: 'con'; dc: number };
   notes: string[];
@@ -88,6 +90,7 @@ export function downtimeOf(sheet: unknown, days: number, plan: Omit<DowntimePlan
   let project: DowntimeOutcome['project'];
   let save: DowntimeOutcome['save'];
   let trainedFor: number | undefined;
+  let refused: string | undefined;
   /** So many of the days go into it; what is left of them is free. */
   const work = (base: DowntimeProject) => {
     const spent = Math.min(days, Math.max(0, base.of - base.days));
@@ -120,6 +123,7 @@ export function downtimeOf(sheet: unknown, days: number, plan: Omit<DowntimePlan
     const savant = activity.school === 'evocation' && evocationSavant(sheet);
     const copied = spellCopying(activity.level, { own: activity.own, savant });
     add(`Copying ${activity.name}`, exact(copied.costCp));
+    if (copied.hours > days * DOWNTIME_HOURS_PER_DAY) refused = `Copying takes ${copied.hours} hours: choose at least ${daysWord(Math.ceil(copied.hours / DOWNTIME_HOURS_PER_DAY))}`;
     notes.push(`${copied.hours} ${copied.hours === 1 ? 'hour' : 'hours'} of the days${savant ? `, halved by Evocation Savant` : ''}`);
   } else if (activity.kind === 'training') {
     const spent = work(projects.find((p) => same(p, { kind: 'training', name: activity.name })) ?? { kind: 'training', name: activity.name, days: 0, of: TRAINING_DAYS });
@@ -147,6 +151,6 @@ export function downtimeOf(sheet: unknown, days: number, plan: Omit<DowntimePlan
   const after = payFrom(before, totalCp);
   return {
     costs, totalCp, purseCp: purseCp(before), purse: after ?? before, ...(!after && { shortCp: totalCp - purseCp(before) }),
-    ...(project && { project }), ...(trainedFor && { trainedFor }), ...(save && { save }), notes,
+    ...(refused && { refused }), ...(project && { project }), ...(trainedFor && { trainedFor }), ...(save && { save }), notes,
   };
 }

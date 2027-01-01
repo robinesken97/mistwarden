@@ -48,10 +48,11 @@ import { broadcastMapData } from '../websocket/shared';
 import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
 } from '../utils/gmNotes';
-import { sheetKeepingTravelFields } from '../utils/travelFields';
+import { sheetKeepingDowntime, sheetKeepingTravelFields } from '../utils/travelFields';
 import { keepLasting } from '../utils/lastingChanges';
 import { lastingChanges } from '../utils/rules/effects/lasting';
 import { sayClosed } from '../services/lastingChanges';
+import { forgetLevelTraining } from '../services/levelTraining';
 import { tellSecondLongRest } from '../services/longRest';
 import { campaignConcentrationMode } from '../websocket/handlers/characters';
 import { resendInitiative } from '../websocket/handlers/initiative';
@@ -1047,7 +1048,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       const withRecord = sheetKeepingConversionRecord(sheetSystem, formed, storedData);
       // A 5E save that does not name the food count and its like keeps the stored ones: an older client drops them.
       // Which conditions only the DM sees is the server's to say (utils/sheetConditions.ts).
-      const whole = sheetSystem === 'FIFTH_EDITION' ? sheetKeepingHiddenConditions(sheetKeepingTravelFields(withRecord, storedData), storedData, isGm) : withRecord;
+      const travelled = sheetSystem === 'FIFTH_EDITION' ? sheetKeepingTravelFields(withRecord, storedData) : withRecord;
+      const whole = sheetSystem === 'FIFTH_EDITION' ? sheetKeepingHiddenConditions(isGm ? travelled : sheetKeepingDowntime(travelled, storedData), storedData, isGm) : withRecord;
       return keepsGmNotes ? sheetKeepingGmNotes(character.gameSystem, whole, storedData) : whole;
     };
     if (data !== undefined) {
@@ -1884,9 +1886,10 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
         if (leftCampaignId) await removeFromMemberCharacters(tx, ownerId, leftCampaignId, id);
         // What was on it, and what it cast, belongs to the campaign it leaves.
         const effects = await endEffectsLeaving(tx, { id });
+        await forgetLevelTraining(tx, { id });
         const updatedCharacter = await tx.character.update({
           where: { id },
-          data: { campaignId: null, levelUpApproved: false, trainedForLevel: null },
+          data: { campaignId: null, levelUpApproved: false },
           include: {
             campaign: {
               select: {
@@ -1972,11 +1975,12 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
         await clearGmNotes(tx, id);
         await dropItemSecretsOfOthers(tx, id, campaignId);
         await dropLinksOnMove(tx, id, campaignId, { userId, isGm: membership.role === 'GM' });
+        await forgetLevelTraining(tx, { id });
       }
       const updatedCharacter = await tx.character.update({
         where: { id },
         // Entering a campaign, it is marked by who brings it: its GM's an NPC, anyone else's a player's character.
-        data: { campaignId, ...(fromCampaignId !== campaignId && { npc: markFor(membership.role), trainedForLevel: null }) },
+        data: { campaignId, ...(fromCampaignId !== campaignId && { npc: markFor(membership.role) }) },
         include: {
           campaign: {
             select: {
