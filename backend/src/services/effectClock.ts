@@ -526,7 +526,7 @@ const abilityName = (ability: AbilityKey): FifthEditionAbilityName => ABILITY_LA
 /** The table's effects in force on the row's target. `hiddenToo` false leaves out those only the GM knows of: their dice would stand in a roll the player reads. */
 export async function effectsOn(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, hiddenToo: boolean): Promise<Effect[]> {
   const target = row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId };
-  return (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), ...target, ...(!hiddenToo && { hidden: false }) }, select: { effect: true } }))
+  return (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), ...target, ...(!hiddenToo && { hidden: false }) }, select: { effect: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }))
     .flatMap((r) => readEffects([r.effect]) ?? []);
 }
 
