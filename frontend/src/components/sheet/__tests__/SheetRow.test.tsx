@@ -77,10 +77,10 @@ describe('SheetRow', () => {
   });
 
   // jsdom lays nothing out: the classes are what hold the distances and the fills.
-  it('keeps 16 px from the line of a group head, 28 to the next one, and lifts its buttons off the opened surface', () => {
+  it('keeps 16 px from a group head, 28 to the next one, and lifts its buttons off the opened surface', () => {
     const { container } = render(<SheetRow symbol="*" title="Potion" details={fireball} open onToggle={() => {}} trailing={<SheetRowButton>Use</SheetRowButton>} />);
     const surface = container.querySelector('[data-row-item]')!;
-    expect(surface).toHaveClass('[.group-head+&]:mt-3', '[.group-head+[data-attack-entry]>&:first-child]:mt-3', '[.row-group>&:last-child]:mb-7');
+    expect(surface).toHaveClass('[.group-head+&]:mt-4', '[.group-head+[data-attack-entry]>&:first-child]:mt-3', '[.row-group>&:last-child]:mb-7');
     expect(surface.className).toContain('color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))');
     expect(surface.className).toContain('color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))');
     // 12 px from its edge to the ring or a name over two lines, whatever stands at the row's end.

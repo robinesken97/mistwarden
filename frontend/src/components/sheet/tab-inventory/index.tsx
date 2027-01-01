@@ -943,9 +943,9 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   );
 
   return (
-    // An opened row's box is ink of its own: the sketch keeps 16 px from a head's line to it and 28 px from it to the next head.
+    // An opened row's box is ink of its own: the sketch keeps 16 px from a head's words to it and 28 px from it to the next head.
     // The coins' letters are tinted by metal, as the sketch writes them.
-    <div ref={setRoot} {...menuHandlers} data-inventory-tab="" className="[&_.group-head+[data-open]]:mt-3 [&_[data-open]:last-child]:mb-7 [&_.bg-coin-gp]:text-[rgb(40_28_6)] [&_.bg-coin-sp]:text-[rgb(30_30_36)] [&_.bg-coin-pp]:text-[rgb(30_30_36)] [&_.bg-coin-cp]:text-[rgb(40_20_8)]">
+    <div ref={setRoot} {...menuHandlers} data-inventory-tab="" className="[&_.group-head+[data-open]]:mt-4 [&_[data-open]:last-child]:mb-7 [&_.bg-coin-gp]:text-[rgb(40_28_6)] [&_.bg-coin-sp]:text-[rgb(30_30_36)] [&_.bg-coin-pp]:text-[rgb(30_30_36)] [&_.bg-coin-cp]:text-[rgb(40_20_8)]">
       {core.onOwnPage && core.held && <Hint>{`Worn and held items are out of use until you revert from ${core.held.name}.`}</Hint>}
       <p role="status" className={cn('text-sm text-ink-muted', live?.equipNote && 'mt-3')}>{live?.equipNote}</p>
       {!inventory.length && !live?.addItems && <Hint className="mt-4">No items.</Hint>}
