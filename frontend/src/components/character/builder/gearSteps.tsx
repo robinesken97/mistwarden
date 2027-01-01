@@ -26,10 +26,11 @@ import { itemSymbol } from '@/utils/libraryRowContent';
 import { offerLine, outsideSchools, schoolRefusal, spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
 import { lessonSpells, rollWealth, spellsByLevel, startingExtra, startingGold, takesWealth, weaponSlots, type BuilderState, type Lesson, type WeaponSlot } from '@/utils/characterBuilder';
 import { picksFor } from '@/utils/startingGear';
-import { armorOf } from '@/utils/rules/fifthEdition';
+import { armorOf, classPreparedMax } from '@/utils/rules/fifthEdition';
 import { libraryRowData } from '@/utils/libraryRows';
 import { ORDINAL } from '@/utils/featureUses';
 import type { BackgroundRow } from '@/types/characterOptions';
+import type { FifthEditionCharacterData } from '@/types/game-systems';
 import { AddedItem, ItemEntry, itemLead, libraryItem, SpellEntry } from './libraryEntries';
 import { AddRow, ChoiceList, ChoiceRow, OwnEntry, Ruled, PROSE } from './lists';
 import { capitalWords } from '@/utils/capitalWords';
@@ -211,7 +212,7 @@ function LessonCard({ lesson, state, set, campaignId }: StepProps & { lesson: Le
   );
 }
 
-export function SpellsStep({ state, set, campaignId, prog, className, edition, lessons = [], sheet }: StepProps & { prog: ClassProgression | undefined; className: string; edition?: string; lessons?: Lesson[]; /** The sheet the choices make so far: what a feature adds to the class's list. */ sheet?: unknown }) {
+export function SpellsStep({ state, set, campaignId, prog, className, edition, lessons = [], sheet }: StepProps & { prog: ClassProgression | undefined; className: string; edition?: string; lessons?: Lesson[]; /** The sheet the choices make so far: what a feature adds to the class's list. */ sheet?: FifthEditionCharacterData }) {
   const library = useCampaignSpellsQuery(campaignId, true).data;
   /** The spells as the library picker opened over them, which its Cancel gives back; null while it is closed. */
   const [before, setBefore] = useState<BuilderState['spells'] | null>(null);
@@ -239,11 +240,19 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
     set({ spells: [...state.spells, s] });
     return `Added ${s.name}.`;
   };
+  // What the class and its features write on the sheet without a pick (Domain Spells, a bonus cantrip).
+  const given = [...new Set([
+    ...lessons.filter((l) => l.from === 'class').flatMap((l) => l.cantrips ?? []),
+    ...(sheet?.spellcasting?.spells ?? []).filter((s) => s.alwaysPrepared).map((s) => s.name),
+  ])];
+  const prepares = caster && highest && sheet && edition !== '2024' ? classPreparedMax(sheet, className) : undefined;
   // A caster's note stands on the list it explains: under its first head.
   const why = (
     <>
       <span className="parts-line block">{facts(row?.cantripsKnown ? `${row.cantripsKnown} cantrips known` : '', row?.spellsKnown ? `${row.spellsKnown} spells known` : '',
-        highest ? slotPart(`slots up to ${levelInWords(highest)}`) : '')}</span>
+        prepares ? `${prepares} spells prepared` : '', highest ? slotPart(`slots up to ${levelInWords(highest)}`) : '')}</span>
+      {prepares && <span className="mt-3 block">Up to {prepares} picks of 1st level and higher start prepared. With more, prepare them on the sheet.</span>}
+      {given.length > 0 && <span className="mt-3 block">Given by {state.cls?.subclass ?? className}, without a pick: {given.join(', ')}.</span>}
       <span className="mt-3 block">A check takes a pick back.</span>
     </>
   );

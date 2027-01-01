@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { Check, Dices, Languages, Lock, Minus, Plus, Star, X, type LucideIcon } from 'lucide-react';
 import { Input, Select } from '@/components/ui/Input';
+import NumberField from '@/components/ui/NumberField';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import AbilityWord from '@/components/ui/AbilityWord';
@@ -13,7 +14,7 @@ import { Row, RowGroup } from '@/components/ui/Row';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { moveFocus } from '@/components/ui/menu';
 import { EditorField } from '@/components/campaign/EditorWindow';
-import { FIELD_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
+import { FIELD_BOX, NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { ABILITY_ICONS, PREREQUISITES } from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
@@ -100,14 +101,15 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
       <ChoiceSegments label="Method" hideLabel options={offered} value={state.method} onChange={method} />
       {state.method === 'standard' && <p className={cn(PROSE, 'mt-3')}>Give each score one of 15, 14, 13, 12, 10 and 8.</p>}
       {state.method === 'pointBuy' && <p className={cn(PROSE, 'mt-3')}>Points left: {POINT_BUY_BUDGET - spent} of {POINT_BUY_BUDGET}.</p>}
-      {state.method === 'manual' && <p className={cn(PROSE, 'mt-3')}>Enter the scores your table agreed on.</p>}
+      {state.method === 'manual' && <p className={cn(PROSE, 'mt-3')}>Enter each score without its species bonus{speciesName ? ` (${speciesName})` : ''}. The bonus is added on top.</p>}
       {state.method === 'roll' && (
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <p className={cn(PROSE, 'min-w-0 flex-1')}>Rolled: {rolls.join(', ')}. Give each score one of them.</p>
           <Button type="button" variant="soft" icon={Dices} onClick={onRoll} className="whitespace-nowrap">Roll again</Button>
         </div>
       )}
-      <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
+      {/* A typed score needs room for its box between the two buttons. */}
+      <div className={cn('mt-4 grid gap-2', state.method === 'manual' ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6' : 'grid-cols-3 sm:grid-cols-6')}>
         {ABILITIES.map((a) => {
           const bonus = totals[a] - state.base[a];
           return (
@@ -127,7 +129,9 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
               ) : (
                 <div className="flex h-11 w-full items-center justify-between">
                   <IconButton ghost size="hit" icon={Minus} label={`${capital(a)} lower`} disabled={!canStep(a, -1)} onClick={() => step(a, -1)} />
-                  <span className={cn(CAP, 'font-bold tabular-nums')}>{state.base[a]}</span>
+                  {state.method === 'manual'
+                    ? <NumberField aria-label={`${capital(a)} score`} min={1} max={30} value={state.base[a]} fallback={state.base[a]} onChange={(score) => set({ base: { ...state.base, [a]: score } })} className={cn(NUMBER_BOX, 'w-12 flex-1 px-1! max-w-16')} />
+                    : <span className={cn(CAP, 'font-bold tabular-nums')}>{state.base[a]}</span>}
                   <IconButton ghost size="hit" icon={Plus} label={`${capital(a)} raise`} disabled={!canStep(a, 1)} onClick={() => step(a, 1)} />
                 </div>
               )}

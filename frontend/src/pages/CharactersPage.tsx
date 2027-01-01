@@ -33,7 +33,8 @@ import CharacterSheetViewerModal from '@/components/character/CharacterSheetView
 import EmptyState from '@/components/common/EmptyState';
 import type { Character, CharacterSummary, Campaign } from '@/types';
 import Button from '@/components/ui/Button';
-import { useTable } from '@/hooks/useTable';
+import { useTable, type CharacterRoute } from '@/hooks/useTable';
+import { draftKey, dropDraft, readDraft } from '@/utils/builderDraft';
 import { apiErrorMessage } from '@/utils/errors';
 import { canEditCharacterIn } from '@/services/permissions';
 import type { CharacterData } from '@/types';
@@ -46,14 +47,14 @@ export default function CharactersPage() {
   const { route, back } = useTable();
   /** "New character": open while the route says so, so other pages open it with a link. */
   const showChooser = (create: boolean) => navigate('/characters', { replace: true, state: { ...route, create } });
+  /** The guided builder, open while the route says so, so a reload comes back to it. */
+  const showBuilder = (build: CharacterRoute['build']) => navigate('/characters', { replace: true, state: { ...route, create: false, build } });
 
   // Modal states
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
-  /** The guided builder while open: its campaign (null: the instance library) and whether the character joins it. */
-  const [builder, setBuilder] = useState<{ campaign: Campaign | null; join: boolean } | null>(null);
   /** The campaign the chooser left for a blank sheet. */
   const [chosenCampaign, setChosenCampaign] = useState<Campaign | null>(null);
   const [selectedCharacter, setSelectedCharacter] = useState<CharacterSummary | null>(null);
@@ -206,6 +207,9 @@ export default function CharactersPage() {
     await logout();
   };
 
+  const { build } = route;
+  const buildCampaign = campaigns.find((c) => c.id === build?.campaignId) ?? null;
+
   const showSuccess = (message: string) => {
     showToast(message, 'success');
   };
@@ -353,26 +357,35 @@ export default function CharactersPage() {
         <NewCharacterChooser
           campaigns={campaigns}
           campaignId={route.table}
+          draftOf={(id) => readDraft(draftKey(user?.id ?? '', id))}
           onClose={back?.onClick ?? (() => showChooser(false))}
           onChoose={(way, campaign, join) => {
-            showChooser(false);
             setChosenCampaign(join ? campaign : null);
-            if (way === 'guided') setBuilder({ campaign, join });
-            else if (way === 'blank') setShowCreateModal(true);
+            if (way === 'over') dropDraft(draftKey(user?.id ?? '', campaign?.id ?? null));
+            if (way === 'guided' || way === 'over') { showBuilder({ campaignId: campaign?.id ?? null, join }); return; }
+            showChooser(false);
+            if (way === 'blank') setShowCreateModal(true);
             else setShowImportModal(true);
           }}
         />
       )}
 
-      {builder && (
+      {/* After a reload the campaigns come first: without its own the builder has nothing to read. */}
+      {build && !loading && (!build.campaignId || buildCampaign) && (
         <CharacterBuilder
-          campaign={builder.campaign}
-          join={builder.join}
+          campaign={buildCampaign}
+          join={build.join}
+          draft={draftKey(user?.id ?? '', build.campaignId)}
           toTable={!!back}
-          onClose={back?.onClick ?? (() => setBuilder(null))}
+          onClose={(kept) => {
+            // First, so that the browser's own Back does not open the builder again.
+            showBuilder(undefined);
+            back?.onClick();
+            if (kept) showToast('Draft kept on this device. Create character brings you back to it.', 'success');
+          }}
           onCreated={(character) => {
+            showBuilder(undefined);
             handleCharacterCreated(character);
-            setBuilder(null);
           }}
         />
       )}

@@ -372,3 +372,81 @@ describe('the ability score methods', () => {
     expect(within(methods).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Standard', 'Point Buy', 'Roll', 'Manual']);
   });
 });
+
+// Mistwarden (2027-01-01): a reload or a closed tab loses nothing.
+describe('the draft on this device', () => {
+  const KEY = 'draft-test';
+  const open = (props: Partial<React.ComponentProps<typeof CharacterBuilder>> = {}) => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    const view = wrap(<CharacterBuilder campaign={CAMPAIGN} draft={KEY} onClose={() => {}} onCreated={() => {}} {...props} />);
+    return { view, dialog: within(screen.getByRole('dialog', { name: 'New character' })) };
+  };
+  const chooseElf = async () => {
+    const first = open();
+    await userEvent.click(await first.dialog.findByText('Elf'));
+    await userEvent.click(first.dialog.getByRole('button', { name: 'Abilities' }));
+    first.view.unmount();
+  };
+
+  it('comes back with its choices and its step, and goes once the character is made', async () => {
+    localStorage.clear();
+    await chooseElf();
+    const onCreated = vi.fn();
+    const { dialog } = open({ onCreated });
+    expect(await dialog.findByRole('radiogroup', { name: 'Method' })).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole('button', { name: 'Species (done)' }));
+    expect((await dialog.findByText('Elf', { selector: '[aria-pressed="true"] *, [aria-checked="true"] *' }))).toBeInTheDocument();
+
+    api.getStarterSheet.mockResolvedValue({ data: STARTER });
+    api.createCharacter.mockResolvedValue({ character: { id: 'new' } });
+    await userEvent.click(dialog.getByRole('button', { name: 'Create as it is' }));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Leave the builder?' })).getByRole('button', { name: 'Create as it is' }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('stays on Save as draft and goes on Discard', async () => {
+    localStorage.clear();
+    await chooseElf();
+    const onClose = vi.fn();
+    const { dialog } = open({ onClose });
+    await dialog.findByRole('radiogroup', { name: 'Method' });
+    const leave = async (name: string) => {
+      await userEvent.click(dialog.getByRole('button', { name: 'Close' }));
+      await userEvent.click(within(screen.getByRole('dialog', { name: 'Leave the builder?' })).getByRole('button', { name }));
+    };
+    await leave('Save as draft');
+    expect(onClose).toHaveBeenLastCalledWith(true);
+    expect(localStorage.getItem(KEY)).toContain('Elf');
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Leave the builder?' })).getByRole('button', { name: 'Discard' }));
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('names a choice the library no longer has', async () => {
+    localStorage.clear();
+    await chooseElf();
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [], backgrounds: [], feats: [] });
+    wrap(<CharacterBuilder campaign={CAMPAIGN} draft={KEY} onClose={() => {}} onCreated={() => {}} />);
+    expect(await screen.findByText('No longer in the library, choose again: Elf.')).toBeInTheDocument();
+  });
+});
+
+describe('scores from paper', () => {
+  it('are typed in Manual, between the two steps', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
+    await userEvent.click(await screen.findByText('Elf'));
+    await userEvent.click(screen.getByRole('button', { name: 'Abilities' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Manual' }));
+    expect(screen.getByText(/bonus is added on top/)).toBeInTheDocument();
+    const box = screen.getByRole('spinbutton', { name: 'Dexterity score' });
+    await userEvent.clear(box);
+    await userEvent.type(box, '17');
+    await userEvent.tab();
+    expect(box).toHaveValue(17);
+    // The elf's 2 on top.
+    expect(screen.getByText('19')).toBeInTheDocument();
+  });
+});
