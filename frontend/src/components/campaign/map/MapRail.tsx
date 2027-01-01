@@ -212,9 +212,9 @@ export function useRailHint(coarse: boolean) {
   return {
     shown: due && !closed,
     /** Closed for this visit. */
-    dismiss: () => setClosed(true),
+    close: () => setClosed(true),
     /** A name was held up: the hint has done its work. */
-    learned: () => {
+    dismiss: () => {
       setClosed(true);
       optionalStorage.setItem(RAIL_HINT_KEY, String(HINT_VISITS));
     },

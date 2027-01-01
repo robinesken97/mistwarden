@@ -803,7 +803,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // eslint-disable-next-line react-hooks/exhaustive-deps -- controlsToken reads them
   const isOwnToken = useCallback((t: Token): boolean => controlsToken(t, user?.id, userRole), [user?.id, userRole, standIns]);
 
-  // Whether manual fog applies on this scene. Absent on an older payload means
+  // Whether manual fog applies on this map. Absent on an older payload means
   // on, matching the column default. When fog is on and the player's revealed
   // set has not arrived yet, everything is fogged: over-fogging for a moment
   // beats flashing the whole map before the server answers. When fog is off,
@@ -6303,7 +6303,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   );
   const railView = [
     // Pressed only while its popover is open (whether the grid shows is in the popover), which opens upwards: the cell stands low on the rail.
-    <RailCell key="grid" label="Grid" shortcut={keyOf('grid')} icon={Grid3x3} tour="grid" onNameHeld={railHint.learned}
+    <RailCell key="grid" label="Grid" shortcut={keyOf('grid')} icon={Grid3x3} tour="grid" onNameHeld={railHint.dismiss}
       expanded={railPopover === 'grid'} onClick={() => toggleRailPopover('grid')}>
       {(railPopover === 'grid' || slide.leaving === 'grid') && (
         <BesideRail align="bottom">
@@ -6316,46 +6316,46 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       )}
     </RailCell>,
     ...(compact ? [
-      <RailCell key="fit" label="Fit map" icon={Maximize2} onNameHeld={railHint.learned} onClick={mapControlActions.fit} />,
+      <RailCell key="fit" label="Fit map" icon={Maximize2} onNameHeld={railHint.dismiss} onClick={mapControlActions.fit} />,
     ] : [
-      <RailCell key="zoom-out" label="Zoom out" icon={ZoomOut} onNameHeld={railHint.learned}
+      <RailCell key="zoom-out" label="Zoom out" icon={ZoomOut} onNameHeld={railHint.dismiss}
         onClick={() => mapControls.zoomOut(zoomCenter)} disabled={mapControls.zoom <= mapControls.minZoom} />,
-      <RailCell key="zoom-in" label="Zoom in" icon={ZoomIn} onNameHeld={railHint.learned}
+      <RailCell key="zoom-in" label="Zoom in" icon={ZoomIn} onNameHeld={railHint.dismiss}
         onClick={() => mapControls.zoomIn(zoomCenter)} disabled={mapControls.zoom >= mapControls.maxZoom} />,
-      <RailCell key="fit" label="Fit map" icon={Maximize2} onNameHeld={railHint.learned} onClick={mapControlActions.fit} />,
+      <RailCell key="fit" label="Fit map" icon={Maximize2} onNameHeld={railHint.dismiss} onClick={mapControlActions.fit} />,
     ]),
   ];
   const railTools = [
     ...(mapToolsShown ? [
-      <RailCell key="ruler" label="Measure" shortcut={keyOf('measure')} icon={Ruler} pressed={showRuler} onNameHeld={railHint.learned} onClick={mapControlActions.toggleRuler}>
+      <RailCell key="ruler" label="Measure" shortcut={keyOf('measure')} icon={Ruler} pressed={showRuler} onNameHeld={railHint.dismiss} onClick={mapControlActions.toggleRuler}>
         {/* The Teleport card (p08) stands beside Measure: it has no cell of its own. One child, so the cell's name still shows when neither is up. */}
         {besideCell('measure') || besideCell('teleport')}
       </RailCell>,
-      <RailCell key="aoe" label="Spell area" shortcut={keyOf('area')} icon={Target} tour="aoe" pressed={showAoE} onNameHeld={railHint.learned} onClick={mapControlActions.toggleAoE}>
+      <RailCell key="aoe" label="Spell area" shortcut={keyOf('area')} icon={Target} tour="aoe" pressed={showAoE} onNameHeld={railHint.dismiss} onClick={mapControlActions.toggleAoE}>
         {besideCell('aoe')}
       </RailCell>,
-      <RailCell key="ping" label="Ping" shortcut={keyOf('ping')} icon={MapPin} pressed={pingArmed} onNameHeld={railHint.learned} onClick={togglePing} />,
+      <RailCell key="ping" label="Ping" shortcut={keyOf('ping')} icon={MapPin} pressed={pingArmed} onNameHeld={railHint.dismiss} onClick={togglePing} />,
       drawOffered && (
-        <RailCell key="draw" label="Draw" shortcut={keyOf('draw')} icon={Pencil} pressed={drawKind !== null && drawKind !== 'laser'} buttonRef={drawButtonRef} onNameHeld={railHint.learned} onClick={toggleDraw}>
+        <RailCell key="draw" label="Draw" shortcut={keyOf('draw')} icon={Pencil} pressed={drawKind !== null && drawKind !== 'laser'} buttonRef={drawButtonRef} onNameHeld={railHint.dismiss} onClick={toggleDraw}>
           {besideCell('draw')}
         </RailCell>
       ),
       laserOffered && (
-        <RailCell key="laser" label={TOOLS.laser.label} shortcut={keyOf('laser')} icon={TOOLS.laser.icon} pressed={drawKind === 'laser'} onNameHeld={railHint.learned} onClick={toggleLaser} />
+        <RailCell key="laser" label={TOOLS.laser.label} shortcut={keyOf('laser')} icon={TOOLS.laser.icon} pressed={drawKind === 'laser'} onNameHeld={railHint.dismiss} onClick={toggleLaser} />
       ),
-      <RailCell key="select" label="Select tokens" shortcut={keyOf('select')} icon={SquareDashedMousePointer} pressed={selecting} onNameHeld={railHint.learned} onClick={toggleSelect} />,
+      <RailCell key="select" label="Select tokens" shortcut={keyOf('select')} icon={SquareDashedMousePointer} pressed={selecting} onNameHeld={railHint.dismiss} onClick={toggleSelect} />,
     ] : []),
   ];
   const railGm = [
     railGmCount > 0 && (
-      <RailCell key="effects" label="Active effects" shortcut={keyOf('effects')} icon={Sparkles} expanded={railCard === 'effects'} onNameHeld={railHint.learned}
+      <RailCell key="effects" label="Active effects" shortcut={keyOf('effects')} icon={Sparkles} expanded={railCard === 'effects'} onNameHeld={railHint.dismiss}
         onClick={() => toggleRailPopover('effects')}>
         {besideCell('effects')}
       </RailCell>
     ),
     railGmCount > 0 && (
       <RailCell key="gm-tools" label="DM tools" shortcut={keyOf('tools')} icon={Layers} tour="gm-tools" expanded={railCard === 'gm'} buttonRef={gmToolsButtonRef}
-        onNameHeld={railHint.learned} onClick={() => (stackShown ? hideTools() : showTools())}>
+        onNameHeld={railHint.dismiss} onClick={() => (stackShown ? hideTools() : showTools())}>
         {besideCell('gm')}
       </RailCell>
     ),
@@ -6670,7 +6670,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {railHow !== 'none' && <MapRail scrolls={railHow === 'scroll'}
           folded={railFold.folded}
           onFold={railFold.toggle}
-          onNameHeld={railHint.learned}
+          onNameHeld={railHint.dismiss}
           view={railView}
           tools={railTools}
           gm={railGm}
@@ -6684,7 +6684,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           bottom={railBottom}
           // Out of the way of a card or popover beside the rail.
           hint={railHint.shown && !railFold.folded && !railCard && !railPopover && !paint.on && !statCardsOpen && !(tableLayout === 'phone' && selectionDetails)
-            ? <RailHint onDismiss={railHint.dismiss} /> : undefined}
+            ? <RailHint onDismiss={railHint.close} /> : undefined}
         />}
       {asPlayerSlot && previewOffered && createPortal(viewMenu, asPlayerSlot)}
       {mapmakerSlot && paintOffered && createPortal(
