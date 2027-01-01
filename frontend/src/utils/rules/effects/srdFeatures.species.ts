@@ -74,6 +74,10 @@ export const SRD_SPECIES_FEATURES: Record<string, FeatureMapping> = {
   },
   // Brave (Halfling): advantage on saves against being frightened.
   'species:halfling:brave': advantageOnSaves('Brave', 'vsFrightened'),
+  // Naturally Stealthy (Lightfoot): it can hide behind a creature at least one size larger.
+  'species:lightfoot:naturally stealthy': {
+    effects: [{ name: 'Naturally Stealthy', source: { kind: 'feature', name: 'Naturally Stealthy' }, modifiers: [{ kind: 'knack', does: 'hidesBehind' }] }],
+  },
   // Halfling Nimbleness: it moves through the space of any creature of a larger size (moveSpaces.ts creatureSpaces).
   'species:halfling:halfling nimbleness': {
     effects: [{ name: 'Halfling Nimbleness', source: { kind: 'feature', name: 'Halfling Nimbleness' }, modifiers: [{ kind: 'knack', does: 'nimble' }] }],

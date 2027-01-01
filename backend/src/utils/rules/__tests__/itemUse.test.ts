@@ -409,3 +409,14 @@ describe('Manuals and Tomes', () => {
     expect(readAbilityBook(reader(14, { inventory: [{ name: 'Amulet of Health', equipped: true }] }), 'constitution')).toMatchObject({ sheet: { hp: { current: 20, maximum: 35 } } });
   });
 });
+
+describe('what a Manual or Tome raised', () => {
+  const stats = { wisdom: { score: 29, modifier: 9 } };
+  it('is noted among the score\'s parts under the book\'s name, by what it raised', () => {
+    const bonus = { kind: 'item', source: 'Tome of Understanding', amount: 1 };
+    expect(readAbilityBook({ stats }, 'wisdom', 'Tome of Understanding')).toMatchObject({ sheet: { scoreParts: { wisdom: { base: 29, bonuses: [bonus] } } } });
+    const race = { kind: 'race', source: 'Elf', amount: 2 };
+    expect(readAbilityBook({ stats, scoreParts: { wisdom: { base: 27, bonuses: [race] } } }, 'wisdom', 'Tome of Understanding'))
+      .toMatchObject({ sheet: { scoreParts: { wisdom: { base: 27, bonuses: [race, bonus] } } } });
+  });
+});

@@ -224,6 +224,12 @@ function fittingSlots(chosen: readonly number[], spent: ReadonlyArray<{ level: n
   return out;
 }
 
+/** What a player reads after a level-up whose increase the server did not take (`scoreBonusesKept`). */
+export const increaseNotTaken = (abilities: readonly string[]): string => {
+  const names = abilities.map((a) => a.charAt(0).toUpperCase() + a.slice(1));
+  return `The new level is saved, but not its increase to ${[names.slice(0, -1).join(', '), names[names.length - 1]].filter(Boolean).join(' and ')}. Ask your DM to add it.`;
+};
+
 /** The toast, or nothing where no provider stands (a sheet shown on its own); useToast throws there, after its one hook call. */
 export function useOptionalToast() {
   try { return useToast().showToast; } catch { return undefined; }
@@ -768,6 +774,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       if (typed === null) return;
       const done = spend ? await move(change, 'The item could not be saved.') : true;
       if (!done || !row) return;
+      // Nothing is said of it here: what two potions do together is the DM's.
+      if (verb === 'drinks' && socket && character.campaignId && table.potionMixing) void socket.potionDrunk({ characterId: character.id, itemName: name });
       // Drinking takes the action of one's own turn (SRD 5.1, Use a magic item); the server marks it by the campaign's rule.
       if (verb === 'drinks' && socket && combatant && ownTurn && campaign?.automation?.standardActions !== 'manual') {
         const taken = await socket.takeStandardAction({ tokenId: combatant.tokenId, action: 'useObject' });
@@ -1095,8 +1103,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
           character={character}
           edition={campaign?.edition}
           onClose={() => setShowLevelUp(false)}
-          onApplied={(saved) => {
+          onApplied={(saved, bonusesKept) => {
             setShowLevelUp(false);
+            if (bonusesKept?.length) showToast?.(increaseNotTaken(bonusesKept), 'warning');
             keepOwner(saved);
             onCharacterChanged?.(saved);
           }}

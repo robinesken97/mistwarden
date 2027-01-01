@@ -62,4 +62,7 @@ export interface CharacterSheetProps {
    * picture, and a template's has to be a global one.
    */
   allowTokenPicture?: boolean;
+
+  /** Whether the viewer is the DM of the character's campaign: a 5E sheet's ability score bonuses are theirs to change. Left out on the campaign page, which knows. */
+  isDm?: boolean;
 }

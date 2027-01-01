@@ -371,3 +371,9 @@ describe('fields read from an entry\'s text, and what the dry run says', () => {
     });
   });
 });
+
+it('reads an injury poison as what it does on a weapon, and says so', () => {
+  const [row] = readItemMarkdown('## Night Resin\n\nPotion, uncommon\n\nThis injury poison is thick. The creature makes a DC 14 Constitution saving throw, taking 7 (2d6) poison damage on a failed save, or half as much damage on a successful one.\n');
+  expect(row).toMatchObject({ status: 'item', item: { effects: [{ name: 'Night Resin', trigger: { on: 'hit', save: { dc: 14, half: true }, coats: { pieces: 1 } } }] } });
+  expect((row as { warnings?: string[] }).warnings).toContain('Read as a poison for a weapon: check its DC, damage and condition under Effects');
+});

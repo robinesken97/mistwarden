@@ -86,7 +86,9 @@
  * - firearms: a weapon with the "Reload (n)" property is reloaded after n shots, one with "Spray fire" may spray an area
  *   (services/firearms.ts).
  * - rearAdvantage: an attack from behind the way a token faces has advantage (rules/targetContext.ts fromBehind).
- *   All six are off by default: none is an SRD 5.1 rule.
+ * - potionMixing, scrollMishaps: the DM gets a card as a character drinks a potion while another may still work, or fails to
+ *   cast from a Spell Scroll, with the campaign's table for it (services/optionalPrompts.ts).
+ *   All eight are off by default: none is an SRD 5.1 rule.
  *
  * ---------------------------------------------------------------------------
  * DUPLICATED FILE — it exists in
@@ -197,6 +199,10 @@ export interface TableRules {
   firearms: boolean;
   /** True: an attack from behind a creature has advantage. */
   rearAdvantage: boolean;
+  /** True: the DM is prompted where two potions meet in one body. */
+  potionMixing: boolean;
+  /** True: the DM is prompted where a Spell Scroll fails. */
+  scrollMishaps: boolean;
 }
 
 export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
@@ -207,9 +213,10 @@ export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
   autoSuccess: false, proficiencyDie: false, skillOtherAbility: true, containerCapacity: false,
   climbOnto: false, disarm: false, markFoe: false, overrun: false, shoveAside: false, cleave: false,
   lastingInjuries: false, shockPrompts: false, fortuneDice: false, crowdAttacks: false, firearms: false, rearAdvantage: false,
+  potionMixing: false, scrollMishaps: false,
 };
 /** The house rules that are on or off and off by default (Campaign settings, Optional rules). */
-export const OPTIONAL_TABLE_RULES = ['lastingInjuries', 'shockPrompts', 'fortuneDice', 'crowdAttacks', 'firearms', 'rearAdvantage'] as const;
+export const OPTIONAL_TABLE_RULES = ['lastingInjuries', 'shockPrompts', 'fortuneDice', 'crowdAttacks', 'firearms', 'rearAdvantage', 'potionMixing', 'scrollMishaps'] as const;
 export type OptionalTableRule = (typeof OPTIONAL_TABLE_RULES)[number];
 
 export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (keyof TableRules)[];

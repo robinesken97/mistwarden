@@ -768,7 +768,8 @@ router.get('/library', async (_req, res) => {
 // ============================================
 // PUT /api/admin/library/versions
 // Body: { kind, name, className?, edition, source: string | null }: the book
-// every list shows for a name whose books differ, null for the players' choice.
+// every list shows for a name whose books differ, "players" where each player
+// picks it, null for the fullest one.
 // ============================================
 router.put('/library/versions', async (req, res) => {
   try {

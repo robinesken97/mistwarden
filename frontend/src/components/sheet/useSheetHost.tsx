@@ -304,7 +304,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
       <>
         {actions.dialogs}
         {asked.dialog}
-        {showEditor && <CharacterSheetEditorModal character={character} onClose={handleCloseEditor} onSaved={handleEditorSaved} sectionState={editorSection} />}
+        {showEditor && <CharacterSheetEditorModal character={character} onClose={handleCloseEditor} onSaved={handleEditorSaved} sectionState={editorSection} isDm={isGmViewer} />}
       </>
     ),
   };

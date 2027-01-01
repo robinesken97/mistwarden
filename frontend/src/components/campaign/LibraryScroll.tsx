@@ -167,9 +167,6 @@ export const LibraryScroll = forwardRef<HTMLDivElement | null, LibraryScrollProp
   );
 });
 
-/** The search row's square buttons: 40 px (44 on a touch screen), as the search field beside them is; IconButton's own size gives way. */
-export const LIBRARY_SQUARE = 'size-10! pointer-coarse:size-11!';
-
 /** What the "+" makes; `run` gets the button, for a form that hands focus back to it. */
 export interface LibraryAdd {
   label: string;

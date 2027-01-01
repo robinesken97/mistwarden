@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-18 (C4).
 // ============================================
 // Item use (services/itemUse.ts, utils/rules/itemUse.ts): item.ammo.spend,
-// item.ammo.recover, item.charges.cast, item.scroll.read, item.use.
+// item.ammo.recover, item.charges.cast, item.scroll.read, item.drunk, item.use.
 //
 // Each answers through its acknowledgement: `{ ok: true, ... }` or
 // `{ ok: false, error }`. A changed sheet goes out as `character.updated`.
@@ -15,7 +15,8 @@ import { characterInCampaign } from '../../utils/characterCampaign';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
 import { castFromItem, readSpellScroll, recoverAmmo, spendAmmo, useGear, type ItemActor, type Outcome } from '../../services/itemUse';
-import { AmmoRecoverSchema, AmmoSpendSchema, ChargesCastSchema, ItemUseSchema, ScrollReadSchema } from '../../validators/itemUse';
+import { potionDrunk } from '../../services/potions';
+import { AmmoRecoverSchema, AmmoSpendSchema, ChargesCastSchema, ItemDrunkSchema, ItemUseSchema, ScrollReadSchema } from '../../validators/itemUse';
 import { ackFrom, refuseRequest } from '../ack';
 import { withinCeiling, type CeilingEvent } from '../shared';
 import { playsSheet } from '../../utils/standIns';
@@ -59,6 +60,9 @@ export function registerItemUseHandlers(io: Server, socket: AuthenticatedSocket)
   /** ITEM.SCROLL.READ — read a Spell Scroll, the ability check rolled on the server where the spell is above the reader's slots, or taken from `typed` where the table rolls real dice (ScrollReadSchema); with `look: true` only how it would be read, nothing rolled or used up; answered with the reading and whether the scroll is used up. */
   socket.on('item.scroll.read', (data: unknown, ack?: unknown) => handle('item.scroll.read', ScrollReadSchema, data, ack, (d, c) => readSpellScroll(io, actor(), c, d, socket)));
 
-  /** ITEM.USE — use a healer's kit (a dying creature is stable, one use spent) or antitoxin (advantage on saves against poison for an hour, one vial spent), on the character or a creature it is sent, or basic poison on a `weapon` or ammunition of the same inventory (the action and one vial), or read a Manual or Tome (its score 2 higher on the sheet, the book used up), set a hunting trap as a trigger on the user's square, bind a creature with manacles, rope or chain, anchor with a climber's kit, or leave a hooded lantern `lit`, `hooded` or `out` (`light`) (ItemUseSchema); sent again with its `requestId` it is answered as the first time, with `repeated: true`; answered with whether it did anything, what was spent and what is left. With `fire` (the table rule `firearms`) the weapon of the row is reloaded, or sprays fire at `targetTokenId`: ten pieces of ammunition and a DC 15 Dexterity save for the 10-foot cube around it. */
+  /** ITEM.DRUNK — a potion the sheet has used up was drunk (ItemDrunkSchema). With the table rule `potionMixing` on, and another potion that may still work in the character, the GMs get an `event.prompt`; the answer is `{ ok: true }` whatever came of it. */
+  socket.on('item.drunk', (data: unknown, ack?: unknown) => handle('item.drunk', ItemDrunkSchema, data, ack, (d, c) => potionDrunk(io, actor(), c, d)));
+
+  /** ITEM.USE — use a healer's kit (a dying creature is stable, one use spent) or antitoxin (advantage on saves against poison for an hour, one vial spent), on the character or a creature it is sent, or an injury poison on a `weapon` or ammunition of the same inventory (the action and one dose), or read a Manual or Tome (its score 2 higher on the sheet, the book used up), set a hunting trap as a trigger on the user's square, bind a creature with manacles, rope or chain, anchor with a climber's kit, or leave a hooded lantern `lit`, `hooded` or `out` (`light`) (ItemUseSchema); sent again with its `requestId` it is answered as the first time, with `repeated: true`; answered with whether it did anything, what was spent and what is left. With `fire` (the table rule `firearms`) the weapon of the row is reloaded, or sprays fire at `targetTokenId`: ten pieces of ammunition and a DC 15 Dexterity save for the 10-foot cube around it. */
   socket.on('item.use', (data: unknown, ack?: unknown) => handle('item.use', ItemUseSchema, data, ack, (d, c) => useGear(io, actor(), c, d)));
 }
