@@ -64,4 +64,30 @@ describe('a card beside the rail', () => {
     // The rail starts 740 px from the map's left, less the cover and 8 px on each side.
     expect(screen.getByText('card').parentElement!.parentElement!.style.maxWidth).toBe('224px');
   });
+
+  it('crosses to the map\'s other side off the boxes worked on, and back only once it covers them there', () => {
+    // The card where it stands: 336 by 200 at the cell, moved by what its column is.
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.hasAttribute('data-rail-area')) return rect(0, 0, 800, 600);
+      if (this.tagName === 'NAV') return rect(740, 40, 792, 560);
+      const moved = parseFloat(this.parentElement!.style.translate) || 0;
+      return this.className.includes('shrink-0') ? rect(396 + moved, 344, 732 + moved, 544) : rect(744, 500, 788, 544);
+    };
+    const shown = (clearOf?: { x: number; y: number; width: number; height: number }[]) => (
+      <div data-rail-area=""><nav><div><BesideRail clearOf={clearOf}><p>card</p></BesideRail></div></nav></div>
+    );
+    const box = (x: number, y = 400) => ({ x, y, width: 100, height: 100 });
+    const { rerender } = render(shown([box(500, 0)]));
+    const moved = () => screen.getByText('card').parentElement!.parentElement!.style.translate;
+    expect(moved()).toBe('');
+    rerender(shown([box(500)]));
+    expect(moved()).toBe('-388px');
+    rerender(shown([]));
+    expect(moved()).toBe('-388px');
+    rerender(shown([box(100)]));
+    expect(moved()).toBe('');
+    // As much on both sides: it stays.
+    rerender(shown([box(100), box(500)]));
+    expect(moved()).toBe('');
+  });
 });

@@ -9,7 +9,7 @@ import Button from '@/components/ui/Button';
 import type { TypedRoll } from '@/types';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useCallback, useMemo, type ReactNode } from 'react';
-import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Target, MapPin, Pencil, Paintbrush, Eye, EyeOff, Layers, ScanEye, ChevronRight, Dices, RotateCcw, RotateCw, Trash2, Ellipsis, SquareDashedMousePointer, Sparkles, type LucideIcon, ChevronLeft, CloudFog, CloudRain, BrickWall, Lightbulb, Mountain } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Target, MapPin, Pencil, Paintbrush, Eye, EyeOff, Layers, ScanEye, ChevronRight, Dices, RotateCcw, RotateCw, Trash2, Ellipsis, SquareDashedMousePointer, Sparkles, type LucideIcon, ChevronLeft, CloudFog, House, BrickWall, Lightbulb, Mountain } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
@@ -207,7 +207,7 @@ import type { RollTerm } from '@/utils/rules/effects/rollTerms';
 import { creatureRollTerms } from '@/components/campaign/npc-stat-blocks/statBlockProficiency';
 import { setTokenFlag } from '@/utils/tokenFlags';
 import WeatherLayer from '@/components/campaign/map/weather/WeatherLayer';
-import { ShelterControls, ShelterOutlines } from '@/components/campaign/ShelterControls';
+import { areaOnScreen, ShelterControls, ShelterOutlines } from '@/components/campaign/ShelterControls';
 import { EDIT_SHELTERS_EVENT, useShelterTool } from './map/tools/useShelterTool';
 import { useWeatherStore } from '@/stores/weatherStore';
 import { hasWeather } from '@/utils/weather';
@@ -6255,7 +6255,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         );
       case 'gm':
         if (gmTool?.kind === 'shelter') return (
-          <RailCard title="Sheltered areas" icon={CloudRain} onClose={() => { hideTools(); gmToolsButtonRef.current?.focus({ preventScroll: true }); }} strip={strip}>
+          <RailCard title="Sheltered areas" icon={House} onClose={() => { hideTools(); gmToolsButtonRef.current?.focus({ preventScroll: true }); }} strip={strip}>
             <ShelterControls count={shelterTool.areas.length} onClearAll={shelterTool.clearAll} />
           </RailCard>
         );
@@ -6314,7 +6314,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const stripCard = railCard ?? stripLeaving;
   // Beside the rail on the wide layout and a tablet, inside the cell's box.
   const besideCell = (key: RailCardKey) => !compact && (railCard === key || slide.leaving === key) && (
-    <BesideRail align="bottom">
+    <BesideRail align="bottom" clearOf={key === 'gm' && gmTool?.kind === 'shelter' ? [...shelterTool.areas, ...(shelterTool.drawn ? [shelterTool.drawn] : [])].map((b) => areaOnScreen(b, mapControls.zoom, mapControls.panOffset)) : undefined}>
       <RailSlide key={key} from="rail" fresh={slide.fresh} leaving={slide.leaving === key}>{railCardOf(key, false)}</RailSlide>
     </BesideRail>
   );

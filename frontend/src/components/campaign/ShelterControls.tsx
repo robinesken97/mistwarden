@@ -15,14 +15,13 @@ export function ShelterControls({ count, onClearAll }: { count: number; onClearA
   const clear = useAskTwice(onClearAll);
   return (
     <>
-      <GroupHeading>No weather falls inside</GroupHeading>
+      <GroupHeading>Boxes</GroupHeading>
       <BlockRows>
-        <BlockRow label="Drag a box over a roof" hint="It snaps to whole squares. Tap an area to remove it." />
+        <BlockRow label="Drag a box over a roof" hint="No weather falls inside. It snaps to whole squares. Tap a box to remove it." />
         {count > 0 && (
-          <BlockRow label={`${count} sheltered ${count === 1 ? 'area' : 'areas'}`} hint="Players see only dry ground, never the boxes.">
+          <BlockRow label={<>Sheltered areas <span className="font-normal text-ink-muted">{count}</span></>} hint="Players never see the boxes.">
             <Button
               variant="soft"
-              className="px-2!"
               onClick={clear.press}
               onBlur={clear.reset}
               title={clear.asking ? 'Press again to confirm: remove every sheltered area.' : 'Clear all: every sheltered area of this scene.'}
@@ -36,16 +35,16 @@ export function ShelterControls({ count, onClearAll }: { count: number; onClearA
   );
 }
 
+/** An area's box in screen pixels from the map view's corner. */
+export const areaOnScreen = (a: Box, zoom: number, pan: { x: number; y: number }): Box => ({ x: a.x * zoom + pan.x, y: a.y * zoom + pan.y, width: a.width * zoom, height: a.height * zoom });
+
 export function ShelterOutlines({ areas, drawn, zoom, pan }: { areas: readonly Box[]; drawn: Box | null; zoom: number; pan: { x: number; y: number } }) {
   return (
     <svg aria-hidden="true" className="pointer-events-none absolute inset-0 size-full">
       {[...areas, ...(drawn ? [drawn] : [])].map((a, i) => (
         <rect
           key={i}
-          x={a.x * zoom + pan.x}
-          y={a.y * zoom + pan.y}
-          width={a.width * zoom}
-          height={a.height * zoom}
+          {...areaOnScreen(a, zoom, pan)}
           className="fill-brand/10 stroke-brand"
           strokeWidth={2}
           strokeDasharray="8 6"

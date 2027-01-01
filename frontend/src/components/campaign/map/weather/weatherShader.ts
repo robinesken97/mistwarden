@@ -36,11 +36,17 @@ uniform int uKind;
 uniform sampler2D uShelter, uNoise;
 `;
 
+/** How open the sky is over this pixel: 0 in a sheltered area, whatever reaches over its edge. */
+const OPEN = `
+vec2 mapAt() { return (vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uScale - uPan) / uZoom; }
+float openSky() { return 1.0 - smoothstep(0.90, 1.0, texture(uShelter, mapAt() / uMap).r); }
+`;
+
 const FULL_VERTEX = `${HEAD}
 void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }
 `;
 
-const VEIL = `${HEAD}
+const VEIL = `${HEAD}${OPEN}
 out vec4 colour_;
 
 float hash(vec2 p) {
@@ -75,9 +81,8 @@ float banks(vec2 q, vec2 fold, float run) {
 }
 
 void main() {
-  vec2 css = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uScale;
-  vec2 p = (css - uPan) / uZoom;
-  float open_ = 1.0 - smoothstep(0.90, 1.0, texture(uShelter, p / uMap).r);
+  vec2 p = mapAt();
+  float open_ = openSky();
   if (open_ <= 0.01) discard;
 
   vec2 d = uDir;                                     /* where it goes */
@@ -185,12 +190,12 @@ void main() {
       v = d * s * (40.0 + 46.0 * a.w) + side * (b.w - 0.5) * 24.0;
       sway = side * sin(t * (0.9 + b.x) + 6.28 * c.x) * 17.0 + d * sin(t * 1.3 + 6.28 * c.y) * 9.0;
       reach = size * 8.0;
-    } else {                                  /* ash: crumbs, thin flakes, a few large curled ones */
-      float large = pow(a.w, 7.0);
-      size = mix(2.6, 8.5, b.x * b.x) + 9.0 * large;
+    } else {                                  /* ash: crumbs, thin flakes, a few larger ones */
+      float large = pow(a.w, 12.0);
+      size = mix(3.6, 11.5, b.x * b.x) + 6.0 * large;
       soft = mix(0.30, 0.95, c.w);            /* how round it is */
       squash = 0.30 + 0.70 * abs(sin(t * (0.5 + 1.1 * b.y) * s + 6.28 * b.z)); /* turning over: thin */
-      strength = mix(0.62, 0.96, b.w);
+      strength = mix(0.55, 0.90, b.w);
       turn = 6.28 * c.x + t * (c.y - 0.5) * 2.0;
       v = d * s * (18.0 + 26.0 * a.w + 16.0 * large) + side * (c.z - 0.5) * 14.0;
       sway = side * sin(t * (0.5 + 0.8 * b.y) + 6.28 * b.z) * (6.0 + 12.0 * b.x);
@@ -254,7 +259,7 @@ void main() {
 }
 `;
 
-const BITS = `${HEAD}
+const BITS = `${HEAD}${OPEN}
 in vec2 vAt;
 flat in vec4 vRnd, vShape;
 flat in vec2 vTurn;
@@ -270,7 +275,7 @@ float leaf(vec2 l, float size, float wide) {
 }
 
 /* How far an ash flake's corner k lies from its middle, 1 = its size. */
-float scrap(float k) { return clamp(texture(uNoise, vRnd.yz + k * vec2(0.137, 0.271)).b * 2.6 - 0.5, 0.35, 1.35); }
+float scrap(float k) { return clamp(texture(uNoise, vRnd.yz + k * vec2(0.137, 0.271)).b * 1.8 - 0.1, 0.55, 1.15); }
 
 void main() {
   float px = 1.0 / (uZoom * uScale), size = vShape.x, strength = vShape.z;
@@ -293,17 +298,17 @@ void main() {
     vec2 l = turned(vAt);
     l.x /= vRnd.x;                            /* long or round */
     l.y /= vShape.y;                          /* seen from the side while it turns over */
-    /* a torn scrap: straight edges between five to eight corners, each its own way from the middle, the edges frayed a little */
+    /* a torn scrap: five to eight corners, each its own way from the middle, worn round and soft at the edge, as burnt paper is */
     float corners = 5.0 + floor(vRnd.w * 3.99), part = 6.2832 / corners;
     float turn = atan(l.y, l.x) + 3.1416, k = floor(turn / part), at = turn - k * part;
     float r0 = scrap(k), r1 = scrap(mod(k + 1.0, corners));
     float edge = size * r0 * r1 * sin(part) / max(r0 * sin(at) + r1 * sin(part - at), 0.01);
     edge *= 0.90 + 0.25 * texture(uNoise, vRnd.yz + l / 70.0).b;
-    float in_ = smoothstep(edge + px, edge - px, length(l));
+    float in_ = smoothstep(edge * 1.12 + px, edge * 0.45 - px, length(l));
     /* thin and bent: one side of a fold catches the light; charred towards the edge */
     float fold = smoothstep(-0.12, 0.12, dot(l / size, vec2(vRnd.z - 0.5, 0.6)) + (vRnd.y - 0.5) * 0.5);
-    float tone = mix(0.42, 0.82, vRnd.y) + 0.10 * step(0.86, vRnd.z);
-    tone *= mix(0.68, 1.22, fold) * mix(1.0, 0.72, smoothstep(0.55, 1.0, length(l) / max(edge, 0.01)));
+    float tone = mix(0.22, 0.56, vRnd.y);
+    tone *= mix(0.78, 1.12, fold) * mix(1.0, 0.72, smoothstep(0.55, 1.0, length(l) / max(edge, 0.01)));
     tone += (texture(uNoise, vRnd.wz + vAt / 90.0).b - 0.5) * 0.10;
     o = vec4(vec3(1.0, 0.97, 0.94) * clamp(tone, 0.12, 0.95), 1.0) * in_ * strength;
   } else if (uKind == 6) {                    /* leaves */
@@ -340,7 +345,7 @@ void main() {
     }
     o = vec4(c * light, min(1.0, light) * 0.25) * strength;
   }
-  colour_ = o;
+  colour_ = o * openSky();
 }
 `;
 
