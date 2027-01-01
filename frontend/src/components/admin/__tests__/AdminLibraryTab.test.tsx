@@ -55,6 +55,9 @@ const CLASSES = {
 
 let width = 1440;
 beforeEach(() => {
+  // The row leaves the year out only within the year of the import.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-15T12:00:00Z'));
   vi.clearAllMocks();
   width = 1440;
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -71,7 +74,10 @@ beforeEach(() => {
   adminService.getSettings.mockResolvedValue({ usersReadImportedTexts: false });
   adminService.updateSettings.mockImplementation(async (body) => ({ usersReadImportedTexts: false, ...body }));
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 const renderTab = () => render(<QueryClientProvider client={new QueryClient()}><AdminLibraryTab /></QueryClientProvider>);
 
