@@ -24,6 +24,7 @@ import { echoedOpId } from '../opId';
 import { campaignSockets, emitToMapReadersAs } from '../utils';
 import { withinCeiling, stateRequestAllowed, drawingPreviewLimiter, DRAWING_PREVIEWS_PER_SECOND, limiterKey } from '../shared';
 import { emitNewestState } from '../outgoingQueue';
+import { PLAYER_COLORS } from '../../utils/memberColors';
 import {
   canReadMap, canDraw, drawRefusal, canDrawOnLayer, canEraseDrawing, eraseRefusal, drawingSentTo, DRAW_LAYER_REFUSAL,
 } from '../../services/permissions';
@@ -47,7 +48,7 @@ const LOCKED_MAP = {
 type LockedMap = Prisma.MapGetPayload<{ select: typeof LOCKED_MAP }>;
 type Locked<T> = { refused: string } | { done: T };
 /** Whether a stroke's frames go on, and the map the campaign was showing when that was decided. */
-type PreviewDecision = { allowed: boolean; currentMapId: string | null };
+type PreviewDecision = { allowed: boolean; currentMapId: string | null; laserColor: string };
 
 /**
  * How many times each campaign's current map has changed in this process.
@@ -344,10 +345,14 @@ export function registerDrawingHandlers(io: Server, socket: AuthenticatedSocket)
     for (const [id, entry] of previewDecisions) if (now - entry.at >= PREVIEW_DECISION_MS) previewDecisions.delete(id);
     const role = socket.role;
     const deciding = (async (): Promise<PreviewDecision> => {
-      const map = await prisma.map.findUnique({ where: { id: mapId }, select: LOCKED_MAP });
-      if (!map || map.campaignId !== campaignId) return { allowed: false, currentMapId: null };
+      const [map, member] = await Promise.all([
+        prisma.map.findUnique({ where: { id: mapId }, select: LOCKED_MAP }),
+        prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId: socket.userId!, campaignId } }, select: { color: true } }),
+      ]);
+      const laserColor = member?.color ?? PLAYER_COLORS[0];
+      if (!map || map.campaignId !== campaignId) return { allowed: false, currentMapId: null, laserColor };
       const currentMapId = map.campaign.currentMapId;
-      return { allowed: canReadMap(role, mapId, currentMapId) && canDraw(role, map.campaign), currentMapId };
+      return { allowed: canReadMap(role, mapId, currentMapId) && canDraw(role, map.campaign), currentMapId, laserColor };
     })();
     previewDecisions.set(previewId, { campaignId, mapId, role, switches, at: now, deciding });
     return deciding;
@@ -357,7 +362,8 @@ export function registerDrawingHandlers(io: Server, socket: AuthenticatedSocket)
    * drawing:preview — One frame of a stroke on its way, or of the laser pointer, from someone who may draw there now; nothing is stored.
    * `drawing:previewed` goes to every other socket that may read the map and
    * be sent the stroke; a player's and the laser pointer's are for
-   * everyone. Frames past DRAWING_PREVIEWS_PER_SECOND a user, refused ones
+   * everyone. The laser pointer's frames carry the sender's member colour,
+   * whatever was sent. Frames past DRAWING_PREVIEWS_PER_SECOND a user, refused ones
    * and malformed ones are dropped without an answer.
    */
   socket.on('drawing:preview', async (data: unknown) => {
@@ -369,11 +375,16 @@ export function registerDrawingHandlers(io: Server, socket: AuthenticatedSocket)
       if (!parsed.success) return;
       const { mapId, preview } = parsed.data;
 
-      const { allowed, currentMapId } = await previewDecision(preview.previewId, mapId, campaignId);
+      const { allowed, currentMapId, laserColor } = await previewDecision(preview.previewId, mapId, campaignId);
       if (preview.end) previewDecisions.delete(preview.previewId);
       if (!allowed) return;
 
-      const shown = { ...preview, audience: socket.role === 'GM' && !preview.laser ? preview.audience : 'ALL' as const };
+      const shown = {
+        ...preview,
+        audience: socket.role === 'GM' && !preview.laser ? preview.audience : 'ALL' as const,
+        // The laser is always its pointer's own colour, whatever was sent.
+        ...(preview.laser ? { color: laserColor } : {}),
+      };
       const frame = { mapId, userId: socket.userId, preview: shown } satisfies DrawingPreviewedBroadcast;
       for (const s of await campaignSockets(io, campaignId)) {
         if (s.id === socket.id) continue;

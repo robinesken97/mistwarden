@@ -60,7 +60,7 @@ export type BlocksMode = Partial<Record<FeatureBlockKey, StatMode | 'later'>>;
  * `distinct` keeps one tracker per full name ("Mystic Arcanum (7th level)");
  * `unlimitedFrom`: from that level in the class `max` counts by, nothing is counted (Rage: 20).
  */
-export interface MappingUses { max: Formula; recharge: FeatureRecharge; column?: string; distinct?: true; unlimitedFrom?: number }
+export interface MappingUses { max: Formula; recharge: FeatureRecharge; refill?: 'empty' | 'afterRests'; column?: string; distinct?: true; unlimitedFrom?: number }
 
 /**
  * Spells a feature lets a character learn when it is gained (the level-up's
@@ -129,6 +129,22 @@ export interface FeatureMapping extends FeatureBlocks {
   note?: FeatureNote;
   /** The feature turns its holder into a creature from the library (Wild Shape): its limits, read by class level (rules/transform.ts). */
   transform?: TransformLimits;
+  /** Creature types the holder's turnings reach besides their own (services/turnUndead.ts). Destroy Undead stays with the undead. */
+  turnsAlso?: string[];
+  /** The push of this feature's hit trigger pulls its target toward the holder instead (utils/hitFollowUps.ts). */
+  pulls?: true;
+  /**
+   * This feature's healing also reaches a dead character, who lives again with the hit points it gives (services/featureHeal.ts).
+   * `penalty`: off its attack rolls, saving throws and ability checks, 1 less after each long rest (revival.ts).
+   */
+  revives?: { penalty?: number };
+  /**
+   * A failed save for concentration is kept (services/concentration.ts), for one of the feature's own uses where the mapping
+   * counts them. `spells`: only for these, by name; any spell where absent.
+   */
+  keepsConcentration?: { spells?: string[] };
+  /** This feature's healing is used only while its holder is transformed (services/featureHeal.ts). */
+  healsTransformedOnly?: true;
 }
 
 export const TRANSFORM_SPEEDS = ['fly', 'swim', 'climb', 'burrow'] as const;
@@ -149,6 +165,11 @@ export interface TransformLimits {
   types?: string[];
   noSpeed?: Array<{ speed: TransformSpeed; below: number }>;
   hoursDivisor?: number;
+  /**
+   * The uses a form takes that only this block allows (1 where absent). Such a block's creatures are judged by its own limits,
+   * not added to the others' (services/transform.ts).
+   */
+  uses?: number;
 }
 
 /**

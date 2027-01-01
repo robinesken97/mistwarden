@@ -87,6 +87,7 @@ import { startsWithMp3Header } from '../middleware/fileValidation';
 import { isPictureAssetType, pictureLimitProblem } from '../utils/pictureLimits';
 import { getCampaignArchiveSizeLimit, megabytes } from '../utils/campaignArchiveSize';
 import logger from '../utils/logger';
+import { PLAYER_COLORS } from '../utils/memberColors';
 import { areaStored } from './mapAreas';
 
 // Unresolved: the paths built from it are stored (utils/fileUtils.ts).
@@ -906,7 +907,7 @@ export async function importCampaign(
             },
           });
           await tx.campaignMembership.create({
-            data: { id: randomUUID(), userId: importingUserId, campaignId: newCampaignId, role: 'GM' },
+            data: { id: randomUUID(), userId: importingUserId, campaignId: newCampaignId, role: 'GM', color: PLAYER_COLORS[0] },
           });
           if (assets.length > 0) {
             await tx.asset.createMany({
