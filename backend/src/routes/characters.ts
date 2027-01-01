@@ -4,7 +4,7 @@ import { authenticated } from '../middleware/compose';
 import { prisma } from '../config/database';
 import { ownerStillIn, mayReadCharacter } from '../utils/characterCampaign';
 import { removeForetold } from '../utils/foretold';
-import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
+import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie, passInspiration } from '../utils/featureSpend';
 import { syncAccess, syncFeatures } from '../services/featureMappings';
 import { withEffectsOnSave } from '../services/itemEffects';
 import { FeatureSyncSchema } from '../validators/featureMappings';
@@ -1582,6 +1582,52 @@ router.post('/:id/granted-dice/spend', authenticated, async (req: AuthenticatedR
   } catch (error) {
     logger.error('Error spending a granted die', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to spend the granted die.' });
+  }
+});
+
+/**
+ * POST /api/characters/:id/inspiration/give  { to }
+ * Hands one Inspiration of this character to `to`, a player's 5E character of the same campaign (utils/featureSpend.ts).
+ * Authorization: who plays the giving character, or the GM of its campaign; not a spectator. Spending one is an ordinary
+ * sheet save.
+ */
+router.post('/:id/inspiration/give', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.session.userId!;
+    const to = (req.body as { to?: unknown } | undefined)?.to;
+    if (typeof to !== 'string' || !to || to === req.params.id) {
+      return res.status(400).json({ error: 'Validation Error', message: 'to must name another character' });
+    }
+    const select = { userId: true, campaignId: true, gameSystem: true, npc: true } as const;
+    const character = await prisma.character.findUnique({ where: { id: req.params.id }, select });
+    const campaignId = character?.campaignId ?? null;
+    const membership = campaignId
+      ? await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId, campaignId } } })
+      : null;
+    const mine = playsSheet(userId, character && { id: req.params.id, userId: character.userId });
+    const gmOf = membership?.role === 'GM' && !!campaignId && (await ownerStillIn(character!.userId, campaignId));
+    // Anyone else is answered as if it were not there.
+    if (!character || !campaignId || !membership || membership.role === 'SPECTATOR' || (!mine && !gmOf)) {
+      return res.status(404).json({ error: 'Not Found', message: 'Character not found' });
+    }
+    // A player character alone receives it: an NPC sheet, or one of another campaign, is not there to a giver.
+    const target = await prisma.character.findFirst({ where: { id: to, campaignId, gameSystem: 'FIFTH_EDITION' }, select });
+    const owner = target && target.npc !== true
+      ? await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId: target.userId, campaignId } }, select: { role: true } })
+      : null;
+    if (owner?.role !== 'PLAYER' || character.gameSystem !== 'FIFTH_EDITION') {
+      return res.status(404).json({ error: 'Not Found', message: 'Character not found' });
+    }
+    const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { inspirationAsPoints: true } });
+    const given = await prisma.$transaction((tx) => passInspiration(tx, req.params.id, to, campaign?.inspirationAsPoints === true));
+    if (!given.ok) return res.status(given.status).json({ error: given.status === 404 ? 'Not Found' : 'Validation Error', message: given.error });
+    for (const sheet of [given.from, given.to]) {
+      await bestEffort('character.updated after giving Inspiration', () => emitCharacterUpdated(campaignId, sheet, { characterId: sheet.id, userId, tokensChanged: false }));
+    }
+    return res.status(200).json({ character: await characterSentTo(given.from, membership.role === 'GM', userId) });
+  } catch (error) {
+    logger.error('Error giving Inspiration', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to give the Inspiration.' });
   }
 });
 

@@ -31,7 +31,7 @@ export interface CheckPrompt {
 }
 
 /** `total` null: a condition decided a save without a roll (`automatic`). `success` null: no DC. */
-export interface CheckResult { total: number | null; success: boolean | null; automatic?: true }
+export interface CheckResult { total: number | null; success: boolean | null; automatic?: true; /** The DM's alone: the automatic success rule decided, whatever was rolled. */ byRule?: true }
 
 /** `check.state`: a whole request, to the DMs. */
 export interface CheckState {

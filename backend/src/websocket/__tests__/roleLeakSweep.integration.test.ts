@@ -1488,6 +1488,43 @@ describe('what a companion still owes of its hit points', () => {
   });
 });
 
+/** An NPC's attitude toward the party, for the conversation DCs: on the token, and the DM's alone. */
+describe('a creature\'s attitude', () => {
+  const got = {} as Record<Who, string>;
+  const refused = {} as Record<Member, number>;
+
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    const url = `/api/campaigns/${campaignId}/maps/${mapId}`;
+    const placed = (await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } })).tokens as Array<{ id: string; type?: string; visible?: boolean; characterId?: string | null }>;
+    const orc = placed.find((t) => t.type === 'npc' && t.visible !== false && !t.characterId)!.id;
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const who of MEMBERS) refused[who] = (await agents[who].put(`${url}/tokens/${orc}`).send({ attitude: 'friendly' })).status;
+    expect((await agents.gm.put(`${url}/tokens/${orc}`).send({ attitude: 'indifferent' })).status).toBe(200);
+    await sendMap();
+    await barrier();
+    for (const who of WHO) got[who] = JSON.stringify([heard[who], (await agents[who].get(url).expect(200)).body]);
+  });
+  afterAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('is on the DM\'s map, so its absence below is meaningful', () => {
+    expect(got.gm).toContain('"attitude":"indifferent"');
+  });
+
+  it.each(MEMBERS)('%s may not set it and is never sent it', (who) => {
+    expect(refused[who]).toBe(403);
+    expect(got[who]).not.toContain('attitude');
+  });
+});
+
 /** Saves of a scene's conditions that come due as time passes (services/sceneSaves.ts): the DM's line alone, of a shown one too. */
 describe('saves of the scene that come due', () => {
   const save = { ability: 'con', dc: 27, everyMinutes: 60 };

@@ -1119,6 +1119,8 @@ export interface CampaignMap {
   updatedAt: string;
 }
 
+export type TokenAttitude = 'friendly' | 'indifferent' | 'hostile';
+
 export interface Token {
   id: string;
   /**
@@ -1143,6 +1145,8 @@ export interface Token {
   // Token type system
   type:        TokenType;
   disposition: TokenDisposition | null;
+  /** How an NPC takes to the party; the DM's alone. */
+  attitude?: TokenAttitude | null;
   hp:          TokenHp | null;
   showHpBar:   boolean;
   /** The GM's notes. Never sent to players (tokenSentTo), so absent for them. */
@@ -1762,6 +1766,7 @@ export interface UpdateTokenRequest {
   // Token type system
   type?: TokenType;
   disposition?: TokenDisposition | null;
+  attitude?: TokenAttitude | null;
   /** The hit points as a whole: the GM's replacement (the maximum, tracking turned on). A change to them is `hpChange`. */
   hp?: TokenHp | null;
   /**

@@ -718,3 +718,21 @@ describe('Lasting change', () => {
     expect(screen.getByRole('dialog', { name: 'Lasting change' })).toBeInTheDocument();
   });
 });
+
+describe('handing Inspiration on', () => {
+  const allies = [{ id: 'p2', name: 'Maren' }];
+
+  it('gives it to another player character from the opened row', async () => {
+    const give = vi.fn();
+    const panel = show({ ...aldric, inspiration: true }, { onUseInspiration: vi.fn(), onGiveInspiration: give, inspirationAllies: allies });
+    await open(panel, 'Inspiration');
+    await press(panel, 'Inspiration', 'Give Inspiration to Maren');
+    expect(give).toHaveBeenCalledWith('p2');
+  });
+
+  it('is not offered to the DM, who has their own row', async () => {
+    const panel = show({ ...aldric, inspiration: true }, { onAdjustInspiration: vi.fn(), onGiveInspiration: vi.fn(), inspirationAllies: allies });
+    await open(panel, 'Inspiration');
+    expect(panel.queryByRole('button', { name: 'Give Inspiration to Maren' })).toBeNull();
+  });
+});
