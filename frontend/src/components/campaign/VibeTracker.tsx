@@ -68,7 +68,7 @@ export default function VibeTracker({ onPassTime }: { onPassTime: () => void }) 
             label="Time of day"
             hideLabel
             wraps
-            className={cn(SEGMENTS, CARD_SEGMENTS, 'mt-0 [&_[aria-checked=true]_svg]:text-brand-ink')}
+            className={cn(SEGMENTS, CARD_SEGMENTS, '[&_[aria-checked=true]_svg]:text-brand-ink')}
             value={periods.find((p) => p.name === currentVibe)?.name ?? null}
             // The trim sits on the words: the preflight's block svg would stack over them in the segment's own label.
             options={periods.map((p) => [p.name, <span className="flex items-center justify-center gap-1.5">{symbol(p.name)}<span className={cn('capitalize', CAP)}>{p.name}</span></span>] as const)}
@@ -76,7 +76,7 @@ export default function VibeTracker({ onPassTime }: { onPassTime: () => void }) 
             onChange={change}
           />
         )}
-        <div className={cn('row-list-ruled', vibeEnabled && 'mt-3')}>
+        <div className={cn('row-list-ruled', vibeEnabled && 'mt-4')}>
           <OpenRow
             title="Pass time"
             line="Rest, hours, travel or downtime"
