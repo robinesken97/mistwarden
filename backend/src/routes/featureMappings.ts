@@ -22,6 +22,7 @@ import { prisma } from '../config/database';
 import { mappingRows, pickOriginRows, shapeOriginLibrary } from '../services/featureMappings';
 import { listClasses } from './campaignClasses';
 import { characterOptions } from './campaignCharacterOptions';
+import { rowVersions } from '../utils/onePerName';
 import { NOT_A_MEMBER_MESSAGE } from '../middleware/rbac';
 import { OriginsQuerySchema } from '../validators/featureMappings';
 import logger from '../utils/logger';
@@ -49,7 +50,8 @@ router.get('/origins', authenticated, async (req: AuthenticatedRequest, res: Res
     }
     // The lists the library's own routes give this reader: same rows, so a source switched off or a row a book's replaces stays out here too.
     const [{ classes: cls, subclasses: sub }, options] = await Promise.all([listClasses(campaignId ?? null), characterOptions(campaignId ?? null, false)]);
-    const rows = pickOriginRows({ classes: cls, subclasses: sub, species: options.species, backgrounds: options.backgrounds, feats: options.feats }, { classes, subclasses, race, background });
+    // Every version of a name: a character may hold another than the one listed first.
+    const rows = pickOriginRows({ classes: cls, subclasses: sub.flatMap((r) => rowVersions(r)), species: options.species.flatMap((r) => rowVersions(r)), backgrounds: options.backgrounds.flatMap((r) => rowVersions(r)), feats: options.feats }, { classes, subclasses, race, background });
     return res.json({ library: shapeOriginLibrary(rows) });
   } catch (error) {
     logger.error('Error reading feature origins:', error);

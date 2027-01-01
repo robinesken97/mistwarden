@@ -356,15 +356,15 @@ describe('sheetChanges and featureText', () => {
     expect(after.featuresAndTraits).toEqual([
       { name: 'Spellcasting', description: '' },
       { name: 'Arcane Tradition', description: 'See Lamplighter in the class library.', origin: { kind: 'class', owner: 'Lamplighter', level: 2 } },
-      { name: 'Evocation Savant', description: 'See Wick Order in the class library.', origin: { kind: 'subclass', owner: 'Wick Order', level: 2 } },
-      { name: 'Sculpt Spells', description: 'See Wick Order in the class library.', origin: { kind: 'subclass', owner: 'Wick Order', level: 2 } },
+      { name: 'Evocation Savant', description: 'See Wick Order in the class library.', origin: { kind: 'subclass', owner: 'Wick Order', level: 2, source: 'custom:homebrew' } },
+      { name: 'Sculpt Spells', description: 'See Wick Order in the class library.', origin: { kind: 'subclass', owner: 'Wick Order', level: 2, source: 'custom:homebrew' } },
     ]);
     expect(JSON.stringify(after)).not.toContain('Made-up imported text');
     // A book's subclass of the SRD's class: the class's text, the subclass's pointer.
     const mixed = levelUp(sheet(), { cls: WIZARD, subclass: bookOrder, hp: 'average' }).sheet;
     expect(mixed.featuresAndTraits?.slice(1, 3)).toEqual([
       { name: 'Arcane Tradition', description: 'When you reach 2nd level, you choose an arcane tradition.', origin: { kind: 'class', owner: 'Wizard', level: 2 } },
-      { name: 'Evocation Savant', description: 'See Wick Order in the class library.', origin: { kind: 'subclass', owner: 'Wick Order', level: 2 } },
+      { name: 'Evocation Savant', description: 'See Wick Order in the class library.', origin: { kind: 'subclass', owner: 'Wick Order', level: 2, source: 'custom:homebrew' } },
     ]);
   });
 

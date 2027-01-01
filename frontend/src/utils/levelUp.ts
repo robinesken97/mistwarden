@@ -141,7 +141,7 @@ export interface LevelUpChoices {
   /** An ability score improvement: +2 to one or +1 to two. */
   asi?: Partial<Record<Ability, number>>;
   /** A feat in place of the improvement, as a feature, and the score it raises. */
-  feat?: { name: string; description?: string; uses?: FeatureUses; asi?: Partial<Record<Ability, number>> };
+  feat?: { name: string; /** Its book, for the feature's origin. */ source?: string; description?: string; uses?: FeatureUses; asi?: Partial<Record<Ability, number>> };
   /** The campaign's Optional features rule (rules/optionalRules.ts); off where absent, and then nothing below counts. */
   optionalFeaturesOn?: boolean;
   /** The optional features taken now, by name (optionalFeatureOffers). */
@@ -509,8 +509,8 @@ function gainedFeatures(sheet: FifthEditionCharacterData, choices: LevelUpChoice
     subclassFeatures,
     origins: [
       ...preview.features.map((name) => ({ name, origin: { kind: 'class' as const, owner: className, level: preview.classLevel } })),
-      ...subclassFeatures.map((f) => ({ name: f.name, origin: { kind: 'subclass' as const, owner: choices.subclass!.name, level: f.level } })),
-      ...(choices.feat ? [{ name: choices.feat.name.trim(), origin: { kind: 'feat' as const, owner: choices.feat.name.trim() } }] : []),
+      ...subclassFeatures.map((f) => ({ name: f.name, origin: { kind: 'subclass' as const, owner: choices.subclass!.name, level: f.level, ...(choices.subclass!.source !== 'srd' && choices.subclass!.source && { source: choices.subclass!.source }) } })),
+      ...(choices.feat ? [{ name: choices.feat.name.trim(), origin: { kind: 'feat' as const, owner: choices.feat.name.trim(), ...(choices.feat.source && { source: choices.feat.source }) } }] : []),
     ] as Array<{ name: string; origin: FeatureOrigin }>,
   };
 }

@@ -19,6 +19,8 @@ import { AREA_BOX, FIELD_BOX, SELECT_BOX } from '@/components/campaign/npcEditor
 import { cn } from '@/utils/cn';
 import { asiLevels, finalScores, type BuilderFeat, type BuilderState, type Improvement } from '@/utils/characterBuilder';
 import type { Ability, ClassProgression } from '@/utils/levelUp';
+import { pickedRow } from '@/utils/onePerName';
+import VersionSelect from './VersionSelect';
 import type { FeatRow, SpeciesNumbers } from '@/types/characterOptions';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { featStanding } from '@/utils/featPrerequisite';
@@ -52,7 +54,7 @@ const hasFeatText = (row: FeatRow) => !!(row.data.prerequisite || (row.data.abil
 export function FeatSelect({ feat, feats, onChange, className, facts, subtitle }: { subtitle?: string[]; feat: BuilderFeat | null; feats: FeatRow[]; onChange: (f: BuilderFeat | null) => void; className?: string; facts?: FeatFacts }) {
   const [picking, setPicking] = useState(false);
   const [search, setSearch] = useState('');
-  const bonus = feats.find((f) => f.id === feat?.id)?.data.abilityBonus;
+  const bonus = pickedRow(feats, feat?.id ? feat : null)?.data.abilityBonus;
   const BTN = cn(FIELD_BOX, 'hover:bg-fill');
   const shown = [...feats].sort((a, b) => a.name.localeCompare(b.name)).filter((f) => f.name.toLowerCase().includes(search.trim().toLowerCase()));
   return (
@@ -99,10 +101,12 @@ export function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | nul
       </>
     );
   }
-  const row = feats.find((f) => f.id === feat?.id);
-  if (!row || !hasFeatText(row)) return null;
+  const row = pickedRow(feats, feat?.id ? feat : null);
+  const entry = row && feats.find((f) => f.id === row.id || f.versions?.some((v) => v.id === row.id));
+  if (!row || (!hasFeatText(row) && !entry?.versions)) return null;
   return (
     <div className="flex max-w-[75ch] flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted [&>:last-child]:[text-box:trim-end_cap_text]">
+      <VersionSelect id={`feat-version-${entry?.id}`} entry={entry} value={row.id} onChange={(v) => onChange({ id: v.id, name: v.name })} />
       <FeatText row={row} />
     </div>
   );

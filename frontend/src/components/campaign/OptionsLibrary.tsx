@@ -38,10 +38,12 @@ import {
   type OptionKind, type RowLine,
 } from '@/utils/libraryRowContent';
 import { CASTER_WORDS, classPrimary, featMeta, speciesSize, speciesSpecial } from '@/utils/libraryRowMeta';
-import type { CharacterOptions, FeatRow, SpeciesRow } from '@/types/characterOptions';
-import { groupSpecies, subraceAbilities, subraceKeyTrait, subraceTotals, type Subrace } from '@/utils/speciesGroups';
+import type { BackgroundRow, CharacterOptions, FeatRow, SpeciesRow } from '@/types/characterOptions';
+import { onePerName, rowVersions } from '@/utils/onePerName';
+import { subraceAbilities, subraceKeyTrait, subraceTotals, type Subrace } from '@/utils/speciesGroups';
 import { traitUnder } from '@/utils/characterBuilder';
 import type { ClassListRow } from '@/types/classes';
+import VersionSelect from '@/components/character/builder/VersionSelect';
 import { FilterSelect, SourceFilter, useLibrarySources } from './LibraryRow';
 import { optionIcon, SymbolGlyph } from './OptionIcon';
 import { originSymbol } from '@/utils/optionIcons';
@@ -86,18 +88,25 @@ export interface OptionEntry {
   /** A condition: a core rule, shown with no source. */
   kind?: 'condition';
   halfFeat?: boolean;
-  /** A species row's row, for merging the rows of one name. */
-  species?: SpeciesRow;
+  /** The other books' entries of this name that say something different (utils/onePerName.ts). */
+  versions?: OptionEntry[];
   /** The row of this species' name that holds its ability bonuses, from any source (a subrace that changes nothing shows them). */
   speciesBase?: SpeciesRow;
   /** A merged species' subrace rows, drawn under its text while it is open. */
   subraces?: Subrace[];
   /** False where this reader may not read the row's text (an imported book's); it then yields to a readable SRD row of its name. */
   readable: boolean;
+  /** Its texts are the SRD's, shown to a reader who may not read the book's own. */
+  srdTexts?: boolean;
   text: () => ReactNode;
 }
 
 const isHalfFeat = (f: FeatRow) => !!f.data.abilityBonus;
+
+/** An entry per row, the row's versions as entries of their own under it. */
+function entriesOf<T extends { versions?: object[] }>(rows: T[] | undefined, entry: (row: T) => OptionEntry): OptionEntry[] {
+  return (rows ?? []).map((r) => ({ ...entry(r), ...(r.versions && { versions: r.versions.map((v) => entry(v as T)) }) }));
+}
 
 /** Rows for a segment from what the routes sent. */
 export function optionEntries(segment: OptionSegment, options: CharacterOptions | undefined, classes: ClassListRow[] | undefined, campaignId: string, readsImported = true): OptionEntry[] {
@@ -106,10 +115,10 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
       // A book that only adds subraces (a supplement's Elf) has no walking speed of its own: it shows the speed of the species of its name from another source.
       const speedByName = new Map<string, number>();
       for (const r of options?.species ?? []) if (r.data.speed) speedByName.set(r.name.trim().toLowerCase(), r.data.speed);
-      return (options?.species ?? []).map((r) => {
+      return entriesOf(options?.species, (r) => {
         const speed = r.data.speed || speedByName.get(r.name.trim().toLowerCase());
         return {
-        id: r.id, name: r.name, from: r, species: r, picture: originSymbol('species', r).src, readable: r.description !== null,
+        id: r.id, name: r.name, from: r, picture: originSymbol('species', r).src, readable: r.description !== null,
         // Size | speed | special; an empty speed or special leaves its column empty.
         line: { value: speciesSize(r.data.size), facts: [speed ? `${speed} ft` : '', speciesSpecial(r.data, r.featureTexts)] },
         text: () => <OptionText description={r.description} featureTexts={r.featureTexts} />,
@@ -117,7 +126,7 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
       });
     }
     case 'backgrounds':
-      return (options?.backgrounds ?? []).map((r) => {
+      return entriesOf(options?.backgrounds, (r) => {
         const choices = r.data.skillChoices;
         const [first = '', ...more] = r.data.skills?.length ? r.data.skills : choices ? [`${choices.count} ${choices.count === 1 ? 'skill' : 'skills'}`] : [];
         return {
@@ -126,7 +135,7 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
         };
       });
     case 'feats':
-      return (options?.feats ?? []).map((r) => {
+      return entriesOf(options?.feats, (r) => {
         const half = isHalfFeat(r);
         return {
           id: r.id, name: r.name, from: r, picture: originSymbol('feat', r).src, halfFeat: half, readable: r.description !== null, line: { value: featMeta(r.data), facts: [] },
@@ -150,17 +159,20 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
 }
 
 /**
- * The Species list: one entry per name, merging only the rows the Source filter lets through (groupSpecies).
- * Its line is size | speed | "N subraces", or its special (darkvision, a swim speed) with none.
+ * The Species list: one entry per name (utils/onePerName.ts), merging only the rows the Source filter lets through.
+ * Its line is size | speed | "N subraces", or its special (darkvision, a swim speed) with none; a supplement alone
+ * under its own filter takes size, speed and bonuses from the species of its name in any book.
  */
 export function speciesEntries(options: CharacterOptions | undefined, sources: readonly string[]): OptionEntry[] {
   const all = options?.species ?? [];
-  return groupSpecies(all, all.filter((r) => fromSources(r, sources))).map((g) => {
-    const { main, subraces } = g;
+  return entriesOf(onePerName(all.filter((r) => fromSources(r, sources))), (main) => {
+    const same = [main, ...all.filter((r) => r.name.trim().toLowerCase() === main.name.trim().toLowerCase())];
+    const speed = same.find((r) => r.data.speed)?.data.speed;
+    const subraces: Subrace[] = (main.data.subspecies ?? []).map((sub) => ({ sub, row: sub.from ?? main }));
     return {
-      id: main.id, name: main.name.trim(), from: main, species: main, picture: originSymbol('species', main).src, readable: main.description !== null,
-      speciesBase: [main, ...all.filter((r) => r.name.trim().toLowerCase() === main.name.trim().toLowerCase())].find((r) => r.data.abilityBonuses?.length),
-      line: { value: g.size, facts: [g.speed ? `${g.speed} ft` : '', subraces.length ? `${subraces.length} subspecies` : speciesSpecial(main.data, main.featureTexts)] },
+      id: main.id, name: main.name.trim(), from: main, picture: originSymbol('species', main).src, readable: main.description !== null, srdTexts: !!main.textsOf,
+      speciesBase: same.find((r) => r.data.abilityBonuses?.length),
+      line: { value: speciesSize(same.find((r) => r.data.size)?.data.size), facts: [speed ? `${speed} ft` : '', subraces.length ? `${subraces.length} subspecies` : speciesSpecial(main.data, main.featureTexts)] },
       text: () => <OptionText description={main.description} featureTexts={main.featureTexts} omit={subraceKeys(main)} />,
       subraces,
     };
@@ -170,7 +182,7 @@ export function speciesEntries(options: CharacterOptions | undefined, sources: r
 /** The feature texts of a book's subraces (their names and their own traits, unless the species has a trait of that name too). */
 function subraceKeys(row: SpeciesRow): Set<string> {
   const own = new Set(row.data.traits ?? []);
-  return new Set(row.data.subspecies.flatMap((s) => [s.name, ...(s.traits ?? []).filter((t) => !own.has(t))]));
+  return new Set(row.data.subspecies.filter((s) => !s.from).flatMap((s) => [s.name, ...(s.traits ?? []).filter((t) => !own.has(t))]));
 }
 
 export default function OptionsLibrary({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
@@ -197,6 +209,7 @@ function OptionsLibraryContent() {
   const [picks, setPicks] = useState<string[]>([]);
   const [typeFilter, setTypeFilter] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
+  const [versionId, setVersionId] = useState<string | null>(null);
 
   // The builder's own queries, asking for every row (an SRD row beside a book's of one name too): the Source filter decides which shows. Keys extend the builder's, so one invalidation reaches both.
   const optionsQuery = useQuery({
@@ -219,7 +232,13 @@ function OptionsLibraryContent() {
     () => optionEntries(segment, optionsQuery.data, classesQuery.data?.classes, campaignId ?? '', readsImported),
     [segment, optionsQuery.data, classesQuery.data, campaignId, readsImported],
   );
-  const entries = useMemo(() => (segment === 'species' ? speciesEntries(optionsQuery.data, picks) : rows), [segment, optionsQuery.data, picks, rows]);
+  const entries = useMemo(() => {
+    if (segment === 'species') return speciesEntries(optionsQuery.data, picks);
+    const options = optionsQuery.data;
+    if (!options || (segment !== 'backgrounds' && segment !== 'feats')) return rows;
+    const listed = <T extends FeatRow | BackgroundRow>(all: T[]) => onePerName(all.filter((r) => fromSources(r, picks)));
+    return optionEntries(segment, { ...options, backgrounds: listed(options.backgrounds), feats: listed(options.feats) }, undefined, campaignId ?? '');
+  }, [segment, optionsQuery.data, picks, rows, campaignId]);
   const shown = useMemo(() => {
     const wanted = search.trim().toLowerCase();
     const keep = new Set(preferNonSrd(entries.map((e) => ({ id: e.id, name: e.name, source: e.from.source, unreadable: !e.readable })), picks.join()).map((e) => e.id));
@@ -230,7 +249,7 @@ function OptionsLibraryContent() {
       && (typeFilter === '' || (typeFilter === 'half') === !!e.halfFeat));
   }, [entries, search, picks, typeFilter]);
 
-  const srd = segment === 'conditions' || [...entries.map((e) => e.from), ...entries.flatMap((e) => (e.subraces ?? []).map((r) => r.row))].some((from) => optionSource(from).label === 'SRD');
+  const srd = segment === 'conditions' || entries.some((e) => e.srdTexts) || [...entries.map((e) => e.from), ...entries.flatMap((e) => (e.subraces ?? []).map((r) => r.row))].some((from) => optionSource(from).label === 'SRD');
   const { noun, kind } = NOUNS[segment];
   const tables = useRollTables({ campaignId: campaignId ?? '', enabled: !!campaignId && onTables, gives: campaign?.gameSystem === 'FIFTH_EDITION', search, picks, titles, openId, onOpen: setOpenId, max: SHOWN_MAX });
   const loading = query?.isLoading ?? false;
@@ -238,6 +257,20 @@ function OptionsLibraryContent() {
   const category = onTables ? 'Tables' : OPTION_SEGMENTS.find(([v]) => v === segment)![1];
   const sources = onTables ? tables.sources : rows.map((e) => e.from);
   const scopes = FILTER_SCOPES.filter((k) => sources.some((from) => spellScope(from) === k));
+  // The opened entry as the chosen book tells it.
+  const entryDetails = (e: OptionEntry) => {
+    const v = rowVersions(e).find((x) => x.id === versionId) ?? e;
+    return {
+      actions: (
+        <>
+          <VersionSelect id="library-version" entry={{ id: e.id, source: e.from.source, versions: e.versions?.map((x) => ({ id: x.id, source: x.from.source })) }} value={v.id} onChange={(x) => setVersionId(x.id)} />
+          <div className={PROSE}>{v.text()}</div>
+          {!!v.subraces?.length && <SubraceList subraces={v.subraces} species={v.speciesBase} name={v.name} picture={v.picture} sourceOf={sourceOf} />}
+        </>
+      ),
+      source: v.kind === 'condition' ? undefined : sourceOf(v.from),
+    };
+  };
   const sourceOf = (from: OptionEntry['from']) => (from.source === 'srd' && from.campaignId === null ? 'SRD 5.1' : itemSourceTitle(from, titles));
 
   return (
@@ -286,15 +319,7 @@ function OptionsLibraryContent() {
                   parts={lineParts(e.line.value, ...e.line.facts)}
                   open={openId === e.id}
                   onToggle={() => setOpenId(openId === e.id ? null : e.id)}
-                  details={{
-                    actions: (
-                      <>
-                        <div className={PROSE}>{e.text()}</div>
-                        {!!e.subraces?.length && <SubraceList subraces={e.subraces} species={e.speciesBase} name={e.name} picture={e.picture} sourceOf={sourceOf} />}
-                      </>
-                    ),
-                    source: e.kind === 'condition' ? undefined : sourceOf(e.from),
-                  }}
+                  details={entryDetails(e)}
                 />
               ))}
             </RowGroup>
@@ -386,10 +411,10 @@ function SubraceList({ subraces, species, name, picture, sourceOf }: { subraces:
 /** A subrace's own texts: its intro under its name, then each of its traits; the book it is from decides whether this reader may read them. */
 function SubraceText({ r }: { r: Subrace }) {
   const { row, sub } = r;
-  if (row.description === null) return <p className="text-ink-muted">Description available to the DM</p>;
+  if (!row.featureTexts) return <p className="text-ink-muted">Description available to the DM</p>;
   const parts = [sub.name, ...(sub.traits ?? []).filter((t) => t !== sub.name)]
     .map((key) => [traitUnder(sub.name, key), row.featureTexts?.[key]?.trim() ?? ''] as const)
     .filter(([, text]) => text !== '');
-  if (parts.length === 0) return null;
+  if (parts.length === 0) return row.textsOf ? <p className="text-ink-muted">Description available to the DM</p> : null;
   return <>{parts.map(([name, text]) => <Markdown key={name} terms>{`**${name}.** ${text}`}</Markdown>)}</>;
 }

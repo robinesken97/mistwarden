@@ -43,6 +43,7 @@ exports[`what the level-up saves > a feat with a choice 1`] = `
         "origin": {
           "kind": "feat",
           "owner": "Test Nerves",
+          "source": "custom:test",
         },
         "uses": {
           "max": 2,
@@ -123,6 +124,7 @@ exports[`what the level-up saves > a feat with a choice 1`] = `
                 "origin": {
                   "kind": "feat",
                   "owner": "Test Nerves",
+                  "source": "custom:test",
                 },
                 "uses": {
                   "max": 2,

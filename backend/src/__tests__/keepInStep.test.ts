@@ -662,6 +662,12 @@ describe('a drawing as a campaign archive carries it', () => {
   });
 });
 
+describe('one row per name', () => {
+  it('is the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/onePerName.ts')).toBe(read('backend/src/utils/onePerName.ts'));
+  });
+});
+
 describe('the token centre', () => {
   it('is the same file in the browser and on the server', () => {
     expect(read('frontend/src/utils/tokenCentre.ts')).toBe(read('backend/src/utils/tokenCentre.ts'));

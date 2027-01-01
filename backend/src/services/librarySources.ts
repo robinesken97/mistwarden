@@ -72,10 +72,20 @@ export function sourceAllowed(source: Edition, policy: ContentPolicy, override?:
 export interface CampaignLibrary {
   edition: Edition;
   policy: ContentPolicy;
+  /** The sources it does not list. */
+  off: string[];
   /** AND this into a library list's `where`: it leaves out the instance's rows of a source the campaign does not list. */
   hidden: { NOT: { campaignId: null; source: { in: string[] } } };
   /** A row preferBookRows keeps over a same-named one of the other edition: the campaign's own, or one of the policy's preferred edition (newest print wins). */
   prefers: (row: { source: string; campaignId?: string | null }) => boolean;
+}
+
+/** Each row with its book's edition, and `otherEdition` on one the campaign prefers another edition to: what utils/onePerName.ts merges by. Without a campaign no edition is preferred. */
+export async function withEditions<T extends { source: string; campaignId: string | null }>(rows: T[], library: CampaignLibrary | null): Promise<Array<T & { edition: string; otherEdition?: true }>> {
+  const sources = await prisma.librarySource.findMany({ select: { tag: true, edition: true } });
+  const editionOf = new Map(sources.map((s) => [s.tag, s.edition]));
+  const own = library ? preferredEdition(library.policy) : '2014';
+  return rows.map((r) => ({ ...r, edition: (!r.campaignId && editionOf.get(r.source)) || own, ...(library && !library.prefers(r) && { otherEdition: true as const }) }));
 }
 
 /** What a campaign's library lists, for its list and search routes. */
@@ -94,6 +104,7 @@ export async function campaignLibrary(campaignId: string): Promise<CampaignLibra
   return {
     edition,
     policy,
+    off: disallowed,
     hidden: { NOT: { campaignId: null, source: { in: disallowed } } },
     prefers: (row) => !!row.campaignId || (editionOf.get(row.source) ?? preferred) === preferred,
   };

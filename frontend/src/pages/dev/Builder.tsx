@@ -7,6 +7,7 @@
 //   ?empty      nothing chosen
 //   ?c=chooser  the question before the builder
 //   ?c=error    the options do not load
+//   ?c=books    an elf from two books that differ, a third that only adds subspecies
 //   ?c=grants   a rogue dwarf: choices that features give, on the skills step
 //   ?cls=X&lv=N a human of that class; ?cls=Bard&lv=10 has Magical Secrets on the spells step
 // The page marks <html data-ready> once nothing loads any more.
@@ -20,6 +21,7 @@ import { CHOICE_FEATURES } from './choiceClasses';
 import CharacterBuilder from '@/components/character/builder/CharacterBuilder';
 import NewCharacterChooser from '@/components/character/builder/NewCharacterChooser';
 import { emptyBuilderState, type BuilderState } from '@/utils/characterBuilder';
+import { onePerName } from '@/utils/onePerName';
 import type { Ability } from '@/utils/levelUp';
 import type { Campaign } from '@/types';
 import type { SpellSummary } from '@/types/spells';
@@ -159,6 +161,15 @@ const CHOSEN: BuilderState = {
   appearance: { age: '112', height: '5 ft 6', weight: '118 lb', eyes: 'Grey', skin: 'Pale', hair: 'Silver' },
 };
 
+// ?c=books: invented books, as the server answers them (utils/onePerName.ts).
+const ELF = OPTIONS.species.find((s) => s.name === 'Elf')!;
+const BOOK_ELVES = [
+  { ...ELF, id: 'elf-lrp', source: 'custom:lrp', data: { ...ELF.data, traits: [...ELF.data.traits, 'Lantern Sight'] }, featureTexts: { ...ELF_TEXTS, 'Lantern Sight': 'You see the colour of a flame you lit yourself from a mile away.' } },
+  { ...ELF, id: 'elf-chv', source: 'custom:chv', data: { ...ELF.data, speed: 35 } },
+  { ...ELF, id: 'elf-bam', source: 'custom:bam', featureTexts: { 'Marsh Step': 'Mud and shallow water do not slow you.' }, data: { ...ELF.data, size: undefined, speed: undefined, abilityBonuses: [], traits: [], skills: [], languages: [], darkvision: undefined, subspecies: [{ ...sub('Marsh Elf', { wisdom: 1 }), traits: ['Marsh Step'] }, { ...sub('Hollow Elf', { charisma: 1 }) }] } },
+];
+if (q.get('c') === 'books') Object.assign(CHOSEN, { species: { name: 'Elf', id: 'elf-lrp', subspecies: 'Marsh Elf' } });
+
 // ?c=grants: a rogue dwarf, so that the skills step has choices that features give.
 if (GRANTS) Object.assign(CHOSEN, { species: { name: 'Dwarf', id: 's-dwarf', subspecies: 'Hill Dwarf' }, cls: { name: 'Rogue', id: 'cl-rogue', level: 1, hitDie: 8 }, classSkills: ['Stealth', 'Deception'], improvements: {}, languages: [], grantPicks: {} });
 // ?cls=Fighter&lv=1: a human of that class, for the choices its features bring.
@@ -186,7 +197,7 @@ Object.assign(api, {
     const wizard = cls.name === 'Wizard';
     return { ...cls, description: wizard ? 'A scholar of magic who learns spells from a spellbook and prepares them anew each day.' : '', subclasses: wizard ? [EVOCATION] : cls.name === 'Bard' ? [LORE] : [], featureTexts: wizard ? WIZARD_TEXTS : {} };
   },
-  listCampaignCharacterOptions: q.get('c') === 'error' ? fail : async () => OPTIONS,
+  listCampaignCharacterOptions: q.get('c') === 'error' ? fail : async () => (q.get('c') === 'books' ? { ...OPTIONS, species: onePerName([...OPTIONS.species, ...BOOK_ELVES]) } : OPTIONS),
   listFeatureMappings: async () => [],
   listCampaignSpells: async () => [...SPELLS, ...OTHERS],
   getCampaignSpell: async (_campaignId: string | null, id: string) => ({ ...[...SPELLS, ...OTHERS].find((s) => s.id === id)!, description: 'A sample spell.' }),
