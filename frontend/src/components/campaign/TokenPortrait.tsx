@@ -23,7 +23,7 @@ export type PortraitForm = 'banner' | 'portrait';
 export const PortraitFormContext = createContext<PortraitForm | null>(null);
 
 /** The 32 px head buttons keep that box in `finger-controls` too, their hit area overhangs it (hit-44), so the X stands alike at every size. */
-const BUTTONS = 'flex gap-2 [&>*]:pointer-events-auto [&>button]:min-h-0! [&>button]:min-w-0!';
+const BUTTONS = 'flex gap-2 [&>*]:pointer-events-auto [&>button]:min-h-0! [&>button]:mr-0! [&>button]:min-w-0!';
 
 interface PortraitHeadProps {
   form: PortraitForm;
@@ -65,17 +65,16 @@ export default function PortraitHead({ form, src, name, token, buttons, children
     );
   }
   return (
-    <div className="relative flex items-stretch gap-4">
+    <div className="relative flex items-center gap-3">
       <button {...press} className="portrait-round pointer-events-auto relative size-24 shrink-0 cursor-zoom-in self-start rounded-full outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand max-sm:size-20">
         <FramedPicture src={src} alt="" className="size-full rounded-full object-cover" />
         {/* Over the picture's edge, so a crop with clear corners or a rim of its own sits in the ring like any other. */}
         <span aria-hidden="true" className="absolute inset-0 rounded-full border-3" style={{ borderColor: ring }} />
       </button>
-      {/* Name and second line on the picture's middle, never higher than the buttons' foot, so a long name passes under them. */}
-      <div className="flex min-w-0 flex-1 flex-col after:flex-1">
-        <div className={cn(BUTTONS, '-mr-1.5 flex-1 items-start justify-end', !!buttons && 'min-h-6.5')}>{buttons}</div>
-        <div>{children}</div>
-      </div>
+      {/* 7 px from both edges, which puts the X's ink 16 px from them. */}
+      {buttons && <div className={cn(BUTTONS, 'absolute -top-2.25 -right-2.25')}>{buttons}</div>}
+      {/* On the picture's middle. The name's first line ends before the buttons (index.css), so a long one never runs under them. */}
+      <div className="portrait-name min-w-0 flex-1 py-0.5">{children}</div>
       {viewer}
     </div>
   );

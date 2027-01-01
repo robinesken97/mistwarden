@@ -907,6 +907,11 @@ select:not([multiple], [size]) {
 .portrait-banner-picture {
   mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent);
 }
+/* The head's buttons stand outside the block's name grid, so it keeps no gap for them. */
+.portrait-name > [data-head-name] { column-gap: 0; }
+/* Room for the head buttons in the name's first line only: one button, or the block's pin and X. */
+.portrait-name h2::before { content: ''; float: right; width: 2rem; height: 1px; }
+:has(> button + button) + .portrait-name h2::before { width: 4.5rem; }
 .portrait-round {
   transform-origin: top left;
   animation: portrait-grow 0.3s cubic-bezier(0.16, 1, 0.3, 1);

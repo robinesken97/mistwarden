@@ -218,8 +218,8 @@ export default function TokenDetailsCard({ token, hp, imageSrc, mayMove, formSpe
   const form = imageSrc && onClose ? chosen : null;
   const head = (size: string) => form ? (
     <PortraitHead form={form} src={imageSrc!} name={name} token={token} buttons={<IconButton ghost size="hit" icon={X} label="Close details" title="Close details" onClick={onClose} />}>
-      <div className="text-xl leading-6 font-bold break-words text-ink">{name}</div>
-      {line('mt-1 text-sm')}
+      <h2 className="font-body text-xl leading-6 font-bold break-words text-ink">{name}</h2>
+      {line('mt-1.5 text-sm')}
     </PortraitHead>
   ) : (
     <div className="flex items-center gap-3">

@@ -53,7 +53,7 @@ export default function TokenPortraits() {
     <PortraitFormContext.Provider value={FORM}>
       <Table tokens={tokens}>
       <ToastProvider>
-        <main className="grid min-h-dvh grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] items-start gap-4 p-4">
+        <main className="grid min-h-dvh grid-cols-[repeat(auto-fill,minmax(min(100%,25rem),1fr))] items-start gap-4 p-4">
           <h1 className="sr-only">The token&apos;s picture in its card</h1>
           {tokens.map((t) => (
             <div key={t.id} className="relative [&>[data-token-card]]:static">
@@ -65,8 +65,8 @@ export default function TokenPortraits() {
               <CreatureSheet
                 token={t} statBlock={t.statBlock!} gameSystem={GameSystem.FIFTH_EDITION} onRoll={noop} onApply={noop} grip={{}}
                 buttons={<>
-                  <IconButton ghost size="hit" icon={Pin} label="Pin" onClick={noop} />
-                  <IconButton ghost size="hit" icon={X} label="Close" onClick={noop} />
+                  <IconButton ghost size="hit" icon={Pin} label="Pin" className="-mr-3 w-8" onClick={noop} />
+                  <IconButton ghost size="hit" icon={X} label="Close" className="w-8" onClick={noop} />
                 </>}
               />
             </section>
