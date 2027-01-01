@@ -52,7 +52,7 @@ Run them inside `frontend/`, `backend/` or `mcp/`.
 1. Branch from `origin/dev`, pull request against `dev`. `main` is what instances run: it is protected and only takes releases.
 2. A bug gets a test first that fails for the right reason.
 3. Add one line to `CHANGELOG.md` under Unreleased. In a conflict there, keep both sides.
-4. Types, lint and the touched tests pass before you push. Push once when you are done: a CI run takes about 20 minutes.
+4. Types, lint and the touched tests pass before you push. Push once when you are done. A draft gets a short CI run, a pull request marked ready the full one (about 20 minutes), and only that counts for a merge.
 5. If `dev` has moved, merge it in. No rebase or force push on a shared branch.
 6. Say in the pull request what you ran, what you did not, and what you decided yourself.
 
