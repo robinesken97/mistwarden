@@ -114,7 +114,10 @@ describe('WholeRowsList', () => {
     expect([150, 129, 40].map((room) => wholeRowsLine([65, 130, 195], room))).toEqual([false, true, true]);
   });
   it('adds blank under the last row so that the end starts with a whole row', () => {
-    expect([[[65, 130, 195], 130], [[65, 130, 195], 100], [[65, 130], 200]].map(([ends, height]) => wholeRowsPad(ends as number[], height as number))).toEqual([0, 35, 0]);
+    const at = (starts: number[], ends: number[], height: number) => wholeRowsPad(starts, ends, height);
+    expect([130, 100, 200].map((height) => at([0, 65, 130], [65, 130, 195], height))).toEqual([0, 35, 0]);
+    // 5 px of a row's own blank may go, and under a head the row itself will do.
+    expect([at([0, 65, 130], [65, 130, 195], 125), at([40, 105], [105, 170], 135)]).toEqual([0, 5]);
   });
   it('clips the row cut at the lower edge, never one taller than the list', () => {
     expect([[0, 130], [65, 100], [0, 40]].map(([top, height]) => wholeRowsClip([65, 130, 195], top, height))).toEqual([0, 35, 0]);

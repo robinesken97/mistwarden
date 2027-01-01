@@ -16,10 +16,15 @@ export const wholeRowsHeight = (ends: readonly number[], room: number) => Math.m
 /** Whether the line "More below" is worth its place: with it in `room` at least two rows stay hidden. */
 export const wholeRowsLine = (ends: readonly number[], room: number) => ends.filter((end) => end > wholeRowsHeight(ends, room)).length > 1;
 
-/** Blank under the last row, so that the list scrolled to its end starts with a whole row: a row starts where the one before it ends. */
-export const wholeRowsPad = (ends: readonly number[], height: number) => {
+/** A row's own blank above its words and ring: cut off, nothing of the row is missing. */
+const ROW_AIR = 12;
+
+/** Blank under the last row, so that the list scrolled to its end starts with a whole row. `starts`: each row's upper edge. */
+export const wholeRowsPad = (starts: readonly number[], ends: readonly number[], height: number) => {
   const most = (ends[ends.length - 1] ?? 0) - height;
-  return most > 0 ? ([0, ...ends].slice(0, -1).find((start) => start >= most - 0.5) ?? most) - most : 0;
+  // The end of a row is where the next begins, or the head above it.
+  const start = Math.min(...[...starts, ...ends.slice(0, -1)].filter((at) => at >= most - ROW_AIR));
+  return most > 0 && Number.isFinite(start) ? Math.max(0, start - most) : 0;
 };
 
 /** What to clip off the lower edge at `top`: the row that is cut there, unless it is taller than the list. */
@@ -28,10 +33,11 @@ export const wholeRowsClip = (ends: readonly number[], top: number, height: numb
   return whole > top ? Math.max(0, top + height - whole) : 0;
 };
 
-const endsOf = (el: HTMLElement) => {
+const edgesOf = (el: HTMLElement, edge: 'top' | 'bottom') => {
   const top = el.getBoundingClientRect().top - el.scrollTop;
-  return [...el.querySelectorAll(ROWS)].map((r) => (r.matches('.group-head') ? r.parentElement! : r).getBoundingClientRect().bottom - top);
+  return [...el.querySelectorAll(ROWS)].map((r) => (r.matches('.group-head') ? r.parentElement! : r).getBoundingClientRect()[edge] - top);
 };
+const endsOf = (el: HTMLElement) => edgesOf(el, 'bottom');
 const clip = (el: HTMLElement) => {
   // Without a height of its own the one row that is left over shows its upper part under the fade.
   if (!el.style.maxHeight) { el.style.clipPath = ''; return; }
@@ -63,7 +69,7 @@ export default function WholeRowsList({ children }: { children: ReactNode }) {
         setScrolls(lined);
         if (lined) el.style.maxHeight = `${wholeRowsHeight(endsOf(el), room)}px`;
       }
-      el.style.paddingBottom = el.style.maxHeight && `${wholeRowsPad(endsOf(el), el.clientHeight)}px`;
+      el.style.paddingBottom = `${wholeRowsPad(edgesOf(el, 'top'), endsOf(el), el.clientHeight)}px`;
       clip(el);
     };
     fit();
