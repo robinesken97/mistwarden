@@ -36,4 +36,22 @@ describe('levelSymbols', () => {
     levelSymbols(document);
     expect(document.body.innerHTML).toBe(before);
   });
+
+  it("leaves a table cell where it is, so the row keeps one baseline, and brings a Mark's ring onto the word's middle", () => {
+    document.body.innerHTML = '<div class="pp-framed"><table class="pp-values"><tbody><tr><td style="display: table-cell"><span class="pp-mark"><i></i></span>Save</td></tr></tbody></table></div>';
+    const page = document.querySelector<HTMLElement>('.pp-framed')!;
+    const cell = document.querySelector('td')!;
+    const ring = document.querySelector('i')!;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this === page ? box(100, 500, 0) : box(150 + shift(this), 9.8, 0);
+    });
+    Range.prototype.getClientRects = () => [box(149.3, 12.6, 20)] as unknown as DOMRectList;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ measureText: () => ({ fontBoundingBoxAscent: 12.9, actualBoundingBoxAscent: 9.4 }) } as unknown as RenderingContext);
+
+    levelSymbols(document);
+
+    expect(cell.style.top).toBe('');
+    // The capitals' middle is 49.3 + 13 - 4.7 = 57.6 (the canvas is the one the module already has); the ring's own middle lands there, not on a whole pixel's.
+    expect(150 + shift(ring) + 4.9 - 100).toBeCloseTo(57.6, 3);
+  });
 });

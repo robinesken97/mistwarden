@@ -239,6 +239,7 @@ import { FIFTH_EDITION_CHECK_DISADVANTAGE_CONDITIONS } from '../utils/rules/init
 import { HORROR_D100_FIXED_SKILLS, HORROR_D100_SPECIALISED_SKILLS } from '../utils/rules/horrorD100';
 import { HorrorD100SheetSchema } from '../validators/game-systems/horrorD100Sheet.schema';
 import { SRD_SPELL_OVERRIDES } from '../services/spellSeed';
+import { PLAYER_COLORS } from '../utils/memberColors';
 
 const root = path.resolve(__dirname, '../../..');
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -716,6 +717,7 @@ describe('the attack rules', () => {
   });
 
   it('read a stat block\'s traits with the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/rules/hitDiceRules.ts')).toBe(read('backend/src/utils/rules/hitDiceRules.ts'));
     expect(read('frontend/src/utils/rules/creatureTraits.ts')).toBe(read('backend/src/utils/rules/creatureTraits.ts'));
   });
 
@@ -1619,4 +1621,15 @@ it('lists the diseases, poisons and madness tables in the browser as the server 
     failedByFive: a.kind === 'poison' && a.failedByFive ? 'true' : undefined,
     step: a.kind === 'disease' ? (a.longRestSave ? 'save' : 'rest') : a.kind === 'poison' && a.repeat ? 'save' : undefined,
   })));
+});
+
+describe('the member colours', () => {
+  it('are the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/memberColors.ts')).toBe(read('backend/src/utils/memberColors.ts'));
+  });
+
+  it('are the ones the migration gave the members already there', () => {
+    const migration = read('backend/prisma/migrations/20270101000000_member_color/migration.sql');
+    expect(migration).toContain(`ARRAY[${PLAYER_COLORS.map((c) => `'${c}'`).join(', ')}]`);
+  });
 });

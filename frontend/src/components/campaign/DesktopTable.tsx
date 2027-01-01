@@ -51,7 +51,7 @@ import { createPortal } from 'react-dom';
 import { createElement, Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type UIEvent } from 'react';
 import {
   ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, LogOut, Map as MapIcon, MonitorCog, Music,
-  PanelLeftClose, PauseCircle, ScrollText, Settings, Signpost, Skull, Sparkles, Wand, X, type LucideIcon,
+  PanelLeftClose, PauseCircle, ScrollText, Settings, Users, Signpost, Skull, Sparkles, Wand, X, type LucideIcon,
 } from 'lucide-react';
 import { useLeavePage } from '@/hooks/useLeaveGuard';
 import { nearestDockSnap, useDockPanel, useWidePanel } from '@/hooks/useWidePanel';
@@ -925,8 +925,10 @@ export default function DesktopTable({
             {/* On the GM's phone Library is the top of ⋯, as tiles; a player's is a tab in the bar. */}
             {phone && isGM && libraryTiles}
             {!isGM && phone && <MenuRow icon={Music} label="Music" onSelect={() => onOpenTool('atmosphere')} />}
-            {isOwner && !isGM && (
-              <MenuRow icon={Settings} label="Owner Settings" title="Owner settings — delete, or take back the DM role" onSelect={() => onOpenTool('settings')} />
+            {/* Settings shows anyone else Members, where they change their own color. */}
+            {!isGM && (isOwner
+              ? <MenuRow icon={Settings} label="Owner Settings" title="Owner settings — delete, or take back the DM role" onSelect={() => onOpenTool('settings')} />
+              : <MenuRow icon={Users} label="Members" onSelect={() => onOpenTool('settings')} />
             )}
             {isGM && (
               <>
@@ -940,7 +942,7 @@ export default function DesktopTable({
                 )}
               </>
             )}
-            {(isOwner && !isGM || phone) && <MenuSeparator />}
+            {(!isGM || phone) && <MenuSeparator />}
             {layout !== 'wide' && <MenuRow icon={Keyboard} label="Keyboard shortcuts" onSelect={onOpenShortcuts} />}
             <MenuRow icon={Signpost} label="Tour" tour="tour-button" onSelect={startTour} />
             <MenuRow icon={MonitorCog} label={DISPLAY_SETTINGS_LABEL} tour="display" more keepOpen expanded={false} onSelect={() => setMoreView('display')} />

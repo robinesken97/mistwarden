@@ -13,7 +13,7 @@
 
 import { z } from 'zod';
 import { sheetLongTextSchema } from './sheetText';
-import { FEATURE_RECHARGES, FEATURE_USES_MAX, FORETOLD_MAX, type FeatureRecharge } from '../../utils/featureEntries';
+import { FEATURE_RECHARGES, FEATURE_REFILLS, REFILL_RESTS_DIE, FEATURE_USES_MAX, FORETOLD_MAX, type FeatureRecharge } from '../../utils/featureEntries';
 import {
   ABILITY_KEYS,
   CREATURE_TYPES,
@@ -64,6 +64,8 @@ export const featureUsesFields = {
   max: z.number().int().min(1).max(FEATURE_USES_MAX),
   used: z.number().int().min(0).max(FEATURE_USES_MAX),
   recharge: z.enum(FEATURE_RECHARGES as [FeatureRecharge, ...FeatureRecharge[]]),
+  refill: z.enum(FEATURE_REFILLS).optional(),
+  restsLeft: z.number().int().min(1).max(REFILL_RESTS_DIE).optional(),
 };
 export const notOverspent = [(uses: { used: number; max: number }) => uses.used <= uses.max, { message: 'More uses spent than the feature has' }] as const;
 
