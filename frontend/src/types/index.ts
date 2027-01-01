@@ -1688,7 +1688,8 @@ export interface UpdateMapRequest {
   pinned?: boolean;
   /** The GM's whole list, at most 5. */
   sceneConditions?: CampaignMap['sceneConditions'];
-  weather?: Weather | null;
+  /** Only the fields that change; null puts the weather away. */
+  weather?: Partial<Weather> | null;
   /** The whole list, at most 100. */
   shelteredAreas?: ShelteredArea[];
 }

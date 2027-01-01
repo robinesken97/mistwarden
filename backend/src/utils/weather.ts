@@ -5,6 +5,7 @@
  */
 
 import { z } from 'zod';
+import { emptyParts, hasPart } from './exploredParts';
 
 export const WEATHER_KINDS = ['rain', 'storm', 'snow', 'mist', 'sand', 'ash', 'leaves', 'sparkles'] as const;
 
@@ -22,6 +23,8 @@ export const WeatherSchema = z.object({
   density: z.number({ error: 'density is a number from 0 to 1' }).min(0, 'density is a number from 0 to 1').max(1, 'density is a number from 0 to 1'),
 }, { error: 'is { kind, wind, direction, density }, or null' }).strict();
 export type Weather = z.infer<typeof WeatherSchema>;
+/** A change of it: the fields it names, the others stay as they are stored. */
+export const WeatherChangeSchema = WeatherSchema.partial();
 
 export const DEFAULT_WEATHER: Weather = { kind: 'none', wind: 0.5, direction: 180, density: 0.5 };
 
@@ -74,48 +77,88 @@ export interface ShelterRaster { cols: number; rows: number; size: number }
 export const shelterRaster = (map: { width: number; height: number; gridSize: number }): ShelterRaster =>
   ({ cols: map.width * 2, rows: map.height * 2, size: map.gridSize / 2 });
 
-/** The part of a box on one cell, or null. */
-function onCell(box: Box, col: number, row: number, size: number): Box | null {
-  const x = Math.max(box.x, col * size);
-  const y = Math.max(box.y, row * size);
-  const width = Math.min(box.x + box.width, (col + 1) * size) - x;
-  const height = Math.min(box.y + box.height, (row + 1) * size) - y;
-  return width > 0.01 && height > 0.01 ? { x, y, width, height } : null;
-}
+/** Map pixels below this are rounding. */
+const HAIR = 0.01;
 
-/** The cells any of the boxes lies on, as row * cols + col. */
-export function shelteredCells(boxes: readonly Box[], { cols, rows, size }: ShelterRaster): number[] {
-  const cells = new Set<number>();
-  for (const b of boxes) {
-    for (let row = Math.max(0, Math.floor(b.y / size)); row < Math.min(rows, Math.ceil((b.y + b.height) / size)); row++) {
-      for (let col = Math.max(0, Math.floor(b.x / size)); col < Math.min(cols, Math.ceil((b.x + b.width) / size)); col++) cells.add(row * cols + col);
+/** The cells any of the boxes lies on, and `open` lets through, as a raster of bits (utils/exploredParts.ts). */
+export function shelteredCells(boxes: readonly Box[], raster: ShelterRaster, open: (col: number, row: number) => boolean = () => true): Uint8Array {
+  const { cols, rows, size } = raster;
+  const cells = emptyParts(raster);
+  for (let row = 0; row < rows; row++) {
+    const inRow = boxes.filter((b) => b.y < (row + 1) * size && b.y + b.height > row * size);
+    if (inRow.length === 0) continue;
+    // How many boxes more, or fewer, lie on a cell than on the one to its left.
+    const steps = new Int32Array(cols + 1);
+    for (const b of inRow) {
+      steps[Math.min(cols, Math.max(0, Math.floor(b.x / size)))]++;
+      steps[Math.min(cols, Math.max(0, Math.ceil((b.x + b.width) / size)))]--;
+    }
+    for (let col = 0, on = 0; col < cols; col++) {
+      on += steps[col];
+      if (on > 0 && open(col, row)) cells[(row * cols + col) >> 3] |= 1 << ((row * cols + col) & 7);
     }
   }
-  return [...cells].sort((a, b) => a - b);
+  return cells;
 }
 
 /**
  * The boxes cut down to these cells, as plain rectangles in reading order: no id, no count and no outline of a box survives, only
- * which ground in the cells is sheltered. Boxes that overlap come out as the same rectangles in whatever order they were drawn.
+ * which ground in the cells is sheltered. Worked out as the ground of all boxes together, band by band between two sides of a box or
+ * of a row of cells, so the time goes by the map's size and not by how many boxes lie on each cell.
  */
-export function shelterInside(boxes: readonly Box[], cells: readonly number[], { cols, size }: ShelterRaster): Box[] {
-  const found = new Map<string, Box>();
-  for (const cell of cells) {
-    for (const box of boxes) {
-      const part = onCell(box, cell % cols, Math.floor(cell / cols), size);
-      if (part) found.set(`${part.x} ${part.y} ${part.width} ${part.height}`, part);
+export function shelterInside(boxes: readonly Box[], cells: Uint8Array, { cols, rows, size }: ShelterRaster): Box[] {
+  const out: Box[] = [];
+  const fromLeft = [...boxes].sort((a, b) => a.x - b.x);
+  const sides = [...new Set(boxes.flatMap((b) => [b.y, b.y + b.height]))].sort((a, b) => a - b);
+  /** The rectangles of the band before, by their left and right: one the next band has too goes on. */
+  let above = new Map<string, Box>();
+  for (let row = 0; row < rows; row++) {
+    const top = row * size;
+    const inRow = fromLeft.filter((b) => b.y < top + size && b.y + b.height > top);
+    const runs = inRow.length > 0 ? runsInRow(cells, row, cols) : [];
+    if (runs.length === 0) { above = new Map(); continue; }
+    const cuts = [top, ...sides.filter((y) => y > top && y < top + size), top + size];
+    for (let i = 1; i < cuts.length; i++) {
+      const [from, to] = [cuts[i - 1], cuts[i]];
+      if (to - from <= HAIR) continue;
+      const now = new Map<string, Box>();
+      for (const [left, right] of joined(inRow.filter((b) => b.y <= from + HAIR && b.y + b.height >= to - HAIR))) {
+        for (const [first, end] of runs) {
+          const x = Math.max(left, first * size);
+          const width = Math.min(right, end * size) - x;
+          if (width <= HAIR) continue;
+          const key = `${x} ${width}`;
+          let part = above.get(key);
+          if (part) part.height = to - part.y;
+          else out.push(part = { x, y: from, width, height: to - from });
+          now.set(key, part);
+        }
+      }
+      above = now;
     }
   }
-  return joined(joined([...found.values()], 'x', 'width', 'y', 'height'), 'y', 'height', 'x', 'width');
+  return out;
 }
 
-/** Rectangles of one line that touch end to end and are equally wide, as one. */
-function joined(parts: readonly Box[], along: 'x' | 'y', length: 'width' | 'height', across: 'x' | 'y', depth: 'width' | 'height'): Box[] {
-  const out: Box[] = [];
-  for (const p of [...parts].sort((a, b) => a[across] - b[across] || a[depth] - b[depth] || a[along] - b[along])) {
-    const last = out.at(-1);
-    if (last && last[across] === p[across] && last[depth] === p[depth] && Math.abs(last[along] + last[length] - p[along]) < 0.01) last[length] = p[along] + p[length] - last[along];
-    else out.push({ ...p });
+/** The set cells of a row as [first, end), from the left. */
+function runsInRow(cells: Uint8Array, row: number, cols: number): Array<[number, number]> {
+  const runs: Array<[number, number]> = [];
+  for (let col = 0; col < cols; col++) {
+    if (!hasPart(cells, row * cols + col)) continue;
+    const first = col;
+    while (col < cols && hasPart(cells, row * cols + col)) col++;
+    runs.push([first, col]);
   }
-  return out;
+  return runs;
+}
+
+/** Where boxes in order of their left side lie, as [left, right], those that touch as one. */
+function joined(boxes: readonly Box[]): Array<[number, number]> {
+  const spans: Array<[number, number]> = [];
+  for (const { x, width } of boxes) {
+    const last = spans.at(-1);
+    if (last && x <= last[1] + HAIR) last[1] = Math.max(last[1], x + width);
+    else spans.push([x, x + width]);
+  }
+  return spans;
 }

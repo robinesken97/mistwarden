@@ -1,8 +1,15 @@
 // Added for Mistwarden on 2027-01-01.
+import { emptyParts } from '../exploredParts';
 import { DEFAULT_WEATHER, readWeather, shelterInside, shelterRaster, shelteredCells, weatherNamed, weatherOfOldSettings } from '../weather';
 
 const RASTER = shelterRaster({ width: 10, height: 10, gridSize: 50 });
-const cell = (col: number, row: number) => row * RASTER.cols + col;
+/** The cells of a list as the raster of bits. */
+const bits = (...cells: [col: number, row: number][]) => {
+  const parts = emptyParts(RASTER);
+  for (const [col, row] of cells) parts[(row * RASTER.cols + col) >> 3] |= 1 << ((row * RASTER.cols + col) & 7);
+  return parts;
+};
+const EVERY = emptyParts(RASTER).fill(255);
 
 describe('the weather of a scene', () => {
   it('reads nothing and something unusable as none', () => {
@@ -29,10 +36,10 @@ describe('the sheltered ground inside what a player sees', () => {
   });
   it('ends at the last seen cell, and is nothing where none is seen', () => {
     // Cells are 25 px: columns 2 and 3 end at 100, whether the box ends there or goes on.
-    const left = shelteredCells([box], RASTER).filter((c) => c % RASTER.cols < 4);
+    const left = shelteredCells([box], RASTER, (col) => col < 4);
     expect(shelterInside([box], left, RASTER)).toEqual([{ x: 60, y: 60, width: 40, height: 100 }]);
     expect(shelterInside([{ ...box, width: 400 }], left, RASTER)).toEqual([{ x: 60, y: 60, width: 40, height: 100 }]);
-    expect(shelterInside([box], [cell(0, 0), cell(15, 15)], RASTER)).toEqual([]);
+    expect(shelterInside([box], bits([0, 0], [15, 15]), RASTER)).toEqual([]);
   });
   it('does not tell in which order, or as how many boxes, the same ground was drawn', () => {
     const left = { id: 'a', x: 50, y: 50, width: 50, height: 50 };
@@ -43,6 +50,20 @@ describe('the sheltered ground inside what a player sees', () => {
     for (const boxes of [[left, right], [right, left], [one]]) expect(shelterInside(boxes, cells, RASTER)).toEqual(whole);
   });
   it('leaves out what lies off the map', () => {
-    expect(shelteredCells([{ x: -40, y: -40, width: 50, height: 50 }], RASTER)).toEqual([cell(0, 0)]);
+    expect(shelteredCells([{ x: -40, y: -40, width: 50, height: 50 }], RASTER)).toEqual(bits([0, 0]));
+  });
+  it('joins overlapping boxes into the ground they cover together, off the squares too', () => {
+    const boxes = [{ x: 10, y: 10, width: 100, height: 40 }, { x: 60, y: 30, width: 100, height: 60 }];
+    expect(shelterInside(boxes, EVERY, RASTER)).toEqual([
+      { x: 10, y: 10, width: 100, height: 20 }, { x: 10, y: 30, width: 150, height: 20 }, { x: 60, y: 50, width: 100, height: 40 },
+    ]);
+  });
+  it('works out the largest map with the most boxes without holding up the server', () => {
+    const raster = shelterRaster({ width: 500, height: 500, gridSize: 50 });
+    const boxes = Array.from({ length: 100 }, (_, i) => ({ x: i * 37, y: i * 41, width: 15_000, height: 15_000 }));
+    const start = performance.now();
+    expect(shelterInside(boxes, shelteredCells(boxes, raster), raster).length).toBeGreaterThan(0);
+    // About 10 ms; it was seconds while every cell asked every box. Wide, for a machine busy with other tests.
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });

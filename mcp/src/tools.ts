@@ -1534,7 +1534,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
 
   const moodArgs = {
     hue: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'a colour as #RRGGBB').describe('The tint, #RRGGBB.'),
-    effect: z.string().max(50).nullable().describe('The weather it sets on the table's scene (rain, storm, snow, mist, sand, ash, leaves, sparkles), or null for none.'),
+    effect: z.string().max(50).nullable().describe('The weather it sets on the table\'s scene (rain, storm, snow, mist, sand, ash, leaves, sparkles), or null for none.'),
     playlistId: z.string().uuid().nullable().describe('A playlist the mood plays when the DM switches to it, or null.'),
   };
   const moodName = z.string().trim().min(1).max(40);

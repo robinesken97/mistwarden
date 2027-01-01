@@ -64,7 +64,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
-- The weather belongs to the scene instead of the campaign, and is kept in its copies and in campaign archives. The weather a campaign had goes onto the scene it shows; **Wind** becomes leaves in a gale. For scripts: `PUT .../maps/:id` takes `weather` and `shelteredAreas`, the socket events `atmosphere.effect.set` and `atmosphere.effect.updated` are gone, `weather:request` and `weather:state` are new, and `PUT .../atmosphere/effect` answers 409 while no scene is shown.
+- The weather belongs to the scene instead of the campaign, and is kept in its copies and in campaign archives. The weather a campaign had goes onto the scene it shows; **Wind** becomes leaves in a gale. For scripts: `PUT .../maps/:id` takes `weather` (any of its fields, the others stay) and `shelteredAreas`, the socket events `atmosphere.effect.set` and `atmosphere.effect.updated` are gone, `weather:request` and `weather:state` are new, and `PUT .../atmosphere/effect` answers 409 while no scene is shown.
 - The MCP server's file reading skips hidden files and folders, and `share_document` reads only `.md` and `.txt` files.
 - The backend log writes `[Hidden]` for values under keys such as `password` or `token`.
 - The setup docs run `chmod 600 .env` after copying the example file.

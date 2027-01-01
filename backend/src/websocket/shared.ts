@@ -835,7 +835,7 @@ export interface HandlerContext {
 }
 
 /** How often a send of the map starts over because the map was written while it was made ready. */
-const MAP_READ_AGAIN = 3;
+export const MAP_READ_AGAIN = 3;
 
 /** To whom a send of the map goes, as broadcastMapData says. */
 interface MapSend { audience?: 'everyone' | 'players'; changed?: Pick<ChangedOnly, 'passes'>; plane?: 'token' | 'spirit' }
