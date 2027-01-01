@@ -50,6 +50,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- Asked to act with, grapple with or have an area follow a creature a player is not shown, the server answers them as for one that is not there. The DM setting off a trap that is not on one of their campaign's maps is told so.
 - The printed pages for your things are headed **Inventory**, as the app's tab is, and are calmer: **Weapons and Armor**, **Potions and Scrolls**, **Magic Items** and **Gear**, one head to each group. Weapons and potions are tables with column heads (**Equipped**, **One-handed**, **Two-handed**, **Properties**, **AC**, **Value**, **Weight**; **Used**, **Effect**, **Value**, **Weight**), the columns parted by short lines: a die stands in the column of the hands that swing it, a versatile weapon's larger die under **Two-handed**, written and empty rows look alike, and a row with more to say grows. **Gear** stands three to a row under its own heads. The circles for what is used up stand in the first column, no longer beside the name.
 
 - A trait of a species that several books add to (a halfling's **Brave**, with three halfling entries) finds its text in the book that has it, where the sheet and its print said "The library has no text for this."
