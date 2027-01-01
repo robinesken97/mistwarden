@@ -31,6 +31,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import { fromSources, itemSourceTitle } from '@/utils/libraryRowContent';
 import { LibraryStatus } from './LibraryControls';
 import { NONE, useRowMenu } from './panelList';
+import { sending } from '@/components/sheet/target/keptIds';
 import RollTableResult from './RollTableResult';
 import ScenesMenu from './ScenesMenu';
 
@@ -140,7 +141,11 @@ export function useRollTables({ campaignId, enabled, gives, search, picks, title
   const refresh = () => client.invalidateQueries({ queryKey: ownKey });
   const roll = (entry: Entry, share: boolean) => run(async () => {
     const whom = atOnce ? targetRefs(atOnce) : [];
-    const rolled = await (entry.own ? api.rollCampaignTable(campaignId, entry.own.id, share, whom) : api.rollLibraryTable(campaignId, entry.ref, share, whom));
+    // Done at once, it is done once for its id, which stays until an answer comes.
+    const { id, answered } = sending(`table ${campaignId}`, [entry.id, whom]);
+    const rolled = await (entry.own ? api.rollCampaignTable(campaignId, entry.own.id, share, whom, id) : api.rollLibraryTable(campaignId, entry.ref, share, whom, id))
+      .catch((err: unknown) => { answered({ lost: true }); throw err; });
+    answered({});
     setResult((was) => ({ entry, roll: rolled, share, at: (was?.at ?? 0) + 1 }));
     return null;
   });
@@ -266,6 +271,9 @@ function TableRowEntry({ campaignId, entry, nameOf, source, open, onToggle, busy
   // The library's list has no rows: they are read as the row opens, and only then is their number known.
   const read = useQuery({ ...tableQuery(campaignId, entry.ref ?? { source: '', key: '' }), enabled: open && !!entry.ref });
   const rows = entry.own?.rows ?? read.data?.rows;
+  const does = rows?.some((row) => row.gives?.damage || row.gives?.healing || row.gives?.effects);
+  // What those do is not read here.
+  const further = rows?.some((row) => row.tableId || row.libraryTable || row.gives?.rolls);
   return (
     <SheetRow
       menuKey={entry.id}
@@ -290,8 +298,8 @@ function TableRowEntry({ campaignId, entry, nameOf, source, open, onToggle, busy
                 ))}
               </ul>
             )}
-            {atOnce && atOnce.length > 0 && rows?.some((row) => row.gives?.damage || row.gives?.healing || row.gives?.effects) && (
-              <Hint className="mt-3">{`What it does happens at once to the creatures selected on the map: ${listed(atOnce.map(tokenDisplayName))}.`}</Hint>
+            {atOnce && atOnce.length > 0 && (does || further) && (
+              <Hint className="mt-3">{`What it does${further ? ', or a further table does,' : ''} happens at once to the creatures selected on the map: ${listed(atOnce.map(tokenDisplayName))}.`}</Hint>
             )}
             <div className="mt-3 flex gap-2">
               <Button type="button" variant="soft-accent" className="flex-1" disabled={busy} onClick={() => onRoll(false)}>Roll</Button>

@@ -158,7 +158,34 @@ async function complicationOf(campaignId: string, userId: string): Promise<{ tex
   }
 }
 
-export async function applyDowntime(campaignId: string, userId: string, request: DowntimeApply): Promise<{ downtimeId: string; days: number; characters: DowntimeResult[]; timePassed: boolean }> {
+type Applied = { downtimeId: string; days: number; characters: DowntimeResult[]; timePassed: boolean };
+
+/**
+ * The answers to each `downtimeId`, by campaign, for a request sent again after a lost one: promises, as the repeat may come while the
+ * first is still rolling. Not on the sheet, whose player would read the complication there.
+ * shortcut: kept in memory, so after a restart a repeat does not say what came of an activity.
+ */
+const answersTo = new Map<string, Array<Promise<Applied | null>>>();
+const ANSWERS_KEPT = 1000;
+
+/** Apply the days, once for a `downtimeId`: a repeat changes nothing, and is told what the checks of the first came to. */
+export async function applyDowntime(campaignId: string, userId: string, request: DowntimeApply): Promise<Applied> {
+  const key = `${campaignId}:${request.downtimeId}`;
+  const answers = answersTo.get(key) ?? [];
+  if (answers.length === 0 && answersTo.size >= ANSWERS_KEPT) answersTo.delete(answersTo.keys().next().value!);
+  const applying = applyNow(campaignId, userId, request);
+  answersTo.set(key, [...answers, applying.catch(() => null)].slice(-10));
+  const answer = await applying;
+  for (const result of answer.characters.filter((c) => c.status === 'already-applied')) {
+    for (const other of answersTo.get(key) ?? []) {
+      const ventured = (await other)?.characters.find((c) => c.characterId === result.characterId)?.ventured;
+      if (ventured) result.ventured = ventured;
+    }
+  }
+  return answer;
+}
+
+async function applyNow(campaignId: string, userId: string, request: DowntimeApply): Promise<Applied> {
   const { downtimeId, days } = request;
   const rows = await charactersOf(campaignId, request.characters.map((c) => c.characterId));
   const results = new Map<string, DowntimeResult>();

@@ -64,6 +64,7 @@ describe('Downtime', () => {
     await waitFor(() => expect(api.previewDowntime).toHaveBeenLastCalledWith('c1', expect.objectContaining({ characters: expect.arrayContaining([expect.objectContaining({ activity })]) })));
     api.applyDowntime.mockResolvedValue({ downtimeId: 'd', days: 7, timePassed: true, characters: [
       worked('a', 'Maren', { status: 'applied', ventured: { checks: [{ skill: 'deception', dc: 12, total: 17, passed: true }], gainCp: 1000, complication: { text: 'A rival takes note' } } }),
+      worked('c', 'Brom', { status: 'already-applied', reason: 'These days are already applied to the character', ventured: { checks: [], gainCp: 0, complication: { text: 'A debt comes due' } } }),
       worked('b', 'Tovi', { status: 'applied', ventured: { checks: [{ skill: 'deception', dc: 12, total: null, passed: null }], gainCp: 0 } }),
     ] });
     await press();

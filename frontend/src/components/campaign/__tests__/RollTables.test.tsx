@@ -107,12 +107,12 @@ describe('Library › Tables', () => {
     await press('Roadside finds');
     await press(button);
     const dialog = await windowOf('Roadside finds');
-    expect(api.rollCampaignTable).toHaveBeenCalledExactlyOnceWith('c1', 't1', share, []);
+    expect(api.rollCampaignTable).toHaveBeenCalledExactlyOnceWith('c1', 't1', share, [], expect.any(String));
     expect(dialog).toHaveTextContent('d100 came up 7.');
     expect(dialog).toHaveTextContent(words);
     expect(dialog).toHaveTextContent('Sleet.');
     await userEvent.click(within(dialog).getByRole('button', { name: again }));
-    expect(api.rollCampaignTable).toHaveBeenLastCalledWith('c1', 't1', share, []);
+    expect(api.rollCampaignTable).toHaveBeenLastCalledWith('c1', 't1', share, [], expect.any(String));
   });
 
   it('says why the chat did not take a roll, and why a roll was refused', async () => {
@@ -248,7 +248,7 @@ describe('what a result does to creatures', () => {
     await openTables();
     await press('Roadside finds');
     await press('Roll');
-    expect(api.rollCampaignTable).toHaveBeenCalledExactlyOnceWith('c1', 't1', false, []);
+    expect(api.rollCampaignTable).toHaveBeenCalledExactlyOnceWith('c1', 't1', false, [], expect.any(String));
     const window = within(await windowOf('Roadside finds'));
     expect(window.getByText('Each of them gets 7 poison damage and Spore Lung. Nothing happens until you press Apply.')).toBeInTheDocument();
     await userEvent.click(window.getByRole('button', { name: 'Apply to 1' }));
@@ -270,7 +270,31 @@ describe('what a result does to creatures', () => {
     await press('Roadside finds');
     expect(screen.getByText('What it does happens at once to the creatures selected on the map: Ogre.')).toBeInTheDocument();
     await press('Roll');
-    expect(api.rollCampaignTable).toHaveBeenCalledExactlyOnceWith('c1', 't1', false, [{ tokenId: 'ogre' }]);
+    expect(api.rollCampaignTable).toHaveBeenCalledExactlyOnceWith('c1', 't1', false, [{ tokenId: 'ogre' }], expect.any(String));
     expect(within(await windowOf('Roadside finds')).getByText('7 poison damage. It is immune.')).toBeInTheDocument();
+  });
+
+  it('rolls under the same id until an answer comes, and under a new one after it', async () => {
+    seat.effects = 'auto';
+    select();
+    api.rollCampaignTable.mockRejectedValueOnce(new Error('lost')).mockResolvedValue({ ...HARM, applied: [{ name: 'Ogre', done: ['7 poison damage'], problems: [] }] });
+    await openTables();
+    await press('Roadside finds');
+    await press('Roll');
+    await press('Roll');
+    await userEvent.click(within(await windowOf('Roadside finds')).getByRole('button', { name: 'Roll again' }));
+    const [first, second, third] = api.rollCampaignTable.mock.calls.map((c) => c[4]);
+    expect(second).toBe(first);
+    expect(third).not.toBe(first);
+  });
+
+  it('says that it happens at once where only a further table does something', async () => {
+    seat.effects = 'auto';
+    select();
+    const on = (gives: object) => [{ ...OWN, rows: [{ from: 1, to: 100, text: 'Roll on.', gives }] }];
+    api.listCampaignTables.mockResolvedValue(on({ rolls: [{ count: 1, tableId: 't9' }] }));
+    await openTables();
+    await press('Roadside finds');
+    expect(screen.getByText('What it does, or a further table does, happens at once to the creatures selected on the map: Ogre.')).toBeInTheDocument();
   });
 });

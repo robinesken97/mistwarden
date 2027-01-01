@@ -7,7 +7,8 @@
  * creatures in it: for each action a card for each of them, or for its burst or its attacks at random as it always picks them
  * (services/areaTriggers.ts). The DM resolves the ones it is aimed at and skips the rest. With nobody in it nothing
  * happens, and a hidden one stays hidden. A disarmed one never acts, nor one on a map where nobody of the order stands.
- * It is no combatant: the players' order does not hold it, and nothing tells them of it until it has acted.
+ * It is no combatant: the players' order does not hold it. One hidden from them is shown as it acts on a creature every player is
+ * shown, else as the DM resolves its card (areaTriggers.ts shownByActing).
  *
  * Each trap acts once a round (`CombatState.trapRounds`), whatever turns the DM goes back over.
  * shortcut: where a removal ends the round, a trap whose count was still to come loses that round's actions; the DM sets it off by hand.

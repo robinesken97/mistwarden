@@ -482,6 +482,15 @@ describe('an injury poison', () => {
     expect((await effectsOn('brann')).map((e) => [e.name, e.trigger?.uses])).toEqual([['Basic Poison: 2 of Arrows', 2]]);
   });
 
+  it.each([['Longsword', 'Longsword'], ['Arrows', 'Shortbow']])('on %s is gone with the hit that delivers it, also where the weapon alone kills', async (coated, weapon) => {
+    await troll(undefined, { hp: { current: 3, max: 30, temp: 0 }, statBlock: { ac: 13, abilities: { con: 10 } } });
+    await coat('Serpent Venom', coated);
+    const target = await strike(weapon, 1);
+    expect(target.consequences).toMatchObject([{ kind: 'killed' }]);
+    expect(target.followUps).toBeUndefined();
+    expect(await effectsOn('brann')).toEqual([]);
+  });
+
   it('stands after a secret attack of the DM, who is told to end it', async () => {
     await coat('Serpent Venom', 'Longsword');
     shows([1, 1], [1, 1], [1, 20], [1, 6], [1, 6], [1, 6]);

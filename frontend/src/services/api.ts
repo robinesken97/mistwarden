@@ -1910,8 +1910,8 @@ class ApiClient {
   }
 
   /** GM: roll on one of the campaign's random tables. Told to nobody else, or with `share` its texts go to the chat. */
-  async rollCampaignTable(campaignId: string, tableId: string, share = false, targets: CreatureRef[] = []): Promise<TableRoll> {
-    const response = await this.client.post<TableRoll>(`/api/campaigns/${campaignId}/tables/${tableId}/roll`, { ...(share && { share }), ...(targets.length > 0 && { targets }) });
+  async rollCampaignTable(campaignId: string, tableId: string, share = false, targets: CreatureRef[] = [], requestId?: string): Promise<TableRoll> {
+    const response = await this.client.post<TableRoll>(`/api/campaigns/${campaignId}/tables/${tableId}/roll`, { ...(share && { share }), ...(targets.length > 0 && { targets }), ...(requestId && { requestId }) });
     return response.data;
   }
 
@@ -1926,8 +1926,8 @@ class ApiClient {
     return response.data.table;
   }
 
-  async rollLibraryTable(campaignId: string, { source, key }: TableRef, share = false, targets: CreatureRef[] = []): Promise<TableRoll> {
-    const response = await this.client.post<TableRoll>(`/api/campaigns/${campaignId}/library-tables/${encodeURIComponent(source)}/${encodeURIComponent(key)}/roll`, { ...(share && { share }), ...(targets.length > 0 && { targets }) });
+  async rollLibraryTable(campaignId: string, { source, key }: TableRef, share = false, targets: CreatureRef[] = [], requestId?: string): Promise<TableRoll> {
+    const response = await this.client.post<TableRoll>(`/api/campaigns/${campaignId}/library-tables/${encodeURIComponent(source)}/${encodeURIComponent(key)}/roll`, { ...(share && { share }), ...(targets.length > 0 && { targets }), ...(requestId && { requestId }) });
     return response.data;
   }
 

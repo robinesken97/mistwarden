@@ -466,16 +466,16 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
   if (!actor) return;
   // What it could decide on and was not asked about: no card is offered outside a fight.
   const unasked = hit && mode !== 'manual' && !getCombatState(campaignId).active ? await payable(campaignId, event, actor, event.offered?.map((o) => o.name)) : null;
-  const planned = [...(hit ? flaskPlans(event) : []), ...(await plansOf(campaignId, actor, {
+  const all = [...(hit ? flaskPlans(event) : []), ...(await plansOf(campaignId, actor, {
     hit, melee: event.melee, opportunity: event.opportunity, bonus: event.bonusAttack, entry: hit ? event.weapon?.name : event.action?.name, spell: !!event.spell, facts: factsOf(event),
     ...(event.against.kind === 'dc' && { save: { ability: event.against.ability, dc: event.against.dc } }),
   // Its plain damage is in the attack's roll already: nothing more to say.
   })).map((p) => (unasked && p.name === unasked.name ? { ...p, notes: [`Not offered: no fight is running. Ask the attacker${unasked.price ? `, and spend ${unasked.price} by hand` : ' which one'}.`, ...p.notes] } : p)).filter((p) => p.effect || p.push || p.lasting || p.gains || p.damage.length > 0 || p.notes.length > 0 || p.from === 'feature')
-    .filter((p) => stays(p) || caught.some(alive))
     // What costs something follows only once that is spent, one of several only once picked; by hand, it is said.
     .filter((p) => (!p.cost && !p.option) || mode === 'manual' || p.name === unasked?.name || event.offered?.some((o) => o.spent && o.name === p.name && o.option === p.option))];
-  // What a coat does goes with the use it takes: where another hit took the last one, it does nothing.
-  const coated = planned.some((p) => p.coat);
+  // What a coat does goes with the use it takes: where another hit took the last one, it does nothing. The hit that delivers it takes it, also one that kills.
+  const coated = all.some((p) => p.coat);
+  const planned = all.filter((p) => stays(p) || caught.some(alive));
   let coats = coated && mode !== 'manual' && !event.secret ? await takeCoats(io, campaignId, actor, event.weapon?.name, true) : Infinity;
   const byHand = coated && coats === Infinity ? ['It is not counted here: end it on the weapon by hand.'] : [];
   const plans = planned.filter((p) => !p.coat || coats-- > 0).map((p) => (p.coat ? { ...p, notes: [...p.notes, ...byHand] } : p));

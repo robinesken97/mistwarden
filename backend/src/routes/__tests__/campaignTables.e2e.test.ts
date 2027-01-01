@@ -306,6 +306,25 @@ describe('what a result does to creatures', () => {
     expect((await gm.post(url(`/${id}/roll`)).send({ targets: [{ tokenId: 'gone' }] })).body).toMatchObject({ applyError: 'Token not found' });
   });
 
+  it('happens once on Automatic for a request sent again, by another DM too, and is rolled anew where nothing was done', async () => {
+    const { id } = await make(spores);
+    const roll = (agent: typeof gm, requestId: string) => agent.post(url(`/${id}/roll`)).send({ requestId, targets: [{ characterId }] });
+    const suggested = [(await roll(gm, 'card:0')).body, (await roll(gm, 'card:0')).body];
+    expect(suggested.map((r) => typeof r.rollId)).toEqual(['string', 'string']);
+    expect(suggested[0].rollId).not.toBe(suggested[1].rollId);
+    await mode('auto');
+    await prisma.campaignMembership.updateMany({ where: { campaignId, userId: ids[1] }, data: { role: 'GM' } });
+    try {
+      const both = await Promise.all([roll(gm, 'card:0'), roll(player, 'card:0')]);
+      expect(both[0].body).toMatchObject({ applied: [{ name: 'Mira' }] });
+      expect(both[1].body.rollId).toBe(both[0].body.rollId);
+      expect((await roll(player, 'card:0')).body.applied).toEqual(both[0].body.applied);
+      expect(await sheetHp()).toBe(13);
+      await roll(gm, 'card:1');
+      expect(await sheetHp()).toBe(6);
+    } finally { await prisma.campaignMembership.updateMany({ where: { campaignId, userId: ids[1] }, data: { role: 'PLAYER' } }); }
+  });
+
   it('is refused to everybody else, for another campaign\'s creature and with nothing in it', async () => {
     const body = { requestId: 'r3', targets: [{ characterId }], damage: [{ amount: 7, type: 'fire' }] };
     for (const agent of [player, spectator, stranger]) expect((await agent.post(url('/apply')).send(body)).status).toBe(403);

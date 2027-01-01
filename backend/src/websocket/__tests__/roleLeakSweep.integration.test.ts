@@ -2826,7 +2826,7 @@ describe('a hidden creature that comes into sight of the party, and the fight op
 /**
  * Traps with a place in the initiative order (services/trapTurns.ts, 2027-01-01): one the players see and one they do not, with
  * only the hidden creature in it. That they act, when and how often is the DMs' alone, live and as a page joins; the hidden one
- * is sent to nobody else until it has acted on somebody.
+ * is sent to nobody else though it acts, as that would tell of itself and of the creature.
  */
 describe('traps that act in the initiative order', () => {
   const SHOWN_TRAP = `Swinging Axe ${runId}`;
@@ -2847,11 +2847,9 @@ describe('traps that act in the initiative order', () => {
       const centre = tokenCentre({ position: { x, y: x }, size: { width: 1, height: 1 } }, FRAME);
       expect(await ask('gm', 'area:add', { mapId, area: { kind: 'trigger', shape: 'cube', sizeFt: 5, anchorX: centre.x, anchorY: centre.y, label, onceOnly: false, hiddenFromPlayers, turnOrder: { initiative: 37, actions: 2 } } })).toMatchObject({ ok: true });
     }
-    // Taken out of its trap again: nobody is there as it acts.
-    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, position: t.id === 'orc' ? { x: 5, y: 5 } : { x: 1, y: 1 } }))) } });
     setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: ['orc', 'pc'].map((tokenId, i) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 12 - i, hp: null, type: 'npc', disposition: null, characterId: tokenId === 'pc' ? wizardId : null })) });
     expect(await ask('gm', 'initiative.start', {})).toMatchObject({ ok: true });
-    await until(() => of('gm', 'trigger.fired').length === 2, 'the cards');
+    await until(() => of('gm', 'trigger.fired').length === 4, 'the cards');
     for (const who of WHO) { sockets[who].disconnect(); await join(who); await loadPage(who); }
     await barrier();
     for (const who of WHO) shot[who] = [...heard[who]];

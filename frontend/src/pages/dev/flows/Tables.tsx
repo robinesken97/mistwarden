@@ -31,16 +31,16 @@ const mine = STATE === 'own' || STATE === 'delete';
 const OWN: CampaignTable[] = mine ? [{ id: 't1', name: 'Roadside finds', die: 'd100', min: 1, max: 100, rows: ROWS }] : [];
 
 const FIND: TableRoll = {
-  steps: [{ tableName: 'Roadside finds', die: 'd100', roll: 54, result: 'A healer’s satchel.', dice: [], given: { coins: [{ coin: 'gp', amount: 70 }], items: [{ name: 'Potion of Healing', count: 1 }, { name: 'Azurite', count: 2, value: 10 }] } }],
+  rollId: 'roll-1', steps: [{ tableName: 'Roadside finds', die: 'd100', roll: 54, result: 'A healer’s satchel.', dice: [], given: { coins: [{ coin: 'gp', amount: 70 }], items: [{ name: 'Potion of Healing', count: 1 }, { name: 'Azurite', count: 2, value: 10 }] } }],
   truncated: false, shared: false, coins: { gp: 70 }, items: [{ name: 'Potion of Healing', count: 1, itemId: 'potion' }, { name: 'Azurite', count: 2, value: 10 }],
 };
 const HOARD: TableRoll = {
   ...FIND, coins: { gp: 70, sp: 45 }, missing: [{ source: SOURCE, key: 'gone' }],
-  steps: [{ tableName: 'Roadside finds', die: 'd100', roll: 95, result: 'A sealed strongbox.' }, { ...FIND.steps[0], tableName: 'Lair hoard', roll: 12, result: 'Coins under a loose stone.' }, { tableName: 'Lair hoard', die: 'd100', roll: 71, result: '3 wolves asleep.', dice: [{ expression: '1d4', total: 3 }], given: { coins: [{ coin: 'sp', amount: 45 }] } }],
+  rollId: 'roll-2', steps: [{ tableName: 'Roadside finds', die: 'd100', roll: 95, result: 'A sealed strongbox.' }, { ...FIND.steps[0], tableName: 'Lair hoard', roll: 12, result: 'Coins under a loose stone.' }, { tableName: 'Lair hoard', die: 'd100', roll: 71, result: '3 wolves asleep.', dice: [{ expression: '1d4', total: 3 }], given: { coins: [{ coin: 'sp', amount: 45 }] } }],
 };
-const WEATHER: TableRoll = { steps: [{ tableName: 'Weather on the pass', die: 'd12', roll: 7, result: 'Sleet from the north.' }], truncated: false, shared: false };
+const WEATHER: TableRoll = { rollId: 'roll-3', steps: [{ tableName: 'Weather on the pass', die: 'd12', roll: 7, result: 'Sleet from the north.' }], truncated: false, shared: false };
 const HARM: TableRoll = {
-  steps: [{ tableName: 'Roadside finds', die: 'd100', roll: 33, result: 'Spores burst from the wall.', dice: [], given: { damage: [{ amount: 7, type: 'poison' }], effects: [{ name: 'Spore Lung', conditions: ['poisoned'], rounds: 10 }] } }],
+  rollId: 'roll-4', steps: [{ tableName: 'Roadside finds', die: 'd100', roll: 33, result: 'Spores burst from the wall.', dice: [], given: { damage: [{ amount: 7, type: 'poison' }], effects: [{ name: 'Spore Lung', conditions: ['poisoned'], rounds: 10 }] } }],
   truncated: false, shared: false, damage: [{ amount: 7, type: 'poison' }], effects: [{ name: 'Spore Lung', conditions: ['poisoned'], rounds: 10 }],
   ...(STATE === 'harmed' && { applied: [{ name: 'Maren', done: ['7 poison damage', 'Spore Lung'], problems: [] }, { name: 'Crate', done: [], problems: ['It keeps no hit points'] }] }),
 };

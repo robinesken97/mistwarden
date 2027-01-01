@@ -41,6 +41,8 @@ export type LibraryTable = LibraryTableHead & { rows: TableRow[] };
 
 export interface RolledItem { name: string; count: number; /** In gold pieces, of an item that is not the library's. */ value?: number; /** The library item of its name. */ itemId?: string }
 export interface TableRoll extends TableRollResult {
+  /** The roll's own id: what it does is applied once for it. */
+  rollId: string;
   steps: Array<TableRollResult['steps'][number] & {
     die: string;
     /** The dice in the row's text. */

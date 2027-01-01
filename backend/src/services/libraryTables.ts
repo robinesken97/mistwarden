@@ -23,6 +23,7 @@ import { toJson } from '../utils/prisma-json';
 import { isItemFamily } from '../utils/rules/effects/itemVariants';
 import { sameFields } from '../utils/sameFields';
 import { getSocketInstance } from '../websocket/utils';
+import { answeredOnce } from './answeredOnce';
 import { sendChatMessage } from './chat';
 import { campaignEffectsMode } from './effects';
 import { ImportSourceFields, importSource, type ImportOutcome } from './creatureImport';
@@ -178,23 +179,36 @@ async function withLinks(campaignId: string, userId: string, result: TableResult
  * Roll on a table for the DM, and with `share` send the table the rolled
  * texts as a chat message of theirs, under the campaign's chat cooldown; a
  * refused message leaves the roll answered. A roll over a limit throws
- * TableLimitError, with nothing sent. `targets`: appliedAtOnce.
+ * TableLimitError, with nothing sent. `targets`: appliedAtOnce; one whose result was
+ * done at once is answered again for the same `requestId`, whichever DM asks, and not rolled anew.
  */
-export async function rollForGm(campaignId: string, userId: string, start: StoredTable, own: ReadonlyMap<string, StoredTable>, share: boolean, targets?: ApplyResult['targets']) {
+export async function rollForGm(campaignId: string, userId: string, start: StoredTable, own: ReadonlyMap<string, StoredTable>, share: boolean, targets?: ApplyResult['targets'], requestId?: string) {
+  if (!targets || (await campaignEffectsMode(campaignId)) !== 'auto') return rollNow(campaignId, userId, start, own, share);
+  const answer = await doneOnce({ campaignId, userId: '' }, requestId, async () => {
+    const roll = await rollNow(campaignId, userId, start, own, share, targets);
+    return { ok: !!roll.applied, roll };
+  });
+  return answer.roll;
+}
+
+/** The rolls that were done at once. Kept past a lost answer's time: a reminder card stays open until a DM closes it. shortcut: a restart forgets them. */
+const doneOnce = answeredOnce<{ ok: boolean; roll: Awaited<ReturnType<typeof rollNow>> }>(null);
+
+async function rollNow(campaignId: string, userId: string, start: StoredTable, own: ReadonlyMap<string, StoredTable>, share: boolean, targets?: ApplyResult['targets']): Promise<TableResult & { rollId: string; applied?: AppliedTo[]; applyError?: string; shared: boolean; shareError?: string }> {
   const rolled = await withLinks(campaignId, userId, rollFrom(start, own, await reachable(start, own)));
-  const result = { ...rolled, ...(targets && (await appliedAtOnce(campaignId, userId, rolled, targets))) };
+  const result = { rollId: randomUUID(), ...rolled, ...(targets && (await appliedAtOnce(campaignId, userId, rolled, targets))) };
   if (!share) return { ...result, shared: false };
   const content = result.steps.map((step) => step.result).join('\n').slice(0, MAX_CHAT_MESSAGE_LENGTH);
   const outcome = await sendChatMessage(getSocketInstance(), { campaignId, userId, role: 'GM' }, { content, type: 'GM' });
   return { ...result, shared: outcome.ok, ...(!outcome.ok && { shareError: outcome.error }) };
 }
 
-export const rollLibraryTable = (campaignId: string, userId: string, table: LibraryTable, share: boolean, targets?: ApplyResult['targets']) =>
-  rollForGm(campaignId, userId, storedLibrary(table), new Map(), share, targets);
+export const rollLibraryTable = (campaignId: string, userId: string, table: LibraryTable, share: boolean, targets?: ApplyResult['targets'], requestId?: string) =>
+  rollForGm(campaignId, userId, storedLibrary(table), new Map(), share, targets, requestId);
 
-/** What the result does to the targets named with the roll, done at once where the campaign's effects are on Automatic; nothing in the other modes. */
+/** What the result does to the targets named with the roll, done at once: the campaign's effects are on Automatic. */
 async function appliedAtOnce(campaignId: string, userId: string, { damage, healing, effects }: TableResult, targets: ApplyResult['targets']): Promise<{ applied?: AppliedTo[]; applyError?: string }> {
-  if ((!damage && !healing && !effects) || (await campaignEffectsMode(campaignId)) !== 'auto') return {};
+  if (!damage && !healing && !effects) return {};
   const done = await applyResult(getSocketInstance(), { campaignId, userId }, { requestId: randomUUID(), targets, damage, healing, effects });
   return done.ok ? { applied: done.applied } : { applyError: done.error };
 }

@@ -21,8 +21,8 @@ jest.setTimeout(30000);
 const runId = randomUUID().slice(0, 8);
 const FRAME = { width: 20, height: 20, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 };
 let server: WsTestServer;
-let gmId: string, playerId: string, campaignId: string, mapId: string;
-let gm: ClientSocket, player: ClientSocket;
+let gmId: string, playerId: string, otherId: string, campaignId: string, mapId: string;
+let gm: ClientSocket, player: ClientSocket, other: ClientSocket;
 let heardGm: Array<[string, unknown]> = [];
 let heard: Array<[string, unknown]> = [];
 
@@ -53,16 +53,17 @@ const start = () => call(gm, 'initiative.start');
 const next = () => call(gm, 'initiative.next', { turnId: getState(campaignId).turnId });
 
 beforeAll(async () => {
-  [gmId, playerId] = (await Promise.all(['gm', 'p'].map((name) => createTestUser({ email: `trapturn-${name}-${runId}@test.mistwarden.local`, displayName: `Trap ${name}` })))).map((u) => u.id);
+  [gmId, playerId, otherId] = (await Promise.all(['gm', 'p', 'o'].map((name) => createTestUser({ email: `trapturn-${name}-${runId}@test.mistwarden.local`, displayName: `Trap ${name}` })))).map((u) => u.id);
   campaignId = (await prisma.campaign.create({ data: { name: `Trap ${runId}`, ownerId: gmId, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION' } })).id;
-  await prisma.campaignMembership.createMany({ data: [{ userId: gmId, campaignId, role: 'GM', characterIds: [] }, { userId: playerId, campaignId, role: 'PLAYER', characterIds: [] }] });
+  await prisma.campaignMembership.createMany({ data: [{ userId: gmId, campaignId, role: 'GM', characterIds: [] }, { userId: playerId, campaignId, role: 'PLAYER', characterIds: [] }, { userId: otherId, campaignId, role: 'PLAYER', characterIds: [] }] });
   mapId = (await prisma.map.create({ data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, annotations: [], tokens: [], fogEnabled: false } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
   gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
   player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
+  other = await server.connectAndAuth(await server.loginAs(otherId), campaignId);
   gm.onAny((e: string, p: unknown) => { heardGm.push([e, p]); });
-  player.onAny((e: string, p: unknown) => { heard.push([e, p]); });
+  for (const socket of [player, other]) socket.onAny((e: string, p: unknown) => { heard.push([e, p]); });
 });
 
 beforeEach(async () => {
@@ -76,14 +77,14 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
-  for (const s of [gm, player]) s?.disconnect();
+  for (const s of [gm, player, other]) s?.disconnect();
   await server?.close();
   clearState(campaignId);
   await prisma.triggerCard.deleteMany({ where: { campaignId } });
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
   await prisma.map.deleteMany({ where: { campaignId } });
   await prisma.campaign.deleteMany({ where: { id: campaignId } });
-  await prisma.user.deleteMany({ where: { id: { in: [gmId, playerId] } } });
+  await prisma.user.deleteMany({ where: { id: { in: [gmId, playerId, otherId] } } });
 });
 
 describe('a trap in the initiative order', () => {
@@ -154,6 +155,52 @@ describe('a trap in the initiative order', () => {
     expect(JSON.stringify(heard)).not.toMatch(/turnOrder|trapRounds|trigger\.fired|"acts"/);
     expect(JSON.stringify(heardGm.concat([['state', getState(campaignId)]]))).toContain('trapRounds');
     expect(await call(player, 'area:add', { mapId, area: trapArea({ onceOnly: true, saveDc: null, damage: null, damageType: null, saveAbility: null }) })).toMatchObject({ ok: false });
+  });
+
+  describe('hidden, with a creature in it', () => {
+    const hidden = async (id: string) => (await prisma.mapArea.findUniqueOrThrow({ where: { id } })).hiddenFromPlayers;
+    const told = () => JSON.stringify(heard).includes(`Blades ${runId}`);
+    /** The trap acts, and its first card. */
+    const acts = async () => {
+      order(['orc', 18], ['far', 7]);
+      await start();
+      await next();
+      await quiet();
+      const card = heardGm.find(([e]) => e === 'trigger.fired')![1] as TriggerFiredEvent;
+      return card.id;
+    };
+    afterEach(async () => { await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: [] } }); });
+
+    it('is shown as it acts on one every player is shown', async () => {
+      const id = await trap();
+      await acts();
+      expect([await hidden(id), told()]).toEqual([false, true]);
+    });
+
+    it('stays hidden on one no player is shown, until the DM resolves it; a skip tells nothing', async () => {
+      const id = await trap();
+      await place(tok('orc', 10, 10, { visible: false }), tok('far', 2, 2));
+      const card = await acts();
+      expect([await hidden(id), told()]).toEqual([true, false]);
+      expect(await call(gm, 'trigger.resolve', { id: card, choice: 'skip' })).toMatchObject({ ok: true });
+      await quiet();
+      expect([await hidden(id), told()]).toEqual([true, false]);
+      await next();
+      await next();
+      await quiet();
+      const again = heardGm.filter(([e]) => e === 'trigger.fired').pop()![1] as TriggerFiredEvent;
+      expect(await call(gm, 'trigger.resolve', { id: again.id, choice: 'resolve' })).toMatchObject({ ok: true });
+      await quiet();
+      expect([await hidden(id), told()]).toEqual([false, true]);
+    });
+
+    it('stays hidden on one only some of the players are shown, as the others would learn of it', async () => {
+      const id = await trap();
+      await place(tok('orc', 10, 10), tok('far', 2, 2), tok('near', 13, 10, { type: 'player', controlledBy: playerId }), tok('away', 2, 10, { type: 'player', controlledBy: otherId }));
+      await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: true, globalIllumination: true, wallSegments: toJson([{ id: 'w', x1: 250, y1: 0, x2: 250, y2: 1000, type: 'wall' }]) } });
+      await acts();
+      expect([await hidden(id), told()]).toEqual([true, false]);
+    });
   });
 
   it('is refused on an ordinary area, a trap that is gone after once, and with numbers out of range', async () => {

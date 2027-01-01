@@ -159,7 +159,7 @@ router.post('/:campaignId/tables/apply', campaignGM, gmActionLimiter, async (req
 
 /**
  * POST /api/campaigns/:campaignId/tables/:tableId/roll — roll on it. Body
- * { share?, targets? }. 200 { steps, truncated, coins?, items?, creatures?, missing?,
+ * { share?, targets?, requestId? }. 200 { rollId, steps, truncated, coins?, items?, creatures?, missing?,
  * damage?, healing?, effects?, applied?, applyError?, shared, shareError? }; 400 where the result would pass a limit. `share: true`
  * sends the table the rolled texts as a chat message of the GM's, under the
  * campaign's chat cooldown; a refused message leaves the roll answered.
@@ -172,7 +172,7 @@ router.post('/:campaignId/tables/:tableId/roll', campaignGM, gmActionLimiter, as
     const tables = new Map((await prisma.campaignTable.findMany({ where: { campaignId } })).map((t) => [t.id, stored(t)]));
     const table = tables.get(tableId);
     if (!table) return notFound(res);
-    return res.json(await rollForGm(campaignId, req.session.userId!, table, tables, parsed.data.share === true, parsed.data.targets));
+    return res.json(await rollForGm(campaignId, req.session.userId!, table, tables, parsed.data.share === true, parsed.data.targets, parsed.data.requestId));
   } catch (error) {
     if (error instanceof TableLimitError) return invalid(res, error.message);
     return failed(res, error, 'roll on');

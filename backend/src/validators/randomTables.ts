@@ -100,10 +100,11 @@ export const TableSchema = z.object({
 const target = z.union([z.object({ characterId: z.string().min(1).max(100) }).strict(), z.object({ tokenId: z.string().min(1).max(100) }).strict()], { error: 'A target is { characterId } or { tokenId }' });
 const targets = z.array(target).min(1, { error: 'Name at least one creature' }).max(EFFECT_TARGETS_MAX, { error: `At most ${EFFECT_TARGETS_MAX} creatures at once` });
 
-/** `targets`: whom the result's damage, healing and effects happen to at once, where the campaign's effects are on Automatic; else the DM applies them (ApplyResultSchema). */
+/** `targets`: whom the result's damage, healing and effects happen to at once, where the campaign's effects are on Automatic; else the DM applies them (ApplyResultSchema). `requestId`: one done at once is done once for it, and answered again. */
 export const RollTableSchema = z.object({
   share: z.boolean({ error: 'share must be true or false' }).optional(),
   targets: targets.optional(),
+  requestId: z.string().min(1).max(100).optional(),
 });
 
 /** What a result does to creatures, as it was rolled: the DM's word, as what they give is (validators/loot.ts). */

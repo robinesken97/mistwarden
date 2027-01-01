@@ -11,7 +11,7 @@
 // They show what the event carried and nothing worked out here. A refusal is a toast, and the card stays.
 // ============================================
 
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { BellRing, Dices, FlameKindling, Landmark, Moon, ShieldCheck, Sun, X, Zap } from 'lucide-react';
 import { OutcomeWord } from '@/components/campaign/DiceResult';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
@@ -236,8 +236,7 @@ export function EventCard({ card, socket, campaignId }: { card: EventPromptCard;
   const [askedFor, setAskedFor] = useState<readonly number[]>([]);
   const [rolling, setRolling] = useState(false);
   const [rolled, setRolled] = useState<Record<number, TableRoll>>({});
-  // Each roll's result is applied once.
-  const rolls = useRef(0);
+  const [atOnce, setAtOnce] = useState<readonly number[]>([]);
   const entries: Array<EventAsks & { label: string }> = card.entries ?? (who ? [{ label: card.labels[0] ?? 'Reminder', save: card.save, tableId: card.tableId, note: card.note }] : []);
   // A card of one entry says its label in the lead alone, and has no row where there is nothing to do.
   const several = entries.length > 1;
@@ -251,21 +250,21 @@ export function EventCard({ card, socket, campaignId }: { card: EventPromptCard;
   const rollTable = async (i: number, tableId: string) => {
     setRolling(true);
     try {
-      // With effects on Automatic what it does happens to the card's creature at once.
-      const result = await api.rollCampaignTable(campaignId, tableId, false, target ? [target] : []);
-      rolls.current += 1;
+      // With effects on Automatic what it does happens to the card's creature at once, and once for the card, whichever DM rolls.
+      const result = await api.rollCampaignTable(campaignId, tableId, false, target ? [target] : [], `${card.id}:${i}`);
       setRolled((was) => ({ ...was, [i]: result }));
+      if (result.applied) setAtOnce((was) => [...was, i]);
     } catch (err) {
       showToast(apiErrorMessage(err) ?? 'The table was not rolled.', 'error');
     } finally {
       setRolling(false);
     }
   };
-  const applyRolled = async (i: number, { damage, healing, effects }: TableRoll) => {
+  const applyRolled = async (i: number, { rollId, damage, healing, effects }: TableRoll) => {
     if (!target) return;
     setRolling(true);
     try {
-      const applied = await api.applyTableResult(campaignId, { requestId: `${card.id}:${i}:${rolls.current}`, targets: [target], ...(damage && { damage }), ...(healing && { healing }), ...(effects && { effects }) });
+      const applied = await api.applyTableResult(campaignId, { requestId: rollId, targets: [target], ...(damage && { damage }), ...(healing && { healing }), ...(effects && { effects }) });
       setRolled((was) => ({ ...was, [i]: { ...was[i], applied } }));
     } catch (err) {
       showToast(apiErrorMessage(err) ?? 'No answer from the server. Press Apply again, it is applied once.', 'error');
@@ -303,7 +302,7 @@ export function EventCard({ card, socket, campaignId }: { card: EventPromptCard;
               trailing={(entry.save || entry.tableId) && (
                 <span className="flex flex-wrap gap-2 *:flex-1">
                   {entry.save && target && <Button variant="soft" icon={ShieldCheck} disabled={busy || askedFor.includes(i)} onClick={() => void askSave(i, entry.save!)}>{askedFor.includes(i) ? 'Asked' : 'Ask for the save'}</Button>}
-                  {entry.tableId && <Button variant="soft" icon={Dices} disabled={rolling} onClick={() => void rollTable(i, entry.tableId!)}>Roll on table</Button>}
+                  {entry.tableId && <Button variant="soft" icon={Dices} disabled={rolling || atOnce.includes(i)} onClick={() => void rollTable(i, entry.tableId!)}>Roll on table</Button>}
                   {target && rolled[i] && !rolled[i].applied && doesWords(rolled[i]).length > 0 && <Button variant="soft-accent" icon={Zap} disabled={rolling} onClick={() => void applyRolled(i, rolled[i])}>Apply</Button>}
                 </span>
               )} />

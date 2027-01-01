@@ -138,7 +138,8 @@ describe('the days between adventures', () => {
     const first = (await send('apply', body)).body.characters[0];
     expect(first).toMatchObject({ status: 'applied', ventured: { checks: [{ skill: 'athletics', passed: true }, { skill: 'insight', passed: false }], gainCp: 1250, complication: { text: 'A rival takes note' } } });
     expect((await stored()).currency).toMatchObject({ gp: 52, sp: 5 });
-    expect((await send('apply', body)).body.characters[0]).toMatchObject({ status: 'already-applied' });
+    // The answer was lost: the repeat does nothing more, and says what came of it.
+    expect((await send('apply', body)).body.characters[0]).toMatchObject({ status: 'already-applied', ventured: first.ventured });
     expect((await stored()).currency).toMatchObject({ gp: 52, sp: 5 });
     await settle();
     const rolls = (who: Who) => heard[who].filter(([e, p]) => e.startsWith('dice.rolled') && / Check$/.test((p as { label?: string }).label ?? '')).length;
