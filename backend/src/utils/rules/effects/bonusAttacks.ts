@@ -27,7 +27,11 @@ export type BonusEvent = (typeof BONUS_EVENTS)[number];
 /** What gives a bonus attack: two-weapon fighting, or a feature; `unlocked`: one that something done this turn opened. */
 export const BONUS_ATTACKS = ['offHand', 'martialArts', 'flurry', 'frenzy', 'feature', 'unlocked'] as const;
 export type BonusAttackBy = (typeof BONUS_ATTACKS)[number];
-export const BONUS_ACTION_MOVES = ['dash', 'disengage', 'hide', 'useObject', 'sleightOfHand', 'thievesTools'] as const;
+export const BONUS_ACTION_MOVES = [
+  'dash', 'disengage', 'hide', 'useObject', 'sleightOfHand', 'thievesTools',
+  // A kind of spell with a casting time of 1 action (castingOptions.ts bonusCastFeature): the cantrips, or a school's spells.
+  'castCantrip', 'castAbjuration', 'castConjuration', 'castDivination', 'castEnchantment', 'castEvocation', 'castIllusion', 'castNecromancy', 'castTransmutation',
+] as const;
 export type BonusActionMove = (typeof BONUS_ACTION_MOVES)[number];
 /** SRD 5.1's weapon properties a match can ask for. */
 export const WEAPON_PROPERTIES = ['ammunition', 'finesse', 'heavy', 'light', 'loading', 'reach', 'special', 'thrown', 'two-handed', 'versatile'] as const;
