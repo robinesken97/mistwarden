@@ -196,7 +196,7 @@ describe('after a cast', () => {
     expect(await hp()).toBe(24);
   });
 
-  it('one that costs something is asked in auto too, is paid once, and is not asked with nothing left', async () => {
+  it('one that costs something is asked in auto too, costs it once, and is not asked with nothing left', async () => {
     await store([onMoment('Test Mending', { on: 'castSpell', cost: { from: 'Test Mending' }, action: { heal: 4 } }, { uses: { max: 1, used: 0, recharge: 'long' } })]);
     fight('hero', 'orc');
     await cast('Test Spark');

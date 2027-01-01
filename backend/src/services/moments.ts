@@ -280,7 +280,7 @@ async function tell(io: Server, campaignId: string, { token }: MomentHolder, pla
 
 const priceOf = async (campaignId: string, { token }: MomentHolder, plan: PlannedFollowUp): Promise<string> => costText(plan.cost!, (await sheetOf(campaignId, token))?.data, plan.name);
 
-/** The holder's player and the DM are asked. Each time is a card of its own, and a price that cannot be paid asks nobody. */
+/** The holder's player and the DM are asked. Each time is a card of its own, and a price the holder cannot meet asks nobody. */
 async function ask(io: Server, campaignId: string, holder: MomentHolder, plan: PlannedFollowUp, onto: Onto, about: MomentAbout): Promise<void> {
   const { token, mapId } = holder;
   if (plan.cost) {
@@ -307,9 +307,9 @@ const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto): EventC
     if (!card.options!.some((o) => o.key === picked)) return { ok: false, error: 'Pick one of those offered' };
     if (!token || (await isDown(campaignId, token))) return { ok: false, error: `${plan.name} cannot be used now` };
     if (plan.cost) {
-      const paid = token.characterId ? await prisma.$transaction((tx) => takeNamedCost(tx, token.characterId!, plan.cost!)) : null;
-      if (!paid?.ok) return { ok: false, error: paid?.error ?? `${plan.name} cannot be paid for` };
-      await emitCharacterUpdated(campaignId, paid.character, { characterId: paid.character.id, tokensChanged: false });
+      const taken = token.characterId ? await prisma.$transaction((tx) => takeNamedCost(tx, token.characterId!, plan.cost!)) : null;
+      if (!taken?.ok) return { ok: false, error: taken?.error ?? `${plan.name} cannot be used now` };
+      await emitCharacterUpdated(campaignId, taken.character, { characterId: taken.character.id, tokensChanged: false });
     }
     await bestEffort('moments.use', () => act(io, campaignId, { token, mapId: card.mapId }, plan, onto && 'among' in onto ? { tokenId: picked! } : onto));
   }
