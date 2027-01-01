@@ -832,6 +832,8 @@ export interface CombatSavePrompt {
   feature?: string;
   /** What gives this save disadvantage (Heightened Spell; the placeholder for a player not sent who asks): for a d20 rolled at the table. */
   disadvantage?: string;
+  /** The creature its own state names asks for it: dice that wait for `vsMarked` count. Absent where the player is not sent who asks. */
+  marked?: true;
   /** For real dice: what the server would do to the d20, by ability, where it is not plain. No reason is given. `plus`: a bonus of the creature's own feature that counts on this save alone, by name. */
   d20?: Partial<Record<AbilityKey, { mode?: 'advantage' | 'disadvantage'; modifier?: number; plus?: { label: string; amount: number } }>>;
 }

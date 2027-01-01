@@ -84,6 +84,18 @@ describe('the mode', () => {
     expect(against('wolf').reasons).toEqual([]);
   });
 
+  it('gives advantage to a melee attack alone where the next one has it, and beside a double that flanks', () => {
+    const own = (when: 'byMelee' | 'withMarked', inState?: Effect['inState']) => {
+      const effect: Effect = { name: 'Test Step', source: { kind: 'feature', name: 'Test Step' }, ...(inState && { inState, markTargetId: 'double' }), modifiers: [{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: [when] }] };
+      return { own: { sheet: {}, mods: collectModifiers({ sheet: {}, applied: [effect] }) } as unknown as OwnRoll, effects: [{ effect, targetTokenId: 'pc' }] };
+    };
+    const step = own('byMelee');
+    expect([judge(table([token('orc', 5)]), 'orc', { own: step.own, reach: { reach: 5 } }).mode, judge(table([token('orc', 5)]), 'orc', { own: step.own, reach: bow }).mode]).toEqual(['advantage', 'normal']);
+    const flank = own('withMarked', { key: 'test-double', foe: true });
+    const beside = (x: number) => judge(table([token('orc', 1), token('double', x, { disposition: 'friendly' })], { effects: flank.effects }), 'orc', { own: flank.own, reach: { reach: 5 } });
+    expect([beside(2).mode, beside(12).mode, beside(12).reasons]).toEqual(['advantage', 'normal', []]);
+  });
+
   it('counts the conditions of both, long range, and a hostile beside a ranged attacker', () => {
     expect(judge(table([token('orc', 5, { conditions: ['Restrained'] })]), 'orc')).toMatchObject({ mode: 'advantage', situation: { mode: 'advantage' } });
     expect(judge(table([token('orc', 30)]), 'orc')).toMatchObject({ reach: 'long', mode: 'disadvantage' });

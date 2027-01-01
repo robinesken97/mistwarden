@@ -43,6 +43,8 @@ describe('in words', () => {
     [{ kind: 'reflect', on: 'hit', amount: 'half', type: 'radiant' }, 'Half the damage taken goes back as radiant', 'While in use, when an attack hits'],
     [{ kind: 'zeroHpStay', cost: { from: 'Ki' }, outright: true }, 'Stay at 1 hit point instead of 0', 'While in use, for 1 Ki'],
     [{ kind: 'knack', does: 'critSurprised' }, 'Hits on a surprised creature are critical', 'While in use'],
+    [{ kind: 'knack', does: 'guardAfterHit' }, '+4 Armor Class against a creature that hit, for the rest of the turn', 'While in use'],
+    [{ kind: 'knack', does: 'markMoves', when: ['state:rage'] }, 'Moves to another creature once its target falls', 'While in use, while rage'],
     [{ kind: 'knack', does: 'sneakAlone' }, 'Sneak Attack while only the target is within 5 ft', 'While in use'],
     [{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsNotActed'] }, 'Advantage on attack rolls', 'While in use, against a creature that has not taken a turn yet'],
     [{ kind: 'extraAttack', after: 'firstTurn', dice: { count: 1, sides: 8 } }, 'One more weapon attack, +1d8 damage', 'With the Attack action on the first turn of a fight'],

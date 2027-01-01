@@ -267,6 +267,7 @@ describe('a teleport by a feature', () => {
     mist('Trading Places', [{ kind: 'teleport', feet: 30, action: 'action', who: 'swap' }]),
     mist('Lantern Road', [{ kind: 'teleport', feet: 60, action: 'bonus' }, { kind: 'teleport', feet: 30, action: 'action', who: 'other' }]),
     mist('Second Wind Step', [{ kind: 'teleport', feet: 30, surge: true }]),
+    mist('Dusk Step', [{ kind: 'teleport', feet: 60, action: 'bonus', after: { modifiers: [{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['byMelee'] }], once: [{ kind: 'attack', melee: true }], turnEnd: true } }]),
   ];
   const give = (level = 5) => prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', level, hp: { current: 10, maximum: 10, temporary: 0 }, featuresAndTraits: FEATURES }) } });
   const hop = (socket: ClientSocket, name: string, to: number, extra: Record<string, unknown> = {}) =>
@@ -290,6 +291,18 @@ describe('a teleport by a feature', () => {
     expect(effects.map((e) => (e.effect as { name: string }).name)).toEqual(['Shadow Hop']);
     expect(await hop(player, 'Shadow Hop', 4)).toMatchObject({ ok: false, error: 'No uses of Shadow Hop left' });
     expect(await hop(gm, 'Shadow Hop', 4)).toMatchObject({ ok: true, warning: expect.stringContaining('No uses of Shadow Hop left') });
+  });
+
+  it('what it leaves for one roll goes with that roll, and with the turn', async () => {
+    await start();
+    if (getState(campaignId).currentTokenId !== 'brann') await next();
+    const turn = getState(campaignId);
+    setState(campaignId, { ...turn, combatants: turn.combatants.map((c) => (c.tokenId === 'brann' ? { ...c, characterId: charId } : c)) });
+    expect(await hop(gm, 'Dusk Step', 4)).toMatchObject({ ok: true });
+    expect((await prisma.activeEffect.findMany({ where: { campaignId } })).map((e) => e.effect)).toEqual([expect.objectContaining({ name: 'Dusk Step', once: [{ kind: 'attack', melee: true }], hooks: [{ at: 'turnEnd', of: 'target', action: { end: true } }] })]);
+    await next();
+    for (let i = 0; i < 60 && (await prisma.activeEffect.count({ where: { campaignId } })) > 0; i += 1) await new Promise((r) => setTimeout(r, 50));
+    expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(0);
   });
 
   it('puts no effect on before the level that gives it', async () => {

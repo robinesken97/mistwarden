@@ -51,6 +51,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A feature that heals its user or gives temporary hit points on a hit does so by itself, also where the hit kills. A feature's own attack can be a bonus action whose use goes with the hit.
 - A feature of your own books can name a creature without gaining advantage against it: its extra damage, a wider critical range or its reaction then hold against that creature alone, and two such features never share their bonus.
 - A hit can leave a mark: the creature has disadvantage on attacks against others than who marked it (at any distance, or only near that one), what it hits besides that one takes half damage, or the next hit by an ally adds damage and ends the mark. A feature can also ask for a hit on its own turn, or for the first hit in the first round of a fight.
+- Multiattack Defense counts by itself: once a creature hits its holder, the Armor Class is 4 higher against that creature's other attacks for the rest of the turn.
+- An effect a feature of your own books gives can end with the roll it is for: the next attack (or only a melee one), initiative, or a check of a named skill. A teleport's effect can also end with the turn.
+- A feature of your own books that names a creature can do more: move to another creature once the named one falls, add a die to saves that creature asks for and to checks to escape its grapple, or give advantage on attacks while its holder and the creature it names, such as a double, both stand within 5 feet of the target.
+- An aura of a feature of your own books can act on every creature but its holder.
+- An effect a feature of your own books gives to allies can be bound to its user's rage, cost no action, and give the user temporary hit points for each creature chosen.
 
 ### Changed
 

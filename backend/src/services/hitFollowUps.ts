@@ -115,6 +115,21 @@ const onceIn = (campaignId: string, plan: PlannedFollowUp): string | undefined =
   return plan.firstRound ? turns?.[0]?.turnId ?? turnId : plan.oncePerTurn ? turnId : undefined;
 };
 
+/** Who hit whom in the turn that runs, by campaign. shortcut: forgotten with a restart, as `usedInTurn` is. */
+const hitsOfTurn = new Map<string, { turn: string; hits: Set<string> }>();
+function noteHit(campaignId: string, attackerId: string, targetId: string): void {
+  const { turnId } = getCombatState(campaignId);
+  if (!turnId) return;
+  const now = hitsOfTurn.get(campaignId);
+  if (now?.turn === turnId) now.hits.add(`${attackerId}:${targetId}`);
+  else hitsOfTurn.set(campaignId, { turn: turnId, hits: new Set([`${attackerId}:${targetId}`]) });
+}
+/** Whether an attack of this creature has hit that one already in the turn that runs. */
+export const hitBefore = (campaignId: string, attackerId: string, targetId: string): boolean => {
+  const now = hitsOfTurn.get(campaignId);
+  return !!now && now.turn === getCombatState(campaignId).turnId && now.hits.has(`${attackerId}:${targetId}`);
+};
+
 /** What an attack event tells of its hit. */
 const factsOf = (event: CombatEvent): HitFacts => ({ critical: event.targets[0]?.critical === true, dealt: event.damage?.parts.filter((p) => p.amount > 0).map((p) => p.type) ?? [] });
 
@@ -415,6 +430,7 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
   // Of a target the hit killed, only what the attacker gets goes on.
   const alive = (t: CombatTarget) => !t.consequences?.some(killed);
   const stays = (p: PlannedFollowUp) => !!p.gains && !p.save;
+  if (hit) for (const t of caught) if (event.actor.tokenId && t.creature.tokenId) noteHit(campaignId, event.actor.tokenId, t.creature.tokenId);
   if (caught.length === 0 || (!hit && !event.action)) return;
   const tokens = await eventTokens(campaignId, event);
   const actor = tokens.find((t) => t.id === event.actor!.tokenId);

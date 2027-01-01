@@ -204,6 +204,21 @@ describe('a grapple won in a contest', () => {
     expect(await stands(id)).toBe(true);
   });
 
+  it('adds the dice against a creature its state names, where that one holds it and the player is sent it', async () => {
+    const ward = { name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: [{ kind: 'bonus', target: 'check.all', dice: { count: 1, sides: 6 }, when: ['vsMarked'] }], inState: { key: 'test-ward', foe: true } };
+    const named = async (markTargetId: string, ogre: object = {}) => {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.diceRoll.deleteMany({ where: { campaignId } });
+      await place({}, ogre);
+      await held({ ...ward, markTargetId });
+      await escape(player, await grapple());
+      return (await rolls()).filter((r) => r.purpose?.startsWith('Escape')).map((r) => r.expression.includes('1d6'));
+    };
+    expect(await named('ogre')).toEqual([true]);
+    expect(await named('someone')).toEqual([false]);
+    expect(await named('ogre', { visible: false })).toEqual([false]);
+  });
+
   it('spends and rolls nothing where who holds the creature, or its bonus, is not known', async () => {
     fight();
     for (const setUp of [() => grapple({}), async () => { await place({}, { statBlock: null }); return grapple(); }]) {

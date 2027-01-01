@@ -108,6 +108,8 @@ describe('a feature that gives an effect', () => {
     const full = { to: 'several', atMost: { sum: [1, { ability: 'cha', min: 1 }] }, others: true, free: true, gives: { ...gives, name: 'Test Bond', state: 'test-bond', single: true } };
     expect(ok(full)).toMatchObject({ success: true, data: { kind: 'heal', ...full } });
     // A d3 is a die an effect may add.
+    expect(ok({ action: undefined, gives: { ...gives, once: [{ kind: 'check', skill: 'initiative' }], whileRage: true, userTempHp: { ability: 'con', min: 1 } } }).success).toBe(true);
+    for (const once of [[], [{ kind: 'save' }], [{ kind: 'attack', skill: 'acrobatics' }], [{ kind: 'check', melee: true }]]) expect(ok({ gives: { ...gives, once } }).success).toBe(false);
     expect(ok({ gives: { modifiers: [{ kind: 'bonus', target: 'attack.all', dice: { count: 1, sides: 3 } }], duration: { rounds: 100 } } }).success).toBe(true);
     for (const wrong of [{ amount: 3 }, { cure: 'spell' }, { temp: true }, { free: true, cost: { from: 'Ki' } }, { others: true, to: 'self' }, { to: 'several' }, { gives: { modifiers: [], duration: { rounds: 1 } } }]) expect(ok(wrong).success).toBe(false);
   });

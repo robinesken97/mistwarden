@@ -143,6 +143,19 @@ describe('what the target and the fight say of an attack', () => {
     expect([has('orc', { round: 2 }), has('orc', { active: false }), has('orc', { currentTokenId: null }), tags(token('orc', 3)).includes('vsNotActed')]).toEqual([false, false, false, false]);
   });
 
+  it('the creature a state names beside the target too, as far as it is sent: a double that flanks', () => {
+    const state = { effect: { name: 'Test Double', source: { kind: 'feature', name: 'Test Double' }, modifiers: [], inState: { key: 'test-double', foe: true }, markTargetId: 'double' }, targetCharacterId: 'c1' } as unknown as ContextEffect;
+    const withIt = (x: number, double: ContextToken) => targetContext(pc, token('orc', x), { feetPerSquare: 5, tokens: [pc, token('orc', x), double] }, [state]).tags.filter((t) => t === 'withMarked' || t === 'vsMarked');
+    expect([withIt(1, token('double', 2)), withIt(2, token('double', 3)), withIt(1, token('double', 3))]).toEqual([['withMarked'], [], []]);
+    expect([withIt(1, token('double', 2, { visible: false })), withIt(1, token('double', 2, { obscured: true })), withIt(1, token('other', 2))]).toEqual([[], [], []]);
+    expect(targetContext(pc, token('double', 1), { feetPerSquare: 5, tokens: [pc, token('double', 1)] }, [state]).tags).not.toContain('withMarked');
+  });
+
+  it('knows a melee attack from a shot, and neither where its ranges are not known', () => {
+    const melee = (x: number, attack?: { reach?: number; range?: { normal: number; long?: number } }) => targetContext(pc, token('orc', x), { feetPerSquare: 5, tokens: [pc, token('orc', x)] }, [], attack as never).tags.includes('byMelee');
+    expect([melee(1, { reach: 5 }), melee(3, { range: { normal: 80 } }), melee(1, { reach: 5, range: { normal: 20 } }), melee(3, { reach: 5, range: { normal: 20 } }), melee(1)]).toEqual([true, false, true, false, false]);
+  });
+
   it('the target alone within 5 feet of the attacker: Sneak Attack by the knack, never with disadvantage', () => {
     const alone = (x: number, ...others: ContextToken[]) => tags(token('orc', x), others).includes('aloneWithTarget');
     const beside = (more: object = {}) => ({ ...token('other', 0), position: { x: 0, y: 1 }, ...more }) as unknown as ContextToken;

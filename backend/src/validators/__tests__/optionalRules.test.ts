@@ -70,12 +70,15 @@ describe('the modifiers a feat brings', () => {
     { kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsGrappled'] },
     { kind: 'knack', does: 'quickStand' }, { kind: 'resist', damage: ['fire', 'piercing'], level: 'resistance', fromTraps: true }, { kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsTrap'] },
     { kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsNotActed'] }, { kind: 'knack', does: 'critSurprised' }, { kind: 'knack', does: 'sneakAlone' },
-    { kind: 'knack', does: 'nimble' }, { kind: 'opportunity', rule: { do: 'onMove' } },
+    { kind: 'knack', does: 'nimble' }, { kind: 'knack', does: 'guardAfterHit' }, { kind: 'knack', does: 'markMoves', when: ['state:test-curse'] },
+    { kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['withMarked'] }, { kind: 'aura', feet: 5, reach: 'others', grants: { turns: [{ at: 'turnStart', damage: 3, type: 'poison' }] } },
+    { kind: 'teleport', feet: 60, action: 'bonus', after: { modifiers: [{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['byMelee'] }], once: [{ kind: 'attack', melee: true }], turnEnd: true } }, { kind: 'opportunity', rule: { do: 'onMove' } },
   ])('takes $kind', (modifier) => {
     expect(modifierSchema.safeParse(modifier).success).toBe(true);
   });
 
-  it('refuses a knack it does not know', () => {
+  it('refuses a knack it does not know, and one that waits for anything but a state', () => {
+    expect(modifierSchema.safeParse({ kind: 'knack', does: 'markMoves', when: ['vsMarked'] }).success).toBe(false);
     expect(modifierSchema.safeParse({ kind: 'knack', does: 'juggles' }).success).toBe(false);
   });
 

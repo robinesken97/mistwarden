@@ -578,4 +578,56 @@ describe('a feature that gives an effect', () => {
     expect(await used()).toBe(1);
     expect(await rows()).toHaveLength(1);
   });
+
+  describe('bound to its user\'s rage', () => {
+    const gift = (gives: Extra = {}) => giving({ to: 'several', atMost: 5, others: true, action: undefined }, { duration: { rounds: 100 }, whileRage: true, userTempHp: 5, ...gives });
+    const rage = (to: Extra = { targetCharacterId: healerId }) => prisma.activeEffect.create({ data: { campaignId, ...to, appliedById: gmId, effect: toJson({ name: 'Rage', source: { kind: 'feature', name: 'Rage' }, modifiers: [], inState: { key: 'rage' } }) } });
+
+    it('is refused while its user does not rage, with nothing spent', async () => {
+      await automation({ standardActions: 'auto', effects: 'auto' });
+      await setSheet(healerId, gift());
+      expect(await bless([{ characterId: friendId }])).toEqual({ ok: false, error: `${NAME} works only while raging` });
+      await rage({ targetCharacterId: friendId });
+      expect(await bless([{ characterId: friendId }])).toMatchObject({ ok: false });
+      expect([await used(), (await rows()).length]).toEqual([0, 0]);
+    });
+
+    it('takes no action, gives its user temporary hit points for each creature, and ends with that rage', async () => {
+      await automation({ standardActions: 'auto', effects: 'auto' });
+      await setSheet(healerId, gift());
+      fight();
+      const { id } = await rage();
+      expect(await bless([{ characterId: friendId }, { tokenId: 'wolf' }])).toMatchObject({ ok: true });
+      expect((await rows()).map((r) => r.on).sort()).toEqual(['finn', 'wolf']);
+      expect([(await read(healerId)).hp.temporary, economy()?.action ?? false, economy()?.bonus ?? false, await used()]).toEqual([10, false, false, 1]);
+      expect(await call(gm, 'effect.end', { id })).toMatchObject({ ok: true });
+      for (let i = 0; i < 60 && (await rows()).length > 0; i += 1) await new Promise((r) => setTimeout(r, 50));
+      expect(await rows()).toEqual([]);
+    });
+
+    it('ends what still waits for the DM too, and leaves what another feature gave', async () => {
+      await automation({ standardActions: 'auto', effects: 'suggest' });
+      await setSheet(healerId, giving());
+      expect(await bless([{ characterId: healerId }])).toMatchObject({ ok: true });
+      await setSheet(healerId, gift({ name: 'Test Hunt' }));
+      const { id } = await rage();
+      expect(await bless([{ characterId: friendId }])).toMatchObject({ ok: true });
+      expect((await rows()).map((r) => r.pending)).toEqual([false, true]);
+      await call(gm, 'effect.end', { id });
+      for (let i = 0; i < 60 && (await rows()).length > 1; i += 1) await new Promise((r) => setTimeout(r, 50));
+      expect((await rows()).map((r) => r.on)).toEqual(['oda']);
+    });
+  });
+
+  it('puts half cover about a creature that has no sheet: an aura it carries', async () => {
+    await automation({ standardActions: 'auto', effects: 'auto' });
+    await setSheet(healerId, giving({}, { modifiers: [{ kind: 'aura', feet: 10, reach: 'allies', grants: { cover: 'half' } }], duration: { rounds: 600 } }));
+    await place({ wolf: { disposition: 'friendly' } });
+    expect(await bless([{ tokenId: 'wolf' }])).toMatchObject({ ok: true });
+    for (let i = 0; i < 60 && (await rows()).length < 2; i += 1) await new Promise((r) => setTimeout(r, 50));
+    // Its own row with the time, and the zone rows of who stands in it: the far ones are out.
+    const reached = (await rows()).filter((r) => r.rounds === null).map((r) => r.on);
+    expect(reached).toContain('finn');
+    expect(reached).not.toContain('far');
+  });
 });

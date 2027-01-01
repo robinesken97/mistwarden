@@ -76,7 +76,7 @@ export function stateEffect(definition: Effect): Effect | undefined {
     ],
     duration: { ...state.duration },
     inState: { key: state.key, ...(state.ends && { ends: [...state.ends] }), ...(state.foeWithin && state.noAdvantage && { foe: true as const }) }, ...(state.concentration && { concentration: true }),
-    ...(tone && { tone }),
+    ...(tone && { tone }), ...(state.once && { once: state.once }),
     ...(hooks.length > 0 && { hooks }),
   };
 }

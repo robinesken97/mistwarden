@@ -185,7 +185,7 @@ import { memberSent } from './forcedMove';
 import { auraHolderTag, bestSaveAbility, coverGiven, d20Ruling, effectsOn, holdersSavedAgainst, playerController, rollRowSave, saveRoller, saveTags, skillCheck, type SaveTags } from './effectClock';
 import { promptBluntedCritical } from './eventPrompts';
 import { markUsedOn, tellMarks, usedOnBefore } from './oncePerTarget';
-import { attackerModifiers, isDead, isMeleeAttack, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, saveReaders, withPlainDamage } from './hitFollowUps';
+import { attackerModifiers, hitBefore, isDead, isMeleeAttack, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, saveReaders, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
 import { transformable, transformLeftOut } from './castForms';
 import { oilStands, spared, throwOf, wasSpared, withOil } from './thrownFlasks';
@@ -199,7 +199,7 @@ import { tellGms } from './falls';
 import { wardedByMark } from './markedFoes';
 import { endBySpell } from './lastingChanges';
 import { lastingSpellOf } from '../utils/rules/effects/lasting';
-import { endHelp, entryList, helpStands, objectSlot, raysOf, slotClaim, spellRuns, takeClaim, startFrenzy, turnClaim } from './combatCosts';
+import { endHelp, endOnce, entryList, helpStands, objectSlot, onceStands, raysOf, slotClaim, spellRuns, takeClaim, startFrenzy, turnClaim } from './combatCosts';
 import { askOfFeature, NotPaid, type FeatureAsk, immunityNamed } from './featureSave';
 import { isArchdruid, transformSpell } from '../utils/rules/transform';
 import { castsInBeastShape, ignoresComponents } from '../utils/rules/effects/castMaterials';
@@ -1472,6 +1472,9 @@ async function insteadProblem(campaignId: string, moverId: string, request: Comb
   return !area && ids.length === 1 && ids[0] === moverId ? null : 'In place of an opportunity attack a spell targets that creature alone';
 }
 
+/** SRD 5.1, Multiattack Defense: "a +4 bonus to AC against all subsequent attacks made by that creature for the rest of the turn". */
+const GUARD_AFTER_HIT = 4;
+
 /** What an attack ends and starts once it is made: its actor's hiding, Help for it, a frenzy. A DM's secret one ends no Help: the answer says so. */
 async function afterAttack(io: Server, { member, actor, table }: Pick<Asked, 'member' | 'actor' | 'table'>, request: CombatAttackRequest, event: CombatEvent, target: Token, unseen: boolean, frenzy: boolean): Promise<string | null> {
   if (!actor) return null;
@@ -1481,11 +1484,18 @@ async function afterAttack(io: Server, { member, actor, table }: Pick<Asked, 'me
     if (!missed || !hasKnack(await attackerModifiers(campaignId, actor), 'missKeepsHidden')) await endHiding(campaignId, actor, 'attack');
   });
   if (event.attackKind === 'melee') await bestEffort('combat.struck', () => noteStruck(campaignId, actor, target));
-  if (!unseen) await bestEffort('combat.help', () => endHelp(io, campaignId, actor, target));
+  const once = async () => ({ kind: 'attack' as const, melee: (event.attackKind ?? await attackKindOf(campaignId, table, request, actor, target, null)) === 'melee' });
+  const roller = { characterId: actor.characterId, tokenId: actor.id };
+  if (!unseen) {
+    await bestEffort('combat.help', () => endHelp(io, campaignId, actor, target));
+    await bestEffort('combat.once', async () => endOnce(io, campaignId, roller, await once()));
+  }
   if (frenzy) await bestEffort('combat.frenzy', () => startFrenzy(io, member, actor, event.id));
   // The attack is made: a failed read here must not answer it as failed.
   let stands: string | null = null;
-  if (unseen) await bestEffort('combat.help', async () => { stands = await helpStands(campaignId, actor, target); });
+  if (unseen) await bestEffort('combat.help', async () => {
+    stands = [await helpStands(campaignId, actor, target), await onceStands(campaignId, roller, await once())].filter(Boolean).join('. ') || null;
+  });
   return stands;
 }
 
@@ -1669,7 +1679,9 @@ async function resolveAttack(
   // Half cover an effect on the target gives (`cover`), where the attack's own is less: a part of its Armor Class, so the attacker is not told of it.
   const ignores = request.spell ? spellIgnores(mods) : attackIgnores(request.weaponAttack ?? {}, mods).map((i) => i.ignore);
   const given = !cover && !ignores.includes('cover') && (await coverGiven(campaignId, { targetCharacterId: token.characterId ?? null, targetTokenId: token.id }, token, true)) ? COVER_BONUS.half : 0;
-  const ac = base === null ? null : base + (cover?.amount ?? given);
+  const guard = base !== null && !!asked.actor && hitBefore(campaignId, asked.actor.id, token.id) && hasKnack(await attackerModifiers(campaignId, token), 'guardAfterHit') ? GUARD_AFTER_HIT : 0;
+  if (guard) target.byTraits = [...(target.byTraits ?? []), `+${guard} Armor Class: this attacker hit it earlier this turn`];
+  const ac = base === null ? null : base + (cover?.amount ?? given) + guard;
   target.ac = ac;
   if (cover) target.cover = cover;
   // A feature's lower critical range is for weapon attacks only (SRD 5.1), but for one against a named creature: a spell attack crits on a 20.
@@ -2024,7 +2036,7 @@ async function aimedAtOne(campaignId: string, { targets, area, spell, groupId }:
 const saveTagsFor = async (campaignId: string, event: CombatEvent, token: Token, tell: boolean): Promise<SaveTags> => ({
   ...(await eventSaveTags(event)),
   ...((await aimedAtOne(campaignId, event)) && { onlyTarget: true }),
-  ...((event.spell || event.feature) && (await casterTags(campaignId, event, token, tell))),
+  ...(await casterTags(campaignId, event, token, tell)),
 });
 const eventSaveTags = async (event: CombatEvent) => saveTags({ spell: !!event.spell, named: event.spell?.name, damage: event.damage?.parts.map((p) => p.type), effect: event.spell ? spellEffectFor(event.spell.name, await mappingRows()) : readEffects([event.feature?.effect])?.[0] });
 
@@ -2059,10 +2071,14 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
 }
 
 /** What a save's features can wait on about who cast the spell. */
-const CASTER_TAGS = ['vsFiendUndeadSpell', 'vsSpellWithin5ft', 'vsAuraHolder'] as const;
+const CASTER_TAGS = ['vsFiendUndeadSpell', 'vsSpellWithin5ft', 'vsAuraHolder', 'vsMarked'] as const;
+/** Dice on a save against the creature a state names. */
+const marksSave = ({ modifier: m }: SourcedModifier): boolean => m.kind === 'bonus' && !!m.dice && m.target.startsWith('save.') && m.when?.includes('vsMarked') === true;
+
 /**
  * What about the caster gives this save advantage: a fiend or an undead (Holy Nimbus), or within 5 feet; or disadvantage: the
- * creature stands in an aura of the caster's own that says so, for a feature's save too. Asked only where something
+ * creature stands in an aura of the caster's own that says so, for a feature's save too; or dice: the caster is the one
+ * the creature's own state names, whatever asks. Asked only where something
  * on the creature waits for it. A type is the DM's to know: where it is not known, or the creature's player is not sent the
  * caster, the DM alone is told.
  */
@@ -2070,8 +2086,8 @@ async function casterTags(campaignId: string, event: CombatEvent, token: Token, 
   const sheet = (await sheetOf(campaignId, token))?.data;
   const held = (await heldOn(campaignId, token)).map((h) => h.effect);
   const mods = collectModifiers({ sheet, applied: held, mind: formOf(sheet)?.mind });
-  const waiting = CASTER_TAGS.filter((tag) => !!event.spell || tag === 'vsAuraHolder').flatMap((tag) => {
-    const by = mods.find(({ modifier: m }) => m.kind === 'roll' && m.on.kind === 'save' && m.when?.includes(tag) === true);
+  const waiting = CASTER_TAGS.filter((tag) => !!event.spell || tag === 'vsMarked' || (tag === 'vsAuraHolder' && !!event.feature)).flatMap((tag) => {
+    const by = tag === 'vsMarked' ? mods.find(marksSave) : mods.find(({ modifier: m }) => m.kind === 'roll' && m.on.kind === 'save' && m.when?.includes(tag) === true);
     return by ? [{ tag, name: by.source.name }] : [];
   });
   const table = waiting.length > 0 && event.actor ? await tableMap(campaignId, event.targets[0].creature.mapId, event.announced?.stood) : null;
@@ -2084,10 +2100,11 @@ async function casterTags(campaignId: string, event: CombatEvent, token: Token, 
   for (const { tag, name } of waiting) {
     const unsure = tag === 'vsFiendUndeadSpell' && type === null;
     if (tag === 'vsAuraHolder' ? !holdersSavedAgainst(held).some((id) => id === caster.id || (!!caster.characterId && table.tokens.some((t) => t.id === id && t.characterId === caster.characterId)))
+      : tag === 'vsMarked' ? !againstFoe(mods.filter(marksSave), [caster.id, caster.characterId]).length
       : tag === 'vsFiendUndeadSpell' ? type !== null && type !== 'fiend' && type !== 'undead'
       : tokenDistanceFt(caster, token, { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens: [] }) > 5) continue;
     if (!unsure && (known || (tell && event.secret))) tags[tag] = true;
-    else if (tell) await tellGms(campaignId, name, `${name}: ${tokenDisplayName(token)} has ${tag === 'vsAuraHolder' ? 'disadvantage' : 'advantage'} on this save${unsure ? ` if ${tokenDisplayName(caster)} is a fiend or an undead, which is not known` : ', which its player is not told: the caster is hidden from them'}.`, token.id);
+    else if (tell) await tellGms(campaignId, name, `${name}: ${tokenDisplayName(token)} ${tag === 'vsMarked' ? 'adds dice to' : `has ${tag === 'vsAuraHolder' ? 'disadvantage' : 'advantage'} on`} this save${unsure ? ` if ${tokenDisplayName(caster)} is a fiend or an undead, which is not known` : ', which its player is not told: the caster is hidden from them'}.`, token.id);
   }
   return tags;
 }
@@ -2133,8 +2150,10 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
   const byFor = (role: string | undefined) => event.actor && (role === 'GM' ? event.actor.realName ?? event.actor.name : known ? event.actor.name : UNKNOWN_CREATURE);
   // Real dice: the d20 as rollSave would make it for its player, nothing only the GMs know of. Only a sheet has that switch.
   const d20: NonNullable<CombatSavePrompt['d20']> = {};
+  let marked = false;
   if (token.characterId) {
     const tags = await saveTagsFor(campaignId, event, token, false);
+    marked = tags.vsMarked === true;
     const more = target.disadvantage ? [{ label: target.disadvantage, effect: 'dis' as const }] : [];
     for (const ability of against?.abilities ?? [against?.ability ?? 'dex']) {
       const roller = await saveRoller(campaignId, { targetCharacterId: token.characterId, targetTokenId: token.id }, ability, more, false, tags);
@@ -2147,6 +2166,7 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
     ability: against?.ability ?? 'dex', ...(against?.abilities && { abilities: against.abilities }), dc: against?.dc ?? null, by: byFor(role), spell: (role === 'GM' || known) && event.spell ? event.spell.name : null, ...((role === 'GM' || known) && event.feature && { feature: event.feature.name }), ...((role === 'GM' || (known && event.actor?.name !== UNKNOWN_CREATURE)) && event.action && { action: event.action.name }),
     // That the save has disadvantage is the player's to know: they may roll it at the table.
     ...(target.disadvantage && { disadvantage: role === 'GM' || known ? target.disadvantage : UNKNOWN_CREATURE }),
+    ...(marked && { marked: true as const }),
     ...(Object.keys(d20).length > 0 && { d20 }),
   });
 }

@@ -33,6 +33,12 @@ describe('Bane: a die taken off attack rolls and saving throws', () => {
     expect(fifthEditionSaveBreakdown(data, 'wisdom', mods(data, spell('Bane'))).total).toBe(fifthEditionSaveBreakdown(data, 'wisdom', mods(data)).total);
   });
 
+  it('a die against the creature a state names counts only where the roll is said to be against it', () => {
+    const data = sheet();
+    const ward: Effect = { name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: [{ kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 6 }, when: ['vsMarked'] }] };
+    expect([rollDiceTerms(['save.all'], mods(data, ward), data), rollDiceTerms(['save.all'], mods(data, ward), data, true)]).toEqual([[], [{ label: 'Test Ward', dice: '1d6' }]]);
+  });
+
   it('stands beside Bless in a roll\'s expression', () => {
     const data = sheet();
     expect(rollDiceExpression(rollDiceTerms(['save.all'], mods(data, spell('Bless'), spell('Bane')), data))).toBe('+1d4-1d4');

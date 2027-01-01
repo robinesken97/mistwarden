@@ -8,7 +8,8 @@
  *
  * One that ends as its holder's turn passes idle (Rage) goes the same way, from services/featureTurn.ts.
  *
- * One that names a foe (states.ts namesFoe) is over as that creature falls to 0 hit points or unconscious: `endStatesAgainst`.
+ * One that names a foe (states.ts namesFoe) is over as that creature falls to 0 hit points or unconscious: `endStatesAgainst`. With the
+ * knack `markMoves` it stays and names nobody, until its holder names another one (featureStates.ts moveMark).
  *
  * One that ends as its holder attacks or harms an enemy with a spell (Sanctuary) is ended by services/wards.ts.
  *
@@ -20,13 +21,14 @@
  * Whatever the campaign's `effects` setting: the state is over by the rules, as one whose rounds ran out is. Never throws.
  */
 
+import type { Prisma } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { toJson } from '../utils/prisma-json';
 import { spendRefusal, type TableMember } from '../utils/featureSpend';
 import { readEffects, type Effect, type StateEnd } from '../utils/rules/effects/model';
-import { switchableStates } from '../utils/rules/effects/evaluate';
+import { collectModifiers, hasKnack, switchableStates } from '../utils/rules/effects/evaluate';
 import { endsUnconscious, isRageName, namesFoe } from '../utils/rules/effects/states';
 import { hiddenSheetConditions, sheetConditions, sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
@@ -96,13 +98,22 @@ export async function endStatesOfUnconscious(io: Server, campaignId: string, cre
 /** End the states that name the creature `foeId` (a character's or a token's id). Why it is over is told to the DM alone: the holder may not see that creature. */
 async function endStatesAgainst(io: Server, campaignId: string, foeId: string): Promise<void> {
   await bestEffort('states.against', async () => {
-    const rows = (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), effect: { path: ['markTargetId'], equals: foeId } }, include: { targetCharacter: { select: { userId: true } } } }))
+    const named = (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), effect: { path: ['markTargetId'], equals: foeId } }, include: { targetCharacter: { select: { userId: true, gameSystem: true, data: true } } } }))
       .flatMap((row) => { const effect = readEffects([row.effect])?.[0]; return effect && namesFoe(effect) ? [{ row, effect }] : []; });
-    if (rows.length === 0) return;
+    if (named.length === 0) return;
+    // Worked out with this state alone, so another one's knack never keeps it.
+    const moves = ({ row: { targetCharacter: by }, effect }: (typeof named)[number]) => !!by && hasKnack(collectModifiers({ sheet: sheetAsRead(by.gameSystem, by.data), applied: [effect] }), 'markMoves');
+    const kept = named.filter(moves);
+    const rows = named.filter((r) => !kept.includes(r));
+    for (const { row } of kept) {
+      const { markTargetId: _fallen, ...effect } = row.effect as Prisma.JsonObject;
+      await prisma.activeEffect.updateMany({ where: { id: row.id, campaignId }, data: { effect } });
+    }
     const ended: EndedRow[] = [];
     await endRows(prisma, { campaignId, id: { in: rows.map((r) => r.row.id) } }, ended);
     await sendEffectsState(io, campaignId);
     await clearEffectConditions(ended);
+    for (const { row, effect } of kept) await tell(io, campaignId, row, effect, `${effect.name} can move to another creature: its target fell`, row.targetCharacter?.userId ?? null, undefined, `${effect.name} can move to another creature`);
     for (const { row, effect } of rows) await tell(io, campaignId, row, effect, `${effect.name} is over: its target fell`, row.targetCharacter?.userId ?? null, undefined, `${effect.name} is over`);
   });
 }

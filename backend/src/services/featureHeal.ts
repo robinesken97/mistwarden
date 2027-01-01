@@ -40,7 +40,7 @@ import { sheetConditions } from '../utils/sheetConditions';
 import { tokenDisplayName, tokenPublicName } from '../utils/tokenDisplayName';
 import { featureHealOf, healAtMost, healExpression, healPointsLeft, healsNothing, healSpent } from '../utils/rules/effects/heal';
 import { readEffects, type Effect, type FeatureGives, type FeatureHeal } from '../utils/rules/effects/model';
-import { sheetTotalLevel } from '../utils/rules/effects/formula';
+import { formulaValue, sheetTotalLevel } from '../utils/rules/effects/formula';
 import { costPayerNames, readFeaturePool } from '../utils/rules/fifthEdition';
 import { gearLeft, spendGear, usedGearOf, type UseRow } from '../utils/rules/itemUse';
 import { ammoChargesMode, spends } from './itemUse';
@@ -60,9 +60,10 @@ import { harmsItsTarget, hitPointsOf } from './combatEvents';
 import { rollForMember } from './dice';
 import { clearEffectConditions, effectConditions, secretConditions, takeOffCondition, type EndedRow } from './effectConditions';
 import { answeredOnce, type Repeated } from './answeredOnce';
-import { GIVEN, GIVEN_ONLY, applyEffect, seenBy, endRows, inForce, resolveTargets, sendEffectsState, type WithinApply } from './effects';
+import { GIVEN, GIVEN_IN_RAGE, GIVEN_ONLY, applyEffect, seenBy, endRows, inForce, resolveTargets, sendEffectsState, type WithinApply } from './effects';
 import { grantEffectTempHp } from './effectTempHp';
 import { say } from './featureTurn';
+import { rages } from './frenzy';
 import { resendInitiativeState } from './initiative';
 import { markUsedOn, tellMarks, usedOnBefore, usedOnceText, type OnceTarget } from './oncePerTarget';
 import { sheetReadRule } from './sheetHp';
@@ -139,6 +140,8 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   if (!feature) return refuse(`${entry.name} heals nobody`);
   if (formOf(sheet)?.mind === 'form') return refuse('A creature in that form does not have its own features');
 
+  if (feature.gives?.whileRage && !(await rages(campaignId, healerId))) return refuse(`${entry.name} works only while raging`);
+
   const user = await featureUser(member, healerId);
   if (!user.ok) return user;
   const { placed, own, settings, warnings } = user;
@@ -185,7 +188,7 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   if (asked && gm) warnings.push(asked.error);
 
   // The action, in one synchronous step with its check; given back below where nothing was healed.
-  const claim = own && slotClaim(member.role, healer.gameSystem, settings, feature.action, data.spend);
+  const claim = own && feature.action && slotClaim(member.role, healer.gameSystem, settings, feature.action, data.spend);
   const turn = claim ? takeClaim(campaignId, own.token.id, `heal:${data.requestId}`, claim) : { ok: true as const, warnings: [], undo: null };
   if (!turn.ok) return turn;
   warnings.push(...turn.warnings);
@@ -259,6 +262,9 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   }
   if ([...given.values()].some((g) => !g.reached)) warnings.push('Not every creature was healed');
   if (feature.temp) for (const patient of patients) await giveTemporary(io, campaignId, healer, entry.name, feature, patient, feature.points === undefined ? total + (feature.hitDice ? await hitDiceOf(patient) : 0) : patient.points);
+
+  const userTemp = feature.gives?.userTempHp === undefined ? 0 : formulaValue(feature.gives.userTempHp, sheet) * patients.length;
+  if (userTemp > 0) await grantCharacterTemporaryHp(io, campaignId, healerId, userTemp);
 
   // Told: the healer's sheet, the turn, the roll as a spell's healing, the effects that ended.
   // Read again: a later creature of this use may have been the healer.
@@ -421,11 +427,11 @@ async function giveTo(io: Server, campaignId: string, feature: FeatureHeal, pati
  * The effect a use gives, on every creature it names. `spend` writes the use in the same transaction. The feature's effect from an
  * earlier use ends as the new one takes force, at once or once the DM accepts it (effects.ts sameSpellRows).
  */
-async function giveEffect(io: Server, member: HealMember, healerId: string, feature: string, { name = feature, modifiers, duration, state, single }: FeatureGives, patients: readonly Patient[], spend: WithinApply) {
+async function giveEffect(io: Server, member: HealMember, healerId: string, feature: string, { name = feature, modifiers, duration, state, single, once, whileRage }: FeatureGives, patients: readonly Patient[], spend: WithinApply) {
   const put = await applyEffect(io, member, {
     targets: patients.map(({ named: [first] }) => (first.tokenId ? { tokenId: first.tokenId } : { characterId: first.characterId! })), sourceCharacterId: healerId,
     // Every use is a new one, also a moment after the last: the request's own repeat is caught before (`once`).
-    effect: { name, source: { kind: 'feature', name: feature, id: `${single ? GIVEN_ONLY : GIVEN}${randomUUID()}` }, modifiers, duration, tone: 'beneficial', ...(state && { inState: { key: state } }) },
+    effect: { name, source: { kind: 'feature', name: feature, id: `${whileRage ? GIVEN_IN_RAGE : single ? GIVEN_ONLY : GIVEN}${randomUUID()}` }, modifiers, duration, tone: 'beneficial', ...(state && { inState: { key: state } }), ...(once && { once }) },
   }, spend);
   if (put.ok) await grantEffectTempHp(io, member.campaignId, put.created);
   return put;

@@ -485,6 +485,8 @@ const firstStretch = {} as Record<Who, Array<[string, unknown]>>;
 beforeAll(async () => {
   // The barriers alone are more rolls a minute than one person can make: the flood ceiling (200 `dice.roll` a minute) refused some on a quick run.
   jest.spyOn(shared, 'withinCeiling').mockReturnValue(true);
+  // So with the effects asked for again, five a second: a block whose request is dropped has nothing to read.
+  jest.spyOn(shared.stateRequestLimiter, 'check').mockReturnValue(true);
   for (const who of WHO) ids[who] = (await createTestUser({ email: email(who), displayName: `Sweep ${who}` })).id;
   campaignId = (await prisma.campaign.create({ data: { name: `Sweep ${runId}`, ownerId: ids.gm, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION' } })).id;
   wizardId = (await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Aldra', gameSystem: 'FIFTH_EDITION', data: toJson(wizard()) } })).id;
@@ -11506,5 +11508,56 @@ describe('an effect a feature gives, by a creature nobody is sent and to one', (
     expect(await give('alice', wizardId, [{ tokenId: HIDDEN_TOKEN }])).toEqual(await give('alice', wizardId, [{ tokenId: randomUUID() }]));
     const { featuresAndTraits } = (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data as { featuresAndTraits: Array<{ uses: { used: number } }> };
     expect(featuresAndTraits[0].uses.used).toBe(0);
+  });
+});
+
+describe('a player\'s state that names a creature nobody is sent, and what one roll of theirs ends', () => {
+  const WARD = 'Test Warding Oath';
+  let before: Array<{ id: string; data: unknown }>;
+  let eventId: string;
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    before = await prisma.character.findMany({ where: { id: { in: [wizardId, hiddenSheetId] } }, select: { id: true, data: true } });
+    const feature = (name: string, modifiers: object[]) => ({ name, description: '', effects: [{ name, source: { kind: 'feature', name }, modifiers }] });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(sheet('Aldra', { featuresAndTraits: [
+      feature(WARD, [{ kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 6 }, when: ['state:test-ward', 'vsMarked'] }]),
+      feature('Test Pursuit', [{ kind: 'knack', does: 'markMoves', when: ['state:test-ward'] }]),
+      feature('Test Guard', [{ kind: 'knack', does: 'guardAfterHit' }]),
+    ] })) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'suggest' } } });
+    await prisma.activeEffect.createMany({ data: [
+      { campaignId, targetCharacterId: wizardId, appliedById: ids.gm, effect: toJson({ name: WARD, source: { kind: 'feature', name: WARD }, modifiers: [], inState: { key: 'test-ward', foe: true }, markTargetId: hiddenSheetId }) },
+      { campaignId, targetCharacterId: wizardId, appliedById: ids.gm, effect: toJson({ name: 'Test Opening', source: { kind: 'feature', name: 'Test Opening' }, modifiers: [], once: [{ kind: 'attack', melee: true }] }) },
+    ] });
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'pc', turnId: randomUUID(), combatants: ['pc', HIDDEN_TOKEN].map((tokenId) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc' as const, disposition: null, characterId: null })) } as never);
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    // Her save against it, asked openly; two of its attacks on her in the same turn; then it falls.
+    const save = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: HIDDEN_TOKEN, targetTokenIds: ['pc'], ability: 'dex', dc: DC, secret: false });
+    eventId = save.eventId!;
+    await until(() => !!last('gm', eventId), 'the save');
+    await ask('gm', 'combat.resolve', { eventId });
+    for (let i = 0; i < 2; i += 1) expect(await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: HIDDEN_TOKEN, targetTokenId: 'pc', roll: { expression: '1d1+40' }, secret: false })).toMatchObject({ ok: true });
+    expect(await ask('gm', 'character.hp.update', { characterId: hiddenSheetId, delta: -900 })).toMatchObject({ ok: true });
+    await until(() => JSON.stringify(heard.alice).includes(`${WARD} can move to another creature`), 'the word that it can move');
+    await barrier();
+  });
+  afterAll(async () => {
+    clearState(campaignId);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    for (const { id, data } of before) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+  });
+
+  it('tells the GM of the dice, of the Armor Class and why it can move, so their absence below is meaningful', () => {
+    const all = JSON.stringify(heard.gm);
+    for (const told of ['adds dice to this save', '+4 Armor Class', 'its target fell']) expect(all).toContain(told);
+  });
+
+  it.each(MEMBERS)('%s reads none of it: no asker, no dice, no reason, nor the roll that ends an effect', (who) => {
+    const all = JSON.stringify(heard[who]);
+    expect(found(all, { 'token name': HIDDEN_FORMS['token name'], 'sheet name': HIDDEN_FORMS['sheet name'] })).toEqual([]);
+    expect(all).not.toMatch(/adds dice|\+4 Armor Class|its target fell|"once"|"marked"/);
+    expect(JSON.stringify(last(who, eventId) ?? null)).not.toContain('1d6');
   });
 });

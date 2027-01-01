@@ -370,7 +370,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     const theirCreature = owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId));
     const heldSide = mine || theirCreature;
     const canEnd = player && !byArea && !isSuffocating(row) && (isSpellForm(row) ? grappler : isHold(row, effect) ? grappler || (heldSide && heldEnds(row)) : owns(row.sourceCharacterId) || heldSide);
-    const { hooks: _hooks, trigger: _trigger, markTargetId, spellLevel, escape, ...shown } = sourceKnown ? effect : unnamedAura(effect);
+    const { hooks: _hooks, trigger: _trigger, once: _once, markTargetId, spellLevel, escape, ...shown } = sourceKnown ? effect : unnamedAura(effect);
     if (!sourceKnown && auraHolderOf(effect) && shown.modifiers.length === 0 && tellsOnly(effect)) continue;
     // The DC of an escape: their own creature's, else as any target number; a spell's save DC only as one.
     const escapeTold = !!escape && (levels.numbers || (!escape.ofSave && theirCreature));
@@ -709,6 +709,8 @@ const onTargetOf = (t: Target) => ('characterId' in t ? { targetCharacterId: t.c
 export const NAMED = 'named:';
 /** The same of an effect a feature's use gives (services/featureHeal.ts giveEffect), new with every use; `ONLY`: one that only the last use of holds. */
 export const GIVEN = `${NAMED}given:`;
+/** One that ends with the rage of who gave it (services/frenzy.ts). */
+export const GIVEN_IN_RAGE = `${GIVEN}rage:`;
 export const GIVEN_ONLY = `${NAMED}only:`;
 const givenOnly = ({ source }: Effect): boolean => source.kind === 'feature' && !!source.id?.startsWith(GIVEN_ONLY);
 const isGiven = (effect: Effect): boolean => givenOnly(effect) || (effect.source.kind === 'feature' && !!effect.source.id?.startsWith(GIVEN));
@@ -1015,7 +1017,8 @@ export async function markEffect(io: Server, member: EffectMember, id: string, t
   if (!row || (row.hidden && member.role !== 'GM')) return refuse('Effect not found');
   if (!(await mayEnd(member, row))) return refuse('You cannot move that mark');
   const effect = readEffects([row.effect])?.[0];
-  if (!effect || !movesMark(effect)) return refuse('That effect marks no target');
+  // A state that names a creature only once that one fell (unconsciousStates.ts endStatesAgainst).
+  if (!effect || !(movesMark(effect) || (namesFoe(effect) && !effect.markTargetId))) return refuse('That effect marks no target');
   const resolved = await resolveTargets(member, [target]);
   if (!resolved.ok) return resolved;
   const markTargetId = targetId(resolved.targets[0]);

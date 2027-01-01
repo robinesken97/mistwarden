@@ -44,7 +44,7 @@ import type { Server } from 'socket.io';
 import type { ActiveEffect, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { rollDice } from '../utils/dice-parser';
-import { INCAPACITATED } from '../utils/rules/effects/states';
+import { againstFoe, INCAPACITATED } from '../utils/rules/effects/states';
 import { ABILITY_LABELS, conditionsOnRollsMode, exhaustionRuleOf, sheetAbilityScore, fifthEditionSaveBreakdown, fifthEditionShieldBonus, fifthEditionSpellSaveDC, formatModifier, rollModeFor, rollModeInSituation, ruledTerms, type FifthEditionAbilityName, type RollModeReason, type RollModeResult } from '../utils/rules/fifthEdition';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
@@ -610,7 +610,7 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
       heavyLoad: !inForm && heavyLoad(tableRulesOf(table?.rules), table?.trackEncumbrance !== false, sheet?.inventory, typeof strength === 'number' ? sheetAbilityScore(sheet, 'strength', strength) : 0, sheet?.currency),
       extra: [...given, ...byTrait],
     });
-    const diceTerms = effectDiceTerms([`save.${ability}`, 'save.all'], mods, sheet);
+    const diceTerms = effectDiceTerms([`save.${ability}`, 'save.all'], mods, sheet, tags.vsMarked);
     const form = inForm ? await formViewOf(sheet) : null;
     if (inForm && !form) return null;
     const worked = form ? npcStatValue({ savingThrows: { [ability]: form.saves[ability].bonus } }, `save.${ability}`, mods)! : fifthEditionSaveBreakdown(sheet, abilityName(ability), mods);
@@ -647,7 +647,7 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     const given = [...rollReasons(sel, mods, tags), ...more];
     const byTrait = [...traitReasons(token.statBlock, sel, tags, given), ...formSaveReasons(formOfToken(token), ability)];
     const mode = rollModeFor({ kind: 'save', ability: abilityName(ability), conditions, extra: [...given, ...byTrait] });
-    const diceTerms = effectDiceTerms([`save.${ability}`, 'save.all'], mods, undefined);
+    const diceTerms = effectDiceTerms([`save.${ability}`, 'save.all'], mods, undefined, tags.vsMarked);
     return {
       traits: byTrait.map((r) => r.label), bonus: value.value, terms: [...value.terms, ...diceTerms], dice: rollDiceExpression(diceTerms), mode, characterName: token.name ?? 'Creature', tokenId: token.id, mapId: map.id,
       statBlock: { controlledBy: typeof token.controlledBy === 'string' ? token.controlledBy : null, standIn: tokenPlayers(token)[1] },
@@ -685,8 +685,9 @@ export async function deathSaveRoller(campaignId: string, character: { id: strin
  * unless `hiddenToo`: a roll the GMs alone read. `floor` is the least its d20 counts as (Reliable Talent), for rollForMember.
  * `more`: reasons only the caller knows of (the light on what is looked at), weighed with the others; `ruled` is what came of them all, absent where nothing counts.
  * `rolling` false: only asked what would count (d20Ruling), nothing is told to anyone.
+ * `foe`: the ids of the creature the check is made against, where the roller may know it: dice against a marked one count.
  */
-export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | 'characterId' | 'conditions' | 'hiddenConditions'>, skill: string, ability: AbilityKey, expression: string, hiddenToo = false, more: readonly RollModeReason[] = [], rolling = true): Promise<{ expression: string; floor?: D20Floor; ruled?: RollModeResult; /** What this adds to `expression` (see SaveRoller.terms). */ terms?: RollTerm[] }> {
+export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | 'characterId' | 'conditions' | 'hiddenConditions'>, skill: string, ability: AbilityKey, expression: string, hiddenToo = false, more: readonly RollModeReason[] = [], rolling = true, foe: readonly string[] = []): Promise<{ expression: string; floor?: D20Floor; ruled?: RollModeResult; /** What this adds to `expression` (see SaveRoller.terms). */ terms?: RollTerm[] }> {
   const [, picked, bonus] = /^\s*(1d20|2d20k[hl]1)(.*)$/i.exec(expression) ?? [];
   if (!picked) return { expression };
   const character = token.characterId ? await prisma.character.findFirst({ where: { id: token.characterId, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { data: true } }) : null;
@@ -697,7 +698,7 @@ export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | '
   ]);
   const inForm = sheet && formOf(sheet);
   const mods = collectModifiers({ sheet, applied, mind: inForm?.mind });
-  const diceTerms = effectDiceTerms([`skill.${skill}` as StatTarget, `check.${ability}`, 'check.all'], mods, sheet);
+  const diceTerms = effectDiceTerms([`skill.${skill}` as StatTarget, `check.${ability}`, 'check.all'], foe.length ? againstFoe(mods, foe) : mods, sheet, foe.length > 0);
   const dice = rollDiceExpression(diceTerms);
   const reasons = sheetRollReasons(sheet, { kind: 'check', ability, skill }, mods);
   const floor = reasons.filter((r) => r.effect === 'min' && !r.conditional).map((r) => ({ value: r.amount!, reason: r.label })).sort((a, b) => b.value - a.value)[0];
