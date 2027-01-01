@@ -14,7 +14,7 @@
  * carries, so the person importing learns what changed on the way in.
  */
 
-import { withoutGrowthOwner } from '../utils/companionGrowth';
+import { withoutBoons, withoutGrowthOwner } from '../utils/companionGrowth';
 import { withItemFields } from '../utils/rules/effects/itemFields';
 import { randomUUID } from 'crypto';
 import type { z } from 'zod';
@@ -390,8 +390,10 @@ function prepareTokens(
     const id = randomUUID();
     const had = (entry as { id?: unknown }).id;
     if (typeof had === 'string') newIds.set(had, id);
+    // Nor are the features of its summoner.
+    const without = withoutBoons(token);
     tokens.push({
-      ...token,
+      ...without,
       // One party a map: a second one of the archive is a plain token.
       party: token.party && !tokens.some((t) => t.party) ? true : undefined,
       sceneId: token.sceneId ? ctx.sceneOf?.(token.sceneId) ?? null : undefined,
@@ -401,7 +403,7 @@ function prepareTokens(
       imageUrl,
       position,
       // Whom a companion grows with is a character of the campaign it came from, as its sheet is.
-      ...(token.statBlock && { statBlock: withoutGrowthOwner(token.statBlock) }),
+      ...(without.statBlock && { statBlock: withoutGrowthOwner(without.statBlock) }),
       characterId: null,
       controlledBy: null,
     });

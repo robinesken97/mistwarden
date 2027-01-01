@@ -42,6 +42,6 @@ export type EventPromptInput = z.infer<typeof EventPromptInputSchema>;
 /** An entry as stored. */
 export type EventPrompt = EventPromptInput & { id: string };
 
-/** `event.prompt.close`: a DM is done with a card. */
-export const EventPromptCloseSchema = z.object({ id }).strict();
+/** `event.prompt.close`: a DM is done with a card. `apply`: what it asks about is done first (a card with `boons`). */
+export const EventPromptCloseSchema = z.object({ id, apply: z.literal(true).optional() }).strict();
 export type EventPromptClose = z.infer<typeof EventPromptCloseSchema>;

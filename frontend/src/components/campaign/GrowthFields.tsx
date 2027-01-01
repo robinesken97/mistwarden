@@ -12,9 +12,9 @@ import { useCampaignCharacters } from '@/hooks/useCampaignCharacters';
 import { GROWTH_FIELDS, IMPORTED, type GrowthDrafts, type GrowthKey } from '@/utils/growthDrafts';
 import { cn } from '@/utils/cn';
 
-const ORDER: GrowthKey[] = ['ac', 'saveDc', 'hpMax', 'attack', 'damage'];
+const ORDER: GrowthKey[] = ['ac', 'saveDc', 'hpMax', 'attack', 'damage', 'saves'];
 const LABELS = Object.fromEntries(GROWTH_FIELDS) as Record<GrowthKey, string>;
-const SYMBOLS: Record<GrowthKey, ReactNode> = { ac: <Shield />, hpMax: <Heart />, attack: <Crosshair />, saveDc: <ShieldCheck />, damage: <Swords /> };
+const SYMBOLS: Record<GrowthKey, ReactNode> = { ac: <Shield />, hpMax: <Heart />, attack: <Crosshair />, saveDc: <ShieldCheck />, damage: <Swords />, saves: <ShieldCheck /> };
 
 export default function GrowthFields({ campaignId, drafts, onChange }: { campaignId: string; drafts: GrowthDrafts; onChange: (drafts: GrowthDrafts) => void }) {
   const id = useId();
@@ -26,7 +26,7 @@ export default function GrowthFields({ campaignId, drafts, onChange }: { campaig
       <div className="field-row grid grid-cols-2 gap-x-2 gap-y-6">
         {ORDER.map((key) => [key, LABELS[key]] as const).map(([key, label]) => (
           // The whole row for Hit points (the longest formula) and an imported value (its words and its trash).
-          <div key={key} className={cn('min-w-0', (key === 'hpMax' || drafts[key] === IMPORTED) && 'col-span-2')}>
+          <div key={key} className={cn('min-w-0', (key === 'hpMax' || key === 'saves' || drafts[key] === IMPORTED) && 'col-span-2')}>
           <EditorField label={label} icon={SYMBOLS[key]} htmlFor={`${id}-${key}`}>
             <div className="flex items-center gap-1">
               <input id={`${id}-${key}`} type="text" maxLength={80} value={drafts[key]} readOnly={drafts[key] === IMPORTED} placeholder="None" onChange={(e) => onChange({ ...drafts, [key]: e.target.value })} className={cn(FIELD_BOX, 'w-full min-w-0')} />
