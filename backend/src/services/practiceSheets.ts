@@ -49,7 +49,7 @@ const GUARDIAN = {
     sample('Challenge', 'Foes within 10 ft have disadvantage on attacks against others. Melee attacks on a prone one there have advantage.', [
       aura('enemies', { attackOthersDisadvantage: true }), aura('enemies', { attackedAdvantage: { melee: true }, onlyIf: 'prone' }),
     ]),
-    sample('Riposte', 'After an attack on you, hit or miss: attack the attacker.', [reaction({ on: 'attackOver', do: 'attack', feet: 5 })]),
+    sample('Answering Blow', 'After an attack on you, hit or miss: attack the attacker.', [reaction({ on: 'attackOver', do: 'attack', feet: 5 })]),
     sample('Opening', 'After an ally hits a foe next to you: attack that foe.', [reaction({ on: 'foeHit', do: 'attack', feet: 5, sees: true })]),
     sample('Turn the Fear', 'After a save against charm or fear: turn it on another creature.', [
       reaction({ on: 'savePassed', do: 'save', ability: 'wis', dc: 'cha', gives: ['charmed', 'frightened'], feet: 30, sees: true }),
