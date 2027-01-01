@@ -14,7 +14,9 @@ import { ABILITIES, CLASS_LIMITS, featureShorts } from './classes';
 import { FEATURE_RECHARGES, FEATURE_USES_MAX, type FeatureRecharge } from '../utils/featureEntries';
 
 const ability = z.enum(ABILITIES);
-const shortName = z.string().trim().min(1).max(60);
+/** The longest name of a subspecies, a skill or a language. */
+export const MAX_SHORT_NAME = 60;
+const shortName = z.string().trim().min(1).max(MAX_SHORT_NAME);
 const featureName = z.string().trim().min(1).max(CLASS_LIMITS.maxFeatureNameLength);
 /** A proficiency or an item as the rules print it: "Smith's tools", "A pouch containing 15 gp". */
 const entry = z.string().trim().min(1).max(300);
