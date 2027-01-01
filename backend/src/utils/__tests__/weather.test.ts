@@ -61,9 +61,10 @@ describe('the sheltered ground inside what a player sees', () => {
   it('works out the largest map with the most boxes without holding up the server', () => {
     const raster = shelterRaster({ width: 500, height: 500, gridSize: 50 });
     const boxes = Array.from({ length: 100 }, (_, i) => ({ x: i * 37, y: i * 41, width: 15_000, height: 15_000 }));
-    const start = performance.now();
+    const start = process.cpuUsage();
     expect(shelterInside(boxes, shelteredCells(boxes, raster), raster).length).toBeGreaterThan(0);
-    // About 10 ms; it was seconds while every cell asked every box. Wide, for a machine busy with other tests.
-    expect(performance.now() - start).toBeLessThan(500);
+    // About 10 ms; it was seconds while every cell asked every box. Processor time: a machine busy with other tests does not count.
+    const { user, system } = process.cpuUsage(start);
+    expect((user + system) / 1000).toBeLessThan(500);
   });
 });
