@@ -221,7 +221,7 @@ function BookGroup({ title, note, sources, disabled, onToggle }: {
 /** `rule`: the rule to open on, as an automation hint names it. */
 export default function RulesSettings({ rule: wanted }: { rule?: string } = {}) {
   const { campaign } = useCampaign();
-  const words = originWords(campaign?.edition);
+  const origin = originWords(campaign?.edition);
   const { showToast } = useToast();
   const queryClient = useQueryClient();
   const { shown, save } = useCampaignSave();
@@ -423,7 +423,7 @@ export default function RulesSettings({ rule: wanted }: { rule?: string } = {}) 
     (v) => void save({ playersSeeTargetNumbers: v }, 'Could not change who sees AC and DC.', v ? 'Players see AC and DC now.' : 'Only you see AC and DC now.'));
   onOff('playersSeeDefenses', 'first', 'Players see creature defenses', 'Creature resistances and immunities.', playersSeeDefenses,
     (v) => void save({ playersSeeDefenses: v }, 'Could not change who sees creature defenses.', v ? 'Players see creature defenses now.' : 'Only you see creature defenses now.'));
-  onOff('playersReadImportedTexts', 'first', 'Players read book texts', `Spells, classes, ${words.many}, feats.`, playersReadImportedTexts,
+  onOff('playersReadImportedTexts', 'first', 'Players read book texts', `Spells, classes, ${origin.many}, feats.`, playersReadImportedTexts,
     (v) => void save({ playersReadImportedTexts: v }, 'Could not change who reads book texts.', v ? 'Players can read book texts now.' : 'Only you can read book texts now.'));
 
   // ---- common choices ----

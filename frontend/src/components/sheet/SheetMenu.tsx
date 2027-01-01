@@ -50,7 +50,7 @@ const ROW = 'flex w-full cursor-pointer select-none items-center gap-2 rounded-l
   + ' disabled:cursor-default disabled:hover:bg-transparent';
 
 /** The menu's groups; an empty one is left out. */
-function groups({ props, core, head, onWindow, onOpenLarge, switchTo = [], toggles = [] }: Props): Entry[][] {
+function groups({ props, core, onWindow, onOpenLarge, switchTo = [], toggles = [] }: Props): Entry[][] {
   const { character, live, onLevelUp, levelUpDisabled, levelUpHint, onUndoLevelUp, onAllowLevelUp, levelUpAllowed, onChoicesChanged, onAdjustInspiration, inspirationAsPoints, advancement, onRest, onEdit, printable, rollMode = 'normal', onRollModeChange } = props;
   const { data } = core;
   // In a form only Biography, Roll mode, Edit, Print and Open large: the rest is the own sheet's, which waits.
