@@ -5,6 +5,7 @@
  * - the stop on a hit and on a hit the server cannot decide; none on a miss, a natural 1 or with attack damage by hand;
  * - the answer: who may give it, once, within the limits, a critical doubling what is added, the player's word standing;
  * - the order of reactions: Shield before the damage, Uncanny Dodge after it, each asked for once;
+ * - dice thrown at the table (`typed`): the d20's faces with the attack, then the damage's totals;
  * - the GM's resolve in both waits, a turn that passes, a restart, two waits at once, an opportunity attack, a target gone.
  *
  * Requires PostgreSQL at DATABASE_URL.
@@ -20,7 +21,7 @@ import { fifthEditionArmorClass } from '../../utils/rules/fifthEdition';
 import { clearState, getState, setState, startTurn, type CombatantEntry } from '../initiativeState';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import * as websocket from '../utils';
-import { openCombatEvents } from '../../services/combatEvents';
+import { countOnAttack, openCombatEvents } from '../../services/combatEvents';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import { CLOSING, refuseEventWrites } from '../../__tests__/helpers/refuseEventWrites';
 
@@ -426,6 +427,158 @@ describe('the order of reactions', () => {
     await until(() => gmLast(id)?.stage === 'applied', 'the applied event');
     expect(gmLast(id)?.targets[0].damage).toMatchObject({ amount: 10 });
     expect(economy('bob')?.reaction).toBe(false);
+  });
+});
+
+describe('dice thrown at the table', () => {
+  const SWORD = { expression: '1d8+3', parts: [{ expression: '1d8+3', type: 'slashing' }], weapon: true };
+  const FLAMING = { expression: '1d8+3+2d6', parts: [{ expression: '1d8+3', type: 'slashing' }, { expression: '2d6', type: 'fire' }] };
+  /** Aldra attacks the orc (Armor Class 13) at +5 with what her d20s showed. */
+  const throws = (typed: number[], extra: Record<string, unknown> = {}) => ask('alice', 'combat.request', {
+    kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d20+5' }, damage: SWORD, weapon: { name: 'Longsword' }, typed, ...extra,
+  });
+  const totals = (eventId: string, typed: number[], additions: unknown[] = [], who: Who = 'alice') => ask(who, 'combat.damage', { eventId, additions, typed });
+  const asks = (eventId: string, additions: unknown[] = [], who: Who = 'alice') => ask(who, 'combat.damage', { eventId, additions, ask: true });
+  const done = (eventId: string) => until(() => gmLast(eventId)?.stage === 'resolved' || gmLast(eventId)?.stage === 'applied', 'the event resolved');
+  const attackRoll = (eventId: string) => prisma.diceRoll.findFirstOrThrow({ where: { combatEventId: eventId, kind: 'attack' } });
+
+  it('hits by the face and the bonus, waits for the damage, and takes its total: both marked as typed', async () => {
+    const eventId = await waits(await throws([8]));
+    expect(gmLast(eventId)).toMatchObject({ roll: { face: 8, total: 13 }, targets: [{ outcome: 'hit' }] });
+    expect(await attackRoll(eventId)).toMatchObject({ result: 13, purpose: 'Longsword Attack (typed)' });
+    expect(await asks(eventId)).toEqual({ ok: true, parts: [{ dice: '1d8', low: 1, high: 8, flat: 3, type: 'slashing' }] });
+    expect(await damageRolls(eventId)).toEqual([]);
+    expect(await totals(eventId, [6])).toEqual({ ok: true });
+    await done(eventId);
+    expect(gmLast(eventId)).toMatchObject({ damage: { total: 9, parts: [{ amount: 9, type: 'slashing' }] }, targets: [{ damage: { amount: 9 } }] });
+    expect(await damageRolls(eventId)).toEqual([expect.objectContaining({ result: 9, purpose: 'Longsword damage (typed)' })]);
+  });
+
+  it('misses, and asks for no damage', async () => {
+    const { eventId } = await throws([7]);
+    await done(eventId!);
+    expect(gmLast(eventId!)).toMatchObject({ roll: { face: 7, total: 12 }, targets: [{ outcome: 'miss' }] });
+    expect(await asks(eventId!)).toEqual(NOT_WAITING);
+  });
+
+  it('is a critical hit by the face: twice the dice are asked for, and no die is doubled again', async () => {
+    const eventId = await waits(await throws([20]));
+    expect(await asks(eventId)).toEqual({ ok: true, critical: true, parts: [{ dice: '2d8', low: 2, high: 16, flat: 3, type: 'slashing' }] });
+    expect(await totals(eventId, [1])).toEqual({ ok: false, error: '2d8 shows 2 to 16' });
+    expect(await totals(eventId, [16])).toEqual({ ok: true });
+    await done(eventId);
+    expect(gmLast(eventId)).toMatchObject({ damage: { total: 19 }, targets: [{ critical: true, damage: { amount: 19 } }] });
+    expect((await damageRolls(eventId))[0].purpose).toBe('Longsword damage (Critical) (typed)');
+  });
+
+  it.each([['2d20kh1+5', [4, 15], 15, 'advantage'], ['2d20kl1+5', [18, 3], 3, 'disadvantage']] as const)('takes both faces of %s and keeps the one that counts', async (expression, faces, face, mode) => {
+    const { eventId } = await throws([...faces], { roll: { expression } });
+    await until(() => !!gmLast(eventId!)?.roll, 'the roll');
+    expect(gmLast(eventId!)!.roll).toMatchObject({ face, total: face + 5, mode });
+    expect((await attackRoll(eventId!)).breakdown).toMatchObject({ rolls: [{ results: [...faces], kept: [face] }, { value: 5 }] });
+  });
+
+  it('rolls a second d20 nobody threw and says so, and leaves out one too many', async () => {
+    const dice = jest.spyOn(Math, 'random').mockReturnValue(0.45);
+    try {
+      const { eventId } = await throws([12], { roll: { expression: '2d20kh1+5' } });
+      await until(() => !!gmLast(eventId!)?.roll, 'the roll');
+      expect(await attackRoll(eventId!)).toMatchObject({ purpose: 'Longsword Attack (typed, the app rolled the other d20)', breakdown: { rolls: [{ results: [12, 10] }, {}] } });
+      const plain = await throws([12, 19]);
+      await until(() => !!gmLast(plain.eventId!)?.roll, 'the plain roll');
+      expect(gmLast(plain.eventId!)!.roll).toMatchObject({ face: 12, total: 17 });
+    } finally { dice.mockRestore(); }
+  });
+
+  it('rolls a typed 1 again where a feature does, in the app', async () => {
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), featuresAndTraits: [{ name: 'Lucky', description: '', reroll: { type: 'reroll', on: ['attack'], atMost: 1 } }] }) } });
+    const dice = jest.spyOn(Math, 'random').mockReturnValue(0.7);
+    try {
+      const eventId = await waits(await throws([1, 2], { roll: { expression: '2d20kh1+5' } }));
+      expect(gmLast(eventId)).toMatchObject({ roll: { face: 15 }, targets: [{ outcome: 'hit' }] });
+      expect((await attackRoll(eventId)).breakdown).toMatchObject({ rolls: [{ results: [15, 2], rerolls: [{ index: 0, from: 1, to: 15 }] }, {}] });
+    } finally { dice.mockRestore(); }
+  });
+
+  it('counts each damage type by its own total: resistance halves the fire alone', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, statBlock: { ac: 13, damageResistances: 'fire' } } : t))) } });
+    const eventId = await waits(await throws([10], { damage: FLAMING }));
+    expect(await asks(eventId)).toMatchObject({ parts: [{ dice: '1d8', type: 'slashing' }, { dice: '2d6', low: 2, high: 12, flat: 0, type: 'fire' }] });
+    expect(await totals(eventId, [5])).toMatchObject({ ok: false });
+    expect(await totals(eventId, [5, 9])).toEqual({ ok: true });
+    await done(eventId);
+    expect(gmLast(eventId)).toMatchObject({ damage: { total: 17, parts: [{ amount: 8, type: 'slashing' }, { amount: 9, type: 'fire' }] }, targets: [{ damage: { amount: 12 } }] });
+  });
+
+  it('asks for what is added at the hit too, and takes its slot once', async () => {
+    const eventId = await waits(await throws([20]));
+    const added = [{ name: 'Divine Smite', expression: '2d8', type: 'radiant', spend: 1 }];
+    expect(await asks(eventId, added)).toMatchObject({ parts: [{ dice: '2d8' }, { dice: '4d8', low: 4, high: 32, type: 'radiant' }] });
+    expect(await totals(eventId, [9, 40], added)).toMatchObject({ ok: false });
+    const slots = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data as ReturnType<typeof wizard>).spellcasting.slots[1].expended;
+    expect(await slots()).toBe(0);
+    expect(await totals(eventId, [9, 20], added)).toEqual({ ok: true });
+    await done(eventId);
+    expect(await slots()).toBe(1);
+    expect(gmLast(eventId)!.damage).toMatchObject({ total: 32, parts: [{ amount: 12 }, { amount: 20 }] });
+  });
+
+  it('refuses a face no d20 shows, and a d20 typed for a roll that has none', async () => {
+    for (const typed of [[0], [21], [7.5], [], [1, 2, 3, 4]]) expect(await throws(typed)).toMatchObject({ ok: false });
+    expect((await throws([21])).error).toBe('A d20 shows 1 to 20');
+    expect(await throws([10], { roll: { expression: '12' } })).toMatchObject({ ok: false });
+    expect(await prisma.combatEvent.count({ where: { campaignId, createdAt: { gte: new Date(Date.now() - 300) } } })).toBe(0);
+  });
+
+  it('takes nobody\'s dice for another\'s creature, the d20 or the damage', async () => {
+    expect(await ask('bob', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d20+5' }, damage: SWORD, typed: [20] })).toMatchObject({ ok: false });
+    const eventId = await waits(await throws([10]));
+    expect(await totals(eventId, [8], [], 'bob')).toEqual(NOT_YOURS);
+    expect(await asks(eventId, [], 'bob')).toEqual(NOT_YOURS);
+    expect(await totals(eventId, [8])).toEqual({ ok: true });
+  });
+
+  it('goes the one way for a spell\'s attack, in one group', async () => {
+    const spell = { spell: { name: 'Fire Bolt' }, weapon: undefined, damage: { expression: '1d10', parts: [{ expression: '1d10', type: 'fire' }] } };
+    const eventId = await waits(await throws([14], spell));
+    expect(await attackRoll(eventId)).toMatchObject({ purpose: 'Fire Bolt Attack (typed)' });
+    expect(await totals(eventId, [10])).toEqual({ ok: true });
+    await done(eventId);
+    expect(gmLast(eventId)).toMatchObject({ kind: 'cast', damage: { total: 10, parts: [{ amount: 10, type: 'fire' }] } });
+  });
+
+  it('rolls nothing where the damage has no dice, and the DM\'s resolve rolls what was not typed', async () => {
+    const { eventId } = await throws([10], { damage: { expression: '4', parts: [{ expression: '4', type: 'bludgeoning' }] } });
+    await done(eventId!);
+    expect(gmLast(eventId!)!.damage).toMatchObject({ total: 4 });
+    const open = await waits(await throws([10]));
+    expect(await ask('gm', 'combat.resolve', { eventId: open })).toEqual({ ok: true });
+    expect((await damageRolls(open))[0].purpose).toBe('Longsword damage');
+  });
+
+  it('asks for the damage of a miss a feature turned into a hit', async () => {
+    const { eventId } = await throws([7]);
+    await done(eventId!);
+    const event = gmLast(eventId!)!;
+    await countOnAttack(websocket.getSocketInstance()!, { campaignId, userId: ids.alice, role: 'PLAYER' }, event, { name: 'Bardic Inspiration', dice: '1d6', total: 3, from: 'sheet' });
+    await waits({ eventId });
+    expect(await damageRolls(eventId!)).toEqual([]);
+    expect(await totals(eventId!, [2])).toEqual({ ok: true });
+    await done(eventId!);
+    expect(gmLast(eventId!)).toMatchObject({ damage: { total: 5 }, targets: [{ outcome: 'hit', damage: { amount: 5 } }] });
+  });
+
+  it('keeps the order of reactions: Uncanny Dodge halves the typed total', async () => {
+    await automation({ effects: 'auto', reactions: 'auto' });
+    await prisma.character.update({ where: { id: rogueId }, data: { data: toJson({ ...rogue(), featuresAndTraits: [{ name: 'Uncanny Dodge' }] }) } });
+    const asked = await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'bob', roll: { expression: '1d20+5' }, damage: SWORD, typed: [15] });
+    const eventId = await waits(asked);
+    expect(offersTo('bob')).toEqual([]);
+    expect(await totals(eventId, [7], [], 'gm')).toEqual({ ok: true });
+    await until(() => offersTo('bob').length === 1, 'the card');
+    expect(await ask('bob', 'reaction.resolve', { id: offersTo('bob')[0].id, choice: 'use' })).toMatchObject({ ok: true });
+    await done(eventId);
+    expect(gmLast(eventId)).toMatchObject({ damage: { total: 10 }, targets: [{ damage: { amount: 5 } }] });
   });
 });
 

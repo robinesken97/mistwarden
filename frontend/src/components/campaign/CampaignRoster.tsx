@@ -387,7 +387,7 @@ export default function CampaignRoster({ standIn }: {
     if (seat.length > 0) items.push({ kind: 'separator', id: 'seat-sep' }, ...seat);
     // Last, as every entry that removes something.
     if (canRemoveCharacterFromCampaign(viewer, owner, membership)) {
-      items.push({ kind: 'separator', id: 'sep' }, { kind: 'command', id: 'remove', icon: X, label: 'Remove from campaign', tone: 'danger', run: handleRemoveFromCampaign });
+      items.push({ kind: 'separator', id: 'sep' }, { kind: 'command', id: 'remove', icon: X, label: 'Remove character from campaign', tone: 'danger', run: handleRemoveFromCampaign });
     }
     return items;
   };
@@ -612,7 +612,7 @@ export default function CampaignRoster({ standIn }: {
       {/* Named, so a menu opened on the wrong row cannot remove someone unseen. */}
       <ConfirmDialog
         isOpen={confirmRemove !== null}
-        title="Remove from campaign"
+        title="Remove character from campaign"
         icon={Trash2}
         message={`Remove ${removingName} from the campaign? They go back to their player's own list.`}
         confirmLabel="Remove"

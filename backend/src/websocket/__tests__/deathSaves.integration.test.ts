@@ -522,6 +522,8 @@ describe('deathSave.prompt', () => {
     owner.emit('deathSave.roll', { characterId, result: 5 });
     tab.emit('deathSave.roll', { characterId, result: 5 });
     expect((await refused).message).toBe('The death save for this turn is already made');
+    // The refusal does not wait for the save that stands: that one is rolled and written after it. Then time for a second one to show.
+    for (let i = 0; i < 100 && (await stored()).deathSaves.failures === 0; i += 1) await new Promise((resolve) => setTimeout(resolve, 50));
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect((await stored()).deathSaves).toEqual({ successes: 0, failures: 1 });
     const again = waitForEvent<{ message: string }>(owner, 'error');

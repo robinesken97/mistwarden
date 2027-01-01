@@ -9,6 +9,8 @@ describe('spellClassesFromOpen5e', () => {
     expect(spellClassesFromOpen5e('Cleric, Sorcerer, Wizard', 'Burning Hands')).toEqual(['Sorcerer', 'Wizard']);
     expect(spellClassesFromOpen5e('Bard, Cleric, Druid', 'Charm Person')).toEqual(['Bard', 'Druid']);
     expect(spellClassesFromOpen5e('Cleric, Paladin', 'Bless')).toEqual(['Cleric', 'Paladin']);
+    // The only class named stays: no spell is left without one.
+    expect(spellClassesFromOpen5e('Cleric', 'Burning Hands')).toEqual(['Cleric']);
   });
 
   it('knows the cleric\'s list by names the import has, each once', () => {
