@@ -76,6 +76,10 @@ export interface EffectHookEvent {
   tokenId?: string;
   /** The effect one press ends, for the DM and the player alike: a rage that may be over. `sheet:rage`: the one the sheet of `characterId` keeps by hand. */
   ends?: string;
+  /** `effect` "Burn time", a light lit from the character's inventory: what burns, and the minutes it has left (0: burned out). For the DM and its holder. */
+  burning?: { characterId: string; gear: 'torch' | 'candle' | 'lamp' | 'lantern'; minutesLeft: number };
+  /** `effect` "Save due", for the DM alone: the saves this creature's diseases and poisons ask for now. `effectId` is what `affliction.advance` takes; `hidden`: the players do not know of it. */
+  saves?: Array<{ effectId: string; affliction: string; name: string; ability: AbilityKey; dc: number; count: number; hidden: boolean }>;
 }
 
 /** What `time.pass` takes. */

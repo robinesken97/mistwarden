@@ -1765,6 +1765,7 @@ Whenever time passes (**Pass time**, a travel day, days of downtime):
 
 - A character that is **stable** at 0 hit points regains 1 after 1d4 hours. The die is rolled as time first passes for it. Where **Death saves** are not automatic, you are told and set it by hand.
 - A **candle** (1 hour), **torch** (1 hour), **lamp** or **lantern** (6 hours) that a token of the current scene carries burns down and goes out. The app knows which it is by the **Light source** chosen for the token. A light lit again after it burned out, or changed to another source, starts fresh. Lights placed on the map never go out, and nothing burns down while the effect clock is kept by hand.
+- A creature with a **disease or poison** that asks for a save after each long rest or each day: you get one line for it that says which save is due and its DC. Nothing is rolled and nothing gets worse until you advance it. Players are not told.
 - With a random table named **Random encounters**, it is rolled once for every 4 hours begun, and the result is told to you alone. Put the chance of nothing happening into its rows. No check under an hour, over a day, or during downtime.
 
 ---

@@ -6,6 +6,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- As time passes, the DM is told which saves a creature's disease or poison asks for: after a long rest for Cackle Fever and Sewer Plague, every 24 hours for Pale Tincture. One line a creature, with the DC; nothing is rolled, and players are not told.
+- The server part of two things players do with their gear in 5E, their buttons to follow: a healing potion given to another creature within 5 feet, rolled by the server or typed from real dice, and a torch, candle or lamp lit and put out from the inventory, which burns down as time passes and is used up.
 - Any injury poison coats a weapon or ammunition with **Coat a weapon**, not basic poison alone: the SRD's by their names, and an item of your library with the new effect **Poison for a weapon**, which an import also reads off the item's text. The next hit asks for the save and brings the damage and the condition, and the poison is gone from the weapon with that hit. Coated ammunition is counted, hit or missed.
 - **Compare Stealth** says who sees the hiding creature clearly, on a scene with dynamic lighting, and the DM is told as the Stealth is rolled. **Naturally Stealthy** allows hiding behind a creature one size larger, and a feature of your own books can allow hiding where it is only lightly obscured.
 - A random table's row can deal damage, heal or put an effect on creatures, beside the coins, items and further rolls it gives. The result's window asks for the **Targets** and **Apply** does it, once. With **Effects** on **Automatic** it happens at once to the creatures selected on the map.

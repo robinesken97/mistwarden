@@ -12,6 +12,9 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState } from '../initiativeState';
+import { RateLimiter } from '../shared';
+import { getSocketInstance } from '../utils';
+import { passTime } from '../../services/effectClock';
 import type { EffectView } from '../../services/effects';
 import type { AfflictedTarget } from '../../services/afflictions';
 
@@ -326,5 +329,72 @@ describe('affliction.advance', () => {
     expect(await call(gm.socket, 'affliction.advance', { id: mad })).toMatchObject({ ok: false });
     expect(await call(gm.socket, 'affliction.advance', { id: randomUUID() })).toMatchObject({ ok: false });
     expect(await rows()).toHaveLength(1);
+  });
+});
+
+/** Time passes (services/timePassing.ts dueSaves): the DM alone is told which saves are due, and nothing is rolled or changed. */
+describe('saves that come due as time passes', () => {
+  const pass = (gm: Seat, more: object) => call(gm.socket, 'time.pass', more);
+  const lines = async (s: Seat) => { await settled(s); return s.heard().split('\n').filter((l) => l.startsWith('effect.hook ')).map((l) => JSON.parse(l.slice('effect.hook '.length)) as { text: string; saves?: unknown[]; characterId?: string; tokenId?: string }); };
+  const give = async (gm: Seat, affliction: string, target: object, more: object = {}) => (await call(gm.socket, 'affliction.apply', { affliction, targets: [target], ...more })).targets![0].id!;
+  beforeEach(async () => {
+    // Each read of the lines asks for the state, more often than one user may.
+    jest.spyOn(RateLimiter.prototype, 'checkAll').mockReturnValue(true);
+    await prisma.timeClock.deleteMany({ where: { campaignId } });
+  });
+
+  it('tells the DM one line for each creature after a long rest, with what asks for the save', async () => {
+    const [gm, player] = [await seat('gm'), await seat('player')];
+    const fever = await give(gm, 'cackle-fever', { characterId: hero });
+    const plague = await give(gm, 'sewer-plague', { characterId: hero }, { hidden: false });
+    const rat = await give(gm, 'sewer-plague', { tokenId: 'rat' });
+    const before = await sourceIds();
+    await pass(gm, { rest: 'short' });
+    await pass(gm, { minutes: 480 });
+    expect(await lines(gm)).toEqual([]);
+    await pass(gm, { rest: 'long', anyway: true });
+    const told = await lines(gm);
+    expect(told).toHaveLength(2);
+    expect(told.find((l) => l.characterId === hero)).toEqual({
+      effect: 'Save due', text: 'Hero: save due against Cackle Fever (DC 13 Constitution) and Sewer Plague (DC 11 Constitution).', characterId: hero,
+      saves: [
+        { effectId: fever, affliction: 'cackle-fever', name: 'Cackle Fever', ability: 'con', dc: 13, count: 1, hidden: true },
+        { effectId: plague, affliction: 'sewer-plague', name: 'Sewer Plague', ability: 'con', dc: 11, count: 1, hidden: false },
+      ],
+    });
+    expect(told.find((l) => l.tokenId === 'rat')).toMatchObject({ text: 'rat: save due against Sewer Plague (DC 11 Constitution).', saves: [{ effectId: rat }] });
+    expect(await sourceIds()).toEqual(before);
+    expect(await lines(player)).toEqual([]);
+    // The id it names is what the button sends.
+    expect(await call(gm.socket, 'affliction.advance', { id: fever, result: 'failure' })).toMatchObject({ ok: true });
+  });
+
+  it('says nothing of one that incubates, asks no save or is suspended', async () => {
+    const gm = await seat('gm');
+    await give(gm, 'cackle-fever', { characterId: hero }, { incubating: true });
+    await give(gm, 'sight-rot', { characterId: hero });
+    await give(gm, 'sewer-plague', { tokenId: 'rat' });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok('heroTok', { characterId: hero }), tok('rat', { conditions: ['Petrified'] })]) } });
+    await pass(gm, { rest: 'long', anyway: true });
+    expect(await lines(gm)).toEqual([]);
+  });
+
+  it('counts a day for a poison that asks each day, over its steps and by hand too', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effectClock: 'manual' } } });
+    const gm = await seat('gm');
+    const id = await give(gm, 'pale-tincture', { tokenId: 'rat' });
+    await pass(gm, { minutes: 1000 });
+    expect(await lines(gm)).toEqual([]);
+    const next = (await call(gm.socket, 'affliction.advance', { id, result: 'success' })).id;
+    await pass(gm, { minutes: 440 });
+    expect(await lines(gm)).toMatchObject([{ text: 'rat: save due against Pale Tincture (DC 16 Constitution).', saves: [{ effectId: next, count: 1 }] }]);
+    await passTime(getSocketInstance(), campaignId, { minutes: 1440 * 2 + 5 });
+    expect((await lines(gm))[1]).toMatchObject({ text: 'rat: 2 saves due against Pale Tincture (DC 16 Constitution).', saves: [{ count: 2 }] });
+    // Cured and poisoned anew, the day starts over.
+    await call(gm.socket, 'effect.end', { id: next });
+    await give(gm, 'pale-tincture', { tokenId: 'rat' });
+    await pass(gm, { minutes: 1438 });
+    expect(await lines(gm)).toHaveLength(2);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } });
   });
 });
