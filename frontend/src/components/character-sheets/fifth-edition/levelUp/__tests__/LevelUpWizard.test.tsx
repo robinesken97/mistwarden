@@ -95,6 +95,8 @@ describe('the level-up wizard', () => {
     const onApplied = open(c);
     await screen.findByRole('heading', { name: 'Class' });
     await nextUntil('Summary');
+    // Named as the menu's entry is.
+    expect(screen.getByText(/Undo level-up takes it back/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Advance to level 2' }));
 
     await waitFor(() => expect(onApplied).toHaveBeenCalledTimes(1));

@@ -198,6 +198,15 @@ describe('Inventory', () => {
     expect(screen.getByLabelText('Name of item 1')).toHaveValue('Longsword');
   });
 
+  it('names a shield\'s and a suit\'s numbers as the armor table does', async () => {
+    await open({ inventory: [{ name: 'Shield', quantity: 1, armor: { kind: 'shield', base: 2 } }, { name: 'Plate', quantity: 1, armor: { kind: 'heavy', base: 18, strengthReq: 15 } }] });
+    goTo('Inventory');
+    openRow(/^Shield/);
+    expect(screen.getByLabelText('Armor Class')).toHaveValue('+2');
+    openRow(/^Plate/);
+    expect(screen.getByLabelText('Strength')).toHaveValue(15);
+  });
+
   it('keeps each row\'s own old name after one before it is removed', async () => {
     await open({ inventory: [{ name: 'Rope', quantity: 1 }, { name: 'Torch', quantity: 1 }] });
     goTo('Inventory');
