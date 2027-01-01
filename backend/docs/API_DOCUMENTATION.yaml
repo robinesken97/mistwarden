@@ -2813,8 +2813,8 @@ paths:
                   description: >-
                     Use creature size from stat block: a token placed from a
                     creature (the creature library, the MCP server's
-                    `place_creature`) takes the creature's size; off (the
-                    default), it starts at 1x1. The token route itself takes
+                    `place_creature`) takes the creature's size; off, it
+                    starts at 1x1. On for a campaign created since 2027-01-01. The token route itself takes
                     whatever size it is sent. Anything but `true` or `false`
                     answers 400 with "useCreatureSize must be true or false".
                 trackEncumbrance:
@@ -7732,6 +7732,124 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/campaigns/{campaignId}/notes/download:
+    get:
+      tags:
+        - Notes
+      summary: Download all your notes of a campaign you are in
+      description: >-
+        Every one of the caller's own notes here, each with its Markdown
+        source, most recently edited first, and their dice macros, oldest
+        first. Nobody else's notes are in it, not the lore the GM shares with
+        the caller either. Written out a few notes at a time, as
+        `GET /api/campaigns/left/{campaignId}/notes` is, so a failure after
+        the first notes are out cuts the connection off. Requires campaign
+        membership (any role). 60 requests per hour per user, shared with
+        that route and with the campaign's download.
+      operationId: downloadMyCampaignNotes
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: The caller's notes, with their text, and their dice macros
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PersonalNote'
+                  macros:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DiceMacro'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The caller is not a member of this campaign.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 60 downloads in the last hour, counted with those for campaigns left.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/campaigns/{campaignId}/notes/download/campaign:
+    get:
+      tags:
+        - Notes
+      summary: Download the campaign's notes
+      description: >-
+        The GM's own lore notes with their Markdown source, shared with the
+        players or not, and the lore a former GM had shared with the players,
+        each with its `author`'s display name, most recently edited first,
+        and every past session
+        that has a recap, oldest first. No player's note is in it, as
+        personal notes are their author's alone. Requires the GM role.
+        Written out and limited as the download of one's own notes.
+      operationId: downloadCampaignNotes
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: The GM's lore and the recaps
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notes:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/PersonalNote'
+                        - type: object
+                          properties:
+                            author:
+                              type: string
+                              description: The display name of who wrote it
+                  sessions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        sessionNumber:
+                          type: integer
+                        startedAt:
+                          type: string
+                          format: date-time
+                        endedAt:
+                          type: string
+                          format: date-time
+                          nullable: true
+                        notes:
+                          type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The caller is not this campaign's GM.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 60 downloads in the last hour, counted with those for campaigns left.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/campaigns/{campaignId}/notes/{noteId}:
     get:
       tags:
@@ -18025,7 +18143,10 @@ paths:
         false for an archive made before templates), and with
         `playersMayDraw` and `useCreatureSize` as the archive's
         `campaign.json` gives them: on and off for an archive made before
-        the settings existed. Maps and assets are created in the archive's order, each
+        the settings existed. `automation`, `abilityMethods`, the chat
+        cooldown, `playersMayUseAi` and `aiDraftsPerDay` are carried since
+        2027-01-01; an archive without one, or with a value the server does
+        not know, imports with its default. Maps and assets are created in the archive's order, each
         a millisecond after the last, and an export lists maps oldest first,
         so the map list comes back in the original's order and the first map
         is the oldest. Imported tokens are linked to no character and
@@ -21955,7 +22076,7 @@ components:
           description: Hours without play after which an open session ends by itself; 0 never.
         useCreatureSize:
           type: boolean
-          default: false
+          default: true
           description: A token placed from a creature takes the stat block's size; off, it starts at 1x1.
         trackEncumbrance:
           type: boolean

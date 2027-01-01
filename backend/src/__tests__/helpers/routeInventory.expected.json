@@ -971,6 +971,28 @@
     },
     {
       "method": "GET",
+      "path": "/api/campaigns/:campaignId/notes/download",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireCampaignMember",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/campaigns/:campaignId/notes/download/campaign",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/campaigns/:campaignId/notes/:noteId",
       "handlers": [
         "requireAuth",

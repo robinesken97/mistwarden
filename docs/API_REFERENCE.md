@@ -373,7 +373,7 @@ Get a single campaign's details. The embedded `maps` and `characters` arrays con
 
 ### `PUT /api/campaigns/:id`
 
-Update campaign properties (GM only). Every field is optional and is validated when present: `name` (1–200 characters), `description` (up to 5000, or `null` to clear), `status` (`PREPARATION`, `COMPLETED` or `ARCHIVED`, and only while no session is running or paused; starting, pausing and ending a session set the others), `gameSystem` (or `null`), `vibeSettings`, `spiritLayerEnabled`, `spiritLayerStyle`, `spiritLayerTool` (the DM tools have a Spirit tab; off by default), `calendar` (the in-game date as `{ day, minute }`, the day counted from 1 January of year 1 in years of 365 days, or `null` to keep none), `chatCooldownEnabled`, `chatCooldownSeconds` (1–300), `playersMayDraw` (whether players may draw on the map; the GM always may), `endSessionAfterHours` (hours without play after which an open session ends by itself: `0` for never, `12`, `24`, the default, or `48`), `useCreatureSize` (Use creature size from stat block: a token placed from a creature takes its size; off, the default, it starts at 1×1; the token route itself takes whatever size it is sent), `playersReadImportedTexts` (the campaign's players read the description of a spell imported from Markdown; off, the default, only the GM and an administrator do), `playersSeeDefenses` (players are sent a creature's damage defenses: resistance, immunity, vulnerability and the damage before and after; off, the default, only the GM and the owner of the character hit are), `automation` (how far the table automates each rule; the map sent replaces the stored one, and a rule left out has its default; in a 5E campaign its `encounters`, `off` or `suggest`, the default, decides whether the GM is told over the socket when a hostile creature and the party come into each other's sight outside a fight). A bad value is a `400` whose `message` describes the first problem found. Most name the field; a value of the wrong type for `name` or `description`, a `spiritLayerStyle` over 100 characters and most `vibeSettings` problems get a generic message such as "Invalid input: expected string, received number".
+Update campaign properties (GM only). Every field is optional and is validated when present: `name` (1–200 characters), `description` (up to 5000, or `null` to clear), `status` (`PREPARATION`, `COMPLETED` or `ARCHIVED`, and only while no session is running or paused; starting, pausing and ending a session set the others), `gameSystem` (or `null`), `vibeSettings`, `spiritLayerEnabled`, `spiritLayerStyle`, `spiritLayerTool` (the DM tools have a Spirit tab; off by default), `calendar` (the in-game date as `{ day, minute }`, the day counted from 1 January of year 1 in years of 365 days, or `null` to keep none), `chatCooldownEnabled`, `chatCooldownSeconds` (1–300), `playersMayDraw` (whether players may draw on the map; the GM always may), `endSessionAfterHours` (hours without play after which an open session ends by itself: `0` for never, `12`, `24`, the default, or `48`), `useCreatureSize` (Creature size from stat block: a token placed from a creature takes its size; on, the default for a new campaign; off, it starts at 1×1; the token route itself takes whatever size it is sent), `playersReadImportedTexts` (the campaign's players read the description of a spell imported from Markdown; off, the default, only the GM and an administrator do), `playersSeeDefenses` (players are sent a creature's damage defenses: resistance, immunity, vulnerability and the damage before and after; off, the default, only the GM and the owner of the character hit are), `automation` (how far the table automates each rule; the map sent replaces the stored one, and a rule left out has its default; in a 5E campaign its `encounters`, `off` or `suggest`, the default, decides whether the GM is told over the socket when a hostile creature and the party come into each other's sight outside a fight). A bad value is a `400` whose `message` describes the first problem found. Most name the field; a value of the wrong type for `name` or `description`, a `spiritLayerStyle` over 100 characters and most `vibeSettings` problems get a generic message such as "Invalid input: expected string, received number".
 
 **Request:** Partial campaign fields.
 
@@ -632,6 +632,19 @@ uses it); it is limited to 60 an hour, answering `429` past that, and gives the
 `404` of the campaign's own answer. The lists never carry note text. All four
 are read only and return nothing of anyone else's. Deleting the campaign
 deletes the notes and macros.
+
+### `GET /api/campaigns/:campaignId/notes/download` and `GET /api/campaigns/:campaignId/notes/download/campaign`
+
+The downloads in the Notes panel of a campaign you are in. `notes/download`
+needs campaign membership and returns all your own `notes` with their
+`content`, newest edit first, and your dice `macros`; the lore the GM shares
+with you is not in it. `notes/download/campaign` needs the GM role and returns
+lore `notes`, each with its `author`'s name, and the past `sessions` that have
+a recap (`id`, `sessionNumber`, `startedAt`, `endedAt`, `notes`), oldest first.
+The lore is the GM's own and what a former GM had shared with the players. No
+player's note is in it, nor lore a former GM never shared. A former GM who changes the title or
+text of such a note ends its sharing (`shared` becomes `false`). Both share the limit
+of 60 an hour with the download for a campaign you have left.
 
 ### `GET|POST /api/campaigns/:campaignId/documents`
 
@@ -2297,7 +2310,7 @@ authentication is set up on the account, and then has to send a code at every si
 | File upload, a new typed document, Universal VTT map import (per user) | 30 requests | 1 minute | Every request |
 | Campaign import, import preview, campaign export | 20 of each, per user | 1 hour | Every request but one refused for overlapping another; also one of the three at a time per user |
 | Invitation emails (per GM) | 20 invitations that ask for an email | 1 hour | Invitations created with `sendEmail: true` on an instance with SMTP, whether or not the email goes out; a refused invitation is not counted |
-| All the notes of a campaign you have left (per user) | 60 requests | 1 hour | Every request |
+| The notes downloads: a campaign you have left, your own, a campaign's (per user, counted together) | 60 requests | 1 hour | Every request |
 | The GM's table actions over REST: chat, dice, vibe, atmosphere, spell areas, explored-memory reset, initiative (per user, all together) | 120 requests | 1 minute | Every request |
 | General API | 300 requests | 1 minute | Every request |
 | Dice rolls (WebSocket) | 50 rolls, and 200 | 1 second, and 1 minute | Every roll |

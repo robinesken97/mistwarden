@@ -85,6 +85,7 @@ describe('a campaign row', () => {
     press('More for My Harbour');
     choose('Delete campaign');
     expect(api.deleteCampaign).not.toHaveBeenCalled();
+    expect(screen.getByText(/with everyone’s notes and handouts/)).toBeTruthy();
     press('Delete forever');
     await waitFor(() => expect(state.setQueryData).toHaveBeenCalled());
     expect(api.deleteCampaign).toHaveBeenCalledWith('mine');

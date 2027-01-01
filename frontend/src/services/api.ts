@@ -70,6 +70,8 @@ import type {
   Session,
   OpenSession,
   SessionSummary,
+  CampaignRecap,
+  DiceMacro,
   PersonalNote,
   PersonalNoteSummary,
   NoteKind,
@@ -1122,6 +1124,19 @@ class ApiClient {
     // writes it out as it reads, and the proxy drops a connection that goes
     // silent for 60 seconds.
     const response = await this.client.get(`/api/campaigns/left/${campaignId}/notes`, { timeout: 0 });
+    return response.data;
+  }
+
+  /** Every one of the caller's own notes in a campaign they are in, with its text, and their dice macros. Never anyone else's. */
+  async downloadMyNotes(campaignId: string): Promise<{ notes: PersonalNote[]; macros: DiceMacro[] }> {
+    // No limit of the page's own, as for a left campaign's notes.
+    const response = await this.client.get(`/api/campaigns/${campaignId}/notes/download`, { timeout: 0 });
+    return response.data;
+  }
+
+  /** The campaign's notes: the DM's lore, what a former DM shared, and every session's recap. DM only; no player's note is in it. */
+  async downloadCampaignNotes(campaignId: string): Promise<{ notes: Array<PersonalNote & { author: string }>; sessions: CampaignRecap[] }> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/notes/download/campaign`, { timeout: 0 });
     return response.data;
   }
 

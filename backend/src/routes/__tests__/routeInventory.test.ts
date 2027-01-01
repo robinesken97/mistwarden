@@ -94,6 +94,8 @@ const TESTED: Record<string, string> = {
   'GET /api/campaigns/:campaignId/notes': 'routes/__tests__/personalNotes.e2e.test.ts',
   'POST /api/campaigns/:campaignId/notes': 'routes/__tests__/personalNotes.e2e.test.ts',
   'GET /api/campaigns/:campaignId/notes/:noteId': 'routes/__tests__/personalNotes.e2e.test.ts',
+  'GET /api/campaigns/:campaignId/notes/download': 'routes/__tests__/notesDownload.e2e.test.ts',
+  'GET /api/campaigns/:campaignId/notes/download/campaign': 'routes/__tests__/notesDownload.e2e.test.ts',
   'PUT /api/campaigns/:campaignId/notes/:noteId': 'routes/__tests__/personalNotes.e2e.test.ts',
   'PUT /api/campaigns/:campaignId/notes/folders': 'routes/__tests__/folders.e2e.test.ts',
   'DELETE /api/campaigns/:campaignId/notes/:noteId': 'routes/__tests__/personalNotes.e2e.test.ts',

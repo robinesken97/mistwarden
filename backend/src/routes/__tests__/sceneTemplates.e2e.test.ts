@@ -205,16 +205,16 @@ describe('a campaign archive', () => {
 });
 
 describe('the campaign setting useCreatureSize', () => {
-  it('is off for a new campaign', async () => {
-    expect((await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).useCreatureSize).toBe(false);
+  it('is on for a new campaign', async () => {
+    expect((await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).useCreatureSize).toBe(true);
   });
 
   it('is set by the DM with PUT /campaigns/:id, and refused when not a boolean', async () => {
     expect((await gm.put(`/api/campaigns/${campaignId}`).send({ useCreatureSize: 'yes' })).status).toBe(400);
-    const res = await gm.put(`/api/campaigns/${campaignId}`).send({ useCreatureSize: true });
+    const res = await gm.put(`/api/campaigns/${campaignId}`).send({ useCreatureSize: false });
     expect(res.status).toBe(200);
-    expect(res.body.campaign.useCreatureSize).toBe(true);
-    expect((await player.put(`/api/campaigns/${campaignId}`).send({ useCreatureSize: false })).status).toBe(403);
-    expect((await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).useCreatureSize).toBe(true);
+    expect(res.body.campaign.useCreatureSize).toBe(false);
+    expect((await player.put(`/api/campaigns/${campaignId}`).send({ useCreatureSize: true })).status).toBe(403);
+    expect((await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).useCreatureSize).toBe(false);
   });
 });

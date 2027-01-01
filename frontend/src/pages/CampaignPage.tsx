@@ -53,6 +53,7 @@ import CreatureLibrary from '@/components/campaign/CreatureLibrary';
 import SpellLibrary from '@/components/campaign/SpellLibrary';
 import ItemLibrary from '@/components/campaign/ItemLibrary';
 import OptionsLibrary from '@/components/campaign/OptionsLibrary';
+import TablesLibrary from '@/components/campaign/TablesLibrary';
 import { SpellAreaCampaign } from '@/utils/spells';
 import TokenTemplateLibrary from '@/components/campaign/TokenTemplateLibrary';
 import TokenRoster from '@/components/campaign/TokenRoster';
@@ -308,6 +309,7 @@ function CampaignPageContent() {
               <TokenTemplateLibrary isOpen={library === 'templates'} onClose={closeLibrary} />
               {/* The GM's alone: players reach the items they may see from a sheet's Add from library. */}
               <ItemLibrary isOpen={library === 'items'} onClose={closeLibrary} />
+              <TablesLibrary isOpen={library === 'tables'} onClose={closeLibrary} />
             </>
           )}
           {/* Every member reads the Spell Library. */}

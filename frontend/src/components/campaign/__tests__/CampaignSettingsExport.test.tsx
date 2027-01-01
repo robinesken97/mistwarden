@@ -70,3 +70,17 @@ describe('Export Campaign', () => {
     expect(showToast).not.toHaveBeenCalled();
   });
 });
+
+it('names beside the button what an export leaves out', () => {
+  render(<CampaignSettings onClose={() => undefined} onDeleted={() => undefined} />);
+  const note = screen.getByText(/It is no full backup\./);
+  for (const left of ['characters', 'notes', 'handouts', 'sessions', 'chat and dice log', 'secrets of items', 'saved rolls', 'running effects and clocks', 'initiative order', 'favorite creatures', 'members and invitations', 'choice of books', 'files nothing in the archive uses']) expect(note).toHaveTextContent(left);
+});
+
+it('says before a deletion, and again when asked, that everyone\u2019s notes and handouts go', () => {
+  render(<CampaignSettings onClose={() => undefined} onDeleted={() => undefined} />);
+  expect(screen.getByText(/everyone\u2019s notes and handouts for good/)).toBeInTheDocument();
+  fireEvent.change(screen.getByPlaceholderText('The Keep'), { target: { value: 'The Keep' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Delete campaign' }));
+  expect(screen.getByText(/permanently delete "The Keep", with everyone\u2019s notes and handouts\?/)).toBeInTheDocument();
+});

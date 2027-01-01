@@ -973,6 +973,9 @@ export interface SessionSummary {
   notes: string | null;
 }
 
+/** A past session with its recap, as the DM's download of the campaign's notes has it. */
+export type CampaignRecap = Pick<SessionSummary, 'id' | 'sessionNumber' | 'startedAt' | 'endedAt'> & { notes: string };
+
 /** The session that has started and not ended, running or paused. */
 export interface OpenSession {
   id: string;

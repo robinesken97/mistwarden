@@ -390,7 +390,7 @@ export default function DashboardPage() {
         title="Delete campaign"
         thing={toDelete ? { symbol: <Swords aria-hidden="true" />, title: toDelete.name } : undefined}
         icon={Trash2}
-        message="The campaign is deleted for good. This cannot be undone."
+        message="The campaign is deleted for good, with everyone’s notes and handouts. This cannot be undone."
         confirmLabel="Delete forever"
         variant="danger"
         isLoading={deleting}

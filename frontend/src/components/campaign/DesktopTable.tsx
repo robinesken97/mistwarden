@@ -50,7 +50,7 @@
 import { createPortal } from 'react-dom';
 import { createElement, Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type UIEvent } from 'react';
 import {
-  ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, Play, Map as MapIcon, MonitorCog, Music,
+  ChevronDown, ChevronLeft, Cloud, Dices, Ellipsis, Info, Keyboard, Play, Map as MapIcon, MonitorCog, Music,
   PanelLeftClose, PauseCircle, ScrollText, Settings, Users, Signpost, Skull, Sparkles, Wand, X, type LucideIcon,
 } from 'lucide-react';
 import { useLeavePage } from '@/hooks/useLeaveGuard';
@@ -880,6 +880,7 @@ export default function DesktopTable({
         <LibraryTile icon={Sparkles} label="Spells" tour="spells" onSelect={() => openLibrary('spells')} />
         <LibraryTile icon={LIBRARY_ICONS.items} label="Items" tour="items" onSelect={() => openLibrary('items')} />
         <LibraryTile icon={ScrollText} label="Options" tour="options" onSelect={() => openLibrary('options')} />
+        <LibraryTile icon={Dices} label="Tables" tour="tables" onSelect={() => openLibrary('tables')} />
       </div>
     </div>
   );

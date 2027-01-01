@@ -133,7 +133,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'tokens',
     title: 'Tokens',
-    body: 'Tokens puts tokens on the map: a picture, a size, a player character or an NPC, shown or hidden. Creatures, and Templates under Tokens, add ready-made ones. Items holds the campaign’s items. All are in the Library tab, or on a phone in the More menu at the top right.',
+    body: 'Tokens puts tokens on the map: a picture, a size, a player character or an NPC, shown or hidden. Creatures, and Saved tokens under Tokens, add ready-made ones. Items holds the campaign’s items. All are in the Library tab, or on a phone in the More menu at the top right.',
     task: 'Open Tokens and look through its choices.',
     targets: ['tool-tokens'],
     openers: LIBRARY,

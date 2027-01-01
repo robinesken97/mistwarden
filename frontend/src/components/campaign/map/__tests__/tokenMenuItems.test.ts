@@ -73,7 +73,7 @@ const TURNS = 'Rotate [Rotate Left, Rotate Right]';
 const SIZES = 'Size [0.5 × 0.5, 1 × 1, 2 × 2, 3 × 3, 4 × 4]';
 const MOVE = 'Move to scene [Map B, Map C]';
 const SEEN = 'Players see [Hide from Players, Obscure Identity, Hide Name]';
-const MORE = 'More [Sense traps, Spirit layer, Duplicate, Save as Template]';
+const MORE = 'More [Sense traps, Spirit layer, Duplicate, Save to Library]';
 /** Height offers the ground and these feet. */
 const FEET = [5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120];
 const HEIGHTS = `Height [On the ground, ${FEET.map((ft) => `${ft} ft`).join(', ')}]`;
@@ -159,7 +159,7 @@ describe("the DM's items", () => {
   });
 
   it('keeps an object on its plane', () => {
-    expect(labels(tokenMenuItems(token({ type: TokenType.OBJECT }), context()))).toContain('More [Duplicate, Save as Template]');
+    expect(labels(tokenMenuItems(token({ type: TokenType.OBJECT }), context()))).toContain('More [Duplicate, Save to Library]');
   });
 
   it('offers Add to Initiative only on a map', () => {
@@ -476,7 +476,7 @@ describe('the rare actions on a creature', () => {
       'Roll', 'Apply effect', 'Weakness [Sunlight, Running water, Stake to the heart]', '---', 'Add to Initiative', 'Roll initiative as group',
     ]);
     expect(commandOf(items, 'more').children?.map((c) => [c.label, !!c.rule])).toEqual([
-      ['Affliction', true], ['Out of breath', false], ['Sense traps', false], ['Mark as in Lair', true], ['Spirit layer', true], ['Duplicate', true], ['Save as Template', false],
+      ['Affliction', true], ['Out of breath', false], ['Sense traps', false], ['Mark as in Lair', true], ['Spirit layer', true], ['Duplicate', true], ['Save to Library', false],
     ]);
     for (const id of ['roll-group', 'lair', 'breath', 'affliction']) press(items, id);
     expect(ctx.actions.rollGroup).toHaveBeenCalledWith(['tok-1', 'tok-2']);

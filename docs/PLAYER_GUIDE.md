@@ -480,9 +480,11 @@ What you write in the **Notes** tab is yours alone. Keep up to 1,000 notes for a
 
 **Write in Markdown.** A `#` makes a heading, `**bold**` makes bold, a `-` starts a list, and `[text](https://…)` makes a link. The buttons under the text do the same for what you have selected: heading, bold, italic, list, quote and link. A note with text opens laid out: the pencil switches to editing, and the eye switches back to the preview.
 
-Notes save themselves a moment after you stop typing — there's no Save button to forget. **My notes** lists them: search by name, or narrow the list to **Notes** or **Session notes**. Tap a note to open it, and **All notes** goes back. The **+** button starts a **New note** or a **New session note**, and a note's **...** menu moves it to a folder or deletes it. Lore your DM shares with you is listed too, marked **From the DM**, for reading only.
+Notes save themselves a moment after you stop typing — there's no Save button to forget. **My notes** lists them: search by name, or narrow the list to **Notes** or **Session notes**. Tap a note to open it, and **All notes** goes back. The **+** button starts a **New note** or a **New session note**, and a note's **...** menu moves it to a folder or deletes it. The **...** beside a folder's name makes a note in it and moves the folder. Lore your DM shares with you is listed too, marked **From the DM**, for reading only.
 
 A single note can hold about fifty pages of text, so a long campaign journal is fine. The counter under the note turns red as you near the limit, and the box takes no text past it.
+
+**Keep a copy.** **Download my notes** in the **+** menu saves all your notes here, with your saved rolls, as one Markdown file (plain text you can open in any text editor). Only what you wrote is in it, not lore your DM shares. It can be used 60 times an hour. If the DM deletes the campaign, everyone's notes go with it.
 
 ### If you leave or are removed
 

@@ -129,7 +129,7 @@ const resetRow = (Icon: typeof MapIcon, title: string, line?: string): ListRow =
 const RESET_STARTS_OVER = [
   resetRow(MapIcon, 'Scenes and tokens', 'With drawings and spell areas'),
   resetRow(NotebookPen, 'Notes, gallery and past sessions'),
-  resetRow(Library, 'Token templates, items and spells', 'The campaign\'s own'),
+  resetRow(Library, 'Saved tokens, items and spells', 'The campaign\'s own'),
   resetRow(Music, 'Atmosphere'),
   resetRow(MessageSquare, 'Chat, dice log and initiative', 'The chat\'s messages are deleted'),
   resetRow(BookText, 'Handbook', 'Its text is put back'),
@@ -811,7 +811,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
               <RowGroup
                 title="Export"
                 icon={Download}
-                note={<>A .mistwarden archive with scenes, creatures, tokens and their files. Characters stay private. Audio adds the tracks your atmosphere plays.</>}
+                note={<>A .mistwarden archive with scenes, tokens, your own creatures, spells, items, options and tables, their files and the campaign’s settings. It is no full backup. Left out are characters, everyone’s notes, handouts, sessions, chat and dice log, running effects and clocks, the initiative order, secrets of items, saved rolls, favorite creatures, members and invitations, the choice of books, and files nothing in the archive uses. Download notes in the Notes panel. Audio adds the tracks your atmosphere plays.</>}
               >
                 <SettingsRow label="Include audio" hint="The atmosphere music, a larger file.">
                   <OnOff label="Include audio" checked={exportIncludeAudio} onChange={setExportIncludeAudio} />
@@ -829,7 +829,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
               <RowGroup
                 title="Reset campaign"
                 icon={RotateCcw}
-                note="Puts the scenes, tokens, fog, notes, gallery, past sessions, token templates, campaign items and spells, atmosphere, handbook, chat, dice log and initiative order back as they were. Members and their characters stay. Invite a second account first, and the reset gives that player tokens, a picture and a whisper to try."
+                note="Puts the scenes, tokens, fog, notes, gallery, past sessions, saved tokens, campaign items and spells, atmosphere, handbook, chat, dice log and initiative order back as they were. Members and their characters stay. Invite a second account first, and the reset gives that player tokens, a picture and a whisper to try."
                 className="md:col-span-2"
               >
                 <Button type="button" variant="soft" icon={RotateCcw} onClick={() => setShowResetConfirm(true)} disabled={resettingPractice} className="h-11 w-full">
@@ -842,7 +842,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
               <RowGroup
                 title="Delete campaign"
                 icon={Trash2}
-                note="Removes scenes, tokens, chat and sessions for good. Characters and uploads stay with their owners."
+                note="Removes scenes, tokens, chat, sessions, and everyone’s notes and handouts for good. Characters and uploads stay with their owners. To keep notes, download them in the Notes panel first."
                 className="md:col-span-2 [&_.group-head]:text-danger-ink! [&_.group-head_svg]:text-danger-ink!"
               >
                 <div className="md:grid md:grid-cols-2 md:items-end md:gap-x-8">
@@ -913,7 +913,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
         isOpen={showDeleteConfirm}
         title="Delete campaign"
         icon={Trash2}
-        message={`Are you absolutely sure you want to permanently delete "${campaign.name}"? This cannot be undone.`}
+        message={`Are you absolutely sure you want to permanently delete "${campaign.name}", with everyone’s notes and handouts? This cannot be undone.`}
         confirmLabel="Delete forever"
         cancelLabel="Cancel"
         variant="danger"

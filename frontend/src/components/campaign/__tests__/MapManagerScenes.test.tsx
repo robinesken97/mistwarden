@@ -1,6 +1,6 @@
 /**
  * The Scenes panel's copies: Duplicate… (always all three choices sent),
- * Save as template…, Use template, the search row's Create scene and Import UVTT, and the
+ * Save as template…, Use template, the search row's Create scene and the map file import, and the
  * Templates section. A copy of a scene and a scene from a template open to
  * prepare; a template's copy stays a template, never opened or made active.
  * The templates are a tab of their own beside the scenes.
@@ -206,7 +206,7 @@ describe('the search row', () => {
     expect([...row.querySelectorAll('button:not([hidden])')].map((b) => b.getAttribute('aria-label'))).toEqual(['All scenes in one list', 'New scene']);
   });
 
-  it('opens New scene at once with +, asking how to make the map, and starts Import UVTT at once', async () => {
+  it('opens New scene at once with +, asking how to make the map, and starts the map file import at once', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
     await card('Crypt');
     fireEvent.click(screen.getByRole('button', { name: 'New scene' }));
@@ -219,7 +219,7 @@ describe('the search row', () => {
     // Create scene still stands open over the panel.
     fireEvent.click(within(dialog).getByRole('button', { name: /^Close/ }));
     fireEvent.click(screen.getByRole('button', { name: 'New scene', hidden: true }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Import UVTT', hidden: true }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Import map file \(\.uvtt\)/, hidden: true }));
     expect(picked).toHaveBeenCalledTimes(1);
   });
 });

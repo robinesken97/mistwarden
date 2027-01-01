@@ -17,7 +17,7 @@ This guide focuses on DM-specific features. For general platform features (chara
 4. [The Creature Library](#the-creature-library)
 5. [The Spell Library](#the-spell-library)
 6. [The Item Library](#the-item-library)
-7. [Token Templates](#token-templates)
+7. [Saved Tokens](#saved-tokens)
 8. [Campaign Export & Import](#campaign-export--import)
 9. [Managing Your Players](#managing-your-players)
 10. [Running a Session](#running-a-session)
@@ -88,7 +88,7 @@ A link such as **Automation, Opportunity attacks** in a note at the table opens 
 
 The settings page closes with **Escape** or the **×** at its top (at least 44 pixels square), and you are back at the table as you left it. The **Atmosphere** panel closes the same way, or with a click outside it. While either is open, Tab moves only among its controls. A window it opens, such as **Invite player**, closes alone on Escape and leaves it open. The token editor is a card beside the map and closes with **Escape** pressed inside it or its **×**. The map stays usable meanwhile.
 
-The **Scenes** and **Library** (**Tokens** with **Manager** and **Templates**, **Creatures**, **Spells**, **Items**, **Options**) panels open in the panel beside the tab column on a wide screen, where the map and the tabs stay usable: **Escape** inside the panel or the button at its top right closes it, and the tab that was open shows again: the button reads **← Initiative** (the name of that tab), or shows the fold icon when no tab was open; pressing a tab shows that tab, and pressing **Scenes** or **Library** again closes it and folds the panel (**Library** reopens on the sub-tab you used last). On a tablet or a phone they open as a sheet over the map, which also closes on a tap above it or the browser's Back.
+The **Scenes** and **Library** (**Tokens** with **Manager** and **Saved tokens**, **Creatures**, **Spells**, **Items**, **Options**, **Tables**) panels open in the panel beside the tab column on a wide screen, where the map and the tabs stay usable: **Escape** inside the panel or the button at its top right closes it, and the tab that was open shows again: the button reads **← Initiative** (the name of that tab), or shows the fold icon when no tab was open; pressing a tab shows that tab, and pressing **Scenes** or **Library** again closes it and folds the panel (**Library** reopens on the sub-tab you used last). On a tablet or a phone they open as a sheet over the map, which also closes on a tap above it or the browser's Back.
 
 ### The guided tour
 
@@ -102,7 +102,7 @@ On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a deskto
 
 - **Top bar**, two cards over the map: **Dashboard**, the campaign's title, then behind a line the session's state and the time of day. The state is a button from a tablet up: **Start session** while none runs, else **Live** or **Paused**, which opens the **Session** tab. On a phone it is a dot. The time of day is a symbol with its name (the symbol alone where the space is narrow). For you it is a button: pick another time of day from its list, or **Edit times of day** under it; players read it. The scene's conditions your players know of stand beside it. A connection status shows only while it connects or is down, with **Retry**. On the right: **Atmosphere**, a button with a music note (the note alone while nothing plays, then the track's name with a small moving level beside it), then icon buttons with thin lines between the groups: **View** (an eye: look through a player, or change what your own view shows), **Keyboard shortcuts** (a keyboard, on a wide screen) with **Campaign settings** (a gear) and **AI writing help** (a wand, when the server has an AI set up), and **⋯** (**Mapmaker** where the map offers it, **Tour**, **Display on this device**, **Campaign info**, and what is not in the bar: **Keyboard shortcuts** on a tablet or phone, **Atmosphere** and **Campaign settings** on a phone).
 - **AI writing help** (the wand): choose **NPC**, **Read-aloud** or **Notes**, say what to write and **Generate**. What is sent to the AI is your request, the campaign's name and its game system. The text shows as a preview, which nothing keeps until you choose **Insert into note**, which puts it at the cursor of the note open in **Notes** (greyed out while none is), or **Save as note**, which keeps it as a new private note. A card under the button; on a phone a sheet.
-- **Left tabs:** **Sheet** (in a 5E campaign), **Party** │ **Initiative**, **Dice** │ **Notes**, **Handouts** │ **Scenes**, **Library** │ **Session**, in groups with thin lines between; **Library** has the sub-tabs **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells**, **Items** and **Options**. **Sheet** shows a character of the campaign. A tab opens its panel beside the column; press the open tab again, or the panel's fold button, to fold it away. The panel starts folded under 1,280 pixels and open from 1,280; each device remembers your choice.
+- **Left tabs:** **Sheet** (in a 5E campaign), **Party** │ **Initiative**, **Dice** │ **Notes**, **Handouts** │ **Scenes**, **Library** │ **Session**, in groups with thin lines between; **Library** has the sub-tabs **Tokens** (**Manager**, **Saved tokens**), **Creatures**, **Spells**, **Items**, **Options** and **Tables**. **Sheet** shows a character of the campaign. A tab opens its panel beside the column; press the open tab again, or the panel's fold button, to fold it away. The panel starts folded under 1,280 pixels and open from 1,280; each device remembers your choice.
 - **Map rail**, on the map's right edge: from top to bottom **Hide tools** │ **Measure**, **Spell area**, **Ping**, **Draw**, **Laser pointer**, **Select tokens** │ **Active effects**, **DM tools** │ **Grid**, **Zoom out**, **Zoom in**, **Fit map**. The top cell, **Hide tools** (an arrow up), folds the rail away; **Show tools** brings it back. Folded, only that cell stands there, plus the cell of a tool that is on or of a card or popover that is open. The choice is kept on this device. **Grid** opens a small popover beside it; **Measure**, **Spell area**, **Draw**, **Active effects** and **DM tools** each open a card left of it, one at a time, and **Mapmaker** its panel. **Laser pointer** switches the laser on at once, without a card, and pressed again off; players have it wherever they may draw. On a phone the cards lie across the foot of the map. On a short screen the rail becomes two columns: the tools inside, the rest outside.
 - **Token card**, at the map's bottom left: the picture, name and, where it has them, **HP**, initiative, conditions and effects of the token you point at, or of a selected one with neither a stat block nor a character sheet. A click on a token with one opens that instead (see [Stat blocks during play](#stat-blocks-during-play)). While you carry a token, **Carried** and the distance show there.
 
@@ -461,7 +461,7 @@ Your notes have folders of the same kind, listed as scenes are: each folder, nes
 
 ### Creature size
 
-**Creature size from stat block** (**Off** or **On**, `useCreatureSize` in the API, off by default) decides how big a token placed from a creature starts: on, as its stat block says (2×2 for a large creature); off, 1×1. It applies to the Creature Library and to the MCP server's `place_creature`; you can resize any token afterwards (see [Token size](#token-size)). Set it on the **Rules** tab of **Campaign settings**; it is saved at once. Or use `PUT /api/campaigns/:id` or the MCP server's `update_campaign`.
+**Creature size from stat block** (**Off** or **On**, `useCreatureSize` in the API, on by default in a campaign made since it became the default; a campaign made before keeps its setting) decides how big a token placed from a creature starts: on, as its stat block says (2×2 for a large creature); off, 1×1. It applies to the Creature Library and to the MCP server's `place_creature`; you can resize any token afterwards (see [Token size](#token-size)). Set it on the **Rules** tab of **Campaign settings**; it is saved at once. Or use `PUT /api/campaigns/:id` or the MCP server's `update_campaign`.
 
 ### Map Best Practices
 
@@ -658,6 +658,8 @@ The **Dice** tab keeps the rolls made in your campaign and the messages in one s
 
 **Personal notes are the exception.** The **Notes** tab gives every member their own Markdown notes for the campaign, and those you cannot see — not through the interface, and not by any request the app will answer. It is the one place a player has that you have no window into, deliberately: unlike a secret roll, nothing about a player's private planning needs settling by you. You get the same tab for your own notes, equally private from them.
 
+**Downloading notes.** The **+** menu of the **Notes** tab has **Download my notes** for every member: their own notes and saved rolls as one Markdown file, as the download for a campaign they have left. For you it also has **Download campaign notes**: your lore notes, shown to the players or not, the lore a former DM of the campaign had shared with the players, and the recap of every past session. Each note names who wrote it, and the line above the list says how many of whom are in the file. Lore a former DM never shared, or changed after handing over the seat, is not in it, and no player's note is in either of your files. Do this before you delete a campaign, as everyone's notes and handouts go with it.
+
 Your players are told this plainly now. The secret-roll checkbox used to read "only you can see", which was not true and set an expectation you could not keep; it reads "hidden from other players" instead, and the confirmation says your DM can still see it. Nobody is going to be surprised later that you were watching.
 
 **Clearing it.** Only you can, with **⋯** (**More**) at the top of the log, then **Clear roll history**, and confirming with **Clear history**. It takes the rolls out of the log for everyone, and they stay out when they reload. The rolls aren't destroyed — they're hidden from the log from that point on, so a dispute about what someone rolled an hour ago is still settleable from the database. Ending a session does *not* clear history; if you want a clean slate, clear it yourself.
@@ -852,7 +854,7 @@ Click any creature in the library to expand its details, then click **Place**. A
 - Its HP bar **shown to players** only when its disposition is friendly or neutral; a hostile creature, or one with no disposition, keeps its hit points secret until you switch on **HP bar for players** in the token editor
 - Its image (if one has been associated)
 - Default disposition from the template (hostile, friendly, or neutral)
-- Display mode from the template (pog, top-down, or full-art)
+- Display mode from the template (round, top-down, or full art)
 
 ### Creating Custom Creatures
 
@@ -866,7 +868,7 @@ Click **+** beside the search at the top of the Creature Library (an administrat
 - **CR** — Chosen from a list. Used for filtering, and in 5E it also sets the creature's proficiency bonus — see [Saving Throws and Skills](#saving-throws-and-skills) below
 - **Disposition** — Friendly, neutral or hostile
 - **Ability scores**
-- **Advanced stats** — A fold with the rest: saving throws and skills (you mark which ones the creature is proficient or expert in, and the bonuses are worked out for you), damage and condition defenses, senses, languages, traits, actions, bonus actions, reactions, legendary actions and a description
+- **Traits, actions and more** — A fold with the rest, open while you make a new creature: saving throws and skills (you mark which ones the creature is proficient or expert in, and the bonuses are worked out for you), damage and condition defenses, senses, languages, traits, actions, bonus actions, reactions, legendary actions and a description
 
 Custom creatures are scoped to your campaign and fully editable. **Delete** in a custom creature's **...** menu asks first, naming it; tokens already on a map keep their own copy of its stats. A custom creature belongs to the campaign: if the account that made it is deleted, it stays in the campaign's library, and whoever runs the campaign can still edit or delete it.
 
@@ -886,7 +888,7 @@ Each list of traits, actions, bonus actions, reactions or legendary actions hold
 
 Rather than typing a number for each save and skill, you mark what the creature is
 good at and Mistwarden works out the bonus. This applies everywhere a stat block is
-edited: the Creature Library, the Token Template editor, and the token editor on a
+edited: the Creature Library, the editor of a saved token, and the token editor on a
 token already on the map.
 
 **In 5E**, each save and skill has a round mark, and each press on it goes one step on:
@@ -956,9 +958,9 @@ EDU yet.
 
 ### Editing Custom Creatures
 
-Open a custom creature's row and choose **Edit** in its **...** menu to open it for editing. You can update any field — name, stat block, saving throws and skills, image, disposition, and all advanced stats (traits, actions, legendary actions, etc.).
+Open a custom creature's row and choose **Edit** in its **...** menu to open it for editing. You can update any field — name, stat block, saving throws and skills, image, disposition, and everything under **Traits, actions and more** (traits, actions, legendary actions, etc.).
 
-SRD creatures cannot be edited directly. Duplicate them first, then edit the copy.
+SRD creatures, and those an administrator imported from a book, belong to every campaign on the server. **Edit** in the **...** menu of one opens it all the same, and **Save** makes a copy with your changes for your campaign, named with **(Custom)** unless you change the name. The original stays as it was, and closing the window without saving makes nothing.
 
 ### Creature Token Images
 
@@ -1025,7 +1027,7 @@ A sheet's row from the library keeps a copy of the item's name, weight, value, a
 
 ## Roll Tables
 
-**Library › Options** has a category **Tables** for you alone: your campaign's random tables and those an administrator imported from a book. Players see no table and no roll you keep to yourself. A table opens in place with its rows, what each gives, and where it is from.
+**Library › Tables** (on a phone **⋯ › Tables**) is for you alone: your campaign's random tables and those an administrator imported from a book. Players see no table and no roll you keep to yourself. A table opens in place with its rows, what each gives, and where it is from.
 
 - **Roll** shows the result to you alone. **Roll and tell** also posts the rolled text in the chat, without the table's name and its dice. The button decides it before the roll.
 - **+** (**Import a table**) adds a table from a JSON file with a `name`, a `die` such as `d100` or `2d6`, and `rows`. A row has `from`, `to` and `text`, and may name what it `gives`. The [API reference](API_REFERENCE.md#random-tables) has the whole shape. The server refuses a file whose rows do not cover the die, and says which totals are missing.
@@ -1033,44 +1035,44 @@ A sheet's row from the library keeps a copy of the item's name, weight, value, a
 
 **Treasure.** In a 5E campaign, a result with coins or items is given out in the same window. The coins are shared evenly among the characters whose switch is on, and what does not divide goes to the first of them. Each item goes to the character you choose, or to nobody. Nothing is on a sheet until you press **Give**, and then all of it is or none: if one sheet refuses, the window says why. Pressing **Give** again after a lost connection gives nothing twice. The SRD's cursed items cannot be given here, as they need an unidentified name: give them from **Library › Items**.
 
-## Token Templates
+## Saved Tokens
 
-Token templates let you save reusable token configurations — image, stats, HP, size, disposition, and more — so you can place them on any map without re-configuring each time.
+Saved tokens (token templates in the API) let you keep reusable token configurations — image, stats, HP, size, disposition, and more — so you can place them on any map without re-configuring each time.
 
-### Opening the Token Template Library
+### Opening the Saved Tokens
 
-Choose **Library › Tokens › Templates** (on a phone **⋯ › Tokens › Templates**). The panel opens in the same place as the Creature Library.
+Choose **Library › Tokens › Saved tokens** (on a phone **⋯ › Tokens › Saved tokens**). The panel opens in the same place as the Creature Library. It lists the first 100 and says so when there are more; the search finds the others.
 
-### Creating a Template
+### Saving a Token
 
-There are two ways to create a template:
+There are two ways to make one:
 
-1. **From the library** — Click **+** (**New template**) beside the search and fill in the window **New token template**: name, image, token type (object, NPC or player), display mode, size, max HP, disposition, notes, and for an NPC an optional stat block.
-2. **From the map** — Right-click any token on the map and select **More → Save as Template**. This captures the token's current image, type, disposition, display mode, size, HP, notes, and stat block.
+1. **From the library** — Click **+** (**New saved token**) beside the search and fill in the window of that name: name, image, token type (object, NPC or player), display mode, size, max HP, disposition, notes, and for an NPC an optional stat block.
+2. **From the map** — Right-click any token on the map, or press and hold it, and select **More → Save to Library**. This captures the token's current image, type, disposition, display mode, size, HP, notes, and stat block.
 
-**Max HP** is the template's hit points. **Show HP bar** only decides whether players see them, so a monster can have hit points with its bar hidden. Leave Max HP empty for something that has no hit points, such as a chest.
+**Max HP** is the saved token's hit points. **Show HP bar** only decides whether players see them, so a monster can have hit points with its bar hidden. Leave Max HP empty for something that has no hit points, such as a chest.
 
-### Placing Templates on a Map
+### Placing Saved Tokens on a Map
 
-Expand a template in the library and click **Place** to create a new token from the template on the current map, placed as a creature is, the **Hidden** switch included. The token inherits all of the template's properties.
+Expand a saved token in the library and click **Place** to create a new token from it on the current map, placed as a creature is, the **Hidden** switch included. The token has all of its properties.
 
-### Editing and Deleting Templates
+### Editing and Deleting Saved Tokens
 
-Expand a template and choose **Edit** in its **...** menu to modify its properties, or **Delete** to remove it permanently. Delete asks first, naming the template.
+Expand a saved token and choose **Edit** in its **...** menu to modify its properties, or **Delete** to remove it permanently. Delete asks first, naming it.
 
-**Save** changes only what you edited. A template saved from a wounded token keeps its current hit points when you rename it, and changing Max HP keeps a full template full. Changing an NPC template to another type removes its stat block.
+**Save** changes only what you edited. One saved from a wounded token keeps its current hit points when you rename it, and changing Max HP keeps a full one full. Changing an NPC to another type removes its stat block.
 
-For **NPC-type templates**, **Stat block** in the window opens the full stat block editor, in the sections **Stats**, **Skills**, **Actions** and **Details** — AC, ability scores, saves, skills, traits, actions, bonus actions, reactions, and legendary actions — so you can build a complete monster once and reuse it across maps and campaigns. Saves and skills work exactly as they do in the Creature Library: mark what the creature is proficient in and the bonus is derived from its ability scores and Challenge Rating (see [Saving Throws and Skills](#saving-throws-and-skills)). The right-click NPC roll picker (see [Rolling for NPC Tokens](#rolling-for-npc-tokens)) reads from the same stat block, so a template with a well-filled-in action list gets clickable attack and damage rolls automatically.
+For a saved **NPC**, **Stat block** in the window opens the full stat block editor, in the sections **Stats**, **Skills**, **Actions** and **Details** — AC, ability scores, saves, skills, traits, actions, bonus actions, reactions, and legendary actions — so you can build a complete monster once and reuse it across maps and campaigns. Saves and skills work exactly as they do in the Creature Library: mark what the creature is proficient in and the bonus is derived from its ability scores and Challenge Rating (see [Saving Throws and Skills](#saving-throws-and-skills)). The right-click NPC roll picker (see [Rolling for NPC Tokens](#rolling-for-npc-tokens)) reads from the same stat block, so a saved token with a well-filled-in action list gets clickable attack and damage rolls automatically.
 
-### Copying Templates to Another Campaign
+### Copying Saved Tokens to Another Campaign
 
-If you DM multiple campaigns, you can copy a template from one campaign to another. Expand the template, choose **Copy to campaign** in its **...** menu, and pick the target campaign from the list. A message at the top of the library names the campaign the copy went to, or says why it could not be made. You must have the DM role in both campaigns.
+If you DM multiple campaigns, you can copy a saved token from one campaign to another. Expand it, choose **Copy to campaign** in its **...** menu, and pick the target campaign from the list. A message at the top of the library names the campaign the copy went to, or says why it could not be made. You must have the DM role in both campaigns.
 
 ---
 
 ## Campaign Export & Import
 
-Export your campaign as a portable `.mistwarden` archive and import it on another Mistwarden instance — or use it as a backup.
+Export your campaign as a portable `.mistwarden` archive and import it on another Mistwarden instance. It is not a full backup: characters, notes, handouts and sessions are not in it (see **What's NOT included** below). For a full backup, whoever runs the server uses **Backups** in the Admin Panel.
 
 ### Exporting a Campaign
 
@@ -1088,17 +1090,20 @@ A large campaign takes as long to export as your connection needs; nothing gives
 - All maps (images, grid settings, wall segments, fog, lighting, and the drawings, those for you alone included)
 - All tokens placed on maps
 - Custom creatures and their stat blocks
-- Token templates
+- Saved tokens, and the campaign's own spells, items, classes, species, backgrounds, feats and random tables
 - All associated asset files (map images, token images) that you can open yourself. Those in the campaign's own library and in your own **Personal** library go with their name, description and tags, so the Asset Library shows them in the imported campaign as it does here, and its search and tag chips find them as they did. A picture from another member's own library that the campaign uses, such as a player's token art, goes as its file alone, named after it in the imported campaign: what its owner called it stays theirs. A picture's or sound file's name over 255 characters, which versions of CozyVTT before 1.5.2 kept from an upload, goes shortened to 255 with its extension kept, as an upload shortens it today. A picture that has been deleted, or that someone uploaded to their own library and who has since left the campaign, is left out: the map or token that used it arrives without a picture, with everything else intact. Such a map shows "This map has no picture" until you choose one in **Edit scene**; a token without one is drawn as a plain marker until you choose one in the token editor
-- Campaign settings (name, description, game system, time of day, spirit layer, **Players may draw**)
+- Campaign settings: name, description, game system, time of day, spirit layer, the **Chat and players** settings and everything on the **Rules** tab, **Automation** and the ability score methods included. An archive made before automation, ability score methods, the message cooldown and the AI permissions were carried imports with those at their defaults
 - With **Include audio** on, the sound files the atmosphere uses, so the ambient track plays again in the imported campaign. Without it, the imported campaign's ambient sound has no track, its playlists come without the tracks that were left out, the import window says which, and you can choose new ones in the Atmosphere panel
 
 **What's NOT included:**
 - Character sheets (player privacy)
-- Handouts and personal notes
-- Effects in force and the initiative order
-- Chat history
-- Session records
+- Handouts: documents, gallery pictures and who sees them
+- Everyone's notes, your lore included, and saved rolls. **Download my notes** and **Download campaign notes** in the **+** menu of the **Notes** tab save yours as text files
+- Session records and recaps
+- Chat history and the dice log
+- Effects in force, running clocks and the initiative order
+- What is secret about an item, favorite creatures, and which books the campaign allows
+- Files nothing in the archive uses
 - SRD creatures (they're re-imported on the target instance)
 - User accounts or membership data
 - A picture or sound file that is itself a symbolic link on the server; the backend log names it
@@ -1107,7 +1112,7 @@ A large campaign takes as long to export as your connection needs; nothing gives
 
 1. On the **Dashboard**, choose **Import campaign** in the **...** menu beside **Create campaign** (a row of its own while you have no campaign)
 2. Drop a `.mistwarden` archive (or an older `.cozyvtt` one) on the window, or click the drop area (or press Enter on it) to choose one
-3. Review the preview: scene count, creature count, token templates, asset count, and total size. The window reads these from the archive on your computer, so nothing is uploaded until you import
+3. Review the preview: scene count, creature count, saved tokens, asset count, and total size. The window reads these from the archive on your computer, so nothing is uploaded until you import
 4. Optionally rename the campaign and switch **Import tokens** on or off
 5. Click **Import campaign**
 6. Once complete, click **Open campaign** to jump in
@@ -1493,7 +1498,7 @@ On a tablet held upright the table keeps the wide layout's top bar and rail, and
 
 | On a computer or tablet | On a phone |
 |---|---|
-| The **Scenes** and **Library** tabs: **Scenes**, **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells**, **Items**, **Options** | **⋯**, at the top of its sheet, as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**, **Options**; templates under **Tokens › Templates**) |
+| The **Scenes** and **Library** tabs: **Scenes**, **Tokens** (**Manager**, **Saved tokens**), **Creatures**, **Spells**, **Items**, **Options**, **Tables** | **⋯**, at the top of its sheet, as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**, **Options**, **Tables**; saved tokens under **Tokens › Saved tokens**) |
 | The **Atmosphere** pill and **Campaign settings** (a gear) in the top bar; **Keyboard shortcuts**, a keyboard icon on a wide screen (in **⋯** on a tablet; not on a device with only a touch screen) | **⋯**, under the tiles (**Atmosphere**, **Campaign settings**, **Keyboard shortcuts**) |
 | **⋯**: **Mapmaker** (where offered), **Tour**, **Display on this device**, **Campaign info**; **Owner settings** for the owner once someone else is the DM | **⋯**, the same rows under the tiles |
 | **View** (an eye) and **AI writing help** (a wand, where offered) in the top bar | The same, with the eye in a frame |
@@ -1977,16 +1982,16 @@ edit, and players see the change straight away without reloading.
 5. **Drag endpoints to fine-tune** — Adjust wall positions without redrawing
 6. **Select and move** — Pick up a wall, a room's worth, or the lot, and move them together (see above)
 
-> **Tip:** Maps created in tools like Dungeondraft or Dungeon Alchemist can be exported as Universal VTT (.uvtt) files, which include wall data directly — no manual wall drawing needed. Use **Import UVTT** instead.
+> **Tip:** Maps created in tools like Dungeondraft or Dungeon Alchemist can be exported as Universal VTT (.uvtt) files, which include wall data directly — no manual wall drawing needed. Use **Import map file (.uvtt)** instead.
 
 ### Importing a Universal VTT file
 
-**Import UVTT**, in the **+** menu (**New scene**) beside the search at the top of the Scenes panel, takes a `.uvtt`, `.dd2vtt` or
+**Import map file (.uvtt)**, in the **+** menu (**New scene**) beside the search at the top of the Scenes panel, takes a `.uvtt`, `.dd2vtt` or
 `.df2vtt` file and makes a map from it: the picture, the walls, the doors and
 any lights, all placed for you. If the file brings lights, the map starts with
 dynamic lighting on; otherwise it starts off, like any new map.
 
-**The picture goes into the campaign's library.** Import UVTT files the
+**The picture goes into the campaign's library.** The import files the
 map's picture as a **Campaign** asset, with the map's name. Your players and
 spectators do not see it in the Asset Library until you switch to that map,
 as with any map picture, so an imported map stays a surprise. There is no

@@ -1211,6 +1211,43 @@ describe('the names of the DM\'s folders', () => {
   });
 });
 
+/** Personal notes are their author's alone, the GM included; shared lore is read in the app and is in nobody else's download. */
+describe('the notes each may download', () => {
+  const PRIVATE = { gm: `Sunken vault ${runId}`, alice: `Alice's doubt ${runId}`, bob: `Bob's debt ${runId}` } as Record<Who, string>;
+  const LORE = `Ember throne ${runId}`;
+  const url = () => `/api/campaigns/${campaignId}/notes/download`;
+  const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+
+  beforeAll(async () => {
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+      if (PRIVATE[who]) await prisma.personalNote.create({ data: { campaignId, userId: ids[who], title: 'Mine', content: PRIVATE[who] } });
+    }
+    await prisma.personalNote.create({ data: { campaignId, userId: ids.gm, title: 'Lore', kind: 'lore', content: LORE } });
+  });
+  afterAll(async () => { await prisma.personalNote.deleteMany({ where: { campaignId } }); });
+
+  it('are the GM\'s lore in the campaign\'s download, so its absence below is meaningful', async () => {
+    const got = await agents.gm.get(`${url()}/campaign`);
+    expect(got.text).toContain(LORE);
+    for (const text of Object.values(PRIVATE)) expect(got.text).not.toContain(text);
+  });
+
+  it.each(WHO)('%s downloads their own and nobody else\'s', async (who) => {
+    const got = await agents[who].get(url());
+    expect(got.status).toBe(200);
+    for (const [author, text] of Object.entries(PRIVATE)) expect({ author, has: got.text.includes(text) }).toEqual({ author, has: author === who });
+    expect(got.text.includes(LORE)).toBe(who === 'gm');
+  });
+
+  it.each(MEMBERS)('%s is refused the campaign\'s', async (who) => {
+    const got = await agents[who].get(`${url()}/campaign`);
+    expect(got.status).toBe(403);
+    expect(got.text).not.toContain(LORE);
+  });
+});
+
 /** A random table and its roll are the DM's (routes/campaignTables.ts); a shared roll is a chat message of its results. */
 describe('the tags of the DM\'s asset', () => {
   // The names of an imported ZIP's folders are stored as tags.

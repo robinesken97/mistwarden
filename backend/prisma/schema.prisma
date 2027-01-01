@@ -259,8 +259,9 @@ model Campaign {
   playersMayDraw Boolean @default(true)
 
   // Mistwarden, 2026-11-28: a token placed from a creature takes the stat
-  // block's size; off, it starts at 1x1.
-  useCreatureSize Boolean @default(false)
+  // block's size; off, it starts at 1x1. On for a new campaign since
+  // 2027-01-01; campaigns made before, and older archives, keep theirs.
+  useCreatureSize Boolean @default(true)
 
   // Mistwarden, 2026-12-13: whether the sheets track what a character carries
   // (the carried weight and capacity, Bulk, encumbrance). Off, they hide it
