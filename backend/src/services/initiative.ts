@@ -1153,7 +1153,7 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
   const lairs = seen.active && seen.lairs ? await lairTokens(actor.campaignId, seen) : null;
   const ends = seen.combatants.findIndex((c) => c.tokenId === seen.currentTokenId) + 1 >= seen.combatants.length;
   // The dice that decided a stop at the round's end are the new round's.
-  const kept = seen.lairStop?.rolls;
+  const kept = seen.lairStop && seen.lairRolls;
   const rolls = kept ? new Map(Object.entries(kept)) : seen.active && ends && await initiativeVariantOf(actor.campaignId) === 'speedFactor' ? await newRoundRolls(actor, seen) : null;
 
   // From here to the stored pass, or stop, nothing is awaited.
@@ -1180,7 +1180,9 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
     state.lairRound = due;
     lair = lairs && lairNotice(state, lairs, due, !pass.overRound, prev);
     if (lair?.held) {
-      state.lairStop = { turnId: randomUUID(), round: due, ...(wraps && rolls && { rolls: Object.fromEntries(rolls) }) };
+      state.lairStop = { turnId: randomUUID(), round: due };
+      if (wraps && rolls) state.lairRolls = Object.fromEntries(rolls);
+      else delete state.lairRolls;
       storeQuietly(actor.campaignId);
       await tellHeld(io, actor.campaignId, lair);
       return { ok: true, advanced: true };

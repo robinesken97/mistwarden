@@ -304,10 +304,10 @@ describe('at a round\'s end, by the order of the round to come', () => {
     await fight([['wyrm', 25], ['imp', 22]]);
     expect(await walk(3)).toEqual(['1 imp', '1 imp +20', '1 imp +20']);
     expect(lairNotices().map((n) => n.round)).toEqual([1, 2]);
-    const { rolls } = now().lairStop!;
+    const rolls = now().lairRolls;
     expect(Object.keys(rolls!).sort()).toEqual(['imp', 'wyrm']);
     // The dice are the server's until the round begins.
-    expect((await initiativeForGM(campaignId)).lairStop).not.toHaveProperty('rolls');
+    expect(await initiativeForGM(campaignId)).not.toHaveProperty('lairRolls');
     await next();
     expect(now()).toMatchObject({ round: 2, currentTokenId: now().combatants[0].tokenId });
     expect(Object.fromEntries(now().combatants.map((c) => [c.tokenId, c.initiative]))).toEqual(rolls);
