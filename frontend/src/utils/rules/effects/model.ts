@@ -845,7 +845,7 @@ export type HookAction =
 export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'; action: HookAction; atZeroHp?: true; last?: true; notOn?: string[] }
 
 /** The moments a trigger without an attack of its own waits for (services/moments.ts). */
-export const MOMENTS = ['castSpell', 'zeroHp', 'used'] as const;
+export const MOMENTS = ['castSpell', 'zeroHp', 'used', 'diesNear'] as const;
 /** The standard actions `used` may name in place of a feature (services/turnEconomy.ts). */
 export const USED_ACTIONS = ['dash', 'disengage', 'dodge', 'help', 'ready'] as const;
 export type TriggerMoment = (typeof MOMENTS)[number];
@@ -861,6 +861,7 @@ export interface SpellMatch { least?: number; most?: number; schools?: string[];
  * asked or is said as `automation.effects` is, and one with a `cost` is always asked. `castSpell`: the holder has cast a spell that `spell` fits, and it was not countered.
  * `zeroHp`: the holder reduced a creature to 0 hit points, with `spell` by a spell it fits. `used`: it used the feature of the name `used`, or took that action (USED_ACTIONS);
  * taking a state back (`effect.end` with `undo`) takes back the effect that came with it.
+ * `diesNear`: another creature within `feet` of the holder (5 where absent) has died, with `foe` only one of another side.
  *
  * On a natural 1 all of it falls on the holder: `damage`, `modifiers` and the `save` against them are its own (a weapon's drawback).
  *
@@ -890,6 +891,8 @@ export interface Trigger {
   spell?: SpellMatch;
   foesWithin?: number;
   used?: string;
+  feet?: number;
+  foe?: true;
   /** `push`: the creature is pushed that many feet straight away from the holder (services/forcedMove.ts). */
   action: HookAction | { damage: Formula | DiceFormula; type?: undefined } | { modifiers: Modifier[] } | { push: number };
   when?: StateTag[];

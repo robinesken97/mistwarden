@@ -389,6 +389,7 @@ export function triggerLine(t: Trigger): string {
   const when: Partial<Record<Trigger['on'], string>> = {
     castSpell: `After you cast ${spellWords(t.spell ?? {})}`,
     used: `When you use ${(USED_ACTIONS as readonly string[]).includes(t.used ?? '') ? capital(t.used!) : t.used}`,
+    diesNear: `When ${t.foe ? 'a foe' : 'a creature'} within ${t.feet ?? 5} ft dies`,
     zeroHp: `When you bring a creature to 0 hit points${t.spell ? ` with ${spellWords(t.spell)}` : ''}`,
   };
   if (!when[t.on]) return '';

@@ -2,7 +2,7 @@
 /**
  * What a feature, an item or an effect of the table does at a moment of its holder's that is no attack (utils/rules/effects/moments.ts;
  * model.ts Trigger): it has cast a spell, it has brought a creature to 0 hit points, it has used another
- * feature or taken an action.
+ * feature or taken an action, a creature near it has died.
  *
  * - By the campaign's `automation.effects`, as what follows a hit is (services/hitFollowUps.ts): `auto` applies it; `suggest` asks the
  *   holder's player and the DM by a card (services/reactions.ts), which costs no reaction and goes with the turn; `manual` only says
@@ -28,7 +28,7 @@ import { damageByType, type DamageRollPart } from '../utils/rules/effects/damage
 import { collectTriggers, type SourcedTrigger } from '../utils/rules/effects/evaluate';
 import { opposed } from '../utils/rules/effects/aura';
 import { namedLeft } from '../utils/rules/effects/dice';
-import { momentTriggers, type MomentFacts, type SpellFacts } from '../utils/rules/effects/moments';
+import { MOMENT_FEET_MAX, momentTriggers, type MomentFacts, type SpellFacts } from '../utils/rules/effects/moments';
 import type { Effect } from '../utils/rules/effects/model';
 import type { HitPart } from '../utils/rules/effects/res';
 import { costAmount, costPayerNames } from '../utils/rules/fifthEdition';
@@ -131,6 +131,23 @@ export function afterUse(io: Server, campaignId: string, who: MomentHolder | { c
     const holder = 'token' in who ? who : await holderOfCharacter(campaignId, who.characterId);
     if (holder) await atMoment(io, campaignId, holder, { on: 'used', used: names }, about);
   }));
+}
+
+/** A creature of this map has died (not fallen unconscious): what that does for each creature near it. */
+export async function afterDeath(io: Server, campaignId: string, { token: fallen, mapId }: { token: Token; mapId: string }): Promise<void> {
+  await bestEffort('moments.diesNear', async () => {
+    const map = await mapTokens(campaignId, mapId);
+    if (!map) return;
+    // A creature without a sheet has a trigger by an effect on it alone.
+    const affected = new Set((await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), targetTokenId: { not: null } }, select: { targetTokenId: true } })).map((r) => r.targetTokenId));
+    const near = map.tokens.filter((t) => t.id !== fallen.id && (!t.characterId || t.characterId !== fallen.characterId) && t.type !== 'object' && (t.characterId || affected.has(t.id)))
+      .map((token) => ({ token, away: tokenDistanceFt(fallen, token, map) })).filter(({ away }) => away <= MOMENT_FEET_MAX);
+    if (near.length === 0) return;
+    const sides = await sidesOf(campaignId, [fallen, ...near.map((n) => n.token)]);
+    for (const { token, away } of near) {
+      await atMoment(io, campaignId, { token, mapId }, { on: 'diesNear', away, foe: opposed(sides.get(token.id), sides.get(fallen.id)) }, { secret: landing().secret, creature: { tokenId: fallen.id } });
+    }
+  });
 }
 
 /** What an effect that came with the row `id` carries as its source's id. */

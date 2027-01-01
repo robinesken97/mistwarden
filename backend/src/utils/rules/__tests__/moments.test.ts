@@ -30,6 +30,12 @@ it('a use is known by the feature\'s base name, or the action\'s', () => {
   expect([on('Second Wind', ['Action Surge']), on('dash', ['dodge'])]).toEqual([false, false]);
 });
 
+it('a death counts within its feet, 5 where none are named, and a foe\'s alone where it says so', () => {
+  const on = (trigger: Partial<Trigger>, away: number, foe = true) => sets({ on: 'diesNear', action: { heal: 1 }, ...trigger }, { on: 'diesNear', away, foe });
+  expect([on({}, 5), on({ feet: 30 }, 30), on({ feet: 30, foe: true }, 10), on({ feet: 30 }, 10, false)]).toEqual([true, true, true, true]);
+  expect([on({}, 10), on({ feet: 30 }, 35), on({ feet: 30, foe: true }, 10, false)]).toEqual([false, false, false]);
+});
+
 describe('what may be stored', () => {
   it('a trigger comes back as it was sent', () => {
     const effect: Effect = { name: 'Test Feature', source, modifiers: [], trigger: { on: 'castSpell', spell: { least: 1, most: 5, schools: ['evocation'], list: 'Cleric' }, foesWithin: 10, save: { ability: 'dex', dc: 'sourceSpellDC', half: true }, action: { damage: { count: 1, sides: 6 }, type: 'fire' } } };
@@ -38,6 +44,7 @@ describe('what may be stored', () => {
   it.each([
     { on: 'hit', spell: {}, action: { heal: 1 } }, { on: 'hit', foesWithin: 10, action: { push: 5 } }, { on: 'castSpell', foesWithin: 10, action: { heal: 1 } }, { on: 'castSpell', action: { push: 10 } },
     { on: 'used', action: { heal: 1 } }, { on: 'castSpell', used: 'Rage', action: { heal: 1 } },
+    { on: 'zeroHp', feet: 10, action: { heal: 1 } }, { on: 'castSpell', foe: true, action: { heal: 1 } },
     { on: 'castSpell', spell: { least: 12 }, action: { heal: 1 } }, { on: 'castSpell', spell: { schools: ['cookery'] }, action: { heal: 1 } },
   ])('refused: %j', (trigger) => { expect(stores(trigger)).toBe(false); });
 });

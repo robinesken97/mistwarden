@@ -71,6 +71,7 @@ import { BONUS_ACTION_MOVES, BONUS_ATTACKS, BONUS_EVENTS, WEAPON_PROPERTIES } fr
 import { FORMULA_DEPTH_MAX } from '../utils/rules/effects/formula';
 import { CREATURE_TYPES, PASSIVE_SKILLS } from '../utils/rules/fifthEdition';
 import { LIST_SPELLS_MAX } from '../utils/featureEntries';
+import { MOMENT_FEET_MAX } from '../utils/rules/effects/moments';
 import { FEATURE_BLOCK_KEYS, FEATURE_KINDS } from '../utils/rules/effects/srdFeatures';
 import { byHandFields } from './typedRoll';
 
@@ -558,6 +559,8 @@ const trigger = z.object({
   spell: z.object({ least: whole(0, 9).optional(), most: whole(0, 9).optional(), schools: z.array(z.enum(SPELL_SCHOOLS)).min(1).max(SPELL_SCHOOLS.length).optional(), list: shortText.min(1).max(40).optional() }).strict().optional(),
   foesWithin: whole(5, 120).optional(),
   used: shortText.trim().min(1).max(100).optional(),
+  feet: whole(5, MOMENT_FEET_MAX).optional(),
+  foe: z.literal(true).optional(),
   action: z.union([hookAction, z.object({ damage: z.union([formulaSchema, diceFormula]) }).strict(), z.object({ modifiers: z.array(modifierSchema).max(MODIFIERS_PER_EFFECT_MAX) }).strict(), z.object({ push: whole(5, 100) }).strict()]),
   when: stateWhen,
   save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]), half: z.literal(true).optional() }).strict().optional(),
@@ -584,6 +587,7 @@ const trigger = z.object({
   .refine((t) => !t.die || ('damage' in t.action && typeof t.action.damage === 'object' && 'sides' in t.action.damage), { path: ['die'], error: 'die goes with damage dice' })
   .refine((t) => !('damage' in t.action) || 'type' in t.action || (t.on === 'hit' && (!!t.save || !!t.cost)), { error: 'Damage without a type follows a hit, behind a save or a cost' })
   .refine((t) => !t.spell || t.on === 'castSpell' || t.on === 'zeroHp', { path: ['spell'], error: 'Only a cast or a creature brought to 0 hit points asks for a spell' })
+  .refine((t) => t.on === 'diesNear' || (t.feet === undefined && !t.foe), { path: ['feet'], error: 'Only a creature that dies near is so far off' })
   .refine((t) => (t.on === 'used') === (t.used !== undefined), { path: ['used'], error: 'What is used is named, and nothing else is' })
   .refine((t) => !t.foesWithin || (isMoment(t.on) && !('heal' in t.action) && !('tempHp' in t.action)), { path: ['foesWithin'], error: 'Only what harms falls on the foes near, and only at a moment' })
   .refine((t) => !isMoment(t.on) || !('push' in t.action) || !!t.foesWithin, { path: ['action'], error: 'Nobody is there to be pushed' });

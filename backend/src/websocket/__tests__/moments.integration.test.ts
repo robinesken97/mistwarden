@@ -224,6 +224,52 @@ describe('after a cast', () => {
   });
 });
 
+describe('a creature near dies', () => {
+  const reap = (more: Partial<Trigger> = {}) => onMoment('Test Reaping', { on: 'diesNear', feet: 10, foe: true, action: { heal: 3 }, ...more });
+  const kill = (...ids: string[]) => call(gm, 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ids, ability: 'dex', dc: 40, damage: { expression: '60', parts: [{ expression: '60', type: 'fire' }] } });
+  const struck = (tokenId: string, amount = 9) => call(gm, 'token.damage', { mapId, tokenId, parts: [{ amount }] });
+
+  it('heals who is near enough, whoever killed it, and for each', async () => {
+    await place(foe('orc', 2), foe('ogre', 3));
+    await store([reap()]);
+    await struck('orc');
+    await eventually(hp, (n) => n === 23);
+    await struck('ogre');
+    await eventually(hp, (n) => n === 26);
+  });
+
+  it('not one that lives, that is too far off, or of the own side', async () => {
+    await place(foe('orc', 2), foe('far', 8), tok('pal', 3, { disposition: 'friendly', hp: { current: 5, max: 5, temp: 0 }, statBlock: { ac: 10 } }));
+    await store([reap()]);
+    await struck('orc', 2);
+    await struck('far');
+    await struck('pal');
+    await settled();
+    expect([await hp(), await tokenHp('far'), await tokenHp('pal')]).toEqual([20, 0, 0]);
+  });
+
+  it('a holder that falls in the same blow gets nothing, whichever of the two is struck first', async () => {
+    for (const order of [['hero', 'orc'], ['orc', 'hero']]) {
+      await place(foe('orc', 2));
+      await store([reap()], { stats: { ...sheet([]).stats, dexterity: stat(1) } });
+      await automation({ saves: 'auto' });
+      const { eventId } = await kill(...order);
+      await call(gm, 'combat.resolve', { eventId });
+      await eventually(() => tokenHp('orc'), (n) => n === 0);
+      await eventually(hp, (n) => n <= 0);
+      await settled();
+      expect(await hp()).toBe(0);
+    }
+  });
+
+  it('the foes of its holder take its damage', async () => {
+    await place(foe('orc', 2), foe('ogre', 3, { hp: { current: 20, max: 20, temp: 0 } }));
+    await store([reap({ action: { damage: 4, type: 'necrotic' }, foesWithin: 15 })]);
+    await struck('orc');
+    await eventually(() => tokenHp('ogre'), (n) => n === 16);
+  });
+});
+
 describe('a feature or an action used', () => {
   const shell = (used: string) => onMoment('Test Shell', { on: 'used', used, action: { modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] }, duration: { rounds: 1 } });
   const SECOND_WIND = { name: 'Second Wind', description: '', uses: { max: 2, used: 0, recharge: 'short' } };
