@@ -213,6 +213,7 @@ const LEVEL = { resistance: 'Resistance', immunity: 'Immunity', vulnerability: '
 const MODE: Partial<Record<string, string>> = { adv: 'Advantage on', dis: 'Disadvantage on', noAdv: 'No advantage on', fail: 'Automatic failure on', success: 'Automatic success on' };
 /** What a knack does, for the ones the effect rows name. */
 const KNACK_WORDS: Partial<Record<Knack, string>> = {
+  noCriticals: 'Critical hits against you are normal hits',
   critSurprised: 'Hits on a surprised creature are critical', sneakAlone: 'Sneak Attack while only the target is within 5 ft',
   nimble: 'Moves through the space of any larger creature', guardAfterHit: '+4 Armor Class against a creature that hit, for the rest of the turn', markMoves: 'Moves to another creature once its target falls',
 };

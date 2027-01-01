@@ -486,6 +486,24 @@ describe('a hit on a surprised creature', () => {
   });
 });
 
+describe('a critical hit on a creature that takes none', () => {
+  it('is a normal hit while its feature says so, which the DM alone reads', async () => {
+    const struck = async () => {
+      fight();
+      await place({ troll: { conditions: ['Paralyzed'] } });
+      const { eventId } = await swing({ ...HIT, autoCrit: true });
+      return ((await prisma.combatEvent.findUniqueOrThrow({ where: { id: eventId! } })).data as { targets: Array<{ outcome: string; critical?: true; automatic?: unknown; byTraits?: string[] }> }).targets[0];
+    };
+    expect(await struck()).toMatchObject({ outcome: 'hit', critical: true });
+    const { id } = await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'troll', effect: { name: 'Test Shell', source: { kind: 'feature', name: 'Test Shell' }, modifiers: [{ kind: 'knack', does: 'noCriticals' }] } } });
+    const plain = await struck();
+    expect(plain).toMatchObject({ outcome: 'hit', byTraits: ['Test Shell: the critical hit is a normal one'] });
+    expect(plain).not.toHaveProperty('critical');
+    expect(plain).not.toHaveProperty('automatic');
+    await prisma.activeEffect.delete({ where: { id } });
+  });
+});
+
 describe('one more attack by a feature', () => {
   const USED = 'The attacks of this turn are used';
   const give = (extra: Extra, more: Extra = {}) => setSheet({ ...classes('Fighter', 1), featuresAndTraits: [{ name: 'Test Extra', description: '', effects: [{ name: 'Test Extra', source: { kind: 'feature', name: 'Test Extra' }, modifiers: [extra] }] }], ...more });

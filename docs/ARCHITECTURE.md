@@ -1701,6 +1701,7 @@ What a feature, an item or a spell does is data: an `Effect` holding modifiers, 
 - `{ kind: 'bonus', target: 'damage.all', amount: 2, when: ['thrown'] }` (or `attack.all`): for thrown weapons alone, a melee weapon's only where it is thrown.
 - `{ kind: 'weaponType', type: 'radiant', on: 'melee', when: ['state:<key>'] }`: the damage of these weapons is of that type. `on` and `onWeapon` narrow it, and without them it is every weapon.
 - `{ kind: 'spellMod', mod: { do: 'saveHinder' } }`: everyone else has disadvantage on saves against the holder's spells.
+- `{ kind: 'knack', does: 'noCriticals' }`: a critical hit against the holder is a normal hit.
 
 <!-- end of effect blocks -->
 

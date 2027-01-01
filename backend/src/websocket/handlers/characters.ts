@@ -75,7 +75,7 @@ import { enduresFall, killsOutright, useSpentText, zeroHpSaveCounted, zeroHpSave
 import { heldEffectsOn } from '../../utils/sheetConditions';
 import { damageThroughBuffers } from '../../utils/rules/effects/buffers';
 import { DAMAGE_TYPES, readEffects, type DamageType } from '../../utils/rules/effects/model';
-import { collectModifiers, defendedDamage, type SourcedModifier } from '../../utils/rules/effects/evaluate';
+import { collectModifiers, defendedDamage, hasKnack, type SourcedModifier } from '../../utils/rules/effects/evaluate';
 import { abilityKeyModifier } from '../../utils/rules/effects/formula';
 import { hitDieHealing, partyRestHealDie } from '../../utils/rules/effects/rest';
 import { fightHitDie, hitDiceTotal, treatForHitDie } from '../../utils/rules/hitDiceRules';
@@ -1000,6 +1000,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const buffers = !setting && delta < 0 && (await campaignBuffersMode(socket.campaignId, character.gameSystem));
       const attacker = await characterModifiers(socket.campaignId, attackerCharacterId);
       const hindered = hindersConcentration(attacker);
+      const blunts = critical && hasKnack(await characterModifiers(socket.campaignId, characterId), 'noCriticals');
 
       // Read and written under the row's lock, afresh. Reading before the
       // lock and writing the whole sheet back undid any save that landed in
@@ -1013,9 +1014,9 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         const { read, bonus } = await sheetWithinMaximum(tx, socket.campaignId!, characterId, character.gameSystem, fresh.data);
         const hitBy = hit && character.gameSystem === 'FIFTH_EDITION' ? await defendHit(tx, socket.campaignId!, characterId, read, -delta, hit, buffers, attacker) : null;
         const change = hitBy ? 0 - hitBy.amount : delta;
-        // Adamantine armor turns a critical hit into a normal one: at 0 hit points one death save failure, not two.
+        // Adamantine armor, or a feature that says so, turns a critical hit into a normal one: at 0 hit points one death save failure, not two.
         // shortcut: the attacker's roll has doubled the dice already (it does not know the target's armor); the doubled amount stands. Read the target's armor in the roll popup's target context to undo it.
-        const crit = critical && !(character.gameSystem === 'FIFTH_EDITION' && wearsAdamantine(read));
+        const crit = critical && !blunts && !(character.gameSystem === 'FIFTH_EDITION' && wearsAdamantine(read));
         const stoodAt = hpCurrentOf(read);
         const isGm = socket.role === 'GM';
         // Healing does not bring a dead character back, by an amount or a typed number above where it stands; the GM may.

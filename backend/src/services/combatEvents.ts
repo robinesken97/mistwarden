@@ -119,7 +119,7 @@ import { extractCharacterHp } from '../utils/characterHp';
 import { rollsVisibleTo, unnamedTo, type StoredRollFacts } from '../utils/logVisibility';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { effectImmunities, heldEffectsOn, immuneConditions, immunityRefusal, type HeldEffect } from '../utils/sheetConditions';
-import { abilityTermOf, creatureTypeWord, fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel, type BreakdownTerm } from '../utils/rules/fifthEdition';
+import { abilityTermOf, creatureTypeWord, fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel, wearsAdamantine, type BreakdownTerm } from '../utils/rules/fifthEdition';
 import { formulaTerms } from '../utils/rules/effects/formula';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { checkTerms, collectModifiers, defendedNpcHit, hasKnack, replacedFeatures, rollDiceTerms, rollReasons, sheetRollReasons, sourceTerm, type SourcedModifier } from '../utils/rules/effects/evaluate';
@@ -1700,11 +1700,16 @@ async function resolveAttack(
   const byState: CombatAutomatic[] = [...(request.autoCrit ? await autoCritOf(asked, token) : []), ...(surprised ? [{ result: 'critical' as const, reason: 'Surprised' }] : [])];
   const result = attackResult(event.roll, ac, critMin, byState.length > 0);
   target.outcome = result.outcome;
+  const blunted = result.critical && await bluntedBy(campaignId, token);
+  if (blunted) {
+    result.critical = false;
+    target.byTraits = [...(target.byTraits ?? []), `${blunted}: the critical hit is a normal one`];
+  }
   if (result.critical) target.critical = true;
   // Named only where it decided: a natural 20 (or the attacker's crit range) is critical on its own.
   if (result.critical && !attackResult(event.roll, ac, critMin).critical) target.automatic = byState;
   // Asked for and not found, on a hit that is no critical: the GMs are told, for theirs to grant by hand.
-  else if (request.autoCrit && result.outcome === 'hit' && !result.critical) target.automatic = [{ result: 'critical', reason: NOT_CONFIRMED, hidden: true }];
+  else if (request.autoCrit && result.outcome === 'hit' && !result.critical && !blunted) target.automatic = [{ result: 'critical', reason: NOT_CONFIRMED, hidden: true }];
   // A miss its attacker may still turn into a hit keeps what it would deal (missToHit; dieOnAttack, whose die may be given after this).
   const mayHit = target.outcome === 'miss' && !!actorSheet;
   if (request.damage && mode !== 'manual' && (target.outcome !== 'miss' || mayHit)) {
@@ -1755,6 +1760,14 @@ async function rollsThird({ actor, member: { campaignId }, table }: Asked, reque
   if (!actor || !/^\s*2d20kh1(?!\w)/i.test(expression) || conditionsOnRollsMode(table.map.campaign.automation) !== 'auto') return false;
   const ability = request.weaponAttack?.ability;
   return (!!request.spell || (!!ability && ability !== 'str')) && hasKnack(await attackerModifiers(campaignId, actor), 'bestOfThree');
+}
+
+/** What makes a critical hit against `token` a normal one: its feature (`noCriticals`) or the adamantine armor it wears; null for nothing. */
+async function bluntedBy(campaignId: string, token: Token): Promise<string | null> {
+  const own = (await attackerModifiers(campaignId, token)).find(({ modifier: m }) => m.kind === 'knack' && m.does === 'noCriticals')?.source.name;
+  if (own) return own;
+  const sheet = (await sheetOf(campaignId, token))?.data;
+  return sheet && !formOf(sheet) && wearsAdamantine(sheet) ? 'Adamantine armor' : null;
 }
 
 /** Whether a reaction can still change this hit before its damage is rolled: a new d20, a critical hit made a normal one, another creature hit. */
@@ -4221,7 +4234,7 @@ async function judgeAgain(campaignId: string, event: CombatEvent, target: Combat
   const judged = attackResult(event.roll!, typeof target.ac === 'number' ? target.ac : null, critMin, byState);
   const { outcome } = judged;
   // A hit a reaction made a normal one stays that, whatever is rolled again and whoever is hit then.
-  const critical = judged.critical && !target.reactions?.some((r) => r.normal);
+  const critical = judged.critical && !target.reactions?.some((r) => r.normal) && !(await bluntedBy(campaignId, token));
   if (critical) target.critical = true;
   else delete target.critical;
   if (event.hit) delete event.hit.critDice;
