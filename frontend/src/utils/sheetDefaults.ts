@@ -10,6 +10,7 @@ import type { BackgroundRow, CharacterOptions, SpeciesRow } from '@/types/charac
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 import { speciesNumbers } from '@/utils/characterBuilder';
+import { TWO_HANDED_LINE } from '@/utils/combatRequests';
 import { readFeatureEntries, type FeatureEntry, type FeatureUses } from '@/utils/featureEntries';
 import { hitDieSize } from '@/utils/hitDice';
 import { averageHitDie, spellSlotsFor, withSubclassCasting, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
@@ -213,7 +214,9 @@ export const workedOutOf = (attack: FifthEditionAttack, worked: readonly Derived
 export function attackAsWorkedOut(attack: FifthEditionAttack, worked: DerivedAttack): FifthEditionAttack {
   const row = manualAttackRow(worked);
   const properties = [...row.properties, ...(attack.properties ?? []).filter((p) => !isCanonicalWeaponProperty(p) && !row.properties.some((w) => same(w, p)))];
-  const lines = [...(row.additionalDamage ?? []), ...(attack.additionalDamage ?? []).filter((d) => !row.additionalDamage?.some((w) => same(w.label, d.label)))];
+  // The weapon's own dice for both hands, in a line or rolled by the row itself, stand in for the line typed by any name.
+  const bothHands = worked.oneHandedDamageRoll !== undefined || row.additionalDamage?.some((d) => TWO_HANDED_LINE.test(d.label));
+  const lines = [...(row.additionalDamage ?? []), ...(attack.additionalDamage ?? []).filter((d) => !(bothHands && TWO_HANDED_LINE.test(d.label ?? '')) && !row.additionalDamage?.some((w) => same(w.label, d.label)))];
   const { additionalDamage: _was, ...kept } = attack;
   return {
     ...kept, attackBonus: row.attackBonus, damageRoll: row.damageRoll, damageType: row.damageType, range: row.range, properties,

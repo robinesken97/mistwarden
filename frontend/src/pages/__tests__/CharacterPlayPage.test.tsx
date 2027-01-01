@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import type { Character } from '@/types';
 import { fifthEditionCharacter } from '@/components/character-sheets/fifth-edition/__tests__/fifthEditionFixture';
 
@@ -74,10 +74,6 @@ function server(character: Character) {
   return () => stored.data as { hitDice: { remaining: number }[]; hp: { current: number }; spellcasting: { slots: Record<string, { expended: number }> } };
 }
 
-function Editor() {
-  return <p>The editor, from {(useLocation().state as { table?: string } | null)?.table}</p>;
-}
-
 function renderPage(state?: object) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -85,7 +81,6 @@ function renderPage(state?: object) {
         <Routes>
           <Route path="/characters/:id/play" element={<CharacterPlayPage />} />
           <Route path="/characters" element={<p>Characters list</p>} />
-          <Route path="/characters/:id/edit" element={<Editor />} />
           <Route path="/campaigns/:id" element={<p>The table</p>} />
         </Routes>
       </MemoryRouter>
@@ -487,16 +482,21 @@ describe('a wide window', () => {
 });
 
 describe('opened from a table', () => {
-  it('leads back to it, and the editor is told the way too', async () => {
+  it('leads back to it, the editor opened and closed in between', async () => {
     server(sheet());
-    const view = renderPage({ table: 'camp-1' });
+    renderPage({ table: 'camp-1' });
     fireEvent.click(await screen.findByRole('button', { name: 'Sheet menu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
-    expect(await screen.findByText('The editor, from camp-1')).toBeInTheDocument();
-    view.unmount();
-    renderPage({ table: 'camp-1' });
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Edit character' })).getByRole('button', { name: 'Close' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Back to the table' }));
     expect(await screen.findByText('The table')).toBeInTheDocument();
+  });
+
+  it('opens the editor at once where the link says so', async () => {
+    server(sheet());
+    renderPage({ table: 'camp-1', edit: true });
+    expect(await screen.findByRole('dialog', { name: 'Edit character' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back to the table', hidden: true })).toBeInTheDocument();
   });
 
   it('does so where the sheet cannot be shown', async () => {

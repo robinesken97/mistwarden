@@ -18,6 +18,7 @@ import { HiddenMark } from '@/components/ui/HiddenMark';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useId, type ReactNode } from 'react';
 import {
+  Bomb,
   Swords,
   Play,
   SkipForward,
@@ -90,6 +91,8 @@ import { readSheetView, useSheetView } from '@/components/sheet/useSheetView';
 import { resolveCharacterInitiative } from '@/utils/rules/initiative';
 import type { TypedRoll } from '@/types';
 import { playedGameSystem } from '@/constants/game-systems';
+import { useAreasOnScreen } from './map/areasOnScreen';
+import type { MapArea } from '@/types/areas';
 import CombatantPicture, { combatantDown, DownMark, tokenPictureEntry } from './CombatantPicture';
 import { PartsLine } from '@/components/ui/TermParts';
 
@@ -524,6 +527,21 @@ function LairRow({ names, current }: { names: string[]; current: boolean }) {
   );
 }
 
+/** A trap with a place in the order (GM only, backend services/trapTurns.ts), after everyone of its count: its own row, as the lair's. */
+function TrapRow({ area }: { area: MapArea }) {
+  const { initiative, actions } = area.turnOrder!;
+  return (
+    <div data-row-item="" data-trap-row="">
+      <Row
+        lead={<span aria-hidden="true" className="grid size-10 place-items-center rounded-full border-[1.5px] border-ink/22 text-ink-secondary"><Bomb className="size-5" /></span>}
+        title={area.label ?? 'Trap'}
+        line={<PartsLine spoken parts={[`${actions} ${actions === 1 ? 'action' : 'actions'}`, ...(area.disabled ? ['Disabled'] : [])]} />}
+        trailing={<span className={cn('w-11 text-center text-xl font-bold text-ink', TRIM)}>{initiative}</span>}
+      />
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Main InitiativeTracker component
 // ---------------------------------------------------------------------------
@@ -531,6 +549,8 @@ function LairRow({ names, current }: { names: string[]; current: boolean }) {
 export default function InitiativeTracker() {
   const { userRole, currentMap, viewedMap, campaign } = useCampaign();
   const { user } = useAuth();
+  const areas = useAreasOnScreen((s) => s.areas);
+  const orderTraps = userRole === 'GM' ? areas.filter((a) => a.kind === 'trigger' && !!a.turnOrder).sort((a, b) => b.turnOrder!.initiative - a.turnOrder!.initiative) : [];
   // Initiative reads token names/ids, not coordinates — skip move re-renders.
   const tokens = useTokenListIgnoringMovement();
   const { socket } = useWebSocket();
@@ -997,6 +1017,11 @@ export default function InitiativeTracker() {
     const below = combatState.combatants.findIndex((c) => c.initiative === null || c.initiative < 20);
     return below === -1 ? combatState.combatants.length : below;
   })();
+  /** The DM's traps in the order, each before the first combatant below its count, as the lair; the highest first. */
+  const trapsAt = (at: number) => orderTraps.filter(({ turnOrder }) => {
+    const below = combatState.combatants.findIndex((c) => c.initiative === null || c.initiative < turnOrder!.initiative);
+    return (below === -1 ? combatState.combatants.length : below) === at;
+  });
   const activeId = combatState.active && !lairStop ? combatState.currentTokenId : null;
 
   // A long order scrolls: the row whose turn it is stays in sight.
@@ -1051,7 +1076,12 @@ export default function InitiativeTracker() {
       />
     );
   });
-  if (lairRow) rows.splice(lairAt, 0, lairRow);
+  // What is no combatant stands before the one at its place, from the end on so that the places before it stay.
+  for (let at = rows.length; at >= 0; at--) {
+    const traps = trapsAt(at);
+    const row = (area: MapArea) => <TrapRow key={`trap-${area.id}`} area={area} />;
+    rows.splice(at, 0, ...traps.filter((a) => a.turnOrder!.initiative > 20).map(row), ...(lairRow && lairAt === at ? [lairRow] : []), ...traps.filter((a) => a.turnOrder!.initiative <= 20).map(row));
+  }
 
   const fightItems: MenuItem[] = [
     ...(combatState.active ? [{ kind: 'command', id: 'previous-turn', icon: SkipBack, label: 'Previous turn', disabled: !lairStop && combatState.round <= 1 && currentIndex <= 0 && !combatState.combatants.some((c) => c.secondTurn?.now), run: handlePrevious } as const] : []),

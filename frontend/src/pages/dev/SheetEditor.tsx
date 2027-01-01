@@ -7,7 +7,11 @@ import { AuthContext } from '@/contexts/AuthContext';
 import type { Character } from '@/types';
 import { applyThemeColors, getThemeById } from '@/themes';
 import { useStandIns } from '@/utils/standIns';
+import api from '@/services/api';
 import { paladin, sheet } from './sheet/aldric';
+
+// The sheet's samples answer everything they do not name with nothing.
+Object.assign(api, { listCampaignCharacterOptions: async () => ({ species: [], backgrounds: [], feats: [] }) });
 
 const Q = new URLSearchParams(window.location.search);
 const theme = getThemeById(Q.get('theme') ?? '');

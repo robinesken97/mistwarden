@@ -4,7 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import type { CharacterOptions, SpeciesRow } from '@/types/characterOptions';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { defaultSlots, originGivesSkill, speciesDefaults, storedBackground, storedSpecies, type SheetLibrary } from '../sheetDefaults';
+import type { DerivedAttack } from '@/utils/rules/effects/attacks';
+import { attackAsWorkedOut, defaultSlots, originGivesSkill, speciesDefaults, storedBackground, storedSpecies, type SheetLibrary } from '../sheetDefaults';
 
 const none = { abilityBonuses: [], skills: [], languages: [], proficiencies: [], traits: [] };
 const species = (source: string, data: object, over: object = {}) => ({ id: source, name: 'Mossfolk', source, campaignId: null, data: { ...none, subspecies: [], ...data }, ...over }) as unknown as SpeciesRow;
@@ -85,5 +86,23 @@ describe('the species and background a sheet names', () => {
     expect(storedSpecies(made('Moonkin'), [SRD])).toEqual({ name: 'Moonkin' });
     expect(storedBackground({ background: 'Sailor', featuresAndTraits: [] }, [])).toEqual({ name: 'Sailor' });
     expect([storedSpecies(made(''), [SRD]), storedBackground({ background: '  ', featuresAndTraits: [] }, [])]).toEqual([null, null]);
+  });
+});
+
+describe('an attack back to its worked-out numbers', () => {
+  const lines = (own: string[], worked: object) => attackAsWorkedOut(
+    { name: 'Blade', attackBonus: 9, damageRoll: '1d8', damageType: 'slashing', range: 5, additionalDamage: own.map((label) => ({ label, damageRoll: '1d10', damageType: 'slashing' })) },
+    { name: 'Longsword', attackBonus: 5, damageRoll: '1d8 + 3', damageType: 'slashing', range: 5, properties: ['versatile'], derivedFrom: { inventoryIndex: 0 }, ...worked } as DerivedAttack,
+  ).additionalDamage?.map((d) => `${d.label} ${d.damageRoll}`);
+  const grip = { additionalDamage: [{ label: 'Two-handed', damageRoll: '1d10 + 3', damageType: 'slashing' }] };
+
+  it.each(['Two-handed', 'Versatile', '2H', 'two hands'])('has one line for both hands, however the own one is called: %s', (label) => {
+    expect(lines([label, 'Against giants'], grip)).toEqual(['Two-handed 1d10 + 3', 'Against giants 1d10']);
+    // Held in both hands, the row itself rolls those dice.
+    expect(lines([label], { damageRoll: '1d10 + 3', oneHandedDamageRoll: '1d8 + 3' })).toBeUndefined();
+  });
+
+  it('keeps an own line for both hands where the weapon has no such dice', () => {
+    expect(lines(['Two-handed'], {})).toEqual(['Two-handed 1d10']);
   });
 });

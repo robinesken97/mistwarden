@@ -6,6 +6,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- Any injury poison coats a weapon or ammunition with **Coat a weapon**, not basic poison alone: the SRD's by their names, and an item of your library with the new effect **Poison for a weapon**, which an import also reads off the item's text. The next hit asks for the save and brings the damage and the condition, and the poison is gone from the weapon with that hit. Coated ammunition is counted, hit or missed.
+- **Compare Stealth** says who sees the hiding creature clearly, on a scene with dynamic lighting, and the DM is told as the Stealth is rolled. **Naturally Stealthy** allows hiding behind a creature one size larger, and a feature of your own books can allow hiding where it is only lightly obscured.
+- A random table's row can deal damage, heal or put an effect on creatures, beside the coins, items and further rolls it gives. The result's window asks for the **Targets** and **Apply** does it, once. With **Effects** on **Automatic** it happens at once to the creatures selected on the map.
+- Two optional rules, off at first: **Mixed potions** and **Failed scrolls**. The DM alone gets a card as a character drinks a potion while another may still work, or as a Spell Scroll fails, with a table to roll on. Switching one on adds a starting table to change. A reminder card's table can now **Apply** its damage, healing and effects to the creature the card is about.
+- More **Days of downtime**: **Work for pay**, **Carouse**, **Gamble**, **Religious service** and **Sell a magic item**, and checks for **Research**. The DM sets the checks, the days, the cost, what a passed check brings and the chance of a complication, starting from plain numbers. The server rolls the checks and pays the purse, and tells the DM alone of a complication.
+- A trap can have its own place in the initiative order and up to five actions there, under **More trap rules**. It acts in every round on whoever is in it, with a card for the DM for each creature and action, and has a row in the DM's **Initiative** tab. Needs a database migration.
 - More for features and items of a DM's own books: one can change the creatures its holder summons (hit points, attacks, saves, magical attacks), heal its holder by the damage a hit deals, or be for some classes, a level or attunement alone. A companion's saving throws grow with its owner too. **Ask for a check** has **Needs sight**, which a blinded creature fails.
 - More effect blocks for features of your own books, listed in ARCHITECTURE under **Effect blocks**: what a state suspends or switches on, thrown weapons, damage types, reach, spells, tools, difficult terrain, creature type and size. Mindless Rage suspends a charm or fright the barbarian already has, Enlarge/Reduce changes the token, and adamantine armor turns a critical hit rolled on the map into a normal one.
 - Players with **Roll real dice** on can attack a target: after the creature is chosen the sheet asks for the d20 (both with advantage or disadvantage), and after a hit for the damage dice. The app adds the bonuses and does the rest, from critical hits and resistance to reactions and hit points. Spells with an attack roll and the attack of a reaction work the same way, and the log marks these rolls as typed.
@@ -148,6 +154,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- A full reset of the practice campaign closes the attack cards, save prompts and reactions still open on everybody's screen.
+- A token linked to a character no longer shows old hit points of its own in the initiative order.
+- **Picture in the card**: a framed picture stays under the pointer from the first drag instead of jumping, and can be moved to either side of a wide card.
+- A character draft that moves to another book's species, class or background says so, and drops only the choices that book does not have.
+- **In several books** in the admin's library: the open menu is as wide as its field, and the line above says that each player picks the book.
 - A token that grew to three or more squares a side beside a locked door moves in its own room and does not get past the door. Getting on a mount is stopped by walls and locked doors as a move is.
 - A rest from the DM's card counts once even where the server restarts between the save and its answer, and with nobody on the map the card goes to the character played last. Needs a database migration.
 - A scroll of a spell your domain, oath or other class feature keeps always prepared is read as one of your class's spells, on the class's list or not.

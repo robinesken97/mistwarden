@@ -15,6 +15,9 @@ export interface StealthOpponent {
   /** The hidden one stands in darkness to it. */
   byHearingOnly?: true;
   reasons?: string[];
+  /** It sees the hidden one clearly, so that one cannot hide from it; `hiddenBy`, a feature that lets it hide there, in words. Neither on a scene without dynamic lighting. */
+  inView?: true;
+  hiddenBy?: string;
   notices: boolean | null;
 }
 export interface HiddenCreature { tokenId: string; name: string; total: number; opponents: StealthOpponent[] }

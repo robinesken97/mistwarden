@@ -49,39 +49,45 @@ const systems = [
   { system: 'Horror d100', character: () => horrorD100Character(), current: 'Dark Forest', other: 'Noir Shadow' },
 ];
 
+/** Opens the editor; the 5E window at the step with the pictures. */
+async function open(character: Character) {
+  const onClose = vi.fn();
+  render(<CharacterSheetEditorModal character={character} onClose={onClose} />);
+  if (character.gameSystem === 'FIFTH_EDITION') await userEvent.click(screen.getByRole('button', { name: /^Details/ }));
+  return onClose;
+}
+const close = () => userEvent.click(screen.getByRole('button', { name: /^Close( dialog)?$/ }));
+
 describe.each(systems)('leaving the $system editor', ({ character, current, other }) => {
   it('asks when only the header colour was changed', async () => {
-    const onClose = vi.fn();
-    render(<CharacterSheetEditorModal character={character()} onClose={onClose} />);
+    const onClose = await open(character());
 
     await userEvent.click(screen.getByTitle('Change theme color'));
     await userEvent.click(screen.getByRole('button', { name: other }));
-    await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+    await close();
 
     expect(screen.getByText('Discard changes?')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
 
   it('closes at once when the colour picked is the one already set', async () => {
-    const onClose = vi.fn();
-    render(<CharacterSheetEditorModal character={character()} onClose={onClose} />);
+    const onClose = await open(character());
 
     await userEvent.click(screen.getByTitle('Change theme color'));
     await userEvent.click(screen.getByRole('button', { name: current }));
-    await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+    await close();
 
     expect(onClose).toHaveBeenCalled();
   });
 
   it('asks when only a new token picture was chosen', async () => {
-    const onClose = vi.fn();
-    render(<CharacterSheetEditorModal character={character()} onClose={onClose} />);
+    const onClose = await open(character());
 
     // The editor is portaled to the body, outside the render's container.
     const picker = document.querySelector<HTMLInputElement>('input[type="file"]');
     expect(picker).not.toBeNull();
     await userEvent.upload(picker!, new File(['png'], 'token.png', { type: 'image/png' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+    await close();
 
     expect(screen.getByText('Discard changes?')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();

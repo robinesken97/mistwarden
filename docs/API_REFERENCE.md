@@ -572,14 +572,18 @@ Both take `days` (1 to 365) and up to 20 `characters`, each with `characterId`,
 `lifestyle` (`wretched` to `aristocratic`) and an `activity`: `{ kind: "none" }`,
 `{ kind: "crafting", name, valueCp, crafters? }`, `{ kind: "profession",
 organization?, performance? }`, `{ kind: "recuperating" }`, `{ kind:
-"researching" }`, `{ kind: "training", name }`, `{ kind: "copying", name, level,
+"researching", checks?, complication? }`, `{ kind, checks, costCp, daysNeeded,
+gainCp, complication, name? }` with the kind `carousing`, `sellingItem` (`name`
+needed), `gambling`, `work` or `religiousService`, `{ kind: "training", name }`, `{ kind: "copying", name, level,
 school, own? }`, `{ kind: "magicItem", name, costCp, daysNeeded }` or `{ kind:
 "levelTraining", costCp, daysNeeded }`. Finished level training is kept as the
 character's `trainedForLevel`; with the table rule `levelUpTraining` a player's
 `PUT /api/characters/:id` that levels above it is `403`
 `LEVEL_UP_TRAINING_REQUIRED`, and only the DM moves a character out of such a
 campaign (`403` `LEVEL_UP_TRAINING_LOCKED`). Leaving the campaign or moving to
-another clears `trainedForLevel`. Optional are `hirelings`
+another clears `trainedForLevel`. `checks` are one to three `{ skill, dc }`,
+`gainCp` what each passed one brings (an item sold: its price, where all are
+passed) and `complication` a chance in percent. Optional are `hirelings`
 (`skilled`, `untrained`: how many, for all the days) and `spellService` (`level`,
 `costCp`: the DM's price). Money is in copper pieces.
 
@@ -592,9 +596,12 @@ and a `status`: `ready`, `short`, `refused` (copying that does not fit the days,
 `apply` also takes a `downtimeId` of up to 64 characters and `passTime`. It takes
 the coins and keeps the project on the sheet (`downtime`, sent to the owner and
 the DM alone, with the last ten `downtimeId`s). A purse that is `short` pays nothing and gets nothing. The same
-`downtimeId` takes nothing twice (`already-applied`). After recuperating the save
+`downtimeId` takes nothing twice (`already-applied`, with the `ventured` of the first time until the server restarts). After recuperating the save
 is rolled for the character's player and the DM, and `saved` says the result; what
-a success ends is the DM's to do. With `passTime` the days pass for the campaign
+a success ends is the DM's to do. An activity with `checks` has them rolled the
+same way: `ventured` holds `checks` (each with `total`, null where the DM rolls
+it, and `passed`), the `gainCp` added to the purse, and `complication` where one
+came of it, with the `text` of the campaign's table `Downtime complications`. With `passTime` the days pass for the campaign
 as `time.pass` does, ending with a long rest, in the request that is the first to
 store the `downtimeId`; `timePassed` says whether they did.
 
@@ -941,7 +948,8 @@ The DM's alone (`403` for players and spectators). Writes and rolls share the ta
 | `POST /api/campaigns/:campaignId/tables` | `{ name, die, rows }`; a row is `{ from, to, text, tableId? }` or `{ weight, text, tableId? }` | `201 { table }`; `400` with a message where the rows do not cover the die |
 | `PATCH /api/campaigns/:campaignId/tables/:tableId` | any of `name`, `die`, `rows` | `200 { table }` |
 | `DELETE /api/campaigns/:campaignId/tables/:tableId` | | `204` |
-| `POST /api/campaigns/:campaignId/tables/:tableId/roll` | `{ share? }` | `200 { steps, truncated, shared, shareError? }`; `share: true` sends the rolled texts to the chat |
+| `POST /api/campaigns/:campaignId/tables/:tableId/roll` | `{ share?, targets?, requestId? }` | `200 { rollId, steps, truncated, shared, shareError? }`; `share: true` sends the rolled texts to the chat. A result done at once to `targets` is done once for a `requestId`, whichever DM sends it, and answered again |
+| `POST /api/campaigns/:campaignId/tables/apply` | `{ requestId, targets, damage?, healing?, effects? }`, as a roll answered them; up to 20 targets, each `{ characterId }` or `{ tokenId }` | `200 { applied }`, each `{ name, done, problems }` in words; once for a `requestId` |
 
 A row may also name `libraryTable: { source, key }`, a table of the instance's library, in place of `tableId`, and may have `gives`, with 1 to 10 things in all:
 
@@ -949,8 +957,10 @@ A row may also name `libraryTable: { source, key }`, a table of the instance's l
 - `rolls`: `{ count, tableId }` or `{ count, libraryTable }`, further rolls on a table
 - `items`: `{ name, count? }`, looked up in the campaign's Item Library when rolled, or `{ name, count?, value }`, an item of its own worth `value` gp
 - `creatures`: `{ name, count? }`, looked up in the creature library
+- `damage`: `{ dice, type? }` and `healing`: `{ dice }`, for each creature the result is applied to
+- `effects`: `{ name, conditions?, modifiers?, rounds? }`, an effect put on each of them: up to 5 conditions, up to 10 modifiers as an effect has them, and without `rounds` until the DM ends it
 
-An amount is dice or a whole number, never less than 0. The roll then answers `coins`, `items` (with `itemId` where the name is found), `creatures` (with `creatureId` and `challengeRating`) and `missing`, the library tables that are not stored; each only where there is any. A chain of `tableId`s stops after five tables (`truncated`). A result deeper than that by any other way, over 100 rolls or over 100 different items or creatures is refused with `400`.
+An amount is dice or a whole number, never less than 0. The roll then answers `coins`, `items` (with `itemId` where the name is found), `creatures` (with `creatureId` and `challengeRating`) `damage`, `healing`, `effects` and `missing`, the library tables that are not stored; each only where there is any. Damage, healing and effects wait for `tables/apply`. Only with the campaign's `effects` automation on `auto` does a roll that names `targets` do them at once, and answers `applied`, or `applyError` where it could not. A chain of `tableId`s stops after five tables (`truncated`). A result deeper than that by any other way, over 100 rolls or over 100 different items or creatures is refused with `400`.
 
 A campaign export carries the tables with all of this, and leaves the library's own tables out: a row that names one keeps the name.
 
@@ -961,7 +971,7 @@ A campaign export carries the tables with all of this, and leaves the library's 
 | `PUT /api/admin/library-tables` | `{ sourceTag, edition, name?, dryRun?, tables }`, at most 100 tables, each `{ key, name, die, rows }` | `200 { source, counts, missing, warnings, … }`, a warning where the import changes the source's edition; the list replaces the source's tables, and `400` stores nothing. Administrators only |
 | `GET /api/campaigns/:campaignId/library-tables` | | `200 { tables }`, without rows, of the sources the campaign lists |
 | `GET /api/campaigns/:campaignId/library-tables/:source/:key` | | `200 { table }` with its rows |
-| `POST /api/campaigns/:campaignId/library-tables/:source/:key/roll` | `{ share? }` | as a campaign table's roll |
+| `POST /api/campaigns/:campaignId/library-tables/:source/:key/roll` | `{ share?, targets?, requestId? }` | as a campaign table's roll |
 | `POST /api/campaigns/:campaignId/library-tables/:source/:key/copy` | | `201 { table }`, a table of the campaign |
 | `POST /api/campaigns/:campaignId/loot/give` | `{ requestId, gives: [{ characterId, coins?, items? }] }`; an item is `{ itemId, quantity?, bonus?, baseItemId? }` or `{ name, quantity?, value? }` | `200 { characterIds, matchingEntries? }`, the latter by character id as a single gift's, for the rows that are new; every sheet or none, and nothing more for a `requestId` sent again within an hour (`409` with another gift). A refusal over a sheet has its `characterId` and names the character |
 
