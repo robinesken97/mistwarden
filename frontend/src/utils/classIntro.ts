@@ -13,7 +13,7 @@ const INTROS: Readonly<Record<string, string>> = {
   monk: 'A martial artist who strikes with bare hands and turns inner energy into speed and defense.',
   paladin: 'A warrior bound by a sacred oath who fights in heavy armor, heals by touch and smites foes.',
   ranger: 'A hunter and scout who tracks foes through the wild and fights with bow, blade and nature magic.',
-  rogue: 'A quick and careful fighter who wins by skill, stealth and the right moment.',
+  rogue: 'A quick and careful fighter who wins by skill, cunning and the right moment.',
   sorcerer: 'A caster born with magic who bends a few well-known spells to the moment.',
   warlock: 'A caster who draws power from a pact with an otherworldly being.',
   wizard: 'A scholar of magic who learns spells from a spellbook and prepares them anew each day.',
