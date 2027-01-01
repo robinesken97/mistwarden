@@ -205,7 +205,7 @@ router.get('/stats', async (_req, res) => {
       // it cannot be read. No per-user quota is enforced; this is the check.
       uploadsDiskUsage(),
       // Accounts that signed up and wait for an administrator: the number on
-      // the dashboard's shield and on the Users tab.
+      // the Users tab before its list is read.
       prisma.user.count({ where: { isApproved: false } }),
     ]);
 
@@ -231,6 +231,21 @@ router.get('/stats', async (_req, res) => {
   } catch (error) {
     logger.error('Error fetching admin stats', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch stats.' });
+  }
+});
+
+// ============================================
+// GET /api/admin/pending-approvals
+// Added for Mistwarden on 2027-01-01.
+// How many accounts wait for approval, alone: the dashboard's shield asks
+// every minute, and the statistics count far more than it shows.
+// ============================================
+router.get('/pending-approvals', async (_req, res) => {
+  try {
+    return res.json({ count: await prisma.user.count({ where: { isApproved: false } }) });
+  } catch (error) {
+    logger.error('Error counting pending approvals', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to count the accounts waiting for approval.' });
   }
 });
 

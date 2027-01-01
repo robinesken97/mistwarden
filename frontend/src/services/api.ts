@@ -463,6 +463,12 @@ class ApiClient {
     return response.data;
   }
 
+  /** How many accounts wait for approval. */
+  async getPendingApprovals(): Promise<{ count: number }> {
+    const response = await this.client.get<{ count: number }>('/api/admin/pending-approvals');
+    return response.data;
+  }
+
   async getAdminHealth(): Promise<AdminHealth> {
     const response = await this.client.get<AdminHealth>('/api/admin/health');
     return response.data;

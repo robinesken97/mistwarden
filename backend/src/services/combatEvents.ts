@@ -997,6 +997,14 @@ export const requestCombat = (io: Server, member: CombatMember, request: CombatR
 /** A request that is itself a reaction already chosen on a card: `pay` spends it, in place of anything of the turn, once nothing else refuses it. */
 interface AsReaction { pay: () => Promise<CombatOutcomeOf>; onSuccess: 'half' | 'none'; /** The feature's own DC, in place of the spell save DC. */ dc?: number; /** An attack its target turned on another creature: it is not turned again. */ redirected?: { note?: string }; /** The feature that asks for the save, with what a failure leaves. */ feature?: { name: string; effect: Effect }; /** Who may read its damage (CombatEvent.damageFor). */ damageFor?: string[] }
 
+/**
+ * A save that a rule of the table asks for with its own DC (a spray of fire, services/firearms.ts): the asker's own request
+ * in every other way, so their role, their event's waiting and their warnings hold. Only the server passes `dc`. Its cost
+ * is the caller's: nothing of the turn is claimed here.
+ */
+export const requestRuleSave = (io: Server, member: CombatMember, request: CombatSaveRequest, dc: number): Promise<RequestAnswer> =>
+  resolveRequest(io, member, request, { pay: async () => ({ ok: true }), onSuccess: 'none', dc });
+
 /** Whether a request spends a use of a feature: Flurry of Blows, a frenzy, an option of a cast (Metamagic, Overchannel, Sculpt Spells), also one only told. */
 function usesFeature(request: CombatRequest & TurnFields): boolean {
   if (request.kind === 'attack' && (request.bonus === 'frenzy' || request.bonus === 'flurry')) return true;

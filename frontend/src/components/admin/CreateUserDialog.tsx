@@ -107,7 +107,11 @@ export default function CreateUserDialog({ open, mode, smtp, onClose, onCreated,
         /* Invited, or created with the details emailed: no password to show */
         <>
           <p role="status" className="text-sm text-ink">{success}</p>
-          <p className="mt-2 text-sm text-ink-muted">They choose their own password, so no one else ever sees it.</p>
+          <p className="mt-2 text-sm text-ink-muted">
+            {mode === 'invite'
+              ? 'They choose their own password, so no one else ever sees it.'
+              : 'They are asked to replace the temporary password at their first sign-in.'}
+          </p>
           <p className="mt-2 text-sm text-ink-muted">{next}</p>
           <Button variant="primary" className="mt-4 w-full" onClick={close}>Done</Button>
         </>

@@ -122,7 +122,7 @@ Object.assign(api as unknown as Record<string, unknown>, {
   }),
   getLeftCampaignNote: answer({ note: { id: 'n0', title: 'The toll at the old bridge', content: 'Pay with copper, never silver. The keeper counts twice.' } }),
   getUserPreferences: async () => ({}),
-  getAdminStats: answer({ pendingApprovals: STATE === 'default' ? 2 : 0 }),
+  getPendingApprovals: answer({ count: STATE === 'default' ? 2 : 0 }),
   deleteCampaign: async () => ({ message: 'ok' }),
   openPracticeCampaign: never,
 });

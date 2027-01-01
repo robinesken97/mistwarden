@@ -30,7 +30,7 @@ export default function LoginPage() {
   const invited: unknown = (state as { email?: unknown } | null)?.email;
   const [email, setEmail] = useState(typeof invited === 'string' ? invited : '');
   const [password, setPassword] = useState('');
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
 
   // UI state
   const [loading, setLoading] = useState(false);

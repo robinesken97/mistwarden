@@ -27,6 +27,7 @@ import { CampaignRole, PlatformRole } from '@/types';
 import Button from '@/components/ui/Button';
 import PageFrame, { FRAME_BUTTON } from '@/components/ui/PageFrame';
 import { Row, RowGroup } from '@/components/ui/Row';
+import { enterCampaign } from '@/hooks/useTable';
 import OpenRow, { ROW_CHEVRON } from '@/components/common/OpenRow';
 import { RingSymbol } from '@/components/common/ChangeList';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -343,7 +344,8 @@ export default function DashboardPage() {
                   title={character.name}
                   line={classes.length ? facts(...classes) : gameSystemName(character.gameSystem)}
                   label={`Open ${character.name}`}
-                  onOpen={() => navigate('/characters')}
+                  // A 5E sheet has its own page; the other systems open from the list.
+                  onOpen={() => navigate(character.gameSystem === 'FIFTH_EDITION' ? `/characters/${character.id}/play` : '/characters')}
                   trailing={ROW_CHEVRON}
                 />
               );
@@ -360,7 +362,7 @@ export default function DashboardPage() {
             ) : (
               <EmptyState
                 title="No characters yet."
-                action={<Button variant="soft" icon={Plus} onClick={() => navigate('/characters')}>Create character</Button>}
+                action={<Button variant="soft" icon={Plus} onClick={() => navigate('/characters', { state: { create: true } })}>Create character</Button>}
               />
             )}
           </RowGroup>
@@ -412,9 +414,11 @@ export default function DashboardPage() {
         <InvitationModal
           invitation={selectedInvitation}
           onClose={() => setSelectedInvitation(null)}
-          onAccept={() => {
+          onAccept={(create) => {
+            const { campaignId } = selectedInvitation;
             setSelectedInvitation(null);
             loadData(); // Refresh data to show new campaign membership
+            enterCampaign(navigate, campaignId, create);
           }}
           onDecline={() => {
             setSelectedInvitation(null);

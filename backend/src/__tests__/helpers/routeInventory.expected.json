@@ -292,6 +292,13 @@
     },
     {
       "method": "GET",
+      "path": "/api/admin/pending-approvals",
+      "handlers": [
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/admin/health",
       "handlers": [
         "<anonymous>"

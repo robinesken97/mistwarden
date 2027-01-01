@@ -150,7 +150,7 @@ export function usePendingInvitationsQuery() {
 export function usePendingApprovalsQuery() {
   return useQuery({
     queryKey: queryKeys.pendingApprovals,
-    queryFn: async () => (await api.getAdminStats()).pendingApprovals ?? 0,
+    queryFn: async () => (await api.getPendingApprovals()).count,
     staleTime: 0,
     refetchOnWindowFocus: true,
     refetchInterval: 60_000,

@@ -27,8 +27,8 @@ import { ChoiceList, ChoiceRow } from './lists';
 export type StartWay = 'guided' | 'blank' | 'import';
 
 const WAYS: Array<{ id: StartWay; title: string; text: string; icon: LucideIcon }> = [
-  { id: 'guided', title: 'Guided', text: 'Species, class, background, abilities, skills, equipment and spells step by step.', icon: WandSparkles },
-  { id: 'blank', title: 'Blank sheet', text: 'Fill in everything yourself, for finished characters from paper.', icon: FileText },
+  { id: 'guided', title: 'Guided', text: 'A new character or one from paper, at any level, step by step.', icon: WandSparkles },
+  { id: 'blank', title: 'Blank sheet', text: 'An empty sheet you fill in by hand.', icon: FileText },
   { id: 'import', title: 'Import file', text: 'A Mistwarden character file (JSON) from a backup or another server.', icon: Upload },
 ];
 
@@ -37,21 +37,28 @@ export const sourceName = (source: string) => (source === 'srd' ? 'SRD 5.1' : so
 
 export interface NewCharacterChooserProps {
   campaigns: Campaign[];
+  /** The campaign the player came from, chosen to begin with. */
+  campaignId?: string;
   onClose: () => void;
   /** campaign null: the instance library, no campaign. join: whether the built character belongs to the campaign, or only takes its books. */
   onChoose: (way: StartWay, campaign: Campaign | null, join: boolean) => void;
 }
 
-export default function NewCharacterChooser({ campaigns, onClose, onChoose }: NewCharacterChooserProps) {
+export default function NewCharacterChooser({ campaigns, campaignId: from, onClose, onChoose }: NewCharacterChooserProps) {
   const fifth = campaigns.filter((c) => c.gameSystem === GameSystem.FIFTH_EDITION);
-  const [way, setWay] = useState<StartWay>('guided');
-  // '': the instance library, the first choice and the one taken without a 5E campaign.
-  const [campaignId, setCampaignId] = useState(fifth[0]?.id ?? '');
+  const start = campaigns.find((c) => c.id === from);
+  // The builder is 5E's: a campaign of another system starts on, and keeps, a blank sheet.
+  const otherSystem = start && !fifth.includes(start) ? start : null;
+  const [way, setWay] = useState<StartWay>(otherSystem ? 'blank' : 'guided');
+  // '': the instance library, the one taken without a 5E campaign. A practice campaign is chosen only where it is the only one.
+  const [campaignId, setCampaignId] = useState((fifth.find((c) => c.id === from) ?? fifth.find((c) => !c.isPractice) ?? fifth[0])?.id ?? '');
   const campaign = campaigns.find((c) => c.id === campaignId) ?? null;
   const [join, setJoin] = useState(true);
+  const choose = (chosen: StartWay) => onChoose(chosen, chosen === 'guided' ? campaign : otherSystem ?? campaign, join);
 
   const sources = useQuery({
-    queryKey: ['campaign-sources', campaignId || 'instance'],
+    // Its own key under the sources' prefix: ['campaign-sources', id] holds the rules page's answer, not this list.
+    queryKey: ['campaign-sources', campaignId || 'instance', 'chooser'],
     queryFn: async () => {
       const [options, classes] = await Promise.all([api.listCampaignCharacterOptions(campaignId || null), api.listCampaignClasses(campaignId || null)]);
       const all = [...options.species, ...options.backgrounds, ...options.feats, ...classes.classes].map((r) => r.source);
@@ -64,13 +71,13 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
     <Modal open onClose={onClose} title="New character" icon={User} size="sm"
       footer={<>
         <Button type="button" variant="soft" onClick={onClose}>Cancel</Button>
-        <Button type="button" variant="primary" onClick={() => onChoose(way, campaign, join)}>Let&apos;s go</Button>
+        <Button type="button" variant="primary" onClick={() => choose(way)}>Let&apos;s go</Button>
       </>}>
       <RowGroup title="How to start">
         <div role="radiogroup" aria-label="How to start">
           <ChoiceList>
             {WAYS.map((w) => (
-              <ChoiceRow key={w.id} radio selected={w.id === way} onClick={() => setWay(w.id)} onDoubleClick={() => onChoose(w.id, campaign, join)}
+              <ChoiceRow key={w.id} radio selected={w.id === way} onClick={() => setWay(w.id)} onDoubleClick={() => choose(w.id)}
                 lead={<SymbolDisc icon={w.icon} ring={CHOICE_RING} className="size-10" />} title={w.title} line={w.text} />
             ))}
           </ChoiceList>
