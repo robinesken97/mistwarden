@@ -1,13 +1,17 @@
 // Added for Mistwarden on 2026-12-25.
 // A day of travel as the server takes and answers it (backend validators/travel.ts, services/travelDay.ts). The DM only.
 import type { CheckRequest } from './tableCards';
+import type { WaterVehicle } from '@/utils/rules/dayRules';
 
 export type TravelPace = 'fast' | 'normal' | 'slow';
+/** Left out: on foot or in a land vehicle. */
+export type TravelBy = 'foot' | 'mount' | 'ship' | 'swim';
+export interface TravelRoute { by?: TravelBy; vessel?: WaterVehicle; /** One hour at a gallop, mounted at a fast pace. */ gallop?: boolean }
 export interface Ration { pounds: number; gallons: number }
 export interface TravelNumbers { exhaustionLevel: number; needsExhaustion: number; daysWithoutFood: number }
 
 /** POST .../travel/preview. */
-export interface TravelRequest {
+export interface TravelRequest extends TravelRoute {
   characterIds: string[];
   pace: TravelPace;
   hours: number;
@@ -21,7 +25,7 @@ export interface TravelRequest {
 /** What follows the first store of a day. */
 export interface TravelAfter { passTime?: boolean; announce?: boolean }
 export type TravelApplyRequest = TravelRequest & TravelAfter & { dayId: string };
-export interface TravelConfirmRequest extends TravelAfter {
+export interface TravelConfirmRequest extends TravelAfter, TravelRoute {
   dayId: string;
   characters: Array<TravelNumbers & { characterId: string; before?: TravelNumbers }>;
   pace?: TravelPace;
@@ -29,7 +33,7 @@ export interface TravelConfirmRequest extends TravelAfter {
   difficultTerrain?: boolean;
 }
 
-export interface TravelSave { for: 'march' | 'water'; hour?: number; ability: 'con'; dc: number }
+export interface TravelSave { for: 'march' | 'swim' | 'water'; hour?: number; ability: 'con'; dc: number }
 interface FoodDay { daysWithoutFood: number; exhaustionLevels: number; reason: string }
 interface WaterDay { save: { ability: 'con'; dc: number } | null; exhaustionLevels: number; reason: string }
 /** What holds for the whole group. `check.request` is a ready `check.request`, null with nobody to ask. */
