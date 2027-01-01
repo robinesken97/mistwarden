@@ -44,7 +44,6 @@ import { WEATHER_NAMES } from '../utils/weather';
 import { setSceneWeather } from './sceneWeather';
 import { cleanTitle, isVideoId, youtubeEnabled } from './youtube';
 import { RateLimiter } from '../websocket/shared';
-import { bestEffort } from '../websocket/utils';
 import logger from '../utils/logger';
 
 // 'vibe': a period's track, from before periods stopped playing music; kept so a stored state still reads.
@@ -736,7 +735,7 @@ export async function activateMood(io: Server, campaignId: string, userId: strin
   // A user's own playlist plays only for them (a GM since handed over, or a second GM from an older version).
   const notTheirs = !playlist && !!mood.playlistId
     && !!(await prisma.atmospherePlaylist.findFirst({ where: { id: mood.playlistId, ownerUserId: { not: null } }, select: { id: true } }));
-  const notice = notTheirs ? `${mood.name} is in force without its music: its playlist is another DM's own.` : undefined;
+  const notices = notTheirs ? [`${mood.name} is in force without its music: its playlist is another DM's own.`] : [];
   for (let attempt = 0; attempt < 3; attempt++) {
     const loaded = await load(campaignId);
     if (!loaded) return { ok: false, message: 'Campaign not found' };
@@ -749,15 +748,19 @@ export async function activateMood(io: Server, campaignId: string, userId: strin
     const stored = nextVersion(cur, fresh ?? mine);
     if (await store(campaignId, cur.version, stored)) {
       announce(io, campaignId, stored);
-      await bestEffort('the weather of a mood', async () => {
+      try {
         // Two moods at once: the weather is the one's whose tint and music are in force, whichever gets the map's turn last.
-        await setSceneWeather(io, campaignId, effect, async () => {
+        const set = await setSceneWeather(io, campaignId, effect, async () => {
           const inForce = (await load(campaignId))?.state.mood;
           return !!inForce && inForce.id !== mood.id;
         });
-      });
+        if (!set && effect) notices.push(`${mood.name} is in force without its weather: show a scene to the table first.`);
+      } catch (err) {
+        logger.warn('the weather of a mood failed; the mood stands', { err, campaignId, moodId });
+        notices.push(`${mood.name} is in force, but its weather could not be set. Choose the weather by hand.`);
+      }
       logger.info('atmosphere mood activated', { campaignId, moodId, userId });
-      return { ok: true, state: stored, ...(notice && { notice }) };
+      return { ok: true, state: stored, ...(notices.length > 0 && { notice: notices.join(' ') }) };
     }
   }
   return { ok: false, message: 'The table changed meanwhile; try again' };

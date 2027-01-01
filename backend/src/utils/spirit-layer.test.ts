@@ -6,7 +6,8 @@
  * raycasting visibility polygon (or tokens controlled by the player themselves).
  */
 
-import { NO_COVER, filterTokensByLighting, filterMapData, filterTokensByRole, playerSightOnLitMap, tokenSightOnLitMap } from './spirit-layer';
+import { NO_COVER, filterTokensByLighting, filterMapData, filterTokensByRole, insidePolygon, playerSightOnLitMap, tokenSightOnLitMap } from './spirit-layer';
+import { computeVisibility, isPointVisible } from './raycasting';
 import { darknessOutlines } from './areaGeometry';
 import type { WallSegment } from '../types/walls';
 import type { Map as MapRow } from '@prisma/client';
@@ -750,5 +751,21 @@ describe('tokenSightOnLitMap: how one creature sees one place', () => {
     const own = { x: 150, y: 450 };
     expect(tokenSightOnLitMap(viewer() as never, [], NO_WALLS, FRAME, [], false)(own)).toBe('dark');
     expect(tokenSightOnLitMap(viewer() as never, [], NO_WALLS, FRAME, [{ id: 'l', x: 250, y: 450, brightRadius: 0, dimRadius: 2, enabled: true }], false)(own)).toBe('dim');
+  });
+});
+
+describe('a polygon asked about often (insidePolygon)', () => {
+  it('has the answers of isPointVisible, on its corners and outside it too', () => {
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const walls = Array.from({ length: 60 }, (_, i) => {
+      const [x1, y1] = [random() * 1000, random() * 1000];
+      return { id: `w${i}`, x1, y1, x2: x1 + random() * 200 - 100, y2: y1 + random() * 200 - 100, type: 'wall' as const };
+    });
+    const sight = computeVisibility({ x: 480, y: 510 }, walls, 1000, 1000);
+    const places = [...sight.points, ...Array.from({ length: 3000 }, () => ({ x: random() * 1200 - 100, y: random() * 1200 - 100 }))];
+    const answers = places.map((p) => insidePolygon(p, sight));
+    expect(answers).toEqual(places.map((p) => isPointVisible(p, sight)));
+    expect(new Set(answers.slice(-2000)).size).toBe(2);
   });
 });

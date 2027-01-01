@@ -165,6 +165,18 @@ describe('putting a mood in force', () => {
     expect(await weather()).toBe('rain');
   });
 
+  it.each([
+    ['fails', () => jest.spyOn(sceneWeather, 'setSceneWeather').mockRejectedValueOnce(new Error('gone')), /weather could not be set/],
+    ['has no scene', () => jest.spyOn(sceneWeather, 'setSceneWeather').mockResolvedValueOnce(false), /show a scene to the table first/],
+  ])('tells the DM when its weather %s, and stands', async (_how, fail, said) => {
+    const spy = fail();
+    const told = waitForEvent<{ message: string }>(gm, 'error');
+    const { state } = await activate(moods.storm);
+    expect((await told).message).toMatch(said);
+    expect(state.mood?.id).toBe(moods.storm);
+    spy.mockRestore();
+  });
+
   it('ends the tint alone when the DM sends no mood', async () => {
     await activate(moods.crypt);
     const { state } = await activate(null);

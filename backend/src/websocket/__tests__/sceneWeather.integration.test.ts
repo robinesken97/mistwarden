@@ -25,9 +25,11 @@ import { cleanupUsers, createTestUser, TEST_PASSWORD } from '../../__tests__/hel
 import { importCampaign } from '../../services/campaignImporter';
 import { prepareCampaignExport } from '../../services/campaignExporter';
 import * as fogCover from '../../services/fogCover';
-import { setSceneWeather, weatherChanged } from '../../services/sceneWeather';
+import { changes, setSceneWeather, weatherChanged } from '../../services/sceneWeather';
 import { backgroundWork } from '../../utils/backgroundWork';
+import { SEND_TURN } from '../../utils/mapTokens';
 import { toJson } from '../../utils/prisma-json';
+import { stateRequestLimiter } from '../shared';
 
 jest.setTimeout(60000);
 
@@ -52,6 +54,8 @@ const url = (rest = '', id = mapId) => `/api/campaigns/${campaignId}/maps/${id}$
 const set = (body: object, id = mapId) => gm.put(url('', id)).send(body);
 const stored = (id = mapId) => prisma.map.findUniqueOrThrow({ where: { id }, select: { weather: true, shelteredAreas: true } });
 const ask = async (socket: ClientSocket, id = mapId): Promise<State> => {
+  // Asked faster here than a page may.
+  stateRequestLimiter.clear();
   const answer = new Promise<State>((resolve) => socket.once('weather:state', resolve));
   socket.emit('weather:request', { mapId: id });
   return answer;
@@ -86,6 +90,7 @@ beforeEach(async () => {
   await prisma.mapExploration.deleteMany({ where: { mapId } });
   await prisma.map.update({ where: { id: mapId }, data: {
     weather: Prisma.DbNull, shelteredAreas: [], tokens: toJson([hero(1)]), wallSegments: toJson([WALL]), lightingEnabled: false, globalIllumination: true, fogEnabled: false, fogData: Prisma.DbNull, explorationEnabled: false,
+    gridSize: 50, gridOffsetX: 0, gridOffsetY: 0,
   } });
   await settled();
   sent = [];
@@ -177,6 +182,33 @@ describe('what a player is sent', () => {
     expect((await ask(playerSocket)).sheltered).toEqual([ground(LEFT)]);
   });
 
+  it.each([['without light', false], ['with light', true]])('ends at the squares of an offset grid\'s fog, %s', async (_light, lightingEnabled) => {
+    // Squares start at x 20 and y -15: column 4 is 220 to 270, and row 2 is 85 to 135.
+    const revealed = Array.from({ length: 100 }, (_, i) => i % 10 === 4);
+    const row = { y: 85, height: 50 };
+    await prisma.map.update({ where: { id: mapId }, data: {
+      gridOffsetX: 20, gridOffsetY: -15, lightingEnabled, wallSegments: [], fogEnabled: true, fogData: { fogCols: 10, fogRows: 10, cellPx: 50, revealed }, weather: toJson(SKY),
+    } });
+    const reaches = async (x: number, width: number) => {
+      await prisma.map.update({ where: { id: mapId }, data: { shelteredAreas: toJson([{ id: 'inn', x, width, ...row }]) } });
+      return (await ask(playerSocket)).sheltered;
+    };
+    expect(await reaches(170, 50)).toEqual([]);
+    expect(await reaches(270, 50)).toEqual([]);
+    expect(await reaches(120, 250)).toEqual([{ x: 220, width: 50, ...row }]);
+  });
+
+  it.each([20, 30, 36, 50])('ends at a wall on a grid of %i px, an offset one too', async (size) => {
+    for (const gridOffsetX of [0, 7]) {
+      const at = (square: number) => gridOffsetX + square * size;
+      await prisma.map.update({ where: { id: mapId }, data: {
+        gridSize: size, gridOffsetX, lightingEnabled: true, wallSegments: toJson([{ ...WALL, x1: at(5), x2: at(5), y2: 10 * size }]), weather: toJson(SKY),
+        shelteredAreas: toJson([{ id: 'inn', x: at(3), y: 2 * size, width: 5 * size, height: 6 * size }]),
+      } });
+      expect((await ask(playerSocket)).sheltered).toEqual([{ x: at(3), y: 2 * size, width: 2 * size, height: 6 * size }]);
+    }
+  });
+
   it('is nothing of a map the table is not on', async () => {
     await set({ weather: SKY, shelteredAreas: [LEFT] }, otherMapId);
     await settled();
@@ -225,6 +257,32 @@ describe('a change while a send is made ready', () => {
     held.release();
     await settled();
     expect(sent).toEqual([{ mapId, weather: expect.objectContaining({ kind: 'none' }), sheltered: [] }]);
+  });
+
+  it('goes out without a send that never comes back, which then says nothing old', async () => {
+    const ms = SEND_TURN.ms;
+    SEND_TURN.ms = 300;
+    try {
+      const held = await heldSend();
+      await set({ weather: null, shelteredAreas: [] });
+      await moment();
+      const none = [{ mapId, weather: expect.objectContaining({ kind: 'none' }), sheltered: [] }];
+      expect(sent).toEqual(none);
+      held.release();
+      await settled();
+      expect(sent).toEqual(none);
+    } finally {
+      SEND_TURN.ms = ms;
+    }
+  });
+
+  it('is counted only while the map has a turn to come', async () => {
+    const held = await heldSend();
+    weatherChanged(server.io, campaignId, mapId);
+    expect(changes.has(mapId)).toBe(true);
+    held.release();
+    await settled();
+    expect(changes.size).toBe(0);
   });
 
   it('counts for one that asked, too', async () => {

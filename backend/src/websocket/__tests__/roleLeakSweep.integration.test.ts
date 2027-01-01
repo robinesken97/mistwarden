@@ -1470,14 +1470,22 @@ describe('the sheltered areas of a scene, one out of sight', () => {
       expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
     }
     const url = `/api/campaigns/${campaignId}/maps/${mapId}`;
-    const settled = async () => { await new Promise((r) => setTimeout(r, 700)); await barrier(); };
+    /** Every one of these was told of the weather, and whatever went out with it has arrived. */
+    const told = async (whom: readonly Who[], what: string) => {
+      await until(() => whom.every((who) => of(who, 'weather:state').length > 0), `the weather ${what}`, () => whom.filter((who) => of(who, 'weather:state').length === 0));
+      // A send still to come would be a leak too.
+      await backgroundWork.finished();
+      await barrier();
+    };
+    for (const who of WHO) heard[who] = [];
     // As their pages do once the map is open.
     for (const who of WHO) sockets[who].emit('weather:request', { mapId });
-    await settled();
+    await told(WHO, 'each asked for');
     for (const at of ['drawn', 'moved'] as const) {
       for (const who of WHO) heard[who] = [];
       expect((await agents.gm.put(url).send({ weather: SKY, shelteredAreas: at === 'drawn' ? [ACROSS, BEHIND] : [ACROSS, { ...BEHIND, x: 430 }, { ...BEHIND, id: 'third', y: 200 }] })).status).toBe(200);
-      await settled();
+      // All are told in one go, so once the DM has it, a member who was sent nothing was sent nothing.
+      await told(at === 'drawn' ? WHO : ['gm'], at);
       got[at] = Object.fromEntries(WHO.map((who) => [who, [...heard[who]]])) as Record<Who, Array<[string, unknown]>>;
     }
     for (const who of WHO) {

@@ -1,8 +1,9 @@
 // Added for Mistwarden on 2027-01-01.
 import { emptyParts } from '../exploredParts';
-import { DEFAULT_WEATHER, readWeather, shelterInside, shelterRaster, shelteredCells, weatherNamed, weatherOfOldSettings } from '../weather';
+import { squareOrigin } from '../tokenCentre';
+import { DEFAULT_WEATHER, fogSquareOf, readWeather, shelterInside, shelterRaster, shelteredCells, weatherNamed, weatherOfOldSettings } from '../weather';
 
-const RASTER = shelterRaster({ width: 10, height: 10, gridSize: 50 });
+const RASTER = shelterRaster({ width: 10, height: 10, gridSize: 50, gridOffsetX: 0, gridOffsetY: 0 });
 /** The cells of a list as the raster of bits. */
 const bits = (...cells: [col: number, row: number][]) => {
   const parts = emptyParts(RASTER);
@@ -49,6 +50,20 @@ describe('the sheltered ground inside what a player sees', () => {
     const whole = [{ x: 50, y: 50, width: 100, height: 50 }];
     for (const boxes of [[left, right], [right, left], [one]]) expect(shelterInside(boxes, cells, RASTER)).toEqual(whole);
   });
+  it.each([0, 20, -20, 25, 70])('has each cell in one square of the fog and all of the map in cells, the grid offset by %i', (gridOffsetX) => {
+    const map = { width: 10, height: 10, gridSize: 50, gridOffsetX, gridOffsetY: 0 };
+    const raster = shelterRaster(map);
+    expect(raster.x).toBeLessThanOrEqual(0);
+    expect(raster.x + raster.cols * raster.size).toBeGreaterThanOrEqual(500);
+    const from = squareOrigin(map).x;
+    for (let col = 0; col < raster.cols; col++) {
+      const square = fogSquareOf(map, raster)(col, 0);
+      const [left, right] = [raster.x + col * raster.size, raster.x + (col + 1) * raster.size];
+      // The first and the last square also hold what lies past them.
+      if (square > 0) expect(left).toBeGreaterThanOrEqual(from + square * 50);
+      if (square < 9) expect(right).toBeLessThanOrEqual(from + (square + 1) * 50);
+    }
+  });
   it('leaves out what lies off the map', () => {
     expect(shelteredCells([{ x: -40, y: -40, width: 50, height: 50 }], RASTER)).toEqual(bits([0, 0]));
   });
@@ -59,7 +74,7 @@ describe('the sheltered ground inside what a player sees', () => {
     ]);
   });
   it('works out the largest map with the most boxes without holding up the server', () => {
-    const raster = shelterRaster({ width: 500, height: 500, gridSize: 50 });
+    const raster = shelterRaster({ width: 500, height: 500, gridSize: 50, gridOffsetX: 0, gridOffsetY: 0 });
     const boxes = Array.from({ length: 100 }, (_, i) => ({ x: i * 37, y: i * 41, width: 15_000, height: 15_000 }));
     const start = process.cpuUsage();
     expect(shelterInside(boxes, shelteredCells(boxes, raster), raster).length).toBeGreaterThan(0);
