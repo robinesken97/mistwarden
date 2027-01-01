@@ -3051,7 +3051,8 @@ async function rollAgainst(campaignId: string, request: CombatAttackRequest, use
   const seen = userId ? (await seenBy(campaignId, [{ userId, role: 'PLAYER' }])).get(userId) : null;
   // An obscured creature's state is told to nobody but its controller: a die or a critical hit that followed it would tell of it.
   const masked = (t: Token) => t.obscured === true && t.id !== actor.id && (seen ? !seen.tokenIds.has(t.id) : true);
-  const copyOf = (t: Token): Token => (masked(t) ? tokenForRecipient(t, userId ?? undefined) : t);
+  // Nor hit points that the one who rolls is not sent: what waits for a hurt creature is then the DM's to count.
+  const copyOf = (t: Token): Token => (masked(t) ? tokenForRecipient(t, userId ?? undefined) : seen && !sentTokenHp(seen, t.id) ? { ...t, hp: undefined, ...(typeof t.hp?.current === 'number' && t.hp.current <= 0 && { down: true }) } : t);
   const token = copyOf(target);
   const tokens = table.tokens.filter((t) => t.visible !== false && (!seen || seen.sent.has(t.id) || t.id === actor.id)).map((t) => (t.id === token.id ? token : copyOf(t)));
   const effects = (await Promise.all([actor, token].map(async (t) => (masked(t === token ? target : t) ? [] : (await heldOn(campaignId, t)).map((h) => ({ effect: h.effect, targetTokenId: t.id, sourceTokenId: h.sourceTokenId ?? undefined, sourceCharacterId: h.sourceCharacterId ?? undefined, ...(h.hidden && { hidden: true as const }) })))))).flat();

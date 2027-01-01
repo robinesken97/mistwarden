@@ -116,6 +116,8 @@ export const CONTEXT_TAGS = [
   'vsAuraHolder', ...DAMAGE_TYPES.map((t) => `vsDamage:${t}` as const),
   // A creature that has not taken a turn in this fight yet: the first round, and its turn is still to come (targetContext.ts).
   'vsNotActed',
+  // The target is surprised; it misses hit points, where the roller is sent them; no creature on its own side that can be seen is within 5 feet of it (targetContext.ts).
+  'vsSurprised', 'vsHurt', 'vsAlone',
   // The target is within 5 feet and no creature but the target is within 5 feet of the attacker (targetContext.ts).
   'aloneWithTarget',
   // Of a mark on the attacker that hinders it against others: the target is not the creature the mark comes from, and that one can act within 5 feet of it (targetContext.ts markReasons, the only reader that knows).
