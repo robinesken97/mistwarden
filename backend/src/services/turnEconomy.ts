@@ -389,7 +389,7 @@ async function markFoe(io: Server, actor: EconomyActor, data: EconomyUse, mapId:
   if (target.id === marker.id) return refuse('A creature cannot mark itself');
   const entry = combatantOf(actor.campaignId, data.tokenId)!;
   const economy = economyOf(entry);
-  const attacked = economy.counted?.some((act) => act.attack) === true;
+  const attacked = economy.counted?.some((act) => act.attack && !act.contest) === true;
   const problems = [
     ...(tokenDistanceFt(marker, target, map) > 5 ? ['A foe is marked from within 5 feet'] : []),
     ...(modeOf(settings.automation, 'standardActions') !== 'manual' && !attacked ? ['A foe is marked as it is attacked: make the attack first'] : []),

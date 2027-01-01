@@ -232,6 +232,10 @@ describe('optional combat actions', () => {
     expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'mark', targetTokenId: 'cultist' })).error).toBeUndefined();
     expect(readEffects([(await effects())[0].effect])![0]).toMatchObject({ name: MARKED, source: { id: 'brann' } });
 
+    // The foe leaves on its own turn.
+    gm.emit('initiative.next');
+    await sleep(250);
+    expect(getState(campaignId).currentTokenId).toBe('cultist');
     const from = { x: 2, y: 1 };
     const to = { x: 8, y: 1 };
     await placeTokens({ cultist: { position: to } });
@@ -240,6 +244,18 @@ describe('optional combat actions', () => {
     expect(offer.text).toContain('It is marked');
     expect((await call(player, 'reaction.resolve', { id: offer.id, choice: 'use' })).error).toBeUndefined();
     expect(economy('brann')).toMatchObject({ reaction: true, markStruck: getState(campaignId).turnId });
+
+    // The attack the card gives is rolled, though the reaction was used already.
+    const attack = await call(player, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'brann', targetTokenId: 'cultist', roll: { expression: '1d20+1' } });
+    expect(attack.error).toBeUndefined();
+    expect(economy('brann')).toMatchObject({ reaction: true });
+    expect(economy('brann')!.counted).toHaveLength(1);
+  });
+
+  it('opens no mark after a grapple or a shove', async () => {
+    await setRules({ markFoe: true });
+    expect((await contest({ kind: 'shove' })).error).toBeUndefined();
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'mark', targetTokenId: 'cultist' })).error).toBe('A foe is marked as it is attacked: make the attack first');
   });
 
   it('tells the DM alone what a cleaving blow may carry over', async () => {

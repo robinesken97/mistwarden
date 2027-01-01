@@ -164,6 +164,8 @@ export interface CountedAct {
   second?: true;
   /** A weapon attack made with the Attack action (Haste's too), so a bonus attack may follow. */
   attack?: true;
+  /** That attack was a grapple, a shove or an optional contest: it opens no mark. */
+  contest?: true;
   /** That attack was with a light melee weapon (two-weapon fighting). */
   light?: true;
   /** That attack was an unarmed strike or with a monk weapon (Martial Arts). */

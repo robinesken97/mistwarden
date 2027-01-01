@@ -49,14 +49,15 @@ async function tellCleave(io: Server, campaignId: string, event: CombatEvent): P
   const target = event.targets[0];
   if (event.attackKind !== 'melee' || event.spell || !event.actor || cleaved.has(event.id) || target?.outcome !== 'hit' || !target.damage?.applied
     || !target.consequences?.some((c) => (c.kind === 'down' || c.kind === 'killed') && c.status === 'applied')) return;
+  // Noted before the first wait: the same blow sent again meanwhile is not told twice.
+  cleaved.add(event.id);
+  if (cleaved.size > 200) cleaved.delete(cleaved.values().next().value!);
   if (!tableRulesOf((await campaignSettings(campaignId)).rules).cleave) return;
   const token = (await mapTokens(campaignId, event.actor.mapId))?.tokens.find((t) => t.id === target.creature.tokenId);
   const maximum = token && (token.characterId ? sheetMaximum(await tokenSheet(campaignId, token)) : token.hp?.max);
   if (!token || !maximum || target.damage.amount === undefined) return;
   const over = Math.abs(target.damage.amount) - maximum;
   if (over <= 0) return;
-  cleaved.add(event.id);
-  if (cleaved.size > 200) cleaved.delete(cleaved.values().next().value!);
   await emitToTokenPeople(io, campaignId, [], 'effect.hook', {
     effect: 'Cleave', text: `If ${token.name} was unhurt before this blow, ${over} damage may carry over to another creature within reach that the same attack roll hits.`, tokenId: token.id,
   });

@@ -101,6 +101,7 @@ export interface CountedAct {
   took?: 'attack' | 'action' | 'bonus' | 'haste' | 'reaction';
   second?: true;
   attack?: true;
+  contest?: true;
   light?: true;
   monk?: true;
   spell?: 'bonus' | 'cantrip' | 'other';
