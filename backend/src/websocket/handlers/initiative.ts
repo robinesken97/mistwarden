@@ -24,6 +24,7 @@ import {
   removeCombatant,
   setInitiative,
   rollInitiative,
+  initiativeVariantOf,
   rollInitiativeGroup,
   reorderCombatants,
   startCombat,
@@ -37,6 +38,7 @@ import {
   type InitiativeOutcome,
   type Recipient,
 } from '../../services/initiative';
+import { resendEncounter } from '../../services/encounters';
 import { markLairAction, setInLair } from '../../services/lairTurn';
 import { stateRequestAllowed, withinCeiling } from '../shared';
 import { ackFrom, refuseRequest } from '../ack';
@@ -141,6 +143,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       const campaignId = socket.campaignId;
       const typed = TypedRollSchema.optional().safeParse(data?.typed);
       if (!typed.success) { socket.emit('error', { message: typed.error.issues[0]?.message ?? 'That total is not valid' }); return; }
+      const bySide = socket.role !== 'GM' && await initiativeVariantOf(campaignId) === 'side';
       answer(await rollInitiative(io, actor(), { ...data, typed: typed.data }, (token, existingIndex, state) => {
         // Authorize. `controlledBy` is the same ownership field that decides who
         // may move a token (see handlers/tokens.ts), so a player can roll for
@@ -166,7 +169,9 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
         if (playerHasRolled(campaignId, token.id)) {
           return 'You have rolled initiative for this fight already. Ask your DM to change it.';
         }
-        if (typed.data && state.combatants[existingIndex].initiative !== null) return 'That combatant has an initiative already. Ask your DM to change it.';
+        // A value it has stands: an ask for initiative may have taken the mark above away (askInitiative). Under side
+        // initiative a player's roll for one that has its side's value throws nothing and keeps it (rollInitiative).
+        if ((typed.data || !bySide) && state.combatants[existingIndex].initiative !== null) return 'That combatant has an initiative already. Ask your DM to change it.';
         markPlayerRolled(campaignId, token.id);
         return null;
       }));
@@ -376,13 +381,14 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
   });
 
   /**
-   * INITIATIVE.REQUEST_STATE — Client requests current state on (re)connect.
+   * INITIATIVE.REQUEST_STATE — Client requests current state on (re)connect; with it come the open asks for initiative and, to a GM, the open encounter.
    */
   socket.on('initiative.request_state', async () => {
     try {
       if (!socket.campaignId) return;
       if (!stateRequestAllowed(socket, 'initiative.request_state')) return;
       await sendInitiativeState(io, socket.campaignId, [socket as unknown as Recipient]);
+      if (socket.campaignId) await resendEncounter(io, socket.campaignId, socket);
     } catch (error) {
       logger.error('initiative.request_state failed', { err: error });
     }
