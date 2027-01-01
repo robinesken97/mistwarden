@@ -56,9 +56,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A feature that heals its user or gives temporary hit points on a hit does so by itself, also where the hit kills. A feature's own attack can be a bonus action whose use goes with the hit.
 - A feature of your own books can name a creature without gaining advantage against it: its extra damage, a wider critical range or its reaction then hold against that creature alone, and two such features never share their bonus.
 - A hit can leave a mark: the creature has disadvantage on attacks against others than who marked it (at any distance, or only near that one), what it hits besides that one takes half damage, or the next hit by an ally adds damage and ends the mark. A feature can also ask for a hit on its own turn, or for the first hit in the first round of a fight.
+- Weather is drawn anew, on the map itself, so it moves and zooms with it: **Rain**, **Storm** with lightning, **Snow**, **Mist**, **Sand**, **Ash**, **Leaves** and **Sparkles**, each with its **Wind**, **Direction** and **Density** in the Atmosphere panel. **Sheltered areas** are boxes you draw on the map where none of it falls; players are sent only the dry ground they see or have seen. With reduced motion it stands still and never flashes. Needs a database migration.
 
 ### Changed
 
+- The weather belongs to the scene instead of the campaign, and is kept in its copies and in campaign archives. The weather a campaign had goes onto the scene it shows; **Wind** becomes leaves in a gale. For scripts: `PUT .../maps/:id` takes `weather` and `shelteredAreas`, the socket events `atmosphere.effect.set` and `atmosphere.effect.updated` are gone, `weather:request` and `weather:state` are new, and `PUT .../atmosphere/effect` answers 409 while no scene is shown.
 - The MCP server's file reading skips hidden files and folders, and `share_document` reads only `.md` and `.txt` files.
 - The backend log writes `[Hidden]` for values under keys such as `password` or `token`.
 - The setup docs run `chmod 600 .env` after copying the example file.
