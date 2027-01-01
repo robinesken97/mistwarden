@@ -109,6 +109,8 @@ interface DesktopTableProps {
 
 /** The thin line between two groups of a top card. */
 const BAR_LINE = <span className="h-5 w-px shrink-0 bg-ink/20" aria-hidden="true" data-bar-line="" />;
+/** The one before the time of day, 12 px from the word before it as the others; none on the narrow card that has none before the state either. */
+const TIME_LINE = <span className="ml-1 h-5 w-px shrink-0 bg-ink/20 first:hidden @max-[17.5rem]:hidden" aria-hidden="true" data-bar-line="" />;
 // Where the map draws its controls into the bar; stable, so they are registered once.
 /**
  * The same line, drawn before the view button: the map draws that one into its
@@ -993,7 +995,7 @@ export default function DesktopTable({
           title="Dashboard"
           className={cn(
             'inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-xl text-base font-semibold text-ink-secondary hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-            layout === 'wide' && 'pl-2 pr-3',
+            layout === 'wide' && 'px-2',
           )}
         >
           <ChevronLeft className="size-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
@@ -1008,6 +1010,7 @@ export default function DesktopTable({
           {/* A phone's card has room for the dot only. None while the connection is lost: a green dot would contradict it. */}
           {!connection && <StatusChip status={campaign.status} plain dot={layout === 'phone'} />}
           <SceneLine conditions={viewedMap?.sceneConditions} narrowHidden={isGM} />
+          {(isGM || campaign.currentVibe) && TIME_LINE}
           {isGM ? (
             <TimeOfDayMenu campaign={campaign} phone={phone} wide={layout === 'wide'} dockTab={layout === 'phone' && panel.open ? activeTab : null} onFoldDock={fold} className="-mr-[11px] @max-[20rem]:-mr-2.5" />
           ) : campaign.currentVibe && <TimeOfDayText period={campaign.currentVibe} />}

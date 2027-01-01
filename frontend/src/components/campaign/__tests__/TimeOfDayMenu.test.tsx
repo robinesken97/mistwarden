@@ -73,7 +73,7 @@ describe('the card', () => {
     open();
     await screen.findByRole('button', { name: 'Crypt' });
     expect(screen.getAllByRole('dialog', { name: 'Atmosphere' })).toHaveLength(1);
-    expect(screen.getAllByRole('heading').map((h) => h.textContent).filter((t) => t !== 'Atmosphere')).toEqual(['Moods', 'Time of day', 'Weather']);
+    expect(screen.getAllByRole('heading').map((h) => h.textContent).filter((t) => t !== 'Atmosphere')).toEqual(['Moods', 'Time of day', 'Weather of this scene']);
   });
 
   it('switches the period and the weather and stays open, so the map shows each', async () => {
@@ -94,7 +94,7 @@ describe('the card', () => {
     for (const close of [
       () => fireEvent.click(screen.getByRole('button', { name: 'Close' })),
       () => fireEvent.keyDown(document, { key: 'Escape' }),
-      () => fireEvent.click(screen.getByRole('button', { name: /^Edit$|sheltered/i })),
+      () => fireEvent.click(screen.getByRole('button', { name: 'Edit sheltered areas' })),
     ]) {
       open();
       await screen.findByRole('button', { name: 'Crypt' });
@@ -139,13 +139,12 @@ describe('the card', () => {
     vi.unstubAllGlobals();
   });
 
-  it('says what the players see of the time of day and of the weather', async () => {
-    weather('rain');
+  it('says what the players see, and has the editor of the times of day in their head', async () => {
     render(<TimeOfDayMenu campaign={campaign} />);
     open();
     await screen.findByRole('button', { name: 'Crypt' });
-    expect(screen.getByText("Players see its name at the top and the map's tint.")).toBeInTheDocument();
-    expect(screen.getByText('Kept with this scene. Players see the same.')).toBeInTheDocument();
+    expect(screen.getByText('Players see the time, tint and weather')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Edit times of day' })).toHaveLength(1);
   });
 
   it("takes the dock panel's place on a phone, and gives it back", async () => {

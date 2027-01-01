@@ -30,6 +30,7 @@ import { RowGroup } from '@/components/ui/Row';
 import TitleTile from '@/components/ui/TitleTile';
 import '@/styles/note-markdown.css';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
+import { CAP } from './panelList';
 
 export type AiKind = 'npc' | 'read-aloud' | 'note';
 
@@ -184,9 +185,11 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
 }
 
 /** A card that hangs under the top bar: its head with the X, and a body that scrolls. */
-export function BarCard({ open, title, icon, onClose, className, children, ref, role }: {
+export function BarCard({ open, title, subtitle, icon, onClose, className, children, ref, role }: {
   open: boolean;
   title: string;
+  /** The line under the title, as in a side panel's head. */
+  subtitle?: string;
   icon: LucideIcon;
   onClose: () => void;
   /** Its side, width and, for another than the header and tab row leave, its height. */
@@ -205,7 +208,10 @@ export function BarCard({ open, title, icon, onClose, className, children, ref, 
     >
       <div className={cn('flex items-center gap-u12 pt-u16', DIALOG_HEAD_LINE)}>
         <TitleTile icon={icon} />
-        <h3 className={cn('m-0 min-w-0 flex-1 break-words leading-6', CARD_TITLE_CLASS)}>{title}</h3>
+        <div className="flex min-w-0 flex-1 flex-col justify-center gap-3">
+          <h3 className={cn('m-0 break-words leading-6', subtitle && CAP, CARD_TITLE_CLASS)}>{title}</h3>
+          {subtitle && <p className={cn('text-sm leading-5 text-ink-muted', CAP)}>{subtitle}</p>}
+        </div>
         <button type="button" onClick={onClose} aria-label="Close" title="Close" className={cn(CLOSE_BUTTON, '-my-0.5')}>
           <X className="size-[1.125rem]" aria-hidden="true" />
         </button>

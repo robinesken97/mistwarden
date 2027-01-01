@@ -1399,7 +1399,7 @@ This is perfect for behind-the-screen perception checks, wandering monster rolls
 
 ### Time of Day
 
-**Time of day**, in your **Session** tab and in the top bar's **Atmosphere** card, sets the time of day for the scene. A new campaign has four periods, dawn, day, dusk and night; click one to switch (with more than five periods they are a list). Each period tints the whole map for everyone with its own colour filter, fading over a few seconds, and its name shows with a symbol in everyone's top bar. Time of Day changes only how the map looks: it never starts, stops or changes music, and a mood in force stays in force (see [Moods and the time of day](#moods)). **Edit times of day** under them opens the period editor, where you open a period to rename it, set its colour and its filter with sliders, or delete it, and add new ones. Saving the period editor updates everyone's view at once. Edit the period in force and its new colour applies straight away. Rename or delete the period in force and the time of day ends for everyone: the tint fades. Pick a period to set it again. Changing only the capitals of a name, such as dawn to Dawn, keeps that period in force. If Time of Day has been switched off for the campaign, the panel says so in place of the periods, and saving the period editor turns it back on.
+**Time of day**, in your **Session** tab and in the top bar's **Atmosphere** card, sets the time of day for the scene. A new campaign has four periods, dawn, day, dusk and night; click one to switch (with more than five periods they are a list). Each period tints the whole map for everyone with its own colour filter, fading over a few seconds, and its name shows with a symbol in everyone's top bar. Time of Day changes only how the map looks: it never starts, stops or changes music, and a mood in force stays in force (see [Moods and the time of day](#moods)). **Edit times of day** under them (in the card the pencil beside the heading) opens the period editor, where you open a period to rename it, set its colour and its filter with sliders, or delete it, and add new ones. Saving the period editor updates everyone's view at once. Edit the period in force and its new colour applies straight away. Rename or delete the period in force and the time of day ends for everyone: the tint fades. Pick a period to set it again. Changing only the capitals of a name, such as dawn to Dawn, keeps that period in force. If Time of Day has been switched off for the campaign, the panel says so in place of the periods, and saving the period editor turns it back on.
 
 Periods from older versions may still name an audio track; it is kept but never played, and saving the period editor drops it. Music comes from moods and the **Music** panel.
 
@@ -2240,13 +2240,13 @@ Moods go into a campaign archive with the campaign. An imported campaign's moods
 
 The weather lies on the map itself: it moves and zooms with it, under the tokens' names. It belongs to the scene you have open and is kept with it, also in a copy of the scene and in a campaign archive, and your players see the same.
 
-Under **Weather**, in the **Atmosphere** card:
+Under **Weather of this scene**, in the **Atmosphere** card:
 
-- **Kind**: **Rain**, **Storm** (rain with lightning), **Snow**, **Mist**, **Sand**, **Ash**, **Leaves**, **Sparkles** or **None**. A mood sets the kind too, on the scene the table is on; wind, direction and density stay as they are.
+- **The kind**, a tile each: **None**, **Rain**, **Storm** (rain with lightning), **Snow**, **Mist**, **Sand**, **Ash**, **Leaves** or **Sparkles**. With **None** the three settings below are not shown. A mood sets the kind too, on the scene the table is on; wind, direction and density stay as they are.
 - **Wind**: **Calm**, **Breezy** or **Gale**.
 - **Direction**: where it blows to. North is the top of the map.
 - **Density**: **Light**, **Medium** or **Heavy**.
-- **Sheltered areas**: no weather falls inside them, such as under a roof or in a cave. **Edit** puts the card away and takes up their tool on the map: drag a box, which snaps to whole squares, and tap an area to remove it. **Clear all** removes every one and asks once more. **Esc** or **×** puts the tool away.
+- **Sheltered areas**: no weather falls inside them, such as under a roof or in a cave. A press on the row puts the card away and takes up their tool on the map: drag a box, which snaps to whole squares, and tap an area to remove it. **Clear all** removes every one and asks once more. **Esc** or **×** puts the tool away.
 
 **What players learn of sheltered areas.** Never the boxes: a player is sent only the dry ground their tokens see or have seen, by the same sight, walls, light and fog that decide which tokens they see. On a scene without fog and without dynamic lighting they see the whole picture, and so all of the dry ground. **Player preview** shows your own view of them.
 

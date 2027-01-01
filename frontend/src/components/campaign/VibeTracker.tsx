@@ -8,14 +8,15 @@
  */
 
 import { useState } from 'react';
-import { ChevronRight } from 'lucide-react';
-import OpenRow, { ROW_CHEVRON } from '@/components/common/OpenRow';
+import { ChevronRight, Clock, Pencil } from 'lucide-react';
+import OpenRow, { ROW_CHEVRON_FLUSH } from '@/components/common/OpenRow';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useVibeSwitch } from '@/hooks/useVibeSwitch';
 import ConfigureVibeModal from '@/components/campaign/ConfigureVibeModal';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { RowGroup } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Select';
+import IconButton from '@/components/ui/IconButton';
 import { periodIcon } from '@/utils/periodPicture';
 import { cn } from '@/utils/cn';
 import { CAP, CHOSEN, SEGMENTS } from './panelList';
@@ -23,7 +24,7 @@ import { CAP, CHOSEN, SEGMENTS } from './panelList';
 /** As many periods as stand side by side as segments. */
 const MAX_SEGMENTS = 5;
 
-/** `onPassTime`, from the top bar's card: a row that opens the Pass time window. The Session panel has none. */
+/** `onPassTime`, from the top bar's card: a row that opens the Pass time window, and the period editor behind a small button in the head. The Session panel has neither. */
 export default function VibeTracker({ onPassTime }: { onPassTime?: () => void }) {
   const { campaign, userRole, currentVibe } = useCampaign();
   const [isConfigureOpen, setIsConfigureOpen] = useState(false);
@@ -43,7 +44,12 @@ export default function VibeTracker({ onPassTime }: { onPassTime?: () => void })
 
   return (
     <>
-      <RowGroup title="Time of day" className={onPassTime && '@container [&_.group-note]:text-center'} note={vibeEnabled ? onPassTime && "Players see its name at the top and the map's tint." : 'Time of day is off for this campaign. Edit the periods and save them to turn it on.'}>
+      <RowGroup
+        title="Time of day"
+        className={onPassTime && '[&_.group-note]:text-center'}
+        end={onPassTime && <IconButton ghost size="hit" icon={Pencil} label="Edit times of day" title="Edit times of day" aria-haspopup="dialog" className="-mx-2 -my-2.5" onClick={() => setIsConfigureOpen(true)} />}
+        note={vibeEnabled ? undefined : 'Time of day is off for this campaign. Edit the periods and save them to turn it on.'}
+      >
         {vibeEnabled && periods.length > MAX_SEGMENTS && (
           <Select
             aria-label="Time of day"
@@ -72,12 +78,15 @@ export default function VibeTracker({ onPassTime }: { onPassTime?: () => void })
           />
         )}
         {onPassTime ? (
-          // Under each other, the last row's 44 px hold 4 px more air than a row's 12, which would widen the next head's.
-          <div className={cn('row-list-ruled -mb-1 @min-[26rem]:mb-0', vibeEnabled && 'mt-3')}>
-            <div data-row="" className="row-pair row-pair-wide [--pair:minmax(0,1fr)_10.875rem]">
-              <OpenRow title="Pass time" line="Rest, hours, travel or downtime" label="Pass time" trailing={ROW_CHEVRON} onOpen={onPassTime} />
-              <OpenRow title="Edit times of day" label="Edit times of day" trailing={ROW_CHEVRON} onOpen={() => setIsConfigureOpen(true)} />
-            </div>
+          <div className={cn('row-list-ruled', vibeEnabled && 'mt-3')}>
+            <OpenRow
+              title="Pass time"
+              line="Rest, hours, travel or downtime"
+              label="Pass time"
+              lead={<span className="grid size-10 place-items-center rounded-full border border-ink/22"><Clock className="size-5 text-ink-secondary" aria-hidden="true" /></span>}
+              trailing={ROW_CHEVRON_FLUSH}
+              onOpen={onPassTime}
+            />
           </div>
         ) : (
           <button type="button" aria-haspopup="dialog" onClick={() => setIsConfigureOpen(true)}

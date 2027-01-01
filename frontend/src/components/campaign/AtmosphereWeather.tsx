@@ -1,20 +1,23 @@
 // Added for Mistwarden on 2027-01-01.
 // ============================================
 // The top bar's weather (DM only, in TimeOfDayMenu's card): the scene on the DM's screen has it, so each row saves with that scene
-// (stores/weatherStore). Wind and density are numbers from 0 to 1 in three steps here. Edit takes up the map's tool for
+// (stores/weatherStore). Wind and density are numbers from 0 to 1 in three steps here. Sheltered areas takes up the map's tool for
 // the areas no weather falls inside (map/tools/useShelterTool.ts).
 // ============================================
 
 import { useState } from 'react';
-import { CircleArrowUp } from 'lucide-react';
-import { Button, Select } from '@/components/ui';
+import { Ban, CircleArrowUp } from 'lucide-react';
+import OpenRow, { ROW_CHEVRON_FLUSH } from '@/components/common/OpenRow';
+import { Select } from '@/components/ui';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { saveSceneWeather, useWeatherStore } from '@/stores/weatherStore';
 import { apiErrorMessage } from '@/utils/errors';
-import { hasWeather, type Weather } from '@/utils/weather';
-import { WEATHER_OPTIONS } from './AtmosphereMoods';
+import { cn } from '@/utils/cn';
+import { hasWeather, WEATHER_KINDS, WEATHER_LABELS, type Weather } from '@/utils/weather';
+import { WEATHER_ICONS } from './AtmosphereMoods';
 import { EDIT_SHELTERS_EVENT } from './map/tools/useShelterTool';
+import { CAP, CHOSEN, SEGMENTS } from './panelList';
 
 /** Where to, in degrees clockwise from the map's top: north is up. */
 const DIRECTIONS = [
@@ -22,11 +25,15 @@ const DIRECTIONS = [
   ['To the south', 'S'], ['To the south-west', 'SW'], ['To the west', 'W'], ['To the north-west', 'NW'],
 ].map(([name, short], i) => [String(i * 45), name, short] as const);
 
-// shortcut: a ghost Select (40 px, touch 44) would set a one-line row's height, leaving 18 px of ink to the hairline and 30
-// from the group's note instead of 12 and 24. Fixed for these two rows only; in Row's CSS once every select row wants it.
-const SELECT_ROW = 'min-h-0!';
-// Its chevron stands on the line of the other rows' (OpenRow ROW_CHEVRON).
-const SELECT_IN_ROW = '-my-4! -mr-2.5 w-max';
+// Its chevron's ink ends on its half's right edge, and its box does not set the row's height.
+const SELECT_IN_ROW = '-my-4! -mr-[calc(.5rem+var(--chevron-ink-in))] w-max';
+
+/** The kinds as tiles, None first: three to a row, each as wide as the next. */
+const KINDS = [['none', 'None', Ban] as const, ...WEATHER_KINDS.map((kind) => [kind, WEATHER_LABELS[kind], WEATHER_ICONS[kind]] as const)]
+  .map(([kind, name, Icon]) => [kind, (
+    <span className="flex items-center justify-center gap-1.5"><Icon className="size-4 shrink-0" aria-hidden="true" /><span className={CAP}>{name}</span></span>
+  )] as const);
+const KIND_LOOK = Object.fromEntries(KINDS.map(([kind]) => [kind, CHOSEN]));
 
 const STEPS = ['0', '0.5', '1'] as const;
 /** The step nearest a number the API set between two. */
@@ -51,7 +58,6 @@ export default function AtmosphereWeather({ campaignId, onEditShelters }: { camp
           label={label}
           hideLabel
           fit
-          disabled={off}
           value={weather ? nearest(weather[key]) : null}
           onChange={(v) => change({ [key]: Number(v) })}
           options={STEPS.map((v, i) => [v, names[i]] as const)}
@@ -60,46 +66,51 @@ export default function AtmosphereWeather({ campaignId, onEditShelters }: { camp
     />
   );
   return (
-    <RowGroup title="Weather" className="@container -mb-u12 [&_.group-note]:text-center" note={!scene ? 'Open a scene first.' : off ? 'Choose a kind first.' : 'Kept with this scene. Players see the same.'}>
-      {/* On a 360 px phone the letters stand without the arrow. In the wide card its chevrons stand under those of Pass time and Edit times of day (VibeTracker). */}
-      <div data-row="" className="row-pair [--pair:minmax(0,1fr)_max-content] @min-[26rem]:[--pair:minmax(0,1fr)_10.875rem]">
-        <Row
-          title="Kind"
-          className={SELECT_ROW}
-          trailing={(
-            <Select className={SELECT_IN_ROW} aria-label="Weather" disabled={!scene} value={off ? '' : weather.kind} onChange={(e) => change({ kind: (e.target.value || 'none') as Weather['kind'] })}>
-              {WEATHER_OPTIONS}
-            </Select>
-          )}
-        />
-        <Row
-          title="Direction"
-          className={SELECT_ROW}
-          trailing={(
-            <Select
-              className={SELECT_IN_ROW}
-              aria-label="Direction"
-              disabled={off}
-              value={String((Math.round((weather?.direction ?? 180) / 45) * 45) % 360)}
-              optionIcon={(deg) => <CircleArrowUp aria-hidden="true" className="size-4 shrink-0 @max-[21rem]:hidden" style={{ rotate: `${deg}deg` }} />}
-              onChange={(e) => change({ direction: Number(e.target.value) })}
-            >
-              {DIRECTIONS.map(([deg, name, short]) => <option key={deg} value={deg} data-short={short}>{name}</option>)}
-            </Select>
-          )}
-        />
-      </div>
-      <div data-row="" className="row-pair row-pair-wide row-pair-segments">
-        {steps('wind', 'Wind', ['Calm', 'Breezy', 'Gale'])}
-        {steps('density', 'Density', ['Light', 'Medium', 'Heavy'])}
-      </div>
-      <Row
-        title={<>Sheltered areas <span className="font-normal text-ink-muted">{scene?.sheltered.length ?? 0}</span></>}
-        line="No weather falls inside them."
-        trailing={(
-          <Button variant="soft" disabled={!scene} onClick={() => { onEditShelters(); window.dispatchEvent(new Event(EDIT_SHELTERS_EVENT)); }}>Edit</Button>
-        )}
+    <RowGroup title="Weather of this scene" className={cn('@container [&_.group-note]:text-center', off ? '-mb-u12' : '-mb-u16')} note={!scene && 'Open a scene first.'}>
+      <ChoiceSegments
+        label="Weather"
+        hideLabel
+        className={cn(SEGMENTS, 'mt-0 [&>[role=radiogroup]]:grid-flow-row [&>[role=radiogroup]]:grid-cols-3 [&_[aria-checked=true]_svg]:text-brand-ink')}
+        disabled={!scene}
+        value={off ? 'none' : weather.kind}
+        options={KINDS}
+        chosenClass={KIND_LOOK}
+        onChange={(kind) => change({ kind })}
       />
+      <div className="row-list-ruled mt-3">
+        {!off && (
+          <div data-row="" className="row-pair row-pair-segments">
+            {steps('wind', 'Wind', ['Calm', 'Breezy', 'Gale'])}
+            {steps('density', 'Density', ['Light', 'Medium', 'Heavy'])}
+          </div>
+        )}
+        <div data-row="" className={cn(!off && 'row-pair')}>
+          {!off && (
+            <Row
+              title="Direction"
+              trailing={(
+                <Select
+                  className={SELECT_IN_ROW}
+                  aria-label="Direction"
+                  value={String((Math.round(weather.direction / 45) * 45) % 360)}
+                  optionIcon={(deg) => <CircleArrowUp aria-hidden="true" className="size-4 shrink-0" style={{ rotate: `${deg}deg` }} />}
+                  onChange={(e) => change({ direction: Number(e.target.value) })}
+                >
+                  {DIRECTIONS.map(([deg, name, short]) => <option key={deg} value={deg} data-short={short}>{name}</option>)}
+                </Select>
+              )}
+            />
+          )}
+          <OpenRow
+            title={<>Sheltered areas <span className="font-normal text-ink-muted">{scene?.sheltered.length ?? 0}</span></>}
+            line={off && 'No weather falls inside them.'}
+            label="Edit sheltered areas"
+            disabled={!scene}
+            trailing={ROW_CHEVRON_FLUSH}
+            onOpen={() => { onEditShelters(); window.dispatchEvent(new Event(EDIT_SHELTERS_EVENT)); }}
+          />
+        </div>
+      </div>
       {error && <p role="alert" className="mb-u12 text-sm text-danger-ink">{error}</p>}
     </RowGroup>
   );

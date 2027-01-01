@@ -26,6 +26,7 @@ import PassTime from './PassTime';
 import VibeTracker from './VibeTracker';
 
 const TITLE = 'Atmosphere';
+const SUBTITLE = 'Players see the time, tint and weather';
 const SYMBOL = 'size-4 shrink-0';
 
 /**
@@ -102,14 +103,14 @@ export default function TimeOfDayMenu({ campaign, phone, wide, dockTab = null, o
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => { setOpen(!open); setUsed(true); if (!open && dockTab) onFoldDock?.(); }}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] pr-2 pl-2 text-sm font-semibold text-ink-secondary transition-colors hover:bg-ink/[.06] aria-expanded:bg-ink/[.06] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand @max-[20rem]:min-w-11 @max-[20rem]:justify-center @max-[20rem]:bg-fill @max-[20rem]:px-0 @max-[20rem]:hover:bg-fill-on @max-[20rem]:aria-expanded:bg-fill-on"
+          className="inline-flex min-h-11 items-center gap-0.5 rounded-[10px] pr-1 pl-2 text-sm font-semibold text-ink-secondary transition-colors hover:bg-ink/[.06] aria-expanded:bg-ink/[.06] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand @max-[20rem]:min-w-11 @max-[20rem]:justify-center @max-[20rem]:bg-fill @max-[20rem]:px-0 @max-[20rem]:hover:bg-fill-on @max-[20rem]:aria-expanded:bg-fill-on"
         >
           {face}
           <ChevronDown aria-hidden="true" className="size-5 shrink-0 text-ink-muted @max-[20rem]:hidden" />
         </button>
       </Tooltip>
       {asSheet ? used && (
-        <BottomSheet open={open} title={TITLE} icon={Cloud} height={height} onHeightChange={setHeight} onClose={close} edges={PHONE_SHEET_EDGES}>
+        <BottomSheet open={open} title={TITLE} subtitle={SUBTITLE} icon={Cloud} height={height} onHeightChange={setHeight} onClose={close} edges={PHONE_SHEET_EDGES}>
           {/* The head's own 2 px under its tile count towards the first group head's 28. */}
           <ScrollBody className="h-full overflow-y-auto overscroll-contain px-u16 pb-u16 [&>:first-child>:first-child]:[--sub-above:.125rem]">{groups}</ScrollBody>
         </BottomSheet>
@@ -130,6 +131,7 @@ function Card({ wide, toFoot, onClose, children }: { wide?: boolean; /** Nothing
         role="dialog"
         open
         title={TITLE}
+        subtitle={SUBTITLE}
         icon={Cloud}
         onClose={onClose}
         // Under the title card, as wide as it and the panel below it; on a tablet it ends above the tab bar.
