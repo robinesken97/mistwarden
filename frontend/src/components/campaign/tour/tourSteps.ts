@@ -13,7 +13,7 @@
  * (aria-expanded or aria-selected) is not pressed, as every one of them is
  * a toggle and would close what is open. With nothing found the step is a
  * card in the middle of the screen. A step about the map first folds or closes
- * what lies over it (`folds`).
+ * what lies over it and fits the map into the room left (`folds`).
  *
  * Outside the practice campaign the tours only explain; in it, a step can
  * also ask for the thing to be tried (`task`). There the DM's Tour button
@@ -27,6 +27,7 @@
  * so a reload comes back to the same step.
  */
 
+import { useTableChrome } from '@/stores/tableChromeStore';
 import type { AutomationPreset } from '@/constants/automation';
 import { optionalStorage } from '@/utils/optionalStorage';
 
@@ -78,6 +79,10 @@ const LIBRARY = ['more-menu', 'tab-library'];
 const MORE_MENU = ['more-menu'];
 /** The anchor of the button that folds or closes what lies over the map: a docked panel (DesktopTable), a phone's rail card (MapCanvas). */
 const FOLD_PANEL = 'fold-panel';
+/** The X of a rail card beside the map (DM tools, Spell area): a pressed creature's sheet would open under it. */
+const CLOSE_TOOLS = 'close-tools';
+/** The map rail's Fit map. */
+const FIT_MAP = 'fit-map';
 
 const END: TourStep = {
   id: 'end',
@@ -98,7 +103,7 @@ export const GM_TOUR: readonly TourStep[] = [
     id: 'map',
     title: 'The map',
     folds: true,
-    body: 'Everyone at the table sees this map. Drag an empty spot or scroll to move it. Zoom with a pinch, Ctrl and the mouse wheel, or the zoom buttons. On a phone or tablet the rail has Fit map in place of the zoom buttons.',
+    body: 'Everyone at the table sees this map. Drag an empty spot or scroll to move it. Zoom with a pinch, Ctrl and the mouse wheel, or the zoom buttons. On a small screen the rail has Fit map in place of the zoom buttons.',
     task: 'Move the map a little and zoom in on the courtyard.',
     targets: ['map'],
     openers: MAP,
@@ -191,7 +196,7 @@ export const GM_TOUR: readonly TourStep[] = [
     id: 'press',
     folds: true,
     title: 'Press a token',
-    body: 'Press a token to open it: a creature its stat block, a character its sheet. On a phone or tablet a small head shows at the foot first: press it to open.',
+    body: 'Press a token to open it: a creature its stat block, a character its sheet. On a small screen a small bar with its name shows at the foot first: press that.',
     task: 'Press the Wolf, then the Scout.',
     targets: ['map'],
   },
@@ -275,7 +280,7 @@ export const PLAYER_TOUR: readonly TourStep[] = [
     id: 'press',
     folds: true,
     title: 'Press your token',
-    body: 'Press your token to open your character sheet. On a phone or tablet a small head shows at the foot first: press it to open.',
+    body: 'Press your token to open your character sheet. On a small screen a small bar with its name shows at the foot first: press that.',
     task: 'Press the Scout.',
     needs: 'own-token',
     targets: ['map'],
@@ -355,7 +360,7 @@ export const FIGHT_TOUR: readonly TourStep[] = [
     ways: {
       digital: { task: 'Close each roll the app shows, then look: it has taken the damage off.', ...SHEET_HP },
       hybrid: { task: 'Press Apply on the card of the attack. Until then nothing is taken off.' },
-      table: { task: 'Roll 2d4 + 2 and take it off on the sheet.', ...SHEET_HP },
+      table: { task: 'Roll 2d4 + 2. Press the hit points, type it in and press Damage.', ...SHEET_HP },
     },
     targets: ['map'],
   },
@@ -366,7 +371,7 @@ export const FIGHT_TOUR: readonly TourStep[] = [
     ways: {
       digital: { task: 'Look at the foot of the Scout’s sheet: the app has rolled. Under 10 the spell ends.' },
       hybrid: { task: 'Press Roll on the Scout’s sheet, roll your d20 and type it in.' },
-      table: { task: 'Roll d20 + 2. Under 10 the spell ends: take it off under Effects.' },
+      table: { task: 'Roll d20 + 2. Under 10 the spell ends: press End under Effects.' },
     },
     ...PANEL_SHEET,
   },
@@ -433,13 +438,6 @@ export const SIDE_TOUR: readonly TourStep[] = [
     ...PANEL_SHEET,
   },
   {
-    id: 'place-area',
-    title: 'A spell’s area',
-    body: 'A spell with an area has a Place area button on the sheet. It shows the shape on the map and spends nothing.',
-    task: 'Open Burning Hands under Spells, then press Place area.',
-    ...PANEL_SHEET,
-  },
-  {
     id: 'log',
     title: 'Their dice and chat',
     body: 'Players read rolls and messages under Dice, but never your secret rolls. They roll dice, write to the table and whisper there.',
@@ -465,8 +463,16 @@ export const SIDE_TOUR: readonly TourStep[] = [
   {
     id: 'target',
     title: 'Choosing a target',
-    body: 'A player presses an attack or casts a spell on the sheet, then presses a creature on the map. Your players find a tour of their own in their More menu.',
+    body: 'A player presses an attack or casts a spell on the sheet, then presses a creature on the map.',
     task: 'Press the Shortbow, then press the Wolf on the map.',
+    ...PANEL_SHEET,
+  },
+  // The last one: it leaves the Spell area tool in hand, which takes the next press on the map.
+  {
+    id: 'place-area',
+    title: 'A spell’s area',
+    body: 'A spell with an area has a Place area button on the sheet. It shows the shape on the map and spends nothing. Your players find a tour of their own in their More menu.',
+    task: 'Open Burning Hands under Spells, then press Place area.',
     ...PANEL_SHEET,
   },
 ];
@@ -523,7 +529,18 @@ export function findShown(anchors: readonly string[], dom: TourDom): Element | n
 export async function revealStep(step: Pick<TourStep, 'targets' | 'openers' | 'folds'>, dom: TourDom, cancelled: () => boolean = () => false): Promise<Element | null> {
   if (step.targets.length === 0) return null;
   // Everything over the map that says it folds: a panel, and on a phone a card of the rail's.
-  if (step.folds) dom.find(FOLD_PANEL).filter((el) => dom.shown(el)).forEach((el) => dom.press(el));
+  if (step.folds) {
+    if (step.targets.includes('map')) dom.find(CLOSE_TOOLS).filter((el) => dom.shown(el)).forEach((el) => dom.press(el));
+    const over = dom.find(FOLD_PANEL).filter((el) => dom.shown(el));
+    const cover = useTableChrome.getState().mapCover;
+    if (over.length > 0) {
+      over.forEach((el) => dom.press(el));
+      // Until it has slid away and the map counts its room as free.
+      await dom.wait(() => useTableChrome.getState().mapCover !== cover);
+    }
+    // Then the whole map in the room that is free now: the creatures stood under the panel, or off screen after a drag.
+    if (!cancelled()) dom.find(FIT_MAP).forEach((el) => dom.press(el));
+  }
   const target = () => {
     for (const anchor of step.targets) dom.find(anchor).forEach((el) => dom.scrollIn(el));
     return findShown(step.targets, dom);

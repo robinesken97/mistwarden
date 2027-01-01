@@ -117,6 +117,23 @@ describe('finding a step’s target', () => {
     expect(page.pressed).toEqual(['fold-panel']);
   });
 
+  it('fits the map into the room left, after the fold and with nothing to fold', async () => {
+    const page = fakePage({ 'fold-panel': { shown: true }, 'fit-map': { shown: true }, map: { shown: true } });
+    await revealStep({ ...step(['map']), folds: true }, page.dom);
+    expect(page.pressed).toEqual(['fold-panel', 'fit-map']);
+    const open = fakePage({ 'fit-map': { shown: true }, map: { shown: true } });
+    await revealStep({ ...step(['map']), folds: true }, open.dom);
+    expect(open.pressed).toEqual(['fit-map']);
+  });
+
+  it('closes the tools beside the map before a step about the map itself, not before one of the tools’ own', async () => {
+    const page = fakePage({ 'close-tools': { shown: true }, 'gm-fog': { shown: true }, map: { shown: true } });
+    await revealStep({ ...step(['gm-fog']), folds: true }, page.dom);
+    expect(page.pressed).toEqual([]);
+    await revealStep({ ...step(['map']), folds: true }, page.dom);
+    expect(page.pressed).toEqual(['close-tools']);
+  });
+
   it('folds nothing for a step about something else', async () => {
     const page = fakePage({ 'fold-panel': { shown: true }, 'panel-log': { shown: true } });
     await revealStep(step(['panel-log']), page.dom);

@@ -146,6 +146,8 @@ export default function PracticeTour({ campaign, userId }: { campaign: Campaign;
     if (kind === 'fight') playAs(way, true);
     // The other two press the Wolf's Bite and the Shortbow on the map: a way with real dice, left on by the fight, asks for no target there.
     else if (preset === 'hybrid' || preset === 'table') playAs('digital', false);
+    // Its switch on the sheet is this device's own: it stays on here when the way was switched back on another.
+    else if (scout) setScoutView({ realDice: false });
   };
 
   const switchTo = (next: PlayWay) => {

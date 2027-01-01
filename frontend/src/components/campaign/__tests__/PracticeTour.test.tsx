@@ -5,9 +5,9 @@
  * the fight back), and the way taken to a campaign of the DM's own.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { AUTOMATION_PRESETS, deriveAutomationPreset, withAutomationDefaults } from '@/constants/automation';
-import { readSheetView } from '@/components/sheet/useSheetView';
+import { readSheetView, useSheetView } from '@/components/sheet/useSheetView';
 import { useOpenSheet } from '@/stores/openSheetStore';
 import type { Campaign } from '@/types';
 import PracticeTour, { wayChanges } from '../PracticeTour';
@@ -115,6 +115,14 @@ describe('the way to play', () => {
     expect(sent.reactionTimeout).toBe(30);
     expect(readSheetView('scout').realDice).toBe(realDice);
     expect(fight).toHaveBeenLastCalledWith('p1');
+  });
+
+  it('takes real dice off the Scout’s sheet for a chapter that presses its rolls, when another device switched the way back', async () => {
+    const other = renderHook(() => useSheetView('scout'));
+    act(() => other.result.current.set({ realDice: true }));
+    tour();
+    await chapter('The player’s side');
+    expect(readSheetView('scout').realDice).toBe(false);
   });
 
   it('goes back to the first step from a middle one, and stays on the last', async () => {

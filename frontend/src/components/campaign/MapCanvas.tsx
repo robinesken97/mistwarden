@@ -6250,7 +6250,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         return <RailCard title="Measure" icon={Ruler} onClose={putRulerAway} strip={strip}>{measureBody}</RailCard>;
       case 'aoe':
         return (
-          <RailCard title="Spell area" icon={Target} onClose={handleToggleAoE} closeTour={strip ? 'fold-panel' : undefined} strip={strip}>
+          <RailCard title="Spell area" icon={Target} onClose={handleToggleAoE} closeTour={strip ? 'fold-panel' : 'close-tools'} strip={strip}>
             <SpellAreaCard
               campaignId={campaign?.id} isGM={isGM} mayDraw={mayDraw} coarsePointer={coarsePointer} userId={user?.id} tokens={tokens}
               config={aoeConfig} setConfig={setAoEConfig} anchored={!!aoeAnchor} clearAnchor={() => setAoEAnchor(null)}
@@ -6278,7 +6278,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             title="DM tools"
             icon={Layers}
             // A phone's strip lies over the map: the tour closes it before a step about the map.
-            closeTour={strip ? 'fold-panel' : undefined}
+            closeTour={strip ? 'fold-panel' : 'close-tools'}
             onClose={() => { hideTools(); gmToolsButtonRef.current?.focus({ preventScroll: true }); }}
             strip={strip}
             tabs={(
@@ -6363,13 +6363,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       )}
     </RailCell>,
     ...(compact ? [
-      <RailCell key="fit" label="Fit map" icon={Maximize2} onNameHeld={railHint.dismiss} onClick={mapControlActions.fit} />,
+      <RailCell key="fit" label="Fit map" icon={Maximize2} tour="fit-map" onNameHeld={railHint.dismiss} onClick={mapControlActions.fit} />,
     ] : [
       <RailCell key="zoom-out" label="Zoom out" icon={ZoomOut} onNameHeld={railHint.dismiss}
         onClick={() => mapControls.zoomOut(zoomCenter)} disabled={mapControls.zoom <= mapControls.minZoom} />,
       <RailCell key="zoom-in" label="Zoom in" icon={ZoomIn} onNameHeld={railHint.dismiss}
         onClick={() => mapControls.zoomIn(zoomCenter)} disabled={mapControls.zoom >= mapControls.maxZoom} />,
-      <RailCell key="fit" label="Fit map" icon={Maximize2} onNameHeld={railHint.dismiss} onClick={mapControlActions.fit} />,
+      <RailCell key="fit" label="Fit map" icon={Maximize2} tour="fit-map" onNameHeld={railHint.dismiss} onClick={mapControlActions.fit} />,
     ]),
   ];
   const railTools = [
