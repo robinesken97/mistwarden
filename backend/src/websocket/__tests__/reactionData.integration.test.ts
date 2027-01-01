@@ -1996,6 +1996,116 @@ describe('a critical hit made a normal one', () => {
   });
 });
 
+describe('a turn that starts or ends near a creature, and one that comes near', () => {
+  const next = () => ask('gm', 'initiative.next', { skipCards: true });
+  const spores = (on: string, more: object = {}) => reaction({ on, do: 'save', ability: 'con', dc: 'cha', dice: { count: 1, sides: 4 }, type: 'necrotic', feet: 10, sees: true, ...more });
+  const orcSaves = (saves: object, x = 2, y = 2, more: object = {}) => (t: Tok) => at('dog', 9, 9)(at('bob', 9, 1)(at('knight', 15, 15)(at('orc', x, y, { statBlock: { ac: 13, savingThrows: saves }, ...more })(t))));
+  const asked = async () => { await until(() => copies('gm').some((e) => e.feature?.name === NAME && ['resolved', 'applied'].includes(e.stage)), 'the save'); await quiet(); return copies('gm').filter((e) => e.feature?.name === NAME).at(-1)!; };
+
+  it('takes damage as its turn starts near the holder, where it fails the save', async () => {
+    await setSheet(aliceId, ward([spores('turnStart'), spores('comesNear')]));
+    await setTokens(orcSaves({ con: -40 }));
+    fight('knight');
+    expect(await next()).toMatchObject({ ok: true });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(offersTo('alice')[0]).toMatchObject({ kind: 'event', text: 'Orc starts its turn near you.', options: [{ name: NAME }] });
+    expect(offersTo('bob')).toEqual([]);
+    expect(await use('alice')).toEqual({ ok: true });
+    expect(await asked()).toMatchObject({ actor: { tokenId: 'pc' }, targets: [{ creature: { tokenId: 'orc' }, outcome: 'fail', damage: { parts: [{ type: 'necrotic' }] } }] });
+    expect(economy('pc')).toMatchObject({ reaction: true });
+  });
+
+  it('offers a feature\'s stronger one in its state alone', async () => {
+    await setSheet(aliceId, ward([spores('turnStart'), spores('turnStart', { dice: { count: 2, sides: 1 } })]));
+    await setTokens(orcSaves({ con: -40 }));
+    fight('knight');
+    await next();
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(offersTo('alice')[0].options).toHaveLength(1);
+    await use('alice');
+    expect((await asked()).targets[0].damage).toMatchObject({ amount: 2 });
+  });
+
+  it('is offered as the creature comes near, not as it moves about there or is pushed', async () => {
+    await setSheet(aliceId, ward([spores('comesNear')]));
+    await setTokens(orcSaves({ con: -40 }, 3, 1));
+    fight('knight');
+    move('orc', 2, 1);
+    await quiet();
+    expect(offersTo('gm')).toEqual([]);
+    await setTokens(orcSaves({ con: -40 }, 6, 1));
+    move('orc', 3, 1);
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(cardsOf('alice')).toEqual([['pc', 'Orc comes near you.']]);
+  });
+
+  it('is not offered for a friend, one too far away or one the player is not sent, and goes as the turn passes', async () => {
+    await setSheet(aliceId, ward([spores('turnStart')]));
+    for (const change of [orcSaves({}, 5, 1), orcSaves({}, 2, 2, { disposition: 'friendly' }), orcSaves({}, 2, 2, { visible: false })]) {
+      await setTokens(change);
+      fight('knight');
+      await next();
+      await quiet();
+    }
+    expect(offersTo('gm')).toEqual([]);
+    await setTokens(orcSaves({}));
+    fight('knight');
+    await next();
+    await until(() => offersTo('alice').length === 1, 'the card');
+    await next();
+    await until(() => heard.alice.some(([e]) => e === 'reaction.resolved'), 'its end');
+    expect(await use('alice')).toMatchObject({ ok: false });
+    expect(economy('pc')?.reaction).not.toBe(true);
+  });
+
+  it('holds who fails as its turn ends, with a save again each turn', async () => {
+    await setSheet(aliceId, ward([reaction({ on: 'turnEnd', do: 'save', ability: 'wis', dc: 'cha', gives: ['charmed', 'incapacitated'], stops: true, feet: 30, sees: true })]));
+    await automation({ effects: 'auto', playerResults: 'apply' });
+    await setTokens(orcSaves({ wis: -40 }));
+    await next();
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(cardsOf('alice')).toEqual([['pc', 'Orc ends its turn near you.']]);
+    expect(await use('alice')).toEqual({ ok: true });
+    await asked();
+    const [row] = await prisma.activeEffect.findMany({ where: { campaignId, targetTokenId: 'orc' } });
+    expect(row.effect).toMatchObject({ duration: { rounds: 10 }, modifiers: [{ condition: 'charmed' }, { condition: 'incapacitated' }, { kind: 'speedScale', factor: 0 }], hooks: [{ at: 'turnEnd', action: { save: { ability: 'wis', dc: 14 } } }] });
+  });
+
+  it('lets a push follow the failed save, of no creature too large', async () => {
+    await setSheet(aliceId, ward([reaction({ on: 'turnEnd', do: 'save', ability: 'str', dc: 'cha', move: 30, maxSize: 'Huge', feet: 30, sees: true })]));
+    await setTokens(orcSaves({ str: -40 }, 6, 1, { size: { width: 4, height: 4 } }));
+    await next();
+    await quiet();
+    expect(offersTo('gm')).toEqual([]);
+    fight();
+    await setTokens(orcSaves({ str: -40 }, 6, 1));
+    await next();
+    await until(() => offersTo('alice').length === 1, 'the card');
+    await use('alice');
+    const { id } = await asked();
+    expect(await ask('alice', 'token.push', { tokenId: 'orc', mapId, fromTokenId: 'pc', feet: 30, direction: 'toward', eventId: id })).toMatchObject({ ok: true });
+    const orc = ((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as unknown as Tok[]).find((t) => t.id === 'orc')!;
+    expect(orc.position).toEqual({ x: 2, y: 1 });
+  });
+
+  it('lets the holder move once without an opportunity attack', async () => {
+    await setSheet(aliceId, ward([reaction({ on: 'turnEnd', do: 'move', feet: 5, sees: true })]));
+    await setTokens(orcSaves({}));
+    await next();
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(offersTo('alice')[0].options).toEqual([expect.objectContaining({ name: `${NAME}: move up to half your speed` })]);
+    expect(await use('alice')).toEqual({ ok: true });
+    clear();
+    move('pc', 1, 7);
+    await quiet();
+    expect(offersTo('gm')).toEqual([]);
+    move('pc', 1, 2);
+    await quiet();
+    move('pc', 1, 7);
+    await until(() => offersTo('gm').length === 1, "the orc's card");
+  });
+});
+
 describe('an attack made on another creature before its roll', () => {
   const cover = ward([reaction({ on: 'attacked', do: 'divert', to: 'cover' })]);
   const charm = ward([reaction({ on: 'attacked', do: 'divert', to: 'nearest', ability: 'wis', dc: 'cha', immuneTo: 'charmed', oncePerTarget: 'long', feet: 30, sees: true })]);

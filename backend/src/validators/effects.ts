@@ -26,6 +26,7 @@ import {
   DEFENSE_PIERCES,
   DICE_SIDES,
   EFFECT_CONDITIONS,
+  TURN_MOMENTS,
   FEATURE_TEMP_HP_ON,
   EFFECT_SOURCE_KINDS,
   EFFECT_TONES,
@@ -367,6 +368,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
         z.object({ on: z.literal('attacked'), do: z.literal('divert'), to: z.literal('nearest'), ability: abilityKey, dc: abilityKey.optional(), immuneTo: z.enum(['charmed', 'frightened']).optional(), oncePerTarget: z.enum(ONCE_PER).optional(), ...reactionNeeds }).strict(),
       ]),
       z.object({ on: z.literal('missed'), do: z.literal('redirect'), ...reactionNeeds }).strict(),
+      z.object({ on: z.literal('turnEnd'), do: z.literal('move'), ...reactionNeeds, feet: whole(5, 1000) }).strict(),
       z.object({ on: z.literal('saved'), do: z.literal('evade'), ...reactionNeeds }).strict(),
       z.object({ do: z.literal('ac'), amount: formulaSchema.refine((a) => typeof a !== 'number' || (a >= 1 && a <= 10), { error: 'From 1 to 10' }).optional(), dice: diceFormula.optional(), rounds: whole(1, 10).optional(), orHalve: z.literal(true).optional(), onMiss: z.literal(true).optional(), ...hitOf }).strict()
         .refine((r) => !r.onMiss || !!r.costs, { error: 'onMiss says when its cost is taken' })
@@ -401,6 +403,14 @@ const modifierUnion = z.discriminatedUnion('kind', [
         z.object({ on: z.enum(['damaged', 'allyDamaged']), do: z.literal('save'), ability: abilityKey, dice: diceFormula.optional(), amount: z.union([formulaSchema, z.literal('same')]).optional(), type: damageType, dc: abilityKey.optional(), perSlot: whole(1, 10).optional(), half: z.literal(true).optional(), ...reactionNeeds, ...savesToo }).strict()
           .refine((r) => r.dice !== undefined || r.amount !== undefined, { error: 'Damage needs dice or an amount' })
           .refine((r) => !r.saves || r.on === 'allyDamaged', { path: ['saves'], error: 'Damage to the holder counts from a save too' }),
+        z.object({
+          on: z.enum(TURN_MOMENTS), do: z.literal('save'), ability: abilityKey, dc: abilityKey.optional(), dice: diceFormula.optional(), die: levelFormula.optional(), type: damageType.optional(),
+          gives: z.array(z.enum(EFFECT_CONDITIONS)).min(1).max(4).optional(), stops: z.literal(true).optional(), move: whole(5, 100).optional(), maxSize: creatureSize.optional(), ...reactionNeeds, feet: whole(5, 1000),
+        }).strict()
+          .refine((r) => (r.dice === undefined) === (r.type === undefined), { path: ['dice'], error: 'Damage is dice and their type' })
+          .refine((r) => !r.die || !!r.dice, { path: ['die'], error: 'die gives the dice their sides' })
+          .refine((r) => !r.stops || !!r.gives, { path: ['stops'], error: 'stops goes with the conditions' })
+          .refine((r) => !!r.dice || !!r.gives || !!r.move, { error: 'Say what a failed save does' }),
       ]),
     ]),
     when: stateWhen,

@@ -295,6 +295,8 @@ describe('reactions of one feature, for others, and of a type of damage', () => 
       { on: 'castSpell', do: 'save', ability: 'cha', dc: 'cha', alone: true, sees: true, costs: 'Test Pool' },
       { on: 'hit', do: 'none', ends: 'test-light', saves: true, costs: 'Test Pool' }, { on: 'damaged', do: 'attack', keptBy: 'Relentless Endurance' }, { on: 'castSpell', do: 'save', ability: 'casting', spares: true },
       { on: 'attacked', do: 'divert', to: 'cover' }, { on: 'attacked', do: 'divert', to: 'nearest', ability: 'wis', immuneTo: 'charmed', oncePerTarget: 'long', feet: 30 },
+      { on: 'turnStart', do: 'save', ability: 'con', dc: 'wis', dice: { count: 1, sides: 4 }, die: { class: 'druid', steps: [{ level: 2, value: 4 }, { level: 6, value: 6 }] }, type: 'necrotic', feet: 10, sees: true },
+      { on: 'turnEnd', do: 'save', ability: 'str', move: 30, maxSize: 'Huge', feet: 30 }, { on: 'comesNear', do: 'save', ability: 'wis', gives: ['charmed', 'incapacitated'], stops: true, feet: 30 }, { on: 'turnEnd', do: 'move', feet: 5 },
       { on: 'allyHit', do: 'normal', self: true, feet: 30, costs: 'Test Pool' }, { on: 'allyHit', do: 'elsewhere', feet: 30 },
       { on: 'savePassed', do: 'save', ability: 'wis', gives: ['charmed'], atAsker: true },
       { on: 'savePassed', do: 'damage', abilities: ['int', 'wis', 'cha'], dice: { count: 2, sides: 8 }, amount: { ability: 'cha' }, type: 'force', feet: 30 },
@@ -312,6 +314,8 @@ describe('reactions of one feature, for others, and of a type of damage', () => 
       { on: 'savePassed', do: 'save', ability: 'wis', gives: [] }, { on: 'savePassed', do: 'save', ability: 'wis', gives: ['stunned'] }, { on: 'savePassed', do: 'attack' },
       { on: 'allyHit', do: 'none' }, { on: 'hit', do: 'none', ends: 'Test Light' }, { on: 'foeHit', do: 'attack', keptBy: 'Relentless Endurance' }, { on: 'damaged', do: 'save', ability: 'casting', amount: 5, type: 'fire' },
       { on: 'attacked', do: 'divert', to: 'cover', ability: 'wis' }, { on: 'attacked', do: 'divert', to: 'nearest' }, { on: 'hit', do: 'divert', to: 'cover' },
+      { on: 'turnStart', do: 'save', ability: 'con', feet: 10 }, { on: 'turnStart', do: 'save', ability: 'con', dice: { count: 1, sides: 4 }, feet: 10 }, { on: 'turnEnd', do: 'save', ability: 'str', move: 30 }, { on: 'turnEnd', do: 'save', ability: 'str', move: 30, stops: true, feet: 30 },
+      { on: 'turnStart', do: 'move', feet: 5 }, { on: 'turnEnd', do: 'move' },
       { on: 'allyHit', do: 'elsewhere' }, { on: 'hit', do: 'normal' }, { on: 'savePassed', do: 'damage', abilities: ['wis'], type: 'force' }, { on: 'savePassed', do: 'damage', amount: 5, type: 'force' },
       { on: 'castSpell', do: 'save', ability: 'cha', gives: ['charmed'] }, { on: 'damaged', do: 'save', ability: 'wis', amount: 5, type: 'fire', alone: true },
     ]) expect([bad, hook(bad).success]).toEqual([bad, false]);

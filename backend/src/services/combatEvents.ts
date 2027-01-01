@@ -159,7 +159,7 @@ import {
   charismaCount, empoweredReroll, hasFeature, knownMetamagic, metamagicSetProblem, overchannelProblem, sculptCount, sculptProblem, OVERCHANNEL, SCULPT_SPELLS,
 } from '../utils/rules/effects/castingOptions';
 import { saveAttackEffect } from '../utils/rules/effects/saveAttack';
-import { AURA_SAVE_CONDITIONS, REACTION_MOMENTS, readEffects, type AbilityKey, type Effect, type Formula, type ReactionHook, type ReactionMoment } from '../utils/rules/effects/model';
+import { AURA_SAVE_CONDITIONS, REACTION_MOMENTS, readEffects, type AbilityKey, type Effect, type Formula, type ReactionHook, type ReactionMoment, type TurnMoment } from '../utils/rules/effects/model';
 import { againstFoe, namesFoe } from '../utils/rules/effects/states';
 import { FOLLOW_UPS_MAX } from '../utils/hitFollowUps';
 import { baseEntryName, entriesOf } from '../utils/creatureActions';
@@ -203,10 +203,11 @@ import { endHelp, entryList, helpStands, objectSlot, raysOf, slotClaim, spellRun
 import { askOfFeature, NotPaid, type FeatureAsk, immunityNamed } from './featureSave';
 import { isArchdruid, transformSpell } from '../utils/rules/transform';
 import { castsInBeastShape, ignoresComponents } from '../utils/rules/effects/castMaterials';
+import type { TokenMovedEvent } from './tokenMoved';
 import { castComponents, castsWithoutComponents, isVerbal, spokenProblem, voiceOf } from './castComponents';
 import { attackSight, endHiding } from './stealth';
 import { campaignSettings, changeEconomy, emitToTokenPeople, incapacitatedRefusal, mapTokens, modeOf, SIZE_ORDER, sizeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
-import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, endOpportunity, giveOpportunityBack, offersAttack, opportunityOf, opportunityRules, type Stood, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, whoNotices, withinReach, type CardMoment, type EventCardClose, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
+import { canReact, cardsOfTurn, giveFreeMove, isDown, skipPastTurnCards, endOffer, eventOffers, offerLate, offerOpen, offerReaction, endOpportunity, giveOpportunityBack, offersAttack, opportunityOf, opportunityRules, type Stood, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, whoNotices, withinReach, type CardMoment, type EventCardClose, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
 import { sheetConditions } from '../utils/sheetConditions';
 import { clearEffectConditions, secretSources, type EndedRow } from './effectConditions';
 import { resendInitiativeState } from './initiative';
@@ -997,7 +998,7 @@ export const requestCombat = (io: Server, member: CombatMember, request: CombatR
   once(member, request.requestId, () => resolveRequest(io, member, request));
 
 /** A request that is itself a reaction already chosen on a card: `pay` spends it, in place of anything of the turn, once nothing else refuses it. */
-interface AsReaction { pay: () => Promise<CombatOutcomeOf>; onSuccess: 'half' | 'none'; /** The feature's own DC, in place of the spell save DC. */ dc?: number; /** An attack its target turned on another creature: it is not turned again. */ redirected?: { note?: string }; /** The feature that asks for the save, with what a failure leaves. */ feature?: { name: string; effect: Effect }; /** Who may read its damage (CombatEvent.damageFor). */ damageFor?: string[] }
+interface AsReaction { pay: () => Promise<CombatOutcomeOf>; onSuccess: 'half' | 'none'; /** The feature's own DC, in place of the spell save DC. */ dc?: number; /** An attack its target turned on another creature: it is not turned again. */ redirected?: { note?: string }; /** The feature that asks for the save, with what a failure leaves. */ feature?: { name: string; effect?: Effect; move?: number }; /** Who may read its damage (CombatEvent.damageFor). */ damageFor?: string[] }
 
 /** Whether a request spends a use of a feature: Flurry of Blows, a frenzy, an option of a cast (Metamagic, Overchannel, Sculpt Spells), also one only told. */
 function usesFeature(request: CombatRequest & TurnFields): boolean {
@@ -2798,6 +2799,9 @@ async function sayable(campaignId: string, mapId: string, token: Token, sheet: A
 const foeNamedBy = async (campaignId: string, token: Token): Promise<string | undefined> =>
   (await heldOn(campaignId, token)).find((h) => !h.effect.off && namesFoe(h.effect))?.effect.markTargetId;
 
+/** What the needs of a reaction ask of its event; the moment of a turn (offerAtMoment) has who set it off alone. */
+type NeedsOf = Pick<CombatEvent, 'actor' | 'targets'> & Partial<Pick<CombatEvent, 'against' | 'damage' | 'spell' | 'attackKind'>>;
+
 /**
  * Those of `options` whose needs (model.ts ReactionNeeds) hold; the shield is the sheet's (reactions.ts reactionOptions). `near`:
  * whose distance `feet` counts for one that protects it. Sight of who set it off is asked for at every moment but a hit and a
@@ -2805,7 +2809,7 @@ const foeNamedBy = async (campaignId: string, token: Token): Promise<string | un
  * save's card names it only where its reader may know it. At `allyHit` `by` is the creature protected; one's own hit asks
  * nothing of a reaction to another's (`self`).
  */
-async function neededHold(campaignId: string, event: CombatEvent, on: ReactionMoment, reactor: Token, options: ReactionOption[], by: Token | undefined, near = by): Promise<ReactionOption[]> {
+async function neededHold(campaignId: string, event: NeedsOf, on: ReactionMoment, reactor: Token, options: ReactionOption[], by: Token | undefined, near = by): Promise<ReactionOption[]> {
   const { mapId } = event.actor ?? event.targets[0].creature;
   const ownHit = ({ hook }: ReactionOption) => (on === 'hit' || on === 'saved') && hook.on === 'allyHit';
   const needsSight = (o: ReactionOption) => (on !== 'hit' && on !== 'saved') || (o.hook.sees === true && !ownHit(o));
@@ -3494,7 +3498,7 @@ const closeDamaged = (campaignId: string): EventCardClose => (io, card, choice, 
       return { ok: true };
     }
     const dice = 'type' in option.hook ? reboundDice(option, sheet?.data, slotLevel, told) : null;
-    if (option.hook.do !== 'save' || !('type' in option.hook) || !dice || !card.triggerTokenId) return refuse('That reaction cannot be taken now');
+    if (option.hook.do !== 'save' || (option.hook.on !== 'damaged' && option.hook.on !== 'allyDamaged') || !dice || !card.triggerTokenId) return refuse('That reaction cannot be taken now');
     const asked = await resolveRequest(io, { campaignId, userId: actor.userId, role: actor.role }, {
       kind: 'save', mapId: card.mapId, actorTokenId: token.id, targetTokenIds: [card.triggerTokenId], ability: option.hook.ability,
       damage: { expression: dice, parts: [{ expression: dice, type: option.hook.type }] },
@@ -3671,6 +3675,86 @@ const closeAfter = (campaignId: string, on: AfterCard['on']): EventCardClose => 
     } else {
       const spent = await payReaction(io, campaignId, card, ready, actor);
       if (!spent.ok) return spent;
+    }
+  }
+  await endOffer(io, card.id, choice, by);
+  return { ok: true };
+});
+
+// ── A turn's start and end, a creature that comes near ──
+
+const MOMENT_WORDS: Record<TurnMoment, string> = { turnStart: 'starts its turn near you', turnEnd: 'ends its turn near you', comesNear: 'comes near you' };
+
+/**
+ * A creature's turn starts or ends, or it has moved (`from` where it stood): a card to each foe of its that can answer that (model.ts
+ * ReactionHook `turnStart`, `turnEnd`, `comesNear`) and sees it. No event waits for it: unanswered it goes as the turn passes.
+ * shortcut: a move is judged by its two ends, so one through the reach and out again is offered by hand.
+ */
+export async function offerAtMoment(io: Server, campaignId: string, on: TurnMoment, tokenId: string | null, from?: Stood): Promise<void> {
+  const fight = getCombatState(campaignId);
+  const entry = fight.active && tokenId ? fight.combatants.find((c) => c.tokenId === tokenId) : undefined;
+  if (!entry) return;
+  await bestEffort('combat.moment', async () => {
+    const { automation, rules } = await campaignSettings(campaignId);
+    const mode = modeOf(automation, 'reactions');
+    const map = mode === 'manual' ? null : await mapTokens(campaignId, entry.mapId);
+    const foe = map?.tokens.find((t) => t.id === tokenId);
+    if (!map || !foe || foe.type === 'object' || (await isDown(campaignId, foe))) return;
+    const near = map.tokens.filter((t) => t.id !== foe.id && fight.combatants.some((c) => c.tokenId === t.id && c.mapId === entry.mapId));
+    const sides = await sidesOf(campaignId, [foe, ...near]);
+    const rows = await mappingRows();
+    const was = from && { ...foe, position: { x: from.x, y: from.y }, elevation: from.elevation ?? foe.elevation };
+    for (const token of near.filter((t) => opposed(sides.get(foe.id), sides.get(t.id)))) {
+      const all = (await reactionsOf(campaignId, token, on, rules, rows)).filter(({ hook }) => !was || !withinReach(token, was, hook.feet ?? 0, map));
+      const open = all.length > 0 ? await neededHold(campaignId, { actor: creatureOf(foe, entry.mapId), targets: [] }, on, token, all, foe) : [];
+      const size = open.some((o) => 'maxSize' in o.hook && o.hook.maxSize) ? await sizeOf(campaignId, foe, token, map) : null;
+      const options = open.filter(({ hook }) => !('maxSize' in hook) || !hook.maxSize || (!!size && SIZE_ORDER.indexOf(size) <= SIZE_ORDER.indexOf(hook.maxSize)))
+        .map((o) => (o.hook.do === 'move' ? { ...o, name: `${o.name}: move up to half your speed` } : o));
+      if (options.length === 0 || !(await sentToItsPlayers(campaignId, token, foe.id))) continue;
+      const wordsOf = (name: string): OfferWords => ({ triggerTokenId: foe.id, triggerName: name, text: `${name} ${MOMENT_WORDS[on]}.` });
+      await offerReaction(io, campaignId, token, { kind: 'event', reactorTokenId: token.id, mapId: entry.mapId, reactorName: creatureOf(token, entry.mapId).name, ...wordsOf(tokenPublicName(foe)), mode, options: choicesOf(options) },
+        reactionTimeoutMs(automation), closeMoment(campaignId, on), { on, turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0 }, wordsOf(tokenDisplayName(foe)));
+    }
+  });
+}
+
+/** The listener of a move (reactions.ts registerReactionHooks): none for what someone else moves, nor for the GM's "Place anyway". */
+export const offerAsItComes = async (io: Server, { campaignId, tokenId, kind, from, fromElevation }: TokenMovedEvent): Promise<void> => {
+  if (kind !== 'push' && kind !== 'drop') await offerAtMoment(io, campaignId, 'comesNear', tokenId, { ...from, ...(fromElevation !== undefined && { elevation: fromElevation }) });
+};
+
+/** The turn has passed (services/effectClock.ts onTurnChange): the cards of the one before go, and those of its end and of the new one's start are offered. */
+export async function offerAtTurn(io: Server, campaignId: string, { prev, next }: { prev: string | null; next: string | null }): Promise<void> {
+  await bestEffort('combat.turnCards', () => skipPastTurnCards(io, campaignId));
+  await offerAtMoment(io, campaignId, 'turnEnd', prev);
+  await offerAtMoment(io, campaignId, 'turnStart', next);
+}
+
+/** What a turn's reaction asks of the creature it answers: a save as an event of its own, which pays once it stands. */
+const closeMoment = (campaignId: string, on: TurnMoment): EventCardClose => (io, card, choice, by, answer, actor) => oneAtATime(card.id, async () => {
+  if (!offerOpen(card.id)) return refuse('That reaction is over');
+  if (choice === 'use' && actor) {
+    const ready = await readyToReact(campaignId, card, on, answer);
+    if (!ready.ok) return ready;
+    const { option: { hook, name }, sheet, token } = ready;
+    const pay = () => payReaction(io, campaignId, card, ready, actor);
+    if (hook.do === 'move') {
+      const spent = await pay();
+      if (!spent.ok) return spent;
+      giveFreeMove(campaignId, token.id);
+    } else {
+      const asks = hook.do === 'save' && (hook.on === 'turnStart' || hook.on === 'turnEnd' || hook.on === 'comesNear');
+      const dc = asks && sheet ? reactionDc(sheet.data, hook.dc) : null;
+      if (!asks || !sheet || !dc || !card.triggerTokenId) return refuse('That reaction cannot be taken now');
+      const expression = hook.dice && reactionDice(hook, sheet.data);
+      const [first, ...others] = hook.gives ?? [];
+      const held = first && saveAttackEffect(name, { attack: { condition: { gives: first, rounds: 10, repeat: true } }, ability: hook.ability, dc });
+      const effect: Effect | undefined = held && { ...held, modifiers: [...held.modifiers, ...others.map((condition) => ({ kind: 'condition' as const, condition })), ...(hook.stops ? [{ kind: 'speedScale' as const, factor: 0 as const }] : [])] };
+      const asked = await resolveRequest(io, { campaignId, userId: actor.userId, role: actor.role }, {
+        kind: 'save', mapId: card.mapId, actorTokenId: token.id, targetTokenIds: [card.triggerTokenId], ability: hook.ability,
+        ...(expression && hook.type && { damage: { expression, parts: [{ expression, type: hook.type }] } }),
+      }, { pay, onSuccess: 'none', dc, feature: { name, ...(effect && { effect }), ...(hook.move && { move: hook.move }) } });
+      if (!asked.ok) return asked;
     }
   }
   await endOffer(io, card.id, choice, by);

@@ -87,7 +87,7 @@ import { heldSpellTurn } from './heldSpells';
 import { immersedNow } from './immersion';
 import { auraHolderOf } from '../utils/rules/effects/aura';
 import { asHiddenOn, placedTokens } from './fogCover';
-import { reflectsOf, strikeBackAtSource, type BlowTaken, type Reflecting } from './combatEvents';
+import { offerAtTurn, reflectsOf, strikeBackAtSource, type BlowTaken, type Reflecting } from './combatEvents';
 import { saveAttackImmunity } from '../utils/rules/effects/saveAttack';
 import { immuneConditions, sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import { markSafe } from './oncePerTarget';
@@ -954,6 +954,8 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     await onCreatureTurn(io, campaignId, change);
     // What stands near the new combatant asks of it as its turn starts (Stench, a gaze: services/monsterTraits.ts).
     await onTraitTurn(io, campaignId, change);
+    // Its foes near it that may react to the turn just over or to the one that starts.
+    await offerAtTurn(io, campaignId, change);
     // A creature out of breath: its rounds left, or 0 hit points (services/suffocating.ts). After what heals at a turn's start.
     await suffocatingTurns(io, campaignId, ticked, gone);
     await suffocated(io, campaignId, counted, false);

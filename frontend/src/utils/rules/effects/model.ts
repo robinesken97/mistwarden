@@ -664,7 +664,10 @@ export type KillHook = { do: 'tempHp'; amount: Formula; min?: number; hostile?: 
 
 /** The moments a reaction window opens at, in the order the server asks them (services/combatEvents.ts, one window at a time per event). */
 export const REACTION_MOMENTS = ['castSpell', 'allyAttacked', 'attacked', 'hit', 'allyHit', 'missed', 'saved', 'damaged', 'allyDamaged', 'attackOver', 'foeHit', 'savePassed'] as const;
-export type ReactionMoment = (typeof REACTION_MOMENTS)[number];
+/** The moments no combat event brings (services/combatEvents.ts offerAtMoment): a foe's turn starts or ends, or it comes near. */
+export const TURN_MOMENTS = ['turnStart', 'turnEnd', 'comesNear'] as const;
+export type TurnMoment = (typeof TURN_MOMENTS)[number];
+export type ReactionMoment = (typeof REACTION_MOMENTS)[number] | TurnMoment;
 
 /**
  * What must hold for a reaction to be offered, each only where it is given:
@@ -741,6 +744,11 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  *   `abilities` that the holder or that creature made takes it;
  * - `castSpell` too: `save`, its caster makes one against the DC as above or the spell fails, with `alone` only a spell that targets the holder alone;
  *   with `spares` the spell only fails for the holder, and is asked of a spell with the holder among its targets; `casting`, with the caster's own spellcasting ability.
+ * - `turnStart` and `turnEnd`, a foe within `feet` that the holder sees starts or ends its turn, and `comesNear`, one comes within `feet`:
+ *   `save`, it makes one against the DC as above or takes `dice` (`die` as above) of `type`, has all the conditions `gives` and with
+ *   `stops` no speed for a minute, with a save again as each of its turns ends, and may be moved `move` feet; `maxSize` only one of
+ *   that size or smaller. Of several of one feature to one of these moments the last that holds counts (a state's stronger one);
+ * - `turnEnd` too: `move`, the holder moves without provoking opportunity attacks.
  * An amount is a formula on the holder's sheet. A spell's reaction costs a slot of the spell's level (the spell's row on the sheet).
  */
 export type ReactionHook = ReactionNeeds & (
@@ -767,6 +775,8 @@ export type ReactionHook = ReactionNeeds & (
   | { on: 'saved'; do: 'evade' }
   | { on: 'damaged' | 'allyDamaged'; do: 'save'; ability: AbilityKey; dice?: DiceFormula; amount?: Formula | 'same'; type: DamageType; dc?: AbilityKey; perSlot?: number; half?: true }
   | { on: 'damaged'; do: 'damage'; amount: Formula | 'same'; type: DamageType }
+  | { on: TurnMoment; do: 'save'; ability: AbilityKey; dc?: AbilityKey; dice?: DiceFormula; die?: LevelFormula; type?: DamageType; gives?: EffectCondition[]; stops?: true; move?: number; maxSize?: CreatureSize }
+  | { on: 'turnEnd'; do: 'move' }
 );
 
 /**
