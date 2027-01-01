@@ -43,7 +43,7 @@ Your platform administrator sets up your account, or your Dungeon Master (DM) if
 
 1. Click **Accept Invitation** in the email
 2. Choose your own password — nobody else ever sees it
-3. Sign in with your email and that password
+3. Press **Sign in**: your email is filled in, so only that password is left to type
 
 The link is valid for **7 days**. If it expires, ask your administrator to send another.
 
@@ -66,10 +66,11 @@ Either way you end up with a password only you know. Pick something you'll actua
 Your DM invites you by typing part of your display name into a search and picking your account from the people who match. Two people can have the same display name, and your profile picture is how your DM tells you apart. Here's what happens next:
 
 1. **Log in** to Mistwarden
-2. On your **Dashboard**, a **Pending invitations** section appears above **Your campaigns**. An invitation sent while the dashboard is open shows up when you come back to the tab, or within a minute
-3. Each invitation shows the campaign name and, after **DM:**, who runs the campaign
-4. Click **View** to open it. Under **Select characters**, tick the characters you want to bring, if you have any created already, then click **Accept**. Only characters of the campaign's game system are offered, and only ones not already in a campaign: a 5E campaign takes 5E characters, and a campaign set to Flexible takes Flexible characters
-5. Or click **Decline** if it's not for you. An invitation runs out after 14 days, and the DM can withdraw it before you answer; either way it leaves your dashboard
+2. Tell your DM your display name, if they do not know it: while you have no campaign, your **Dashboard** shows it
+3. On your **Dashboard**, a **Pending invitations** section appears above **Your campaigns**. An invitation sent while the dashboard is open shows up when you come back to the tab, or within a minute
+4. Each invitation shows the campaign name and, after **DM:**, who runs the campaign
+5. Click **View** to open it. Under **Select characters**, tick the characters you want to bring, if you have any created already, then click **Accept**. Only characters of the campaign's game system are offered, and only ones not already in a campaign: a 5E campaign takes 5E characters, and a campaign set to Flexible takes Flexible characters
+6. Or click **Decline** if it's not for you. An invitation runs out after 14 days, and the DM can withdraw it before you answer; either way it leaves your dashboard
 
 *Screenshot pending — Pending invitations section.*
 
@@ -168,7 +169,7 @@ The top bar shows:
 - A connection status, only while the page is connecting or disconnected, with **Retry**
 - **Music**, which shows what plays (see [Sound and weather on the map](#sound-and-weather-on-the-map)). On a phone it is in **⋯**
 - **Keyboard shortcuts**, a keyboard icon on a wide screen (every key the map takes: see [Keyboard Shortcuts](#keyboard-shortcuts))
-- **⋯**, with **Tour** (a guided tour of your token, the dice and your character sheet: see [The guided tour](#the-guided-tour)), **Members and colour**, **Display on this device** and **Campaign info**; on a tablet or phone with a mouse or trackpad it also holds **Keyboard shortcuts**
+- **⋯**, with **Tour** (a guided tour of your token, the dice and your character sheet: see [The guided tour](#the-guided-tour)), **Player guide** (this guide), **Members and colour**, **Display on this device**, **Campaign info**, **Profile** (your account, your font and **Sign out**; its way back leads to the table) and, unless you own the campaign, **Leave campaign**; on a tablet or phone with a mouse or trackpad it also holds **Keyboard shortcuts**
 
 *Screenshot pending — Campaign header with status indicators.*
 

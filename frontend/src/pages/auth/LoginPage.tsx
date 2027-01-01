@@ -23,10 +23,12 @@ import { OnOff } from '@/components/ui/SettingsBlocks';
 export default function LoginPage() {
   const { login, authenticated, mfaPending } = useAuth();
   // The page that sent the visitor here, to go back to once signed in.
-  const { search } = useLocation();
+  const { search, state } = useLocation();
 
   // Form state
-  const [email, setEmail] = useState('');
+  // Filled in after a password was chosen from an invitation.
+  const invited: unknown = (state as { email?: unknown } | null)?.email;
+  const [email, setEmail] = useState(typeof invited === 'string' ? invited : '');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
 
@@ -182,7 +184,7 @@ export default function LoginPage() {
         <AuthLinks>
           <Link to="/auth/forgot-password" className={AUTH_LINK}>Forgot password?</Link>
           {/* Only shown when public registration is enabled */}
-          {registrationAllowed && <Link to="/auth/register" className={AUTH_LINK}>Create account</Link>}
+          {registrationAllowed && <Link to={keepingReturnPath('/auth/register', search)} className={AUTH_LINK}>Create account</Link>}
         </AuthLinks>
       </form>
     </AuthPage>

@@ -36,7 +36,8 @@ vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign: c
 // Stable, as the real one is.
 const showToast = vi.hoisted(() => vi.fn());
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: viewer.user }) }));
+vi.mock('@/contexts/AuthContext', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/contexts/AuthContext')>()), useAuth: () => ({ user: viewer.user }) }));
 vi.mock('react-router', () => ({ useNavigate: () => vi.fn() }));
 const onClose = vi.hoisted(() => vi.fn());
 const deleteCampaign = vi.hoisted(() => vi.fn());

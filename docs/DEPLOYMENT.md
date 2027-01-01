@@ -1067,7 +1067,7 @@ Test it after deploying with **Send Test Email** on the **Settings** tab of the 
 
 | Feature | With SMTP | Without SMTP |
 |---|---|---|
-| **Adding a user** | **Invite User** — they get an email with a link and choose their own password. Nobody else ever sees it. | **Create User** — a temporary password is generated and shown to you once, to hand over yourself |
+| **Adding a user** | **Invite User** — they get an email with a link and choose their own password. Nobody else ever sees it. | **Create User** — a temporary password is generated and shown to you once, to hand over yourself, with the address to open. **Invite user** stands disabled and says it needs email |
 | Password resets (self-service) | User clicks **Forgot password?** on the sign-in page and gets a reset link | Unavailable — the user has to ask an admin |
 | Password resets (admin) | Email the user a reset link, or generate a temporary password | Generate a temporary password from the Users tab |
 | Campaign invitations | Appear on the player's dashboard. The game master (GM) may *optionally* tick a box to email them as well | Appear on the player's dashboard; the email option is disabled and says why |
@@ -1219,7 +1219,7 @@ Back up `backend/uploads/` alongside your database dumps. See [Database Backups]
 df -h backend/uploads
 ```
 
-The `Use%` column is the same number the Admin Panel's **Dashboard** tab shows. If it is high, delete files nobody needs from the **Assets** tab (including **Leftover Files**), delete old backups from **Backups**, or move `backend/uploads/` to a larger disk.
+The `Use%` column is the same number the Admin Panel's **Overview** tab shows. If it is high, delete files nobody needs from the **Assets** tab (including **Leftover Files**), delete old backups from **Backups**, or move `backend/uploads/` to a larger disk.
 
 A file can be left in `backend/uploads/` with no asset naming it, for example when a restored backup brings back files its database does not know. The **Assets** tab of the Admin Panel lists these under **Leftover Files** and can delete them after asking; see [Files with no owner, and leftover files](USER_GUIDE.md#files-with-no-owner-and-leftover-files-admins) in the user guide.
 
@@ -1662,7 +1662,7 @@ docker compose exec -u appuser backend wget -qO- http://localhost:4000/health
 
 Docker already runs this check for you every 30 seconds; `docker compose ps` shows the backend as `healthy` or `unhealthy` based on it.
 
-The **Status** card on the Admin Panel's **Dashboard** tab shows three parts, each in words, and a count of the live connections open at that moment:
+The **Status** card on the Admin Panel's **Overview** tab shows three parts, each in words, and a count of the live connections open at that moment:
 
 | Part | Shows | What it checks |
 |---|---|---|

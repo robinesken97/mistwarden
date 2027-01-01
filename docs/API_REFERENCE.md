@@ -1934,7 +1934,7 @@ The address and display name are checked as for `POST /api/admin/users`: an addr
 }
 ```
 
-The recipient opens `/accept-invite?token=…` and sets a password, which is completed through `POST /api/auth/reset-password` — invitations and resets share the same token machinery.
+The recipient opens `/accept-invite?token=…` and sets a password, which is completed through `POST /api/auth/reset-password` — invitations and resets share the same token machinery. When the link was an invitation to an account nobody has signed in to yet, the answer also holds its `email`, which the sign-in page fills in; for a reset link it holds `message` alone.
 
 ---
 
@@ -2083,14 +2083,20 @@ Unknown fields are stripped silently. Empty payloads are rejected with `400 Bad 
 
 ### `GET /api/admin/stats` *(Admin only)*
 
-Get platform statistics (user count, active campaigns, storage usage, etc.).
+Get platform statistics (user count, active campaigns, storage usage, etc.). `pendingApprovals` is the number of accounts that signed up and wait for an administrator's approval.
+
+---
+
+### `GET /api/admin/pending-approvals` *(Admin only)*
+
+How many accounts signed up and wait for an administrator's approval, and nothing else, for the number on the dashboard's shield: `{ "count": 2 }`.
 
 ---
 
 ### `GET /api/admin/health` *(Admin only)*
 
 Whether the database answers and the live-connection server is running, for the
-**Status** card on the Admin Panel's **Dashboard** tab: `{ status, services: { api, database, websocket }, connections }`,
+**Status** card on the Admin Panel's **Overview** tab: `{ status, services: { api, database, websocket }, connections }`,
 with `status` `healthy` only when every part is `ok`. Always `200`; the public
 `GET /health` is the one for uptime monitors. The Status card no longer shows
 `services.websocket` as its **WS** part, which is `ok` whenever the backend

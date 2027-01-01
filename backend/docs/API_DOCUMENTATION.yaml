@@ -18394,6 +18394,29 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/admin/pending-approvals:
+    get:
+      tags: [Admin]
+      summary: Count the accounts waiting for approval
+      description: The number alone, for the dashboard's shield, which asks for it every minute.
+      operationId: adminCountPendingApprovals
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: The number of accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/admin/stats:
     get:
       tags: [Admin]
@@ -18410,6 +18433,9 @@ paths:
               schema:
                 type: object
                 properties:
+                  pendingApprovals:
+                    type: integer
+                    description: Accounts that signed up and wait for an administrator.
                   userCount:
                     type: integer
                   campaignCount:

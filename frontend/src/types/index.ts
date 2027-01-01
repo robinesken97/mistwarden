@@ -434,6 +434,8 @@ export interface SystemStats {
   assetBreakdown: AssetTypeStat[];
   /** Null when the server could not read the disk. */
   uploadsDisk?: UploadsDisk | null;
+  /** Accounts that signed up and wait for an administrator; none from a server before this count. */
+  pendingApprovals?: number;
 }
 
 export interface AdminSystemSettings {

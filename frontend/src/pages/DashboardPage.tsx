@@ -16,7 +16,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { Copy, Crown, Ellipsis, Eye, FileText, Gamepad2, GraduationCap, Image, LayoutGrid, Library, Mail, Map as MapIcon, Plus, RefreshCw, Shield, Swords, Trash2, Upload, UserRound, Users } from 'lucide-react';
+import { BookOpen, Copy, Crown, Ellipsis, Eye, FileText, Gamepad2, GraduationCap, Image, LayoutGrid, Library, Mail, Map as MapIcon, Plus, RefreshCw, Swords, Trash2, Upload, UserRound, Users } from 'lucide-react';
 import { useCampaignsQuery, useCharactersQuery, usePendingInvitationsQuery, queryKeys } from '@/hooks/queries';
 import CreateCampaignModal from '@/components/CreateCampaignModal';
 import CampaignImportDialog from '@/components/campaign/CampaignImportDialog';
@@ -44,7 +44,9 @@ import api from '@/services/api';
 import campaignService from '@/services/campaign.service';
 import { CAMPAIGN_ROLE_LABEL, CAMPAIGN_ROLE_SHORT, campaignGmName, campaignOwnerName, isCampaignOwner, ownerDiffersFromGm } from '@/utils/campaignRoles';
 import { gameSystemName } from '@/constants/game-systems';
-import { AboutButton } from '@/components/common/AboutDialog';
+import { AboutButton, FOOT_LINK } from '@/components/common/AboutDialog';
+import { DM_GUIDE, PLAYER_GUIDE } from '@/constants/guides';
+import AdminShield from '@/components/dashboard/AdminShield';
 import { OwnPlaylists } from '@/components/campaign/AtmosphereMusic';
 import CampaignTile from '@/components/dashboard/CampaignTile';
 
@@ -85,6 +87,8 @@ export default function DashboardPage() {
 
   // The practice campaign opens from its own row, never from the list.
   const campaigns = (campaignsQuery.data ?? []).filter((c) => !c.isPractice);
+  // Until it has been opened once it stands as a row of its own; then it is behind the "...".
+  const practiceOpened = (campaignsQuery.data ?? []).some((c) => c.isPractice);
   const characters = charactersQuery.data ?? [];
   const invitations = invitationsQuery.data ?? [];
   const loading = campaignsQuery.isPending || charactersQuery.isPending || invitationsQuery.isPending;
@@ -151,7 +155,7 @@ export default function DashboardPage() {
     : menu?.key === 'create'
       ? [
         { kind: 'command', id: 'import', label: 'Import campaign', run: () => setShowImportDialog(true) },
-        { kind: 'command', id: 'practice', label: 'Practice campaign', disabled: openingPractice, busy: { active: openingPractice, label: practiceLabel }, run: () => void openPracticeCampaign() },
+        ...(practiceOpened ? [{ kind: 'command' as const, id: 'practice', label: 'Practice campaign', disabled: openingPractice, busy: { active: openingPractice, label: practiceLabel }, run: () => void openPracticeCampaign() }] : []),
       ]
       : null;
 
@@ -205,9 +209,7 @@ export default function DashboardPage() {
       actions={(
         <>
           {user?.platformRole === PlatformRole.ADMIN && (
-            <button type="button" onClick={() => navigate('/admin')} className={FRAME_BUTTON} aria-label="Go to Admin Panel" title="Admin panel.">
-              <Shield className="size-5" aria-hidden="true" />
-            </button>
+            <AdminShield onOpen={() => navigate('/admin')} />
           )}
           <button type="button" onClick={() => navigate('/profile')} className={FRAME_BUTTON} aria-label={`View profile for ${user?.displayName ?? 'your account'}`} title="Your profile.">
             {user?.avatarUrl
@@ -220,7 +222,7 @@ export default function DashboardPage() {
             buttonClassName={FRAME_BUTTON}
             items={[
               { kind: 'command', id: 'refresh', label: 'Refresh', disabled: loading, busy: { active: loading, label: 'Refreshing' }, run: loadData },
-              { kind: 'command', id: 'logout', label: 'Log out', run: () => void logout() },
+              { kind: 'command', id: 'logout', label: 'Sign out', run: () => void logout() },
             ]}
           >
             <Ellipsis className="size-5" aria-hidden="true" />
@@ -270,6 +272,9 @@ export default function DashboardPage() {
             {emptyCampaigns && (
               <EmptyState
                 title="Create a campaign to be its Dungeon Master (DM)."
+                line={user?.displayName && invitationsQuery.data && invitations.length === 0
+                  ? <>Playing? Tell your DM your name here: <strong className="font-semibold text-ink">{user.displayName}</strong>. The invitation appears on this page.</>
+                  : undefined}
                 action={<Button variant="soft-accent" icon={Plus} onClick={() => setShowCreateModal(true)}>Create campaign</Button>}
               />
             )}
@@ -315,10 +320,10 @@ export default function DashboardPage() {
                 trailing={isNew ? undefined : more('Create campaign', 'create')}
               />
             )}
-            {/* A first visit sees all three ways in; afterwards the other two stand behind the "...". */}
-            {campaignsQuery.data && isNew && (
+            {/* A first visit sees all three ways in; afterwards Import stands behind the "...", and Practice once it has been opened. */}
+            {campaignsQuery.data && (isNew || !practiceOpened) && (
               <>
-                <OpenRow lead={<RingSymbol><Upload /></RingSymbol>} title="Import campaign" line="From a .mistwarden file." label="Import campaign" onOpen={() => setShowImportDialog(true)} />
+                {isNew && <OpenRow lead={<RingSymbol><Upload /></RingSymbol>} title="Import campaign" line="From a .mistwarden file." label="Import campaign" onOpen={() => setShowImportDialog(true)} />}
                 <OpenRow lead={<RingSymbol><GraduationCap /></RingSymbol>} title={practiceLabel} line="A ready scene to learn the table with." label={practiceLabel} disabled={openingPractice} onOpen={() => void openPracticeCampaign()} />
               </>
             )}
@@ -370,7 +375,13 @@ export default function DashboardPage() {
         </div>
 
       {/* 24 px of ink under the last row, so the foot stands apart from the list; the row's air and the button's own 44 px count. */}
-      <div className="-mt-1.25 flex justify-center md:mb-0.5">
+      <div className="-mt-1.25 flex flex-wrap justify-center md:mb-0.5">
+        {[PLAYER_GUIDE, DM_GUIDE].map(({ label, url }) => (
+          <a key={label} href={url} target="_blank" rel="noopener noreferrer" className={FOOT_LINK}>
+            <BookOpen className="size-4.5" aria-hidden="true" />
+            {label}
+          </a>
+        ))}
         <AboutButton short />
       </div>
       {menu && menuItems && (

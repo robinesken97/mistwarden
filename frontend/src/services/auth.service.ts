@@ -139,9 +139,9 @@ class AuthService {
   /**
    * Reset password with token
    */
-  async resetPassword(token: string, newPassword: string): Promise<void> {
+  async resetPassword(token: string, newPassword: string): Promise<string | undefined> {
     const resetData: ResetPasswordRequest = { token, newPassword };
-    await api.resetPassword(resetData);
+    return (await api.resetPassword(resetData)).email;
   }
 
   /**

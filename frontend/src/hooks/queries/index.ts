@@ -25,6 +25,7 @@ export const queryKeys = {
   campaigns: ['campaigns'] as const,
   characters: ['characters'] as const,
   pendingInvitations: ['invitations', 'pending'] as const,
+  pendingApprovals: ['admin', 'pending-approvals'] as const,
   assets: (params: AssetListParams) => ['assets', params] as const,
   characterTemplates: (params: CharacterTemplateListParams) =>
     ['character-templates', params] as const,
@@ -139,6 +140,17 @@ export function usePendingInvitationsQuery() {
   return useQuery({
     queryKey: queryKeys.pendingInvitations,
     queryFn: () => api.getPendingInvitations(),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
+  });
+}
+
+/** For an administrator: how many accounts wait for approval, read as the invitations are. */
+export function usePendingApprovalsQuery() {
+  return useQuery({
+    queryKey: queryKeys.pendingApprovals,
+    queryFn: async () => (await api.getPendingApprovals()).count,
     staleTime: 0,
     refetchOnWindowFocus: true,
     refetchInterval: 60_000,

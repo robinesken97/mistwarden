@@ -323,7 +323,7 @@ class ApiClient {
     return response.data;
   }
 
-  async resetPassword(data: ResetPasswordRequest): Promise<{ message: string }> {
+  async resetPassword(data: ResetPasswordRequest): Promise<{ message: string; /** The account's, after an invitation only. */ email?: string }> {
     const response = await this.client.post('/api/auth/reset-password', data);
     return response.data;
   }
@@ -462,6 +462,12 @@ class ApiClient {
 
   async getAdminStats(): Promise<SystemStats> {
     const response = await this.client.get<SystemStats>('/api/admin/stats');
+    return response.data;
+  }
+
+  /** How many accounts wait for approval. */
+  async getPendingApprovals(): Promise<{ count: number }> {
+    const response = await this.client.get<{ count: number }>('/api/admin/pending-approvals');
     return response.data;
   }
 

@@ -85,14 +85,14 @@ describe('Recent admin actions', () => {
     expect(within(row).getByText('morgan@example.com')).toBeInTheDocument();
   });
 
-  it("says when the administrator's account has been deleted, and names no one for the instance's own lines", async () => {
+  it("says when the administrator's account has been deleted, and names no one for the server's own lines", async () => {
     const section = await openActivity([
       line({ id: 'gone', message: 'Deleted the account of kit@example.com', userId: 'admin-9', actor: null }),
       line({ id: 'instance', message: 'Sign-ins to kit@example.com locked', userId: null, actor: null }),
     ]);
 
     expect(within(rowOf(section, 'Deleted the account of kit@example.com')).getByText('Deleted account')).toBeInTheDocument();
-    expect(within(rowOf(section, 'Sign-ins to kit@example.com locked')).getByText('The instance')).toBeInTheDocument();
+    expect(within(rowOf(section, 'Sign-ins to kit@example.com locked')).getByText('The server')).toBeInTheDocument();
   });
 
   it('lists each value before and after', async () => {
@@ -155,7 +155,7 @@ describe('Recent admin actions', () => {
 
     await open(section, /Updated system settings/);
 
-    expect(within(section).getByText('Instance Name: was "Thursday Table", now "Friday Night Table"')).toBeVisible();
+    expect(within(section).getByText('Server name: was "Thursday Table", now "Friday Night Table"')).toBeVisible();
     expect(within(section).getByText('Allow Public Registration: was yes, now no')).toBeVisible();
   });
 
@@ -169,7 +169,7 @@ describe('Recent admin actions', () => {
 
     await open(section, /Updated system settings/);
 
-    expect(within(section).getByText('Instance Name: now "Friday Night Table"')).toBeVisible();
+    expect(within(section).getByText('Server name: now "Friday Night Table"')).toBeVisible();
     expect(within(section).getByText('Allow Public Registration: now no')).toBeVisible();
   });
 

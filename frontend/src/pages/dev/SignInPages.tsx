@@ -4,7 +4,7 @@
 // (/dev/signin, App.tsx, never in a production build). Each page is the real
 // component; nothing is sent. Query: ?s=login|register|forgot|reset|invite|
 // change|mfa|unreachable|denied|setup|crash|sheetcrash|toasts.
-// The welcome page is "/". Names are invented.
+// Names are invented.
 // ============================================
 
 import { useEffect, type ReactNode } from 'react';

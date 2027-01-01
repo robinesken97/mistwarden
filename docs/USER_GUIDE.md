@@ -51,7 +51,7 @@ Create the administrator account. This is the most powerful account on the platf
 **Step 3 — System configuration**
 Give your instance its identity:
 
-- **Instance name** — Appears in the browser tab and in every email the instance sends (e.g., "The Mossy Lantern"). You can change it later under **Admin Panel → Settings**.
+- **Server name** — Appears in the browser tab and in every email the server sends (e.g., "The Mossy Lantern"). You can change it later under **Admin Panel → Settings**.
 - **Public registration** — Switch it on to let new users register themselves. For private groups, leave it off and create accounts manually from the Admin Panel
 
 Earlier versions also asked for a **Timezone** here and showed it under **Admin Panel → Settings**. Nothing ever used it, so it has been removed; times are shown in each person's own browser time zone, as they always were. An instance that saved one keeps it stored, unused.
@@ -128,7 +128,7 @@ The instance writes lines of its own too, such as an account locked after too ma
 |---|---|
 | What was done | The action, naming the account it was done to by its email address |
 | When | The date and time it happened |
-| By whom | The administrator who acted, by display name, and in the opened line by email address too. **The instance** for a line the instance wrote itself |
+| By whom | The administrator who acted, by display name, and in the opened line by email address too. **The server** for a line the server wrote itself |
 | **Level** | **Info**, or **Warning** for the more serious actions, such as deleting an account or changing someone's email address. The symbol before the line shows it, and the opened line names it |
 | What changed | In the opened line, for a change to an account or to the settings: each value before and after, except a bio, which shows only **Bio: changed**. Lines about the settings written by earlier versions list every setting that was sent, with its new value only |
 
@@ -154,11 +154,11 @@ After logging in, the **Dashboard** is your home base. From here you can see eve
 
 ### What's on the Dashboard
 
-**Pending invitations** — If a DM has invited you to a campaign, it is listed here. **View** opens the invitation. You can accept (and choose which of your characters to bring), which opens the campaign, or decline. With no character to bring, **Accept and create character** takes you straight to a new one for it.
+**Pending invitations** — If a DM has invited you to a campaign, it is listed here. **View** opens the invitation. You can accept (and choose which of your characters to bring), which opens the campaign, or decline. With no character to bring, **Accept and create character** takes you straight to a new one for it. While you have no campaign and no invitation, the page shows the display name to give your DM.
 
 *Screenshot pending — Pending invitation.*
 
-**Your campaigns** — A list of your campaigns. Each row shows the campaign's name, a symbol for your role, the DM, the current session status, the game system and when it was last played. Click any campaign to jump right in.
+**Your campaigns** — A list of your campaigns. Each row shows the campaign's name, a symbol for your role, the DM, the current session status, the game system and when it was last played. Click any campaign to jump right in. **Practice campaign**, a ready scene to learn the table with, has a row of its own until you have opened it once; after that it is in the **...** menu beside **Create campaign**.
 
 *Screenshot pending — Campaign list with session status.*
 
@@ -167,6 +167,10 @@ After logging in, the **Dashboard** is your home base. From here you can see eve
 **Your playlists** — Playlists of your own audio and the global library's that belong to you, not to one campaign. Make, edit and delete them here (**New playlist from your audio**, **⋯** on a row); they play from the Atmosphere panel of every campaign you run as DM (see the DM Guide, Music). There is no preview here.
 
 **Your characters**, and under **Files and sheets** the **Asset Library**, **Documents** and **Character Templates** — each takes you to its page in one click. **All characters** opens your characters.
+
+**The foot of the page** links the **Player guide** and the **DM guide**, and **About**. At a campaign's table your guide is in **⋯**.
+
+**The shield (admins)** opens the Admin Panel. While accounts wait for approval it shows their number, and so does the **Users** tab there.
 
 ### Creating a New Campaign
 
@@ -211,7 +215,7 @@ On a phone, on a tablet held upright and in a browser window narrower than 1,024
 
 **On a tablet** the top bar is the wide layout's: for the DM the **Atmosphere** button and **Campaign settings**, then **AI writing help** where the server offers it, **View** and **⋯**, for a player **Music** and **⋯**. **Keyboard shortcuts** is in **⋯**, where a mouse or trackpad is connected. The dock's tab row has every tab, the rail has every cell, and a token's menu opens beside it.
 
-**On a phone** the top bar is slimmer: the session's state is a dot, and **⋯** rises as a sheet. For the DM it has the **Scenes** and **Library** tabs at its top as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**, **Options**, **Tables**, with saved tokens under **Tokens › Saved tokens**), then **Mapmaker** where it is offered, **Atmosphere** and **Campaign settings** (a player: **Music**), **Keyboard shortcuts**, **Tour**, **Display on this device** and **Campaign info**, where a player or spectator can leave the campaign. The rail has the zoom (tap it to fit the map, pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw** and **Select tokens**, and for the DM **Spirit layer**, **Active effects** and **DM tools**. Where the map is too short for one column it splits into two. **Draw** and **Mapmaker** open their tools in a card across the foot of the map, above the dock. Menus rise from the bottom of the screen: press and hold a token, a door, a character in the roster or a combatant. The browser's **Back** closes a window opened over the map, and a character editor with changes not yet saved asks **Discard changes?** first.
+**On a phone** the top bar is slimmer: the session's state is a dot, and **⋯** rises as a sheet. For the DM it has the **Scenes** and **Library** tabs at its top as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**, **Options**, **Tables**, with saved tokens under **Tokens › Saved tokens**), then **Mapmaker** where it is offered, **Atmosphere** and **Campaign settings** (a player: **Music**), **Keyboard shortcuts**, **Tour**, **DM guide** or **Player guide**, **Display on this device**, **Campaign info**, **Profile** and, for a player or spectator who does not own the campaign, **Leave campaign**. The rail has the zoom (tap it to fit the map, pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw** and **Select tokens**, and for the DM **Spirit layer**, **Active effects** and **DM tools**. Where the map is too short for one column it splits into two. **Draw** and **Mapmaker** open their tools in a card across the foot of the map, above the dock. Menus rise from the bottom of the screen: press and hold a token, a door, a character in the roster or a combatant. The browser's **Back** closes a window opened over the map, and a character editor with changes not yet saved asks **Discard changes?** first.
 
 **A DM preparing a map** the table is not on sees a banner across the top of the map naming the map on their screen and the one the table is on, with **What reaches the table?**, **Back to the table** and **Bring everyone here** (on a phone upright the two buttons share a row of their own; on its side they read **Back** and **Bring everyone**). The phone's **Back** goes back to the table. Players see nothing of it (see [Preparing a map while the table plays](GM_GUIDE.md#preparing-a-map-while-the-table-plays) in the DM Guide).
 
@@ -287,7 +291,7 @@ Players join your campaign by accepting an invitation. Once they're in, they app
 
 To invite someone:
 1. Click **Invite player** in the **Party** tab, or under **Members** in **Campaign settings**
-2. Type at least 2 letters of their display name in **Search by display name**, or the whole name if it is one letter long, and pick them from the people who match (they need an account first). See [Inviting Players](GM_GUIDE.md#inviting-players)
+2. Type at least 2 letters of their display name in **Search by display name**, or the whole name if it is one letter long, and pick them from the people who match (they need an account first; the window says how to get one). See [Inviting Players](GM_GUIDE.md#inviting-players)
 3. They'll see a pending invitation on their dashboard
 
 **Handing the campaign to someone else.** A campaign has one DM, and that seat
@@ -600,7 +604,7 @@ Two kinds of file can end up reachable by administrators alone. Both are found o
 
 A file changed in the last hour is not listed, since an upload may still be finishing; the check tells you how many it left out, and checking again later lists them. A deleted file cannot be brought back without a backup of the uploads folder. Only the folders Mistwarden writes uploads to are looked at; anything else you keep in the uploads folder is left alone. Do not run the check while a backup is being restored.
 
-**How full the disk is.** Mistwarden does not limit how much one account uploads in total, so keep an eye on the disk. The **System overview** on the Admin Panel's **Dashboard** tab shows, under **Storage**, how much space is free on the disk that holds the uploads. Once that disk is more than 80% full, a red warning at the top of the page says how full it is and what to do: delete files nobody needs from the **Assets** tab, delete old backups, or move the uploads folder to a larger disk (see [File Storage](DEPLOYMENT.md#file-storage)).
+**How full the disk is.** Mistwarden does not limit how much one account uploads in total, so keep an eye on the disk. The **System overview** on the Admin Panel's **Overview** tab shows, under **Storage**, how much space is free on the disk that holds the uploads. Once that disk is more than 80% full, a red warning at the top of the page says how full it is and what to do: delete files nobody needs from the **Assets** tab, delete old backups, or move the uploads folder to a larger disk (see [File Storage](DEPLOYMENT.md#file-storage)).
 
 ---
 
@@ -1024,7 +1028,7 @@ Your choice is saved to your account and applies immediately. While you drag one
 
 ### Signing Out
 
-Click **Sign out** in the **Security** section, or **Log out** in the **⋯** menu at the top of the dashboard, to log out.
+Click **Sign out** in the **Security** section of your profile, or in the **⋯** menu at the top of the dashboard or of **My Characters**. It signs you out on this device. From a campaign's table, **⋯ › Profile** opens your profile; its way back leads to the table.
 
 ---
 

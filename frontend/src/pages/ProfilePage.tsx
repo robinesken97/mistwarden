@@ -7,7 +7,7 @@
 // ============================================
 
 import { useState, useRef, useCallback, useEffect, useId } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { profileService } from '@/services/profile.service';
@@ -316,6 +316,9 @@ export default function ProfilePage() {
   const { data: serverConfig } = useServerConfigQuery();
   const { appearance: systemAppearance, applyUserPreferences } = useTheme();
   const navigate = useNavigate();
+  // Opened from a table's ⋯, the way back leads to that table.
+  const table: unknown = (useLocation().state as { table?: unknown } | null)?.table;
+  const back = typeof table === 'string' && table.startsWith('/campaigns/') ? { label: 'Campaign', to: table } : { label: 'Dashboard', to: '/dashboard' };
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // ── Profile info edit ──
@@ -682,8 +685,8 @@ export default function ProfilePage() {
       icon={UserRound}
       title="Profile & Settings"
       subtitle="Manage your account and preferences."
-      name="Dashboard"
-      back={{ label: 'Dashboard', onClick: () => navigate('/dashboard') }}
+      name={back.label}
+      back={{ label: back.label, onClick: () => navigate(back.to) }}
     >
       <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
         <div className="min-w-0">
@@ -758,7 +761,7 @@ export default function ProfilePage() {
                     onOpenChange={setEmailOpen}
                   />
                 )}
-                {!emailOpen && <Row title="Platform role" trailing={<span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{role}</span>} />}
+                {!emailOpen && <Row title="Role" trailing={<span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{role}</span>} />}
               </>
             )}
             {avatarError && <p role="alert" className="pt-3 text-sm text-danger-ink">{avatarError}</p>}
@@ -768,7 +771,7 @@ export default function ProfilePage() {
           <MFASection>
             <Row
               title={<span role="heading" aria-level={3}>Sign out</span>}
-              line="End your current session."
+              line="On this device."
               trailing={<Button onClick={handleLogout} variant="soft" className="touch-hit h-10!">Sign out</Button>}
             />
           </MFASection>

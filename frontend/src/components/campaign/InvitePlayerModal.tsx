@@ -9,12 +9,14 @@
  * the shared Modal's portal, so the sidebar does not clip it.
  */
 
-import { useState, useEffect } from 'react';
+import { useContext, useState, useEffect } from 'react';
 import { Loader2, UserPlus } from 'lucide-react';
 import { api } from '@/services/api';
 import { useServerConfigQuery } from '@/hooks/queries';
+import { AuthContext } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
-import type { InvitableUser } from '@/types';
+import { PlatformRole, type InvitableUser } from '@/types';
+import CreateUserDialog from '@/components/admin/CreateUserDialog';
 import { Block, BlockStack, Button, Hint, Modal, SCROLL_TO_EDGE, Field } from '@/components/ui';
 import { SearchBox } from '@/components/ui/SearchBox';
 import { RowGroup } from '@/components/ui/Row';
@@ -64,6 +66,9 @@ export default function InvitePlayerModal({
   // someone is a decision worth making each time rather than a setting that
   // quietly stays on.
   const [sendEmail, setSendEmail] = useState(false);
+  // An administrator makes the account from here, over this window.
+  const isAdmin = useContext(AuthContext)?.user?.platformRole === PlatformRole.ADMIN;
+  const [creating, setCreating] = useState(false);
 
   const { ref: bodyRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
   const { showToast } = useToast();
@@ -142,6 +147,7 @@ export default function InvitePlayerModal({
   const wholeNameOnly = term.length < INVITE_SEARCH_MIN_LENGTH;
 
   return (
+    <>
     <Modal
       open={open}
       onClose={onClose}
@@ -249,6 +255,16 @@ export default function InvitePlayerModal({
               regardless, so most of the time telling them yourself is enough.
               Note the label cannot name their email address — the invitable-users
               endpoint withholds addresses so a DM cannot harvest them. */}
+          <div className="shrink-0">
+            <SettingsRow
+              bare
+              label="No account yet?"
+              hint={isAdmin ? 'Players need an account on this server.' : 'Ask the administrator for an account.'}
+            >
+              {isAdmin && <Button type="button" variant="soft" icon={UserPlus} onClick={() => setCreating(true)} disabled={sending}>Create an account</Button>}
+            </SettingsRow>
+          </div>
+
           <div
             // Under the matches the line stands right at the last row's foot, under a text 16 px below it.
             className={cn('shrink-0 border-t border-hairline pt-3', !searching && users.length > 0 && !hasMore && '-mt-4')}
@@ -281,5 +297,17 @@ export default function InvitePlayerModal({
       )}
       </Block>
     </Modal>
+    {isAdmin && (
+      <CreateUserDialog
+        open={open && creating}
+        mode="create"
+        smtp={emailAvailable}
+        onClose={() => setCreating(false)}
+        // The new account is looked up at once, so it stands in the list behind the window.
+        onCreated={(user) => setSearch(user.displayName)}
+        next="Next: pick them in the list and press Invite."
+      />
+    )}
+    </>
   );
 }
