@@ -378,6 +378,10 @@ export default function RulesSettings() {
                 v ? 'Walls stop spell areas now.' : 'Spell areas reach through walls now.')} />
             </SettingsRow>
           )}
+          <SettingsRow label="Walls stop players' tokens" hint="On scenes with dynamic lighting, a player's move through a wall, a window or a shut door is undone. You move any token anywhere.">
+            <OnOff label="Walls stop players' tokens" checked={table.wallsStopPlayers} onChange={(v) => saveTable({ wallsStopPlayers: v },
+              v ? 'Walls stop players\' tokens now.' : 'Players move tokens through walls now.')} />
+          </SettingsRow>
           {is5e && (
             <SettingsRow label="Cast spells in a form" hint="A character in Wild Shape or Polymorph casts as in their own shape. When off, they cannot, but for Beast Spells.">
               <OnOff label="Cast spells in a form" checked={table.castInForm} onChange={(v) => saveTable({ castInForm: v },

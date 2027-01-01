@@ -137,5 +137,6 @@ export interface RuleParams {
   areaHit?: 'touch' | 'centre';
   lineHit?: 'centre' | 'third' | 'quarter' | 'touch';
   wallsStopAreas?: boolean;
+  wallsStopPlayers?: boolean;
   moralePrompts?: boolean;
 }

@@ -5,7 +5,7 @@
  *
  * - Locked: a door of type `door-locked`, with `lockDc` the DC to pick it or
  *   force it. A player cannot open it (wall:update refuses) nor walk a token
- *   through it (lockedDoorCrossed: token.move.end, the REST token route),
+ *   through it (moveJudge: token.move.end, the REST token route),
  *   unless the drag was carried round it (wayIsClear); the GM can do both. Anyone but the GM is sent it as a closed door, with
  *   nothing of its lock (utils/spirit-layer.ts wallSentTo).
  * - Arcane Lock (`arcaneLock`): "the DC to break it or pick any locks on it
@@ -18,7 +18,9 @@
  * - Stuck or barred (`stuck`, on a `door-locked` door): nobody but the GM opens it, not even whom an Arcane Lock lets
  *   through; Knock frees it. A door stored as anything but locked is stuck no longer (freed).
  * - Secret (`secret`, `findDc` the DC to find it, services/trapDetection.ts): a wall to anyone but the GM while it is
- *   shut, in what they are sent and in every answer; a walk across it passes as across a wall.
+ *   shut, in what they are sent and in every answer; a walk across it passes as across a wall, or is refused as at one.
+ * - With the table rule `wallsStopPlayers` on, walls, windows and shut doors stop a player's token as well, on a map with
+ *   dynamic lighting (moveJudge, services/wayRound.ts).
  * - Knock (`door.knock`, knock; the GM's, until a cast flow exists): "a target that is held shut by a mundane
  *   lock ... becomes unlocked"; one "held shut with arcane lock, that spell
  *   is suppressed for 10 minutes, during which time the target can be opened
@@ -38,6 +40,9 @@ import { bestEffort, emitToMapReadersAs } from '../websocket/utils';
 import { resendSightAfterChange } from '../websocket/shared';
 import { zonesAfterWalls } from './areaZones';
 import { BLOCKS_BODY, segmentCrosses } from './forcedMove';
+import { waysRound } from './wayRound';
+import type { GridFrame } from '../utils/tokenCentre';
+import { tableRulesOf } from '../utils/rules/tableRules';
 import { playsToken } from '../utils/standIns';
 
 /** Rounds Knock suppresses an Arcane Lock: 10 minutes. */
@@ -46,7 +51,7 @@ export const KNOCK_ROUNDS = DOOR_LOCK_LIMITS.knockRounds;
 export const ARCANE_LOCK_DC_BONUS = 10;
 
 export const DOOR_LOCKED = 'That door is locked';
-/** A move refused at a locked door the player cannot see: nothing of a door. */
+/** A move refused at a wall, or at a door the player cannot see: one message for all of them, so it tells nothing of a door. */
 export const WAY_BLOCKED = 'Something blocks the way';
 export const DOOR_NOT_LOCKED = 'That door is not locked';
 export const NOT_A_DOOR = 'Knock opens a door';
@@ -140,6 +145,25 @@ export function lockedDoorCrossed(walls: readonly WallSegment[], from: Pt, to: P
 export function wayIsClear(walls: readonly WallSegment[], way: readonly Pt[]): boolean {
   const blocking = walls.filter((w) => BLOCKS_BODY.has(w.type));
   return way.every((to, i) => i === 0 || !blocking.some((w) => segmentCrosses(way[i - 1], to, w)));
+}
+
+/** Whether walls stop the tokens players move on this map: the table rule, read only with dynamic lighting on. */
+export const wallsStopPlayersOn = (map: { lightingEnabled: boolean }, rules: unknown): boolean => map.lightingEnabled && tableRulesOf(rules).wallsStopPlayers;
+
+/**
+ * Judges the tokens of one player's move: why it is refused from one centre to another, or null. `carried`: the points a drag
+ * took the token over, null where they are not known. At a locked door always, unless it was carried round; with `wallsStop`
+ * at anything that stops a body, where no way leads round (services/wayRound.ts). `door`: the locked door on the straight
+ * line, for what the refusal may say of it (websocket/handlers/walls.ts lockedDoorRefusal).
+ */
+export function moveJudge(walls: readonly WallSegment[], frame: GridFrame, wallsStop: boolean): (from: Pt, to: Pt, carried: readonly Pt[] | null) => { refused: string; door?: WallSegment } | null {
+  const getsThere = wallsStop ? waysRound(walls.filter((w) => BLOCKS_BODY.has(w.type)), frame) : null;
+  return (from, to, carried) => {
+    const door = lockedDoorCrossed(walls, from, to);
+    const passes = getsThere ? getsThere(from, to, carried) : !door || (!!carried?.length && wayIsClear(walls, [from, ...carried, to]));
+    if (passes) return null;
+    return door ? { refused: DOOR_LOCKED, door } : { refused: WAY_BLOCKED };
+  };
 }
 
 /** The doors that were not open in `before` and are in `after`, matched by id: what sets off a glyph on a door. */

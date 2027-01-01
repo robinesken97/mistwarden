@@ -87,7 +87,7 @@ import { forgetQueuedReveals, lockMemories, resetExploration } from '../websocke
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
 import { cellOnMap, isHexGrid, tokenCentre } from '../utils/tokenCentre';
-import { arcaneLockApplied, arcaneLocksApplied, DOOR_LOCKED, freed, lockedDoorCrossed, openedDoors, storedWalls } from '../services/doorLocks';
+import { arcaneLockApplied, arcaneLocksApplied, freed, moveJudge, openedDoors, storedWalls, wallsStopPlayersOn } from '../services/doorLocks';
 import { dropStaleCrossings, triggersAfterDoorOpened } from '../services/areaTriggers';
 import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
@@ -2715,7 +2715,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       ? await sheetHpReaders(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
       : new Set<string>();
     const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions>; /** The map before, and the tokens that came under its fog or out of it. */ was: FoggedMap & { tokens: unknown }; across: string[]; hpBefore: number | null; atZero: boolean; formEnded: boolean; /** The effect of a spell's form that ended at 0 hit points. */ broken: string | null; /** A concentration save. */ owes: boolean }>> => {
-      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, wallSegments: true, ...GRID_FRAME_SELECT, ...FOG_SELECT } });
+      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, lightingEnabled: true, wallSegments: true, campaign: { select: { rules: true } }, ...GRID_FRAME_SELECT, ...FOG_SELECT } });
       let tokens = readTokens(fresh.tokens);
       const index = tokens.findIndex((t) => t.id === tokenId);
       if (index === -1) return { status: 404, error: 'Not Found', message: 'Token not found on this map' };
@@ -2742,9 +2742,13 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         };
       }
 
-      // A player walks no token through a locked door; the GM may (services/doorLocks.ts).
-      const door = requested && !isGM ? lockedDoorCrossed(storedWalls(fresh.wallSegments), tokenCentre(current, fresh), tokenCentre({ ...current, position: requested }, fresh)) : null;
-      if (door) return { status: 403, error: 'Forbidden', message: DOOR_LOCKED, door };
+      // A player walks no token through a locked door, nor through a wall where the table rule says so; the GM may (services/doorLocks.ts).
+      if (requested && !isGM) {
+        const wallsStop = wallsStopPlayersOn(fresh, fresh.campaign.rules);
+        const blocked = wallsStop && current.layer === 'spirit' ? null
+          : moveJudge(storedWalls(fresh.wallSegments), fresh, wallsStop)(tokenCentre(current, fresh), tokenCentre({ ...current, position: requested }, fresh), null);
+        if (blocked) return { status: 403, error: 'Forbidden', message: blocked.refused, ...(blocked.door && { door: blocked.door }) };
+      }
 
       // Metadata is merged into what the token already holds, so the size
       // limit has to be checked against the result. Checking only the

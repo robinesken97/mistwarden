@@ -7,7 +7,7 @@ import { Server } from 'socket.io';
 import { throttle } from '../../utils/throttle';
 import { AuthenticatedSocket } from '../auth';
 import { prisma } from '../../config/database';
-import { DOOR_LOCKED, lockedDoorCrossed, storedWalls, wayIsClear } from '../../services/doorLocks';
+import { moveJudge, storedWalls, wallsStopPlayersOn } from '../../services/doorLocks';
 import {
   canActOnTokenPlane, getSpiritVisibilityBatch, filterTokensByRole, filterTokensByLighting, playerSightOnLitMap,
   TIME_OF_DAY_SELECT, tokenForRecipient, viewerIdFor, NO_COVER, type FogCover, type SheetIdSent, type SightFrame,
@@ -918,16 +918,18 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           select: {
             tokens: true, ...FOG_SELECT, feetPerSquare: true, snapTokens: true,
             lightingEnabled: true, wallSegments: true, lights: true, globalIllumination: true,
-            campaign: { select: { currentMapId: true, ...TIME_OF_DAY_SELECT } },
+            campaign: { select: { currentMapId: true, rules: true, ...TIME_OF_DAY_SELECT } },
           },
         });
         // Whole squares unless the map lets this mover place freely: a
         // player's drop on a map whose tokens snap, or anyone's on a hex map.
         const tokens = readTokens(fresh.tokens);
-        // Where each stood before the drop, for a walk through a locked door below.
+        // Where each stood before the drop, for a walk through a locked door or a wall below.
         const stood = new Map(tokens.map((t) => [t.id, { x: t.position.x, y: t.position.y }]));
         let next = tokens;
         const moved: Token[] = [];
+        /** Those put down themselves: the others of `moved` are their mounts and riders. */
+        const leads = new Set<string>();
         for (const { tokenId: id, x, y } of drops) {
           const token = tokens.find((t) => t.id === id);
           if (token && !isOnSnapStep({ x, y }, token.size) && !mayPlaceFreely(socket.role, fresh)) {
@@ -941,30 +943,31 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           const step = moveCoupled(next, id, { x, y }, fresh);
           next = step.tokens;
           moved.push(...step.moved);
+          leads.add(id);
         }
-        // A player walks no token through a locked door; the GM may (services/doorLocks.ts).
+        // A player walks no token through a locked door, nor through a wall where the table rule says so; the GM may (services/doorLocks.ts).
         if (socket.role !== 'GM') {
-          const walls = storedWalls(fresh.wallSegments);
+          const wallsStop = wallsStopPlayersOn(fresh, fresh.campaign.rules);
+          const judge = moveJudge(storedWalls(fresh.wallSegments), fresh, wallsStop);
           // A drag sends where it carried the token; the others dropped with it went the same way, shifted.
           const held = tokens.find((t) => t.id === tokenId);
           const centreAt = (t: Token, position: { x: number; y: number }) => tokenCentre({ ...t, position }, fresh);
           for (const t of moved) {
             const was = stood.get(t.id);
             if (!was) continue;
-            const from = centreAt(t, was);
-            const to = tokenCentre(t, fresh);
-            const door = lockedDoorCrossed(walls, from, to);
-            if (!door) continue;
+            // A mount or a rider goes where the token put down goes, and nothing stops a token on the spirit layer.
+            if (wallsStop && (!leads.has(t.id) || t.layer === 'spirit')) continue;
+            let way: Array<{ x: number; y: number }> | null = null;
             const origin = held && stood.get(held.id)!;
             if (held && origin && carried?.length) {
               // No way round off the map, judged by the carried token's centre. One dragged beside it went the same way, shifted and kept on the map.
               const half = isHexGrid(fresh) ? { x: 0, y: 0 } : { x: (held.size?.width ?? 1) / 2, y: (held.size?.height ?? 1) / 2 };
               if (carried.every((p) => cellOnMap({ x: p.x + half.x, y: p.y + half.y }, fresh))) {
-                const way = carried.map((p) => centreAt(t, clampTokenPosition(shiftCell(was, origin, p, fresh), t.size ?? { width: 1, height: 1 }, fresh)));
-                if (wayIsClear(walls, [from, ...way, to])) continue;
+                way = carried.map((p) => centreAt(t, clampTokenPosition(shiftCell(was, origin, p, fresh), t.size ?? { width: 1, height: 1 }, fresh)));
               }
             }
-            return { refused: DOOR_LOCKED, putBack: true, door };
+            const refusal = judge(centreAt(t, was), tokenCentre(t, fresh), way);
+            if (refusal) return { ...refusal, putBack: true };
           }
         }
         const taken = plan && dragAlong(plan, tokens, next, tokenId);
