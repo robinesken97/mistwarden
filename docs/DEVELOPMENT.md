@@ -73,7 +73,7 @@ cozyvtt/
 │   │   ├── types/         TypeScript type definitions
 │   │   └── utils/         Client-side helpers
 │   ├── e2e/               Playwright smoke tests against a running instance
-│   ├── scripts/           The panel geometry sweep (Playwright, run by hand)
+│   ├── scripts/           The panel geometry sweep (Playwright), what a large map costs; run by hand
 │   └── public/            Static assets
 │
 ├── .github/               The CI workflow, Dependabot's settings and the issue templates
@@ -543,6 +543,38 @@ while there are any. CI does not run it yet: today's panels still have
 findings, which the primitives migration (`components/ui`) works through; CI runs
 only `node scripts/geometry-sweep.mjs --selftest`, which checks that each rule
 still catches a made-up break.
+
+### What a large map costs
+
+Two scripts measure it on castles they make themselves (500, 2000 and 5000
+wall pieces, 100 lights), each in about a minute. Run them before and after a
+change to sight, lights, walls or what a token move sends:
+
+```bash
+cd backend    # one token move, from the drop to the last answer, at a table of six
+LOG_LEVEL=error DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
+  npx ts-node -T src/__tests__/helpers/measureMapSpeed.ts   # --top 30 names the functions
+cd frontend   # the page's polygons and what a move, a door, a light and a pan redo
+node scripts/measure-map-speed.mjs
+```
+
+The first needs a test database as the backend tests do, and removes what it
+made. Compare only numbers from the same machine.
+
+A fresh install hides what a server in long use feels. `serverSize.ts`, beside
+the first script, seeds one campaign of such a size (334 scenes, 1090
+creatures, 2640 assets and the rest, all made up), and a third script times
+what the pages ask for on a fresh install, on that size and on twice that. Run
+it before a release:
+
+```bash
+cd backend
+LOG_LEVEL=error DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
+  npx ts-node -T src/__tests__/helpers/measureServerSize.ts
+# a move on that campaign's largest scene
+LOG_LEVEL=error DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
+  npx ts-node -T src/__tests__/helpers/measureMapSpeed.ts --server 1 --walls 1486 --lights 137 --tokens 48
+```
 
 ### Checking sign-in by hand
 

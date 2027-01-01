@@ -106,7 +106,7 @@ export async function trapOf(db: Pick<Prisma.TransactionClient, 'mapArea'>, camp
 }
 
 /** The feet from a token to the nearest square of a trap, as between two creatures (targetContext.ts tokenDistanceFt). */
-function distanceTo(area: MapArea, token: Token, map: TrapMap): number {
+function distanceTo(area: MapArea, token: Token, map: Omit<TrapMap, 'wallSegments'>): number {
   const frame = frameOf(map, map.campaign.gameSystem, map.campaign.rules);
   const box = areaBounds(areaPath(area, frame).outline);
   // Just inside the box, so an edge on a grid line counts for the square within. y counts from the bottom, so the low corner is the bottom left.
@@ -146,7 +146,7 @@ function wallBetween(area: MapArea, token: Token, map: TrapMap): boolean {
   return [{ x: area.anchorX, y: area.anchorY }, ...squares].every((p) => sightLineBlocked(eye, shortOf(eye, p), walls));
 }
 
-const trapToFind = (area: MapArea, map: TrapMap): ToFind => ({
+const trapToFind = (area: MapArea, map: Omit<TrapMap, 'wallSegments'>): ToFind => ({
   id: area.id, dc: area.detectDc, at: { x: area.anchorX, y: area.anchorY },
   distanceFt: (t) => distanceTo(area, t, map), walled: (t, walls) => wallBetween(area, t, walls),
 });
@@ -155,7 +155,7 @@ const trapToFind = (area: MapArea, map: TrapMap): ToFind => ({
 const ALONG = [0.1, 0.3, 0.5, 0.7, 0.9];
 
 /** A secret door: as far as the square beside its nearest point, on the token's side; seen where any part of it is, the door itself no wall in between. */
-function doorToFind(door: WallSegment, map: TrapMap): ToFind {
+function doorToFind(door: WallSegment, map: Omit<TrapMap, 'wallSegments'>): ToFind {
   const [dx, dy] = [door.x2 - door.x1, door.y2 - door.y1];
   const along = (f: number) => ({ x: door.x1 + dx * f, y: door.y1 + dy * f });
   const nearest = (p: { x: number; y: number }) => along(Math.min(1, Math.max(0, ((p.x - door.x1) * dx + (p.y - door.y1) * dy) / (dx * dx + dy * dy || 1))));
@@ -231,12 +231,15 @@ function tellsMore(told: Told | undefined, now: Pick<Told, 'says' | 'inSight'>):
 /** A door in `reported`: a copied map keeps its walls' ids. */
 const doorKey = (mapId: string, wallId: string) => `${mapId}:${wallId}`;
 
-/** Whether a map holds a shut secret door with a DC to find it. */
-async function hasDoorToFind(mapId: string): Promise<boolean> {
-  const found = await prisma.$queryRaw<unknown[]>`
-    SELECT 1 FROM "Map" WHERE "id" = ${mapId} AND jsonb_typeof("wallSegments") = 'array'
-      AND jsonb_path_exists("wallSegments", '$[*] ? (@.secret == true && exists(@.findDc) && @.type != "door-open")')`;
-  return found.length > 0;
+/** Whether a wall is a shut secret door with a DC to find it. */
+const isToFind = (w: WallSegment): boolean => isDoor(w) && w.type !== 'door-open' && !!w.secret && w.findDc !== undefined;
+
+/** A map's shut secret doors with a DC to find them: they alone leave the database, not the thousands of walls of a large map. */
+async function doorsToFind(mapId: string): Promise<WallSegment[]> {
+  const found = await prisma.$queryRaw<Array<{ doors: unknown }>>`
+    SELECT jsonb_path_query_array("wallSegments", '$[*] ? (@.secret == true && exists(@.findDc) && @.type != "door-open")') AS doors
+    FROM "Map" WHERE "id" = ${mapId} AND jsonb_typeof("wallSegments") = 'array'`;
+  return storedWalls(found[0]?.doors).filter(isToFind);
 }
 
 /** Forget what was reported of a trap, or of every one (tests). */
@@ -249,20 +252,24 @@ export function forgetReported(areaId?: string): void {
 export async function trapsAfterMove(io: Server, event: Pick<TokenMovedEvent, 'campaignId' | 'mapId' | 'tokenId'>): Promise<void> {
   const where = { mapId: event.mapId, kind: 'trigger', disabled: false, detectDc: { not: null }, OR: [{ hiddenFromPlayers: true }, { audience: 'GM' as const }] };
   // Most maps hold neither: a move there costs these two questions.
-  const [traps, doors] = await Promise.all([prisma.mapArea.count({ where }), hasDoorToFind(event.mapId)]);
-  if (!traps && !doors) return;
-  const map = await prisma.map.findFirst({ where: { id: event.mapId, campaignId: event.campaignId }, select: MAP_SELECT });
+  const [traps, doors] = await Promise.all([prisma.mapArea.count({ where }), doorsToFind(event.mapId)]);
+  if (!traps && doors.length === 0) return;
+  const map = await prisma.map.findFirst({ where: { id: event.mapId, campaignId: event.campaignId }, select: { ...MAP_SELECT, wallSegments: false } });
   const token = map && readTokens(map.tokens).find((t) => t.id === event.tokenId);
   if (!map || !token || !isCharacter(token)) return;
   const who = token.characterId ?? token.id;
   const areas = traps ? await prisma.mapArea.findMany({ where, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }) : [];
-  const secret = doors ? storedWalls(map.wallSegments).filter((w) => isDoor(w) && w.type !== 'door-open' && w.secret && w.findDc !== undefined) : [];
-  const near = [
+  const close = [
     ...areas.filter((a) => !isBurningSide(a)).map((a) => ({ ...trapToFind(a, map), key: a.id, door: false })),
-    ...secret.map((d) => ({ ...doorToFind(d, map), key: doorKey(map.id, d.id), door: true })),
+    ...doors.map((d) => ({ ...doorToFind(d, map), key: doorKey(map.id, d.id), door: true })),
   ].filter((thing) => tellsMore(reported.get(thing.key)?.get(who), { says: 'notices', inSight: true }) && thing.distanceFt(token) <= TRAP_REPORT_FT);
+  if (close.length === 0) return;
+  // The walls in between are read only for what is close, and a door opened or shown meanwhile is no longer to find.
+  const { wallSegments } = await prisma.map.findUniqueOrThrow({ where: { id: map.id }, select: { wallSegments: true } });
+  const still = new Set(storedWalls(wallSegments).filter(isToFind).map((w) => w.id));
+  const near = close.filter((thing) => !thing.door || still.has(thing.id));
   if (near.length === 0) return;
-  const found = await against(event.campaignId, near, [token], map);
+  const found = await against(event.campaignId, near, [token], { ...map, wallSegments });
   const dms = stillInCampaign(await campaignSockets(io, event.campaignId), event.campaignId).filter((s) => (s as unknown as AuthenticatedFields).role === 'GM');
   // With no DM there it is told to nobody, and stays to be told.
   if (dms.length === 0) return;

@@ -357,8 +357,11 @@ For every other event, see the [Event Inventory](#event-inventory).
 ```typescript
 {
   campaignId: string;  // UUID of campaign to join
+  keepsWalls?: true;   // optional: this page keeps the walls and lights of each map.changed
 }
 ```
+With `keepsWalls: true`, `map.changed` leaves out walls and lights this connection already has (see **A map a player may read is the campaign's current one**).
+
 **Response:** `authenticated`, `campaign.access.revoked` or `error`. `error` "Unauthorized", followed by the server closing the connection, means the sign-in this connection was opened under has ended (signed out, expired, older than 30 days, or ended by a password change), or the account is an administrator past their 7 days without two-factor authentication, who must set it up first; sign in again. A campaign that does not exist, or one the user is not a member of, is answered with [`campaign.access.revoked`](#campaignaccessrevoked) (reason `campaign-deleted`; `removed` or `left` within a minute of the user's removal or leave; otherwise `not-member`), and the connection leaves every campaign room it was in. The other refusals are an `error` and leave the connection open: "Campaign ID required", and "Authentication failed" or "Internal server error" for a failure inside the server. A socket that joins the campaign it is already in, with the same role, is answered (`authenticated`, then `presence.state` to it alone) without the table being told again. Joins are under a flood ceiling; see [Flood ceilings](#fog-lighting-and-explored-memory).
 
 #### `authenticated`
@@ -935,6 +938,7 @@ An `initiative.request_state` while nothing is in the order is answered from mem
 
 **Once the table leaves a map, players stop being sent its events.** Who is sent a map's events is decided as each is sent, from the campaign's current map at that moment. An event already past that check when the switch commits, such as a drag frame being worked out, can still go out within a few milliseconds of it; it carries nothing of the map the players were not just shown.
 
+- `map.changed` carries the map's walls and lights each time, which on a large map are nearly all of it. A page that keeps them says so as it joins, `authenticate { campaignId, keepsWalls: true }`: then `mapData.wallSegments` and `mapData.lights` are each left out while they are what this same connection was last sent in a `map.changed` of the same map, and the page puts in the ones it has. What counts is the member's own copy: a door the GM locks changes nothing in a player's. Without `keepsWalls` both are always there.
 - `map.changed` only ever carries the campaign's current map. A resend of a map the table has left since it was asked for is sent to nobody, the GM included, so it can never put a page back on that map.
 - A drag's `token.moved` frames stop reaching players at a switch: its audience is otherwise kept for up to a second, and a frame for a map that is no longer current goes to the GM's sockets only. When the carrier lets go afterwards (a disconnect, or a move into another campaign), players are sent no `token.moved` or `token:disappeared` for it either.
 - `map.deleted` (`mapId`) goes to the GM's sockets when the GM deletes a map, which is never the current one (`DELETE /api/campaigns/:campaignId/maps/:id`), so a page preparing that map can go back to the table's.

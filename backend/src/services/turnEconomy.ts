@@ -94,7 +94,7 @@ import { againstWard, endWardOf, wardsAnswered } from './wards';
 import { byHand, spentElsewhere, stirred } from './idleTurn';
 import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
-import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
+import { targetContext, tokenDistanceFt, type ContextEffect, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
 import { asHidden, FOG_SELECT } from './fogCover';
 import { applyEffect, endRows, mayName, seenBy, sendEffectsState, termsReadBy, type EffectMember } from './effects';
 import { checkBonus } from './rollRequests';
@@ -764,9 +764,9 @@ export const SIZE_ORDER: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', '
 export async function sizeOf(campaignId: string, token: Token, other: Token, map: TableMap): Promise<CreatureSize | null> {
   return sizeBySheet(campaignId, await tokenSheet(campaignId, token), token, other, map);
 }
-/** The same where the token's sheet (null without one) is read already. */
-export async function sizeBySheet(campaignId: string, sheet: unknown, token: Token, other: Token, map: TableMap): Promise<CreatureSize | null> {
-  const effects = await sizeEffectsOn(campaignId, token);
+/** The same where the token's sheet (null without one) is read already, and where they are (`known`) what changes its size (sizeEffectsOnAll). */
+export async function sizeBySheet(campaignId: string, sheet: unknown, token: Token, other: Token, map: TableMap, known?: ContextEffect[]): Promise<CreatureSize | null> {
+  const effects = known ?? await sizeEffectsOn(campaignId, token);
   if (sheet && formOf(sheet)) {
     const form = await formCreatureOf(sheet);
     const line = form?.creatureType ?? (form?.statBlock as { creatureType?: unknown } | null | undefined)?.creatureType;
