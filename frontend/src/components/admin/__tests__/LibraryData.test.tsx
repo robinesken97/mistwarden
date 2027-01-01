@@ -30,6 +30,9 @@ const RULE = { kind: 'class', owner: 'warden', name: 'iron vow', source: null, m
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // The dates below are written without their year, which holds within 2026.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-28T12:00:00Z'));
   api.getEncounterTable.mockResolvedValue({ table: null, updatedAt: null });
   api.putEncounterTable.mockResolvedValue({ table: {}, updatedAt: '2026-12-20T12:00:00Z' });
   api.deleteEncounterTable.mockResolvedValue(undefined);
@@ -47,8 +50,7 @@ describe('the encounter budget', () => {
     api.getEncounterTable.mockResolvedValue({ table: { steps: ['a'] }, updatedAt: '2026-12-20T12:00:00Z' });
     await userEvent.click(dialog.getByRole('button', { name: 'Import' }));
     expect(api.putEncounterTable).toHaveBeenCalledWith({ steps: ['a'] });
-    // The year is said for another year than this one.
-    expect(await screen.findByText(/^Stored \d+ [A-Z][a-z]+( \d{4})?$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Stored \d+ [A-Z][a-z]+$/)).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 

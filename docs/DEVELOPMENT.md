@@ -93,7 +93,7 @@ cozyvtt/
 
 ### Backend (`backend/.env`)
 
-Copy `backend/.env.example` to `backend/.env` and fill in the values.
+Copy `backend/.env.example` to `backend/.env`, run `chmod 600 backend/.env` and fill in the values.
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
@@ -217,6 +217,7 @@ schema in.
 
 ```bash
 cp backend/.env.example backend/.env
+chmod 600 backend/.env
 # Edit backend/.env with your DATABASE_URL and secrets
 ```
 
@@ -246,6 +247,7 @@ There is no seed data yet: `backend/prisma/seed.ts` is a stub that logs two line
 ```bash
 # Copy the root .env template
 cp .env.example .env
+chmod 600 .env
 # Edit .env — at minimum set DATABASE_PASSWORD, SESSION_SECRET
 
 # NOTE: the -f flag is REQUIRED. Without it you'll start the production stack.
