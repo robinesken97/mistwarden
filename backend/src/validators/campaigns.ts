@@ -233,6 +233,8 @@ export const REACTION_TIMEOUTS = ['none', '30s', '60s'] as const;
 export const PLAYER_RESULTS = ['wait', 'apply'] as const;
 /** Where dice are rolled (automation.dice): in the app, or at the table (a save's d20 face is typed in only then, services/combatEvents.ts answerSave). */
 export const AUTOMATION_DICE = ['app', 'table'] as const;
+/** Whether the DM is told when a hostile creature and the party come into each other's sight outside a fight (automation.encounters, services/encounters.ts). Read in 5E campaigns alone. Left out: `suggest`. */
+export const ENCOUNTER_MODES = ['off', 'suggest'] as const;
 export const AUTOMATION_MODES = ['auto', 'suggest', 'manual'] as const;
 const automationMode = z.enum(AUTOMATION_MODES, { error: 'An automation setting must be auto, suggest or manual' });
 export const AutomationSchema = z.object(
@@ -241,6 +243,7 @@ export const AutomationSchema = z.object(
     dice: z.enum(AUTOMATION_DICE, { error: 'automation.dice must be app or table' }).optional(),
     reactionTimeout: z.enum(REACTION_TIMEOUTS, { error: 'automation.reactionTimeout must be none, 30s or 60s' }).optional(),
     playerResults: z.enum(PLAYER_RESULTS, { error: 'automation.playerResults must be wait or apply' }).optional(),
+    encounters: z.enum(ENCOUNTER_MODES, { error: 'automation.encounters must be off or suggest' }).optional(),
   },
   { error: 'automation must be an object' },
 ).strict();
