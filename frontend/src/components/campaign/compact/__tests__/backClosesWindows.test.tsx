@@ -28,7 +28,7 @@ import { fantasyD20Character } from '@/components/character-sheets/fantasy-d20/_
 import { waitForDialogFocus } from '@/test/dialogFocus';
 import { CampaignStatus } from '@/types';
 import type { Campaign, CampaignMembership, Character } from '@/types';
-import type { SessionToolKey } from '@/components/campaign/SessionToolbar';
+import type { SessionToolKey } from '@/components/campaign/sessionTools';
 import ActionSheet from '../ActionSheet';
 import { BottomSheet } from '../BottomSheet';
 

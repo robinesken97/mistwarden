@@ -7962,6 +7962,10 @@ paths:
       tags:
         - Notes
       summary: Rename a note, replace its body, or move it
+      description: >
+        When the GM shares a lore note or hides it again, the campaign's room
+        receives `documents.changed`, as it does when a shared one is created or
+        deleted. An edit of a shared note sends nothing.
       operationId: updatePersonalNote
       security:
         - cookieAuth: []

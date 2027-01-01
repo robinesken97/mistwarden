@@ -845,7 +845,7 @@ Roll history for a campaign, newest first; rolls with the same timestamp are ord
 
 Rolls made before the GM last cleared the history are excluded (see `Campaign.rollHistoryClearedAt`). They remain in the table: clearing hides rolls from this endpoint rather than deleting them, so the secret-roll audit trail survives an accidental Clear.
 
-In the web client, a player's rolls while the session is **paused** are made in their own browser and never sent, so they never appear here. The GM's rolls are sent as usual, and the server takes a `dice.roll` whatever the session's state, so a script's rolls while paused are kept and listed.
+The server takes a `dice.roll` whatever the session's state: rolls made while it is **paused** are kept and listed.
 
 ### The GM's table actions over REST
 
@@ -1177,6 +1177,8 @@ A level-up's save may send `choiceChanges` as `POST` does: they are applied to t
 Send `updatedAt` exactly as `GET /api/characters/:id` gave it, and the save is refused with **409 Conflict** if the character has changed since (another save, or hit points changed at the table). Nothing is written; load the character again and make the change on the new version. Leave `updatedAt` out and the save is made whatever changed in between, for clients from before the check; the server logs the first such save per route while it runs, and the web client always sends it. A successful save returns the character with its new `updatedAt`.
 
 A 5E sheet's lasting changes (the entries of `activeEffects` with `lasting`, given by the GM over the socket: `character.lasting.give`) are the GM's: a save by anyone else keeps those stored, whatever it sends for them, also on a character in no campaign. Send `"rest": "short"` or `"rest": "long"` when the save is that rest, and those it ends (`lasting.ends` is `shortRest`, with a long one `longRest` too) are gone where the sheet sent leaves them out. Current hit points are stored no higher than a maximum such a change lowers.
+
+In a campaign, a 5E save with `rest` also closes the character's open rest card of that kind and says in the chat who rested. `restOffer`, the `offerId` of that card (`rest.offer`, sent to the character's player after the GM's `time.pass` with `rest`), makes the save count only while the card is open: once it is closed nothing is written and the answer is **410**, with `code: "REST_TAKEN"` where that card's rest was saved already, else `"REST_NOT_OFFERED"`. It needs `data`, `rest` and `updatedAt`. With a long rest, `healHitPoints: true` has the server fill the hit points, a form's too, to the maximum it works out, in the same save, where the campaign's long rest restores them; not for a player whose character is at 0.
 
 **Request:**
 ```json

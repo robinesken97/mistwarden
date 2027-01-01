@@ -48,6 +48,7 @@ import { DROW, MAGE, VAMPIRE_FORMS } from '../../__tests__/helpers/srdCreatures'
 import { clearState, getState, setState as putState, projectCombatState, toldEconomy, type CombatState } from '../initiativeState';
 import { forgetSentOrders, rollInitiative } from '../../services/initiative';
 import { spellEffectFor } from '../../utils/rules/effects/srdSpells';
+import { clearRestOffers } from '../../services/restOffers';
 import { clearOffers, offerReaction, openFor, type ReactionOffer } from '../../services/reactions';
 import { clearEffectConditions } from '../../services/effectConditions';
 import { openCombatEvents, pastCombatEvents, openSavePrompts } from '../../services/combatEvents';
@@ -1015,6 +1016,50 @@ describe('a document shown to one player by name', () => {
 });
 
 /**
+ * A lore note the GM shares, edits, hides, shares again and deletes. `documents.changed` tells the campaign when what it reads
+ * changed, with the campaign's id alone; a note kept to the GM, and an edit of a shared one, are told to nobody.
+ */
+describe('a lore note shared and hidden', () => {
+  const TITLE = `Sunken Oath ${runId}`;
+  let gm: ReturnType<typeof request.agent>;
+  const notes = () => `/api/campaigns/${campaignId}/notes`;
+  /** What each heard of one request, the barrier's roll apart. */
+  const heardOf = async (send: () => Promise<{ status: number }>) => {
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect((await send()).status).toBeLessThan(300);
+    await barrier();
+    return WHO.map((who) => heard[who].filter(([event]) => !/dice\.roll/.test(event)));
+  };
+  const nobody = WHO.map(() => []);
+  const everyone = () => WHO.map(() => [['documents.changed', { campaignId }]]);
+
+  beforeAll(async () => {
+    gm = request.agent(app);
+    expect((await gm.post('/api/auth/login').send({ email: email('gm'), password: TEST_PASSWORD })).status).toBe(200);
+  });
+  afterAll(async () => { await prisma.personalNote.deleteMany({ where: { campaignId } }); });
+
+  it('tells everyone that it was shared, hidden or deleted, never which note, and nobody of anything else', async () => {
+    let id = '';
+    expect(await heardOf(async () => {
+      const made = await gm.post(notes()).send({ title: TITLE, kind: 'lore', content: 'The bell.' });
+      id = made.body.note.id;
+      return made;
+    })).toEqual(nobody);
+    const put = (body: object) => heardOf(() => gm.put(`${notes()}/${id}`).send(body));
+    expect(await put({ content: 'The bell tolls.' })).toEqual(nobody);
+    expect(await put({ shared: true })).toEqual(everyone());
+    expect(await put({ shared: true })).toEqual(nobody);
+    expect(await put({ title: `${TITLE} II`, content: 'Twice.' })).toEqual(nobody);
+    expect(await put({ kind: 'note' })).toEqual(everyone());
+    expect(await put({ kind: 'lore', shared: true })).toEqual(everyone());
+    expect(await heardOf(() => gm.delete(`${notes()}/${id}`))).toEqual(everyone());
+    expect(await heardOf(() => gm.post(notes()).send({ title: TITLE, kind: 'lore', shared: true }))).toEqual(everyone());
+  });
+});
+
+/**
  * A gallery picture shown to Alice, then to Bob beside her, then to all. Each is told since when they see it, in the list
  * and in `gallery.shown`, and nothing of the others: no list, no map of dates, no other member's id.
  */
@@ -1174,7 +1219,8 @@ describe('the names of the DM\'s folders', () => {
       const got = await reads(who);
       expect([got.note, got.document, got.pictureFacts].map(({ status }) => status)).toEqual([404, 404, 404]);
       expect([got.documents.body.documents, got.gallery.body.pictures, got.notes.body.notes]).toEqual([[], [], []]);
-      expect(hidden[who]).toEqual([['documents.changed', { campaignId }], ['gallery.changed', { campaignId }]]);
+      // The last is the lore note's.
+      expect(hidden[who]).toEqual([['documents.changed', { campaignId }], ['gallery.changed', { campaignId }], ['documents.changed', { campaignId }]]);
       expect(JSON.stringify(got)).not.toMatch(NAMES);
     }
     const shown = await heardOf(show(true));
@@ -1182,6 +1228,7 @@ describe('the names of the DM\'s folders', () => {
       const got = await reads(who);
       expect(shown[who]).toEqual([
         ['documents.changed', { campaignId }], ['gallery.changed', { campaignId }], ['gallery.shown', { campaignId, picture: got.gallery.body.pictures[0] }],
+        ['documents.changed', { campaignId }],
       ]);
       expect(got.note.body.note).toMatchObject({ title: 'The harbour', fromGm: true });
       expect(JSON.stringify([got, shown[who]])).not.toMatch(NAMES);
@@ -1646,6 +1693,49 @@ describe('encounter checks and a hidden creature\'s torch as time passes', () =>
   it.each(MEMBERS)('%s is sent no line, nothing of the creature and nothing of the table', (who) => {
     expect(live[who].filter(([e]) => e === 'effect.hook')).toEqual([]);
     expect(JSON.stringify(live[who])).not.toMatch(new RegExp([ENCOUNTER, 'Random encounters', 'burned out', HIDDEN_NAME, HIDDEN_TOKEN].join('|')));
+  });
+});
+
+/** The DM's rest (services/restOffers.ts): each player is sent the card of their own character and hears nothing of another's, nor of an NPC sheet that rests. */
+describe('the cards of the DM\'s rest, and an NPC sheet that rests', () => {
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  const again = {} as Record<Who, Array<[string, unknown]>>;
+  const cards = (list: Array<[string, unknown]>) => list.filter(([e]) => e.startsWith('rest.'));
+  let sheets: Array<{ id: string; data: Prisma.JsonValue }>;
+
+  beforeAll(async () => {
+    sheets = await prisma.character.findMany({ where: { campaignId }, select: { id: true, data: true } });
+    const gm = request.agent(app);
+    expect((await gm.post('/api/auth/login').send({ email: email('gm'), password: TEST_PASSWORD })).status).toBe(200);
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect(await ask('gm', 'time.pass', { rest: 'short' })).toMatchObject({ ok: true });
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: hiddenSheetId } });
+    expect((await gm.put(`/api/characters/${hiddenSheetId}`).send({ data, rest: 'short' })).status).toBe(200);
+    await barrier();
+    for (const who of WHO) { live[who] = [...heard[who]]; heard[who] = []; sockets[who].emit('reactions.request_state'); }
+    await until(() => (['alice', 'bob'] as const).every((who) => cards(heard[who]).length > 0), 'the open cards again');
+    await barrier();
+    for (const who of WHO) again[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    clearRestOffers(campaignId);
+    await prisma.message.deleteMany({ where: { campaignId, type: 'SYSTEM', content: { contains: 'took a' } } });
+    for (const { id, data } of sheets) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+  });
+
+  it.each(WHO)('%s is sent the cards of their own characters alone, live and after a reload', async (who) => {
+    const own = (await prisma.character.findMany({ where: { campaignId, userId: ids[who], gameSystem: 'FIFTH_EDITION' }, select: { id: true, npc: true } })).filter((c) => c.npc !== true).map((c) => c.id).sort();
+    const player = who !== 'gm' && who !== 'spec';
+    for (const list of [live[who], again[who]]) {
+      expect(cards(list).map(([, p]) => (p as { characterId: string }).characterId).sort()).toEqual(player ? own : []);
+      expect(outsideAllowlist(cards(list), { 'rest.offer': new Set(['characterId', 'name', 'offerId', 'rest']) })).toEqual([]);
+    }
+  });
+
+  it.each(MEMBERS)('%s reads nothing of the NPC sheet\'s rest', (who) => {
+    expect(JSON.stringify(live[who])).not.toMatch(/took a (short|long) rest/);
+    expect(found(JSON.stringify(live[who]), { ...HIDDEN_FORMS, sheet: new RegExp(hiddenSheetId) })).toEqual([]);
   });
 });
 
@@ -2829,6 +2919,59 @@ describe('a hunting trap a player sets from their inventory', () => {
     const areas = got[who].filter(([e]) => e === 'area:added');
     expect(areas).toHaveLength(1);
     expect(JSON.stringify(areas)).not.toMatch(/"(saveDc|escapeDc|detectDc|disableDc)":\d/);
+  });
+});
+
+/**
+ * The same pair on a lit map, where walls stop the tokens players move (the table rule wallsStopPlayers, services/wayRound.ts):
+ * Alice drags her wizard at each, by socket and REST. Both refuse her with the same words and send the same back.
+ */
+describe('a move refused at a secret door, and at a plain wall', () => {
+  const WALL = randomUUID();
+  const DOOR = randomUUID();
+  const ROW = { [WALL]: 1, [DOOR]: 3 };
+  const got = {} as Record<string, unknown>;
+  const others = {} as Record<string, unknown>;
+  const put = (id: string) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'pc' ? { ...t, position: { x: 5, y: ROW[id] } } : t))) } });
+
+  beforeAll(async () => {
+    const before = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { status: true } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { status: 'ACTIVE' } });
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false, lightingEnabled: true, wallSegments: toJson([
+      { id: WALL, x1: 300, y1: 500, x2: 300, y2: 600, type: 'wall' },
+      { id: DOOR, x1: 300, y1: 400, x2: 300, y2: 500, type: 'door-locked', secret: true, findDc: 17, lockDc: 15 },
+      { id: randomUUID(), x1: 300, y1: 0, x2: 300, y2: 400, type: 'wall' },
+    ]) } });
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email('alice'), password: TEST_PASSWORD })).status).toBe(200);
+    for (const id of [WALL, DOOR]) {
+      await put(id);
+      for (const who of WHO) heard[who] = [];
+      sockets.alice.emit('token.move.start', { tokenId: 'pc', mapId });
+      sockets.alice.emit('token.move.end', { tokenId: 'pc', mapId, x: 6, y: ROW[id] });
+      await until(() => of('alice', 'token.moved').length > 0 && of('alice', 'error').length > 0, 'Alice\'s token put back, and why');
+      const { status: code, body } = await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/pc`).send({ position: { x: 6, y: ROW[id] } });
+      await barrier();
+      const sent = (who: Who) => heard[who].filter(([e]) => !e.includes('dice')).map(([e, p]) => [e, JSON.parse(JSON.stringify(p), (key, v: unknown) => (['y', 'timestamp'].includes(key) ? 0 : v))]);
+      got[id] = { socket: sent('alice'), code, body: body as unknown };
+      others[id] = Object.fromEntries(WHO.filter((who) => who !== 'alice').map((who) => [who, sent(who)]));
+    }
+    await prisma.campaign.update({ where: { id: campaignId }, data: { status: before.status } });
+  });
+  afterAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), fogEnabled: true, lightingEnabled: false, wallSegments: toJson([]) } });
+  });
+
+  it('tells Alice the same of both', () => {
+    expect(got[DOOR]).toEqual(got[WALL]);
+    expect(got[DOOR]).toEqual({
+      socket: [['token.moved', { tokenId: 'pc', mapId, x: 5, y: 0, movedBy: null }], ['error', { message: 'A wall or a shut door is in the way.' }]],
+      code: 403, body: { error: 'Forbidden', message: 'A wall or a shut door is in the way.' },
+    });
+  });
+
+  it('tells the others the same of both', () => {
+    expect(others[DOOR]).toEqual(others[WALL]);
   });
 });
 

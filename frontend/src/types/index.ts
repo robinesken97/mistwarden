@@ -1669,6 +1669,10 @@ export interface UpdateCharacterRequest {
   updatedAt: string;
   /** This save is a rest: it may leave out the lasting changes that end with it (utils/rules/effects/lasting.ts), which a player's save otherwise keeps. */
   rest?: 'short' | 'long';
+  /** The card of the DM's rest this save answers: refused with 410 once it is closed, so that one card is one rest. */
+  restOffer?: string;
+  /** With a long rest: the server fills the hit points, a form's too, to its own maximum in this save. */
+  healHitPoints?: true;
   /** Picks a level-up or the builder brings, made and checked by the server on `data` (utils/featureChoices). */
   choiceChanges?: import('@/services/api').ChoiceChange[];
 }

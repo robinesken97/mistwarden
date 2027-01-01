@@ -86,7 +86,8 @@ it('is absent for a player, but for one who owns the campaign', async () => {
   h.seat = { role: 'PLAYER', userId: 'p2' };
   const { unmount } = render(<CampaignRoster />);
   expect(await heroMenu()).not.toContain('[crown] Make DM');
-  expect(screen.queryByRole('button', { name: /^More for/ })).toBeNull();
+  // A member with no character has no menu then; a character's row always has its own.
+  expect(screen.queryByRole('button', { name: 'More for Kai' })).toBeNull();
   unmount();
   h.ownerId = 'p2';
   render(<CampaignRoster />);

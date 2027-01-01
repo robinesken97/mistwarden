@@ -64,7 +64,7 @@ import DesktopTable from '@/components/campaign/DesktopTable';
 import { TableHosts, type TableParts } from '@/components/campaign/tableHosts';
 import { InPanelContext, PanelCloseContext, PanelTabsContext } from '@/components/ui/SlideOver';
 import { closeLibrary, openLibrary, useTableChrome } from '@/stores/tableChromeStore';
-import { type SessionToolKey } from '@/components/campaign/SessionToolbar';
+import { type SessionToolKey } from '@/components/campaign/sessionTools';
 import { CampaignStatus } from '@/types';
 import type { Token } from '@/types';
 import Button from '@/components/ui/Button';
@@ -163,7 +163,7 @@ function CampaignPageContent() {
   };
   const layout = useTableLayout();
 
-  // SessionToolbar reports which tool was clicked; the open/close state
+  // The table reports which tool was clicked; the open/close state
   // for each slide-over stays here.
   const sessionPanelOpeners: Record<SessionToolKey, () => void> = {
     maps: () => openLibrary('scenes'),
@@ -291,7 +291,7 @@ function CampaignPageContent() {
     party: (
       // Flat sections, 60 px of ink apart (--block-gap), as every flat page's blocks are.
       <div className="flex flex-col gap-y-(--block-gap)">
-        <CampaignRoster onLeft={endTable} standIn={standInMenu.standIn} />
+        <CampaignRoster standIn={standInMenu.standIn} />
         {/* Token Roster — GM only */}
         {userRole === 'GM' && (
           <TokenRoster onEditToken={editToken} />

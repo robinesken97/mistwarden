@@ -143,7 +143,7 @@ Within a campaign you have one of three roles. Whoever creates a campaign is its
 | Role | What they can do |
 |------|-----------------|
 | **DM** | Everything: maps, tokens, fog and lighting, the initiative order, inviting and removing members |
-| **Player** | Move the tokens they control, roll dice, chat and whisper, draw on the map while the DM allows it, keep notes, and read and edit their own characters. They can leave the campaign with **Leave campaign**, in **⋯**, in the **Party** tab or in the **Campaign info** window ([Leaving a campaign](PLAYER_GUIDE.md#leaving-a-campaign)) |
+| **Player** | Move the tokens they control, roll dice, chat and whisper, draw on the map while the DM allows it, keep notes, and read and edit their own characters. They can leave the campaign with **Leave campaign**, in the **Campaign info** window under **⋯** ([Leaving a campaign](PLAYER_GUIDE.md#leaving-a-campaign)) |
 | **Spectator** | Watch the map, follow and write in the log, whispers included, and ping the map; they keep private notes and dice macros of their own, but cannot roll dice or initiative, move or edit tokens, draw on the map, or edit a character sheet, even their own, while they are a spectator. They can still add one of their characters to the campaign's roster, take one out of it, or delete one of their own characters, and leave the campaign as a player can. The DM makes someone a spectator, or a player again, under **Members** in **Campaign settings** ([Changing a member's role](GM_GUIDE.md#changing-a-members-role)) |
 
 ---
@@ -193,7 +193,7 @@ The campaign page is your command center during play. On a computer, or a tablet
 
 *Screenshot pending — Full campaign page layout with labeled panels.*
 
-- **The tabs, on the left** — **Sheet** (your character, in a 5E campaign), **Party** (the campaign roster and, for DMs, the token roster), **Initiative**, **Log** (messages and dice rolls), **Notes**, **Handouts** and **Library**. The DM also has **Scenes** and **Session** (session controls and time of day). A tab opens its panel beside the tabs. A badge on the Log tab shows unread messages while the log is not on screen
+- **The tabs, on the left** — **Sheet** (your character, in a 5E campaign), **Party** (the campaign roster and, for DMs, the token roster), **Initiative**, **Dice** (dice rolls and messages), **Notes**, **Handouts** and **Library**. The DM also has **Scenes** and **Session** (session controls). A tab opens its panel beside the tabs. A badge on the Dice tab shows unread messages while the log is not on screen
 - **The map** — The battle map where tokens live and adventures happen
 - **The rail, on the map's right edge** — The map's tools, the grid and the zoom (see [Moving Around the Map](#moving-around-the-map))
 
@@ -207,13 +207,13 @@ Press the open tab again, or **Fold panel** at the top of the panel, to **fold t
 
 On a phone, on a tablet held upright and in a browser window narrower than 1,024 pixels, the map fills the screen under the top bar, with the map's rail on its right and the tabs in a dock along the bottom (for the DM on a phone, **Scenes** and **Library** move to **⋯**, while a tablet shows every tab). Nothing is left out: every tab, tool and window of the wide layout is one or two taps away. The layout starts below 64 times the browser's text size, which is 1,024 pixels at the usual 16. Every control on the map and in the panels is at least 44 by 44 pixels.
 
-*Screenshot pending — The campaign page on a phone, with the Log panel open.*
+*Screenshot pending — The campaign page on a phone, with the Dice panel open.*
 
 **The dock** is folded to its tab row until you use it. Tap a tab and its panel rises as a sheet over the map. Tap the tab again, or **Fold panel** at the top of the sheet (**⌄** on a tablet, **×** on a phone), to fold it. Drag the bar at the top of the sheet to resize it: on a tablet it snaps to folded, 40 % of the screen or tall, on a phone to folded, its lower height or right up under the top bar. A tap on the bar switches between the two heights. The map keeps its zoom and place underneath, and the token card stays above the sheet. A phone's rail goes away while the sheet leaves no room for it. Each device remembers the dock as you left it.
 
-**On a tablet** the top bar is the wide layout's: for the DM the **Atmosphere** button and **Campaign settings**, then **AI writing help** where the server offers it, **View** and **⋯**, for a player **Music** and **⋯**. **Keyboard shortcuts** is in **⋯**. The dock's tab row has every tab, the rail has every cell, and a token's menu opens beside it.
+**On a tablet** the top bar is the wide layout's: for the DM the **Atmosphere** button and **Campaign settings**, then **AI writing help** where the server offers it, **View** and **⋯**, for a player **Music** and **⋯**. **Keyboard shortcuts** is in **⋯**, where a mouse or trackpad is connected. The dock's tab row has every tab, the rail has every cell, and a token's menu opens beside it.
 
-**On a phone** the top bar is slimmer: the session's state is a dot, and **⋯** rises as a sheet. For the DM it has the **Scenes** and **Library** tabs at its top as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**, **Options**, with templates under **Tokens › Templates**), then **Mapmaker** where it is offered, **Atmosphere** and **Campaign settings** (a player: **Music**), **Keyboard shortcuts**, **Tour**, **Display on this device**, **Campaign info** and, for a player or spectator who does not own the campaign, **Leave campaign**. The rail has the zoom (tap it to fit the map, pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw** and **Select tokens**, and for the DM **Spirit layer**, **Active effects** and **DM tools**. Where the map is too short for one column it splits into two. **Draw** and **Mapmaker** open their tools in a card across the foot of the map, above the dock. Menus rise from the bottom of the screen: press and hold a token, a door, a character in the roster or a combatant. The browser's **Back** closes a window opened over the map, and a character editor with changes not yet saved asks **Discard changes?** first.
+**On a phone** the top bar is slimmer: the session's state is a dot, and **⋯** rises as a sheet. For the DM it has the **Scenes** and **Library** tabs at its top as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**, **Options**, with templates under **Tokens › Templates**), then **Mapmaker** where it is offered, **Atmosphere** and **Campaign settings** (a player: **Music**), **Keyboard shortcuts**, **Tour**, **Display on this device** and **Campaign info**, where a player or spectator can leave the campaign. The rail has the zoom (tap it to fit the map, pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw** and **Select tokens**, and for the DM **Spirit layer**, **Active effects** and **DM tools**. Where the map is too short for one column it splits into two. **Draw** and **Mapmaker** open their tools in a card across the foot of the map, above the dock. Menus rise from the bottom of the screen: press and hold a token, a door, a character in the roster or a combatant. The browser's **Back** closes a window opened over the map, and a character editor with changes not yet saved asks **Discard changes?** first.
 
 **A DM preparing a map** the table is not on sees a banner across the top of the map naming the map on their screen and the one the table is on, with **What reaches the table?**, **Back to the table** and **Bring everyone here** (on a phone upright the two buttons share a row of their own; on its side they read **Back** and **Bring everyone**). The phone's **Back** goes back to the table. Players see nothing of it (see [Preparing a map while the table plays](GM_GUIDE.md#preparing-a-map-while-the-table-plays) in the DM Guide).
 
@@ -363,6 +363,8 @@ Give the character a name and click **Create Character**. The dialog closes and 
 
 The guided way ends with **Create character** too. **Create as it is** ends it early with what you have chosen so far: the rest is then filled in with **Edit**, as the steps do not come back.
 
+Until then your choices are kept on the device you build on, so a reload or a closed tab loses nothing, and **Save as draft** in the question on closing leaves them there. **Create character** then offers **Continue where you left off**, or **Start over**, which deletes the draft. There is one draft for each campaign, a picture is not in it, and another device does not see it. Where the server gave no answer to **Create character**, the draft stays and says that the character may exist already: look in your characters first.
+
 ### The Character Editor
 
 The Character Editor is where you fill in every detail about your character — stats, skills, equipment, backstory, the works. What you see here depends on your game system. On a screen less than 640 pixels wide, or less than 500 pixels tall such as a phone turned sideways, a sheet and its editor take the whole screen.
@@ -387,7 +389,7 @@ You can also click **Export** in the editor header at any time to download a JSO
 
 ### Levelling up and printing (5E)
 
-**Level up** in a sheet's **...** menu (for a character in a campaign) walks through the new level step by step: class, hit points, features, ability scores or a feat, spells and a summary. **Undo level-up** takes the last one back. With **DM approves level-ups** on, the DM allows each level from **Party overview** in the **Party** tab.
+**Level up** in a sheet's **...** menu (for a character in a campaign) walks through the new level step by step: class, hit points, features, ability scores or a feat, spells and a summary. **Undo level-up** takes the last one back. With **DM approves level-ups** on, the DM allows each level with **Allow level** in the sheet's **...** menu, or from **Overview** at the top of the **Party** tab.
 
 **Print** in the same menu makes a paper sheet, a spellbook, both, or a blank sheet, on A4 or Letter. The inventory is printed in one place with empty rows, coin lines and magic item cards to write on, unless **Room to write** is off.
 
@@ -674,9 +676,9 @@ The campaign page reconnects by itself whenever the connection drops, however lo
 
 ### The Log
 
-The **Log** tab is how everyone communicates during a session: messages and dice rolls stand in one list, with the dice and the message box under it.
+The **Dice** tab is how everyone communicates during a session: messages and dice rolls stand in one list, with the dice and the message box under it.
 
-*Screenshot pending — Log tab with example messages and rolls.*
+*Screenshot pending — Dice tab with example messages and rolls.*
 
 Type your message in the input field and press **Enter** to send (**Shift+Enter** starts a new line). The box grows as you type, up to six lines on a computer and four on a phone, then scrolls, and shrinks back once the message is sent. Messages show your display name and how long ago they were sent. System notices, such as a session starting, pausing or ending, are a small line across the list, so people's messages stand out. A message can be up to 2,000 characters; the count appears above the box as you get close.
 
@@ -716,7 +718,7 @@ If the person leaves the campaign, the list keeps them, the line says they are n
 
 ### Rolling Dice
 
-The dice stand in the **Log** tab, under the list. Click one of the seven dice (**d20** first, then d4 to d100) to roll it. The calculator button beside them (**Write a roll**) opens the rest: an expression of your own (press **Enter** or **Roll**), **Advantage**, **Disadvantage**, your saved rolls, the **Character** and **Purpose** boxes and the **Secret roll** switch. A row in the list says who rolled and what for, the die, the total, and Miss, Fail or Success where there was something to beat; press it to see every die, with the one that does not count dimmed. A Natural 20 says **Critical** and a Natural 1 **Natural 1**.
+The dice stand in the **Dice** tab, under the list. Click one of the seven dice (**d20** first, then d4 to d100) to roll it. The calculator button beside them (**Write a roll**) opens the rest: an expression of your own (press **Enter** or **Roll**), **Advantage**, **Disadvantage**, your saved rolls and the **Character** and **Purpose** boxes. A row in the list says who rolled and what for, the die, the total, and Miss, Fail or Success where there was something to beat; press it to see every die, with the one that does not count dimmed. A Natural 20 says **Critical** and a Natural 1 **Natural 1**.
 
 *GIF pending — Rolling dice and seeing the result in the log.*
 
@@ -760,8 +762,8 @@ Dice results go into the log, where everyone can see them. It follows along
 as they come in unless you have scrolled up to read something earlier, and it
 survives a refresh.
 
-**Secret rolls.** Switch on **Secret roll** in the calculator before rolling
-and the other players never see it. Your DM does — deliberately, so they can
+**Secret rolls.** Press **Secret rolls** under the dice before rolling
+and the other players never see it. It stays on, coloured, until you press it again. Your DM does — deliberately, so they can
 settle an argument about what was really rolled — and the window that shows
 you the result says so. Your own secret rolls stay in your list marked as secret, so you can
 look back at them; the eye (**Secret**) at the top of the panel, which appears
@@ -831,7 +833,7 @@ Token movement is broadcast to everyone in real time — your party can watch yo
 
 ### Time of Day
 
-The DM sets the time of day for the scene in the **Session** tab, which only the DM has: dawn, day, dusk and night by default, or periods the DM has named. Each one tints the whole map with its own colour filter, and the top bar shows everyone which is current. A scene can also have a night picture of its own: at night you then see that picture instead of the day one, without a tint over it.
+The DM sets the time of day for the scene in the top bar: dawn, day, dusk and night by default, or periods the DM has named. Each one tints the whole map with its own colour filter, and the top bar shows everyone which is current. A scene can also have a night picture of its own: at night you then see that picture instead of the day one, without a tint over it.
 
 It's your DM's way of setting the tone without breaking the narrative.
 
@@ -1093,7 +1095,7 @@ Only you (the character owner) and the DM of an assigned campaign can edit a cha
 
 ### My dice rolls aren't showing up
 
-Rolls appear in the **Log** tab, between the messages. If none are there, check whether the top bar shows a connection status: rolls need a live connection to the campaign. While the session is paused, a player's rolls with the dice in the log are worked out in your own browser and kept only there. If you're not on the campaign page, navigate there first.
+Rolls appear in the **Dice** tab, between the messages. If none are there, check whether the top bar shows a connection status: rolls need a live connection to the campaign. If you're not on the campaign page, navigate there first.
 
 ### How do I change my email address?
 
