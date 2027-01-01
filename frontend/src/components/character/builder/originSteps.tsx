@@ -7,8 +7,10 @@
 import { useOriginWords } from '@/hooks/useOriginWords';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Award, BookOpen, Coins, Dices, Footprints, Minus, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
-import AbilityWord from '@/components/ui/AbilityWord';
+import AbilityWord, { VALUE_WORD } from '@/components/ui/AbilityWord';
 import Button from '@/components/ui/Button';
+import CasterWord from '@/components/ui/CasterWord';
+import { DieWord } from '@/components/ui/DieButton';
 import Price from '@/components/ui/Price';
 import { ELEMENT_LUCIDE } from '@/components/ui/ElementIcon';
 import { Select } from '@/components/ui/Input';
@@ -18,7 +20,7 @@ import { PartsLine } from '@/components/ui/TermParts';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { SearchBox } from '@/components/ui/SearchBox';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
-import { Fact, FactList, PART_ICON } from '@/components/character-sheets/fifth-edition/components/FactList';
+import { Fact, FactList, PART_ICON, RULED_ICON } from '@/components/character-sheets/fifth-edition/components/FactList';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import VersionSelect, { SourceLine } from './VersionSelect';
@@ -27,6 +29,8 @@ import { StepColumns } from '@/components/character/StepFrame';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useBookTitle } from '@/hooks/useBookTitle';
 import { cn } from '@/utils/cn';
+import { classIntro } from '@/utils/classIntro';
+import { featureLine, shortOf, type FeatureLineOf } from '@/utils/featureLines';
 import { featureText, type Ability } from '@/utils/levelUp';
 import { proficiencyBonusForLevel } from '@/utils/rules/fifthEdition';
 import { xpText } from '@/utils/sheetMechanics';
@@ -36,11 +40,16 @@ import type { BackgroundData, BackgroundRow, SpeciesNumbers, SpeciesRow } from '
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import { CHOICE_RING, originSymbol, type OriginRow } from '@/utils/optionIcons';
 import { plainLine } from '@/utils/plainText';
-import { ChoiceList, ChoiceRow, DetailHead, LibraryText, Marks, OwnEntry, TwoUp } from './lists';
+import { AROUND_OPEN, ChoiceList, ChoiceRow, DetailHead, LibraryText, Marks, OwnEntry, TwoUp, PROSE } from './lists';
 import { choosesVersion, pickedRow, sameName, type OnePerName } from '@/utils/onePerName';
 import { withoutPicksOf } from '@/utils/featureChoices';
 import RuleText from '@/components/ui/RuleText';
 import StateIcon from '@/components/ui/StateIcon';
+import Markdown from '@/components/common/Markdown';
+import { multiclassSource } from '@/utils/profGrants';
+import type { MappingRow } from '@/utils/rules/effects';
+import { Entry } from './libraryEntries';
+import '@/styles/note-markdown.css';
 
 export const SHORT: Record<Ability, string> = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
 /** A rule text of the library with its terms' symbols, or no line at all. */
@@ -51,7 +60,6 @@ const contains = (name: string, search: string) => name.toLowerCase().includes(s
 export const firstSentence = (text: string | null | undefined) => plainLine(text).match(/^.*?[.!?](\s|$)/)?.[0].trim() ?? '';
 const signed = (n: number) => `${n >= 0 ? '+' : ''}${n}`;
 const COUNT_WORDS = ['', 'one', 'two', 'three', 'four'];
-const PROSE = 'text-sm leading-5 text-ink-secondary';
 
 /** The SRD classes' marks, drawn for Mistwarden: a drawing, the box round it (its larger side 20 of 24, as a line icon's, so that all read one size) and its ring's colour. */
 const CLASS_MARKS: Record<string, { icon: string; view: string; ring: string }> = {
@@ -91,7 +99,7 @@ export const speciesDisc = (row: OriginRow, className = 'size-10') => <SymbolDis
 export const backgroundDisc = (className = 'size-10') => <SymbolDisc icon={BookOpen} ring={CHOICE_RING} className={className} />;
 
 /** A class's main abilities: the SRD's multiclass prerequisites, else its spellcasting ability. */
-function primary(row: ClassListRow): Ability[] {
+export function primary(row: ClassListRow): Ability[] {
   const p = MULTICLASS_PREREQUISITES[row.name.toLowerCase()];
   if (p?.any) return [...p.any];
   if (p?.all) return [...p.all];
@@ -99,7 +107,7 @@ function primary(row: ClassListRow): Ability[] {
 }
 
 export const abilityWords = (list: readonly Ability[]) => (
-  <span className="flex flex-wrap items-center gap-x-4">{list.map((a) => <AbilityWord key={a} ability={a} inherit />)}</span>
+  <span className="flex flex-wrap gap-x-4 gap-y-3 [&>*]:[text-box:trim-both_cap_alphabetic]">{list.map((a) => <AbilityWord key={a} ability={a} inherit />)}</span>
 );
 const parts = (list: ReactNode[]) => <span className="library-row-parts">{list.filter(Boolean).map((p, i) => <span key={i}>{p}</span>)}</span>;
 const abilityBonus = (a: Ability, value: number) => <><AbilityWord ability={a} inherit /> {signed(value)}</>;
@@ -139,21 +147,19 @@ function ChooseColumn({ noun, plural, group, search, onSearch, count, own, onOwn
   );
 }
 
-/** The air under the facts' last line, which a group head after them counts as part of its own. */
-export const HEAD_UNDER_FACTS = '[&>dl+.row-group>.group-head]:[--sub-air:.3rem]';
+// A head over an opened row keeps its block's width here: facts and fields stand over it, not the row's list alone.
+const HEADS_IN_LINE = '[&>.row-group>.group-head]:mx-0! [&>.group-head]:mx-0!';
 
 /** What is chosen, beside the list; nothing chosen says what to do. */
-const Detail = ({ label, empty, children }: { label: string; empty: string; children: ReactNode }) => (
-  <aside aria-label={label} className={cn('flex flex-col gap-4 [&>.row-group>.group-head]:[--sub-above:1rem]', HEAD_UNDER_FACTS)}>
+export const Detail = ({ label, empty, children }: { label: string; empty: string; children: ReactNode }) => (
+  <aside aria-label={label} className={cn('flex flex-col gap-4 [&>.row-group>.group-head]:[--sub-above:1rem]', HEADS_IN_LINE)}>
     {children || <p className="text-sm text-ink-muted">{empty}</p>}
   </aside>
 );
 
-// The sketch's calm list here: no lines, a row 20 px, 4 px between rows.
-export const FACTS = '[&>[data-fact]]:border-t-0 [&>[data-fact]]:py-0! [&>[data-fact]]:min-h-5 [&>[data-fact]]:items-center gap-x-6 gap-y-1';
 /** Fields under each other: 24 from one to the next one's label. */
 const FIELDS = 'flex flex-col gap-6';
-export const factIcon = (Icon: typeof Ruler) => <Icon className="mr-1.5 inline-block size-3.5 align-[-2px]" aria-hidden="true" />;
+export const factIcon = (Icon: typeof Ruler) => <Icon className={RULED_ICON} aria-hidden="true" />;
 
 export function SpeciesStep({ state, set, species }: OriginStepProps & { species: SpeciesRow[] }) {
   const words = useOriginWords();
@@ -173,10 +179,10 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
     numbers.flexibleAbilities ? '+2 and +1, or +1 to three, of your choice' : null,
   ].filter(Boolean);
   const facts = row && (
-    <FactList className={FACTS}>
+    <FactList ruled={phone ? 'closed' : true}>
       <Fact label="Size" icon={factIcon(Ruler)}>{row.data.size ?? '—'}</Fact>
       <Fact label="Speed" icon={factIcon(Footprints)}>{row.data.speed ? `${row.data.speed} ft` : '—'}</Fact>
-      <Fact label="Darkvision" icon={<StateIcon name="eye" size={14} className="mr-1.5 inline-block align-[-2px]" />}>{numbers.darkvision ? `${numbers.darkvision} ft` : '—'}</Fact>
+      <Fact label="Darkvision" icon={<StateIcon name="eye" size={14} className={RULED_ICON} />}>{numbers.darkvision ? `${numbers.darkvision} ft` : '—'}</Fact>
     </FactList>
   );
   const version = choosesVersion(entry) && <VersionSelect id="builder-species-version" noun={words.one} entry={entry} value={row?.id} onChange={choose} />;
@@ -199,7 +205,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
   };
   const languages = [...numbers.languages, numbers.languageChoices ? `${numbers.languageChoices} of your choice` : ''].filter(Boolean);
   const head = state.species && (
-    <DetailHead ring={speciesDisc(row ?? state.species, 'size-10')} title={state.species.subspecies || state.species.name} intro={row ? row.description : `Your own ${words.one}`}>{(version || pick) && <div className={FIELDS}>{version}{pick}</div>}</DetailHead>
+    <DetailHead ring={speciesDisc(row ?? state.species)} title={state.species.subspecies || state.species.name} intro={row ? row.description : `Your own ${words.one}`}>{(version || pick) && <div className={FIELDS}>{version}{pick}</div>}</DetailHead>
   );
 
   const source = row && <SourceLine sources={[row.source, sub?.from?.source]} />;
@@ -255,8 +261,6 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
   );
 }
 
-export const CASTER = { full: 'Full caster', half: 'Half caster', 'half-up': 'Half caster', third: 'Third caster', pact: 'Pact caster', none: 'None' } as const;
-
 /** The starting level: minus, the number, plus, and what the level is worth. */
 function LevelStepper({ level, onChange }: { level: number; onChange: (n: number) => void }) {
   return (
@@ -270,100 +274,143 @@ function LevelStepper({ level, onChange }: { level: number; onChange: (n: number
   );
 }
 
-export function ClassStep({ state, set, classes, subclasses, detail }: OriginStepProps & { classes: ClassListRow[]; subclasses: SubclassListRow[]; detail: ClassDetail | undefined }) {
+/**
+ * What a class says about itself: description, facts, its features up to `level`, and what is chosen for it: over
+ * the text (`first`, the creator: seen without scrolling) or under the facts (`picks`, a stored class). `inRow`: inside its opened row on a phone; else beside the list, under a head of its own.
+ * `second`: a class taken after the first, with the campaign's feature mappings: what multiclassing gives, no saving throws.
+ * `skills`: those chosen for it; without them the choice itself is named.
+ */
+export function ClassDetails({ name, hitDie, row, detail, level, subclassName, subclassSource, intro, first, picks, second, skills: chosen, inRow = false, Ring = ClassRing }: {
+  name: string; hitDie: number; /** The library's class; none for one of the player's own. */ row: ClassListRow | undefined; /** Counts once it is this row's. */ detail: ClassDetail | undefined; level: number;
+  subclassName?: string; /** The book of its version (utils/onePerName.ts). */ subclassSource?: string; intro?: string | null; first?: ReactNode; picks?: ReactNode; second?: readonly MappingRow[]; skills?: readonly string[]; inRow?: boolean; Ring?: typeof ClassRing;
+}) {
+  const full = detail && detail.id === row?.id ? detail : undefined;
+  const prog = (full ?? row)?.progression;
+  const facts = (
+    <FactList ruled={picks ? 'closed' : true}>
+      <Fact label="Hit Die" icon={factIcon(Dices)}><DieWord die={hitDie} /></Fact>
+      {row && <Fact label="Primary Ability" icon={factIcon(Target)}>{primary(row).length ? abilityWords(primary(row)) : '—'}</Fact>}
+      {prog && <SavesFact saves={prog.savingThrows} second={!!second} />}
+      {prog && <Fact label="Spellcasting" icon={factIcon(WandSparkles)}><CasterWord kind={prog.casterKind} /></Fact>}
+    </FactList>
+  );
+  const about = row ? classIntro(name, intro) : intro;
+  // The class's features by level, the chosen subclass's among them.
+  const subclass = pickedRow(full?.subclasses, { name: subclassName, source: subclassSource });
+  const features = (prog?.levels.slice(0, level) ?? []).map((l, i) => ({
+    level: i + 1,
+    rows: [
+      ...l.features.map((f) => ({ name: f, text: featureText(full?.featureTexts, f), line: effectLine(f, { level, origin: { kind: 'class', owner: name }, short: shortOf(full?.shorts, f), text: featureText(full?.featureTexts, f) }) })),
+      ...(subclass?.progression.features.filter((f) => f.level === i + 1).map((f) => ({ name: f.name, text: featureText(subclass.featureTexts, f.name), line: effectLine(f.name, { level, origin: { kind: 'subclass', owner: subclass.name }, short: shortOf(subclass.shorts, f.name), text: featureText(subclass.featureTexts, f.name) }) })) ?? []),
+    ],
+  })).filter((l) => l.rows.length > 0);
+  const skills = prog?.skillChoices;
+  const proficient = prog && (second ? multiclassText(name, prog, second, chosen)
+    : sentences([[prog.proficiencies?.armor, prog.proficiencies?.weapons, prog.proficiencies?.tools, ...(chosen ?? [])].filter(Boolean).join(', '), !chosen && skills && chooseText(skills.count, skills.from.length, 'skill')]));
+
+  return (
+    <>
+      {!inRow ? <DetailHead ring={<Ring name={name} />} title={name} intro={about}>{first}</DetailHead>
+        : <>{first}{row && about && <LibraryText text={about} className="text-ink-secondary" />}</>}
+      {facts}
+      {picks}
+      {features.map((l) => (
+        <RowGroup key={l.level} title="Features" count={`Level ${l.level}`} as="div" className={inRow ? WHOLE_ROW : undefined}>
+          <FeatureRows name={name} rows={l.rows} Ring={Ring} />
+        </RowGroup>
+      ))}
+      {proficient && <RowGroup title="Proficiencies" as="div" className={inRow ? WHOLE_ROW : undefined}><p className={PROSE}>{proficient}</p></RowGroup>}
+      {row && <SourceLine sources={[row.source, subclass?.source]} />}
+    </>
+  );
+}
+
+/** The saving throws a class gives: none to who had another class before (SRD 5.1, Multiclassing). */
+export const SavesFact = ({ saves, second }: { saves: readonly Ability[]; second: boolean }) => (
+  <Fact label="Saving Throws" icon={factIcon(ShieldCheck)}>{second ? 'None' : saves.length ? abilityWords([...saves]) : '—'}</Fact>
+);
+
+const sentences = (parts: ReadonlyArray<string | false | undefined>) => parts.filter(Boolean).map((t) => `${t}.`).join(' ');
+/** "Choose 1 of 11 skills", never broken. */
+const chooseText = (count: number, of: number, what: string) => `Choose\u00a0${count}${of ? `\u00a0of\u00a0${of}` : ''}\u00a0${what}${(of || count) === 1 ? '' : 's'}`;
+/** What the class gives as a second one, from the same source as the level-up (utils/levelUp.ts): "Light armor, thieves' tools. Choose 1 of 11 skills." */
+export function multiclassText(name: string, prog: ClassListRow['progression'], mappings: readonly MappingRow[], skills?: readonly string[]) {
+  const source = multiclassSource(name, mappings, prog.skillChoices?.from, prog.multiclass?.proficiencies);
+  const given = (source?.grants.flatMap((g) => g.give ?? []) ?? []).join(', ').toLowerCase();
+  return sentences([[given.charAt(0).toUpperCase() + given.slice(1), ...(skills ?? [])].filter(Boolean).join(', '),
+    ...(source?.grants ?? []).map(({ what, pick }) => pick && !(skills && what === 'skill') && chooseText(pick.count, (pick.fromClassList ? source!.classList : pick.from)?.length ?? 0, what))]) || 'None';
+}
+
+/** A group inside an opened row: as wide as the row, so its rings stand under the row's own; 28 px of ink over its head. A row opened in it stands out from that lighter ground (ink at 7 %, its muted text one step brighter to keep its contrast) and stays 4 px inside its edge. */
+export const WHOLE_ROW = '-ml-13 [&>.group-head]:mx-0! [&>.group-head]:[--sub-above:1rem] [&_[data-open]]:-mx-1! [&_[data-open]]:px-1! [&_[data-open]_.prose-notes]:pr-1 [&_[data-open]]:rounded-lg! [&_[data-open]]:[--rgb-ink-muted:var(--rgb-ink-secondary)] [&_[data-open]]:bg-[color-mix(in_srgb,var(--color-ink)_7%,var(--color-fill-on))]!';
+
+/** A closed feature's line: what it does (utils/featureLines.ts), else its text's first sentence. */
+export const effectLine = (name: string, of: FeatureLineOf) => featureLine(name, of) ?? firstSentence(of.text);
+
+/** Features as rows: the class's symbol, the name, `line`; a longer text opens in full, as on the level-up's Features step. */
+export const FeatureRows = ({ name, rows, Ring = ClassRing }: { name: string; rows: ReadonlyArray<{ name: string; text?: string | null; line: string }>; Ring?: typeof ClassRing }) => (
+  <BlockRows className={AROUND_OPEN}>
+    {rows.map((f) => {
+      const text = plainLine(f.text);
+      return (
+        <Entry key={f.name} peek lead={<Ring name={name} plain />} title={f.name} line={terms(f.line)}>
+          {text && text !== f.line && <div className="prose-notes" style={{ color: 'rgb(var(--rgb-ink-muted))' }}><Markdown terms>{f.text!.trim()}</Markdown></div>}
+        </Entry>
+      );
+    })}
+  </BlockRows>
+);
+
+/** The subclass of a class: a select and when it is chosen, and its version where an administrator leaves that to the players; before that level only the line. `source`: the book of the version held. */
+export function SubclassField({ id, prog, level, options, value, source, onChange }: { id: string; prog: ClassListRow['progression']; level: number; options: SubclassListRow[]; value: string | undefined; source?: string; onChange: (name: string | undefined, source: string | undefined) => void }) {
   const title = useBookTitle();
+  const picked = pickedRow(options, { name: value, source });
+  const held = options.find((s) => holds(s, picked?.id));
+  if (level < prog.subclassLevel) return prog.subclassTitle ? <p className={PROSE}>{prog.subclassTitle}, chosen from level {prog.subclassLevel}.</p> : null;
+  return (
+    <>
+      <EditorField label="Subclass" htmlFor={id} hint={prog.subclassTitle ? `${prog.subclassTitle}, chosen from level ${prog.subclassLevel}.` : undefined}>
+        <Select id={id} value={held?.id ?? ''} onChange={(e) => { const s = options.find((x) => x.id === e.target.value); onChange(s?.name, s?.source); }} className={SELECT_BOX}>
+          <option value="">Choose later</option>
+          {options.map((s) => <option key={s.id} value={s.id}>{/* Without a campaign both editions are listed. */options.some((x) => x !== s && sameName(x.name, s.name)) ? `${s.name} (${title(s.source)})` : s.name}</option>)}
+        </Select>
+      </EditorField>
+      <VersionSelect id={`${id}-version`} noun="subclass" entry={held} value={picked?.id} onChange={(v) => onChange(value, v.source)} />
+    </>
+  );
+}
+
+export function ClassStep({ state, set, classes, subclasses, detail, Ring = ClassRing }: OriginStepProps & { classes: ClassListRow[]; subclasses: SubclassListRow[]; detail: ClassDetail | undefined; /** Draws a class's ring in place of the builder's own marks. */ Ring?: typeof ClassRing }) {
   const [search, setSearch] = useState('');
   const phone = useMediaQuery('(max-width: 639px)');
   const row = classes.find((c) => c.id === state.cls?.id);
   const level = state.cls?.level ?? 1;
   const prog = (detail?.id === row?.id ? detail : row)?.progression;
-  const texts = detail?.id === row?.id ? detail?.featureTexts : undefined;
-  const ownSubclasses = subclasses.filter((s) => row && sameName(s.className, row.name));
-  const picked = pickedRow(ownSubclasses, { name: state.cls?.subclass, source: state.cls?.subclassSource });
-  const held = ownSubclasses.find((s) => holds(s, picked?.id));
   const choose = (c: ClassListRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name: c.name, id: c.id, level, hitDie: c.progression.hitDie }, classSkills: [], equipmentChoices: [], wealth: undefined, spells: [] });
   const found = classes.filter((c) => contains(c.name, search));
-  const skills = prog?.skillChoices;
-  const intro = row && detail?.id === row.id ? detail.description : state.cls && !row ? 'Your own class' : null;
-
-  const facts = state.cls && (
-    <FactList className={FACTS}>
-      <Fact label="Hit die" icon={factIcon(Dices)}>d{state.cls.hitDie}</Fact>
-      {row && <Fact label="Primary" icon={factIcon(Target)}>{primary(row).length ? abilityWords(primary(row)) : '—'}</Fact>}
-      {prog && <Fact label="Saves" icon={factIcon(ShieldCheck)}>{prog.savingThrows.length ? abilityWords(prog.savingThrows) : '—'}</Fact>}
-      {prog && <Fact label="Spellcasting" icon={factIcon(WandSparkles)}>{CASTER[prog.casterKind]}</Fact>}
-    </FactList>
-  );
-  const picks = state.cls && (
-    <div className={FIELDS}>
-      <LevelStepper level={level} onChange={(n) => set({ cls: { ...state.cls!, level: n } })} />
-      {prog && level >= prog.subclassLevel && (
-        <EditorField label="Subclass" htmlFor="builder-subclass" hint={prog.subclassTitle ? `${prog.subclassTitle}, chosen from level ${prog.subclassLevel}.` : undefined}>
-          <Select id="builder-subclass" value={held?.id ?? ''} onChange={(e) => { const s = ownSubclasses.find((x) => x.id === e.target.value); set({ choicePicks: withoutPicksOf(state.choicePicks, 'subclass'), cls: { ...state.cls!, subclass: s?.name, subclassSource: s?.source } }); }} className={SELECT_BOX}>
-            <option value="">Choose later</option>
-            {ownSubclasses.map((s) => <option key={s.id} value={s.id}>{/* Without a campaign both editions are listed. */ownSubclasses.some((x) => x !== s && sameName(x.name, s.name)) ? `${s.name} (${title(s.source)})` : s.name}</option>)}
-          </Select>
-        </EditorField>
-      )}
-      {prog && level >= prog.subclassLevel && (
-        <VersionSelect id="builder-subclass-version" noun="subclass" entry={held} value={picked?.id}
-          onChange={(v) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'subclass'), cls: { ...state.cls!, subclassSource: v.source } })} />
-      )}
-      {prog?.subclassTitle && level < prog.subclassLevel && <p className={PROSE}>{prog.subclassTitle}, chosen from level {prog.subclassLevel}.</p>}
-    </div>
-  );
-  // The class's features by level, the chosen subclass's among them.
-  const subclass = detail?.id === row?.id ? pickedRow(detail?.subclasses, { name: state.cls?.subclass, source: state.cls?.subclassSource }) : undefined;
-  const features = (prog?.levels.slice(0, level) ?? []).map((l, i) => ({
-    level: i + 1,
-    rows: [
-      ...l.features.map((name) => ({ name, text: featureText(texts, name) })),
-      ...(subclass?.progression.features.filter((f) => f.level === i + 1).map((f) => ({ name: f.name, text: featureText(subclass.featureTexts, f.name) })) ?? []),
-    ],
-  })).filter((l) => l.rows.length > 0);
-  const proficient = prog && [prog.proficiencies?.armor, prog.proficiencies?.weapons, skills ? `${skills.count} skills from ${skills.from.length || 'any'}` : ''].filter(Boolean).join(', ');
-
-  const source = row && <SourceLine sources={[row.source, subclass?.source]} />;
-
-  const opened = row && (
-    <>
-      {picks}
-      {intro && <LibraryText text={intro} className="text-ink-secondary" />}
-      {facts}
-      {features.flatMap((l) => l.rows.map((f) => <p key={`${l.level}${f.name}`} className={PROSE}><b className="font-semibold text-ink">{f.name}.</b> <RuleText text={firstSentence(f.text)} /></p>))}
-      {proficient && <p className={PROSE}><b className="font-semibold text-ink">Proficient with:</b> {proficient}</p>}
-      {source}
-    </>
+  const details = (inRow: boolean) => state.cls && (
+    <ClassDetails inRow={inRow} name={state.cls.name} hitDie={state.cls.hitDie} row={row} detail={detail} level={level} subclassName={state.cls.subclass} subclassSource={state.cls.subclassSource} Ring={Ring}
+      intro={row ? (detail?.id === row.id ? detail.description : null) : 'Your own class'}
+      first={(
+        <div className={FIELDS}>
+          <LevelStepper level={level} onChange={(n) => set({ cls: { ...state.cls!, level: n } })} />
+          {prog && (
+            <SubclassField id="builder-subclass" prog={prog} level={level} options={subclasses.filter((s) => row && sameName(s.className, row.name))} value={state.cls.subclass} source={state.cls.subclassSource}
+              onChange={(subclass, subclassSource) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'subclass'), cls: { ...state.cls!, subclass, subclassSource } })} />
+          )}
+        </div>
+      )} />
   );
 
   return (
-    <StepColumns aside={phone ? undefined : (
-      <Detail label="Selected class" empty="Choose a class, or add your own.">
-        {state.cls && (
-          <>
-            <DetailHead ring={<ClassRing name={state.cls.name} className="size-10" />} title={state.cls.name} intro={intro}>{picks}</DetailHead>
-            {facts}
-            {features.map((l) => (
-              <RowGroup key={l.level} title="Features" count={`Level ${l.level}`} as="div">
-                <BlockRows>
-                  {l.rows.map((f) => <Row key={f.name} lead={<ClassRing name={state.cls!.name} plain />} title={f.name} line={terms(firstSentence(f.text))} />)}
-                </BlockRows>
-              </RowGroup>
-            ))}
-            {proficient && <RowGroup title="Proficient with" as="div"><p className={PROSE}>{proficient}</p></RowGroup>}
-            {source}
-          </>
-        )}
-      </Detail>
-    )}>
+    <StepColumns aside={phone ? undefined : <Detail label="Selected class" empty="Choose a class, or add your own.">{details(false)}</Detail>}>
       <ChooseColumn noun="class" plural="classes" group="Classes" search={search} onSearch={setSearch} count={found.length} hitDie
         onOwn={(name, hitDie) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name, level, hitDie }, classSkills: [], equipmentChoices: [], wealth: undefined, spells: [] })}
-        own={state.cls && !row && <ChoiceRow selected title={state.cls.name} line={phone ? undefined : `d${state.cls.hitDie}`} lead={<ClassRing name={state.cls.name} />} onClick={() => undefined} open={phone ? <>{picks}{facts}</> : undefined} />}>
+        own={state.cls && !row && <ChoiceRow selected title={state.cls.name} line={parts([<DieWord die={state.cls.hitDie} />])} lead={<Ring name={state.cls.name} />} onClick={() => undefined} open={phone ? details(true) : undefined} />}>
         <TwoUp items={found} render={(c) => (
-          <ChoiceRow key={c.id} selected={c.id === row?.id} title={c.name} lead={<ClassRing name={c.name} />}
-            // Opened on a phone, the body says both.
-            line={phone && c.id === row?.id ? undefined : parts([`d${c.progression.hitDie}`, ...primary(c).map((a) => <AbilityWord ability={a} inherit />)])}
-            onClick={() => choose(c)} open={phone && c.id === row?.id ? opened : undefined} />
+          <ChoiceRow key={c.id} selected={c.id === row?.id} title={c.name} lead={<Ring name={c.name} />}
+            line={parts([<DieWord die={c.progression.hitDie} />, ...primary(c).map((a) => <AbilityWord ability={a} inherit />)])}
+            onClick={() => choose(c)} open={phone && c.id === row?.id ? details(true) : undefined} />
         )} />
       </ChooseColumn>
     </StepColumns>
@@ -375,7 +422,7 @@ const skillChoiceText = (d: BackgroundData) => (d.skillChoices ? `${d.skillChoic
 
 const skillWord = (name: string) => {
   const Icon = SKILL_ICONS[name];
-  return <span className="whitespace-nowrap">{Icon && <Icon className={PART_ICON} aria-hidden="true" />}{name}</span>;
+  return <span className={cn('whitespace-nowrap', !!Icon && VALUE_WORD)}>{Icon && <Icon className={PART_ICON} aria-hidden="true" />}{name}</span>;
 };
 
 export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepProps & { backgrounds: BackgroundRow[]; numbers: SpeciesNumbers }) {
@@ -390,7 +437,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
   const version = choosesVersion(entry) && <VersionSelect id="builder-background-version" noun="background" entry={entry} value={row?.id} onChange={choose} />;
 
   const facts = d && (
-    <FactList className={FACTS}>
+    <FactList ruled={phone ? 'closed' : true}>
       <Fact label="Languages" icon={factIcon(ELEMENT_LUCIDE.languages)}>{d.languageChoices ? `${d.languageChoices} of your choice` : d.languages.join(', ') || '—'}</Fact>
       {d.feat && <Fact label="Feat" icon={factIcon(Award)}>{d.feat}</Fact>}
       <Fact label="Gold" icon={factIcon(Coins)}>{d.gold ? <Price costCp={d.gold * 100} exact around={24} /> : '—'}</Fact>
@@ -431,12 +478,12 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
       <Detail label="Selected background" empty="Choose a background, or add your own.">
         {state.background && (
           <>
-            <DetailHead ring={row ? backgroundDisc('size-10') : <ClassRing name={state.background.name} className="size-10" />} title={state.background.name} intro={row ? row.description : 'Your own background'}>{version}</DetailHead>
+            <DetailHead ring={row ? backgroundDisc() : <ClassRing name={state.background.name} />} title={state.background.name} intro={row ? row.description : 'Your own background'}>{version}</DetailHead>
             {d && (
               <>
                 {facts}
                 {proficient && proficient.length > 0 && (
-                  <RowGroup title="Proficient with" as="div">
+                  <RowGroup title="Proficiencies" as="div">
                     <Marks>{proficient}</Marks>
                     {selects && <div className="mt-3 flex flex-col gap-2">{selects}</div>}
                   </RowGroup>

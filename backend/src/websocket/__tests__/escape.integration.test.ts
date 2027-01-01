@@ -234,6 +234,32 @@ describe('a grapple won in a contest', () => {
     }
   });
 
+  it('counts the grappler\'s dice against who tries to get free, and leaves them out where who reads its check is not sent that one', async () => {
+    const told: string[] = [];
+    const listen = (e: { text: string }) => { told.push(e.text); };
+    gm.on('effect.hook', listen);
+    const opposed = async (brann: object) => {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.diceRoll.deleteMany({ where: { campaignId } });
+      await place(brann);
+      await held({ name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: [{ kind: 'bonus', target: 'check.all', dice: { count: 1, sides: 6 }, when: ['vsMarked'] }, { kind: 'roll', on: { kind: 'check' }, mode: 'dis', when: ['vsMarked'] }], inState: { key: 'test-ward', foe: true }, markTargetId: 'brann' }, { targetCharacterId: null, targetTokenId: 'ogre' });
+      await settings({ automation: { conditionsOnRolls: 'auto' } });
+      await escape(player, await grapple());
+      return (await rolls()).find((r) => r.purpose?.startsWith('Athletics (Grapple)'))?.expression;
+    };
+    try {
+      expect(await opposed({})).toMatch(/^2d20kl1.*1d6/);
+      expect(told.join('\n')).not.toContain('left out');
+      // A shape to all but its own player; the other player reads the ogre's check.
+      expect(await opposed({ obscured: true })).toMatch(/^1d20(?!.*1d6)/);
+      for (let i = 0; i < 100 && told.length < 2; i += 1) await new Promise((r) => setTimeout(r, 25));
+      expect(told.join('\n')).toContain('adds dice to this check');
+      expect(told.join('\n')).toContain('has disadvantage on this check');
+    } finally {
+      gm.off('effect.hook', listen);
+    }
+  });
+
   it('leaves them out where another player reads the check and is not sent who holds it, asked or made, and where its own player is a GM by now', async () => {
     const ward = { name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: [{ kind: 'bonus', target: 'check.all', dice: { count: 1, sides: 6 }, when: ['vsMarked'] }], inState: { key: 'test-ward', foe: true }, markTargetId: 'ogre' };
     const member = { userId_campaignId: { userId: otherId, campaignId } };

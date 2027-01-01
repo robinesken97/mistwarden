@@ -184,6 +184,20 @@ describe('the Spell Scroll', () => {
     await prisma.character.update({ where: { id: charId }, data: { data: toJson(before) } });
   });
 
+  // Mistwarden (2027-01-01): a domain's spell is its cleric's, on the cleric's list or not.
+  it('is on the reader\'s list where a feature of the class keeps the spell always prepared', async () => {
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: charId } });
+    const before = data as { inventory: Row[]; spellcasting?: { spells?: Row[] } };
+    const given = (always: boolean) => ({ ...before, spellcasting: { ...before.spellcasting, spells: [...(before.spellcasting?.spells ?? []), { name: 'Cure Wounds', level: 1, prepared: true, class: 'Wizard', ...(always && { alwaysPrepared: true }) }] }, inventory: [...before.inventory, { name: 'Spell Scroll (Cure Wounds)', quantity: 1 }] });
+    const look = async (always: boolean) => {
+      await prisma.character.update({ where: { id: charId }, data: { data: toJson(given(always)) } });
+      return call(player, 'item.scroll.read', { characterId: charId, itemIndex: before.inventory.length, look: true });
+    };
+    expect(await look(false)).not.toMatchObject({ outcome: 'cast' });
+    expect(await look(true)).toMatchObject({ ok: true, outcome: 'cast', spell: 'Cure Wounds' });
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson(before) } });
+  });
+
   it('rolls the check above the reader\'s slots, and is used up cast or failed', async () => {
     const index = await at('Spell Scroll (Cone of Cold)');
     const before = await prisma.diceRoll.count({ where: { campaignId } });

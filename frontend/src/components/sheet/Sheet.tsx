@@ -206,7 +206,7 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
   // One sticky foot for both: two of their own would lie on each other.
   const foot = <div className="sticky bottom-0 z-10 shrink-0 empty:hidden">
     <FootStrips props={props} core={core} roll={sheetRoll} />
-    <TargetBar props={props} core={core} />
+    <TargetBar props={{ ...props, realDice }} core={core} />
     {/* The wide page: a tab's own buttons stack here, under the sheet's questions, instead of over them. */}
     {wide && <div data-tab-foot="" />}
   </div>;

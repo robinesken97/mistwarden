@@ -166,7 +166,7 @@ After logging in, the **Dashboard** is your home base. From here you can see eve
 
 **Campaigns you have left** — Shown only if you left a campaign, or a DM removed you from one, in which you kept personal notes or saved rolls. Clicking a campaign shows each note and your saved rolls, and **Download** in the window it opens saves them all as one Markdown file. They cannot be changed here. If the campaign is deleted, they are deleted with it.
 
-**Your playlists** — Playlists of your own audio and the global library's that belong to you, not to one campaign. Make, edit and delete them here (**New playlist from your audio**, **⋯** on a row); they play from the Atmosphere panel of every campaign you run as DM (see the DM Guide, Music). There is no preview here.
+**Your playlists** — Playlists of your own audio and the global library's that belong to you, not to one campaign. Make, edit and delete them here (**New playlist from your audio**, **⋯** on a row); they play from the Music panel of every campaign you run as DM (see the DM Guide, Music). There is no preview here.
 
 **Your characters**, and under **Files and sheets** the **Asset Library**, **Documents** and **Character Templates** — each takes you to its page in one click. **All characters** opens your characters.
 
@@ -201,7 +201,7 @@ The campaign page is your command center during play. On a computer, or a tablet
 - **The map** — The battle map where tokens live and adventures happen
 - **The rail, on the map's right edge** — The map's tools, the grid and the zoom (see [Moving Around the Map](#moving-around-the-map))
 
-Press the open tab again, or **Fold panel** at the top of the panel, to **fold the panel away** and give the map more room. The panel starts folded in a window under 1,280 pixels wide and open from there. Whether it is open and your last-used tab are remembered per browser. The **top bar** contains the way back to the **Dashboard**, the campaign's name, the session's state, the time of day and, on the right, the DM's controls and **⋯**. A connection status shows only while the page is not connected.
+Press the open tab again, or **Fold panel** at the top of the panel, to **fold the panel away** and give the map more room. The panel starts folded in a window under 1,280 pixels wide and open from there. Whether it is open and your last-used tab are remembered per browser. The **top bar** contains the way back to the **Dashboard**, the campaign's name, the session's state, the weather and the time of day and, on the right, the DM's controls and **⋯**. A connection status shows only while the page is not connected.
 
 **In a window narrower than 1,024 pixels**, such as a phone, a tablet held upright, or a laptop with two windows side by side, the page keeps its top bar and map and moves the tabs into a dock, described in the next section.
 
@@ -215,9 +215,9 @@ On a phone, on a tablet held upright and in a browser window narrower than 1,024
 
 **The dock** is folded to its tab row until you use it. Tap a tab and its panel rises as a sheet over the map. Tap the tab again, or **Fold panel** at the top of the sheet (**⌄** on a tablet, **×** on a phone), to fold it. Drag the bar at the top of the sheet to resize it: on a tablet it snaps to folded, 40 % of the screen or tall, on a phone to folded, its lower height or right up under the top bar. A tap on the bar switches between the two heights. The map keeps its zoom and place underneath, and the token card stays above the sheet. A phone's rail goes away while the sheet leaves no room for it. Each device remembers the dock as you left it.
 
-**On a tablet** the top bar is the wide layout's: for the DM the **Atmosphere** button and **Campaign settings**, then **AI writing help** where the server offers it, **View** and **⋯**, for a player **Music** and **⋯**. **Keyboard shortcuts** is in **⋯**, where a mouse or trackpad is connected. The dock's tab row has every tab, the rail has every cell, and a token's menu opens beside it.
+**On a tablet** the top bar is the wide layout's: for the DM the **Music** button and **Campaign settings**, then **AI writing help** where the server offers it, **View** and **⋯**, for a player **Music** and **⋯**. **Keyboard shortcuts** is in **⋯**, where a mouse or trackpad is connected. The dock's tab row has every tab, the rail has every cell, and a token's menu opens beside it.
 
-**On a phone** the top bar is slimmer: the session's state is a dot, and **⋯** rises as a sheet. For the DM it has the **Scenes** and **Library** tabs at its top as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**, **Options**, **Tables**, with saved tokens under **Tokens › Saved tokens**), then **Mapmaker** where it is offered, **Atmosphere** and **Campaign settings** (a player: **Music**), **Keyboard shortcuts**, **Tour**, **DM guide** or **Player guide**, **Display on this device**, **Campaign info**, **Profile** and, for a player or spectator who does not own the campaign, **Leave campaign**. The rail has the zoom (tap it to fit the map, pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw** and **Select tokens**, and for the DM **Spirit layer**, **Active effects** and **DM tools**. Where the map is too short for one column it splits into two. **Draw** and **Mapmaker** open their tools in a card across the foot of the map, above the dock. Menus rise from the bottom of the screen: press and hold a token, a door, a character in the roster or a combatant. The browser's **Back** closes a window opened over the map, and a character editor with changes not yet saved asks **Discard changes?** first.
+**On a phone** the top bar is slimmer: the session's state is a dot, and **⋯** rises as a sheet. For the DM it has the **Scenes** and **Library** tabs at its top as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**, **Options**, **Tables**, with saved tokens under **Tokens › Saved tokens**), then **Mapmaker** where it is offered, **Music** and **Campaign settings** (a player: **Music**), **Keyboard shortcuts**, **Tour**, **DM guide** or **Player guide**, **Display on this device**, **Campaign info**, **Profile** and, for a player or spectator who does not own the campaign, **Leave campaign**. The rail has the zoom (tap it to fit the map, pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw** and **Select tokens**, and for the DM **Spirit layer**, **Active effects** and **DM tools**. Where the map is too short for one column it splits into two. **Draw** and **Mapmaker** open their tools in a card across the foot of the map, above the dock. Menus rise from the bottom of the screen: press and hold a token, a door, a character in the roster or a combatant. The browser's **Back** closes a window opened over the map, and a character editor with changes not yet saved asks **Discard changes?** first.
 
 **A DM preparing a map** the table is not on sees a banner across the top of the map naming the map on their screen and the one the table is on, with **What reaches the table?**, **Back to the table** and **Bring everyone here** (on a phone upright the two buttons share a row of their own; on its side they read **Back** and **Bring everyone**). The phone's **Back** goes back to the table. Players see nothing of it (see [Preparing a map while the table plays](GM_GUIDE.md#preparing-a-map-while-the-table-plays) in the DM Guide).
 
@@ -292,7 +292,7 @@ Click **Campaign settings** (the gear icon) in the top bar (on a phone, in **⋯
 Players join your campaign by accepting an invitation. Once they're in, they appear in the campaign roster in the **Party** tab. You can see all current members and their characters, with the hit points of each (see [The Campaign Roster](GM_GUIDE.md#the-campaign-roster)).
 
 To invite someone, click **Invite player** in the **Party** tab, or under **Members** in **Campaign settings**:
-- **Invitation link**: make a link and send it to your players, or show them its QR code. They need no account yet. See [The invitation link](GM_GUIDE.md#the-invitation-link)
+- **Invitation link**: make a link and send it to your players, or show them its QR code. Somebody without an account can create one through it, unless the administrator switched that off; the window says which. See [The invitation link](GM_GUIDE.md#the-invitation-link)
 - **By name**: type at least 2 letters of their display name in **Search by display name**, or the whole name if it is one letter long, and pick them from the people who match. This finds only people who have an account; they see a pending invitation on their dashboard. See [By name](GM_GUIDE.md#by-name)
 
 **Handing the campaign to someone else.** A campaign has one DM, and that seat
@@ -879,13 +879,13 @@ If you are a player and the map has gone dark or your token has vanished, ask yo
 
 ### Ambient Atmosphere
 
-DMs can set ambient audio tracks and the scene's weather from the **Atmosphere** panel: rain, storm, snow, mist, sand, ash, leaves or sparkles. Players see the weather automatically, and hear the audio too. With your device's reduced motion setting on, the weather stands still, is lighter, and a storm never flashes. If the browser holds the sound back, they press **Sound on** once.
+DMs play audio tracks from the **Music** panel and set the scene's weather from the **Atmosphere** card under the top bar: rain, storm, snow, mist, sand, ash, leaves or sparkles. Players see the weather automatically, and hear the audio too. With your device's reduced motion setting on, the weather stands still, is lighter, and a storm never flashes. If the browser holds the sound back, they press **Sound on** once.
 
 Players open **Music** (top bar; on a phone in **⋯**) to see what plays and the queue after it, and, when the DM allows it, to add to the queue.
 
 The track your DM chooses is fetched by your own browser from the instance, which is why you can hear a track that lives in the DM's personal library. That access lasts as long as the track is playing and covers only that one track.
 
-*Screenshot pending — Atmosphere controls panel.*
+*Screenshot pending — Atmosphere card.*
 
 ### Dynamic Lighting
 

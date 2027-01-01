@@ -147,7 +147,7 @@ describe('what the builder saves', () => {
     await type(dialog, /^Name of your own/, 'Lamplit{Enter}');
     await goTo(dialog, 'Class');
     await own(dialog, 'class');
-    pick(dialog, 'Hit die', '10');
+    pick(dialog, 'Hit die', 'd10');
     await type(dialog, /^Name of your own/, 'Sailor{Enter}');
     await goTo(dialog, 'Background');
     await own(dialog, 'background');

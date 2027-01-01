@@ -88,6 +88,10 @@ export const additionSpends = (event: Pick<CombatEventSent, 'id' | 'damageQuesti
     return once ? [{ id: `${event.id}:${i}:${name}`.slice(0, 64), name, ...(turn && { turn }) }] : [];
   });
 
+/** The additions as the server takes them. */
+export const sentAdditions = (additions: readonly HitAddition[]): CombatDamageAddition[] =>
+  additions.map(({ name, expression, type, versus, spend }) => ({ name, expression: expression.trim().replace(/^\+\s*/, ''), type, ...(versus && { versus }), ...(spend !== undefined && { spend }) }));
+
 /**
  * Answer a waiting hit with what is added to its damage, then record the once-per-turn uses through the sheet (sheetLive.ts
  * recordRiders) on an ok answer only: one refused (rolled already, the target gone, no slot left) costs nothing. `spent` is
@@ -98,11 +102,10 @@ export async function damageWithAdditions(
   recordRiders: (uses: readonly RiderSpend[]) => Promise<boolean>,
   event: Pick<CombatEventSent, 'id' | 'damageQuestion'>,
   additions: readonly HitAddition[],
+  /** Real dice: what the dice of each part showed (`askDamage`). */
+  typed?: readonly number[],
 ): Promise<{ ok: true; spent: boolean } | { ok: false; error: string }> {
-  const answer = await send({
-    eventId: event.id,
-    additions: additions.map(({ name, expression, type, versus, spend }) => ({ name, expression: expression.trim().replace(/^\+\s*/, ''), type, ...(versus && { versus }), ...(spend !== undefined && { spend }) })),
-  });
+  const answer = await send({ eventId: event.id, additions: sentAdditions(additions), ...(typed && { typed: [...typed] }) });
   if (!answer.ok) return { ok: false, error: answer.error };
   const uses = additionSpends(event, additions);
   return { ok: true, spent: uses.length === 0 || await recordRiders(uses) };
