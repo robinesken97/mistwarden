@@ -57,7 +57,7 @@ import { lastingChanges } from '../utils/rules/effects/lasting';
 import { sayClosed } from '../services/lastingChanges';
 import { forgetLevelTraining } from '../services/levelTraining';
 import { tellSecondLongRest } from '../services/longRest';
-import { cardState, closeForRest, restTaken, type HeldOffer } from '../services/restOffers';
+import { cardState, closeForRest, restTaken, storeForRest, type HeldOffer } from '../services/restOffers';
 import { campaignConcentrationMode } from '../websocket/handlers/characters';
 import { resendInitiative } from '../websocket/handlers/initiative';
 import { markDeathSaveRolled } from '../websocket/initiativeState';
@@ -1123,11 +1123,11 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // A rest closes the card the DM's rest sent for it, under the row's lock: one card is one rest (services/restOffers.ts).
     const rests = rest !== undefined && settlesHitPoints && character.campaignId !== null ? { kind: rest, campaignId: character.campaignId } : null;
     let restCard: HeldOffer | null = null;
-    const card = () => (restOffer === undefined ? 'open' : rests ? cardState(restOffer, id, rests.campaignId, rests.kind) : 'over');
+    const card = async (db: Parameters<typeof cardState>[0]) => (restOffer === undefined ? 'open' : rests ? cardState(db, restOffer, id, rests.campaignId, rests.kind) : 'over');
     const notOffered = (state: 'taken' | 'over') => res.status(410).json(state === 'taken'
       ? { error: 'Gone', code: 'REST_TAKEN', message: 'This rest was taken already. It counts once.' }
       : { error: 'Gone', code: 'REST_NOT_OFFERED', message: 'The DM no longer offers this rest. Nothing was changed.' });
-    const before = card();
+    const before = await card(prisma);
     if (before !== 'open') return notOffered(before);
     // Without the version it was loaded from, the save is written over whatever is stored, as before (utils/unversionedWrite.ts).
     if (loadedAt === undefined) noteUnversionedWrite('PUT /api/characters/:id', { userId, userAgent: req.get('user-agent') });
@@ -1142,7 +1142,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           const fresh = await tx.character.findUniqueOrThrow({ where: { id }, select: { data: true, updatedAt: true } });
           // Another version by now: the 409 below, whatever the save asks.
           if (fresh.updatedAt.getTime() !== new Date(loadedAt).getTime()) return { count: 0, held: null };
-          const state = card();
+          const state = await card(tx);
           if (state !== 'open') return { count: 0, held: null, over: state };
           await holdHitPoints(tx, fresh.data);
           const held = await holdCurses(tx, fresh.data);
@@ -1158,7 +1158,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           data: updateData,
         });
         if (count > 0) await curses?.written(tx);
-        if (count > 0 && rests) restCard = closeForRest(rests.campaignId, id, rests.kind);
+        if (count > 0 && rests) restCard = await storeForRest(tx, rests.campaignId, id, rests.kind);
         return { count, held: null };
       });
       if (over) return notOffered(over);
@@ -1185,7 +1185,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           include: withCampaign,
         });
         await curses?.written(tx);
-        if (rests) restCard = closeForRest(rests.campaignId, id, rests.kind);
+        if (rests) restCard = await storeForRest(tx, rests.campaignId, id, rests.kind);
         return written;
       });
       if (typeof txResult === 'string') return cursed(txResult);
@@ -1222,7 +1222,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       }
     }
 
-    if (rests) await restTaken(rests.campaignId, updatedCharacter, rests.kind, restCard);
+    if (rests) {
+      closeForRest(rests.campaignId, id, rests.kind, restCard);
+      await restTaken(rests.campaignId, updatedCharacter, rests.kind, restCard);
+    }
 
     // A second long rest within 24 hours is told to the DM (services/longRest.ts); of one the DM passed, they were asked.
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId && !isGm && !restCard) await tellSecondLongRest(updatedCharacter.campaignId, updatedCharacter.name, character.data, sheetData);

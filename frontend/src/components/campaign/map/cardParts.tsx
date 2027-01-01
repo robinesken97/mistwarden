@@ -234,7 +234,7 @@ export function CardButton({ children, onClick, disabled, danger, primary, icon:
 /** Buttons side by side in equal columns, 16 px under what they close; `more` is the card's "..." at their end. */
 export function ButtonRow({ children, more }: { children?: ReactNode; more?: ReactNode }) {
   return (
-    <div data-buttons="" className="mt-u4 flex shrink-0 gap-u8">
+    <div data-buttons="" className="mt-u4 flex shrink-0 gap-u8 [[data-buttons]+&]:-mt-u4">
       <div className="grid min-w-0 flex-1 auto-cols-fr grid-flow-col gap-u8">{children}</div>
       {more}
     </div>
