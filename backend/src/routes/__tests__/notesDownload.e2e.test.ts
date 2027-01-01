@@ -109,3 +109,34 @@ describe('the campaign\'s notes', () => {
     expect(res.text).not.toMatch(/old king|He lives|They met/);
   });
 });
+
+describe('lore shared as GM, once the seat is handed over', () => {
+  const seat = async (who: string, role: 'GM' | 'PLAYER') => prisma.campaignMembership.update({ where: { userId_campaignId: { userId: ids[who], campaignId } }, data: { role } });
+  let noteId: string;
+  const file = async () => (await agents.gm.get(campaigns())).text;
+  const put = async (body: object) => expect((await agents.player.put(`/api/campaigns/${campaignId}/notes/${noteId}`).send(body)).status).toBe(200);
+
+  beforeEach(async () => {
+    await seat('gm', 'PLAYER');
+    await seat('player', 'GM');
+    const made = await agents.player.post(`/api/campaigns/${campaignId}/notes`).send({ title: 'The ferry', kind: 'lore', shared: true, content: 'It sank.' });
+    expect(made.status).toBe(201);
+    noteId = made.body.note.id;
+    await seat('player', 'PLAYER');
+    await seat('gm', 'GM');
+  });
+  afterEach(async () => { await prisma.personalNote.deleteMany({ where: { id: noteId } }); });
+
+  it('stays in the file while its text is as it was shared, a save of the same text and a move included', async () => {
+    await put({ title: 'The ferry', content: 'It sank.' });
+    await put({ folder: 'Old lore' });
+    expect(await file()).toContain('It sank.');
+  });
+
+  it.each([['its text', { content: 'It sank. I know who did it.' }], ['its title', { title: 'Who sank the ferry' }]])('leaves the file once its author changes %s as a player', async (_what, body) => {
+    await put(body);
+    const text = await file();
+    for (const kept of ['It sank', 'I know who did it', 'ferry']) expect(text).not.toContain(kept);
+    expect((await prisma.personalNote.findUniqueOrThrow({ where: { id: noteId } })).shared).toBe(false);
+  });
+});

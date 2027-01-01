@@ -642,7 +642,8 @@ with you is not in it. `notes/download/campaign` needs the GM role and returns
 lore `notes`, each with its `author`'s name, and the past `sessions` that have
 a recap (`id`, `sessionNumber`, `startedAt`, `endedAt`, `notes`), oldest first.
 The lore is the GM's own and what a former GM had shared with the players. No
-player's note is in it, nor lore a former GM never shared. Both share the limit
+player's note is in it, nor lore a former GM never shared. A former GM who changes the title or
+text of such a note ends its sharing (`shared` becomes `false`). Both share the limit
 of 60 an hour with the download for a campaign you have left.
 
 ### `GET|POST /api/campaigns/:campaignId/documents`

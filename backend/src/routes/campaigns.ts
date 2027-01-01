@@ -2734,7 +2734,7 @@ router.put('/:campaignId/notes/:noteId', campaignMember, async (req: Authenticat
         campaignId: req.params.campaignId,
         userId: req.session.userId!,
       },
-      select: { id: true, campaignId: true, userId: true, folder: true, kind: true },
+      select: { id: true, campaignId: true, userId: true, folder: true, kind: true, title: true, content: true },
     });
 
     if (!owned) {
@@ -2748,6 +2748,10 @@ router.put('/:campaignId/notes/:noteId', campaignMember, async (req: Authenticat
       const refused = sharedRefusal(res, req.campaignMembership?.role, kind);
       if (refused) return refused;
     }
+    // What a former GM writes on in lore they had shared is theirs alone: nobody reads it in the app, so the sharing ends and
+    // the campaign's download (/notes/download/campaign) leaves the note out.
+    const rewrittenByFormerGm = req.campaignMembership?.role !== 'GM'
+      && ((parsed.data.title !== undefined && parsed.data.title !== owned.title) || (parsed.data.content !== undefined && parsed.data.content !== owned.content));
     const note = await prisma.$transaction(async (tx) => {
       const at = await placement(owned, parsed.data, (folder) => noteSiblings(tx, { ...owned, kind }, folder));
       // Dated only where the players do not see it yet, by the row as it is now: another request may have shared or hidden it since.
@@ -2761,6 +2765,7 @@ router.put('/:campaignId/notes/:noteId', campaignMember, async (req: Authenticat
           ...(parsed.data.content !== undefined ? { content: parsed.data.content } : {}),
           ...(kind !== owned.kind ? { kind, sortIndex: null, shared: false } : {}),
           ...(parsed.data.shared !== undefined ? { shared: parsed.data.shared } : {}),
+          ...(rewrittenByFormerGm ? { shared: false } : {}),
           ...(stored && !stored.shared ? { sharedAt: new Date() } : {}),
           ...at,
         },
