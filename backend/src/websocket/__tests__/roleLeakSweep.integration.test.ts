@@ -11620,6 +11620,10 @@ describe('a player\'s state that names a creature nobody is sent, and what one r
     const all = JSON.stringify(heard[who]);
     expect(found(all, { 'token name': HIDDEN_FORMS['token name'], 'sheet name': HIDDEN_FORMS['sheet name'] })).toEqual([]);
     expect(all).not.toMatch(/adds dice|\+4 Armor Class|its target fell|"once"|"marked"/);
-    expect(JSON.stringify(last(who, eventId) ?? null)).not.toContain('1d6');
+    // By field: an id may hold the letters of a die.
+    const roll = last(who, eventId)?.targets[0]?.roll;
+    expect(roll?.dice).toBeUndefined();
+    const shown = heard[who].filter(([e]) => e === 'dice.rolled').map(([, p]) => (p as { expression?: string }).expression ?? '');
+    expect(shown.filter((x) => x.includes('1d6'))).toEqual([]);
   });
 });

@@ -37,11 +37,11 @@ export async function grantEffectTempHp(io: Server, campaignId: string, rowIds: 
   await bestEffort('effects.tempHp', async () => {
     const rows = await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), id: { in: [...rowIds] } } });
     const groups = new Map<string, { effect: Effect; rows: ActiveEffect[] }>();
-    const givers = new Map<string, { characterId: string; each: number }>();
+    const givers = new Map<string, { characterId: string; each: number; now: number }>();
     for (const row of rows) {
       const effect = readEffects([row.effect])?.[0];
       if (effect && !effect.off && effect.name === RECKLESS) await grantRecklessTempHp(io, campaignId, row, effect);
-      if (effect?.userTempHp && effect.source.id && row.sourceCharacterId) givers.set(effect.source.id, { characterId: row.sourceCharacterId, each: effect.userTempHp });
+      if (effect?.userTempHp && effect.source.id && row.sourceCharacterId) givers.set(effect.source.id, { characterId: row.sourceCharacterId, each: effect.userTempHp, now: (givers.get(effect.source.id)?.now ?? 0) + 1 });
       if (!effect || effect.off || !givesTempHp(effect)) continue;
       const key = JSON.stringify([row.effect, row.sourceCharacterId]);
       groups.set(key, { effect, rows: [...(groups.get(key)?.rows ?? []), row] });
@@ -53,10 +53,10 @@ export async function grantEffectTempHp(io: Server, campaignId: string, rowIds: 
       if (amount <= 0) continue;
       for (const row of group) await giveTempHp(io, campaignId, row, effect, amount);
     }
-    // For every creature of that use it is in force on by now: they do not add up, so those the DM accepts one by one raise the number.
-    for (const [id, { characterId, each }] of givers) {
+    // For every creature of that use it is in force on by now. Those the DM accepts one by one raise the number by their own share, so points spent in between do not come back.
+    for (const [id, { characterId, each, now }] of givers) {
       const on = await prisma.activeEffect.count({ where: { ...inForce(campaignId), sourceCharacterId: characterId, effect: { path: ['source', 'id'], equals: id } } });
-      await grantCharacterTemporaryHp(io, campaignId, characterId, each * on);
+      await grantCharacterTemporaryHp(io, campaignId, characterId, (held) => Math.min(held + each * now, each * on));
     }
   });
 }

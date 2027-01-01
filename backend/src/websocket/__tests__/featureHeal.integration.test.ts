@@ -637,6 +637,19 @@ describe('a feature that gives an effect', () => {
       }
     });
 
+    it('gives its user for a creature accepted later its own share alone, once the first is spent', async () => {
+      await automation({ standardActions: 'auto', effects: 'suggest' });
+      await setSheet(healerId, gift());
+      await rage();
+      expect(await bless([{ characterId: friendId }, { tokenId: 'wolf' }])).toMatchObject({ ok: true });
+      const [first, second] = await prisma.activeEffect.findMany({ where: { campaignId, pending: true } });
+      expect(await call(gm, 'effect.accept', { id: first.id })).toMatchObject({ ok: true });
+      await call(gm, 'character.hp.update', { characterId: healerId, delta: -5 });
+      expect((await read(healerId)).hp.temporary).toBe(0);
+      expect(await call(gm, 'effect.accept', { id: second.id })).toMatchObject({ ok: true });
+      expect((await read(healerId)).hp.temporary).toBe(5);
+    });
+
     it('that holds only once ends the earlier one everywhere, and with that rage', async () => {
       await automation({ standardActions: 'auto', effects: 'auto' });
       await setSheet(healerId, gift({ single: true }));

@@ -1028,7 +1028,8 @@ export async function markEffect(io: Server, member: EffectMember, id: string, t
   const resolved = await resolveTargets(member, [target]);
   if (!resolved.ok) return resolved;
   const markTargetId = targetId(resolved.targets[0]);
-  const { count } = await prisma.activeEffect.updateMany({ where: { id, campaignId: member.campaignId }, data: { effect: { ...(row.effect as object), markTargetId } as Prisma.InputJsonValue } });
+  // That key alone: the row read above may be older than what stands there now.
+  const count = await prisma.$executeRaw`UPDATE "ActiveEffect" SET "effect" = jsonb_set("effect", '{markTargetId}', to_jsonb(${markTargetId}::text)) WHERE "id" = ${id} AND "campaignId" = ${member.campaignId}`;
   if (count === 0) return refuse('Effect not found');
   await resendEffects(member.campaignId, io);
   // Answered as the row is sent to them (projectEffects): a sheet a token does not name to them goes as the token they picked.

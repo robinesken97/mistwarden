@@ -54,7 +54,7 @@ import { objectFailsSave, objectOf } from '../utils/rules/worldRules';
 import { formDefenses, formSaveReasons } from '../utils/creatureForms';
 import { formOfToken } from '../utils/creatureState';
 import { spellDcOf } from '../utils/creatureSpells';
-import { collectModifiers, deathSaveBonus, featureAuras, genericAuraKey, rollDiceExpression, rollReasons, sheetRollReasons, statTerms } from '../utils/rules/effects/evaluate';
+import { collectModifiers, deathSaveBonus, featureAuras, genericAuraKey, rollDiceExpression, rollReasons, sheetRollReasons, statTerms, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { SRD_FEATURES } from '../utils/rules/effects/srdFeatures';
 import { characterSheets } from './sides';
 import { effectDiceTerms, type RollTerm } from '../utils/rules/effects/rollTerms';
@@ -118,6 +118,8 @@ import { sheetNamedTo, sheetReadByAll } from './sheetHp';
 import { castingSheet } from './spellAbility';
 import { playersSeeNumbers } from './mapAreas';
 import { everyPlayerSees } from './forcedMove';
+import { tellGms } from './falls';
+import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { formCreatureOf, formOf, formViewOf } from './transform';
 
 /** The turn that just changed: who acted, who acts now, and whether a new round began. */
@@ -514,6 +516,7 @@ interface SaveRoller {
   /** Of the bonus, what only the server can tell counts here: a shield on a save that is this creature's alone. */ plus?: D20Ruling['plus'];
   /** A character's: its reroll rules (Lucky) are its own, and the roll reads them by it. */ characterId?: string;
   /** The stat block traits among the mode's reasons (creatureTraits.ts), the token's own or its form's: names for the GMs alone. */ traits: string[];
+  /** Of the dice, those against the creature a state names (tags `vsMarked`), for a d20 rolled at the table. */ foeDice?: string;
   /** An NPC sheet's: the roll names it and its save bonus, so it is the GM's alone. */ secret?: true;
   /**
    * A plain creature's (a stat block, no sheet): its roll tells its save bonus, so it is the GM's and its controller's
@@ -550,10 +553,42 @@ export function saveTags(from: { spell?: boolean; /** The spell's name, or that 
 export const holdersSavedAgainst = (effects: readonly Effect[]): string[] =>
   effects.flatMap((e) => (e.modifiers.some((m) => m.kind === 'roll' && m.on.kind === 'save' && m.when?.includes('vsAuraHolder')) ? auraHolderOf(e) ?? [] : []));
 
+/** Whether who reads an open roll of `token` is sent the creature `tokenId`: its players, or every player for one that has none. A hidden token's roll is the GMs' alone (services/dice.ts). */
+export const readersSent = async (campaignId: string, token: Token, tokenId: string): Promise<boolean> =>
+  (tokenPlayers(token).length > 0 ? sentToItsPlayers(campaignId, token, tokenId) : token.visible === false || everyPlayerSees(campaignId, tokenId));
+
+const foeIds = (foe: Token): string[] => [foe.id, ...(foe.characterId ? [foe.characterId] : [])];
+
+/**
+ * `mods` of `token` as they count in a roll of its own against `foe`: what a state gives against that creature alone stays out where a
+ * player who reads it is not sent that one, as the roll would tell which one it is. `kept` is what stays out; `secret`: the GMs alone read the roll.
+ * shortcut: a second token of a named character counts as that one, also where its name is kept from the players; keep the two apart once a table hides one so.
+ */
+export async function againstSent(campaignId: string, token: Token, foe: Token, mods: readonly SourcedModifier[], secret: boolean): Promise<{ mods: SourcedModifier[]; kept: SourcedModifier[] }> {
+  const all = againstFoe(mods, foeIds(foe));
+  const open = againstFoe(mods, []);
+  return all.length === open.length || secret || (await readersSent(campaignId, token, foe.id)) ? { mods: all, kept: [] } : { mods: open, kept: all.filter((m) => !open.includes(m)) };
+}
+
+/** The GMs are told of the dice against the creature a state names that stay out of a roll (`kept`): one line for attacks, saves and checks. */
+export async function tellDiceKept(campaignId: string, kept: readonly SourcedModifier[], counts: (target: StatTarget) => boolean, roll: 'attack' | 'save' | 'check', token: Token, foe: Token): Promise<void> {
+  for (const name of new Set(kept.flatMap(({ modifier: m, source }) => (m.kind === 'bonus' && m.dice && counts(m.target) && m.when?.includes('vsMarked') ? [source.name] : [])))) {
+    await tellGms(campaignId, name, `${name}: ${tokenDisplayName(token)} adds dice to this ${roll}, which are left out: ${tokenDisplayName(foe)} is hidden from players who read it. Add them by hand.`, token.id);
+  }
+}
+
+/** What counts against `foe` of all that `token` has, its sheet's and the table's that players may know of. */
+export async function modsAgainst(campaignId: string, token: Token, foe: Token): Promise<SourcedModifier[]> {
+  const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id };
+  const character = token.characterId ? await prisma.character.findFirst({ where: { id: token.characterId, campaignId }, select: { data: true, gameSystem: true } }) : null;
+  const sheet = character ? sheetAsRead(character.gameSystem, character.data) : undefined;
+  return againstFoe(collectModifiers({ sheet, applied: await effectsOn(campaignId, row, false), mind: formOf(sheet)?.mind }), foeIds(foe));
+}
+
 /**
  * The tags of a save that one of `by` (token or character ids) asks through a spell or a feature of its own (a cast's:
  * services/combatEvents.ts casterTags): of a creature in its aura, and of one whose state names it. None where a player of that
- * creature is not sent who asks: the roll would tell of it.
+ * creature is not sent who asks: the roll would tell of it, and the GMs are told of the dice left out.
  */
 export async function askerTags(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'> & { hidden?: boolean }, by: ReadonlyArray<string | null | undefined>): Promise<SaveTags> {
   const held = await effectsOn(campaignId, row, true);
@@ -566,10 +601,12 @@ export async function askerTags(campaignId: string, row: Pick<ActiveEffect, 'tar
   const target = tokens.find((t) => (row.targetCharacterId ? t.characterId === row.targetCharacterId : t.id === row.targetTokenId));
   if (!target) return {};
   const foe = asks.find((t) => named.has(t.id) || (!!t.characterId && named.has(t.characterId)));
+  // A hidden row's save is the GMs' alone to read.
+  const told = !!foe && (row.hidden || (await readersSent(campaignId, target, foe.id)));
+  if (foe && !told) await tellDiceKept(campaignId, await modsAgainst(campaignId, target, foe), (t) => t.startsWith('save.'), 'save', target, foe);
   return {
     ...(holder && (await sentToItsPlayers(campaignId, target, holder.id)) && { vsAuraHolder: true }),
-    // A hidden row's save is the GMs' alone to read.
-    ...(foe && (row.hidden || (await sentToItsPlayers(campaignId, target, foe.id))) && { vsMarked: true, foe: [foe.id, ...(foe.characterId ? [foe.characterId] : [])] }),
+    ...(told && { vsMarked: true, foe: foeIds(foe) }),
   };
 }
 
@@ -633,6 +670,7 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     const plus = shield ? { label: shielding!.source.name, amount: shield } : undefined;
     return {
       bonus: ('value' in worked ? worked.value : worked.total) + shield, terms: [...worked.terms, ...(plus ? [{ ...plus, kind: 'ac' as const }] : []), ...diceTerms], dice: rollDiceExpression(diceTerms), mode, traits: byTrait.map((r) => r.label), characterName: character.name, characterId: character.id, ...(plus && { plus }),
+      ...(tags.vsMarked && { foeDice: rollDiceExpression(effectDiceTerms([`save.${ability}`, 'save.all'], mods.filter(({ modifier: m }) => m.kind === 'bonus' && m.when?.includes('vsMarked')), sheet, true)) }),
       ...(!(await sheetReadByAll(campaignId, character)) && { secret: true as const }),
     };
   }

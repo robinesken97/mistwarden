@@ -38,7 +38,7 @@ function useSaveBonus(token: Token | undefined, characterId: string | null, { to
   const sheet = useSheetOf(characterId);
   const effects = useEffectsOfToken({ id: tokenId, characterId });
   const applied = effects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect);
-  const dice = (ability: AbilityKey) => sent?.[ability] ?? (sheet ? rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], collectModifiers({ sheet, applied }), sheet)) : '');
+  const dice = (ability: AbilityKey) => `${sheet ? rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], collectModifiers({ sheet, applied }), sheet)) : ''}${sent?.[ability] ?? ''}`;
   const bonus = (ability: AbilityKey) => {
     if (characterId) {
       if (!sheet || (sheet.hp as { form?: unknown } | undefined)?.form) return null;

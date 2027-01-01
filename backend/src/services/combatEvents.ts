@@ -159,7 +159,7 @@ import {
   charismaCount, empoweredReroll, hasFeature, knownMetamagic, metamagicSetProblem, overchannelProblem, sculptCount, sculptProblem, OVERCHANNEL, SCULPT_SPELLS,
 } from '../utils/rules/effects/castingOptions';
 import { saveAttackEffect } from '../utils/rules/effects/saveAttack';
-import { AURA_SAVE_CONDITIONS, REACTION_MOMENTS, readEffects, type AbilityKey, type Effect, type Formula, type ReactionHook, type ReactionMoment, type TurnMoment } from '../utils/rules/effects/model';
+import { AURA_SAVE_CONDITIONS, REACTION_MOMENTS, readEffects, type AbilityKey, type Effect, type Formula, type ReactionHook, type ReactionMoment, type StatTarget, type TurnMoment } from '../utils/rules/effects/model';
 import { againstFoe, namesFoe } from '../utils/rules/effects/states';
 import { FOLLOW_UPS_MAX } from '../utils/hitFollowUps';
 import { baseEntryName, entriesOf } from '../utils/creatureActions';
@@ -182,7 +182,7 @@ import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaxi
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
 import { memberSent } from './forcedMove';
-import { askerTags, bestSaveAbility, coverGiven, d20Ruling, effectsOn, holdersSavedAgainst, playerController, rollRowSave, saveRoller, saveTags, skillCheck, type SaveTags } from './effectClock';
+import { againstSent, askerTags, bestSaveAbility, coverGiven, d20Ruling, effectsOn, holdersSavedAgainst, playerController, readersSent, rollRowSave, saveRoller, saveTags, skillCheck, tellDiceKept, type SaveTags } from './effectClock';
 import { promptBluntedCritical } from './eventPrompts';
 import { markUsedOn, tellMarks, usedOnBefore } from './oncePerTarget';
 import { attackerModifiers, hitBefore, isDead, isMeleeAttack, noteHit, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, saveReaders, withPlainDamage } from './hitFollowUps';
@@ -1685,7 +1685,7 @@ async function resolveAttack(
   target.ac = ac;
   if (cover) target.cover = cover;
   // A feature's lower critical range is for weapon attacks only (SRD 5.1), but for one against a named creature: a spell attack crits on a 20.
-  const critMin = critRangeOf(mods, { against: [token.id, token.characterId], spell: !!request.spell })?.min ?? 20;
+  const critMin = (asked.actor && await critMinAgainst(campaignId, event, asked.actor, token, mods, event.roll.face)) ?? 20;
   const surprised = hasKnack(mods, 'critSurprised') && (asked.member.role === 'GM' || asked.seen?.tokenIds.has(token.id) === true)
     && getCombatState(campaignId).combatants.some((c) => c.tokenId === token.id && c.surprised);
   const byState: CombatAutomatic[] = [...(request.autoCrit ? await autoCritOf(asked, token) : []), ...(surprised ? [{ result: 'critical' as const, reason: 'Surprised' }] : [])];
@@ -1759,6 +1759,15 @@ async function canChangeHit(campaignId: string, event: CombatEvent, token: Token
   return (await reactionsOf(campaignId, token, 'hit', rules, rows)).some(fits) || (await protectorsOf(campaignId, event, 'allyHit', event.targets, rules, rows, fits)).length > 0;
 }
 
+/** The lowest d20 of this attack that is a critical hit on `target` (critRangeOf). A range against that creature alone counts as its dice do (againstSent); the GMs are told where it would have made `face` one. */
+export async function critMinAgainst(campaignId: string, event: CombatEvent, actor: Token, target: Token, mods: readonly SourcedModifier[], face: number | null | undefined): Promise<number | undefined> {
+  const by = { against: [target.id, target.characterId], spell: !!event.spell };
+  const min = critRangeOf((await againstSent(campaignId, actor, target, mods, event.secret)).mods, by)?.min;
+  const full = critRangeOf(mods, by);
+  if (full && face && face >= full.min && face < (min ?? 20)) await tellGms(campaignId, full.from, `${full.from}: the ${face} on the d20 of ${tokenDisplayName(actor)} would be a critical hit, which is left out: ${tokenDisplayName(target)} is hidden from players who read it. Count it by hand.`, actor.id);
+  return min;
+}
+
 /**
  * The dice effects on the attacker add to its attack roll or take off it (Bless, Bane), from its sheet and the table's effects
  * on it. As a save counts them (effectClock.ts rollRowSave): a roll any player reads leaves a GM-only effect out whole, one the
@@ -1774,11 +1783,11 @@ async function effectDice(asked: Asked, event: CombatEvent, request: CombatAttac
   const counted = held.filter((h) => !h.hidden || !read);
   const sheet = actorSheet?.data;
   const all = collectModifiers({ sheet, applied: counted.map((h) => h.effect), mind: formOf(sheet)?.mind });
-  // Against the creature a state names. A DM's roll for a creature whose player is not sent the target tells nothing of it.
-  const told = member.role !== 'GM' || event.secret || !all.some((m) => m.markTargetId) || (await sentToItsPlayers(member.campaignId, actor, target.id));
-  const mods = againstFoe(all, told ? [target.id, target.characterId] : []);
+  const { mods, kept } = await againstSent(member.campaignId, actor, target, all, event.secret);
   const kind = request.spell ? 'spell' : event.attackKind ?? await attackKindOf(member.campaignId, table, request, actor, target, sheet);
-  return mods.flatMap((m) => rollDiceTerms([...(kind ? [`attack.${kind}` as const] : []), 'attack.all'], [m], sheet, true).map(({ dice }) => {
+  const targets: StatTarget[] = [...(kind ? [`attack.${kind}` as const] : []), 'attack.all'];
+  await tellDiceKept(member.campaignId, kept, (t) => targets.includes(t), 'attack', actor, target);
+  return mods.flatMap((m) => rollDiceTerms(targets, [m], sheet, true).map(({ dice }) => {
     const row = counted.find((h) => h.effect.modifiers?.includes(m.modifier));
     const from = !row ? 'sheet' as const : row.hidden || row.effect.source.kind === 'area' ? 'dm' as const : 'table' as const;
     return { name: m.effectName, dice, from };
@@ -2107,8 +2116,10 @@ async function casterTags(campaignId: string, event: CombatEvent, token: Token, 
       : tag === 'vsMarked' ? !againstFoe(mods.filter(marksSave), [caster.id, caster.characterId]).length
       : tag === 'vsFiendUndeadSpell' ? type !== null && type !== 'fiend' && type !== 'undead'
       : tokenDistanceFt(caster, token, { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens: [] }) > 5) continue;
-    if (!unsure && (known || (tell && event.secret))) Object.assign(tags, { [tag]: true }, tag === 'vsMarked' && { foe: [caster.id, ...(caster.characterId ? [caster.characterId] : [])] });
-    else if (tell) await tellGms(campaignId, name, `${name}: ${tokenDisplayName(token)} ${tag === 'vsMarked' ? 'adds dice to' : `has ${tag === 'vsAuraHolder' ? 'disadvantage' : 'advantage'} on`} this save${unsure ? ` if ${tokenDisplayName(caster)} is a fiend or an undead, which is not known` : ', which its player is not told: the caster is hidden from them'}.`, token.id);
+    const sent = tag === 'vsMarked' ? !event.secret && await readersSent(campaignId, token, caster.id) : known;
+    if (!unsure && (sent || (tell && event.secret))) Object.assign(tags, { [tag]: true }, tag === 'vsMarked' && { foe: [caster.id, ...(caster.characterId ? [caster.characterId] : [])] });
+    else if (tell && tag === 'vsMarked') await tellDiceKept(campaignId, againstFoe(mods.filter(marksSave), [caster.id, caster.characterId]), () => true, 'save', token, caster);
+    else if (tell) await tellGms(campaignId, name, `${name}: ${tokenDisplayName(token)} has ${tag === 'vsAuraHolder' ? 'disadvantage' : 'advantage'} on this save${unsure ? ` if ${tokenDisplayName(caster)} is a fiend or an undead, which is not known` : ', which its player is not told: the caster is hidden from them'}.`, token.id);
   }
   return tags;
 }
@@ -2160,7 +2171,7 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
     const more = target.disadvantage ? [{ label: target.disadvantage, effect: 'dis' as const }] : [];
     for (const ability of against?.abilities ?? [against?.ability ?? 'dex']) {
       const roller = await saveRoller(campaignId, { targetCharacterId: token.characterId, targetTokenId: token.id }, ability, more, false, tags);
-      if (tags.vsMarked && roller) dice[ability] = roller.dice;
+      if (roller?.foeDice) dice[ability] = roller.foeDice;
       const ruled = d20Ruling(roller?.mode);
       if (ruled || roller?.plus) d20[ability] = { ...ruled, ...(roller?.plus && { plus: roller.plus }) };
     }
@@ -4181,8 +4192,11 @@ async function judgeSaveAgain(campaignId: string, event: CombatEvent, target: Co
 /** What the attack comes to against `token` by its roll as it now is. `byState`: every hit on that one is critical. */
 async function judgeAgain(campaignId: string, event: CombatEvent, target: CombatTarget, token: Token, byState = false): Promise<void> {
   const attacker = (await eventTokens(campaignId, event)).find((t) => t.id === event.actor?.tokenId);
-  const critMin = attacker ? critRangeOf(await attackerModifiers(campaignId, attacker), { against: [token.id, token.characterId], spell: !!event.spell })?.min : undefined;
-  const { outcome, critical } = attackResult(event.roll!, typeof target.ac === 'number' ? target.ac : null, critMin, byState);
+  const critMin = attacker ? await critMinAgainst(campaignId, event, attacker, token, await attackerModifiers(campaignId, attacker), event.roll!.face) : undefined;
+  const judged = attackResult(event.roll!, typeof target.ac === 'number' ? target.ac : null, critMin, byState);
+  const { outcome } = judged;
+  // A hit a reaction made a normal one stays that, whatever is rolled again and whoever is hit then.
+  const critical = judged.critical && !target.reactions?.some((r) => r.normal);
   if (critical) target.critical = true;
   else delete target.critical;
   if (event.hit) delete event.hit.critDice;
@@ -4203,10 +4217,6 @@ async function turnHitOn(campaignId: string, event: CombatEvent, token: Token): 
   event.targets = [target];
   if (event.hit) event.hit.turnsBegun = (event.hit.begun ?? getCombatState(campaignId).turnsBegun)?.[token.id] ?? 0;
   if (event.roll) await judgeAgain(campaignId, event, target, token);
-  if (kept?.some((r) => r.normal)) {
-    delete target.critical;
-    if (event.hit) delete event.hit.critDice;
-  }
   return target;
 }
 

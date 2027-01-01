@@ -2100,6 +2100,23 @@ describe('a critical hit made a normal one', () => {
     expect(economy('bob')?.reaction ?? false).toBe(false);
   });
 
+  it('stays a normal hit where its target has the d20 rolled again', async () => {
+    await setSheet(bobId, calm());
+    await setSheet(aliceId, ward([reaction({ on: 'hit', do: 'reroll' })]));
+    const twenty = jest.spyOn(Math, 'random').mockReturnValue(0.999);
+    try {
+      const { eventId } = await orcAttack('pc', {}, '1d20+9');
+      await until(() => offersTo('alice').length === 1 && offersTo('bob').length === 1, 'the cards');
+      expect(await use('bob')).toEqual({ ok: true });
+      expect(await use('alice')).toEqual({ ok: true });
+      await settled(eventId!);
+      expect(last('gm', eventId!)).toMatchObject({ roll: { face: 20 }, targets: [{ outcome: 'hit', damage: { amount: 20 } }] });
+      expect(last('gm', eventId!)!.targets[0]).not.toHaveProperty('critical');
+    } finally {
+      twenty.mockRestore();
+    }
+  });
+
   it('is refused on a card that stays open for something else, before anything is paid', async () => {
     const hooks = [reaction({ on: 'allyHit', do: 'normal', feet: 30, costs: NAME }), reaction({ on: 'allyHit', do: 'ac', amount: 1, feet: 30 })];
     await setSheet(bobId, ward(hooks, plain(), { entry: { uses: { max: 1, used: 0, recharge: 'long' } } }));

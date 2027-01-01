@@ -216,7 +216,13 @@ describe('a grapple won in a contest', () => {
     };
     expect(await named('ogre')).toEqual([true]);
     expect(await named('someone')).toEqual([false]);
+    const told: string[] = [];
+    const listen = (e: { text: string }) => { told.push(e.text); };
+    gm.on('effect.hook', listen);
     expect(await named('ogre', { visible: false })).toEqual([false]);
+    for (let i = 0; i < 40 && told.length === 0; i += 1) await new Promise((r) => setTimeout(r, 50));
+    gm.off('effect.hook', listen);
+    expect(told.join('\n')).toContain('Test Ward: Brann adds dice to this check');
     // Nor by the DM's own roll, which that player reads: the holder in fog, or a mere shape to them.
     expect(await named('ogre', {}, gm)).toEqual([true]);
     expect(await named('ogre', { obscured: true }, gm)).toEqual([false]);
@@ -226,6 +232,20 @@ describe('a grapple won in a contest', () => {
     } finally {
       await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
     }
+  });
+
+  it('of a creature no player has, adds them only where every player is sent who holds it', async () => {
+    const on = { targetCharacterId: null, targetTokenId: 'brann' };
+    const rolledWith = async (ogre: object) => {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.diceRoll.deleteMany({ where: { campaignId } });
+      await place({ controlledBy: null, characterId: null, type: 'npc', statBlock: block(3) }, ogre);
+      await held({ name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: [{ kind: 'bonus', target: 'check.all', dice: { count: 1, sides: 6 }, when: ['vsMarked'] }], inState: { key: 'test-ward', foe: true }, markTargetId: 'ogre' }, on);
+      expect(await escape(gm, await grapple({ ...on, sourceTokenId: 'ogre' }))).toMatchObject({ ok: true });
+      return (await rolls()).filter((r) => r.purpose?.startsWith('Escape')).map((r) => r.expression.includes('1d6'));
+    };
+    expect(await rolledWith({})).toEqual([true]);
+    expect(await rolledWith({ obscured: true })).toEqual([false]);
   });
 
   it('spends and rolls nothing where who holds the creature, or its bonus, is not known', async () => {

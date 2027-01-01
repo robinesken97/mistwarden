@@ -32,8 +32,8 @@ import type { EffectEscape } from '../validators/effects';
 import type { Token } from '../websocket/shared';
 import { getState } from '../websocket/initiativeState';
 import { gmRoller, rollForMember, type DiceRoller } from './dice';
-import { playerController, skillCheck } from './effectClock';
-import { endEffect, inForce, sentToItsPlayers, termsReadBy } from './effects';
+import { modsAgainst, playerController, readersSent, skillCheck, tellDiceKept } from './effectClock';
+import { endEffect, inForce, termsReadBy } from './effects';
 import { memberSent, playersSeeing, sightAudience } from './forcedMove';
 import { resendInitiativeState } from './initiative';
 import { playersSeeNumbers } from './mapAreas';
@@ -147,9 +147,9 @@ async function tryEscape(io: Server, actor: EconomyActor, data: EffectEscape): P
   const ability = effect.escape?.ability;
   // A spell's area without one (Black Tentacles): the ability alone, no skill.
   const either: readonly EscapeCheck[] = effect.source.kind === 'area' ? [{ ability: 'str' }, { ability: 'dex' }] : [ATHLETICS, ACROBATICS];
-  // Who holds it, for dice against a marked creature: kept out where a player of this creature is not sent that one, whoever rolls: the roll would tell of it.
+  // Who holds it, for dice against a marked creature: kept out where a player who reads the roll is not sent that one, whoever rolls: the roll would tell of it.
   const by = placed.find((p) => (row.sourceTokenId ? p.token.id === row.sourceTokenId : !!row.sourceCharacterId && p.token.characterId === row.sourceCharacterId))?.token;
-  const foe = by && (row.hidden || (by.visible !== false && (await sentToItsPlayers(campaignId, own.token, by.id)))) ? [by.id, ...(by.characterId ? [by.characterId] : [])] : [];
+  const foe = by && (row.hidden || (by.visible !== false && (await readersSent(campaignId, own.token, by.id)))) ? [by.id, ...(by.characterId ? [by.characterId] : [])] : [];
   const mine = await bestCheck(campaignId, own.token, ability ? [{ ability }] : either, row.hidden);
   const grappler = contest ? placed.find((p) => (row.sourceTokenId ? p.token.id === row.sourceTokenId : !!row.sourceCharacterId && p.token.characterId === row.sourceCharacterId)) : undefined;
   const theirs = grappler && await bestCheck(campaignId, grappler.token, [ATHLETICS], row.hidden);
@@ -180,6 +180,7 @@ async function tryEscape(io: Server, actor: EconomyActor, data: EffectEscape): P
   // The label goes to whoever the roll goes to: the DC only where the campaign shows its players the target numbers.
   const numbers = dc !== undefined && await playersSeeNumbers(prisma, campaignId);
   const label = `Escape${numbers ? ` · DC ${dc}` : ''}`;
+  if (by && foe.length === 0) await tellDiceKept(campaignId, await modsAgainst(campaignId, own.token, by), (t) => t === 'check.all' || t === `check.${mine.check.ability}` || t === `skill.${mine.check.skill}`, 'check', own.token, by);
   const tried = await roll(io, campaignId, actor, own, mine, { purpose: `Escape (${checkName(mine.check)})`, label }, row.hidden, data.typed, foe);
   if (!tried.ok) return unspent(tried);
   const against = contest ? await roll(io, campaignId, holder!, grappler!, theirs!, { purpose: 'Athletics (Grapple)' }, row.hidden) : null;
