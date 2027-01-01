@@ -136,12 +136,14 @@ describe('the audio a playlist can be made from', () => {
   });
 });
 
-describe('the Atmosphere panel as a dialog', () => {
+describe('the Music panel as a dialog', () => {
   it('is announced by name, and Escape and its Close button close it', async () => {
     const onClose = vi.fn();
     render(<AtmospherePanel isOpen onClose={onClose} />);
-    const dialog = screen.getByRole('dialog', { name: 'Atmosphere' });
+    const dialog = screen.getByRole('dialog', { name: 'Music' });
     await waitFor(() => expect(listPlaylists).toHaveBeenCalled());
+    // Music alone: the moods and the weather are in the top bar's card (TimeOfDayMenu).
+    expect(within(dialog).queryByRole('heading', { name: /Moods|Weather/ })).toBeNull();
 
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
