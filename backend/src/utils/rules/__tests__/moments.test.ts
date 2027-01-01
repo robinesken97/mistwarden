@@ -24,6 +24,12 @@ describe('a spell', () => {
   });
 });
 
+it('a use is known by the feature\'s base name, or the action\'s', () => {
+  const on = (used: string, names: string[]) => sets({ on: 'used', used, action: { heal: 1 } }, { on: 'used', used: names });
+  expect([on('Second Wind', ['Second Wind']), on('breath weapon', ['Breath Weapon (Fire)']), on('dash', ['dash'])]).toEqual([true, true, true]);
+  expect([on('Second Wind', ['Action Surge']), on('dash', ['dodge'])]).toEqual([false, false]);
+});
+
 describe('what may be stored', () => {
   it('a trigger comes back as it was sent', () => {
     const effect: Effect = { name: 'Test Feature', source, modifiers: [], trigger: { on: 'castSpell', spell: { least: 1, most: 5, schools: ['evocation'], list: 'Cleric' }, foesWithin: 10, save: { ability: 'dex', dc: 'sourceSpellDC', half: true }, action: { damage: { count: 1, sides: 6 }, type: 'fire' } } };
@@ -31,6 +37,7 @@ describe('what may be stored', () => {
   });
   it.each([
     { on: 'hit', spell: {}, action: { heal: 1 } }, { on: 'hit', foesWithin: 10, action: { push: 5 } }, { on: 'castSpell', foesWithin: 10, action: { heal: 1 } }, { on: 'castSpell', action: { push: 10 } },
+    { on: 'used', action: { heal: 1 } }, { on: 'castSpell', used: 'Rage', action: { heal: 1 } },
     { on: 'castSpell', spell: { least: 12 }, action: { heal: 1 } }, { on: 'castSpell', spell: { schools: ['cookery'] }, action: { heal: 1 } },
   ])('refused: %j', (trigger) => { expect(stores(trigger)).toBe(false); });
 });

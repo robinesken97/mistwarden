@@ -69,6 +69,7 @@ import { rages } from './frenzy';
 import { mappingRows, mappingsOnSheet } from './featureMappings';
 import { mappingName } from '../utils/rules/effects/resync';
 import { resendInitiativeState } from './initiative';
+import { afterUse } from './moments';
 import { markUsedOn, tellMarks, usedOnBefore, usedOnceText, type OnceTarget } from './oncePerTarget';
 import { sheetReadRule } from './sheetHp';
 import { formOf } from './transform';
@@ -306,6 +307,8 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
     if (dead) await say(io, campaignId, dead, 'Healing', DEAD_HEALS_NOTHING, own?.token.visible === false);
   }
   await say(io, campaignId, healer, entry.name, patients.map((p) => gmLine(feature, p, given.get(p), cured.find((c) => c.patient === p)?.over.map((a) => a.name))).join('; '), true);
+
+  afterUse(io, campaignId, own ?? { characterId: healerId }, [entry.name], { secret: own?.token.visible === false });
 
   const spentNow = collectSheetFeatures(sheetAsRead(written.gameSystem, written.data))[data.featureIndex];
   return {

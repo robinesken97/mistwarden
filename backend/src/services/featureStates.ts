@@ -49,6 +49,7 @@ import { featureUser } from './featureHeal';
 import { placedTokens } from './fogCover';
 import { byHand } from './idleTurn';
 import { resendInitiativeState } from './initiative';
+import { afterUse, cameWith } from './moments';
 import { emitHitPoints } from './sheetHp';
 import { formOf } from './transform';
 import { changeEconomy, mapTokens } from './turnEconomy';
@@ -188,6 +189,7 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
     if ((turn as { undo: (() => boolean) | null } | null)?.undo) await resendInitiativeState(io, campaignId);
     // Points spent as part of the action may open a bonus attack (services/turnEvents.ts).
     if (changed.sheet && state.cost && state.action === 'action' && user?.ok && user.own) await noteSpent(io, campaignId, user.own.token, costPayerNames(state.cost));
+    if (done.created[0]) afterUse(io, campaignId, { characterId: holder.id }, [state.name], { with: done.created[0], ...(data.hidden && { secret: true }) });
     return { ...done, ...(warnings.length > 0 && { warning: warnings.map((w) => w.replace(/\.$/, '')).join('. ') }) };
   } catch (error) {
     // Counted before the write failed.
@@ -245,10 +247,12 @@ export async function undoSwitch(io: Server, member: EffectMember, id: string): 
   const { name, amount, temp } = switchedOf(row)!;
   // No rage, no frenzy: it goes too, with no exhaustion after it (services/frenzy.ts).
   const rage = readEffects([row.effect])?.[0]?.inState?.key === RAGE_STATE;
+  const came: EndedRow[] = [];
   const outcome = await prisma.$transaction(async (tx) => {
     // The sheet before the effect, as everywhere (services/effects.ts keepTempHp).
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${holderId} FOR UPDATE`;
     if ((await tx.activeEffect.deleteMany({ where: { id, campaignId, remainingRounds: row.remainingRounds } })).count === 0) return null;
+    await endRows(tx, { campaignId, effect: { path: ['source', 'id'], equals: cameWith(id) } }, came);
     if (rage) await endRows(tx, { campaignId, targetCharacterId: holderId, effect: { path: ['name'], equals: FRENZY } });
     const given = name && amount ? await giveNamedCostBack(tx, holderId, name, amount) : null;
     const lost = temp ? await withoutTempHp(tx, holderId, temp) : null;
@@ -260,6 +264,6 @@ export async function undoSwitch(io: Server, member: EffectMember, id: string): 
   if (outcome.sheet) await emitCharacterUpdated(campaignId, outcome.sheet, { characterId: holderId, userId: member.userId, tokensChanged: false });
   if (outcome.tempHp) await emitHitPoints(io, campaignId, holderId);
   await resendEffects(campaignId, io);
-  await clearEffectConditions([row]);
+  await clearEffectConditions([row, ...came]);
   return { ok: true };
 }

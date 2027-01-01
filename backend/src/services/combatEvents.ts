@@ -228,7 +228,7 @@ import { damageToken, healToken } from '../websocket/handlers/damage';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { unlockedDamage } from '../utils/rules/effects/bonusAttacks';
 import { noteOutcome } from './turnEvents';
-import { afterTheBlow, atMoment } from './moments';
+import { afterTheBlow, afterUse, atMoment } from './moments';
 import type { SpellFacts } from '../utils/rules/effects/moments';
 import { economyOf, getState as getCombatState, toldTurnId } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, onCharacterUpdated, stillInCampaign } from '../websocket/utils';
@@ -4205,6 +4205,7 @@ async function payReaction(io: Server, campaignId: string, card: ReactionOffer, 
   }
   if (!isFree(option)) void skipEventCardsOf(campaignId, token.id, { late, exceptId: card.id });
   await resendInitiativeState(io, campaignId);
+  if (option.source !== 'spell') afterUse(io, campaignId, { token, mapId: card.mapId }, [option.feature ?? option.name]);
   return { ok: true };
 }
 

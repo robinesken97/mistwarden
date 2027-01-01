@@ -13,6 +13,7 @@ import { cleanupUsers, createTestUser } from '../../__tests__/helpers/db';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
 import { readTokens, toJson } from '../../utils/prisma-json';
+import { switchableStates } from '../../utils/rules/effects/evaluate';
 import { effectSchema } from '../../validators/effects';
 import type { Effect, Modifier, Trigger } from '../../utils/rules/effects/model';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
@@ -220,6 +221,43 @@ describe('after a cast', () => {
     await settled();
     expect(await hp()).toBe(20);
     expect(sentToPlayer.filter((s) => s.includes('Test Curse') || (s.includes('effect.hook') && s.includes('Test Mending')))).toEqual([]);
+  });
+});
+
+describe('a feature or an action used', () => {
+  const shell = (used: string) => onMoment('Test Shell', { on: 'used', used, action: { modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] }, duration: { rounds: 1 } });
+  const SECOND_WIND = { name: 'Second Wind', description: '', uses: { max: 2, used: 0, recharge: 'short' } };
+  const fighter = { class: 'Fighter', classes: [{ name: 'Fighter', level: 5 }] };
+  const wind = () => call(player, 'feature.heal', { characterId: heroId, featureIndex: 0, featureName: 'Second Wind', requestId: randomUUID() });
+
+  it('an effect comes with the feature it names, and with no other', async () => {
+    await store([SECOND_WIND, shell('Action Surge')], fighter);
+    expect(await wind()).toMatchObject({ ok: true });
+    await settled();
+    expect(await rows()).toHaveLength(0);
+    await store([SECOND_WIND, shell('Second Wind')], fighter);
+    expect(await wind()).toMatchObject({ ok: true });
+    await eventually(rows, (r) => r.length === 1 && (r[0].effect as { name?: string }).name === 'Test Shell');
+  });
+
+  it('a standard action sets off what names it, once it is taken', async () => {
+    await store([shell('dash')]);
+    fight('hero', 'orc');
+    expect(await call(player, 'economy.use', { tokenId: 'hero', action: 'disengage', slot: 'bonus' })).toMatchObject({ ok: true });
+    await settled();
+    expect(await rows()).toHaveLength(0);
+    expect(await call(player, 'economy.use', { tokenId: 'hero', action: 'dash' })).toMatchObject({ ok: true });
+    await eventually(rows, (r) => r.length === 1);
+  });
+
+  it('a state taken back takes the effect that came with it', async () => {
+    const stance = feature('Test Stance', { state: { key: 'test-stance', duration: { rounds: 10 } } });
+    await store([stance, shell('Test Stance')]);
+    fight('hero', 'orc');
+    const done = await call(player, 'effect.apply', { targets: [{ characterId: heroId }], effect: switchableStates(sheet([stance]))[0].effect, sourceCharacterId: heroId }) as Answer & { applied: string[] };
+    await eventually(rows, (r) => r.length === 2);
+    expect(await call(player, 'effect.end', { id: done.applied[0], undo: true })).toMatchObject({ ok: true });
+    await eventually(rows, (r) => r.length === 0);
   });
 });
 

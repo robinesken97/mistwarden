@@ -70,6 +70,7 @@ import { featureUser } from '../../services/featureHeal';
 import { droppedToZero, mayNameAttacker, onReducedToZero, type KilledCreature } from '../../services/featureKill';
 import { bluntingOf, characterModifiers, hindersConcentration, tellBluntKept } from '../../services/hitFollowUps';
 import { say } from '../../services/featureTurn';
+import { afterUse } from '../../services/moments';
 import { tableRulesOf } from '../../utils/rules/tableRules';
 import { enduresFall, killsOutright, useSpentText, zeroHpSaveCounted, zeroHpSaveOf, type Endures, type ZeroHpSave } from '../../utils/rules/effects/relentless';
 import { heldEffectsOn } from '../../utils/sheetConditions';
@@ -1468,6 +1469,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       await emitCharacterUpdated(socket.campaignId, granted.giver, { ...fields, characterId: granted.giver.id });
       if (granted.recipient.id !== granted.giver.id) await emitCharacterUpdated(socket.campaignId, granted.recipient, { ...fields, characterId: granted.recipient.id });
       if (turn?.undo) await resendInitiativeState(io, member.campaignId);
+      if (!bySpell) afterUse(io, member.campaignId, { characterId: fromCharacterId }, [featureName as string]);
       const warnings = [...(user?.warnings ?? []), ...(turn?.warnings ?? []), ...(granted.warning ? [granted.warning] : [])];
       ack?.({ ok: true, die: granted.die, ...(warnings.length > 0 && { warning: warnings.map((w) => w.replace(/\.$/, '')).join('. ') }) });
     } catch (error) {

@@ -845,7 +845,9 @@ export type HookAction =
 export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'; action: HookAction; atZeroHp?: true; last?: true; notOn?: string[] }
 
 /** The moments a trigger without an attack of its own waits for (services/moments.ts). */
-export const MOMENTS = ['castSpell', 'zeroHp'] as const;
+export const MOMENTS = ['castSpell', 'zeroHp', 'used'] as const;
+/** The standard actions `used` may name in place of a feature (services/turnEconomy.ts). */
+export const USED_ACTIONS = ['dash', 'disengage', 'dodge', 'help', 'ready'] as const;
 export type TriggerMoment = (typeof MOMENTS)[number];
 /** Which spells a trigger means, each only where it is given: cast at a level from `least` to `most` (a cantrip is 0), of one of these `schools`, on the spell list of the class `list`. */
 export interface SpellMatch { least?: number; most?: number; schools?: string[]; list?: string }
@@ -857,7 +859,8 @@ export interface SpellMatch { least?: number; most?: number; schools?: string[];
  *
  * At a moment all of it falls on the holder, or with `foesWithin` on each foe of its within that many feet, which makes the `save`. It happens, is
  * asked or is said as `automation.effects` is, and one with a `cost` is always asked. `castSpell`: the holder has cast a spell that `spell` fits, and it was not countered.
- * `zeroHp`: the holder reduced a creature to 0 hit points, with `spell` by a spell it fits.
+ * `zeroHp`: the holder reduced a creature to 0 hit points, with `spell` by a spell it fits. `used`: it used the feature of the name `used`, or took that action (USED_ACTIONS);
+ * taking a state back (`effect.end` with `undo`) takes back the effect that came with it.
  *
  * On a natural 1 all of it falls on the holder: `damage`, `modifiers` and the `save` against them are its own (a weapon's drawback).
  *
@@ -886,6 +889,7 @@ export interface Trigger {
   reaction?: boolean;
   spell?: SpellMatch;
   foesWithin?: number;
+  used?: string;
   /** `push`: the creature is pushed that many feet straight away from the holder (services/forcedMove.ts). */
   action: HookAction | { damage: Formula | DiceFormula; type?: undefined } | { modifiers: Modifier[] } | { push: number };
   when?: StateTag[];

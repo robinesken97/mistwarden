@@ -106,6 +106,7 @@ import { critRangeOf, isCriticalHit } from '../utils/rules/effects/attacks';
 import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { leastDamageDie } from '../utils/rules/effects/res';
 import { attackerModifiers } from './hitFollowUps';
+import { afterUse } from './moments';
 import { keptD20 } from '../utils/rules/combatResolve';
 import { dieRollsNone, extraD20Expression, rerollLogText, rerollReason, rerollsFor, withGrantedDie, type DieDo } from '../utils/rules/fifthEdition';
 import { playsSheet, sheetPlayers } from '../utils/standIns';
@@ -749,6 +750,7 @@ export async function rollForMember(
     return { ...named, secret: false, ...(shape && { characterName: UNKNOWN_CREATURE, userId: null, userName: null }) };
   };
   const rollerReader = { userId: roller.userId, role: roller.role };
+  if (dieAction && action) afterUse(io, roller.campaignId, { characterId: dieAction.characterId }, [dieAction.featureName], { secret });
 
   // A check uses up what its creature had for its next one, and the Help it was made with. Only for a creature the roller may act for; a DM's secret one ends nothing, as that would show.
   if ((kind === 'check' || kind === 'initiative') && !turned && !(secret && roller.role === 'GM')) {

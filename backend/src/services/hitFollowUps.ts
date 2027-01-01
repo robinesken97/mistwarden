@@ -76,6 +76,7 @@ import { flaskPlans } from './thrownFlasks';
 import { forceMove, playersSeeing, sightAudience, sightNamed } from './forcedMove';
 import { formCreatureOf, formOf } from './transform';
 import { campaignSettings, emitToTokenPeople } from './turnEconomy';
+import { afterUse } from './moments';
 import { noteSpent } from './turnEvents';
 // A cycle (combatEvents.ts imports this file), used at call time only.
 import { damageLeft, eventTokens, goOnAfterOffer, hitPointsOf, landed, redamage, sheetOf, step, storeEvent, zeroRuleOf } from './combatEvents';
@@ -414,6 +415,7 @@ async function payFor(io: Server, campaignId: string, event: CombatEvent, actor:
   if (!taken.ok) return taken;
   event.offered = offered;
   if (taken.character) await emitCharacterUpdated(campaignId, taken.character, { characterId: pay.characterId, tokensChanged: false });
+  afterUse(io, campaignId, { token: actor, mapId: event.actor!.mapId }, [pay.name], { secret: event.secret });
   if (pay.cost && !event.bonusAttack) await noteSpent(io, campaignId, actor, costPayerNames(pay.cost));
   return { ok: true };
 }

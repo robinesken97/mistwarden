@@ -1,7 +1,8 @@
 // Added for Mistwarden on 2027-01-01.
 /**
  * What a feature, an item or an effect of the table does at a moment of its holder's that is no attack (utils/rules/effects/moments.ts;
- * model.ts Trigger): it has cast a spell, it has brought a creature to 0 hit points.
+ * model.ts Trigger): it has cast a spell, it has brought a creature to 0 hit points, it has used another
+ * feature or taken an action.
  *
  * - By the campaign's `automation.effects`, as what follows a hit is (services/hitFollowUps.ts): `auto` applies it; `suggest` asks the
  *   holder's player and the DM by a card (services/reactions.ts), which costs no reaction and goes with the turn; `manual` only says
@@ -40,6 +41,7 @@ import { damageToken, healToken } from '../websocket/handlers/damage';
 import { getState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
+import { inBackground } from '../utils/backgroundWork';
 // Cycles (each reaches this file), used at call time only.
 import { oneAtATime, requestMomentSave, sheetOf } from './combatEvents';
 import { playerController } from './effectClock';
@@ -61,6 +63,8 @@ export interface MomentAbout {
   secret?: boolean;
   /** What set it off is a creature: the DM alone is told where the holder's player is not sent it. */
   creature?: { tokenId: string };
+  /** The effect row that set it off: an effect that comes with it goes with it where it is taken back (services/featureStates.ts). */
+  with?: string;
 }
 
 // ── What a combat event sets off waits for the whole of it ──
@@ -121,6 +125,17 @@ export async function atMoment(io: Server, campaignId: string, holder: MomentHol
   else await run();
 }
 
+/** A feature of this creature has been used, or an action taken (`names`: all it goes by): what its other features do then. Not waited for, as the answer to the use does not hang on it. */
+export function afterUse(io: Server, campaignId: string, who: MomentHolder | { characterId: string }, names: readonly string[], about: MomentAbout = {}): void {
+  inBackground('what a use sets off', () => bestEffort('moments.used', async () => {
+    const holder = 'token' in who ? who : await holderOfCharacter(campaignId, who.characterId);
+    if (holder) await atMoment(io, campaignId, holder, { on: 'used', used: names }, about);
+  }));
+}
+
+/** What an effect that came with the row `id` carries as its source's id. */
+export const cameWith = (id: string): string => `with:${id}`;
+
 async function readyAt(campaignId: string, { token }: MomentHolder, facts: MomentFacts): Promise<Ready[]> {
   const sheet = (await sheetOf(campaignId, token))?.data;
   const held = await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id });
@@ -139,7 +154,8 @@ async function moment(io: Server, campaignId: string, holder: MomentHolder, fact
   if (ready.length === 0 || (await isDown(campaignId, holder.token))) return;
   const mode = await campaignEffectsMode(campaignId);
   const unseen = about.secret === true || (!!about.creature && !(await sentToItsPlayers(campaignId, holder.token, about.creature.tokenId)));
-  for (const { plan, foesWithin, hidden } of ready) {
+  for (const { plan: planned, foesWithin, hidden } of ready) {
+    const plan = about.with && planned.effect ? { ...planned, effect: { ...planned.effect, source: { ...planned.effect.source, id: cameWith(about.with) } } } : planned;
     if (unseen || hidden) {
       await tellGms(campaignId, plan.name, `${plan.name}: ${tokenDisplayName(holder.token)}: ${plan.does}. ${hidden ? 'The effect' : 'What set it off'} is hidden from the players, so nothing was done: apply it by hand.`, holder.token.id || undefined);
       continue;

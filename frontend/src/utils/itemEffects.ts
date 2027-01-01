@@ -7,7 +7,7 @@
  */
 
 import type { DiceGroup } from '@/components/ui/DiceTerm';
-import { DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, type DamageType, MOMENTS, type DiceFormula, type Effect, type EffectCondition, type Formula, type Knack, type Modifier, type RollSelector, type SENSES, type SpellMatch, type StatTarget, type Trigger, type When } from './rules/effects/model';
+import { DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, type DamageType, MOMENTS, USED_ACTIONS, type DiceFormula, type Effect, type EffectCondition, type Formula, type Knack, type Modifier, type RollSelector, type SENSES, type SpellMatch, type StatTarget, type Trigger, type When } from './rules/effects/model';
 import type { BonusActionMove } from './rules/effects/bonusAttacks';
 import { CONTEXT_WORDS } from './rules/effects/evaluate';
 import { ABILITY_KEYS, FIFTH_EDITION_SKILLS } from './rules/fifthEdition';
@@ -388,6 +388,7 @@ export function triggerTitle(t: Trigger): string | null {
 export function triggerLine(t: Trigger): string {
   const when: Partial<Record<Trigger['on'], string>> = {
     castSpell: `After you cast ${spellWords(t.spell ?? {})}`,
+    used: `When you use ${(USED_ACTIONS as readonly string[]).includes(t.used ?? '') ? capital(t.used!) : t.used}`,
     zeroHp: `When you bring a creature to 0 hit points${t.spell ? ` with ${spellWords(t.spell)}` : ''}`,
   };
   if (!when[t.on]) return '';

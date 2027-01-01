@@ -46,6 +46,7 @@ import { inLineOfSight } from './stealth';
 import { sheetReadByAll } from './sheetHp';
 import { sidesOf } from './sides';
 import { formOf } from './transform';
+import { afterUse } from './moments';
 import { noteSpent } from './turnEvents';
 import { costPayerNames } from '../utils/rules/fifthEdition';
 
@@ -181,6 +182,7 @@ export async function askOfFeature(member: CombatMember, sent: CombatSaveRequest
     name, effect: saveAttackEffect(name, facts), immunity: saveAttackImmunity(name, attack), extends: extending, slot: attack.action, warnings, marks: !!attack.oncePerTarget, tellGm,
     ...(attack.toZero && { toZero: true as const }), ...(attack.move && { move: attack.move }),
     after: async () => {
+      afterUse(getSocketInstance(), campaignId, { token: actor, mapId: request.mapId }, [entry.name], { secret: request.secret ?? actor.visible === false });
       // Points spent as part of the action may open a bonus attack (services/turnEvents.ts).
       if (attack.cost && attack.action === 'action') await noteSpent(getSocketInstance(), campaignId, actor, costPayerNames(attack.cost));
       if (!attack.marked || ended.length === 0) return;
