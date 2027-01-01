@@ -1047,6 +1047,8 @@ select:not([multiple], [size]) {
 @media not all and (min-width: 48rem) {
   .row.row-stack-phone { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
   .row.row-stack-phone > .row-trail { justify-content: flex-start; }
+  .row.row-lead.row-stack-phone { grid-template-columns: var(--row-ring) minmax(0, 1fr); }
+  .row.row-lead.row-stack-phone > .row-trail { grid-column: 2; }
   .row.row-stack-phone > .row-text:not(:has(> .row-line)) { min-height: 0; }
 }
 /* Stacked, a one-line text block has nothing beside it to line up with: its ink, so the row's 12 px of air hold (Inspiration effect). */

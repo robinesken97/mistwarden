@@ -60,7 +60,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await prisma.shownVersion.deleteMany({ where: { source: { in: [FULL, OTHER, ADDS] } } });
+  await prisma.shownVersion.deleteMany({ where: { key: { contains: run } } });
   const where = { where: { source: { in: [FULL, OTHER, ADDS] } } };
   await Promise.all([prisma.speciesTemplate.deleteMany(where), prisma.subclassTemplate.deleteMany(where), prisma.classTemplate.deleteMany(where)]);
   await cleanupCampaigns([campaignId]);
@@ -110,10 +110,25 @@ it('lists a subclass two books print alike once, in the list and in its class', 
   expect(mine((await gm.agent.get(`/api/campaigns/${campaignId}/classes/${classId}`)).body.subclasses)).toEqual([undefined]);
 });
 
+it('sends a class every row of a subclass two books have, one of a switched-off book marked, for the character that holds it', async () => {
+  const held = async () => {
+    const body = (await player.agent.get(`/api/campaigns/${campaignId}/classes/${classId}`)).body as Record<'subclasses' | 'sameNamed', Array<{ name: string; source: string; unlisted?: boolean; description: string | null }>>;
+    expect(body.subclasses.filter((s) => s.name === PATH)).toHaveLength(1);
+    // A book's texts stay as closed here as in the list.
+    expect(body.sameNamed.every((s) => s.description === null)).toBe(true);
+    return body.sameNamed.map((s) => [s.source, s.unlisted]);
+  };
+  expect(await held()).toEqual([FULL, OTHER].sort().map((s) => [s, undefined]));
+  await allow(OTHER, false);
+  expect(await held()).toEqual([FULL, OTHER].sort().map((s) => [s, s === OTHER ? true : undefined]));
+  await allow(OTHER, true);
+});
+
 it('gives a sheet\'s origins every version of its species', async () => {
   const res = await gm.agent.get('/api/feature-mappings/origins').query({ campaignId, race: MOSS });
   expect(res.status).toBe(200);
-  expect(JSON.stringify(res.body)).toContain('Bark');
+  // Each book's row as it is, not merged by name.
+  expect((res.body.library.species as Array<{ name: string; traits: string[] }>).filter((s) => s.name === MOSS).map((s) => s.traits).sort()).toEqual([[], ['Roots'], ['Roots', 'Bark']]);
 });
 
 describe('the version an administrator shows', () => {
@@ -129,7 +144,7 @@ describe('the version an administrator shows', () => {
     expect(await prisma.shownVersion.count({ where: { source: { in: [FULL, OTHER, ADDS] } } })).toBe(0);
     // Two books that print a name alike have no versions to choose between.
     const [moss, path] = [MOSS, PATH].map(async (n) => (await listed()).find((d) => d.name === n));
-    expect((await moss)?.versions).toEqual([{ edition: '2014', sources: [FULL, OTHER].sort(), shown: null }]);
+    expect((await moss)?.versions).toEqual([{ edition: '2014', fullest: FULL, sources: [FULL, OTHER].sort(), shown: null }]);
     expect((await path)?.versions).toBeUndefined();
   });
 
@@ -154,7 +169,18 @@ describe('the version an administrator shows', () => {
     expect((await species(player.agent))[0].source).toBe(OTHER);
   });
 
-  it('outlives the book\'s re-import, and null leaves it to the players again', async () => {
+  it('can be left to the players, who then see every version', async () => {
+    expect((await species(player.agent))[0]).not.toHaveProperty('playersChoose');
+    expect((await set(admin.agent, 'players')).status).toBe(200);
+    const [row] = await species(player.agent);
+    expect([row.source, (row as { playersChoose?: boolean }).playersChoose, row.versions?.map((v) => v.source)]).toEqual([FULL, true, [OTHER]]);
+    expect((await listed()).find((d) => d.name === MOSS)).toMatchObject({ shown: [FULL], versions: [{ shown: 'players' }] });
+    // Only where the books differ is there something to leave to them.
+    expect((await admin.agent.put('/api/admin/library/versions').send({ kind: 'subclasses', name: PATH, className: `Warden ${run}`, edition: '2014', source: 'players' })).status).toBe(400);
+    expect((await set(admin.agent, OTHER)).status).toBe(200);
+  });
+
+  it('outlives the book\'s re-import, and null goes back to the fullest book', async () => {
     const { id: _id, shorts: _shorts, ...old } = await prisma.speciesTemplate.findFirstOrThrow({ where: { source: OTHER } });
     await prisma.speciesTemplate.deleteMany({ where: { source: OTHER } });
     expect((await species(player.agent))[0].source).toBe(FULL);

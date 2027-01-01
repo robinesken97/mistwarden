@@ -16,7 +16,7 @@ import { prisma } from '../config/database';
 import { classRowForReader, readsSpellText } from '../services/libraryText';
 import logger from '../utils/logger';
 import { preferBookRows } from '../utils/preferBookRows';
-import { onePerName } from '../utils/onePerName';
+import { nameKey, onePerName } from '../utils/onePerName';
 import { campaignLibrary, withEditions } from '../services/librarySources';
 
 const router = Router({ mergeParams: true });
@@ -48,6 +48,9 @@ export async function listClasses(campaignId: string | null, all = false) {
  * not in the scope. Read by id, so a source the campaign does not list still
  * answers: a sheet's level-up reads its subclass's texts from here. The listed
  * sources merge first, as the list does; an unlisted one only adds names.
+ * `sameNamed` has every row of a name that stands in several books, for a
+ * character that holds one of them: the one it was built with stays its own,
+ * merged away or `unlisted` (its source switched off) as it may be.
  */
 export async function readClass(campaignId: string | null, classId: string, readsText: () => Promise<boolean>) {
   const where = visibleFrom(campaignId);
@@ -61,10 +64,14 @@ export async function readClass(campaignId: string | null, classId: string, read
   const library = campaignId ? await campaignLibrary(campaignId) : null;
   const rows = (await withEditions('subclasses', subclasses, library)).map((s) => classRowForReader(s, reads));
   const off = new Set(library?.off);
-  const listed = onePerName(rows.filter((s) => s.campaignId || !off.has(s.source)));
-  const names = new Set(listed.map((s) => s.name.toLowerCase()));
-  const unlisted = onePerName(rows.filter((s) => !s.campaignId && off.has(s.source) && !names.has(s.name.toLowerCase())));
-  return { ...classRowForReader(found, reads), subclasses: [...listed, ...unlisted] };
+  const isOff = (s: { campaignId: string | null; source: string }) => !s.campaignId && off.has(s.source);
+  const listed = onePerName(rows.filter((s) => !isOff(s)));
+  const names = new Set(listed.map(nameKey));
+  const unlisted = onePerName(rows.filter((s) => isOff(s) && !names.has(nameKey(s))));
+  const count = new Map<string, number>();
+  for (const s of rows) count.set(nameKey(s), (count.get(nameKey(s)) ?? 0) + 1);
+  const sameNamed = rows.filter((s) => count.get(nameKey(s))! > 1).map((s) => ({ ...s, ...(isOff(s) && { unlisted: true as const }) }));
+  return { ...classRowForReader(found, reads), subclasses: [...listed, ...unlisted], sameNamed };
 }
 
 router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response) => {

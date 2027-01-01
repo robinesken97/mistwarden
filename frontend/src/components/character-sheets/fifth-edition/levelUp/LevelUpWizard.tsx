@@ -41,6 +41,7 @@ import { CHOICE_RING } from '@/utils/optionIcons';
 import RaiseTiles from '@/components/character/RaiseTiles';
 import { Select } from '@/components/ui/Input';
 import api from '@/services/api';
+import { BooksOf } from '@/hooks/useBookTitle';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
@@ -76,6 +77,7 @@ import {
   fromLesson,
   outsideSchools,
   schoolRefusal,
+  heldSubclassRow,
   levelPreview, subclassFeaturesGained, type HpPart,
   pickedLesson,
   prepareLevelUp,
@@ -96,8 +98,7 @@ import ListChoice from '../components/ListChoice';
 import { FeatDetails, FeatSelect, type FeatFacts } from '@/components/character/builder/improvements';
 import { feat as featEntry, featBonus, type BuilderFeat } from '@/utils/characterBuilder';
 import VersionSelect from '@/components/character/builder/VersionSelect';
-import { pickedRow, type OnePerName } from '@/utils/onePerName';
-import { collectSheetFeatures } from '@/utils/featureEntries';
+import { pickedRow, rowVersions, type OnePerName } from '@/utils/onePerName';
 import { speciesNamesOf } from '@/utils/featPrerequisite';
 import type { FeatRow } from '@/types/characterOptions';
 import Markdown from '@/components/common/Markdown';
@@ -287,14 +288,18 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const cls: LibraryClass | undefined = detailQuery.data ?? classRow;
   const current = classRow ? classes.find((c) => sameName(c.name, classRow.name)) : undefined;
   const subclassOptions = classRow ? subclassRows.filter((s) => sameName(s.className, classRow.name)) : [];
-  // Of a subclass several books tell differently, the version the sheet's features came from, or the one chosen now.
-  const sourceOf = (name: string) => (sameName(name, subclassName) && subclassSource) || collectSheetFeatures(sheet).find((f) => f.origin?.kind === 'subclass' && sameName(f.origin.owner, name))?.origin?.source;
-  const ofSheet = <T extends { id: string; name: string; source: string }>(list: ReadonlyArray<OnePerName<T>> | undefined): T[] => (list ?? []).map((s) => pickedRow<T>([s], { name: s.name, source: sourceOf(s.name) })!);
-  const detailSubclasses = ofSheet(detailQuery.data?.subclasses);
+  // Of a subclass several books tell differently, the one the character was built with (never silently another), or the one chosen now.
+  const ofSheet = <T extends SubclassListRow>(list: ReadonlyArray<OnePerName<T>> | undefined, sameNamed: readonly T[] = []): T[] => (list ?? []).map((s) => {
+    const held = classes.find((c) => sameName(c.name, s.className) && !!c.subclass && sameName(c.subclass, s.name));
+    return held
+      ? heldSubclassRow([...rowVersions<T>(s), ...sameNamed.filter((r) => sameName(r.name, s.name))], sheet, s.name, held.level)!
+      : pickedRow<T>([s], { name: s.name, source: sameName(s.name, subclassName) ? subclassSource : undefined })!;
+  });
+  const detailSubclasses = ofSheet(detailQuery.data?.subclasses, detailQuery.data?.sameNamed);
   const subclass = detailSubclasses.find((s) => s.name === subclassName);
   const heldSubclass = detailSubclasses.find((s) => !!current?.subclass && sameName(s.name, current.subclass));
   // A subclass that casts where its class does not (a third caster): the one the sheet has, else the one chosen now.
-  const castingSubclass = ofSheet(subclassOptions).find((s) => current?.subclass && sameName(s.name, current.subclass)) ?? (!current?.subclass ? subclass : undefined);
+  const castingSubclass = heldSubclass ?? ofSheet(subclassOptions).find((s) => current?.subclass && sameName(s.name, current.subclass)) ?? (!current?.subclass ? subclass : undefined);
   const castCls = cls && withSubclassCasting(cls, castingSubclass);
   const preview = useMemo(() => {
     if (!castCls) return null;
@@ -472,7 +477,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
 
   const current1 = Math.min(stepIndex, steps.length - 1);
   return (
-    <>
+    <BooksOf.Provider value={campaignId ?? null}>
       <StepFrame
         title="Level up"
         icon={LevelIcon}
@@ -623,7 +628,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
           }}
         />
       )}
-    </>
+    </BooksOf.Provider>
   );
 }
 
@@ -754,7 +759,7 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   return (
     <StepColumns aside={selected && preview ? (
       <aside aria-label="Selected class" className="flex flex-col gap-5 pt-1.5 [&>.row-group>.group-head]:[--sub-above:1.25rem]">
-        <DetailHead ring={<ClassRing name={selected.name} className="size-13" />} title={selected.name}
+        <DetailHead ring={<ClassRing name={selected.name} className="size-10" />} title={selected.name}
           intro={multiclass ? 'A new class: multiclassing.' : detail?.description} />
         <FactList className={FACTS}>
           <Fact label="Hit die" icon={factIcon(Dices)}>d{selected.progression.hitDie}</Fact>

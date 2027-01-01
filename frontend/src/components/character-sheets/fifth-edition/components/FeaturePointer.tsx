@@ -18,6 +18,7 @@ import { pickedRow } from '@/utils/onePerName';
 import { shortOf } from '@/utils/featureLines';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { cn } from '@/utils/cn';
+import { baseFeatureName } from '@/utils/rules/effects';
 import { CAP, HEAD_GHOST } from '../sheetStyle';
 import { useLibraryReadable } from './LibraryLink';
 
@@ -37,12 +38,16 @@ async function readText(campaignId: string | null, library: 'class library' | 'c
   if (library === 'class library') {
     const list = await api.listCampaignClasses(campaignId, true);
     const cls = bookFirst(list.classes.filter((c) => same(c.name)))[0];
-    const sub = first(list.subclasses.filter((s) => same(s.name)))[0];
+    // Without a book named, one that has the feature comes before one that does not.
+    const has = (s: (typeof list.subclasses)[number]) => s.progression.features.some((f) => baseFeatureName(f.name) === baseFeatureName(feature ?? ''));
+    const sub = first(list.subclasses.filter((s) => same(s.name)).sort((a, b) => Number(has(b)) - Number(has(a))))[0];
     // A subclass of the name wins over the class of it only where there is no class of that name.
     const classId = cls?.id ?? list.classes.find((c) => sub && c.name === sub.className && c.source === sub.source)?.id ?? list.classes.find((c) => sub && c.name === sub.className)?.id;
     if (!classId) return null;
     const detail = await api.getCampaignClass(campaignId, classId);
-    const row = cls ? detail : pickedRow(detail.subclasses, { name: owner, source: sub?.source });
+    // Its own book's row, merged into another's or switched off in the campaign as it may be.
+    const own = (book: string | undefined) => detail.sameNamed?.find((r) => same(r.name) && r.source === book);
+    const row = cls ? detail : own(source) ?? own(sub?.source) ?? pickedRow(detail.subclasses, { name: owner, source: source ?? sub?.source });
     if (feature === undefined) return { text: row?.description ?? null, withheld: row?.description === null };
     const texts = row?.featureTexts;
     return { text: featureText(texts, feature) ?? null, withheld: !texts, short: shortOf(row?.shorts, feature) };

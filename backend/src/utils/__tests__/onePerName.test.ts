@@ -50,9 +50,18 @@ describe('onePerName', () => {
     expect(subs(row.versions![0] as Species).map(([n]) => n).sort()).toEqual(['Bog', 'Dusk Mossfolk (Gloam)', 'Hill']);
   });
 
+  it('asks a person for the book only where the administrator leaves it to the players', () => {
+    const other = species('custom:other', { speed: 25, traits: ['Roots'] });
+    expect(choosesVersion(onePerName([FULL, other, ADDS])[0])).toBe(false);
+    const open = [FULL, other, ADDS].map((r) => ({ ...r, playersChoose: true as const }));
+    expect(onePerName(open)[0].id).toBe('custom:full');
+    expect(choosesVersion(onePerName(open)[0])).toBe(true);
+    // Nothing to choose where the books agree.
+    expect(choosesVersion(onePerName([open[0], open[2]])[0])).toBe(false);
+  });
+
   it('makes the version an administrator shows the base, the rest joining it, and asks nobody', () => {
     const other = species('custom:other', { speed: 25, traits: ['Roots'] });
-    expect(choosesVersion(onePerName([FULL, other, ADDS])[0])).toBe(true);
     const [row] = onePerName([FULL, { ...other, pinned: true }, ADDS]);
     expect(row.id).toBe('custom:other');
     expect(subs(row).map(([name]) => name)).toEqual(['Hill', 'Bog', 'Dusk Mossfolk (Gloam)']);
@@ -65,9 +74,55 @@ describe('onePerName', () => {
     expect([house.id, choosesVersion(house)]).toEqual(['own', false]);
   });
 
-  it('puts the campaign’s own row first', () => {
+  it('puts the campaign’s own row first, over an administrator’s book too, for every kind', () => {
     const own = species('custom', { size: 'Medium', traits: ['House'] }, { id: 'own', campaignId: 'c1' });
     expect(onePerName([FULL, own])[0].id).toBe('own');
+    const feat = (id: string, prerequisite: string, over: Partial<LibraryRow> = {}): LibraryRow => ({ id, name: 'Moss Magic', source: `custom:${id}`, campaignId: null, data: { prerequisite }, ...over });
+    const [row] = onePerName([feat('x', 'Mossfolk', { pinned: true }), feat('y', 'Level 4'), feat('home', 'None', { source: 'custom', campaignId: 'c1' })]);
+    expect(row.id).toBe('home');
+    expect(row.versions?.map((v) => v.id).sort()).toEqual(['x', 'y']);
+    const path = (id: string, level: number, over: Partial<LibraryRow> = {}): LibraryRow => ({ id, name: 'Path of Moss', className: 'Druid', source: `custom:${id}`, campaignId: null, progression: { features: [{ level, name: 'Moss' }] }, ...over });
+    expect(onePerName([path('a', 2, { pinned: true }), path('home', 3, { source: 'custom', campaignId: 'c1' })])[0].id).toBe('home');
+  });
+
+  it('takes one stray trait for no species of its own: what a player needs decides', () => {
+    const stray = species('custom:a-stray', { traits: ['Gloaming'], subspecies: ['Dusk', 'Dawn', 'Noon', 'Night'].map((n) => sub(n, ['A', 'B', 'C'])) });
+    // Beside the SRD's alone, which an other book's full row would be shown before.
+    const [row] = onePerName([stray, SRD]);
+    expect(row.id).toBe('srd');
+    expect(row.versions).toBeUndefined();
+    expect(subs(row).map(([name]) => name)).toEqual(['Hill Mossfolk', 'Dusk', 'Dawn', 'Noon', 'Night']);
+    expect(onePerName([stray, FULL])[0]).toMatchObject({ id: 'custom:full' });
+    // Alone it is what there is; and a book that lacks the speed is less full than one that has it.
+    expect(onePerName([stray])[0]).toBe(stray);
+    const slow = species('custom:slow', { size: 'Medium', traits: ['Roots', 'Bark', 'Leaf', 'Twig'] });
+    expect(onePerName([slow, FULL])[0].id).toBe('custom:full');
+  });
+
+  it('drops nothing silently: two books’ different subspecies of one name, or two rows without traits, are versions', () => {
+    const late = species('custom:late', { subspecies: [sub('Bog', ['Wade', 'Swim'])] }, { featureTexts: { Swim: 'You swim.' } });
+    const [row] = onePerName([FULL, late]);
+    expect(row.data.subspecies.find((s) => s.name === 'Bog')?.traits).toEqual(['Wade']);
+    const [version] = row.versions as Species[];
+    // The species as the fullest book has it, with that book's subspecies and its text.
+    expect(version).toMatchObject({ id: 'custom:late', source: 'custom:late', textsOf: 'custom:full', data: { size: 'Medium', speed: 30, traits: ['Roots', 'Bark'] } });
+    expect(version.data.subspecies.map((s) => [s.name, s.traits, s.from?.source])).toEqual([['Hill', ['Sturdy'], 'custom:full'], ['Bog', ['Wade', 'Swim'], 'custom:late']]);
+    expect(version.data.subspecies[1].from?.featureTexts).toEqual({ Swim: 'You swim.' });
+    // The administrator's pick of it holds.
+    expect(onePerName([FULL, { ...late, pinned: true }])[0]).toMatchObject({ id: 'custom:late', versions: [{ id: 'custom:full' }] });
+    // Two that only add: the second's Bog is its own version, not a third time the same.
+    expect(onePerName([FULL, late, { ...late, id: 'again', source: 'custom:later' }])[0].versions).toHaveLength(1);
+    const [a, b] = [species('custom:a', { size: 'Small', speed: 30 }), species('custom:b', { size: 'Small', speed: 25 })];
+    expect(onePerName([a, b])[0]).toMatchObject({ id: 'custom:a', versions: [{ id: 'custom:b' }] });
+  });
+
+  it('compares deeply nested data without reading it again at every level', () => {
+    let reads = 0;
+    const leaf = { get deep() { reads += 1; return 'x'; } };
+    const nest = (v: unknown): unknown => ({ a: { a: { a: { a: { a: { a: v } } } } } });
+    const deep = (id: string, v: unknown): LibraryRow => ({ id, name: 'Deep', source: `custom:${id}`, data: { nest: nest(v) } });
+    onePerName([deep('a', leaf), deep('b', { deep: 'y' })]);
+    expect(reads).toBeLessThan(10);
   });
 
   it('keeps both editions as two rows, and only the campaign’s where it prefers one', () => {

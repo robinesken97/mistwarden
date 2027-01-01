@@ -23,9 +23,12 @@ interface SubclassRow extends Omit<ClassListRow, 'progression'> {
 }
 
 export type SubclassListRow = OnePerName<SubclassRow>;
+type SubclassDetailRow = SubclassRow & LibrarySubclass & { description: string | null };
 
 /** A class read whole: its texts are null for a reader without the right to an imported book's. */
 export interface ClassDetail extends ClassListRow, LibraryClass {
   description: string | null;
-  subclasses: Array<OnePerName<SubclassRow & LibrarySubclass & { description: string | null }>>;
+  subclasses: Array<OnePerName<SubclassDetailRow>>;
+  /** Every row of a name that stands in several books, for a character that holds one of them; `unlisted`: of a book the campaign has switched off. Absent from an older server. */
+  sameNamed?: Array<SubclassDetailRow & { unlisted?: boolean }>;
 }

@@ -40,6 +40,7 @@ import { leftOutNote, withPicks } from '@/utils/featureChoices';
 import { sheetChoices } from '@/utils/rules/effects';
 import { PROSE } from './lists';
 import { showsItemWeight } from '@/utils/encumbrance';
+import { BooksOf } from '@/hooks/useBookTitle';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { withSubclassCasting } from '@/utils/levelUp';
 
@@ -201,7 +202,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, toTab
   const close = () => { if (saving) return; if (chosen()) setLeaving(true); else onClose(); };
 
   return (
-    <>
+    <BooksOf.Provider value={campaignId}>
       <StepFrame title="New character" icon={User} steps={STEPS.map((s) => ({ ...s, icon: stepIcon(s.icon) }))} index={index} marks={marks}
         open={{ 4: open.skills, 5: open.gear, 6: open.spells }} facts={facts} onStep={go} onNext={next} onSkip={skip}
         finish="Create character" finishing="Creating" busy={saving} onCreateNow={() => setLeaving(true)} toTable={toTable} onClose={close} note={leftOutNote(made.leftOut)}>
@@ -237,6 +238,6 @@ export default function CharacterBuilder({ campaign, join = true, onClose, toTab
           <p className={PROSE}>{state.name.trim() || 'This character'} is not saved yet. Create it as it is and fill in the rest on its sheet with Edit. You cannot come back to these steps.</p>
         </Modal>
       )}
-    </>
+    </BooksOf.Provider>
   );
 }

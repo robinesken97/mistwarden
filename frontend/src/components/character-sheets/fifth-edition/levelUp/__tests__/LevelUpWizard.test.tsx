@@ -106,6 +106,35 @@ describe('the level-up wizard', () => {
     expect(body.data.levelUps).toHaveLength(1);
   });
 
+  // A subclass two books tell differently (invented): the list shows the fuller one, the character keeps the one it was built with.
+  const path = (source: string, features: Array<[number, string]>, over: object = {}) => ({
+    ...row(`s-${source}`, 'Path of Moss', source, {}), className: 'Fighter', description: null, featureTexts: null,
+    progression: { features: features.map(([level, name]) => ({ level, name })) }, ...over,
+  });
+  const THIN = path('custom:thin', [[3, 'Moss Blade'], [7, 'Moss Wall']]);
+  const FULLEST = path('custom:full', [[3, 'Moss Blade'], [3, 'Bark Skin'], [7, 'Bark Wall'], [10, 'Bark Crown']]);
+  const TWIN = path('custom:atwin', [[3, 'Moss Blade'], [7, 'Twin Wall']]);
+  it.each([
+    ['whose features the sheet has', [{ ...FULLEST, versions: [THIN] }], [FULLEST, THIN], [{ name: 'Moss Blade' }], 'Moss Wall', 'custom:thin'],
+    ['the fuller one where the sheet has its features', [{ ...FULLEST, versions: [THIN] }], [FULLEST, THIN], [{ name: 'Moss Blade' }, { name: 'Bark Skin' }], 'Bark Wall', 'custom:full'],
+    ['the first by source where two fit alike', [{ ...FULLEST, versions: [THIN, TWIN] }], [TWIN, FULLEST, THIN], [{ name: 'Moss Blade' }], 'Twin Wall', 'custom:atwin'],
+    ['the feature names, its book switched off since', [FULLEST], [FULLEST, { ...THIN, unlisted: true }], [{ name: 'Moss Blade', origin: { kind: 'subclass', owner: 'Path of Moss', level: 3, source: 'custom:thin' } }], 'Moss Wall', 'custom:thin'],
+    ['of a listed book before one switched off, where two fit alike', [THIN], [THIN, { ...TWIN, unlisted: true }], [{ name: 'Moss Blade' }], 'Moss Wall', 'custom:thin'],
+  ])('levels a held subclass by the book %s', async (_title, subclasses, sameNamed, featuresAndTraits, gained, source) => {
+    api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER], subclasses });
+    api.getCampaignClass.mockResolvedValue({ ...detail(FIGHTER, {}), subclasses, sameNamed });
+    const c = character({ level: 6, classes: [{ name: 'Fighter', level: 6, subclass: 'Path of Moss' }], featuresAndTraits } as Partial<FifthEditionCharacterData>);
+    api.getCharacter.mockResolvedValue({ character: c });
+    api.updateCharacter.mockImplementation(async (_id: string, body: { data: unknown }) => ({ character: { ...c, data: body.data } }));
+    open(c);
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Summary');
+    fireEvent.click(screen.getByRole('button', { name: 'Advance to level 7' }));
+    await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(1));
+    const saved = (api.updateCharacter.mock.calls[0] as [string, { data: FifthEditionCharacterData }])[1].data.featuresAndTraits as Array<{ name: string; origin?: { source?: string } }>;
+    expect(saved.slice(featuresAndTraits.length).map((f) => [f.name, f.origin?.source])).toEqual([[gained, source]]);
+  });
+
   it('gives a feature the instance\'s mapping, read through the route, before the SRD table', async () => {
     // A made-up feature at level 2, which the SRD table has no key for.
     const fighter = row('c-fighter', 'Fighter', 'srd', { 2: ['Lantern Drill'] });

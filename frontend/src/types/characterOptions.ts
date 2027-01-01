@@ -72,13 +72,15 @@ export interface CharacterOptionRow<T> {
   featureTexts: Record<string, string> | null;
   /** A feature's own short line by its name (a feat's by the feat's), null where the texts are (utils/featureLines.ts). */
   shorts?: Record<string, string> | null;
-  /** "srd": these are the SRD row's texts, the book's own held back (utils/onePerName.ts). */
+  /** The book these texts are from where it is not the row's own: "srd" where the book's are held back (utils/onePerName.ts). */
   textsOf?: string;
   edition?: string;
   /** The campaign prefers another edition's row of this name. */
   otherEdition?: boolean;
   /** The version an administrator shows for this name. */
   pinned?: boolean;
+  /** The administrator leaves the book of this name to the players. */
+  playersChoose?: boolean;
 }
 
 export type SpeciesRow = OnePerName<CharacterOptionRow<SpeciesData>>;

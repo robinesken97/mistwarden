@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   listCampaignCharacterOptions: vi.fn(),
   listCampaignClasses: vi.fn(),
   getCampaignClass: vi.fn(),
+  getCampaignSources: vi.fn(async (): Promise<unknown> => ({ sources: [] })),
   getStarterSheet: vi.fn(),
   createCharacter: vi.fn(),
   listFeatureMappings: vi.fn().mockResolvedValue([]),
@@ -170,18 +171,26 @@ describe('New character', () => {
     expect(body.data.skills.perception.proficient).toBe(true);
     expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1' }));
   });
-  it('shows a species of several books once, with the version and the added subspecies named by book', async () => {
+  it('shows a species of several books once, from the fullest book, and the version only where players choose it', async () => {
     const book = { ...ELF, id: 'elf-book', source: 'custom:abc', data: { ...ELF.data, traits: ['Darkvision', 'Keen Senses'] } };
     const other = { ...ELF, id: 'elf-other', source: 'custom:def', data: { ...ELF.data, speed: 35 } };
-    const adds = { ...ELF, id: 'elf-adds', source: 'custom:ghi', data: { ...ELF.data, size: undefined, traits: [], subspecies: [{ name: 'Marsh Elf', abilityBonuses: [], skills: [], languages: [], proficiencies: [], traits: [] }] } };
+    const adds = { ...ELF, id: 'elf-adds', source: 'custom:ghi', data: { ...ELF.data, size: undefined, speed: undefined, abilityBonuses: [], traits: [], subspecies: [{ name: 'Marsh Elf', abilityBonuses: [], skills: [], languages: [], proficiencies: [], traits: [] }] } };
     api.listCampaignCharacterOptions.mockResolvedValue({ species: onePerName([ELF, book, other, adds]), backgrounds: [], feats: [] });
+    api.getCampaignSources.mockResolvedValue({ sources: [{ tag: 'custom:ghi', name: 'Guide of Hidden Isles', edition: '2014' }] });
     api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
     api.getStarterSheet.mockResolvedValue({ data: STARTER });
+    const { unmount } = wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
+    await userEvent.click(await screen.findByText('Elf'));
+    expect(screen.queryByLabelText('Version')).toBeNull();
+    expect(optionLabels(screen.getByLabelText('Subspecies'))).toEqual(['Base', 'Marsh Elf (Guide of Hidden Isles)']);
+    expect(screen.getByText('Subspecies from all books are listed.')).toBeInTheDocument();
+    unmount();
+
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: onePerName([ELF, book, other, adds].map((s) => ({ ...s, playersChoose: true }))), backgrounds: [], feats: [] });
     wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
     const dialog = screen.getByRole('dialog', { name: 'New character' });
     await userEvent.click(await within(dialog).findByText('Elf'));
     expect(optionLabels(within(dialog).getByLabelText('Version'))).toEqual(['ABC', 'DEF']);
-    expect(optionLabels(within(dialog).getByLabelText('Subspecies'))).toEqual(['None', 'Marsh Elf (GHI)']);
     chooseOption(within(dialog).getByLabelText('Version'), 'elf-other');
     expect(within(dialog).getByText('35 ft')).toBeInTheDocument();
     expect(within(dialog).getByLabelText('Version')).toHaveValue('elf-other');

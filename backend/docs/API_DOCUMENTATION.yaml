@@ -15740,7 +15740,9 @@ paths:
         subclass level and per level its feature names, cantrips and spells known, pact slots and
         the table's other columns) but no `description` or `featureTexts`. A
         subclass names its class by `className` and stands once per class and
-        name, the books whose features differ under `versions`.
+        name, the fullest book's or the one an administrator shows, the books
+        whose features differ under `versions`; `playersChoose` marks a name
+        whose book the administrator leaves to the players.
       operationId: listCampaignClasses
       security:
         - cookieAuth: []
@@ -15777,7 +15779,9 @@ paths:
         `custom:<tag>`) comes with `description`, `featureTexts` and `shorts` null, its
         `progression` kept, for anyone but the campaign's GM and a platform
         admin, unless the GM lets players read imported texts
-        (`playersReadImportedTexts`).
+        (`playersReadImportedTexts`). `sameNamed` has every book's row of a
+        subclass that stands in several, for a character made with one of
+        them; `unlisted` marks one whose book the campaign has switched off.
       operationId: getCampaignClass
       security:
         - cookieAuth: []
@@ -15877,8 +15881,10 @@ paths:
         One row per name (backend/src/utils/onePerName.ts): of the books the
         campaign lists the fullest, the subspecies only another book has in
         its `data.subspecies` with that book's row under `from`, and the
-        books whose numbers differ under `versions`. `textsOf` `srd` marks
-        texts taken from the SRD's row of that name.
+        books whose numbers differ under `versions`; `playersChoose` marks a
+        name whose book the administrator leaves to the players. `textsOf`
+        names the book of the texts where it is not the row's own (`srd` where
+        the book's are held back).
       operationId: listCampaignCharacterOptions
       security:
         - cookieAuth: []
@@ -19278,7 +19284,8 @@ paths:
         creatures, spells and items list each). Where the books of a
         subclass, species, background or feat say different things,
         `versions` has per `edition` the `sources` with a version of their
-        own and the one every list shows (`shown`, null: the players choose).
+        own, the `fullest` of them and the one picked for every list (`shown`:
+        null for the fullest, `players` where the players choose).
       operationId: getAdminLibrary
       security:
         - cookieAuth: []
@@ -19296,11 +19303,11 @@ paths:
       summary: Set the book shown for a name whose books differ
       description: >-
         **Platform admins only** (Mistwarden). Every list of a campaign that
-        has the book on then shows its version of the name as the base, and
-        nobody is asked for a version; subspecies other books add stay. Kept
-        by kind, class, name and edition, so it outlives a re-import; where
-        the book is off or gone, the fullest one left is shown. `source` null
-        leaves the choice to the players again.
+        has the book on then shows its version of the name as the base;
+        subspecies other books add stay. Kept by kind, class, name and
+        edition, so it outlives a re-import; where the book is off or gone,
+        the fullest one left is shown. `source` `players` lets each player
+        choose between the books, null goes back to the fullest.
       operationId: setAdminShownVersion
       security:
         - cookieAuth: []
