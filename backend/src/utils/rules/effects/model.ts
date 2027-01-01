@@ -197,8 +197,11 @@ export type Modifier =
   /** `ofPick`: the types picked for the feature it comes from, as its entry names them ("Fiendish Resilience (Fire)"). `notMagicWeapons`: not against a magical or silvered weapon, but against a spell. */
   /** `ofAncestry`: the type of the sheet's draconic ancestry too, `damage` may then be empty (Elemental Affinity). `nonmagical`: only against nonmagical damage; `except`: nor against a silvered or adamantine weapon ("... from nonmagical attacks that aren't silvered"); `attacks`: only against attacks ("from nonmagical attacks"), so not a fall; `fromSpells`: only against a spell's damage. `when` is settled as the modifiers are collected: its reader (res.ts) never asks it. */
   | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine'; attacks?: true; fromSpells?: true; fromTraps?: true; ofAncestry?: true; ofPick?: true; notMagicWeapons?: true; when?: Array<SheetTag | StateTag> }
-  /** `by`: only where it comes from a creature of one of these types (Protection from Evil and Good, Nature's Ward). */
-  | { kind: 'conditionImmunity'; conditions: string[]; by?: string[]; when?: StateTag[] }
+  /**
+   * `by`: only where it comes from a creature of one of these types (Protection from Evil and Good, Nature's Ward). `suspends`: an effect that
+   * already gives one of the conditions is suspended as well, and goes on once this is over (Mindless Rage; services/effectConditions.ts settleSuspended).
+   */
+  | { kind: 'conditionImmunity'; conditions: string[]; by?: string[]; suspends?: true; when?: StateTag[] }
   /**
    * Whoever attacks the holder makes this save first, and on a failure must choose a new target or lose the attack (Sanctuary;
    * services/wards.ts). `spells`: so does whoever targets it with a harmful spell, one with an area aside. `by`: only a creature of one
@@ -957,6 +960,8 @@ export interface Effect {
   switched?: { name?: string; amount?: number; temp?: { got: number; had: number } };
   /** Instances only, set by the server alone and never sent: the temporary hit points who gave it gains for this creature, once it is in force (services/effectTempHp.ts). */
   userTempHp?: number;
+  /** Instances only, set by the server alone and sent to the DM only: the conditions it gives that a `conditionImmunity` with `suspends` holds back for now, out of `modifiers` meanwhile. */
+  suspended?: Array<Extract<Modifier, { kind: 'condition' }>>;
   /** Definitions: the state this feature can switch on (states.ts stateEffect). */
   state?: FeatureState;
   /** Instances: the creature is in this state while the effect is on it. `foe`: it names a creature (`markTargetId`) and gives no advantage against it. */

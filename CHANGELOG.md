@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- More effect blocks for features of your own books. Mindless Rage suspends a charm or fright the barbarian already has until the rage ends.
 - **Download my notes** in the **+** menu of the **Notes** tab: every member saves their own notes and saved rolls as one Markdown file while they are in the campaign. The DM also has **Download campaign notes**, with their lore, the lore a former DM had shared, and the recaps of past sessions. No file holds another member's personal notes.
 - **Tables**, a tab of its own in the **Library** for the DM's random tables, which were a category of **Options**.
 - A campaign export carries the **Automation** settings, the ability score methods, the message cooldown and the AI permissions. Older archives import as before, with these at their defaults.

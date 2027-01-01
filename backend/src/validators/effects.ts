@@ -255,7 +255,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
     .refine((m) => (m.value === undefined) !== (m.ofScore === undefined), { message: 'A floor is a die value or an ability score, not both' }),
   z.object({ kind: z.literal('resist'), damage: z.array(damageType).max(DAMAGE_TYPES.length), ofAncestry: z.literal(true).optional(), ofPick: z.literal(true).optional(), notMagicWeapons: z.literal(true).optional(), level: z.enum(['resistance', 'immunity', 'vulnerability']), nonmagical: z.literal(true).optional(), except: z.enum(['silvered', 'adamantine']).optional(), attacks: z.literal(true).optional(), fromSpells: z.literal(true).optional(), fromTraps: z.literal(true).optional(), when: sheetOrStateWhen })
     .refine((m) => m.damage.length > 0 || m.ofAncestry === true || m.ofPick === true, { path: ['damage'], message: 'A resistance names a damage type' }),
-  z.object({ kind: z.literal('conditionImmunity'), conditions: z.array(shortText.min(1)).min(1).max(15), by: creatureTypes, when: stateWhen }),
+  z.object({ kind: z.literal('conditionImmunity'), conditions: z.array(shortText.min(1)).min(1).max(15), by: creatureTypes, suspends: z.literal(true).optional(), when: stateWhen }),
   // A save before an attack on its holder (Sanctuary): services/wards.ts.
   z.object({ kind: z.literal('ward'), ability: abilityKey, dc: z.union([formulaSchema, z.literal('spellDC')]), class: shortText.min(1).max(40).optional(), spells: z.literal(true).optional(), by: creatureTypes, immuneRounds: whole(1, 14400).optional(), when: stateWhen }).strict(),
   z.object({ kind: z.literal('condition'), condition: z.enum(EFFECT_CONDITIONS), sleep: z.literal(true).optional(), gone: z.literal(true).optional() }).strict(),

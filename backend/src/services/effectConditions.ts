@@ -19,6 +19,10 @@
  *   sets it, and marked anew when an effect giving it comes, ends, is hidden
  *   or shown (`settleSecret`). A DM-only condition is sent to no player.
  *
+ * - Suspended: what an effect already gives while a state of the creature holds
+ *   it back (`conditionImmunity` with `suspends`, Mindless Rage) leaves the
+ *   effect for its `suspended` and comes back as the state ends (`settleSuspended`).
+ *
  * A condition the creature is immune to is told to the GM ("Immune to
  * Charmed (Mind Blank)"), never to a player. Never throws: the effect is
  * already applied or ended.
@@ -31,6 +35,7 @@ import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { withMapsLocked } from '../utils/mapTokens';
+import { collectModifiers } from '../utils/rules/effects/evaluate';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import {
   unsureImmunities, effectImmunities, FIFTH_EDITION_CONDITIONS, heldEffectsOn, hiddenSheetConditions, immunityRefusal, sheetConditions, sheetWithConditions, sheetWithHiddenConditions, tokensFollowSheetConditions,
@@ -69,8 +74,8 @@ export const ENDED_ROW_SELECT = { id: true, campaignId: true, targetCharacterId:
 /** The conditions a row set or gives (lower case): one it did not set may still be shown because of it. */
 const givenBy = (row: Pick<EndedRow, 'effect' | 'setConditions'>): string[] => [...lower([...row.setConditions, ...effectConditions(readEffects([row.effect])?.[0])])];
 
-/** Whether an ended row still has something to do once its transaction commits: conditions to clear, control to give back, an end hook to run, a form to end, an aura to take off, a concentration to end, a summoned creature whose time it counted. */
-export const endsWithWork = (row: EndedRow): boolean => givenBy(row).length > 0 || row.control !== null || endHookEffect(row) !== null || isFormRow(row) || touchesAura(row) || row.concentrationOf !== null || isSummonClock(row);
+/** Whether an ended row still has something to do once its transaction commits: conditions to clear or to bring back, control to give back, an end hook to run, a form to end, an aura to take off, a concentration to end, a summoned creature whose time it counted. */
+export const endsWithWork = (row: EndedRow): boolean => givenBy(row).length > 0 || maySuspend(row) || row.control !== null || endHookEffect(row) !== null || isFormRow(row) || touchesAura(row) || row.concentrationOf !== null || isSummonClock(row);
 
 /** Whether an aura may have ended with a row: it gave its creature one (a generic aura from a spell), or a state an aura may wait for. The map's zones are worked out again once it is gone. */
 const touchesAura = (row: Pick<EndedRow, 'effect'>): boolean => { const e = readEffects([row.effect])?.[0]; return !!e && (effectTouchesAura(e) || effectChangesReach(e)); };
@@ -274,6 +279,57 @@ export async function markConditionsHiddenBefore(campaignIds?: string[]): Promis
   });
 }
 
+/** Whether an effect may hold conditions back, or stop doing so as it ends: a state a feature waits for, or an effect that suspends by itself. */
+const maySuspend = (row: Pick<EndedRow, 'effect'>): boolean => {
+  const effect = readEffects([row.effect])?.[0];
+  return !!effect && (effect.inState !== undefined || effect.modifiers.some((m) => m.kind === 'conditionImmunity' && m.suspends));
+};
+
+/**
+ * After effects came into force on creatures (`came`, their ids) or ended: what a state of the creature suspends leaves the older effects that
+ * give it, and what nothing suspends any more goes back into them and is set anew, where the creature is not immune by then. Never throws.
+ * shortcut: a state that only the sheet's own list switches on (a Rage typed there) suspends nothing, as no row comes or ends with it.
+ */
+async function settleSuspended(io: Server, campaignId: string, rows: ReadonlyArray<Pick<ActiveEffect, 'id' | 'campaignId' | 'targetCharacterId' | 'targetTokenId' | 'effect'>>, came: readonly string[]): Promise<void> {
+  const targets = new Map(rows.filter(maySuspend).map((row) => [row.targetCharacterId ?? row.targetTokenId, row]));
+  for (const row of targets.values()) {
+    await bestEffort('effects.conditions.suspend', async () => {
+      const changed: ActiveEffect[] = [];
+      const back: string[] = [];
+      let byHand: string[] = [];
+      await onTarget(row, async (tx, have, applied, { sheet }) => {
+        const held = new Set(collectModifiers({ sheet, applied: applied.map((a) => a.effect) }).flatMap(({ modifier: m }) => (m.kind === 'conditionImmunity' && m.suspends && !m.by ? [...lower(m.conditions)] : [])));
+        const on = await tx.activeEffect.findMany({ where: { campaignId, pending: false, ...(row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId }) }, orderBy: { createdAt: 'asc' } });
+        const had = lower(have);
+        const set = new Set(on.flatMap((r) => r.setConditions));
+        for (const r of on) {
+          const effect = readEffects([r.effect])?.[0];
+          if (!effect) continue;
+          // Only what the creature has as the state begins: an effect that came while it holds was refused (setEffectConditions).
+          const goes = effect.modifiers.flatMap((m) => (m.kind === 'condition' && came.length > 0 && !came.includes(r.id) && held.has(m.condition) && had.has(m.condition) ? [m] : []));
+          const returns = (effect.suspended ?? []).filter((m) => !held.has(m.condition));
+          if (goes.length === 0 && returns.length === 0) continue;
+          const { suspended: _was, ...rest } = effect;
+          const suspended = [...(effect.suspended ?? []).filter((m) => held.has(m.condition)), ...goes];
+          const next: Effect = { ...rest, modifiers: [...effect.modifiers.filter((m) => !(goes as unknown[]).includes(m)), ...returns], ...(suspended.length > 0 && { suspended }) };
+          await tx.activeEffect.update({ where: { id: r.id }, data: { effect: toJson(next), setConditions: r.setConditions.filter((c) => !goes.some((m) => m.condition === c)) } });
+          changed.push(r);
+          if (returns.length > 0) back.push(r.id);
+        }
+        byHand = came.length > 0 ? [...held].filter((c) => had.has(c) && !set.has(c)) : [];
+        return { next: have.filter((c) => !held.has(c.trim().toLowerCase()) || !set.has(c.trim().toLowerCase())) };
+      });
+      const begun = byHand.length > 0 ? await prisma.activeEffect.findUnique({ where: { id: row.id } }) : null;
+      const effect = begun && readEffects([begun.effect])?.[0];
+      if (begun && effect) await tellGm(io, campaignId, begun, effect, `${byHand.map(label).join(' and ')} was set by hand and is suspended while this lasts. Take it off and set it again afterwards.`);
+      if (changed.length === 0) return;
+      await resendEffects(campaignId, io);
+      await setEffectConditions(io, campaignId, back);
+      await aurasAfterEffects(io, campaignId, changed);
+    });
+  }
+}
+
 /** The creature type of what put an effect there; null where the row names nobody, or the creature's type is not known. */
 async function typeOfSource(campaignId: string, row: Pick<ActiveEffect, 'sourceTokenId' | 'sourceCharacterId'>): Promise<string | null> {
   const { sourceTokenId, sourceCharacterId } = row;
@@ -325,6 +381,7 @@ export async function setEffectConditions(io: Server, campaignId: string, ids: r
       if (refusal) await tellGm(io, campaignId, row, effect, refusal);
       if (unsure.length > 0) await tellGm(io, campaignId, row, effect, `${unsure[0].source}: ${[...new Set(unsure.map((u) => u.condition))].join(', ')} does not hold if it comes from ${unsure[0].by.join(', ')}. What it comes from is not known: take it off by hand if so`);
     }
+    await settleSuspended(io, campaignId, rows, rows.map((r) => r.id));
   });
 }
 
@@ -360,6 +417,7 @@ export async function clearEffectConditions(rows: readonly EndedRow[], opts: { e
       await setEffectConditions(getSocketInstance(), campaignId, made);
     });
   }
+  await settleSuspended(getSocketInstance(), rows[0]?.campaignId, rows.filter((r) => !r.pending), []);
   const setting = rows.filter((r) => !r.pending && givenBy(r).length > 0);
   if (setting.length === 0) return;
   await bestEffort('effects.conditions.clear', async () => {

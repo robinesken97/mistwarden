@@ -315,6 +315,54 @@ describe('a feature\'s state', () => {
     expect((await sheetOf()).conditions).toEqual(['frightened']);
   });
 
+  const rage: Effect = { name: 'Rage', source: { kind: 'feature', name: 'Rage' }, modifiers: [], duration: { rounds: 10 }, inState: { key: 'rage', ends: ['unconscious'] } };
+
+  it('Mindless Rage: a fright already there is suspended by the rage and goes on after it', async () => {
+    await setSheet({ featuresAndTraits: features });
+    const [fear] = await apply([{ characterId: charA }], gives('Fear', 'frightened', { duration: { rounds: 50 } }));
+    const [blind] = await apply([{ characterId: charA }], gives('Blindness', 'blinded', { duration: { rounds: 50 } }));
+    const states = collect<Sent>(player, 'effects.state');
+    const [raging] = await apply([{ characterId: charA }], rage);
+    expect((await sheetOf()).conditions).toEqual(['blinded']);
+    expect(await tokenConditions('tokA')).toEqual(['Blinded']);
+    const held = readEffects([(await prisma.activeEffect.findUniqueOrThrow({ where: { id: fear } })).effect])![0];
+    expect([held.modifiers, held.suspended]).toEqual([[], [{ kind: 'condition', condition: 'frightened' }]]);
+    // The player is not told of the bookkeeping.
+    expect(JSON.stringify(states.got)).not.toContain('suspended');
+    // One that comes during the rage does not take hold, and is not there after it either.
+    const [late] = await apply([{ characterId: charA }], gives('Dragon Fear', 'charmed', { duration: { rounds: 50 } }));
+    await end(raging);
+    states.stop();
+    expect((await sheetOf()).conditions).toEqual(['blinded', 'frightened']);
+    await end(late);
+    await end(fear);
+    await end(blind);
+    expect((await sheetOf()).conditions).toEqual([]);
+  });
+
+  it('a fright that ends during the rage does not come back, and a rage without the feature suspends nothing', async () => {
+    await setSheet({ featuresAndTraits: features });
+    const [fear] = await apply([{ characterId: charA }], gives('Fear', 'frightened', { duration: { rounds: 50 } }));
+    const [raging] = await apply([{ characterId: charA }], rage);
+    await end(fear);
+    await end(raging);
+    expect((await sheetOf()).conditions).toEqual([]);
+    await setSheet();
+    await apply([{ characterId: charA }], gives('Fear', 'frightened', { duration: { rounds: 50 } }));
+    await apply([{ characterId: charA }], rage);
+    expect((await sheetOf()).conditions).toEqual(['frightened']);
+  });
+
+  it('a fright ticked by hand stays, and the DM alone is told', async () => {
+    await setSheet({ featuresAndTraits: features, conditions: ['frightened'] });
+    const [toGm, toPlayer] = [collect<{ text: string }>(gm, 'effect.hook'), collect<{ text: string }>(player, 'effect.hook')];
+    await apply([{ characterId: charA }], rage);
+    toGm.stop(); toPlayer.stop();
+    expect((await sheetOf()).conditions).toEqual(['frightened']);
+    expect(toGm.got.map((h) => h.text)).toEqual(['Rage: Frightened was set by hand and is suspended while this lasts. Take it off and set it again afterwards.']);
+    expect(toPlayer.got).toEqual([]);
+  });
+
   it('Sacred Weapon: put on by its player, counted on the clock, gone after its minute or by hand', async () => {
     await setSheet({ featuresAndTraits: features });
     const [{ effect }] = switchableStates(await sheetOf());

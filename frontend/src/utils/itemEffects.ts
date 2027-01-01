@@ -340,6 +340,7 @@ export function modifierLine(m: Modifier): string {
     m.kind === 'zeroHpSave' && m.notFrom && `not from ${m.notFrom.join(', ')} damage`,
     m.kind === 'zeroHpSave' && m.notCritical && 'not from a critical hit',
     m.kind === 'zeroHpStay' && m.cost && `for ${typeof m.cost.amount === 'object' ? '' : `${m.cost.amount ?? 1} `}${[m.cost.from].flat()[0]}`,
+    m.kind === 'conditionImmunity' && m.suspends && 'what already does so is suspended',
     ...(m.kind === 'reaction' ? reactionLine(m.reaction) : []),
   ].filter(Boolean).join(', ');
 }
