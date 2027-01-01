@@ -60,6 +60,7 @@ import { transformBackground, speciesNumbers, LANGUAGES } from './characterOptio
 import { skillsNamed } from './classSeed';
 import { CLASS_LIMITS } from '../validators/classes';
 import { MAX_SHORT_NAME, MAX_SUBSPECIES, MAX_TRADED_TRAITS, SPECIES_ICONS } from '../validators/characterOptions';
+import { originWords, type OriginWords } from '../utils/originWords';
 import { cutText } from '../utils/cutText';
 import { IN_SHORT } from './shortLine';
 import { HeadingNotFoundError, plainLatex } from './statblockMarkdown';
@@ -73,14 +74,14 @@ export type OptionBlockRow =
   | { status: 'error'; line: number; name: string; errors: string[]; warnings: string[] };
 
 export const SKIPPED_NOT_BACKGROUND = 'No Skill Proficiencies field: not a background';
-export const SKIPPED_NOT_SPECIES = 'No "… Traits" heading below it: not a species';
+export const skippedNotSpecies = (words: OriginWords) => `No "… Traits" heading below it: not a ${words.one}`;
 export const SKIPPED_NO_TEXT = 'No text';
 export const SKIPPED_FEAT_LIST = 'A list of feats: read one per item';
 export const SKIPPED_BESIDE_FEAT = 'Not a feat: the file marks its feats with a line "Feat: Name"';
 /** A species' name that stands for none: a rule's heading, not a people. */
 const NO_ONE = /^(?:(?:choosing|choose|playing|creating) .*|(?:the )?(?:races?|species|peoples?|lineages?|ancestr(?:y|ies)|characters?|traits|racial|common)(?: (?:options|rules|traits))?)$/i;
-const noSpecies = (name: string) => `Subrace of "${name}", which has no traits in this file and is not in the SRD: not imported. Put both in one file`;
-const NO_TRAITS = 'No traits, size or speed: an empty species is not imported';
+const noSpecies = (name: string, words: OriginWords) => `${words.SubOne} of "${name}", which has no traits in this file and is not in the SRD: not imported. Put both in one file`;
+const noTraits = (words: OriginWords) => `No traits, size or speed: an empty ${words.one} is not imported`;
 
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 const NOISE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
@@ -138,7 +139,7 @@ function entryTextWarnings(entry: { description?: string; featureTexts?: Record<
 }
 
 /** Read a file's entries of one kind. Throws HeadingNotFoundError when onlyUnderHeading names no heading. */
-export function readOptionMarkdown(kind: OptionKind, markdown: string, options: { onlyUnderHeading?: string } = {}): OptionBlockRow[] {
+export function readOptionMarkdown(kind: OptionKind, markdown: string, options: { onlyUnderHeading?: string; /** The book's: what its warnings call a species. */ edition?: string } = {}): OptionBlockRow[] {
   const lines = withoutComments(markdown.replace(/^\uFEFF/, '').split(/\r?\n/), false);
   let from = 0;
   let to = lines.length;
@@ -183,11 +184,11 @@ export function readOptionMarkdown(kind: OptionKind, markdown: string, options: 
   /** Where a heading's own text ends: the next heading of any level. */
   const ownEnd = (h: Heading) => headings[h.index + 1]?.at ?? to;
   const read = kind === 'feat' ? readFeats : kind === 'background' ? readBackgrounds : readSpecies;
-  return read(lines, headings, end, ownEnd, docWords(markdown), [from, to]);
+  return read(lines, headings, end, ownEnd, docWords(markdown), [from, to], originWords(options.edition));
 }
 
 /** `range`: the first line read, and the one after the last. */
-type Reader = (lines: string[], headings: Heading[], end: (h: Heading) => number, ownEnd: (h: Heading) => number, doc: DocWords, range: [number, number]) => OptionBlockRow[];
+type Reader = (lines: string[], headings: Heading[], end: (h: Heading) => number, ownEnd: (h: Heading) => number, doc: DocWords, range: [number, number], words: OriginWords) => OptionBlockRow[];
 
 /** Every heading not inside an entry (up to its `stop`), as skipped; entries in line order. */
 function withSkipped(headings: Heading[], entries: Array<{ h: Heading; stop: number; row: OptionBlockRow | null }>, reason: string, reasons?: Map<Heading, string>): OptionBlockRow[] {
@@ -699,7 +700,7 @@ function sizeFromHeight(text: string): { size: string; said: string } | undefine
   return size && { size, said: m[0] };
 }
 
-const readSpecies: Reader = (lines, headings, end, ownEnd, doc) => {
+const readSpecies: Reader = (lines, headings, end, ownEnd, doc, _range, words) => {
   const rule = generalRuleAt(lines, 'ability score increases', FLEXIBLE_ABILITIES);
   const tongues = generalRuleAt(lines, 'languages', /\bCommon and one other language\b/i);
   const own = ownSubraces(lines, headings, end, ownEnd, doc);
@@ -779,7 +780,7 @@ const readSpecies: Reader = (lines, headings, end, ownEnd, doc) => {
     const missing = missingOf(traitsIn(text, doc, []).traits);
     if (!missing) continue;
     if (missing.length) {
-      reasons.set(t, `A list of traits without ${missing.join(' and ')}: not read as a species`);
+      reasons.set(t, `A list of traits without ${missing.join(' and ')}: not read as a ${words.one}`);
       continue;
     }
     const stop = Math.max(end(h), end(t));
@@ -808,7 +809,7 @@ const readSpecies: Reader = (lines, headings, end, ownEnd, doc) => {
       let entry = byName.get(name.toLowerCase()) ?? (own.has(h) ? byCore.get(core(name)) : undefined);
       // The builder joins the row of an SRD species to the SRD's own; any other would be a species of nothing.
       if (own.has(h) && !(entry && (hasNumbers(entry.parts) || entry.parts.container)) && !SRD_SPECIES.has(core(name))) {
-        orphans.push({ h, stop, row: { status: 'error', line: h.at + 1, name: subs[0].name, errors: [noSpecies(name)], warnings: [noSpecies(name)] } });
+        orphans.push({ h, stop, row: { status: 'error', line: h.at + 1, name: subs[0].name, errors: [noSpecies(name, words)], warnings: [noSpecies(name, words)] } });
         continue;
       }
       if (!entry) {
@@ -834,7 +835,7 @@ const readSpecies: Reader = (lines, headings, end, ownEnd, doc) => {
     if (!host) continue;
     host.description.push('', ...e.parts.description);
     for (const [name, text] of e.parts.traits) {
-      if (host.traits.some(([n]) => n === name)) host.warnings.push(`"${name}" of the subrace section is not stored`);
+      if (host.traits.some(([n]) => n === name)) host.warnings.push(`"${name}" of the ${words.subOne} section is not stored`);
       else host.traits.push([name, text]);
     }
     host.subspecies.push(...e.parts.subspecies.map((s) => ({ ...s, above: e.parts.intro })));
@@ -842,7 +843,7 @@ const readSpecies: Reader = (lines, headings, end, ownEnd, doc) => {
     folded.push(...found.splice(found.indexOf(e), 1));
   }
   const entries: Array<{ h: Heading; stop: number; row: OptionBlockRow | null }> = [
-    ...found.map((e) => ({ h: e.h, stop: e.stop, row: speciesRow(e.parts, e.h.at, e.h.at > rule, e.h.at > tongues, doc) })),
+    ...found.map((e) => ({ h: e.h, stop: e.stop, row: speciesRow(e.parts, e.h.at, e.h.at > rule, e.h.at > tongues, doc, words) })),
     ...folded.map((e) => ({ h: e.h, stop: e.stop, row: null })),
     ...orphans,
   ];
@@ -850,7 +851,7 @@ const readSpecies: Reader = (lines, headings, end, ownEnd, doc) => {
   // A heading that names two species ("… Or …") has one row each; one that joined another has none.
   for (const [h, { stop }] of lone) if (!listed.has(h)) entries.push({ h, stop, row: null });
   for (const h of joined) if (!listed.has(h)) entries.push({ h, stop: ownEnd(h), row: null });
-  return withSkipped(headings, entries, SKIPPED_NOT_SPECIES, reasons);
+  return withSkipped(headings, entries, skippedNotSpecies(words), reasons);
 };
 
 /** The sizes a text names, each once, in its order. */
@@ -986,11 +987,11 @@ function speciesDescription(species: Species, doc: DocWords): string {
   return cutText([...kept, ...facts].join('\n\n'), most);
 }
 
-function speciesRow(species: Species, at: number, ruled: boolean, spoken: boolean, doc: DocWords): OptionBlockRow {
+function speciesRow(species: Species, at: number, ruled: boolean, spoken: boolean, doc: DocWords, words: OriginWords): OptionBlockRow {
   const { name, traits, warnings } = species;
   const subspecies = species.subspecies.slice(0, MAX_SUBSPECIES);
-  if (species.subspecies.length > MAX_SUBSPECIES) warnings.push(`${species.subspecies.length} subspecies, over the limit of ${MAX_SUBSPECIES}: not stored: ${species.subspecies.slice(MAX_SUBSPECIES).map((s) => s.name).join(', ')}`);
-  if (!traits.length && !subspecies.length) return { status: 'error', line: at + 1, name, errors: [NO_TRAITS], warnings: [NO_TRAITS] };
+  if (species.subspecies.length > MAX_SUBSPECIES) warnings.push(`${species.subspecies.length} ${words.subMany}, over the limit of ${MAX_SUBSPECIES}: not stored: ${species.subspecies.slice(MAX_SUBSPECIES).map((s) => s.name).join(', ')}`);
+  if (!traits.length && !subspecies.length) return { status: 'error', line: at + 1, name, errors: [noTraits(words)], warnings: [noTraits(words)] };
   const kept = (list: Array<[string, string]>) => list.filter(([n]) => !NUMBER_TRAITS.includes(n.toLowerCase()));
   const flexible = (list: Array<[string, string]>) => FLEXIBLE_ABILITIES.test(get(list, 'ability score increase') ?? '') || undefined;
   const numbers = (list: Array<[string, string]>) => {
@@ -1046,10 +1047,10 @@ function speciesRow(species: Species, at: number, ruled: boolean, spoken: boolea
   if (bareSpeed) warnings.push(`Speed: "${bareSpeed}" has no unit, read as feet`);
   if (!species.container) {
     if (!['ability score increase', 'size', 'speed', 'age'].some((n) => get(traits, n) !== undefined)) {
-      warnings.push('This does not look like a species: no ability score increase, size, speed or age was read');
-    } else if (!size && !speed) warnings.push('Neither size nor speed: this looks like a subrace of another species');
+      warnings.push(`This does not look like a ${words.one}: no ability score increase, size, speed or age was read`);
+    } else if (!size && !speed) warnings.push(`Neither size nor speed: this looks like a ${words.subOne} of another ${words.one}`);
   }
-  if (onlySubraces(species)) warnings.push('Holds only subraces: import it under a source tag of its own.');
+  if (onlySubraces(species)) warnings.push(`Holds only ${words.subMany}: import it under a source tag of its own.`);
   const own = numbers(traits);
   const subs = subspecies.map((s) => {
     const read = numbers(s.byHand ? s.traits.map(([n]) => [n, '']) : s.traits);
@@ -1070,7 +1071,7 @@ function speciesRow(species: Species, at: number, ruled: boolean, spoken: boolea
   // A subrace has no size, speed, age or alignment of its own in the library: its words on them stay in its text.
   const introOf = (s: Subrace): string => {
     const numbersOfItsOwn = s.traits.filter(([n]) => OWN_TO_SPECIES.includes(n.toLowerCase()));
-    for (const [n] of numbersOfItsOwn) if (/^(?:size|speed)$/i.test(n)) warnings.push(`${s.name}: its own ${n} is kept as text, the number is the species'`);
+    for (const [n] of numbersOfItsOwn) if (/^(?:size|speed)$/i.test(n)) warnings.push(`${s.name}: its own ${n} is kept as text, the number is the ${words.one === 'race' ? "race's" : "species'"}`);
     return [s.intro, ...numbersOfItsOwn.map(([n, text]) => `**${n}.** ${text}`)].filter(Boolean).join('\n\n');
   };
   const byRule = ruled && (size || speed) && !increases(traits) && !subspecies.some((s) => increases(s.traits));

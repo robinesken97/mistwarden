@@ -13,6 +13,7 @@ import type { LightToolMode, LightPlacementDefaults } from '@/components/campaig
 import { randomId } from '@/utils/uuid';
 import { TOO_MANY_LIGHTS_MESSAGE } from '@/constants/mapLimits';
 import type { OwnEdits } from '../ownEdits';
+import type { LightEdits } from '../useLightEdits';
 import { answeredWithin, atLightCap, refusalIn, WALL_LIGHT_ANSWER_TIMEOUT_MS } from '../wallLightCaps';
 import type { MapLayer } from '../useRenderLoop';
 import type { MapControls, MapTool, PointerAt, ToolSocketSource } from './types';
@@ -26,6 +27,9 @@ interface UseLightToolArgs {
   setLightMode: (mode: LightToolMode) => void;
   lightSources: LightSource[];
   setLightSources: Dispatch<SetStateAction<LightSource[]>>;
+  /** The undo steps of the lights (map/useLightEdits.ts), and a drag's frames, which are none. */
+  pushLights: LightEdits['pushLights'];
+  previewLights: LightEdits['previewLights'];
   /** The lights as they are now, for the release that ends a drag. */
   lightSourcesRef: RefObject<LightSource[]>;
   socket: ToolSocketSource | null | undefined;
@@ -39,7 +43,7 @@ interface UseLightToolArgs {
 }
 
 export function useLightTool({
-  isGM, previewing, mapId, lightMode, setLightMode, lightSources, setLightSources, lightSourcesRef,
+  isGM, previewing, mapId, lightMode, setLightMode, lightSources, setLightSources, pushLights, previewLights, lightSourcesRef,
   socket, ownEdits, mapControls, rightPanActiveRef, markDirty, refuse,
 }: UseLightToolArgs) {
   const [selectedLightId, setSelectedLightId] = useState<string | null>(null);
@@ -81,7 +85,7 @@ export function useLightTool({
           enabled: true,
         };
         // Drawn at once and sent; a refusal takes it back and says why.
-        setLightSources((prev) => [...prev, newLight]);
+        pushLights((prev) => [...prev, newLight]);
         setSelectedLightId(newLight.id);
         const socketInstance = socket?.getSocket();
         if (socketInstance && mapId) {
@@ -123,7 +127,7 @@ export function useLightTool({
       // Drag-to-move: update light position in real time
       if (draggingLightRef.current && (e.buttons & 1)) {
         const dragId = draggingLightRef.current.id;
-        setLightSources((prev) => prev.map((l) =>
+        previewLights((prev) => prev.map((l) =>
           l.id === dragId ? { ...l, x: Math.round(mapPx.x), y: Math.round(mapPx.y) } : l
         ));
         markDirty('overlay');
@@ -133,10 +137,15 @@ export function useLightTool({
     // Commit light drag-to-move
     up() {
       if (!draggingLightRef.current) return;
-      const dragId = draggingLightRef.current.id;
+      const { id: dragId, startX, startY } = draggingLightRef.current;
       draggingLightRef.current = null;
       const movedLight = lightSourcesRef.current.find((l) => l.id === dragId);
       if (movedLight) {
+        if (movedLight.x !== startX || movedLight.y !== startY) {
+          // Where the drag began goes back on the stack, then the result, so undo returns the light there.
+          previewLights((prev) => prev.map((l) => (l.id === dragId ? { ...l, x: startX, y: startY } : l)));
+          pushLights((prev) => prev.map((l) => (l.id === dragId ? { ...l, x: movedLight.x, y: movedLight.y } : l)));
+        }
         const socketInstance = socket?.getSocket();
         if (socketInstance && mapId) {
           socketInstance.emit('light:update', ownEdits.tag({ mapId, light: movedLight }));
@@ -148,7 +157,7 @@ export function useLightTool({
       const drag = draggingLightRef.current;
       if (!drag) return;
       draggingLightRef.current = null;
-      setLightSources((prev) => prev.map((l) => (l.id === drag.id ? { ...l, x: drag.startX, y: drag.startY } : l)));
+      previewLights((prev) => prev.map((l) => (l.id === drag.id ? { ...l, x: drag.startX, y: drag.startY } : l)));
       markDirty('overlay');
     },
     escape() {

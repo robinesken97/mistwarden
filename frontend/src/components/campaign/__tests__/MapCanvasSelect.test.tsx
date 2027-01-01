@@ -444,7 +444,7 @@ describe('a selection of several tokens', () => {
     const bar = screen.getByRole('toolbar', { name: '2 tokens actions' });
     expect(within(bar).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Hide from Players', 'Remove from Map']);
     fireEvent.click(within(bar).getByRole('button', { name: 'Remove from Map' }));
-    expect(screen.getByRole('dialog')).toHaveTextContent('Remove 2 tokens from this map?');
+    expect(screen.getByRole('dialog')).toHaveTextContent('Remove 2 tokens from this scene?');
     expect(within(screen.getByRole('dialog')).getAllByRole('listitem')).toHaveLength(2);
   });
 });

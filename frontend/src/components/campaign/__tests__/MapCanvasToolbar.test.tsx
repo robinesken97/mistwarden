@@ -253,8 +253,8 @@ describe("the rail's names", () => {
       }
 
       const gridCard = openPopover('Grid');
-      expect(within(gridCard).getAllByRole('switch').map((g) => g.getAttribute('aria-label'))).toEqual(['Grid', 'Markers', 'Place freely', 'Grid lines']);
-      expect(within(gridCard).getAllByRole('radiogroup').map((g) => g.getAttribute('aria-label'))).toEqual(['Line colour', 'Line width', 'Snap tokens']);
+      expect(within(gridCard).getAllByRole('switch').map((g) => g.getAttribute('aria-label'))).toEqual(['Grid', 'Place freely', 'Grid lines']);
+      expect(within(gridCard).getAllByRole('radiogroup').map((g) => g.getAttribute('aria-label'))).toEqual(['Line color', 'Line width', 'Snap tokens']);
       fireEvent.keyDown(document, { key: 'Escape' });
       openSpirit();
       expect(switchOf('Spirit tokens')).toBeChecked();
@@ -288,7 +288,7 @@ describe("the rail's names", () => {
   it('shows what a control is set to now', () => {
     render(<MapCanvas />);
     const grid = openPopover('Grid');
-    choose('Line colour', 'Light', grid);
+    choose('Line color', 'Light', grid);
     // The scene's grid takes the colour, and a swatch keeps its popover open.
     expect(vi.mocked(mapService.updateMap)).toHaveBeenCalledWith(expect.anything(), 'map-a', { gridColor: '#ffffff' });
     expect(screen.getByRole('group', { name: 'Grid' })).toBe(grid);
@@ -393,7 +393,7 @@ describe('the menus on a touch screen', () => {
     act(() => { useGameStore.getState().setTokens([token('tok-goblin', 'Goblin', 0, 19)]); });
 
     fireEvent.contextMenu(surface(), square(0, 19));
-    fireEvent.click(screen.getByText('Move to Map'));
+    fireEvent.click(screen.getByText('Move to scene'));
 
     const items = menuButtons();
     expect(items.map((b) => b.textContent)).toContain('Map B');
@@ -420,9 +420,9 @@ describe('the menus on a touch screen', () => {
     expect(classesOf(screen.getByText('Open Door').closest('.fixed')!)).toEqual(expect.arrayContaining(capped));
   });
 
-  // Opening Move to Map made the menu taller where it already stood, so its
+  // Opening Move to scene made the menu taller where it already stood, so its
   // foot could pass the bottom of the screen.
-  it('places the token menu again when Move to Map opens, so it stays on the screen', () => {
+  it('places the token menu again when Move to scene opens, so it stays on the screen', () => {
     render(<MapCanvas />);
     act(() => { useGameStore.getState().setTokens([token('tok-goblin', 'Goblin', 0, 9)]); });
 
@@ -433,7 +433,7 @@ describe('the menus on a touch screen', () => {
 
     // With the maps listed it is 400 tall, so it opens upward from the point.
     menu.getBoundingClientRect = () => ({ left: 25, top: 525, width: 200, height: 400, right: 225, bottom: 925, x: 25, y: 525, toJSON: () => ({}) }) as DOMRect;
-    fireEvent.click(screen.getByText('Move to Map'));
+    fireEvent.click(screen.getByText('Move to scene'));
     expect(menu.style.top).toBe('125px');
   });
 
@@ -447,9 +447,9 @@ describe('the menus on a touch screen', () => {
       const menu = screen.getByText('Edit').closest<HTMLElement>('.fixed')!;
       expect(classesOf(menu)).toEqual(expect.arrayContaining(['max-h-[calc(100dvh-1rem)]', 'overflow-y-auto']));
       expect(menu.style.top).toBe('8px');
-      fireEvent.click(screen.getByText('Move to Map'));
+      fireEvent.click(screen.getByText('Move to scene'));
       // In place under its row: a box beside it would be cut off by the scrolling menu.
-      expect(screen.getByRole('group', { name: 'Move to Map' }).className).not.toContain('absolute');
+      expect(screen.getByRole('group', { name: 'Move to scene' }).className).not.toContain('absolute');
     } finally {
       tall.mockRestore();
     }
@@ -478,7 +478,7 @@ describe('the menus on a touch screen', () => {
     fireEvent.contextMenu(surface(), px(150, 104));
 
     const items = menuButtons();
-    expect(items.map((b) => b.textContent)).toEqual(['Open Door', 'Lock Door']);
+    expect(items.map((b) => b.textContent)).toEqual(['Open Door', 'Lock Door', 'Lock and secret']);
     for (const item of items) expect(classesOf(item)).toContain('pointer-coarse:min-h-11');
   });
 });
@@ -626,17 +626,36 @@ describe('the rail', () => {
     expect(screen.queryByText('Press and hold for names.')).toBeNull();
   });
 
-  it('tells a touch screen once to press and hold for names, until it is closed', () => {
-    coarsePointer();
-    const first = render(<MapCanvas />);
-    expect(within(rail()).getByText('Press and hold for names.')).toBeInTheDocument();
-    fireEvent.click(within(rail()).getByRole('button', { name: 'Close hint' }));
-    expect(screen.queryByText('Press and hold for names.')).toBeNull();
-    expect(localStorage.getItem('mistwarden.railHintSeen')).toBe('1');
-    first.unmount();
+  const hint = () => screen.queryByText('Press and hold for names.');
 
+  it('tells a touch screen to press and hold for names on its first three visits, each until it is closed', () => {
+    coarsePointer();
+    for (let visit = 1; visit <= 3; visit++) {
+      const { unmount } = render(<MapCanvas />);
+      expect(within(rail()).getByText('Press and hold for names.')).toBeInTheDocument();
+      fireEvent.click(within(rail()).getByRole('button', { name: 'Close hint' }));
+      expect(hint()).toBeNull();
+      unmount();
+    }
     render(<MapCanvas />);
-    expect(screen.queryByText('Press and hold for names.')).toBeNull();
+    expect(hint()).toBeNull();
+  });
+
+  it('does not come back once a name has been held up', () => {
+    coarsePointer();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const { unmount } = render(<MapCanvas />);
+      const cell = within(rail()).getByRole('button', { name: 'Measure' });
+      fireEvent.pointerDown(cell, { pointerType: 'touch' });
+      act(() => { vi.advanceTimersByTime(600); });
+      expect(hint()).toBeNull();
+      unmount();
+      render(<MapCanvas />);
+      expect(hint()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('tells a mouse nothing of the kind', () => {

@@ -343,13 +343,13 @@ const ROTATE = 'Rotate ▸';
 const SIZE = 'Size (1 × 1) ▸';
 /** Offered with another token on the map to ride (map/mounts.ts). */
 const MOUNT = 'Mount on ▸';
-/** A player's Height on their own token. */
+/** Height: a player's on their own token, the DM's on any creature. */
 const HEIGHT = 'Height (On the ground) ▸';
 /** The DM's menu: the token's play, the fight, its place, what players see, the token itself, Remove. */
 const gm = (play: string[] = ['Roll'], mount = false) => [
   ...play, 'Apply effect',
   '---', 'Add to Initiative',
-  '---', ROTATE, SIZE, ...(mount ? [MOUNT] : []), 'Move to Map ▸',
+  '---', ROTATE, SIZE, HEIGHT, ...(mount ? [MOUNT] : []), 'Move to scene ▸',
   '---', 'Players see ▸',
   '---', 'Edit', 'More ▸',
   '---', 'Remove from Map (danger)',
@@ -438,8 +438,8 @@ describe("the DM's token menu", () => {
     show(goblin({ type: TokenType.OBJECT }));
     rightClick(0, 19);
 
-    // An object is never pushed (D2), and has no afflictions.
-    expect(rows()).toEqual(gm([]));
+    // An object is never pushed (D2), has no afflictions and does not fly.
+    expect(rows()).toEqual(gm([]).filter((r) => r !== HEIGHT));
     expect(submenuOf('More')).toEqual(['› Teleport', '› ---', '› Duplicate', '› Save as Template']);
   });
 
@@ -484,13 +484,13 @@ describe("the DM's token menu", () => {
     expect(rows()).not.toContain('Roll initiative as group');
   });
 
-  it('with no other map: no Move to Map', () => {
+  it('with no other map: no Move to scene', () => {
     h.set({ maps: [{ id: 'map-a', name: 'Map A' }] });
     render(<MapCanvas />);
     show(goblin());
     rightClick(0, 19);
 
-    expect(rows()).toEqual(gm().filter((r) => r !== 'Move to Map ▸'));
+    expect(rows()).toEqual(gm().filter((r) => r !== 'Move to scene ▸'));
   });
 
   it('while the session is paused, the same, the turns included', () => {
@@ -646,15 +646,15 @@ describe("a spectator's token menu", () => {
   });
 });
 
-describe('Move to Map', () => {
-  /** The menu with Move to Map open, its choices in place of the row. */
-  const opened = (menu: string[], choices: string[]) => menu.flatMap((r) => (r === 'Move to Map ▸' ? ['Move to Map ▾', ...choices] : [r]));
+describe('Move to scene', () => {
+  /** The menu with Move to scene open, its choices in place of the row. */
+  const opened = (menu: string[], choices: string[]) => menu.flatMap((r) => (r === 'Move to scene ▸' ? ['Move to scene ▾', ...choices] : [r]));
 
   it('opens the other maps beside it, in the campaign’s order, and closes them again', () => {
     render(<MapCanvas />);
     show(goblin());
     rightClick(0, 19);
-    const opener = menuRow('Move to Map');
+    const opener = menuRow('Move to scene');
 
     fireEvent.click(opener);
     expect(rows()).toEqual(opened(gm(), ['› Map B', '› Map C']));
@@ -667,7 +667,7 @@ describe('Move to Map', () => {
     render(<MapCanvas />);
     show(goblin(), token('tok-wolf', 'Wolf', 4, 19));
     rightClick(0, 19);
-    fireEvent.click(menuRow('Move to Map'));
+    fireEvent.click(menuRow('Move to scene'));
     expect(rows()).toContain('› Map B');
 
     rightClick(4, 19);
@@ -681,7 +681,7 @@ describe('Move to Map', () => {
     show(goblin());
     rightClick(0, 19);
 
-    expect(submenuOf('Move to Map')).toEqual(['› Map A', '› Map B', '› Map C']);
+    expect(submenuOf('Move to scene')).toEqual(['› Map A', '› Map B', '› Map C']);
   });
 
   it('moves the token, closing the menu, and says Moving in the submenu while the move is on its way', async () => {
@@ -690,7 +690,7 @@ describe('Move to Map', () => {
     render(<MapCanvas />);
     show(goblin(), token('tok-wolf', 'Wolf', 4, 19));
     rightClick(0, 19);
-    fireEvent.click(menuRow('Move to Map'));
+    fireEvent.click(menuRow('Move to scene'));
     await click(menuRow('Map C'));
 
     expect(h.api.moveTokens).toHaveBeenCalledWith('campaign-1', 'map-a', ['tok-goblin'], 'map-c');
@@ -699,14 +699,14 @@ describe('Move to Map', () => {
     // Any token's menu shows the wait, the moving token's and another's.
     for (const x of [0, 4]) {
       rightClick(x, 19);
-      expect(submenuOf('Move to Map')).toEqual(['› (Moving)']);
+      expect(submenuOf('Move to scene')).toEqual(['› (Moving)']);
       fireEvent.click(document.body);
     }
 
     await act(async () => { move.resolve({}); });
     expect(useGameStore.getState().tokens['tok-goblin']).toBeUndefined();
     rightClick(4, 19);
-    expect(submenuOf('Move to Map')).toEqual(['› Map B', '› Map C']);
+    expect(submenuOf('Move to scene')).toEqual(['› Map B', '› Map C']);
   });
 });
 
@@ -947,8 +947,8 @@ describe('what each item does', () => {
     expect(screen.getByRole('dialog', { name: /Apply effect/ })).toBeInTheDocument();
   });
 
-  it('Move to Map keeps the menu open, and a map closes it', async () => {
-    const { closed } = await chooseOn(goblin(), 'Move to Map');
+  it('Move to scene keeps the menu open, and a map closes it', async () => {
+    const { closed } = await chooseOn(goblin(), 'Move to scene');
     expect(closed).toBe(false);
     await click(menuRow('Map B'));
     expect(h.api.moveTokens).toHaveBeenCalledWith('campaign-1', 'map-a', ['tok-goblin'], 'map-b');
@@ -957,7 +957,7 @@ describe('what each item does', () => {
 
   it('Remove from Map asks first and closes the menu', async () => {
     const { closed } = await chooseOn(goblin(), 'Remove from Map');
-    expect(screen.getByText(/Remove "Goblin" from this map\?/)).toBeInTheDocument();
+    expect(screen.getByText(/Remove "Goblin" from this scene\?/)).toBeInTheDocument();
     expect(h.api.deleteToken).not.toHaveBeenCalled();
     expect(closed).toBe(true);
   });
@@ -1080,12 +1080,12 @@ describe('the door menu', () => {
 
     expect(theMenu().className).toBe(MENU);
     expect(theMenu().getAttribute('style')).toBe('left: 150px; top: 104px; visibility: visible;');
-    expect(rows()).toEqual(['# Closed Door', 'Open Door', 'Lock Door']);
+    expect(rows()).toEqual(['# Closed Door', 'Open Door', 'Lock Door', 'Lock and secret']);
   });
 
   it.each([
-    ['door-open', ['# Open Door', 'Close Door', 'Lock Door']],
-    ['door-locked', ['# Locked Door', 'Unlock Door', 'Knock']],
+    ['door-open', ['# Open Door', 'Close Door', 'Lock Door', 'Lock and secret']],
+    ['door-locked', ['# Locked Door', 'Unlock Door', 'Knock', 'Lock and secret']],
   ] as const)("shows the DM a door that is %s its state and what it may become", (type, expected) => {
     renderWithDoor(type);
     rightClickDoor();
@@ -1188,7 +1188,7 @@ describe('the door menu', () => {
       render(<MapCanvas />);
       fireEvent.contextMenu(surface(), { clientX: 950, clientY: 704 });
 
-      expect(rows()).toEqual(['# Closed Door', 'Open Door', 'Lock Door']);
+      expect(rows()).toEqual(['# Closed Door', 'Open Door', 'Lock Door', 'Lock and secret']);
       expect(theMenu().getAttribute('style')).toBe('left: 770px; top: 584px; visibility: visible;');
     });
 
@@ -1220,7 +1220,7 @@ describe('where the menus are drawn', () => {
     render(<div data-group><MapCanvas /></div>);
     fireEvent.contextMenu(surface(), { clientX: 150, clientY: 104 });
 
-    expect(rows()).toEqual(['# Closed Door', 'Open Door', 'Lock Door']);
+    expect(rows()).toEqual(['# Closed Door', 'Open Door', 'Lock Door', 'Lock and secret']);
     expect(theMenu().closest('[data-group]')).toBeNull();
     expect(theMenu().parentElement).toBe(document.body);
   });
@@ -1263,7 +1263,7 @@ describe('when a menu opens beside the map', () => {
     render(<><MapCanvas /><CampaignRoster /></>);
     const row = await screen.findByText('Brannoc');
     fireEvent.contextMenu(surface(), { clientX: 150, clientY: 104 });
-    expect(rows()).toEqual(['# Closed Door', 'Open Door', 'Lock Door']);
+    expect(rows()).toEqual(['# Closed Door', 'Open Door', 'Lock Door', 'Lock and secret']);
 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const finger = contact('touch', 1);
@@ -1351,7 +1351,7 @@ describe('when the map on screen changes', () => {
     h.set({ currentMap: mapNamed('map-a', { wallSegments: [{ id: 'd1', x1: 100, y1: 100, x2: 200, y2: 100, type: 'door-closed' }] }) });
     render(<MapCanvas />);
     fireEvent.contextMenu(surface(), { clientX: 150, clientY: 104 });
-    expect(rows()).toEqual(['# Closed Door', 'Open Door', 'Lock Door']);
+    expect(rows()).toEqual(['# Closed Door', 'Open Door', 'Lock Door', 'Lock and secret']);
 
     act(() => { h.set({ currentMap: mapNamed('map-b') }); });
 
@@ -1398,10 +1398,10 @@ describe('when the map on screen changes', () => {
   });
 });
 
-// Temporary HP grants a creature's to its token, through the token
+// Temporary hit points grants a creature's to its token, through the token
 // update route, and a character's to its sheet, over the socket. The rule
 // for a second grant is the dialog's (TemporaryHpDialog.test.tsx).
-describe('Temporary HP', () => {
+describe('Temporary hit points', () => {
   const box = () => screen.getByLabelText(/^Temporary hit points for /);
   async function grant(amount: string) {
     fireEvent.change(box(), { target: { value: amount } });
@@ -1415,7 +1415,7 @@ describe('Temporary HP', () => {
     // The server sets the temporary hit points on those stored (F13): 3 damage landed meanwhile stays.
     h.api.updateToken.mockResolvedValueOnce({ message: 'ok', token: { hp: { current: 4, max: 7, temp: 5 } } });
     rightClick(0, 19);
-    await choose('Temporary HP');
+    await choose('Temporary hit points');
     await grant('5');
 
     expect(h.api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', { hpChange: { temp: 5 } });
@@ -1427,7 +1427,7 @@ describe('Temporary HP', () => {
     render(<MapCanvas />);
     show(goblin({ hp: { current: 7, max: 7, temp: 4 } }));
     rightClick(0, 19);
-    await choose('Temporary HP');
+    await choose('Temporary hit points');
     await grant('9');
     expect(h.api.updateToken).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Take 9' })); });
@@ -1446,7 +1446,7 @@ describe('Temporary HP', () => {
     render(<MapCanvas />);
     show(hero('char-mine', 'me'));
     rightClick(2, 19);
-    await choose('Temporary HP');
+    await choose('Temporary hit points');
     await grant('6');
 
     expect(sentOf('character.hp.temporary')).toEqual([{ characterId: 'char-mine', temporary: 6 }]);
@@ -1464,12 +1464,12 @@ describe('Temporary HP', () => {
     render(<MapCanvas />);
     show(hero('char-alice', 'alice'));
     rightClick(2, 19);
-    expect(screen.queryByText('Temporary HP')).toBeNull();
+    expect(screen.queryByText('Temporary hit points')).toBeNull();
     fireEvent.keyDown(document, { key: 'Escape' });
 
     h.set({ userRole: 'GM', memberships: [MEMBERS.me('GM')], gameSystem: 'HORROR_D100' });
     show(goblin({ hp: { current: 7, max: 7, temp: 0 } }));
     rightClick(0, 19);
-    expect(screen.queryByText('Temporary HP')).toBeNull();
+    expect(screen.queryByText('Temporary hit points')).toBeNull();
   });
 });

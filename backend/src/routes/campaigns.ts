@@ -20,6 +20,7 @@ import { broadcastMapData } from '../websocket/shared';
 import { clearStealth } from '../services/stealth';
 import { afterEncounterSettings, clearEncounters } from '../services/encounters';
 import { clearRollRequests } from '../services/rollRequests';
+import { clearRestOffers } from '../services/restOffers';
 import { clearEventPrompts } from '../services/eventPrompts';
 import { closeRollProposals } from '../services/deathSaveProposals';
 import { deathSavesMode } from '../utils/rules/hitPoints';
@@ -27,7 +28,8 @@ import { clearState as clearCombatState, getState as getCombatState } from '../w
 import { isSmtpConfigured, sendCampaignInvitationEmail } from '../services/email';
 import { DEFAULT_VIBE_SETTINGS } from '../utils/vibe-presets';
 import { issueMessages } from '../validators/issueMessages';
-import { saveVibeSettings, vibeAudioRefusal, switchVibe } from '../services/vibeSave';
+import { announceVibeSave, saveVibeSettings, vibeAudioRefusal, switchVibe } from '../services/vibeSave';
+import { vibeSettingsFor } from '../services/nowPlaying';
 import { setCampaignAmbientAudio } from '../services/atmosphereAudio';
 import { setSceneWeather } from '../services/sceneWeather';
 import { WEATHER_NAMES } from '../utils/weather';
@@ -266,6 +268,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     const scenes = await scenePictures(memberships.filter((m) => m.role === 'GM').map((m) => m.campaign.currentMapId));
     const campaigns = memberships.map((m) => ({
       ...m.campaign,
+      vibeSettings: vibeSettingsFor(m.campaign.vibeSettings, m.role === 'GM'),
       memberships: m.campaign.memberships.map((other) => membershipForReader(other, { userId, role: m.role }, readable.get(m.campaignId))),
       ...(m.role === 'GM' && m.campaign.currentMapId && { currentMapImageUrl: scenes.get(m.campaign.currentMapId) }),
       userRole: m.role,
@@ -416,9 +419,7 @@ router.post('/:campaignId/practice/reset', campaignGM, practiceCampaignLimiter, 
       // The vibe and its periods are set again too; the weather comes with the map.
       const atmosphere = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { vibeSettings: true, currentVibe: true } });
       const timestamp = new Date().toISOString();
-      broadcastToCampaign(campaignId, 'vibe.settings.updated', {
-        campaignId, vibeSettings: atmosphere?.vibeSettings, currentVibe: atmosphere?.currentVibe ?? null, updatedBy: req.session.userId, timestamp,
-      });
+      if (atmosphere) await announceVibeSave(getSocketInstance(), campaignId, req.session.userId!, atmosphere);
       broadcastToCampaign(campaignId, 'dice.historyCleared', undefined);
     } catch (err) {
       logger.warn('Practice campaign reset, but not sent to the table', { err, campaignId });
@@ -531,6 +532,7 @@ router.get('/:campaignId', campaignMember, async (req: AuthenticatedRequest, res
     return res.status(200).json({
       campaign: {
         ...campaignRest,
+        vibeSettings: vibeSettingsFor(campaignRest.vibeSettings, role === 'GM'),
         memberships: campaignRest.memberships.map((m) => membershipForReader(m, reader, readableIds)),
         maps,
         characters,
@@ -1399,6 +1401,7 @@ router.delete('/:campaignId', authenticated, async (req: AuthenticatedRequest, r
     clearStealth(campaignId);
     clearEncounters(campaignId);
     clearRollRequests(campaignId);
+    clearRestOffers(campaignId);
     clearEventPrompts(campaignId);
 
     return res.status(200).json({
@@ -2511,6 +2514,23 @@ function sharedRefusal(res: Response, role: string | undefined, kind: string): R
   return null;
 }
 
+/** Whether the players read a note, for the event below: its writer is the GM, and it is lore they shared. */
+const isSharedLore = (role: string | undefined, note: { kind: string; shared: boolean } | null) => role === 'GM' && note?.kind === 'lore' && note.shared;
+
+/**
+ * Tell the campaign that the lore its members read changed: a note was shared, hidden or deleted. The event their lists
+ * of documents already wait for, as lore stands among them (Handouts); it names no note. Nobody is told of an edit or a
+ * new title, as the server never says when a shared note was last changed (loreForMember). Never throws: the change is saved.
+ */
+function announceLore(campaignId: string, before: boolean, after: boolean): void {
+  if (before === after) return;
+  try {
+    broadcastToCampaign(campaignId, 'documents.changed', { campaignId });
+  } catch (error) {
+    logger.warn('Lore change not announced; the change stands', { err: error, campaignId });
+  }
+}
+
 /**
  * GET /api/campaigns/:campaignId/notes
  * The caller's own notes for this campaign, most recently edited first.
@@ -2585,6 +2605,7 @@ router.post('/:campaignId/notes', campaignMember, async (req: AuthenticatedReque
       const at = await placement(created, parsed.data, (folder) => noteSiblings(tx, created, folder));
       return at ? tx.personalNote.update({ where: { id: created.id }, data: at }) : created;
     });
+    announceLore(campaignId, false, isSharedLore(req.campaignMembership?.role, note));
 
     return res.status(201).json({ note });
   } catch (error) {
@@ -2683,7 +2704,7 @@ router.put('/:campaignId/notes/:noteId', campaignMember, async (req: Authenticat
         campaignId: req.params.campaignId,
         userId: req.session.userId!,
       },
-      select: { id: true, campaignId: true, userId: true, folder: true, kind: true },
+      select: { id: true, campaignId: true, userId: true, folder: true, kind: true, shared: true },
     });
 
     if (!owned) {
@@ -2715,6 +2736,8 @@ router.put('/:campaignId/notes/:noteId', campaignMember, async (req: Authenticat
         },
       });
     });
+    const role = req.campaignMembership?.role;
+    announceLore(req.params.campaignId, isSharedLore(role, owned), isSharedLore(role, note));
 
     return res.status(200).json({ note });
   } catch (error) {
@@ -2729,19 +2752,18 @@ router.put('/:campaignId/notes/:noteId', campaignMember, async (req: Authenticat
  */
 router.delete('/:campaignId/notes/:noteId', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const where = { id: req.params.noteId, campaignId: req.params.campaignId, userId: req.session.userId! };
+    // Read only for who is told afterwards.
+    const was = await prisma.personalNote.findFirst({ where, select: { kind: true, shared: true } });
     // deleteMany rather than delete: the whole ownership scope goes into the
     // one statement, so there is no window between checking and deleting.
-    const { count } = await prisma.personalNote.deleteMany({
-      where: {
-        id: req.params.noteId,
-        campaignId: req.params.campaignId,
-        userId: req.session.userId!,
-      },
-    });
+    const { count } = await prisma.personalNote.deleteMany({ where });
 
     if (count === 0) {
       return res.status(404).json({ error: 'Not Found', message: 'Note not found' });
     }
+
+    announceLore(req.params.campaignId, isSharedLore(req.campaignMembership?.role, was), false);
 
     return res.status(200).json({ message: 'Note deleted' });
   } catch (error) {

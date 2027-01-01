@@ -67,7 +67,6 @@ import { getState as getCombatState, setState as setCombatState, removeCombatant
 import { tellCountPassed } from '../services/lairTurn';
 import { sendInitiativeState, resendInitiative } from '../websocket/handlers/initiative';
 import { currentMapChanged } from '../websocket/handlers/drawings';
-import { lockedDoorRefusal } from '../websocket/handlers/walls';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { resendSheetHp, sheetHpReaders, sheetControlChanged, tokenSheetIdsSentTo } from '../services/sheetHp';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
@@ -87,8 +86,8 @@ import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_S
 import { forgetQueuedReveals, lockMemories, resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
-import { cellOnMap, isHexGrid, tokenCentre } from '../utils/tokenCentre';
-import { arcaneLockApplied, arcaneLocksApplied, DOOR_LOCKED, freed, lockedDoorCrossed, openedDoors, storedWalls } from '../services/doorLocks';
+import { cellOnMap, isHexGrid } from '../utils/tokenCentre';
+import { arcaneLockApplied, arcaneLocksApplied, freed, openedDoors, playerMoveRefused, storedWalls } from '../services/doorLocks';
 import { dropStaleCrossings, triggersAfterDoorOpened } from '../services/areaTriggers';
 import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
@@ -2743,7 +2742,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       ? await sheetHpReaders(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
       : new Set<string>();
     const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions>; /** The map before, and the tokens that came under its fog or out of it. */ was: FoggedMap & { tokens: unknown }; across: string[]; hpBefore: number | null; atZero: boolean; formEnded: boolean; /** The effect of a spell's form that ended at 0 hit points. */ broken: string | null; /** A concentration save. */ owes: boolean }>> => {
-      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, wallSegments: true, ...GRID_FRAME_SELECT, ...FOG_SELECT } });
+      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, lightingEnabled: true, wallSegments: true, campaign: { select: { rules: true } }, ...GRID_FRAME_SELECT, ...FOG_SELECT } });
       let tokens = readTokens(fresh.tokens);
       const index = tokens.findIndex((t) => t.id === tokenId);
       if (index === -1) return { status: 404, error: 'Not Found', message: 'Token not found on this map' };
@@ -2770,9 +2769,12 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         };
       }
 
-      // A player walks no token through a locked door; the GM may (services/doorLocks.ts).
-      const door = requested && !isGM ? lockedDoorCrossed(storedWalls(fresh.wallSegments), tokenCentre(current, fresh), tokenCentre({ ...current, position: requested }, fresh)) : null;
-      if (door) return { status: 403, error: 'Forbidden', message: DOOR_LOCKED, door };
+      // A player walks no token through a locked door, nor through a wall where the table rule says so; the GM may (services/doorLocks.ts).
+      if (requested && !isGM) {
+        const { moved } = moveCoupled(tokens, tokenId, requested, fresh);
+        const blocked = playerMoveRefused(fresh, fresh.campaign.rules, { moved, before: tokens, put: new Set([tokenId]), held: tokenId, carried: null });
+        if (blocked) return { status: 403, error: 'Forbidden', message: blocked };
+      }
 
       // Metadata is merged into what the token already holds, so the size
       // limit has to be checked against the result. Checking only the
@@ -2906,8 +2908,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       throw err;
     });
     if (!('done' in written)) {
-      const door = 'door' in written ? written.door : undefined;
-      return sendRefusal(res, door ? { ...written, message: await lockedDoorRefusal(mapId, campaignId, membership.role, userId, door) } : written);
+      return sendRefusal(res, written);
     }
     const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves, was, across, hpBefore, atZero, formEnded, broken, owes } = written.done;
     // One that came under the fog or out of it goes from the pages or comes to them before anything names it.
@@ -3260,7 +3261,7 @@ async function findMapInCampaign(
 /** A player's move past the creature's speed, thrown inside a token edit so nothing of it is kept. */
 class PastSpeed extends Error {}
 
-type LockedEdit<T> = { status: number; error: string; message: string; door?: WallSegment } | { done: T };
+type LockedEdit<T> = { status: number; error: string; message: string } | { done: T };
 
 const MAP_GONE = { status: 404, error: 'Not Found', message: 'Map not found' } as const;
 const GEOMETRY = { width: true, height: true, gridSize: true } as const;

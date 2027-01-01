@@ -10,6 +10,7 @@ import { Ellipsis, Plus, Ruler, X } from 'lucide-react';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
 import { SymbolDisc, SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { AddLine } from '@/components/sheet/tab-effects/AddRows';
+import BackTo from '@/components/ui/BackTo';
 import Button from '@/components/ui/Button';
 import { Hint } from '@/components/ui/Block';
 import { DamageTypeField } from '@/components/ui/DamageTypeSelect';
@@ -44,12 +45,15 @@ import {
   toggleWeaponProperty,
 } from '@/utils/weaponProperties';
 import type { FifthEditionAttack, FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { attackAsWorkedOut, attackDiffers, workedOutOf } from '@/utils/sheetDefaults';
 import { cn } from '@/utils/cn';
 
 export interface AttackEditorProps {
   data: FifthEditionCharacterData;
   /** The attacks worked out from gear and features. */
   worked: DerivedAttack[];
+  /** All of them, those an own attack stands for included: what such a one goes back to. */
+  allWorked?: DerivedAttack[];
   errors: Record<string, string>;
   onChange: (path: string, value: unknown) => void;
   /** Marks a row the user has not typed in, which saving leaves out. */
@@ -175,8 +179,10 @@ function Properties({ properties, number, onChange }: { properties: string[]; nu
 }
 
 /** One of the user's own attacks, open with every value as a field. */
-function OwnAttack({ attack, index, data, error, onChange, onRemove }: {
+function OwnAttack({ attack, index, data, error, back, onChange, onRemove }: {
   attack: FifthEditionAttack; index: number; data: FifthEditionCharacterData; error: string | undefined;
+  /** The attack worked out from the gear, where this one says something else. */
+  back: DerivedAttack | undefined;
   onChange: (path: string, value: unknown) => void; onRemove: () => void;
 }) {
   const at = (field: string) => `attacks.${index}.${field}`;
@@ -245,6 +251,13 @@ function OwnAttack({ attack, index, data, error, onChange, onRemove }: {
           aria-label="Notes" className={cn(INPUT, 'w-full')} />
       </label>
 
+      {/* The worked-out numbers alone: the row, its name and its notes stay the player's. */}
+      {back && (
+        <div className={SPAN}>
+          <BackTo to={`${back.attackBonus >= 0 ? '+' : ''}${back.attackBonus} to hit, ${back.damageRoll}`} label={attack.name || back.name} onClick={() => onChange(`attacks.${index}`, attackAsWorkedOut(attack, back))} />
+        </div>
+      )}
+
       <div className="col-span-full mt-1 border-t border-hairline pt-2 [contain:inline-size]">
         {/* The buttons' hover fill keeps 8 px from the limit note. */}
         <div className={cn('flex items-center justify-between gap-2', extraFull && 'mb-1')}>
@@ -263,7 +276,7 @@ function OwnAttack({ attack, index, data, error, onChange, onRemove }: {
   );
 }
 
-export default function AttackEditor({ data, worked, errors, onChange, newRow }: AttackEditorProps) {
+export default function AttackEditor({ data, worked, allWorked = [], errors, onChange, newRow }: AttackEditorProps) {
   const attacks = data.attacks ?? [];
   const full = listIsFull(attacks);
   return (
@@ -299,10 +312,11 @@ export default function AttackEditor({ data, worked, errors, onChange, newRow }:
       <RowGroup title="Your own attacks">
         {attacks.length === 0 && <Hint>No attacks added yet.</Hint>}
         <div className="space-y-3">
-          {attacks.map((attack, index) => (
-            <OwnAttack key={`${attacks.length}-${index}`} attack={attack} index={index} data={data} error={errors[`attacks.${index}.name`]} onChange={onChange}
-              onRemove={() => onChange('attacks', attacks.filter((_, i) => i !== index))} />
-          ))}
+          {attacks.map((attack, index) => {
+            const own = workedOutOf(attack, allWorked);
+            return <OwnAttack key={`${attacks.length}-${index}`} attack={attack} index={index} data={data} back={own && attackDiffers(attack, own) ? own : undefined} error={errors[`attacks.${index}.name`]} onChange={onChange}
+              onRemove={() => onChange('attacks', attacks.filter((_, i) => i !== index))} />;
+          })}
         </div>
         <button type="button" disabled={full} className={cn(LINE_BUTTON, 'mt-3 min-h-16 w-full py-3')}
           onClick={() => onChange('attacks', [...attacks, newRow({ name: '', attackBonus: 0, damageRoll: '', damageType: '', range: 0, properties: [], notes: '' })])}>

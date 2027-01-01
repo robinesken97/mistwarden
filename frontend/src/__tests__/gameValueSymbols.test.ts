@@ -34,7 +34,6 @@ const ALLOWED: Record<string, string> = {
   'campaign/AutomationTiles.tsx:label': 'a settings row: how the app does it',
   'campaign/EditorSections.tsx:label': 'the tabs of an editor',
   'campaign/RulesSettings.tsx:label': 'a settings row has no symbols (rules §5)',
-  'campaign/RulesetControls.tsx:label': 'a settings row has no symbols (rules §5)',
   'campaign/map/cardParts.tsx:label': 'map settings (texture, atmosphere, new walls)',
   'character-sheets/fantasy-d20/FantasyD20CharacterEditor.tsx:label': 'an old system without the rules',
   'character-sheets/fifth-edition/components/ListChoice.tsx:label': 'class lists in the builder and level-up, held by level-up-look',

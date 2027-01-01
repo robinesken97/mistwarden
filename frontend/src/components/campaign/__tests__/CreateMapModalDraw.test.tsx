@@ -165,11 +165,11 @@ describe('Draw a map', () => {
   });
 
   it('deletes the uploaded picture again when the map is refused, and says why', async () => {
-    h.createMap.mockRejectedValue({ isAxiosError: true, response: { status: 400, data: { message: 'Map name is required' } } });
+    h.createMap.mockRejectedValue({ isAxiosError: true, response: { status: 400, data: { message: 'Scene name is required' } } });
     const { onCreated } = open();
     name('Crypt');
     await create();
-    expect(await screen.findByText('Map name is required')).toBeInTheDocument();
+    expect(await screen.findByText('Scene name is required')).toBeInTheDocument();
     expect(h.deleteAsset).toHaveBeenCalledWith('drawn-1');
     expect(onCreated).not.toHaveBeenCalled();
   });

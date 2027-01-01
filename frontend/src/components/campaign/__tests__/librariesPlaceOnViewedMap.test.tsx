@@ -14,6 +14,8 @@ import type { CreatureTemplate, Token, TokenTemplate } from '@/types';
 import { TokenType, TokenDisposition } from '@/types';
 import CreatureLibrary from '../CreatureLibrary';
 import TokenTemplateLibrary from '../TokenTemplateLibrary';
+import { setPlaceHidden } from '../PlaceHidden';
+import { switchOf, turn } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
 
 vi.mock('@/contexts/CampaignContext', () => ({
@@ -26,7 +28,8 @@ vi.mock('@/contexts/CampaignContext', () => ({
   }),
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: null }) }));
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
+const showToast = vi.hoisted(() => vi.fn());
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }), useOptionalToast: () => showToast }));
 vi.mock('@/components/assets/AssetPicker', () => ({ default: () => null }));
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 
@@ -61,7 +64,7 @@ beforeEach(() => {
   api.listCreatureFavorites.mockResolvedValue({ favoriteIds: [], creatures: [] });
   api.listTokenTemplates.mockResolvedValue({ templates: [torch], total: 1, limit: 100, offset: 0 });
   api.listCampaigns.mockResolvedValue({ campaigns: [] });
-  act(() => { useGameStore.getState().setTokens([], 'map-prepared'); });
+  act(() => { useGameStore.getState().setTokens([], 'map-prepared'); setPlaceHidden(true); });
 });
 
 describe('placing from a library while the DM prepares a map', () => {
@@ -95,5 +98,48 @@ describe('placing from a library while the DM prepares a map', () => {
     act(() => { useGameStore.getState().setTokens([], 'map-table'); });
     await act(async () => { answer(placed('late-bat')); });
     expect(useGameStore.getState().tokenOrder).toEqual([]);
+  });
+});
+
+// Place put a hostile creature in front of the players before the DM could hide it.
+describe('the Hidden switch over the lists', () => {
+  const place = async (Library: typeof CreatureLibrary | typeof TokenTemplateLibrary, name: string) => {
+    api.addToken.mockResolvedValue(placed('new-token'));
+    render(<Library isOpen onClose={() => {}} />);
+    await userEvent.click(await screen.findByText(name));
+    await userEvent.click(screen.getByRole('button', { name: 'Place on map' }));
+    await waitFor(() => expect(showToast).toHaveBeenCalled());
+    return api.addToken.mock.calls[0][2] as { visible: boolean; position: { x: number; y: number } };
+  };
+
+  it('is on at first: a hostile creature is placed hidden, and the DM is told', async () => {
+    expect((await place(CreatureLibrary, 'Boss Bat')).visible).toBe(false);
+    expect(switchOf('Hidden')).toBeChecked();
+    expect(screen.getByText('Hostile creatures you place from Creatures and Templates are hidden from the players.')).toBeInTheDocument();
+    expect(showToast).toHaveBeenCalledWith('Boss Bat is on the map, hidden from the players.', 'success');
+  });
+
+  it('off, a hostile creature is placed in sight, and the choice is kept for both lists', async () => {
+    const first = render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
+    await screen.findByText('Torch Prop');
+    turn('Hidden', false);
+    first.unmount();
+    expect((await place(CreatureLibrary, 'Boss Bat')).visible).toBe(true);
+    expect(switchOf('Hidden')).not.toBeChecked();
+    expect(showToast).toHaveBeenCalledWith('Boss Bat is on the map.', 'success');
+  });
+
+  it('hides a hostile template, and nothing that is not hostile', async () => {
+    api.listTokenTemplates.mockResolvedValue({ templates: [{ ...torch, type: TokenType.NPC, disposition: TokenDisposition.HOSTILE }], total: 1, limit: 100, offset: 0 });
+    expect((await place(TokenTemplateLibrary, 'Torch Prop')).visible).toBe(false);
+  });
+
+  it('leaves a neutral one in sight', async () => {
+    expect((await place(TokenTemplateLibrary, 'Torch Prop')).visible).toBe(true);
+  });
+
+  it('puts the next one beside the last, not on it', async () => {
+    act(() => { useGameStore.getState().setTokens([placed('first').token], 'map-prepared'); });
+    expect((await place(CreatureLibrary, 'Boss Bat')).position).not.toEqual({ x: 10, y: 10 });
   });
 });

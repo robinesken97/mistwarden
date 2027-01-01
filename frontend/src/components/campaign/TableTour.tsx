@@ -11,7 +11,7 @@
  * how they find their targets are in tour/tourSteps.ts.
  */
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Signpost, X } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { CLOSE_BUTTON_IN_ROW, DIALOG_CARD, DIALOG_HEAD_LINE } from '@/components/ui/Modal';
@@ -20,10 +20,11 @@ import TitleTile from '@/components/ui/TitleTile';
 import { cn } from '@/utils/cn';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { useCompactLayout } from '@/contexts/LayoutContext';
+import { useToast } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
 import { controlsToken } from '@/utils/tokenOwnership';
 import {
-  clearTour, findShown, loadTour, pageDom, revealStep, saveTour, stepNote, TOUR_START_EVENT, TOURS, type TourKind,
+  clearTour, findShown, loadTour, offersTour, pageDom, revealStep, saveTour, startTour, stepNote, TOUR_START_EVENT, tourAnswered, TOURS, type TourKind,
 } from './tour/tourSteps';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
@@ -35,6 +36,8 @@ export interface TableTourProps {
   userId?: string;
   role?: string | null;
 }
+
+const OFFER_ID = 'tour-offer';
 
 /** The card's gap from the screen's edges and from its target, in pixels. */
 const GAP = 16;
@@ -100,6 +103,17 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     window.addEventListener(TOUR_START_EVENT, start);
     return () => window.removeEventListener(TOUR_START_EVENT, start);
   }, []);
+
+  // The first visit: one line that offers it. It goes with the table, whose tour it starts, and comes back on the next visit
+  // until it is answered.
+  const { showToast, dismissToast } = useToast();
+  const started = index !== null;
+  const offer = useEffectEvent(() => {
+    if (!started && role !== 'SPECTATOR' && offersTour()) showToast('New here? The tour shows you around.', 'info', 0, { label: 'Take the tour', onClick: startTour, onClose: tourAnswered, toastId: OFFER_ID });
+  });
+  const withdraw = useEffectEvent(() => dismissToast(OFFER_ID));
+  useEffect(() => { offer(); return () => withdraw(); }, []);
+  useEffect(() => { if (started) { tourAnswered(); withdraw(); } }, [started]);
 
   // The place, kept on this device; forgotten as the tour ends, and not as
   // another campaign opens with no tour of its own.

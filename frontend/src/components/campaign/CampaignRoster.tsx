@@ -9,6 +9,7 @@
 
 import Unfold, { UNFOLD_SURFACE } from '@/components/ui/Unfold';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
+import { spotOnScreen } from './map/placeSpot';
 import { CREATURE_DISC, HP_HUES, hpTier, hueColour, tokenRing } from '@/utils/tokenColours';
 import { createPortal, flushSync } from 'react-dom';
 import { useState, useEffect, useEffectEvent, useMemo, useRef, type HTMLAttributes, type ReactNode, type SyntheticEvent } from 'react';
@@ -40,7 +41,6 @@ import { CAP, OnOff } from '@/components/ui/SettingsBlocks';
 import HitPointRow, { OPEN_ROW } from './HitPointRow';
 import { InvitePlayerButton } from './CampaignInfo';
 import HandOverDialog from './HandOverDialog';
-import LeaveCampaign from './LeaveCampaign';
 import { NONE, RowMore } from './panelList';
 import CharacterContextMenu from './CharacterContextMenu';
 import CharacterRollPicker from './CharacterRollPicker';
@@ -49,7 +49,7 @@ import TemporaryHpDialog from './TemporaryHpDialog';
 import { characterTemporaryHp } from '@/utils/temporaryHp';
 import Toast, { useToast } from '@/components/Toast';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import type { AccessRevoked, Character, RosterMember, User, CampaignMembership } from '@/types';
+import type { Character, RosterMember, User, CampaignMembership } from '@/types';
 import type { FlatMenuItem } from '@/components/ui/menu';
 import { CampaignRole, TokenLayer } from '@/types';
 import { CAMPAIGN_ROLE_LABEL, CAMPAIGN_ROLE_SHORT, isCampaignOwner } from '@/utils/campaignRoles';
@@ -66,11 +66,9 @@ import { useStandIns } from '@/utils/standIns';
 interface MemberMenu { x: number; y: number; userId: string; byKeyboard: boolean; opening: number }
 
 /** A character's menu, open at a point. */
-interface CharacterMenu { x: number; y: number; characterId: string; characterUserId: string; opening: number }
+interface CharacterMenu { x: number; y: number; characterId: string; characterUserId: string; byKeyboard: boolean; opening: number }
 
-export default function CampaignRoster({ onLeft, standIn }: {
-  /** Told when the member has left the campaign from here. */
-  onLeft?: (revoked: AccessRevoked) => void;
+export default function CampaignRoster({ standIn }: {
   /** The DM's stand-in actions on a player's character (useStandInMenu); without them the menu has none. */
   standIn?: { choose: (characterId: string) => void; takeBack: (characterId: string) => void };
 }) {
@@ -106,7 +104,7 @@ export default function CampaignRoster({ onLeft, standIn }: {
   const [contextMenu, setContextMenu] = useState<CharacterMenu | null>(null);
   const menuOpenings = useRef(0);
   const [rollPicker, setRollPicker] = useState<{ x: number; y: number; characterId: string } | null>(null);
-  // The character whose Temporary HP... dialog is open.
+  // The character whose temporary hit points dialog is open.
   const [temporaryHpFor, setTemporaryHpFor] = useState<string | null>(null);
   const [temporaryHpStart, setTemporaryHpStart] = useState<number>();
   // The character Remove from Campaign asks about. Kept apart from the menu,
@@ -184,14 +182,15 @@ export default function CampaignRoster({ onLeft, standIn }: {
   // Get user's membership in campaign
   const userMembership = campaign?.memberships?.find(m => m.userId === user?.id);
 
-  // A character's menu, opened at a point by a right-click or a long-press
-  const handleCharacterMenu = (at: LongPressPoint, characterId: string, characterUserId: string) => {
+  // A character's menu, opened at a point by its row's "...", a right-click or a long-press
+  const handleCharacterMenu = (at: LongPressPoint, characterId: string, characterUserId: string, byKeyboard = false) => {
     menuOpenings.current += 1;
     setContextMenu({
       x: at.clientX,
       y: at.clientY,
       characterId,
       characterUserId,
+      byKeyboard,
       opening: menuOpenings.current,
     });
   };
@@ -246,8 +245,8 @@ export default function CampaignRoster({ onLeft, standIn }: {
    *
    * The drag works too, but only if you can see both the roster and the map at
    * once — and it is the only way there was, so a GM with the roster open over
-   * the map had no way to place anyone. Placed at the centre of the map, the
-   * same as the creature library, because a menu click has no cursor position.
+   * the map had no way to place anyone. Placed in the middle of what the screen
+   * shows, as from the creature library, because a menu click has no cursor position.
    */
   const handleAddTokenToMap = async () => {
     if (!contextMenu || !campaign || !viewedMap) return;
@@ -257,10 +256,7 @@ export default function CampaignRoster({ onLeft, standIn }: {
     handleCloseContextMenu();
     if (!character) return;
 
-    const position = {
-      x: Math.floor(viewedMap.width / 2),
-      y: Math.floor(viewedMap.height / 2),
-    };
+    const position = spotOnScreen(viewedMap, { width: 1, height: 1 });
 
     try {
       const result = await api.addToken(
@@ -285,7 +281,7 @@ export default function CampaignRoster({ onLeft, standIn }: {
   };
 
   /**
-   * What Temporary HP... would grant this viewer on a roster character, with
+   * What Temporary hit points would grant this viewer on a roster character, with
    * the hit points the roster shows, or null (utils/temporaryHp).
    */
   const temporaryHpOf = (characterId: string, viewer: User, membership: CampaignMembership) => {
@@ -335,7 +331,7 @@ export default function CampaignRoster({ onLeft, standIn }: {
     }
     if (temporaryHpOf(menu.characterId, viewer, membership)) {
       items.push({
-        kind: 'command', id: 'temporary-hp', icon: ShieldPlus, label: 'Temporary HP',
+        kind: 'command', id: 'temporary-hp', icon: ShieldPlus, label: 'Temporary hit points',
         run: () => {
           setTemporaryHpFor(menu.characterId);
           handleCloseContextMenu();
@@ -351,7 +347,7 @@ export default function CampaignRoster({ onLeft, standIn }: {
     const played = roster.flatMap((member) => member.characters).find((c) => c.id === menu.characterId)?.standIn;
     if (standIn && membership.role === 'GM') {
       // Only a player's character gets one; one it has stays when its owner becomes a spectator.
-      if (campaign?.memberships?.find((m) => m.userId === menu.characterUserId)?.role === CampaignRole.PLAYER) items.push({ kind: 'command', id: 'stand-in', icon: Gamepad2, label: played ? 'Change stand-in' : 'Stand-in', run: () => { standIn.choose(menu.characterId); handleCloseContextMenu(); } });
+      if (campaign?.memberships?.find((m) => m.userId === menu.characterUserId)?.role === CampaignRole.PLAYER) items.push({ kind: 'command', id: 'stand-in', icon: Gamepad2, label: played ? 'Change stand-in' : 'Stand-in', note: 'Someone else plays this character.', run: () => { standIn.choose(menu.characterId); handleCloseContextMenu(); } });
       if (played) items.push({ kind: 'command', id: 'take-back', icon: Undo2, label: 'End stand-in', run: () => { standIn.takeBack(menu.characterId); handleCloseContextMenu(); } });
     }
     const npc = membership.role === 'GM' ? campaign?.characters?.find((c) => c.id === menu.characterId)?.npc : undefined;
@@ -432,6 +428,7 @@ export default function CampaignRoster({ onLeft, standIn }: {
     onToggleOpened: toggleOpened,
     onCharacterClick: handleCharacterClick,
     onCharacterMenu: handleCharacterMenu,
+    characterMenuOf: contextMenu?.characterId ?? null,
     hasMemberMenu: (userId) => seatItems(userId).length > 0,
     memberMenuOf: memberMenu?.userId ?? null,
     onMemberMenu: (at, userId, byKeyboard) => {
@@ -458,9 +455,10 @@ export default function CampaignRoster({ onLeft, standIn }: {
       aria-label="Party overview"
       title="Party overview."
       onClick={() => setOverviewOpen(true)}
-      className={cn('inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-fill hover:text-ink', FOCUS_RING)}
+      className={cn('inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl px-2 text-sm font-semibold text-ink-secondary hover:bg-fill hover:text-ink', FOCUS_RING)}
     >
-      <LayoutGrid className="size-4" aria-hidden="true" />
+      <LayoutGrid className="size-4 shrink-0" aria-hidden="true" />
+      <span className="[text-box:trim-both_cap_alphabetic]">Overview</span>
     </button>
   );
 
@@ -499,10 +497,6 @@ export default function CampaignRoster({ onLeft, standIn }: {
 
       <CampaignScores />
 
-      {/* The DM leaves from Campaign info; a member also from here (sketch 7 and 8). */}
-      {!isGM && userRole && campaign && onLeft && (
-        <div className="mt-7"><LeaveCampaign campaign={campaign} userRole={userRole} onLeft={onLeft} /></div>
-      )}
     </div>
 
       {/* GM Character Overview Modal */}
@@ -528,6 +522,7 @@ export default function CampaignRoster({ onLeft, standIn }: {
           key={contextMenu.opening}
           x={contextMenu.x}
           y={contextMenu.y}
+          autoFocus={contextMenu.byKeyboard}
           items={characterMenuItems(contextMenu, user, userMembership)}
           onClose={handleCloseContextMenu}
           title={roster.flatMap((member) => member.characters).find((c) => c.id === contextMenu.characterId)?.name}
@@ -562,7 +557,7 @@ export default function CampaignRoster({ onLeft, standIn }: {
         />
       )}
 
-      {/* Temporary HP..., from a character's menu */}
+      {/* Temporary hit points, from a character's menu */}
       {temporaryHpFor && user && userMembership && (() => {
         const target = temporaryHpOf(temporaryHpFor, user, userMembership);
         const name = roster.flatMap((member) => member.characters).find((c) => c.id === temporaryHpFor)?.name;
@@ -630,8 +625,9 @@ interface RowsEnv {
   opened: ReadonlySet<string>;
   onToggleOpened: (characterId: string) => void;
   onCharacterClick: (characterId: string) => void;
-  /** Open a character's menu at a point: a right-click, or a finger's long-press. */
-  onCharacterMenu: (at: LongPressPoint, characterId: string, characterUserId: string) => void;
+  /** Open a character's menu at a point: its row's "...", a right-click, or a finger's long-press; and whose is open. */
+  onCharacterMenu: (at: LongPressPoint, characterId: string, characterUserId: string, byKeyboard?: boolean) => void;
+  characterMenuOf: string | null;
   /** Whether a member with no character has a menu for this viewer, whose is open, and opening it at a point. */
   hasMemberMenu: (userId: string) => boolean;
   memberMenuOf: string | null;
@@ -785,13 +781,30 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
     flushSync(() => env.onToggleOpened(character.id));
     if (!open) document.getElementById(panelId)?.querySelector('input')?.focus();
   };
-  const trailing = !shownHp ? undefined
+  const figure = !shownHp ? undefined
     : !canAdjust ? <div className={FIGURE_COLUMN}><HpFigure hp={shownHp} /></div> : (
       <button type="button" {...OWN_EVENTS} onClick={toggleHitPoints} aria-expanded={open} aria-controls={panelId} title="Change hit points" className={cn(FIGURE_COLUMN, 'rounded-sm', FOCUS_RING)}>
         <HpFigure hp={shownHp} />
         <span className="sr-only">, {open ? 'close' : 'change'} hit points of {character.name}</span>
       </button>
     );
+
+  const trailing = (
+    <span className="flex shrink-0 items-center">
+      {figure}
+      <span {...OWN_EVENTS}>
+        <RowMore
+          name={character.name}
+          menuKey={character.id}
+          open={env.characterMenuOf === character.id}
+          onPress={(from) => {
+            const rect = from.getBoundingClientRect();
+            env.onCharacterMenu({ clientX: rect.left, clientY: rect.bottom }, character.id, character.userId, true);
+          }}
+        />
+      </span>
+    </span>
+  );
 
   const picture = (
     <CombatantPicture
