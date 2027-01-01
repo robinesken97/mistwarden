@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2027-01-01.
 /** One row per name (utils/onePerName.ts), with invented books. */
 
-import { choosesVersion, onePerName, pickedRow, type LibraryRow } from '../onePerName';
+import { choosesVersion, onePerName, pickedRow, rowVersions, type LibraryRow } from '../onePerName';
 
 type Sub = { name: string; traits?: string[]; abilityBonuses?: unknown[]; replacesAbilityBonuses?: boolean; from?: { id: string; source: string; featureTexts: unknown } };
 type Species = LibraryRow & { data: { size?: string; speed?: number; traits: string[]; subspecies: Sub[] } };
@@ -53,8 +53,10 @@ describe('onePerName', () => {
     const other = species('custom:other', { size: 'Small', speed: 25, traits: ['Roots'] });
     const [row] = onePerName([other, FULL, ADDS]);
     expect(row.versions?.map((v) => v.id)).toEqual(['custom:other']);
-    // The version is merged like the base: nothing another book adds is lost by choosing it.
-    expect(subs(row.versions![0] as Species).map(([n]) => n).sort()).toEqual(['Bog', 'Dusk Mossfolk (Gloam)', 'Hill']);
+    // Sent as its own book has it; read, it is merged like the base: nothing another book adds is lost by choosing it.
+    expect(row.versions).toEqual([other]);
+    const [, version] = rowVersions<Species>(JSON.parse(JSON.stringify(row)));
+    expect(subs(version).map(([n]) => n).sort()).toEqual(['Bog', 'Dusk Mossfolk (Gloam)', 'Hill']);
   });
 
   it('asks a person for the book only where the administrator leaves it to the players', () => {
@@ -92,6 +94,26 @@ describe('onePerName', () => {
     expect(onePerName([path('a', 2, { pinned: true }), path('home', 3, { source: 'custom', campaignId: 'c1' })])[0].id).toBe('home');
   });
 
+  it('never hides the campaign’s own row behind a book’s, however little it holds', () => {
+    const own = (data: Partial<Species['data']>) => species('custom', data, { id: 'own', campaignId: 'c1' });
+    for (const data of [{}, { traits: ['House'] }, { speed: 40 }]) {
+      const [row] = onePerName([{ ...FULL, pinned: true }, own(data), SRD]);
+      expect(row).toMatchObject({ id: 'own', description: 'custom text', data: { traits: data.traits ?? [] }, versions: [{ id: 'custom:full' }] });
+    }
+    // One that says nothing but subspecies joins the book's: they stand in its list.
+    const [row] = onePerName([FULL, own({ subspecies: [sub('Attic', ['Dust'])] })]);
+    expect([row.id, subs(row).at(-1)]).toEqual(['custom:full', ['Attic', 'custom']]);
+  });
+
+  it('sends each book’s subspecies and texts once, however many books tell the name', () => {
+    const book = (i: number) => species(`custom:b${i}`, { size: 'Medium', speed: 20 + i, traits: ['Roots'], subspecies: [sub(`Kin ${i}`, [`Gift ${i}`])] }, { featureTexts: { [`Gift ${i}`]: `Text ${i}.` } });
+    const [row] = onePerName(Array.from({ length: 12 }, (_, i) => book(i)));
+    expect(row.versions).toHaveLength(11);
+    // Once in the base's list, and once in its own book's row.
+    expect(JSON.stringify(row).match(/Text 5\./g)).toHaveLength(2);
+    expect(rowVersions<Species>(row).every((v) => v.data.subspecies.length === 12)).toBe(true);
+  });
+
   it('takes one stray trait for no species of its own: what a player needs decides', () => {
     const stray = species('custom:a-stray', { traits: ['Gloaming'], subspecies: ['Dusk', 'Dawn', 'Noon', 'Night'].map((n) => sub(n, ['A', 'B', 'C'])) });
     // Beside the SRD's alone, which an other book's full row would be shown before.
@@ -110,7 +132,10 @@ describe('onePerName', () => {
     const late = species('custom:late', { subspecies: [sub('Bog', ['Wade', 'Swim'])] }, { featureTexts: { Swim: 'You swim.' } });
     const [row] = onePerName([FULL, late]);
     expect(row.data.subspecies.find((s) => s.name === 'Bog')?.traits).toEqual(['Wade']);
-    const [version] = row.versions as Species[];
+    const [, version] = rowVersions<Species>(row);
+    // The same one each time, for what compares by identity.
+    expect(rowVersions<Species>(row)[1]).toBe(version);
+    expect(pickedRow<Species>([row], { name: 'Mossfolk', source: 'custom:late' })).toBe(version);
     // The species as the fullest book has it, with that book's subspecies and its text.
     expect(version).toMatchObject({ id: 'custom:late', source: 'custom:late', textsOf: 'custom:full', data: { size: 'Medium', speed: 30, traits: ['Roots', 'Bark'] } });
     expect(version.data.subspecies.map((s) => [s.name, s.traits, s.from?.source])).toEqual([['Hill', ['Sturdy'], 'custom:full'], ['Bog', ['Wade', 'Swim'], 'custom:late']]);

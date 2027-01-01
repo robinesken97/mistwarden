@@ -42,7 +42,7 @@ import { SRD_SUBCLASS_FEATURES } from './srdFeatures.subclass';
 export const FEATURE_KINDS = ['class', 'subclass', 'species', 'background', 'feat', 'item', 'spell'] as const;
 export type FeatureKind = (typeof FEATURE_KINDS)[number];
 
-/** Where a sheet's feature came from: "Cleric" level 2, "Life Domain", "Hill Dwarf"; `source`: the book of a name that stands in several ("custom:<tag>"), absent for the SRD's. */
+/** Where a sheet's feature came from: "Cleric" level 2, "Life Domain", "Hill Dwarf"; `source`: the book whose row it was ("custom:<tag>", "srd"), absent where the sheet does not know it (made before it was stored, or typed). */
 export interface FeatureOrigin { kind: FeatureKind; owner: string; level?: number; source?: string }
 
 /** A line for the sheet, `{n}` in it for `amount`. */

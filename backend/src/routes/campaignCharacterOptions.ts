@@ -16,7 +16,7 @@ import { campaignMember } from '../middleware/compose';
 import { prisma } from '../config/database';
 import { classRowForReader, readsSpellText } from '../services/libraryText';
 import logger from '../utils/logger';
-import { onePerName } from '../utils/onePerName';
+import { nameKey, onePerName } from '../utils/onePerName';
 import { campaignLibrary, withEditions } from '../services/librarySources';
 
 const router = Router({ mergeParams: true });
@@ -44,8 +44,27 @@ export async function characterOptions(campaignId: string | null, readsText: boo
   return { species: s, backgrounds: b, feats: f };
 }
 
+/**
+ * The species and backgrounds a sheet's defaults are read from (frontend utils/sheetDefaults.ts): every book's row, numbers
+ * only, without the texts. Of a name the campaign lists also the row of a switched-off book, `unlisted`: a character made
+ * with it is not offered another book's numbers as its own. The same rows readClass gives as `sameNamed`.
+ */
+export async function optionNumbers(campaignId: string | null) {
+  const library = campaignId ? await campaignLibrary(campaignId) : null;
+  const query = { where: campaignId ? { OR: [{ campaignId: null }, { campaignId }] } : { campaignId: null }, select: { id: true, name: true, source: true, campaignId: true, data: true } as const };
+  const [species, backgrounds] = await Promise.all([prisma.speciesTemplate.findMany(query), prisma.backgroundTemplate.findMany(query)]);
+  const off = new Set(library?.off);
+  const isOff = (r: { campaignId: string | null; source: string }) => !r.campaignId && off.has(r.source);
+  const rows = <T extends { name: string; source: string; campaignId: string | null }>(all: T[]) => {
+    const listed = new Set(all.filter((r) => !isOff(r)).map(nameKey));
+    return all.filter((r) => listed.has(nameKey(r))).map((r) => ({ ...r, ...(isOff(r) && { unlisted: true as const }), ...(library && !library.prefers(r) && { otherEdition: true as const }) }));
+  };
+  return { species: rows(species), backgrounds: rows(backgrounds), feats: [] };
+}
+
 router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    if (req.query.numbers === '1') return res.json(await optionNumbers(req.params.campaignId));
     return res.json(await characterOptions(req.params.campaignId, await readsSpellText(req), req.query.all === '1'));
   } catch (error) {
     logger.error('Error listing character options:', error);

@@ -29,6 +29,6 @@ type SubclassDetailRow = SubclassRow & LibrarySubclass & { description: string |
 export interface ClassDetail extends ClassListRow, LibraryClass {
   description: string | null;
   subclasses: Array<OnePerName<SubclassDetailRow>>;
-  /** Every row of a name that stands in several books, for a character that holds one of them; `unlisted`: of a book the campaign has switched off. Absent from an older server. */
+  /** The rows of a name that stands in several books which `subclasses` does not give with their own texts, for a character that holds one of them; `unlisted`: of a book the campaign has switched off. Absent from an older server. */
   sameNamed?: Array<SubclassDetailRow & { unlisted?: boolean }>;
 }

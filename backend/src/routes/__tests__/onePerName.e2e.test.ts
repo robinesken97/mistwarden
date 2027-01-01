@@ -92,6 +92,30 @@ it('gives a player who may not read imported texts none, in the subspecies and v
   expect(text).toContain('"Dusk"');
 });
 
+it('sends each version as its own book has it, without what the other books add', async () => {
+  const [row] = await species(gm.agent);
+  expect((row.versions as unknown as Array<{ data: { subspecies: unknown[] } }>)[0].data.subspecies).toEqual([]);
+});
+
+it('gives a sheet every book\'s numbers without texts, a switched-off one\'s marked while the campaign lists the name', async () => {
+  const numbersOf = async () => {
+    const mine = await species(player.agent, { numbers: '1' }) as unknown as Array<{ source: string; unlisted?: boolean; data: { speed?: number } }>;
+    expect(JSON.stringify(mine)).not.toMatch(/roots\.|gloom|About|featureTexts|description/);
+    return Object.fromEntries(mine.map((r) => [r.source, [r.data.speed, r.unlisted]]));
+  };
+  expect(await numbersOf()).toEqual({ [FULL]: [30, undefined], [OTHER]: [25, undefined], [ADDS]: [undefined, undefined] });
+  await allow(OTHER, false);
+  expect(await numbersOf()).toEqual({ [FULL]: [30, undefined], [OTHER]: [25, true], [ADDS]: [undefined, undefined] });
+  // A name no listed book has is not told.
+  await allow(FULL, false);
+  await allow(ADDS, false);
+  expect(await numbersOf()).toEqual({});
+  for (const book of [FULL, OTHER, ADDS]) await allow(book, true);
+  const instance = await player.agent.get('/api/character-options').query({ numbers: '1' });
+  expect(instance.body.species.filter((s: { name: string }) => s.name === MOSS)).toHaveLength(3);
+  expect(instance.text).not.toContain('featureTexts');
+});
+
 it('merges only the books the campaign lists: with the fullest switched off the next is shown', async () => {
   await allow(FULL, false);
   let [row] = await species(player.agent);
@@ -108,6 +132,11 @@ it('lists a subclass two books print alike once, in the list and in its class', 
   const mine = (rows: Array<{ name: string; versions?: unknown }>) => rows.filter((s) => s.name === PATH).map((s) => s.versions);
   expect(mine(list.body.subclasses)).toEqual([undefined]);
   expect(mine((await gm.agent.get(`/api/campaigns/${campaignId}/classes/${classId}`)).body.subclasses)).toEqual([undefined]);
+});
+
+it('sends a reader of the texts each row of a subclass once', async () => {
+  const body = (await gm.agent.get(`/api/campaigns/${campaignId}/classes/${classId}`)).body as Record<'subclasses' | 'sameNamed', Array<{ name: string; source: string }>>;
+  expect([...body.subclasses, ...body.sameNamed].filter((s) => s.name === PATH).map((s) => s.source).sort()).toEqual([FULL, OTHER].sort());
 });
 
 it('sends a class every row of a subclass two books have, one of a switched-off book marked, for the character that holds it', async () => {

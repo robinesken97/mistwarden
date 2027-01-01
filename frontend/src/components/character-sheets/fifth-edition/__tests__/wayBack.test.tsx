@@ -110,13 +110,13 @@ describe('Stats', () => {
     const row = (source: string, speed: number, darkvision: number, skills: string[]) => ({
       id: source, name: 'Dwarf', source, data: { speed, darkvision, abilityBonuses: [], skills, languages: [], proficiencies: [], traits: ['Stonecraft'], subspecies: [] },
     });
-    const one = { ...row('custom:one', 35, 120, ['Arcana']), versions: [row('custom:two', 20, 30, ['Nature'])] };
-    api.listCampaignCharacterOptions.mockResolvedValue({ species: [one], backgrounds: [], feats: [] });
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [row('custom:one', 35, 120, ['Arcana']), { ...row('custom:two', 20, 30, ['Nature']), unlisted: true }], backgrounds: [], feats: [] });
     const made = (source?: string) => ({ featuresAndTraits: [{ name: 'Stonecraft', origin: { kind: 'species', owner: 'Dwarf', ...(source && { source }) } }] });
     await open(made('custom:two'));
     goTo('Stats');
     expect(await screen.findByRole('button', { name: 'Back to 20, Base walking speed' })).toBeInTheDocument();
     expect(back('Back to 30, Darkvision')).toBeInTheDocument();
+    expect(api.listCampaignCharacterOptions).toHaveBeenCalledWith(null, 'numbers');
     goTo('Skills');
     expect(back('Back to proficient, Nature')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Back to .*Arcana/ })).toBeNull();

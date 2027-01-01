@@ -48,9 +48,10 @@ export async function listClasses(campaignId: string | null, all = false) {
  * not in the scope. Read by id, so a source the campaign does not list still
  * answers: a sheet's level-up reads its subclass's texts from here. The listed
  * sources merge first, as the list does; an unlisted one only adds names.
- * `sameNamed` has every row of a name that stands in several books, for a
- * character that holds one of them: the one it was built with stays its own,
- * merged away or `unlisted` (its source switched off) as it may be.
+ * `sameNamed` has the rows of a name that stands in several books which
+ * `subclasses` does not give whole, for a character that holds one of them: the
+ * one it was built with stays its own, merged away or `unlisted` (its source
+ * switched off) as it may be.
  */
 export async function readClass(campaignId: string | null, classId: string, readsText: () => Promise<boolean>) {
   const where = visibleFrom(campaignId);
@@ -68,9 +69,11 @@ export async function readClass(campaignId: string | null, classId: string, read
   const listed = onePerName(rows.filter((s) => !isOff(s)));
   const names = new Set(listed.map(nameKey));
   const unlisted = onePerName(rows.filter((s) => isOff(s) && !names.has(nameKey(s))));
+  // With its own texts: one this reader may not read may stand there with the SRD's.
+  const given = new Set(listed.flatMap((s) => [s, ...(s.versions ?? [])]).filter((s) => s.featureTexts !== null && !('textsOf' in s)).map((s) => s.id));
   const count = new Map<string, number>();
   for (const s of rows) count.set(nameKey(s), (count.get(nameKey(s)) ?? 0) + 1);
-  const sameNamed = rows.filter((s) => count.get(nameKey(s))! > 1).map((s) => ({ ...s, ...(isOff(s) && { unlisted: true as const }) }));
+  const sameNamed = rows.filter((s) => count.get(nameKey(s))! > 1 && !given.has(s.id)).map((s) => ({ ...s, ...(isOff(s) && { unlisted: true as const }) }));
   return { ...classRowForReader(found, reads), subclasses: [...listed, ...unlisted], sameNamed };
 }
 

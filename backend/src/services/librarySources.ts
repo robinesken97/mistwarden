@@ -28,7 +28,7 @@ import { z } from 'zod';
 import { prisma } from '../config/database';
 import { issueMessages } from '../validators/issueMessages';
 import { preferBookRows } from '../utils/preferBookRows';
-import { nameKey, onePerName, rowVersions, shownKey } from '../utils/onePerName';
+import { nameKey, onePerName, shownKey } from '../utils/onePerName';
 import { EditionSchema, SourceNameSchema, type Edition } from '../validators/librarySources';
 import { CONTENT_POLICIES, type ContentPolicy } from '../validators/campaigns';
 
@@ -315,7 +315,7 @@ async function duplicateGroups() {
         // As they stand without an administrator's choice: the base is the fullest.
         const entries = isMerged(kind) ? onePerName((group as Array<(typeof group)[number] & { id: string }>).map((r) => ({ ...r, pinned: false }))) : [];
         const versions = entries.filter((e) => e.versions).map((e) => {
-          const sources = rowVersions(e).map((r) => r.source);
+          const sources = [e, ...e.versions!].map((r) => r.source);
           const pick = picked.get(shownKey(kind, e));
           // A book that tells the name no differently any more is no choice.
           return { edition: e.edition!, fullest: e.source, sources: sources.sort(), shown: pick === PLAYERS_CHOOSE || sources.includes(pick!) ? pick! : null };

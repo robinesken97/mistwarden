@@ -40,7 +40,7 @@ import {
 } from '@/utils/libraryRowContent';
 import { CASTER_WORDS, classPrimary, featMeta, speciesSize, speciesSpecial } from '@/utils/libraryRowMeta';
 import type { BackgroundRow, CharacterOptions, FeatRow, SpeciesRow } from '@/types/characterOptions';
-import { onePerName, rowVersions } from '@/utils/onePerName';
+import { onePerName, rowVersions, type OnePerName } from '@/utils/onePerName';
 import { subraceAbilities, subraceKeyTrait, subraceTotals, type Subrace } from '@/utils/speciesGroups';
 import { BooksOf } from '@/hooks/useBookTitle';
 import { traitUnder } from '@/utils/characterBuilder';
@@ -107,8 +107,8 @@ export interface OptionEntry {
 const isHalfFeat = (f: FeatRow) => !!f.data.abilityBonus;
 
 /** An entry per row, the row's versions as entries of their own under it. */
-function entriesOf<T extends { versions?: object[] }>(rows: T[] | undefined, entry: (row: T) => OptionEntry): OptionEntry[] {
-  return (rows ?? []).map((r) => ({ ...entry(r), ...(r.versions && { versions: r.versions.map((v) => entry(v as T)) }) }));
+function entriesOf<T extends object>(rows: Array<OnePerName<T>> | undefined, entry: (row: T) => OptionEntry): OptionEntry[] {
+  return (rows ?? []).map((r) => ({ ...entry(r), ...(r.versions && { versions: rowVersions<T>(r).slice(1).map(entry) }) }));
 }
 
 /** Rows for a segment from what the routes sent. */
@@ -266,7 +266,7 @@ function OptionsLibraryContent() {
   const versionOf = (e: OptionEntry) => ({ id: e.id, source: e.from.source, playersChoose: e.from.playersChoose });
   // The opened entry as the chosen book tells it.
   const entryDetails = (e: OptionEntry) => {
-    const v = rowVersions(e).find((x) => x.id === versionId) ?? e;
+    const v = e.versions?.find((x) => x.id === versionId) ?? e;
     return {
       actions: (
         <>

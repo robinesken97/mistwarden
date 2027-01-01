@@ -2104,10 +2104,13 @@ class ApiClient {
     return response.data;
   }
 
-  /** A campaign's species, backgrounds and feats, with the texts this reader may read (Mistwarden, character builder). */
-  /** With `all`, a name that is both an SRD row and a book's keeps both (the Options tab's Source filter). */
-  async listCampaignCharacterOptions(campaignId: string | null, all = false): Promise<CharacterOptions> {
-    const params = all ? { params: { all: 1 } } : undefined;
+  /**
+   * A campaign's species, backgrounds and feats, with the texts this reader may read (Mistwarden, character builder).
+   * With `all`, a name that is both an SRD row and a book's keeps both (the Options tab's Source filter); with 'numbers' every
+   * book's species and backgrounds without texts, a switched-off one's marked `unlisted` (utils/sheetDefaults.ts).
+   */
+  async listCampaignCharacterOptions(campaignId: string | null, all: boolean | 'numbers' = false): Promise<CharacterOptions> {
+    const params = all ? { params: { [all === 'numbers' ? 'numbers' : 'all']: 1 } } : undefined;
     const response = await (campaignId ? this.client.get(`/api/campaigns/${campaignId}/character-options`, params) : this.client.get(`/api/character-options`, params));
     return response.data;
   }

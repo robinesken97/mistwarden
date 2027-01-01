@@ -322,8 +322,8 @@ function textFor(row: { name: string; source: string; textsOf?: string; featureT
   return book.startsWith(IMPORTED_SPELL_PREFIX) ? `See ${row.name} in the ${library}.` : text;
 }
 
-/** The book an origin names: none for the SRD's row, or the player's own entry. */
-const bookOf = (row: { source?: string } | undefined) => (row?.source && row.source !== 'srd' ? { source: row.source } : {});
+/** The book an origin names: none for the player's own entry. */
+const bookOf = (row: { source?: string } | undefined) => (row?.source ? { source: row.source } : {});
 
 /** A feat as the sheet's feature: a library feat's text (by textFor's rule) and uses, or the player's own text. */
 export function feat(chosen: BuilderFeat, rows: FeatRow[] | undefined) {

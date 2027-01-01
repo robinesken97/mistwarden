@@ -15809,9 +15809,9 @@ paths:
         `custom:<tag>`) comes with `description`, `featureTexts` and `shorts` null, its
         `progression` kept, for anyone but the campaign's GM and a platform
         admin, unless the GM lets players read imported texts
-        (`playersReadImportedTexts`). `sameNamed` has every book's row of a
-        subclass that stands in several, for a character made with one of
-        them; `unlisted` marks one whose book the campaign has switched off.
+        (`playersReadImportedTexts`). `sameNamed` has the rows of a subclass
+        that stands in several books which `subclasses` does not give with
+        their own texts, for a character made with one of them; `unlisted` marks one whose book the campaign has switched off.
       operationId: getCampaignClass
       security:
         - cookieAuth: []
@@ -15911,7 +15911,9 @@ paths:
         One row per name (backend/src/utils/onePerName.ts): of the books the
         campaign lists the fullest, the subspecies only another book has in
         its `data.subspecies` with that book's row under `from`, and the
-        books whose numbers differ under `versions`; `playersChoose` marks a
+        books whose numbers differ under `versions`, each as its own book has
+        it (`addsTo`: it only adds subspecies to the row of that id; `rowVersions`
+        puts together what the others add); `playersChoose` marks a
         name whose book the administrator leaves to the players. `textsOf`
         names the book of the texts where it is not the row's own (`srd` where
         the book's are held back).
@@ -15923,6 +15925,16 @@ paths:
           in: query
           required: false
           description: '`1` gives every book''s row of a name (the Options tab''s Source filter).'
+          schema:
+            type: string
+        - name: numbers
+          in: query
+          required: false
+          description: >-
+            `1` gives every book's row of the species and backgrounds without
+            any text, for what a sheet's typed values go back to; `unlisted`
+            marks a row whose book the campaign has switched off, sent only
+            where the campaign lists the name.
           schema:
             type: string
       responses:
@@ -15947,6 +15959,16 @@ paths:
           in: query
           required: false
           description: '`1` keeps both rows when a book row and an SRD row share a name.'
+          schema:
+            type: string
+        - name: numbers
+          in: query
+          required: false
+          description: >-
+            `1` gives every book's row of the species and backgrounds without
+            any text, for what a sheet's typed values go back to; `unlisted`
+            marks a row whose book the campaign has switched off, sent only
+            where the campaign lists the name.
           schema:
             type: string
       responses:

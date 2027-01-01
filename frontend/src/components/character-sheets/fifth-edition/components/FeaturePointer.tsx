@@ -14,7 +14,7 @@ import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import api from '@/services/api';
 import { featureText, parseFeaturePointer } from '@/utils/levelUp';
-import { pickedRow } from '@/utils/onePerName';
+import { pickedRow, rowVersions } from '@/utils/onePerName';
 import { shortOf } from '@/utils/featureLines';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { cn } from '@/utils/cn';
@@ -46,7 +46,7 @@ async function readText(campaignId: string | null, library: 'class library' | 'c
     if (!classId) return null;
     const detail = await api.getCampaignClass(campaignId, classId);
     // Its own book's row, merged into another's or switched off in the campaign as it may be.
-    const own = (book: string | undefined) => detail.sameNamed?.find((r) => same(r.name) && r.source === book);
+    const own = (book: string | undefined) => [...(detail.sameNamed ?? []), ...detail.subclasses.flatMap((r) => rowVersions(r))].find((r) => same(r.name) && r.source === book);
     const row = cls ? detail : own(source) ?? own(sub?.source) ?? pickedRow(detail.subclasses, { name: owner, source: source ?? sub?.source });
     if (feature === undefined) return { text: row?.description ?? null, withheld: row?.description === null };
     const texts = row?.featureTexts;

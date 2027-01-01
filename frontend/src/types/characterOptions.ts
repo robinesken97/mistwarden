@@ -77,6 +77,8 @@ export interface CharacterOptionRow<T> {
   edition?: string;
   /** The campaign prefers another edition's row of this name. */
   otherEdition?: boolean;
+  /** Its book is switched off in the campaign: for a character made with it (services/api.ts 'numbers'). */
+  unlisted?: boolean;
   /** The version an administrator shows for this name. */
   pinned?: boolean;
   /** The administrator leaves the book of this name to the players. */

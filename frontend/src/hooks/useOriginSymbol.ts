@@ -2,8 +2,8 @@
 /**
  * The drawing of a sheet's species or feat. A sheet knows both by name alone,
  * so the campaign's library row of that name gives the symbol an administrator
- * picked (a subspecies its species') or the feat's kind, the first that has
- * one where several books have the name; without one (a name
+ * picked (a subspecies its species'), from the first row that has one where several books
+ * have the name, or the feat's kind; without one (a name
  * typed by hand, offline, no provider) the name alone decides.
  */
 
@@ -11,6 +11,7 @@ import { useCallback, useContext } from 'react';
 import { QueryClientContext, useQuery } from '@tanstack/react-query';
 import api from '@/services/api';
 import { NO_CLIENT } from '@/hooks/useFeatureMappings';
+import type { FeatRow, SpeciesRow } from '@/types/characterOptions';
 import { originSymbol } from '@/utils/optionIcons';
 
 export function useOriginSymbol(campaignId: string | null) {
@@ -23,10 +24,11 @@ export function useOriginSymbol(campaignId: string | null) {
     enabled: !!client,
   }, client ?? NO_CLIENT);
   return useCallback((kind: 'species' | 'feat', name: string) => {
-    const same = (other: string) => other.trim().toLowerCase() === name.trim().toLowerCase();
-    const row = kind === 'feat'
-      ? data?.feats?.find((f) => same(f.name))
-      : data?.species?.find((s) => same(s.name)) ?? data?.species?.find((s) => s.data.subspecies?.some((sub) => same(sub.name)));
+    const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+    const all: ReadonlyArray<FeatRow | SpeciesRow> = (kind === 'feat' ? data?.feats : data?.species) ?? [];
+    const own = all.some((r) => same(r.name, name)) ? name : kind === 'species' && data?.species.find((s) => s.data.subspecies?.some((sub) => same(sub.name, name)))?.name;
+    const rows = own ? all.filter((r) => same(r.name, own)) : [];
+    const row = rows.find((r) => r.icon) ?? rows[0];
     // The sheet's own name still counts: a subrace takes its species' drawing by it.
     return originSymbol(kind, row ? { ...row, name } : { name });
   }, [data]);

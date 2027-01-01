@@ -311,18 +311,23 @@ const subclassRow = (rows: readonly LibrarySubclass[] | undefined, className: st
 
 /**
  * Of the books' rows of a subclass a character holds, the one it was built with: the book its features name. An older sheet names
- * none (nor does one built with the SRD's): then the row whose features up to `level` the sheet has, and no more; of several alike the
- * first by source, a switched-off book's (`unlisted`) and another edition's last.
+ * none: then the row whose features up to `level` the sheet has, and no more. Of several alike the one whose texts the sheet has (a
+ * book's are pointers), then the first by source. A switched-off book's (`unlisted`) or another edition's only where the sheet has
+ * more of its features, since the level-up writes the book for good.
  */
 export function heldSubclassRow<T extends LibrarySubclass & { unlisted?: boolean; otherEdition?: boolean }>(rows: readonly T[], sheet: FifthEditionCharacterData, name: string, level: number): T | undefined {
   const features = collectSheetFeatures(sheet);
   const source = features.find((f) => f.origin?.kind === 'subclass' && sameName(f.origin.owner, name) && f.origin.source)?.origin?.source;
   const named = source ? rows.find((r) => r.source === source) : undefined;
   if (named) return named;
-  const has = new Set(features.map((f) => baseFeatureName(f.name)));
-  const fit = (r: T) => r.progression.features.filter((f) => f.level <= level).reduce((n, f) => n + (has.has(baseFeatureName(f.name)) ? 1 : -1), 0);
-  const late = (r: T) => (r.unlisted ? 2 : 0) + (r.otherEdition ? 1 : 0);
-  return [...rows].sort((a, b) => fit(b) - fit(a) || late(a) - late(b) || (a.source < b.source ? -1 : a.source > b.source ? 1 : 0))[0];
+  const described = new Map(features.map((f) => [baseFeatureName(f.name), f.description]));
+  const ranked = rows.map((row) => {
+    const due = row.progression.features.filter((f) => f.level <= level).map((f) => baseFeatureName(f.name));
+    const found = due.filter((f) => described.has(f));
+    const texts = found.filter((f) => described.get(f)?.trim() && !!parseFeaturePointer(described.get(f)) === !!row.source.startsWith(IMPORTED_SPELL_PREFIX)).length;
+    return { row, late: (row.unlisted ? 2 : 0) + (row.otherEdition ? 1 : 0), found: found.length, fit: 2 * found.length - due.length, texts };
+  }).sort((a, b) => a.late - b.late || b.fit - a.fit || b.texts - a.texts || (a.row.source < b.row.source ? -1 : 1));
+  return ranked.reduce((best, r) => (r.late > best.late && (r.found > best.found || (r.found === best.found && r.texts > best.texts)) ? r : best), ranked[0])?.row;
 }
 
 /** The choices with the subclass the levelled class has already, by its row in `subclasses`, where none is chosen now: its features come at later levels too. */
@@ -525,7 +530,7 @@ function gainedFeatures(sheet: FifthEditionCharacterData, choices: LevelUpChoice
     subclassFeatures,
     origins: [
       ...preview.features.map((name) => ({ name, origin: { kind: 'class' as const, owner: className, level: preview.classLevel } })),
-      ...subclassFeatures.map((f) => ({ name: f.name, origin: { kind: 'subclass' as const, owner: choices.subclass!.name, level: f.level, ...(choices.subclass!.source !== 'srd' && choices.subclass!.source && { source: choices.subclass!.source }) } })),
+      ...subclassFeatures.map((f) => ({ name: f.name, origin: { kind: 'subclass' as const, owner: choices.subclass!.name, level: f.level, source: choices.subclass!.source } })),
       ...(choices.feat ? [{ name: choices.feat.name.trim(), origin: { kind: 'feat' as const, owner: choices.feat.name.trim(), ...(choices.feat.source && { source: choices.feat.source }) } }] : []),
     ] as Array<{ name: string; origin: FeatureOrigin }>,
   };

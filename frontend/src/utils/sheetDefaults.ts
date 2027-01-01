@@ -6,7 +6,7 @@
  */
 
 import type { FifthEditionAttack, FifthEditionCharacterData, FifthEditionHitDice, FifthEditionInventoryItem, FifthEditionSpell } from '@/types/game-systems/fifthEdition';
-import type { CharacterOptions } from '@/types/characterOptions';
+import type { CharacterOptions, SpeciesRow } from '@/types/characterOptions';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 import { speciesNumbers } from '@/utils/characterBuilder';
@@ -14,10 +14,11 @@ import { readFeatureEntries, type FeatureEntry, type FeatureUses } from '@/utils
 import { hitDieSize } from '@/utils/hitDice';
 import { averageHitDie, spellSlotsFor, withSubclassCasting, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
 import { appliedItem, appliedSpell } from '@/utils/libraryRows';
-import { rowVersions, type OnePerName } from '@/utils/onePerName';
+import { rowVersions } from '@/utils/onePerName';
 import { hpMaxPerLevelBonus, sheetModifiers } from '@/utils/rules/effects';
 import { manualAttackRow, type DerivedAttack } from '@/utils/rules/effects/attacks';
 import { resolveMapping, resyncFeatures, type MappingRow } from '@/utils/rules/effects/resync';
+import type { FeatureOrigin } from '@/utils/rules/effects/srdFeatures';
 import { ABILITY_LABELS, FIFTH_EDITION_SKILLS, sheetClassLevels, spellcastingAbilityKey, type SpellSlotPools } from '@/utils/rules/fifthEdition';
 import { castingClasses } from '@/utils/rules/spellAbility';
 import { isCanonicalWeaponProperty } from '@/utils/weaponProperties';
@@ -28,6 +29,7 @@ type Sheet = FifthEditionCharacterData;
 export interface SheetLibrary {
   classes?: readonly LibraryClass[];
   subclasses?: readonly LibrarySubclass[];
+  /** Every book's row, a switched-off one's too (services/api.ts 'numbers'). */
   options?: CharacterOptions;
   mappings?: readonly MappingRow[];
   edition?: string;
@@ -81,25 +83,42 @@ export function defaultHitDice(sheet: Sheet, pool: Pick<FifthEditionHitDice, 'cl
   return held && row ? { die: `d${row.progression.hitDie}`, maximum: held.level } : undefined;
 }
 
-/** The versions of a library row the sheet may have been made with: its own book's where a feature says it, else each of them. */
-function versionsOn<T extends { name: string; source: string }>(sheet: Pick<Sheet, 'featuresAndTraits'>, row: OnePerName<T>): T[] {
-  const books = readFeatureEntries(sheet.featuresAndTraits).filter((f) => same(f.origin?.owner, row.name)).map((f) => f.origin?.source);
-  const all = rowVersions<T>(row);
-  const own = all.filter((v) => books.includes(v.source));
-  return own.length ? own : all;
+/** The books the sheet's features of this origin name. */
+const booksOf = (sheet: Pick<Sheet, 'featuresAndTraits'>, kind: FeatureOrigin['kind'], owner: string) =>
+  readFeatureEntries(sheet.featuresAndTraits).flatMap((f) => (f.origin?.kind === kind && same(f.origin.owner, owner) && f.origin.source ? [f.origin.source] : []));
+
+/**
+ * The rows of one name the sheet may have been made with: the named book's alone, switched off as it may be and none where it is
+ * not sent, never another's; of a sheet that names no book each of them, those of the campaign's edition where there are any.
+ */
+function rowsOn<T extends { source: string; otherEdition?: boolean }>(rows: readonly T[], books: readonly string[]): T[] {
+  if (books.length) return rows.filter((r) => books.includes(r.source));
+  const own = rows.filter((r) => !r.otherEdition);
+  return own.length ? own : [...rows];
 }
 
-/** What the species (or subspecies) the sheet names gives, once for each version it may be. */
-const speciesOn = (sheet: Pick<Sheet, 'race' | 'featuresAndTraits'>, library: SheetLibrary) =>
-  (library.options?.species ?? []).flatMap((entry) => versionsOn(sheet, entry)).flatMap((row) => {
-    const sub = row.data.subspecies.find((s) => same(s.name, sheet.race) || same(`${s.name} ${row.name}`, sheet.race));
-    return sub || same(row.name, sheet.race) ? [speciesNumbers(row, sub?.name)] : [];
+/** What the species (or subspecies) the sheet names gives, once for each pair of books it may be from. */
+function speciesOn(sheet: Pick<Sheet, 'race' | 'featuresAndTraits'>, library: SheetLibrary) {
+  const all = library.options?.species ?? [];
+  const subOf = (row: SpeciesRow) => row.data.subspecies.find((s) => same(s.name, sheet.race) || same(`${s.name} ${row.name}`, sheet.race));
+  const names = new Set(all.filter((r) => same(r.name, sheet.race) || subOf(r)).map((r) => r.name.trim().toLowerCase()));
+  return [...names].flatMap((name) => {
+    const rows = all.filter((r) => same(r.name, name));
+    const books = booksOf(sheet, 'species', name);
+    // A book that only adds subspecies has no speed: the species itself is another's.
+    const whole = rows.filter((r) => r.data.speed !== undefined || rows.every((o) => o.data.speed === undefined));
+    const bases = rowsOn(whole, rowsOn(rows, books).every((r) => whole.includes(r)) ? books : []);
+    const told = rows.filter(subOf);
+    if (!told.length) return bases.map((row) => speciesNumbers(row, undefined));
+    const subs = rowsOn(told, [...new Set(told.map((r) => subOf(r)!.name))].flatMap((sub) => booksOf(sheet, 'species', sub))).map((r) => subOf(r)!);
+    return bases.flatMap((row) => subs.map((sub) => speciesNumbers({ ...row, data: { ...row.data, subspecies: [sub] } }, sub.name)));
   });
+}
 
 /** The walking speed and darkvision of the species (or subspecies) the sheet names; undefined where its book is not known and the books differ. */
 export function speciesDefaults(sheet: Pick<Sheet, 'race' | 'featuresAndTraits'>, library: SheetLibrary): { speed?: number; darkvision: number } | undefined {
   const [first, ...others] = speciesOn(sheet, library).map(({ speed, darkvision }) => ({ speed, darkvision: darkvision ?? 0 }));
-  return others.every((o) => o.speed === first.speed && o.darkvision === first.darkvision) ? first : undefined;
+  return first && others.every((o) => o.speed === first.speed && o.darkvision === first.darkvision) ? first : undefined;
 }
 
 /** Whether the first class gives proficiency in a save. */
@@ -109,7 +128,7 @@ export const classGivesSave = (sheet: Sheet, ability: string, library: SheetLibr
 /** Whether the species or the background gives proficiency in a skill, by its key. What the class let the player choose is not on the sheet. */
 export function originGivesSkill(sheet: Sheet, skill: string, library: SheetLibrary): boolean {
   const label = FIFTH_EDITION_SKILLS.find((s) => s.key === skill)?.label;
-  const backgrounds = (library.options?.backgrounds ?? []).filter((b) => same(b.name, sheet.background)).flatMap((b) => versionsOn(sheet, b)).map((b) => b.data.skills ?? []);
+  const backgrounds = rowsOn((library.options?.backgrounds ?? []).filter((b) => same(b.name, sheet.background)), booksOf(sheet, 'background', sheet.background ?? '')).map((b) => b.data.skills ?? []);
   // Of a book not known, only what each of them gives.
   return [backgrounds, speciesOn(sheet, library).map((n) => n.skills)].some((lists) => lists.length > 0 && lists.every((l) => l.some((s) => same(s, label))));
 }
@@ -124,14 +143,16 @@ export function defaultSpellcasting(sheet: Sheet): { class: string; ability: str
 
 export const sameAbility = (a: string | undefined, b: string | undefined) => spellcastingAbilityKey(a) === spellcastingAbilityKey(b);
 
-/** The slot totals of the sheet's classes; undefined until the library says how each of them casts. */
+/** The slot totals of the sheet's classes; undefined until the library says how each of them casts, and where the books of a subclass that may cast differ or its own is not listed. */
 export function defaultSlots(sheet: Sheet, library: SheetLibrary): SpellSlotPools | undefined {
   const levels = countedClasses(sheet);
   const progressionOf = (name: string) => {
     const row = library.classes?.find((c) => same(c.name, name));
     const held = sheet.classes?.find((c) => same(c.name, name))?.subclass;
     const sub = library.subclasses?.find((s) => same(s.name, held) && (!s.className || same(s.className, name)));
-    return row && withSubclassCasting(row, sub && versionsOn(sheet, sub)[0]).progression;
+    if (!row || !sub || row.progression.casterKind !== 'none') return row?.progression;
+    const [first, ...others] = rowsOn(rowVersions<LibrarySubclass>(sub), booksOf(sheet, 'subclass', sub.name)).map((s) => withSubclassCasting(row, s).progression);
+    return others.every((o) => JSON.stringify(o) === JSON.stringify(first)) ? first : undefined;
   };
   if (library.editionUnknown || !levels.length || !levels.every((c) => progressionOf(c.name))) return undefined;
   return spellSlotsFor(levels, progressionOf, library.edition);

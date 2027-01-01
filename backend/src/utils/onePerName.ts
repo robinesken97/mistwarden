@@ -42,12 +42,23 @@ export interface LibraryRow {
   shorts?: unknown;
   /** The source whose texts these are, where they are not the row's own: "srd" where this reader has no right to the book's. */
   textsOf?: string;
+  /** On a version that only adds subspecies: the id of the row it adds them to. */
+  addsTo?: string;
 }
 
-/** A merged row; `versions`: the other books' rows of this name whose data differs, each merged as the row itself is. */
+/** A merged row; `versions`: the other books' rows of this name whose data differs, each as its book has it. What the others add to one is not said twice: read them through rowVersions. */
 export type OnePerName<T> = T & { versions?: T[] };
 
 interface Sub { name: string; traits?: unknown; from?: unknown }
+
+/** The value `of` a row or subspecies, worked out once for each. */
+function once<K extends object, V, A extends unknown[]>(of: (key: K, ...more: A) => V): (key: K, ...more: A) => V {
+  const known = new WeakMap<K, V>();
+  return (key, ...more) => {
+    if (!known.has(key)) known.set(key, of(key, ...more));
+    return known.get(key)!;
+  };
+}
 
 const record = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -76,6 +87,9 @@ function canonical(v: unknown): string {
   return v ? String(v) : '';
 }
 
+const canonicalOwn = once((r: LibraryRow) => canonical(ownData(r)));
+const canonicalSub = once((s: Sub) => canonical({ ...s, name: '' }));
+
 /** How many values a row's data holds. */
 const fullness = (v: unknown): number => (v && typeof v === 'object' ? Object.values(v).reduce<number>((n, x) => n + fullness(x), 0) : v ? 1 : 0);
 
@@ -90,18 +104,20 @@ function needs(r: LibraryRow): number {
 function fullestFirst<T extends LibraryRow>(rows: T[]): Array<{ row: T; full: boolean }> {
   const enough = Math.min(2, Math.max(...rows.map(needs)));
   return rows.map((row) => {
-    const full = needs(row) >= enough;
+    // Of a campaign's own row only one that says nothing but subspecies may join another's: the rest of it would be lost.
+    const full = needs(row) >= enough || (!!row.campaignId && (needs(row) > 0 || subsOf(row).length === 0));
     return { row, full, rank: [full ? 1 : 0, row.campaignId ? 1 : 0, needs(row), row.source === 'srd' ? 0 : 1, fullness(ownData(row)), fullness(row.data)] };
   }).sort((a, b) => b.rank.map((n, i) => n - a.rank[i]).find((d) => d !== 0) ?? 0);
 }
 
+const inner = (s: string) => /\(([^()]+)\)\s*$/.exec(s)?.[1];
+/** A subspecies' name without its species' word ("Lightfoot Halfling"), and the one it has in brackets ("Dark Elf (Drow)"). */
+const subNames = once((s: Sub, species: string) => [s.name, inner(s.name)].flatMap((n) => (n ? [` ${words(n)} `.replace(` ${words(species)} `, ' ').trim() || words(n)] : [])));
+
 /** "Lightfoot Halfling" and "Lightfoot" are one subspecies of Halfling, "Dark Elf (Drow)" and "Drow" one of Elf. */
-function sameSubspecies(species: string, a: string, b: string): boolean {
-  const own = words(species);
-  const bare = (s: string) => ` ${words(s)} `.replace(` ${own} `, ' ').trim() || words(s);
-  const inner = (s: string) => /\(([^()]+)\)\s*$/.exec(s)?.[1];
-  const names = (s: string) => [bare(s), ...(inner(s) ? [bare(inner(s)!)] : [])];
-  return names(a).includes(bare(b)) || names(b).includes(bare(a));
+function sameSubspecies(species: string, a: Sub, b: Sub): boolean {
+  const [x, y] = [subNames(a, species), subNames(b, species)];
+  return x.includes(y[0]) || y.includes(x[0]);
 }
 
 /** The row a subspecies came from: its book, and the texts of that subspecies alone. */
@@ -116,35 +132,33 @@ function fromRow(row: LibraryRow, sub: Sub) {
   return { id, name, source, campaignId, ...(edition && { edition }), featureTexts: mine(row.featureTexts), shorts: mine(row.shorts) };
 }
 
-function combine<T extends LibraryRow>(base: T, group: T[]): T {
-  const others = group.filter((r) => r !== base);
+/** A reader without a book's texts still gets the SRD's of that name. */
+function srdTexts(row: LibraryRow, others: LibraryRow[]) {
+  const srd = row.featureTexts === null && row.description === null ? others.find((r) => r.source === 'srd' || r.textsOf === 'srd') : undefined;
+  return srd ? { description: srd.description, featureTexts: srd.featureTexts, shorts: srd.shorts, textsOf: 'srd' } : undefined;
+}
+
+/** The row with the subspecies, and where it lacks them the symbol and texts, of the `others`. */
+function combine<T extends LibraryRow>(base: T, others: LibraryRow[]): T {
   const subspecies = [...subsOf(base)];
   for (const other of others) {
     for (const sub of subsOf(other)) {
-      if (!subspecies.some((s) => sameSubspecies(base.name, s.name, sub.name))) subspecies.push({ ...sub, from: fromRow(other, sub) });
+      if (!subspecies.some((s) => sameSubspecies(base.name, s, sub))) subspecies.push({ ...sub, from: sub.from ?? fromRow(other, sub) });
     }
   }
   const icon = base.icon ?? others.find((r) => r.icon)?.icon;
-  // A reader without a book's texts still gets the SRD's of that name.
-  const srd = base.featureTexts === null && base.description === null ? others.find((r) => r.source === 'srd') : undefined;
   return {
     ...base,
     ...(icon && { icon }),
-    ...(srd && { description: srd.description, featureTexts: srd.featureTexts, shorts: srd.shorts, textsOf: 'srd' }),
+    ...srdTexts(base, others),
     ...(subspecies.length > subsOf(base).length && { data: { ...record(base.data), subspecies } }),
   };
 }
 
-/** Whether `a` has a subspecies of `b`'s with other data. */
-const subsDiffer = (a: LibraryRow, b: LibraryRow): boolean => subsOf(a).some((s) => {
-  const other = subsOf(b).find((x) => sameSubspecies(a.name, s.name, x.name));
-  return !!other && canonical({ ...s, name: '' }) !== canonical({ ...other, name: '' });
-});
-
 /** The entry as a row that only adds tells it: its own subspecies where both have them, the rest the entry's, each naming its book. The texts are the entry's. */
 function withSubspeciesOf<T extends LibraryRow>(entry: T, row: T): T {
   const subspecies = subsOf(entry).map((s) => {
-    const own = subsOf(row).find((x) => sameSubspecies(entry.name, x.name, s.name));
+    const own = subsOf(row).find((x) => sameSubspecies(entry.name, x, s));
     return own ? { ...own, from: fromRow(row, own) } : { ...s, from: s.from ?? fromRow(entry, s) };
   });
   return { ...entry, id: row.id, source: row.source, campaignId: row.campaignId, pinned: row.pinned, textsOf: entry.textsOf ?? entry.source, data: { ...record(entry.data), subspecies } };
@@ -154,14 +168,21 @@ function mergeGroup<T extends LibraryRow>(rows: T[]): OnePerName<T> {
   if (rows.length === 1) return rows[0];
   const ranked = fullestFirst(rows);
   const group = ranked.map((r) => r.row);
-  const shown = [combine(group[0], group)];
-  for (const { row, full } of ranked.slice(1)) {
-    if (row.source === 'srd') continue;
-    const differs = (s: T) => (full && canonical(ownData(s)) !== canonical(ownData(row))) || subsDiffer(s, row);
-    if (shown.every(differs)) shown.push(full ? combine(row, group) : withSubspeciesOf(shown[0], row));
+  const first = combine(group[0], group.slice(1));
+  // What an entry says of a subspecies: its own row's word, else the first of the others to have it.
+  const inFirst = new Map(group.flatMap((r) => subsOf(r)).map((x) => [x, subsOf(first).find((s) => sameSubspecies(first.name, s, x))]));
+  const shown = [ranked[0]];
+  for (const next of ranked.slice(1)) {
+    if (next.row.source === 'srd') continue;
+    const differs = (s: (typeof ranked)[number]) => (next.full && canonicalOwn(s.full ? s.row : group[0]) !== canonicalOwn(next.row))
+      || subsOf(next.row).some((x) => canonicalSub(subsOf(s.row).find((o) => sameSubspecies(first.name, o, x)) ?? inFirst.get(x)!) !== canonicalSub(x));
+    if (shown.every(differs)) shown.push(next);
   }
-  const pinned = group[0].campaignId ? undefined : shown.find((r) => r.pinned);
-  const [base, ...versions] = pinned ? [pinned, ...shown.filter((r) => r !== pinned)] : shown;
+  const pinned = group[0].campaignId ? undefined : shown.find((s) => s.row.pinned);
+  const entry = (s: (typeof ranked)[number]) => (s.row === group[0] ? first : s.full ? combine(s.row, group.filter((r) => r !== s.row)) : withSubspeciesOf(first, s.row));
+  const base = entry(pinned ?? shown[0]);
+  const versions = shown.filter((s) => s !== (pinned ?? shown[0]))
+    .map(({ row, full }) => ({ ...row, ...(!full && { addsTo: group[0].id }), ...(base.source !== 'srd' && base.textsOf !== 'srd' && srdTexts(row, group)) }));
   return versions.length ? { ...base, versions } : base;
 }
 
@@ -177,16 +198,31 @@ export function onePerName<T extends LibraryRow>(rows: readonly T[]): Array<OneP
   return [...groups.values()].map(mergeGroup);
 }
 
-/** A row and its versions, the row itself first. */
-export const rowVersions = <T>(row: OnePerName<T>): T[] => [row, ...(row.versions ?? [])];
+const merged = new WeakMap<object, unknown>();
+
+/** A version merged as the row it stands under is, once for each. */
+function wholeVersion<T>(row: OnePerName<T>, version: T): T {
+  const known = merged.get(version as object);
+  if (known) return known as T;
+  const [base, { addsTo, ...own }] = [row as unknown as LibraryRow, version as unknown as LibraryRow];
+  const { versions, ...bare } = base as OnePerName<LibraryRow>;
+  const to = addsTo === undefined || addsTo === base.id ? bare : versions?.find((v) => v.id === addsTo);
+  const whole = addsTo === undefined || !to ? combine(own, [bare]) : withSubspeciesOf(to === bare ? bare : wholeVersion(base, to), own);
+  merged.set(version as object, whole);
+  return whole as T;
+}
+
+/** A row and its versions, the row itself first, each with what the others add to it. */
+export const rowVersions = <T>(row: OnePerName<T>): T[] => [row, ...(row.versions ?? []).map((v) => wholeVersion(row, v))];
 
 /** Whether a person chooses between books here: only where they differ and an administrator leaves it to the players. */
-export const choosesVersion = (row: OnePerName<Pick<LibraryRow, 'playersChoose'>> | undefined): boolean => !!row?.versions && rowVersions(row).some((r) => r.playersChoose);
+export const choosesVersion = (row: OnePerName<Pick<LibraryRow, 'playersChoose'>> | undefined): boolean => !!row?.versions && [row, ...row.versions].some((r) => r.playersChoose);
 
 /** The stored row behind a choice: by its id, else by its name and book, else the one its name shows now. */
 export function pickedRow<T extends Pick<LibraryRow, 'id' | 'name' | 'source'>>(rows: ReadonlyArray<OnePerName<T>> | undefined, choice: { name?: string; id?: string; source?: string } | null | undefined): T | undefined {
   if (!rows || !choice?.name) return undefined;
-  const all: T[] = rows.flatMap((r) => rowVersions<T>(r));
-  const named = all.filter((r) => words(r.name) === words(choice.name!));
-  return all.find((r) => choice.id && r.id === choice.id) ?? named.find((r) => r.source === choice.source) ?? named[0];
+  const all = rows.flatMap((entry) => [entry as T, ...(entry.versions ?? [])].map((row) => ({ row, entry })));
+  const named = all.filter((r) => words(r.row.name) === words(choice.name!));
+  const found = all.find((r) => choice.id && r.row.id === choice.id) ?? named.find((r) => r.row.source === choice.source) ?? named[0];
+  return found && (found.row === found.entry ? found.row : wholeVersion<T>(found.entry, found.row));
 }
