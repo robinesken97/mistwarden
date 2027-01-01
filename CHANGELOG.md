@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- **Invitation link** in the **Invite player** window: one link for a campaign, with **Copy** and a QR code, valid for 1, 7 or 30 days and for up to 20 people. Whoever opens it signs in or creates an account there and is in the campaign, where choosing a character comes next. It works while registration is closed, unless an administrator switches off **Invitation links may create accounts** in the Admin Panel's **Settings**. Removing a player turns the link off, and the removed player cannot come back with a later one. Needs a database migration.
 - The character builder keeps your choices on the device: after a reload or a closed tab, **Create character** offers **Continue where you left off** or **Start over**. **Save as draft** in the question on closing leaves them there. There is one draft for each campaign, without the picture. What the library no longer has is named and chosen again, and a character the server may have made already is asked about before a second one.
 - In the character builder a score from paper is typed between minus and plus under **Manual**, with a line for each bonus and where it comes from. The spells step says how many spells you can prepare, what a wizard's spellbook holds and which spells come without a pick.
 - **Level up** on a phone shows the chosen class under its row, with the subclass first, and says what **Next** waits for.

@@ -9,6 +9,8 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+// Its own tests: InvitationLink.test.tsx.
+vi.mock('../InvitationLink', () => ({ default: () => null }));
 import InvitePlayerModal from '../InvitePlayerModal';
 
 vi.mock('@/services/api', () => {

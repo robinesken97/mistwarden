@@ -1,0 +1,114 @@
+// Added for Mistwarden on 2027-01-01.
+/** The invitation link of the Invite player window: made, copied, counted and turned off. */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+
+vi.mock('@/services/api', () => {
+  const api = { getInviteLink: vi.fn(), createInviteLink: vi.fn(), endInviteLink: vi.fn() };
+  return { api, default: api };
+});
+const navigate = vi.fn();
+vi.mock('react-router', () => ({ useNavigate: () => navigate }));
+let platformRole = 'USER';
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'dm', platformRole } }) }));
+const copyText = vi.fn();
+vi.mock('@/utils/clipboard', () => ({ copyText: (text: string) => copyText(text) }));
+
+import { api } from '@/services/api';
+import InvitationLink from '../InvitationLink';
+
+const mocked = vi.mocked(api);
+const LINK = { createdAt: '2027-01-01T10:00:00.000Z', expiresAt: '2027-01-08T10:00:00.000Z', maxUses: 6, uses: 0 };
+const of = (link: typeof LINK | null, waiting = 0) => ({ link, waiting });
+const URL = 'https://table.example/join#abc';
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocked.getInviteLink.mockResolvedValue(of(null));
+  mocked.createInviteLink.mockResolvedValue({ link: LINK, url: URL, qrCode: 'data:image/png;base64,AA' });
+  mocked.endInviteLink.mockResolvedValue(undefined);
+  copyText.mockResolvedValue(true);
+});
+afterEach(() => { vi.useRealTimers(); });
+
+const make = async () => {
+  render(<InvitationLink campaignId="c1" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Create link' }));
+  return (await screen.findByLabelText('Link address')) as HTMLInputElement;
+};
+
+describe('InvitationLink', () => {
+  it('makes a link for 7 days and 6 people, and shows its address, its QR code and who joined', async () => {
+    mocked.getInviteLink.mockResolvedValueOnce(of(null)).mockResolvedValue(of(LINK));
+    expect((await make()).value).toBe(URL);
+    expect(mocked.createInviteLink).toHaveBeenCalledWith('c1', 7, 6);
+    expect(screen.getByAltText('QR code of the invitation link').getAttribute('src')).toBe('data:image/png;base64,AA');
+    expect(screen.getByText(/0 of 6 joined, valid until/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
+    expect(copyText).toHaveBeenCalledWith(URL);
+  });
+
+  it('says when copying failed', async () => {
+    mocked.getInviteLink.mockResolvedValueOnce(of(null)).mockResolvedValue(of(LINK));
+    copyText.mockResolvedValue(false);
+    await make();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(await screen.findByText(/Copy failed/)).toBeTruthy();
+  });
+
+  it('a link made before shows its count without an address, and can be turned off', async () => {
+    mocked.getInviteLink.mockResolvedValueOnce(of({ ...LINK, uses: 2 })).mockResolvedValue(of(null));
+    render(<InvitationLink campaignId="c1" />);
+    expect(await screen.findByText(/2 of 6 joined/)).toBeTruthy();
+    expect(screen.queryByLabelText('Link address')).toBeNull();
+    expect(screen.getByText(/shown only when it is made/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
+    expect(await screen.findByRole('button', { name: 'Create link' })).toBeTruthy();
+    expect(mocked.endInviteLink).toHaveBeenCalledWith('c1');
+  });
+
+  it('says a used-up link is used up', async () => {
+    mocked.getInviteLink.mockResolvedValue(of({ ...LINK, uses: 6 }));
+    render(<InvitationLink campaignId="c1" />);
+    expect(await screen.findByText(/6 of 6 joined, so the link is used up/)).toBeTruthy();
+  });
+
+  it('counts again while it is open, and drops the address of a link replaced elsewhere', async () => {
+    mocked.getInviteLink.mockResolvedValueOnce(of(null)).mockResolvedValue(of(LINK));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await make();
+    mocked.getInviteLink.mockResolvedValue(of({ ...LINK, uses: 3 }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(screen.getByText(/3 of 6 joined/)).toBeTruthy();
+    expect(screen.getByLabelText('Link address')).toBeTruthy();
+    mocked.getInviteLink.mockResolvedValue(of({ ...LINK, createdAt: '2027-01-02T10:00:00.000Z' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    await waitFor(() => expect(screen.queryByLabelText('Link address')).toBeNull());
+  });
+
+  it('says how many wait for approval, and leads a DM who is an administrator to Users', async () => {
+    mocked.getInviteLink.mockResolvedValue(of(LINK, 1));
+    platformRole = 'USER';
+    const view = render(<InvitationLink campaignId="c1" />);
+    expect(await screen.findByText('1 waits for approval')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open Users' })).toBeNull();
+    view.unmount();
+
+    // Those who wait are told of without a link, too.
+    platformRole = 'ADMIN';
+    mocked.getInviteLink.mockResolvedValue(of(null, 2));
+    render(<InvitationLink campaignId="c1" />);
+    expect(await screen.findByText('2 wait for approval')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Users' }));
+    expect(navigate).toHaveBeenCalledWith('/admin', { state: { tab: 'users' } });
+  });
+
+  it('says why a link could not be made', async () => {
+    mocked.createInviteLink.mockRejectedValue(new Error('offline'));
+    render(<InvitationLink campaignId="c1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create link' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Could not make the link.');
+  });
+});

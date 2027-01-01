@@ -15,12 +15,18 @@ import { rememberDeparture } from '../websocket/memberDepartures';
 import { zonesAfterMembers } from './areaZones';
 import { effectsLeft, endEffectsLeaving, type LeftEffects } from './characterLeaving';
 import { releaseControlOf } from './effectControl';
+import { shutOut } from './inviteLinks';
 import { syncStandIns } from './standIn';
 import { endFormsLeaving, formsLeft, type LeftForm } from './transform';
 import logger from '../utils/logger';
 
 /** What ended at the table with the characters of a member taken out, for tellTableMemberLeft. */
-export interface LeftBehind { forms: LeftForm[]; effects: LeftEffects[] }
+export interface LeftBehind {
+  forms: LeftForm[];
+  effects: LeftEffects[];
+  /** Removed by the GM: whether a working invitation link went off with it. */
+  inviteLinkEnded?: boolean;
+}
 
 /** Why a member was not taken out: not a member, the GM, or the campaign's owner. */
 export type TakeOutRefusal = 'not-member' | 'gm' | 'owner';
@@ -86,6 +92,10 @@ export async function takeMemberOut(
     // Before the delete commits. Read only while the membership is absent,
     // so a transaction that is refused or run again leaves nothing wrong.
     rememberDeparture(userId, campaignId, reason);
+    // No invitation link lets them back in, and the one there is goes off (services/inviteLinks.ts).
+    if (reason === 'removed') {
+      behind.inviteLinkEnded = await shutOut(tx, campaignId, userId);
+    }
     await tx.campaignMembership.delete({ where: { userId_campaignId: { userId, campaignId } } });
     return null;
   });

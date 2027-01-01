@@ -52,7 +52,7 @@ Create the administrator account. This is the most powerful account on the platf
 Give your instance its identity:
 
 - **Instance name** — Appears in the browser tab and in every email the instance sends (e.g., "The Mossy Lantern"). You can change it later under **Admin Panel → Settings**.
-- **Public registration** — Switch it on to let new users register themselves. For private groups, leave it off and create accounts manually from the Admin Panel
+- **Public registration** — Switch it on to let new users register themselves. For private groups, leave it off: new players come in by a DM's [invitation link](GM_GUIDE.md#the-invitation-link), or you create accounts from the Admin Panel
 
 Earlier versions also asked for a **Timezone** here and showed it under **Admin Panel → Settings**. Nothing ever used it, so it has been removed; times are shown in each person's own browser time zone, as they always were. An instance that saved one keeps it stored, unused.
 
@@ -106,6 +106,8 @@ Mistwarden has two platform-level roles:
 Your role badge is visible on your profile page.
 
 **Never signed in (admins).** In the **Users** tab of the Admin Panel, each account's row shows when it last signed in (**Last login**). An account whose owner has not signed in yet, such as one you invited or created, shows **Never signed in** there instead. On an instance with email set up, such a row's **⋯** menu also has **Resend invitation**, which emails a fresh invitation link and cancels any link sent before. Running the setup wizard counts as signing in, and so does registering when it signs the person in straight away; an account that had to wait for an administrator's approval counts from its first sign-in. Once the owner has signed in, that entry goes away and **Reset password** in the same menu, then **Send reset link**, is the way to help them.
+
+**Accounts by invitation link (admins).** A DM can make an invitation link for their campaign, and a new player can create an account with it even while **Allow public registration** is off. **Invitation links may create accounts** under **Admin Panel → Settings** decides that; it is on by default. Since everyone with an account can run a campaign, everyone with an account can then let new people in, at most 20 with one link. Switched off, a link only brings in people who have an account. **Require admin approval** holds for these accounts too: they stand under **Waiting for approval** at the top of **Users** until you approve them. The rules for passwords and the limit of 10 new accounts an hour from one address stay as they are.
 
 ### The activity log (admins)
 
@@ -289,6 +291,8 @@ To invite someone:
 1. Click **Invite player** in the **Party** tab, or under **Members** in **Campaign settings**
 2. Type at least 2 letters of their display name in **Search by display name**, or the whole name if it is one letter long, and pick them from the people who match (they need an account first). See [Inviting Players](GM_GUIDE.md#inviting-players)
 3. They'll see a pending invitation on their dashboard
+
+For somebody without an account, make an **Invitation link** in the same window and send it to them, or show them its QR code. See [The invitation link](GM_GUIDE.md#the-invitation-link).
 
 **Handing the campaign to someone else.** A campaign has one DM, and that seat
 can be passed to another member — useful when you are handing off to a co-DM or
