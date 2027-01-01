@@ -7,6 +7,7 @@ import DiceTerm from '@/components/ui/DiceTerm';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { weaponFactIcon } from '@/components/ui/TermParts';
 import { diceExpressionProblem } from '@/utils/diceExpression';
+import { spellSymbol, type SpellIconInput } from '@/utils/libraryRowContent';
 import { readDamageType } from '@/utils/rules/effects/res';
 import type { DamageType } from '@/utils/rules/effects';
 
@@ -238,4 +239,10 @@ export function Legend({ types, words }: { types: readonly DamageType[]; words: 
 export function FactIcon({ word }: { word: string }) {
   const icon = weaponFactIcon(word);
   return typeof icon === 'string' ? <PrintPicture src={icon} /> : icon ? <Ico>{createElement(icon)}</Ico> : null;
+}
+
+/** A spell's own symbol, as its row in the Spells tab shows it. */
+export function SpellPicture({ spell }: { spell: SpellIconInput }) {
+  const { icon: Icon, src } = spellSymbol(spell);
+  return Icon ? <Ico><Icon className="size-full" /></Ico> : <PrintPicture src={src} />;
 }

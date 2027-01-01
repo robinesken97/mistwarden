@@ -8,6 +8,7 @@
 
 import type { FifthEditionInventoryItem, FifthEditionSpell } from '@/types/game-systems';
 import { armorOf, itemRowData, sheetClassLevels } from '@/utils/rules/fifthEdition';
+import { scrollSpellOf } from '@/utils/rules/itemUse';
 import { listedClass } from '@/utils/rules/spellAbility';
 import { chargedItemFields } from '@/utils/rules/effects/chargedItems';
 import { magicNameBonus } from '@/utils/rules/effects/attacks';
@@ -133,11 +134,16 @@ function itemFields(item: ItemSummary) {
  */
 const ownNamed = (row: FifthEditionInventoryItem, item: ItemSummary): boolean => row.kind !== undefined && row.name !== item.name;
 
-/** The inventory with one of the item added: one more on the row already linked to it under its name, or a new row. More of an item is not cursed: a row that shows a curse takes none. */
+/** The spell picked onto a scroll (`scroll`) where the row's name does not say it: what the sheet and the print add beside the name. */
+export const pickedScrollSpell = ({ name, subtype, charges, scroll }: FifthEditionInventoryItem): string | undefined => (
+  scroll && scrollSpellOf({ name, subtype, charges })?.spell?.toLowerCase() !== scroll.spell.toLowerCase() ? scroll.spell : undefined
+);
+
+/** The inventory with one of the item added: one more on the row already linked to it under its name, or a new row. More of an item is not cursed, and holds no spell picked for another scroll: a row with a curse or a picked spell takes none. */
 export function withLibraryItem(inventory: readonly FifthEditionInventoryItem[], item: ItemSummary): FifthEditionInventoryItem[] {
   const root = item.baseItemId ?? item.id;
   // A magic variant the GM gave ("+2 Chain Mail", Adamantine Armor on a base) is another item than the plain one it links to.
-  const at = inventory.findIndex((row) => row.libraryItemId === root && !row.libraryBonus && !row.libraryBaseItemId && !row.curse && !ownNamed(row, item));
+  const at = inventory.findIndex((row) => row.libraryItemId === root && !row.libraryBonus && !row.libraryBaseItemId && !row.curse && !row.scroll && !ownNamed(row, item));
   if (at >= 0) return inventory.map((row, i) => (i === at ? { ...row, quantity: (row.quantity ?? 1) + 1 } : row));
   return [...inventory, { ...itemFields(item), quantity: 1, notes: itemSummary(item), equipped: false, attuned: false }];
 }
