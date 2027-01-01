@@ -338,7 +338,7 @@ export default function CharacterRollPicker({
   // itself ("1d20+3", or "DEX 65" for a system that does not roll). The server
   // works the same thing out from the same shared rules when the roll is
   // actually made — this never decides the outcome.
-  const initiative = resolveCharacterInitiative(gameSystem, character?.data);
+  const initiative = resolveCharacterInitiative(gameSystem, character?.data, campaign ? { rules: campaign.rules, automation: campaign.automation, trackEncumbrance: campaign.trackEncumbrance } : undefined);
 
   const rollInitiative = async () => {
     if (realDice && initiative?.kind !== 'fixed') {

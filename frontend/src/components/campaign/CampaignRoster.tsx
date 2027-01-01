@@ -44,6 +44,7 @@ import LeaveCampaign from './LeaveCampaign';
 import { NONE, RowMore } from './panelList';
 import CharacterContextMenu from './CharacterContextMenu';
 import CharacterRollPicker from './CharacterRollPicker';
+import CampaignScores from './CampaignScores';
 import TemporaryHpDialog from './TemporaryHpDialog';
 import { characterTemporaryHp } from '@/utils/temporaryHp';
 import Toast, { useToast } from '@/components/Toast';
@@ -495,6 +496,8 @@ export default function CampaignRoster({ onLeft, standIn }: {
           </RowGroup>
         ))
       )}
+
+      <CampaignScores />
 
       {/* The DM leaves from Campaign info; a member also from here (sketch 7 and 8). */}
       {!isGM && userRole && campaign && onLeft && (

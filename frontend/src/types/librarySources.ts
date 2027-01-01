@@ -117,8 +117,10 @@ export interface RuleParams {
   armorInCombat?: boolean;
   // Table rules, house settings as well; left out, utils/rules/tableRules.ts has the SRD value.
   restVariant?: 'normal' | 'gritty' | 'epic';
+  initiativeVariant?: 'standard' | 'fixed' | 'side' | 'speedFactor';
   longRestHealing?: 'full' | 'slow' | 'none';
   levelUpHp?: 'choose' | 'average' | 'roll' | 'rerollOnes';
+  levelUpTraining?: boolean;
   freeFeatAtLevel1?: boolean;
   multiclassMinimums?: boolean;
   encumbrance?: 'simple' | 'variant';
@@ -132,10 +134,20 @@ export interface RuleParams {
   healersKitForHitDice?: boolean;
   hitDiceInFight?: boolean;
   instantDeath?: boolean;
+  climbOnto?: boolean;
+  disarm?: boolean;
+  markFoe?: boolean;
+  overrun?: boolean;
+  shoveAside?: boolean;
+  cleave?: boolean;
   materialComponents?: 'off' | 'costly' | 'all';
   coinWeight?: boolean;
   areaHit?: 'touch' | 'centre';
   lineHit?: 'centre' | 'third' | 'quarter' | 'touch';
   wallsStopAreas?: boolean;
+  autoSuccess?: boolean;
+  proficiencyDie?: boolean;
+  skillOtherAbility?: boolean;
+  containerCapacity?: boolean;
   moralePrompts?: boolean;
 }

@@ -235,6 +235,22 @@ describe('sending', () => {
     expect(c).not.toBe(a);
   });
 
+  it('a later attack out of range is asked about, and the yes sends it alone, in the group, nothing spent again', async () => {
+    const rays = { ...club1(), build: () => ({ ok: true as const, notCarried: [], requests: ['orc', 'goblin'].map((id) => ({ kind: 'attack' as const, mapId: 'map-1', actorTokenId: 'pc', targetTokenId: id, roll: { expression: '1d20+5' }, spell: { name: 'Scorching Ray' } })) }) } as Pressed;
+    const answers: CombatRequestAck[] = [{ ok: true, eventId: 'e1', groupId: 'g1' }, { ok: false, error: 'Out of range', anyway: true, range: true }, { ok: true, eventId: 'e2', groupId: 'g1' }];
+    const ask = vi.fn(async (_r: CombatRequest) => answers.shift()!);
+    const run = vi.fn();
+    const cast = { spell: () => ({ name: 'Scorching Ray', spellLevel: 2, slotLevel: 2, ritual: false, spend: true }), run };
+    const sent = await sendPress({ pressed: rays, ask, cast, agreed: true })(['orc']);
+    expect(sent).toMatchObject({ ok: true, eventIds: ['e1'], ask: { text: 'Out of range', range: true } });
+    const held = ask.mock.calls[1][0];
+    expect(await (sent.ok && sent.ask!.send({ beyondRange: true }))).toEqual({ ok: true, eventIds: ['e2'] });
+    expect(ask).toHaveBeenCalledTimes(3);
+    expect(ask.mock.calls[2][0]).toEqual({ ...held, beyondRange: true });
+    expect(held).toMatchObject({ targetTokenId: 'goblin', groupId: 'g1', anyway: true });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it('says which damage lines of a weapon row were not rolled, after the server\'s own warning', async () => {
     const pressed = weaponPress(ctx, () => ({ attack: { ...club, additionalDamage: [{ label: 'underwater', damageRoll: '1d6', damageType: 'cold' }] } }), () => undefined);
     expect(await sendPress({ pressed, ask: async () => ok() })(['orc'])).toEqual({ ok: true, eventIds: ['e1'], warning: 'Not rolled: 1d6 cold (underwater).' });

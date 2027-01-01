@@ -210,7 +210,7 @@ export function takeTurn(e: TurnEconomy, id: string, cost: TurnCost, spend = tru
         if (made) return pay(e, { sweep, took: 'attack', ...second(e) }, made.includes(sweep.target) ? `${sweep.feature} makes one attack against each creature` : null, cost.loading && made.length >= cost.loading.shots ? LOADED_ONCE : null);
         return e.action ? pay(e, { sweep }, USED.action) : pay(opened(e, { count: 1 }, 1), { sweep, took: 'attack', ...second(e) });
       }
-      const facts = { attack: true as const, ...(cost.light && { light: true as const }), ...(cost.monk && { monk: true as const }), ...(cost.loading && { loaded: cost.loading.weapon }), ...(cost.aim && { aim: cost.aim }),
+      const facts = { attack: true as const, ...(cost.contest && { contest: true as const }), ...(cost.light && { light: true as const }), ...(cost.monk && { monk: true as const }), ...(cost.loading && { loaded: cost.loading.weapon }), ...(cost.aim && { aim: cost.aim }),
         ...(cost.forgo && !counted.some((p) => p.forgo === cost.forgo) && { forgo: cost.forgo }) };
       if (!spend) return pay(e, facts);
       const taken = takeAttack(e, cost);

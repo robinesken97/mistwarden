@@ -80,7 +80,7 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   /** ECONOMY.EQUIP — change equipment, at the cost the campaign's rules set; the server reads the cost (EconomyEquipSchema); answered with the economy, the cost, whether a slot was marked, and a warning. */
   socket.on('economy.equip', (data: unknown, ack?: unknown) => handle('economy.equip', EconomyEquipSchema, data, ack, (d) => equipItem(io, actor(), d)));
 
-  /** CONTEST.START — start a Grapple or Shove contest against a creature on the same map, at most one size larger (ContestStartSchema); a player is refused a larger one, the GM's answer carries a `warning`; `slot: 'bonus'` where something done this turn opened it (`economy.open`). */
+  /** CONTEST.START — start a Grapple or Shove contest, or an optional one the campaign's rules have (`disarm`, `overrun`, `climb`, a shove `aside`), against a creature on the same map, at most one size larger (ContestStartSchema); a player is refused a larger one, the GM's answer carries a `warning`; `slot: 'bonus'` where something done this turn opened it (`economy.open`). */
   socket.on('contest.start', (data: unknown, ack?: unknown) => handle('contest.start', ContestStartSchema, data, ack, (d) => startContest(io, actor(), d)));
 
   /** CONTEST.ROLL — one side of a contest rolls its check on the server (ContestRollSchema). */

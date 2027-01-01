@@ -570,7 +570,14 @@ Both take `days` (1 to 365) and up to 20 `characters`, each with `characterId`,
 `lifestyle` (`wretched` to `aristocratic`) and an `activity`: `{ kind: "none" }`,
 `{ kind: "crafting", name, valueCp, crafters? }`, `{ kind: "profession",
 organization?, performance? }`, `{ kind: "recuperating" }`, `{ kind:
-"researching" }` or `{ kind: "training", name }`. Optional are `hirelings`
+"researching" }`, `{ kind: "training", name }`, `{ kind: "copying", name, level,
+school, own? }`, `{ kind: "magicItem", name, costCp, daysNeeded }` or `{ kind:
+"levelTraining", costCp, daysNeeded }`. Finished level training is kept as the
+character's `trainedForLevel`; with the table rule `levelUpTraining` a player's
+`PUT /api/characters/:id` that levels above it is `403`
+`LEVEL_UP_TRAINING_REQUIRED`, and only the DM moves a character out of such a
+campaign (`403` `LEVEL_UP_TRAINING_LOCKED`). Leaving the campaign or moving to
+another clears `trainedForLevel`. Optional are `hirelings`
 (`skilled`, `untrained`: how many, for all the days) and `spellService` (`level`,
 `costCp`: the DM's price). Money is in copper pieces.
 
@@ -578,7 +585,7 @@ organization?, performance? }`, `{ kind: "recuperating" }`, `{ kind:
 `cp`, `atLeast` where the SRD gives a minimum), `totalCp`, `purseCp`, the `purse`
 after paying, `shortCp` where it holds too little, the `project` the days go into
 (`days` done `of` those it takes, `done`), a `save` after recuperating, `notes`
-and a `status`: `ready`, `short`, `by-hand`, `dead` or `not-found`.
+and a `status`: `ready`, `short`, `refused` (copying that does not fit the days, at eight hours a day; `reason`), `by-hand`, `dead` or `not-found`.
 
 `apply` also takes a `downtimeId` of up to 64 characters and `passTime`. It takes
 the coins and keeps the project on the sheet (`downtime`, sent to the owner and

@@ -174,7 +174,7 @@ export function CheckRequestCard({ request, socket }: { request: CheckState; soc
               <StaticLibraryRow key={c.creatureId} data-check-creature={c.creatureId}
                 symbol={<CreatureSymbol tokenId={c.tokenId} name={c.name} />}
                 name={c.name}
-                parts={[c.result ? (c.result.total === null ? 'Decided by a condition' : `Rolled ${c.result.total}`) : 'Has not rolled']}
+                parts={[c.result ? (c.result.total === null ? (check.kind === 'save' ? 'Decided by a condition' : 'Automatic success') : `Rolled ${c.result.total}${c.result.byRule ? ', automatic success' : ''}`) : 'Has not rolled']}
                 slots={[
                   inSlot(!c.result ? (open && <Word>Waiting</Word>) : c.result.success === null ? <Word tone="text-ink">{String(c.result.total)}</Word> : <OutcomeWord outcome={c.result.success ? 'success' : 'fail'} />),
                   ...(open ? [{ width: 44, center: true, node: !c.result && <IconButton icon={Dices} label={`Roll for ${c.name}`} title={`Roll for ${c.name}`} size="hit" disabled={busy} onClick={() => void roll(c.creatureId)} /> }] : []),

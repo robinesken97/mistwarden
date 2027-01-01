@@ -311,6 +311,19 @@ export function training(daysTrained = 0): { daysLeft: number; costLeftCp: numbe
   return { daysLeft, costLeftCp: daysLeft * TRAINING_CP_PER_DAY, learned: daysLeft === 0 };
 }
 
+/** SRD 5.1, Wizard: for each level of the spell, 2 hours and 50 gp into the spellbook; 1 hour and 10 gp for one's own spell into another book. */
+export const SPELL_COPY = { new: { hours: 2, cp: 5000 }, own: { hours: 1, cp: 1000 } } as const;
+/** SRD 5.1, Downtime Activities: a day of downtime is at least 8 hours of the activity; so many count here. */
+export const DOWNTIME_HOURS_PER_DAY = 8;
+export const SPELL_SCHOOLS = ['abjuration', 'conjuration', 'divination', 'enchantment', 'evocation', 'illusion', 'necromancy', 'transmutation'] as const;
+export type SpellSchool = (typeof SPELL_SCHOOLS)[number];
+/** What copying takes; `savant`: the feature of the spell's school halves the gold and the time (SRD 5.1, Evocation Savant). */
+export function spellCopying(level: number, { own = false, savant = false } = {}): { hours: number; costCp: number } {
+  const per = SPELL_COPY[own ? 'own' : 'new'];
+  const share = savant ? 0.5 : 1;
+  return { hours: per.hours * whole(level) * share, costCp: per.cp * whole(level) * share };
+}
+
 // ---------------------------------------------------------------------------
 // Mounts and vehicles
 // ---------------------------------------------------------------------------

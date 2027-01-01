@@ -45,7 +45,7 @@ import { backgroundWork } from '../../utils/backgroundWork';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { DROW, MAGE, VAMPIRE_FORMS } from '../../__tests__/helpers/srdCreatures';
-import { clearState, getState, setState as putState } from '../initiativeState';
+import { clearState, getState, setState as putState, projectCombatState, toldEconomy, type CombatState } from '../initiativeState';
 import { forgetSentOrders, rollInitiative } from '../../services/initiative';
 import { spellEffectFor } from '../../utils/rules/effects/srdSpells';
 import { clearOffers, offerReaction, openFor, type ReactionOffer } from '../../services/reactions';
@@ -1488,6 +1488,43 @@ describe('what a companion still owes of its hit points', () => {
   });
 });
 
+/** An NPC's attitude toward the party, for the conversation DCs: on the token, and the DM's alone. */
+describe('a creature\'s attitude', () => {
+  const got = {} as Record<Who, string>;
+  const refused = {} as Record<Member, number>;
+
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    const url = `/api/campaigns/${campaignId}/maps/${mapId}`;
+    const placed = (await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } })).tokens as Array<{ id: string; type?: string; visible?: boolean; characterId?: string | null }>;
+    const orc = placed.find((t) => t.type === 'npc' && t.visible !== false && !t.characterId)!.id;
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const who of MEMBERS) refused[who] = (await agents[who].put(`${url}/tokens/${orc}`).send({ attitude: 'friendly' })).status;
+    expect((await agents.gm.put(`${url}/tokens/${orc}`).send({ attitude: 'indifferent' })).status).toBe(200);
+    await sendMap();
+    await barrier();
+    for (const who of WHO) got[who] = JSON.stringify([heard[who], (await agents[who].get(url).expect(200)).body]);
+  });
+  afterAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('is on the DM\'s map, so its absence below is meaningful', () => {
+    expect(got.gm).toContain('"attitude":"indifferent"');
+  });
+
+  it.each(MEMBERS)('%s may not set it and is never sent it', (who) => {
+    expect(refused[who]).toBe(403);
+    expect(got[who]).not.toContain('attitude');
+  });
+});
+
 /** Saves of a scene's conditions that come due as time passes (services/sceneSaves.ts): the DM's line alone, of a shown one too. */
 describe('saves of the scene that come due', () => {
   const save = { ability: 'con', dc: 27, everyMinutes: 60 };
@@ -1774,6 +1811,30 @@ describe('a lasting change on a PC and on an NPC sheet', () => {
     for (const text of [NPC_SOURCE, npcId, NPC_NAME]) expect(all).not.toContain(text);
     expect(of(who, 'effect.hook')).toEqual([]);
     expect(await ask(who, 'character.lasting.give', { characterId: npcId, source: 'x', change: { kind: 'hpMax', reduceBy: 1 }, ends: 'manual' })).toEqual({ ok: false, error: 'Only the DM can give a lasting change' });
+  });
+});
+
+/** The level a character has trained for (services/downtime.ts) is its player's and the DM's, as the training itself is. */
+describe('a level trained for', () => {
+  beforeAll(async () => {
+    await prisma.character.update({ where: { id: wizardId }, data: { trainedForLevel: 17 } });
+    for (const who of WHO) heard[who] = [];
+    await emitCharacterUpdated(campaignId, await prisma.character.findUniqueOrThrow({ where: { id: wizardId } }), { characterId: wizardId, userId: ids.gm, tokensChanged: false });
+    await barrier();
+  });
+
+  afterAll(async () => { await prisma.character.update({ where: { id: wizardId }, data: { trainedForLevel: null } }); });
+
+  it('goes to the GM and its player', () => {
+    for (const who of ['gm', 'alice'] as const) expect(JSON.stringify(heard[who])).toContain('"trainedForLevel":17');
+  });
+
+  it.each(['bob', 'carl', 'spec'] as const)('%s is not told, by event or page', async (who) => {
+    expect(JSON.stringify(heard[who])).not.toContain('trainedForLevel');
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    const page = await agent.get(`/api/characters/${wizardId}`);
+    expect(JSON.stringify(page.body)).not.toContain('trainedForLevel');
   });
 });
 
@@ -3019,6 +3080,45 @@ describe('a healer\'s kit used on creatures the players know little of', () => {
   });
 });
 
+describe('a Medicine check and a far spell on creatures the players know little of', () => {
+  type Aid = { ok: boolean; error?: string; firstAid?: string };
+  const answers = {} as Record<string, Aid>;
+
+  beforeAll(async () => {
+    const down = { hp: { maximum: 300, current: 0, temporary: 0 } };
+    const dead = { deathSaves: { successes: 0, failures: 3 } };
+    const npc = (more: Record<string, unknown>) => prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME, more)) } });
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson(sheet(HIDDEN_SHEET_NAME, down)) } });
+    const check = async (key: string, targetTokenId: string) => { answers[key] = (await ask('alice', 'check.roll', { tokenId: 'pc', skill: 'medicine', targetTokenId })) as Aid; };
+    // The Warden stands 40 feet from Aldra.
+    await npc(down);
+    await check('dying', 'warden');
+    await npc({ ...down, ...dead });
+    await check('dead', 'warden');
+    await check('hidden', HIDDEN_TOKEN);
+    await check('missing', 'no-such-token');
+    const cast = async (key: string, target: string) => { answers[key] = (await ask('alice', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'pc', targetTokenIds: [target], spell: { name: 'Cure Wounds' } })) as Aid; };
+    await cast('castHidden', HIDDEN_TOKEN);
+    await cast('castMissing', 'no-such-token');
+  });
+  afterAll(async () => {
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME)) } });
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson(sheet(HIDDEN_SHEET_NAME)) } });
+  });
+
+  it('tells a far player nothing of whether the creature is dying or dead', () => {
+    expect([answers.dying?.ok, answers.dying?.firstAid]).toEqual([true, 'outOfReach']);
+    expect([answers.dead?.ok, answers.dead?.firstAid]).toEqual([true, 'outOfReach']);
+  });
+
+  it('answers of a hidden creature as of one that is not there', () => {
+    expect(answers.hidden?.firstAid).toBeUndefined();
+    expect(answers.missing?.firstAid).toBeUndefined();
+    expect([answers.hidden?.ok, answers.hidden?.error]).toEqual([answers.missing?.ok, answers.missing?.error]);
+    expect(answers.castHidden).toEqual(answers.castMissing);
+  });
+});
+
 /**
  * The orc stands under the map's manual fog: Alice's page holds its token and does not draw it. Whatever she aims at it is
  * answered as a creature that is not there, and nobody but her hears of it. Her own character under the fog stays hers to name.
@@ -3970,6 +4070,26 @@ describe('the turn of one hidden creature after another\'s', () => {
   });
 });
 
+describe('a combatant with a second turn in the first round', () => {
+  let fight: ReturnType<typeof getState>;
+  beforeAll(() => {
+    fight = getState(campaignId);
+    clearState(campaignId);
+    setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [
+      { tokenId: 'orc', mapId, name: 'orc', imageUrl: '', initiative: 20, hp: null, type: 'npc', disposition: null, characterId: null, secondTurn: { first: 20 } },
+    ] });
+    for (const who of WHO) { heard[who] = []; sockets[who].emit('initiative.request_state'); }
+  });
+  afterAll(() => setState(campaignId, fight));
+
+  it('the DM is sent the mark, no one else', async () => {
+    await until(() => WHO.every((who) => of(who, 'initiative.state').length > 0), 'every answer');
+    const marked = (who: Who) => JSON.stringify(of(who, 'initiative.state')).includes('secondTurn');
+    expect(marked('gm')).toBe(true);
+    for (const who of MEMBERS) expect(marked(who)).toBe(false);
+  });
+});
+
 /**
  * A lair's turn at count 20 (services/lairTurn.ts): the same round watched twice, once with a hidden creature in its lair
  * in the order and once without the lair. The DM presses Next once more; every member's events, their answers included,
@@ -4876,6 +4996,22 @@ describe('a player\'s Help and contest against what they are not sent', () => {
  * through `applyEffect`: the orc's reaches the table as a map condition and an `effects.state` row (without its hooks, so
  * without the save's DC), the hidden creature's reaches no player in any form, live or after the reload.
  */
+describe('what the optional combat actions keep of a turn', () => {
+  it('sends the spaces an overrun opened to the DM and the controller alone, and the free opportunity attack to nobody', () => {
+    const economy = { action: true, bonus: false, reaction: false, movementFt: 0, passes: ['hidden-creature'], markStruck: 'turn-1' };
+    const toController = toldEconomy(economy, { all: false, acting: true });
+    const toGm = toldEconomy(economy, { all: true, acting: true });
+    for (const sent of [toController, toGm]) {
+      expect(sent).toMatchObject({ passes: ['hidden-creature'] });
+      expect(sent).not.toHaveProperty('markStruck');
+    }
+    const entry = { tokenId: 'brann', economy } as unknown as CombatState['combatants'][number];
+    const tokens = new Map([['brann', { name: 'brann', controlledBy: 'owner' } as never]]);
+    const table = projectCombatState({ active: true, round: 1, currentTokenId: 'brann', combatants: [entry] }, tokens, false, false, 'somebody-else');
+    expect(JSON.stringify(table)).not.toContain('hidden-creature');
+  });
+});
+
 describe('a spell\'s effect on a creature that failed its save, one of them hidden', () => {
   const FEAR_DC = 33;
   const FEAR_DC_FORMS: Forms = { 'json dc': new RegExp(`"dc":${FEAR_DC}\\b`) };
