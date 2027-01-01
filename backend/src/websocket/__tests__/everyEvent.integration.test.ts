@@ -398,6 +398,12 @@ describe.each(ROWS.map((r) => [r.what ? `${r.event} (${r.what})` : r.event, r] a
       await new Promise((r) => setTimeout(r, 50));
       through = heard.length > 0 || (await stored()) !== before;
     }
+    // The handler may still be sending: what comes late would be counted against the next test.
+    for (let said = -1; said !== heard.length;) {
+      said = heard.length;
+      await new Promise((r) => setTimeout(r, 100));
+      await marker();
+    }
     stop();
     expect(through).toBe(true);
   });
