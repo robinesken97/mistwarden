@@ -102,8 +102,12 @@ describe('rights', () => {
   });
 });
 
+/** The DM shows players the titles, for a test that reads them as a player. */
+const showTitles = async () => { await prisma.campaign.update({ where: { id: campaignId }, data: { vibeSettings: { atmosphereAudio: { playersSeeTitles: true } } } }); };
+
 describe('the state the table is sent', () => {
   it('reaches every member with the server clock, the first track and the next', async () => {
+    await showTitles();
     const before = Date.now();
     const both = Promise.all([waitForEvent<StatePayload>(p1, 'atmosphere.state'), waitForEvent<StatePayload>(p2, 'atmosphere.state')]);
     gm.emit('atmosphere.control', { action: 'play', playlistId });
@@ -280,7 +284,7 @@ describe('a member reporting the end of a track', () => {
     gm.emit('atmosphere.audio.set', { assetId: tracks.oneShot, loop: false, volume: 0.7 });
     const oneShot = (await sent).state;
     // Nothing is next: a period's track is not played, so no player may load it ahead.
-    expect(oneShot).toMatchObject({ source: 'track', assetId: tracks.oneShot, loop: false, nextAssetId: null, title: 'oneShot' });
+    expect(oneShot).toMatchObject({ source: 'track', assetId: tracks.oneShot, loop: false, nextAssetId: null });
 
     gm.disconnect();
     sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
@@ -325,6 +329,7 @@ describe('a YouTube video', () => {
   }
 
   it('plays for every member in the one state, naming no file', async () => {
+    await showTitles();
     const before = Date.now();
     const state = await playVideo('  Night\nrain ');
     expect(state).toMatchObject({
@@ -342,6 +347,7 @@ describe('a YouTube video', () => {
   });
 
   it('gives a video with no title a plain one', async () => {
+    await showTitles();
     expect((await playVideo('   ')).title).toBe('YouTube video');
   });
 

@@ -290,12 +290,9 @@ export function vibeSettingsFor<T>(vibeSettings: T, isGM: boolean): T {
   return { ...settings, atmosphereAudio: publicState(readNowPlaying(settings.atmosphereAudio), false) } as T;
 }
 
-/** Send `event` to every socket of the campaign, its payload made for the GM or for anyone else. */
-export async function emitByRole(io: Server, campaignId: string, event: string, payloadFor: (isGM: boolean) => unknown): Promise<void> {
-  const payloads = { gm: payloadFor(true), others: payloadFor(false) };
-  for (const s of await campaignSockets(io, campaignId)) {
-    s.emit(event, (s as unknown as { role?: string }).role === 'GM' ? payloads.gm : payloads.others);
-  }
+/** Run `send` for every socket of the campaign, with whether it is the GM's: what is sent differs by role. */
+export async function sendByRole(io: Server, campaignId: string, send: (socket: Pick<Socket, 'emit'>, isGM: boolean) => void): Promise<void> {
+  for (const s of await campaignSockets(io, campaignId)) send(s as unknown as Pick<Socket, 'emit'>, (s as unknown as { role?: string }).role === 'GM');
 }
 
 /** Which of these campaigns keep the titles of the GM's music from their players. */
@@ -328,7 +325,7 @@ export async function trackNameHidden(asset: Pick<Asset, 'id' | 'type' | 'upload
 const hasItem = (s: NowPlaying): boolean => !!(s.assetId || s.videoId);
 
 async function announce(io: Server, campaignId: string, state: NowPlaying): Promise<void> {
-  await bestEffort('atmosphere.state', () => emitByRole(io, campaignId, 'atmosphere.state', (isGM) => statePayload(state, isGM)));
+  await bestEffort('atmosphere.state', () => sendByRole(io, campaignId, (s, isGM) => s.emit('atmosphere.state', statePayload(state, isGM))));
   // The older event, for clients that read only the track (PR-era pill, tools).
   io.to(campaignId).emit('atmosphere.audio.updated', {
     assetId: state.assetId,

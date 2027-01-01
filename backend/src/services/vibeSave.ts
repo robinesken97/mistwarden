@@ -21,7 +21,7 @@ import { resendInitiative } from './initiative';
 import logger from '../utils/logger';
 import type { VibeSettingsInput } from '../validators/campaigns';
 import { canReadAsset } from './permissions';
-import { emitByRole, vibeSettingsFor } from './nowPlaying';
+import { sendByRole, vibeSettingsFor } from './nowPlaying';
 import { replaceVibeSettingsKeepingLive } from './vibeSettingsColumn';
 
 /**
@@ -126,7 +126,7 @@ export async function announceVibeSave(
   saved: { currentVibe: string | null; vibeSettings: Prisma.JsonValue },
 ): Promise<void> {
   const timestamp = new Date().toISOString();
-  await emitByRole(io, campaignId, 'vibe.settings.updated', (isGM) => ({
+  await sendByRole(io, campaignId, (s, isGM) => s.emit('vibe.settings.updated', {
     campaignId,
     vibeSettings: vibeSettingsFor(saved.vibeSettings, isGM),
     currentVibe: saved.currentVibe,

@@ -145,6 +145,36 @@ describe('the queue', () => {
     expect(emitAtmosphereQueue).toHaveBeenCalledWith({ action: 'players', value: true });
   });
 
+  it('reads "Music from the DM" to a player for what the DM keeps the titles of, and a player\'s own item by its title', () => {
+    role = 'PLAYER';
+    useAtmosphereStore.getState().setNowPlaying(state({
+      title: null, source: 'playlist', playlistId: 'pl', order: ['t1', 't2'], fromQueue: false, playersSeeTitles: false,
+      queue: [{ id: 'i1', videoId: null, title: null, addedBy: 'dm' }, { id: 'i2', videoId: null, title: 'Lute', addedBy: 'p1' }],
+      resume: null,
+    }), Date.now());
+    render(<AtmospherePanel isOpen onClose={() => {}} />);
+    const playing = screen.getByRole('region', { name: 'Now playing' });
+    expect(playing).toHaveTextContent('Music from the DM');
+    expect(playing).toHaveTextContent('Playlist, 1 of 2');
+    const [dms, own] = within(screen.getByRole('list', { name: 'Queue' })).getAllByRole('listitem');
+    expect(dms).toHaveTextContent('Music from the DM');
+    expect(dms).not.toHaveTextContent('Audio');
+    expect(own).toHaveTextContent('Lute');
+    expect(screen.getByRole('region', { name: /^Up next/ })).toHaveTextContent('Then back to the playlist.');
+    expect(screen.queryByRole('switch', { name: 'Players see titles' })).toBeNull();
+  });
+
+  it('lets the DM show players the titles, off at first, and says what YouTube shows anyway', () => {
+    role = 'GM';
+    useAtmosphereStore.getState().setNowPlaying(state(), Date.now());
+    render(<AtmospherePanel isOpen onClose={() => {}} />);
+    const titles = screen.getByRole('switch', { name: 'Players see titles' });
+    expect(titles).not.toBeChecked();
+    expect(screen.getByText('YouTube videos always show their own title.')).toBeInTheDocument();
+    fireEvent.click(titles);
+    expect(emitAtmosphereQueue).toHaveBeenCalledWith({ action: 'titles', value: true });
+  });
+
   it('offers YouTube in the queue\'s sources only while the server has it on, for the DM and a player', () => {
     for (const r of ['GM', 'PLAYER'] as const) {
       role = r;
